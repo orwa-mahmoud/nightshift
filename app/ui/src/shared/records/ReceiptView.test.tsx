@@ -238,6 +238,9 @@ describe("a receipt laid out by its parts", () => {
 describe("what ran, under a receipt", () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  /** A receipt that links the page of what ran. */
+  const linking = () => `${shippedReceipt()}\n<!-- commands -->\n**What ran:** [commands.md](./${BASE}/commands.md)\n<!-- /commands -->\n`;
+  const openCommands = () => { fireEvent.click(screen.getByRole("button", { name: "Show what ran" })); };
   const attempt = (at: number, outcome: "passed" | "failed", failedTests: readonly string[] | null, result: string) => ({ at, outcome, exit: outcome === "failed" ? 101 : null, result, call: `call-${String(at)}`, failedTests, bytes: 1 });
   const COMMANDS = {
     groups: [
@@ -271,9 +274,21 @@ describe("what ran, under a receipt", () => {
     return asked;
   };
 
+  it("says nothing of what ran where the receipt does not link it, and asks for the list only on a click", async () => {
+    const asked = answer({});
+    await show(shippedReceipt());
+    expect(document.querySelector('[data-part="ran"]')).toBeNull();
+    cleanup();
+    await show(linking());
+    expect(asked.some((url) => url.endsWith("/commands"))).toBe(false);
+    openCommands();
+    expect(await screen.findByTestId("what-ran")).toBeInTheDocument();
+  });
+
   it("shows each command once with how it stands, and its attempts only when asked", async () => {
     answer({});
-    await show(shippedReceipt());
+    await show(linking());
+    openCommands();
     const ran = within(await screen.findByTestId("what-ran"));
     const groups = ran.getAllByTestId("command-group");
     expect(groups.map((group) => group.getAttribute("data-outcome"))).toEqual(["passed", "failed"]);
@@ -294,7 +309,8 @@ describe("what ran, under a receipt", () => {
 
   it("reads a command's output a portion at a time, only once asked", async () => {
     const asked = answer({ "call-1794971600": LONG });
-    await show(shippedReceipt());
+    await show(linking());
+    openCommands();
     const suite = within((await screen.findAllByTestId("command-group"))[0] ?? document.body);
     expect(asked.some((url) => url.includes("/output"))).toBe(false);
     fireEvent.click(suite.getByRole("button", { name: "Show output" }));
@@ -308,7 +324,8 @@ describe("what ran, under a receipt", () => {
 
   it("says so when the session that holds the output is gone", async () => {
     answer({});
-    await show(shippedReceipt());
+    await show(linking());
+    openCommands();
     const suite = within((await screen.findAllByTestId("command-group"))[0] ?? document.body);
     fireEvent.click(suite.getByRole("button", { name: "Show output" }));
     expect(await suite.findByTestId("command-output-unavailable")).toHaveTextContent("The output is not available");
@@ -321,7 +338,8 @@ describe("what ran, under a receipt", () => {
       if (!url.includes("/output")) return new Response(null, { status: 404 });
       return reachable ? Response.json({ available: true, text: "2 passed", offset: 0, total: 8, cutByHost: false }) : new Response(null, { status: 500 });
     });
-    await show(shippedReceipt());
+    await show(linking());
+    openCommands();
     const suite = within((await screen.findAllByTestId("command-group"))[0] ?? document.body);
     fireEvent.click(suite.getByRole("button", { name: "Show output" }));
     expect(await suite.findByRole("alert")).toBeInTheDocument();
@@ -334,9 +352,11 @@ describe("what ran, under a receipt", () => {
   it("keeps the receipt's own words where no record of the commands is at hand", async () => {
     stubFetch(() => new Response(null, { status: 404 }));
     await show(`${shippedReceipt()}\n<!-- commands -->\n## What ran\n\n| Command | Stands |\n| --- | --- |\n| \`cargo test\` | passed after 2 failed attempts |\n<!-- /commands -->\n`);
+    expect(screen.queryByText("passed after 2 failed attempts")).toBeNull();
+    openCommands();
     const view = screen.getByTestId("receipt-view");
     const part = within(view.querySelector<HTMLElement>(':scope > [data-part="ran"]') ?? view);
-    expect(part.getByText("passed after 2 failed attempts")).toBeInTheDocument();
+    expect(await part.findByText("passed after 2 failed attempts")).toBeInTheDocument();
     expect(screen.queryByTestId("what-ran")).toBeNull();
   });
 
@@ -345,13 +365,15 @@ describe("what ran, under a receipt", () => {
     const block = "## What ran\n\n| Command | Stands |\n| --- | --- |\n| `grep '<!-- commands -->\\|<!-- /commands -->' notes.md` | passed |\n| `cargo test` | failed |\n<!-- /commands -->\n";
     const cut = block.slice(block.indexOf("<!-- /commands -->") + "<!-- /commands -->".length);
     await show(`${shippedReceipt()}\n${cut}\n${block}\n<!-- commands -->\n${block}\n<!-- commands -->\n${block}`);
-    expect(screen.getAllByText("cargo test")).toHaveLength(1);
+    openCommands();
+    expect(await screen.findAllByText("cargo test")).toHaveLength(1);
   });
 
   it("opens a long list with the commands that ended badly", async () => {
     const many = Array.from({ length: 30 }, (_, index) => ({ shown: `step ${String(index + 1)}`, scope: "", attempts: [attempt(1794971400 + index, index === 28 ? "failed" : "passed", null, "")] }));
     stubFetch(({ url }) => (url.endsWith("/commands") ? Response.json({ groups: many, discrepancies: [] }) : new Response(null, { status: 404 })));
-    await show(shippedReceipt());
+    await show(linking());
+    openCommands();
     const ran = within(await screen.findByTestId("what-ran"));
     expect(ran.getAllByTestId("command-group")).toHaveLength(20);
     expect(ran.getAllByTestId("command-group")[0]).toHaveTextContent("step 29");

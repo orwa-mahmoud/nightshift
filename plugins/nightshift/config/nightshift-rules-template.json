@@ -96,6 +96,7 @@
     "evidence": {
       "fileMap": "off",
       "architecture": "on",
+      "commands": "off",
       "default": "",
       "check": "off",
       "review": "off",

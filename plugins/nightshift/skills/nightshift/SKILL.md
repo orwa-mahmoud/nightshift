@@ -215,7 +215,7 @@ is charged to an item, and when a baseline or a checkpoint is due.
 the permanent id on the item's line (`<!-- id: k7q2 -->`). The pulse names the file, the runtime
 finds it by its id, and between shifts it is renamed to follow a renumbered or retitled item.
 
-The runtime writes the Tokens, Time, Sessions and What ran sections. **Do not write, estimate or
+The runtime writes the Tokens, Time and Sessions sections. **Do not write, estimate or
 edit a usage or duration figure, and leave those sections as the runtime wrote them.**
 
 **Start the receipt when substantive work on the item starts.** While it is running, keep one

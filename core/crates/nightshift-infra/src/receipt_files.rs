@@ -63,6 +63,22 @@ pub fn write_block(receipt: &Path, name: &str, body: &str) -> io::Result<()> {
     rewrite_keeping_time(receipt, &receipt_text::write_block(&text, name, body))
 }
 
+/// Keep `text` as the page `name` in the folder beside `receipt`, and give the folder's name.
+///
+/// # Errors
+/// The folder is a link, or the page could not be written.
+pub fn write_beside(receipt: &Path, name: &str, text: &[u8]) -> io::Result<String> {
+    let folder = receipt.with_extension("");
+    if is_link(&folder) {
+        return Err(io::Error::other(format!("{} is a link", folder.display())));
+    }
+    fs::create_dir_all(&folder)?;
+    fs::write(folder.join(name), text)?;
+    Ok(folder
+        .file_name()
+        .map_or_default(|n| n.to_string_lossy().into_owned()))
+}
+
 /// Replace every literal `old` with `new` in a file that holds it.
 ///
 /// # Errors

@@ -1,6 +1,6 @@
 //! The commands an agent really ran for an item, as the host reported each one: what it was, where,
 //! how it ended. An observation keeps a description that is safe to share and a short result,
-//! never the output. Comparable attempts are grouped, and the receipt's foot shows the groups.
+//! never the output. Comparable attempts are grouped, and a page beside the receipt shows the groups.
 //!
 //! Nightshift records what it saw. A command that ended well does not prove a suite passed, and a
 //! result that was not reported is unknown, never a pass.
@@ -26,7 +26,11 @@ const LEFT_OUT: &str = "…";
 /// What a command event names a look around by.
 const LOOKS: &str = "looks";
 
-/// Where the section sits in a receipt.
+/// The page beside a receipt that lists what ran for its item, and its title.
+pub const PAGE: &str = "commands.md";
+const TITLE: &str = "# What ran";
+
+/// Where a receipt links that page. An earlier version wrote the whole list there, under a heading.
 pub const OPEN: &str = "<!-- commands -->";
 pub const CLOSE: &str = "<!-- /commands -->";
 pub const HEADING: &str = "## What ran";
@@ -617,11 +621,11 @@ fn contradicts(rest: &str, observed: Outcome) -> bool {
     }
 }
 
-/// The section the receipt `receipt` carries at its foot for these groups; empty when nothing was
+/// The page that lists these groups for the item of the receipt `receipt`; empty when nothing was
 /// observed. A look around is counted and not listed, unless the receipt names the command.
 /// `local_time` writes a moment as the reader's clock shows it.
 #[must_use]
-pub fn section(
+pub fn page(
     receipt: &str,
     groups: &[Group],
     found: &[Discrepancy],
@@ -635,7 +639,7 @@ pub fn section(
         .iter()
         .partition(|group| !group.only_looks() || body.contains(&group.quoted()));
     let mut out = format!(
-        "{OPEN}\n{HEADING}\n\nRecorded by Nightshift from the commands the agent's host reported for this item. A command that ended well does not prove every test passed, and no output is kept here.\n"
+        "{TITLE}\n\nRecorded by Nightshift from the commands the agent's host reported for this item. A command that ended well does not prove every test passed, and no output is kept here.\n"
     );
     if !listed.is_empty() {
         out.push_str("\n| Command | In | Stands | Attempts | Last result |\n| --- | --- | --- | ---: | --- |\n");
@@ -686,9 +690,13 @@ pub fn section(
             );
         }
     }
-    out.push_str(CLOSE);
-    out.push('\n');
     out
+}
+
+/// The section of a receipt that links the page kept in the folder `folder` beside it.
+#[must_use]
+pub fn link(folder: &str) -> String {
+    format!("{OPEN}\n**What ran:** [{PAGE}](./{folder}/{PAGE})\n{CLOSE}\n")
 }
 
 /// A repeated command's line and one line for each of its attempts.
@@ -986,7 +994,7 @@ mod tests {
             seen(2, "cargo test a::one", Outcome::Passed, ALL_PASS),
         ]);
         assert_eq!(found[0].standing(), "failed (exit 101)");
-        let text = section("", &found, &[], &|at| format!("0{at}:00"));
+        let text = page("", &found, &[], &|at| format!("0{at}:00"));
         assert!(
             text.contains("| `cargo test` | . | failed (exit 101) | 1 |"),
             "{text}"
@@ -1015,15 +1023,16 @@ mod tests {
     }
 
     #[test]
-    fn the_section_sits_at_the_foot_and_is_replaced_in_place() {
+    fn the_link_sits_at_the_foot_and_is_replaced_in_place() {
         let found = groups(&[
             seen(1, "cargo test", Outcome::Failed, TWO_FAIL),
             seen(2, "cargo test", Outcome::Failed, OTHER_TWO_FAIL),
             seen(3, "cargo test", Outcome::Passed, ALL_PASS),
         ]);
-        let first = section("", &found[..], &[], &|at| format!("0{at}:00"));
-        assert!(first.contains("| `cargo test` | . | passed after 2 failed attempts | 3 | test result: ok. 3 passed; 0 failed; 0 ignored |"), "{first}");
-        assert!(first.contains("  - 02:00 failed (exit 101): test result: FAILED. 1 passed; 2 failed; 0 ignored; appeared: `c::new`; cleared: `a::one`; still failing: `a::two`"), "{first}");
+        let listed = page("", &found[..], &[], &|at| format!("0{at}:00"));
+        assert!(listed.contains("| `cargo test` | . | passed after 2 failed attempts | 3 | test result: ok. 3 passed; 0 failed; 0 ignored |"), "{listed}");
+        assert!(listed.contains("  - 02:00 failed (exit 101): test result: FAILED. 1 passed; 2 failed; 0 ignored; appeared: `c::new`; cleared: `a::one`; still failing: `a::two`"), "{listed}");
+        let first = link("01-work");
         let receipt = "# 1. Work\n\n## Verification\n\nIt passes.\n\n<!-- item: 1. Work -->\n";
         let once = redraw(receipt, &first);
         assert!(
@@ -1040,7 +1049,7 @@ mod tests {
             receipt,
             "nothing observed leaves no section"
         );
-        assert_eq!(section("", &[], &[], &|_| String::new()), "");
+        assert_eq!(page("", &[], &[], &|_| String::new()), "");
     }
 
     #[test]
@@ -1050,7 +1059,13 @@ mod tests {
             seen(1, &shown, Outcome::Passed, CLOSE),
             seen(2, "cargo test", Outcome::Passed, ALL_PASS),
         ]);
-        let drawn = section("", &found, &[], &|_| String::new());
+        // The list as an earlier version wrote it into the receipt.
+        let drawn = page("", &found, &[], &|_| String::new()).replacen(
+            TITLE,
+            &format!("{OPEN}\n{HEADING}"),
+            1,
+        ) + CLOSE
+            + "\n";
         let receipt = "# 1. Work\n\nIt passes.\n\n<!-- item: 1. Work -->\n";
         let once = redraw(receipt, &drawn);
         assert_eq!(redraw(&once, &drawn), once);
@@ -1064,6 +1079,10 @@ mod tests {
             &format!("{cut}\n{headless}\n{drawn}\n<!-- item"),
         );
         assert_eq!(redraw(&piled, &drawn), with_table);
+        assert_eq!(
+            redraw(&piled, ""),
+            with_table.replace(&format!("{drawn}\n"), "")
+        );
     }
 
     #[test]
@@ -1080,7 +1099,7 @@ mod tests {
             look(5, "git log --oneline"),
         ]);
         let receipt = "# 1. Work\n\n- `git diff --check` is clean.\n";
-        let text = section(receipt, &found, &[], &|at| format!("0{at}:00"));
+        let text = page(receipt, &found, &[], &|at| format!("0{at}:00"));
         for listed in ["| `cargo test` |", "| `git diff --check` |"] {
             assert!(text.contains(listed), "{listed}: {text}");
         }
@@ -1090,12 +1109,9 @@ mod tests {
         );
         assert!(!text.contains("cat src/main.rs"), "{text}");
         assert!(!text.contains("git log"), "{text}");
-        // What the section said before is not the receipt naming it.
-        let drawn = redraw(receipt, &text);
-        assert_eq!(
-            section(&drawn, &found, &[], &|at| format!("0{at}:00")),
-            text
-        );
+        // A list an earlier version wrote into the receipt is not the receipt naming it.
+        let drawn = redraw(receipt, &format!("{OPEN}\n{text}{CLOSE}\n"));
+        assert_eq!(page(&drawn, &found, &[], &|at| format!("0{at}:00")), text);
     }
 
     #[test]

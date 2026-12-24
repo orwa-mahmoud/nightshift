@@ -13,7 +13,6 @@ import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { EvidenceImage } from "./EvidenceImage";
 import { GateChecks } from "./GateChecks";
-import { useReceiptCommands } from "./api";
 import { Fact, RecordPart } from "./RecordPart";
 import { linkedPath, MARKDOWN_FILE, receiptImageUrl, recordFileUrl } from "./paths";
 import type { ReceiptParts, ReceiptSectionKind, ReceiptSession } from "./receipt-parts";
@@ -227,7 +226,6 @@ export const ReceiptView = ({ projectId, shiftId, receipt, shift, onOpenReceipt 
   const evidencePaths = useMemo(() => new Set((shift?.evidence ?? []).filter((entry) => entry.kind === EVIDENCE_KINDS.file).map((entry) => entry.path)), [shift]);
   const receiptIds = useMemo(() => new Set((shift?.receipts ?? []).map((entry) => entry.id)), [shift]);
   const context = useMemo(() => receiptContext({ projectId, shiftId, folder, receiptIds, onOpenReceipt }), [projectId, shiftId, folder, receiptIds, onOpenReceipt]);
-  const commands = useReceiptCommands(projectId, shiftId, receipt.id).data;
   const checks = (shift?.checks ?? []).filter((check) => receipt.itemId !== null && check.itemId === receipt.itemId);
   const unverified = shift !== null && !asksForNoChecks(shift) && shift.review.findings.some((finding) => finding.kind === FINDING_KINDS.unverified && finding.receiptId === receipt.id);
   const gates = checks.length > 0 && (
@@ -298,16 +296,10 @@ export const ReceiptView = ({ projectId, shiftId, receipt, shift, onOpenReceipt 
           {t("receipt.none", { sections: empty.map((section) => section.heading).join(" · ") })}
         </Text>
       )}
-      {commands !== undefined && commands.groups.length > 0 ? (
+      {parts.ran !== null && (
         <RecordPart title={t("receipt.parts.ran")} part="ran">
-          <WhatRan projectId={projectId} shiftId={shiftId} commands={commands} />
+          <WhatRan projectId={projectId} shiftId={shiftId} receiptId={receipt.id} written={<Blocks blocks={parts.ran} context={context} />} />
         </RecordPart>
-      ) : (
-        parts.ran !== null && (
-          <RecordPart title={t("receipt.parts.ran")} part="ran">
-            <Blocks blocks={parts.ran.blocks} context={context} />
-          </RecordPart>
-        )
       )}
       {(parts.sessions.length > 0 || parts.tokens !== null) && (
         <RecordPart title={t("receipt.parts.sessions")} part="sessions">

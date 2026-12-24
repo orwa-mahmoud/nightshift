@@ -446,7 +446,7 @@ pub fn session_row(site: &Site, label: &str, ended: &str) {
     }
     if let Err(e) = crate::observed::redraw(site, &receipt, label) {
         eprintln!(
-            "ns: the commands that ran were not drawn in {}: {e}",
+            "ns: the commands that ran were not listed beside {}: {e}",
             receipt.display()
         );
     }

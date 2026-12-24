@@ -489,6 +489,14 @@
               ],
               "description": "on keeps one diagram of the components the shift touched, receipts/architecture.md, written by the first item ticked and updated by a later item that changes the structure, each version snapshotted into its item's evidence folder."
             },
+            "commands": {
+              "type": "string",
+              "enum": [
+                "off",
+                "on"
+              ],
+              "description": "on lists the commands that ran for each item, how each ended and its attempts, on a page of its own, commands.md in the item's evidence folder, and the receipt links it. off writes no list; the runtime still records how each command ended."
+            },
             "default": {
               "type": "string",
               "description": "The evidence every item should carry when its own Evidence line says nothing. Empty asks for none."

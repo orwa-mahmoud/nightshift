@@ -1249,6 +1249,10 @@
             "name": "Diagram of the parts",
             "hint": "One diagram of the parts the shift touched, kept up to date."
           },
+          "commands": {
+            "name": "Page of what ran",
+            "hint": "The commands of each item and how they ended, in a file of its own that the receipt links."
+          },
           "kindsPaths": {
             "name": "Evidence: folders under their older name",
             "hint": "Read while the newer setting of this catalog is empty."

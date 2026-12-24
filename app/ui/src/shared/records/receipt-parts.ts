@@ -28,8 +28,8 @@ export interface ReceiptParts {
   /** What the receipt says before its first section. */
   readonly lead: readonly Block[];
   readonly sections: readonly RecordSection[];
-  /** What the receipt's own text says ran, kept for a reader whose computer holds no record of the commands. */
-  readonly ran: RecordSection | null;
+  /** What the receipt's own text holds of the commands that ran: the link to their page, or the list an earlier version wrote; null when it holds neither. */
+  readonly ran: readonly Block[] | null;
   /** Where the item's time went, as the runtime wrote it under the receipt. */
   readonly timeStates: readonly Block[];
 }
@@ -37,7 +37,7 @@ export interface ReceiptParts {
 // The mark of a block opens a line: a command the receipt lists may name one inside its own.
 const USAGE_BLOCK = /^<!-- usage -->[\s\S]*?^<!-- \/usage -->/m;
 /** The commands the runtime observed, which the view draws from their records and not from this text. A receipt may hold copies of the block, and one may lack its first mark. */
-const COMMANDS_BLOCK = /^(?:<!-- commands -->\n)?(## What ran\n[\s\S]*?)^<!-- \/commands -->/gm;
+const COMMANDS_BLOCK = /^(?:<!-- commands -->\n)?((?:## What ran\n|\*\*What ran:\*\*)[\s\S]*?)^<!-- \/commands -->/gm;
 /** What is left of a copy that was cut inside one of its rows: from the rest of that row to the end mark. */
 const CUT_COMMANDS = /^(?!\||#|<!--).*\|\n(?:(?!#|<!--).*\n)*<!-- \/commands -->/gm;
 const NAV_BLOCK = /^<!-- nightshift:nav -->[\s\S]*?^<!-- \/nightshift:nav -->/m;
@@ -90,7 +90,8 @@ export const receiptParts = (markdown: string): ReceiptParts => {
     .split("\n")
     .map(sessionOf)
     .filter((session) => session !== null);
-  const ran = [...markdown.matchAll(COMMANDS_BLOCK)].at(-1)?.[1] ?? "";
+  const ran = [...markdown.matchAll(COMMANDS_BLOCK)].at(-1)?.[1];
+  const ranParts = ran === undefined ? null : recordParts(ran);
   const parts = recordParts(markdown.replace(USAGE_BLOCK, "").replace(NAV_BLOCK, "").replace(COMMANDS_BLOCK, "").replace(CUT_COMMANDS, "").replace(TIME_STATES_BLOCK, ""));
   const numbered = numberedTitle(parts.title ?? "");
   return {
@@ -100,7 +101,7 @@ export const receiptParts = (markdown: string): ReceiptParts => {
     sessions,
     lead: parts.lead,
     sections: parts.sections,
-    ran: recordParts(ran).sections[0] ?? null,
+    ran: ranParts && (ranParts.sections[0]?.blocks ?? ranParts.lead),
     timeStates: parseBlocks(TIME_STATES_BLOCK.exec(markdown)?.[1] ?? ""),
   };
 };

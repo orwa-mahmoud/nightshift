@@ -371,6 +371,8 @@
       "missing": "Missing"
     },
     "ran": {
+      "show": "Show what ran",
+      "hide": "Hide what ran",
       "note": "These are the commands the agent itself reported running. A command that ended well does not prove every test passed.",
       "outcomes": {
         "passed": "Passed",

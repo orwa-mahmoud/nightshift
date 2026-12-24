@@ -72,8 +72,9 @@ order, the deadline, the policy and the other markers below.
 
 | File | Written by | What to know |
 |---|---|---|
-| `shifts/<shift>/receipts/<NN>-<slug>-<id>.md` | The agent writes the prose; the runtime its Tokens, Time, Sessions and What ran sections | One per item, found by its id and renamed between shifts to follow the item |
+| `shifts/<shift>/receipts/<NN>-<slug>-<id>.md` | The agent writes the prose; the runtime its Tokens, Time and Sessions sections | One per item, found by its id and renamed between shifts to follow the item |
 | `shifts/<shift>/receipts/<NN>-<slug>-<id>/` | The agent; reviews and competitions, by their commands | The item's evidence, `reviews/review-<n>.md`, and the owner's comments |
+| `shifts/<shift>/receipts/<NN>-<slug>-<id>/commands.md` | The runtime, while `receipts.evidence.commands` is on | What ran for the item; the receipt links it |
 | `shifts/<shift>/receipts/README.md` | Rebuilt | The index, with `timeline.svg` |
 | `shifts/<shift>/receipts/architecture.md` | The agent, while `receipts.evidence.architecture` is on | One diagram of what the shift touched |
 | `shifts/<shift>/receipts/shift-map.md` | Rebuilt at each tick, while `receipts.evidence.fileMap` is on | The files the shift changed |

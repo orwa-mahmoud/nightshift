@@ -1,13 +1,13 @@
 import type { CommandAttempt, CommandGroup, CommandOutcome, ReceiptCommands } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
-import { Alert, Badge, Button, Code, Group, Stack, Text } from "@mantine/core";
+import { Alert, Badge, Box, Button, Code, Group, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { Folded } from "@shared/ui/Folded";
 import { StateView } from "@shared/ui/StateView";
 import { IconAlertTriangle } from "@tabler/icons-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useCommandOutput } from "./api";
+import { useCommandOutput, useReceiptCommands } from "./api";
 import { isoOfEpoch } from "@core/time";
 
 const OUTCOME_COLOURS: Readonly<Record<CommandOutcome, string>> = {
@@ -176,7 +176,7 @@ const inReadingOrder = (groups: readonly CommandGroup[]): readonly CommandGroup[
  * The commands the agent's host reported for an item: each command once, how it stands, its
  * attempts on request, and a command's output only when someone asks for it.
  */
-export const WhatRan = ({ projectId, shiftId, commands }: Readonly<{ projectId: string; shiftId: string; commands: ReceiptCommands }>) => {
+const Commands = ({ projectId, shiftId, commands }: Readonly<{ projectId: string; shiftId: string; commands: ReceiptCommands }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   return (
     <Stack gap="sm" data-testid="what-ran">
@@ -194,6 +194,40 @@ export const WhatRan = ({ projectId, shiftId, commands }: Readonly<{ projectId: 
       <Folded items={inReadingOrder(commands.groups)} rows={FIRST_COMMANDS}>
         {(group) => <CommandCard key={`${group.scope}\n${group.shown}`} group={group} projectId={projectId} shiftId={shiftId} />}
       </Folded>
+    </Stack>
+  );
+};
+
+interface Props {
+  readonly projectId: string;
+  readonly shiftId: string;
+  readonly receiptId: string;
+  readonly written: ReactNode;
+}
+
+/** What the records hold of an item's commands, or `written`, the receipt's own words, where they hold none. */
+const Recorded = ({ projectId, shiftId, receiptId, written }: Readonly<Props>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const commands = useReceiptCommands(projectId, shiftId, receiptId);
+  if (commands.isPending) return <Text size="xs" c="dimmed">{t("receipt.ran.loading")}</Text>;
+  if (commands.data === undefined || commands.data.groups.length === 0) return written;
+  return <Commands projectId={projectId} shiftId={shiftId} commands={commands.data} />;
+};
+
+/** The commands that ran for an item, closed until someone asks: a long item runs hundreds. */
+export const WhatRan = (props: Readonly<Props>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const [open, setOpen] = useState(false);
+  return (
+    <Stack gap="sm" align="flex-start">
+      <Button size="compact-sm" variant="subtle" aria-expanded={open} onClick={() => { setOpen((was) => !was); }}>
+        {open ? t("receipt.ran.hide") : t("receipt.ran.show")}
+      </Button>
+      {open && (
+        <Box w="100%">
+          <Recorded {...props} />
+        </Box>
+      )}
     </Stack>
   );
 };
