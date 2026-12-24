@@ -81,6 +81,11 @@ impl Main<'_> {
         } else {
             v.ok(&format!("punch-list open={open} ticked={ticked}"));
         }
+        for line in nightshift_domain::punch::unread_items(text.as_deref().unwrap_or_default()) {
+            v.warn(&format!(
+                "punch-list \"{line}\" is not read as an item, so the shift leaves it out - open its line with `- [ ]`"
+            ));
+        }
         for (item, said) in nightshift_domain::budget::unread(text.as_deref().unwrap_or_default()) {
             v.warn(&format!(
                 "budget {item} sets no limit: \"{said}\" does not read as a budget - write it as `Budget: soft 30m / 1M tokens, hard 1h 30m`"

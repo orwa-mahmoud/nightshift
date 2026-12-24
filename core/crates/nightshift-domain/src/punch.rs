@@ -947,6 +947,29 @@ fn open_box(line: &str) -> bool {
     c.next() == Some('[') && c.next().is_some_and(char::is_whitespace) && c.next() == Some(']')
 }
 
+/// Whether a line at the margin was meant as an open item, and no reader takes it for one: its
+/// bullet is `*`, `+` or a number, or its box or the space before it is not written as `- [ ]`.
+fn misses_the_item_shape(line: &str) -> bool {
+    let after_bullet = line.strip_prefix(['-', '*', '+']).or_else(|| {
+        line.trim_start_matches(|c: char| c.is_ascii_digit())
+            .strip_prefix(['.', ')'])
+    });
+    let boxed = after_bullet
+        .and_then(|rest| rest.trim_start().strip_prefix('['))
+        .and_then(|rest| rest.trim_start().strip_prefix(']'));
+    // `[](…)` is a link.
+    checkbox(line).is_none() && boxed.is_some_and(|rest| !rest.starts_with('('))
+}
+
+/// The lines under `## Items` a person meant as open items and no reader takes for one, in order.
+#[must_use]
+pub fn unread_items(text: &str) -> Vec<&str> {
+    items_section(text)
+        .filter(|line| misses_the_item_shape(line))
+        .map(str::trim_end)
+        .collect()
+}
+
 /// Every open box in a file with no `## Items` heading: a work order.
 #[must_use]
 pub fn open_boxes_anywhere(text: &str) -> usize {
@@ -1005,6 +1028,15 @@ mod tests {
                 .map(|i| i.id.as_str())
                 .collect::<Vec<_>>(),
             ["aa11", "bb22", ""]
+        );
+    }
+
+    #[test]
+    fn an_open_item_written_another_way_is_told_apart_from_one_that_reads() {
+        let list = "* [ ] above\n## Items\n- [ ] A\n* [ ] B\n1. [ ] C\n- [] D\n-[ ] E\n- [x] F\n  - [ ] part of F\n- [](link)\n- plain\n";
+        assert_eq!(
+            unread_items(list),
+            ["* [ ] B", "1. [ ] C", "- [] D", "-[ ] E"]
         );
     }
 
