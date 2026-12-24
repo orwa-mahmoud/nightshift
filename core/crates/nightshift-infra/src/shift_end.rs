@@ -5,6 +5,7 @@
 //! once the ended marker is a real file and the armed marker is gone.
 
 use std::fs;
+use std::path::Path;
 use std::process::{Command, Stdio};
 
 use nightshift_domain::agent_line;
@@ -16,7 +17,7 @@ use crate::shift_records::{receipts_enabled, session_present};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 use crate::{
-    archive, control, decision_pages, gate_usage, lease, receipts_index, resources, shift_log,
+    archive, control, decision_pages, gate_usage, git, lease, receipts_index, resources, shift_log,
     subagent_work,
 };
 
@@ -249,52 +250,34 @@ fn receipts_commit(site: &Site, summary: &str) {
     if !matches!(auto.as_str(), "true" | "TRUE" | "1" | "yes" | "YES") {
         return;
     }
-    let ns = site.state().root();
-    let add = Command::new("git")
-        .arg("-C")
-        .arg(ns)
-        .args(["add", "-A"])
-        .output();
-    if let Err(e) = add {
-        shift_log::note(site, &format!("receipts commit failed: {e}"));
-        return;
+    if let Err(why) = commit_all(site.state().root(), summary) {
+        let first = why.lines().next().unwrap_or_default();
+        shift_log::note(site, &format!("receipts commit failed: {first}"));
     }
-    match Command::new("git")
-        .arg("-C")
-        .arg(ns)
-        .args([
-            "-c",
-            "user.name=nightshift",
-            "-c",
-            "user.email=nightshift@localhost",
-            "-c",
-            "commit.gpgsign=false",
-            "commit",
-            "-q",
-            "-m",
-            summary,
-        ])
-        .output()
-    {
-        Ok(out) if out.status.success() => {}
-        Ok(out) => {
-            let text = format!(
-                "{}{}",
-                String::from_utf8_lossy(&out.stdout),
-                String::from_utf8_lossy(&out.stderr)
-            );
-            if !text.contains("nothing to commit") && !text.contains("nothing added") {
-                shift_log::note(
-                    site,
-                    &format!(
-                        "receipts commit failed: {}",
-                        text.lines().next().unwrap_or("")
-                    ),
-                );
-            }
-        }
-        Err(e) => shift_log::note(site, &format!("receipts commit failed: {e}")),
+}
+
+/// Commit all that changed in the repository `dir`, when anything did.
+fn commit_all(dir: &Path, summary: &str) -> Result<(), String> {
+    let done = |code| code == 0;
+    git::exchange(dir, &["add", "-A"], b"", done)?;
+    let staged = ["diff", "--cached", "--quiet"];
+    let (unchanged, _) = git::exchange(dir, &staged, b"", |code| matches!(code, 0 | 1))?;
+    if unchanged == 0 {
+        return Ok(());
     }
+    let commit = [
+        "-c",
+        "user.name=nightshift",
+        "-c",
+        "user.email=nightshift@localhost",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "-q",
+        "-m",
+        summary,
+    ];
+    git::exchange(dir, &commit, b"", done).map(|_| ())
 }
 
 /// Fire the owner's notify command once per shift with a one-line summary. Its output stays
