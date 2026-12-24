@@ -57,10 +57,7 @@ pub fn error_result(text: &str) -> Option<String> {
 /// printed nothing".
 #[must_use]
 pub fn cli_text(log: &Path) -> String {
-    let text = crate::state_dir::is_plain_file(log)
-        .then(|| fs::read_to_string(log).ok())
-        .flatten()
-        .unwrap_or_default();
+    let text = crate::record_files::shown(log);
     if let Some(error) = error_result(&text) {
         return nightshift_domain::line_ends::one_line(&error);
     }

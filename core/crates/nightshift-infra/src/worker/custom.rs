@@ -143,7 +143,7 @@ pub fn custom_usage(log: &Path, format: &str, input: &str, output: &str) -> Opti
     {
         return None;
     }
-    let text = fs::read_to_string(log).ok()?;
+    let text = crate::record_files::shown(log);
     let last = text
         .lines()
         .map(str::trim)

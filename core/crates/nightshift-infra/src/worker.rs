@@ -729,6 +729,14 @@ mod tests {
         // The summary of a turn may follow its result.
         fs::write(&log, format!("{result}\n{{\"type\":\"system\"}}\n")).unwrap();
         assert!(cli_text(&log).starts_with("You've hit your weekly limit"));
+        // A tool's raw output may hold bytes that are no text.
+        fs::write(&log, b"caf\xe9 closed\nInvalid API key\n").unwrap();
+        assert!(cli_text(&log).ends_with("closed Invalid API key"));
+        fs::write(&log, b"caf\xe9 closed\n{\"in\":5,\"out\":7}\n").unwrap();
+        assert_eq!(
+            custom_usage(&log, "json-line", "in", "out").as_deref(),
+            Some("input=5,output=7")
+        );
         fs::remove_dir_all(&dir).unwrap();
     }
 
