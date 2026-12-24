@@ -189,6 +189,29 @@ describe("Retention", () => {
     await waitFor(() => { expect(posts).toEqual([{ url: BASE, body: { approved: [{ path: OLD_SHIFT.path, fingerprint: "f-shift" }] } }]); });
   });
 
+  it("removes a candidate that changed since the first try by what it holds now", async () => {
+    let fingerprint = "f-log";
+    stubFetch(({ url, method, body }) => {
+      if (url !== BASE) return new Response(null, { status: 404 });
+      if (method !== "POST") return Response.json({ ...PREVIEW, candidates: [{ ...OLD_LOG, fingerprint }] });
+      posts.push({ url, body });
+      fingerprint = "f-log-now";
+      return Response.json(APPLIED);
+    });
+    start();
+    const remove = async () => {
+      await userEvent.click(await screen.findByRole("button", { name: "Approve all" }));
+      await waitFor(() => { expect(screen.getByRole("button", { name: "Remove approved" })).toBeEnabled(); });
+      await userEvent.click(screen.getByRole("button", { name: "Remove approved" }));
+      await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove them" }));
+    };
+    await remove();
+    await screen.findByTestId("retention-applied");
+    await remove();
+    await waitFor(() => { expect(posts).toHaveLength(2); });
+    expect(posts[1]?.body).toEqual({ approved: [{ path: OLD_LOG.path, fingerprint: "f-log-now" }] });
+  });
+
   it("shows why each protected item is kept, and after an apply each skip with its reason and expiry told from missing evidence", async () => {
     start();
     const kept = await screen.findAllByTestId("retention-protected");

@@ -60,6 +60,8 @@ export const Retention = ({ projectId, where }: Readonly<{ projectId: string; wh
   const candidates = preview.data?.candidates ?? [];
   const armed = preview.data?.armed ?? null;
   const paths = candidates.map((candidate) => candidate.path);
+  /** The candidates as they are now: one that changes keeps its path, and is approved by what it holds. */
+  const standing = candidates.map(({ path, fingerprint }) => `${path} ${fingerprint}`).join("|");
   const approved = candidates.filter((candidate) => chosen.includes(candidate.path));
   const unrecoverable = approved.filter((candidate) => !candidate.exported).length;
   const refresh = () => queryClient.invalidateQueries({ queryKey: retentionKey(projectId) });
@@ -100,7 +102,7 @@ export const Retention = ({ projectId, where }: Readonly<{ projectId: string; wh
         return answer;
       },
     }),
-    [projectId, paths.join("|"), armed, queryClient],
+    [projectId, standing, armed, queryClient],
   );
 
   useAction(
@@ -126,7 +128,7 @@ export const Retention = ({ projectId, where }: Readonly<{ projectId: string; wh
         return answer;
       },
     }),
-    [projectId, paths.join("|"), records, queryClient],
+    [projectId, standing, records, queryClient],
   );
 
   useAction(
