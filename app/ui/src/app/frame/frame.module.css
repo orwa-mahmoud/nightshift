@@ -268,3 +268,28 @@
     border-inline-start: none;
   }
 }
+
+/* On paper the page runs on from sheet to sheet under its name. */
+@media print {
+  .strip,
+  .scroller {
+    position: static;
+    height: auto;
+    overflow: visible;
+  }
+
+  .content,
+  .content:has([data-fill-page]) {
+    max-width: none;
+    height: auto;
+    padding: 0;
+  }
+
+  .background,
+  .barTools,
+  .barActions,
+  .update,
+  .said {
+    display: none;
+  }
+}

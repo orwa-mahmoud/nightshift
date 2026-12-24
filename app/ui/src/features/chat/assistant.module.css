@@ -93,3 +93,8 @@
   min-height: 0;
   padding: var(--mantine-spacing-sm);
 }
+
+@media print {
+  .launcher,
+  .panel { display: none; }
+}

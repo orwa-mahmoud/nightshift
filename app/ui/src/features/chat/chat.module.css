@@ -165,3 +165,14 @@
   flex: 1;
   min-width: 0;
 }
+
+/* On paper a conversation is its messages. */
+@media print {
+  .page { height: auto; }
+
+  .column { max-width: none; }
+
+  .composer,
+  .actions,
+  .toEnd { display: none; }
+}

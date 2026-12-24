@@ -149,3 +149,7 @@
     transform: translateY(var(--indicator-translate-y));
   }
 }
+
+@media print {
+  .dock { display: none; }
+}

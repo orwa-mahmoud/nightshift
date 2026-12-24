@@ -1,0 +1,45 @@
+/*
+ * On paper: the page, or the record open over it, from its beginning to its end. What only works on a
+ * screen stays out: the dock, the assistant, the buttons that float and the shade behind a dialog.
+ */
+@media print {
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  /* Each prints whole, not only the part that was scrolled into view. */
+  .mantine-Modal-inner,
+  .mantine-Modal-header {
+    position: static !important;
+  }
+
+  .mantine-Modal-inner { padding: 0 !important; }
+
+  .mantine-Modal-content,
+  .mantine-ScrollArea-root,
+  .mantine-ScrollArea-viewport {
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+  }
+
+  .mantine-Modal-overlay,
+  .mantine-Modal-close,
+  .mantine-Affix-root,
+  .mantine-ScrollArea-scrollbar {
+    display: none !important;
+  }
+
+  /* What lies open over the page is what is read, so the page behind it stays out. */
+  body:has(.mantine-Modal-content) #root { display: none; }
+
+  h1,
+  h2,
+  h3,
+  h4 { break-after: avoid; }
+}
