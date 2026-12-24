@@ -501,7 +501,10 @@ fn pointer_resolves(live: &Path, rel: &str, ns: &Path) -> bool {
 
 /// A `broken archive pointer` snag for `rel`, once, in the snag log at `snag`.
 fn log_broken_pointer(snag: &Path, rel: &str) -> Result<(), Failure> {
-    let have = fs::read_to_string(snag).unwrap_or_default();
+    let have = write::text_to_change(snag).map_err(|e| {
+        eprintln!("archive-receipts: {} cannot be read: {e}", snag.display());
+        2_u8
+    })?;
     if have.contains(&format!("broken archive pointer · {rel} ")) {
         return Ok(());
     }

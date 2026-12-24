@@ -62,6 +62,17 @@ fn refuse_link(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// The text of `path` for a change of it to start from: none when it is not there.
+///
+/// # Errors
+/// It is there and cannot be read as text, so a change would drop what it holds.
+pub fn text_to_change(path: &Path) -> io::Result<String> {
+    match fs::read_to_string(path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(String::new()),
+        read => read,
+    }
+}
+
 /// Replace `path` with `text`, atomically. A link at `path` is refused.
 ///
 /// # Errors
