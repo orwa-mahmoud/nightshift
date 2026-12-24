@@ -13,7 +13,7 @@ import { useCatalog } from "@shared/catalog/context";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import { RECEIPT_STATUSES } from "@contracts/catalog";
-import { agentsActHere, followPerson, SCREEN_ID } from "./acting-screen";
+import { agentsActHere, followPerson, SCREEN_ID } from "@shared/acting-screen";
 
 const REPORT_DELAY_MS = 200;
 
