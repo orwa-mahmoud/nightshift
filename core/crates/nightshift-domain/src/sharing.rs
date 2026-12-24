@@ -224,21 +224,39 @@ pub fn inside_path(raw: &str, records: &str) -> Result<String, String> {
     Ok(text.to_owned())
 }
 
+/// Each line of the ignore file, and whether it is of Nightshift's block, its markers included. A
+/// block without its closing line, as a merge can leave one, ends at the first empty line: what
+/// follows is the person's.
+fn lines_of(text: &str) -> Vec<(&str, bool)> {
+    let lines: Vec<&str> = text
+        .lines()
+        .map(|line| line.strip_suffix('\r').unwrap_or(line))
+        .collect();
+    let mut out = Vec::with_capacity(lines.len());
+    let mut until = 0;
+    for (at, line) in lines.iter().enumerate() {
+        if at >= until && *line == BEGIN {
+            let rest = &lines[at + 1..];
+            let own = rest.iter().take_while(|l| **l != BEGIN).count();
+            let closed = rest[..own].iter().position(|l| *l == END).map(|e| e + 1);
+            let ends = closed.or_else(|| rest[..own].iter().position(|l| l.is_empty()));
+            until = at + 1 + ends.unwrap_or(own);
+        }
+        out.push((*line, at < until));
+    }
+    out
+}
+
 /// The ignore file split around Nightshift's block: the person's text with the block taken out
 /// (an empty line marks where it stood) and the block's own lines, between its markers.
 #[must_use]
 pub fn split(text: &str) -> (Vec<String>, Vec<String>) {
-    let (mut person, mut block, mut inside) = (Vec::new(), Vec::new(), false);
-    for line in text.lines() {
-        let line = line.strip_suffix('\r').unwrap_or(line);
-        if !inside && line == BEGIN {
-            inside = true;
-        } else if inside && line == END {
-            inside = false;
-        } else if inside {
-            block.push(line.to_owned());
-        } else {
+    let (mut person, mut block) = (Vec::new(), Vec::new());
+    for (line, is_ours) in lines_of(text) {
+        if !is_ours {
             person.push(line.to_owned());
+        } else if line != BEGIN && line != END {
+            block.push(line.to_owned());
         }
     }
     (person, block)
@@ -277,19 +295,12 @@ pub fn recorded(block: &[String]) -> Choices {
 pub fn with_block(text: &str, block: &[String]) -> String {
     let mut out: Vec<String> = Vec::new();
     let mut placed = false;
-    let mut inside = false;
-    for line in text.lines() {
-        let line = line.strip_suffix('\r').unwrap_or(line);
-        if inside {
-            inside = line != END;
-        } else if line == BEGIN {
-            inside = true;
-            if !placed {
-                push_block(&mut out, block);
-                placed = true;
-            }
-        } else {
+    for (line, is_ours) in lines_of(text) {
+        if !is_ours {
             out.push(line.to_owned());
+        } else if !placed {
+            push_block(&mut out, block);
+            placed = true;
         }
     }
     if !placed && !block.is_empty() {
@@ -738,6 +749,16 @@ mod tests {
                 "/shifts/*/inbox/*",
                 "!/shifts/*/inbox/snag-log.md",
             ]
+        );
+    }
+
+    #[test]
+    fn a_block_that_lost_its_closing_line_takes_none_of_the_persons() {
+        let text = format!("/*\n{BEGIN}\n# choice plans shared\n!/plans/\n\n# mine\n/notes/\n");
+        assert_eq!(split(&text).1, ["# choice plans shared", "!/plans/"]);
+        assert_eq!(
+            with_block(&text, &["/x".to_owned()]),
+            format!("/*\n{BEGIN}\n/x\n{END}\n\n# mine\n/notes/\n")
         );
     }
 
