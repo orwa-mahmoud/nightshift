@@ -2,7 +2,8 @@ import type { TimelineEvent, TimelineKind } from "@contracts/timeline";
 import { AGENT_ROLES, SHIFT_STATES } from "@contracts/shifts";
 import { LEAVE_REASONS, TIMELINE_KINDS } from "@contracts/timeline";
 import { describe, expect, it } from "vitest";
-import { countedTo, momentsOfAgent, paceOf, paceOfAgent } from "./shift-insights";
+import { emptyShift } from "../../../test/shift";
+import { byStanding, countedTo, momentsOfAgent, paceOf, paceOfAgent } from "./shift-insights";
 
 const at = (minute: number) => `2026-12-06T04:${String(minute).padStart(2, "0")}:00+04:00`;
 const event = (kind: TimelineKind, minute: number, itemId: string | null = null): TimelineEvent => ({ id: `${kind}-${String(minute)}-${itemId ?? ""}`, kind, at: at(minute), itemId, decisionId: null, title: null, role: null, number: null, failed: false, left: null, said: null });
@@ -98,5 +99,12 @@ describe("one agent's pace", () => {
     expect([first.startAt, first.endAt, first.tookSeconds]).toEqual([at(10), at(22), 7 * 60]);
     const second = paceOfAgent(momentsOfAgent(events, agent(2)), { ...agent(2), state: SHIFT_STATES.armed }, Date.parse(at(30)));
     expect(second.tookSeconds).toBe(19 * 60);
+  });
+});
+
+describe("the order of the shifts that stand alike", () => {
+  it("has the tenth shift of a day before its second", () => {
+    const names = ["2026-12-24-shift-2", "2026-12-24", "2026-12-24-shift-10"].map((id) => emptyShift(id));
+    expect(byStanding(names).map(({ id }) => id)).toEqual(["2026-12-24-shift-10", "2026-12-24-shift-2", "2026-12-24"]);
   });
 });

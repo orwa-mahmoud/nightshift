@@ -259,6 +259,9 @@ export const withAgents = (shift: ShiftSummary, all: readonly ShiftSummary[]): S
   return { ...shift, tokens: agents.reduce((sum, agent) => addTokens(sum, agent.tokens), shift.tokens), models: [...models.values()] };
 };
 
+/** Orders shifts by name, the newest first: the tenth shift of a day comes before its second. */
+export const newestNameFirst = (left: string, right: string): number => right.localeCompare(left, undefined, { numeric: true });
+
 /** The shifts that are not filed, as a person looks for them: by how they stand, then the newest name first. */
 export const byStanding = (shifts: readonly ShiftSummary[]): ShiftSummary[] =>
-  [...shifts].sort((left, right) => placeInList(left) - placeInList(right) || right.id.localeCompare(left.id));
+  [...shifts].sort((left, right) => placeInList(left) - placeInList(right) || newestNameFirst(left.id, right.id));
