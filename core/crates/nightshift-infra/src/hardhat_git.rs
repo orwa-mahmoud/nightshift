@@ -195,7 +195,7 @@ impl Writes<'_> {
             };
             format!("BLOCKED: cannot tell which Git repository this {this} targets, so the {guard} cannot run. Run {run} from inside the repository.")
         };
-        let folder = self.folder_of(call).ok_or_else(cannot)?;
+        let folder = folder_of(self.site, self.cwd, call).ok_or_else(cannot)?;
         let top = git_top(&folder).ok_or_else(cannot)?;
         if let Some(at) = self.indexes.iter().position(|i| i.top == top) {
             return Ok((at, folder));
@@ -205,32 +205,32 @@ impl Writes<'_> {
         })?);
         Ok((self.indexes.len() - 1, folder))
     }
-
-    /// The folder `call` runs in: the one the command moved to, else the payload's, else the one
-    /// repository the project's work lands in.
-    fn folder_of(&self, call: &GitCall) -> Option<PathBuf> {
-        let workspace = self.site.workspace();
-        let base = if self.cwd.is_empty() {
-            workspace
-        } else {
-            Path::new(self.cwd)
-        };
-        if !call.folders.is_empty() {
-            return moved(base, &call.folders);
-        }
-        if git_top(base).is_some() {
-            return Some(base.to_path_buf());
-        }
-        repo_root(workspace).or_else(|| {
-            let target = crate::work_target::work_target(self.site).ok()?;
-            git::toplevel(&target).map(|_| target)
-        })
-    }
 }
 
 /// The refusal of a `verb` that names its Git folder or work tree itself.
 fn elsewhere(verb: &str, guard: &str) -> String {
     format!("BLOCKED: --git-dir/--work-tree point this {verb} somewhere the {guard} cannot verify. Run it from inside the repository instead.")
+}
+
+/// The folder `call` runs in: the one the command moved to, else the payload's `cwd`, else the one
+/// repository the project's work lands in.
+pub(crate) fn folder_of(site: &Site, cwd: &str, call: &GitCall) -> Option<PathBuf> {
+    let workspace = site.workspace();
+    let base = if cwd.is_empty() {
+        workspace
+    } else {
+        Path::new(cwd)
+    };
+    if !call.folders.is_empty() {
+        return moved(base, &call.folders);
+    }
+    if git_top(base).is_some() {
+        return Some(base.to_path_buf());
+    }
+    repo_root(workspace).or_else(|| {
+        let target = crate::work_target::work_target(site).ok()?;
+        git::toplevel(&target).map(|_| target)
+    })
 }
 
 fn git_top(dir: &Path) -> Option<PathBuf> {

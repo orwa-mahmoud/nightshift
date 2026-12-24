@@ -62,6 +62,7 @@ pub mod git;
 pub mod handoff;
 pub mod handover;
 pub mod hardhat;
+mod hardhat_clean;
 pub mod hardhat_command;
 mod hardhat_git;
 pub mod history;

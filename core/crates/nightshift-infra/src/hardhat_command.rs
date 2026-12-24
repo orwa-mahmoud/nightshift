@@ -186,8 +186,10 @@ pub fn command_reason(site: &Site, k: &Knobs, scrubbed: &str, cwd: &str) -> Opti
             ));
         }
     }
-    if let Some(r) = crate::hardhat_git::reason(site, k, scrubbed, cwd) {
-        return Some(r);
+    let git = crate::hardhat_git::reason(site, k, scrubbed, cwd)
+        .or_else(|| crate::hardhat_clean::reason(site, scrubbed, cwd));
+    if git.is_some() {
+        return git;
     }
     if !k.forbidden.is_empty()
         && ere_match(

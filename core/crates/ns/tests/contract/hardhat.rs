@@ -337,6 +337,50 @@ fn answer(f: &Fixture, command: &str) -> String {
 }
 
 #[test]
+fn a_git_clean_leaves_the_records_there() {
+    let f = Fixture::new("hh git clean");
+    armed(&f);
+    let git = |at: &std::path::Path, a: &[&str]| {
+        let ran = Command::new("git").args(a).current_dir(at).output();
+        assert!(ran.expect("git runs").status.success(), "git {a:?}");
+    };
+    std::fs::write(f.project.join(".gitignore"), "/.nightshift/\nbuild/\n").expect("file");
+    let checkout = f.project.join(".nightshift/worktrees/one");
+    for folder in [&f.project.join("build"), &f.project.join("src"), &checkout] {
+        std::fs::create_dir_all(folder).expect("folder");
+        std::fs::write(folder.join("made.txt"), "x").expect("file");
+    }
+    git(&f.project, &["init", "-q"]);
+    git(&checkout, &["init", "-q"]);
+    for passes in [
+        "git clean -fd",
+        "git clean -ndx",
+        "git clean -fdx -- build",
+        "git clean -fdxq -e .nightshift",
+        "cd src && git clean -fdx",
+        "cd .nightshift/worktrees/one && git clean -fdx",
+        "git stash -u",
+        "git stash pop",
+    ] {
+        assert_eq!(answer(&f, passes), "", "{passes}");
+    }
+    for refused in [
+        "git clean -fdx",
+        "git clean -ffdxq && npm install",
+        "git clean -fXd",
+        "git -C src clean -fdx ..",
+        "git stash --all",
+        "git stash push -a -m wip",
+    ] {
+        let said = answer(&f, refused);
+        assert!(
+            said.contains("where the project keeps the records"),
+            "{refused}: {said}"
+        );
+    }
+}
+
+#[test]
 fn a_git_write_is_judged_by_all_that_its_command_stages() {
     let f = Fixture::new("hh git writes");
     armed(&f);
