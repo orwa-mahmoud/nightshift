@@ -624,7 +624,7 @@ impl Page<'_> {
             sec.push(format!(
                 "- Merge: git -C \"{checkout}\" merge {}{branch}",
                 if has_diverged(&w.checkout, branch) {
-                    ""
+                    "--no-ff "
                 } else {
                     "--ff-only "
                 }
