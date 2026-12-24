@@ -23,10 +23,10 @@ use super::computer_use;
 use super::contract::value;
 use super::drafts::{self, Waiting};
 use super::findings::{self, Listed};
-use super::look_up::{decisions_of, finding_link, plain, shift_json, shifts, unreadable};
+use super::look_up::{decisions_of, finding_link, newest_first, plain, shift_json, unreadable};
 use super::named_projects;
 use super::projects::Summary;
-use super::shifts::Shift;
+use super::shifts::{self, Shift};
 use super::{find, health, plans};
 
 /// How many things the answer says need the person.
@@ -60,8 +60,9 @@ impl<'a> Project<'a> {
         let mut open = decisions_of(summary)?;
         // One filed with its shift is a record of that shift; it waits for nobody.
         open.retain(|d| d.state == Standing::Open && !d.archived);
+        let all =
+            shifts::all_asking(folder, processes).map_err(|e| unreadable(summary, "shifts", e))?;
         Ok(Self {
-            shifts: shifts(summary, processes)?,
             open,
             plans: plans::plans(folder)
                 .map_err(|e| unreadable(summary, "plans", e))?
@@ -69,7 +70,7 @@ impl<'a> Project<'a> {
                 .map(|p| (p.name, p.key))
                 .collect(),
             staged: drafts::waiting(folder).map_err(|e| unreadable(summary, "drafts", e))?,
-            findings: findings::open_asking(folder, processes)
+            findings: findings::open_among(folder, &all)
                 .map_err(|e| unreadable(summary, "snag logs", e))?,
             priorities: drafts::labels(folder)
                 .map_err(|e| unreadable(summary, "labels", e))?
@@ -78,6 +79,7 @@ impl<'a> Project<'a> {
                 .map_err(|e| unreadable(summary, "settings", e))?,
             computer: computer_use::together(folder)
                 .map_err(|e| unreadable(summary, "shifts", e))?,
+            shifts: newest_first(all),
             summary,
         })
     }

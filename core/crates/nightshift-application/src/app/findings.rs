@@ -9,7 +9,8 @@ use nightshift_infra::site::Site;
 use serde_json::Value;
 
 use super::plans::{base, line, object, PlansError};
-use super::{contract, shifts, verbs};
+use super::shifts::{self, Shift};
+use super::{contract, verbs};
 
 /// An open finding with the id of its shift's page.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,15 +34,37 @@ pub fn open(project: &Path) -> Result<Vec<Listed>, PlansError> {
 /// # Errors
 /// As [`open`].
 pub fn open_asking(project: &Path, processes: &Processes) -> Result<Vec<Listed>, PlansError> {
-    let site = Site::open(project, None).map_err(|e| PlansError::Unreadable(format!("{e:?}")))?;
-    let mut found = findings::open(&site).map_err(PlansError::Unreadable)?;
+    let found = newest_first(project)?;
     if found.is_empty() {
         return Ok(Vec::new());
     }
+    Ok(listed(
+        project,
+        found,
+        &shifts::all_asking(project, processes)?,
+    ))
+}
+
+/// [`open`], for a caller that has read `shifts`, every shift of the project, already.
+///
+/// # Errors
+/// As [`open`].
+pub fn open_among(project: &Path, shifts: &[Shift]) -> Result<Vec<Listed>, PlansError> {
+    Ok(listed(project, newest_first(project)?, shifts))
+}
+
+/// The open findings the project's logs hold, the newest shift's first and the project's own last.
+fn newest_first(project: &Path) -> Result<Vec<Found>, PlansError> {
+    let site = Site::open(project, None).map_err(|e| PlansError::Unreadable(format!("{e:?}")))?;
+    let mut found = findings::open(&site).map_err(PlansError::Unreadable)?;
     // Shift names carry their day or come in the order they were made; the project's own has none.
     found.sort_by(|a, b| b.shift.cmp(&a.shift));
-    let shifts = shifts::all_asking(project, processes)?;
-    Ok(found
+    Ok(found)
+}
+
+/// Each of `found` with its log's path and the id of its shift among `shifts`.
+fn listed(project: &Path, found: Vec<Found>, shifts: &[Shift]) -> Vec<Listed> {
+    found
         .into_iter()
         .map(|found| Listed {
             shift_id: shifts
@@ -51,7 +74,7 @@ pub fn open_asking(project: &Path, processes: &Processes) -> Result<Vec<Listed>,
             path: super::records::relative(project, &found.file),
             found,
         })
-        .collect())
+        .collect()
 }
 
 /// Refuse an `id` no finding can have, in words that name the open ones.
