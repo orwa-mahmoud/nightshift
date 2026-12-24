@@ -243,8 +243,8 @@ the author, or a reviewer who approved the latest commit, holds the role the cha
 
 | Change | Role |
 | --- | --- |
-| Every change but the two below | a maintainer, listed in [`.github/MAINTAINERS`](.github/MAINTAINERS) |
-| The Release Please pull request | a releaser, listed in [`.github/RELEASERS`](.github/RELEASERS) |
+| Every change but those below | a maintainer, listed in [`.github/MAINTAINERS`](.github/MAINTAINERS) |
+| The Release Please pull request, and the files that decide a version: the plugin's manifests, the marketplace files, `core/version.txt` and the Release Please files | a releaser, listed in [`.github/RELEASERS`](.github/RELEASERS) |
 | Workflows, the merge gate, `CODEOWNERS` and both lists | the repository owner |
 
 Each role holds the rights of the roles above it. The pull requests the release app opens after a
@@ -252,6 +252,9 @@ release, naming the published core or screens in the plugin, merge as a maintain
 release that follows a release of the core or the app needs no second approval: the releaser who
 merged that release gave it. A push after an approval returns the check to pending until the new
 commit is approved.
+
+Release tags (`v*`, `core-v*`, `app-v*`) are made by the release app. A release run started by hand, to
+publish a tag again, goes on only when a releaser started it.
 
 What decides the version is the subject line of your commits, so write them to the
 [Conventional Commits](https://www.conventionalcommits.org/) spec:

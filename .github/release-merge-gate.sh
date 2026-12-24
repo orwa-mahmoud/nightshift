@@ -4,7 +4,8 @@
 # its latest commit, holds the role the change needs:
 #
 #   maintainer        every change but the two below           .github/MAINTAINERS
-#   releaser          the Release Please pull request          .github/RELEASERS
+#   releaser          the Release Please pull request, and     .github/RELEASERS
+#                     the files that decide a version
 #   repository owner  workflows, this gate, the two rosters    the repository owner's login
 #
 # Each role includes the ones above it. The Release Please branch never counts its author: the
@@ -14,6 +15,9 @@
 # The release app's own login: the pull requests it opens after a release, naming the published
 # core or screens in the plugin, merge as a maintainer's do.
 RELEASE_APP_LOGIN='nightshift-release-gate[bot]'
+
+# The commit status main requires.
+AUTHORIZATION='Release merge authorization'
 
 # Role ranks, lowest first, shared by the jq program and the status text.
 MERGE_ROLES='["contributor", "maintainer", "releaser", "owner"]'
@@ -46,6 +50,13 @@ merge_authorization() {
       . == ".github/MAINTAINERS" or . == ".github/RELEASERS" or . == ".github/CODEOWNERS" or
       . == ".github/release-merge-gate.sh" or . == ".github/ship-plugin.sh" or
       startswith(".github/workflows/") or startswith(".github/actions/");
+    # What decides the version people are offered, and the marketplaces that offer it.
+    def version_file:
+      . == ".release-please-manifest.json" or . == "release-please-config.json" or
+      . == "release-please-plugin-config.json" or . == "core/version.txt" or
+      test("^plugins/nightshift/\\.[a-z]+-plugin/plugin\\.json$") or
+      . == ".claude-plugin/marketplace.json" or . == ".cursor-plugin/marketplace.json" or
+      . == ".agents/plugins/marketplace.json";
     def touches(f): any($files[]; any(.filename, .previous_filename; strings | f));
     def rank:
       ascii_downcase as $login |
@@ -61,7 +72,7 @@ merge_authorization() {
     ("release-please--branches--" + $pull.base.ref) as $release_ref |
     ($pull.head.ref == $release_ref or ($pull.head.ref | startswith($release_ref + "--components--"))) as $release_branch |
     (if $unlisted or touches(access_file) then 3
-     elif $release_branch then 2
+     elif $release_branch or touches(version_file) then 2
      else 1 end) as $needed |
     # Each reviewer counts once, by their latest decision; a comment decides nothing.
     (reduce ($reviews[] | select(.state == "APPROVED" or .state == "CHANGES_REQUESTED"
@@ -76,7 +87,7 @@ merge_authorization() {
     else
       "pending\tNeeds approval from " + ({
         "1": "a maintainer",
-        "2": "a releaser: the release pull request",
+        "2": "a releaser: a release, or the files that decide a version",
         "3": "the repository owner: workflow or access changes, or more files than GitHub lists"
       }[$needed | tostring])
     end' <<<"$1"
@@ -141,14 +152,26 @@ pull_snapshot() {
   jq -c '[.state, .head.sha, .head.ref, .base.sha, .base.ref, .base.repo.full_name]'
 }
 
+# already_reported <commit> — the commit carries a verdict.
+already_reported() {
+  gh api "repos/$GITHUB_REPOSITORY/commits/$1/status" |
+    jq -e --arg context "$AUTHORIZATION" 'any(.statuses[]; .context == $context)' >/dev/null
+}
+
 # report_merge_authorization — posts the authorization status on the commit the triggering run
-# checked, or the pull request's head commit when it was opened or pushed. The rosters are read from main, never from the pull request.
+# checked. The rosters are read from main, never from the pull request. The end of CI changes no
+# verdict, so it reports only where there is none: a release authorizes its own pull request then
+# (.github/ship-plugin.sh), and a second report would take that back.
 report_merge_authorization() {
   set -euo pipefail
   local head numbers number repo pull files reviews verdict current token state description
   local maintainers releasers result=""
   require_gate_app
-  head=$(jq -er '.workflow_run.head_sha // .pull_request.head.sha' "$GITHUB_EVENT_PATH")
+  head=$(jq -er '.workflow_run.head_sha' "$GITHUB_EVENT_PATH")
+  if jq -e '.action == "completed" and .workflow_run.event == "pull_request"' "$GITHUB_EVENT_PATH" >/dev/null &&
+    already_reported "$head"; then
+    return 0
+  fi
   maintainers=$(roster .github/MAINTAINERS)
   releasers=$(roster .github/RELEASERS)
   files=$(mktemp)
@@ -181,8 +204,23 @@ report_merge_authorization() {
 
   token=$(installation_token '{"statuses":"write"}')
   GH_TOKEN="$token" gh api --method POST "$repo/statuses/$head" \
-    -f context='Release merge authorization' -f state="$state" -f description="$description" \
+    -f context="$AUTHORIZATION" -f state="$state" -f description="$description" \
     -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >/dev/null
+}
+
+# require_releaser <login>… — every login is the repository owner or a releaser. A release run started
+# by hand publishes the tag it is given, so only someone who may release starts or repeats one.
+require_releaser() {
+  local releasers login
+  releasers=$(roster .github/RELEASERS) || return 1
+  for login in "$@"; do
+    jq -en --arg login "$login" --arg owner "$GITHUB_REPOSITORY_OWNER" --argjson releasers "$releasers" '
+      ($login | ascii_downcase) as $login |
+      $login == ($owner | ascii_downcase) or any($releasers[]; . == $login)' >/dev/null || {
+      printf '::error::%s is not a releaser. Someone listed in .github/RELEASERS starts this run.\n' "$login" >&2
+      return 1
+    }
+  done
 }
 
 # emit_release_token — the release app's token for Release Please, masked and written to the
@@ -200,8 +238,9 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in
     report) report_merge_authorization ;;
     release-token) emit_release_token ;;
+    manual-release) require_releaser "$GITHUB_ACTOR" "$GITHUB_TRIGGERING_ACTOR" ;;
     *)
-      printf 'usage: %s report|release-token\n' "$0" >&2
+      printf 'usage: %s report|release-token|manual-release\n' "$0" >&2
       exit 2
       ;;
   esac

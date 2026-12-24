@@ -27,7 +27,6 @@
 . "$(dirname "${BASH_SOURCE[0]}")/release-merge-gate.sh"
 
 REQUIRED_CHECK='all-checks'
-AUTHORIZATION='Release merge authorization'
 # The core and the app are released from one pull request, the plugin from its own.
 RELEASE_BRANCH='release-please--branches--main'
 PLUGIN_BRANCH="$RELEASE_BRANCH--components--plugin"

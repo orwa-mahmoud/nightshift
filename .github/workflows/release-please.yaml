@@ -27,7 +27,7 @@ name: release-please
 #
 # Publishing is app/tools/release.ts, which leaves alone what is already published with the same
 # content, so a failed job is run again as it is. A run started by hand publishes one component
-# again from its tag, for a release whose first run could not finish.
+# again from its tag, for a release whose first run could not finish; only a releaser may start one.
 on:
   push:
     branches: [main]
@@ -56,6 +56,20 @@ env:
   NPM_VERSION: 11.21.3
 
 jobs:
+  # A run started by hand goes no further unless a releaser started it, on main.
+  manual-release:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Require a releaser
+        run: bash .github/release-merge-gate.sh manual-release
+
   release-please:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
@@ -121,8 +135,8 @@ jobs:
           skip-github-release: true
 
   build-core:
-    needs: release-please
-    if: always() && !cancelled() && (needs.release-please.outputs.core == 'true' || (github.event_name == 'workflow_dispatch' && inputs.component == 'core'))
+    needs: [release-please, manual-release]
+    if: always() && !cancelled() && (needs.release-please.outputs.core == 'true' || (needs.manual-release.result == 'success' && inputs.component == 'core'))
     permissions:
       contents: read
     uses: ./.github/workflows/build-core.yaml
@@ -287,8 +301,8 @@ jobs:
         run: .github/ship-plugin.sh release screens "$APP_VERSION"
 
   publish-app:
-    needs: release-please
-    if: always() && !cancelled() && (needs.release-please.outputs.app == 'true' || (github.event_name == 'workflow_dispatch' && inputs.component == 'app'))
+    needs: [release-please, manual-release]
+    if: always() && !cancelled() && (needs.release-please.outputs.app == 'true' || (needs.manual-release.result == 'success' && inputs.component == 'app'))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: release-merge-check
@@ -344,8 +358,8 @@ jobs:
 
   publish-plugin:
     # After the app's job, so a release of both ships the plugin with the new screens.
-    needs: [release-please, publish-app]
-    if: always() && !cancelled() && needs.publish-app.result != 'failure' && (needs.release-please.outputs.plugin == 'true' || (github.event_name == 'workflow_dispatch' && inputs.component == 'plugin'))
+    needs: [release-please, manual-release, publish-app]
+    if: always() && !cancelled() && needs.publish-app.result != 'failure' && (needs.release-please.outputs.plugin == 'true' || (needs.manual-release.result == 'success' && inputs.component == 'plugin'))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: release-merge-check
