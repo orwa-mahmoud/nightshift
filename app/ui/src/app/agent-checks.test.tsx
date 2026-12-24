@@ -47,4 +47,20 @@ describe("whether a plan's agents can work", () => {
     expect(screen.getByTestId("try-agent")).toHaveTextContent("Quota exceeded");
     expect(tries).toEqual([{ model: "hydrogen" }]);
   });
+
+  it("says which agents could not be tried, and why, when all of them are", async () => {
+    stubFetch(({ url, method }) => {
+      if (method === "POST" && url === "/api/agents/antigravity/try") return Response.json({ error: "ns-refused", said: "the agent is not in PATH" }, { status: 409 });
+      if (method === "POST" && url === "/api/agents/claude/try") return Response.json(agentOf("claude"));
+      if (url === "/api/agents") return Response.json(overviewOf(["claude", "antigravity"]));
+      if (url === "/api/agents/claude") return Response.json(agentOf("claude"));
+      if (url === "/api/agents/antigravity") return Response.json(agentOf("antigravity", ["hydrogen"]));
+      if (url.endsWith("/plans/tides/work")) return Response.json({ work: NO_WORK });
+      return Response.json({});
+    });
+    renderWithProviders(<><AgentActions /><PlanInHandProvider value={{ projectId: "p1", plan: PLAN, agents: AGENTS, choices: { coordinator: [], builder: [], reviewer: [] } }}><AgentChecks projectId="p1" plan={PLAN} all /></PlanInHandProvider></>, { catalog: new ActionCatalog() });
+    await userEvent.click(await screen.findByRole("button", { name: "Try every agent this plan uses" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/^antigravity: .*refused/i);
+  });
 });
