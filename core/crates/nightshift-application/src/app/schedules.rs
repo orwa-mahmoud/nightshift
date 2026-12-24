@@ -594,18 +594,28 @@ impl Scheduler {
         }
     }
 
-    /// Read the records again: a changed schedule gets a new due time, a removed one loses it.
+    /// Read the records again.
     pub fn reload(&self) {
         let (schedules, problems) = listing();
+        self.take(schedules, problems);
+    }
+
+    /// Takes the records as they stand now: a changed schedule gets a new due time, and one that is
+    /// paused now loses the run it had waiting; a removed one loses both.
+    fn take(&self, schedules: Vec<Schedule>, problems: Vec<(String, String)>) {
         let mut inner = self.lock();
         let keys: BTreeSet<String> = schedules.iter().map(key).collect();
         inner.due.retain(|k, _| keys.contains(k));
+        inner.queued.retain(|k| keys.contains(k));
         inner.fingerprints.retain(|k, _| keys.contains(k));
         inner.plans.retain(|run| keys.contains(&run.schedule_key()));
         for s in &schedules {
             let print = format!("{s:?}");
             if inner.fingerprints.get(&key(s)) != Some(&print) {
                 inner.fingerprints.insert(key(s), print);
+                if zone_of(s).is_none_or(|z| scheduled::paused_at(s, now(), z.as_ref())) {
+                    inner.queued.remove(&key(s));
+                }
                 match Self::next_free(s) {
                     Some(at) => inner.due.insert(key(s), at),
                     None => inner.due.remove(&key(s)),
@@ -803,10 +813,19 @@ impl Scheduler {
         if let Err(e) = finish_start(s, start_id, &ending) {
             eprintln!("ns ui: recording the end of {} failed: {e:?}", s.id);
         }
-        let again = self.lock().queued.remove(k);
-        if again {
-            self.fire(s);
+        if let Some(s) = self.next_queued(k) {
+            self.fire(&s);
         }
+    }
+
+    /// The schedule under the key `k` as its record stands now, when a run of it waited for the last
+    /// one to end. One that was removed meanwhile runs no more.
+    fn next_queued(&self, k: &str) -> Option<Schedule> {
+        let mut inner = self.lock();
+        if !inner.queued.remove(k) {
+            return None;
+        }
+        inner.schedules.iter().find(|s| key(s) == k).cloned()
     }
 
     /// Run Cleaner on the schedule's project, previewing or applying as the schedule says: no
@@ -928,4 +947,54 @@ pub fn act(
         _ => {}
     }
     ns(place, &args).map(drop)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct NoLauncher;
+
+    impl Launcher for NoLauncher {
+        fn start_prompt(&self, s: &Schedule) -> Result<PromptSession, String> {
+            Err(format!("{} starts nothing in this test", s.id))
+        }
+    }
+
+    fn prompt(text: &str, extra: &str) -> Schedule {
+        let record = format!(
+            "---\nid: ab12\nscope: person\nname: Nightly\nstatus: active\ncadence: hours\nevery: 1\nkind: prompt\noverlap: queue\nmissed: skip\n{extra}created: 2026-12-01 08:00 (UTC+04:00)\n---\n# Nightly\n\n## Prompt\n\n{text}\n"
+        );
+        scheduled::parse(&record, "nightly-ab12.md", None).expect("the record reads")
+    }
+
+    /// A run came due while the last one still worked, and the record then became `now`.
+    fn queued_then(now: Vec<Schedule>) -> Option<Schedule> {
+        let scheduler = Scheduler::new(Box::new(NoLauncher));
+        let first = prompt("the first text", "");
+        let k = key(&first);
+        scheduler.take(vec![first], Vec::new());
+        scheduler.lock().queued.insert(k.clone());
+        scheduler.take(now, Vec::new());
+        scheduler.next_queued(&k)
+    }
+
+    #[test]
+    fn a_waiting_run_follows_the_schedule_as_it_stands_when_its_turn_comes() {
+        let asks = |now| queued_then(now).and_then(|s| s.prompt);
+        assert_eq!(
+            asks(vec![prompt("the first text", "")]).as_deref(),
+            Some("the first text")
+        );
+        assert_eq!(
+            asks(vec![prompt("the second text", "")]).as_deref(),
+            Some("the second text")
+        );
+        assert_eq!(asks(Vec::new()), None, "it was removed");
+        let paused = Schedule {
+            active: false,
+            ..prompt("the first text", "")
+        };
+        assert_eq!(asks(vec![paused]), None, "it was paused");
+    }
 }
