@@ -404,6 +404,31 @@ fn a_start_that_names_no_agent_runs_on_the_one_the_plan_names() {
     assert!(out.contains("ok shift night-work\n"), "{out}");
 }
 
+#[test]
+fn a_start_that_names_only_a_model_keeps_it_over_the_plans_own() {
+    let f = Fixture::new("sr-model-alone");
+    site(&f);
+    f.file(
+        "plans/night-work/punch-list.md",
+        &PLAN.replace(
+            "## Items",
+            "## Run\n\n- Main: codex model gpt effort high\n\n## Items",
+        ),
+    );
+    let out = Command::new(env!("CARGO_BIN_EXE_ns"))
+        .args(["start-shift", "--plan", "Night Work", "--project"])
+        .arg(&f.project)
+        .args(["--model", "other"])
+        .env_remove("NIGHTSHIFT_SHIFT")
+        .env_remove("CLAUDE_PROJECT_DIR")
+        .env_remove("CODEX_PROJECT_DIR")
+        .output()
+        .expect("ns runs");
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{text}");
+    assert!(text.contains("ok main codex model other\n"), "{text}");
+}
+
 #[cfg(unix)]
 #[test]
 fn a_plan_waits_where_it_is_while_the_git_folder_is_closed() {
