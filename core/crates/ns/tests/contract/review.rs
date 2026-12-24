@@ -131,7 +131,12 @@ fn a_comment_reaches_the_next_shift_once_and_its_reply_shows_under_it() {
         "the receipt is as it was"
     );
 
-    // The shift that runs next is told about the question, once; the note asks nothing of it.
+    // The shift that runs next is told about the question, once, however many agents worked for the
+    // shift it is asked of; the note asks nothing of it.
+    f.file(
+        "shifts/done/agents/builder-aa11/runtime/agent",
+        "parent=done\nitem=aa11\nrole=builder\n",
+    );
     let next = Site::open(&f.project, Some("next".into())).expect("the site opens");
     let told = nightshift_infra::pulse::notices_for(&next, "s1", "claude");
     assert!(told.contains("The owner asks about the receipt of '1. Keep the heading.' (shift done), on \"Evidence — The export\": Is this the new heading?"), "{told}");
@@ -139,6 +144,11 @@ fn a_comment_reaches_the_next_shift_once_and_its_reply_shows_under_it() {
         told.contains(&format!(
             "ns review reply --shift done --item aa11 --comment {id}"
         )),
+        "{told}"
+    );
+    assert_eq!(
+        told.matches("Is this the new heading?").count(),
+        1,
         "{told}"
     );
     assert!(!told.contains("Nice picture."), "{told}");
