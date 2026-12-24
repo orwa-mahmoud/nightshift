@@ -366,8 +366,9 @@ pub fn committer_email(dir: &Path) -> Option<String> {
 }
 
 /// What Git is told first when its answer is read, whatever the person set for themselves: no
-/// colours, no signature checks among the commits, and file names in their own letters.
-pub const PLAIN: [&str; 8] = [
+/// colours, no signature checks among the commits, and file names in their own letters and from the
+/// top folder on.
+pub const PLAIN: [&str; 10] = [
     "-c",
     "color.ui=false",
     "-c",
@@ -376,6 +377,8 @@ pub const PLAIN: [&str; 8] = [
     "log.showSignature=false",
     "-c",
     "core.quotePath=false",
+    "-c",
+    "diff.relative=false",
 ];
 
 /// The arguments of a `git diff` whose patch is read, after [`PLAIN`]: Git's own text with `a/` and

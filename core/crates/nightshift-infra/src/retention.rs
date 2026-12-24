@@ -1092,15 +1092,7 @@ fn repositories(site: &Site, problems: &mut Vec<Said>) -> Vec<Repo> {
         };
         let files = named(&text);
         // With no commit yet, or none that can be compared with, Git holds nothing to give back.
-        let changed = [
-            "diff",
-            "--name-only",
-            "-z",
-            "--no-relative",
-            "HEAD",
-            "--",
-            pathspec,
-        ];
+        let changed = ["diff", "--name-only", "-z", "HEAD", "--", pathspec];
         let committed = crate::git::read(root, &changed, usize::MAX)
             .map_or_default(|(t, _)| files.difference(&named(&t)).cloned().collect());
         out.push(Repo {
