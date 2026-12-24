@@ -362,5 +362,12 @@ describe("the shift floor", () => {
       const builder = await screen.findByRole("dialog", { name: "Builder on item 6" });
       expect(within(builder).getByText("The records hold no page for this agent yet.")).toBeInTheDocument();
     });
+
+    it("says that a shift no longer at work took no messages, in its Coordinator's dialog", async () => {
+      start();
+      await userEvent.click(await row("workers", "Coordinator"));
+      const coordinator = await screen.findByRole("dialog", { name: "Coordinator" });
+      expect(within(coordinator).getByText(/No messages were sent to this shift/)).toBeInTheDocument();
+    });
   });
 });

@@ -120,6 +120,7 @@
     "planBoard": "項目",
     "parkingBoard": "判断",
     "noAgentPage": "記録には、このエージェントのページがまだありません。",
+    "noMessages": "このシフトに送られたメッセージはなく、いまは作業中ではありません。",
     "kinds": {
       "start": "シフト開始",
       "item-started": "項目開始",

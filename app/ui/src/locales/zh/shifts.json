@@ -120,6 +120,7 @@
     "planBoard": "条目",
     "parkingBoard": "决定",
     "noAgentPage": "记录里还没有这个智能体的页面。",
+    "noMessages": "没有人给这个班次发过消息，它现在也不在工作。",
     "kinds": {
       "start": "班次开始",
       "item-started": "条目开始",

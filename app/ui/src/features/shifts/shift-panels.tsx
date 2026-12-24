@@ -10,7 +10,7 @@ import { useFormat } from "@shared/format";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { messageShift, stopShift } from "./api";
 import type { AtWork } from "./at-work";
@@ -23,7 +23,7 @@ import { withKeys } from "@shared/ui/keys";
 const MESSAGE_KEY = "shift.message";
 
 /** Message or stop a running shift, or one of its agents, and its thread of messages. */
-export const ShiftActions = ({ shift, projectId, work }: Readonly<{ shift: ShiftDetail; projectId: string; /** Who works on it at this moment. */ work: AtWork }>) => {
+export const ShiftActions = ({ shift, projectId, work, otherwise = null }: Readonly<{ shift: ShiftDetail; projectId: string; /** Who works on it at this moment. */ work: AtWork; /** Shown for a shift with no messages that takes none. */ otherwise?: ReactNode }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const queryClient = useQueryClient();
   const [message, setMessage] = useState("");
@@ -93,9 +93,8 @@ export const ShiftActions = ({ shift, projectId, work }: Readonly<{ shift: Shift
     [projectId, shift.id, live],
   );
 
-
   const messages = shift.messages?.messages ?? [];
-  if (!live && messages.length === 0) return null;
+  if (!live && messages.length === 0) return otherwise;
   return (
     <Section title={live ? t("actions.message") : t("sections.messages")}>
       <MessageThread messages={messages} />

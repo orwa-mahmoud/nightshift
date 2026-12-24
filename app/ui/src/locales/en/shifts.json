@@ -120,6 +120,7 @@
     "planBoard": "Items",
     "parkingBoard": "Decisions",
     "noAgentPage": "The records hold no page for this agent yet.",
+    "noMessages": "No messages were sent to this shift, and it is not at work now.",
     "kinds": {
       "start": "Shift started",
       "item-started": "Item started",

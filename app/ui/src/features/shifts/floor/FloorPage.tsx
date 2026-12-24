@@ -579,7 +579,7 @@ export const FloorPage = () => {
             size="lg"
             title={pickedWorker === undefined || pickedWorker.role === COORDINATOR ? workerName({ role: COORDINATOR, number: null }) : t("floor.onItem", { who: workerName(pickedWorker), number: numberOf(pickedWorker.itemId) })}
           >
-            {pickedWorker?.id === COORDINATOR ? <ShiftActions shift={shift.data} projectId={projectId} work={atWork(shift.data, items, timeline.data)} /> : <AgentLink projectId={projectId} agentPageId={agentPage?.id} />}
+            {pickedWorker?.id === COORDINATOR ? <ShiftActions shift={shift.data} projectId={projectId} work={atWork(shift.data, items, timeline.data)} otherwise={<Text size="sm" c="dimmed">{t("floor.noMessages")}</Text>} /> : <AgentLink projectId={projectId} agentPageId={agentPage?.id} />}
           </Dialog>
         </Stack>
       )}
