@@ -19,7 +19,8 @@ import { changeSession, refusedAttachments, sendMessage, setAskBefore, stopSessi
 import { contextOf, switchCheck, windowFor } from "@shared/chat/context";
 import { type ApprovalPolicy } from "@contracts/catalog";
 import { useAsksOf } from "@shared/approval/asks";
-import { QueueLine, useQueueActions } from "./QueueLine";
+import { QueueLine } from "./QueueLine";
+import { useQueueActions } from "./use-queue-actions";
 import { SessionCharacter } from "./SessionCharacter";
 import { type ThreadActions } from "./Thread";
 import { threadOf } from "./chat-thread";

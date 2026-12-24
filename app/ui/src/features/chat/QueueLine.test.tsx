@@ -8,7 +8,8 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
-import { QueueLine, useQueueActions } from "./QueueLine";
+import { QueueLine } from "./QueueLine";
+import { useQueueActions } from "./use-queue-actions";
 
 const waiting = (id: string, text: string, state: MessageQueue["messages"][number]["state"] = "waiting", attachments: readonly ChatAttachment[] = []) => ({ id, text, state, attachments });
 const carried = (id: string, name: string, present: boolean): ChatAttachment => ({

@@ -42,7 +42,10 @@ import { AgentLine } from "./AgentLine";
 import { StandingBadge } from "./shift-list";
 import { isOver } from "@shared/shifts/standing";
 import { WaitingChanges } from "./WaitingChanges";
-import { ItemCards, Moments, ShiftHero, ShiftMeta } from "./shift-overview";
+import { ItemCards } from "./ItemCards";
+import { ShiftHero } from "./ShiftHero";
+import { ShiftMeta } from "./ShiftMeta";
+import { ShiftMoments } from "./ShiftMoments";
 import { ShiftActions } from "./shift-panels";
 import { LOG_RECORDS, type LogRecord, LogReader, ReceiptList, ReceiptReader, Snags } from "./shift-records";
 import { FindingsDialog, ShiftReviewCard } from "./shift-review";
@@ -221,7 +224,7 @@ export const ShiftPage = () => {
                 <Stack gap="md">
                   <EvidenceImage src={receiptImageUrl(projectId, shiftId, TIMELINE_IMAGE)} label={t("tabs.timeline")} version={data.state === SHIFT_STATES.armed ? now : undefined} optional />
                   <QueryState isPending={timeline.isPending} error={timeline.error} hasData={timeline.data !== undefined} onRetry={() => void timeline.refetch()}>
-                    <Moments shift={data} events={own} decisions={decisions} empty={t("noMoments")} onOpenDecision={openDecision} />
+                    <ShiftMoments shift={data} events={own} decisions={decisions} empty={t("noMoments")} onOpenDecision={openDecision} />
                   </QueryState>
                 </Stack>
               )}

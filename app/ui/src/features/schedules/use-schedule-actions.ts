@@ -9,7 +9,7 @@ import { useAction } from "@shared/catalog/context";
 import { readyProjects, useProjects } from "@shared/projects/use-projects";
 import { useQueryClient } from "@tanstack/react-query";
 import { actOnSchedule, addSchedule, changeSchedule, scheduleKeyOf } from "./api";
-import { changesOf, PERSON, requestOf } from "./ScheduleDialogForm";
+import { changesOf, PERSON, requestOf } from "./schedule-arguments";
 import { MONTH_DAY_MAX } from "./problems";
 import { enumOf, noneNamed, titled } from "@shared/catalog/arguments";
 import { CLEAN_MODES, MISSED, OVERLAPS } from "@shared/schedules/choices";
