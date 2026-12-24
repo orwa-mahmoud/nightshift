@@ -21,6 +21,9 @@ export interface ReaderState {
 /** A reader with nothing to read. */
 export const IDLE: ReaderState = { current: null, waiting: [], problem: null };
 
+/** How long a reading goes on with nothing on the page to stop it from: a conversation moved from the panel to its page needs a moment to show. */
+const UNSEEN_MS = 2_000;
+
 /**
  * Reads texts aloud one at a time for a whole window: one being read, the rest in a line behind
  * it. Every screen in the window reads and steers the same line, so two never speak at once.
@@ -29,12 +32,23 @@ export class Reader {
   #state: ReaderState = IDLE;
   #speaking: Speaking | null = null;
   readonly #listeners = new Set<() => void>();
+  /** How many controls that can stop the reading are on the page. */
+  #controls = 0;
 
   constructor(private readonly synthesizer: SpeechSynthesizer) {}
 
   readonly subscribe = (listener: () => void): (() => void) => {
     this.#listeners.add(listener);
     return () => { this.#listeners.delete(listener); };
+  };
+
+  /** Says that the controls of the reading are on the page, until the answered function is called. Once none is left, the reading stops. */
+  readonly withControls = (): (() => void) => {
+    this.#controls += 1;
+    return () => {
+      this.#controls -= 1;
+      setTimeout(() => { if (this.#controls === 0) this.stop(); }, UNSEEN_MS);
+    };
   };
 
   readonly state = (): ReaderState => this.#state;

@@ -52,6 +52,7 @@ export const ReadingBar = () => {
   const language = useSpeechLanguage();
   const languageName = useLanguageName();
   const reading = state.current !== null;
+  useEffect(() => reader?.withControls(), [reader]);
   return (
     <Group gap="xs" wrap="nowrap" justify="space-between" mb={reading || state.problem !== null ? "xs" : 0} data-testid="reading-bar">
       <div role="status" aria-live="polite" style={{ minWidth: 0 }}>
