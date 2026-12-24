@@ -89,12 +89,7 @@ pub(super) fn usage_error(message: &str) -> u8 {
 
 pub(super) fn parse(args: &[String]) -> Result<Opts, u8> {
     let o = parse_flags(args)?;
-    if o.item.is_empty()
-        || !o
-            .item
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-    {
+    if o.item.is_empty() {
         return Err(usage_error(
             "--item needs the item id, the letters and digits of its <!-- id: --> comment",
         ));

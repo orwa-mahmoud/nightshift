@@ -10,11 +10,11 @@
     "claude"
   ],
   "stdout": {
-    "text": ""
+    "text": "refuse item there is no open item named A-1; open items: aa11 (1. One.)\nrepair pass the id of an open item\n"
   },
   "stderr": {
-    "text": "start-agent: --item needs the item id, the letters and digits of its <!-- id: --> comment\n"
+    "text": ""
   },
-  "code": 2,
+  "code": 1,
   "changes": []
 }

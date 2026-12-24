@@ -5,6 +5,7 @@ use std::process::Command;
 
 use regex::Regex;
 
+use crate::competition::ns_with;
 use crate::support::{compare_writes_as, project_args, Fixture};
 
 const TEMPLATE: &str =
@@ -30,6 +31,34 @@ fn site(f: &Fixture) {
         .expect("git")
         .success();
     assert!(ok);
+}
+
+/// The owner adds an item in the middle of the shift, by hand and with no id: naming it by its
+/// title gives it one, and the refusal says which.
+#[test]
+fn an_item_added_in_the_shift_gets_the_id_an_agent_is_started_by() {
+    let f = Fixture::new("start-agent-added");
+    site(&f);
+    let list = f.project.join(".nightshift/shifts/night/punch-list.md");
+    let text = std::fs::read_to_string(&list).expect("the list");
+    std::fs::write(&list, format!("{text}- [ ] **Water the roses**\n")).expect("the added item");
+    let (out, _, code) = ns_with(
+        &f,
+        &[
+            "start-agent",
+            "--item",
+            "Water the roses",
+            "--custom",
+            "echoer",
+        ],
+        &[],
+    );
+    assert_eq!(code, 1, "{out}");
+    let now = std::fs::read_to_string(&list).expect("the list");
+    let line = now.lines().last().expect("the added item");
+    let id = nightshift_domain::punch::item_id(line);
+    assert!(!id.is_empty(), "{now}");
+    assert!(out.contains(&format!("{id} (Water the roses)")), "{out}");
 }
 
 fn case(name: &str, build: impl Fn(&Fixture), rest: &'static [&'static str]) {
