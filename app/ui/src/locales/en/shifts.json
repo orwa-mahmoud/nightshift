@@ -304,6 +304,7 @@
     "toGo": "{{count}} to go",
     "ticked": "{{ticked}} of {{total}} done",
     "rest": "{{stopped}} stopped · {{open}} open",
+    "closed": "{{number}} closed without being worked",
     "time": "Time",
     "atOnce": "up to {{count}} items at once",
     "sideBySide": "Side by side",
@@ -722,6 +723,10 @@
     "started": "The shift started, and its agent is at work.",
     "openShift": "Open the shift"
   },
+  "closings": {
+    "already-done": "Already done",
+    "not-needed": "Not needed"
+  },
   "archiving": {
     "label": "Archive",
     "title": "Archive {{title}}?",
@@ -730,10 +735,13 @@
     "aboutFinished": "This shift is finished. Archiving moves it to the Archive with everything it recorded.",
     "unended": "No item is open any more, but nobody has ended this shift yet. Stop it, and you can archive it here.",
     "stillAtWork": "Still at work on it: {{agents}}.",
-    "before": "Before it moves to the Archive, what is still open goes to the project:",
-    "beforeMany": "Before they move to the Archive, what is still open goes to the project:",
-    "items": "Unfinished items ({{number}}) become drafts, one each.",
-    "decisions": "Open decisions ({{number}}) go to the project's decisions.",
+    "items": "Unfinished items. Choose what becomes of each:",
+    "toDrafts": "Move to Drafts",
+    "decisions": "Open decisions. Keep each one open in the project, or answer it now:",
+    "keep": "Keep open in the project",
+    "answer": "Answer now",
+    "chooseFirst": "Archive works once every item and decision has a choice.",
+    "choices": "Open work",
     "findings": "Open findings ({{number}}) go to the project's findings.",
     "nothingOpen": "Nothing is left open. It moves to the Archive whole.",
     "nothingOpenMany": "Nothing is left open. They move to the Archive whole.",

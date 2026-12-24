@@ -7,13 +7,13 @@ import type { TimelineEvent, TimelineKind, TimelineResponse } from "@contracts/t
  * started again, and item 5 parks a decision nobody has answered.
  */
 export const SIX_ITEMS: ShiftItem[] = [
-  { number: 1, id: "a1aa", title: "Draw the export.", state: "ticked", receiptId: "01-draw-a1aa", criteria: [], builder: null },
-  { number: 2, id: "b2bb", title: "Keep the headings.", state: "ticked", receiptId: "02-keep-b2bb", criteria: [], builder: null },
-  { number: 3, id: "c3cc", title: "Name the files.", state: "ticked", receiptId: null, criteria: [], builder: null },
-  { number: 4, id: "d4dd", title: "Write the index.", state: "open", receiptId: null, criteria: [], builder: null },
-  { number: 5, id: "e5ee", title: "Pick a folder.", state: "open", receiptId: null, criteria: [], builder: null },
-  { number: 6, id: "f6ff", title: "Count the notes.", state: "open", receiptId: null, criteria: [], builder: null },
-  { number: 7, id: "g7gg", title: "Ship the export.", state: "open", receiptId: null, criteria: [], builder: null },
+  { number: 1, id: "a1aa", title: "Draw the export.", state: "ticked", closing: null, receiptId: "01-draw-a1aa", criteria: [], builder: null },
+  { number: 2, id: "b2bb", title: "Keep the headings.", state: "ticked", closing: null, receiptId: "02-keep-b2bb", criteria: [], builder: null },
+  { number: 3, id: "c3cc", title: "Name the files.", state: "ticked", closing: null, receiptId: null, criteria: [], builder: null },
+  { number: 4, id: "d4dd", title: "Write the index.", state: "open", closing: null, receiptId: null, criteria: [], builder: null },
+  { number: 5, id: "e5ee", title: "Pick a folder.", state: "open", closing: null, receiptId: null, criteria: [], builder: null },
+  { number: 6, id: "f6ff", title: "Count the notes.", state: "open", closing: null, receiptId: null, criteria: [], builder: null },
+  { number: 7, id: "g7gg", title: "Ship the export.", state: "open", closing: null, receiptId: null, criteria: [], builder: null },
 ];
 
 export const SIX_ORDER: TimelineResponse["after"] = { g7gg: ["a1aa", "b2bb"] };

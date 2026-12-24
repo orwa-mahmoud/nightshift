@@ -5,6 +5,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::item_closing::Closing;
 use crate::plan_records::{worker_in, worker_of_all, HostSeat};
 use crate::punch::{item_line, shift_name, ItemState};
 
@@ -335,6 +336,8 @@ pub struct ShiftItem {
     pub id: String,
     pub title: String,
     pub state: ItemState,
+    /// How it was closed without being worked; `None` for one that was not.
+    pub closing: Option<Closing>,
     pub receipt_id: Option<String>,
     /// Its definition of done as numbered criteria; empty for an item written as prose.
     pub criteria: Vec<String>,
@@ -344,6 +347,19 @@ pub struct ShiftItem {
     pub after: Vec<u64>,
     /// Who the list says builds it; `None` when it leaves that to the coordinator.
     pub worker: Option<HostSeat>,
+}
+
+impl ShiftItem {
+    /// Whether it stands in `state` and nobody closed it.
+    #[must_use]
+    pub fn stands(&self, state: ItemState) -> bool {
+        self.state == state && self.closing.is_none()
+    }
+
+    /// Whether it still has work: neither ticked nor closed.
+    fn is_left(&self) -> bool {
+        self.state != ItemState::Ticked && self.closing.is_none()
+    }
 }
 
 /// The lines of the `## Items` section, up to the next section; `None` without one.
@@ -376,6 +392,7 @@ pub fn items(markdown: Option<&str>) -> Vec<ShiftItem> {
     let mut body: Vec<&str> = Vec::new();
     let close = |out: &mut Vec<ShiftItem>, body: &mut Vec<&str>| {
         if let Some(last) = out.last_mut() {
+            last.closing = crate::item_closing::in_body(body);
             last.criteria = crate::done_criteria::in_body(body);
             last.competition = crate::competition::in_body(body);
             last.after = crate::item_order::in_body(body);
@@ -406,6 +423,7 @@ pub fn items(markdown: Option<&str>) -> Vec<ShiftItem> {
             id: id.unwrap_or_else(|| number.to_string()),
             title: shown,
             state,
+            closing: None,
             receipt_id: None,
             criteria: Vec::new(),
             competition: None,
@@ -591,6 +609,12 @@ pub fn unfinished(states: impl IntoIterator<Item = ItemState>) -> Option<bool> {
         .into_iter()
         .map(|s| s != ItemState::Ticked)
         .reduce(|a, b| a || b)
+}
+
+/// Whether one of a shift's `items` still has work; `None` with no item to say so.
+#[must_use]
+pub fn work_left(items: &[ShiftItem]) -> Option<bool> {
+    items.iter().map(ShiftItem::is_left).reduce(|a, b| a || b)
 }
 
 /// A shift's state from its markers and whether its items are `unfinished`; `filed` for a shift under

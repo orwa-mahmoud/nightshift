@@ -22,7 +22,7 @@ import { emptyShift } from "../../test/shift";
 import { ApprovalPrompt } from "./ApprovalPrompt";
 import { ShiftTarget } from "./ShiftTarget";
 
-const NIGHT = emptyShift("night", { title: "Night export", state: SHIFT_STATES.armed, open: 1, items: [{ number: 3, id: "cc33", title: "Pack the folder", state: ITEM_STATES.open, receiptId: null, criteria: [], builder: null }] });
+const NIGHT = emptyShift("night", { title: "Night export", state: SHIFT_STATES.armed, open: 1, items: [{ number: 3, id: "cc33", title: "Pack the folder", state: ITEM_STATES.open, closing: null, receiptId: null, criteria: [], builder: null }] });
 const REVIEWER = emptyShift("night-review-cc33", { title: "Pack the folder", role: AGENT_ROLES.reviewer, parentId: "night", itemId: "cc33", state: SHIFT_STATES.armed });
 const AT_WORK = { projectId: "p1", shiftId: "night", events: [{ id: "m1", kind: TIMELINE_KINDS.agentJoined, at: "2026-12-20T01:00:00Z", itemId: "cc33", decisionId: null, title: null, role: "reviewer", number: null, failed: false, left: null, said: null }], decisions: { parked: 0, answered: 0 }, after: {}, seats: [], records: [] };
 

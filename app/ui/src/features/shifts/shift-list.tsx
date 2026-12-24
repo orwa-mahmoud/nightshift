@@ -17,7 +17,7 @@ type Format = ReturnType<typeof useFormat>;
 const PERCENT = 100;
 
 const tokensOf = (shift: ShiftSummary): number => shift.tokens.input + shift.tokens.output;
-export const itemsOf = (shift: ShiftSummary): number => shift.open + shift.ticked + shift.stopped;
+export const itemsOf = (shift: ShiftSummary): number => shift.open + shift.ticked + shift.stopped + shift.closed;
 export const doneShare = (shift: ShiftSummary): number => (itemsOf(shift) === 0 ? 0 : shift.ticked / itemsOf(shift));
 
 export const ShiftProgress = ({ shift }: Readonly<{ shift: ShiftSummary }>) => <Progress value={doneShare(shift) * PERCENT} color="teal" size="sm" radius="xl" />;

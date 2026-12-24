@@ -9,9 +9,9 @@ import type { CastSeat } from "./cast";
  * runs out, is refreshed and goes on.
  */
 export const TOLD_ITEMS: ShiftItem[] = [
-  { number: 1, id: "a1aa", title: "Draw the export.", state: "open", receiptId: null, criteria: [], builder: null },
-  { number: 2, id: "b2bb", title: "Choose a layout.", state: "open", receiptId: null, criteria: [], builder: null },
-  { number: 3, id: "c3cc", title: "Name the files.", state: "open", receiptId: null, criteria: [], builder: null },
+  { number: 1, id: "a1aa", title: "Draw the export.", state: "open", closing: null, receiptId: null, criteria: [], builder: null },
+  { number: 2, id: "b2bb", title: "Choose a layout.", state: "open", closing: null, receiptId: null, criteria: [], builder: null },
+  { number: 3, id: "c3cc", title: "Name the files.", state: "open", closing: null, receiptId: null, criteria: [], builder: null },
 ];
 
 export const toldAt = (time: string): number => Date.parse(`2026-12-01T${time}:00Z`);

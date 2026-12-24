@@ -1,11 +1,13 @@
 //! `ns archive-receipts`: file a shift into its archive folder, laid out the way it was live.
 
+use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::archive_final::{Whole, INCOMPLETE};
 use super::is_link;
 use nightshift_domain::archive::review_label;
+use nightshift_domain::item_closing::Closing;
 use nightshift_domain::punch::count_boxes;
 use nightshift_domain::shift_records::{agent_dir_parts, AgentRole};
 use nightshift_domain::state_kind::{refuse_message, StateKind};
@@ -22,8 +24,9 @@ use nightshift_infra::worktree_cleanup::{
 };
 use nightshift_infra::worktree_release::{release, Released};
 use nightshift_infra::{
-    archive, computer_use, control, decision_pages, drafts, gate_usage, lock, prefs, receipts,
-    receipts_index, records, shift_folder, shift_history, shift_page, unfinished, work_target,
+    archive, computer_use, control, decision_pages, drafts, gate_usage, lock, prefs, punch_file,
+    receipts, receipts_index, records, shift_folder, shift_history, shift_page, unfinished,
+    work_target,
 };
 
 const USAGE: &str = include_str!("../../usage/archive-receipts.txt");
@@ -36,6 +39,23 @@ struct Opts {
     date: String,
     retire: Vec<String>,
     carry: bool,
+    /// The open items to close instead of making drafts of them, each by its id or its label.
+    close: Vec<(String, Closing)>,
+}
+
+/// One `--close` value, `<item>=already-done` or `<item>=not-needed`.
+fn closing(value: &str) -> Result<(String, Closing), u8> {
+    value
+        .rsplit_once('=')
+        .filter(|(item, _)| !item.trim().is_empty())
+        .and_then(|(item, key)| Some((item.trim().to_owned(), Closing::of(key)?)))
+        .ok_or_else(|| {
+            let [done, not] = Closing::ALL.map(Closing::key);
+            fail(
+                &format!("--close takes ITEM={done} or ITEM={not}, not {value}"),
+                1,
+            )
+        })
 }
 
 fn fail(message: &str, code: u8) -> u8 {
@@ -50,6 +70,7 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
         date: String::new(),
         retire: Vec::new(),
         carry: false,
+        close: Vec::new(),
     };
     let mut i = 0;
     while i < args.len() {
@@ -73,6 +94,7 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
                 }
                 o.retire.push(v);
             }
+            "--close" => o.close.push(closing(&value()?)?),
             "--carry-forward" => {
                 o.carry = true;
                 i += 1;
@@ -85,6 +107,9 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
             _ => return Err(fail(&format!("unknown argument: {a}"), 1)),
         }
         i += 2;
+    }
+    if !o.close.is_empty() && !o.carry {
+        return Err(fail("--close goes with --carry-forward", 1));
     }
     Ok(o)
 }
@@ -720,7 +745,7 @@ fn label(site: &Site, t: &Target) -> String {
 }
 
 /// `ns archive-receipts [--project DIR] [--shift NAME] [--date YYYY-MM-DD] [--retire NAME]...
-/// [--carry-forward]`.
+/// [--carry-forward [--close ITEM=already-done|not-needed]...]`.
 pub fn run(args: &[String]) -> u8 {
     let o = match parse(args) {
         Ok(o) => o,
@@ -818,6 +843,7 @@ fn note_started(site: &Site, run: &str, t: &Target, date: &str, (o, whole): (&Op
             date: date.to_owned(),
             retire: o.retire.clone(),
             carry: o.carry,
+            close: o.close.clone(),
             started: nightshift_infra::clock::local_now(nightshift_infra::clock::Precision::Minute),
         },
     );
@@ -850,6 +876,18 @@ fn ready_to_rotate(
         return Err(not_begun(run, &who, o, begun.is_some()));
     }
     recover_records(site, run, begun)?;
+    // One already begun may have moved its list, and what it was asked to close was looked at then.
+    if begun.is_none() {
+        check_closings(o, &punch_file::text(site))?;
+    }
+    Ok(())
+}
+
+/// Every item to close is one of the list `text`, so nothing is filed on a name that fits none.
+fn check_closings(o: &Opts, text: &str) -> Result<(), u8> {
+    for (item, _) in &o.close {
+        punch_file::names_one(text, item).map_err(|why| fail(&why, 2))?;
+    }
     Ok(())
 }
 
@@ -875,6 +913,12 @@ fn file(site: &Site, o: &Opts) -> Result<(), u8> {
     if !rotate && !o.retire.is_empty() {
         return Err(refuse_retire(armed));
     }
+    if !rotate && !o.close.is_empty() {
+        return Err(fail(
+            "refuse to close an item before the shift has ended",
+            2,
+        ));
+    }
     if rotate {
         ready_to_rotate(site, &run, o, begun.as_ref())?;
     }
@@ -888,7 +932,7 @@ fn file(site: &Site, o: &Opts) -> Result<(), u8> {
     if let Err(why) = released {
         eprintln!("{VERB}: {why}");
     }
-    let whole = whole_shift(site, &run, &t, begun.as_ref(), &date);
+    let whole = whole_shift(site, &run, &t, (begun.as_ref(), o), &date);
     if let Some(whole) = whole.filter(|_| rotate) {
         return file_whole(&whole, &t, o);
     }
@@ -956,6 +1000,9 @@ fn not_begun(run: &str, who: &str, o: &Opts, begun: bool) -> u8 {
         if o.carry {
             again.push_str(" --carry-forward");
         }
+        for (item, closing) in &o.close {
+            let _ = write!(again, " --close '{item}={}'", closing.key());
+        }
         again
     };
     eprintln!(
@@ -969,7 +1016,7 @@ fn whole_shift<'a>(
     site: &'a Site,
     run: &'a str,
     t: &'a Target,
-    begun: Option<&'a archive_journal::Journal>,
+    (begun, o): (Option<&'a archive_journal::Journal>, &'a Opts),
     date: &'a str,
 ) -> Option<Whole<'a>> {
     if !site.keeps_shifts() || run.is_empty() {
@@ -984,6 +1031,10 @@ fn whole_shift<'a>(
         filed: t.group.clone(),
         date: begun.map_or(date, |j| j.date.as_str()),
         leftover: begun.is_some_and(|j| j.leftover),
+        close: begun
+            .map(|j| j.close.as_slice())
+            .filter(|_| o.close.is_empty())
+            .unwrap_or(&o.close),
     })
 }
 
