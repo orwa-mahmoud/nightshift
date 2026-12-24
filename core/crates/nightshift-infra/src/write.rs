@@ -150,22 +150,29 @@ fn restrict(path: &Path) -> io::Result<()> {
 #[cfg(windows)]
 fn restrict(path: &Path) -> io::Result<()> {
     let user = std::env::var("USERNAME").map_err(|_| io::Error::other("USERNAME is not set"))?;
-    let out = std::process::Command::new("icacls.exe")
-        .arg(path)
-        .args(["/inheritance:r", "/grant:r"])
-        .arg(format!("{user}:F"))
-        .arg("*S-1-5-18:F")
-        .stdin(std::process::Stdio::null())
-        .output()?;
-    if out.status.success() {
-        Ok(())
-    } else {
-        Err(io::Error::other(format!(
-            "{} cannot be made private: {}",
-            path.display(),
-            String::from_utf8_lossy(&out.stderr).trim()
-        )))
+    // Windows finds some accounts only under their domain: a work account, or one named as the
+    // computer is.
+    let in_domain = std::env::var("USERDOMAIN").map(|domain| format!("{domain}\\{user}"));
+    let mut refused = String::new();
+    for account in std::iter::once(user).chain(in_domain) {
+        let out = std::process::Command::new("icacls.exe")
+            .arg(path)
+            .args(["/inheritance:r", "/grant:r"])
+            .arg(format!("{account}:F"))
+            .arg("*S-1-5-18:F")
+            .stdin(std::process::Stdio::null())
+            .output()?;
+        if out.status.success() {
+            return Ok(());
+        }
+        String::from_utf8_lossy(&out.stderr)
+            .trim()
+            .clone_into(&mut refused);
     }
+    Err(io::Error::other(format!(
+        "{} cannot be made private: {refused}",
+        path.display()
+    )))
 }
 
 fn create(tmp: &Path, private: bool) -> io::Result<fs::File> {
