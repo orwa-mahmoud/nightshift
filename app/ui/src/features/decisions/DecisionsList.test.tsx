@@ -470,6 +470,17 @@ describe("the decisions list", () => {
     expect((await screen.findAllByRole("option")).length).toBeGreaterThan(0);
   });
 
+  it("lists a day's second shift before its tenth, in the filter and as groups", async () => {
+    stubFetch(serve([{ ...DECISION, shift: "2026-12-24-shift-10" }, { ...SECOND, shift: "2026-12-24-shift-2" }]));
+    open("/decisions?group=shift", <DecisionsList tableId="decisions-all" showProject />);
+    await screen.findByText("Keep the column name");
+    const [first, last] = [screen.getByText("Keep the scheduled check"), screen.getByText("Keep the column name")];
+    expect(first.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Filter" }));
+    await userEvent.click(await screen.findByRole("combobox", { name: "Shift" }));
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual(["2026-12-24-shift-2", "2026-12-24-shift-10"]);
+  });
+
   it("names the item a decision came up in by its title, on its card and in the filter, and never by a bare id", async () => {
     stubFetch(serve([{ ...DECISION, itemTitle: "2. Keep the `Item` column" }, { ...SECOND, item: "zz99" }]));
     open("/decisions", <DecisionsList tableId="decisions-all" showProject />);
