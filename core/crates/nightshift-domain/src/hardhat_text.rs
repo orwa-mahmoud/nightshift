@@ -814,6 +814,14 @@ pub fn elevation_prepare(cmd: &str) -> String {
     let text = re(r"(^|[;&|(\s])(\./)?(\.venv|venv)/bin/python[0-9.]*\s+-m\s+pip3?")
         .replace_all(&text, "${1}nsvenv");
     let text = re(r"(^|[;&|(\s])(\./)?(\.venv|venv)/bin/pip3?").replace_all(&text, "${1}nsvenv");
+    // An activated environment's own pip, called by its bare name.
+    let active = re(r"(^|[;&|(\s])(source|\.)\s+(\./)?(\.venv|venv)/bin/activate").is_match(&text);
+    let own = re(r"(^|[;&|(\s])(python[0-9.]*\s+-m\s+)?pip3?\s");
+    let text = if active {
+        own.replace_all(&text, "${1}nsvenv ")
+    } else {
+        text
+    };
     re(r"(^|[;&|(\s])uv\s+pip3?")
         .replace_all(&text, "${1}uv-tool")
         .into_owned()
@@ -873,6 +881,18 @@ mod tests {
         assert_eq!(literal_append_target("echo x >> a; rm b"), None);
         assert_eq!(literal_append_target("echo $(id) >> a"), None);
         assert_eq!(literal_append_target("ls >> a"), None);
+    }
+
+    #[test]
+    fn a_projects_own_environment_is_no_global_install() {
+        for (cmd, global) in [
+            (". .venv/bin/activate && pip install -r r.txt", false),
+            ("source venv/bin/activate; python -m pip install x", false),
+            ("pip install x", true),
+        ] {
+            let left = elevation_prepare(cmd).contains("pip install");
+            assert_eq!(left, global, "{cmd}");
+        }
     }
 
     #[test]
