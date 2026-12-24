@@ -126,6 +126,28 @@ describe("the shift floor", () => {
     return catalog;
   };
 
+  it("starts afresh on the floor of another shift, without the moments or the place of the one before", async () => {
+    stubFetch(({ url }) => {
+      if (url.includes("/shifts/second/timeline")) return json({ ...TIMELINE, shiftId: "second", events: [moment("09:00", "start"), moment("09:10", "item-finished", "w1ex")] });
+      if (url.endsWith("/timeline")) return json(TIMELINE);
+      if (url.endsWith("/decisions")) return json({ decisions: [] });
+      if (url === "/api/projects") return json({ listPath: "/x", projects: [] });
+      return json(url.includes("/shifts/second") ? { ...SHIFT, id: "second", title: "The second shift" } : SHIFT);
+    });
+    const router = createMemoryRouter([{ path: "/projects/:projectId/shifts/:shiftId/floor", element: <FloorPage /> }], { initialEntries: [`/projects/p1/shifts/${SHIFT.id}/floor`] });
+    renderWithProviders(<RouterProvider router={router} />);
+    expect(await screen.findAllByTestId("floor-moment")).toHaveLength(5);
+    act(() => { heard.at(-1)?.({ type: "timeline", projectId: "p1", shiftId: SHIFT.id, event: moment("08:00", "item-finished", "w1ex") }); });
+    expect(screen.getAllByTestId("floor-moment")).toHaveLength(6);
+    const [first] = screen.getAllByTestId("floor-moment");
+    if (first !== undefined) await userEvent.click(first);
+    await act(() => router.navigate("/projects/p1/shifts/second/floor"));
+    expect(await screen.findByRole("heading", { name: "The second shift" })).toBeInTheDocument();
+    const second = await screen.findAllByTestId("floor-moment");
+    expect(second).toHaveLength(2);
+    expect(second.at(-1)).toHaveAttribute("aria-current", "step");
+  });
+
   describe("when an agent joins a running shift", () => {
     const seated = (stage: Stage | undefined) => stage?.actors.filter(({ seat }) => seat !== null) ?? [];
     /** Opens a running shift with one item begun, and has a Builder join it once `sitting` people are at a desk. */

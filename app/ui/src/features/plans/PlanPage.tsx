@@ -13,6 +13,7 @@ import { Section } from "@shared/ui/Section";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { useViewParam } from "@shared/hooks/use-view-param";
 import { IconAdjustments, IconArrowsMaximize, IconCalendarTime, IconFileText, IconListCheck, IconMessages, IconPlayerPlay, IconPlus, IconUsers } from "@tabler/icons-react";
+import { freshPage } from "@shared/ui/fresh-page";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { type ReactNode, useState } from "react";
@@ -88,7 +89,7 @@ const AddItem = ({ projectId, planKey, plan, open, onOpen }: Readonly<{ projectI
 };
 
 /** One plan: its items, who works them, how its shift runs, its contract, planning it together, and starting it. */
-export const PlanPage = () => {
+const OnePlan = () => {
   const { t } = useTranslation(NAMESPACES.plans);
   // The words an agent's fields need, read with the page: asked for later, they would blank it while they load.
   useTranslation(NAMESPACES.characters);
@@ -237,3 +238,6 @@ export const PlanPage = () => {
     </QueryState>
   );
 };
+
+/** The page of the plan the address names. */
+export const PlanPage = freshPage(OnePlan);

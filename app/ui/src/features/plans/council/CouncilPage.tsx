@@ -15,6 +15,7 @@ import { isComposing } from "@shared/hooks/composing";
 import { useProjectTrail } from "@shared/projects/project-trail";
 import { ConfirmButton } from "@shared/ui/ConfirmButton";
 import { PageHeading } from "@shared/ui/PageActions";
+import { freshPage } from "@shared/ui/fresh-page";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
 import surfaces from "@shared/ui/surfaces.module.css";
@@ -298,7 +299,7 @@ const Composer = ({ detail, changes }: Readonly<{ detail: CouncilDetail; changes
 };
 
 /** One planning council: who sits in it, what was said and done, its settings, and what the owner says and decides. */
-export const CouncilPage = () => {
+const OneCouncil = () => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { projectId = "", planKey = "", councilId = "" } = useParams();
   const council = useCouncil(councilId);
@@ -360,3 +361,6 @@ export const CouncilPage = () => {
     </QueryState>
   );
 };
+
+/** The page of the council the address names. */
+export const CouncilPage = freshPage(OneCouncil);
