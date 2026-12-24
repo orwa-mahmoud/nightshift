@@ -34,6 +34,9 @@ use super::verbs::{self, VerbError};
 
 /// How often the timer looks at what is due.
 const TICK: Duration = Duration::from_secs(1);
+/// How many seconds late a start is still on time: one that waited for another. A computer that slept
+/// is later.
+const ON_TIME: i64 = 10 * 60;
 /// The longest id a schedule has.
 const ID_MAX: usize = 16;
 /// What a schedule's launch needs of its agent, for the words that say so.
@@ -514,6 +517,8 @@ impl Scheduler {
         }
     }
 
+    /// Settles the due times that passed while the app was closed or the computer slept: one start
+    /// for them all, or a record that they were missed, as the schedule says.
     fn catch_up(self: &Arc<Self>, s: &Schedule) {
         let Some(zone) = zone_of(s) else { return };
         let runs = match starts(&Place::of(s), &s.id) {
@@ -523,7 +528,7 @@ impl Scheduler {
                 return;
             }
         };
-        // Every due time the closed app missed, none dropped, as one stretch from the first to the
+        // Every due time that was missed, none dropped, as one stretch from the first to the
         // last: a long closure is one record, not one file per minute.
         let missed = scheduled::missed(s, &runs, changed_at(s), now(), zone.as_ref());
         let Some((first, last)) = missed else {
@@ -562,17 +567,21 @@ impl Scheduler {
     fn tick(self: &Arc<Self>) {
         self.close_plans();
         let t = now();
-        let due: Vec<Schedule> = {
+        let due: Vec<(Schedule, i64)> = {
             let inner = self.lock();
+            let due_at = |s: &Schedule| inner.due.get(&key(s)).copied().filter(|at| *at <= t);
             inner
                 .schedules
                 .iter()
-                .filter(|s| inner.due.get(&key(s)).is_some_and(|at| *at <= t))
-                .cloned()
+                .filter_map(|s| Some((s.clone(), due_at(s)?)))
                 .collect()
         };
-        for s in due {
-            self.fire(&s);
+        for (s, at) in due {
+            if s.run_missed || t - at <= ON_TIME {
+                self.fire(&s);
+            } else {
+                self.catch_up(&s);
+            }
             let next = Self::next_free(&s);
             let mut inner = self.lock();
             match next {

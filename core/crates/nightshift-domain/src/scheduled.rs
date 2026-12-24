@@ -116,7 +116,7 @@ pub struct Schedule {
     pub access: Option<String>,
     /// Queue a start that comes due while a prompt still works, instead of skipping it.
     pub queue: bool,
-    /// Start once for the times a closed app missed, instead of recording them missed.
+    /// Start once for the times that were missed, instead of recording them missed.
     pub run_missed: bool,
     pub limit_minutes: Option<i64>,
     /// Paused until this day, inclusive.
@@ -484,7 +484,7 @@ pub fn next_start(s: &Schedule, after: i64, zone: &dyn Zone) -> Option<i64> {
     next_due(s, from, zone)
 }
 
-/// The first and the last due time a closed app missed by `now`; `None` when it missed none. They
+/// The first and the last due time that was missed by `now`; `None` when none was. They
 /// count from the last one a start in `starts` answers for, or from when the schedule was `changed`,
 /// the later of the two: what it said before asks for nothing any more.
 #[must_use]
