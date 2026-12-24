@@ -221,12 +221,12 @@ pub fn cooldown_minutes(site: &Site) -> i64 {
     )
 }
 
-/// What a host's CLI reported about its last launch, read from the end of what it printed. The
-/// host's descriptor says where each figure is and which words mean an error that will not clear.
+/// What a host's CLI reported about its last launch, read from the end of what it printed past the
+/// first `from` bytes of `output`, which holds the launches before it too. The host's descriptor says where each figure is and which words mean an error that will not clear.
 #[must_use]
-pub fn launch_report(host: &str, output: &Path) -> nightshift_domain::launch::Report {
+pub fn launch_report(host: &str, output: &Path, from: u64) -> nightshift_domain::launch::Report {
     use nightshift_domain::launch::Report;
-    let Some(text) = limits::tail_of_lines(output, 262_144) else {
+    let Some(text) = limits::tail_of_lines_from(output, from, 262_144) else {
         return Report::default();
     };
     let field = |name: &str| hosts::field(host, name).unwrap_or_default();
@@ -283,12 +283,13 @@ pub fn launch_report(host: &str, output: &Path) -> nightshift_domain::launch::Re
     }
 }
 
-/// Take one failed launch of the coordinator into account. A terminal error moves it at once,
+/// Take one failed launch of the coordinator into account, whose words begin `from` bytes into
+/// `output`. A terminal error moves it at once,
 /// and launches that fail at once move it after the owner's count; anything else forgets the
 /// count. With the count set to zero nothing here moves anything. The destination it leaves is
 /// left alone for the cooldown.
 #[must_use]
-pub fn launch_failed(site: &Site, output: &Path) -> Option<Decision> {
+pub fn launch_failed(site: &Site, output: &Path, from: u64) -> Option<Decision> {
     use nightshift_domain::launch::{classify, Failure};
     let after = fallback_after(site);
     if after <= 0 {
@@ -296,7 +297,7 @@ pub fn launch_failed(site: &Site, output: &Path) -> Option<Decision> {
     }
     let host = session_host(site);
     let mut stall = stall_read(site);
-    let why = match classify(&launch_report(&host, output)) {
+    let why = match classify(&launch_report(&host, output, from)) {
         Failure::Terminal(_) => "terminal",
         Failure::Sterile => {
             stall.sterile += 1;
@@ -610,7 +611,7 @@ mod tests {
         let scratch = crate::scratch::Scratch::new(&std::env::temp_dir()).expect("a folder");
         let output = scratch.path().join("output");
         std::fs::write(&output, "İİİİ\nNot logged in\n").expect("written");
-        let report = launch_report("codex", &output);
+        let report = launch_report("codex", &output, 0);
         assert_eq!(report.terminal.as_deref(), Some("Not logged in"));
     }
 }

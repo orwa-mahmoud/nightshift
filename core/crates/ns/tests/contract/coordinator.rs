@@ -44,6 +44,11 @@ fn output(
         .join(".nightshift/shifts/night/runtime/worker-output.log")
 }
 
+/// A failed launch whose words are all of `output`.
+fn launch_failed(site: &Site, output: &std::path::Path) -> Option<Decision> {
+    coordinator::launch_failed(site, output, 0)
+}
+
 fn moved(decision: Option<Decision>) -> Option<(Dest, &'static str)> {
     match decision {
         Some(Decision::Switch { dest, why, .. }) => Some((dest, why)),
@@ -125,7 +130,7 @@ fn an_entry_that_only_repeats_the_owners_host_is_the_selection_itself() {
     let s = site(&none, r#"{"coordinator": {"fallback": []}}"#);
     assert_eq!(coordinator::next(&s), None);
     assert_eq!(
-        moved(coordinator::launch_failed(
+        moved(launch_failed(
             &s,
             &output(&none, "Please run /login\n", true, 0, Some(0), 900)
         )),
@@ -147,9 +152,27 @@ fn a_terminal_error_moves_at_once_with_or_without_token_figures() {
             tokens,
             90_000,
         );
-        let (dest, why) = moved(coordinator::launch_failed(&s, &out)).expect("it moves");
+        let (dest, why) = moved(launch_failed(&s, &out)).expect("it moves");
         assert_eq!((dest.entry, why), (0, "terminal"), "{name}");
     }
+}
+
+/// Every launch writes to the one file, so an error the owner put right hours ago is still in it.
+#[test]
+fn a_failed_launch_is_judged_by_its_own_words_alone() {
+    let f = Fixture::new("coord-old-words");
+    let s = site(&f, &with_fallback(""));
+    let old = "API Error: 401 authentication_error: Invalid API key\n";
+    let out = output(&f, old, true, 0, None, 900);
+    let from = std::fs::metadata(&out).expect("the output").len();
+    assert_eq!(moved(coordinator::launch_failed(&s, &out, from)), None);
+    let both = format!(
+        "{}network unreachable\n",
+        std::fs::read_to_string(&out).expect("it reads")
+    );
+    std::fs::write(&out, both).expect("the second launch's words");
+    assert_eq!(moved(coordinator::launch_failed(&s, &out, from)), None);
+    assert!(moved(coordinator::launch_failed(&s, &out, 0)).is_some());
 }
 
 #[test]
@@ -157,20 +180,19 @@ fn three_sterile_launches_move_it_and_a_productive_one_starts_the_count_again() 
     let f = Fixture::new("coord-sterile");
     let s = site(&f, &with_fallback(""));
     let sterile = |f: &Fixture| output(f, "", true, 0, Some(0), 1_200);
-    assert_eq!(moved(coordinator::launch_failed(&s, &sterile(&f))), None);
-    assert_eq!(moved(coordinator::launch_failed(&s, &sterile(&f))), None);
+    assert_eq!(moved(launch_failed(&s, &sterile(&f))), None);
+    assert_eq!(moved(launch_failed(&s, &sterile(&f))), None);
     // Two sterile, then one that did work: nothing moves, and the count starts over.
     assert_eq!(
-        moved(coordinator::launch_failed(
+        moved(launch_failed(
             &s,
             &output(&f, "", true, 6, Some(5_000), 240_000)
         )),
         None
     );
-    assert_eq!(moved(coordinator::launch_failed(&s, &sterile(&f))), None);
-    assert_eq!(moved(coordinator::launch_failed(&s, &sterile(&f))), None);
-    let (dest, why) =
-        moved(coordinator::launch_failed(&s, &sterile(&f))).expect("the third in a row moves it");
+    assert_eq!(moved(launch_failed(&s, &sterile(&f))), None);
+    assert_eq!(moved(launch_failed(&s, &sterile(&f))), None);
+    let (dest, why) = moved(launch_failed(&s, &sterile(&f))).expect("the third in a row moves it");
     assert_eq!((dest.entry, why), (0, "sterile"));
 
     // The destination it left is left alone for the cooldown, and the log says until when.
@@ -198,10 +220,7 @@ fn a_launch_with_no_token_figure_never_counts_as_sterile() {
     let s = site(&f, &with_fallback(""));
     for _ in 0..6 {
         assert_eq!(
-            moved(coordinator::launch_failed(
-                &s,
-                &output(&f, "", true, 0, None, 800)
-            )),
+            moved(launch_failed(&s, &output(&f, "", true, 0, None, 800))),
             None
         );
     }
@@ -214,7 +233,7 @@ fn a_launch_with_no_token_figure_never_counts_as_sterile() {
         .project
         .join(".nightshift/shifts/night/runtime/worker-output.log");
     for _ in 0..6 {
-        assert_eq!(moved(coordinator::launch_failed(&s, &plain)), None);
+        assert_eq!(moved(launch_failed(&s, &plain)), None);
     }
 }
 
@@ -232,26 +251,20 @@ fn the_owner_sets_the_count_or_turns_moving_for_failures_off() {
         ),
         (1, 5)
     );
-    let (dest, why) = moved(coordinator::launch_failed(
-        &s,
-        &output(&one, "", true, 0, Some(0), 500),
-    ))
-    .expect("the first moves it");
+    let (dest, why) = moved(launch_failed(&s, &output(&one, "", true, 0, Some(0), 500)))
+        .expect("the first moves it");
     assert_eq!((dest.entry, why), (0, "sterile"));
 
     let off = Fixture::new("coord-off");
     let s = site(&off, &with_fallback(", \"fallbackAfter\": 0"));
     for _ in 0..5 {
         assert_eq!(
-            moved(coordinator::launch_failed(
-                &s,
-                &output(&off, "", true, 0, Some(0), 500)
-            )),
+            moved(launch_failed(&s, &output(&off, "", true, 0, Some(0), 500))),
             None
         );
     }
     assert_eq!(
-        moved(coordinator::launch_failed(
+        moved(launch_failed(
             &s,
             &output(&off, "Credit balance is too low\n", true, 0, Some(0), 500)
         )),
@@ -265,17 +278,11 @@ fn a_destination_that_kept_failing_is_passed_over_until_its_time_comes() {
     let f = Fixture::new("coord-cooled");
     let s = site(&f, &with_fallback(", \"fallbackAfter\": 1"));
     // The owner's selection fails: on to the first entry, which then fails too.
-    let (first, why) = moved(coordinator::launch_failed(
-        &s,
-        &output(&f, "", true, 0, Some(0), 500),
-    ))
-    .expect("it moves");
+    let (first, why) =
+        moved(launch_failed(&s, &output(&f, "", true, 0, Some(0), 500))).expect("it moves");
     coordinator::announce(&s, "claude", &first, why, None);
-    let (second, why) = moved(coordinator::launch_failed(
-        &s,
-        &output(&f, "", true, 0, Some(0), 500),
-    ))
-    .expect("it moves again");
+    let (second, why) =
+        moved(launch_failed(&s, &output(&f, "", true, 0, Some(0), 500))).expect("it moves again");
     assert_eq!(second.entry, 1);
     coordinator::announce(&s, "claude", &second, why, None);
     let keys: Vec<String> = coordinator::cooled(&s)

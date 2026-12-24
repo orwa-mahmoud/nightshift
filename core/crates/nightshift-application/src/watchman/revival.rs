@@ -273,8 +273,9 @@ pub(super) fn after_failed_rung(
     let output = w
         .path("worker-output")
         .unwrap_or_else(|| w.site.state().root().join("worker-output.log"));
+    let from = w.last_try.borrow().output_from;
     if let Some(coordinator::Decision::Switch { dest, why, reset }) =
-        coordinator::launch_failed(&w.site, &output)
+        coordinator::launch_failed(&w.site, &output, from)
     {
         if let Some(code) = switch_coordinator(w, &dest, why, reset) {
             return Err(code);
