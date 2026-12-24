@@ -1,0 +1,134 @@
+//! Who works a plan's items: the agent of one item or of a role, and the ids the items need for it.
+
+use std::path::Path;
+
+use nightshift_domain::assignment_places;
+use nightshift_domain::plan_records::Plan;
+use nightshift_domain::punch::is_item_id;
+use nightshift_domain::worker_seats::Role;
+use serde_json::{Map, Value};
+
+use super::{base, list_file, object, plan, plans, run, site, PlansError};
+use crate::app::records::text;
+
+pub(super) const ROLES: [&str; 3] = ["coordinator", "builder", "reviewer"];
+
+/// What one line says of its agent, from its JSON form, in the words the line holds.
+pub(in crate::app) fn assignment(v: &Value) -> Result<String, PlansError> {
+    object(
+        v,
+        &["host", "model", "effort", "character", "skills", "unread"],
+    )?;
+    assignment_places::written_words(v).map_err(|_| PlansError::Invalid)
+}
+
+/// The words of each role line that the fields `builder`, `review` and `fallback` of `f` set;
+/// empty for a line a null takes off.
+pub(in crate::app) fn role_lines(
+    f: &Map<String, Value>,
+) -> Result<Vec<(Role, String)>, PlansError> {
+    let mut out = Vec::new();
+    if let Some(b) = f.get("builder") {
+        let words = if b.is_null() {
+            String::new()
+        } else {
+            assignment(b)?
+        };
+        out.push((Role::Builder, words));
+    }
+    if let Some(r) = f.get("review") {
+        let words = match r {
+            Value::Null => String::new(),
+            Value::String(s) if s == "none" => s.clone(),
+            other => assignment(other)?,
+        };
+        out.push((Role::Review, words));
+    }
+    if let Some(fb) = f.get("fallback") {
+        let words = match fb {
+            Value::Null => String::new(),
+            Value::Array(entries) => entries
+                .iter()
+                .map(assignment)
+                .collect::<Result<Vec<_>, _>>()?
+                .join("; "),
+            _ => return Err(PlansError::Invalid),
+        };
+        out.push((Role::Fallback, words));
+    }
+    Ok(out)
+}
+
+/// Name who does a plan item's work: its Builder, its review and its fallbacks; a null clears a line.
+///
+/// # Errors
+/// No such plan, the request is not one, no plugin, or the verb refused.
+pub fn assign(project: &Path, key: &str, item: &str, body: &Value) -> Result<Plan, PlansError> {
+    if plans(project)?.iter().all(|p| p.key != key) {
+        return Err(PlansError::Refused(None));
+    }
+    if !is_item_id(item) {
+        return Err(PlansError::Invalid);
+    }
+    let f = object(body, &["builder", "review", "fallback"])?;
+    if f.is_empty() {
+        return Err(PlansError::Invalid);
+    }
+    let mut args = base("agents", project);
+    args.extend([
+        "--plan".to_owned(),
+        key.to_owned(),
+        "--item".to_owned(),
+        item.to_owned(),
+    ]);
+    for (role, words) in role_lines(f)? {
+        args.extend([format!("--{}", role.word()), words]);
+    }
+    run(project, &args)?;
+    plan(project, key).map_err(|_| PlansError::Refused(None))
+}
+
+/// How many times the site lock is tried before the write is refused.
+const LOCK_TRIES: u32 = 20;
+
+/// Give every item of the plan `key` that has none its id, with the plugin's own id assignment:
+/// a fresh id no list, archive or receipt of the project uses, written under the site lock.
+/// Items that carry an id keep it, and every other line stays as it was.
+///
+/// # Errors
+/// No such plan, the lock is busy, no free id was found, or the plan cannot be written.
+pub fn assign_ids(project: &Path, key: &str) -> Result<Plan, PlansError> {
+    let file = list_file(project, key)?;
+    if plan(project, key).is_err() {
+        return Err(PlansError::NotFound);
+    }
+    let site = site(project)?;
+    let _held = site
+        .path("lock")
+        .and_then(|l| nightshift_infra::lock::PidLock::acquire(&l, LOCK_TRIES))
+        .ok_or(PlansError::Refused(None))?;
+    // Read again under the lock: the list may have changed while the lock was awaited.
+    let Some(markdown) = text(&file)? else {
+        return Err(PlansError::NotFound);
+    };
+    let need = nightshift_domain::punch::items_without_id(&markdown);
+    if need > 0 {
+        let mut taken: Vec<String> = nightshift_domain::punch::item_ids(&markdown);
+        let mut fresh = Vec::with_capacity(need);
+        for _ in 0..need {
+            let id = nightshift_infra::ids::fresh(&site, &taken).ok_or_else(|| {
+                eprintln!(
+                    "ns ui: no free item id was found for the plan {}",
+                    file.display()
+                );
+                PlansError::Refused(None)
+            })?;
+            taken.push(id.clone());
+            fresh.push(id);
+        }
+        let next = nightshift_domain::punch::assign_ids(&markdown, &fresh);
+        nightshift_infra::write::replace(&file, &next)
+            .map_err(|e| PlansError::NotSaved(format!("{}: {e}", file.display())))?;
+    }
+    plan(project, key)
+}

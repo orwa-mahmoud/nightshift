@@ -1,0 +1,376 @@
+//! A project's decisions: every one its records hold, the open ones, and a person's answers to them.
+
+use std::collections::hash_map::Entry;
+use std::collections::HashMap;
+use std::path::Path;
+
+use nightshift_domain::fits;
+use nightshift_domain::old_list::shift_folder;
+use nightshift_domain::plan_records::{self as records, Decision};
+use nightshift_domain::punch::{is_item_id, items, Item};
+use nightshift_infra::record_index::{Index, Query, Stamp};
+use nightshift_infra::site::Site;
+use nightshift_infra::workspace::records_folder;
+use nightshift_infra::{filed_shift, record_index};
+use serde_json::Value;
+
+use super::{base, destination, line, object, run, site, PlansError};
+use crate::app::records::{
+    archive_folder, folder_names, has_extension, in_folder, layout, text, RecordError,
+};
+use crate::app::verbs;
+use crate::app::verbs::VerbError;
+
+/// The folders a walk for decisions and receipts does not enter: other checkouts, a shift's own
+/// process files, its agents' folders and the receipts repository.
+const SKIPPED: [&str; 4] = [
+    nightshift_domain::layout::RUNTIME_FOLDER,
+    "worktrees",
+    nightshift_domain::layout::AGENTS_FOLDER,
+    ".git",
+];
+
+/// The answers `ns decide` takes for a decision.
+pub(in crate::app) const ANSWERS: [&str; 6] =
+    ["approve", "reject", "answer", FOLLOW_UP, "later", "ignore"];
+
+/// The answer that names a plan for the decision's item.
+pub(in crate::app) const FOLLOW_UP: &str = "follow-up";
+
+/// What `ns decide` takes for a notice alone.
+const DISMISS: &str = "dismiss";
+
+/// The exit status `ns decide` gives an answer that lost to an earlier one.
+const DECIDE_ANSWERED: i32 = 3;
+
+/// The folder name, below any shift or the project inbox, that holds parked decisions.
+pub(in crate::app) const DECISIONS_DIR: &str = "inbox/decisions";
+
+/// The folder name that holds a shift's receipts.
+const RECEIPTS_DIR: &str = "receipts";
+
+/// Every decision file and receipt under the records folder, as `(relative path, is decision)`.
+fn walk(root: &Path, rel: &str, found: &mut Vec<String>) -> Result<(), PlansError> {
+    let dir = if rel.is_empty() {
+        root.to_path_buf()
+    } else {
+        root.join(rel)
+    };
+    for sub in folder_names(&dir)?
+        .into_iter()
+        .filter(|n| !SKIPPED.contains(&n.as_str()))
+    {
+        walk(
+            root,
+            &if rel.is_empty() {
+                sub.clone()
+            } else {
+                format!("{rel}/{sub}")
+            },
+            found,
+        )?;
+    }
+    for name in crate::app::records::file_names(&dir, |n| has_extension(n, "md"))? {
+        found.push(if rel.is_empty() {
+            name
+        } else {
+            format!("{rel}/{name}")
+        });
+    }
+    Ok(())
+}
+
+/// Each decision linked to its shift's records, live or filed: the receipt they keep for its item,
+/// and that item's title.
+fn link_shifts(
+    project: &Path,
+    decisions: &mut [Decision],
+    receipts: &[(String, String)],
+) -> Result<(), PlansError> {
+    let table = layout()?;
+    let root = records_folder(project);
+    let mut filed = Vec::new();
+    for shift in crate::app::records::filed_shifts(&table, project)? {
+        let folder = crate::app::records::relative(&root, &shift.dir);
+        filed.push((shift.live_name(&table)?, folder));
+    }
+    // A shift parks many decisions, so its list is read once.
+    let mut lists: HashMap<String, Vec<Item>> = HashMap::new();
+    for d in decisions {
+        d.receipt = records::linked_receipt(d, receipts, &filed);
+        if !is_item_id(&d.item) {
+            continue;
+        }
+        for folder in records::shift_folders(d, &filed) {
+            let items = match lists.entry(folder) {
+                Entry::Occupied(read) => read.into_mut(),
+                Entry::Vacant(new) => {
+                    let list = in_folder(&table, &root.join(new.key()), "punch-list")?;
+                    // A list that cannot be read leaves its decisions without their item's title.
+                    let read = text(&list).unwrap_or_else(|e| {
+                        eprintln!("ns ui: the items of {}: {e:?}", list.display());
+                        None
+                    });
+                    new.insert(read.map_or_default(|list| items(&list)))
+                }
+            };
+            if let Some(item) = items.iter().find(|i| i.id == d.item) {
+                d.item_title = Some(item.label.clone());
+                break;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Where a project keeps its decisions, and the receipts they link to; every path is relative to
+/// the records folder.
+struct Places {
+    pub(super) site: Site,
+    /// The folder filed shifts are in.
+    archive: String,
+    /// The file of each decision, and the parking lot of each filed shift.
+    decisions: Vec<String>,
+    /// Each receipt after the id of its item.
+    receipts: Vec<(String, String)>,
+}
+
+impl Places {
+    fn of(project: &Path) -> Result<Self, PlansError> {
+        let site = site(project)?;
+        let archive = archive_folder(site.table(), project)?;
+        let mut paths = Vec::new();
+        walk(site.state().root(), "", &mut paths)?;
+        let (mut decisions, mut receipts) = (Vec::new(), Vec::new());
+        for path in paths {
+            let (dir, file) = path.rsplit_once('/').unwrap_or(("", path.as_str()));
+            let is_file = dir == DECISIONS_DIR || dir.ends_with(&format!("/{DECISIONS_DIR}"));
+            if is_file || shift_folder(&path, &archive).is_some() {
+                decisions.push(path);
+            } else if dir.ends_with(&format!("/{RECEIPTS_DIR}")) && file != "README.md" {
+                if let Some(id) = records::receipt_item_id(file) {
+                    receipts.push((id, path));
+                }
+            }
+        }
+        Ok(Self {
+            site,
+            archive,
+            decisions,
+            receipts,
+        })
+    }
+
+    /// The decisions at `path`: the one its file is, or each one the parking lot of a filed shift
+    /// still holds as an entry.
+    pub(super) fn read(&self, path: &str) -> Result<Vec<Decision>, RecordError> {
+        let root = self.site.state().root();
+        let file = root.join(path);
+        let found = match shift_folder(path, &self.archive) {
+            Some(shift) => filed_shift::listed(&self.site, &root.join(shift), &file)?,
+            None => text(&file)?.into_iter().collect(),
+        };
+        Ok(found
+            .iter()
+            .filter_map(|markdown| records::decision(path, markdown))
+            .collect())
+    }
+
+    /// Each file that holds decisions as the record index is told about it; one that went since
+    /// the folders were listed is left out.
+    fn stamps(&self) -> Vec<Stamp> {
+        let root = self.site.state().root();
+        self.decisions
+            .iter()
+            .filter_map(|path| {
+                let meta = std::fs::metadata(root.join(path)).ok()?;
+                let modified_ns = meta
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map_or(0, |d| i64::try_from(d.as_nanos()).unwrap_or(i64::MAX));
+                Some(Stamp {
+                    path: path.clone(),
+                    modified_ns,
+                    size: i64::try_from(meta.len()).unwrap_or(i64::MAX),
+                })
+            })
+            .collect()
+    }
+}
+
+/// Every parked decision, each linked to its shift's records, by id.
+///
+/// # Errors
+/// The records cannot be read.
+pub fn all_decisions(project: &Path) -> Result<Vec<Decision>, PlansError> {
+    let places = Places::of(project)?;
+    let mut decisions = Vec::new();
+    for path in &places.decisions {
+        decisions.extend(places.read(path)?);
+    }
+    link_shifts(project, &mut decisions, &places.receipts)?;
+    decisions.sort_by(|a, b| a.id.cmp(&b.id));
+    Ok(decisions)
+}
+
+/// The decisions of the project that `query` asks for, in its order: every state, live and filed,
+/// notices marked as notices, each linked to its shift's records. They are found through the
+/// project's record index, brought in step with the files first, so only a record that changed is
+/// read again.
+///
+/// # Errors
+/// The records or the index cannot be read.
+pub fn decisions(project: &Path, query: &Query) -> Result<Vec<Decision>, PlansError> {
+    let places = Places::of(project)?;
+    let stamps = places.stamps();
+    let unreadable = |why: String| {
+        eprintln!("ns ui: the decisions of {}: {why}", project.display());
+        PlansError::Unreadable(why)
+    };
+    let file = record_index::path(project).ok_or_else(|| {
+        unreadable("no per-user data folder for the record index: set HOME".to_owned())
+    })?;
+    let read = |path: &str| -> Result<Vec<Decision>, String> {
+        places
+            .read(path)
+            .map_err(|e| format!("{path} could not be read: {e:?}"))
+    };
+    let held = record_index::hold(&file).map_err(&unreadable)?;
+    let found = Index::open(&file)
+        .and_then(|mut index| index.refresh(&stamps, read).map(|_| index))
+        .and_then(|index| index.decisions(query));
+    let mut decisions = match found {
+        Ok(d) => d,
+        // An index that cannot be used is disposable: it is built again from the records, once.
+        Err(first) => {
+            eprintln!(
+                "ns ui: the record index at {} is rebuilt: {first}",
+                file.display()
+            );
+            record_index::remove(&file).map_err(&unreadable)?;
+            Index::open(&file)
+                .and_then(|mut index| index.refresh(&stamps, read).map(|_| index))
+                .and_then(|index| index.decisions(query))
+                .map_err(&unreadable)?
+        }
+    };
+    drop(held);
+    link_shifts(project, &mut decisions, &places.receipts)?;
+    Ok(decisions)
+}
+
+/// Refuse an `id` no decision or notice can have, in words that name the open ones.
+fn check_open_id(project: &Path, id: &str, notices: bool) -> Result<(), PlansError> {
+    if is_item_id(id) {
+        return Ok(());
+    }
+    let open: Vec<String> = all_decisions(project)?
+        .iter()
+        .filter(|d| d.notice == notices && !d.archived && d.state.is_open())
+        .map(|d| fits::titled(&d.id, &d.title))
+        .collect();
+    let kind = if notices {
+        fits::NOTICE
+    } else {
+        fits::DECISION
+    };
+    Err(PlansError::Refused(Some(kind.refusal(id, open))))
+}
+
+/// Answer the decision `id`.
+///
+/// # Errors
+/// The request is not one, no plugin, or the verb refused.
+pub fn answer(project: &Path, id: &str, body: &Value) -> Result<Decision, PlansError> {
+    let f = object(body, &["answer", "by", "note", "plan", "submission"])?;
+    let answer = line(f.get("answer").ok_or(PlansError::Invalid)?)?;
+    if answer != DISMISS && !ANSWERS.contains(&answer.as_str()) {
+        return Err(PlansError::Invalid);
+    }
+    check_open_id(project, id, answer == DISMISS)?;
+    let by = f
+        .get("by")
+        .map(line)
+        .transpose()?
+        .map(|b| b.trim().to_owned());
+    // The person may write it on several lines; the verb keeps them as one.
+    let note = f
+        .get("note")
+        .map(|n| n.as_str().map(str::to_owned).ok_or(PlansError::Invalid))
+        .transpose()?;
+    let plan_name = f
+        .get("plan")
+        .map(line)
+        .transpose()?
+        .map(|p| p.trim().to_owned());
+    // The id a window gives one press of its button, so the same press sent twice counts once.
+    let submission = f.get("submission").map(line).transpose()?;
+    if by.as_deref() == Some("")
+        || plan_name.as_deref() == Some("")
+        || (answer == FOLLOW_UP && plan_name.is_none())
+        || (answer == "answer" && note.as_deref().is_none_or(|n| n.trim().is_empty()))
+        || submission.as_deref().is_some_and(|s| {
+            s.is_empty() || !s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        })
+    {
+        return Err(PlansError::Invalid);
+    }
+    let plan_name = plan_name
+        .map(|name| destination(project, &name))
+        .transpose()?;
+    let mut args = base("decide", project);
+    args.extend([id.to_owned(), answer]);
+    for (flag, v) in [
+        ("--by", by),
+        ("--note", note),
+        ("--plan", plan_name),
+        ("--submission", submission),
+    ] {
+        if let Some(v) = v {
+            args.extend([flag.to_owned(), v]);
+        }
+    }
+    let lost = match verbs::run_accepted(project, &args, &[], |c| c == 0) {
+        Ok(_) => false,
+        Err(VerbError::Refused {
+            code: Some(DECIDE_ANSWERED),
+            ..
+        }) => true,
+        Err(e) => return Err(e.into()),
+    };
+    let decision = all_decisions(project)?
+        .into_iter()
+        .find(|d| d.id == id)
+        .ok_or(PlansError::Refused(None))?;
+    if lost {
+        return Err(PlansError::Answered(Box::new(decision)));
+    }
+    Ok(decision)
+}
+
+/// Set the priority or the tags of the decision `id`, answered or not; an empty value takes them
+/// off.
+///
+/// # Errors
+/// The request is not one, no plugin, or the verb refused.
+pub fn label(project: &Path, id: &str, body: &Value) -> Result<Decision, PlansError> {
+    let f = object(body, &["priority", "tags"])?;
+    if f.is_empty() {
+        return Err(PlansError::Invalid);
+    }
+    check_open_id(project, id, false)?;
+    let mut args = base("decide", project);
+    args.extend([id.to_owned(), "label".to_owned()]);
+    if let Some(priority) = f.get("priority") {
+        args.extend(["--priority".to_owned(), line(priority)?]);
+    }
+    if let Some(tags) = f.get("tags") {
+        args.extend(["--tags".to_owned(), crate::app::drafts::words(tags)?]);
+    }
+    run(project, &args)?;
+    all_decisions(project)?
+        .into_iter()
+        .find(|d| d.id == id)
+        .ok_or(PlansError::Refused(None))
+}
