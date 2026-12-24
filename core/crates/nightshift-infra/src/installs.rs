@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::hosts;
+use crate::site::Site;
 
 /// Whether `root` holds a copy that can run `host`'s watchman: its launcher and its core.
 #[must_use]
@@ -260,13 +261,15 @@ pub fn current(host: &str) -> Option<PathBuf> {
     }
 }
 
-/// The command that starts `host`'s watchman on `project`, through `root`'s `ns` when given.
+/// The command that starts `host`'s watchman on the shift of `site`, through `root`'s `ns` when
+/// given.
 #[must_use]
-pub fn watchman_start_command(host: &str, project: &Path, root: Option<&Path>) -> String {
+pub fn watchman_start_command(host: &str, site: &Site, root: Option<&Path>) -> String {
     format!(
-        "{} start-watchman --host {host} --project {}",
+        "{} start-watchman --host {host} --project {}{}",
         crate::plugin::ns_command(root),
-        project.display()
+        crate::paths::as_argument(site.workspace()),
+        site.shift_option()
     )
 }
 

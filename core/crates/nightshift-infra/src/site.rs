@@ -130,6 +130,15 @@ impl Site {
             .collect()
     }
 
+    /// ` --shift <name>` for a command about this site's shift where the project has several, since a
+    /// command that names none is refused there; nothing for a project's only shift.
+    #[must_use]
+    pub fn shift_option(&self) -> String {
+        self.selected_shift()
+            .filter(|_| self.planned_shifts().len() > 1)
+            .map_or_default(|name| format!(" --shift {name}"))
+    }
+
     /// The site once for every shift a person planned, with that shift named; this one alone where the
     /// layout keeps no shift folders.
     #[must_use]

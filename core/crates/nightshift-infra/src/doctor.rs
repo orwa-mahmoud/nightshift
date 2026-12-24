@@ -66,12 +66,7 @@ pub struct Origin {
 impl Origin {
     /// The folder named, as a command takes it.
     fn as_argument(&self) -> String {
-        let path = self.host.display().to_string();
-        if path.contains(char::is_whitespace) {
-            format!("\"{path}\"")
-        } else {
-            path
-        }
+        crate::paths::as_argument(&self.host)
     }
 
     /// How the link of the folder named stands.
@@ -263,11 +258,7 @@ fn command(verb: &str) -> String {
 /// The command that stops the shift of `site` at once, before its project is named. It names the
 /// shift where the project has several, since it stops none without a name there.
 fn stop_command(site: &Site) -> String {
-    let shift = site
-        .selected_shift()
-        .filter(|_| site.planned_shifts().len() > 1)
-        .map_or_default(|name| format!(" --shift {name}"));
-    format!("{}{shift}", command("stop-shift"))
+    format!("{}{}", command("stop-shift"), site.shift_option())
 }
 
 /// The report of a host folder whose workspace has no records folder.

@@ -239,14 +239,13 @@ pub fn removed_install(site: &Site, file: &Path, pid: &str) -> Option<Said> {
     if !crate::hosts::known(&host) {
         crate::hosts::legacy_default().clone_into(&mut host);
     }
-    let ws = site.workspace();
     let Some(current) = installs::current(&host) else {
         return Some(said!(
             "watchmanFromRemovedNone",
             "watchman running from a removed install (version {version}); current install is none. Replace it: kill {pid}; {command}",
             version = version,
             pid = pid,
-            command = installs::watchman_start_command(&host, ws, None)
+            command = installs::watchman_start_command(&host, site, None)
         ));
     };
     Some(said!(
@@ -256,7 +255,7 @@ pub fn removed_install(site: &Site, file: &Path, pid: &str) -> Option<Said> {
         installed = plugin::version(&current, Some(&host)),
         path = current.display(),
         pid = pid,
-        command = installs::watchman_start_command(&host, ws, Some(&current))
+        command = installs::watchman_start_command(&host, site, Some(&current))
     ))
 }
 

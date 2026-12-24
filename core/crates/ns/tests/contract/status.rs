@@ -166,6 +166,18 @@ fn night(name: &str, build: &dyn Fn(&Fixture), rest: &'static [&'static str]) {
     );
 }
 
+/// A live watchman of the shift `night` whose plugin copy is gone.
+fn removed_watchman(f: &Fixture) {
+    let me = std::process::id();
+    let start = nightshift_infra::process::start_time(&me.to_string());
+    f.file(
+        "shifts/night/runtime/.watchman",
+        &format!(
+            "{me}\nstart:{start}\nscript:/nowhere/runtime/claude/watchman.sh\nversion:0.1.0\n"
+        ),
+    );
+}
+
 #[test]
 fn status_reports_a_shift_as_the_shell_does() {
     night("st-full", &full, &[]);
@@ -173,13 +185,7 @@ fn status_reports_a_shift_as_the_shell_does() {
     let live = |f: &Fixture| {
         full(f);
         let me = std::process::id();
-        let start = nightshift_infra::process::start_time(&me.to_string());
-        f.file(
-            "shifts/night/runtime/.watchman",
-            &format!(
-                "{me}\nstart:{start}\nscript:/nowhere/runtime/claude/watchman.sh\nversion:0.1.0\n"
-            ),
-        );
+        removed_watchman(f);
         f.file(
             "shifts/night/runtime/.idle-watch",
             &format!(
@@ -274,11 +280,32 @@ fn status_reads_other_layouts_as_the_shell_does() {
 const ALL_DONE: &str = "# Punch List\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n- [x] **2. Two.** <!-- id: bb22 -->\n";
 
 fn told(f: &Fixture) -> String {
+    told_of(f, &[])
+}
+
+fn told_of(f: &Fixture, rest: &[&str]) -> String {
     let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
-    command.arg("status");
+    command.arg("status").args(rest);
     let (out, err, code) = run(command, f, None);
     assert_eq!(code, 0, "{out}{err}");
     out
+}
+
+/// A command that starts a watchman is refused where the project has several shifts and it names none.
+#[test]
+fn a_watchman_to_replace_is_started_for_its_own_shift() {
+    let f = Fixture::new("st-replace");
+    f.file("state-version", "4\n");
+    for shift in ["day", "night"] {
+        f.file(&format!("shifts/{shift}/punch-list.md"), ALL_DONE);
+    }
+    removed_watchman(&f);
+    let out = told_of(&f, &["--shift", "night"]);
+    let command = out.lines().find(|l| l.contains("start-watchman"));
+    assert!(
+        command.is_some_and(|l| l.ends_with("--shift night")),
+        "{out}"
+    );
 }
 
 #[test]

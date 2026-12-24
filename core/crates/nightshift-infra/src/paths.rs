@@ -51,6 +51,17 @@ fn names(path: &Path) -> Vec<String> {
         .collect()
 }
 
+/// `path` as a command takes it: quoted where a blank would cut it.
+#[must_use]
+pub fn as_argument(path: &Path) -> String {
+    let path = path.display().to_string();
+    if path.contains(char::is_whitespace) {
+        format!("\"{path}\"")
+    } else {
+        path
+    }
+}
+
 /// The person's own Nightshift folder, for the project list, person-wide schedules and catalogs, the
 /// machine id and the app's folder: `%APPDATA%\nightshift` on Windows, otherwise
 /// `$XDG_CONFIG_HOME/nightshift`, else `~/.config/nightshift`; `None` when none of those is set.
