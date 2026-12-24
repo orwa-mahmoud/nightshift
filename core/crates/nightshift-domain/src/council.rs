@@ -339,6 +339,7 @@ mod tests {
         assert_eq!(named("What now, @claude opus 2?"), one("Claude opus 2"));
         assert_eq!(named("@Claude what now?"), one("Claude"));
         assert_eq!(named("@the reviewers look"), one("the reviewers"));
+        assert_eq!(named("Do we need @types/node?"), Target::All);
         assert_eq!(named("@Claudia look"), one("Claudia"));
         assert_eq!(named("@Claude opus，用哪个？"), one("Claude opus"));
         assert_eq!(named("Write to me@example.com or @ noon"), Target::All);
