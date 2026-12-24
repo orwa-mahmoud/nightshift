@@ -31,7 +31,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::layout::{
     shifts, Row, RowKind, AGENTS_FOLDER, LAYOUT_3_AGENTS_FOLDER, LAYOUT_3_RUNTIME_FOLDER,
-    LAYOUT_3_SHIFTS_FOLDER, LAYOUT_VERSION, SHIFTS_FOLDER,
+    LAYOUT_3_SHIFTS_FOLDER, LAYOUT_VERSION, SHIFTS_FOLDER, WORKTREES_FOLDER,
 };
 use nightshift_domain::migrate::{offer, Change, Links, Record, Whole};
 use nightshift_domain::state_kind::{refuse_message, StateKind};
@@ -597,7 +597,8 @@ impl Plan<'_> {
         let strays = of(&|k| k == RowKind::Stray);
         let groups = of(&|k| k == RowKind::Group);
         for rel in ls(&self.ns) {
-            if rel == root {
+            // The shifts' checkouts are repositories of their own, in one place in every layout.
+            if rel == root || rel == WORKTREES_FOLDER {
                 continue;
             }
             if named(&rel, &strays) {
