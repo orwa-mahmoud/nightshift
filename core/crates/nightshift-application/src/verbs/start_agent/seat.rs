@@ -11,7 +11,7 @@ use nightshift_infra::cast::{self, EFFORT_FIELD, HOST_FIELD, MODEL_FIELD, PLACE_
 use nightshift_infra::site::Site;
 use nightshift_infra::{agents, hosts, reading, shift_records};
 
-use super::Opts;
+use super::options::Opts;
 use crate::casting::{self, Casting};
 
 fn worded(v: &str) -> Option<String> {
@@ -229,5 +229,5 @@ fn take(o: &mut Opts, seat: HostSeat) -> Result<(), u8> {
         return Ok(());
     }
     o.custom = seat.host;
-    super::check_custom(o)
+    super::options::check_custom(o)
 }
