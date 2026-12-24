@@ -97,3 +97,25 @@ fn a_status_typed_by_hand_shows_as_what_it_means() {
     assert_eq!(shown.open, ["inbox/decisions/colour.md"]);
     assert!(shown.lines[0].contains("| open | 3 |"), "{:?}", shown.lines);
 }
+
+/// A question the owner has to answer is never hidden by one damaged character in its file.
+#[test]
+fn a_decision_with_a_damaged_byte_is_still_listed() {
+    let f = crate::support::Fixture::new("table-damaged-decision");
+    f.file("inbox/decisions/cafe.md", "");
+    let root = f.project.join(".nightshift");
+    std::fs::write(
+        root.join("inbox/decisions/cafe.md"),
+        b"---\nstatus: open\nitem: 3\n---\n# Which menu\n\nThe caf\xe9 one?\n",
+    )
+    .expect("the damaged decision");
+    let shown = rows(
+        &root,
+        &paths(&root, &["inbox"]),
+        Page::Project,
+        Table::Decisions,
+        &Labels::default(),
+    );
+    assert_eq!(shown.open, ["inbox/decisions/cafe.md"]);
+    assert!(shown.lines[0].contains("Which menu"), "{:?}", shown.lines);
+}

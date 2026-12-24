@@ -87,7 +87,7 @@ pub fn inbox_keys(site: &Site, kind: &str) -> Vec<String> {
     let Some(file) = file.filter(|f| is_plain_file(f)) else {
         return Vec::new();
     };
-    inbox::read(&fs::read_to_string(file).unwrap_or_default()).keys()
+    inbox::read(&crate::record_files::shown(&file)).keys()
 }
 
 fn seen_file(site: &Site) -> Option<std::path::PathBuf> {

@@ -17,6 +17,7 @@ use nightshift_domain::shift_records::ShiftState;
 use crate::clock::{local_time, Precision};
 use crate::paths::relative;
 use crate::receipt_files::{cell, private_evidence};
+use crate::record_files::shown;
 use crate::records;
 use crate::shared_text::kept;
 use crate::shift_history;
@@ -74,7 +75,7 @@ fn bullets(site: &Site, dir: &Path, to: &Path) -> String {
     let mut files: Vec<(String, PathBuf)> = md_files(dir)
         .into_iter()
         .map(|f| {
-            let text = fs::read_to_string(&f).unwrap_or_default();
+            let text = shown(&f);
             (record::get(&text, "created").replace('\t', " "), f)
         })
         .collect();
@@ -87,7 +88,7 @@ fn bullets(site: &Site, dir: &Path, to: &Path) -> String {
     });
     let mut out = String::new();
     for (_, f) in files {
-        let text = fs::read_to_string(&f).unwrap_or_default();
+        let text = shown(&f);
         if decision::is_notice(&text) {
             continue;
         }

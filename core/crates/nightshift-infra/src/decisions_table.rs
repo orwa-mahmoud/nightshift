@@ -383,7 +383,7 @@ pub fn sources(base: &Path, paths: &[String]) -> Vec<Source> {
     let layout = crate::layout_table().map_err(|e| format!("the layout table: {e}"));
     let mut out = Vec::new();
     for path in paths {
-        let text = fs::read_to_string(base.join(path)).unwrap_or_default();
+        let text = crate::record_files::shown(&base.join(path));
         if path.ends_with(LIST) {
             out.extend(listed(base, path, &text, layout.as_ref()));
         } else {

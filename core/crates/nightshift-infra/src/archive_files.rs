@@ -227,7 +227,7 @@ pub fn page_stub(file: &Path) -> bool {
     if !is_plain_file(file) {
         return false;
     }
-    let ib = inbox::read(&fs::read_to_string(file).unwrap_or_default());
+    let ib = inbox::read(&crate::record_files::shown(file));
     ib.keys().is_empty() && ib.strays().is_empty()
 }
 
