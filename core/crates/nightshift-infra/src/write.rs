@@ -4,9 +4,15 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use crate::open_files::patiently;
 
 /// What ends the name of a file on its way to its place, after the id of the process that writes it.
 const PART: &str = ".part";
+
+/// What stands between the process and the number of its write in the name of such a file.
+const NTH: char = '-';
 
 /// The record and the process that the `.<record>.<pid>` of a file on its way names.
 fn named(name: &str) -> Option<(&str, &str)> {
@@ -17,7 +23,9 @@ fn named(name: &str) -> Option<(&str, &str)> {
 
 /// The record and the process of the file called `name` when it is one on its way to its place.
 pub(crate) fn part_of(name: &str) -> Option<(&str, &str)> {
-    named(name.strip_suffix(PART)?)
+    let name = name.strip_suffix(PART)?;
+    // An earlier release gave its writes no number.
+    named(name).or_else(|| named(name.rsplit_once(NTH)?.0))
 }
 
 /// As [`part_of`], for the name earlier releases gave such a file.
@@ -25,14 +33,18 @@ pub(crate) fn earlier_part_of(name: &str) -> Option<(&str, &str)> {
     named(name)
 }
 
+/// The file beside `path` that one write goes to first. The app answers several requests at once, so
+/// two writes of one process never share it.
 fn sibling(path: &Path) -> io::Result<PathBuf> {
+    static WRITES: AtomicU32 = AtomicU32::new(0);
     let name = path
         .file_name()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "a file name is required"))?;
     Ok(path.with_file_name(format!(
-        ".{}.{}{PART}",
+        ".{}.{}{NTH}{}{PART}",
         name.to_string_lossy(),
-        std::process::id()
+        std::process::id(),
+        WRITES.fetch_add(1, Ordering::Relaxed)
     )))
 }
 
@@ -101,7 +113,7 @@ pub fn replace_bytes(path: &Path, bytes: &[u8]) -> io::Result<()> {
 pub fn copy(from: &Path, to: &Path) -> io::Result<()> {
     refuse_link(to)?;
     let tmp = sibling(to)?;
-    let copied = fs::copy(from, &tmp).and_then(|_| fs::rename(&tmp, to));
+    let copied = fs::copy(from, &tmp).and_then(|_| patiently(|| fs::rename(&tmp, to)));
     landed(&tmp, copied)
 }
 
@@ -171,7 +183,7 @@ fn place(path: &Path, bytes: &[u8], private: bool) -> io::Result<()> {
     let written = create(&tmp, private)
         .and_then(|mut f| f.write_all(bytes))
         .and_then(|()| if private { restrict(&tmp) } else { Ok(()) })
-        .and_then(|()| fs::rename(&tmp, path));
+        .and_then(|()| patiently(|| fs::rename(&tmp, path)));
     landed(&tmp, written)
 }
 
@@ -205,5 +217,44 @@ pub fn drop_path(path: &Path) -> std::io::Result<()> {
     match result {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
         _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn records_written_at_once_by_one_process_each_stand_whole() {
+        let dir = std::env::temp_dir().join(format!("ns-write-at-once-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let record = dir.join("record.md");
+        let texts: Vec<String> = ('a'..='h')
+            .zip(1..)
+            .map(|(c, n)| c.to_string().repeat(n * 20_000))
+            .collect();
+        std::thread::scope(|scope| {
+            for text in &texts {
+                let record = &record;
+                scope.spawn(move || {
+                    for _ in 0..40 {
+                        replace(record, text).expect("the record is written");
+                    }
+                });
+            }
+        });
+        assert!(texts.contains(&fs::read_to_string(&record).unwrap()));
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1, "nothing is left");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_file_on_its_way_names_its_record_and_its_process() {
+        let made = sibling(Path::new("a-b.2024.md")).unwrap();
+        let me = std::process::id().to_string();
+        let name = made.to_str().unwrap();
+        assert_eq!(part_of(name), Some(("a-b.2024.md", me.as_str())));
+        assert_eq!(part_of(".a-b.md.42.part"), Some(("a-b.md", "42")));
+        assert_eq!(part_of(".env-1.part"), None);
     }
 }
