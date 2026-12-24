@@ -24,8 +24,8 @@ use nightshift_infra::lock::PidLock;
 use nightshift_infra::site::Site;
 use nightshift_infra::work_target::Worktree;
 use nightshift_infra::{
-    agents, cast, checkouts, hosts, own_work, receipts, resources, review_steps, shift_log,
-    shift_records, worker, workspace, worktree_release,
+    agents, cast, checkouts, hosts, own_work, policy_write, receipts, resources, review_steps,
+    shift_log, shift_records, worker, workspace, worktree_release,
 };
 
 use launching::{arm_usage, declare, finish, host_program, launch};
@@ -580,13 +580,22 @@ fn hand_out<'a>(
     Ok(Some((h, launched)))
 }
 
+/// The punch list of `parent`, each item added since the shift started given an id, as Start gave
+/// the others theirs: an agent is started on an item by its id.
+fn named_list(parent: &Site) -> Result<String, u8> {
+    policy_write::assign_ids(parent).map_err(|e| {
+        super::refuse(
+            &format!("item an item without an id got none: {e}"),
+            Some("see why the punch list cannot be written, then run this again"),
+        )
+    })?;
+    Ok(nightshift_infra::punch_file::text(parent))
+}
+
 fn start(mut o: Opts) -> Result<(), u8> {
     let parent = parent_site(&o)?;
     take_named(&parent, &mut o)?;
-    let list = parent
-        .path("punch-list")
-        .and_then(|p| fs::read_to_string(p).ok())
-        .unwrap_or_default();
+    let list = named_list(&parent)?;
     let Some(label) = items(&list)
         .into_iter()
         .find(|i| i.state == ItemState::Open && i.id == o.item)

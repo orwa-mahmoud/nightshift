@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::screens::Version;
 
-use crate::{core_release, hosts, process, screens_store};
+use crate::{core_release, hosts, installs, process, screens_store};
 
 /// The newest versions stay whatever uses them, so the one before an update is there to go back to.
 const NEWEST_KEPT: usize = 2;
@@ -65,7 +65,9 @@ fn versions_in(store: &Path) -> Vec<String> {
         .collect()
 }
 
-/// The core each plugin copy on this computer runs, for every agent's copies and this one's own.
+/// The core each plugin copy on this computer runs, for every agent's copies and this one's own. An
+/// agent keeps the versions before an update beside the one it installed, and a conversation that
+/// was open then goes on with its own.
 fn named_by_copies() -> BTreeSet<String> {
     let home = crate::paths::home();
     hosts::names()
@@ -73,7 +75,17 @@ fn named_by_copies() -> BTreeSet<String> {
         .filter_map(|host| Some(hosts::adapter(host)?.install_places(home.as_deref()?)))
         .flat_map(|places| places.candidates)
         .chain(crate::plugin::root())
-        .filter_map(|root| core_release::read(&root).ok())
+        .flat_map(|root| cores_beside(&root))
+        .collect()
+}
+
+/// The cores the copy at `root` and the ones beside it run.
+fn cores_beside(root: &Path) -> Vec<String> {
+    let mut copies = root.parent().map_or_default(installs::children);
+    copies.push(root.to_path_buf());
+    copies
+        .iter()
+        .filter_map(|copy| core_release::read(copy).ok())
         .map(|release| release.version)
         .collect()
 }
@@ -115,6 +127,23 @@ mod tests {
             "0.10.0 is newer than 0.9.0, and a copy names 0.8.0"
         );
         assert_eq!(unused(vec!["1.0.0".to_owned()], &BTreeSet::new()).len(), 0);
+    }
+
+    #[test]
+    fn the_core_of_a_copy_kept_beside_the_installed_one_is_needed() {
+        let cache = std::env::temp_dir().join(format!("ns-old-copies-{}", std::process::id()));
+        for (copy, core) in [("0.62.1", "0.3.0"), ("0.64.0", "0.5.0")] {
+            let file = cache.join(copy).join(core_release::RELEASE_FILE);
+            std::fs::create_dir_all(file.parent().expect("a folder")).expect("made");
+            std::fs::write(
+                file,
+                format!("version\t{core}\nsource\thttps://x/{{version}}\n"),
+            )
+            .expect("a manifest");
+        }
+        let needed: BTreeSet<String> = cores_beside(&cache.join("0.64.0")).into_iter().collect();
+        assert_eq!(needed, set(&["0.3.0", "0.5.0"]));
+        std::fs::remove_dir_all(&cache).expect("removed");
     }
 
     #[test]

@@ -24,70 +24,44 @@
 //! The shift log therefore quotes the owner's words beside every change. On a host that repeats the
 //! last message at every step, the same words sent twice in a row count once.
 
-use std::fs;
-use std::io::{self, IsTerminal as _};
+mod host_record;
+mod in_app;
+mod who_typed;
+
 use std::path::{Path, PathBuf};
+use std::{fs, io};
 
 use nightshift_domain::owner_request::{
-    self as domain, Change, Conversation, Heard, Later, Proposal, Since, Waiting,
+    self as domain, Change, Conversation, Heard, Later, Proposal, Since,
 };
-use nightshift_domain::owner_words::{self, Place};
+use nightshift_domain::owner_words;
+use nightshift_domain::owner_words::Place;
 use serde_json::{json, Value};
 
 use crate::lock::PidLock;
-use crate::process::{self, Row};
 use crate::site::Site;
 use crate::{clock, hosts, limits, rule_change, write};
+use host_record::{agent_wrote, in_record, length, RECORD_TAIL};
+use who_typed::{parents, started_by_the_host, started_without_a_person, typed_by_a_person};
+
+pub use in_app::{answered_in_app, put_in_app, wait_in_app, waiting_in_app, InApp};
 
 /// The variable that names the app's conversation an agent answers in, set by the app. The app
 /// keeps the person's messages of such a conversation itself.
 pub const CHAT_ENV: &str = "NIGHTSHIFT_CHAT";
+
 /// How long a pass waits for its command, in seconds: a host may ask the person before it runs one.
 const PASS_FOR: i64 = 10 * 60;
+
 /// How often the records' own lock is tried, a fifth of a second apart.
 const LOCK_TRIES: u32 = 25;
+
 /// The variables that mark a process as a worker the runtime started, which no person answers.
 const WORKER_MARKS: [&str; 3] = [
     "NIGHTSHIFT_REVIVAL",
     "NIGHTSHIFT_LEASE_NONCE",
     "NIGHTSHIFT_WORKER_MARK",
 ];
-/// The long form of the flag the hosts' CLIs answer one request and exit with.
-const PRINT_FLAG: &str = "--print";
-/// The programs that run a command line.
-const SHELLS: [&str; 9] = [
-    "sh",
-    "bash",
-    "zsh",
-    "dash",
-    "fish",
-    "ksh",
-    "pwsh",
-    "powershell",
-    "cmd",
-];
-/// The programs besides a shell that a script runs in, or is let go by. A person's terminal, its
-/// sign-in or its multiplexer is none of them.
-const SCRIPT_RUNNERS: [&str; 14] = [
-    "python",
-    "python3",
-    "Python",
-    "perl",
-    "ruby",
-    "script",
-    "expect",
-    "unbuffer",
-    "nohup",
-    "setsid",
-    "env",
-    "osascript",
-    "socat",
-    "ns",
-];
-/// The first processes of a system, which take in a program whose parent has gone.
-const FIRST_PROCESSES: [&str; 3] = ["launchd", "systemd", "init"];
-/// How much of the end of a host's record of a conversation is read, in bytes.
-const RECORD_TAIL: u64 = 4 * 1024 * 1024;
 
 /// Where a proven request came from, as the shift log says it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -278,291 +252,6 @@ pub fn hear(
     })
 }
 
-/// How long the record of a conversation is, 0 for none.
-fn length(record: &Path) -> u64 {
-    fs::metadata(record).map_or(0, |m| m.len())
-}
-
-/// The programs `host`'s own CLI runs as.
-fn programs(host: &str) -> Vec<String> {
-    ["BIN", "BIN_ALIASES"]
-        .iter()
-        .filter_map(|f| hosts::field(host, f))
-        .flat_map(|names| {
-            names
-                .split_whitespace()
-                .map(str::to_owned)
-                .collect::<Vec<_>>()
-        })
-        .collect()
-}
-
-/// Every host's CLI, by the names its process may carry. A host's own name is not one unless its
-/// CLI has it: an editor of that name runs a person's terminal as well as its agent.
-fn agents() -> Vec<String> {
-    hosts::names().into_iter().flat_map(programs).collect()
-}
-
-/// This process's parents, nearest first; empty when the system cannot say.
-fn parents() -> Vec<Row> {
-    let table = process::table().unwrap_or_default();
-    process::parents(&table, std::process::id())
-        .into_iter()
-        .cloned()
-        .collect()
-}
-
-/// Whether `row` runs a shell, under its sign-in name or not.
-fn is_shell(row: &Row) -> bool {
-    SHELLS.contains(&row.name.trim_start_matches('-'))
-}
-
-/// Whether the program `above` ends at lost the one that started it: the last of them before the
-/// system's first process is a shell or a script's runner, which a terminal or a host never is.
-fn cut_loose(above: &[Row]) -> bool {
-    let last = above
-        .iter()
-        .take_while(|r| !FIRST_PROCESSES.contains(&r.name.as_str()))
-        .last();
-    last.is_none_or(|r| r.parent != 0 && (is_shell(r) || SCRIPT_RUNNERS.contains(&r.name.as_str())))
-}
-
-/// Whether the processes above this hook say that `host` started it: every shell between them is
-/// the launch of `hook` itself and nothing more. A host whose process carries another name is not
-/// found, and then the shells right above the hook say so.
-fn started_by_the_host(above: &[Row], host: &str, hook: &str) -> bool {
-    // A table that cannot be read says nothing against it.
-    if above.is_empty() {
-        return true;
-    }
-    let launch = |row: &Row| {
-        process::command_line(&row.pid.to_string())
-            .is_none_or(|line| domain::launches_hook(&line, host, hook, cfg!(windows)))
-    };
-    let own = programs(host);
-    if let Some(at) = above.iter().position(|r| own.contains(&r.name)) {
-        return above[..at]
-            .iter()
-            .filter(|r| is_shell(r) || SCRIPT_RUNNERS.contains(&r.name.as_str()))
-            .all(launch);
-    }
-    above.iter().take_while(|r| is_shell(r)).all(launch) && !cut_loose(above)
-}
-
-/// Whether the host process above this hook was started to answer one request and exit, or by
-/// another agent. A host process that cannot be found says nothing.
-fn started_without_a_person(above: &[Row], host: &str) -> bool {
-    let own = programs(host);
-    let Some(at) = above.iter().position(|r| own.contains(&r.name)) else {
-        return false;
-    };
-    let line = process::command_line(&above[at].pid.to_string()).unwrap_or_default();
-    one_request(&line, &hosts::field(host, "ASK_ARGS").unwrap_or_default())
-        || started_by_an_agent(&above[at..], &agents())
-        || hosts::names()
-            .into_iter()
-            .any(|other| started_by_an_editors_agent(&above[at..], other, &programs(other)))
-}
-
-/// Whether the agent of the editor `other`, whose CLI runs as `cli`, stands above this hook. The
-/// editor's own process stands above its person's terminal too, so its agent is told by the
-/// variable it sets in the commands it runs.
-fn started_by_an_editors_agent(above: &[Row], other: &str, cli: &[String]) -> bool {
-    !cli.iter().any(|c| c == other)
-        && above
-            .iter()
-            .skip(1)
-            .any(|r| r.name.to_lowercase().starts_with(other))
-        && marks_its_shells(other)
-}
-
-/// Whether this process carries a variable an agent of `host` sets in the commands it runs.
-fn marks_its_shells(host: &str) -> bool {
-    hosts::field(host, "AGENT_SHELL_ENV")
-        .unwrap_or_default()
-        .split_whitespace()
-        .any(set)
-}
-
-/// Whether the command line `line` runs a CLI for one request, which `ask` shows how to make.
-fn one_request(line: &str, ask: &str) -> bool {
-    let Some(flag) = ask.split_whitespace().next() else {
-        return false;
-    };
-    line.split_whitespace()
-        .skip(1)
-        .any(|word| word == flag || word == PRINT_FLAG)
-}
-
-/// Whether an agent stands above the first of `chain` with another program between them: a host
-/// that starts itself again through its own launcher is one agent.
-fn started_by_an_agent(chain: &[Row], agents: &[String]) -> bool {
-    chain
-        .iter()
-        .skip_while(|r| agents.contains(&r.name))
-        .any(|r| agents.contains(&r.name))
-}
-
-/// Whether the shell that `line` started reads its commands from a person: it was given neither a
-/// command nor a script to run.
-fn interactive(line: &str) -> bool {
-    let words: Vec<String> = line.split_whitespace().map(str::to_lowercase).collect();
-    if words.iter().any(|w| w == "-noexit" || w == "/k") {
-        return true;
-    }
-    let mut rest = words.iter().skip(1);
-    while let Some(word) = rest.next() {
-        if ["--rcfile", "--init-file"].contains(&word.as_str()) {
-            rest.next();
-            continue;
-        }
-        let short = word.strip_prefix('-').filter(|f| !f.starts_with('-'));
-        let runs = short.is_some_and(|f| f.contains('c') || f == "file") || word == "/c";
-        // A switch of the Windows shell is a slash and a letter or two; a longer word is a path.
-        let switch = word.starts_with(['-', '+']) || (word.starts_with('/') && word.len() <= 3);
-        if runs || !switch {
-            return false;
-        }
-    }
-    true
-}
-
-/// Whether this command was typed by a person in a terminal no agent runs in.
-fn typed_by_a_person() -> bool {
-    let marked = hosts::names().into_iter().any(marks_its_shells);
-    if marked || set(CHAT_ENV) || !io::stdin().is_terminal() {
-        return false;
-    }
-    let (above, agents) = (parents(), agents());
-    // A table that cannot be read proves nothing.
-    let shell = above
-        .first()
-        .filter(|r| is_shell(r))
-        .and_then(|r| process::command_line(&r.pid.to_string()).filter(|line| interactive(line)));
-    shell.is_some() && !above.iter().any(|r| agents.contains(&r.name)) && !cut_loose(&above)
-}
-
-/// Who wrote a line of a host's record.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Author {
-    Person,
-    Agent,
-}
-
-/// The texts of a line of a host's record and who wrote them; `None` for any other line: a tool's
-/// call or answer, what the host adds itself, the words of an agent the conversation's own started.
-fn said_in(line: &Value) -> Option<(Author, Vec<String>)> {
-    let kind = |v: &Value| {
-        v.get("type")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_owned()
-    };
-    let part = |name: &str| line.get(name);
-    let queued = part("attachment").filter(|a| kind(a) == "queued_command");
-    let message = part("message").filter(|m| m.is_object());
-    let payload = part("payload");
-    let is = |role: &str| {
-        [Some(line), message, payload]
-            .into_iter()
-            .flatten()
-            .any(|v| v.get("role").and_then(Value::as_str) == Some(role))
-    };
-    let set = |name: &str| part(name).and_then(Value::as_bool) == Some(true);
-    let by_person = kind(line) == "queue-operation"
-        || queued.is_some()
-        || is("user")
-        || payload.is_some_and(|p| kind(p) == "user_message");
-    let author = if by_person {
-        Author::Person
-    } else if is("assistant") {
-        Author::Agent
-    } else {
-        return None;
-    };
-    let from_host = set("isMeta")
-        || set("isSidechain")
-        || part("toolUseResult").is_some()
-        || kind(line).starts_with("api-request");
-    if from_host {
-        return None;
-    }
-    let mut out = Vec::new();
-    for holder in [Some(line), message, payload, queued].into_iter().flatten() {
-        for key in ["content", "message", "prompt", "text"] {
-            match holder.get(key) {
-                Some(Value::String(text)) => out.push(text.clone()),
-                Some(Value::Array(blocks)) => out.extend(
-                    blocks
-                        .iter()
-                        .filter_map(|b| b.get("text")?.as_str().map(str::to_owned)),
-                ),
-                _ => {}
-            }
-        }
-    }
-    (!out.is_empty()).then_some((author, out))
-}
-
-/// The lines of `record` that someone wrote, each with its time when the host gives one.
-fn lines_of(
-    record: &str,
-) -> impl DoubleEndedIterator<Item = (Author, Option<i64>, Vec<String>)> + '_ {
-    record.lines().filter_map(|line| {
-        let line: Value = serde_json::from_str(line).ok()?;
-        let at = line
-            .get("timestamp")
-            .and_then(Value::as_str)
-            .and_then(|t| clock::parse_moment(t).ok());
-        said_in(&line).map(|(author, texts)| (author, at, texts))
-    })
-}
-
-/// What the person typed, out of a text of their line of a record: hosts wrap a command's words, or
-/// the whole message, in tags of their own.
-fn typed(text: &str) -> Option<&str> {
-    let inside = |tag: &str| {
-        let (_, after) = text.split_once(&format!("<{tag}>"))?;
-        after.split_once(&format!("</{tag}>")).map(|(t, _)| t)
-    };
-    inside("command-args")
-        .or_else(|| inside("user_query"))
-        .map_or_else(|| domain::words_of(text), |t| Some(t.trim()))
-}
-
-/// Whether the host's record of the conversation, its last lines in `record`, holds `heard` as the
-/// person's own line; `None` when it holds no line of a person's at all, so it cannot say. A host
-/// that gives its lines no time is asked for the person's last line.
-fn in_record(record: &str, heard: &Heard) -> Option<bool> {
-    let mut any = false;
-    for (author, at, texts) in lines_of(record).rev() {
-        if author != Author::Person || !texts.iter().any(|t| typed(t).is_some()) {
-            continue;
-        }
-        any = true;
-        let held = texts
-            .iter()
-            .filter_map(|t| typed(t))
-            .any(|t| heard.is_line(t, at));
-        if held || at.is_none() {
-            return Some(held);
-        }
-    }
-    any.then_some(false)
-}
-
-/// All the conversation's own agent wrote from `since` on, as the host's `record` holds it; `None`
-/// when that cannot be read whole.
-fn agent_wrote(record: &Path, since: Since) -> Option<String> {
-    let new = length(record).checked_sub(since.record)?;
-    let record = limits::tail(record, new.min(RECORD_TAIL)).filter(|_| new <= RECORD_TAIL)?;
-    let texts: Vec<String> = lines_of(&record)
-        .filter(|(author, at, _)| *author == Author::Agent && at.is_none_or(|at| at >= since.at))
-        .flat_map(|(_, _, texts)| texts)
-        .collect();
-    Some(texts.join("\n"))
-}
-
 /// What a call needs and does not have.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Missing {
@@ -744,7 +433,7 @@ pub fn proven(site: &Site, asked: &Proposal, call: &[String]) -> Result<Request,
         });
     }
     if unattended() {
-        return Err(refusal(&Missing::Person, call));
+        return Err(refusal(&Missing::Person, call, &asked.change));
     }
     if let Some(request) =
         take(site, &asked.change).map_err(|e| format!("the request cannot be read: {e}"))?
@@ -757,7 +446,7 @@ pub fn proven(site: &Site, asked: &Proposal, call: &[String]) -> Result<Request,
             pass: None,
         });
     }
-    Err(refusal(&Missing::Guard, call))
+    Err(refusal(&Missing::Guard, call, &asked.change))
 }
 
 /// Give the request back after the change it allowed was not made, so the same command can run
@@ -772,128 +461,6 @@ pub fn give_back(site: &Site, asked: &Proposal, request: &Request) {
             eprintln!("nightshift: the owner's request was not kept for another try: {e}");
         }
     }
-}
-
-/// A change an agent asked for through the app, waiting for the person's click there.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct InApp {
-    pub id: String,
-    /// The shift it is shown with.
-    pub shift: String,
-    /// The command that makes it, and its arguments.
-    pub verb: String,
-    pub args: Vec<String>,
-    pub waiting: Waiting,
-}
-
-/// The file of the changes that wait in the app.
-const IN_APP: &str = "in-app.json";
-
-impl InApp {
-    fn to_json(&self) -> Value {
-        json!({ "id": self.id, "shift": self.shift, "verb": self.verb, "args": self.args, "waiting": self.waiting.to_json() })
-    }
-
-    fn from_json(v: &Value) -> Option<Self> {
-        let text = |name: &str| v.get(name)?.as_str().map(str::to_owned);
-        Some(Self {
-            id: text("id")?,
-            shift: text("shift")?,
-            verb: text("verb")?,
-            args: v
-                .get("args")?
-                .as_array()?
-                .iter()
-                .filter_map(|a| a.as_str().map(str::to_owned))
-                .collect(),
-            waiting: Waiting::from_json(v.get("waiting")?)?,
-        })
-    }
-}
-
-/// Every change that still waits for a click in the app.
-#[must_use]
-pub fn waiting_in_app(site: &Site) -> Vec<InApp> {
-    let (now, live) = (clock::epoch_now(), live(site));
-    let Some(all) = folder(site).ok().and_then(|d| read(&d.join(IN_APP))) else {
-        return Vec::new();
-    };
-    all.as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(InApp::from_json)
-        .filter(|w| w.waiting.stands(now, &live))
-        .collect()
-}
-
-/// Rewrites the changes that wait in the app as `work` leaves them.
-fn change_in_app<T>(site: &Site, work: impl FnOnce(&mut Vec<InApp>) -> T) -> io::Result<T> {
-    let dir = folder(site)?;
-    let _held = PidLock::acquire(&dir.join("lock"), LOCK_TRIES)
-        .ok_or_else(|| io::Error::other(format!("{} is held by another process", dir.display())))?;
-    let mut all = waiting_in_app(site);
-    let out = work(&mut all);
-    let all: Vec<Value> = all.iter().map(InApp::to_json).collect();
-    write::replace_private(&dir.join(IN_APP), &Value::Array(all).to_string())?;
-    Ok(out)
-}
-
-/// Let `asked`, which the command `call` makes, wait for the person's click in the app, shown with
-/// the shift `shift`. The same change asked for again is the one already waiting.
-///
-/// # Errors
-/// It could not be written.
-pub fn wait_in_app(
-    site: &Site,
-    shift: &str,
-    call: &[String],
-    asked: &Proposal,
-) -> io::Result<InApp> {
-    let key = asked.change.key();
-    let digest = nightshift_domain::punch::digest_bytes(format!("{shift} {key}").as_bytes());
-    let (verb, args) = call
-        .split_first()
-        .ok_or_else(|| io::Error::other("no command was named"))?;
-    let new = InApp {
-        id: digest[..16].to_owned(),
-        shift: shift.to_owned(),
-        verb: verb.clone(),
-        args: args.to_vec(),
-        waiting: Waiting::new(
-            Since {
-                at: clock::epoch_now(),
-                record: 0,
-            },
-            asked,
-            owner_words::question(asked, "en"),
-            &live(site),
-        ),
-    };
-    put_in_app(site, &new)?;
-    Ok(new)
-}
-
-/// Put `change` with those that wait in the app, in the place of the same one asked for before.
-///
-/// # Errors
-/// The records could not be written.
-pub fn put_in_app(site: &Site, change: &InApp) -> io::Result<()> {
-    change_in_app(site, |all| {
-        all.retain(|w| w.id != change.id);
-        all.push(change.clone());
-    })
-}
-
-/// Take the change `id` of the shift `shift` out of those that wait in the app, once the person
-/// answered it.
-///
-/// # Errors
-/// The records could not be written.
-pub fn answered_in_app(site: &Site, shift: &str, id: &str) -> io::Result<Option<InApp>> {
-    change_in_app(site, |all| {
-        let at = all.iter().position(|w| w.id == id && w.shift == shift)?;
-        Some(all.remove(at))
-    })
 }
 
 /// `call` as a person types it after the launcher.
@@ -917,12 +484,23 @@ pub fn spelled(call: &[String]) -> String {
     format!("ns {}", words.join(" "))
 }
 
-/// Why `call` is refused, and how the owner asks for it.
+/// `call` as the owner runs it in a terminal of their own, which holds no variable of this
+/// conversation: with the shift that `change` is for, unless it names one.
+fn in_own_terminal(call: &[String], change: &Change) -> String {
+    let mut call = call.to_vec();
+    let named = |w: &String| w == "--shift" || w.starts_with("--shift=");
+    if let Some(shift) = change.shift().filter(|_| !call.iter().any(named)) {
+        call.extend(["--shift".to_owned(), shift.to_owned()]);
+    }
+    spelled(&call)
+}
+
+/// Why `call`, which asks for `change`, is refused, and how the owner asks for it.
 #[must_use]
-pub fn refusal(missing: &Missing, call: &[String]) -> String {
+pub fn refusal(missing: &Missing, call: &[String], change: &Change) -> String {
     let elsewhere = format!(
         "changes it in the app, or runs this in a terminal of their own: {}",
-        spelled(call)
+        in_own_terminal(call, change)
     );
     let only = "only the owner's own request changes an armed shift's rules or deadline";
     match missing {
@@ -943,7 +521,9 @@ pub fn refusal(missing: &Missing, call: &[String]) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::who_typed::{agents, cut_loose, interactive, one_request, started_by_an_agent};
     use super::*;
+    use crate::process::Row;
 
     fn row(pid: u32, name: &str) -> Row {
         Row {
@@ -1135,6 +715,15 @@ mod tests {
         assert_eq!(
             spelled(&call),
             r"ns set-rule forbiddenCommands 'git push|it'\''s'"
+        );
+        let change = Change::Extend {
+            later: domain::Later::Hours(2),
+            shift: "garden".into(),
+        };
+        let call = ["extend", "--hours", "2"].map(str::to_owned);
+        assert_eq!(
+            in_own_terminal(&call, &change),
+            "ns extend --hours 2 --shift garden"
         );
     }
 }

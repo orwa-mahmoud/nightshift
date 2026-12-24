@@ -900,6 +900,7 @@ impl Page<'_> {
             .filter(|i| i.state == ItemState::Open)
             .map(|i| format!("- {}", i.label))
             .collect();
+        sec.extend(self.left_to_merge());
         if let Some((title, _, next)) = read(self.site.path("opportunity-map"))
             .as_deref()
             .and_then(building)
@@ -912,6 +913,22 @@ impl Page<'_> {
             sec.push(format!("- Handover: {h}"));
         }
         some(sec)
+    }
+
+    /// What the shift's agents built and nobody merged, after each checkout of the shift where a Git
+    /// command was begun and not finished.
+    fn left_to_merge(&self) -> Vec<String> {
+        let shift = self.site.selected_shift().unwrap_or_default();
+        let agents = crate::agents::of(self.site, &shift);
+        let begun = self.checkouts().into_iter().filter_map(|dir| {
+            let command = crate::git::unfinished(&dir).ok().flatten()?;
+            Some(format!("- git {command} not finished in {}", dir.display()))
+        });
+        let waits = agents.iter().flat_map(|agent| {
+            let lines = crate::integration::waiting(self.site, agent);
+            lines.into_iter().map(|line| format!("- {line}"))
+        });
+        begun.chain(waits).collect()
     }
 
     fn architecture(&self) -> Section {

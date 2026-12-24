@@ -16,7 +16,7 @@ use crate::filing_links::place;
 use crate::revise::{attempted, Attempt};
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
-use crate::{decisions, drafts, receipts};
+use crate::{agents, decisions, drafts, integration, receipts};
 
 /// What the item at `at` of the shift `shift` is told apart by: its id, else its words, and its
 /// place among the items that share them. A carried item stays in the list, so no other one changes
@@ -248,6 +248,7 @@ impl Shift<'_> {
             self.date
         )];
         stood.extend(self.progress(block, dir));
+        stood.extend(self.built(&block.id));
         if !waits.is_empty() {
             stood.push(format!("- Waited for: {}.", waits.join("; ")));
         }
@@ -288,6 +289,19 @@ impl Shift<'_> {
             ));
         }
         (!links.is_empty()).then(|| format!("- Progress so far: {}.", links.join(", ")))
+    }
+
+    /// Where the work an agent did on the item is, while it is not merged.
+    fn built(&self, item: &str) -> Vec<String> {
+        let shift = self.site.selected_shift().unwrap_or_default();
+        let of_item =
+            |agent: &String| self.site.layout().agent_field(agent, "item").as_deref() == Some(item);
+        agents::of(self.site, &shift)
+            .iter()
+            .filter(|agent| of_item(agent))
+            .flat_map(|agent| integration::waiting(self.site, agent))
+            .map(|line| format!("- Built and not merged: {line}."))
+            .collect()
     }
 
     /// The items an earlier archive of the shift filed already, which its live list has no more.

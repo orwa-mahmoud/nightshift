@@ -9,7 +9,8 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../test/render";
 import { stubFetch } from "../../../test/fetch-stub";
-import { DecisionActions, WALK_ACTIONS } from "./DecisionActions";
+import { DecisionActions } from "./DecisionActions";
+import { WALK_ACTIONS } from "./WalkActions";
 import { DecisionsList } from "./DecisionsList";
 import { DECISIONS_PAGE_PATHS, ONE_BY_ONE, oneByOnePath } from "./paths";
 

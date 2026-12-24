@@ -32,7 +32,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::layout::{
     shifts, Row, RowKind, AGENTS_FOLDER, LAYOUT_3_AGENTS_FOLDER, LAYOUT_3_RUNTIME_FOLDER,
-    LAYOUT_3_SHIFTS_FOLDER, LAYOUT_VERSION, SHIFTS_FOLDER,
+    LAYOUT_3_SHIFTS_FOLDER, LAYOUT_VERSION, SHIFTS_FOLDER, WORKTREES_FOLDER,
 };
 use nightshift_domain::migrate::{offer, Change, Links, Record, Whole};
 use nightshift_domain::state_kind::{refuse_message, StateKind};
@@ -40,6 +40,7 @@ use serde_json::Value;
 
 use layout4::Place;
 use old_lists::NewFiles;
+pub(crate) use settings::current_rules;
 use steps::{Disk, Setting, Step, Steps};
 
 use crate::process::{recorded, Alive};
@@ -371,12 +372,26 @@ impl Plan<'_> {
             .find(|p| !p.is_empty() && *p != cur && entry(&self.abs(p)))
     }
 
+    /// The armed marker of a shift nobody stopped, at a place the project's version no longer reads: a
+    /// clone that pulled a migration can have one.
+    fn armed_elsewhere(&self) -> Option<String> {
+        let read: Vec<PathBuf> = self
+            .site
+            .each_shift()
+            .iter()
+            .filter_map(|shift| shift.path("armed"))
+            .collect();
+        self.concrete_rows("armed").into_iter().find(|p| {
+            let marker = self.abs(p);
+            marker.is_file() && !read.contains(&marker)
+        })
+    }
+
     fn refusals(&self, out: &mut Vec<Record>) {
-        if let Some(p) = self
-            .concrete_rows("armed")
-            .into_iter()
-            .find(|p| self.abs(p).is_file())
-        {
+        // A paused shift goes on from its new place.
+        if let Some((shift, who)) = crate::records_move::shifts_at_work(self.site).first() {
+            out.push(Record::Refuse(crate::records_move::stop_first(shift, who)));
+        } else if let Some(p) = self.armed_elsewhere() {
             out.push(Record::Refuse(format!(
                 "the shift is armed ({p}) - clock out, or run Reset, first"
             )));
@@ -586,7 +601,8 @@ impl Plan<'_> {
         let strays = of(&|k| k == RowKind::Stray);
         let groups = of(&|k| k == RowKind::Group);
         for rel in ls(&self.ns) {
-            if rel == root {
+            // The shifts' checkouts are repositories of their own, in one place in every layout.
+            if rel == root || rel == WORKTREES_FOLDER {
                 continue;
             }
             if named(&rel, &strays) {

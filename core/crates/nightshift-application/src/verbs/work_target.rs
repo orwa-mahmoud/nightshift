@@ -9,6 +9,8 @@ use nightshift_infra::setup::{record_work_target, record_workspace, RecordError}
 use nightshift_infra::site::Site;
 use nightshift_infra::work_mode::WorkMode;
 
+use super::scaffold;
+
 const USAGE: &str = include_str!("../../usage/work-target.txt");
 
 struct Opts {
@@ -115,8 +117,15 @@ pub fn run(args: &[String]) -> u8 {
             return 1;
         }
     };
+    // Setup records the work target before it writes any file, so the folder may be made here.
+    let new = !scaffold::has_records(Path::new(&o.project));
     match record(&site, &o) {
-        Ok(()) => 0,
+        Ok(()) => {
+            if new {
+                scaffold::keep_private(&site);
+            }
+            0
+        }
         Err(RecordError::Scratch) => {
             let folder = if o.target.is_empty() {
                 &o.project

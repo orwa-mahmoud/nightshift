@@ -275,22 +275,16 @@ pub fn run(args: &[String]) -> u8 {
     let Some(core) = nightshift_infra::plugin::core_exe(&root) else {
         return fail(&CORE_MISSING.says(&[&root.display()]), 1);
     };
-    let Ok(site) = Site::open(&ws, named) else {
+    let Ok(mut site) = Site::open(&ws, named) else {
         return no_records();
     };
     let mut run = String::new();
     if site.keeps_shifts() {
-        let Some(r) = site.selected_shift() else {
-            let runs = site
-                .planned_shifts()
-                .iter()
-                .fold(String::new(), |s, r| s + r + " ");
-            return fail(
-                &format!("there are several shifts - set NIGHTSHIFT_SHIFT to one of: {runs}"),
-                1,
-            );
+        site = match Site::choose(&ws, site.selected_shift()) {
+            Ok(chosen) => chosen,
+            Err(why) => return fail(&why, 1),
         };
-        run = r;
+        run = site.selected_shift().unwrap_or_default();
     }
     if turned_off(&site) && !extra.iter().any(|a| a == "--interval") {
         println!(

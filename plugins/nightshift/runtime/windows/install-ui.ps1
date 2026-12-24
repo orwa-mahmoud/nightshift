@@ -261,7 +261,7 @@ if ($mode -ceq 'list') {
         Write-Output "$name`tthe per-user store$mark`tcontract $(Get-Field (Read-Manifest $root) 'contract')`t$root"
     }
     if ($stored.Count -eq 0) { Write-Output "No screens are installed in $store." }
-    Write-Output "The core this copy runs is not installed, so which of these it serves is not known. Install it as the Install section of $(Join-Path $pluginRoot 'README.md') says."
+    Write-Output "The core this copy runs is not installed, so which of these it serves is not known. To see it, $(Get-NSCoreRepair)."
     exit 0
 }
 if ($mode -ceq 'pin') {

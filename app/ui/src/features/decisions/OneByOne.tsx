@@ -11,7 +11,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { useAddressParams } from "@shared/hooks/use-address-params";
-import { WALK_ACTIONS } from "./DecisionActions";
+import { WALK_ACTIONS } from "./WalkActions";
 import { decisionsPath, ONE_BY_ONE } from "./paths";
 import type { useDecisionsOf } from "./queries";
 import { Came, Saved } from "./Saved";

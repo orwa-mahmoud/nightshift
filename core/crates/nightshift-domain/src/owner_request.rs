@@ -557,13 +557,18 @@ pub fn in_shell(cmd: &str) -> Shell {
 fn feeds_hook(words: &[&str]) -> bool {
     let worked_out = |w: &str| w.contains(['$', '`']);
     let hook = |w: &str| MESSAGE_HOOKS.iter().any(|h| w.trim_end_matches(';') == *h);
-    let by_name = words.windows(3).any(|w| {
-        let entry = w[0] == "hook" || w[0].ends_with("run.sh");
-        (entry && (hook(w[2]) || worked_out(w[2]))) || (worked_out(w[0]) && hook(w[2]))
+    // A project may have a `run.sh` of its own, and any command may be given the word `hook`.
+    let ours = |i: usize| {
+        words[i].ends_with("hooks/run.sh")
+            || (words[i] == "hook" && i > 0 && (launcher(words[i - 1]) || worked_out(words[i - 1])))
+    };
+    let by_name = words.windows(3).enumerate().any(|(i, w)| {
+        let entry = w[0] == "hook" || w[0].ends_with("run.sh") || worked_out(w[0]);
+        (entry && hook(w[2])) || (ours(i) && worked_out(w[2]))
     });
     let by_verb = words
         .windows(2)
-        .any(|w| launcher(w[0]) && w[1].contains('$'));
+        .any(|w| launcher(w[0]) && w[1].contains('$') && !below_a_variable(w[1]));
     // Reading the file is not running it: only a word that starts a command is.
     let by_file = words.iter().enumerate().any(|(i, w)| {
         MESSAGE_HOOKS
@@ -576,6 +581,17 @@ fn feeds_hook(words: &[&str]) -> bool {
                 ))
     });
     by_name || by_verb || by_file
+}
+
+/// Whether `word` is a path below the folder a variable holds, as in `$DIR/file`. No verb holds a
+/// slash, so the launcher's name before one is a file that some other command is given.
+fn below_a_variable(word: &str) -> bool {
+    let Some(rest) = word.strip_prefix('$') else {
+        return false;
+    };
+    let rest = rest.strip_prefix('{').unwrap_or(rest);
+    let after = rest.trim_start_matches(|c: char| c.is_ascii_alphanumeric() || c == '_');
+    after.len() < rest.len() && after.strip_prefix('}').unwrap_or(after).starts_with('/')
 }
 
 /// Whether the command line of a process that runs a hook for its host is the launch of the hook
@@ -760,6 +776,10 @@ mod tests {
             "cat > notes.md <<'E'\nns set-rule stallMax 9\nE",
             "ns set-rule --help",
             "ns extend -h",
+            "ls -l core/target/release/ns $M/core/target/debug/ns",
+            "cp target/release/ns ${OUT}/ns",
+            "./run.sh staging $VERSION",
+            "grep -rn hook src $FILE",
         ] {
             assert_eq!(in_shell(harmless), Shell::Other, "{harmless}");
         }

@@ -75,7 +75,9 @@ static CONTROL_PREFILTER: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 static DELETE_VERB: LazyLock<Regex> = LazyLock::new(|| {
-    re(r"(^|[;&|()[:space:]])(rm|rmdir|unlink|mv|Remove-Item|Move-Item|Rename-Item)([[:space:]]|$)")
+    re(
+        r"(^|[;&|()[:space:]])(rm|rmdir|unlink|mv|del|erase|Remove-Item|Move-Item|Rename-Item)([[:space:]]|$)",
+    )
 });
 
 static RULES_NAME: LazyLock<Regex> =

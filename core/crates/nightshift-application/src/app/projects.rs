@@ -428,7 +428,7 @@ pub fn migrate(id: &str, apply: bool) -> Result<Migrated, String> {
     let root = Path::new(&project.path);
     let site = Site::open(root, None)
         .map_err(|e| format!("the records of {} cannot be read: {e}", project.name))?;
-    let at_work = nightshift_infra::migrate::at_work(&site);
+    let at_work = working(&site);
     let records = nightshift_infra::migrate::plan(&site)?.records;
     let count = |of: fn(&Record) -> bool| records.iter().filter(|r| of(r)).count();
     let mut args = vec![

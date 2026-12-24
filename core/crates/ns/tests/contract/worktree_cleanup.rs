@@ -972,6 +972,32 @@ fn archive_tries_again_and_names_what_stays() {
     assert!(record.contains(&format!("branch={BRANCH}\n")), "{record}");
 }
 
+/// The branch stays when the owner removes the worktree, and the edits do not.
+#[test]
+fn archive_names_edits_nobody_committed_and_the_draft_says_where_the_work_is() {
+    let f = shift("cleanup-edits", ONE);
+    let wt = built(&f);
+    fs::write(wt.join("left.txt"), "half\n").expect("an edit");
+    f.file("shifts/night/STOP", "");
+    let (said, code) = night(&f, &["archive-receipts", "--carry-forward"]);
+    assert_eq!(code, 0, "{said}");
+    assert!(
+        said.contains("left.txt") && said.contains("commit or take away each one"),
+        "{said}"
+    );
+    assert!(wt.join("left.txt").is_file());
+    let drafts = fs::read_dir(f.project.join(".nightshift/staging/drafts")).expect("the drafts");
+    let draft = drafts
+        .map(|e| fs::read_to_string(e.expect("an entry").path()).expect("a draft"))
+        .find(|text| text.contains("# One"))
+        .expect("the item's draft");
+    let branch = git(&wt, &["branch", "--show-current"]);
+    assert!(
+        draft.contains("- Built and not merged: ") && draft.contains(branch.trim()),
+        "{draft}"
+    );
+}
+
 #[test]
 fn a_commit_the_branch_does_not_hold_keeps_a_merged_worktree() {
     let f = shift("cleanup-stray", ONE);

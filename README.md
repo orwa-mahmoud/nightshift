@@ -78,8 +78,7 @@ Open **Customize → Add → From GitHub Repository**, paste `https://github.com
 ### Antigravity
 
 ```sh
-git clone https://github.com/orwa-mahmoud/nightshift.git
-cp -R nightshift/plugins/nightshift ~/.gemini/config/plugins/nightshift
+agy plugin install https://github.com/orwa-mahmoud/nightshift/tree/main/plugins/nightshift
 ```
 
 ### The core

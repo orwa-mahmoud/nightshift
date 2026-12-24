@@ -1202,7 +1202,7 @@ fn a_copy_that_cannot_run_is_told_apart_from_no_copy_and_from_skills_alone() {
     assert!(
         broken["detail"]
             .as_str()
-            .is_some_and(|d| d.contains(nightshift_infra::core_release::INSTALL_COMMAND)),
+            .is_some_and(|d| d.contains("npx nightshift-agents@9.9.9")),
         "{broken}"
     );
     assert!(matches!(

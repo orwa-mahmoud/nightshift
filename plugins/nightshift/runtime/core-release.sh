@@ -41,6 +41,29 @@ ns_platform() {
   printf '%s-%s\n' "$ns_os" "$ns_arch"
 }
 
+# The npm package that brings the core this copy runs. It carries the plugin's own version, so a copy
+# that is not the newest names the release it came with; `latest` when no manifest states a version.
+ns_core_package() {
+  for ns_manifest in "$ns_root"/.*-plugin/plugin.json; do
+    [ -f "$ns_manifest" ] || continue
+    while IFS= read -r ns_line || [ -n "$ns_line" ]; do
+      case "$ns_line" in
+        *'"version"'*:*'"'*'"'*)
+          ns_v="${ns_line#*\"version\"*:*\"}"
+          printf 'nightshift-agents@%s\n' "${ns_v%%\"*}"
+          return
+          ;;
+      esac
+    done <"$ns_manifest"
+  done
+  printf 'nightshift-agents@latest\n'
+}
+
+# What a person does about a core that is not installed.
+ns_core_repair() {
+  printf 'install it in a terminal with npx %s, or as the Install section of %s says' "$(ns_core_package)" "$ns_root/README.md"
+}
+
 # The per-user folder Nightshift keeps what it installs in: $XDG_DATA_HOME/nightshift, else
 # ~/.local/share/nightshift. Status 1 when neither is set.
 ns_data() {

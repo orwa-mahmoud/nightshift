@@ -18,7 +18,9 @@ use crate::lock::PidLock;
 use crate::rules_loader::{load, Strictness};
 use crate::site::Site;
 use crate::work_target::Worktree;
-use crate::worktree_release::{decide, remove, BuilderWorktree, Decision, Outcome, Standing};
+use crate::worktree_release::{
+    decide, remove, uncommitted, BuilderWorktree, Decision, Outcome, Standing,
+};
 use crate::{agents, checkouts, clock, competition, process, records, resources, shift_log};
 
 /// The setting, in the rules' `shift` block and in the record of an ended shift.
@@ -285,6 +287,12 @@ fn look(site: &Site, agent: &str, repository: &str, record: &Path, when: When) -
     };
     looked.fate = match decide(&w, &found.standing) {
         Decision::AlreadyRemoved => Fate::Gone,
+        // Once the shift is filed its owner removes it, and has to know first what only it holds.
+        Decision::Keep(why @ (Keep::Waiting(_) | Keep::NotMerged { .. }))
+            if when == When::Filing =>
+        {
+            Fate::Kept(uncommitted(&w).unwrap_or(why))
+        }
         Decision::Keep(why) => Fate::Kept(why),
         Decision::Remove { .. } if when.only_looks() => Fate::Removed,
         // The owner's teardown may need the folder it prepared.

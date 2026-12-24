@@ -3,32 +3,32 @@ import { type FloorActivity, NO_ACTIVITY } from "./activity";
 import type { Cast, Figure } from "./cast";
 import { sideBySide } from "./choreography";
 import { STATION_STATES, type WorkerRole } from "./replay";
+import { Acts, type Notes, type Player } from "./scene/acts";
 import { Bench } from "./scene/bench";
 import { Board } from "./scene/board";
-import { beforeDesks, handedOn, NO_TRIP, rolledIn, sameChair, type Trip, tripsBetween } from "./scene/changes";
+import { beforeDesks, handedOn, NO_TRIP, rolledIn, sameChair, tripsBetween } from "./scene/changes";
 import { Burst, CHEERS } from "./scene/burst";
+import { Crews } from "./scene/crews";
 import { BOARD } from "./scene/competition";
 import { Desk } from "./scene/desk";
 import type { Box, Spot as FloorSpot } from "./scene/energy-route";
-import { Errands, type Spot } from "./scene/errands";
+import { Errands } from "./scene/errands";
 import type { DirectedFigure } from "./scene/figure";
-import { AISLE, ALONG_WALL, BENCH_AT, EDGE, FIRST_ROW, FRONT, layoutOf, type RoomSize, SHELF, STATION_AT, type StationSpot } from "./scene/layout";
+import { ALONG_WALL, BENCH_AT, EDGE, FIRST_ROW, FRONT, layoutOf, type RoomSize, SHELF, STATION_AT, type StationSpot } from "./scene/layout";
 import type { FloorPalette } from "./scene/palette";
 import { decisionPick, type FloorPick, mark } from "./scene/picking";
 import { Picture } from "./scene/picture";
-import { type ChairSpot, DeskPlaces, type FloorPlan, planOf, SITS } from "./scene/plan";
-import { type Pose, POSES } from "./scene/poses";
+import { DeskPlaces, type FloorPlan, planOf } from "./scene/plan";
 import { Robot } from "./scene/robot";
 import { Room, WALL_AT } from "./scene/room";
 import { at, discard } from "./scene/shapes";
 import { skyAt } from "./scene/sky";
+import { Spots } from "./scene/spots";
 import { type SceneWords, Shows } from "./scene/shows";
 import { clockAt, RUN_ON_MS, type SceneClock, type Timing } from "./scene/timing";
-import { LEAVE_REASONS, type LeaveReason } from "@contracts/timeline";
-import { Crew } from "./scene/crew";
 import type { Shown } from "./scene/view";
 import { type DeskSeat, LEAD_DESK, SIDES, type StandingDesk } from "./seating";
-import type { Actor, Departure, Paper, Stage } from "./stage";
+import type { Actor, Paper, Stage } from "./stage";
 import { SECOND_MS } from "@core/time";
 
 export type { FloorPalette } from "./scene/palette";
@@ -36,75 +36,13 @@ export type { FloorPick } from "./scene/picking";
 
 /** The longest step one frame takes, so a window that slept does not jump. */
 const LONGEST_FRAME = 0.1;
-/** How far before the wall somebody stands to reach a paper. */
-const AT_BOARD = 0.85;
-const FACING_PERSON = 0;
-const FACING_WALL = Math.PI;
-/** Closer than this, a figure is already where it is going. */
-const THERE = 0.05;
 /** Closer than this, a desk stands in its place. */
 const STANDS = 0.01;
-
-/** How long each beat lasts, in seconds of an ordinary walk: long enough to be seen and read. */
-const BEATS = {
-  /** Taking a paper from a desk. */
-  hand: 0.45,
-  /** The coordinator stamps an item it closes, at its desk, before it hangs it up. */
-  stamp: 0.8,
-  /** Pinning a decision's note on the decisions board. */
-  write: 1.1,
-} as const;
-
-/** How somebody looks when it leaves its item, by why: how its last moments at the desk go, and how long they take. */
-const LEAVING: Readonly<Record<Exclude<LeaveReason, typeof LEAVE_REASONS.takenOff>, readonly { readonly pose: Pose; readonly seconds: number }[]>> = {
-  // Out of energy: it slows down, then goes limp.
-  [LEAVE_REASONS.outOfUsage]: [{ pose: POSES.weary, seconds: 1.6 }],
-  // Locked out: it throws up its hands before it gives in.
-  [LEAVE_REASONS.signedOut]: [{ pose: POSES.lost, seconds: 1.3 }],
-  // Sudden.
-  [LEAVE_REASONS.crashed]: [],
-  [LEAVE_REASONS.stuck]: [{ pose: POSES.lost, seconds: 0.8 }, { pose: POSES.weary, seconds: 0.9 }],
-};
-/** One crew sets off this long after the one before it, so several are each seen. */
-const NEXT_CREW = 1.1;
-/** How long somebody carried off rests before it comes back to the bench. */
-const REST = 1.2;
-
-/** One figure and what it has to do. */
-interface Player {
-  readonly figure: Figure;
-  readonly robot: Robot;
-  readonly errands: Errands;
-  /** Its place on the bench. */
-  readonly place: number;
-  /** Where its errands leave it, so the next one starts there. */
-  where: Vector3;
-  /** The chair it sits on now; null while it is on its way or on the bench. */
-  sits: DeskSeat | null;
-  /** When it was seen to sit down there, in the shift's time; null when a jump put it there. */
-  satAt: number | null;
-}
 
 /** Where everyone and every desk was when the room was built again, in the measures of the new one. */
 interface Stood {
   readonly desks: ReadonlyMap<string, { readonly at: Vector3; readonly facing: number }>;
   readonly figures: ReadonlyMap<string, { readonly at: Vector3; readonly facing: number; readonly seated: boolean; readonly sits: DeskSeat | null }>;
-}
-
-/** Decisions one figure brings to the decisions board, and where it stands to pin them. */
-interface Notes {
-  readonly decisionIds: readonly string[];
-  readonly at: Vector3;
-}
-
-/** Everything one figure has to act out for a change. */
-interface Cue {
-  readonly trip: Trip;
-  readonly notes: Notes | undefined;
-  /** It left its item before it was done. */
-  readonly departure: Departure | undefined;
-  /** The desk it rolls in: the one it is first to sit down at. */
-  readonly rolls: StandingDesk | undefined;
 }
 
 /**
@@ -126,8 +64,6 @@ export class FloorScene {
 
   readonly #players = new Map<string, Player>();
   readonly #desks = new Map<string, Desk>();
-  /** The place each desk stands in. */
-  readonly #placed = new Map<string, number>();
   #places = new DeskPlaces([], 0, 0);
   /** Until the first moment of a room built again is shown. */
   #stood: Stood | null = null;
@@ -139,14 +75,13 @@ export class FloorScene {
   #room: Room | null = null;
   #board: Board | null = null;
   #size: RoomSize = { width: 12, depth: 8, height: 4 };
-  #benchX = 0;
-  #bench: Bench | null = null;
+  #spots = new Spots({ size: this.#size, places: this.#places, benchX: 0, bench: null, board: null });
+  readonly #crews = new Crews();
+  #acts = this.#newActs();
   #stage: Stage | null = null;
   #papers = new Map<string, Paper>();
   /** Items whose paper somebody is still bringing to their desk. */
   readonly #coming = new Set<string>();
-  /** The stretchers on the floor, each with the desk it goes to. */
-  #crews: { readonly crew: Crew; readonly deskId: string }[] = [];
   /** Decisions whose note somebody is on the way to pin up: the board shows them once it is there. */
   readonly #unwritten = new Set<string>();
   #lamps = 1;
@@ -169,7 +104,7 @@ export class FloorScene {
   ) {
     this.#picture = new Picture({ container, reducedMotion, shown: () => this.#shown, onPick, onManualCamera: () => { this.onManualCamera?.(); } });
     this.#shows = this.#newShows();
-    this.#picture.scene.add(this.#shows.group);
+    this.#picture.scene.add(this.#shows.group, this.#crews.group);
     document.addEventListener("visibilitychange", this.#look);
     this.setTime(Date.now());
     this.#loop();
@@ -218,6 +153,26 @@ export class FloorScene {
     return new Shows({ figureOf: (agentId) => this.figureOf(agentId), satAt: (agentId) => this.#playerOf(agentId)?.satAt ?? null, deskOf: (deskId) => this.#desks.get(deskId), rolls: (deskId) => this.#rolls(deskId) });
   }
 
+  /** What a figure changes on the floor of this room when it gets there. */
+  #newActs(): Acts {
+    return new Acts({
+      spots: this.#spots,
+      places: this.#places,
+      crews: this.#crews,
+      desk: (deskId) => this.#desks.get(deskId),
+      take: (player, seat) => { this.#take(player, seat); },
+      lay: (deskId) => { this.#lay(deskId); },
+      brought: (itemId) => {
+        this.#coming.delete(itemId);
+        this.#lay(itemId);
+      },
+      hang: (itemId) => { this.#hang(itemId); },
+      close: (itemId) => { this.#close(itemId); },
+      pin: (decisionId) => { this.#pin(decisionId); },
+      leaves: (reason) => this.palette.labels?.left[reason] ?? null,
+    });
+  }
+
   #rolls(deskId: string): boolean {
     const desk = this.#desks.get(deskId);
     return desk !== undefined && this.#rolling.has(desk);
@@ -258,7 +213,7 @@ export class FloorScene {
     this.#stage = null;
     this.#plan = null;
     this.#coming.clear();
-    this.#dismiss();
+    this.#crews.dismiss();
     this.#unwritten.clear();
     const layout = layoutOf({ papers: papers.length, figures: cast.figures.length, places: cast.seating.places, activity: this.#activity });
     const { size, plan, seats } = layout;
@@ -272,10 +227,12 @@ export class FloorScene {
     this.#board = new Board(papers, layout.board, this.palette);
     at(this.#board.group, width / 2 - EDGE - plan / 2, 0, wall + 0.16);
     this.#board.group.updateMatrixWorld(true);
-    this.#bench = new Bench(cast.figures.length);
-    this.#benchX = width / 2 - EDGE - plan - SHELF - seats / 2;
-    at(this.#bench.group, this.#benchX, 0, -depth / 2 + BENCH_AT);
-    this.#built = [this.#room.group, this.#board.group, this.#bench.group];
+    const bench = new Bench(cast.figures.length);
+    const benchX = width / 2 - EDGE - plan - SHELF - seats / 2;
+    at(bench.group, benchX, 0, -depth / 2 + BENCH_AT);
+    this.#built = [this.#room.group, this.#board.group, bench.group];
+    this.#spots = new Spots({ size, places: layout.places, benchX, bench, board: this.#board });
+    this.#acts = this.#newActs();
     cast.figures.forEach((figure, place) => {
       const robot = new Robot(figure, nameOf(figure));
       this.#players.set(figure.id, { figure, robot, errands: new Errands(robot), place, where: new Vector3(), sits: null, satAt: null });
@@ -336,7 +293,8 @@ export class FloorScene {
     for (const actor of stage.actors.toSorted((left, right) => Number(leaving.has(right.figureId)) - Number(leaving.has(left.figureId)))) {
       const was = before.actors.find((candidate) => candidate.figureId === actor.figureId);
       const departure = stage.departures.find((each) => each.figureId === actor.figureId && !before.departures.some((known) => known.id === each.id));
-      if (was !== undefined) this.#act(was, actor, { trip: trips.get(actor.figureId) ?? NO_TRIP, notes: notes.get(actor.figureId), departure, rolls: rolls.get(actor.figureId) });
+      const player = this.#players.get(actor.figureId);
+      if (was !== undefined && player !== undefined) this.#acts.act(player, was, actor, { trip: trips.get(actor.figureId) ?? NO_TRIP, notes: notes.get(actor.figureId), departure, rolls: rolls.get(actor.figureId) });
     }
   }
 
@@ -440,7 +398,7 @@ export class FloorScene {
       this.#desks.set(id, desk);
       this.#picture.scene.add(desk.group);
     }
-    this.#placed.set(id, place);
+    this.#spots.put(id, place);
     desk.fit(standing);
     const number = itemId === null ? undefined : this.#papers.get(itemId)?.number;
     desk.sign(number === undefined ? null : (this.palette.labels?.item(number) ?? String(number)));
@@ -482,7 +440,7 @@ export class FloorScene {
     this.#bursts = [];
     // A jump drops every errand on the way, so nobody waits on a paper or a note any more.
     this.#coming.clear();
-    this.#dismiss();
+    this.#crews.dismiss();
     this.#unwritten.clear();
     this.#rolling.clear();
     const standing = new Set(stage.desks.map((desk) => desk.id));
@@ -496,7 +454,7 @@ export class FloorScene {
     for (const actor of stage.actors) {
       const player = this.#players.get(actor.figureId);
       if (player === undefined) continue;
-      const spot = this.#spotOf(actor, player);
+      const spot = this.#spots.of(actor, player.place);
       player.robot.release();
       player.robot.say(null);
       player.errands.jump(spot);
@@ -544,12 +502,12 @@ export class FloorScene {
       player.robot.group.position.copy(from.at);
       player.robot.group.rotation.y = from.facing;
       if (from.seated && sameChair(from.sits, actor.seat)) {
-        player.errands.settle(this.#spotOf(actor, player));
+        player.errands.settle(this.#spots.of(actor, player.place));
         continue;
       }
       this.#take(player, null);
       player.where = from.at;
-      if (sameChair(actor.seat, stage.actors[index]?.seat ?? null)) this.#sitDown(player, actor, []);
+      if (sameChair(actor.seat, stage.actors[index]?.seat ?? null)) this.#acts.sitDown(player, actor, []);
     }
   }
 
@@ -562,7 +520,7 @@ export class FloorScene {
         this.#rolling.delete(desk);
         this.#seated += 1;
       }
-      for (const { robot, sits } of this.#players.values()) if (sits !== null && robot.seated && this.#desks.get(sits.deskId) === desk) robot.group.position.copy(this.#seatAt(sits)).add(left);
+      for (const { robot, sits } of this.#players.values()) if (sits !== null && robot.seated && this.#desks.get(sits.deskId) === desk) robot.group.position.copy(this.#spots.seatAt(sits)).add(left);
     }
   }
 
@@ -570,13 +528,7 @@ export class FloorScene {
     discard(desk.group);
     this.#rolling.delete(desk);
     this.#desks.delete(id);
-    this.#placed.delete(id);
-  }
-
-  /** Sends every stretcher away at once. */
-  #dismiss(): void {
-    for (const { crew } of this.#crews) discard(crew.group);
-    this.#crews = [];
+    this.#spots.forget(id);
   }
 
   /** Sits a figure on a chair, or has it get up from the one it has. */
@@ -587,64 +539,6 @@ export class FloorScene {
     player.satAt = seat === null ? null : this.clock.at;
     this.#seated += 1;
     if (seat !== null) this.#desks.get(seat.deskId)?.seat(seat, player.figure.colour);
-  }
-
-  #chairAt(seat: DeskSeat): ChairSpot {
-    return this.#places.chair(this.#placeOf(seat.deskId), seat);
-  }
-
-  #seatAt(seat: DeskSeat): Vector3 {
-    const { x, z } = this.#chairAt(seat);
-    return new Vector3(x, SITS, z);
-  }
-
-  /** Behind a chair, on the way along its row. */
-  #behindSeat(seat: DeskSeat): Vector3 {
-    const { x, z } = this.#places.behind(this.#placeOf(seat.deskId), seat);
-    return new Vector3(x, 0, z);
-  }
-
-  /** The place a desk stands in, or stood in until a moment ago. */
-  #placeOf(deskId: string): number {
-    return this.#placed.get(deskId) ?? 0;
-  }
-
-  #benchAt(seat: number): Vector3 {
-    return new Vector3(this.#benchX + (this.#bench?.along(seat) ?? 0), SITS, -this.#size.depth / 2 + BENCH_AT + 0.05);
-  }
-
-  #atBoard(itemId: string): Vector3 {
-    const paper = this.#board?.placeOf(itemId) ?? new Vector3();
-    return new Vector3(paper.x - 0.25, 0, -this.#size.depth / 2 + WALL_AT + AT_BOARD);
-  }
-
-  get #aisle(): number {
-    return -this.#size.depth / 2 + AISLE;
-  }
-
-  /** Where desks come into the room and leave it. */
-  get #door(): Vector3 {
-    return new Vector3(this.#size.width / 2 - 0.6, 0, this.#aisle);
-  }
-
-  /** Where a figure is at a moment, and what it does there: a reviewer reads its paper, everyone else at work types. */
-  #spotOf(actor: Actor, player: Player): Spot {
-    let pose: Pose = actor.reads ? POSES.read : POSES.type;
-    if (actor.waits) pose = POSES.wait;
-    if (actor.asleep) pose = POSES.sleep;
-    const { seat } = actor;
-    return { at: seat === null ? this.#benchAt(player.place) : this.#seatAt(seat), facing: seat === null ? FACING_PERSON : this.#chairAt(seat).facing, pose, holds: pose === POSES.read };
-  }
-
-  /** The way between two places, round the desks and not through them. */
-  #way(from: Vector3, to: Vector3): readonly Vector3[] {
-    return this.#places.way(from, to).map(({ x, z }) => new Vector3(x, 0, z));
-  }
-
-  /** Where the decisions board is reached from, at the distance anyone stands from the wall. */
-  #atParking(): Vector3 {
-    const board = this.#board?.parkingPoint() ?? new Vector3();
-    return new Vector3(board.x + 0.34, 0, board.z + 0.93);
   }
 
   /**
@@ -660,179 +554,13 @@ export class FloorScene {
       byNoter.set(noter, [...(byNoter.get(noter) ?? []), decisionId]);
       this.#unwritten.add(decisionId);
     }
-    const places = sideBySide(this.#atParking(), byNoter.size);
-    return new Map([...byNoter].map(([noter, decisionIds], index) => [noter, { decisionIds, at: places[index] ?? this.#atParking() }]));
-  }
-
-  /** Walks a figure the way round the desks to a place, pushing a desk when one is given; a figure already there stays put. */
-  #go(player: Player, to: Vector3, desk: Desk | null = null): void {
-    if (desk === null && player.where.distanceTo(to) < THERE) return;
-    player.errands.walk(this.#way(player.where, to), desk);
-    player.where = to;
-  }
-
-  /**
-   * What a figure does about a change: stamps and hangs up the papers it closes, gets up from its
-   * chair, rolls a new desk in, fetches the item's paper, pins up the decisions it parked, and sits
-   * down where it belongs now.
-   */
-  #act(was: Actor, now: Actor, { trip, notes, departure, rolls }: Cue): void {
-    const player = this.#players.get(now.figureId);
-    if (player === undefined) return;
-    if (departure !== undefined) {
-      this.#dropOut(player, departure, was.seat !== null);
-      if (now.seat === null) {
-        player.errands.settle(this.#spotOf(now, player));
-        return;
-      }
-    }
-    const moves = departure !== undefined || !sameChair(was.seat, now.seat);
-    if (!moves && trip.hang.length === 0 && trip.take.length === 0 && notes === undefined) {
-      this.#stay(player, was, now);
-      return;
-    }
-    for (const itemId of trip.hang) this.#hangUp(player, was, itemId, trip.stamp.includes(itemId));
-    if (moves) player.errands.act(POSES.stand, 0.05, () => { this.#take(player, null); });
-    if (moves && now.seat !== null) this.#waitForCrew(player, now.seat);
-    if (rolls !== undefined) this.#rollIn(player, rolls);
-    for (const itemId of trip.take) this.#takeDown(player, itemId);
-    if (notes !== undefined) this.#pinUp(player, notes);
-    this.#sitDown(player, now, trip.take);
-  }
-
-  /** It has nothing to fetch or bring: it takes the pose of the moment. */
-  #stay(player: Player, was: Actor, now: Actor): void {
-    if (was.asleep !== now.asleep || was.reads !== now.reads || was.waits !== now.waits || player.errands.busy) player.errands.settle(this.#spotOf(now, player));
-  }
-
-  /** Goes to its chair or the bench, and lays the papers it `brought` on their desks. */
-  #sitDown(player: Player, now: Actor, brought: readonly string[]): void {
-    const { robot, errands } = player;
-    const spot = this.#spotOf(now, player);
-    const walks = player.where.distanceTo(spot.at) >= THERE;
-    this.#go(player, spot.at);
-    errands.act(walks ? POSES.stand : spot.pose, walks ? 0.05 : 0, () => {
-      robot.carry(false);
-      this.#take(player, now.seat);
-      for (const itemId of brought) {
-        this.#coming.delete(itemId);
-        this.#lay(itemId);
-      }
-    });
-    errands.settle(spot);
-  }
-
-  /** Takes an item's paper from its desk and hangs it back on the board, stamped first when the coordinator closes it there. */
-  #hangUp(player: Player, was: Actor, itemId: string, stamps: boolean): void {
-    const { robot, errands } = player;
-    const { seat } = was;
-    if (seat?.deskId === itemId) {
-      if (stamps && player.where.distanceTo(this.#seatAt(seat)) < THERE) errands.act(POSES.stamp, BEATS.stamp, () => undefined, this.#chairAt(seat).facing);
-    } else if (this.#desks.has(itemId)) {
-      const beside = this.#behindSeat({ deskId: itemId, side: SIDES.near, index: 0, since: 0 });
-      this.#go(player, beside);
-      errands.act(POSES.reach, BEATS.hand, () => undefined, FACING_WALL);
-    }
-    errands.act(POSES.stand, 0.1, () => {
-      robot.carry(true);
-      this.#lay(itemId);
-    });
-    this.#go(player, this.#atBoard(itemId));
-    errands.act(POSES.reach, 0.55, () => { this.#close(itemId, robot); }, FACING_WALL);
-  }
-
-  /** Rolls a desk in through the door to its place. */
-  #rollIn(player: Player, standing: StandingDesk): void {
-    const { errands } = player;
-    const desk = this.#desks.get(standing.id);
-    if (desk === undefined) return;
-    this.#go(player, this.#door);
-    errands.act(POSES.stand, 0.1, () => {
-      desk.push(this.#door.x - 1, this.#door.z, -Math.PI / 2);
-      desk.bring(true);
-    });
-    const { x, z } = this.#places.at(standing.place);
-    const seat = this.#places.chair(standing.place, { side: SIDES.near, index: 0 });
-    this.#go(player, new Vector3(seat.x, SITS, seat.z), desk);
-    errands.act(POSES.stand, 0.15, () => { desk.place(x, z); });
-  }
-
-  /** Stays in the aisle while a stretcher still carries somebody off from the desk. */
-  #waitForCrew(player: Player, seat: DeskSeat): void {
-    const cleared = (): boolean => this.#crews.every((each) => each.deskId !== seat.deskId || each.crew.gone);
-    if (cleared()) return;
-    const { x } = this.#behindSeat(seat);
-    this.#go(player, new Vector3(x, 0, this.#aisle));
-    player.errands.wait({ pose: POSES.stand, until: cleared, longest: Math.max(0, ...this.#crews.map(({ crew }) => crew.comesWithin)) + Crew.leavesWithin });
-  }
-
-  /** Takes a paper from the board. */
-  #takeDown(player: Player, itemId: string): void {
-    const { robot, errands } = player;
-    this.#go(player, this.#atBoard(itemId));
-    errands.act(POSES.reach, 0.5, () => {
-      robot.carry(true);
-      this.#hang(itemId);
-    }, FACING_WALL);
-  }
-
-  /**
-   * Somebody leaves its item before it is done. Taken off by the person, it gets up and walks to the
-   * bench. Otherwise it is unwell: it shows why, goes limp, and is carried off on a stretcher, and comes
-   * back to the bench once it has rested. The paper stays on the item's desk either way. One that joined
-   * and left within one change was not `seated` yet: it comes to its chair first.
-   */
-  #dropOut(player: Player, { reason, chair, itemId }: Departure, seated: boolean): void {
-    if (!this.#desks.has(itemId)) return;
-    const { robot, errands } = player;
-    const seat: DeskSeat = { ...chair, deskId: itemId, since: 0 };
-    const { facing } = this.#chairAt(seat);
-    if (!seated) {
-      this.#go(player, this.#seatAt(seat));
-      errands.act(POSES.type, 0.6, () => { this.#take(player, seat); }, facing);
-    }
-    const word = this.palette.labels?.left[reason] ?? null;
-    const bench = this.#benchAt(player.place);
-    errands.act(POSES.wait, 0.1, () => { robot.say(word); }, facing);
-    if (reason === LEAVE_REASONS.takenOff) {
-      errands.act(POSES.stand, 0.5, () => { this.#take(player, null); });
-      this.#go(player, bench);
-      errands.act(POSES.stand, 0.2, () => { robot.say(null); });
-      return;
-    }
-    for (const { pose, seconds } of LEAVING[reason]) errands.act(pose, seconds, () => undefined, facing);
-    const beside = this.#behindSeat(seat);
-    const crew = new Crew(robot, [this.#door, ...this.#way(this.#door, beside)], this.#crews.filter((each) => !each.crew.gone).length * NEXT_CREW);
-    this.#crews.push({ crew, deskId: itemId });
-    this.#picture.scene.add(crew.group);
-    errands.act(POSES.slump, 0.1, () => {
-      this.#take(player, null);
-      crew.call();
-    }, facing);
-    errands.wait({ pose: POSES.slump, facing, until: () => crew.here, longest: crew.comesWithin });
-    errands.wait({ pose: POSES.lie, until: () => crew.gone, longest: Crew.leavesWithin });
-    errands.act(POSES.lie, REST, () => {
-      robot.group.rotation.set(0, 0, 0, "XYZ");
-      robot.group.position.copy(this.#door);
-      robot.enter();
-    });
-    player.where = this.#door;
-    this.#go(player, bench);
-    errands.act(POSES.stand, 0.2, () => { robot.say(null); });
-  }
-
-  /** Walks to the decisions board and pins each decision's note up, one after another. */
-  #pinUp(player: Player, { decisionIds, at }: Notes): void {
-    this.#go(player, at);
-    for (const decisionId of decisionIds) {
-      player.errands.act(POSES.write, BEATS.write * 0.38, () => { this.#pin(decisionId); }, FACING_WALL);
-      player.errands.act(POSES.write, BEATS.write * 0.62, () => undefined, FACING_WALL);
-    }
+    const parking = this.#spots.atParking();
+    const places = sideBySide(parking, byNoter.size);
+    return new Map([...byNoter].map(([noter, decisionIds], index) => [noter, { decisionIds, at: places[index] ?? parking }]));
   }
 
   /** Hangs a paper back up, and cheers when it is done. */
-  #close(itemId: string, robot: Robot): void {
-    robot.carry(false);
+  #close(itemId: string): void {
     this.#hang(itemId);
     if (this.#board === null || this.#papers.get(itemId)?.state !== STATION_STATES.done) return;
     const { middle, width } = this.#board.spread;
@@ -845,7 +573,7 @@ export class FloorScene {
   /** Where something happens just now: everyone on the way or in a scene, and each crew with whom it carries. */
   *#action(): Generator<Vector3> {
     for (const { robot, errands } of this.#players.values()) if (errands.busy || robot.engaged) yield robot.group.position;
-    for (const { crew } of this.#crews) yield crew.group.position;
+    yield* this.#crews.positions;
   }
 
   /** The scenes at the desks and the energy station, at the instant on screen. */
@@ -901,12 +629,7 @@ export class FloorScene {
       if (desk.gone && this.#stage?.desks.some((standing) => standing.id === id) !== true) this.#remove(id, desk);
     }
     this.#ride();
-    for (const { crew } of this.#crews) crew.live(time, passed, this.pace);
-    this.#crews = this.#crews.filter(({ crew }) => {
-      if (!crew.gone) return true;
-      discard(crew.group);
-      return false;
-    });
+    this.#crews.live(time, passed, this.pace);
     this.#picture.live(() => this.#action(), passed);
     this.#bursts = this.#bursts.filter((burst) => {
       if (burst.live(passed)) return true;
