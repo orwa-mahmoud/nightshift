@@ -30,7 +30,7 @@ import { StateView, type ViewState } from "@shared/ui/StateView";
 import { IconArchive, IconArrowBackUp, IconBan, IconBrandGithub, IconBulb, IconCheck, IconClipboardPlus, IconFileDescription, IconMessagePlus, IconPencil } from "@tabler/icons-react";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useSearchParams } from "react-router";
+import { useAddressParams } from "@shared/hooks/use-address-params";
 import { useDrafts } from "./api";
 import { CloseDialog } from "./CloseDialog";
 import { DraftEditor } from "./DraftEditor";
@@ -79,7 +79,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const drafts = useDrafts(projectId);
   const labels = useLabels(projectId);
   const { drafts: every, orders, ordersPath } = drafts.data ?? NOTHING;
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useAddressParams();
   const state = STATE_CHOICES.find((choice) => choice === params.get(STATE_PARAM)) ?? DRAFT_STATES.open;
   const show = (next: StateChoice) => {
     setParams((now) => {

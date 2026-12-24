@@ -27,7 +27,8 @@ import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
 import { SET_UP_PARAM } from "@shared/project-tabs";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, useNavigate } from "react-router";
+import { useAddressParams } from "@shared/hooks/use-address-params";
 import { isToSetUp, projectById, readyProjects, recordsOf, useHome, useProjects } from "@shared/projects/use-projects";
 import { usePathInWords } from "@shared/projects/use-shown-path";
 import { addProject, setUpProject, useFoundProjects, usePlugin } from "./api";
@@ -315,7 +316,7 @@ const ProjectsList = () => {
   const [settingUp, setSettingUp] = useState<ProjectSummary | null>(null);
   const [removing, setRemoving] = useState<ProjectSummary | null>(null);
   // A link elsewhere in the app opens a project's setup here, once.
-  const [search, setSearch] = useSearchParams();
+  const [search, setSearch] = useAddressParams();
   const asked = projects.data === undefined ? null : search.get(SET_UP_PARAM);
   useEffect(() => {
     if (asked === null) return;

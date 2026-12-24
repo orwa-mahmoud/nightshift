@@ -16,7 +16,7 @@ import { PageHeading } from "@shared/ui/PageActions";
 import { IconRobot } from "@tabler/icons-react";
 import type { ColumnInput } from "@adapttable/mantine";
 import { useTranslation } from "react-i18next";
-import { useSearchParams } from "react-router";
+import { useAddressParams } from "@shared/hooks/use-address-params";
 import { familiesOf } from "@shared/agents/model-families";
 import { installPlugin, removeKey } from "./api";
 import { type AgentsT, installedText, PluginState, useStoreAgent } from "./parts";
@@ -164,7 +164,7 @@ export const AgentsPage = () => {
   const store = useStoreAgent();
   const title = useAgentTitle();
   // The open agent is in the address: a link leads straight to it, and Back closes it.
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useAddressParams();
   const openHost = params.get(AGENT_PARAM);
   const [focusKey, setFocusKey] = useState(false);
   const hosts = entries.map((entry) => entry.host);

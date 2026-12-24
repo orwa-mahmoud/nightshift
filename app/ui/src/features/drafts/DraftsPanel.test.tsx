@@ -1,6 +1,8 @@
 import type { Draft, DraftsResponse, LabelsResponse } from "@contracts/drafts";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { ActionCatalog } from "@shared/catalog/catalog";
+import { clickCall } from "@shared/catalog/context";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agentOf, overviewOf } from "../../../test/agents";
@@ -19,9 +21,9 @@ const LABELS: LabelsResponse = { priorities: [label("critical", "Critical"), lab
 let sent: { url: string; body: unknown }[];
 let refusal: string | null;
 
-const show = (path = "/projects/p1?tab=drafts") => {
+const show = (path = "/projects/p1?tab=drafts", catalog = new ActionCatalog()) => {
   const router = createMemoryRouter([{ path: "/projects/:projectId", element: <><DraftActions /><DraftsPanel projectId="p1" /></> }], { initialEntries: [path] });
-  renderWithProviders(<RouterProvider router={router} />);
+  renderWithProviders(<RouterProvider router={router} />, { catalog });
   return router;
 };
 const card = async (draft: Draft) => {
@@ -265,6 +267,19 @@ describe("a project's drafts", () => {
   it("leads from a draft a plan took to that plan's page", async () => {
     show(`/projects/p1?tab=drafts&highlight=draft:${DONE.id}`);
     expect(within(await screen.findByTestId("draft-view")).getByRole("link", { name: "Spring" })).toHaveAttribute("href", "/projects/p1/plans/spring");
+  });
+
+  it("keeps the filter the person chose when an agent opens a draft of another state", async () => {
+    const catalog = new ActionCatalog();
+    const router = show(undefined, catalog);
+    await card(LAMP);
+    await userEvent.click(screen.getByRole("button", { name: "Filter" }));
+    await userEvent.click(await screen.findByRole("combobox", { name: "Tags" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Bug" }));
+    await waitFor(() => { expect(router.state.location.search).toContain("tags=bug"); });
+    await act(async () => { await catalog.execute(clickCall("draft.open", { draftId: DONE.id })); });
+    expect(new URLSearchParams(router.state.location.search).get("tags")).toBe("bug");
+    expect(await screen.findByTestId("draft-view")).toHaveTextContent("Spring");
   });
 
   it("opens the draft a link names, over the list that holds it", async () => {
