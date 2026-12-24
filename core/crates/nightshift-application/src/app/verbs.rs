@@ -22,7 +22,7 @@ const LONG_VERBS: [&str; 6] = [
     "retain-history",
 ];
 /// How long one of [`LONG_VERBS`] may run: stopped part way, it leaves its work half done.
-const LONG_VERB_TIMEOUT: Duration = Duration::from_secs(60 * 60);
+const LONG_VERB_TIMEOUT: Duration = Duration::from_hours(1);
 /// The most of a verb's output the app reads.
 const OUTPUT_LIMIT: usize = 16 * 1024 * 1024;
 /// The most of a refused verb's error output the log keeps.

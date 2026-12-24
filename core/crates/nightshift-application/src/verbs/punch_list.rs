@@ -3,7 +3,7 @@
 
 use std::fs;
 use std::io::Write as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use nightshift_domain::fits::ITEM;
 use nightshift_domain::morning_read::gate_commands;
@@ -16,7 +16,16 @@ use nightshift_infra::workspace::workspace_root;
 
 const USAGE: &str = include_str!("../../usage/punch-list.txt");
 
-pub fn run(args: &[String]) -> u8 {
+/// What the command line asks for.
+struct Asked {
+    project: PathBuf,
+    shift: Option<String>,
+    /// The item's number, id or label; none for the next one.
+    item: Option<String>,
+}
+
+/// The arguments, read. A refusal is told, and gives the exit status.
+fn asked(args: &[String]) -> Result<Asked, u8> {
     let mut project: PathBuf = super::default_project();
     let mut shift: Option<String> = None;
     let mut want: Option<Option<String>> = None;
@@ -26,7 +35,7 @@ pub fn run(args: &[String]) -> u8 {
             flag @ ("--project" | "--shift") => {
                 let Some(value) = args.get(i + 1) else {
                     eprintln!("punch-list: {flag} needs a value");
-                    return 1;
+                    return Err(1);
                 };
                 if flag == "--shift" {
                     shift = Some(value.clone());
@@ -42,24 +51,60 @@ pub fn run(args: &[String]) -> u8 {
             "item" => {
                 let Some(value) = args.get(i + 1) else {
                     eprintln!("punch-list: item needs a number, an id, or a label");
-                    return 1;
+                    return Err(1);
                 };
                 want = Some(Some(value.clone()));
                 i += 2;
             }
             "-h" | "--help" => {
                 print!("{USAGE}");
-                return 1;
+                return Err(1);
             }
             other => {
                 eprintln!("punch-list: unknown argument: {other}");
-                return 1;
+                return Err(1);
             }
         }
     }
-    let Some(want) = want else {
+    let Some(item) = want else {
         eprintln!("punch-list: usage: ns punch-list [--shift NAME] [--project DIR] next|item <number|id|label>");
-        return 1;
+        return Err(1);
+    };
+    Ok(Asked {
+        project,
+        shift,
+        item,
+    })
+}
+
+/// The text of the punch list `punch`. One that is missing or cannot be read is told, and gives the
+/// exit status.
+fn list_text(punch: &Path) -> Result<String, u8> {
+    let text = is_plain_file(punch)
+        .then(|| fs::read_to_string(punch).ok())
+        .flatten();
+    text.ok_or_else(|| {
+        match nightshift_infra::punch_file::unread(punch) {
+            Some(damage) => eprintln!(
+                "punch-list: {} cannot be read: {}; {}",
+                punch.display(),
+                damage.why,
+                damage.repair
+            ),
+            None => eprintln!("punch-list: no punch list at {}", punch.display()),
+        }
+        2
+    })
+}
+
+pub fn run(args: &[String]) -> u8 {
+    let Asked {
+        project,
+        shift,
+        item: want,
+    } = match asked(args) {
+        Ok(asked) => asked,
+        Err(code) => return code,
     };
     let Ok(host) = nightshift_infra::paths::resolved(&project) else {
         eprintln!("punch-list: cannot cd to {}", project.display());
@@ -80,23 +125,9 @@ pub fn run(args: &[String]) -> u8 {
         }
     };
     let punch = site.path("punch-list").unwrap_or_default();
-    let text = if is_plain_file(&punch) {
-        fs::read_to_string(&punch).ok()
-    } else {
-        None
-    };
-    let Some(text) = text else {
-        if let Some(damage) = nightshift_infra::punch_file::unread(&punch) {
-            eprintln!(
-                "punch-list: {} cannot be read: {}; {}",
-                punch.display(),
-                damage.why,
-                damage.repair
-            );
-            return 2;
-        }
-        eprintln!("punch-list: no punch list at {}", punch.display());
-        return 2;
+    let text = match list_text(&punch) {
+        Ok(text) => text,
+        Err(code) => return code,
     };
     let (report, missing) = match item_text(&text, want.as_deref()) {
         Some(body) => (

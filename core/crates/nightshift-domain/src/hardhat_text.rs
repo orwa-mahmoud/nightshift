@@ -795,7 +795,7 @@ fn mask_data_words(input: &str) -> String {
 pub fn forbidden_subject(cmd: &str) -> String {
     let mut text = without_data(cmd);
     for call in git_calls(cmd) {
-        text.push_str(&format!("\ngit {} {}", call.verb, call.args.join(" ")));
+        text.extend(["\ngit ", &call.verb, " ", &call.args.join(" ")]);
     }
     text
 }
