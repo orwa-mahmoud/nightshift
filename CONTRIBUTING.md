@@ -209,9 +209,10 @@ theirs, `chore: release main`, with the next version and changelog of whichever 
 Merging it releases them and the plugin with them: once every published file reads back with the
 digest recorded for it, the same workflow merges the pull request that names the new screens and
 the one that moves the pin to the new core, then opens the plugin's release and merges it
-(`.github/ship-plugin.sh`). What the plugin's changelog was waiting to carry goes out with it. While
-neither the core nor the app waits, the release pull request is the plugin's own, and merging it
-releases the plugin alone, with the core it already pins. `release-please-config.json` holds the
+(`.github/ship-plugin.sh`). What the plugin's changelog was waiting to carry goes out with it, and a
+comment on the release pull request lists those changes, brought up to date on every push to `main`.
+While neither the core nor the app waits, the release pull request is the plugin's own, and merging
+it releases the plugin alone, with the core it already pins. `release-please-config.json` holds the
 core and the app, `release-please-plugin-config.json` the plugin.
 
 The core is built once per target, and the release assets and npm packages are those same files.

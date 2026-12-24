@@ -16,12 +16,27 @@ setup() {
   mkdir -p plugins/nightshift/.claude-plugin
   printf '{"name":"nightshift","version":"1.0.0"}\n' >plugins/nightshift/.claude-plugin/plugin.json
   printf '{".":"1.0.0","core":"0.3.0"}\n' >.release-please-manifest.json
+  printf '{"packages":{".":{"exclude-paths":["app","core"]}}}\n' >release-please-plugin-config.json
   printf '# Changelog\n' >CHANGELOG.md
-  git add . && git commit -qm base && git push -q origin main
-  # gh: the pull requests by branch, one commit's checks, its statuses, and every write it is asked for.
+  git add . && git commit -qm base && git tag v1.0.0 && git push -q origin main v1.0.0
+  # gh: the pull requests by branch, one commit's checks, its statuses, the comments of the release
+  # that waits (#8), and every write it is asked for.
   cat >"$BATS_TEST_TMPDIR/bin/gh" <<'GH'
 #!/usr/bin/env bash
 for path in "$@"; do case "$path" in repos/*) break ;; esac; done
+for body in "$@"; do case "$body" in body=*) break ;; esac; done
+# comments <jq program> — change the kept comments.
+comments() {
+  local kept
+  kept=$(cat "$HUB/comments.json" 2>/dev/null || echo '[]')
+  jq -c --arg id "${path##*/}" --arg body "${body#body=}" "$1" <<<"$kept" >"$HUB/comments.json"
+}
+case " $* " in
+  *" --method POST "*/issues/8/comments*)
+    comments '. + [{id: (length + 1), user: {login: "nightshift-release-gate[bot]"}, body: $body}]'; exit ;;
+  *" --method PATCH "*/issues/comments/*) comments 'map(if "\(.id)" == $id then .body = $body else . end)'; exit ;;
+  *" --method DELETE "*/issues/comments/*) comments 'map(select("\(.id)" != $id))'; exit ;;
+esac
 case " $* " in
   *" --method PUT "*)
     printf 'token=%s %s\n' "$GH_TOKEN" "$*" >>"$HUB/merges"
@@ -31,6 +46,7 @@ case " $* " in
   *)
     case "$path" in
       */pulls\?*) branch="${path#*head=owner:}"; branch="${branch%%&*}"; cat "$HUB/${branch//\//_}.json" 2>/dev/null || echo '[]' ;;
+      */issues/*/comments\?*) cat "$HUB/comments.json" 2>/dev/null || echo '[]' ;;
       */pulls/*) echo '{"title":"the title"}' ;;
       */check-runs\?*)
         # The check ends on the second look.
@@ -184,6 +200,59 @@ said() { printf '%s\n' "$output" | tail -n 1; }
   run "$SCRIPT" hold
   [ "$(said)" = held ]
   [ ! -e "$HUB/closes" ]
+}
+
+# lands <subject> <file> [<body>] — a commit on main that changes the file.
+lands() {
+  mkdir -p "$(dirname "$2")"
+  printf '%s\n' "$1" >>"$2"
+  git add . && git commit -qm "$1" ${3:+-m "$3"}
+}
+
+# The bodies of the comments on the release that waits, and how many there are.
+listed() { jq -r '.[].body' "$HUB/comments.json"; }
+comment_count() { jq length "$HUB/comments.json"; }
+
+@test "the release that waits lists the plugin's changes, and only those a release carries" {
+  on_hub "$RELEASE" open null waiting nightshift-release-gate[bot] 8
+  lands 'feat: open the plan from a link' plugins/nightshift/open.sh
+  lands 'fix(app): a button of the app alone' app/button.ts
+  lands 'docs: words nobody installs for' plugins/nightshift/words.md
+  lands 'refactor: drop the old flag' plugins/nightshift/flag.sh 'BREAKING CHANGE: the old flag is gone'
+  run "$SCRIPT" hold
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "$(said)" = held ]
+  [ "$(comment_count)" -eq 1 ]
+  [ "$(listed | grep -c '^\* ')" -eq 2 ] || { listed; false; }
+  listed | grep -qF "* feat: open the plan from a link ($(git rev-parse --short HEAD~3))"
+  listed | grep -qF '* refactor: drop the old flag ('
+}
+
+@test "a later plugin change is added to the same comment, beside the comments of others" {
+  on_hub "$RELEASE" open null waiting nightshift-release-gate[bot] 8
+  jq -nc '[{id: 1, user: {login: "someone"}, body: "<!-- plugin-changes --> mine"}]' >"$HUB/comments.json"
+  lands 'feat: the first' plugins/nightshift/first.sh
+  run "$SCRIPT" hold
+  lands 'fix: the second' plugins/nightshift/second.sh
+  run "$SCRIPT" hold
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "$(comment_count)" -eq 2 ]
+  [ "$(jq -r '.[0].body' "$HUB/comments.json")" = '<!-- plugin-changes --> mine' ]
+  listed | grep -qF '* feat: the first ('
+  listed | grep -qF '* fix: the second ('
+}
+
+@test "the comment goes once the plugin's changes are released, by a tag the checkout lacks" {
+  on_hub "$RELEASE" open null waiting nightshift-release-gate[bot] 8
+  lands 'feat: the first' plugins/nightshift/first.sh
+  run "$SCRIPT" hold
+  [ "$(comment_count)" -eq 1 ]
+  printf '{".":"1.1.0","core":"0.3.0"}\n' >.release-please-manifest.json
+  git commit -qam 'chore(main): release 1.1.0'
+  git push -q origin main main:refs/tags/v1.1.0
+  run "$SCRIPT" hold
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "$(comment_count)" -eq 0 ]
 }
 
 @test "with no core or app release waiting the plugin's own release pull request stays" {
