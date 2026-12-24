@@ -535,13 +535,19 @@ static ADDED: LazyLock<Regex> = LazyLock::new(|| {
         .expect("compiles")
 });
 
+/// All that stands in the last answer under a record's `text`, whichever line ends it was saved
+/// with; empty when there is none.
+#[must_use]
+pub fn last_answer(text: &str) -> String {
+    text.replace("\r\n", "\n")
+        .rsplit_once(ANSWER_HEADING)
+        .map_or_default(|(_, last)| last.trim().to_owned())
+}
+
 /// The person's own words in the last answer under a record's `text`; empty when there are none.
 #[must_use]
 pub fn said_in(text: &str) -> String {
-    let Some((_, last)) = text.rsplit_once(ANSWER_HEADING) else {
-        return String::new();
-    };
-    last.trim()
+    last_answer(text)
         .split("\n\n")
         .skip(1)
         .map(str::trim)

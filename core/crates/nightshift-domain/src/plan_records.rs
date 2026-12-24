@@ -772,6 +772,15 @@ mod card_tests {
     }
 
     #[test]
+    fn the_condition_of_an_answer_is_read_from_a_file_saved_with_windows_line_ends() {
+        let text = "# Cap it?\n\n## Answer\n\naccepted by Ana\n\nYes, but only at night.\n";
+        assert_eq!(
+            crate::decision::said_in(&text.replace('\n', "\r\n")),
+            "Yes, but only at night."
+        );
+    }
+
+    #[test]
     fn a_decision_reads_its_card_and_whether_its_answer_was_a_follow_up() {
         let asked = "---\nkind: decision\nstatus: answered\nby: Ana\nask-until: 1700000600\non-timeout: wait\nask-state: waiting\nfollow-up: after the default was applied\n---\n# Which store?\n";
         let d = decision("shifts/night/inbox/decisions/which-store-qq11.md", asked)

@@ -747,9 +747,9 @@ fn wait(c: &Call) -> u8 {
                 c.id,
                 decision::answerer(&text)
             );
-            let body = record::body(&text);
-            if let Some((_, said)) = body.rsplit_once("\n## Answer\n") {
-                println!("{}", said.trim());
+            let said = decision::last_answer(&record::body(&text));
+            if !said.is_empty() {
+                println!("{said}");
             }
             return 0;
         }
