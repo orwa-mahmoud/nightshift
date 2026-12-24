@@ -200,8 +200,9 @@ pub fn start_ref(site: &Site) -> Option<PathBuf> {
 }
 
 /// One reading of the bytes a Claude Code transcript gained since `offset`, as
-/// `usage_read::claude` prints it. A transcript that shrank is read from its start, and the
-/// carried identity goes with it. `None` when the transcript is not a plain file.
+/// `usage_read::claude` prints it, up to its last finished line. A transcript that shrank is read
+/// from its start, and the carried identity goes with it. `None` when the transcript is not a
+/// plain file.
 #[must_use]
 pub fn read_claude(transcript: &Path, offset: &str, carry: &str) -> Option<String> {
     if !is_plain_file(transcript) {
@@ -222,11 +223,23 @@ pub fn read_claude(transcript: &Path, offset: &str, carry: &str) -> Option<Strin
     if from == size {
         return Some(format!("\t{size}\t\t0\t{carry}"));
     }
+    let whole = size - unfinished(&bytes[from..]);
     Some(usage_read::claude(
-        &String::from_utf8_lossy(&bytes[from..]),
-        &size.to_string(),
+        &String::from_utf8_lossy(&bytes[from..whole]),
+        &whole.to_string(),
         carry,
     ))
+}
+
+/// How many bytes at the end of `appended` are a line its writer has not finished: the next read
+/// takes it whole.
+fn unfinished(appended: &[u8]) -> usize {
+    let last = appended.rsplit(|b| *b == b'\n').next().unwrap_or_default();
+    if last.ends_with(b"}") {
+        0
+    } else {
+        last.len()
+    }
 }
 
 /// The cumulative reading of a Codex rollout: its last token-count line, with the model the
