@@ -14,7 +14,7 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agentOf, overviewOf } from "../../../../test/agents";
-import { stubFetch } from "../../../../test/fetch-stub";
+import { holdRequests, stubFetch } from "../../../../test/fetch-stub";
 import { renderWithProviders } from "../../../../test/render";
 import { PlanPage } from "../PlanPage";
 import { NOTHING_LACKS, NO_PARTS, NO_ROLES, planAgent } from "../../../../test/plans";
@@ -255,6 +255,31 @@ describe("the plan's proposal board", () => {
     await userEvent.click(screen.getByRole("button", { name: "Open the board" }));
     await userEvent.click(search.getByRole("button", { name: "Revise Search" }));
     expect(search.getByRole("textbox", { name: "New revision of Search" })).toHaveValue("Search, first. Better.");
+  });
+
+  it("takes no words into a proposal or a revision while it is on its way, so none are dropped when it is answered", async () => {
+    start();
+    await openBoard();
+    const release = holdRequests("POST");
+    const add = within(screen.getByTestId("board-add"));
+    const text = add.getByRole("textbox", { name: /^Proposal/ });
+    await userEvent.type(add.getByRole("textbox", { name: "Title" }), "Export");
+    await userEvent.type(text, "Add a CSV export.");
+    await userEvent.click(add.getByRole("button", { name: "Put on the board" }));
+    await userEvent.type(text, " And a print view.");
+    expect(text).toHaveValue("Add a CSV export.");
+    release();
+    await waitFor(() => { expect(text).toHaveValue(""); });
+    const releaseRevision = holdRequests("POST");
+    const search = await card("p2");
+    await userEvent.click(search.getByRole("button", { name: "Revise Search" }));
+    const revision = search.getByRole("textbox", { name: "New revision of Search" });
+    await userEvent.type(revision, " Better.");
+    await userEvent.click(search.getByRole("button", { name: "Save the revision" }));
+    await userEvent.type(revision, " Faster.");
+    expect(revision).toHaveValue("Search, first. Better.");
+    releaseRevision();
+    await waitFor(() => { expect(lastChange()).toMatchObject({ op: "revise", text: "Search, first. Better." }); });
   });
 
   it("dispatches on the project's Coordinator as it is, and says which shift the plan became", async () => {

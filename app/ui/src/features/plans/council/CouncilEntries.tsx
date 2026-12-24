@@ -33,7 +33,7 @@ const DecideForm = ({ question, onDecide }: Readonly<{ question: number; onDecid
   }
   return (
     <Stack gap={4}>
-      <Textarea label={t("council.decide.text", { question })} description={t("council.decide.hint")} value={text} onChange={(event) => { setText(event.currentTarget.value); }} autosize minRows={2} dir="auto" autoFocus />
+      <Textarea label={t("council.decide.text", { question })} description={t("council.decide.hint")} value={text} onChange={(event) => { setText(event.currentTarget.value); }} readOnly={call.pending} autosize minRows={2} dir="auto" autoFocus />
       <Group gap="xs">
         <Button
           size="xs"

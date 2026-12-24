@@ -71,7 +71,7 @@ const AddProposal = ({ parts, change }: Readonly<{ /** What the plan has to be a
     <form onSubmit={(event) => { event.preventDefault(); if (ready) add(); }}>
       <Stack gap="xs" data-testid="board-add">
         <SimpleGrid cols={{ base: 1, sm: isAboutPart ? 3 : 2 }} spacing="xs" style={{ alignItems: "end" }}>
-          <TextInput label={t("board.add.title")} value={title} onChange={(event) => { setTitle(event.currentTarget.value); }} required dir="auto" />
+          <TextInput label={t("board.add.title")} value={title} onChange={(event) => { setTitle(event.currentTarget.value); }} readOnly={call.pending} required dir="auto" />
           <Select
             label={t("board.add.scope")}
             data={SCOPES.map((value) => ({ value, label: t(`board.scopes.${value}`) }))}
@@ -95,7 +95,7 @@ const AddProposal = ({ parts, change }: Readonly<{ /** What the plan has to be a
             />
           )}
         </SimpleGrid>
-        <Textarea label={t("board.add.text")} description={t(`board.add.textHints.${scope}`)} value={text} onChange={(event) => { setText(event.currentTarget.value); }} autosize minRows={3} required dir="auto" />
+        <Textarea label={t("board.add.text")} description={t(`board.add.textHints.${scope}`)} value={text} onChange={(event) => { setText(event.currentTarget.value); }} readOnly={call.pending} autosize minRows={3} required dir="auto" />
         {writtenAsEdits(scope) && (
           <Button size="xs" variant="subtle" style={{ alignSelf: "flex-start" }} onClick={() => { setText(withEditBlock(text)); }}>
             {t("board.add.editBlock")}
@@ -126,8 +126,8 @@ const CombineForm = ({ picked, change, onDone }: Readonly<{ picked: readonly Pro
       <Stack gap="xs" data-testid="board-combine">
         <Text size="xs" c="dimmed">{t("board.combine.hint", { count: picked.length })}</Text>
         {isMixed && <Text size="xs" c="orange" role="status">{t("board.combine.mixed")}</Text>}
-        <TextInput label={t("board.combine.title")} value={title} onChange={(event) => { setTitle(event.currentTarget.value); }} required dir="auto" />
-        <Textarea label={t("board.combine.text")} value={text} onChange={(event) => { setText(event.currentTarget.value); }} autosize minRows={3} required dir="auto" />
+        <TextInput label={t("board.combine.title")} value={title} onChange={(event) => { setTitle(event.currentTarget.value); }} readOnly={call.pending} required dir="auto" />
+        <Textarea label={t("board.combine.text")} value={text} onChange={(event) => { setText(event.currentTarget.value); }} readOnly={call.pending} autosize minRows={3} required dir="auto" />
         <Button type="submit" size="xs" style={{ alignSelf: "flex-start" }} disabled={!ready} loading={call.pending}>
           {t("board.combine.go")}
         </Button>

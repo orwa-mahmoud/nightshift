@@ -101,11 +101,12 @@ const AddLibrary = ({ sources }: Readonly<{ sources: readonly SkillSource[] }>) 
     <form onSubmit={(event) => { event.preventDefault(); add(); }} noValidate data-testid="add-skill-library">
       <Stack gap={4}>
         <Group gap="xs" align="flex-start" wrap="wrap">
-          <TextInput label={t("skills.libraryName")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} error={wrongName} required dir="auto" style={{ flex: "1 1 10rem" }} />
+          <TextInput label={t("skills.libraryName")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} readOnly={call.pending} error={wrongName} required dir="auto" style={{ flex: "1 1 10rem" }} />
           <TextInput
             label={t("skills.libraryPath")}
             value={path}
             onChange={(event) => { setPath(event.currentTarget.value); }}
+            readOnly={call.pending}
             error={tried && wrongPath ? t("skills.libraryPathNeeded") : undefined}
             required
             dir="ltr"
