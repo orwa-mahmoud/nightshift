@@ -7,7 +7,7 @@ import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Alert, Button, Group, Loader, ScrollArea, Stack, Text } from "@mantine/core";
 import { Dialog } from "@shared/ui/Dialog";
 import { NoAgentWords } from "@shared/agents/SeatFields";
-import { type AgentEntry, connectionOf, readyHost, useAgentTitle, useAgents } from "@shared/agents/use-agents";
+import { type AgentEntry, connectionOf, readAgents, readyHost, useAgentTitle, useAgents } from "@shared/agents/use-agents";
 import { ApiError, sendJson } from "@shared/api/client";
 import { reportUnexplained, useFailureText } from "@shared/api/failure";
 import { useFormat } from "@shared/format";
@@ -16,10 +16,10 @@ import { useIsOffList } from "@shared/projects/use-projects";
 import { useAskBefore, useSettings } from "@shared/settings/use-settings";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
-import { useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { type ComponentProps, type ReactNode, Suspense, useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { attachRecord, changeSession, refusedAttachments, sendMessage, setAskBefore, startSession, stopSession, uploadAttachment, useSessions } from "@shared/chat/api";
+import { type SessionsResponse, attachRecord, changeSession, refusedAttachments, sendMessage, setAskBefore, startSession, stopSession, uploadAttachment, useSessions } from "@shared/chat/api";
 import { contextOf, shareOf, switchCheck, windowFor } from "@shared/chat/context";
 import { ACTION_KINDS, type ApprovalPolicy, NO_ARGUMENTS } from "@contracts/catalog";
 import { ApprovalCard } from "@shared/approval/ApprovalCard";
@@ -87,6 +87,13 @@ const agentMissing = (host: string | null, sessions: Readonly<{ isPending: boole
 
 /** The seat the message box shows: the agent with what it runs on; null while there is no agent. */
 const seatOn = (host: string | null, { connection, model, effort }: Pick<Chosen, "connection" | "model" | "effort">) => (host === null ? null : { host, connection, model, effort });
+
+/** What a new conversation starts on when it is sent before the agents have answered: each is waited for, so it is never one that cannot be spoken with. */
+const seatOnceAsked = async (client: QueryClient, listed: SessionsResponse | undefined): Promise<Chosen> => {
+  const agents = await readAgents(client);
+  const last = startingChoice(listed?.sessions ?? [], agents);
+  return last.host === null ? { ...last, host: readyHost(listed?.hosts ?? [], agents) } : last;
+};
 
 /** What a new conversation starts on, naming only what was chosen for it. */
 const startOn = ({ connection, model, effort }: Pick<Chosen, "connection" | "model" | "effort">, askBefore: ApprovalPolicy | null, projectId: string | undefined, shiftId: string | null): Omit<StartSessionRequest, "host" | "purpose"> => ({
@@ -301,7 +308,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   const { forShift, field: shiftField, missing: shiftMissing } = useShiftChoice({ sessionId, purpose, projectId, shiftId });
   const follow = useFollowEnd(sessionId);
   const session = detail.data?.session ?? null;
-  const { entries: readings, agents } = useAgents();
+  const { overview, entries: readings, agents } = useAgents();
   /** What a conversation not started yet will start on. */
   const chosen = useMemo(() => picked ?? startingChoice(sessions.data?.sessions ?? [], agents), [picked, sessions.data, agents]);
   /** The conversation started here before its first message or attachment, until the place that shows it opens it by its id. */
@@ -309,6 +316,8 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   const startsHere = sessionId === null || sessionId === startedId;
   /** The agent it runs on: its own once it is read, or the one a conversation begun here starts on. */
   const host = session?.host ?? (startsHere ? (chosen.host ?? readyHost(sessions.data?.hosts ?? [], agents)) : null);
+  /** Nothing was picked and some agent has not answered yet, so what the conversation starts on is not known. */
+  const isAsking = picked === null && chosen.host === null && (overview.isPending || readings.some(({ query }) => query.isPending));
   // The room the conversation takes, from what its host reported, against the window that applies.
   const context = useMemo(() => contextOf(events), [events]);
   const ownWindow = (agentHost: string | null, connectionId: string | null, modelId: string | null): number | null => ownWindowOf(agents, agentHost, connectionId, modelId);
@@ -395,11 +404,12 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
     if (sessionId !== null) return Promise.resolve(sessionId);
     const begin = async (): Promise<string> => {
       try {
-        if (host === null) throw new Error("no agent on this computer can hold a conversation yet");
+        const on = isAsking ? await seatOnceAsked(queryClient, sessions.data) : { ...chosen, host };
+        if (on.host === null) throw new Error("no agent on this computer can hold a conversation yet");
         const started = await startSession({
-          host,
+          host: on.host,
           purpose,
-          ...startOn(chosen, pickedMode, projectId, purpose === SESSION_PURPOSES.shift ? forShift : null),
+          ...startOn(on, pickedMode, projectId, purpose === SESSION_PURPOSES.shift ? forShift : null),
         });
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSessions });
         setStartedId(started.id);
@@ -413,7 +423,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
     };
     starting.current ??= begin();
     return starting.current;
-  }, [sessionId, host, purpose, projectId, forShift, chosen, pickedMode, queryClient, onStarted]);
+  }, [sessionId, host, purpose, projectId, forShift, chosen, isAsking, sessions.data, pickedMode, queryClient, onStarted]);
   const files = useDraftAttachments(ensureSession, failure);
   /** The conversation the attachments are kept in: the one open, or the one started here for them. */
   const attachmentSession = sessionId ?? startedId;

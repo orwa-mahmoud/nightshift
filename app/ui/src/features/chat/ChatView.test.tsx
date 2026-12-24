@@ -218,6 +218,40 @@ describe("a conversation", () => {
   });
 });
 
+describe("a conversation begun before the agents have answered", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("starts on the agent spoken with last, not on the first one listed", async () => {
+    const started: unknown[] = [];
+    let answer = (): void => undefined;
+    const answered = new Promise<void>((resolve) => { answer = resolve; });
+    stubFetch(async ({ url, method, body }) => {
+      if (method === "POST" && url === "/api/chat/sessions") {
+        started.push(body);
+        return json({ ...DETAIL.session, id: "s9", host: "codex" });
+      }
+      if (method !== "GET") return new Response(null, { status: 204 });
+      if (url === "/api/chat/sessions") return json({ hosts: ["claude", "codex"], sessions: [{ ...DETAIL.session, host: "codex", model: "gpt-large" }] });
+      if (url === "/api/agents") return json(OVERVIEW);
+      if (url.startsWith("/api/agents/")) {
+        await answered;
+        return json(url.endsWith("/codex") ? agentOf("codex", ["gpt-large"]) : CLAUDE);
+      }
+      if (url === "/api/settings") return json({ settings: { voice: DEFAULT_VOICE, showToolCalls: true }, hasOwnBackground: false });
+      return json(DETAIL);
+    });
+    renderWithProviders(
+      <MemoryRouter>
+        <ChatView sessionId={null} place="panel" />
+      </MemoryRouter>,
+    );
+    await userEvent.type(await screen.findByRole("textbox", { name: "Write a message" }), "Hello{Enter}");
+    answer();
+    await waitFor(() => { expect(started).toHaveLength(1); });
+    expect(started[0]).toMatchObject({ host: "codex", model: "gpt-large" });
+  });
+});
+
 describe("a session about a shift", () => {
   afterEach(() => vi.unstubAllGlobals());
 
