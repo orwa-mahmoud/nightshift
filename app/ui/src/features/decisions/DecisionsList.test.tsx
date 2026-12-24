@@ -208,6 +208,13 @@ describe("the decisions list", () => {
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/decisions/n0tc", body: { answer: "dismiss" } }]); });
   });
 
+  it("keeps every other project's decisions when one project cannot be read, and names that one", async () => {
+    stubFetch((request) => (request.url.startsWith("/api/projects/p2/decisions") ? Response.json({ error: ERROR_CODES.unknownProject }, { status: HTTP_STATUS.notFound }) : serve([DECISION])(request)));
+    open("/decisions", <DecisionsPage />);
+    expect(await screen.findByText("The decisions of these projects could not be read: keel")).toBeInTheDocument();
+    expect(screen.getByText("Keep the column name")).toBeInTheDocument();
+  });
+
   it("opens the conversation a notice names by its label, and says so when it ran on another computer", async () => {
     const revived = (id: string, label: string): Decision => ({ ...NOTICE, id, title: `[notice] the shift was revived: ns conversation ${label}` });
     const ways: ConversationWays = { label: "5c0e8a1f", agents: [{ host: "claude", title: "Claude Code", ways: ["claude --resume 5c0e8a1f-6a2b-4c3d-9e4f-0a1b2c3d4e5f"] }] };

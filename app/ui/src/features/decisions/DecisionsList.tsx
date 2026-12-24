@@ -249,6 +249,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
           </Saved>
         </div>
       )}
+      {found.unread.length > 0 && <StateView state={{ kind: "failed", message: t("unread", { names: format.list(found.unread) }), onRetry: found.refetch }} />}
       <QueryState isPending={found.isPending} error={found.error} hasData={found.hasData} onRetry={found.refetch}>
       {shown.length === 0 ? (
         <StateView state={filters.state === DECISION_STATES.open && !leavesSomeOut(filters) ? { kind: "empty", message: t("empty") } : { kind: "empty", message: t("emptyFound"), action: { label: t("filters.clearAll"), onClick: clear } }} />
