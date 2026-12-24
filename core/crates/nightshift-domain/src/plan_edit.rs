@@ -15,14 +15,12 @@ use crate::competition_edit;
 use crate::draft::Draft;
 use crate::line_ends;
 use crate::plan_records::PlanItem;
-use crate::punch::{self, ItemState};
+use crate::punch::{self, ItemState, FENCES};
 use crate::worker_seats::Role;
 use crate::{item_order, plan, plan_records, repositories, shift_choices, side_by_side};
 
 const INDENT: &str = "  ";
 pub(crate) const ITEMS: &str = "Items";
-/// What opens and closes a code block.
-const FENCES: [&str; 2] = ["```", "~~~"];
 
 /// A line of an item that says how it is checked, what shows it, or how it is committed, by its
 /// name and a colon.

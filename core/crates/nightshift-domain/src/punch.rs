@@ -656,10 +656,49 @@ pub fn item_budget(text: &str, label: &str) -> String {
     item_field(text, label, "Budget")
 }
 
-/// The evidence an item asks for on an indented `- Evidence:` line, or empty.
+/// What opens and closes a code block.
+pub(crate) const FENCES: [&str; 2] = ["```", "~~~"];
+
+/// All the evidence an item asks for, a line each, or empty: the words beside every indented
+/// `- Evidence:`, and the lines under it up to the next bullet that is no deeper. A code block shows
+/// something and asks for nothing, so its lines are left out.
 #[must_use]
 pub fn item_evidence(text: &str, label: &str) -> String {
-    item_field(text, label, "Evidence")
+    let under_the_item = items_section(text)
+        .skip_while(|line| checkbox(line).is_none() || item_label(line) != label)
+        .skip(1)
+        .take_while(|line| line.is_empty() || line.starts_with(is_space));
+    let mut asked: Vec<String> = Vec::new();
+    let mut fence: Option<&str> = None;
+    // How deep the `- Evidence:` bullet stands whose lines are being read.
+    let mut field: Option<usize> = None;
+    for line in under_the_item {
+        let words = line.trim();
+        let mark = FENCES.into_iter().find(|f| words.starts_with(f));
+        if fence.is_some() || mark.is_some() {
+            if fence.is_none() {
+                fence = mark;
+            } else if fence == mark {
+                fence = None;
+            }
+            continue;
+        }
+        let depth = line.len() - line.trim_start().len();
+        if let Some(value) = bullet_value(line, "Evidence:") {
+            field = Some(field.map_or(depth, |outer| outer.min(depth)));
+            asked.push(value);
+            continue;
+        }
+        let opens_bullet = words.starts_with("- ") || words.starts_with("* ");
+        if opens_bullet && field.is_some_and(|outer| depth <= outer) {
+            field = None;
+        }
+        if field.is_some() {
+            asked.push(words.to_owned());
+        }
+    }
+    asked.retain(|line| !line.is_empty());
+    asked.join("\n")
 }
 
 /// The value of an item's first indented `- <name>:` line, or empty.
