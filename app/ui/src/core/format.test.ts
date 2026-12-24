@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatBytes, formatDateTime, formatDuration, formatMemory, formatNumber, parseRecordTime } from "./format";
+import { formatBytes, formatCalendarDate, formatDateTime, formatDuration, formatMemory, formatNumber, parseRecordTime } from "./format";
 
 const EASTERN_ARABIC_DIGITS = /[٠-٩۰-۹]/;
 
@@ -17,6 +17,11 @@ describe("formats", () => {
     expect(formatDateTime("ru", "2026-12-06T04:31:00Z")).toMatch(/дек/);
     // One a person wrote by hand is shown as it is, and takes no page down.
     expect(formatDateTime("en", "last spring")).toBe("last spring");
+  });
+
+  it("shows a day the calendar does not have as it was written", () => {
+    expect(formatCalendarDate("en", "2026-13-01")).toBe("2026-13-01");
+    expect(formatDateTime("en", "2026-13-01")).toBe("2026-13-01");
   });
 
   it("reads a record's local time with its offset as the instant it names", () => {
