@@ -101,7 +101,7 @@ export const CharacterForm = ({ initial, creating, busy, problem, onTyped, onSav
           minRows={6}
           maxRows={18}
         />
-        <CharacterSkills skills={draft.skills} onChange={(next) => { set("skills", next); }} />
+        <CharacterSkills skills={draft.skills} onChange={(change) => { setDraft((current) => ({ ...current, skills: change(current.skills) })); }} />
         <Stack gap={4}>
           <Text size="sm" fw={500}>
             {t("fields.seats")}
