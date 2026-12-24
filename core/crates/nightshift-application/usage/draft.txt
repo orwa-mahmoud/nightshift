@@ -8,6 +8,7 @@ ns draft — known work for a later shift, one file each.
                    [--priority NAME] [--tags NAME,NAME]
   ns draft plan    ID[,ID...] --plan NAME | --punch-list
   ns draft drop    ID [--reason TEXT]
+  ns draft already-done | not-needed ID [--reason TEXT]
   ns draft reopen  ID
 
   every form: [--project DIR]
@@ -18,7 +19,8 @@ in {records}/staging/drafts/, named by its title and an id; {records}/staging/dr
 is the page built from them, and a box or a bullet typed below its line becomes a file too.
 
 list    prints the open ones, most urgent first, drafts before ideas: id, kind, priority, state,
-        title, and the ids it waits for. --all adds the planned and the dropped ones.
+        title, and the ids it waits for. --all adds the planned and the dropped ones. With --json, and with show
+        --json, archivedShift is the folder of the archived shift it came from, or null.
 new     writes one. --body - reads the body from standard input, and --text is the body itself. --from says what it came from.
         --after names the drafts that must be done first; drafts that would wait for each other
         are refused.
@@ -27,6 +29,10 @@ plan    adds each draft named, in that order, to the plan NAME as an item of its
         it is not there, with a note on stderr that names the plans there are, and marks it planned. The item and the draft link to each other.
         --punch-list adds them to the punch list of the shift in hand instead.
 drop    closes a draft and keeps its file, with the reason.
+already-done, not-needed
+        close a draft made of an archived shift's unfinished item, on that shift: the draft moves into
+        the shift's folder, and the shift's item says how it was closed. A draft that came from no
+        archived shift is refused, and so is one that is still an open item of a plan.
 reopen  puts a planned or dropped one back on the list. One that is still an open item of the plan
         that took it is refused: take the item out of the plan first.
 
@@ -34,5 +40,5 @@ A priority or a tag is the key or the name ns catalog-index --catalog priorities
 one the draft has already.
 
 Prints one verdict per line: `ok new ID PATH`, `ok set ID`, `ok plan ID ITEM PATH`, `ok drop ID`,
-`ok reopen ID`, or `refuse` followed by its `repair`.
+`ok already-done ID PATH`, `ok not-needed ID PATH`, `ok reopen ID`, or `refuse` followed by its `repair`.
 Exit: 0 done · 1 refused · 2 usage

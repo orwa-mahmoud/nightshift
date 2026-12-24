@@ -54,6 +54,11 @@ Each copy names the shift and the item it came from, and a reference with how it
 shift. A draft keeps every line of its item, what it waited for, and links to its receipt and evidence.
 Answered decisions, handled findings and notices are filed with the shift.
 
+A draft that came from an archived shift can turn out to be done already, or not needed. Choose **Already
+done** or **Not needed** in the draft's menu in the app, or run `ns draft already-done <id>` or
+`ns draft not-needed <id>`. The draft moves from the project into the shift's own `drafts/` folder, and the
+shift's item says how it was closed. **Drop** instead keeps a draft in the project, where you can put it back.
+
 ## A paused shift stays
 
 A shift with an item still open, or stopped at its budget, is paused, and Archive leaves it exactly as it is:

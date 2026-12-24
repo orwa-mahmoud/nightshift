@@ -1,6 +1,7 @@
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import type { DraftFields, DraftKind, DraftMove } from "@contracts/drafts";
 import { DRAFT_KINDS, DRAFT_MOVES } from "@contracts/drafts";
+import { ITEM_CLOSINGS } from "@contracts/punch-list";
 import { QUERY_KEYS } from "@core/constants";
 import { projectIdField, requiredTextArgument, textArgument, textListArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
@@ -21,11 +22,12 @@ const fieldsOf = (args: Readonly<Record<string, unknown>>): DraftFields => ({
   ...Object.fromEntries(LIST_FIELDS.filter((name) => args[name] !== undefined).map((name) => [name, textListArgument(args[name], name)])),
 });
 
+const CLOSINGS = Object.values(ITEM_CLOSINGS);
 const PROJECT = projectIdField();
 const ISSUES = { type: "array", items: { type: "string" }, minItems: 1, description: "Each issue by its address, by owner/name#12, or by its number in the project's own repository." } as const;
 const DRAFT = { type: "string", description: "The draft's id, as the look-ups and the page give it." } as const;
 
-/** What a click and a conversation do with a project's drafts, on every page: write, change, plan, drop and put back. */
+/** What a click and a conversation do with a project's drafts, on every page: write, change, plan, drop, close and put back. */
 export const DraftActions = () => {
   const queryClient = useQueryClient();
   const changed = (projectId: string) => Promise.all([QUERY_KEYS.drafts(projectId), QUERY_KEYS.projectsOverview].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
@@ -119,15 +121,15 @@ export const DraftActions = () => {
       descriptor: {
         key: DRAFT_ACTIONS.move,
         kind: ACTION_KINDS.write,
-        description: "Drop a draft, keeping its file and the reason, or put a planned or dropped one back on the list.",
+        description: "Drop a draft, keeping its file and the reason, or put a planned or dropped one back on the list. One with an archivedShift can instead be closed on that shift, as already-done or not-needed: it moves there for good, and the shift's item says how it was closed.",
         projectArgument: "projectId",
         arguments: {
           type: "object",
           properties: {
             projectId: PROJECT,
             draftId: DRAFT,
-            move: { type: "string", enum: [...DRAFT_MOVES], description: "What to do with it." },
-            reason: { type: "string", description: "Why it is dropped." },
+            move: { type: "string", enum: [...DRAFT_MOVES, ...CLOSINGS], description: "What to do with it." },
+            reason: { type: "string", description: "Why it is dropped or closed." },
           },
           required: ["projectId", "draftId", "move"],
           additionalProperties: false,
@@ -135,9 +137,12 @@ export const DraftActions = () => {
       },
       run: async (args) => {
         const projectId = requiredTextArgument(args, "projectId");
-        const draft = await moveDraft(projectId, requiredTextArgument(args, "draftId"), args.move as DraftMove, textArgument(args.reason));
-        await changed(projectId);
-        return draft;
+        const draftId = requiredTextArgument(args, "draftId");
+        const move = args.move as DraftMove;
+        const draft = await moveDraft(projectId, draftId, move, textArgument(args.reason));
+        // Null once it is closed: its shift has it now, and the shift's page says so.
+        await Promise.all([changed(projectId), ...(draft === null ? [queryClient.invalidateQueries({ queryKey: QUERY_KEYS.shifts(projectId) })] : [])]);
+        return draft ?? { draftId, closed: move };
       },
     }),
     [queryClient],

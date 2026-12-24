@@ -11,6 +11,7 @@ import { FINDING_DISPOSITIONS } from "@contracts/findings";
 import type { Assignment, ShiftChecks, ShiftQuestions } from "@contracts/plans";
 import { COMMIT_POLICIES, NO_CHARACTER, PLAN_PLACES, REVIEW_CHOICES, SEAT_ROLES } from "@contracts/plans";
 import { RECORDS_WAYS, SETUP_CHOICES } from "@contracts/projects";
+import { ITEM_CLOSINGS } from "@contracts/punch-list";
 import { CADENCES, SCHEDULE_ACCESS, WEEKDAYS } from "@contracts/schedules";
 import { COMPETITION_PACES, ITEM_BECOMES, type ItemBecomes } from "@contracts/shifts";
 import { STRATEGIES } from "@contracts/timeline";
@@ -237,9 +238,12 @@ const usePlanWordings = ({ plainly, agent }: ValueWords): Readonly<Record<string
   const { t: tPlans } = useTranslation(NAMESPACES.plans);
   const { t: tDrafts } = useTranslation(NAMESPACES.drafts);
   const { t: tFindings } = useTranslation(NAMESPACES.findings);
+  const { t: tShifts } = useTranslation(NAMESPACES.shifts);
   const lines = useShiftLines();
   const stage = oneOf(Object.values(PROPOSAL_STAGES), (name) => tPlans(`board.stages.${name}`));
   const place: Wording = { label: t("facts.place"), says: fromOne };
+  const moved = oneOf(DRAFT_MOVES, (move) => tDrafts(`actions.${move}`));
+  const closed = oneOf(Object.values(ITEM_CLOSINGS), (closing) => tShifts(`closings.${closing}`));
   return {
     "agents.set": { role: { says: oneOf(Object.values(SEAT_ROLES), (role) => tPlans(`defaults.${role}`)) } },
     "plan.create": { contract: { label: tPlans("new.choose.contract") }, itemTemplate: { label: tPlans("new.choose.items") }, profile: { label: tPlans("new.choose.profile") } },
@@ -269,7 +273,7 @@ const usePlanWordings = ({ plainly, agent }: ValueWords): Readonly<Record<string
     "board.move": { to: place },
     "draft.": {
       after: { label: tDrafts("edit.after") },
-      move: { label: t("facts.as"), says: oneOf(DRAFT_MOVES, (move) => tDrafts(`actions.${move}`)) },
+      move: { label: t("facts.as"), says: (value) => moved(value) ?? closed(value) },
     },
     finding: { as: { says: oneOf(FINDING_DISPOSITIONS, (disposition) => tFindings(`disposition.${disposition}`)) } },
   };

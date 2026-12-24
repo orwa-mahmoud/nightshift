@@ -3,12 +3,14 @@
 
 use std::fmt::Write as _;
 use std::io::Read as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use nightshift_domain::decision::tags_of;
 use nightshift_domain::draft::{Draft, Kind, State};
+use nightshift_domain::item_closing::Closing;
 use nightshift_infra::clock::{local_now, Precision};
 use nightshift_infra::drafts::{self, Kept};
+use nightshift_infra::filed_drafts;
 use nightshift_infra::labels::{self, PRIORITIES, TAGS};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
@@ -16,7 +18,17 @@ use nightshift_infra::workspace::workspace_root;
 const USAGE: &str = include_str!("../../usage/draft.txt");
 
 /// What can be done with drafts.
-const ACTIONS: [&str; 7] = ["list", "show", "new", "set", "plan", "drop", "reopen"];
+const ACTIONS: [&str; 9] = [
+    "list",
+    "show",
+    "new",
+    "set",
+    "plan",
+    "drop",
+    Closing::AlreadyDone.key(),
+    Closing::NotNeeded.key(),
+    "reopen",
+];
 
 /// The repair of an id no draft has.
 const BY_ID: &str = "give a draft's id, as the list of drafts shows it";
@@ -218,15 +230,23 @@ fn line(kept: &Kept) -> String {
 
 fn json(site: &Site, kept: &Kept) -> serde_json::Value {
     let d = &kept.draft;
-    let path = kept
-        .file
-        .strip_prefix(site.workspace())
-        .unwrap_or(&kept.file);
+    let from_workspace = |path: &Path| {
+        let path = path.strip_prefix(site.workspace()).unwrap_or(path);
+        path.to_string_lossy().replace('\\', "/")
+    };
+    let origin = filed_drafts::origin(site, kept).unwrap_or_else(|why| {
+        eprintln!(
+            "draft: the shift draft {} came from is unknown: {why}",
+            d.id
+        );
+        None
+    });
     serde_json::json!({
         "id": d.id, "kind": d.kind.word(), "state": d.state.word(), "title": d.title,
         "body": d.body, "priority": d.priority, "tags": d.tags, "after": d.after,
         "from": d.from, "created": d.created, "plan": d.plan, "closed": d.closed,
-        "path": path.to_string_lossy().replace('\\', "/"),
+        "path": from_workspace(&kept.file),
+        "archivedShift": origin.map(|o| from_workspace(&o.shift)),
     })
 }
 
@@ -259,7 +279,10 @@ fn change(site: &Site, a: &Args) -> Result<String, Stop> {
         "plan" => plan(site, a),
         "drop" | "reopen" => settle(site, a),
         "" => usage(format!("name what to do: {}", ACTIONS.join(", "))),
-        other => usage(super::no_action(other, &ACTIONS)),
+        other => match Closing::of(other) {
+            Some(closing) => close(site, a, closing),
+            None => usage(super::no_action(other, &ACTIONS)),
+        },
     }
 }
 
@@ -324,26 +347,48 @@ fn plan(site: &Site, a: &Args) -> Result<String, Stop> {
 fn settle(site: &Site, a: &Args) -> Result<String, Stop> {
     let mut kept = found(site, &a.id)?;
     if a.action == "drop" {
-        let now = local_now(Precision::Minute);
         kept.draft.state = State::Dropped;
-        kept.draft.closed = if a.reason.is_empty() {
-            now
-        } else {
-            format!("{now} — {}", a.reason)
-        };
+        kept.draft.closed = drafts::closed_at(&local_now(Precision::Minute), &a.reason);
     } else {
-        if let Some(plan) = drafts::held_by(&kept).map_err(|why| unwritten(site, why))? {
-            return Err(refuse(
-                format!("draft {} is still an item of {plan}", a.id),
-                format!("take the item out of {plan} first, then put the draft back"),
-            ));
-        }
+        in_no_plan(site, &kept, "put the draft back")?;
         kept.draft.state = State::Open;
         kept.draft.closed.clear();
         kept.draft.plan.clear();
     }
     drafts::save(&kept).map_err(|why| unwritten(site, why))?;
     Ok(format!("ok {} {}\n", a.action, a.id))
+}
+
+/// Refuse a draft whose item a plan still holds: `then` is what can be done once it is taken out.
+fn in_no_plan(site: &Site, kept: &Kept, then: &str) -> Result<(), Stop> {
+    match drafts::held_by(kept).map_err(|why| unwritten(site, why))? {
+        None => Ok(()),
+        Some(plan) => Err(refuse(
+            format!("draft {} is still an item of {plan}", kept.draft.id),
+            format!("take the item out of {plan} first, then {then}"),
+        )),
+    }
+}
+
+/// Closes a draft on the archived shift whose unfinished item it was, and moves it there.
+fn close(site: &Site, a: &Args, closing: Closing) -> Result<String, Stop> {
+    let kept = found(site, &a.id)?;
+    let origin = filed_drafts::origin(site, &kept)
+        .map_err(|why| unwritten(site, why))?
+        .ok_or_else(|| {
+            refuse(
+                format!("draft {} came from no archived shift", a.id),
+                format!(
+                    "ns draft drop {} takes it off the list and keeps its file",
+                    a.id
+                ),
+            )
+        })?;
+    in_no_plan(site, &kept, "close the draft")?;
+    let file = filed_drafts::close(site, &kept, &origin, closing, &a.reason)
+        .map_err(|why| unwritten(site, why))?;
+    let path = file.strip_prefix(site.workspace()).unwrap_or(&file);
+    Ok(format!("ok {} {} {}\n", a.action, a.id, path.display()))
 }
 
 /// Put a draft into the punch list of the shift in hand.

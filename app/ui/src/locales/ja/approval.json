@@ -25,7 +25,7 @@
     "saveDraft": "下書きを書く・変える",
     "writeDraft": "新しい下書きを作成",
     "changeDraft": "下書きを変更",
-    "moveDraft": "下書きを取り下げる・戻す",
+    "moveDraft": "下書きを取りやめる・戻す・閉じる",
     "draftsToPlan": "下書きを計画に追加する",
     "closeFinding": "指摘を閉じる",
     "keepFinding": "指摘を下書きとして残す",

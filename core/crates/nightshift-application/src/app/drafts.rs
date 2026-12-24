@@ -1,17 +1,22 @@
 //! A project's drafts and ideas, the orders Hunt left for later, and the labels a record can carry.
 //! Every change runs `ns draft`, so the app, a person and an agent change the same files one way.
 
-use std::path::Path;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 use nightshift_domain::draft::{Draft, State};
+use nightshift_domain::item_closing::Closing;
 use nightshift_domain::punch::is_item_id as is_id;
 use nightshift_domain::work_order::{self, WorkOrder};
+use nightshift_infra::drafts::Kept;
+use nightshift_infra::filed_drafts;
 use nightshift_infra::labels::{Labels, PRIORITIES, TAGS};
 use nightshift_infra::site::Site;
 use serde_json::{Map, Value};
 
 use super::plans::{base, line, object, PlansError};
-use super::records::relative;
+use super::records::{filed_shifts, layout, relative};
+use super::shift_actions::closing_word;
 use super::verbs;
 
 /// A draft with its file, relative to the project.
@@ -19,6 +24,40 @@ use super::verbs;
 pub struct Listed {
     pub draft: Draft,
     pub path: String,
+    /// The id of the archived shift whose unfinished item it is, and on which it can be closed.
+    pub archived_shift: Option<String>,
+}
+
+/// The archived shifts the project's drafts came from, by the folder of each.
+struct Origins<'a> {
+    site: &'a Site,
+    ids: HashMap<PathBuf, String>,
+}
+
+impl<'a> Origins<'a> {
+    /// None when the archive cannot be read, so the drafts still show.
+    fn of(project: &Path, site: &'a Site) -> Self {
+        let filed = layout().and_then(|table| filed_shifts(&table, project));
+        let filed = filed.unwrap_or_else(|e| {
+            eprintln!("ns ui: the archived shifts the drafts came from are unknown: {e:?}");
+            Vec::new()
+        });
+        Self {
+            site,
+            ids: filed.into_iter().map(|f| (f.dir.clone(), f.id())).collect(),
+        }
+    }
+
+    /// The archived shift `kept` came from; a list that cannot be read is named, and says none.
+    fn shift(&self, kept: &Kept) -> Option<String> {
+        match filed_drafts::origin(self.site, kept) {
+            Ok(origin) => self.ids.get(&origin?.shift).cloned(),
+            Err(why) => {
+                eprintln!("ns ui: the shift draft {} came from: {why}", kept.draft.id);
+                None
+            }
+        }
+    }
 }
 
 /// What waits in a project's staging besides its plans.
@@ -45,8 +84,10 @@ pub fn waiting(project: &Path) -> Result<Waiting, PlansError> {
     if let Err(why) = nightshift_infra::drafts::settle(&site) {
         eprintln!("ns ui: what was typed in the drafting table stays there for now: {why}");
     }
-    let listed = |kept: nightshift_infra::drafts::Kept| Listed {
+    let origins = Origins::of(project, &site);
+    let listed = |kept: Kept| Listed {
         path: relative(project, &kept.file),
+        archived_shift: origins.shift(&kept),
         draft: kept.draft,
     };
     let mut drafts: Vec<Listed> = nightshift_infra::drafts::listed(&site)
@@ -175,23 +216,28 @@ pub fn change(project: &Path, id: &str, body: &Value) -> Result<Listed, PlansErr
     one(project, id)
 }
 
-/// Drop the draft `id` with a reason, or put it back on the list.
+/// Drop the draft `id` with a reason, put it back on the list, or close it on the archived shift it
+/// came from. Gives the draft as it then stands; `None` for one that is with its shift now.
 ///
 /// # Errors
 /// The request is not one, no plugin, or the verb refused.
-pub fn close(project: &Path, id: &str, body: &Value) -> Result<Listed, PlansError> {
+pub fn close(project: &Path, id: &str, body: &Value) -> Result<Option<Listed>, PlansError> {
     let fields = object(body, &["move", "reason"])?;
     let step = line(fields.get("move").ok_or(PlansError::Invalid)?)?;
-    if !super::contract::list("DRAFT_MOVES").contains(&step) {
+    let closing = Closing::ALL.into_iter().find(|c| closing_word(*c) == step);
+    if closing.is_none() && !super::contract::list("DRAFT_MOVES").contains(&step) {
         return Err(PlansError::Invalid);
     }
     check_id(project, id)?;
     let reason = fields.get("reason").map(line).transpose()?;
     let more = reason
-        .filter(|_| step == "drop")
+        .filter(|_| closing.is_some() || step == "drop")
         .map_or_default(|r| vec!["--reason".to_owned(), r]);
-    run(project, &[&step, id], more)?;
-    one(project, id)
+    run(project, &[closing.map_or(step.as_str(), |closing| closing.key()), id], more)?;
+    if closing.is_some() {
+        return Ok(None);
+    }
+    one(project, id).map(Some)
 }
 
 /// Put drafts into a plan, in the order named, starting the plan when it is missing. Gives the

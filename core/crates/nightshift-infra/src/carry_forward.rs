@@ -912,14 +912,14 @@ fn take_back<T>(dest: &Path, made: bool) -> Result<Attempt<T>, String> {
 
 /// Write `now` over the record at `path`, which read `seen`: false when it was edited since. Lines
 /// added to it stay, after the new text.
-fn put_over(path: &Path, seen: &str, now: &str) -> Result<bool, String> {
+pub(crate) fn put_over(path: &Path, seen: &str, now: &str) -> Result<bool, String> {
     revise(path, seen.as_bytes(), Some(now.as_bytes()))
         .map(|revised| revised == Revised::Done)
         .map_err(|e| format!("{} was not written: {e}", path.display()))
 }
 
 /// Write `text` to `path` and read it back.
-fn put(path: &Path, text: &str) -> Result<(), String> {
+pub(crate) fn put(path: &Path, text: &str) -> Result<(), String> {
     write::replace(path, text).map_err(|e| format!("{} was not written: {e}", path.display()))?;
     if fs::read_to_string(path).ok().as_deref() == Some(text) {
         Ok(())
@@ -955,7 +955,7 @@ fn append(path: &Path, entry: &str) -> std::io::Result<()> {
 }
 
 /// Refuse a destination reached through a link.
-fn plain_store(site: &Site, path: &Path) -> Result<(), String> {
+pub(crate) fn plain_store(site: &Site, path: &Path) -> Result<(), String> {
     match crate::filing_links::link_on_the_way(site.state().root(), path) {
         Some(link) => Err(format!(
             "{} is a link, and nothing is filed through one; replace it with a folder or file of its own",

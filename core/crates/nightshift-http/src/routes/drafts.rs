@@ -21,6 +21,7 @@ fn draft_json(listed: &Listed) -> Value {
         "body": d.body, "priority": (!d.priority.is_empty()).then_some(&d.priority),
         "tags": d.tags, "after": d.after, "from": d.from, "created": d.created,
         "plan": d.plan, "closed": d.closed, "path": listed.path,
+        "archivedShift": listed.archived_shift,
     })
 }
 
@@ -159,7 +160,10 @@ pub fn route(call: &Call) -> Option<Answer> {
     if let Some(h) = at("move") {
         return Some(with(&h[0], &|p| {
             with_body(call, |b| {
-                one("closing a draft", drafts::close(p, &h[1], &b))
+                drafts::close(p, &h[1], &b).map_or_else(
+                    |e| failed("closing a draft", e),
+                    |left| ok(&json!({ "draft": left.as_ref().map(draft_json) })),
+                )
             })
         }));
     }
