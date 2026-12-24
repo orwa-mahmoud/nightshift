@@ -107,6 +107,8 @@ pub mod policy_view;
 pub mod policy_write;
 pub mod preflight_needs;
 pub mod prefs;
+#[cfg(unix)]
+mod proc_files;
 pub mod process;
 pub mod profile;
 pub mod progress;
