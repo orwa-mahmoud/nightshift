@@ -464,7 +464,7 @@ pub fn item_text(text: &str, want: Option<&str>) -> Option<String> {
                 continue;
             };
             let wanted = match want {
-                None => state == ItemState::Open,
+                None => state == ItemState::Open && !is_blank_box(line),
                 Some(want) => names(&item_label(line), &item_id(line), want),
             };
             if wanted {
@@ -541,11 +541,16 @@ pub fn digest(lines: &[String]) -> String {
 
 /// Whether each item under `## Items` needs an id, in list order: it has none, or it is a copy of
 /// another item's line, id and all. Of the items with one id the ticked one keeps it, since its
-/// receipt goes by it, else the first.
+/// receipt goes by it, else the first. A blank box needs none.
 fn needing_id(text: &str) -> Vec<bool> {
-    let found: Vec<(ItemState, String)> = item_lines(text)
+    let lines = item_lines(text);
+    let boxes: Vec<_> = lines
         .iter()
-        .filter_map(|line| Some((checkbox(line)?, item_id(line))))
+        .filter_map(|line| Some((checkbox(line)?, line)))
+        .collect();
+    let found: Vec<(ItemState, String)> = boxes
+        .iter()
+        .map(|(state, line)| (*state, item_id(line)))
         .collect();
     let keeper = |id: &str| {
         let ticked =
@@ -558,7 +563,10 @@ fn needing_id(text: &str) -> Vec<bool> {
     found
         .iter()
         .enumerate()
-        .map(|(n, (_, id))| id.is_empty() || keeper(id) != Some(n))
+        .map(|(n, (_, id))| {
+            let is_named = !id.is_empty() && keeper(id) == Some(n);
+            !is_named && !is_blank_box(boxes[n].1)
+        })
         .collect()
 }
 
@@ -797,11 +805,22 @@ pub fn items_any(text: &str) -> Vec<(bool, String)> {
         .collect()
 }
 
+/// Whether `line` is a box with nothing after it, not even an id: what an editor leaves below a list
+/// when its last line was ended.
+fn is_blank_box(line: &str) -> bool {
+    line.trim_start()
+        .strip_prefix('-')
+        .and_then(|rest| rest.trim_start().strip_prefix('['))
+        .and_then(|rest| rest.split_once(']'))
+        .is_some_and(|(_, words)| words.trim().is_empty())
+}
+
 /// How many lines of the items section are boxes in a state: `' '` open, `'x'` ticked (either
-/// case), `'-'` stopped. Indented sub-boxes count, as the shell's count does.
+/// case), `'-'` stopped. Indented sub-boxes count, as the shell's count does; a blank one is no item.
 #[must_use]
 pub fn count_boxes(text: &str, state: char) -> usize {
     items_section(text)
+        .filter(|line| !is_blank_box(line))
         .filter(|line| {
             let rest = line.trim_start();
             let Some(rest) = rest.strip_prefix('-') else {
@@ -1026,6 +1045,17 @@ mod tests {
         let item = Some("- [ ] **2. B.**\n  - Do it.".to_owned());
         assert_eq!(item_text(list, None), item);
         assert_eq!(item_text(list, Some("2")), item);
+    }
+
+    #[test]
+    fn a_blank_box_an_editor_left_is_no_item() {
+        let list = "## Items\n\n- [x] **1. A.** <!-- id: aa11 -->\n- [ ] \n";
+        assert_eq!(count_boxes(list, ' '), 0);
+        assert_eq!(item_text(list, None), None);
+        assert_eq!(items_without_id(list), 0);
+        // An item whose words were taken out is still one.
+        let emptied = "## Items\n\n- [ ] <!-- id: aa11 -->\n";
+        assert_eq!(count_boxes(emptied, ' '), 1);
     }
 
     #[test]
