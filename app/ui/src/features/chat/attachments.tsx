@@ -1,7 +1,9 @@
+import { ERROR_CODES } from "@contracts/api";
 import type { AttachmentDelivery, AttachmentKind, AttachmentRefusal, ChatAttachment, RecordAttachment } from "@contracts/chat";
 import { ATTACHMENT_DELIVERIES, ATTACHMENT_KINDS, ATTACHMENT_REFUSALS, CHAT_PATHS } from "@contracts/chat";
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Group, Image, Loader, Paper, Stack, Text } from "@mantine/core";
+import { errorCodeOf } from "@shared/api/client";
 import { withPass } from "@shared/api/session";
 import { refusedAttachments, removeAttachment } from "@shared/chat/api";
 import { useFormat } from "@shared/format";
@@ -182,10 +184,14 @@ export const useDraftAttachments = (session: () => Promise<string>, failure: (ca
       patch(draft.key, { stage: "removing", error: null });
       try {
         await removeAttachment(await session(), draft.attachment.id);
-        setItems((current) => current.filter((item) => item.key !== draft.key));
       } catch (cause) {
-        patch(draft.key, { stage: "ready", error: failure(cause) });
+        // One the server no longer keeps is off already, as after a first try whose answer was lost.
+        if (errorCodeOf(cause) !== ERROR_CODES.notFound) {
+          patch(draft.key, { stage: "ready", error: failure(cause) });
+          return;
+        }
       }
+      setItems((current) => current.filter((item) => item.key !== draft.key));
     },
     [session, failure, patch],
   );
