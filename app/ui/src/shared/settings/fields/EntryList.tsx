@@ -2,6 +2,7 @@ import type { RuleSetting, RuleSettingField } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Button, Group, NumberInput, Paper, Select, Stack, Text, TextInput } from "@mantine/core";
 import { useReturnFocus } from "@shared/hooks/use-return-focus";
+import { withKeys } from "@shared/ui/keys";
 import { useClearButton } from "@shared/ui/use-clear-button";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -108,11 +109,13 @@ export const EntryList = ({ setting, label, disabled, onSave }: FieldProps) => {
   const { emptyOf } = useRuleWords();
   const lineOf = useEntryLine(setting);
   const entries = entriesIn(setting);
-  /** The entry being written: one of the block's, or the next one for a new entry. */
-  const [open, setOpen] = useState<number | null>(null);
+  const lines = withKeys(entries, lineOf);
+  /** The entry being written: one by its line's key, so it stays the one open when the list changes around it, or a new one. */
+  const [open, setOpen] = useState<{ readonly line: string | null } | null>(null);
   const add = useRef<HTMLButtonElement>(null);
   useReturnFocus(open !== null, () => add.current);
   const send = (next: readonly Entry[], saved?: () => void) => { onSave(blockOf(setting.kind, next), saved); };
+  const isOpen = (at: number): boolean => open !== null && open.line === lines[at]?.key;
   const form = (at: number) => (
     <EntryForm
       setting={setting}
@@ -141,18 +144,18 @@ export const EntryList = ({ setting, label, disabled, onSave }: FieldProps) => {
             <Text size="sm" style={{ overflowWrap: "anywhere" }}>
               {lineOf(entry)}
             </Text>
-            <Button size="compact-xs" variant="subtle" style={{ flex: "none" }} aria-label={t("rules.list.changeOne", { name: lineOf(entry) })} aria-expanded={open === index} disabled={disabled} onClick={() => { setOpen(index); }}>
+            <Button size="compact-xs" variant="subtle" style={{ flex: "none" }} aria-label={t("rules.list.changeOne", { name: lineOf(entry) })} aria-expanded={isOpen(index)} disabled={disabled} onClick={() => { setOpen({ line: lines[index]?.key ?? null }); }}>
               {t("rules.list.change")}
             </Button>
           </Group>
-          {open === index && form(index)}
+          {isOpen(index) && form(index)}
         </Stack>
       )}
     >
-      {open === entries.length ? (
+      {open?.line === null ? (
         form(entries.length)
       ) : (
-        <Button ref={add} size="xs" variant="light" style={{ alignSelf: "flex-start" }} disabled={disabled} onClick={() => { setOpen(entries.length); }}>
+        <Button ref={add} size="xs" variant="light" style={{ alignSelf: "flex-start" }} disabled={disabled} onClick={() => { setOpen({ line: null }); }}>
           {t("rules.list.add")}
         </Button>
       )}

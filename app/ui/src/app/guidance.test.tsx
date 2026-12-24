@@ -128,6 +128,18 @@ describe("finding a place and going there", () => {
     expect(second.router.state.location.pathname).toBe("/");
   });
 
+  it("shows a place again when the person is sent to it a second time", async () => {
+    const window = openWindow();
+    await settled(window);
+    const go = (idempotencyKey: string) => window.catalog.execute({ key: REPRESENTATIVE_KEYS.go, args: { path: TUESDAY.path }, idempotencyKey });
+    await go("go-once");
+    const place = await window.view.findByText("Shift r-tue");
+    await waitFor(() => { expect(place).toHaveAttribute("data-guided", "true"); });
+    const scrolled = vi.spyOn(place, "scrollIntoView");
+    await go("go-again");
+    await waitFor(() => { expect(scrolled).toHaveBeenCalledOnce(); });
+  });
+
   it("offers nothing that dispatches work on a replay, and still reads, finds and goes there", async () => {
     const window = openWindow("/projects/p1/shifts/r-mon/floor");
     await window.view.findByText("Replay");

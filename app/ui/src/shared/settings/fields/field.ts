@@ -1,4 +1,5 @@
 import type { RuleSetting } from "@contracts/plans";
+import { isComposing } from "@shared/hooks/composing";
 import type { KeyboardEvent } from "react";
 
 /** Sends a setting's new value; `saved` is called once it stands, so a refused one leaves what was typed. */
@@ -20,7 +21,7 @@ export interface FieldProps {
 export const onEnter =
   (press: () => void) =>
   (event: KeyboardEvent): void => {
-    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+    if (event.key !== "Enter" || isComposing(event.nativeEvent)) return;
     event.preventDefault();
     press();
   };

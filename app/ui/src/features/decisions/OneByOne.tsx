@@ -8,7 +8,8 @@ import { StateView } from "@shared/ui/StateView";
 import { IconClockPause } from "@tabler/icons-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useSearchParams } from "react-router";
+import { Link } from "react-router";
+import { useAddressParams } from "@shared/hooks/use-address-params";
 import { WALK_ACTIONS } from "./DecisionActions";
 import { decisionsPath, ONE_BY_ONE } from "./paths";
 import type { useDecisionsOf } from "./queries";
@@ -116,7 +117,7 @@ const SUMMARY = "summary";
  */
 export const OneByOne = ({ projectId, found }: Readonly<{ projectId: string; found: Pick<ReturnType<typeof useDecisionsOf>, "decisions" | "isPending" | "hasData"> }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
-  const [search, setSearch] = useSearchParams();
+  const [search, setSearch] = useAddressParams();
   const opened = search.has(ONE_BY_ONE) && found.hasData && !found.isPending;
   const walk = useWalk();
   const mine = walk?.projectId === projectId ? walk : null;

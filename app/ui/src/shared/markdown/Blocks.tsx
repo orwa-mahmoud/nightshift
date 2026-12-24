@@ -146,7 +146,7 @@ const BlockView = ({ block, context }: Readonly<{ block: Block; context: BlockCo
       );
     case "list":
       return (
-        <List dir="auto" type={block.ordered ? "ordered" : "unordered"} size="sm" spacing={4} withPadding={false} style={{ whiteSpace: whiteSpaceOf(context), overflowWrap: "anywhere" }}>
+        <List dir="auto" type={block.ordered ? "ordered" : "unordered"} {...(block.ordered ? { start: block.start } : {})} size="sm" spacing={4} withPadding={false} style={{ whiteSpace: whiteSpaceOf(context), overflowWrap: "anywhere" }}>
           {withKeys(block.items, (item) => JSON.stringify(item)).map(({ key, item }) => (
             <Item key={key} item={item} context={context} />
           ))}

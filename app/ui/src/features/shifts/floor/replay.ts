@@ -188,8 +188,9 @@ type Apply = (floor: Floor, event: TimelineEvent, station: MutableStation | unde
 
 /** What each kind of moment changes on the floor. */
 const APPLY: Readonly<Record<TimelineKind, Apply>> = {
-  // A shift that starts again after a clock-out is working again.
+  // A shift that starts again after a clock-out or a usage limit is working again.
   [TIMELINE_KINDS.start]: (floor) => {
+    floor.paused = false;
     floor.ended = false;
     floor.workers.set(COORDINATOR, coordinatorAt(null, WORKER_STATES.working));
   },

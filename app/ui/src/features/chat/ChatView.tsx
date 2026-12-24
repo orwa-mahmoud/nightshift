@@ -28,7 +28,7 @@ import { useLiveSession } from "./use-live-session";
 import { withKeys } from "@shared/ui/keys";
 import { useAutoRead } from "./voice/ReadAloud";
 import { type Attached, NOTHING_ATTACHED } from "./Composer";
-import { type Chosen, destinationConnection, destinationModel, nextChosen, startingChoice } from "./session-choice";
+import { type Chosen, destinationConnection, destinationModel, nextChosen, seatOnceAsked, startingChoice } from "./session-choice";
 import { SeatedComposer } from "./SeatedComposer";
 import { isAnswering } from "./session-state";
 import { canRewind, useRewind } from "./use-rewind";
@@ -81,7 +81,7 @@ const agentMissing = (host: string | null, sessions: Readonly<{ isPending: boole
 const seatOn = (host: string | null, { connection, model, effort }: Pick<Chosen, "connection" | "model" | "effort">) => (host === null ? null : { host, connection, model, effort });
 
 /** What a new conversation starts on, naming only what was chosen for it. */
-const startOn = (host: string | null, { connection, model, effort }: Pick<Chosen, "connection" | "model" | "effort">, askBefore: ApprovalPolicy | null, projectId: string | undefined, shiftId: string | null): StartOn => {
+const startOn = ({ host, connection, model, effort }: Chosen, askBefore: ApprovalPolicy | null, projectId: string | undefined, shiftId: string | null): StartOn => {
   if (host === null) throw new Error("no agent on this computer can hold a conversation yet");
   return {
     host,
@@ -139,13 +139,15 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   const { forShift, field: shiftField, missing: shiftMissing } = useShiftChoice({ sessionId, purpose, projectId, shiftId });
   const follow = useFollowEnd(sessionId);
   const session = detail.data?.session ?? null;
-  const { entries: readings, agents } = useAgents();
+  const { overview, entries: readings, agents } = useAgents();
   /** What a conversation not started yet will start on. */
   const chosen = useMemo(() => picked ?? startingChoice(sessions.data?.sessions ?? [], agents), [picked, sessions.data, agents]);
   const { startedId, openOrStart } = useStartedSession(sessionId, purpose, onStarted);
   const startsHere = sessionId === null || sessionId === startedId;
   /** The agent it runs on: its own once it is read, or the one a conversation begun here starts on. */
   const host = session?.host ?? (startsHere ? (chosen.host ?? readyHost(sessions.data?.hosts ?? [], agents)) : null);
+  /** Nothing was picked and some agent has not answered yet, so what the conversation starts on is not known. */
+  const isAsking = picked === null && chosen.host === null && (overview.isPending || readings.some(({ query }) => query.isPending));
   // The room the conversation takes, from what its host reported, against the window that applies.
   const context = useMemo(() => contextOf(events), [events]);
   const ownWindow = (agentHost: string | null, connectionId: string | null, modelId: string | null): number | null => ownWindowOf(agents, agentHost, connectionId, modelId);
@@ -196,8 +198,12 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   };
 
   const ensureSession = useCallback(
-    () => openOrStart(() => startOn(host, chosen, pickedMode, projectId, purpose === SESSION_PURPOSES.shift ? forShift : null)),
-    [openOrStart, host, chosen, pickedMode, projectId, purpose, forShift],
+    () =>
+      openOrStart(async () => {
+        const on = isAsking ? await seatOnceAsked(queryClient, sessions.data) : { ...chosen, host };
+        return startOn(on, pickedMode, projectId, purpose === SESSION_PURPOSES.shift ? forShift : null);
+      }),
+    [openOrStart, host, chosen, isAsking, sessions.data, pickedMode, projectId, purpose, forShift, queryClient],
   );
   /** The conversation the attachments are kept in: the one open, or the one started here for them. */
   const attachmentSession = sessionId ?? startedId;

@@ -1,7 +1,8 @@
-import type { CouncilAction, CouncilDetail, CouncilParticipant } from "@contracts/council";
+import type { CouncilAction, CouncilDetail, CouncilParticipant, ParticipantChange } from "@contracts/council";
 import { COUNCIL_ACTIONS, COUNCIL_CONTEXTS } from "@contracts/council";
 import { CHARACTER_SCOPES } from "@contracts/characters";
 import { NAMESPACES } from "@core/constants";
+import { leftToSend } from "@core/left-to-send";
 import { Alert, Badge, Button, Group, Paper, Select, Stack, Text, Textarea, TextInput } from "@mantine/core";
 import { seatFrom } from "@shared/agents/seat-from";
 import { useWaitingSessions, WAITS_COLOR } from "@shared/approval/asks";
@@ -9,6 +10,7 @@ import { useSeatName } from "@shared/agents/use-seat-name";
 import { CharacterPicker, EffectiveCharacterTag, usePlainView } from "@shared/characters/characters";
 import { useUnsent } from "@shared/chat/use-unsent";
 import { useFormat } from "@shared/format";
+import { isComposing } from "@shared/hooks/composing";
 import { useProjectTrail } from "@shared/projects/project-trail";
 import { ConfirmButton } from "@shared/ui/ConfirmButton";
 import { PageHeading } from "@shared/ui/PageActions";
@@ -30,6 +32,7 @@ import { EMPTY_SEAT, groupsOf, isPresent, oneOf, participantRequestOf, reachesEd
 import { RecipientPicker } from "./RecipientPicker";
 import { SeatFields } from "./SeatFields";
 import { CouncilProblem } from "./CouncilProblem";
+import { useAskedChanges } from "@shared/hooks/use-asked-changes";
 import { usePendingCall } from "@shared/hooks/use-pending-call";
 import { type Changes, useCouncilChanges } from "./use-council-changes";
 import { useCouncilActions } from "./use-council-actions";
@@ -56,6 +59,7 @@ const ParticipantRow = ({ projectId, participant, groups, changes, changing, onC
   const waits = useWaitingSessions().includes(participant.sessionId);
   const format = useFormat();
   const call = usePendingCall("council.participant");
+  const own = useAskedChanges("council.participant", participant.sessionId, (change: ParticipantChange) => changes.participant(participant.id, change));
   const characterCall = usePendingCall("council.character");
   const plain = usePlainView();
   const [label, setLabel] = useState(participant.label);
@@ -70,7 +74,7 @@ const ParticipantRow = ({ projectId, participant, groups, changes, changing, onC
   const commitLabel = () => {
     const next = label.trim();
     if (next === "" || next === participant.label) return;
-    void call.run(() => changes.participant(participant.id, { label: next }));
+    void own.change({ label: next });
   };
   return (
     <Paper p="sm" radius="md" className={surfaces.solid} data-testid="council-participant" data-participant={participant.id} style={{ opacity: present ? 1 : 0.6 }}>
@@ -133,7 +137,7 @@ const ParticipantRow = ({ projectId, participant, groups, changes, changing, onC
               value={label}
               onChange={(event) => { setLabel(event.currentTarget.value); }}
               onBlur={commitLabel}
-              onKeyDown={(event) => { if (event.key === "Enter") commitLabel(); }}
+              onKeyDown={(event) => { if (event.key === "Enter" && !isComposing(event.nativeEvent)) commitLabel(); }}
               error={label.trim() === "" ? t("council.participants.labelNeeded") : undefined}
               dir="auto"
               autoFocus
@@ -142,8 +146,8 @@ const ParticipantRow = ({ projectId, participant, groups, changes, changing, onC
             <GroupsField
               aria-label={t("council.participants.groupsOf", { label: participant.label })}
               groups={groups}
-              value={participant.groups}
-              onChange={(next) => { void call.run(() => changes.participant(participant.id, { groups: next })); }}
+              value={own.asked.groups ?? participant.groups}
+              onChange={(next) => { void own.change({ groups: next }); }}
               style={{ flex: 1, minInlineSize: 140 }}
             />
             <Select
@@ -152,7 +156,7 @@ const ParticipantRow = ({ projectId, participant, groups, changes, changing, onC
               placeholder={t("council.followsCouncil")}
               data={Object.values(COUNCIL_CONTEXTS).map((value) => ({ value, label: t(`council.settings.contexts.${value}`) }))}
               value={participant.context}
-              onChange={(next) => { void call.run(() => changes.participant(participant.id, { context: oneOf(Object.values(COUNCIL_CONTEXTS), next) })); }}
+              onChange={(next) => { void own.change({ context: oneOf(Object.values(COUNCIL_CONTEXTS), next) }); }}
               clearable
               clearButtonProps={clearContext}
               style={{ flex: 1, minInlineSize: 140 }}
@@ -170,6 +174,7 @@ const ParticipantRow = ({ projectId, participant, groups, changes, changing, onC
           />
         )}
         <CouncilProblem error={characterCall.error} />
+        <CouncilProblem error={own.error} />
         <CouncilProblem error={call.error} />
       </Stack>
     </Paper>
@@ -248,7 +253,7 @@ const Composer = ({ detail, changes }: Readonly<{ detail: CouncilDetail; changes
   const send = (action: CouncilAction) => {
     setSending(action);
     void call.run(() => changes.message(text.trim(), action, to)).then((done) => {
-      if (done) setText("");
+      if (done) setText((now) => leftToSend(now, text));
     });
   };
   return (
@@ -295,7 +300,7 @@ export const CouncilPage = () => {
   const council = useCouncil(councilId);
   const projectTrail = useProjectTrail(projectId, "plans");
   const changes = useCouncilChanges(projectId, councilId);
-  const settingsCall = usePendingCall("council.settings");
+  const settings = useAskedChanges("council.settings", councilId, changes.settings);
   const [changing, setChanging] = useState<string | null>(null);
   useCouncilActions(council.data, changes);
   const detail = council.data;
@@ -337,12 +342,12 @@ export const CouncilPage = () => {
           <Section title={t("council.settings.label")}>
             <Stack gap="xs">
               <CouncilSettingsForm
-                value={detail.settings}
+                value={{ ...detail.settings, ...settings.asked }}
                 participants={detail.participants}
                 capacity={detail.capacity}
-                onChange={(change) => { void settingsCall.run(() => changes.settings(change)); }}
+                onChange={(change) => { void settings.change(change); }}
               />
-              <CouncilProblem error={settingsCall.error} />
+              <CouncilProblem error={settings.error} />
             </Stack>
           </Section>
         </Stack>

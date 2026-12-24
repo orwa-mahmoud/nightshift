@@ -109,6 +109,10 @@
   transition: transform 120ms ease;
 }
 
+:global([dir="rtl"]) .chevron {
+  transform: scaleX(-1);
+}
+
 .chevron[data-open="true"] {
   transform: rotate(90deg);
 }

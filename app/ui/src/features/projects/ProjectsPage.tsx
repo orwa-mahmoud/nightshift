@@ -5,7 +5,7 @@ import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Anchor, Badge, Button, Checkbox, Group, Skeleton, Stack, Text } from "@mantine/core";
 import { SESSION_PURPOSES } from "@contracts/chat";
-import { pluginHost, useAgents } from "@shared/agents/use-agents";
+import { pluginHost, readAgents, useAgents } from "@shared/agents/use-agents";
 import { useChatPanel } from "@shared/chat/panel";
 import { sendMessage, startSession } from "@shared/chat/api";
 import { useAction } from "@shared/catalog/context";
@@ -27,7 +27,8 @@ import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
 import { SET_UP_PARAM } from "@shared/project-tabs";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, useNavigate } from "react-router";
+import { useAddressParams } from "@shared/hooks/use-address-params";
 import { isToSetUp, projectById, readyProjects, recordsOf, useHome, useProjects } from "@shared/projects/use-projects";
 import { usePathInWords } from "@shared/projects/use-shown-path";
 import { addProject, setUpProject, useFoundProjects, usePlugin } from "./api";
@@ -315,7 +316,7 @@ const ProjectsList = () => {
   const [settingUp, setSettingUp] = useState<ProjectSummary | null>(null);
   const [removing, setRemoving] = useState<ProjectSummary | null>(null);
   // A link elsewhere in the app opens a project's setup here, once.
-  const [search, setSearch] = useSearchParams();
+  const [search, setSearch] = useAddressParams();
   const asked = projects.data === undefined ? null : search.get(SET_UP_PARAM);
   useEffect(() => {
     if (asked === null) return;
@@ -329,11 +330,12 @@ const ProjectsList = () => {
 
   /** A setup session for a project not set up yet, on an agent that has the plugin, opened in the panel. */
   const setUp = async (project: Pick<ProjectSummary, "id" | "name">) => {
-    if (setupHost === null) {
+    const host = setupHost ?? pluginHost(await readAgents(queryClient));
+    if (host === null) {
       setNotice({ kind: "needsPlugin", name: project.name });
       return { started: false, reason: "no agent has the Nightshift plugin; install it from the agents screen" };
     }
-    const session = await startSession({ host: setupHost, purpose: SESSION_PURPOSES.setup, projectId: project.id });
+    const session = await startSession({ host, purpose: SESSION_PURPOSES.setup, projectId: project.id });
     await sendMessage(session.id, t("add.setUp", { name: project.name }));
     panel.open({ sessionId: session.id });
     setNotice({ kind: "settingUp", name: project.name });

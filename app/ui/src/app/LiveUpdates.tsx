@@ -26,6 +26,8 @@ export const LiveUpdates = () => {
       if (event.type === EVENT_TYPES.recordsChanged) recordsChanged(event.projectId);
       if (event.type === EVENT_TYPES.catalogAsks || (event.type === EVENT_TYPES.chat && ASKING.has(event.event.kind))) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.asks });
       if (event.type === EVENT_TYPES.chatDeleted) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSessions });
+      // Where any conversation stands shows in the list, whichever one is open; the open one reads itself again.
+      if (event.type === EVENT_TYPES.chat && event.event.kind === "state") void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSessions, exact: true });
       if (event.type === EVENT_TYPES.councilChanged) {
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.councils(event.projectId) });
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.council(event.councilId) });

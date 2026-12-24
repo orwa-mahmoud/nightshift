@@ -268,10 +268,10 @@ export const CharactersPage = () => {
   const fromExample = (key: ExampleKey) => {
     setEditing({ kind: "new", draft: { ...EMPTY_DRAFT, name: t(`examples.${key}.name`), instructions: t(`examples.${key}.instructions`), example: CHARACTER_EXAMPLES[key] } });
   };
-  const submit = (draft: CharacterDraft) => {
-    if (editing === null) return;
+  const submit = (draft: CharacterDraft): Promise<boolean> => {
+    if (editing === null) return Promise.resolve(false);
     const work = editing.kind === "new" ? () => changes.create(creationOf(draft)) : () => changes.change(editing.character.id, changeOf(editing.character, draft));
-    void save.run(work).then((saved) => { if (saved) done(); });
+    return save.run(work);
   };
   return (
     <QueryState isPending={characters.isPending} error={characters.error} hasData={response !== undefined} onRetry={() => void characters.refetch()}>
@@ -304,6 +304,7 @@ export const CharactersPage = () => {
                 problem={save.error !== null && <StateView state={{ kind: "failed", message: save.error }} />}
                 onTyped={setTyped}
                 onSave={submit}
+                onSaved={done}
                 onCancel={close}
               />
             )}

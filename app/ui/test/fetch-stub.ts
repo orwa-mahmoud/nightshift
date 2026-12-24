@@ -31,5 +31,17 @@ export const stubFetch = (answer: (request: StubRequest) => Response | Promise<R
   return fetch;
 };
 
+/** Holds every request with `method` back until the returned function is called, as a slow server does. */
+export const holdRequests = (method: string): (() => void) => {
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  const answer = globalThis.fetch;
+  vi.stubGlobal("fetch", async (...asked: Parameters<typeof fetch>) => {
+    if (asked[1]?.method === method) await held;
+    return answer(...asked);
+  });
+  return release;
+};
+
 /** Labels of no catalog, for a screen whose test is not about them. */
 export const NO_LABELS = { priorities: [], tags: [] } as const;

@@ -208,6 +208,13 @@ describe("the decisions list", () => {
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/decisions/n0tc", body: { answer: "dismiss" } }]); });
   });
 
+  it("keeps every other project's decisions when one project cannot be read, and names that one", async () => {
+    stubFetch((request) => (request.url.startsWith("/api/projects/p2/decisions") ? Response.json({ error: ERROR_CODES.unknownProject }, { status: HTTP_STATUS.notFound }) : serve([DECISION])(request)));
+    open("/decisions", <DecisionsPage />);
+    expect(await screen.findByText("The decisions of these projects could not be read: keel")).toBeInTheDocument();
+    expect(screen.getByText("Keep the column name")).toBeInTheDocument();
+  });
+
   it("opens the conversation a notice names by its label, and says so when it ran on another computer", async () => {
     const revived = (id: string, label: string): Decision => ({ ...NOTICE, id, title: `[notice] the shift was revived: ns conversation ${label}` });
     const ways: ConversationWays = { label: "5c0e8a1f", agents: [{ host: "claude", title: "Claude Code", ways: ["claude --resume 5c0e8a1f-6a2b-4c3d-9e4f-0a1b2c3d4e5f"] }] };
@@ -461,6 +468,17 @@ describe("the decisions list", () => {
     expect(screen.queryByRole("combobox", { name: "Answered by" })).toBeNull();
     await userEvent.click(screen.getByRole("combobox", { name: "Project" }));
     expect((await screen.findAllByRole("option")).length).toBeGreaterThan(0);
+  });
+
+  it("lists a day's second shift before its tenth, in the filter and as groups", async () => {
+    stubFetch(serve([{ ...DECISION, shift: "2026-12-24-shift-10" }, { ...SECOND, shift: "2026-12-24-shift-2" }]));
+    open("/decisions?group=shift", <DecisionsList tableId="decisions-all" showProject />);
+    await screen.findByText("Keep the column name");
+    const [first, last] = [screen.getByText("Keep the scheduled check"), screen.getByText("Keep the column name")];
+    expect(first.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Filter" }));
+    await userEvent.click(await screen.findByRole("combobox", { name: "Shift" }));
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual(["2026-12-24-shift-2", "2026-12-24-shift-10"]);
   });
 
   it("names the item a decision came up in by its title, on its card and in the filter, and never by a bare id", async () => {

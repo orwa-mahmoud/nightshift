@@ -140,6 +140,18 @@ describe("the dock", () => {
   });
 
   describe("collapsed", () => {
+    it("stays collapsed when a drag dropped with Escape is let go", async () => {
+      const { onChange } = renderDock("bottom", "collapsed");
+      const button = await screen.findByRole("button", { name: "Open the dock" });
+      button.setPointerCapture = vi.fn();
+      fireEvent.pointerDown(button, { clientX: 500, clientY: window.innerHeight - 20, pointerId: 1 });
+      fireEvent.pointerMove(button, { clientX: 15, clientY: 300, pointerId: 1 });
+      fireEvent.keyDown(window, { key: "Escape" });
+      fireEvent.pointerUp(button, { clientX: 15, clientY: 300, pointerId: 1 });
+      fireEvent.click(button);
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
     it("opens on a click, and moves to another side when dragged without opening", async () => {
       const { onChange } = renderDock("bottom", "collapsed");
       const button = await screen.findByRole("button", { name: "Open the dock" });

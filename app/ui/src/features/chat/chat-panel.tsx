@@ -2,6 +2,7 @@ import type { AssistantPlace } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
 import { ASSISTANT, useChatPanel } from "@shared/chat/panel";
 import { ActionIcon, FocusTrap, Group, Text, ThemeIcon, Tooltip } from "@mantine/core";
+import { isComposing } from "@shared/hooks/composing";
 import { useReturnFocus } from "@shared/hooks/use-return-focus";
 import { IconArrowsMaximize, IconArrowsMinimize, IconListDetails, IconPlus, IconSparkles, IconX } from "@tabler/icons-react";
 import { type KeyboardEvent, Suspense } from "react";
@@ -36,7 +37,7 @@ export const ChatPanel = ({ place }: Readonly<{ place: AssistantPlace }>) => {
   if (!panel.opened) return null;
   /** Escape closes the panel from anywhere inside it; a menu or list open on the control that has focus closes first. */
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return;
+    if (event.key !== "Escape" || event.defaultPrevented || isComposing(event.nativeEvent)) return;
     // A dialog or menu drawn from the panel sits outside it on the page, and handles its own Escape.
     if (!(event.target instanceof Element) || !event.currentTarget.contains(event.target)) return;
     if (event.target.getAttribute("aria-expanded") === "true") return;

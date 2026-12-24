@@ -27,6 +27,15 @@ const QUESTION_HEIGHT = 160;
 
 const canNotify = (): boolean => typeof Notification !== "undefined";
 
+/** Shows the browser's own notification. A phone's browser has the name and refuses to make one from a page; the card itself still says it. */
+const notify = (title: string, options: NotificationOptions): void => {
+  try {
+    new Notification(title, options);
+  } catch (error) {
+    reportError(error, "decision.notification");
+  }
+};
+
 interface Press {
   readonly answer: CardAnswer;
   readonly note: string;
@@ -175,7 +184,7 @@ export const LiveCards = () => {
     setSeen((before) => new Set([...before, ...fresh]));
     // The browser's own notification, when this window is not the one in front.
     if (document.hidden && canNotify() && Notification.permission === "granted") {
-      for (const decision of arrived) new Notification(t("live.notification", { project: decision.projectName }), { body: decision.title, tag: decisionKey(decision) });
+      for (const decision of arrived) notify(t("live.notification", { project: decision.projectName }), { body: decision.title, tag: decisionKey(decision) });
     }
     // Only a decision that just arrived starts this: `freshKey` names exactly those.
   }, [freshKey]);
@@ -185,6 +194,8 @@ export const LiveCards = () => {
 
   useEffect(() => {
     if (!counting) return undefined;
+    // The clock stood still while no card counted down.
+    setNow(Date.now());
     const timer = window.setInterval(() => { setNow(Date.now()); }, SECOND_MS);
     return () => { window.clearInterval(timer); };
   }, [counting]);

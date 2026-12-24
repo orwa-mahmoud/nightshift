@@ -1,6 +1,6 @@
 import { DECISION_QUERY, DECISION_SORTS, DECISION_STATES, type DecisionSort, type DecisionState } from "@contracts/plans";
 import { useCallback, useMemo } from "react";
-import { useSearchParams } from "react-router";
+import { useAddressParams } from "@shared/hooks/use-address-params";
 
 /** The state filter's own choice for every state at once. */
 export const ALL_STATES = "all";
@@ -115,7 +115,7 @@ const read = (params: URLSearchParams): DecisionFilters => {
  * and Back undoes a choice. A choice equal to the default leaves the address.
  */
 export const useDecisionFilters = (): { readonly filters: DecisionFilters; readonly set: (change: Partial<DecisionFilters>) => void; readonly clear: () => void } => {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useAddressParams();
   const key = params.toString();
   const filters = useMemo(() => read(new URLSearchParams(key)), [key]);
   const set = useCallback(

@@ -7,6 +7,7 @@ import { IconArrowUp, IconFile, IconFolder, IconHome } from "@tabler/icons-react
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { errorCodeOf } from "../api/client";
+import { isComposing } from "../hooks/composing";
 import { WholePath } from "../projects/WholePath";
 import { Dialog } from "../ui/Dialog";
 import { QueryState } from "../ui/QueryState";
@@ -185,7 +186,7 @@ export const FolderDialog = ({ opened, title, start, files = false, error, busy 
               onChange?.();
               setTyped(event.currentTarget.value);
             }}
-            onKeyDown={(event) => { if (event.key === "Enter") setPath(written); }}
+            onKeyDown={(event) => { if (event.key === "Enter" && !isComposing(event.nativeEvent)) setPath(written); }}
             error={problem}
             data-autofocus
             dir="ltr"
@@ -208,11 +209,11 @@ export const FolderDialog = ({ opened, title, start, files = false, error, busy 
           </Tooltip>
           {/* What the box names, listed below or not. A file's path is there only once it is written. */}
           {taken === null ? (
-            <Button size="xs" ml="auto" loading={busy} disabled={written.trim() === "" || cannotPick} onClick={() => { pick(written.trim()); }}>
+            <Button size="xs" ms="auto" loading={busy} disabled={written.trim() === "" || cannotPick} onClick={() => { pick(written.trim()); }}>
               {t(files ? "folders.hereFile" : "folders.here")}
             </Button>
           ) : (
-            <Button size="xs" ml="auto" onClick={taken.onPress}>
+            <Button size="xs" ms="auto" onClick={taken.onPress}>
               {taken.button}
             </Button>
           )}

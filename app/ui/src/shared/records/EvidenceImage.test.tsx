@@ -47,6 +47,28 @@ describe("an image a record names", () => {
     expect(frame).toHaveTextContent("Before the change");
   });
 
+  it("shows a picture that is made only after the page was opened", async () => {
+    let onDisk = false;
+    stubFetch(() => new Response(null, { status: onDisk ? 200 : 404 }));
+    const Live = () => {
+      const [version, setVersion] = useState(1);
+      return (
+        <>
+          <button type="button" onClick={() => { setVersion(version + 1); }}>
+            A minute later
+          </button>
+          <EvidenceImage src="/img/timeline.svg" label="Timeline" version={version} optional />
+        </>
+      );
+    };
+    renderWithProviders(<Live />);
+    fireEvent.error(within(await screen.findByTestId("evidence-image")).getByRole("img"));
+    await waitFor(() => { expect(screen.queryByTestId("evidence-image")).toBeNull(); });
+    onDisk = true;
+    await userEvent.click(screen.getByRole("button", { name: "A minute later" }));
+    expect(within(await screen.findByTestId("evidence-image")).getByRole("img")).toHaveAttribute("src", "/img/timeline.svg?version=2");
+  });
+
   it("tells a file that is there but did not load from one that is missing", async () => {
     stubFetch(() => new Response("broken", { status: 200 }));
     renderWithProviders(<EvidenceImage src="/img/a.png" label="A" fileName="a.png" />);

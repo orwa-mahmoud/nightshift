@@ -37,7 +37,10 @@ import styles from "./decisions.module.css";
 import { ALL_STATES, type DecisionFilters, FILTER_PARAMS, type Group as Grouping, GROUPS, leavesSomeOut, ORDERS, SORTS, STATE_CHOICES, useDecisionFilters } from "./filters";
 import { enumOf, noneNamed, titled } from "@shared/catalog/arguments";
 
-const sorted = (values: Iterable<string>): string[] => [...new Set(values)].filter((value) => value !== "").sort((left, right) => left.localeCompare(right));
+/** By name, with a number in it read as one: a day's second shift comes before its tenth. */
+const byName = (left: string, right: string): number => left.localeCompare(right, undefined, { numeric: true });
+
+const sorted = (values: Iterable<string>): string[] => [...new Set(values)].filter((value) => value !== "").sort(byName);
 
 /** A record's own words in a cell: two lines of them, the rest on hover. */
 const Words = ({ text }: Readonly<{ text: string }>) => (
@@ -53,7 +56,7 @@ const itemCell = (decision: ProjectDecision) => <Words text={itemWords(decision)
 
 /** The items decisions came up in, each once, by the name a person knows it by. */
 const itemsOf = (decisions: readonly ProjectDecision[]): FilterOptions["items"] =>
-  [...new Map(decisions.filter((decision) => decision.item !== "").map((decision) => [decision.item, itemName(decision)]))].map(([value, label]) => ({ value, label })).sort((left, right) => left.label.localeCompare(right.label, undefined, { numeric: true }));
+  [...new Map(decisions.filter((decision) => decision.item !== "").map((decision) => [decision.item, itemName(decision)]))].map(([value, label]) => ({ value, label })).sort((left, right) => byName(left.label, right.label));
 
 /** Names a filter can be set to, each its own label. */
 const named = (values: Iterable<string>): Choice[] => sorted(values).map((value) => ({ value, label: value }));
@@ -102,7 +105,7 @@ const grouped = (decisions: readonly ProjectDecision[], by: Grouping, stateName:
     const title = titleOf(decision);
     groups.set(title, [...(groups.get(title) ?? []), decision]);
   }
-  return [...groups].sort(([left], [right]) => left.localeCompare(right)).map(([title, rows]) => ({ key: title, title, rows }));
+  return [...groups].sort(([left], [right]) => byName(left, right)).map(([title, rows]) => ({ key: title, title, rows }));
 };
 
 /**
@@ -191,7 +194,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
         return decision === null ? null : { title: decision.title, state: decision.state, project: decision.projectName, shift: decision.shift, item: itemName(decision), text: readableMarkdown(decision.text), answer: decision.answer };
       },
     }),
-    [ids.join("|")],
+    [shown.map((decision) => `${decision.id} ${decision.state} ${decision.answer}`).join("|")],
   );
 
   useAction(
@@ -249,6 +252,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
           </Saved>
         </div>
       )}
+      {found.unread.length > 0 && <StateView state={{ kind: "failed", message: t("unread", { names: format.list(found.unread) }), onRetry: found.refetch }} />}
       <QueryState isPending={found.isPending} error={found.error} hasData={found.hasData} onRetry={found.refetch}>
       {shown.length === 0 ? (
         <StateView state={filters.state === DECISION_STATES.open && !leavesSomeOut(filters) ? { kind: "empty", message: t("empty") } : { kind: "empty", message: t("emptyFound"), action: { label: t("filters.clearAll"), onClick: clear } }} />

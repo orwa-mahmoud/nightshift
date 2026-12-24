@@ -1,7 +1,7 @@
 import type { ChatSessionSummary, SessionPurpose } from "@contracts/chat";
 import { seatFrom } from "@shared/agents/seat-from";
-import { chatHost, pluginHost, useAgents } from "@shared/agents/use-agents";
-import { useMutation } from "@tanstack/react-query";
+import { chatHost, pluginHost, readAgents, useAgents } from "@shared/agents/use-agents";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../api/client";
 import { useFailureText } from "../api/failure";
 import { sendMessage, startSession, useSessions } from "./api";
@@ -18,14 +18,16 @@ export const latestOf = (sessions: readonly ChatSessionSummary[]): ChatSessionSu
  */
 export const useProjectSession = (projectId: string, purpose: SessionPurpose, needsAgent: string, { plugin = true }: { readonly plugin?: boolean } = {}) => {
   const failureText = useFailureText();
-  const { overview, entries, agents } = useAgents();
+  const queryClient = useQueryClient();
+  const { agents } = useAgents();
   const panel = useChatPanel();
   const sessions = useSessions();
-  const hostOf = (last: string | null | undefined) => (plugin ? pluginHost : chatHost)(agents, last);
+  const hostOf = plugin ? pluginHost : chatHost;
   const start = useMutation({
     mutationFn: async (message: string) => {
       const latest = latestOf(sessions.data?.sessions ?? []);
-      const host = hostOf(latest?.host);
+      // The agents take seconds to answer, so none that can is only true once all of them were asked.
+      const host = hostOf(agents, latest?.host) ?? hostOf(await readAgents(queryClient), latest?.host);
       if (host === null) throw new Error(needsAgent);
       const session = await startSession({ ...(latest?.host === host ? seatFrom(latest) : { host }), purpose, projectId });
       await sendMessage(session.id, message);
@@ -35,7 +37,5 @@ export const useProjectSession = (projectId: string, purpose: SessionPurpose, ne
   });
   /** Why it did not start: the server's reason in the person's words, or the error's own; null when nothing failed. */
   const failure = start.error instanceof ApiError ? failureText(start.error) : (start.error?.message ?? null);
-  /** The agents have not all answered, and none that did can run it: whether one can is not known yet. */
-  const looking = hostOf(null) === null && (overview.isPending || entries.some(({ query }) => query.isPending));
-  return { start, failure, looking };
+  return { start, failure };
 };

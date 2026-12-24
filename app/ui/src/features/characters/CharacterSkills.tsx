@@ -14,7 +14,8 @@ import { CustomizeSkill } from "./CustomizeSkill";
 const SkillRow = ({ skill, listing, onChange, onRemove }: Readonly<{
   skill: CharacterSkill;
   listing: SkillsResponse;
-  onChange: (skill: CharacterSkill) => void;
+  /** Changes the named fields of this skill and leaves its others. */
+  onChange: (change: Partial<CharacterSkill>) => void;
   onRemove: () => void;
 }>) => {
   const { t } = useTranslation(NAMESPACES.characters);
@@ -49,7 +50,7 @@ const SkillRow = ({ skill, listing, onChange, onRemove }: Readonly<{
         <Group gap="xs" wrap="nowrap">
           <Switch
             checked={skill.enabled}
-            onChange={(event) => { onChange({ ...skill, enabled: event.currentTarget.checked }); }}
+            onChange={(event) => { onChange({ enabled: event.currentTarget.checked }); }}
             label={t("skills.enabled")}
             aria-label={t("skills.enabledOf", place)}
           />
@@ -62,7 +63,7 @@ const SkillRow = ({ skill, listing, onChange, onRemove }: Readonly<{
         <CustomizeSkill
           skill={found}
           taken={listing.skills}
-          onMade={(made) => { onChange({ ...skill, source: made.source, key: made.key }); }}
+          onMade={(made) => { onChange({ source: made.source, key: made.key }); }}
         />
       )}
     </Stack>
@@ -75,7 +76,8 @@ const SkillRow = ({ skill, listing, onChange, onRemove }: Readonly<{
  */
 export const CharacterSkills = ({ skills, onChange }: Readonly<{
   skills: readonly CharacterSkill[];
-  onChange: (skills: readonly CharacterSkill[]) => void;
+  /** Changes the skills as they are by then: a copy is made in its own time, and the others may change meanwhile. */
+  onChange: (change: (skills: readonly CharacterSkill[]) => readonly CharacterSkill[]) => void;
 }>) => {
   const { t } = useTranslation(NAMESPACES.characters);
   const { t: tCommon } = useTranslation();
@@ -98,8 +100,8 @@ export const CharacterSkills = ({ skills, onChange }: Readonly<{
                 key={skillValueOf(skill)}
                 skill={skill}
                 listing={listing}
-                onChange={(next) => { onChange(skills.map((candidate) => (sameSkill(candidate, skill) ? next : candidate))); }}
-                onRemove={() => { onChange(skills.filter((candidate) => !sameSkill(candidate, skill))); }}
+                onChange={(change) => { onChange((current) => current.map((candidate) => (sameSkill(candidate, skill) ? { ...candidate, ...change } : candidate))); }}
+                onRemove={() => { onChange((current) => current.filter((candidate) => !sameSkill(candidate, skill))); }}
               />
             ))}
             {groups.length === 0 ? (
@@ -114,7 +116,7 @@ export const CharacterSkills = ({ skills, onChange }: Readonly<{
                 placeholder={t("skills.add")}
                 data={groups}
                 value={null}
-                onChange={(value) => { if (value !== null) onChange([...skills, { ...skillOfValue(value), enabled: true }]); }}
+                onChange={(value) => { if (value !== null) onChange((current) => [...current, { ...skillOfValue(value), enabled: true }]); }}
                 nothingFoundMessage={tCommon("states.noMatch")}
                 searchable
               />

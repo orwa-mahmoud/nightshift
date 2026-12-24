@@ -74,6 +74,14 @@ describe("replaying a shift on the floor", () => {
     );
   });
 
+  it("works again once the shift is started by hand after a usage limit", () => {
+    const events = [at("06:00", "start"), at("06:00", "item-started", "w1ex"), at("07:00", "usage-limit"), at("08:00", "start"), at("08:05", "item-started", "w1ex")];
+    expect(floorAt(ITEMS, events, moment("07:30")).paused).toBe(true);
+    const started = floorAt(ITEMS, events, moment("08:10"));
+    expect(started.paused).toBe(false);
+    expect(started.workers).toEqual([{ id: "coordinator", role: "coordinator", number: null, itemId: "w1ex", state: "working" }]);
+  });
+
   it("comes back at the revival, lets the helper go, and clears the answered decision", () => {
     const revived = floorAt(ITEMS, EVENTS, moment("07:40"));
     expect(revived.paused).toBe(false);

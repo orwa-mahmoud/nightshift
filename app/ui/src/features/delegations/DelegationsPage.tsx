@@ -73,7 +73,8 @@ const usePersonCall = () => {
     },
     [catalog, problemOf, tCommon],
   );
-  return { run, pending, error };
+  const clear = useCallback(() => { setError(null); }, []);
+  return { run, pending, error, clear };
 };
 
 /** The names a list of ids reads as, each said once, or the words for all of them when it is empty. */
@@ -208,6 +209,10 @@ export const DelegationsPage = () => {
   const list = delegations.data?.delegations;
   useDelegationActions(list, changes);
   const words = useDelegationWords();
+  const close = () => {
+    setEditing(null);
+    save.clear();
+  };
   const onEdit = useCallback((delegation: Delegation) => { setEditing({ kind: "change", delegation }); }, []);
   const columns = useMemo(() => delegationColumns(t, tCommon("columns.actions"), words, onEdit), [t, tCommon, words, onEdit]);
   const card = useCallback((delegation: Delegation) => <DelegationCard delegation={delegation} words={words} onEdit={onEdit} />, [words, onEdit]);
@@ -215,8 +220,10 @@ export const DelegationsPage = () => {
   const rows = useMemo(() => [...(list ?? [])].sort((left, right) => Number(standsNow(left) !== DELEGATION_STANDINGS.active) - Number(standsNow(right) !== DELEGATION_STANDINGS.active)), [list]);
   const submit = (draft: DelegationDraft) => {
     if (editing === null) return;
+    const saved = editing;
     const call = editing.kind === "grant" ? save.run("delegation.grant", { ...grantOf(draft) }) : save.run("delegation.change", { id: editing.delegation.id, ...changeOf(editing.delegation, draft) });
-    void call.then((done) => { if (done) setEditing(null); });
+    // Another form opened while this one was saved stays.
+    void call.then((done) => { if (done) setEditing((now) => (now === saved ? null : now)); });
   };
   return (
     <Stack gap="lg">
@@ -234,7 +241,7 @@ export const DelegationsPage = () => {
       <Section title={t("history.label")}>
         <CallHistory />
       </Section>
-      <Dialog opened={editing !== null} onClose={() => { setEditing(null); }} title={editing?.kind === "change" ? t("actions.changeOf", { name: words.who(editing.delegation) }) : t("actions.grantNew")} size="lg">
+      <Dialog opened={editing !== null} onClose={close} title={editing?.kind === "change" ? t("actions.changeOf", { name: words.who(editing.delegation) }) : t("actions.grantNew")} size="lg">
         {editing !== null && (
           <Stack gap="sm">
             <DelegationForm
@@ -242,7 +249,7 @@ export const DelegationsPage = () => {
               granting={editing.kind === "grant"}
               busy={save.pending}
               onSave={submit}
-              onCancel={() => { setEditing(null); }}
+              onCancel={close}
             />
             {save.error !== null && <StateView state={{ kind: "failed", message: save.error }} />}
           </Stack>

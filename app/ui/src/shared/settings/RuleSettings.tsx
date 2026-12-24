@@ -5,7 +5,7 @@ import { useRecordsName } from "@shared/projects/use-projects";
 import { FilterPopover, SearchField, ShapeTools } from "@shared/table/TableTools";
 import { InPageBar } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
-import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
+import { OpenArrow } from "@shared/ui/reading-arrows";
 import { memo, useDeferredValue, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { groupOf, RULE_GROUPS, useRuleWords } from "./rule-words";
@@ -102,11 +102,10 @@ const FirstThenMore = ({ first, ...at }: PlaceProps & Readonly<{ first: readonly
   const isFirst = (setting: RuleSetting): boolean => tree.chainOf(setting).some(({ name }) => first.includes(name));
   const place = ({ setting }: Branch): number => first.indexOf(setting.name);
   const top = branchesOf(tree, (setting) => setting.counts && isFirst(setting)).toSorted((one, other) => place(one) - place(other));
-  const Chevron = more ? IconChevronDown : IconChevronRight;
   return (
     <>
       <Branches {...at} branches={top} />
-      <Button variant="subtle" size="xs" style={{ alignSelf: "flex-start" }} leftSection={<Chevron size={ICON} />} aria-expanded={more} onClick={() => { setMore(!more); }}>
+      <Button variant="subtle" size="xs" style={{ alignSelf: "flex-start" }} leftSection={<OpenArrow open={more} size={ICON} />} aria-expanded={more} onClick={() => { setMore(!more); }}>
         {t("rules.more")}
       </Button>
       {more && <Groups {...at} branches={branchesOf(tree, (setting) => setting.counts && !isFirst(setting))} isOpen={false} />}

@@ -9,15 +9,17 @@ import { PlanPicker } from "@shared/plans/PlanPicker";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DRAFT_ACTIONS } from "./DraftActions";
+import { useWhileShown } from "@shared/hooks/use-while-shown";
 
 /** Puts drafts into a plan that waits, or a new one, after showing them in order and what they still wait for. */
 export const ToPlanDialog = ({ projectId, chosen, drafts, onClose, onDone }: Readonly<{ projectId: string; chosen: readonly Draft[]; drafts: readonly Draft[]; onClose: () => void; onDone: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.drafts);
   const { t: tCommon } = useTranslation();
   const [plan, setPlan] = useState("");
+  const closeThis = useWhileShown(onClose);
   const adding = useActionClick(DRAFT_ACTIONS.toPlan, () => {
     onDone();
-    onClose();
+    closeThis();
   });
   const ids = chosen.map((draft) => draft.id);
   const missing = drafts.filter((other) => other.state === DRAFT_STATES.open && !ids.includes(other.id) && chosen.some((draft) => draft.after.includes(other.id)));

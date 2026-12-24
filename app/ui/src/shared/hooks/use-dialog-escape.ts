@@ -1,5 +1,6 @@
 import { getDefaultZIndex } from "@mantine/core";
 import { useEffect, useEffectEvent } from "react";
+import { isComposing } from "./composing";
 
 interface OpenDialog {
   readonly level: number;
@@ -14,7 +15,7 @@ const inFront = (): OpenDialog | undefined => dialogs.toSorted((left, right) => 
 
 /** One listener for every dialog, so one press is answered once whatever closes because of it. */
 const onKeyDown = (event: KeyboardEvent): void => {
-  if (event.key !== "Escape" || event.isComposing) return;
+  if (event.key !== "Escape" || isComposing(event)) return;
   // A list open inside the dialog marks its field and closes first.
   if ((event.target instanceof HTMLElement || event.target instanceof SVGElement) && event.target.dataset.mantineStopPropagation === "true") return;
   inFront()?.close();

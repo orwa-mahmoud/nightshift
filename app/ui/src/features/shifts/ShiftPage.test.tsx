@@ -107,6 +107,21 @@ describe("the shift page", () => {
     expect(screen.queryByText("Allow this change?")).toBeNull();
   });
 
+  it("keeps what is typed while a message is still on its way", async () => {
+    let answer = (): void => undefined;
+    stubFetch(({ url, method }) => {
+      if (method === "POST") return new Promise<Response>((resolve) => { answer = () => { resolve(json({ ok: true, output: "" })); }; });
+      return url.endsWith("/shifts/tidy-logs") ? json(SHIFT) : new Response(null, { status: 204 });
+    });
+    start();
+    const box = await screen.findByRole("textbox", { name: "Message the shift" });
+    await userEvent.type(box, "Keep going.");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    await userEvent.type(box, " And test it.");
+    answer();
+    await waitFor(() => { expect(box).toHaveValue("And test it."); });
+  });
+
   it("lets an agent show one part of the page, and offers it no settings once the shift is over", async () => {
     stubFetch(({ url }) => (url.endsWith("/shifts/tidy-logs") ? json({ ...SHIFT, state: SHIFT_STATES.ended }) : new Response(null, { status: 204 })));
     const catalog = start();

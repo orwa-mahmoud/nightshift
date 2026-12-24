@@ -159,13 +159,13 @@ const RenameDialog = ({ session, onClose }: Readonly<{ session: ChatSessionSumma
   const { t } = useTranslation(NAMESPACES.chat);
   const { t: tCommon } = useTranslation();
   const [title, setTitle] = useState(session.title);
-  const { click, busy, error } = useClick();
+  const { call, busy, error } = useClick();
   return (
     <Dialog opened onClose={onClose} title={t("manage.renameTitle")}>
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          void click(RENAME_KEY, { sessionId: session.id, title: title.trim() }).then((ran) => { if (ran) onClose(); });
+          call(RENAME_KEY, { sessionId: session.id, title: title.trim() }, onClose);
         }}
       >
         <Stack gap="md">
@@ -361,7 +361,7 @@ export const SessionWindow = () => {
     window.close();
   };
   return (
-    <Box h="100vh" p="sm">
+    <Box h="100dvh" p="sm">
       <ChatView key={sessionId} sessionId={sessionId} place="window" onMove={move} onStarted={(id) => void navigate(sessionWindowPath(id))} />
     </Box>
   );

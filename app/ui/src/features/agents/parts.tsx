@@ -10,6 +10,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
+import { useWhileShown } from "@shared/hooks/use-while-shown";
 
 export type AgentsT = TFunction<typeof NAMESPACES.agents>;
 
@@ -79,6 +80,7 @@ export const useAgentChange = () => {
   const store = useStoreAgent();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<unknown>(null);
+  const andThen = useWhileShown((then: (() => void) | undefined) => { then?.(); });
   const run = (work: () => Promise<AgentInfo>, then?: () => void) => {
     setFailed(null);
     setBusy(true);
@@ -86,7 +88,7 @@ export const useAgentChange = () => {
       .then(
         (agent) => {
           store(agent);
-          then?.();
+          andThen(then);
         },
         (cause: unknown) => { setFailed(cause); },
       )

@@ -22,7 +22,7 @@ export type CellAlign = "left" | "right" | "center" | null;
 export type Block =
   | { readonly kind: "heading"; readonly level: number; readonly inline: readonly Inline[] }
   | { readonly kind: "paragraph"; readonly inline: readonly Inline[] }
-  | { readonly kind: "list"; readonly ordered: boolean; readonly items: readonly ListItem[] }
+  | { readonly kind: "list"; readonly ordered: boolean; /** The number a numbered list opens with. */ readonly start: number; readonly items: readonly ListItem[] }
   | { readonly kind: "table"; readonly header: readonly (readonly Inline[])[]; readonly align: readonly CellAlign[]; readonly rows: readonly (readonly (readonly Inline[])[])[] }
   | { readonly kind: "code"; readonly language: string; readonly text: string }
   | { readonly kind: "quote"; readonly blocks: readonly Block[] }
@@ -30,8 +30,8 @@ export type Block =
   | { readonly kind: "rule" };
 
 const TAB = "    ";
-/** A fence line, read trimmed: three or more backticks or tildes, then the code's language. */
-const FENCE = /^(`{3,}|~{3,})\s*([\w+-]*)$/;
+/** The line that opens a fence, read trimmed: three or more backticks or tildes, the code's language, and whatever else is said of it. */
+const FENCE = /^(`{3,}|~{3,})\s*([^\s`]*)[^`]*$/;
 /** The opening of a heading: one to six hashes and a space. */
 const HEADING_MARK = /^(#{1,6})\s/;
 const RULE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/;
@@ -40,7 +40,10 @@ const LIST_MARK = /^\s*(?:[-*+]|(\d+)[.)])\s/;
 const CHECKBOX = /^\[([ xX-])\]\s(.*)$/;
 /** One cell of a table's rule line: dashes, with a colon at either end for its alignment. */
 const TABLE_RULE_CELL = /^:?-+:?$/;
-const IMAGE_LINE = /^\s*!\[([^\]]*)\]\((<[^<>\n]+>|[^)\s]+)\)\s*$/;
+/** Where a link or an image leads, as it is written: between angle brackets, or without a space, where a folder's name may hold parentheses. */
+const TARGET = String.raw`(<[^<>\n]+>|(?:[^()\s]|\([^()\s]*\))+)`;
+const IMAGE = String.raw`!\[([^\]]*)\]\(${TARGET}\)`;
+const IMAGE_LINE = new RegExp(String.raw`^\s*${IMAGE}\s*$`);
 const QUOTE = /^\s*>\s?(.*)$/;
 /** A character that ends a line, as a pattern's `.`, `^` and `$` read it. */
 export const LINE_BREAK = /[\n\r\u2028\u2029]/;
@@ -81,12 +84,12 @@ const headingOf = (line: string): { readonly level: number; readonly text: strin
   return words === null ? null : { level: open[1].length, text: words };
 };
 
-/** A list item line: whether its list is numbered, and its words; null for any other line. */
-const listItemOf = (line: string): { readonly ordered: boolean; readonly text: string } | null => {
+/** A list item line: whether its list is numbered, its number, and its words; null for any other line. */
+const listItemOf = (line: string): { readonly ordered: boolean; readonly number: number; readonly text: string } | null => {
   const open = LIST_MARK.exec(line);
   if (open === null) return null;
   const words = lineRest(line.slice(open[0].length));
-  return words === null ? null : { ordered: open[1] !== undefined, text: words };
+  return words === null ? null : { ordered: open[1] !== undefined, number: Number(open[1] ?? 1), text: words };
 };
 
 /** Where a run that starts at `at` ends, with the run it is; null when none starts there. */
@@ -122,8 +125,8 @@ const codeAt = (source: string, at: number): InlineMatch | null => {
 
 /** The runs other than code, in the order they are tried where a run could start. */
 const INLINE_RULES: readonly InlineRule[] = [
-  { pattern: /!\[([^\]]*)\]\((<[^<>\n]+>|[^)\s]+)\)/y, run: (match) => ({ kind: "image", alt: match[1] ?? "", src: targetOf(match[2]) }) },
-  { pattern: /\[((?:[^\]\\]|\\.)*)\]\((<[^<>\n]+>|[^)\s]+)(?:\s+"[^"]*")?\)/y, run: (match) => ({ kind: "link", href: targetOf(match[2]), children: parseInline(match[1] ?? "") }) },
+  { pattern: new RegExp(IMAGE, "y"), run: (match) => ({ kind: "image", alt: match[1] ?? "", src: targetOf(match[2]) }) },
+  { pattern: new RegExp(String.raw`\[((?:[^\]\\]|\\.)*)\]\(${TARGET}(?:\s+"[^"]*")?\)`, "y"), run: (match) => ({ kind: "link", href: targetOf(match[2]), children: parseInline(match[1] ?? "") }) },
   { pattern: /\*\*(?!\s)((?:(?!\n[ \t]*\n)[^])+?)(?<!\s)\*\*/y, run: (match) => ({ kind: "strong", children: parseInline(match[1] ?? "") }) },
   { pattern: /(?<![\w*])\*(?!\s)([^*]+?)(?<!\s)\*(?![\w*])/y, run: (match) => ({ kind: "emphasis", children: parseInline(match[1] ?? "") }) },
   { pattern: /(?<!\w)_(?!\s)([^_]+?)(?<!\s)_(?!\w)/y, run: (match) => ({ kind: "emphasis", children: parseInline(match[1] ?? "") }) },
@@ -308,7 +311,7 @@ const listAt = (lines: readonly string[], at: number): Step | null => {
     next = itemEnd(lines, item.at + 1, indent);
     items.push(listItem(item.words, lines.slice(item.at + 1, next)));
   }
-  return { block: { kind: "list", ordered: first.ordered, items }, next };
+  return { block: { kind: "list", ordered: first.ordered, start: first.number, items }, next };
 };
 
 const paragraphAt = (lines: readonly string[], at: number): Step => {

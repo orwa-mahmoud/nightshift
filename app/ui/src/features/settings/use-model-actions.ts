@@ -10,7 +10,7 @@ import { enumOf, noneNamed, projectIdField, requiredTextArgument, textListArgume
 import { useAction } from "@shared/catalog/context";
 import { projectNames } from "@shared/project-names";
 import { projectById, projectsQuery } from "@shared/projects/use-projects";
-import { useSettings } from "@shared/settings/use-settings";
+import { settingsQuery, useSettings } from "@shared/settings/use-settings";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { choicesOf, contextOf, orderPatch, type Scope } from "./model-scope";
@@ -44,20 +44,16 @@ export const useModelActions = (save: (patch: SettingsPatch) => Promise<Settings
   const client = useQueryClient();
   const { agents } = useAgents();
   const preferences = useSettings().data?.settings.models;
-  const latest = useRef<{ readonly agents: readonly AgentInfo[]; readonly preferences: ModelPreferences | undefined }>({ agents, preferences });
+  const latestAgents = useRef(agents);
   useEffect(() => {
-    latest.current = { agents, preferences };
+    latestAgents.current = agents;
   });
   const hosts = agents.filter((agent) => agent.installed).map((agent) => agent.host);
   const isKnown = preferences !== undefined && hosts.length > 0;
   const host = { type: "string", enum: enumOf(hosts), description: "The agent." } as const;
   const connection = { type: "string", description: "One of the agent's connections, by its id; left out, its default one." } as const;
-  /** The choices as they stand when a call runs: a change made on choices never read would undo them. */
-  const chosen = (): ModelPreferences => {
-    const now = latest.current.preferences;
-    if (now === undefined) throw new Error("the settings are still being read; try again in a moment");
-    return now;
-  };
+  /** The choices the server holds when a call runs: a change made on older ones would undo what another tab changed since. */
+  const chosen = async (): Promise<ModelPreferences> => (await client.query({ ...settingsQuery, staleTime: 0 })).settings.models;
 
   useAction(
     () => ({
@@ -82,13 +78,13 @@ export const useModelActions = (save: (patch: SettingsPatch) => Promise<Settings
       },
       isAvailable: () => isKnown,
       run: async (args) => {
-        const { agent, connection: own, key } = readyConnection(latest.current.agents, args);
+        const { agent, connection: own, key } = readyConnection(latestAgents.current, args);
         const first = [...new Set(textListArgument(args.models, "models"))];
         checkListed(agent, own, first);
         const scope = await scopeNamed(client, args);
         const context = contextOf(scope);
         const idsIn = (choices: ModelPreferences) => idsOf(ordered(own.models, choices, key, context));
-        const order = first.length === 0 ? null : [...first, ...idsIn(chosen()).filter((id) => !first.includes(id))];
+        const order = first.length === 0 ? null : [...first, ...idsIn(await chosen()).filter((id) => !first.includes(id))];
         const { settings } = await save({ models: orderPatch(scope, key, order) });
         return { connection: key, order: idsIn(settings.models) };
       },
@@ -119,10 +115,10 @@ export const useModelActions = (save: (patch: SettingsPatch) => Promise<Settings
       isAvailable: () => isKnown,
       run: async (args) => {
         if (args.shown === undefined && args.offered === undefined) throw new Error("say whether the model is shown, offered, or both");
-        const { agent, connection: own, key } = readyConnection(latest.current.agents, args);
+        const { agent, connection: own, key } = readyConnection(latestAgents.current, args);
         const model = requiredTextArgument(args, "model");
         checkListed(agent, own, [model]);
-        const { hidden, disabled } = choicesOf(chosen(), key);
+        const { hidden, disabled } = choicesOf(await chosen(), key);
         const { settings } = await save({
           models: {
             connections: {
@@ -136,6 +132,6 @@ export const useModelActions = (save: (patch: SettingsPatch) => Promise<Settings
         return { connection: key, model, stands: standingOf(settings.models, key, model) };
       },
     }),
-    [save, isKnown, hosts.join("|")],
+    [client, save, isKnown, hosts.join("|")],
   );
 };

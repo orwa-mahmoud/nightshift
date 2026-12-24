@@ -3,12 +3,12 @@ import type { Plan } from "@contracts/plans";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { clickCall } from "@shared/catalog/context";
 import { useChatPanel } from "@shared/chat/panel";
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agentOf, overviewOf } from "../../../../test/agents";
-import { stubFetch } from "../../../../test/fetch-stub";
+import { holdRequests, stubFetch } from "../../../../test/fetch-stub";
 import { renderWithProviders } from "../../../../test/render";
 import { CouncilPage } from "./CouncilPage";
 import { NOTHING_LACKS, NO_ROLES } from "../../../../test/plans";
@@ -300,6 +300,24 @@ describe("a planning council", () => {
     await patched({ turns: ["p2", "p1"] });
   });
 
+  it("keeps every topic and group named one right after the other while the council is slow to answer", async () => {
+    start();
+    await screen.findByTestId("council-settings");
+    const answer = holdRequests("PATCH");
+    await userEvent.type(screen.getByRole("combobox", { name: /Decisions that stay yours/ }), "the database{Enter}the price{Enter}");
+    await userEvent.click(screen.getByRole("button", { name: "Change: Bo" }));
+    const groups = screen.getByRole("combobox", { name: "Groups of Bo" });
+    for (const name of ["blue", "green"]) {
+      await userEvent.type(groups, name);
+      await userEvent.click(await screen.findByRole("option", { name: `New group: ${name}` }));
+    }
+    answer();
+    await waitFor(() => { expect(sent).toHaveLength(4); });
+    const of = (url: string) => sent.filter((request) => request.url === url).map((request) => request.body);
+    expect(of("/api/councils/c1")).toEqual([{ ownerDecides: ["architecture", "the database"] }, { ownerDecides: ["architecture", "the database", "the price"] }]);
+    expect(of("/api/councils/c1/participants/p2")).toEqual([{ groups: ["blue"] }, { groups: ["blue", "green"] }]);
+  });
+
   it("records the owner's decision on the question it answers", async () => {
     detail = { ...BASE, entries: EVERY_KIND.slice(0, 3) };
     start();
@@ -327,5 +345,21 @@ describe("a planning council", () => {
     expect(await run("council.decide", { question: 1, text: "SQLite." })).toEqual({ url: "/api/councils/c1/decisions", method: "POST", body: { question: 1, text: "SQLite." } });
     expect(await run("council.leave", { participant: "p2" })).toEqual({ url: "/api/councils/c1/participants/p2", method: "DELETE", body: undefined });
     expect(await run("council.stop", {})).toEqual({ url: "/api/councils/c1/stop", method: "POST", body: undefined });
+  });
+
+  it("does not save a participant's name half written, on the Enter that ends a word being composed", async () => {
+    detail = BASE;
+    start();
+    const [row] = await screen.findAllByTestId("council-participant");
+    if (row === undefined) throw new Error("no participant shown");
+    await userEvent.click(within(row).getByRole("button", { name: /^Change/ }));
+    const field = within(row).getByRole("textbox", { name: /^Label of/ });
+    const before = sent.length;
+    fireEvent.change(field, { target: { value: "にほん" } });
+    fireEvent.keyDown(field, { key: "Enter", isComposing: true });
+    expect(sent).toHaveLength(before);
+    fireEvent.change(field, { target: { value: "日本" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() => { expect(lastSent()).toMatchObject({ method: "PATCH", body: { label: "日本" } }); });
   });
 });

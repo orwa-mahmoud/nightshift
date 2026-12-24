@@ -57,6 +57,8 @@ const BODIES: Readonly<Record<string, string>> = {
     "| --- | ---: | ---: |",
     "| Export time (ms) | 200 | 150 |",
     "| Memory (MB) | 40 | 44 |",
+    "| Requests | 1,250 | 1,000 |",
+    "| Start | 1.2 s | 800 ms |",
   ].join("\n"),
   "Check it yourself": "- Run `ns pages`.\n- Open the export.\n- Read the first line.",
   Outputs: "- `1a2b3c4d5e6f7a8b` feat: keep the column heading\n- [the export module](./src/export.ts)",
@@ -145,7 +147,7 @@ describe("a receipt laid out by its parts", () => {
     expect(files.map((file) => [file.textContent.includes("trace.json"), file.getAttribute("data-present")])).toEqual([[false, "true"], [false, "true"], [true, "false"]]);
     expect(files[2]).toHaveTextContent("Missing");
     expect(evidence.getByTestId("evidence-unavailable")).toHaveTextContent("Lighthouse: unavailable — no browser on this computer");
-    expect(evidence.getAllByTestId("measure-change").map((cell) => cell.textContent)).toEqual(["-25%", "+10%"]);
+    expect(evidence.getAllByTestId("measure-change").map((cell) => cell.textContent)).toEqual(["-25%", "+10%", "-20%", "—"]);
 
     expect(within(part("steps").getByTestId("receipt-steps")).getAllByRole("listitem")).toHaveLength(3);
     expect([...part("outputs").getByTestId("receipt-outputs").querySelectorAll("[data-output]")].map((line) => line.getAttribute("data-output"))).toEqual(["commit", "file"]);
@@ -489,6 +491,19 @@ describe("reviewing a finished item from its receipt", () => {
     fireEvent.click(form.getByRole("button", { name: "Add comment" }));
     await waitFor(() => { expect(sent).toHaveLength(1); });
     expect(sent[0]).toEqual({ action: "comment", kind: "question", on: "Evidence", text: "Which export is this?" });
+  });
+
+  it("quotes a selected line only in a comment on the section it stands in", async () => {
+    serve();
+    await show(shippedReceipt(), REVIEWED);
+    const selectLine = () => window.getSelection()?.selectAllChildren(within(screen.getByLabelText("Not verified")).getByText(/The Windows path/));
+    selectLine();
+    fireEvent.click(screen.getByRole("button", { name: "Comment on Evidence" }));
+    expect(screen.getByText("About: Evidence")).toBeInTheDocument();
+    // The form that opened took the focus, and the selection with it.
+    selectLine();
+    fireEvent.click(screen.getByRole("button", { name: "Comment on Not verified" }));
+    expect(screen.getByText("About: Not verified — The Windows path, no runner on this computer.")).toBeInTheDocument();
   });
 
   it("accepts an item, and sends one back only with a reason, to the place chosen", async () => {

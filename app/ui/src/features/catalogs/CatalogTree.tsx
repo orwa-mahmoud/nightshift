@@ -7,7 +7,8 @@ import { hidingKey, hidingStep } from "@shared/catalogs/hiding";
 import { SourceBadge } from "@shared/catalogs/SourceBadge";
 import { COLOUR_FACT, isFactChoice, useFactWords } from "@shared/catalogs/words";
 import { InlineText } from "@shared/markdown/InlineText";
-import { IconArrowDown, IconArrowUp, IconChevronDown, IconChevronRight, IconClipboardPlus, IconDots, IconFolder } from "@tabler/icons-react";
+import { OpenArrow } from "@shared/ui/reading-arrows";
+import { IconArrowDown, IconArrowUp, IconClipboardPlus, IconDots, IconFolder } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import classes from "./catalogs.module.css";
 import type { Ask } from "./ChangeDialog";
@@ -25,8 +26,8 @@ const SOURCE_ORDER: readonly CatalogSource[] = [CATALOG_SOURCES.person, CATALOG_
 const sorted = (entries: readonly CatalogEntry[], sort: Sort): readonly CatalogEntry[] =>
   sort === "order" ? entries : entries.toSorted((left, right) => (sort === "source" ? SOURCE_ORDER.indexOf(left.source) - SOURCE_ORDER.indexOf(right.source) : 0) || left.title.localeCompare(right.title));
 
-/** Moves the entry at a key one place earlier (-1) or later (1). */
-export type MoveEntry = (key: string, by: -1 | 1) => void;
+/** Moves the entry at a key past the one shown before or after it, whose key is `past`. */
+export type MoveEntry = (key: string, past: string) => void;
 
 /** The scope that can rename, move or delete a folder: one the team or the person holds and Nightshift does not ship. */
 const folderScope = (heldBy: readonly CatalogSource[]): CatalogScope | null => {
@@ -39,7 +40,7 @@ const folderScope = (heldBy: readonly CatalogSource[]): CatalogScope | null => {
  * One entry as a card: its kind, what it is for, when to use it, what Nightshift reads from it and
  * where it comes from, with the action that uses it. The title is the card's button.
  */
-const EntryCard = ({ catalog, entry, place, onOpen, onAsk, onMove }: Readonly<{ catalog: Catalog; entry: CatalogEntry; place: { readonly first: boolean; readonly last: boolean }; onOpen: (catalog: string, key: string) => void; onAsk: (catalog: string, ask: Ask) => void; onMove?: MoveEntry | undefined }>) => {
+const EntryCard = ({ catalog, entry, place, onOpen, onAsk, onMove }: Readonly<{ catalog: Catalog; entry: CatalogEntry; place: { readonly before: string | undefined; readonly after: string | undefined }; onOpen: (catalog: string, key: string) => void; onAsk: (catalog: string, ask: Ask) => void; onMove?: MoveEntry | undefined }>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
   const words = useFactWords();
   const KindIcon = kindIcon(catalog.name);
@@ -89,10 +90,10 @@ const EntryCard = ({ catalog, entry, place, onOpen, onAsk, onMove }: Readonly<{ 
         ))}
         {onMove !== undefined && (
           <Group gap={2} ms="auto" wrap="nowrap" onClick={(event) => { event.stopPropagation(); }}>
-            <ActionIcon variant="subtle" color="gray" disabled={place.first} aria-label={t("card.earlier", { title: entry.title })} onClick={() => { onMove(entry.key, -1); }}>
+            <ActionIcon variant="subtle" color="gray" disabled={place.before === undefined} aria-label={t("card.earlier", { title: entry.title })} onClick={() => { if (place.before !== undefined) onMove(entry.key, place.before); }}>
               <IconArrowUp size={ICON} />
             </ActionIcon>
-            <ActionIcon variant="subtle" color="gray" disabled={place.last} aria-label={t("card.later", { title: entry.title })} onClick={() => { onMove(entry.key, 1); }}>
+            <ActionIcon variant="subtle" color="gray" disabled={place.after === undefined} aria-label={t("card.later", { title: entry.title })} onClick={() => { if (place.after !== undefined) onMove(entry.key, place.after); }}>
               <IconArrowDown size={ICON} />
             </ActionIcon>
           </Group>
@@ -110,8 +111,8 @@ const EntryCard = ({ catalog, entry, place, onOpen, onAsk, onMove }: Readonly<{ 
 /** Cards in a grid that fills the width it has. */
 export const CardGrid = ({ catalog, entries, sort, onOpen, onAsk, onMove }: Readonly<{ catalog: Catalog; entries: readonly CatalogEntry[]; sort: Sort; onOpen: (catalog: string, key: string) => void; onAsk: (catalog: string, ask: Ask) => void; onMove?: MoveEntry | undefined }>) => (
   <div className={classes.grid}>
-    {sorted(entries, sort).map((entry, index) => (
-      <EntryCard key={entry.key} catalog={catalog} entry={entry} place={{ first: index === 0, last: index === entries.length - 1 }} onOpen={onOpen} onAsk={onAsk} onMove={onMove} />
+    {sorted(entries, sort).map((entry, index, all) => (
+      <EntryCard key={entry.key} catalog={catalog} entry={entry} place={{ before: all[index - 1]?.key, after: all[index + 1]?.key }} onOpen={onOpen} onAsk={onAsk} onMove={onMove} />
     ))}
   </div>
 );
@@ -146,7 +147,7 @@ const FolderSection = ({ catalog, node, depth, sort, folded, onToggle, onOpen, o
       <Group gap="xs" wrap="nowrap" className={classes.folderHead}>
         <UnstyledButton onClick={() => { onToggle(node.key); }} aria-expanded={open} className={classes.folderToggle} data-testid="folder-toggle">
           <Group gap="xs" wrap="nowrap">
-            {open ? <IconChevronDown size={ICON} /> : <IconChevronRight size={ICON} />}
+            <OpenArrow open={open} size={ICON} />
             <IconFolder size={ICON} color="var(--mantine-primary-color-filled)" />
             <Title order={depth === 0 ? 3 : 4} size={depth === 0 ? "h5" : "h6"}>
               {title}

@@ -30,7 +30,7 @@ import { StateView, type ViewState } from "@shared/ui/StateView";
 import { IconArchive, IconArrowBackUp, IconBan, IconBrandGithub, IconBulb, IconCheck, IconClipboardPlus, IconFileDescription, IconMessagePlus, IconPencil } from "@tabler/icons-react";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useSearchParams } from "react-router";
+import { useAddressParams } from "@shared/hooks/use-address-params";
 import { useDrafts } from "./api";
 import { CloseDialog } from "./CloseDialog";
 import { DraftEditor } from "./DraftEditor";
@@ -79,7 +79,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const drafts = useDrafts(projectId);
   const labels = useLabels(projectId);
   const { drafts: every, orders, ordersPath } = drafts.data ?? NOTHING;
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useAddressParams();
   const state = STATE_CHOICES.find((choice) => choice === params.get(STATE_PARAM)) ?? DRAFT_STATES.open;
   const show = (next: StateChoice) => {
     setParams((now) => {
@@ -142,11 +142,11 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
         return draft;
       },
     }),
-    [ids.join("|"), state],
+    [every.map((draft) => `${draft.id} ${draft.state}`).join("|"), state],
   );
 
   const choose = useCallback((id: string, on: boolean) => { setChosen((now) => toggled(now, id, on)); }, []);
-  const workOut = useCallback((draft: Draft) => { start.mutate(t("workOut.message", { title: draft.title, id: draft.id, path: draft.path })); }, [start, t]);
+  const workOutMessage = useCallback((draft: Draft) => t("workOut.message", { title: draft.title, id: draft.id, path: draft.path }), [t]);
 
   /** What can be done with a draft where it is listed or read. */
   const actionsOf = useCallback(
@@ -169,20 +169,20 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
         );
       }
       const idea = draft.kind === DRAFT_KINDS.idea;
-      const plan = { icon: IconClipboardPlus, label: t("actions.toPlan"), run: () => { setOver({ kind: "plan", drafts: [draft] }); } };
-      const work = { icon: IconMessagePlus, label: t("actions.workOut"), run: () => { workOut(draft); } };
+      const plan = { icon: IconClipboardPlus, label: t("actions.toPlan"), blocked: false, busy: false, run: () => { setOver({ kind: "plan", drafts: [draft] }); } };
+      const work = { icon: IconMessagePlus, label: t("actions.workOut"), blocked: start.isPending, busy: start.isPending && start.variables === workOutMessage(draft), run: () => { start.mutate(workOutMessage(draft)); } };
       // An idea is worked out before it is planned, so that comes first for it.
       const [first, second] = idea ? [work, plan] : [plan, work];
       return (
         <Group gap={6} wrap="nowrap" onClick={(event) => { event.stopPropagation(); }}>
-          <Button size="xs" variant="light" leftSection={<first.icon size={14} />} onClick={first.run}>
+          <Button size="xs" variant="light" leftSection={<first.icon size={14} />} loading={first.busy} disabled={first.blocked} onClick={first.run}>
             {first.label}
           </Button>
           <MoreMenu draft={draft}>
             <Menu.Item leftSection={<IconPencil size={16} />} onClick={() => { setOver({ kind: "edit", draft }); }}>
               {t("actions.edit")}
             </Menu.Item>
-            <Menu.Item leftSection={<second.icon size={16} />} onClick={second.run}>
+            <Menu.Item leftSection={<second.icon size={16} />} disabled={second.blocked} onClick={second.run}>
               {second.label}
             </Menu.Item>
             <Menu.Item leftSection={<IconArchive size={16} />} onClick={() => { setOver({ kind: "drop", drafts: [draft] }); }}>
@@ -193,7 +193,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
         </Group>
       );
     },
-    [projectId, reopening, t, tShifts, workOut],
+    [projectId, reopening, start, t, tShifts, workOutMessage],
   );
 
   const pick = useCallback(
@@ -267,8 +267,9 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const write = () => { setOver({ kind: "edit", draft: null }); };
   const close = () => { setOver(null); };
   const left = (to: Leaving["to"], drafts: readonly Draft[]) => {
-    setChosen([]);
-    setLeaving({ to, drafts: drafts.map((draft) => draft.id) });
+    const moved = drafts.map((draft) => draft.id);
+    setChosen((now) => now.filter((id) => !moved.includes(id)));
+    setLeaving({ to, drafts: moved });
   };
   /** Shows the list the drafts that just moved are in now; null while it is shown already. */
   const seeLeft = (to: Leaving["to"]): (() => void) | null => {
@@ -377,7 +378,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
           onClose={close}
           onDone={() => {
             setOpenKey(null);
-            setChosen([]);
+            choose(over.draft.id, false);
             setLeaving({ to: "closed", drafts: [over.draft.id], shiftId: over.draft.archivedShift });
           }}
         />

@@ -1,6 +1,6 @@
 import type { SessionDetail } from "@contracts/chat";
 import { DEFAULT_VOICE } from "@contracts/settings";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -154,6 +154,17 @@ describe("a conversation", () => {
     expect(calls.filter(({ url }) => url.endsWith("/messages"))).toHaveLength(1);
   });
 
+  it("sends nothing on the Enter that ends a word being composed, also as Safari reports it", async () => {
+    start();
+    const box = await screen.findByLabelText("Write a message");
+    await userEvent.type(box, "日本");
+    fireEvent.keyDown(box, { key: "Enter", keyCode: 229, isComposing: false });
+    fireEvent.keyDown(box, { key: "Enter", isComposing: true });
+    await userEvent.type(box, "語");
+    fireEvent.keyDown(box, { key: "Enter", keyCode: 13 });
+    await waitFor(() => { expect(calls).toEqual([{ method: "POST", url: "/api/chat/sessions/s1/messages", body: { text: "日本語" } }]); });
+  });
+
   it("keeps the typed text when a message cannot be sent", async () => {
     failSend = true;
     start();
@@ -204,6 +215,40 @@ describe("a conversation", () => {
     await userEvent.click(picker);
     await userEvent.click(await screen.findByRole("option", { name: "fable · 1M" }));
     await waitFor(() => { expect(calls).toContainEqual({ method: "PATCH", url: "/api/chat/sessions/s1", body: { model: "fable[1m]", effort: null } }); });
+  });
+});
+
+describe("a conversation begun before the agents have answered", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("starts on the agent spoken with last, not on the first one listed", async () => {
+    const started: unknown[] = [];
+    let answer = (): void => undefined;
+    const answered = new Promise<void>((resolve) => { answer = resolve; });
+    stubFetch(async ({ url, method, body }) => {
+      if (method === "POST" && url === "/api/chat/sessions") {
+        started.push(body);
+        return json({ ...DETAIL.session, id: "s9", host: "codex" });
+      }
+      if (method !== "GET") return new Response(null, { status: 204 });
+      if (url === "/api/chat/sessions") return json({ hosts: ["claude", "codex"], sessions: [{ ...DETAIL.session, host: "codex", model: "gpt-large" }] });
+      if (url === "/api/agents") return json(OVERVIEW);
+      if (url.startsWith("/api/agents/")) {
+        await answered;
+        return json(url.endsWith("/codex") ? agentOf("codex", ["gpt-large"]) : CLAUDE);
+      }
+      if (url === "/api/settings") return json({ settings: { voice: DEFAULT_VOICE, showToolCalls: true }, hasOwnBackground: false });
+      return json(DETAIL);
+    });
+    renderWithProviders(
+      <MemoryRouter>
+        <ChatView sessionId={null} place="panel" />
+      </MemoryRouter>,
+    );
+    await userEvent.type(await screen.findByRole("textbox", { name: "Write a message" }), "Hello{Enter}");
+    answer();
+    await waitFor(() => { expect(started).toHaveLength(1); });
+    expect(started[0]).toMatchObject({ host: "codex", model: "gpt-large" });
   });
 });
 

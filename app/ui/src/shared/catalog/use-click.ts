@@ -3,6 +3,7 @@ import { reportUnexplained, useFailureText } from "@shared/api/failure";
 import { useState } from "react";
 import { clickCall, useCatalog } from "./context";
 import { useReceiptProblem } from "./receipt-problem";
+import { useWhileShown } from "../hooks/use-while-shown";
 
 /**
  * Runs an action from the person's own click, through the catalog an agent calls too. It keeps which
@@ -48,9 +49,10 @@ export const useClick = () => {
       )
       .finally(() => { setBusy(null); });
   };
-  /** Runs `key` and, once it ran, `after`. */
+  const andThen = useWhileShown((after: (() => void) | undefined) => { after?.(); });
+  /** Runs `key` and, once it ran, `after`, while what was clicked is still shown. */
   const call = (key: string, args: Readonly<Record<string, unknown>>, after?: () => void) => {
-    void click(key, args).then((ran) => { if (ran) after?.(); });
+    void click(key, args).then((ran) => { if (ran) andThen(after); });
   };
   return { click, call, busy, error, code, done, result };
 };

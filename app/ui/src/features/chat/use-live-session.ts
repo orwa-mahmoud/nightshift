@@ -81,13 +81,8 @@ export const useLiveSession = (sessionId: string | null) => {
   const onEvent = useCallback(
     (message: AppEvent) => {
       if (message.type !== EVENT_TYPES.chat || message.sessionId !== sessionId) return;
-      if (message.event.kind === "state") {
-        void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSessions });
-        reload();
-        return;
-      }
-      // The line of waiting messages changed, here or in another window.
-      if (message.event.kind === "line") {
+      // Where the conversation stands, or its line of waiting messages, changed, here or in another window.
+      if (message.event.kind === "state" || message.event.kind === "line") {
         reload();
         return;
       }
@@ -103,7 +98,7 @@ export const useLiveSession = (sessionId: string | null) => {
         return next;
       });
     },
-    [sessionId, queryClient, reload],
+    [sessionId, reload],
   );
   useAppEvents(onEvent);
   useAppStreamOpened(reload);

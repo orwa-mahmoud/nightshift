@@ -8,6 +8,7 @@ import { scopeOf } from "@shared/catalogs/scopes";
 import { ConfirmButton } from "@shared/ui/ConfirmButton";
 import { Dialog } from "@shared/ui/Dialog";
 import { QueryState } from "@shared/ui/QueryState";
+import { useUnsaved } from "@shared/ui/use-unsaved";
 import { useTranslation } from "react-i18next";
 import { deleteProfile, usesProfile } from "./api";
 import { DeletionNote, pickOptions } from "./ProfileCard";
@@ -22,7 +23,7 @@ interface Props {
 }
 
 /** A profile's name, description and text. A broken one has no card to choose its parts on, so they are asked for here and it can be deleted here. */
-const Editing = ({ catalog, catalogs, projects, detail, onChange, onClose }: Readonly<Omit<Props, "profileKey"> & { detail: CatalogEntryDetail }>) => {
+const Editing = ({ catalog, catalogs, projects, detail, onChange, onClose, onTyped }: Readonly<Omit<Props, "profileKey"> & { detail: CatalogEntryDetail; onTyped: (isTyped: boolean) => void }>) => {
   const { t: tCatalogs } = useTranslation(NAMESPACES.catalogs);
   const { entry, problems } = detail;
   const broken = problems.length > 0;
@@ -30,7 +31,7 @@ const Editing = ({ catalog, catalogs, projects, detail, onChange, onClose }: Rea
   return (
     <Stack gap="md">
       <EntryProblems problems={problems} />
-      <EntryForm place={null} catalog={catalog} entry={entry} text={detail.text} onDone={onClose} intro={false} facts={broken ? catalog.factNames : []} options={(fact) => pickOptions(catalogs, fact)} />
+      <EntryForm place={null} catalog={catalog} entry={entry} text={detail.text} onDone={onClose} onTyped={(draft) => { onTyped(draft !== null); }} intro={false} facts={broken ? catalog.factNames : []} options={(fact) => pickOptions(catalogs, fact)} />
       {broken && scopeOf(entry.source) !== null && (
         <Group>
           <ConfirmButton
@@ -50,17 +51,21 @@ const Editing = ({ catalog, catalogs, projects, detail, onChange, onClose }: Rea
   );
 };
 
-/** One profile open to be written, over the list. */
+/** One profile open to be written, over the list. It asks before it closes over words that are not saved. */
 export const ProfileDialog = ({ profileKey, catalog, onClose, ...rest }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.settings);
+  const { setTyped, done, close, question } = useUnsaved(onClose);
   const detail = useCatalogEntry(null, catalog.name, profileKey);
   // The form starts from the file as it is now, never from an earlier read that a choice on the card has changed since.
   const read = detail.isFetching && !detail.isFetchedAfterMount ? undefined : detail.data;
   return (
-    <Dialog opened onClose={onClose} title={t("profiles.edit")} size="xl" data-testid="profile-dialog">
-      <QueryState isPending={read === undefined} error={detail.error} hasData={read !== undefined} onRetry={() => void detail.refetch()}>
-        {read !== undefined && <Editing catalog={catalog} onClose={onClose} detail={read} {...rest} />}
-      </QueryState>
-    </Dialog>
+    <>
+      <Dialog opened onClose={close} title={t("profiles.edit")} size="xl" data-testid="profile-dialog">
+        <QueryState isPending={read === undefined} error={detail.error} hasData={read !== undefined} onRetry={() => void detail.refetch()}>
+          {read !== undefined && <Editing catalog={catalog} onClose={done} onTyped={setTyped} detail={read} {...rest} />}
+        </QueryState>
+      </Dialog>
+      {question}
+    </>
   );
 };

@@ -11,7 +11,7 @@ interface StartedSession {
   /** The conversation started here before its first message or attachment, until the place that shows it opens it by its id. */
   readonly startedId: string | null;
   /** The conversation open, or one started now with `startOn`: once, whether a message or an attachment comes first. */
-  readonly openOrStart: (startOn: () => StartOn) => Promise<string>;
+  readonly openOrStart: (startOn: () => Promise<StartOn>) => Promise<string>;
 }
 
 /** Starts a conversation of `purpose` on first use, when `sessionId` says none is open. */
@@ -19,11 +19,11 @@ export const useStartedSession = (sessionId: string | null, purpose: SessionPurp
   const queryClient = useQueryClient();
   const [startedId, setStartedId] = useState<string | null>(null);
   const starting = useRef<Promise<string> | null>(null);
-  const openOrStart = useCallback((startOn: () => StartOn): Promise<string> => {
+  const openOrStart = useCallback((startOn: () => Promise<StartOn>): Promise<string> => {
     if (sessionId !== null) return Promise.resolve(sessionId);
     const begin = async (): Promise<string> => {
       try {
-        const started = await startSession({ ...startOn(), purpose });
+        const started = await startSession({ ...(await startOn()), purpose });
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSessions });
         setStartedId(started.id);
         onStarted?.(started.id);

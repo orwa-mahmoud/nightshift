@@ -161,14 +161,15 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
       openNow({ catalog: askCatalog.name, key, fresh: made.kind !== "moveEntry" });
     }
   };
-  const moveEntry: MoveEntry = (key, by) => {
+  const moveEntry: MoveEntry = (key, past) => {
+    // One move at a time: each is made from the order the one before it left.
+    if (send.isPending) return;
     // The whole order is written, entries the filter leaves out included, so none loses its place.
     const keys = (catalog?.entries ?? []).map((entry) => entry.key);
-    const at = keys.indexOf(key);
-    const other = keys[at + by];
-    if (at < 0 || other === undefined) return;
-    keys[at + by] = key;
-    keys[at] = other;
+    const [from, to] = [keys.indexOf(key), keys.indexOf(past)];
+    if (from < 0 || to < 0) return;
+    keys.splice(from, 1);
+    keys.splice(to, 0, key);
     send.mutate({ action: CATALOG_ACTIONS.order, scope: DEFAULT_SCOPE, keys });
   };
   const onAsk = (catalogName: string, made: Ask) => { setAsk({ catalog: catalogName, ask: made }); };

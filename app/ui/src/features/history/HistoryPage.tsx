@@ -1,9 +1,12 @@
 import type { UsageOverview } from "@contracts/history";
 import { NAMESPACES } from "@core/constants";
+import { dayKey } from "@core/format";
+import { MINUTE_MS } from "@core/time";
 import { Group, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { useProjectNames } from "@shared/project-names";
 import { projectTabPath } from "@shared/project-tabs";
+import { useNow } from "@shared/hooks/use-now";
 import { useViewParam } from "@shared/hooks/use-view-param";
 import { InPageBar, PageHeading } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
@@ -39,7 +42,9 @@ const entriesOf = (view: View, data: UsageOverview, projectNames: ReadonlyMap<st
 const useFilteredUsage = () => {
   const filter = useUsageFilterState();
   const { period, from, to, model, project, teammate } = filter.state;
-  const bounds = useMemo(() => periodBounds(period, new Date(), { from, to }), [period, from, to]);
+  // A page left open past midnight goes on to the new day.
+  const today = dayKey(new Date(useNow(true, MINUTE_MS)));
+  const bounds = useMemo(() => periodBounds(period, new Date(), { from, to }), [period, from, to, today]);
   const inPeriod = useUsage(bounds);
   const choices = useMemo(() => modelChoices(inPeriod.data?.models ?? []), [inPeriod.data]);
   const chosen = choices.find((choice) => choice.name === model);

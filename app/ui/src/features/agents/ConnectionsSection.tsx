@@ -6,7 +6,7 @@ import { Badge, Button, Group, Paper, PasswordInput, Select, Stack, Text, TextIn
 import { familiesOf, type ModelFamily } from "@shared/agents/model-families";
 import { isSetUp, modelLabel, useConnectionName } from "@shared/agents/use-agents";
 import { useFormat } from "@shared/format";
-import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
+import { OpenArrow } from "@shared/ui/reading-arrows";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { removeConnection, removeKey, removeModel, saveKey, setDefaultConnection } from "./api";
@@ -163,14 +163,13 @@ const ModelList = ({ agent, connection }: Readonly<{ agent: AgentInfo; connectio
   const long = families.length > SHOWN_WHOLE;
   const wanted = search.trim().toLocaleLowerCase();
   const found = families.filter((family) => [family.label, ...family.members.flatMap((model) => [modelLabel(model), model.id])].join(" ").toLocaleLowerCase().includes(wanted));
-  const Chevron = open ? IconChevronDown : IconChevronRight;
   const count = t("models.count", { count: families.length });
   return (
     <>
       {long ? (
         <UnstyledButton aria-expanded={open} onClick={() => { setOpen(!open); }} data-testid="agent-models-open">
           <Group gap={6} wrap="nowrap">
-            <Chevron size={16} aria-hidden />
+            <OpenArrow open={open} size={16} />
             <Text size="sm" fw={500}>
               {count}
             </Text>
