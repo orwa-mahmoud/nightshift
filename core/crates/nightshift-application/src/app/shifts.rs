@@ -384,25 +384,18 @@ fn last_work_in(table: &LayoutTable, dir: &Path) -> Result<Option<i64>, RecordEr
     )))
 }
 
-fn load(
+/// The links to a shift's `receipts`, by name, each joined with the one of `items` it is about.
+fn receipt_links(
     table: &LayoutTable,
-    project: &Path,
-    dir: &Path,
-    who: Identity,
-    session_texts: &[String],
-) -> Result<Shift, RecordError> {
-    let at = |key: &str| -> Result<PathBuf, RecordError> { in_folder(table, dir, key) };
-    let receipts = receipts_of(table, project, dir)?;
-    let evidence = evidence_of(table, project, dir, &receipts)?;
-
-    let punch = text(&at("punch-list")?)?;
-    let mut items = records::items(punch.as_deref());
+    receipts: &[(String, String, String)],
+    items: &mut [ShiftItem],
+) -> Result<Vec<ReceiptLink>, RecordError> {
     let receipt_ids: Vec<String> = receipts.iter().map(|(id, _, _)| id.clone()).collect();
-    let links = records::link_receipts(&mut items, &receipt_ids);
+    let links = records::link_receipts(items, &receipt_ids);
     let pages = super::timeline::receipts_pages(table)?;
-    let mut receipt_links: Vec<ReceiptLink> = links
+    let mut out: Vec<ReceiptLink> = links
         .into_iter()
-        .zip(&receipts)
+        .zip(receipts)
         .map(|((id, item_id), (_, path, _))| {
             let file = format!("{id}{RECEIPT_SUFFIX}");
             let kind = if super::timeline::is_morning(&file) {
@@ -420,7 +413,24 @@ fn load(
             }
         })
         .collect();
-    receipt_links.sort_by(|a, b| a.id.cmp(&b.id));
+    out.sort_by(|a, b| a.id.cmp(&b.id));
+    Ok(out)
+}
+
+fn load(
+    table: &LayoutTable,
+    project: &Path,
+    dir: &Path,
+    who: Identity,
+    session_texts: &[String],
+) -> Result<Shift, RecordError> {
+    let at = |key: &str| -> Result<PathBuf, RecordError> { in_folder(table, dir, key) };
+    let receipts = receipts_of(table, project, dir)?;
+    let evidence = evidence_of(table, project, dir, &receipts)?;
+
+    let punch = text(&at("punch-list")?)?;
+    let mut items = records::items(punch.as_deref());
+    let receipt_links = receipt_links(table, &receipts, &mut items)?;
 
     let segments = text(&at("usage")?.join(SEGMENTS_FILE))?;
     let (tokens, mut models) = records::segments(segments.as_deref());

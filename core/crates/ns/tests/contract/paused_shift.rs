@@ -861,7 +861,7 @@ fn a_done_shift_keeps_its_settings_and_findings_until_it_is_filed() {
     n.prepare();
     n.work();
     let policy = n.text("shifts/night/runtime/shift-policy.json");
-    assert!(!policy.is_empty());
+    assert_ne!(policy, "");
     n.0.file(findings, "{\"id\":\"first\"}\n");
     n.0.file(
         "shifts/night/receipts/architecture.md",

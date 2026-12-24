@@ -101,7 +101,7 @@ fn a_plan_with_no_date_of_its_own_keeps_the_earliest_its_files_show_when_it_is_r
     let place = Place::new("undated");
     place.file("plans/later/.plan-id", "id=0011223344556677\n");
     place.file("plans/later/discussion.md", "# Discussion\n");
-    let day = Duration::from_secs(24 * 60 * 60);
+    let day = Duration::from_hours(24);
     date(&place.at("plans/later/punch-list.md"), UNIX_EPOCH + 2 * day);
     date(&place.at("plans/later/discussion.md"), UNIX_EPOCH + day);
     let (code, said) = place.ns(&["rename", "later", "--to", "Bright house"]);
