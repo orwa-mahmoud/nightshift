@@ -724,6 +724,24 @@ fn a_done_shift_whose_records_cannot_be_read_as_text_ends() {
     }
 }
 
+/// A list that cannot be read is not a done one, and the hold says what is wrong with it.
+#[test]
+fn a_shift_whose_list_is_damaged_is_held_and_told_which_line() {
+    let f = Fixture::new("gate-damaged-list");
+    done_shift(&f, written(), &one_ticked());
+    let list = f.project.join(".nightshift/shifts/night/punch-list.md");
+    let mut bytes = one_ticked().into_bytes();
+    let line = bytes.split(|b| *b == b'\n').count();
+    bytes.push(0xe2);
+    std::fs::write(list, bytes).expect("the damaged list");
+    let held = stop_answer(&f).expect("the shift is held");
+    assert!(
+        held.contains(&format!("line {line} holds bytes that are not UTF-8")),
+        "{held}"
+    );
+    assert!(!ended(&f));
+}
+
 /// A done shift the gate still holds is worked on, so a person who writes in its conversation while
 /// a background session works it takes the shift back: that session ends, and the person's tools
 /// are theirs.

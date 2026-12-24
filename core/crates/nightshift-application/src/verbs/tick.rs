@@ -42,6 +42,13 @@ pub fn run(args: &[String]) -> u8 {
         .then(|| fs::read_to_string(&file).ok())
         .flatten();
     let Some(text) = text else {
+        if let Some(damage) = nightshift_infra::punch_file::unread(&file) {
+            let name = site.name("punch-list");
+            return refuse(
+                &format!("item {name} cannot be read: {}", damage.why),
+                damage.repair,
+            );
+        }
         return refuse(
             &format!("item no punch list at {}", site.name("punch-list")),
             "start a shift with Start, which writes the shift's punch list",

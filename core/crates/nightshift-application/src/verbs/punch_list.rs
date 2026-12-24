@@ -86,6 +86,15 @@ pub fn run(args: &[String]) -> u8 {
         None
     };
     let Some(text) = text else {
+        if let Some(damage) = nightshift_infra::punch_file::unread(&punch) {
+            eprintln!(
+                "punch-list: {} cannot be read: {}; {}",
+                punch.display(),
+                damage.why,
+                damage.repair
+            );
+            return 2;
+        }
         eprintln!("punch-list: no punch list at {}", punch.display());
         return 2;
     };
