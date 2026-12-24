@@ -1,7 +1,7 @@
 import { NAMESPACES } from "@core/constants";
-import { SECOND_MS } from "@core/time";
 import { Stack, Text } from "@mantine/core";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { useNow } from "@shared/hooks/use-now";
+import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { energyAt, type FloorActivity } from "./activity";
 import { useWorkerName } from "./FloorGlance";
@@ -15,18 +15,6 @@ import type { Stage } from "./stage";
 
 /** What becomes of the candidate a competition chose. */
 const AFTER_VERDICT: ReadonlySet<ReviewPhase> = new Set([REVIEW_PHASES.integrated, REVIEW_PHASES.checkFailed, REVIEW_PHASES.mergeFailed]);
-
-/** The person's own clock by the second, while the shift is followed as it happens. */
-const useNow = (runs: boolean): number => {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!runs) return undefined;
-    setNow(Date.now());
-    const timer = setInterval(() => { setNow(Date.now()); }, SECOND_MS);
-    return () => { clearInterval(timer); };
-  }, [runs]);
-  return now;
-};
 
 const Section = ({ title, name, children }: Readonly<{ title: string; name: string; children: ReactNode }>) => (
   <Stack gap={2} data-testid={`floor-scenes-${name}`}>
