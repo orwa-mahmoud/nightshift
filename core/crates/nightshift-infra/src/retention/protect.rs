@@ -28,7 +28,12 @@ fn left_out(site: &Site, u: &Unit) -> Vec<String> {
     });
     let done: Vec<(String, String)> = filed_paths(site, &u.path, "punch-list")
         .iter()
-        .filter_map(|list| fs::read_to_string(list).ok())
+        .filter_map(|list| {
+            crate::record_files::text(list).unwrap_or_else(|e| {
+                eprintln!("retain-history: {} cannot be read: {e}", list.display());
+                None
+            })
+        })
         .flat_map(|text| delivery::completed(&text))
         .collect();
     delivery::parse(&summary).coverage(Some(&done)).missing

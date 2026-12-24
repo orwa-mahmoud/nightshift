@@ -62,6 +62,18 @@ pub fn armed_shift(site: &Site) -> Option<String> {
     ns.join(rel).is_file().then(|| WHOLE_WORKSPACE.to_owned())
 }
 
+/// Whether the plain file `list` holds an open box; one that cannot be read is taken to hold one,
+/// so nothing is removed on a guess.
+fn holds_open_box(list: &Path) -> bool {
+    match crate::record_files::text(list) {
+        Ok(text) => text.is_some_and(|t| count_boxes(&t, ' ') > 0),
+        Err(e) => {
+            eprintln!("retain-history: {} cannot be read: {e}", list.display());
+            true
+        }
+    }
+}
+
 /// Whether a filed folder still holds work: an armed marker, or, when no shift claimed it, an
 /// open box in its punch list or shipped list.
 #[must_use]
@@ -75,10 +87,9 @@ pub fn has_open_work(dir: &Path) -> bool {
     if is_plain_file(&dir.join(".shift-id")) {
         return false;
     }
-    ["punch-list.md", "shipped.md"].iter().any(|name| {
-        let f = dir.join(name);
-        is_plain_file(&f) && fs::read_to_string(&f).is_ok_and(|t| count_boxes(&t, ' ') > 0)
-    })
+    ["punch-list.md", "shipped.md"]
+        .iter()
+        .any(|name| holds_open_box(&dir.join(name)))
 }
 
 /// Whether a filed shift folder still holds work: at its top as an older layout filed it, or in
@@ -88,9 +99,9 @@ fn shift_open_work(site: &Site, dir: &Path) -> bool {
         return true;
     }
     !is_plain_file(&dir.join(".shift-id"))
-        && filed_paths(site, dir, "punch-list").iter().any(|f| {
-            is_plain_file(f) && fs::read_to_string(f).is_ok_and(|t| count_boxes(&t, ' ') > 0)
-        })
+        && filed_paths(site, dir, "punch-list")
+            .iter()
+            .any(|list| holds_open_box(list))
 }
 
 /// Whether a name under the archive root is one a shift is filed as: a date, a date with a shift
@@ -618,6 +629,16 @@ mod tests {
         assert!(!filed_name(&shift, name));
         fs::write(shift.join(".shift-id"), "a1\n").expect("its id");
         assert!(filed_name(&shift, name));
+    }
+
+    #[test]
+    fn a_filed_list_with_a_damaged_byte_still_holds_its_open_work() {
+        let scratch = crate::scratch::Scratch::new(&std::env::temp_dir()).expect("a folder");
+        let list = scratch.path().join("punch-list.md");
+        fs::write(&list, b"## Items\n\n- [ ] **1. Caf\xe9.**\n").expect("the damaged list");
+        assert!(has_open_work(scratch.path()));
+        fs::write(&list, b"## Items\n\n- [x] **1. Caf\xe9.**\n").expect("the damaged list");
+        assert!(!has_open_work(scratch.path()));
     }
 
     #[test]
