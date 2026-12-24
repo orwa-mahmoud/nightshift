@@ -6,7 +6,7 @@ import { DRAFT_KINDS, DRAFT_STATES } from "@contracts/drafts";
 import { NAMESPACES } from "@core/constants";
 import { toggled } from "@core/lists";
 import type { ColumnInput } from "@adapttable/mantine";
-import { ActionIcon, Alert, Button, Checkbox, Chip, Group, Menu, Stack, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, Alert, Button, Checkbox, Chip, Group, Input, Menu, Stack, Text, Tooltip } from "@mantine/core";
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { enumOf } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
@@ -273,7 +273,8 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
     if (isNarrowed && every.some((draft) => state === ALL_STATES || draft.state === state)) {
       return { kind: "empty", message: t("emptyHidden"), action: { label: t("showAll"), onClick: () => { narrow({ priorities: [], tags: [] }); } } };
     }
-    return every.length === 0 || state === DRAFT_STATES.open ? { kind: "empty", message: t("empty"), action: { label: t("new"), onClick: write } } : { kind: "empty", message: t("emptyFound") };
+    if (every.length === 0 || state === DRAFT_STATES.open) return { kind: "empty", message: t("empty"), action: { label: t("new"), onClick: write } };
+    return { kind: "empty", message: t("emptyFound"), action: { label: t("showAll"), onClick: () => { show(DRAFT_STATES.open); } } };
   };
 
   return (
@@ -282,39 +283,43 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
       <PageAction label={t("issues.title")} icon={<IconBrandGithub size={16} />} onClick={() => { setImporting(true); }} />
       <InPageBar slot="tools">
         <ShapeTools>
-          <FilterPopover active={isNarrowed}>
+          <FilterPopover active={isNarrowed || state !== DRAFT_STATES.open}>
             <Stack gap="sm" w={260}>
+              <Input.Wrapper label={t("filter")} labelElement="div">
+                <Chip.Group value={state} onChange={(value) => { show(STATE_CHOICES.find((choice) => choice === value) ?? DRAFT_STATES.open); }}>
+                  <Group gap={6} role="group" aria-label={t("filter")}>
+                    {STATE_CHOICES.map((choice) => (
+                      <Chip key={choice} value={choice} size="sm" variant="light">
+                        {t(`state.${choice}`)}
+                      </Chip>
+                    ))}
+                  </Group>
+                </Chip.Group>
+              </Input.Wrapper>
               <LabelFilters labels={labels} records={every} filter={filter} onChange={narrow} />
             </Stack>
           </FilterPopover>
         </ShapeTools>
       </InPageBar>
-      {/* What is chosen sits beside the states, so choosing one never moves the list under the pointer. */}
-      <Group justify="space-between" gap="xs" mih={32}>
-        <Chip.Group value={state} onChange={(value) => { show(STATE_CHOICES.find((choice) => choice === value) ?? DRAFT_STATES.open); }}>
-          <Group gap={6} role="group" aria-label={t("filter")}>
-            {STATE_CHOICES.map((choice) => (
-              <Chip key={choice} value={choice} size="sm" variant="light">
-                {t(`state.${choice}`)}
-              </Chip>
-            ))}
-          </Group>
-        </Chip.Group>
-        {picked.length > 0 && (
-          <Group gap="xs" data-testid="picked">
-            <Text size="sm">{t("pick.count", { number: picked.length })}</Text>
-            <Button size="compact-sm" variant="subtle" onClick={() => { setChosen([]); }}>
-              {t("pick.clear")}
-            </Button>
-            <Button size="compact-sm" variant="light" leftSection={<IconArchive size={14} />} onClick={() => { setOver({ kind: "drop", drafts: picked }); }}>
-              {t("actions.drop")}
-            </Button>
-            <Button size="compact-sm" leftSection={<IconClipboardPlus size={14} />} onClick={() => { setOver({ kind: "plan", drafts: picked }); }}>
-              {t("actions.toPlan")}
-            </Button>
-          </Group>
-        )}
-      </Group>
+      {/* The room for what is chosen is kept while a draft can be, so choosing one never moves the list under the pointer. */}
+      {(picked.length > 0 || shown.some((draft) => draft.state === DRAFT_STATES.open)) && (
+        <Group justify="flex-end" gap="xs" mih={32}>
+          {picked.length > 0 && (
+            <Group gap="xs" data-testid="picked">
+              <Text size="sm">{t("pick.count", { number: picked.length })}</Text>
+              <Button size="compact-sm" variant="subtle" onClick={() => { setChosen([]); }}>
+                {t("pick.clear")}
+              </Button>
+              <Button size="compact-sm" variant="light" leftSection={<IconArchive size={14} />} onClick={() => { setOver({ kind: "drop", drafts: picked }); }}>
+                {t("actions.drop")}
+              </Button>
+              <Button size="compact-sm" leftSection={<IconClipboardPlus size={14} />} onClick={() => { setOver({ kind: "plan", drafts: picked }); }}>
+                {t("actions.toPlan")}
+              </Button>
+            </Group>
+          )}
+        </Group>
+      )}
       {leaving !== null && (
         <Went
           projectId={projectId}

@@ -1,7 +1,8 @@
 import { NAMESPACES } from "@core/constants";
-import { Button, Group, Select, TextInput } from "@mantine/core";
+import { Button, Select, Stack, TextInput } from "@mantine/core";
+import { FilterPopover, ShapeTools } from "@shared/table/TableTools";
+import { IN_POPOVER } from "@shared/ui/in-popover";
 import { useClearButtons } from "@shared/ui/use-clear-button";
-import { IconCalendar, IconFolder, IconSparkles, IconUser } from "@tabler/icons-react";
 import { useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { dayValue, defaultRange, PERIODS, type ModelChoice, type Period } from "./usage-filter";
@@ -80,7 +81,7 @@ interface Props {
   readonly reversed: boolean;
 }
 
-/** The period, project, teammate and model the History page counts, set from the page bar. */
+/** The period, project, teammate and model the History page counts, behind the filter button of the page bar. */
 export const UsageFilters = ({ filter, choices, projects, teammates, reversed }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.history);
   const clearButton = useClearButtons();
@@ -89,96 +90,82 @@ export const UsageFilters = ({ filter, choices, projects, teammates, reversed }:
   const chosen = choices.some((choice) => choice.name === state.model) ? state.model : null;
   const narrowed = state.period !== PERIODS.all || state.model !== null || state.project !== null || state.teammate !== null;
   return (
-    <Group gap="xs" wrap="nowrap">
-      <Select
-        size="sm"
-        w={176}
-        radius="xl"
-        aria-label={t("filters.period")}
-        leftSection={<IconCalendar size={16} />}
-        value={state.period}
-        allowDeselect={false}
-        onChange={(value) => { if (isPeriod(value)) filter.choosePeriod(value); }}
-        data={Object.values(PERIODS).map((value) => ({ value, label: t(`filters.periods.${value}`) }))}
-      />
-      {state.period === PERIODS.custom && (
-        <>
-          <TextInput
-            type="date"
-            size="sm"
-            radius="xl"
-            w={156}
-            aria-label={t("filters.from")}
-            value={state.from ?? ""}
-            max={state.to ?? today}
-            error={reversed}
-            onChange={(event) => { filter.setFrom(event.currentTarget.value); }}
+    <ShapeTools>
+      <FilterPopover active={narrowed}>
+        <Stack gap="sm" w={260}>
+          <Select
+            label={t("filters.period")}
+            value={state.period}
+            allowDeselect={false}
+            onChange={(value) => { if (isPeriod(value)) filter.choosePeriod(value); }}
+            data={Object.values(PERIODS).map((value) => ({ value, label: t(`filters.periods.${value}`) }))}
+            comboboxProps={IN_POPOVER}
           />
-          <TextInput
-            type="date"
-            size="sm"
-            radius="xl"
-            w={156}
-            aria-label={t("filters.to")}
-            value={state.to ?? ""}
-            min={state.from ?? undefined}
-            max={today}
-            error={reversed}
-            onChange={(event) => { filter.setTo(event.currentTarget.value); }}
+          {state.period === PERIODS.custom && (
+            <>
+              <TextInput
+                type="date"
+                label={t("filters.from")}
+                value={state.from ?? ""}
+                max={state.to ?? today}
+                error={reversed}
+                onChange={(event) => { filter.setFrom(event.currentTarget.value); }}
+              />
+              <TextInput
+                type="date"
+                label={t("filters.to")}
+                value={state.to ?? ""}
+                min={state.from ?? undefined}
+                max={today}
+                error={reversed && t("filters.reversed")}
+                onChange={(event) => { filter.setTo(event.currentTarget.value); }}
+              />
+            </>
+          )}
+          <Select
+            label={t("filters.project")}
+            placeholder={t("filters.allProjects")}
+            value={projects.some((project) => project.projectId === state.project) ? state.project : null}
+            clearable
+            clearButtonProps={clearButton(t("filters.project"))}
+            searchable
+            nothingFoundMessage={t("filters.noProject")}
+            onChange={filter.setProject}
+            data={projects.map((project) => ({ value: project.projectId, label: project.name }))}
+            comboboxProps={IN_POPOVER}
           />
-        </>
-      )}
-      <Select
-        size="sm"
-        w={176}
-        radius="xl"
-        aria-label={t("filters.project")}
-        leftSection={<IconFolder size={16} />}
-        placeholder={t("filters.allProjects")}
-        value={projects.some((project) => project.projectId === state.project) ? state.project : null}
-        clearable
-        clearButtonProps={clearButton(t("filters.project"))}
-        searchable
-        nothingFoundMessage={t("filters.noProject")}
-        onChange={filter.setProject}
-        data={projects.map((project) => ({ value: project.projectId, label: project.name }))}
-      />
-      {teammates.length > 0 && (
-        <Select
-          size="sm"
-          w={176}
-          radius="xl"
-          aria-label={t("filters.teammate")}
-          leftSection={<IconUser size={16} />}
-          placeholder={t("filters.allTeammates")}
-          value={state.teammate !== null && teammates.includes(state.teammate) ? state.teammate : null}
-          clearable
-          clearButtonProps={clearButton(t("filters.teammate"))}
-          searchable
-          nothingFoundMessage={t("filters.noTeammate")}
-          onChange={filter.setTeammate}
-          data={[...teammates]}
-        />
-      )}
-      <Select
-        size="sm"
-        w={188}
-        radius="xl"
-        aria-label={t("filters.model")}
-        leftSection={<IconSparkles size={16} />}
-        placeholder={t("filters.allModels")}
-        value={chosen}
-        clearable
-        clearButtonProps={clearButton(t("filters.model"))}
-        searchable
-        nothingFoundMessage={t("filters.noModel")}
-        onChange={filter.setModel}
-        data={choices.map((choice) => choice.name)}
-      />
-      {/* Hidden rather than gone while nothing is narrowed, so the filters beside it never move under the pointer. */}
-      <Button variant="subtle" size="sm" radius="xl" onClick={filter.clear} style={{ visibility: narrowed ? "visible" : "hidden" }}>
-        {t("filters.clear")}
-      </Button>
-    </Group>
+          {teammates.length > 0 && (
+            <Select
+              label={t("filters.teammate")}
+              placeholder={t("filters.allTeammates")}
+              value={state.teammate !== null && teammates.includes(state.teammate) ? state.teammate : null}
+              clearable
+              clearButtonProps={clearButton(t("filters.teammate"))}
+              searchable
+              nothingFoundMessage={t("filters.noTeammate")}
+              onChange={filter.setTeammate}
+              data={[...teammates]}
+              comboboxProps={IN_POPOVER}
+            />
+          )}
+          <Select
+            label={t("filters.model")}
+            placeholder={t("filters.allModels")}
+            value={chosen}
+            clearable
+            clearButtonProps={clearButton(t("filters.model"))}
+            searchable
+            nothingFoundMessage={t("filters.noModel")}
+            onChange={filter.setModel}
+            data={choices.map((choice) => choice.name)}
+            comboboxProps={IN_POPOVER}
+          />
+          {/* It stays while there is nothing to clear, so pressing it never drops the focus out of the window of filters. */}
+          <Button variant="subtle" size="compact-sm" data-disabled={!narrowed || undefined} aria-disabled={!narrowed} onClick={() => { if (narrowed) filter.clear(); }}>
+            {t("filters.clear")}
+          </Button>
+        </Stack>
+      </FilterPopover>
+    </ShapeTools>
   );
 };
