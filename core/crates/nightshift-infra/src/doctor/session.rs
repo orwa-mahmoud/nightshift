@@ -5,7 +5,7 @@ use std::fs;
 
 use nightshift_domain::watch_reason;
 
-use super::{command, is_link, Act, Origin, Report, Seen};
+use super::{is_link, stop_command, Act, Origin, Report, Seen};
 use crate::process::{pid_alive, recorded, Alive};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
@@ -123,11 +123,7 @@ fn identity_lines(r: &mut Report, seen: &Seen) {
 /// The process lease: who holds it, and what a failed clock-out or a recovery means for it.
 pub(super) fn lease_lines(r: &mut Report, site: &Site, origin: &Origin, seen: &mut Seen) {
     let file = site.path("lease").unwrap_or_default();
-    let stop = format!(
-        "{} --project {}",
-        command("stop-shift"),
-        origin.host.display()
-    );
+    let stop = format!("{} --project {}", stop_command(site), origin.as_argument());
     if fs::symlink_metadata(&file).is_err() {
         if seen.armed && !seen.sid.is_empty() {
             r.warn(said!(
