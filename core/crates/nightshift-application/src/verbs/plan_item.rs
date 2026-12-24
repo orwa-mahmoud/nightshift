@@ -302,7 +302,12 @@ fn move_item(a: &Args) -> Result<String, Die> {
         return Err(both());
     }
     nightshift_infra::write::replace(&p.src, &rest).map_err(|_| both())?;
-    if let Err(why) = nightshift_infra::trail::refresh_held(&p.site, &[]) {
+    let to = Some(shift_name(&dst_text))
+        .filter(|title| !title.is_empty())
+        .unwrap_or_else(|| a.to.clone());
+    let followed = nightshift_infra::drafts::item_moved(&p.site, &a.id, &dst, &to)
+        .and_then(|()| nightshift_infra::trail::refresh_held(&p.site, &[]));
+    if let Err(why) = followed {
         eprintln!(
             "plan-item: the item moved, but links to it were not updated; run ns pages: {why}"
         );

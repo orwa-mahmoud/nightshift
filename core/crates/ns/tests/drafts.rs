@@ -317,9 +317,18 @@ fn a_draft_goes_back_on_the_list_only_when_its_plan_no_longer_holds_its_item() {
     );
     assert_eq!(place.titles(), [] as [String; 0]);
 
+    // Moved to another plan, it is that one the draft names and the owner is sent to.
     let list = place.read("plans/next-week/punch-list.md");
+    let item = &nightshift_domain::punch::item_ids(&list)[0];
+    place.done(&["plan-item", item, "--from", "Next week", "--to", "Later"]);
+    let record = place.done(&["draft", "show", &id]);
+    assert!(record.contains("[Later]("), "{record}");
+    let (_, out) = place.ns(&["draft", "reopen", &id]);
+    assert!(out.contains("take the item out of Later first"), "{out}");
+
+    let list = place.read("plans/later/punch-list.md");
     let (above, _) = list.split_once("- [ ] **Measure runs.**").unwrap();
-    place.file("plans/next-week/punch-list.md", above);
+    place.file("plans/later/punch-list.md", above);
     place.done(&["draft", "reopen", &id]);
     assert_eq!(place.titles(), ["Measure runs"]);
 }

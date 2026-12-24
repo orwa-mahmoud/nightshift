@@ -313,7 +313,21 @@ pub fn closed_at(now: &str, reason: &str) -> String {
     }
 }
 
-/// The name of the list that took `kept`, while its item there is still open.
+/// The item `id` was moved to the list at `file`, which people call `name`: the draft it was made
+/// from says so.
+///
+/// # Errors
+/// The draft's record cannot be written.
+pub fn item_moved(site: &Site, id: &str, file: &Path, name: &str) -> Result<(), String> {
+    let made_from = |k: &Kept| k.draft.taken_by().is_some_and(|(_, _, item)| item == id);
+    match all(site).into_iter().find(made_from) {
+        Some(mut kept) => taken(&mut kept, file, name, id),
+        None => Ok(()),
+    }
+}
+
+/// The name of the list that took `kept`, as the list itself gives it, while its item there is
+/// still open.
 ///
 /// # Errors
 /// The list is there and cannot be read.
@@ -330,7 +344,8 @@ pub fn held_by(kept: &Kept) -> Result<Option<String>, String> {
     let open = punch::items(&text)
         .iter()
         .any(|i| i.id == id && i.state == ItemState::Open);
-    Ok(open.then(|| name.to_owned()))
+    let now = punch::shift_name(&text);
+    Ok(open.then(|| if now.is_empty() { name.to_owned() } else { now }))
 }
 
 /// What is left of the table once its entries are files: each line as written, without the blank
