@@ -139,7 +139,7 @@ const PARTS: Readonly<Record<string, ReactNode>> = {
   "features/shifts/ShiftsPanel.tsx": <ShiftsPanel projectId="p1" />,
   "features/shifts/WaitingChanges.tsx": <WaitingChanges projectId="p1" shift={NIGHT} />,
   "features/shifts/shift-panels.tsx": <ShiftActions projectId="p1" shift={NIGHT} work={NOBODY} />,
-  "shared/catalogs/use-catalog-actions.ts": <Offers useChanges={() => { useCatalogActions(null, [], () => undefined); }} />,
+  "shared/catalogs/use-catalog-actions.ts": <Offers useChanges={() => { useCatalogActions(null, [], () => true); }} />,
   "shared/projects/MigrateRecords.tsx": <MigrateRecords project={{ id: "p1", name: "harbor" }} description="Migrate harbor." onDone={() => Promise.resolve()} />,
   "shared/projects/RecordsFolder.tsx": <RecordsFolder>{null}</RecordsFolder>,
   "shared/settings/HistoryRulesActions.tsx": <HistoryRulesActions />,

@@ -45,7 +45,10 @@ const Profiles = ({ catalog, catalogs, projects }: Readonly<{ catalog: Catalog; 
   useEffect(() => {
     if (copies > 0) nameField.current?.focus();
   }, [copies]);
-  useCatalogActions(null, [catalog], (_, key) => { void navigate(profilePath(key), { replace: true }); });
+  useCatalogActions(null, [catalog], (_, key) => {
+    void navigate(profilePath(key), { replace: true });
+    return true;
+  });
   const { entries, problems } = catalog;
   // A broken profile is in its folder too, so its key is taken as well.
   const taken = [...entries.map((entry) => entry.key), ...problems.flatMap((problem) => (problem.key === null ? [] : [problem.key]))];

@@ -4,7 +4,7 @@ import { CATALOG_REFUSALS, CATALOG_SCOPES, CATALOG_SOURCES } from "@contracts/ca
 import { CHAT_PATHS } from "@contracts/chat";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { SETTINGS_PATH } from "@shared/more-pages";
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { agentOf, overviewOf } from "../../../test/agents";
@@ -337,6 +337,22 @@ describe("the catalogs page", () => {
     fireEvent.click(within(await screen.findByRole("dialog", { name: "Leave without saving?" })).getByRole("button", { name: "Leave" }));
     await waitFor(() => { expect(screen.getByTestId("catalog-entry")).toHaveAttribute("data-key", "house/quick"); });
     expect(screen.queryByTestId("entry-form")).toBeNull();
+  });
+
+  it("asks before an agent that opens another entry loses the words typed in this one", async () => {
+    serve();
+    const catalog = await show();
+    fireEvent.click((await openEntry("House lint")).getByRole("button", { name: "Edit" }));
+    const title = () => within(screen.getByTestId("entry-form")).getByRole("textbox", { name: "Title" });
+    await screen.findByTestId("entry-form");
+    fireEvent.change(title(), { target: { value: "Lint it all" } });
+    const opens = (key: string, id: string) => act(() => catalog.execute({ key: "catalogs.open", args: { catalog: "gates", key }, idempotencyKey: id, byPerson: true }));
+    // The entry that is open already stays as it is, words and all.
+    expect((await opens("house/lint", "o1")).status).toBe("executed");
+    expect((await opens("languages/go", "o2")).status).toBe("failed");
+    expect(title()).toHaveValue("Lint it all");
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Leave without saving?" })).getByRole("button", { name: "Leave" }));
+    await waitFor(() => { expect(screen.getByTestId("catalog-entry")).toHaveAttribute("data-key", "languages/go"); });
   });
 
   it("names what is wrong with a short name before anything is sent", async () => {

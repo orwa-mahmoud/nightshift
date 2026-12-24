@@ -71,8 +71,8 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
   const [taken, setTaken] = useState<TakenBy | null>(null);
   /** What is typed into the open entry's form and not saved; the reader draws the entry anew when it fills the screen. */
   const typed = useRef<{ readonly key: string; readonly draft: EntryDraft } | null>(null);
-  /** Where the person was going when typed words would have been lost: another entry's key, or null for the page. */
-  const [leaving, setLeaving] = useState<{ readonly to: string | null } | null>(null);
+  /** The move that waits for the person's word, since it would lose what is typed. */
+  const [leaving, setLeaving] = useState<{ readonly go: () => void } | null>(null);
   /** The project whose own folders are shown. */
   const chosen = useChosenProject(place);
   const send = useCatalogChange(place, name);
@@ -92,14 +92,23 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
     setOpen(next);
   };
   const navigate = useNavigate();
-  /** Shows a kind, or one of its entries. The profiles live in Settings, so that is where one opens. */
-  const show = (catalogName: string, key: string | null) => {
+  /** Makes a move that closes the open entry, once the person lets go of what is typed there; false while they are asked. */
+  const leave = (go: () => void): boolean => {
+    if (typed.current === null) go();
+    else setLeaving({ go });
+    return typed.current === null;
+  };
+  /** Shows a kind, or one of its entries, and says whether it is shown. The profiles live in Settings, so that is where one opens. */
+  const show = (catalogName: string, key: string | null): boolean => {
     if (catalogName === PROFILES_CATALOG) {
       void navigate(profilePath(key));
-      return;
+      return true;
     }
-    onName(catalogName);
-    openNow(key === null ? null : { catalog: catalogName, key });
+    if (key !== null && open?.catalog === catalogName && open.key === key) return true;
+    return leave(() => {
+      onName(catalogName);
+      openNow(key === null ? null : { catalog: catalogName, key });
+    });
   };
   useCatalogActions(place, catalogs, show);
 
@@ -138,10 +147,7 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
     return [record(openCatalog, open.key, openCatalog.entries.find((entry) => entry.key === open.key)?.title ?? open.key)];
   }, [openCatalog, open, inList, listed, record]);
   const goTo = (key: string | null) => { openNow(key === null || openCatalog === undefined ? null : { catalog: openCatalog.name, key }); };
-  const openInCatalog = (key: string | null) => {
-    if (typed.current === null) goTo(key);
-    else setLeaving({ to: key });
-  };
+  const openInCatalog = (key: string | null) => { leave(() => { goTo(key); }); };
 
   const toggle = (key: string) => {
     setFoldedKeys((current) => {
@@ -272,7 +278,7 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
           body={t("leave.body", { title: openCatalog?.entries.find((entry) => entry.key === open?.key)?.title ?? open?.key ?? "" })}
           action={t("leave.go")}
           onClose={() => { setLeaving(null); }}
-          onConfirm={() => { goTo(leaving.to); }}
+          onConfirm={leaving.go}
         />
       )}
     </Stack>
