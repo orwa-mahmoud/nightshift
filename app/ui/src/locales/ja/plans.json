@@ -3,8 +3,10 @@
   "columns": {
     "name": "計画",
     "items": "項目",
-    "agents": "エージェント"
+    "agents": "エージェント",
+    "created": "作成日"
   },
+  "created": "{{when}}に作成",
   "empty": "このプロジェクトに開始待ちの計画はありません。",
   "contract": "契約",
   "items": "項目",

@@ -3,8 +3,10 @@
   "columns": {
     "name": "Plan",
     "items": "Items",
-    "agents": "Agents"
+    "agents": "Agents",
+    "created": "Created"
   },
+  "created": "Created {{when}}",
   "empty": "No plans waiting in this project.",
   "contract": "Contract",
   "items": "Items",

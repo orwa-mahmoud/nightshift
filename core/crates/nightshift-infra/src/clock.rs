@@ -1,7 +1,12 @@
 //! Times as a person at this computer reads them: local date and time with the computer's own UTC
 //! offset, `2026-10-08 07:12 (UTC+04:00)`. Fields a program reads back keep UTC epochs.
 
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use chrono::{DateTime, Local, TimeZone};
+
+/// A UTC moment to the second, `2026-12-12T08:00:00Z`.
+const UTC_MOMENT: &str = "%Y-%m-%dT%H:%M:%SZ";
 
 /// Whether a time is written to the minute or to the second.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -159,7 +164,21 @@ pub fn utc_stamp() -> String {
 /// Now in UTC to the second, `2026-12-12T08:00:00Z`: when a scheduled run started or ended.
 #[must_use]
 pub fn utc_moment() -> String {
-    chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
+    chrono::Utc::now().format(UTC_MOMENT).to_string()
+}
+
+/// The UNIX epoch `seconds` as [`utc_moment`] writes it, or `None` when it is not a representable
+/// moment.
+#[must_use]
+pub fn utc_moment_at(seconds: i64) -> Option<String> {
+    DateTime::from_timestamp(seconds, 0).map(|m| m.format(UTC_MOMENT).to_string())
+}
+
+/// A file's time as a UNIX epoch; `None` for one before 1970.
+#[must_use]
+pub fn epoch_of(time: SystemTime) -> Option<i64> {
+    let since = time.duration_since(UNIX_EPOCH).ok()?;
+    i64::try_from(since.as_secs()).ok()
 }
 
 /// The UTC moment to the millisecond, `2026-12-06T05:00:00.000Z`: how the app stamps a chat's

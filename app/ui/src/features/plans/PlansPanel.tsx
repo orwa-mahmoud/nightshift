@@ -8,6 +8,8 @@ import { RecordReader } from "@shared/records/RecordReader";
 import type { Plan } from "@contracts/plans";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardTitle } from "@shared/table/CardTitle";
+import { lineCell } from "@shared/table/cells";
+import { useFormat } from "@shared/format";
 import type { ColumnInput } from "@adapttable/mantine";
 import { useCallback, useMemo, useState } from "react";
 import { IconClipboardList, IconArrowsMaximize } from "@tabler/icons-react";
@@ -27,6 +29,13 @@ import { PagePrimary } from "@shared/ui/PageActions";
 import { useProjectSession } from "@shared/chat/use-project-session";
 
 const PERCENT = 100;
+/** The columns the sort menu starts with the newest of. */
+const NEWEST_FIRST = ["created"];
+
+const createdOf = (plan: Plan): string => plan.created ?? "";
+
+/** The plans with the one made last on top; one whose date cannot be read comes after the rest. */
+const newestFirst = (plans: readonly Plan[]): Plan[] => plans.toSorted((left, right) => createdOf(right).localeCompare(createdOf(left)));
 
 const openItemsOf = (plan: Plan): number => plan.items.filter((item) => item.state === ITEM_STATES.open).length;
 
@@ -62,7 +71,15 @@ const itemsCell = (plan: Plan) => <OpenItems plan={plan} />;
 
 const agentsCell = (plan: Plan) => <AssignedAgents assigned={plan.assigned} />;
 
-/** One plan's card: its name, how many of its items are still open, and the agents they are assigned to. */
+/** The day and time a plan was made. */
+const Created = ({ plan }: Readonly<{ plan: Plan }>) => {
+  const { t } = useTranslation(NAMESPACES.plans);
+  const format = useFormat();
+  if (plan.created === null) return null;
+  return <Text size="xs" c="dimmed">{t("created", { when: format.dateTime(plan.created) })}</Text>;
+};
+
+/** One plan's card: its name, how many of its items are still open, when it was made, and the agents its items are assigned to. */
 const PlanCard = ({ plan, onRead }: Readonly<{ plan: Plan; onRead: (plan: Plan) => void }>) => (
   <Stack gap="xs" data-testid="plan-card">
     <Group gap={8} wrap="nowrap">
@@ -75,16 +92,19 @@ const PlanCard = ({ plan, onRead }: Readonly<{ plan: Plan; onRead: (plan: Plan) 
       <OpenItems plan={plan} />
       <ReadPlan plan={plan} onRead={onRead} />
     </Group>
+    <Created plan={plan} />
     {/* The Coordinator alone is every plan's crew. */}
     {assignedInAll(plan.assigned) > 1 && <AssignedAgents assigned={plan.assigned} />}
   </Stack>
 );
 
-/** A project's waiting plans, each with how many items it holds and how many are open. */
+/** A project's waiting plans, the newest first, each with how many items it holds and how many are open. */
 export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { t: tCommon } = useTranslation();
+  const format = useFormat();
   const plans = usePlans(projectId);
+  const rows = useMemo(() => newestFirst(plans.data?.plans ?? []), [plans.data]);
   const { start, failure } = useProjectSession(projectId, SESSION_PURPOSES.plan, t("new.needsAgent"));
   const templates = useContractTemplates(projectId);
   const [choosing, setChoosing] = useState(false);
@@ -111,17 +131,18 @@ export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const readPlan = useCallback((plan: Plan) => { setReading(plan.key); }, []);
   const planCard = useCallback((plan: Plan) => <PlanCard plan={plan} onRead={readPlan} />, [readPlan]);
   const planEntries = useMemo<readonly RecordEntry[]>(
-    () => (plans.data?.plans ?? []).map((plan) => ({ key: plan.key, title: plan.name, filePath: plan.path, render: () => <PlanView plan={plan} /> })),
-    [plans.data],
+    () => rows.map((plan) => ({ key: plan.key, title: plan.name, filePath: plan.path, render: () => <PlanView plan={plan} /> })),
+    [rows],
   );
   const planColumns = useMemo<ColumnInput<Plan>[]>(
     () => [
       { key: "name", header: t("columns.name"), sortable: true },
       { key: "items", header: t("columns.items"), sortable: true, sortValue: (plan) => plan.items.length, accessor: itemsCell },
       { key: "agents", header: t("columns.agents"), sortable: true, sortValue: (plan) => assignedInAll(plan.assigned), accessor: agentsCell },
+      { key: "created", header: t("columns.created"), sortable: true, sortValue: createdOf, accessor: lineCell((plan) => format.dateTime(plan.created)) },
       { key: "actions", header: tCommon("columns.actions"), accessor: readCell(readPlan) },
     ],
-    [t, tCommon, readPlan],
+    [t, tCommon, readPlan, format],
   );
 
   useAction(
@@ -158,11 +179,12 @@ export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
           <CatalogTable<Plan>
             tableId={`plans-${projectId}`}
             label={t("table")}
-            rows={plans.data?.plans ?? []}
+            rows={rows}
             rowKey={(plan) => plan.key}
             onRowClick={(plan) => { openPlan(plan.key); }}
             columns={planColumns}
             card={planCard}
+            highestFirst={NEWEST_FIRST}
           />
         )}
       </QueryState>

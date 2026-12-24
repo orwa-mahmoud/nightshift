@@ -96,6 +96,8 @@ pub struct Plan {
     pub items: Vec<PlanItem>,
     /// The plan's attribution record, when it has one.
     pub record: Option<String>,
+    /// When the plan was made, in UTC; `None` for a plan read from its text alone.
+    pub created: Option<String>,
 }
 
 impl Roles {
@@ -315,6 +317,7 @@ pub fn plan(key: &str, markdown: &str, record: Option<String>) -> Plan {
         contract,
         items: plan_items(&lines.unwrap_or_default()),
         record,
+        created: None,
     }
 }
 

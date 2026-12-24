@@ -3,8 +3,10 @@
   "columns": {
     "name": "计划",
     "items": "条目",
-    "agents": "智能体"
+    "agents": "智能体",
+    "created": "创建时间"
   },
+  "created": "创建于 {{when}}",
   "empty": "这个项目没有等待中的计划。",
   "contract": "约定",
   "items": "条目",
