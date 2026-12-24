@@ -254,7 +254,7 @@ fn with_the_setting_off_they_stay_at_archive_too_and_resources_still_go() {
     assert_eq!(databases(&f), Vec::<String>::new(), "{said}");
 }
 
-/// The shift's choice outlives the policy that froze it, which is filed as the shift ends.
+/// The shift's choice outlives the policy that froze it: the ending records it too.
 #[test]
 fn an_ended_shift_keeps_the_choice_it_was_worked_with() {
     let f = shift("cleanup-ended", ONE);

@@ -20,7 +20,7 @@ const LIVE: [&str; 7] = [
 ];
 
 /// The field of a claim that names no shift id: the live shift that made it.
-const CLAIMED_FOR: &str = "shift";
+pub(crate) const CLAIMED_FOR: &str = "shift";
 
 /// The field of a filed shift's claim that gives the day it was archived.
 const ARCHIVED_ON: &str = "archived";

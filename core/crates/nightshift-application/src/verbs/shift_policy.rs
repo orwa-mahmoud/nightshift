@@ -17,7 +17,6 @@ const SUBCOMMANDS: &[&str] = &[
     "defaults-set",
     "resolve",
     "migrate",
-    "archive",
 ];
 
 fn usage() -> u8 {
@@ -128,7 +127,6 @@ pub fn run(args: &[String]) -> u8 {
             println!("{}", read_defaults(&site).0.json());
             0
         }
-        Some("archive") => archive(&site),
         _ => die("this subcommand is not available in the native core yet", 2),
     }
 }
@@ -161,58 +159,6 @@ fn set(site: &Site, args: &Args) -> u8 {
         }
         Err((code, message)) => die(&message, code),
     }
-}
-
-/// `archive`: move tonight's policy into the shift's own archive folder, at the path it has live,
-/// so the archive reads like the live site. A different policy already filed there is refused.
-fn archive(site: &Site) -> u8 {
-    let Some(policy) = site.path("shift-policy") else {
-        return die("no shift-policy.json to archive", 3);
-    };
-    let text = fs::read_to_string(&policy).ok();
-    match ShiftPolicy::read(text.as_deref()) {
-        ShiftPolicy::Absent => return die("no shift-policy.json to archive", 3),
-        ShiftPolicy::Malformed(reason) => {
-            return die(&format!("invalid shift-policy.json: {reason}"), 2)
-        }
-        ShiftPolicy::Ok(_) => {}
-    }
-    let Some(id) = nightshift_infra::work_target::policy_shift_id(site) else {
-        return die("shift-policy.json carries no shiftId", 2);
-    };
-    let Ok(dated) = nightshift_infra::archive::group(site, &nightshift_infra::clock::today(), &id)
-    else {
-        return die(&nightshift_infra::archive::root_outside(site), 2);
-    };
-    if dated.is_symlink() {
-        return die("refuse to write through a symlink archive path", 2);
-    }
-    let Some(rel) = site.layout().relative("shift-policy", "") else {
-        return die("this layout keeps no shift policy", 2);
-    };
-    let dest = dated.join(nightshift_domain::layout::filed_rel(&rel));
-    if dest.is_symlink() || dest.is_dir() {
-        return die(&format!("refuse to write through {}", dest.display()), 2);
-    }
-    if let Some(dir) = dest.parent() {
-        if fs::create_dir_all(dir).is_err() {
-            return die(&format!("cannot create {}", dir.display()), 2);
-        }
-    }
-    if dest.is_file() && fs::read(&dest).ok() != fs::read(&policy).ok() {
-        return die(
-            &format!(
-                "a different shift policy is already filed at {}; the live one is unchanged",
-                dest.display()
-            ),
-            2,
-        );
-    }
-    if fs::rename(&policy, &dest).is_err() {
-        return die(&format!("cannot archive {}", policy.display()), 2);
-    }
-    println!("{}", dest.display());
-    0
 }
 
 fn get(site: &Site) -> u8 {

@@ -342,9 +342,9 @@ fn file_receipts(f: &mut Filing, open: &[String]) -> Result<(), Fatal> {
 }
 
 /// The shift's own records follow it once it has ended: its usage readings, what it used of the
-/// computer, its policy, its log.
+/// computer, its findings, its policy, its log.
 fn file_own(site: &Site, f: &mut Filing, t: &Target, lines: &mut Vec<String>) -> Result<(), Fatal> {
-    for key in ["usage", computer_use::RECORD] {
+    for key in ["usage", "evidence", computer_use::RECORD] {
         if let Some(record) = site.path(key).filter(|folder| is_plain_folder(folder)) {
             let name = record
                 .file_name()

@@ -32,7 +32,7 @@ and hook from `core/crates/ns/tests/fixtures/shell/`: what each prints, exits wi
 | Findings ledger | `core/crates/nightshift-domain/src/evidence_ledger.rs`, `core/crates/nightshift-application/src/verbs/evidence.rs` | `core/crates/ns/tests/contract/evidence_ledger.rs`, `core/crates/ns/tests/contract/evidence.rs` |
 | Comparison | `core/crates/nightshift-domain/src/evidence_compare.rs`, `core/crates/nightshift-application/src/verbs/evidence_compare.rs` | `core/crates/ns/tests/contract/evidence_compare.rs` |
 | Morning receipt | `core/crates/nightshift-infra/src/morning.rs`, `core/crates/nightshift-application/src/verbs/morning_receipt.rs` | `core/crates/ns/tests/contract/morning_receipt.rs`, `core/crates/ns/tests/contract/morning_read.rs`, `tests/morning-receipt-docs.bats` |
-| Artifact receipts and archive | `core/crates/nightshift-application/src/verbs/archive_receipts.rs`, `core/crates/nightshift-application/src/verbs/evidence_archive.rs`, `core/crates/nightshift-infra/src/archive.rs` | `core/crates/ns/tests/contract/archive_receipts.rs`, `core/crates/ns/tests/contract/archive_files.rs`, `core/crates/ns/tests/contract/archive_index.rs` |
+| Artifact receipts and archive | `core/crates/nightshift-application/src/verbs/archive_receipts.rs`, `core/crates/nightshift-infra/src/archive.rs` | `core/crates/ns/tests/contract/archive_receipts.rs`, `core/crates/ns/tests/contract/archive_files.rs`, `core/crates/ns/tests/contract/archive_index.rs` |
 | Cross-host handoff | `core/crates/nightshift-application/src/verbs/continuity_handoff.rs` | `core/crates/ns/tests/contract/continuity_handoff.rs` |
 
 Schemas: `plugins/nightshift/config/schemas/v1/`. Fixtures: `tests/fixtures/`.

@@ -13,7 +13,6 @@ from it until `migrate` moves it, so upgrading loses nothing.
 
   ns shift-policy --project DIR resolve [--json|--table]
   ns shift-policy --project DIR migrate [--dry-run]
-  ns shift-policy --project DIR archive
 
 migrate moves the remembered composition choices out of shift-defaults.json into the shift block
 of rules.json, the one file the owner edits. It refuses an armed workspace, validates the whole
@@ -21,8 +20,8 @@ destination before replacing anything, keeps a lossless backup of what it read, 
 the second time. Two explicit values that disagree are the owner's to settle: it names both and
 changes neither. --dry-run prints the same report and writes nothing.
 
-Writes only {records}/shifts/<shift>/runtime/shift-policy.json, {records}/shift-defaults.json, and the dated
-archive directory the clock-out gate files the snapshot into. Both writes are refused while the
-shift is armed: composition writes before arming, and hardhat guards the files after.
-Exit: 0 ok · 1 usage · 2 contract failure, naming the field · 3 nothing to read or archive
+Writes only {records}/shifts/<shift>/runtime/shift-policy.json and
+{records}/shift-defaults.json. Both writes are refused while the shift is armed: composition writes
+before arming, and hardhat guards the files after. Archive files the snapshot with its shift.
+Exit: 0 ok · 1 usage · 2 contract failure, naming the field · 3 nothing to read
       · 4 refused while armed · 5 resolve could not load rules.json

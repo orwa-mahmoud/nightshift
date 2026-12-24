@@ -852,3 +852,53 @@ fn a_shift_told_to_keep_merged_worktrees_still_does_when_it_goes_on() {
     n.work();
     assert_eq!(enabled(&n.site()), Ok(false), "once it goes on");
 }
+
+#[test]
+fn a_done_shift_keeps_its_settings_and_findings_until_it_is_filed() {
+    let open = "# Punch List — night\n\n## Shift contract\n\nWork it.\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n";
+    let n = Night::new("done-keeps-settings", open);
+    let findings = "shifts/night/runtime/evidence/findings.jsonl";
+    n.prepare();
+    n.work();
+    let policy = n.text("shifts/night/runtime/shift-policy.json");
+    assert!(!policy.is_empty());
+    n.0.file(findings, "{\"id\":\"first\"}\n");
+    n.0.file(
+        "shifts/night/receipts/architecture.md",
+        "# Architecture\n\nOne module.\n",
+    );
+    let ends = || {
+        n.hook("pulse");
+        n.hook("clock-out-gate");
+        assert!(!n.there("shifts/night/runtime/.shift-armed"), "it ended");
+        assert_eq!(n.text("shifts/night/runtime/shift-policy.json"), policy);
+        assert_eq!(n.text(findings), "{\"id\":\"first\"}\n");
+        assert!(!n.there("archive"), "nothing is filed yet");
+    };
+    n.set_item("- [ ] **1.", "- [x] **1.");
+    ends();
+
+    // More work is added, and the shift ends a second time.
+    let list = n.text("shifts/night/punch-list.md");
+    n.0.file(
+        "shifts/night/punch-list.md",
+        &format!("{list}- [ ] **2. Two.** <!-- id: bb22 -->\n"),
+    );
+    n.prepare();
+    n.work();
+    n.0.file(
+        "shifts/night/receipts/02-two-bb22.md",
+        "# 2. Two\n\nDone.\n",
+    );
+    n.set_item("- [ ] **2.", "- [x] **2.");
+    ends();
+
+    let (out, code) = n.archive(&[]);
+    assert_eq!(code, 0, "{out}");
+    assert!(!n.there("shifts/night"));
+    assert_eq!(n.text("archive/night/runtime/shift-policy.json"), policy);
+    assert_eq!(
+        n.text("archive/night/runtime/evidence/findings.jsonl"),
+        "{\"id\":\"first\"}\n"
+    );
+}

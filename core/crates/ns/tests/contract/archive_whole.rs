@@ -806,15 +806,13 @@ fn still_ignored(f: &Fixture, repository: &Path, prefix: &str) {
 #[test]
 fn the_policy_filed_when_the_shift_ended_is_one_folder_with_the_rest() {
     let f = night("whole-policy");
+    let filed = "archive/night/runtime/shift-policy.json";
+    f.file("archive/night/.shift-id", "abcdef0123456789\n");
     f.file(
-        "shifts/night/runtime/shift-policy.json",
+        filed,
         "{\"schemaVersion\":1,\"shiftId\":\"abcdef0123456789\",\"createdAt\":\"2026-12-11T00:00:00Z\",\"source\":\"start-defaults\",\"deadlineEpoch\":null,\"verificationLevel\":\"final\",\"toolingPolicy\":\"existing-tools\"}\n",
     );
-    let policy = read(&f, "shifts/night/runtime/shift-policy.json");
-    let (out, code) = ns(&f, &["shift-policy", "archive"]);
-    assert_eq!(code, 0, "{out}");
-    let filed = "archive/night/runtime/shift-policy.json";
-    assert_eq!(read(&f, filed), policy);
+    let policy = read(&f, filed);
     let (out, code) = archive(&f);
     assert_eq!(code, 0, "{out}");
     filed_once(&f);

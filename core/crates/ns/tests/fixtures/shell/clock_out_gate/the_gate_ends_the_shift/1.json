@@ -15,27 +15,11 @@
   "changes": [
     {
       "root": 0,
-      "dir": ".nightshift/archive"
-    },
-    {
-      "root": 0,
-      "dir": ".nightshift/archive/night"
-    },
-    {
-      "root": 0,
       "dir": ".nightshift/run"
     },
     {
       "root": 0,
       "dir": ".nightshift/shifts/night/receipts"
-    },
-    {
-      "root": 0,
-      "path": ".nightshift/archive/night/.shift-id",
-      "bytes": {
-        "text": "unknown\nshift=night\n"
-      },
-      "keptTime": false
     },
     {
       "root": 0,
@@ -81,7 +65,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/.ended",
       "bytes": {
-        "text": "shiftId=unknown\narchiveRoot=\narchiveLayout=name\nshiftName=night\narchiveFolder=night\nhost=claude\nendedAt=1797086474\n"
+        "text": "shiftId=unknown\narchiveRoot=\narchiveLayout=name\nshiftName=night\nhost=claude\nendedAt=1797086474\n"
       },
       "keptTime": false
     },

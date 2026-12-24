@@ -794,3 +794,105 @@ fn a_clone_that_pulled_a_migration_finishes_its_own_from_any_change() {
         done(&p, at);
     });
 }
+
+/// The policy the shift `id` ran with.
+fn policy(id: &str) -> String {
+    format!("{{\"schemaVersion\":1,\"shiftId\":\"{id}\",\"createdAt\":\"2026-12-01T00:00:00Z\",\"source\":\"start-defaults\",\"deadlineEpoch\":null,\"verificationLevel\":\"final\",\"toolingPolicy\":\"existing-tools\"}}\n")
+}
+
+/// A project of the current layout whose archive holds a folder of settings for each ending of the
+/// live shift `night` and of the filed shift `dusk`, and one of a shift nobody knows.
+fn with_settings_only(name: &str) -> Project {
+    let p = Project::new(name);
+    p.file("state-version", "4\n");
+    p.file("rules.json", "{}\n");
+    let settings = |folder: &str, id: &str| {
+        p.file(&format!("archive/{folder}/.shift-id"), &format!("{id}\n"));
+        p.file(
+            &format!("archive/{folder}/runtime/shift-policy.json"),
+            &policy(id),
+        );
+    };
+    p.file("shifts/night/punch-list.md", "# Punch List — Night\n");
+    p.file("shifts/night/runtime/.ended", "shiftId=aaaa22\n");
+    p.file("shifts/night/runtime/evidence/findings.jsonl", "");
+    p.file("shifts/night/runtime/usage/marks.tsv", "live\n");
+    p.file("shifts/night/receipts/morning-2026-12-01-aaaa11.md", "#\n");
+    settings("night", "aaaa11");
+    p.file("archive/night/runtime/usage/marks.tsv", "first\n");
+    settings("night-shift-2", "aaaa22");
+    p.file("archive/night-shift-2/runtime/usage/marks.tsv", "second\n");
+    p.file(
+        "archive/night-shift-2/runtime/evidence/findings.jsonl",
+        "{}\n",
+    );
+
+    p.file("archive/dusk/.shift-id", "bbbb22\n");
+    p.file("archive/dusk/punch-list.md", "# Punch List — Dusk\n");
+    p.file("archive/dusk/runtime/shift-policy.json", &policy("bbbb22"));
+    p.file("archive/dusk/receipts/morning-2026-12-02-bbbb11.md", "#\n");
+    p.file(
+        "archive/2026-12-02/shift-policy-bbbb11.json",
+        &policy("bbbb11"),
+    );
+    settings("lost", "cccc11");
+    p
+}
+
+#[test]
+fn settings_an_ending_left_in_the_archive_go_back_to_their_shift() {
+    let p = with_settings_only("settings-only");
+    let changes = changes_of(&p);
+    let finished = p.tree();
+    let night = |rel: &str| finished[&format!("shifts/night/runtime/{rel}")].as_str();
+    assert_eq!(night("shift-policy.json"), policy("aaaa22"), "its own");
+    assert_eq!(night("shift-policy-aaaa11.json"), policy("aaaa11"));
+    assert_eq!(night("evidence/findings.jsonl"), "{}\n");
+    assert_eq!(night("usage/marks.tsv"), "live\n");
+    assert_eq!(night("usage-aaaa11/marks.tsv"), "first\n");
+    assert_eq!(night("usage-aaaa22/marks.tsv"), "second\n");
+    let dusk = |rel: &str| finished[&format!("archive/dusk/{rel}")].as_str();
+    assert_eq!(dusk(".shift-id"), "bbbb22\n");
+    assert_eq!(dusk("runtime/shift-policy.json"), policy("bbbb22"));
+    assert_eq!(dusk("runtime/shift-policy-bbbb11.json"), policy("bbbb11"));
+    for gone in [
+        "archive/night",
+        "archive/night-shift-2",
+        "archive/2026-12-02",
+    ] {
+        assert!(!finished.contains_key(gone), "{gone} is gone");
+    }
+    assert_eq!(
+        finished["archive/lost/runtime/shift-policy.json"],
+        policy("cccc11"),
+        "one of no known shift stays"
+    );
+    done(&p, changes);
+
+    for at in 0..changes {
+        let p = with_settings_only("settings-only-cut");
+        assert!(!p.apply(at), "the apply ends at change {at}");
+        assert!(p.apply(usize::MAX), "it finishes from change {at}");
+        same(&p.tree(), &finished, &format!("ended at change {at}"));
+        done(&p, at);
+    }
+}
+
+#[test]
+fn settings_in_the_archive_of_an_earlier_layout_follow_their_shift_to_its_new_place() {
+    let p = Project::new("settings-only-earlier");
+    p.file("state-version", "3\n");
+    p.file("rules.json", &layout_3_rules());
+    p.file("runs/night/punch-list.md", "# Punch List — Night\n");
+    p.file("runs/night/run/.ended", "shiftId=aaaa11\n");
+    p.file("archive/night/.shift-id", "aaaa11\n");
+    p.file("archive/night/run/shift-policy.json", &policy("aaaa11"));
+    changes_of(&p);
+    let tree = p.tree();
+    assert_eq!(
+        tree["shifts/night/runtime/shift-policy.json"],
+        policy("aaaa11")
+    );
+    assert!(!tree.contains_key("archive/night"), "{tree:#?}");
+    done(&p, 0);
+}

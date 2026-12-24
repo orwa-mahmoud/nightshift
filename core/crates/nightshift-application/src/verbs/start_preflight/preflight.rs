@@ -37,8 +37,6 @@ pub struct Main<'a> {
     pub o: &'a Opts,
     pub mode: Option<WorkMode>,
     pub target: Option<PathBuf>,
-    /// The folder the last shift filed into, read before its ending marker is cleared.
-    pub ended_group: Option<PathBuf>,
     /// The folder the host opened.
     pub host_root: PathBuf,
     /// A finished shift whose files stay for Archive.
@@ -162,39 +160,6 @@ impl Main<'_> {
             }
         } else {
             v.ok("deadline none (finite list - the last tick is the natural end)");
-        }
-    }
-
-    /// An oversized journal joins the folder of the shift that ended last.
-    fn journal(&self, v: &mut Verdicts) {
-        if self.o.dry_run || self.keep_finished {
-            return;
-        }
-        let Some(log) = self
-            .site
-            .path("shift-log")
-            .filter(|p| state_dir::is_plain_file(p))
-        else {
-            return;
-        };
-        if fs::metadata(&log).map_or(0, |m| m.len()) <= 512_000 {
-            return;
-        }
-        let ns = self.site.state().root();
-        let shown = |p: &std::path::Path| {
-            p.strip_prefix(ns)
-                .map_or_else(|_| p.display().to_string(), |r| r.display().to_string())
-        };
-        let group = self.ended_group.clone().or_else(|| {
-            archive::archive_dir(&self.site, &nightshift_infra::clock::today(), "unknown", "").ok()
-        });
-        match group.map(|g| nightshift_infra::archive_files::journal(&self.site, &g)) {
-            Some(Ok(Some(rotated))) => v.ok(&format!("journal rotated to {}", shown(&rotated))),
-            Some(Ok(None)) => {}
-            _ => v.warn(&format!(
-                "journal could not be rotated into the archive; it stays at {}",
-                shown(&log)
-            )),
         }
     }
 
@@ -342,7 +307,6 @@ pub fn run(site: Site, host_root: PathBuf, o: &Opts, v: &mut Verdicts) -> u8 {
         o,
         mode: None,
         target: None,
-        ended_group: None,
         host_root,
         keep_finished: false,
         rules_ok: false,
@@ -384,7 +348,6 @@ pub fn run(site: Site, host_root: PathBuf, o: &Opts, v: &mut Verdicts) -> u8 {
     m.policy(v);
     m.work(v);
     super::characters::check(&m.site, v);
-    m.journal(v);
     m.host_notes(v);
     m.gates_named(v);
     m.gate_baseline(v);

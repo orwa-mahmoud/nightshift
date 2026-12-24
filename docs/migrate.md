@@ -91,6 +91,18 @@ current folders already. Doctor says when there are some, and the app offers it 
 The app shows a decision that is still an entry with the same name and the same answer. A new answer or a label
 needs the file.
 
+## Settings filed without their shift
+
+Early versions put a shift's settings, usage readings and findings in a folder of the archive each time it ended,
+although the shift itself stayed under `shifts/`. The Archive then listed a shift with nothing in it. The same
+command gives them back to the shift they came from, live or filed, also in a project that is at the current
+folders already, and removes the folders this leaves empty.
+
+- The settings the shift last ran with go to `runtime/shift-policy.json` in its folder.
+- When a shift ended several times, each earlier copy stays beside them under the id of its ending, such as
+  `shift-policy-<id>.json`.
+- A folder whose shift is not known stays as it is, and is named.
+
 ## A project shared through Git, with several clones
 
 One clone migrates, and the others follow:

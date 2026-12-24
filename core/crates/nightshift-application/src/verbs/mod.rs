@@ -18,7 +18,6 @@ mod decide;
 mod doctor;
 mod draft;
 mod evidence;
-mod evidence_archive;
 mod evidence_compare;
 mod evidence_unavailable;
 pub mod experience;
@@ -189,7 +188,6 @@ const VERBS: &[(&str, Verb, &str)] = &[
     verb!("doctor", doctor::run),
     verb!("draft", draft::run),
     verb!("snag", snag::run),
-    verb!("evidence-archive", evidence_archive::run),
     verb!("evidence-unavailable", evidence_unavailable::run),
     verb!("export-support", export_support::run),
     verb!("extend", extend::run),
