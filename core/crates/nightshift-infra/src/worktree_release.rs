@@ -59,6 +59,33 @@ fn belongs(workspace: &Path, path: &Path, checkout: &Path) -> bool {
             && workspace_root(checkout).is_ok_and(|named| resolved(&named) == own)
 }
 
+/// Why nothing is written for a worktree on record that is not in the project of `site`, and what to
+/// do: the project was moved with a shift in it, or it is a copy of another.
+fn elsewhere(site: &Site, w: &Worktree) -> (String, String) {
+    let checkout = w.checkout.display();
+    if out_of_reach(&w.checkout).is_some() {
+        return (
+            format!(
+                "project its records name the worktree {} of the repository {checkout}, which is not there now",
+                w.path.display()
+            ),
+            format!(
+                "when the project's folder was moved or renamed, put it back so that {checkout} is there again, end this shift, and move the folder after that"
+            ),
+        );
+    }
+    (
+        format!(
+            "project its records name the worktree {} of another place, as the records of a copied project do",
+            w.path.display()
+        ),
+        format!(
+            "run this in the project the records were written in; when the repository {checkout} is this project's own, link it with ns link-workspace --host-root \"{checkout}\" --workspace \"{}\"",
+            site.workspace().display()
+        ),
+    )
+}
+
 /// Whether every worktree on record, of the site's shift and its agents, belongs to its project. A
 /// command that writes asks first: in a copy of a project it would change the original.
 ///
@@ -72,18 +99,7 @@ pub fn ours(site: &Site) -> Result<(), (String, String)> {
         .flat_map(|one| checkouts::each(&one));
     for w in all.filter_map(|(_, read)| read.ok()) {
         if !belongs(site.workspace(), &w.path, &w.checkout) {
-            return Err((
-                format!(
-                    "project its records name the worktree {} of another place, as the records of a copied project do",
-                    w.path.display()
-                ),
-                format!(
-                    "run this in the project the records were written in; when the repository {} is this project's own, link it with ns link-workspace --host-root \"{}\" --workspace \"{}\"",
-                    w.checkout.display(),
-                    w.checkout.display(),
-                    site.workspace().display()
-                ),
-            ));
+            return Err(elsewhere(site, &w));
         }
     }
     Ok(())
