@@ -755,6 +755,10 @@ mod tests {
         assert_eq!(crate::agents::last_words_from(&log, before), "");
         fs::write(&log, "{\"type\":\"system\"}\n").unwrap();
         assert_eq!(cli_text(&log), "it printed nothing");
+        // Without the plugin the start command is unknown, and that is an answer like any other.
+        let answer = serde_json::json!({ "type": "result", "is_error": false, "result": "Unknown command: /nightshift:start" });
+        fs::write(&log, format!("{answer}\n")).unwrap();
+        assert!(cli_text(&log).contains("Unknown command: /nightshift:start"));
         // The summary of a turn may follow its result.
         fs::write(&log, format!("{result}\n{{\"type\":\"system\"}}\n")).unwrap();
         assert!(cli_text(&log).starts_with("You've hit your weekly limit"));

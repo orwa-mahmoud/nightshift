@@ -40,21 +40,29 @@ pub fn own_words(text: &str) -> String {
     out
 }
 
-/// The error a worker's CLI ended on, as its last JSON result tells it; `None` when that result is
-/// no error, or it printed none.
-#[must_use]
-pub fn error_result(text: &str) -> Option<String> {
+/// The last JSON result a worker's CLI printed.
+fn last_result(text: &str) -> Option<serde_json::Value> {
     text.lines()
         .rev()
         .filter(|l| l.trim_start().starts_with('{'))
         .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
         .find(|v| v["type"] == "result" || !v["is_error"].is_null())
+}
+
+/// The error a worker's CLI ended on, as its last JSON result tells it; `None` when that result is
+/// no error, or it printed none.
+#[must_use]
+pub fn error_result(text: &str) -> Option<String> {
+    last_result(text)
         .filter(|v| v["is_error"] == true)
         .and_then(|v| v["result"].as_str().map(str::to_owned))
 }
 
-/// The CLI's own output on one line: the error its JSON result tells, else its plain words, or "it
-/// printed nothing".
+/// How much of an answer that is no error is told of a CLI.
+const ANSWER: usize = 200;
+
+/// The CLI's own output on one line: the error its JSON result tells, else its plain words, else
+/// the answer it ended on, or "it printed nothing".
 #[must_use]
 pub fn cli_text(log: &Path) -> String {
     cli_text_from(log, 0)
@@ -74,11 +82,23 @@ pub fn cli_text_from(log: &Path, from: u64) -> String {
         .filter(|l| !l.trim().is_empty() && (!json || !l.trim_start().starts_with('{')))
         .flat_map(str::split_whitespace)
         .collect();
-    if words.is_empty() {
-        "it printed nothing".to_owned()
-    } else {
-        words.join(" ")
+    if !words.is_empty() {
+        return words.join(" ");
     }
+    let answer = last_result(&text)
+        .and_then(|v| {
+            v["result"]
+                .as_str()
+                .map(nightshift_domain::line_ends::one_line)
+        })
+        .filter(|answer| !answer.is_empty());
+    answer.map_or_else(
+        || "it printed nothing".to_owned(),
+        |answer| {
+            let told: String = answer.chars().take(ANSWER).collect();
+            format!("it answered \"{told}\"")
+        },
+    )
 }
 
 /// Append how a worker ended to its result record: its status, the signal that ended it, when.
