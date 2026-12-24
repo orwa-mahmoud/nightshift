@@ -26,7 +26,7 @@ export const voiceFor = (voices: readonly Voice[], language: string, pickedId: s
 
 const FENCE_MARKS = ["```", "~~~"] as const;
 const WHITESPACE = /\s/;
-const IMAGE = /!\[([^\]]*)\]\([^)]*\)/g;
+const IMAGE = /!\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g;
 const LINE_MARK = /^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/gm;
 const EMPHASIS = /(\*\*|__|\*|_|~~|`)/g;
 
@@ -61,9 +61,20 @@ const withoutFences = (text: string): string => {
   return out + text.slice(kept);
 };
 
+/** Where the parenthesis that stands open at `from` is closed, past any pair opened after it; -1 where it never is. */
+const closingAt = (text: string, from: number): number => {
+  let open = 1;
+  for (let at = from; at < text.length; at += 1) {
+    if (text[at] === "(") open += 1;
+    else if (text[at] === ")") open -= 1;
+    if (open === 0) return at;
+  }
+  return -1;
+};
+
 /**
  * The text with each link `[words](target)` written as its words: the words run to the first
- * closing bracket, and the target to the first closing parenthesis after it.
+ * closing bracket, and the target to the parenthesis that closes its own, past any pair inside it.
  */
 const withoutLinks = (text: string): string => {
   let out = "";
@@ -75,7 +86,7 @@ const withoutLinks = (text: string): string => {
       open = text.indexOf("[", close + 1);
       continue;
     }
-    const target = text.indexOf(")", close + 2);
+    const target = closingAt(text, close + 2);
     // With no closing parenthesis left, no later bracket is a link either.
     if (target === -1) break;
     out += text.slice(kept, open) + text.slice(open + 1, close);
