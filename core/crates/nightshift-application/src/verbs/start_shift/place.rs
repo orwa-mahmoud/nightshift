@@ -74,6 +74,12 @@ fn place_punch_list(r: &Run) -> Result<(), u8> {
         ok(&format!("punch-list the plan is active as {name}"));
         return Ok(());
     }
+    if let Some(damage) = nightshift_infra::punch_file::unread(&punch) {
+        return Err(crate::verbs::refuse(
+            &format!("punch-list {name} cannot be read: {}", damage.why),
+            Some(damage.repair),
+        ));
+    }
     let held = fs::read_to_string(&punch).unwrap_or_default();
     if !is_plain_file(&punch) || slug(&shift_name(&held)) != r.key {
         return Err(crate::verbs::refuse(

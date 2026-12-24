@@ -280,8 +280,17 @@ pub fn tail(record: &Path, bytes: u64) -> Option<String> {
 /// The same without the line the cut went through, for a record whose lines are read one by one.
 #[must_use]
 pub fn tail_of_lines(record: &Path, bytes: u64) -> Option<String> {
-    let text = tail_bytes(record, bytes)?;
-    let cut = fs::metadata(record).is_ok_and(|m| m.len() > bytes);
+    tail_of_lines_from(record, 0, bytes)
+}
+
+/// The same of what was written past the first `from` bytes: what one launch printed into a file
+/// that several append to. A file shorter than that was started anew, and counts from its start.
+#[must_use]
+pub fn tail_of_lines_from(record: &Path, from: u64, bytes: u64) -> Option<String> {
+    let size = fs::metadata(record).ok()?.len();
+    let written = if from > size { size } else { size - from };
+    let text = tail_bytes(record, bytes.min(written))?;
+    let cut = written > bytes;
     Some(match text.split_once('\n') {
         Some((_, whole)) if cut => whole.to_owned(),
         _ => text,

@@ -770,6 +770,28 @@ fn an_earlier_layout_is_refused_with_its_migration_and_nothing_else() {
 }
 
 #[test]
+fn a_list_that_cannot_be_read_is_not_started_as_an_empty_one() {
+    let f = Fixture::new("pf-damaged-list");
+    pf_site(&f);
+    f.file("shifts/night/punch-list.md", "");
+    let list = f.project.join(".nightshift/shifts/night/punch-list.md");
+    let damaged =
+        b"# Punch List \xe2\x80\x94 night\n\n## Items\n\n- [ ] **1. Caf\xe9.** <!-- id: aa11 -->\n";
+    std::fs::write(&list, damaged).expect("the damaged list");
+    let (out, err, code) = native(&f, "start-preflight", &["--host", "claude"]);
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(
+        out.contains("night/punch-list.md cannot be read: line 5"),
+        "{out}"
+    );
+    assert!(!out.contains("punch-list empty"), "{out}");
+    let (status, err, code) = native(&f, "status", &[]);
+    assert_eq!(code, 0, "{status}{err}");
+    assert!(status.contains("open=1 ticked=0"), "{status}");
+    assert_eq!(std::fs::read(&list).expect("the list"), damaged);
+}
+
+#[test]
 fn a_budget_that_sets_no_limit_is_told_before_the_shift_starts() {
     let f = Fixture::new("pf-budget");
     pf_site(&f);

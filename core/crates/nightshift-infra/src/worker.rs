@@ -23,7 +23,7 @@ pub use custom::{
     custom_argv, custom_done, custom_launch, custom_load, custom_name_ok, custom_names,
     custom_rules, custom_usage, template_problem, Custom,
 };
-pub use endings::{cli_text, error_result, last_words, own_words, record_end};
+pub use endings::{cli_text, cli_text_from, error_result, last_words, own_words, record_end};
 
 /// A host's command line for a worker that reads its prompt from its standard input, and the
 /// session it names when the host lets one be named.
@@ -480,6 +480,30 @@ fn line(site: &Site, spec: &Spec) -> Result<Line, Refused> {
 /// The variable a launch is told its provider connection by.
 pub const CONNECTION_ENV: &str = "NIGHTSHIFT_CONNECTION";
 
+/// The field of a worker's record that says how many bytes its output file held before it started.
+const OUTPUT_FROM: &str = "output_from";
+
+/// How many bytes `output` holds.
+fn written(output: &Path) -> u64 {
+    fs::metadata(output).map_or(0, |m| m.len())
+}
+
+/// Where in its output file the words of the site's last worker begin, past those of the launches
+/// before it; its start when the record does not say.
+#[must_use]
+pub fn output_from(site: &Site) -> u64 {
+    site.path("worker-result")
+        .and_then(|record| fs::read_to_string(record).ok())
+        .and_then(|text| {
+            text.lines()
+                .filter_map(|l| l.strip_prefix(OUTPUT_FROM)?.strip_prefix('='))
+                .next_back()?
+                .parse()
+                .ok()
+        })
+        .unwrap_or(0)
+}
+
 /// The provider connection the site's shift was last started on as a worker of `host`; `None` when
 /// its record names none.
 #[must_use]
@@ -575,9 +599,10 @@ fn write_records(
     }
     put!(
         record,
-        "output={}\nstarted={}\n",
+        "output={}\nstarted={}\n{OUTPUT_FROM}={}\n",
         spec.output.display(),
-        clock::local_now(clock::Precision::Second)
+        clock::local_now(clock::Precision::Second),
+        written(spec.output)
     );
     fs::write(result, record)?;
     let Some(agent) = site
@@ -724,11 +749,27 @@ mod tests {
             cli_text(&log),
             "You've hit your weekly limit · resets 9am (Asia/Dubai)"
         );
+        // A launch that printed nothing is not told in the words of the one before it.
+        let before = written(&log);
+        assert_eq!(cli_text_from(&log, before), "it printed nothing");
+        assert_eq!(crate::agents::last_words_from(&log, before), "");
         fs::write(&log, "{\"type\":\"system\"}\n").unwrap();
         assert_eq!(cli_text(&log), "it printed nothing");
+        // Without the plugin the start command is unknown, and that is an answer like any other.
+        let answer = serde_json::json!({ "type": "result", "is_error": false, "result": "Unknown command: /nightshift:start" });
+        fs::write(&log, format!("{answer}\n")).unwrap();
+        assert!(cli_text(&log).contains("Unknown command: /nightshift:start"));
         // The summary of a turn may follow its result.
         fs::write(&log, format!("{result}\n{{\"type\":\"system\"}}\n")).unwrap();
         assert!(cli_text(&log).starts_with("You've hit your weekly limit"));
+        // A tool's raw output may hold bytes that are no text.
+        fs::write(&log, b"caf\xe9 closed\nInvalid API key\n").unwrap();
+        assert!(cli_text(&log).ends_with("closed Invalid API key"));
+        fs::write(&log, b"caf\xe9 closed\n{\"in\":5,\"out\":7}\n").unwrap();
+        assert_eq!(
+            custom_usage(&log, "json-line", "in", "out").as_deref(),
+            Some("input=5,output=7")
+        );
         fs::remove_dir_all(&dir).unwrap();
     }
 

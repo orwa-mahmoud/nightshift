@@ -197,10 +197,7 @@ pub fn take_up_again(parent: &Site, agent: &str, transcript: &Path) -> bool {
             agent_line::words(agent)
         );
     }
-    let log = parent
-        .path("shift-log")
-        .and_then(|p| fs::read_to_string(p).ok())
-        .unwrap_or_default();
+    let log = shift_log::text(parent);
     if let Some(line) = subagent::resumed(&log, agent) {
         shift_log::note(parent, &line);
     }

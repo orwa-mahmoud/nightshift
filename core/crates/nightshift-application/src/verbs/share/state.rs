@@ -488,10 +488,14 @@ fn links(
             .is_some_and(|e| e.eq_ignore_ascii_case("md"))
     }) {
         let path = p.site.state().root().join(rel);
-        let text = fs::read_to_string(&path)
-            .map_err(|e| format!("{} cannot be read: {e}", path.display()))?;
+        let bytes = match fs::read(&path) {
+            // Gone since the folder was read, or a link that leads nowhere: it holds no links.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            read => read.map_err(|e| format!("{} cannot be read: {e}", path.display()))?,
+        };
         records.push((*rel).clone());
-        for target in sharing::links(&text) {
+        // One in another encoding, as Windows PowerShell writes its output, holds none either.
+        for target in sharing::links(&String::from_utf8_lossy(&bytes)) {
             let resolved = resolve_link(p, &around, rel, &target);
             found.push(((*rel).clone(), target, resolved));
         }

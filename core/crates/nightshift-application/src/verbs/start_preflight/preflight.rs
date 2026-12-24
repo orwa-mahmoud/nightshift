@@ -60,6 +60,22 @@ impl Main<'_> {
             .map_or(0, |t| count(&t))
     }
 
+    /// That the punch list can be read. One that cannot is not an empty one, so nothing starts on it
+    /// and nobody is asked for new items.
+    fn list_reads(&self, v: &mut Verdicts) -> Result<(), u8> {
+        let list = self.site.path("punch-list").unwrap_or_default();
+        let Some(damage) = nightshift_infra::punch_file::unread(&list) else {
+            return Ok(());
+        };
+        v.refuse(&format!(
+            "punch-list {} cannot be read: {}",
+            self.site.name("punch-list"),
+            damage.why
+        ));
+        v.repair(damage.repair);
+        Err(1)
+    }
+
     /// The work in hand and staged, and whether a revival could happen at all.
     fn work(&self, v: &mut Verdicts) {
         let text = self.punch_text().filter(|_| {
@@ -334,6 +350,9 @@ pub fn run(site: Site, host_root: PathBuf, o: &Opts, v: &mut Verdicts) -> u8 {
     }
     m.plan_room(v);
     if let Err(code) = m.select_shift(v) {
+        return code;
+    }
+    if let Err(code) = m.list_reads(v) {
         return code;
     }
     m.work_mode(v);

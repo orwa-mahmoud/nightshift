@@ -4,6 +4,8 @@
 //! verifies it, how many answer at once, and whether usage warns or stops at a budget. Nothing
 //! caps the participants, the rounds or the evidence read.
 
+use crate::line_ends;
+
 mod settings;
 mod turns;
 mod words;
@@ -184,18 +186,21 @@ pub struct Replace {
     pub replace: String,
 }
 
-/// `text` with each replacement made in order.
+/// `text` with each replacement made in order. An agent writes plain line feeds, whatever ends the
+/// plan's lines have; each line keeps its own.
 ///
 /// # Errors
 /// A replacement whose text is not found, or found more than once, by its place in the list.
 pub fn apply_edits(text: &str, edits: &[Replace]) -> Result<String, String> {
-    let mut out = text.to_owned();
+    let plain = |text: &str| text.replace("\r\n", "\n");
+    let mut out = plain(text);
     for (i, e) in edits.iter().enumerate() {
-        if e.find.is_empty() {
+        let (find, replace) = (plain(&e.find), plain(&e.replace));
+        if find.is_empty() {
             return Err(format!("edit {} has nothing to find", i + 1));
         }
-        match out.matches(e.find.as_str()).count() {
-            1 => out = out.replacen(e.find.as_str(), &e.replace, 1),
+        match out.matches(find.as_str()).count() {
+            1 => out = out.replacen(find.as_str(), &replace, 1),
             0 => return Err(format!("edit {}: its text is not in the plan", i + 1)),
             n => {
                 return Err(format!(
@@ -205,7 +210,7 @@ pub fn apply_edits(text: &str, edits: &[Replace]) -> Result<String, String> {
             }
         }
     }
-    Ok(out)
+    Ok(line_ends::kept(text, &out))
 }
 
 /// What a participant's usage now calls for, against the owner's settings: nothing, a warning
@@ -334,6 +339,7 @@ mod tests {
         assert_eq!(named("What now, @claude opus 2?"), one("Claude opus 2"));
         assert_eq!(named("@Claude what now?"), one("Claude"));
         assert_eq!(named("@the reviewers look"), one("the reviewers"));
+        assert_eq!(named("Do we need @types/node?"), Target::All);
         assert_eq!(named("@Claudia look"), one("Claudia"));
         assert_eq!(named("@Claude opus，用哪个？"), one("Claude opus"));
         assert_eq!(named("Write to me@example.com or @ noon"), Target::All);
@@ -550,6 +556,15 @@ mod tests {
         assert_eq!(
             apply_edits(plan, &[one("1. One.", "1. First.")]).unwrap(),
             "- [ ] **1. First.**\n- [ ] **2. Two.**\n"
+        );
+        // A plan saved on Windows, and an agent that writes plain line feeds.
+        assert_eq!(
+            apply_edits(
+                "# Plan\r\n\r\nOne.\r\nTwo.\r\n",
+                &[one("One.\nTwo.", "One.\nNew.\nTwo.")]
+            )
+            .unwrap(),
+            "# Plan\r\n\r\nOne.\r\nNew.\r\nTwo.\r\n"
         );
         assert!(apply_edits(plan, &[one("Three", "x")])
             .unwrap_err()

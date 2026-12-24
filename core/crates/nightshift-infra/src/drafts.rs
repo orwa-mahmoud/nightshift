@@ -19,7 +19,7 @@ use crate::named_files;
 use crate::paths::relative;
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
-use crate::{ids, shared_text, trail, write};
+use crate::{ids, record_files, shared_text, trail, write};
 
 /// How often a busy site lock is tried.
 const LOCK_TRIES: u32 = 50;
@@ -48,7 +48,8 @@ pub fn folder(site: &Site) -> Option<PathBuf> {
     site.path("drafts")
 }
 
-/// Every draft, whatever became of it, in name order. A file that is no draft is passed over.
+/// Every draft, whatever became of it, in name order, damaged characters replaced. A file that is
+/// no draft is passed over.
 #[must_use]
 pub fn all(site: &Site) -> Vec<Kept> {
     folder(site).map_or_default(|dir| {
@@ -56,7 +57,7 @@ pub fn all(site: &Site) -> Vec<Kept> {
             .into_iter()
             .filter_map(|file| {
                 let name = file.file_name()?.to_string_lossy().into_owned();
-                let draft = Draft::read(&name, &fs::read_to_string(&file).ok()?)?;
+                let draft = Draft::read(&name, &record_files::shown(&file))?;
                 Some(Kept { draft, file })
             })
             .collect()
@@ -179,11 +180,20 @@ fn keyed(site: &Site, draft: &mut Draft) {
     }
 }
 
+/// Whether the record of `kept` can be written again. One read past a damaged byte cannot: what
+/// stood there would be lost.
+fn can_change(kept: &Kept) -> Result<(), String> {
+    write::text_to_change(&kept.file)
+        .map(drop)
+        .map_err(|e| io("reading", &kept.file, &e))
+}
+
 /// Write a draft's changed record back to its file. The caller holds the site lock.
 ///
 /// # Errors
 /// The file could not be written.
 pub fn save(kept: &Kept) -> Result<(), String> {
+    can_change(kept)?;
     write::replace(&kept.file, &kept.draft.text()).map_err(|e| io("writing", &kept.file, &e))
 }
 
@@ -244,6 +254,7 @@ pub fn check_after(site: &Site, id: &str, after: &[String]) -> Result<(), String
 /// # Errors
 /// The plan cannot be started or written, or the draft's record cannot.
 pub fn plan_it(site: &Site, kept: &mut Kept, name: &str) -> Result<(String, PathBuf), String> {
+    can_change(kept)?;
     let started = crate::plans::start_named(site, name)
         .map_err(|why| format!("plan {name} cannot take the item: {why}"))?;
     let file = started.file().to_path_buf();
@@ -251,11 +262,15 @@ pub fn plan_it(site: &Site, kept: &mut Kept, name: &str) -> Result<(String, Path
     Ok((id, file))
 }
 
+/// What an item's line that links the draft it was made from opens with.
+const DRAFT_LINE: &str = "Draft: ";
+
 /// Put a draft into the list of items at `file`, which people call `name`, as [`plan_it`] does.
 ///
 /// # Errors
 /// The list or the draft's record cannot be written.
 pub fn put_in(site: &Site, kept: &mut Kept, file: &Path, name: &str) -> Result<String, String> {
+    can_change(kept)?;
     let text = fs::read_to_string(file).map_err(|e| io("reading", file, &e))?;
     let id = ids::fresh(site, &punch::item_ids(&text)).ok_or("no free item id; run this again")?;
     let dir = |p: &Path| p.parent().map_or_default(|d| d.display().to_string());
@@ -269,7 +284,7 @@ pub fn put_in(site: &Site, kept: &mut Kept, file: &Path, name: &str) -> Result<S
         ));
     }
     lines.push(format!(
-        "Draft: [{}]({})",
+        "{DRAFT_LINE}[{}]({})",
         kept.draft.id,
         link(file, &kept.file)
     ));
@@ -313,7 +328,47 @@ pub fn closed_at(now: &str, reason: &str) -> String {
     }
 }
 
-/// The name of the list that took `kept`, while its item there is still open.
+/// The item `id` was moved to the list at `file`, which people call `name`: the draft it was made
+/// from says so.
+///
+/// # Errors
+/// The draft's record cannot be written.
+pub fn item_moved(site: &Site, id: &str, file: &Path, name: &str) -> Result<(), String> {
+    match made_into(site, id) {
+        Some(mut kept) => taken(&mut kept, file, name, id),
+        None => Ok(()),
+    }
+}
+
+/// The draft the item `id` was made from.
+fn made_into(site: &Site, id: &str) -> Option<Kept> {
+    all(site)
+        .into_iter()
+        .find(|k| k.draft.taken_by().is_some_and(|(_, _, item)| item == id))
+}
+
+/// Keep the item `id` of a list that goes away as a draft: the one it was made from is open again,
+/// with the words `item` gives it now, or else `item` becomes a new one. The caller holds the site
+/// lock.
+///
+/// # Errors
+/// The draft could not be written.
+pub fn give_back(site: &Site, id: &str, item: &Draft) -> Result<Kept, String> {
+    let Some(mut kept) = made_into(site, id) else {
+        return add(site, item);
+    };
+    let own = format!("- {DRAFT_LINE}[{}](", kept.draft.id);
+    let body: Vec<&str> = item.body.lines().filter(|l| !l.starts_with(&own)).collect();
+    kept.draft.title = told(site, &item.title);
+    kept.draft.body = told(site, body.join("\n").trim_matches('\n'));
+    kept.draft.state = State::Open;
+    kept.draft.plan.clear();
+    save(&kept)?;
+    Ok(kept)
+}
+
+/// The name of the list that took `kept`, as the list itself gives it, while its item there is
+/// still open.
 ///
 /// # Errors
 /// The list is there and cannot be read.
@@ -330,7 +385,8 @@ pub fn held_by(kept: &Kept) -> Result<Option<String>, String> {
     let open = punch::items(&text)
         .iter()
         .any(|i| i.id == id && i.state == ItemState::Open);
-    Ok(open.then(|| name.to_owned()))
+    let now = punch::shift_name(&text);
+    Ok(open.then(|| if now.is_empty() { name.to_owned() } else { now }))
 }
 
 /// What is left of the table once its entries are files: each line as written, without the blank

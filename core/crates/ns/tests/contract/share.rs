@@ -214,6 +214,9 @@ fn solo_then_shared_evidence(c: &Clones) {
         fs::read_to_string(a.join(".nightshift/.gitignore")).unwrap(),
         shipped
     );
+    // One --set takes several choices, as its usage writes it.
+    let both = ["share", "--set", "decisions=personal", "evidence=shared"];
+    assert_eq!(ns(a, home_a, &both)["sharing"], preview["sharing"]);
     let applied = ns(a, home_a, &["share", "--set", "evidence=shared", "--apply"]);
     assert_eq!(applied["applied"], true);
     let ignore = fs::read_to_string(a.join(".nightshift/.gitignore")).unwrap();
@@ -488,6 +491,22 @@ fn promote_from_the_room(c: &Clones, room_dir: &Path) {
     assert!(a.join(".nightshift/notes/idea.md").is_file());
     assert_eq!(staged(a), "");
     assert_eq!(git(a, &["remote"]), "origin\n", "no remote was changed");
+}
+
+#[test]
+fn a_shared_record_in_another_encoding_stops_nothing() {
+    let s = Scratch::new("encoding");
+    let (project, home) = (s.0.join("project"), s.0.join("home"));
+    fs::create_dir_all(&home).expect("a home");
+    records(&project);
+    git(&project, &["init", "-q"]);
+    // As Windows PowerShell writes what a command printed.
+    let notes = project.join(".nightshift/shifts/night/receipts/notes.md");
+    fs::write(&notes, b"\xff\xfeo\0k\0").expect("the notes are written");
+    let args = ["share", "--set", "receipts=shared", "--apply"];
+    ns(&project, &home, &args);
+    let state = ns(&project, &home, &["share"]);
+    assert_eq!(category(&state, "receipts")["choice"], "shared");
 }
 
 #[test]
@@ -858,6 +877,7 @@ fn a_shift_a_teammate_started_goes_on_only_in_their_clone() {
         for (how, (said, code)) in [
             ("stopped", stop("stop-shift")),
             ("reset", stop("reset-shift")),
+            ("filed", stop("archive-receipts")),
             ("by its name", b.start(["--shift", &shift])),
             (
                 "as the only one",

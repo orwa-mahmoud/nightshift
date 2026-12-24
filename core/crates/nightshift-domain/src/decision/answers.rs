@@ -121,7 +121,7 @@ impl State {
     /// does not know is still an answer.
     #[must_use]
     pub fn of(status: &str) -> Self {
-        match status.trim() {
+        match status.trim().to_ascii_lowercase().as_str() {
             "" | "open" => Self::Open,
             "approved" => Self::Approved,
             "rejected" => Self::Rejected,

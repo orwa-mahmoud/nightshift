@@ -13,7 +13,7 @@ use nightshift_infra::said::{Said, Value, Words};
 use nightshift_infra::site::Site;
 use nightshift_infra::watchman_start::{holder, live_for_project, penned, turned_off, unseen};
 use nightshift_infra::worker::{connection, CONNECTION_ENV};
-use nightshift_infra::{clock, control, hosts, process, worker_block, workspace};
+use nightshift_infra::{clock, control, hosts, process, record_files, worker_block, workspace};
 
 const USAGE: &str = include_str!("../../usage/start-watchman.txt");
 
@@ -135,11 +135,7 @@ fn plugin_root() -> PathBuf {
 /// What the watchman said since this launch, quoted in a refusal.
 fn did_not_arm(message: &str, output: &Path, from: usize) -> u8 {
     eprintln!("start-watchman: {message}");
-    for line in fs::read_to_string(output)
-        .unwrap_or_default()
-        .lines()
-        .skip(from)
-    {
+    for line in record_files::shown(output).lines().skip(from) {
         eprintln!("{line}");
     }
     eprintln!("start-watchman: the full output is in {}", output.display());
@@ -416,7 +412,7 @@ fn launch(site: &Site, program: &Path, host: &str, run: &str, extra: &[String]) 
     if let Err(e) = nightshift_infra::write::append(&output, &line) {
         return fail(&NOT_WRITTEN.says(&[&output.display(), &e]), 2);
     }
-    let output_from = fs::read_to_string(&output).map_or(0, |t| t.lines().count());
+    let output_from = record_files::shown(&output).lines().count();
     let mut argv = vec![
         program.display().to_string(),
         "watchman".to_owned(),

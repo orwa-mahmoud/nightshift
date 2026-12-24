@@ -186,7 +186,10 @@ impl Codex {
             (Asked::Compact, Err(e)) => (hooks.event)(Event::Error(format!(
                 "Codex could not compact the conversation ({e})"
             ))),
-            (Asked::Thread, Err(e)) if l.resume.is_some() && codex::conversation_gone(&e) => {
+            // A fork Codex cannot make is a conversation told what was said, like one it lost.
+            (Asked::Thread, Err(e))
+                if l.resume.is_some() && (l.fork.is_some() || codex::conversation_gone(&e)) =>
+            {
                 (hooks.gone)();
             }
             // Without a conversation no message can go, so the agent ends rather than keep them.

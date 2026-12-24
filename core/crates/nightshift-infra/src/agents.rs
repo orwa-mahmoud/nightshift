@@ -182,10 +182,7 @@ pub fn gone_why(site: &Site, agent: &str) -> Option<Why> {
     if !run.is_live() || !started || busy(site, agent) {
         return None;
     }
-    let log = run
-        .path("shift-log")
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .unwrap_or_default();
+    let log = crate::shift_log::text(&run);
     let left = last_said(&log, agent).and_then(|line| Left::of_line(&line));
     Some(left.map_or(Why::Crashed, |l| l.why))
 }
@@ -367,11 +364,8 @@ pub fn wait_for_start(site: &Site) {
     let Some(agent) = site.selected_shift() else {
         return;
     };
-    let told = || {
-        site.path("shift-log")
-            .and_then(|log| std::fs::read_to_string(log).ok())
-            .is_some_and(|log| last_said(&log, &agent).is_some_and(|line| line.took_up()))
-    };
+    let told =
+        || last_said(&crate::shift_log::text(site), &agent).is_some_and(|line| line.took_up());
     let stopped = || site.path("stop").is_some_and(|s| s.exists());
     // Asked in this order: the line is written before its writer ends.
     while starting(site, &agent) && !told() && !stopped() {
@@ -391,10 +385,7 @@ pub fn left(site: &Site, why: Why, said: Option<String>) {
     if site.path("ended").is_some_and(|e| e.is_file()) {
         return;
     }
-    let told = site
-        .path("shift-log")
-        .and_then(|log| std::fs::read_to_string(log).ok())
-        .unwrap_or_default();
+    let told = crate::shift_log::text(site);
     if last_said(&told, &run).is_some_and(|line| Left::of_line(&line).is_some()) {
         return;
     }
@@ -421,9 +412,16 @@ pub fn leaving(rc: i32, words: &str) -> (Why, Option<String>) {
 /// lines in plain words.
 #[must_use]
 pub fn last_words(log: &std::path::Path) -> String {
+    last_words_from(log, 0)
+}
+
+/// The same of the launch whose words begin `from` bytes into `log`, as
+/// [`output_from`](crate::worker::output_from) gives it.
+#[must_use]
+pub fn last_words_from(log: &std::path::Path, from: u64) -> String {
     const TAIL: u64 = 16 * 1024;
     const LINES: usize = 4;
-    let text = crate::limits::tail_of_lines(log, TAIL).unwrap_or_default();
+    let text = crate::limits::tail_of_lines_from(log, from, TAIL).unwrap_or_default();
     crate::worker::error_result(&text).unwrap_or_else(|| {
         let mut lines: Vec<&str> = text
             .lines()

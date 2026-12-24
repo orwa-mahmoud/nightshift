@@ -642,7 +642,7 @@ impl Page<'_> {
     }
 
     fn log(&self) -> String {
-        read(self.site.path("shift-log")).unwrap_or_default()
+        crate::shift_log::text(self.site)
     }
 
     fn shift(&self) -> Section {

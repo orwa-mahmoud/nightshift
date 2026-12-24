@@ -77,6 +77,10 @@ const RUNNERS: [&str; 9] = [
     "run", "exec", "-m", "npx", "bunx", "pnpm", "yarn", "time", "env",
 ];
 
+/// Programs that start the command after them, once past their own options and numbers:
+/// `timeout -k 5 60 pytest`.
+const WRAPPERS: [&str; 6] = ["timeout", "gtimeout", "nice", "nohup", "sudo", "caffeinate"];
+
 /// Whether the command line `command` runs `gate`. A gate of one word has to be the program that is
 /// started: `pip install pytest` runs no `pytest`.
 #[must_use]
@@ -91,12 +95,19 @@ pub fn runs(command: &str, gate: &str) -> bool {
 
 /// Whether the one command `part` starts the program `gate`.
 fn starts(part: &str, gate: &str) -> bool {
-    let mut before = None;
+    // Whether the next word names the program that is started, and whether a wrapper is why.
+    let (mut next, mut wrapped) = (true, false);
     for word in part.split_whitespace() {
-        if word == gate || word.rsplit('/').next() == Some(gate) {
-            return before.is_none_or(|b: &str| b.contains('=') || RUNNERS.contains(&b));
+        let program = word.rsplit('/').next().unwrap_or(word);
+        if program == gate {
+            return next;
         }
-        before = Some(word);
+        let own = word.starts_with('-') || word.starts_with(|c: char| c.is_ascii_digit());
+        if wrapped && own {
+            continue;
+        }
+        wrapped = next && WRAPPERS.contains(&program);
+        next = wrapped || word.contains('=') || RUNNERS.contains(&word);
     }
     false
 }
@@ -160,15 +171,29 @@ mod tests {
     }
 
     #[test]
+    fn a_gate_in_a_table_is_a_command() {
+        let punch = "## Gates\n\n| Check | Command |\n| --- | --- |\n| Unit tests | `pytest` |\n| Errors | `make lint \\| tee out` |\n| `api` | `cargo test` |\n\n## Items\n";
+        let found: Vec<String> = of(punch, &[]).into_iter().map(|g| g.command).collect();
+        assert_eq!(found, ["cargo test", "make lint | tee out", "pytest"]);
+    }
+
+    #[test]
     fn a_gate_of_one_word_ran_when_its_program_was_started() {
         for ran in [
             "pytest",
             "cd api && uv run pytest -q",
             "CI=1 .venv/bin/pytest",
+            "timeout 60 pytest",
+            "CI=1 timeout -k 5 10m uv run pytest",
         ] {
             assert!(runs(ran, "pytest"), "{ran}");
         }
-        for other in ["pip install pytest", "cat pytest.ini", "echo pytest"] {
+        for other in [
+            "pip install pytest",
+            "cat pytest.ini",
+            "echo pytest",
+            "timeout 60 pip install pytest",
+        ] {
             assert!(!runs(other, "pytest"), "{other}");
         }
         assert!(runs("cd api && cargo test -p ns", "cargo test"));

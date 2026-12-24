@@ -57,12 +57,17 @@ impl Place {
     }
 
     fn verb(&self, verb: &str, args: &[&str]) -> (i32, String) {
+        self.verb_in(&self.0.join("project"), verb, args)
+    }
+
+    /// `verb` with `--project` naming `folder`.
+    fn verb_in(&self, folder: &Path, verb: &str, args: &[&str]) -> (i32, String) {
         let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift");
         let out = Command::new(env!("CARGO_BIN_EXE_ns"))
             .arg(verb)
             .args(args)
             .arg("--project")
-            .arg(self.0.join("project"))
+            .arg(folder)
             .env("NIGHTSHIFT_PLUGIN_ROOT", plugin)
             .env_remove("NIGHTSHIFT_SHIFT")
             .output()
@@ -153,6 +158,34 @@ fn a_deleted_plan_leaves_its_open_items_as_drafts() {
             .any(|d| d.contains("# Lamp") && d.contains("](../../inbox/sketch.md)")),
         "{drafts:?}"
     );
+}
+
+#[test]
+fn an_item_made_from_a_draft_goes_back_to_it_when_its_plan_is_deleted() {
+    let place = Place::new("delete-draft");
+    let (code, said) = place.verb("draft", &["new", "--title", "Paint", "--body", "- Blue."]);
+    assert_eq!(code, 0, "{said}");
+    let id = said.split_whitespace().nth(2).expect("its id").to_owned();
+    let (code, said) = place.verb("draft", &["plan", &id, "--plan", "Other"]);
+    assert_eq!(code, 0, "{said}");
+    let list = place.read("plans/other/punch-list.md");
+    place.file(
+        "plans/other/punch-list.md",
+        &list.replace("- Blue.", "- Blue, two coats."),
+    );
+    let (code, said) = place.ns(&["delete", "other", "--drafts"]);
+    assert_eq!(code, 0, "{said}");
+    assert!(said.contains(&format!("draft {id} Paint")), "{said}");
+    let drafts: Vec<PathBuf> = std::fs::read_dir(place.at("staging/drafts"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    assert_eq!(drafts.len(), 1, "{drafts:?}");
+    let draft = std::fs::read_to_string(&drafts[0]).unwrap();
+    assert!(draft.contains("status: open"), "{draft}");
+    assert!(draft.contains("- Blue, two coats."), "{draft}");
+    assert!(!draft.contains("plans/other"), "{draft}");
+    assert!(!draft.contains("- Draft:"), "{draft}");
 }
 
 #[test]
@@ -308,5 +341,24 @@ fn leaving_the_plan_room_gives_no_plan_a_folder_another_has_just_left() {
     assert_eq!(
         place.read("inbox/sketch.md"),
         "[c](../plans/rust) [c++](../plans/c-2) [a](../plans/b-2) [b](../plans/a-2) [p](../plans/другой-план/punch-list.md)\n"
+    );
+}
+
+#[test]
+fn a_plan_has_its_settings_from_a_folder_linked_to_the_project() {
+    let place = Place::new("linked");
+    let project = place.0.join("project");
+    let linked = place.0.join("code");
+    std::fs::create_dir_all(&linked).unwrap();
+    std::fs::write(
+        linked.join(".nightshift-link"),
+        format!("{}\n", project.display()),
+    )
+    .unwrap();
+    let from_the_project = place.verb("plan-settings", &["--plan", "Later"]);
+    assert_eq!(from_the_project.0, 0, "{}", from_the_project.1);
+    assert_eq!(
+        place.verb_in(&linked, "plan-settings", &["--plan", "Later"]),
+        from_the_project
     );
 }

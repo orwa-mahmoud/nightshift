@@ -126,22 +126,30 @@ fn bundle(site: &Site, host: &Path, link: &str) -> (String, String) {
     } else {
         nightshift_domain::put!(out, "work_target: {}\n", token(&target));
     }
+    let several = match site.selected_shift() {
+        Some(_) => Vec::new(),
+        None => site.planned_shifts(),
+    };
+    if several.is_empty() {
+        shift_lines(&mut out, site);
+    }
+    for (place, shift) in several.iter().enumerate() {
+        nightshift_domain::put!(out, "\n== shift {} of {} ==\n", place + 1, several.len());
+        shift_lines(&mut out, &site.for_shift(shift));
+    }
+    (stamp, out)
+}
+
+/// What the bundle says of the shift `site` resolves in.
+fn shift_lines(out: &mut String, site: &Site) {
     out.push_str("\n== markers ==\n");
-    marker(&mut out, site, "armed", "armed", "yes", "no", true);
-    marker(&mut out, site, "ended", "ended", "yes", "no", true);
-    marker(&mut out, site, "stop", "stop", "yes", "no", false);
+    marker(out, site, "armed", "armed", "yes", "no", true);
+    marker(out, site, "ended", "ended", "yes", "no", true);
+    marker(out, site, "stop", "stop", "yes", "no", false);
+    marker(out, site, "session-end", "session_end", "yes", "no", true);
+    marker(out, site, "pulse", "shift_pulse", "yes", "no", true);
     marker(
-        &mut out,
-        site,
-        "session-end",
-        "session_end",
-        "yes",
-        "no",
-        true,
-    );
-    marker(&mut out, site, "pulse", "shift_pulse", "yes", "no", true);
-    marker(
-        &mut out,
+        out,
         site,
         "session",
         "session_record",
@@ -149,9 +157,9 @@ fn bundle(site: &Site, host: &Path, link: &str) -> (String, String) {
         "absent",
         true,
     );
-    lease_lines(&mut out, site);
+    lease_lines(out, site);
     marker(
-        &mut out,
+        out,
         site,
         "watchman",
         "watchman_pidfile",
@@ -159,9 +167,9 @@ fn bundle(site: &Site, host: &Path, link: &str) -> (String, String) {
         "absent",
         true,
     );
-    rules_lines(&mut out, site);
-    policy_lines(&mut out, site);
-    evidence_lines(&mut out, site);
+    rules_lines(out, site);
+    policy_lines(out, site);
+    evidence_lines(out, site);
     out.push_str("\n== runtime log ==\nomitted\n\n== watchman reason ==\n");
     let code: String = site
         .path("watch-reason")
@@ -179,7 +187,6 @@ fn bundle(site: &Site, host: &Path, link: &str) -> (String, String) {
     } else {
         nightshift_domain::put!(out, "code: {code}\nlabel: {}\n", watch_reason::label(&code));
     }
-    (stamp, out)
 }
 
 fn lease_lines(out: &mut String, site: &Site) {

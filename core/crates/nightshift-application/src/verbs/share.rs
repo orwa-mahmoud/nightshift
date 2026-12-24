@@ -252,9 +252,13 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
             other if other.starts_with('-') => {
                 return Err(fail(&format!("unknown argument: {other}"), 2))
             }
-            path => match asked.paths.as_mut() {
-                Some((_, paths)) => paths.push(path.to_owned()),
-                None => return Err(fail(&format!("unknown argument: {path}"), 2)),
+            more => match (asked.paths.as_mut(), more.split_once('=')) {
+                (Some((_, paths)), _) => paths.push(more.to_owned()),
+                // One --set takes every choice that follows it.
+                (None, Some((target, choice))) if !asked.set.is_empty() => {
+                    asked.set.push((target.to_owned(), choice.to_owned()));
+                }
+                _ => return Err(fail(&format!("unknown argument: {more}"), 2)),
             },
         }
         i += 1;

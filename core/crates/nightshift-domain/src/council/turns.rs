@@ -85,8 +85,8 @@ fn opens_with(text: &str, name: &str) -> bool {
 
 /// Who `text` addresses: each `@name` at the start of a word, or everyone when it names none
 /// or names `@all`. A name of one of `participants` or of its group is read whole, however many
-/// words it has, the longest that fits first; any other is the one word after the `@`. The text
-/// itself goes as written.
+/// words it has, the longest that fits first; any other is the one word after the `@`, but for a
+/// package or a path, such as `@types/node`. The text itself goes as written.
 #[must_use]
 pub fn target_of(text: &str, participants: &[Participant]) -> Target {
     let mut known: Vec<&str> = participants
@@ -112,7 +112,7 @@ pub fn target_of(text: &str, participants: &[Participant]) -> Target {
                 .iter()
                 .copied()
                 .find(|name| opens_with(rest, name))
-                .unwrap_or(word);
+                .unwrap_or(if word.contains('/') { "" } else { word });
             if !name.is_empty() {
                 named.push(name.to_owned());
             }

@@ -315,6 +315,9 @@ struct Inner {
     queued: BTreeSet<String>,
     /// The plans' shifts at work.
     plans: Vec<PlanRun>,
+    /// The plans and the cleanups that came due and are still being started, each by its schedule's
+    /// key.
+    starting: BTreeSet<String>,
 }
 
 /// The app's timer for every schedule.
@@ -535,7 +538,7 @@ impl Scheduler {
             return;
         };
         if s.run_missed {
-            self.fire(s);
+            self.fire_due(s);
             return;
         }
         if let Err(e) = add_missed(s, first, last) {
@@ -578,7 +581,7 @@ impl Scheduler {
         };
         for (s, at) in due {
             if s.run_missed || t - at <= ON_TIME {
-                self.fire(&s);
+                self.fire_due(&s);
             } else {
                 self.catch_up(&s);
             }
@@ -591,18 +594,28 @@ impl Scheduler {
         }
     }
 
-    /// Read the records again: a changed schedule gets a new due time, a removed one loses it.
+    /// Read the records again.
     pub fn reload(&self) {
         let (schedules, problems) = listing();
+        self.take(schedules, problems);
+    }
+
+    /// Takes the records as they stand now: a changed schedule gets a new due time, and one that is
+    /// paused now loses the run it had waiting; a removed one loses both.
+    fn take(&self, schedules: Vec<Schedule>, problems: Vec<(String, String)>) {
         let mut inner = self.lock();
         let keys: BTreeSet<String> = schedules.iter().map(key).collect();
         inner.due.retain(|k, _| keys.contains(k));
+        inner.queued.retain(|k| keys.contains(k));
         inner.fingerprints.retain(|k, _| keys.contains(k));
         inner.plans.retain(|run| keys.contains(&run.schedule_key()));
         for s in &schedules {
             let print = format!("{s:?}");
             if inner.fingerprints.get(&key(s)) != Some(&print) {
                 inner.fingerprints.insert(key(s), print);
+                if zone_of(s).is_none_or(|z| scheduled::paused_at(s, now(), z.as_ref())) {
+                    inner.queued.remove(&key(s));
+                }
                 match Self::next_free(s) {
                     Some(at) => inner.due.insert(key(s), at),
                     None => inner.due.remove(&key(s)),
@@ -633,7 +646,9 @@ impl Scheduler {
                     schedule: s.clone(),
                     paused,
                     next_due: next.map(nightshift_domain::calendar::utc_text),
-                    running: inner.running.contains_key(&key(s)) || plans.contains(&key(s)),
+                    running: inner.running.contains_key(&key(s))
+                        || plans.contains(&key(s))
+                        || inner.starting.contains(&key(s)),
                 }
             })
             .collect()
@@ -673,6 +688,28 @@ impl Scheduler {
         Ok(())
     }
 
+    /// Runs a schedule that came due. A plan's start can take long, as its checks run first, and so
+    /// can a cleanup: each goes on beside the timer, so no other schedule waits for it.
+    fn fire_due(self: &Arc<Self>, s: &Schedule) {
+        if !s.starts_plan() && s.kind != scheduled::KIND_CLEAN {
+            self.fire(s);
+            return;
+        }
+        let k = key(s);
+        if !self.lock().starting.insert(k.clone()) {
+            eprintln!(
+                "ns ui: the schedule {} came due again while it was starting",
+                s.id
+            );
+            return;
+        }
+        let (me, s) = (Arc::clone(self), s.clone());
+        std::thread::spawn(move || {
+            me.fire(&s);
+            me.lock().starting.remove(&k);
+        });
+    }
+
     fn fire(self: &Arc<Self>, s: &Schedule) {
         let k = key(s);
         let started = now();
@@ -683,7 +720,7 @@ impl Scheduler {
             self.fire_plan(s, started);
             return;
         }
-        if s.kind == nightshift_domain::scheduled::KIND_CLEAN {
+        if s.kind == scheduled::KIND_CLEAN {
             Self::fire_clean(s, started);
             return;
         }
@@ -776,10 +813,19 @@ impl Scheduler {
         if let Err(e) = finish_start(s, start_id, &ending) {
             eprintln!("ns ui: recording the end of {} failed: {e:?}", s.id);
         }
-        let again = self.lock().queued.remove(k);
-        if again {
-            self.fire(s);
+        if let Some(s) = self.next_queued(k) {
+            self.fire(&s);
         }
+    }
+
+    /// The schedule under the key `k` as its record stands now, when a run of it waited for the last
+    /// one to end. One that was removed meanwhile runs no more.
+    fn next_queued(&self, k: &str) -> Option<Schedule> {
+        let mut inner = self.lock();
+        if !inner.queued.remove(k) {
+            return None;
+        }
+        inner.schedules.iter().find(|s| key(s) == k).cloned()
     }
 
     /// Run Cleaner on the schedule's project, previewing or applying as the schedule says: no
@@ -854,7 +900,7 @@ impl Scheduler {
 /// # Errors
 /// A field is not one, no plugin, or `ns schedule` refused.
 pub fn add(place: &Place, fields: Option<&Value>) -> Result<(), ScheduleError> {
-    check_before_saving(&Wanted::with_fields(place.project.as_deref(), None, fields))?;
+    check_before_saving(place.project.as_deref(), None, fields)?;
     let mut args = vec!["add".to_owned()];
     args.extend(field_flags(fields)?);
     ns(place, &args).map(drop)
@@ -878,11 +924,7 @@ pub fn act(
                 let at = Place::of(s);
                 s.id == id && at.person == place.person && at.project == place.project
             });
-            check_before_saving(&Wanted::with_fields(
-                place.project.as_deref(),
-                kept,
-                body.get("fields"),
-            ))?;
+            check_before_saving(place.project.as_deref(), kept, body.get("fields"))?;
             args.extend(field_flags(body.get("fields"))?);
         }
         "pause" => match body.get("until") {
@@ -901,4 +943,54 @@ pub fn act(
         _ => {}
     }
     ns(place, &args).map(drop)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct NoLauncher;
+
+    impl Launcher for NoLauncher {
+        fn start_prompt(&self, s: &Schedule) -> Result<PromptSession, String> {
+            Err(format!("{} starts nothing in this test", s.id))
+        }
+    }
+
+    fn prompt(text: &str, extra: &str) -> Schedule {
+        let record = format!(
+            "---\nid: ab12\nscope: person\nname: Nightly\nstatus: active\ncadence: hours\nevery: 1\nkind: prompt\noverlap: queue\nmissed: skip\n{extra}created: 2026-12-01 08:00 (UTC+04:00)\n---\n# Nightly\n\n## Prompt\n\n{text}\n"
+        );
+        scheduled::parse(&record, "nightly-ab12.md", None).expect("the record reads")
+    }
+
+    /// A run came due while the last one still worked, and the record then became `now`.
+    fn queued_then(now: Vec<Schedule>) -> Option<Schedule> {
+        let scheduler = Scheduler::new(Box::new(NoLauncher));
+        let first = prompt("the first text", "");
+        let k = key(&first);
+        scheduler.take(vec![first], Vec::new());
+        scheduler.lock().queued.insert(k.clone());
+        scheduler.take(now, Vec::new());
+        scheduler.next_queued(&k)
+    }
+
+    #[test]
+    fn a_waiting_run_follows_the_schedule_as_it_stands_when_its_turn_comes() {
+        let asks = |now| queued_then(now).and_then(|s| s.prompt);
+        assert_eq!(
+            asks(vec![prompt("the first text", "")]).as_deref(),
+            Some("the first text")
+        );
+        assert_eq!(
+            asks(vec![prompt("the second text", "")]).as_deref(),
+            Some("the second text")
+        );
+        assert_eq!(asks(Vec::new()), None, "it was removed");
+        let paused = Schedule {
+            active: false,
+            ..prompt("the first text", "")
+        };
+        assert_eq!(asks(vec![paused]), None, "it was paused");
+    }
 }

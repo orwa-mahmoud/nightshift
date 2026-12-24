@@ -175,3 +175,26 @@ fn database_diagrams_match_the_shell() {
     );
     crate::support::clean(&temp);
 }
+
+#[test]
+fn a_damaged_receipt_stays_as_it_is_and_the_others_are_indexed() {
+    let f = crate::support::Fixture::new("receipts-damaged");
+    f.file("state-version", "4\n");
+    f.file("shifts/night/punch-list.md", "# Punch List — Night\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n- [x] **2. Two.** <!-- id: bb22 -->\n");
+    f.file(
+        "shifts/night/receipts/02-two-bb22.md",
+        "# 2. Two\n\nDone.\n",
+    );
+    f.file("shifts/night/receipts/01-one-aa11.md", "");
+    let dir = f.project.join(".nightshift/shifts/night/receipts");
+    let damaged = b"# 1. One\n\nIt said caf\xe9.\n";
+    std::fs::write(dir.join("01-one-aa11.md"), damaged).expect("the damaged receipt");
+    let site = Site::open(&f.project, Some("night".to_owned())).expect("the site opens");
+    write_index(&site, false).expect("the index is written");
+    let index = std::fs::read_to_string(dir.join("README.md")).expect("the index");
+    assert!(index.contains("01-one-aa11.md"), "{index}");
+    let two = std::fs::read_to_string(dir.join("02-two-bb22.md")).expect("the second receipt");
+    assert!(two.contains("nightshift:nav"), "{two}");
+    let one = std::fs::read(dir.join("01-one-aa11.md")).expect("the first receipt");
+    assert_eq!(one, damaged);
+}

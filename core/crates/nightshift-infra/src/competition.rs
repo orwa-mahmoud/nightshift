@@ -216,7 +216,7 @@ pub fn note_start(
     let Some(file) = unstarted_file(site) else {
         return Ok(());
     };
-    let before = fs::read_to_string(&file).unwrap_or_default();
+    let before = crate::write::text_to_change(&file)?;
     let of_it = format!("{item}\t{candidate}\t");
     let mut lines: Vec<String> = before
         .lines()

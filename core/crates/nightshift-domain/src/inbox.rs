@@ -11,6 +11,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::decision;
+use crate::fence::Fences;
 
 static MARKER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^ *(- )?(\*\*)?(Default|Rollback):").expect("compiles"));
@@ -132,8 +133,26 @@ pub fn closed_up(left: &str) -> String {
 }
 
 fn read_with(text: &str, mut reader: Reader) -> Inbox {
-    for (index, line) in text.split_terminator('\n').enumerate() {
-        reader.line(index + 1, line);
+    let lines: Vec<&str> = text.split_terminator('\n').collect();
+    let blocks = Fences::of(&lines);
+    // A block over an entry with its clauses is two fences that were never closed.
+    let is_code = |start: usize| {
+        !lines[start..]
+            .iter()
+            .enumerate()
+            .take_while(|(on, _)| blocks.around(start + on) == Some(start))
+            .any(|(_, line)| line.starts_with("- ") && line.contains(decision::SEPARATOR))
+    };
+    let mut within = None;
+    for (index, line) in lines.iter().enumerate() {
+        match blocks.around(index) {
+            Some(start) if start == index => {
+                within = is_code(start).then_some(start);
+                reader.line(index + 1, line);
+            }
+            Some(start) if within == Some(start) => reader.code(line),
+            _ => reader.line(index + 1, line),
+        }
     }
     reader.flush();
     reader.inbox
@@ -226,6 +245,15 @@ impl Reader {
         self.flush();
         self.blank = false;
         self.inbox.pieces.push(Piece::Kept(line.to_owned()));
+    }
+
+    /// A line of a code block below its first, which stays with it whatever it looks like.
+    fn code(&mut self, line: &str) {
+        if self.buf.is_some() {
+            self.append(line);
+        } else {
+            self.inbox.pieces.push(Piece::Kept(line.to_owned()));
+        }
     }
 
     /// A line of the entry being gathered.
@@ -377,5 +405,26 @@ impl Inbox {
             Piece::Entry { start, text } => Some((*start, text)),
             Piece::Kept(_) => None,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_code_block_in_an_entry_is_part_of_it() {
+        let shown = "- The build fails · seen twice\n```yaml\n# the job\n---\n- run: make\n\n  all\n```\n  · fixed in ab12\n";
+        let text = format!("# Snag Log\n\n---\n\n{shown}- Another · seen once\n");
+        let read = read(&text);
+        assert_eq!(read.keys(), ["The build fails", "Another"]);
+        assert_eq!(read.open("fixed").len(), 1);
+        assert_eq!(read.below().next(), Some(shown.trim_end()));
+    }
+
+    #[test]
+    fn a_block_left_open_takes_no_entry_below_it() {
+        let text = "- One · seen\n```\nlog\n- Two · seen\n- Three · seen\n```\nmore\n```\n";
+        assert_eq!(read(text).keys(), ["One", "Two", "Three"]);
     }
 }

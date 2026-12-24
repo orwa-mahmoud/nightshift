@@ -357,7 +357,7 @@ pub fn output(transcript: &Path, call: &str, offset: usize, limit: usize) -> Opt
     if call.is_empty() || !crate::state_dir::is_plain_file(transcript) {
         return None;
     }
-    let text = fs::read_to_string(transcript).ok()?;
+    let text = crate::record_files::text(transcript).ok()??;
     let whole = text
         .lines()
         // Only a line that names the call is worth parsing: a session holds thousands of others.

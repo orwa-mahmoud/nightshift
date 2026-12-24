@@ -24,6 +24,42 @@ pub fn count(path: &Path, state: char) -> Option<usize> {
     }
 }
 
+/// Why a list that is there cannot be read, and how its items are kept while that is put right.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unread {
+    pub why: String,
+    pub repair: &'static str,
+}
+
+/// What keeps the list at `path` from being read; `None` for one that reads or is not there.
+#[must_use]
+pub fn unread(path: &Path) -> Option<Unread> {
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == ErrorKind::NotFound => return None,
+        Err(e) => {
+            return Some(Unread {
+                why: e.to_string(),
+                repair: "make the file readable again, and write no new list in its place",
+            })
+        }
+    };
+    let good = std::str::from_utf8(&bytes).err()?.valid_up_to();
+    let line = bytes[..good].split(|byte| *byte == b'\n').count();
+    Some(Unread {
+        why: format!("line {line} holds bytes that are not UTF-8 text"),
+        repair: "mend those bytes in place and leave every other line as it is, and write no new list in its place",
+    })
+}
+
+/// The list at `path` for a page or a count to show, damaged characters replaced; empty when it is
+/// not there or cannot be opened, which [`unread`] tells apart. Never for a change of the list to
+/// start from, or for deciding that nothing is left to do.
+#[must_use]
+pub fn shown(path: &Path) -> String {
+    fs::read(path).map_or_default(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+}
+
 /// The site's punch list as text; empty when the site has none or it cannot be read.
 #[must_use]
 pub fn text(site: &Site) -> String {

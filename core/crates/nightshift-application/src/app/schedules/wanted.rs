@@ -2,6 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::scheduled::KIND_CLEAN;
+
 use super::{Place, Schedule, ScheduleError, Seat, Value, NEEDS_CHAT, NEEDS_WORKER};
 use crate::app::plan_agents;
 
@@ -33,7 +35,7 @@ impl Wanted {
     }
 
     /// What a schedule in `project` would ask once `fields` are laid over `base`.
-    pub(super) fn with_fields(
+    fn with_fields(
         project: Option<&Path>,
         base: Option<&Schedule>,
         fields: Option<&Value>,
@@ -144,13 +146,45 @@ pub fn check(wanted: &Wanted) -> Result<Seat, String> {
     Ok(seat)
 }
 
-/// [`check`] for a schedule about to be saved. A schedule that names no agent on a computer with
-/// none to default to is saved as it is: there is nothing yet to check it against, and its start
-/// says so.
-pub(super) fn check_before_saving(wanted: &Wanted) -> Result<(), ScheduleError> {
+/// Whether the schedule that `fields` make over `base` is a cleanup, which starts no agent.
+fn cleans(base: Option<&Schedule>, fields: Option<&Value>) -> bool {
+    let given = |key: &str| fields.is_some_and(|f| f.get(key).is_some());
+    if given("clean") {
+        return true;
+    }
+    !given("prompt") && !given("plan") && base.is_some_and(|s| s.kind == KIND_CLEAN)
+}
+
+/// [`check`] for the schedule in `project` that `fields` make over `base`, about to be saved. A
+/// schedule that names no agent on a computer with none to default to is saved as it is: there is
+/// nothing yet to check it against, and its start says so.
+pub(super) fn check_before_saving(
+    project: Option<&Path>,
+    base: Option<&Schedule>,
+    fields: Option<&Value>,
+) -> Result<(), ScheduleError> {
+    if cleans(base, fields) {
+        return Ok(());
+    }
+    let wanted = &Wanted::with_fields(project, base, fields);
     let unnamed = wanted.host.as_deref().is_none_or(str::is_empty);
     if unnamed && seat_of(wanted).is_err() {
         return Ok(());
     }
     check(wanted).map(drop).map_err(ScheduleError::Invalid)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::check_before_saving;
+
+    #[test]
+    fn a_cleanup_is_saved_whatever_agent_the_fields_name() {
+        let saved = |fields| check_before_saving(None, None, Some(&fields));
+        let agent = "no-such-agent";
+        assert!(saved(json!({ "prompt": "Check.", "host": agent })).is_err());
+        assert_eq!(saved(json!({ "clean": "preview", "host": agent })), Ok(()));
+    }
 }

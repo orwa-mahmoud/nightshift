@@ -44,6 +44,13 @@ fn append_stamped(site: &Site, line: &str) -> io::Result<()> {
     crate::write::append(&log, &format!("{line}\n"))
 }
 
+/// What the shift log says, damaged characters replaced; empty when there is none.
+#[must_use]
+pub fn text(site: &Site) -> String {
+    site.path("shift-log")
+        .map_or_default(|log| crate::record_files::shown(&log))
+}
+
 /// Append a line that opens with its own time, saying on stderr when the log could not take it.
 pub fn note_stamped(site: &Site, line: &str) {
     if let Err(e) = append_stamped(site, line) {
@@ -73,7 +80,7 @@ pub fn fold_outages(site: &Site) {
 pub fn note_once(site: &Site, line: &str) {
     let said = site.path("shift-log").is_some_and(|log| {
         let told = format!(" · {}", kept(site, &log, line));
-        fs::read_to_string(&log).is_ok_and(|text| text.lines().any(|l| l.ends_with(&told)))
+        text(site).lines().any(|l| l.ends_with(&told))
     });
     if !said {
         note(site, line);
@@ -85,5 +92,24 @@ pub fn note_once(site: &Site, line: &str) {
 pub fn note(site: &Site, line: &str) {
     if let Err(e) = append(site, line) {
         eprintln!("nightshift: the shift log was not written ({line}): {e}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_line_is_said_once_in_a_log_with_a_damaged_byte() {
+        let scratch = crate::scratch::Scratch::new(&std::env::temp_dir()).expect("a folder");
+        let state = scratch.path().join(".nightshift");
+        fs::create_dir_all(state.join("shifts/night/runtime")).expect("the shift");
+        fs::write(state.join("state-version"), "4\n").expect("the version");
+        let site = Site::open(scratch.path(), Some("night".to_owned())).expect("the site opens");
+        let log = site.path("shift-log").expect("its log");
+        fs::write(&log, b"2026-12-25 01:00:00 \xb7 caf\xe9\n").expect("the damaged log");
+        note_once(&site, "the limit is reached");
+        note_once(&site, "the limit is reached");
+        assert_eq!(text(&site).matches("the limit is reached").count(), 1);
     }
 }

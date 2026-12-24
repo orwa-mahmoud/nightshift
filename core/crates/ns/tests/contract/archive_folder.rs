@@ -3,6 +3,7 @@
 use std::fs;
 
 use nightshift_infra::archive::{archive_dir, folder_of};
+use nightshift_infra::filed_copies::Copies;
 use nightshift_infra::site::Site;
 
 use crate::support::Fixture;
@@ -58,6 +59,24 @@ fn a_filing_begun_again_for_a_shift_without_an_id_goes_on_in_the_folder_it_took(
             .count(),
         3
     );
+}
+
+#[test]
+fn a_shift_without_an_id_that_is_filed_while_it_works_keeps_one_folder() {
+    let f = Fixture::new("af-copies");
+    f.file("state-version", "4\n");
+    let site = Site::open(&f.project, Some("night".to_owned())).expect("the site opens");
+    let filing = |id: &str| archive_dir(&site, "2026-12-01", id, "Night").expect("a folder");
+    let first = filing("unknown");
+    let copy = first.join("receipts/01-one-aa11.md");
+    Copies::read(site.path("filed-copies"), site.state().root())
+        .and_then(|mut copies| copies.note(&copy, b"done"))
+        .expect("the copy is noted");
+    fs::create_dir_all(first.join("receipts")).expect("the folder");
+    fs::write(&copy, "done").expect("the copy");
+    assert_eq!(filing("unknown"), first, "it is filed again");
+    assert_eq!(filing(ID), first, "it was started since");
+    assert_eq!(folder_of(&site, ID), Some(first));
 }
 
 #[test]

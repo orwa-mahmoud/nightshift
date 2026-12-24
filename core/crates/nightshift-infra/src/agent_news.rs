@@ -37,10 +37,7 @@ fn plain(site: &Site, key: &str) -> bool {
 /// Why an agent that did not finish ended, in words, from the last thing the shift log says of
 /// it, else from its exit status.
 fn why(site: &Site, agent: &str, exit: Option<&str>) -> String {
-    let log = site
-        .path("shift-log")
-        .and_then(|log| fs::read_to_string(log).ok())
-        .unwrap_or_default();
+    let log = crate::shift_log::text(site);
     if let Some(left) = agents::last_said(&log, agent).and_then(|line| Left::of_line(&line)) {
         let said = left.said.map_or_default(|s| format!(": {s}"));
         return format!("{}{said}", left.why.words());

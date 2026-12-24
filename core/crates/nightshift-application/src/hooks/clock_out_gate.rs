@@ -116,7 +116,7 @@ impl Gate<'_> {
             return None;
         }
         let snag = self.path("snag-log").filter(|p| is_plain_file(p))?;
-        let text = fs::read_to_string(&snag).ok()?;
+        let text = nightshift_infra::record_files::shown(&snag);
         let lines: Vec<(usize, String)> = nightshift_domain::inbox::read(&text)
             .open(REVIEW_DISPOSITIONS)
             .into_iter()
@@ -671,11 +671,29 @@ fn owned(
     }
     let transcript = Path::new(&hook.input.transcript);
     note_allowance(gate, transcript);
-    release_for_agents(gate)
+    let answer = release_for_agents(gate)
         .or_else(|| release_blocked_worker(gate, transcript))
         .or_else(|| release_at_limit(gate, transcript))
         .or_else(|| release_for_subagents(gate, transcript))
-        .unwrap_or_else(|| keep_working(gate))
+        .unwrap_or_else(|| keep_working(gate));
+    if unreadable {
+        naming_damage(gate, answer, punch_file)
+    } else {
+        answer
+    }
+}
+
+/// A hold over a list that cannot be read opens with what is wrong with the list.
+fn naming_damage(gate: &Gate<'_>, answer: Answer, list: Option<&Path>) -> Answer {
+    match (answer, list.and_then(nightshift_infra::punch_file::unread)) {
+        (Answer::Hold(message), Some(damage)) => Answer::Hold(format!(
+            "The punch list ({}) cannot be read: {}. First {}. {message}",
+            gate.site.name("punch-list"),
+            damage.why,
+            damage.repair
+        )),
+        (answer, _) => answer,
+    }
 }
 
 /// Catches the usage marks up, from the transcript when the host keeps its usage there.

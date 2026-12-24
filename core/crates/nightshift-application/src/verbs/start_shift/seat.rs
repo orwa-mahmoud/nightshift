@@ -11,7 +11,7 @@ use nightshift_infra::{cast, hosts, plans, shift_records};
 use super::find::{find, live_copies, live_shift};
 use super::moving::{asked, unread};
 use super::{ok, opening, usage_error, warn, Opts};
-use crate::casting::Casting;
+use crate::casting::{over, Casting};
 use crate::verbs::start_agent::CHOICE_REPAIR;
 
 /// The punch list the start is about, and the site that keeps its characters: the waiting plan's,
@@ -121,7 +121,7 @@ fn with_main(mut o: Opts) -> Result<Opts, u8> {
             Some("change the plan's Main line, then run this again"),
         ));
     }
-    let said = who.assignment();
+    let mut said = who.assignment();
     let Some(seat) = said.seat.clone() else {
         return Err(usage_error(&format!(
             "--host is required: the plan's Main line names no agent. {}",
@@ -135,23 +135,21 @@ fn with_main(mut o: Opts) -> Result<Opts, u8> {
             crate::verbs::hosts_to_pass()
         )));
     }
-    if !is_named {
-        ok(&format!("main {said}"));
-    }
     let ran = ran.filter(|_| !is_named);
     if let Some(seat) = goes_on_with(Some(seat), ran) {
-        o.host = seat.host;
-        o.model = seat.model.unwrap_or_default();
-        o.effort = seat.effort.unwrap_or_default();
+        runs_on(&mut o, seat);
+    }
+    if !is_named {
+        said.seat = Some(asked(&o));
+        ok(&format!("main {said}"));
     }
     Ok(o)
 }
 
 /// The start on `seat`, with the model and the effort the command names over the seat's own.
 fn runs_on(o: &mut Opts, seat: HostSeat) {
-    o.host = seat.host;
-    if o.model.is_empty() && o.effort.is_empty() {
-        o.model = seat.model.unwrap_or_default();
-        o.effort = seat.effort.unwrap_or_default();
-    }
+    o.host.clone_from(&seat.host);
+    let seat = over(&asked(o), &seat);
+    o.model = seat.model.unwrap_or_default();
+    o.effort = seat.effort.unwrap_or_default();
 }

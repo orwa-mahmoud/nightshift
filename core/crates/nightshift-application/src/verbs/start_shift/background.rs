@@ -170,7 +170,7 @@ fn launch(
     };
     if !nightshift_infra::worker::stays_up(pid) {
         disarm();
-        let said = worker::cli_text(&out);
+        let said = worker::cli_text_from(&out, worker::output_from(site));
         return Err(crate::verbs::refuse(
             &format!("worker the {} CLI exited at once: {said}", o.host),
             Some(&crate::verbs::cli_repair(&o.host, &said, &retry_run(o))),

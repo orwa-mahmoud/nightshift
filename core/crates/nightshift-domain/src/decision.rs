@@ -318,6 +318,7 @@ fn split_body(body: &str) -> (String, String, Vec<String>) {
 
 /// The disposition an answered decision's bullet ends with, from its record's fields.
 fn disposition_suffix(status: &str, by: &str, answered: &str) -> String {
+    let state = State::of(status);
     let with_answer = |mut s: String| {
         if !answered.is_empty() {
             s.push(' ');
@@ -325,8 +326,8 @@ fn disposition_suffix(status: &str, by: &str, answered: &str) -> String {
         }
         s
     };
-    match status {
-        "approved" | "follow-up" | "later" => {
+    match state {
+        State::Approved | State::FollowUp | State::Later => {
             let mut s = format!("{SEPARATOR}answered by");
             if !by.is_empty() {
                 s.push(' ');
@@ -335,9 +336,9 @@ fn disposition_suffix(status: &str, by: &str, answered: &str) -> String {
             s.push(':');
             with_answer(s)
         }
-        "rejected" => with_answer(format!("{SEPARATOR}rejected-because")),
-        "ignored" => format!("{SEPARATOR}ignored"),
-        _ => String::new(),
+        State::Rejected => with_answer(format!("{SEPARATOR}rejected-because")),
+        State::Ignored => format!("{SEPARATOR}ignored"),
+        State::Open | State::Answered => String::new(),
     }
 }
 
@@ -632,6 +633,7 @@ mod tests {
             ("rejected", State::Rejected),
             ("follow-up", State::FollowUp),
             ("ignored", State::Ignored),
+            ("Rejected", State::Rejected),
             ("answered", State::Answered),
             ("settled-elsewhere", State::Answered),
         ] {

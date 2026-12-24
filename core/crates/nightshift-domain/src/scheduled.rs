@@ -7,6 +7,8 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::calendar::{civil_from_days, days_from_civil, month_days, utc_epoch};
+use crate::line_ends::without_mark;
+use crate::schedule::{weekdays, CONTEXT_HEADING, PROMPT_HEADING};
 
 const MINUTE: i64 = 60;
 const HOUR: i64 = 60 * MINUTE;
@@ -167,10 +169,11 @@ impl Schedule {
 /// A record's `key: value` lines, or its sections by lowercase heading, in order.
 pub type Fields = Vec<(String, String)>;
 
-/// A record's front matter and its `## Section` bodies.
+/// A record's front matter, and its prompt and context, each under its own heading. Any other heading
+/// is part of the text it stands in.
 #[must_use]
 pub fn read_record(text: &str) -> (Fields, Fields) {
-    let text = text.replace("\r\n", "\n");
+    let text = without_mark(text).replace("\r\n", "\n");
     let Some(c) = RECORD.captures(&text) else {
         return (Vec::new(), Vec::new());
     };
@@ -184,7 +187,8 @@ pub fn read_record(text: &str) -> (Fields, Fields) {
     let mut sections: Vec<(String, String)> = Vec::new();
     let mut current: Option<(String, Vec<&str>)> = None;
     for line in c[2].split('\n') {
-        if let Some(h) = line.strip_prefix("## ").filter(|h| !h.is_empty()) {
+        let own = [PROMPT_HEADING, CONTEXT_HEADING].contains(&line.trim_end());
+        if let Some(h) = line.strip_prefix("## ").filter(|_| own) {
             if let Some((name, lines)) = current.take() {
                 sections.push((name, lines.join("\n").trim().to_owned()));
             }
@@ -284,6 +288,30 @@ pub fn parse(text: &str, file: &str, project_path: Option<&str>) -> Result<Sched
     if scope != "project" && scope != "person" {
         return Err(bad("scope", &scope));
     }
+    // One of the `words` a field may say, however it is capitalized; none when it is not there. A
+    // word nobody knows is never taken for the default: a schedule meant to rest would start.
+    let one_of = |k: &str, words: &[&str]| -> Result<Option<String>, Invalid> {
+        let Some(v) = get(k) else { return Ok(None) };
+        let word = v.to_lowercase();
+        if words.contains(&word.as_str()) {
+            Ok(Some(word))
+        } else {
+            Err(bad(k, &v))
+        }
+    };
+    let needed: &[&str] = match cadence {
+        Cadence::Minutes | Cadence::Hours => &["every"],
+        Cadence::Daily => &["time"],
+        Cadence::Weekly => &["time", "weekdays"],
+        Cadence::Monthly => &["time", "monthday"],
+        Cadence::Once => &["date"],
+    };
+    for key in needed {
+        required(key)?;
+    }
+    let days = get("weekdays").map_or(Ok(String::new()), |said| {
+        weekdays(&said).ok_or_else(|| bad("weekdays", &said))
+    })?;
     let list = |k: &str| -> Vec<String> {
         get(k)
             .unwrap_or_default()
@@ -296,12 +324,13 @@ pub fn parse(text: &str, file: &str, project_path: Option<&str>) -> Result<Sched
     Ok(Schedule {
         id: required("id")?,
         name: required("name")?,
-        active: get("status").as_deref() != Some("paused"),
+        active: one_of("status", &["active", "paused"])?.as_deref() != Some("paused"),
         every: number("every")?,
         time: checked("time", &TIME)?,
-        weekdays: list("weekdays")
-            .into_iter()
-            .map(|d| d.to_lowercase())
+        weekdays: days
+            .split(',')
+            .filter(|day| !day.is_empty())
+            .map(str::to_owned)
             .collect(),
         monthday: number("monthday")?,
         date: checked("date", &DATE)?,
@@ -314,8 +343,8 @@ pub fn parse(text: &str, file: &str, project_path: Option<&str>) -> Result<Sched
         model: get("model"),
         effort: get("effort"),
         access: get("access"),
-        queue: get("overlap").as_deref() == Some("queue"),
-        run_missed: get("missed").as_deref() != Some("skip"),
+        queue: one_of("overlap", &["skip", "queue"])?.as_deref() == Some("queue"),
+        run_missed: one_of("missed", &["run", "skip"])?.as_deref() != Some("skip"),
         limit_minutes: number("limit")?,
         until: checked("until", &DATE)?,
         projects: list("projects"),
@@ -578,6 +607,23 @@ mod tests {
     }
 
     #[test]
+    fn a_prompt_keeps_the_headings_written_in_it() {
+        let text = record("cadence: hours\nevery: 1").replace(
+            "Check.\n",
+            "## Goal\n\nCheck.\n\n## Rules\n\nChange nothing.\n\n## Context\n\n## Folders\n\nsrc\n",
+        );
+        // The second as Windows PowerShell saves it.
+        for text in [text.clone(), format!("\u{feff}{text}")] {
+            let s = parse(&text, "f.md", None).unwrap();
+            assert_eq!(
+                s.prompt.as_deref(),
+                Some("## Goal\n\nCheck.\n\n## Rules\n\nChange nothing.")
+            );
+            assert_eq!(s.context.as_deref(), Some("## Folders\n\nsrc"));
+        }
+    }
+
+    #[test]
     fn a_monthly_day_a_month_lacks_runs_on_its_last_day_and_intervals_count_from_creation() {
         let s = parse(
             &record("cadence: monthly\ntime: 06:00\nmonthday: 31"),
@@ -611,6 +657,34 @@ mod tests {
                 .unwrap_err()
                 .field,
             "time"
+        );
+    }
+
+    #[test]
+    fn a_schedule_edited_by_hand_rests_when_it_says_so_and_runs_on_the_day_it_names() {
+        let read = |extra: &str| parse(&record(extra), "f.md", None);
+        let daily = "cadence: daily\ntime: 07:30";
+        assert!(!read(&format!("{daily}\nstatus: Paused")).unwrap().active);
+        for (extra, field) in [
+            ("status: off", "status"),
+            ("overlap: wait", "overlap"),
+            ("missed: never", "missed"),
+        ] {
+            let refused = read(&format!("{daily}\n{extra}")).unwrap_err();
+            assert_eq!(refused.field, field);
+        }
+        // Nothing said would mean every minute.
+        assert_eq!(read("cadence: minutes").unwrap_err().field, "every");
+        let weekly = "cadence: weekly\ntime: 07:30\nweekdays:";
+        assert_eq!(
+            read(&format!("{weekly} Monday, Thursday"))
+                .unwrap()
+                .weekdays,
+            ["mon", "thu"]
+        );
+        assert_eq!(
+            read(&format!("{weekly} someday")).unwrap_err().field,
+            "weekdays"
         );
     }
 

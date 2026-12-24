@@ -2751,7 +2751,16 @@ fn a_host_that_forks_is_asked_to_fork_through_the_turn_before_the_message() {
         "a fork carries the conversation itself, so nothing is retold"
     );
     // The fork has a thread of its own; a later start resumes that one and forks nothing.
-    let forked = Arc::clone(&hooks_of(&new.id)[0]);
+    // An agent that stops before the host made the fork leaves it to the next one: the thread
+    // that was rewound is never carried on.
+    chat.stop_session(&new.id).expect("it stops");
+    chat.send(&new.id, "are you there?").expect("it is sent");
+    let retried = launches_of(&new.id);
+    assert_eq!(
+        (retried[1].resume.as_deref(), retried[1].fork.as_deref()),
+        (Some("thread-1"), Some("turn-2"))
+    );
+    let forked = Arc::clone(&hooks_of(&new.id)[1]);
     (forked.host_session)("thread-2".to_owned());
     turn_ends(&forked);
     chat.stop_session(&new.id).expect("it stops");
@@ -2788,6 +2797,11 @@ fn a_host_that_forks_is_asked_to_fork_through_the_turn_before_the_message() {
         .0;
     let (_, how) = chat
         .rewind(&id, fourth, "another fourth")
+        .expect("it rewinds");
+    assert_eq!(how, "history");
+    // Nor for a message from before the move: its turns are in the thread that was left.
+    let (_, how) = chat
+        .rewind(&id, third, "a third again")
         .expect("it rewinds");
     assert_eq!(how, "history");
 }
@@ -5006,6 +5020,26 @@ fn a_retired_character_takes_no_new_work_and_keeps_what_it_did() {
         chat.choose_character(&other, Some(ada.clone())),
         Err(ChatError::Invalid(_))
     ));
+}
+
+#[test]
+fn a_rewound_conversation_keeps_the_character_chosen_for_it() {
+    let computer = Computer::new("characters-rewind");
+    computer.install_all();
+    let (chat, _councils, characters) = characters_on(&computer);
+    let ada = character(&characters, &json!({ "name": "Ada" }));
+    let id = probe_session(&chat);
+    choose(&characters, Scope::Session, Some(&id), Some(&ada));
+    exchange(&chat, &id, "one", "fine", None);
+    exchange(&chat, &id, "two", "fine", None);
+    let second = said(&chat, &id)
+        .into_iter()
+        .find(|(_, _, text)| text == "two")
+        .expect("the second message")
+        .0;
+    let (new, _) = chat.rewind(&id, second, "two, better").expect("it rewinds");
+    assert_eq!(acting_of(&chat, &new.id)["character"], ada.as_str());
+    assert!(!received(&new.id)[0].1.contains(NO_CHARACTER));
 }
 
 #[test]

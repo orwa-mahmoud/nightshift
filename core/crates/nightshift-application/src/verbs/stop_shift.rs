@@ -17,7 +17,8 @@ use nightshift_infra::records_move::shifts_at_work;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::{no_records, records_folder, records_name};
 use nightshift_infra::{
-    gate_usage, lock, provision, resources, shift_history, shift_log, shift_records, shifts, usage,
+    gate_usage, lock, provision, punch_file, resources, shift_history, shift_log, shift_records,
+    shifts, usage,
 };
 
 fn fail(verb: &str, message: &str, code: u8) -> u8 {
@@ -169,8 +170,7 @@ fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resol
     }
     let open = site
         .path("punch-list")
-        .and_then(|p| fs::read_to_string(p).ok())
-        .map_or(0, |t| punch::count_boxes(&t, ' '));
+        .map_or(0, |p| punch::count_boxes(&punch_file::shown(&p), ' '));
     println!("stopped {}", records_folder(&r.workspace).display());
     if let Some(name) = agent {
         println!("agent {name}: {}", agent_line::words(&name));
