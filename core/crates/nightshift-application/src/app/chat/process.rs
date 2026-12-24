@@ -2,10 +2,13 @@
 
 use nightshift_infra::{hosts, installs, owner_request};
 
+use std::sync::mpsc;
+
+use crate::app::connectors;
+
 use super::{
-    connectors, domain, folder_for, mpsc, number, text, value, values, Agent, Answer, Arc, Chat,
-    ChatError, Event, Hooks, Launch, Path, PathBuf, Pending, State, Value, ASSISTANT_FOLDER,
-    QUESTION_TOOL,
+    domain, folder_for, number, text, value, values, Agent, Answer, Arc, Chat, ChatError, Event,
+    Hooks, Launch, Path, PathBuf, Pending, State, Value, ASSISTANT_FOLDER, QUESTION_TOOL,
 };
 
 /// What an agent with no one to ask is told when it asks: the action is refused, and the work goes on.

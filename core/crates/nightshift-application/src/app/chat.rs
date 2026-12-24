@@ -3,28 +3,6 @@
 //! permission and question its agent raises, and resumes the host's own conversation after the
 //! app restarts. An agent left idle gives its process back; the next message resumes it.
 
-use nightshift_domain::owner_request::Since;
-use nightshift_infra::app_store::{AppStore, Lazy};
-use nightshift_infra::owner_request;
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Sender};
-use std::sync::{Arc, Mutex, MutexGuard, Weak};
-use std::time::{Duration, Instant};
-
-use serde_json::{json, Value};
-
-use nightshift_domain::agent_identity::Seat;
-use nightshift_domain::attachment::Outgoing;
-use nightshift_domain::character::{self, Acting, Applied, Book, Scope};
-use nightshift_domain::chat::{self as domain, Answer, Event, Purpose, State, QUESTION_TOOL};
-use nightshift_domain::delegation::AskBefore;
-
-use super::catalog::{Bridge, Sink};
-use super::connectors::{self, Agent, Hooks, Launch, Spawner};
-use super::contract::{number, text, value, values};
-use super::projects::{self, State as ProjectState};
-
 mod asking;
 pub mod attachments;
 mod characters;
@@ -32,17 +10,36 @@ mod doors;
 mod events;
 mod left;
 pub mod line;
+mod opening;
 mod process;
+mod reading;
 mod removing;
 mod rewind;
 mod scheduled;
+mod sending;
 mod stopping;
 
-pub use doors::{OpenDoor, SessionDoor};
-pub use scheduled::{scheduled_message, ChatPrompts};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::Sender;
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::time::{Duration, Instant};
 
-/// How much of the first message becomes the conversation's title.
-const TITLE_CHARS: usize = 60;
+pub use doors::{OpenDoor, SessionDoor};
+use nightshift_domain::agent_identity::Seat;
+use nightshift_domain::attachment::Outgoing;
+use nightshift_domain::character::{self, Applied, Book, Scope};
+use nightshift_domain::chat::{self as domain, Answer, Event, Purpose, State, QUESTION_TOOL};
+use nightshift_domain::delegation::AskBefore;
+use nightshift_infra::app_store::{AppStore, Lazy};
+pub use scheduled::{scheduled_message, ChatPrompts};
+use serde_json::{json, Value};
+
+use super::catalog::{Bridge, Sink};
+use super::connectors::{Agent, Hooks, Launch, Spawner};
+use super::contract::{number, text, value, values};
+use super::projects::{self, State as ProjectState};
+
 /// The size of a session's MCP token.
 const TOKEN_BYTES: usize = 32;
 /// How often idle agents are looked at.
@@ -374,26 +371,6 @@ fn token() -> Result<String, ChatError> {
         .map_err(ChatError::Store)
 }
 
-fn starting_title(purpose: Purpose, project: Option<&str>) -> String {
-    project.map_or_else(
-        || purpose.key().to_owned(),
-        |p| format!("{} · {p}", purpose.key()),
-    )
-}
-
-fn title_from(text: &str, project: Option<&str>) -> String {
-    let line = nightshift_domain::line_ends::one_line(text);
-    let short = if line.chars().count() > TITLE_CHARS {
-        format!(
-            "{}…",
-            line.chars().take(TITLE_CHARS - 1).collect::<String>()
-        )
-    } else {
-        line
-    };
-    project.map_or_else(|| short.clone(), |p| format!("{p}: {short}"))
-}
-
 fn keys_match(given: &str, expected: &str) -> bool {
     given.len() == expected.len()
         && given
@@ -548,77 +525,6 @@ impl Chat {
         Ok(())
     }
 
-    /// Settle who acts in the conversation from the message about to go: when it is not the
-    /// character the conversation last recorded, under the same name, the change is recorded
-    /// with the host and model it happens on. Answers what the agent is told before the
-    /// message: the character's brief when it changed, or when `afresh` the agent starts the
-    /// conversation without its own memory of it; the release from the last character when it
-    /// changed to none; nothing otherwise. The seat and the agent's rights are not touched.
-    pub(super) fn act(&self, id: &str, afresh: bool) -> Result<Option<String>, ChatError> {
-        let book = self.book()?;
-        let (found, host, model) = {
-            let mut s = self.lock();
-            let l = s
-                .get_mut(id)
-                .ok_or_else(|| ChatError::Unknown(id.to_owned()))?;
-            let found = l.stored.character(&book);
-            l.stored.summary.character = Applied::of(found);
-            (
-                found.map(|(c, _)| c.clone()),
-                l.stored.summary.host.clone(),
-                l.stored.summary.model.clone(),
-            )
-        };
-        let now = Acting {
-            character: found.as_ref().map(|c| c.id.clone()),
-            name: found.as_ref().map(|c| c.name.clone()),
-            host,
-            model,
-        };
-        let last = self
-            .with_store(|store| store.last_event_of(id, character::EVENT_KIND))?
-            .map(|json| {
-                serde_json::from_str::<Value>(&json)
-                    .ok()
-                    .and_then(|v| Acting::from_json(&v))
-                    .ok_or_else(|| {
-                        ChatError::Store(format!(
-                            "a character event of the conversation {id} cannot be read: {json}"
-                        ))
-                    })
-            })
-            .transpose()?;
-        // A conversation that never recorded one has acted as no character.
-        let changed = last
-            .as_ref()
-            .map_or(now.character.is_some(), |was| !was.same_character(&now));
-        if changed {
-            self.record(id, &Event::Character(now));
-            return match &found {
-                None => Ok(Some(character::NO_CHARACTER.to_owned())),
-                Some(c) => self.brief_of(c).map(Some),
-            };
-        }
-        found
-            .filter(|_| afresh)
-            .as_ref()
-            .map(|c| self.brief_of(c))
-            .transpose()
-    }
-
-    /// `outgoing` as the agent is handed it: `brief` first, when there is one.
-    pub(super) fn briefed(outgoing: &Outgoing, brief: Option<&str>) -> Outgoing {
-        let mut handed = outgoing.clone();
-        if let Some(b) = brief {
-            handed.text = if outgoing.text.trim().is_empty() {
-                b.to_owned()
-            } else {
-                format!("{b}\n\n{}", outgoing.text)
-            };
-        }
-        handed
-    }
-
     /// The agents a chat can run on.
     #[must_use]
     pub fn hosts() -> Vec<&'static str> {
@@ -648,168 +554,6 @@ impl Chat {
         Ok(())
     }
 
-    /// Every session, newest first.
-    #[must_use]
-    pub fn list(&self) -> Vec<Summary> {
-        let mut all: Vec<Summary> = self
-            .lock()
-            .values()
-            .map(|l| l.stored.summary.clone())
-            .collect();
-        all.sort_by(|a, b| b.created_at.cmp(&a.created_at));
-        all
-    }
-
-    /// Start a session; its agent starts with the first message.
-    ///
-    /// # Errors
-    /// The host or purpose is not one, a project session names no listed project, or the record
-    /// cannot be written.
-    pub fn start(
-        &self,
-        seat: &Seat,
-        purpose: Purpose,
-        project: Option<String>,
-    ) -> Result<Summary, ChatError> {
-        self.start_on(seat, purpose, project, None)
-    }
-
-    /// The shift a shift session is for: the one named, when the project has it, else the project's
-    /// only shift that is still going. Several going and none named is refused, since a project
-    /// alone does not say which shift is meant.
-    fn shift_for(folder: &str, named: Option<String>) -> Result<String, ChatError> {
-        let shifts = super::shifts::all(std::path::Path::new(folder)).map_err(|e| {
-            ChatError::Invalid(format!("the project's shifts could not be read: {e:?}"))
-        })?;
-        if let Some(id) = named {
-            if shifts.iter().any(|r| r.id == id) {
-                return Ok(id);
-            }
-            return Err(ChatError::Invalid(super::shifts::no_shift(&shifts, &id)));
-        }
-        let going: Vec<&str> = shifts
-            .iter()
-            .filter(|r| {
-                r.role == super::shifts::Role::Shift
-                    && r.archive.is_none()
-                    && r.standing() != nightshift_domain::shift_records::ShiftState::Ended
-            })
-            .map(|r| r.id.as_str())
-            .collect();
-        match going.as_slice() {
-            [only] => Ok((*only).to_owned()),
-            [] => Err(ChatError::Invalid(
-                "a session about a shift needs one, and the project has none going: name it with shiftId"
-                    .into(),
-            )),
-            several => Err(ChatError::Invalid(format!(
-                "a session about a shift needs it named with shiftId: the project has {} going ({})",
-                several.len(),
-                several.join(", ")
-            ))),
-        }
-    }
-
-    /// [`Chat::start`], for a session bound to one shift of its project.
-    ///
-    /// # Errors
-    /// As [`Chat::start`], and a shift session whose shift cannot be told.
-    pub fn start_on(
-        &self,
-        seat: &Seat,
-        purpose: Purpose,
-        project: Option<String>,
-        shift: Option<String>,
-    ) -> Result<Summary, ChatError> {
-        Self::check_seat(seat).map_err(ChatError::Invalid)?;
-        let project = if purpose == Purpose::Assistant {
-            None
-        } else {
-            project
-        };
-        if purpose != Purpose::Assistant && project.is_none() {
-            return Err(ChatError::Invalid(format!(
-                "a {} session needs a project",
-                purpose.key()
-            )));
-        }
-        self.open(seat, purpose, project, shift)
-    }
-
-    /// Start a scheduled prompt's conversation, in its project's folder when it has one. It belongs
-    /// to no shift: a plan's schedule starts one, a prompt's does not.
-    ///
-    /// # Errors
-    /// The host offers no chat, the project is not in the person's list, or the session cannot be
-    /// kept.
-    pub(super) fn start_scheduled(
-        &self,
-        seat: &Seat,
-        project: Option<String>,
-    ) -> Result<Summary, ChatError> {
-        Self::check_seat(seat).map_err(ChatError::Invalid)?;
-        self.open(seat, Purpose::Assistant, project, None)
-    }
-
-    /// Keeps a new conversation of `purpose` in `project`'s folder, or the app's own with none.
-    fn open(
-        &self,
-        seat: &Seat,
-        purpose: Purpose,
-        project: Option<String>,
-        shift: Option<String>,
-    ) -> Result<Summary, ChatError> {
-        let project = project.map(|id| projects::Ids::read().replaced(&id).unwrap_or(id));
-        let (cwd, name) = match project.as_deref() {
-            None => (self.own_folder()?, None),
-            Some(id) => folder_for(Some(id))
-                .ok_or_else(|| ChatError::Invalid(super::find::no_project(id)))?,
-        };
-        let shift_id = if purpose == Purpose::Shift {
-            Some(Self::shift_for(&cwd, shift)?)
-        } else {
-            None
-        };
-        let summary = Summary {
-            shift_id,
-            id: nightshift_infra::ids::uuid().map_err(ChatError::Store)?,
-            host: seat.host.clone(),
-            connection: seat.connection.clone(),
-            model: seat.model.clone(),
-            effort: seat.effort.clone(),
-            purpose,
-            project_id: project,
-            title: starting_title(purpose, name.as_deref()),
-            state: State::Idle,
-            created_at: now(),
-            character: Applied::default(),
-            ask_before: super::settings::ask_before(&self.person_settings()?),
-        };
-        let mut stored = Stored {
-            summary,
-            host_session: None,
-            cwd,
-            character: None,
-        };
-        stored.summary.character = Applied::of(stored.character(&self.book()?));
-        let summary = stored.summary.clone();
-        self.save(&stored)?;
-        self.append(
-            &summary.id,
-            &domain::transcript_header(
-                &summary.title,
-                &summary.host,
-                summary.model.as_deref(),
-                purpose.key(),
-                summary.project_id.as_deref(),
-                &summary.created_at,
-            ),
-        )?;
-        self.lock()
-            .insert(summary.id.clone(), Live::new(stored, token()?));
-        Ok(summary)
-    }
-
     /// Mark the conversation as one no one is there to answer, its agent working with `access`:
     /// its next launch takes that access, and a question it asks is refused at once.
     ///
@@ -828,253 +572,12 @@ impl Chat {
         Ok(())
     }
 
-    /// Send the person's message, starting or resuming the session's agent when it is not running.
-    ///
-    /// # Errors
-    /// No such session, an empty message, or the agent cannot start.
-    pub fn send(&self, id: &str, text: &str) -> Result<(), ChatError> {
-        self.send_with(id, text, &[])
-    }
-
-    /// [`Chat::send`], with the attachments the message carries. Each is checked and weighed
-    /// against the agent first: a message with one that cannot go is refused whole, before
-    /// anything of it reaches the conversation.
-    ///
-    /// # Errors
-    /// As [`Chat::send`]; and an attachment that is gone or that the agent cannot take.
-    pub fn send_with(&self, id: &str, text: &str, attachments: &[String]) -> Result<(), ChatError> {
-        Self::has_content(text, attachments)?;
-        let outgoing = self.outgoing(id, text, attachments)?;
-        self.retitle(id, text)?;
-        self.hand_over(id, &outgoing, true)
-    }
-
-    /// Name a conversation by the person's first message, unless it has a name already.
-    fn retitle(&self, id: &str, text: &str) -> Result<(), ChatError> {
-        let summary = self.session(id)?;
-        let name = folder_for(summary.project_id.as_deref()).and_then(|(_, n)| n);
-        if summary.title != starting_title(summary.purpose, name.as_deref()) {
-            return Ok(());
-        }
-        self.entitle(id, text)
-    }
-
-    /// Call a conversation by `text`, under its project's name.
-    ///
-    /// # Errors
-    /// No such conversation, or it cannot be kept.
-    pub(super) fn entitle(&self, id: &str, text: &str) -> Result<(), ChatError> {
-        let summary = self.session(id)?;
-        let name = folder_for(summary.project_id.as_deref()).and_then(|(_, n)| n);
-        let retitled = {
-            let mut s = self.lock();
-            let live = s
-                .get_mut(id)
-                .ok_or_else(|| ChatError::Unknown(id.to_owned()))?;
-            live.stored.summary.title = title_from(text, name.as_deref());
-            live.stored.clone()
-        };
-        self.save(&retitled)
-    }
-
-    /// Hand `outgoing` to the conversation's agent as its next turn, starting or resuming it when
-    /// it is not running. `by_person` marks a message of the person's, which enters the
-    /// conversation; the app's own word to the agent does not.
-    fn hand_over(&self, id: &str, outgoing: &Outgoing, by_person: bool) -> Result<(), ChatError> {
-        self.take_turn(id)?;
-        let handed = self.begin_turn(id, outgoing, by_person);
-        if handed.is_err() {
-            self.let_turn_go(id);
-        }
-        handed
-    }
-
-    /// [`Chat::hand_over`], once this app holds the conversation's turn.
-    fn begin_turn(&self, id: &str, outgoing: &Outgoing, by_person: bool) -> Result<(), ChatError> {
-        let (running, has_conversation, bound) = {
-            let s = self.lock();
-            let live = s.get(id).ok_or_else(|| ChatError::Unknown(id.to_owned()))?;
-            (
-                live.agent.is_some(),
-                live.stored.host_session.is_some(),
-                live.stored
-                    .summary
-                    .shift_id
-                    .clone()
-                    .map(|shift| (live.stored.cwd.clone(), shift)),
-            )
-        };
-        let needs_handoff = !running && !has_conversation;
-        let handoff = match (running, bound) {
-            (true, _) => None,
-            // A session bound to a shift starts over from that shift's records. What was said in
-            // the conversation stays on the person's screen and goes to no other agent.
-            (false, Some((folder, shift))) => Self::shift_handoff(&folder, &shift),
-            (false, None) => domain::handoff(
-                &self.read_transcript(id)?,
-                super::settings::handoff_chars(&self.person_settings()?),
-            ),
-        };
-        let untold = {
-            let mut s = self.lock();
-            let live = s
-                .get_mut(id)
-                .ok_or_else(|| ChatError::Unknown(id.to_owned()))?;
-            if needs_handoff {
-                live.handoff = handoff;
-            } else if !running {
-                live.resending = Some((outgoing.clone(), handoff));
-            }
-            std::mem::take(&mut live.untold)
-        };
-        // An agent that starts over is told the rest of the conversation, the stopped turn included.
-        let stopped = if running || needs_handoff {
-            None
-        } else {
-            self.stopped_turn(id)?
-        };
-        let brief = [self.act(id, needs_handoff)?, stopped]
-            .into_iter()
-            .flatten()
-            .chain(untold)
-            .reduce(|first, next| format!("{first}\n\n{next}"));
-        if by_person {
-            self.record_message(id, outgoing);
-        } else if let Some(live) = self.lock().get_mut(id) {
-            live.thread.begin();
-        }
-        // The lock is let go before a launch, which takes it again.
-        let running = self.lock().get(id).and_then(|l| l.agent.clone());
-        let agent = match running {
-            Some(a) => a,
-            None => self.launch(id)?,
-        };
-        self.set_state(id, State::Working);
-        agent.send(&Self::briefed(outgoing, brief.as_deref()));
-        Ok(())
-    }
-
-    /// Keep what the person wrote as the proof of a change of an armed shift it may ask for.
-    fn keep_request(&self, id: &str, text: &str) {
-        let folder = self
-            .lock()
-            .get(id)
-            .filter(|l| l.unattended.is_none() && l.stored.summary.project_id.is_some())
-            .map(|l| PathBuf::from(&l.stored.cwd));
-        let site = folder
-            .and_then(|f| nightshift_infra::workspace::workspace_root(&f).ok())
-            .and_then(|w| nightshift_infra::site::Site::open(&w, None).ok())
-            .filter(|site| site.path("owner-requests").is_some());
-        if let Some(site) = site {
-            let wrote = |since: Since| self.agent_wrote(id, since);
-            let last = self.with_store(|store| store.last_event(id));
-            let reached = last.map_or(0, |(seq, _)| seq.unsigned_abs());
-            let talk = owner_request::chat(id);
-            if let Err(e) = owner_request::keep(&site, &talk, text, false, reached, wrote) {
-                eprintln!("ns ui: the message of the conversation {id} was not kept, so it proves no change of a shift's rules or deadline: {e}");
-            }
-        }
-    }
-
-    /// All the agent wrote in the conversation from `since` on, what it is writing now included; `None` when that cannot be read.
-    fn agent_wrote(&self, id: &str, since: Since) -> Option<String> {
-        let now = self.lock().get(id)?.thread.partial.clone();
-        let reached = i64::try_from(since.record).ok()?;
-        let events = self.with_store(|store| store.events(id, reached)).ok()?;
-        let mut wrote: Vec<String> = events
-            .iter()
-            .filter(|e| nightshift_infra::clock::parse_moment(&e.at).is_ok_and(|at| at >= since.at))
-            .filter_map(|e| serde_json::from_str::<Value>(&e.json).ok())
-            .filter(|e| e["kind"] == "message" && e["role"] == "assistant")
-            .filter_map(|e| e["text"].as_str().map(str::to_owned))
-            .collect();
-        wrote.push(now);
-        Some(wrote.join("\n"))
-    }
-
-    /// The person's message enters the conversation: its words, then what it carries.
-    fn record_message(&self, id: &str, outgoing: &Outgoing) {
-        self.keep_request(id, &outgoing.text);
-        self.record(
-            id,
-            &Event::Message {
-                assistant: false,
-                text: outgoing.text.clone(),
-            },
-        );
-        if !outgoing.attachments.is_empty() {
-            let mut kept = outgoing.attachments.clone();
-            // The conversation keeps how each piece went, never the image itself.
-            for g in &mut kept {
-                g.data = None;
-            }
-            self.record(id, &Event::Attached(kept));
-        }
-    }
-
     /// Whether `token` is the session's own.
     #[must_use]
     pub fn token_matches(&self, id: &str, token: &str) -> bool {
         self.lock()
             .get(id)
             .is_some_and(|l| keys_match(token, &l.token))
-    }
-
-    /// The session.
-    ///
-    /// # Errors
-    /// No such session.
-    pub fn session(&self, id: &str) -> Result<Summary, ChatError> {
-        self.lock()
-            .get(id)
-            .map(|l| l.stored.summary.clone())
-            .ok_or_else(|| ChatError::Unknown(id.to_owned()))
-    }
-
-    /// The session with its turns so far and whatever its agent waits on.
-    ///
-    /// # Errors
-    /// No such session, or its transcript cannot be read.
-    pub fn detail(&self, id: &str) -> Result<Value, ChatError> {
-        let (summary, pending, thread) = {
-            let s = self.lock();
-            let l = s.get(id).ok_or_else(|| ChatError::Unknown(id.to_owned()))?;
-            let pending: Vec<Value> = l.pending.iter().map(|(rid, p)| {
-                let questions = domain::questions_in(&p.input).filter(|_| p.tool == QUESTION_TOOL).map(|qs| json!(qs.iter().map(|q| json!({ "question": q.question, "options": q.options, "other": q.other })).collect::<Vec<_>>()));
-                json!({ "requestId": rid, "tool": p.tool, "input": p.input, "questions": questions })
-            }).collect();
-            (l.stored.summary.clone(), pending, l.thread.clone())
-        };
-        let entries: Vec<Value> = domain::parse_transcript(&self.read_transcript(id)?)
-            .iter()
-            .map(domain::Entry::to_json)
-            .collect();
-        // The events kept so far, then where the turn in hand stands: the page carries on from
-        // `lastSeq`, and `partial` is the reply whose pieces it may have missed.
-        let events: Vec<Value> = self
-            .with_store(|store| store.events(id, 0))?
-            .into_iter()
-            .filter(|kept| kept.seq <= thread.seq)
-            .map(|kept| {
-                json!({
-                    "seq": kept.seq,
-                    "turn": kept.turn,
-                    "at": kept.at,
-                    "event": serde_json::from_str::<Value>(&kept.json).unwrap_or(Value::Null),
-                })
-            })
-            .collect();
-        Ok(json!({
-            "session": summary.to_json(),
-            "entries": entries,
-            "pending": pending,
-            "events": events,
-            "lastSeq": thread.seq,
-            "turn": thread.turn,
-            "partial": thread.partial,
-            "thinking": thread.thinking,
-            "queue": self.line_view(id, &self.with_store(|store| store.line(id))?),
-        }))
     }
 
     /// Move the conversation to another host, connection, model or effort. The running agent
@@ -1154,15 +657,6 @@ impl Chat {
         Ok(stored.summary)
     }
 
-    /// The session's Markdown transcript.
-    ///
-    /// # Errors
-    /// No such session, or the transcript cannot be read.
-    pub fn transcript(&self, id: &str) -> Result<String, ChatError> {
-        self.session(id)?;
-        self.read_transcript(id)
-    }
-
     /// The person's app settings as they stand, each missing one at its default.
     ///
     /// # Errors
@@ -1203,90 +697,6 @@ impl Chat {
             .iter()
             .filter_map(Weak::upgrade)
             .collect()
-    }
-
-    /// What an agent is told of the conversation's latest turn when it was stopped before its reply
-    /// was whole: hosts keep no unfinished reply, and some not even the message it answered.
-    /// `None` for a turn that ended, and for a reply the host handed over, and so kept, itself.
-    fn stopped_turn(&self, id: &str) -> Result<Option<String>, ChatError> {
-        let turn = self
-            .lock()
-            .get(id)
-            .ok_or_else(|| ChatError::Unknown(id.to_owned()))?
-            .thread
-            .turn;
-        let events: Vec<Value> = self
-            .with_store(|store| store.events(id, 0))?
-            .iter()
-            .filter(|e| e.turn == turn)
-            .filter_map(|e| serde_json::from_str(&e.json).ok())
-            .collect();
-        let text = |e: &Value| e["text"].as_str().unwrap_or_default().to_owned();
-        let said = |role: &str| {
-            events
-                .iter()
-                .find(|e| e["kind"] == "message" && e["role"] == role)
-                .map(text)
-        };
-        let Some(cut) = events.iter().find(|e| e["kind"] == "interrupted").map(text) else {
-            return Ok(None);
-        };
-        if cut.trim().is_empty() && said("assistant").is_some() {
-            return Ok(None);
-        }
-        Ok(said("user").map(|asked| domain::stopped_turn(&asked, &cut)))
-    }
-
-    /// The agent's reply in the conversation's latest turn: its last whole message, or what the
-    /// turn ended with when it gave none.
-    ///
-    /// # Errors
-    /// No such session, or the store cannot be read.
-    pub fn last_reply(&self, id: &str) -> Result<String, ChatError> {
-        let turn = self
-            .lock()
-            .get(id)
-            .ok_or_else(|| ChatError::Unknown(id.to_owned()))?
-            .thread
-            .turn;
-        let events = self.with_store(|store| store.events(id, 0))?;
-        let of_turn: Vec<Value> = events
-            .iter()
-            .filter(|e| e.turn == turn)
-            .filter_map(|e| serde_json::from_str(&e.json).ok())
-            .collect();
-        let message = of_turn
-            .iter()
-            .rev()
-            .find(|e: &&Value| e["kind"] == "message" && e["role"] == "assistant")
-            .or_else(|| of_turn.iter().rev().find(|e| e["kind"] == "turn-end"))
-            .and_then(|e| e["text"].as_str())
-            .unwrap_or_default();
-        Ok(message.to_owned())
-    }
-
-    /// The tokens the conversation has used, as far as its host has reported: every request
-    /// counted when it reports that, else the room it takes now. `None` before any report.
-    #[must_use]
-    pub fn used_tokens(&self, id: &str) -> Option<u64> {
-        let s = self.lock();
-        let report = &s.get(id)?.thread.context;
-        report
-            .parts
-            .iter()
-            .find(|(name, _)| *name == "session-total")
-            .map(|(_, tokens)| *tokens)
-            .or(report.used)
-    }
-
-    /// How many conversations run an agent now, by host.
-    #[must_use]
-    pub fn running(&self) -> BTreeMap<String, usize> {
-        let mut out = BTreeMap::new();
-        for l in self.lock().values().filter(|l| l.agent.is_some()) {
-            *out.entry(l.stored.summary.host.clone()).or_insert(0) += 1;
-        }
-        out
     }
 
     /// The bridge to the screen's catalog.

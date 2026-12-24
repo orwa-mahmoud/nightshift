@@ -4,7 +4,9 @@
 use nightshift_infra::agent_process;
 use nightshift_infra::app_store::KeptEvent;
 
-use super::{domain, json, mpsc, now, value, Chat, Event, Instant, State, Summary, Value};
+use std::sync::mpsc;
+
+use super::{domain, json, now, value, Chat, Event, Instant, State, Summary, Value};
 
 impl Chat {
     pub(super) fn event_json(event: &Event) -> Value {
