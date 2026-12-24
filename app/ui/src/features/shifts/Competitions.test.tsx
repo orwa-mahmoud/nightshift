@@ -34,7 +34,7 @@ const COMPETITION: ItemCompetition = {
 const shiftWith = (competitions: readonly ItemCompetition[], over: Partial<ShiftDetail> = {}): ShiftDetail =>
   emptyShift("night", {
     place: SHIFT_PLACES.live,
-    items: [{ number: 1, id: "aa11", title: "Speed up the export.", state: ITEM_STATES.open, receiptId: null, criteria: [], builder: null }],
+    items: [{ number: 1, id: "aa11", title: "Speed up the export.", state: ITEM_STATES.open, closing: null, receiptId: null, criteria: [], builder: null }],
     competitions,
     ...over,
   });

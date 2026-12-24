@@ -6,9 +6,9 @@ import { breaksOf, floorAt, spanOf, type FloorState, withLive } from "./replay";
 import { DECISION_ID, SIX_EVENTS, SIX_ITEMS, SIX_ORDER, sixAt } from "./six-shifts.fixture";
 
 const ITEMS: ShiftItem[] = [
-  { number: 1, id: "w1ex", title: "Write the folder export.", state: "ticked", receiptId: "01-write", criteria: [], builder: null },
-  { number: 2, id: "n2co", title: "Keep the column heading.", state: "ticked", receiptId: "02-keep", criteria: [], builder: null },
-  { number: 3, id: "s3op", title: "Stop here.", state: "stopped", receiptId: null, criteria: [], builder: null },
+  { number: 1, id: "w1ex", title: "Write the folder export.", state: "ticked", closing: null, receiptId: "01-write", criteria: [], builder: null },
+  { number: 2, id: "n2co", title: "Keep the column heading.", state: "ticked", closing: null, receiptId: "02-keep", criteria: [], builder: null },
+  { number: 3, id: "s3op", title: "Stop here.", state: "stopped", closing: null, receiptId: null, criteria: [], builder: null },
 ];
 
 const at = (time: string, kind: TimelineKind, itemId: string | null = null, decisionId: string | null = null): TimelineEvent => ({

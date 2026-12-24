@@ -26,7 +26,7 @@ const SHIFT = answered as unknown as TimelineResponse;
 const WHOLE = whole.timeline as unknown as TimelineResponse;
 const PAUSES = breaksOf(whole.history as unknown as ShiftHistory);
 
-const itemsOf = (ids: readonly string[]): readonly ShiftItem[] => ids.map((id, index): ShiftItem => ({ number: index + 1, id, title: id, state: "open", receiptId: null, criteria: [], builder: null }));
+const itemsOf = (ids: readonly string[]): readonly ShiftItem[] => ids.map((id, index): ShiftItem => ({ number: index + 1, id, title: id, state: "open", closing: null, receiptId: null, criteria: [], builder: null }));
 const ITEMS = itemsOf(["aa11", "bb22"]);
 const NAMES: AllowanceNames = { allowance: (host, number) => `${host}${String(number ?? "")}`, window: (limit, window) => `${limit}${window}` };
 const timeOf = ({ at }: { readonly at: string }): number => Date.parse(at);

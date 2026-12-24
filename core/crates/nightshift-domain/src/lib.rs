@@ -67,6 +67,7 @@ pub mod hardhat_text;
 pub mod history;
 pub mod history_index;
 pub mod inbox;
+pub mod item_closing;
 pub mod item_order;
 pub mod json;
 pub mod judging;

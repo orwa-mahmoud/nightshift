@@ -367,6 +367,31 @@ fn a_finished_shift_that_never_clocked_out_says_what_files_it() {
 }
 
 #[test]
+fn an_item_closed_while_filing_makes_no_draft_and_says_so_in_the_filed_list() {
+    let f = night("archive-close");
+    let close = |item: &str| {
+        let args = ["archive-receipts", "--shift", "night", "--carry-forward"];
+        ns(&f, &[&args[..], &["--close", item]].concat())
+    };
+    let before = all(&f);
+    let (said, code) = close("zz99=not-needed");
+    assert_ne!(code, 0, "{said}");
+    assert!(said.contains("zz99"), "{said}");
+    assert_eq!(all(&f), before, "an item nobody has closes nothing");
+
+    let (said, code) = close("bb22=not-needed");
+    assert_eq!(code, 0, "{said}");
+    let list = read(&f, "archive/night/punch-list.md");
+    let (_, second) = list.split_once("<!-- id: bb22 -->").expect("item 2");
+    let (second, third) = second.split_once("<!-- id: cc33 -->").expect("item 3");
+    assert!(second.contains("- Closed as not needed on "), "{list}");
+    assert!(!second.contains("Carried forward"), "{list}");
+    assert!(third.contains("Carried forward"), "{list}");
+    let drafts = fs::read_dir(state(&f).join("staging/drafts")).expect("drafts");
+    assert_eq!(drafts.count(), 2, "the older draft and item 3's");
+}
+
+#[test]
 fn a_finished_shift_carries_its_open_decisions_and_snags_unasked() {
     let f = night("whole-done");
     f.file(

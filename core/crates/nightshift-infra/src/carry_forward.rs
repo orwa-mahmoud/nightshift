@@ -57,6 +57,68 @@ pub struct Carried {
     pub failed: Vec<Unfiled>,
 }
 
+/// A record of a shift that is still open.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenRecord {
+    pub kind: Kind,
+    /// What a choice about it names it by: an item's id, or its label when it has none; a decision's
+    /// id. Empty for a snag.
+    pub id: String,
+    /// As a message names it.
+    pub name: String,
+    /// As a person reads it.
+    pub title: String,
+}
+
+impl OpenRecord {
+    fn item(block: &Block) -> Self {
+        let id = if block.id.is_empty() {
+            &block.label
+        } else {
+            &block.id
+        };
+        let title = titled(block).to_owned();
+        Self {
+            kind: Kind::Item,
+            id: id.clone(),
+            name: title.clone(),
+            title,
+        }
+    }
+
+    fn decision(file: &Path, text: &str) -> Self {
+        let name = file_name(file);
+        let read = nightshift_domain::plan_records::decision(&place(file), text);
+        let (id, title) = read.map_or_else(|| (name.clone(), name.clone()), |d| (d.id, d.title));
+        Self {
+            kind: Kind::Decision,
+            id,
+            name,
+            title,
+        }
+    }
+
+    /// A decision typed as a bullet in the parking lot, which has no file yet.
+    fn asked(bullet: &str) -> Self {
+        let words = nightshift_domain::inbox::key(bullet);
+        Self {
+            kind: Kind::Decision,
+            id: words.clone(),
+            name: words.clone(),
+            title: words,
+        }
+    }
+
+    fn snag(title: String) -> Self {
+        Self {
+            kind: Kind::Snag,
+            id: String::new(),
+            name: title.clone(),
+            title,
+        }
+    }
+}
+
 /// The shift whose open work is carried, and where its folder will be.
 pub struct Shift<'a> {
     /// The site with the shift chosen.
@@ -228,38 +290,35 @@ impl Shift<'_> {
         Ok(self
             .open_records()?
             .into_iter()
-            .map(|(kind, name)| format!("{} {name}", kind.word()))
+            .map(|r| format!("{} {}", r.kind.word(), r.name))
             .collect())
     }
 
-    /// Every record of the shift still to carry: its kind and its name, items first, then
-    /// decisions, then snags.
+    /// Every record of the shift still to carry: items first, then decisions, then snags.
     ///
     /// # Errors
     /// A record that cannot be read, so what it leaves open is unknown.
-    pub fn open_records(&self) -> Result<Vec<(Kind, String)>, Unfiled> {
+    pub fn open_records(&self) -> Result<Vec<OpenRecord>, Unfiled> {
         let all = carry::blocks(&text_of(self.list().as_deref())?);
-        let mut out: Vec<(Kind, String)> = (0..all.len())
+        let mut out: Vec<OpenRecord> = (0..all.len())
             .filter(|at| all[*at].is_unfinished(&self.item_identity(&all, *at)))
-            .map(|at| (Kind::Item, titled(&all[at]).to_owned()))
+            .map(|at| OpenRecord::item(&all[at]))
             .collect();
-        out.extend(
-            self.decisions()?
-                .iter()
-                .map(|f| (Kind::Decision, file_name(f))),
-        );
+        for file in self.decisions()? {
+            out.push(OpenRecord::decision(&file, &text_of(Some(&file))?));
+        }
         let lot = text_of(self.path("parking-lot").as_deref())?;
         out.extend(
             asked_in(&lot)
                 .iter()
-                .map(|bullet| (Kind::Decision, nightshift_domain::inbox::key(bullet))),
+                .map(|bullet| OpenRecord::asked(bullet)),
         );
         let log = text_of(self.snag_log().as_deref())?;
         let gone = self.carried_before()?;
         out.extend(
             carry::open_snags(self.id, &log, REVIEW_DISPOSITIONS, &gone)
                 .into_iter()
-                .map(|s| (Kind::Snag, s.title)),
+                .map(|s| OpenRecord::snag(s.title)),
         );
         Ok(out)
     }
@@ -461,7 +520,7 @@ impl Shift<'_> {
             block.status(),
             self.date,
         );
-        if !put_over(list, &text, &carry::with_reference(&text, block, &line))? {
+        if !put_over(list, &text, &carry::with_note(&text, block, &line))? {
             return take_back(&dest, made);
         }
         Ok(Attempt::Done(Some(dest)))

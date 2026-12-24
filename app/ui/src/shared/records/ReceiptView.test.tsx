@@ -73,8 +73,8 @@ const receiptOf = (markdown: string): ReceiptDocument => ({ id: BASE, itemId: "n
 
 const SHIFT: ShiftDetail = emptyShift("export-notes", {
   items: [
-    { number: 1, id: "w1ex", title: "Write the folder export.", state: ITEM_STATES.ticked, receiptId: "01-write-the-folder-export-w1ex", criteria: [], builder: null },
-    { number: 2, id: "n2co", title: "Keep the column heading.", state: ITEM_STATES.ticked, receiptId: BASE, criteria: [], builder: null },
+    { number: 1, id: "w1ex", title: "Write the folder export.", state: ITEM_STATES.ticked, closing: null, receiptId: "01-write-the-folder-export-w1ex", criteria: [], builder: null },
+    { number: 2, id: "n2co", title: "Keep the column heading.", state: ITEM_STATES.ticked, closing: null, receiptId: BASE, criteria: [], builder: null },
   ],
   receipts: [
     { id: "01-write-the-folder-export-w1ex", itemId: "w1ex", path: `${FOLDER}/01-write-the-folder-export-w1ex.md`, kind: RECEIPT_KINDS.receipt },

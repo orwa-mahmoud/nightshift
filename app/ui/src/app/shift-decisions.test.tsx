@@ -31,7 +31,7 @@ const shiftNow = (id: string): ShiftDetail =>
     title: "Export the notes",
     place: id.includes("~") ? SHIFT_PLACES.filed : SHIFT_PLACES.live,
     state: id.includes("~") ? SHIFT_STATES.ended : SHIFT_STATES.armed,
-    items: [{ number: 2, id: "b2bb", title: "Check the export.", state: ITEM_STATES.open, receiptId: null, criteria: [], builder: null }],
+    items: [{ number: 2, id: "b2bb", title: "Check the export.", state: ITEM_STATES.open, closing: null, receiptId: null, criteria: [], builder: null }],
     review: {
       findings: records.filter((one) => one.shift === "export-notes" && one.state === DECISION_STATES.open).map((one) => ({ kind: FINDING_KINDS.needsDecision, itemId: "b2bb", receiptId: null, decisionId: one.id, title: one.title, note: null })),
       first: [], recordedOrder: false,

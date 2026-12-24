@@ -251,6 +251,7 @@ fn resume_one(ws: &Path, site: &Site, j: &Journal, check: bool) -> Result<Told, 
         filed: dest.clone(),
         date: &j.date,
         leftover: j.leftover,
+        close: &j.close,
     };
     if !j.run.is_empty() && !run_dir.is_dir() {
         return already_filed(site, j, (named, &dest), (&whole, check));

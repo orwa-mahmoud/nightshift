@@ -6,6 +6,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::item_closing::Closing;
+
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 
@@ -24,6 +26,8 @@ pub struct Journal {
     /// The records named as closed when the archive was asked for.
     pub retire: Vec<String>,
     pub carry: bool,
+    /// The open items to close instead of carrying them, each by its id or its label.
+    pub close: Vec<(String, Closing)>,
     /// The shift's whole folder is being filed, its open work carried forward, rather than only
     /// what is closed.
     pub whole: bool,
@@ -60,6 +64,13 @@ fn render(j: &Journal) -> String {
         out.push_str(name);
         out.push('\n');
     }
+    for (item, closing) in &j.close {
+        out.push_str("close=");
+        out.push_str(closing.key());
+        out.push('=');
+        out.push_str(item);
+        out.push('\n');
+    }
     out
 }
 
@@ -80,6 +91,12 @@ fn parse(text: &str) -> Journal {
             "leftover" => j.leftover = value == "true",
             "started" => value.clone_into(&mut j.started),
             "retire" => j.retire.push(value.to_owned()),
+            "close" => {
+                if let Some((key, item)) = value.split_once('=') {
+                    j.close
+                        .extend(Closing::of(key).map(|closing| (item.to_owned(), closing)));
+                }
+            }
             _ => {}
         }
     }
@@ -152,7 +169,7 @@ pub fn all(site: &Site) -> Vec<Journal> {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse, render, Journal};
+    use super::{parse, render, Closing, Journal};
 
     #[test]
     fn a_journal_reads_back_as_written() {
@@ -163,6 +180,10 @@ mod tests {
             date: "2026-12-13".into(),
             retire: vec!["old-report.md".into(), "note.md".into()],
             carry: true,
+            close: vec![
+                ("bb22".into(), Closing::AlreadyDone),
+                ("3. A = B.".into(), Closing::NotNeeded),
+            ],
             whole: true,
             leftover: true,
             started: "2026-12-13 10:00 (UTC+04:00)".into(),

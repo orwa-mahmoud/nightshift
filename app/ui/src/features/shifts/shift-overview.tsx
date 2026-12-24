@@ -151,7 +151,7 @@ export const ShiftHero = ({ shift, pace, work, cast }: Readonly<{ shift: ShiftDe
   // Two times that read the same have nothing to compare, whatever the seconds behind them say.
   const saving = took !== null && sequential !== null && sequential > took && format.duration(sequential) !== format.duration(took) ? 1 - took / sequential : null;
   const roleSaid = shift.role === AGENT_ROLES.coordinator ? t("hero.coordinator") : workerName(shift);
-  const leftSaid = shift.open === 0 && shift.stopped === 0 ? t("hero.allDone") : t("hero.toGo", { count: shift.open });
+  const leftSaid = shift.open === 0 && shift.stopped === 0 && shift.closed === 0 ? t("hero.allDone") : t("hero.toGo", { count: shift.open });
   return (
     <div className={classes.hero}>
       {shift.parentId === null && (
@@ -176,6 +176,11 @@ export const ShiftHero = ({ shift, pace, work, cast }: Readonly<{ shift: ShiftDe
               {shift.stopped > 0 && (
                 <Text size="sm" c="dimmed">
                   {t("hero.rest", { stopped: shift.stopped, open: shift.open })}
+                </Text>
+              )}
+              {shift.closed > 0 && (
+                <Text size="sm" c="dimmed">
+                  {t("hero.closed", { number: shift.closed })}
                 </Text>
               )}
             </Stack>
@@ -298,7 +303,8 @@ const ItemCard = ({ item, work, chips, seconds, since, handovers, onOpen }: Read
   const format = useFormat();
   const { receiptId } = item;
   const working = item.state === ITEM_STATES.open && since !== undefined;
-  const colour = working ? WORKING_COLOUR : ITEM_COLOURS[item.state];
+  const colour = working ? WORKING_COLOUR : ITEM_COLOURS[item.closing === null ? item.state : ITEM_STATES.open];
+  const stands = item.closing === null ? t(`item.${item.state}`) : t(`closings.${item.closing}`);
   const body = (
     <>
       <Group justify="space-between">
@@ -306,7 +312,7 @@ const ItemCard = ({ item, work, chips, seconds, since, handovers, onOpen }: Read
           {item.number}
         </Text>
         <Text size="xs" fw={600} c={colour}>
-          {working ? t("item.working") : t(`item.${item.state}`)}
+          {working ? t("item.working") : stands}
         </Text>
       </Group>
       {/* The receipt a card opens says the whole title; a card that opens nothing says it itself. */}

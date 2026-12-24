@@ -305,6 +305,7 @@
     "toGo": "还剩 {{count}} 个",
     "ticked": "已完成 {{ticked}} / {{total}}",
     "rest": "已停止 {{stopped}} · 未完成 {{open}}",
+    "closed": "未处理即关闭：{{number}}",
     "time": "时间",
     "atOnce": "最多同时进行 {{count}} 个条目",
     "sideBySide": "同时进行",
@@ -712,6 +713,10 @@
     "started": "班次已开始，智能体正在工作。",
     "openShift": "打开该班次"
   },
+  "closings": {
+    "already-done": "早已完成",
+    "not-needed": "不需要"
+  },
   "archiving": {
     "label": "归档",
     "title": "归档“{{title}}”？",
@@ -720,10 +725,13 @@
     "aboutFinished": "这个班次已完成。归档会把它连同全部记录移到归档。",
     "unended": "已经没有未完成的条目，但还没有人结束这个班次。停止它之后，就可以在这里归档。",
     "stillAtWork": "仍在处理它的有：{{agents}}。",
-    "before": "移到归档之前，仍未完成的内容会转交给项目：",
-    "beforeMany": "移到归档之前，仍未完成的内容会转交给项目：",
-    "items": "未完成条目（{{number}}）各自变成一份草稿。",
-    "decisions": "未决决定（{{number}}）转到项目的决定中。",
+    "items": "未完成条目。请选择每一项的去向：",
+    "toDrafts": "移到草稿",
+    "decisions": "未决决定。让每一项在项目中保持未决，或现在回答：",
+    "keep": "在项目中保持未决",
+    "answer": "现在回答",
+    "chooseFirst": "为每个条目和决定都做出选择后，才能归档。",
+    "choices": "未完成的工作",
     "findings": "未关闭的发现项（{{number}}）转到项目的发现项中。",
     "nothingOpen": "没有未完成的内容。它会完整移到归档。",
     "nothingOpenMany": "没有未完成的内容。这些班次会完整移到归档。",
