@@ -238,9 +238,30 @@ fn flags(seat: &HostSeat) -> String {
     out
 }
 
-/// Who takes the item over after `host` dropped out: the entry after it in the item's order, which
-/// opens with its worker. The contract's order stands for an item that names none.
-fn next(punch: &str, item: &str, host: &str) -> Option<HostSeat> {
+/// The host an agent was started on, with the model and the effort it was asked to use.
+#[must_use]
+pub fn seat(site: &Site, agent: &str) -> HostSeat {
+    let field = |key| site.layout().agent_field(agent, key);
+    HostSeat {
+        host: worker_result(site, agent, "host")
+            .or_else(|| field("host"))
+            .unwrap_or_default(),
+        model: field("model"),
+        effort: field("effort"),
+    }
+}
+
+/// Whether `entry` of a fallback order is the seat `was`: a model or an effort it leaves open is any.
+fn names(entry: &HostSeat, was: &HostSeat) -> bool {
+    let same = |said: Option<&str>, used: Option<&str>| said.is_none() || said == used;
+    entry.host == was.host
+        && same(entry.model.as_deref(), was.model.as_deref())
+        && same(entry.effort.as_deref(), was.effort.as_deref())
+}
+
+/// Who takes the item over after `was` dropped out: the entry after it in the item's order, or the
+/// first when it is none of them. The contract's order stands for an item that names none.
+fn next(punch: &str, item: &str, was: &HostSeat) -> Option<HostSeat> {
     let plan = plan_records::plan("", punch, None);
     let roles = &plan
         .items
@@ -254,16 +275,16 @@ fn next(punch: &str, item: &str, host: &str) -> Option<HostSeat> {
     };
     let from = fallback
         .iter()
-        .position(|seat| seat.host == host)
+        .position(|entry| names(entry, was))
         .map_or(0, |at| at + 1);
     fallback.get(from).cloned()
 }
 
-/// The command that hands `item` to who takes it over after `host` dropped out, as the punch list
+/// The command that hands `item` to who takes it over after `was` dropped out, as the punch list
 /// says; `None` when it names nobody more.
 #[must_use]
-pub fn taken_over_by(punch: &str, item: &str, host: &str) -> Option<String> {
-    next(punch, item, host).map(|seat| format!("ns start-agent --item {item} {}", flags(&seat)))
+pub fn taken_over_by(punch: &str, item: &str, was: &HostSeat) -> Option<String> {
+    next(punch, item, was).map(|seat| format!("ns start-agent --item {item} {}", flags(&seat)))
 }
 
 /// Whether the shift log's `log` last has an agent leave its item before it was done, with nobody
@@ -587,4 +608,31 @@ pub fn status_line(site: &Site, agent: &str) -> String {
         "{}, {state}{branch} ({agent})",
         nightshift_domain::agent_line::title(agent)
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_item_goes_to_the_next_model_of_the_same_host_and_then_on() {
+        let punch = "## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n  - Builder: claude model opus\n  - Fallback: claude model sonnet; claude model haiku; codex\n";
+        let after = |model: &str| {
+            let was = HostSeat {
+                host: "claude".to_owned(),
+                model: Some(model.to_owned()),
+                effort: None,
+            };
+            next(punch, "aa11", &was).map(|seat| flags(&seat))
+        };
+        assert_eq!(
+            after("opus").as_deref(),
+            Some("--host claude --model sonnet")
+        );
+        assert_eq!(
+            after("sonnet").as_deref(),
+            Some("--host claude --model haiku")
+        );
+        assert_eq!(after("haiku").as_deref(), Some("--host codex"));
+    }
 }

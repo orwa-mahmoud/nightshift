@@ -15,6 +15,7 @@ use nightshift_domain::agent_line;
 use nightshift_domain::commit_policy::Commits;
 use nightshift_domain::layout::AGENT_RECORD;
 use nightshift_domain::leaving::Why;
+use nightshift_domain::plan_records::HostSeat;
 use nightshift_domain::punch::{items, no_open_item, ItemState};
 use nightshift_domain::reading::Read;
 use nightshift_domain::shift_records::{agent_name, AgentRole};
@@ -1157,7 +1158,13 @@ fn settle(h: &Agent, pid: u32, before: &[Option<String>]) -> Result<(), u8> {
         .and_then(|p| fs::read_to_string(p).ok())
         .unwrap_or_default();
     let retry = super::cli_repair(&h.o.host, &msg, &h.retry());
-    let repair = nightshift_infra::agents::taken_over_by(&punch, &h.o.item, &h.o.host)
+    let asked = |said: &str| Some(said.to_owned()).filter(|s| !s.is_empty());
+    let was = HostSeat {
+        host: h.o.host.clone(),
+        model: asked(&h.model),
+        effort: asked(&h.effort),
+    };
+    let repair = nightshift_infra::agents::taken_over_by(&punch, &h.o.item, &was)
         .filter(|_| !h.role.reads_only())
         .map_or_else(
             || retry.clone(),
