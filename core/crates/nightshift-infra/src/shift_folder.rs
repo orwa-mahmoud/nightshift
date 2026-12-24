@@ -606,7 +606,9 @@ impl Filing<'_> {
                 format!("it could not move to {}: {why}", self.filed.display()),
             )
         };
-        let claim = format!("{}\n", self.id);
+        // What a shift archived earlier left behind goes to it without changing the day it was.
+        let archived_on = crate::archive::archived_on(self.filed);
+        let claim = crate::archive::claim_of(self.id, archived_on.as_deref());
         write::replace(&self.live.join(CLAIM), &claim)
             .map_err(|e| failed(format!("its claim was not written: {e}")))?;
         let journals = self

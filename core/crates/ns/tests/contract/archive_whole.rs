@@ -288,10 +288,12 @@ fn folder_filed(f: &Fixture, group: &str) {
             "# Shift Log\n- 01:00 shift started\n",
         ),
         (".plan-id", "id=0011223344556677\n"),
-        (".shift-id", "abcdef0123456789\n"),
     ] {
         assert_eq!(read(f, &format!("archive/{group}/{rel}")), text, "{rel}");
     }
+    let claim = read(f, &format!("archive/{group}/.shift-id"));
+    let today = nightshift_infra::clock::today();
+    assert_eq!(claim, format!("abcdef0123456789\narchived={today}\n"));
     assert!(there(
         f,
         &format!("archive/{group}/inbox/decisions/brush-cd34.md")
@@ -793,6 +795,27 @@ fn the_policy_filed_when_the_shift_ended_is_one_folder_with_the_rest() {
     filed_once(&f);
     assert_eq!(read(&f, filed), policy);
     assert!(!there(&f, "archive/night/shifts"));
+}
+
+#[test]
+fn what_an_older_archived_shift_left_behind_gives_it_no_archiving_day() {
+    let f = night("whole-older-leftover");
+    let (out, code) = archive(&f);
+    assert_eq!(code, 0, "{out}");
+    let claim = "archive/night/.shift-id";
+    for known in [
+        "abcdef0123456789\n",
+        "abcdef0123456789\narchived=2026-12-01\n",
+    ] {
+        f.file(claim, known);
+        f.file("shifts/night/.shift-id", "abcdef0123456789\n");
+        f.file("shifts/night/late.txt", "late\n");
+        let (out, code) = repair(&f);
+        assert_eq!(code, 0, "{out}");
+        assert!(!there(&f, "shifts/night"), "{out}");
+        assert_eq!(read(&f, claim), known);
+        fs::remove_file(state(&f).join("archive/night/late.txt")).expect("filed with the shift");
+    }
 }
 
 #[test]

@@ -137,6 +137,9 @@ fn summary(project: &Path, shift: &Shift) -> Value {
         "pause": shifts::standing_pause(shift).unwrap_or_default().as_ref().map(pause_json),
         "leaves": leaves_json(project, shift),
     });
+    if let Some(day) = &shift.ordered_on {
+        told["orderedOn"] = json!(day);
+    }
     if let Some(there) = &shift.elsewhere {
         told["elsewhere"] = json!({ "by": there.by });
     }

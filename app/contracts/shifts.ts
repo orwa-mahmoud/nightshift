@@ -437,8 +437,10 @@ export interface ShiftSummary {
   readonly place: ShiftPlace;
   /** The archive folder a filed shift is in, as the project's layout named it; null for a live one. */
   readonly archive: string | null;
-  /** The date that folder's name opens with; null for a live shift or a folder named without one. */
+  /** The day it was archived, as YYYY-MM-DD; null for a live shift, and when its records do not say. */
   readonly filedOn: string | null;
+  /** The day a filed shift is ordered by among others: the day it was archived, else the nearest its records give. Never shown as the day it was archived. Only there for a filed shift with such a day. */
+  readonly orderedOn?: string;
   /** What the agent does there; a shift's own is the Coordinator. */
   readonly role: AgentRole;
   /** The number of the candidate a Builder makes, or of a Judge, from 1; null for everyone else. */

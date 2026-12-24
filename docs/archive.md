@@ -36,6 +36,10 @@ and a second shift of that name under `night-work-shift-2/`. A shift with no nam
 `archive.layout` files by date, by date and name, or by shift id instead, and `archive.root` chooses another
 folder inside `.nightshift/`. Filing the same shift again returns to its folder, on whatever day.
 
+The folder's name can hold the day the shift stopped. The day it was archived is recorded in the folder's
+`.shift-id`, and the app's Archive and the shift's page show that one. For a shift archived before the day was
+recorded, the Archive says that it is not recorded.
+
 Links keep working as written, and the filed page is the only copy. Only the runtime's own markers are
 removed. Archive also writes an entry in the history index, with the objective, the outcome, the
 verification and where the evidence is.
