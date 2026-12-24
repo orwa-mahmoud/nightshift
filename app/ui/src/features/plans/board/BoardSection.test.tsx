@@ -257,6 +257,21 @@ describe("the plan's proposal board", () => {
     expect(search.getByRole("textbox", { name: "New revision of Search" })).toHaveValue("Search, first. Better.");
   });
 
+  it("asks before a proposal leaves the board with a revision that is not saved", async () => {
+    start();
+    await openBoard();
+    const search = await card("p2");
+    await userEvent.click(search.getByRole("button", { name: "Revise Search" }));
+    await userEvent.type(search.getByRole("textbox", { name: "New revision of Search" }), " Better.");
+    await userEvent.click(search.getByRole("button", { name: "Accept into the plan" }));
+    const question = await screen.findByRole("dialog");
+    expect(changes).toEqual([]);
+    await userEvent.click(within(question).getByRole("button", { name: "Cancel" }));
+    expect(search.getByRole("textbox", { name: "New revision of Search" })).toHaveValue("Search, first. Better.");
+    await userEvent.click(search.getByRole("button", { name: "Save the revision" }));
+    await waitFor(() => { expect(changes).toEqual([expect.objectContaining({ op: "revise", id: "p2", text: "Search, first. Better." })]); });
+  });
+
   it("takes no words into a proposal or a revision while it is on its way, so none are dropped when it is answered", async () => {
     start();
     await openBoard();

@@ -4,6 +4,7 @@ import type { CouncilParticipant } from "@contracts/council";
 import { REQUESTER } from "@contracts/delegation";
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Badge, Button, Checkbox, Group, Paper, Select, Stack, Text, Textarea } from "@mantine/core";
+import { ConfirmDialog } from "@shared/ui/ConfirmButton";
 import surfaces from "@shared/ui/surfaces.module.css";
 import { IconArrowDown, IconArrowUp } from "@tabler/icons-react";
 import { useState } from "react";
@@ -141,12 +142,16 @@ export const ProposalCard = ({ board, proposal, participants, parts, change, ear
   onSelect?: (selected: boolean) => void;
 }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
+  const { t: tCommon } = useTranslation();
   const [panel, setPanel] = useState<Panel | null>(null);
   /** The revision being written, kept while its panel is closed. */
   const [draft, setDraft] = useState<string | null>(null);
   const call = usePendingCall("board.proposal");
   const latest = latestRevision(proposal);
-  useHeldWords(draft !== null && draft !== (latest?.text ?? ""));
+  const isUnsaved = draft !== null && draft !== (latest?.text ?? "");
+  useHeldWords(isUnsaved);
+  /** The change that takes the proposal off the board, and what is being written with it, while the person is asked about that. */
+  const [leaving, setLeaving] = useState<{ readonly action: string; readonly go: () => void } | null>(null);
   const parted = proposal.disagreement;
   const names = (ids: readonly string[]) => ids.map((id) => authorIn(participants, id, t("council.entries.owner"))).join(", ");
   const answers = latestAnswers(proposal);
@@ -161,6 +166,10 @@ export const ProposalCard = ({ board, proposal, participants, parts, change, ear
   const onTheBoard = proposal.state === PROPOSAL_STATES.open || proposal.state === PROPOSAL_STATES.later;
   /** One change at a time: each is made from the board the one before it left. */
   const run = (send: () => Promise<unknown>) => { if (!call.pending) void call.run(send); };
+  const takeOff = (action: string, send: () => Promise<unknown>) => {
+    if (isUnsaved) setLeaving({ action, go: () => { run(send); } });
+    else run(send);
+  };
   const toggle = (next: Panel) => { setPanel(panel === next ? null : next); };
   return (
     <Paper p="sm" radius="md" className={surfaces.solid} data-testid="board-proposal" data-proposal={proposal.id} data-state={proposal.state} data-flag={parted ? "disagrees" : undefined}>
@@ -220,7 +229,7 @@ export const ProposalCard = ({ board, proposal, participants, parts, change, ear
         {combinedInto !== null && <Text size="xs" c="dimmed">{t("board.proposal.combinedInto", { title: titleText(combinedInto) })}</Text>}
         <Group gap="xs">
           {onTheBoard && (
-            <Button size="compact-xs" disabled={board.planRevision === null} loading={call.pending} onClick={() => { const planRevision = board.planRevision; if (planRevision !== null) run(() => change({ op: "accept", id: proposal.id, planRevision })); }}>
+            <Button size="compact-xs" disabled={board.planRevision === null} loading={call.pending} onClick={() => { const planRevision = board.planRevision; if (planRevision !== null) takeOff(t("board.proposal.accept"), () => change({ op: "accept", id: proposal.id, planRevision })); }}>
               {t("board.proposal.accept")}
             </Button>
           )}
@@ -235,7 +244,7 @@ export const ProposalCard = ({ board, proposal, participants, parts, change, ear
             </Button>
           )}
           {onTheBoard && (
-            <Button size="compact-xs" variant="subtle" color="gray" onClick={() => { run(() => change({ op: "state", id: proposal.id, state: PROPOSAL_STATES.setAside })); }}>
+            <Button size="compact-xs" variant="subtle" color="gray" onClick={() => { takeOff(t("board.proposal.setAside"), () => change({ op: "state", id: proposal.id, state: PROPOSAL_STATES.setAside })); }}>
               {t("board.proposal.setAside")}
             </Button>
           )}
@@ -261,6 +270,7 @@ export const ProposalCard = ({ board, proposal, participants, parts, change, ear
             onFollow={() => { run(() => change({ op: "workflow", id: proposal.id, stages: null })); }}
           />
         )}
+        {leaving !== null && <ConfirmDialog opened title={tCommon("confirm.title", { action: leaving.action })} body={tCommon("unsaved.body")} action={leaving.action} onClose={() => { setLeaving(null); }} onConfirm={leaving.go} />}
       </Stack>
     </Paper>
   );
