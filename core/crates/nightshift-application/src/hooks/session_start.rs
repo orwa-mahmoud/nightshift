@@ -6,9 +6,7 @@
 use std::fmt::Write as _;
 
 use nightshift_infra::open_calls::Over;
-use nightshift_infra::{
-    active, cast, hook_io, receipts, shift_records, subagent_work, write,
-};
+use nightshift_infra::{active, cast, hook_io, receipts, shift_records, subagent_work, write};
 
 use super::Hook;
 
