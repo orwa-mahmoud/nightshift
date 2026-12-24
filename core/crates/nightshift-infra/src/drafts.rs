@@ -262,6 +262,9 @@ pub fn plan_it(site: &Site, kept: &mut Kept, name: &str) -> Result<(String, Path
     Ok((id, file))
 }
 
+/// What an item's line that links the draft it was made from opens with.
+const DRAFT_LINE: &str = "Draft: ";
+
 /// Put a draft into the list of items at `file`, which people call `name`, as [`plan_it`] does.
 ///
 /// # Errors
@@ -281,7 +284,7 @@ pub fn put_in(site: &Site, kept: &mut Kept, file: &Path, name: &str) -> Result<S
         ));
     }
     lines.push(format!(
-        "Draft: [{}]({})",
+        "{DRAFT_LINE}[{}]({})",
         kept.draft.id,
         link(file, &kept.file)
     ));
@@ -331,11 +334,37 @@ pub fn closed_at(now: &str, reason: &str) -> String {
 /// # Errors
 /// The draft's record cannot be written.
 pub fn item_moved(site: &Site, id: &str, file: &Path, name: &str) -> Result<(), String> {
-    let made_from = |k: &Kept| k.draft.taken_by().is_some_and(|(_, _, item)| item == id);
-    match all(site).into_iter().find(made_from) {
+    match made_into(site, id) {
         Some(mut kept) => taken(&mut kept, file, name, id),
         None => Ok(()),
     }
+}
+
+/// The draft the item `id` was made from.
+fn made_into(site: &Site, id: &str) -> Option<Kept> {
+    all(site)
+        .into_iter()
+        .find(|k| k.draft.taken_by().is_some_and(|(_, _, item)| item == id))
+}
+
+/// Keep the item `id` of a list that goes away as a draft: the one it was made from is open again,
+/// with the words `item` gives it now, or else `item` becomes a new one. The caller holds the site
+/// lock.
+///
+/// # Errors
+/// The draft could not be written.
+pub fn give_back(site: &Site, id: &str, item: &Draft) -> Result<Kept, String> {
+    let Some(mut kept) = made_into(site, id) else {
+        return add(site, item);
+    };
+    let own = format!("- {DRAFT_LINE}[{}](", kept.draft.id);
+    let body: Vec<&str> = item.body.lines().filter(|l| !l.starts_with(&own)).collect();
+    kept.draft.title = told(site, &item.title);
+    kept.draft.body = told(site, body.join("\n").trim_matches('\n'));
+    kept.draft.state = State::Open;
+    kept.draft.plan.clear();
+    save(&kept)?;
+    Ok(kept)
 }
 
 /// The name of the list that took `kept`, as the list itself gives it, while its item there is

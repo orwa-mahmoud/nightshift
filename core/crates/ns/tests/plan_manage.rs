@@ -161,6 +161,34 @@ fn a_deleted_plan_leaves_its_open_items_as_drafts() {
 }
 
 #[test]
+fn an_item_made_from_a_draft_goes_back_to_it_when_its_plan_is_deleted() {
+    let place = Place::new("delete-draft");
+    let (code, said) = place.verb("draft", &["new", "--title", "Paint", "--body", "- Blue."]);
+    assert_eq!(code, 0, "{said}");
+    let id = said.split_whitespace().nth(2).expect("its id").to_owned();
+    let (code, said) = place.verb("draft", &["plan", &id, "--plan", "Other"]);
+    assert_eq!(code, 0, "{said}");
+    let list = place.read("plans/other/punch-list.md");
+    place.file(
+        "plans/other/punch-list.md",
+        &list.replace("- Blue.", "- Blue, two coats."),
+    );
+    let (code, said) = place.ns(&["delete", "other", "--drafts"]);
+    assert_eq!(code, 0, "{said}");
+    assert!(said.contains(&format!("draft {id} Paint")), "{said}");
+    let drafts: Vec<PathBuf> = std::fs::read_dir(place.at("staging/drafts"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    assert_eq!(drafts.len(), 1, "{drafts:?}");
+    let draft = std::fs::read_to_string(&drafts[0]).unwrap();
+    assert!(draft.contains("status: open"), "{draft}");
+    assert!(draft.contains("- Blue, two coats."), "{draft}");
+    assert!(!draft.contains("plans/other"), "{draft}");
+    assert!(!draft.contains("- Draft:"), "{draft}");
+}
+
+#[test]
 fn a_plan_is_made_renamed_copied_and_given_an_item_under_a_title_of_any_script() {
     let place = Place::new("scripts");
     for (title, renamed, copy, folders) in [

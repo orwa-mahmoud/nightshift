@@ -207,7 +207,7 @@ fn duplicate(site: &Site, plan: &Waiting, name: &str) -> Result<String, Refusal>
     Ok(format!("duplicated {}", shown(site, &made)))
 }
 
-/// Each open item of the plan as a draft, its links still reaching what they named.
+/// Each open item of the plan as a draft, the one it was made from where there is one, its links still reaching what they named.
 fn keep_items(site: &Site, plan: &Waiting, title: &str) -> Result<Vec<String>, Refusal> {
     let into =
         drafts::folder(site).ok_or_else(|| (2, "this project keeps no drafts".to_owned()))?;
@@ -221,7 +221,7 @@ fn keep_items(site: &Site, plan: &Waiting, title: &str) -> Result<Vec<String>, R
         };
         draft.body = trail::moved(site, &draft.body, &plan.dir, &into);
         draft.from = format!("the plan {title}, which was deleted");
-        let kept = drafts::add(site, &draft).map_err(|why| {
+        let kept = drafts::give_back(site, &block.id, &draft).map_err(|why| {
             (
                 1,
                 format!("{} was not kept, and the plan stays: {why}", draft.title),
