@@ -5,7 +5,7 @@
 //! folder. Each is checked again when its message goes out, so a message is never sent without a
 //! file it names.
 
-use std::io::{Read, Write};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
@@ -14,6 +14,7 @@ use nightshift_domain::attachment::{
     self as domain, Attachment, Delivery, Going, ImageBy, Kind, Outgoing, Refusal, Takes,
 };
 use nightshift_domain::layout::STATE_FOLDER;
+use nightshift_infra::uploads::{self, Kept};
 use nightshift_infra::workspace::records_folder;
 
 use super::super::contract::{entries, value, values};
@@ -24,10 +25,6 @@ use super::{Chat, ChatError};
 const FOLDER: &str = "attachments";
 /// The folder each conversation's instructions are written in, one file each.
 const INSTRUCTIONS_FOLDER: &str = "instructions";
-/// The name an upload is written under until all of it has arrived.
-const ARRIVING: &str = ".arriving";
-/// How much of an upload is read at a time.
-const PIECE: usize = 64 * 1024;
 /// The media type an attached folder is named by.
 const FOLDER_TYPE: &str = "inode/directory";
 /// The media type of a Markdown record, and of a file whose type nothing names.
@@ -125,31 +122,6 @@ fn upload_media_type(given: &str) -> String {
     } else {
         given.to_ascii_lowercase()
     }
-}
-
-/// Writes `body` to `arriving` a piece at a time. Answers the bytes written, or, as soon as they
-/// pass `limit`, the bytes read so far as the refusal.
-fn write_arriving(
-    arriving: &Path,
-    body: &mut dyn Read,
-    limit: Option<u64>,
-) -> Result<Result<u64, u64>, std::io::Error> {
-    let mut file = std::fs::File::create(arriving)?;
-    let mut piece = vec![0_u8; PIECE];
-    let mut total: u64 = 0;
-    loop {
-        let n = body.read(&mut piece)?;
-        if n == 0 {
-            break;
-        }
-        total += u64::try_from(n).unwrap_or(u64::MAX);
-        if limit.is_some_and(|max| total > max) {
-            return Ok(Err(total));
-        }
-        file.write_all(&piece[..n])?;
-    }
-    file.flush()?;
-    Ok(Ok(total))
 }
 
 impl Chat {
@@ -277,29 +249,11 @@ impl Chat {
         }
         let attachment = nightshift_infra::ids::random_id();
         let dir = self.attachments_folder(id).join(&attachment);
-        let write_failed = |what: &str, e: std::io::Error| {
-            ChatError::Store(format!("{what} {} failed: {e}", dir.display()))
+        let (path, bytes) = match uploads::keep(&dir, &named, body, limit) {
+            Ok(Kept::Whole(path, bytes)) => (path, bytes),
+            Ok(Kept::TooLarge(bytes)) => return Err(refused(bytes, limit.unwrap_or(bytes))),
+            Err(why) => return Err(ChatError::Store(why)),
         };
-        std::fs::create_dir_all(&dir).map_err(|e| write_failed("making", e))?;
-        let arriving = dir.join(ARRIVING);
-        let total = match write_arriving(&arriving, body, limit) {
-            Ok(Ok(total)) => total,
-            Ok(Err(total)) => {
-                std::fs::remove_dir_all(&dir).map_err(|e| write_failed("removing", e))?;
-                return Err(refused(total, limit.unwrap_or(total)));
-            }
-            Err(e) => {
-                if let Err(cleanup) = std::fs::remove_dir_all(&dir) {
-                    eprintln!(
-                        "ns ui: an upload to {} that failed was not cleared: {cleanup}",
-                        dir.display()
-                    );
-                }
-                return Err(write_failed("writing an upload in", e));
-            }
-        };
-        let path = dir.join(&named);
-        std::fs::rename(&arriving, &path).map_err(|e| write_failed("naming an upload in", e))?;
         self.keep(
             id,
             &Attachment {
@@ -307,7 +261,7 @@ impl Chat {
                 kind: Kind::Upload,
                 name: named,
                 media_type: media,
-                bytes: total,
+                bytes,
                 path: path.display().to_string(),
                 record: None,
             },
@@ -386,16 +340,7 @@ impl Chat {
         self.with_store(|store| store.remove_attachment(attachment))?;
         if a.kind == Kind::Upload {
             let dir = self.attachments_folder(id).join(attachment);
-            match std::fs::remove_dir_all(&dir) {
-                Ok(()) => {}
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => {
-                    return Err(ChatError::Store(format!(
-                        "removing {} failed: {e}",
-                        dir.display()
-                    )))
-                }
-            }
+            uploads::remove(&dir).map_err(ChatError::Store)?;
         }
         Ok(())
     }
@@ -417,13 +362,10 @@ impl Chat {
         if !image {
             return Err(ChatError::Unknown(attachment.to_owned()));
         }
-        match std::fs::read(&a.path) {
-            Ok(bytes) => Ok((a.media_type, bytes)),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                Err(ChatError::Unknown(attachment.to_owned()))
-            }
-            Err(e) => Err(ChatError::Store(format!("reading {} failed: {e}", a.path))),
-        }
+        uploads::read(Path::new(&a.path))
+            .map_err(ChatError::Store)?
+            .map(|bytes| (a.media_type, bytes))
+            .ok_or_else(|| ChatError::Unknown(attachment.to_owned()))
     }
 
     /// Whether a message may go with these words and attachments: it needs one or the other.
@@ -484,15 +426,11 @@ impl Chat {
         };
         for (a, delivery) in going {
             let data = if delivery == Delivery::Image && takes.image_by == ImageBy::Data {
-                match std::fs::read(&a.path) {
-                    Ok(bytes) => Some(nightshift_domain::base64::encode(&bytes)),
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                        return Err(ChatError::Refused(vec![view_json(&a, false, Ok(delivery))]));
-                    }
-                    Err(e) => {
-                        return Err(ChatError::Store(format!("reading {} failed: {e}", a.path)))
-                    }
-                }
+                let Some(bytes) = uploads::read(Path::new(&a.path)).map_err(ChatError::Store)?
+                else {
+                    return Err(ChatError::Refused(vec![view_json(&a, false, Ok(delivery))]));
+                };
+                Some(nightshift_domain::base64::encode(&bytes))
             } else {
                 None
             };

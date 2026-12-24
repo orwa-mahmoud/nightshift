@@ -159,6 +159,26 @@ describe("the shift floor", () => {
       expect([acted[first], seated(shown[first - 1]).length, scenes.mock.calls.length]).toEqual([true, 1, rooms]);
     });
 
+    it("keeps open what a person opened for an agent when that agent leaves", async () => {
+      await join(1);
+      await waitFor(() => { expect(seated(shown.at(-1))).toHaveLength(2); });
+      const row = within(screen.getByTestId("floor-glance-workers")).getAllByTestId("floor-glance-row").find((each) => each.textContent.startsWith("Builder"));
+      await userEvent.click(row ?? document.body);
+      await screen.findByRole("dialog", { name: "Builder on item 1" });
+      const left = { ...moment("06:40", "agent-ended", "w1ex"), role: "builder" };
+      act(() => { for (const listener of heard) listener({ type: "timeline", projectId: "p1", shiftId: SHIFT.id, event: left }); });
+      await waitFor(() => { expect(screen.queryByText(/^Builder · Item 1/)).toBeNull(); });
+      expect(screen.getByRole("dialog", { name: "Builder on item 1" })).toBeInTheDocument();
+    });
+
+    it("stops the replay when a person goes back to the newest moment", async () => {
+      await join(1);
+      await userEvent.click(screen.getByRole("button", { name: "Play" }));
+      expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Follow live" }));
+      expect(screen.getByRole("button", { name: "Play" })).toBeInTheDocument();
+    });
+
     it("leaves the desk of the shift's own agent empty when that one is gone", async () => {
       await join(0, { gone: "crashed" });
       expect(shown.flatMap(seated).filter(({ coordinates }) => coordinates)).toEqual([]);

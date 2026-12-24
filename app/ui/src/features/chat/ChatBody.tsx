@@ -1,9 +1,8 @@
-import { HTTP_STATUS } from "@contracts/api";
 import type { ChatSessionSummary, PendingAsk, SessionPurpose, TranscriptEntry } from "@contracts/chat";
 import { NAMESPACES } from "@core/constants";
 import { Button, Group, Loader, ScrollArea, Stack, Text } from "@mantine/core";
 import { useAgentTitle } from "@shared/agents/use-agents";
-import { ApiError } from "@shared/api/client";
+import { isNotThere } from "@shared/api/client";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { Suspense } from "react";
@@ -55,7 +54,7 @@ interface TurnsProps {
 type LiveDetail = ReturnType<typeof useLiveSession>["detail"];
 
 /** Whether the app keeps no such conversation, or none any more: one on screen may be deleted in another window. */
-export const isKeptNoMore = ({ error }: LiveDetail): boolean => error instanceof ApiError && error.status === HTTP_STATUS.notFound;
+export const isKeptNoMore = ({ error }: LiveDetail): boolean => isNotThere(error);
 
 /** Whether the conversation's link leads to none the app keeps. */
 export const leadsNowhere = (detail: LiveDetail): boolean => detail.data === undefined && isKeptNoMore(detail);

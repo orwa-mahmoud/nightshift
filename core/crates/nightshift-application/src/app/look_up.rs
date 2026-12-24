@@ -287,11 +287,16 @@ fn across<T>(
 
 /// The shifts of a project, newest first: its agents' records belong to them.
 pub(super) fn shifts(project: &Summary, processes: &Processes) -> Result<Vec<Shift>, String> {
-    let mut all = shifts::all_asking(Path::new(&project.path), processes)
-        .map_err(|e| unreadable(project, "shifts", e))?;
+    shifts::all_asking(Path::new(&project.path), processes)
+        .map(newest_first)
+        .map_err(|e| unreadable(project, "shifts", e))
+}
+
+/// The shifts among `all` that hold something, newest first, without their agents.
+pub(super) fn newest_first(mut all: Vec<Shift>) -> Vec<Shift> {
     all.retain(|r| r.role == Role::Shift && !r.is_empty_and_unstarted());
     all.sort_by_key(|r| std::cmp::Reverse(last_seen(r).map(|(at, _)| at)));
-    Ok(all)
+    all
 }
 
 pub(super) fn decisions_of(project: &Summary) -> Result<Vec<Decision>, String> {

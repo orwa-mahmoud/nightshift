@@ -10,6 +10,7 @@ use chrono::{Datelike as _, TimeZone as _};
 use regex::Regex;
 use serde_json::Value;
 
+use crate::growing_file;
 use crate::state_dir::is_plain_file;
 
 fn re(pattern: &str) -> Regex {
@@ -53,11 +54,10 @@ fn tail_lines(path: &Path, lines: usize) -> Option<Vec<String>> {
     if !is_plain_file(path) {
         return None;
     }
-    let text = fs::read(path).ok()?;
-    let text = String::from_utf8_lossy(&text);
-    let all: Vec<&str> = text.lines().collect();
-    let from = all.len().saturating_sub(lines);
-    Some(all[from..].iter().map(|l| (*l).to_owned()).collect())
+    let mut tail: Vec<String> =
+        growing_file::last_to_first(path, |all| all.take(lines).collect()).ok()?;
+    tail.reverse();
+    Some(tail)
 }
 
 fn tail_bytes(path: &Path, bytes: u64) -> Option<String> {

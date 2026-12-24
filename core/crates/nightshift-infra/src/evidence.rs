@@ -2,6 +2,7 @@
 //! catalog kinds ask for, are present beside its receipt and of the type they claim. The check only
 //! confirms presence; it never claims the work is right.
 
+use std::cell::LazyCell;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -292,9 +293,10 @@ pub struct Lacking {
 /// Each ticked item of `punch_text` whose blocking evidence is not there, in list order, looked for
 /// only as far as it is asked.
 fn lacking_in<'a>(site: &'a Site, punch_text: &'a str) -> impl Iterator<Item = Lacking> + 'a {
+    let of_shift = LazyCell::new(|| shift_value(site, "check"));
     ticked(punch_text).into_iter().filter_map(move |label| {
         let line = punch::item_evidence(punch_text, &label);
-        if effective(site, &line, "check") != "block" {
+        if ev::effective(&line, "check", &|_| of_shift.clone()) != "block" {
             return None;
         }
         let problems = problems(site, punch_text, &label)

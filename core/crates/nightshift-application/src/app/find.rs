@@ -326,12 +326,12 @@ fn shift_candidates(
 /// Each open finding's candidate.
 fn finding_candidates(
     project: &Project,
-    processes: &Processes,
+    shifts: &[Shift],
     page: &str,
     day_of: &dyn Fn(i64) -> Option<String>,
     out: &mut Vec<Candidate<Place>>,
 ) -> Result<(), String> {
-    let open = super::findings::open_asking(&project.path, processes)
+    let open = super::findings::open_among(&project.path, shifts)
         .map_err(|e| format!("the snag logs of the project {}: {e:?}", project.name))?;
     for f in &open {
         let said = &f.found.finding;
@@ -458,7 +458,7 @@ fn project_candidates(
             }],
         ));
     }
-    finding_candidates(project, processes, &page, day_of, out)?;
+    finding_candidates(project, &all, &page, day_of, out)?;
     draft_candidates(project, &page, day_of, out)?;
     let plans = super::plans::plans(&project.path)
         .map_err(|e| format!("the plans of the project {}: {e:?}", project.name))?;

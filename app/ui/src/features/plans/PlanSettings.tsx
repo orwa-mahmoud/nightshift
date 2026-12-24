@@ -1,3 +1,4 @@
+import { useOpenerFocus } from "@shared/hooks/use-return-focus";
 import type { Plan } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Button, Group } from "@mantine/core";
@@ -19,6 +20,7 @@ interface PlanSettingsProps {
 /** How the plan's shift runs: the checks it must pass, and its own rules. */
 export const PlanSettings = ({ projectId, planKey, plan, editingGates, onEditGates }: PlanSettingsProps) => {
   const { t } = useTranslation(NAMESPACES.plans);
+  const editButton = useOpenerFocus(editingGates);
   return (
     <>
       <Section title={t("gates.label")}>
@@ -27,7 +29,7 @@ export const PlanSettings = ({ projectId, planKey, plan, editingGates, onEditGat
         ) : (
           <Group justify="space-between" wrap="nowrap" align="flex-start">
             <PlanGates plan={plan} />
-            <Button size="compact-xs" variant="subtle" style={{ flex: "none" }} onClick={() => { onEditGates(true); }}>
+            <Button ref={editButton} size="compact-xs" variant="subtle" style={{ flex: "none" }} onClick={() => { onEditGates(true); }}>
               {t("changeRoles")}
             </Button>
           </Group>

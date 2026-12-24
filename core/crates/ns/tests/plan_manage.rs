@@ -57,11 +57,11 @@ impl Place {
     }
 
     fn verb(&self, verb: &str, args: &[&str]) -> (i32, String) {
-        self.verb_in(&self.0.join("project"), verb, args)
+        Self::verb_in(&self.0.join("project"), verb, args)
     }
 
     /// `verb` with `--project` naming `folder`.
-    fn verb_in(&self, folder: &Path, verb: &str, args: &[&str]) -> (i32, String) {
+    fn verb_in(folder: &Path, verb: &str, args: &[&str]) -> (i32, String) {
         let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift");
         let out = Command::new(env!("CARGO_BIN_EXE_ns"))
             .arg(verb)
@@ -163,7 +163,7 @@ fn a_deleted_plan_leaves_its_open_items_as_drafts() {
 #[test]
 fn an_item_made_from_a_draft_goes_back_to_it_when_its_plan_is_deleted() {
     let place = Place::new("delete-draft");
-    let (code, said) = place.verb("draft", &["new", "--title", "Paint", "--body", "- Blue."]);
+    let (code, said) = place.verb("draft", &["new", "--title", "Paint", "--text", "- Blue."]);
     assert_eq!(code, 0, "{said}");
     let id = said.split_whitespace().nth(2).expect("its id").to_owned();
     let (code, said) = place.verb("draft", &["plan", &id, "--plan", "Other"]);
@@ -358,7 +358,7 @@ fn a_plan_has_its_settings_from_a_folder_linked_to_the_project() {
     let from_the_project = place.verb("plan-settings", &["--plan", "Later"]);
     assert_eq!(from_the_project.0, 0, "{}", from_the_project.1);
     assert_eq!(
-        place.verb_in(&linked, "plan-settings", &["--plan", "Later"]),
+        Place::verb_in(&linked, "plan-settings", &["--plan", "Later"]),
         from_the_project
     );
 }

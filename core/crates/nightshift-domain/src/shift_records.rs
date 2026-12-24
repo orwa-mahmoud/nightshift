@@ -196,20 +196,16 @@ impl AgentRole {
     }
 }
 
+/// The shift, the role and the item an agent's name is made of.
+type AgentParts = (String, AgentRole, String);
+
 /// An agent's name, `<shift>-<role>-<item>`, taken apart. A record or a link written before layout 4
 /// names the role in that layout's word, and is the same agent.
 #[must_use]
-pub fn agent_name_parts(name: &str) -> Option<(String, AgentRole, String)> {
+pub fn agent_name_parts(name: &str) -> Option<AgentParts> {
     let c = AGENT_NAME.captures(name)?;
     let role = AgentRole::from_word(&c[2]).or_else(|| AgentRole::from_layout_3(&c[2]))?;
     is_shift_name(&c[1]).then(|| (c[1].to_owned(), role, c[3].to_owned()))
-}
-
-/// Whether a record's `shift=` value `recorded` names the agent called `name` now, whichever word it
-/// gives the role.
-fn names_agent(recorded: &str, name: &str) -> bool {
-    recorded == name
-        || agent_name_parts(recorded).is_some_and(|parts| agent_name_parts(name) == Some(parts))
 }
 
 /// An agent's folder name under the `helpers/` of a shift that stays as layout 3 filed it, taken
@@ -480,67 +476,83 @@ pub fn link_receipts(
     links
 }
 
-/// One session line of a receipt: when it began and ended, and how it passed.
-struct Session {
+/// One session line of a receipt: whose it is, when it began and ended, and how it passed.
+pub struct Session {
+    /// The name the line gives after `shift=`, and that name taken apart when it is an agent's.
+    run: Option<(String, Option<AgentParts>)>,
     from: Option<i64>,
     to: Option<i64>,
     working: u64,
     paused: u64,
 }
 
-/// The sessions the receipts record of `run_name`: a shift has every session, an agent only those
-/// whose `shift=` names it.
-fn sessions_of(receipts: &[&str], run_name: &str, shift_name: &str) -> Vec<Session> {
-    let mut sessions = Vec::new();
-    for text in receipts {
-        for line in crate::receipt_sessions::session_data(text).lines() {
-            let Some(c) = SESSION_LINE.captures(line.trim()) else {
-                continue;
-            };
-            if run_name != shift_name
-                && !SESSION_RUN
-                    .captures(line)
-                    .is_some_and(|r| names_agent(&r[1], run_name))
-            {
-                continue;
-            }
-            sessions.push(Session {
-                from: c[2].parse().ok(),
-                to: c[3].parse().ok(),
-                working: c[4].parse().unwrap_or(0),
-                paused: PAUSED
-                    .captures(line)
-                    .and_then(|p| p[1].parse().ok())
-                    .unwrap_or(0),
-            });
-        }
-    }
-    sessions
-}
-
-/// Working and paused seconds from the receipts' session lines.
+/// The sessions a shift's receipts record, its agents' among them.
 #[must_use]
-pub fn session_time(receipts: &[&str], run_name: &str, shift_name: &str) -> (u64, u64) {
-    sessions_of(receipts, run_name, shift_name)
-        .iter()
-        .fold((0, 0), |(working, paused), session| {
-            (working + session.working, paused + session.paused)
+pub fn sessions<'a>(receipts: impl IntoIterator<Item = &'a str>) -> Vec<Session> {
+    receipts
+        .into_iter()
+        .flat_map(|text| {
+            crate::receipt_sessions::session_data(text)
+                .lines()
+                .filter_map(session)
+                .collect::<Vec<_>>()
         })
+        .collect()
 }
 
-/// When the first session the receipts record began and when the last one ended, in epoch seconds;
-/// `None` for each they do not say.
-#[must_use]
-pub fn session_span(
-    receipts: &[&str],
-    run_name: &str,
-    shift_name: &str,
-) -> (Option<i64>, Option<i64>) {
-    let sessions = sessions_of(receipts, run_name, shift_name);
-    (
-        sessions.iter().filter_map(|s| s.from).min(),
-        sessions.iter().filter_map(|s| s.to).max(),
-    )
+fn session(line: &str) -> Option<Session> {
+    let c = SESSION_LINE.captures(line.trim())?;
+    Some(Session {
+        run: SESSION_RUN
+            .captures(line)
+            .map(|r| (r[1].to_owned(), agent_name_parts(&r[1]))),
+        from: c[2].parse().ok(),
+        to: c[3].parse().ok(),
+        working: c[4].parse().unwrap_or(0),
+        paused: PAUSED
+            .captures(line)
+            .and_then(|p| p[1].parse().ok())
+            .unwrap_or(0),
+    })
+}
+
+/// How long a shift or an agent worked and was paused, in seconds, and when its first session began
+/// and its last one ended.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct SessionTime {
+    pub working: u64,
+    pub paused: u64,
+    pub first: Option<i64>,
+    pub last: Option<i64>,
+}
+
+impl SessionTime {
+    fn of<'a>(sessions: impl Iterator<Item = &'a Session>) -> Self {
+        sessions.fold(Self::default(), |all, session| Self {
+            working: all.working + session.working,
+            paused: all.paused + session.paused,
+            first: all.first.into_iter().chain(session.from).min(),
+            last: all.last.max(session.to),
+        })
+    }
+
+    /// What a shift worked: every session of its receipts.
+    #[must_use]
+    pub fn by_shift(sessions: &[Session]) -> Self {
+        Self::of(sessions.iter())
+    }
+
+    /// What the agent called `name` worked: the sessions that name it, in whichever word they give
+    /// its role.
+    #[must_use]
+    pub fn by_agent(sessions: &[Session], name: &str) -> Self {
+        let parts = agent_name_parts(name);
+        Self::of(sessions.iter().filter(|session| {
+            session.run.as_ref().is_some_and(|(recorded, theirs)| {
+                recorded == name || (theirs.is_some() && *theirs == parts)
+            })
+        }))
+    }
 }
 
 /// Where a snag log went when its shift was filed: `Filed: <label>; <path>`.
@@ -737,7 +749,7 @@ pub fn shift_branch(worktree: Option<&str>, branch_file: Option<&str>) -> Option
 mod tests {
     use super::{
         archive_date, items, listed_shift_id, message_text, messages, parse_shift_id, punch_title,
-        segments, session_span, session_time, shift_branch, snags, ShiftId,
+        segments, sessions, shift_branch, snags, SessionTime, ShiftId,
     };
     use crate::punch::ItemState;
 
@@ -904,24 +916,23 @@ mod tests {
     #[test]
     fn an_agents_time_counts_sessions_recorded_under_its_earlier_name() {
         let receipt = "<!-- usage -->\n<!-- session-data\ns-1 10 20 10 0 0 ticked paused=0 run=night\ns-2 20 50 30 0 0 ticked paused=5 run=night-helper-ab12\n-->\n<!-- /usage -->";
-        assert_eq!(
-            session_time(&[receipt], "night-builder-ab12", "night"),
-            (30, 5)
-        );
-        assert_eq!(
-            session_time(&[receipt], "night-review-ab12", "night"),
-            (0, 0)
-        );
-        assert_eq!(session_time(&[receipt], "night", "night"), (40, 5));
+        let sessions = sessions([receipt]);
+        let time = |worked: SessionTime| (worked.working, worked.paused);
+        let agent = |name: &str| time(SessionTime::by_agent(&sessions, name));
+        assert_eq!(agent("night-builder-ab12"), (30, 5));
+        assert_eq!(agent("night-review-ab12"), (0, 0));
+        assert_eq!(time(SessionTime::by_shift(&sessions)), (40, 5));
     }
 
     #[test]
     fn a_shift_spans_all_its_sessions_and_an_agent_its_own() {
         let later = "<!-- usage -->\n<!-- session-data\ns-2 20 50 30 0 0 ticked run=night-builder-ab12\n-->\n<!-- /usage -->";
         let earlier = "<!-- usage -->\n<!-- session-data\ns-1 10 20 10 0 0 ticked run=night\n-->\n<!-- /usage -->";
-        let span = |name: &str| session_span(&[later, earlier], name, "night");
-        assert_eq!(span("night"), (Some(10), Some(50)));
-        assert_eq!(span("night-builder-ab12"), (Some(20), Some(50)));
-        assert_eq!(span("night-review-ab12"), (None, None));
+        let sessions = sessions([later, earlier]);
+        let span = |worked: SessionTime| (worked.first, worked.last);
+        let agent = |name: &str| span(SessionTime::by_agent(&sessions, name));
+        assert_eq!(span(SessionTime::by_shift(&sessions)), (Some(10), Some(50)));
+        assert_eq!(agent("night-builder-ab12"), (Some(20), Some(50)));
+        assert_eq!(agent("night-review-ab12"), (None, None));
     }
 }

@@ -17,7 +17,7 @@ use crate::clock::{epoch_now, local_now, local_time, Precision};
 use crate::shift_records::{self, session_line};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
-use crate::{agents, gate_usage, limits, shift_end, shift_log, usage, worker, write};
+use crate::{agents, gate_usage, growing_file, limits, shift_end, shift_log, usage, worker, write};
 
 /// How long the end of a subagent waits for its last words: Claude Code writes a transcript a
 /// little after the turn it holds.
@@ -89,20 +89,23 @@ pub fn bind(run: &Site, id: &str, host: &str, transcript: &Path) -> io::Result<(
     )
 }
 
+/// How many bytes of `transcript` the run has read.
+fn counted(run: &Site, transcript: &Path) -> u64 {
+    usage::offset(run, &usage::transcript_id(transcript))
+        .parse()
+        .unwrap_or(0)
+}
+
 /// The bytes of `transcript` the run has not read yet, as text.
 fn unread(run: &Site, transcript: &Path) -> String {
-    let read: usize = usage::offset(run, &usage::transcript_id(transcript))
-        .parse()
-        .unwrap_or(0);
-    let bytes = fs::read(transcript).unwrap_or_default();
-    String::from_utf8_lossy(bytes.get(read..).unwrap_or_default()).into_owned()
+    let read = counted(run, transcript);
+    let bytes = growing_file::added(transcript, read).unwrap_or_default();
+    String::from_utf8_lossy(&bytes).into_owned()
 }
 
 /// Whether the transcript holds work the run has not counted.
 fn grew(run: &Site, transcript: &Path) -> bool {
-    let read: u64 = usage::offset(run, &usage::transcript_id(transcript))
-        .parse()
-        .unwrap_or(0);
+    let read = counted(run, transcript);
     fs::metadata(transcript).is_ok_and(|m| m.len() > read)
 }
 

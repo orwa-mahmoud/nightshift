@@ -19,7 +19,7 @@ use nightshift_domain::plan_records::Decision;
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::shift_history::{last_recorded_work, History, Pause};
 use nightshift_domain::shift_records::{
-    self as records, AgentRole, Sender, ShiftItem, ShiftState, Tokens,
+    self as records, AgentRole, Sender, Session, SessionTime, ShiftItem, ShiftState, Tokens,
 };
 use nightshift_domain::shift_review as review;
 use nightshift_infra::gate_usage::InHand;
@@ -427,7 +427,7 @@ fn load(
     project: &Path,
     dir: &Path,
     who: Identity,
-    session_texts: &[String],
+    sessions: &[Session],
 ) -> Result<Shift, RecordError> {
     let at = |key: &str| -> Result<PathBuf, RecordError> { in_folder(table, dir, key) };
     let receipts = receipts_of(table, project, dir)?;
@@ -468,14 +468,11 @@ fn load(
         armed: present(&at("armed")?)?,
     };
     let state = records::shift_state(markers, who.archive.is_some(), records::work_left(&items));
-    let shift_name = records::agent_name_parts(&who.live_name)
-        .map_or_else(|| who.live_name.clone(), |(s, _, _)| s);
-    let sessions: Vec<&str> = session_texts.iter().map(String::as_str).collect();
-    let (working_seconds, paused_seconds) =
-        records::session_time(&sessions, &who.live_name, &shift_name);
-    let (first_session, last_session) =
-        records::session_span(&sessions, &who.live_name, &shift_name);
-    let last_work = last_work_in(table, dir)?.or(last_session);
+    let worked = match who.role {
+        Role::Shift => SessionTime::by_shift(sessions),
+        Role::Agent(_) => SessionTime::by_agent(sessions, &who.live_name),
+    };
+    let last_work = last_work_in(table, dir)?.or(worked.last);
     Ok(Shift {
         title: records::punch_title(punch.as_deref())
             .or_else(|| who.item_id.clone())
@@ -502,9 +499,9 @@ fn load(
         shift_log,
         tokens,
         models,
-        working_seconds,
-        paused_seconds,
-        first_session,
+        working_seconds: worked.working,
+        paused_seconds: worked.paused,
+        first_session: worked.first,
         last_work,
         live_name: who.live_name,
         dir: dir.to_path_buf(),
@@ -530,10 +527,8 @@ fn shift_and_agents(
     };
     let id = records::listed_shift_id(archive, name);
     // An agent writes its sessions into its shift's receipts, so both read them from there.
-    let sessions: Vec<String> = receipts_of(table, project, dir)?
-        .into_iter()
-        .map(|(_, _, t)| t)
-        .collect();
+    let receipts = receipts_of(table, project, dir)?;
+    let sessions = records::sessions(receipts.iter().map(|(_, _, text)| text.as_str()));
     let who = Identity {
         id: id.clone(),
         archive: archive.map(str::to_owned),
@@ -582,6 +577,15 @@ pub fn all(project: &Path) -> Result<Vec<Shift>, RecordError> {
 /// # Errors
 /// As [`all`].
 pub fn all_asking(project: &Path, processes: &Processes) -> Result<Vec<Shift>, RecordError> {
+    those(project, processes, |_| true)
+}
+
+/// The shifts of [`all`] whose id `wanted` takes, each with its agents; no record of another is read.
+fn those(
+    project: &Path,
+    processes: &Processes,
+    wanted: impl Fn(&str) -> bool,
+) -> Result<Vec<Shift>, RecordError> {
     let table = layout()?;
     let root = records_folder(project);
     let mut out = Vec::new();
@@ -592,10 +596,15 @@ pub fn all_asking(project: &Path, processes: &Processes) -> Result<Vec<Shift>, R
     for name in record_files::entries(&live)
         .map_err(|e| unreadable(&live, &e))?
         .0
+        .into_iter()
+        .filter(|name| wanted(&records::listed_shift_id(None, name)))
     {
         shift_and_agents(&table, project, &live.join(&name), &name, None, &mut out)?;
     }
-    for filed in filed_shifts(&table, project)? {
+    for filed in filed_shifts(&table, project)?
+        .into_iter()
+        .filter(|f| wanted(&records::listed_shift_id(Some(&f.archive), &f.name)))
+    {
         shift_and_agents(
             &table,
             project,
@@ -657,7 +666,12 @@ pub fn no_shift(all: &[Shift], name: &str) -> String {
 /// No such shift, or its records cannot be read.
 pub fn one(project: &Path, id: &str) -> Result<(Shift, Vec<Shift>), RecordError> {
     let id = &current_id(&layout()?, project, id)?;
-    let mut all = all(project)?;
+    // An agent's id opens with its shift's.
+    let holds = |shift: &str| {
+        id.strip_prefix(shift)
+            .is_some_and(|agent| agent.is_empty() || agent.starts_with('-'))
+    };
+    let mut all = those(project, &Processes::listed_once(), holds)?;
     let at = all
         .iter()
         .position(|r| r.id == *id)

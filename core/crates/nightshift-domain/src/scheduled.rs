@@ -238,73 +238,105 @@ impl Invalid {
     }
 }
 
-/// The fields of a record's header. One that is empty is not there.
-struct Header(Fields);
-
-impl Header {
-    fn get(&self, key: &str) -> Option<String> {
-        self.0
-            .iter()
-            .rev()
-            .find(|(n, _)| n == key)
-            .map(|(_, v)| v.clone())
-            .filter(|v| !v.is_empty())
-    }
-
-    fn required(&self, key: &str) -> Result<String, Invalid> {
-        self.get(key).ok_or_else(|| invalid(key, ""))
-    }
-
-    fn number(&self, key: &str) -> Result<Option<i64>, Invalid> {
-        let Some(v) = self.get(key) else {
-            return Ok(None);
-        };
-        match v.parse::<i64>() {
-            Ok(n) if n >= 1 && n.to_string() == v => Ok(Some(n)),
-            _ => Err(invalid(key, &v)),
-        }
-    }
-
-    fn checked(&self, key: &str, pattern: &Regex) -> Result<Option<String>, Invalid> {
-        match self.get(key) {
-            Some(v) if !pattern.is_match(&v) => Err(invalid(key, &v)),
-            other => Ok(other),
-        }
-    }
-
-    /// One of the `words` a field may say, however it is capitalized; none when it is not there. A
-    /// word nobody knows is never taken for the default: a schedule meant to rest would start.
-    fn one_of(&self, key: &str, words: &[&str]) -> Result<Option<String>, Invalid> {
-        let Some(v) = self.get(key) else {
-            return Ok(None);
-        };
-        let word = v.to_lowercase();
-        if words.contains(&word.as_str()) {
-            Ok(Some(word))
-        } else {
-            Err(invalid(key, &v))
-        }
-    }
-
-    /// The values a field holds between commas.
-    fn list(&self, key: &str) -> Vec<String> {
-        listed(&self.get(key).unwrap_or_default())
-    }
-}
-
-fn invalid(field: &str, value: &str) -> Invalid {
+fn bad(field: &str, value: &str) -> Invalid {
     Invalid {
         field: field.to_owned(),
         value: value.to_owned(),
     }
 }
 
+/// The front matter of a record, asked field by field. A field written twice says what its last line
+/// says, and an empty one is not there.
+struct Header(Fields);
+
+impl Header {
+    fn get(&self, field: &str) -> Option<String> {
+        self.0
+            .iter()
+            .rev()
+            .find(|(name, _)| name == field)
+            .map(|(_, value)| value.clone())
+            .filter(|value| !value.is_empty())
+    }
+
+    fn required(&self, field: &str) -> Result<String, Invalid> {
+        self.get(field).ok_or_else(|| bad(field, ""))
+    }
+
+    /// A field that has to say one of `words`, as it is written.
+    fn required_of(&self, field: &str, words: &[&str]) -> Result<String, Invalid> {
+        let value = self.required(field)?;
+        if words.contains(&value.as_str()) {
+            Ok(value)
+        } else {
+            Err(bad(field, &value))
+        }
+    }
+
+    /// One of the `words` a field may say, however it is capitalized; none when it is not there. A
+    /// word nobody knows is never taken for the default: a schedule meant to rest would start.
+    fn one_of(&self, field: &str, words: &[&str]) -> Result<Option<String>, Invalid> {
+        let Some(value) = self.get(field) else {
+            return Ok(None);
+        };
+        let word = value.to_lowercase();
+        if words.contains(&word.as_str()) {
+            Ok(Some(word))
+        } else {
+            Err(bad(field, &value))
+        }
+    }
+
+    /// A whole number from 1 on.
+    fn number(&self, field: &str) -> Result<Option<i64>, Invalid> {
+        let Some(value) = self.get(field) else {
+            return Ok(None);
+        };
+        match value.parse::<i64>() {
+            Ok(n) if n >= 1 && n.to_string() == value => Ok(Some(n)),
+            _ => Err(bad(field, &value)),
+        }
+    }
+
+    fn matching(&self, field: &str, pattern: &Regex) -> Result<Option<String>, Invalid> {
+        match self.get(field) {
+            Some(value) if !pattern.is_match(&value) => Err(bad(field, &value)),
+            other => Ok(other),
+        }
+    }
+
+    /// The words of a field that lists several, between commas.
+    fn list(&self, field: &str) -> Vec<String> {
+        listed(&self.get(field).unwrap_or_default())
+    }
+
+    /// The days a weekly schedule runs on, as the record keeps them.
+    fn weekdays(&self) -> Result<Vec<String>, Invalid> {
+        self.get("weekdays").map_or(Ok(Vec::new()), |said| {
+            weekdays(&said)
+                .map(|days| listed(&days))
+                .ok_or_else(|| bad("weekdays", &said))
+        })
+    }
+}
+
 fn listed(text: &str) -> Vec<String> {
     text.split(',')
         .map(str::trim)
-        .filter(|i| !i.is_empty())
+        .filter(|word| !word.is_empty())
         .map(str::to_owned)
         .collect()
+}
+
+/// The fields a schedule of this cadence cannot do without.
+fn needed_by(cadence: Cadence) -> &'static [&'static str] {
+    match cadence {
+        Cadence::Minutes | Cadence::Hours => &["every"],
+        Cadence::Daily => &["time"],
+        Cadence::Weekly => &["time", "weekdays"],
+        Cadence::Monthly => &["time", "monthday"],
+        Cadence::Once => &["date"],
+    }
 }
 
 /// A schedule record.
@@ -313,69 +345,52 @@ fn listed(text: &str) -> Vec<String> {
 /// A field the timer cannot act on, by name.
 pub fn parse(text: &str, file: &str, project_path: Option<&str>) -> Result<Schedule, Invalid> {
     let (header, sections) = read_record(text);
-    let fields = Header(header);
-    let section = |k: &str| {
+    let header = Header(header);
+    let section = |name: &str| {
         sections
             .iter()
-            .find(|(n, _)| n == k)
+            .find(|(n, _)| n == name)
             .map(|(_, v)| v.clone())
     };
-    let cadence_word = fields.required("cadence")?;
-    let cadence =
-        Cadence::from_word(&cadence_word).ok_or_else(|| invalid("cadence", &cadence_word))?;
-    let created_text = fields.required("created")?;
-    let created_at = parse_stamp(&created_text).ok_or_else(|| invalid("created", &created_text))?;
-    let kind = fields.required("kind")?;
-    if kind != "prompt" && kind != KIND_PLAN && kind != KIND_CLEAN {
-        return Err(invalid("kind", &kind));
+    let cadence_word = header.required("cadence")?;
+    let cadence = Cadence::from_word(&cadence_word).ok_or_else(|| bad("cadence", &cadence_word))?;
+    let created = header.required("created")?;
+    let created_at = parse_stamp(&created).ok_or_else(|| bad("created", &created))?;
+    let kind = header.required_of("kind", &["prompt", KIND_PLAN, KIND_CLEAN])?;
+    let scope = header.required_of("scope", &["project", "person"])?;
+    for field in needed_by(cadence) {
+        header.required(field)?;
     }
-    let scope = fields.required("scope")?;
-    if scope != "project" && scope != "person" {
-        return Err(invalid("scope", &scope));
-    }
-    let needed: &[&str] = match cadence {
-        Cadence::Minutes | Cadence::Hours => &["every"],
-        Cadence::Daily => &["time"],
-        Cadence::Weekly => &["time", "weekdays"],
-        Cadence::Monthly => &["time", "monthday"],
-        Cadence::Once => &["date"],
-    };
-    for key in needed {
-        fields.required(key)?;
-    }
-    let days = fields.get("weekdays").map_or(Ok(String::new()), |said| {
-        weekdays(&said).ok_or_else(|| invalid("weekdays", &said))
-    })?;
     Ok(Schedule {
-        id: fields.required("id")?,
-        name: fields.required("name")?,
-        active: fields.one_of("status", &["active", "paused"])?.as_deref() != Some("paused"),
-        every: fields.number("every")?,
-        time: fields.checked("time", &TIME)?,
-        weekdays: listed(&days),
-        monthday: fields.number("monthday")?,
-        date: fields.checked("date", &DATE)?,
-        timezone: fields.get("timezone"),
+        id: header.required("id")?,
+        name: header.required("name")?,
+        active: header.one_of("status", &["active", "paused"])?.as_deref() != Some("paused"),
+        every: header.number("every")?,
+        time: header.matching("time", &TIME)?,
+        weekdays: header.weekdays()?,
+        monthday: header.number("monthday")?,
+        date: header.matching("date", &DATE)?,
+        timezone: header.get("timezone"),
         prompt: section("prompt"),
-        plan: fields.get("plan"),
-        skill: fields.get("skill"),
+        plan: header.get("plan"),
+        skill: header.get("skill"),
         context: section("context"),
-        host: fields.get("host"),
-        model: fields.get("model"),
-        effort: fields.get("effort"),
-        access: fields.get("access"),
-        queue: fields.one_of("overlap", &["skip", "queue"])?.as_deref() == Some("queue"),
-        run_missed: fields.one_of("missed", &["run", "skip"])?.as_deref() != Some("skip"),
-        limit_minutes: fields.number("limit")?,
-        until: fields.checked("until", &DATE)?,
-        projects: fields.list("projects"),
+        host: header.get("host"),
+        model: header.get("model"),
+        effort: header.get("effort"),
+        access: header.get("access"),
+        queue: header.one_of("overlap", &["skip", "queue"])?.as_deref() == Some("queue"),
+        run_missed: header.one_of("missed", &["run", "skip"])?.as_deref() != Some("skip"),
+        limit_minutes: header.number("limit")?,
+        until: header.matching("until", &DATE)?,
+        projects: header.list("projects"),
         project_path: project_path.map(str::to_owned),
         file: file.to_owned(),
         cadence,
         kind,
         scope,
         created_at,
-        clean: fields.get("clean"),
+        clean: header.get("clean"),
     })
 }
 

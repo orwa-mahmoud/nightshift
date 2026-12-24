@@ -24,6 +24,7 @@ mod steps;
 mod tests;
 mod waiting;
 
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
@@ -109,6 +110,8 @@ struct Plan<'a> {
     run: Option<String>,
     several: bool,
     version: String,
+    /// The archive folder, once it was asked for.
+    archive: OnceCell<String>,
     /// Whether Git shares the archive, so a folder in it is tagged with its shift's identity.
     shared: bool,
     /// Whether the marker names an earlier layout. A clone that pulled a migration is not behind,
@@ -140,6 +143,7 @@ impl<'a> Plan<'a> {
             run,
             several,
             version: version_text(site).unwrap_or_default(),
+            archive: OnceCell::new(),
             shared: false,
             behind: kind(site.workspace()) == StateKind::Legacy,
         }

@@ -68,12 +68,15 @@ export const getJson = async <T>(path: string, signal?: AbortSignal): Promise<T>
   return body as T;
 };
 
+/** Whether a call failed because the address, or what it names, is not there. */
+export const isNotThere = (error: unknown): boolean => error instanceof ApiError && error.status === HTTP_STATUS.notFound;
+
 /** Reads a JSON answer that an older core may not have; null when the address, or what it names, is not there. */
 export const getJsonIfKnown = async <T>(path: string, signal?: AbortSignal): Promise<T | null> => {
   try {
     return await getJson<T>(path, signal);
   } catch (error) {
-    if (error instanceof ApiError && error.status === HTTP_STATUS.notFound) return null;
+    if (isNotThere(error)) return null;
     throw error;
   }
 };

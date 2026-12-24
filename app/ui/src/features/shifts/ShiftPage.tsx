@@ -2,10 +2,12 @@ import type { TimelineResponse } from "@contracts/timeline";
 import { SHIFT_STATES, SHIFT_WATCH } from "@contracts/shifts";
 import { DESTINATION_KINDS } from "@contracts/delegation";
 import { GUIDE_TARGET_ATTRIBUTE, guideTarget } from "@shared/delegation/guidance";
-import { useNamedRecord } from "@shared/delegation/use-named-record";
+import { NamedRecordGone } from "@shared/delegation/NamedRecordGone";
+import { NAMED, useNamedRecord } from "@shared/delegation/use-named-record";
 import { NAMESPACES } from "@core/constants";
 import { MINUTE_MS } from "@core/time";
 import { Group, Stack } from "@mantine/core";
+import { isNotThere } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { PageAction, PageHeading } from "@shared/ui/PageActions";
 import { useProjectTrail } from "@shared/projects/project-trail";
@@ -44,6 +46,7 @@ import { StandingBadge } from "./shift-list";
 import { isOver } from "@shared/shifts/standing";
 import { WaitingChanges } from "./WaitingChanges";
 import { ItemCards } from "./ItemCards";
+import { ShiftGone } from "./ShiftGone";
 import { ShiftHero } from "./ShiftHero";
 import { ShiftMeta } from "./ShiftMeta";
 import { ShiftMoments } from "./ShiftMoments";
@@ -167,13 +170,14 @@ export const ShiftPage = () => {
   useEffect(() => {
     if (movedTo !== null) void navigate({ pathname: projectShiftPath(projectId, movedTo), search }, { replace: true });
   }, [movedTo, projectId, navigate, search]);
-  useNamedRecord((kind, id) => {
-    if (data === undefined) return false;
+  const letGo = useNamedRecord((kind, id) => {
+    if (data === undefined) return NAMED.unread;
     const receiptId = kind === DESTINATION_KINDS.item ? (data.items.find((item) => item.id === id)?.receiptId ?? null) : id;
-    if (kind !== DESTINATION_KINDS.receipt && kind !== DESTINATION_KINDS.item) return false;
-    if (!data.receipts.some((receipt) => receipt.id === receiptId)) return false;
+    if (kind !== DESTINATION_KINDS.receipt && kind !== DESTINATION_KINDS.item) return NAMED.unread;
+    // An item with no receipt yet is on the page itself.
+    if (!data.receipts.some((receipt) => receipt.id === receiptId)) return kind === DESTINATION_KINDS.receipt && !shift.isFetching ? NAMED.gone : NAMED.unread;
     setReceiptId(receiptId);
-    return true;
+    return NAMED.opened;
   });
   const sectionLabels: Readonly<Record<ShiftSection, string>> = {
     [SECTIONS.items]: t("sections.items"),
@@ -191,6 +195,7 @@ export const ShiftPage = () => {
     <PageAction label={`${tCommon("record.full")}: ${label}`} icon={<IconArrowsMaximize size={16} />} onClick={open} />
   );
 
+  if (isNotThere(shift.error)) return <ShiftGone projectId={projectId} shiftId={shiftId} />;
   return (
     <QueryState isPending={shift.isPending || (shift.data !== undefined && data === undefined)} error={shift.error} hasData={data !== undefined} onRetry={() => void shift.refetch()}>
       {data !== undefined && (
@@ -202,6 +207,7 @@ export const ShiftPage = () => {
               <StandingBadge shift={data} />
             }
           />
+          <NamedRecordGone letGo={letGo} />
           <AgentLine projectId={projectId} agent={data} />
           <ShiftMeta shift={data} pace={pace} />
           <FloorButton onClick={() => void navigate(floorPath)} />

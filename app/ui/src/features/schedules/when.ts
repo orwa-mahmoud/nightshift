@@ -1,8 +1,11 @@
 import type { ScheduleSummary } from "@contracts/schedules";
 import { WEEKDAYS } from "@contracts/schedules";
 import type { NAMESPACES } from "@core/constants";
+import { leftToRight } from "@core/direction";
 import type { useFormat } from "@shared/format";
 import type { TFunction } from "i18next";
+import { isTimed } from "./problems";
+import { ownZone, zoneName } from "./zones";
 
 /** The time of day a schedule keeps, `HH:MM` on its own clock, on a day that carries it through the language's own way to write a time. */
 const onSomeDay = (time: string): string => `2000-01-01T${time}`;
@@ -21,4 +24,11 @@ export const whenText = (t: TFunction<typeof NAMESPACES.schedules>, format: Retu
   }
   if (cadence === "monthly") return monthday === null ? often : t("when.monthly", { day: format.number(monthday), time });
   return date === null ? often : t("when.once", { date: format.calendarDate(date), time });
+};
+
+/** `whenText` for a list, whose next start is on the reader's clock: a time kept on another zone's clock names that zone. */
+export const listedWhenText = (t: TFunction<typeof NAMESPACES.schedules>, format: ReturnType<typeof useFormat>, schedule: Pick<ScheduleSummary, "cadence" | "fields">): string => {
+  const { time, timezone } = schedule.fields;
+  const text = whenText(t, format, schedule);
+  return timezone === null || time === null || !isTimed(schedule.cadence) || timezone === ownZone() ? text : `${text} (${leftToRight(zoneName(timezone))})`;
 };

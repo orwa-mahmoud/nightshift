@@ -177,36 +177,41 @@ fn search(site: &Site, asked: &Asked) -> Option<usize> {
         .collect();
     for transcript in transcripts {
         kept_here = true;
-        let Ok(text) = fs::read_to_string(&transcript) else {
-            continue;
-        };
-        for piece in mentions(&text, asked) {
-            shown += 1;
-            println!("excerpt {shown}: {piece}");
-            if shown >= asked.max {
-                return Some(shown);
+        let read = nightshift_infra::growing_file::first_to_last(&transcript, |lines| {
+            for piece in mentions(lines, asked).take(asked.max - shown) {
+                shown += 1;
+                println!("excerpt {shown}: {piece}");
             }
+        });
+        if let Err(e) = read {
+            eprintln!("{} cannot be read: {e}", transcript.display());
+        }
+        if shown >= asked.max {
+            return Some(shown);
         }
     }
     kept_here.then_some(shown)
 }
 
 /// The excerpts of a transcript's lines that mention what is asked, in the order they were said.
-fn mentions<'a>(text: &'a str, asked: &'a Asked) -> impl Iterator<Item = String> + 'a {
+fn mentions<'a>(
+    lines: impl Iterator<Item = String> + 'a,
+    asked: &'a Asked,
+) -> impl Iterator<Item = String> + 'a {
     let find: String = lowered(&asked.find).collect();
     // A transcript's line is JSON, which writes a quote or a backslash with another in front.
     let written = Value::from(find.as_str()).to_string();
     let written = written[1..written.len() - 1].to_owned();
-    text.lines()
+    lines
         .filter(move |l| {
             let line: String = lowered(l).collect();
             line.contains(&find) || line.contains(&written)
         })
         .flat_map(|line| {
             let mut said = Vec::new();
-            match serde_json::from_str::<Value>(line) {
+            match serde_json::from_str::<Value>(&line) {
                 Ok(value) => texts(&value, &mut said),
-                Err(_) => said.push(line.to_owned()),
+                Err(_) => said.push(line),
             }
             said.into_iter()
                 .filter_map(|s| excerpt(&s, &asked.find, asked.around))
@@ -240,7 +245,7 @@ mod tests {
                 max: DEFAULT_MAX,
                 around: DEFAULT_AROUND,
             };
-            let found: Vec<String> = mentions(&transcript, &asked).collect();
+            let found: Vec<String> = mentions([transcript.clone()].into_iter(), &asked).collect();
             assert_eq!(found, [said], "{find}");
         }
     }

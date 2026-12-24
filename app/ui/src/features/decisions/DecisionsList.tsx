@@ -12,7 +12,8 @@ import { useWho } from "@shared/who";
 import { readableMarkdown } from "@shared/ui/readable-markdown";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
-import { useNamedRecord } from "@shared/delegation/use-named-record";
+import { NamedRecordGone } from "@shared/delegation/NamedRecordGone";
+import { NAMED, useNamedRecord } from "@shared/delegation/use-named-record";
 import { projectChoices, useProjectNames } from "@shared/project-names";
 import { decisionKey, isListed, itemName, itemWords, type ProjectDecision } from "@shared/decisions/answer";
 import { DecisionCard, DecisionStateBadge, FullView, type OpensDecision, QuickAnswers } from "@shared/decisions/DecisionCard";
@@ -147,13 +148,14 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
     const rank = (decision: ProjectDecision) => priorityRank(labels.of(decision.projectId).priorities, decision.priority);
     return all.toSorted((left, right) => (filters.order === "asc" ? rank(right) - rank(left) : rank(left) - rank(right)));
   }, [found.decisions, filters.project, filters.priorities, filters.tags, filters.sort, filters.order, labels]);
-  useNamedRecord((kind, id, params) => {
-    const decision = kind === DESTINATION_KINDS.decision ? every.decisions.find((candidate) => candidate.id === id) : undefined;
-    if (decision === undefined) return false;
+  const letGo = useNamedRecord((kind, id, params) => {
+    if (kind !== DESTINATION_KINDS.decision) return NAMED.unread;
+    const decision = every.decisions.find((candidate) => candidate.id === id);
+    if (decision === undefined) return every.isRead && noticed.isRead && !noticed.decisions.some((notice) => notice.id === id) ? NAMED.gone : NAMED.unread;
     // An answered decision is opened over the list that holds it.
     if (decision.state !== DECISION_STATES.open && filters.state === DECISION_STATES.open) params.set(FILTER_PARAMS.state, ALL_STATES);
     openCard(decision);
-    return true;
+    return NAMED.opened;
   });
   const inProject = (decision: ProjectDecision): boolean => filters.project === "" || decision.projectId === filters.project;
   const options = useMemo<FilterOptions>(
@@ -244,6 +246,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
 
   return (
     <Stack gap="md">
+      <NamedRecordGone letGo={letGo} />
       <DecisionFilterBar filters={filters} onChange={set} onClear={clear} options={options} showProject={showProject} />
       <BulkAnswerActions projectId={projectId ?? ""} decisions={answerable} />
       {filters.state === DECISION_STATES.open && lastAnswered !== undefined && (

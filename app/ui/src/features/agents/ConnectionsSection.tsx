@@ -1,3 +1,4 @@
+import { useOpenerFocus } from "@shared/hooks/use-return-focus";
 import { ConfirmButton } from "@shared/ui/ConfirmButton";
 import type { AgentConnection, AgentInfo, AgentModel } from "@contracts/agents";
 import { CONNECTION_IDS, CONNECTION_KINDS, ORIGINS } from "@contracts/agents";
@@ -77,6 +78,7 @@ const ModelRow = ({ agent, connection, model }: Readonly<{ agent: AgentInfo; con
   const format = useFormat();
   const change = useAgentChange();
   const [editing, setEditing] = useState(false);
+  const editButton = useOpenerFocus(editing);
   const name = modelLabel(model);
   return (
     <Stack gap={4} data-testid="agent-model">
@@ -93,7 +95,7 @@ const ModelRow = ({ agent, connection, model }: Readonly<{ agent: AgentInfo; con
           {model.efforts.length > 0 && <Text size="xs" c="dimmed" dir="ltr">{model.efforts.join(" · ")}</Text>}
         </Group>
         <Group gap={4} wrap="nowrap">
-          <Button size="compact-xs" variant="subtle" aria-label={t("models.editOne", { model: name })} aria-expanded={editing} onClick={() => { setEditing((open) => !open); }}>
+          <Button ref={editButton} size="compact-xs" variant="subtle" aria-label={t("models.editOne", { model: name })} aria-expanded={editing} onClick={() => { setEditing((open) => !open); }}>
             {t("models.edit")}
           </Button>
           {isWritten(model) && (
@@ -217,6 +219,8 @@ const ConnectionCard = ({ agent, connection, isDefault, keychainAvailable, focus
   const connectionName = useConnectionName();
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useAskedForm(isAsked, onOpen);
+  const addButton = useOpenerFocus(adding);
+  const editButton = useOpenerFocus(editing);
   const name = connectionName(connection);
   const settings = Object.keys(connection.environment);
   return (
@@ -232,7 +236,7 @@ const ConnectionCard = ({ agent, connection, isDefault, keychainAvailable, focus
           </Group>
           {connection.kind === CONNECTION_KINDS.custom && (
             <Group gap={4} wrap="nowrap" style={{ flex: "none" }}>
-              <Button size="compact-xs" variant="subtle" aria-label={t("connections.editOne", { connection: name })} aria-expanded={editing} onClick={() => { setEditing((open) => !open); }}>
+              <Button ref={editButton} size="compact-xs" variant="subtle" aria-label={t("connections.editOne", { connection: name })} aria-expanded={editing} onClick={() => { setEditing((open) => !open); }}>
                 {t("models.edit")}
               </Button>
               <ConfirmButton size="compact-xs" variant="subtle" loading={change.busy} label={t("connections.remove")} body={t("connections.removeBody", { connection: name })} onConfirm={() => { change.run(() => removeConnection(agent.host, connection.id)); }} />
@@ -251,7 +255,7 @@ const ConnectionCard = ({ agent, connection, isDefault, keychainAvailable, focus
           <ModelForm agent={agent} connection={connection} model={null} onDone={() => { setAdding(false); }} />
         ) : (
           <Group>
-            <Button size="compact-xs" variant="light" onClick={() => { setAdding(true); }}>
+            <Button ref={addButton} size="compact-xs" variant="light" onClick={() => { setAdding(true); }}>
               {t("models.add")}
             </Button>
           </Group>
@@ -277,6 +281,7 @@ export const ConnectionsSection = ({ agent, keychainAvailable, focusKey, askedCo
   const change = useAgentChange();
   const connectionName = useConnectionName();
   const [adding, setAdding] = useAskedForm(askedConnection === "", onConnectionOpen);
+  const addButton = useOpenerFocus(adding);
   const usable = agent.connections.filter((connection) => isSetUp(connection) || connection.id === agent.defaultConnection);
   /** With one connection there is nothing to choose between, so none is called the default. */
   const several = usable.length > 1;
@@ -310,7 +315,7 @@ export const ConnectionsSection = ({ agent, keychainAvailable, focusKey, askedCo
         </Section>
       ) : (
         <Group>
-          <Button size="xs" variant="light" onClick={() => { setAdding(true); }}>
+          <Button ref={addButton} size="xs" variant="light" onClick={() => { setAdding(true); }}>
             {t("connections.add")}
           </Button>
         </Group>

@@ -287,9 +287,11 @@ pub fn handled(entry: &str, dispositions: &str) -> bool {
     }
     let joined = JOIN.replace_all(entry, " ").to_lowercase();
     MOVED.is_match(&joined)
-        || Regex::new(&format!(" · ({dispositions})")).is_ok_and(|re| re.is_match(&joined))
-        // Where an answer settles an entry, one is known in every form it is written in.
-        || dispositions.split('|').any(|word| word == "answered") && decision::settled(entry)
+        || dispositions.split('|').any(|word| {
+            joined.contains(&format!(" · {word}"))
+                // Where an answer settles an entry, one is known in every form it is written in.
+                || word == "answered" && decision::settled(entry)
+        })
 }
 
 /// An entry's key: its first line without the leading `- `, cut at the first ` · `, trimmed.

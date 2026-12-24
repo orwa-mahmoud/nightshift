@@ -1,3 +1,4 @@
+import { OnwardArrow } from "@shared/ui/reading-arrows";
 import type { RetentionApplied, RetentionCandidate, RetentionExported, RetentionPolicy, RetentionPreview, RetentionRestored, RetentionSkipped } from "@contracts/health";
 import { NAMESPACES } from "@core/constants";
 import { leftToRight } from "@core/direction";
@@ -255,9 +256,7 @@ export const KeptView = ({ preview, where }: Readonly<{ preview: RetentionPrevie
             <Row key={`${one.from} ${one.to}`} testId="retention-missing">
               <Group gap="xs" wrap="wrap">
                 <PathText path={where(one.from)} />
-                <Text size="sm" dir="ltr">
-                  →
-                </Text>
+                <OnwardArrow size={16} />
                 <PathText path={where(one.to)} />
               </Group>
               <Text size="sm" c={one.expiredOn === null ? "red" : "dimmed"}>
