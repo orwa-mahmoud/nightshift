@@ -2,6 +2,7 @@ import type { ShiftDetail, ShiftMessage } from "@contracts/shifts";
 import { AGENT_ROLES, MESSAGE_SENDERS, SHIFT_PLACES, SHIFT_STATES } from "@contracts/shifts";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
+import { leftToSend } from "@core/left-to-send";
 import { Button, Divider, Group, Paper, Stack, Text, Textarea } from "@mantine/core";
 import { requiredTextArgument, textArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
@@ -103,7 +104,7 @@ export const ShiftActions = ({ shift, projectId, work }: Readonly<{ shift: Shift
         <>
           <Textarea aria-label={t("actions.message")} value={message} onChange={(event) => { setMessage(event.currentTarget.value); }} placeholder={t("actions.messagePlaceholder")} autosize minRows={2} dir="auto" />
           <Group justify="flex-end">
-            <Button size="xs" loading={busy === MESSAGE_KEY} disabled={message.trim() === ""} onClick={() => { call(MESSAGE_KEY, { text: message }, () => { setMessage(""); }); }}>
+            <Button size="xs" loading={busy === MESSAGE_KEY} disabled={message.trim() === ""} onClick={() => { call(MESSAGE_KEY, { text: message }, () => { setMessage((now) => leftToSend(now, message)); }); }}>
               {t("actions.send")}
             </Button>
           </Group>

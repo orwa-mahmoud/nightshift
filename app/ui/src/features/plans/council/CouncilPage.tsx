@@ -2,6 +2,7 @@ import type { CouncilAction, CouncilDetail, CouncilParticipant } from "@contract
 import { COUNCIL_ACTIONS, COUNCIL_CONTEXTS } from "@contracts/council";
 import { CHARACTER_SCOPES } from "@contracts/characters";
 import { NAMESPACES } from "@core/constants";
+import { leftToSend } from "@core/left-to-send";
 import { Alert, Badge, Button, Group, Paper, Select, Stack, Text, Textarea, TextInput } from "@mantine/core";
 import { seatFrom } from "@shared/agents/seat-from";
 import { useWaitingSessions, WAITS_COLOR } from "@shared/approval/asks";
@@ -249,7 +250,7 @@ const Composer = ({ detail, changes }: Readonly<{ detail: CouncilDetail; changes
   const send = (action: CouncilAction) => {
     setSending(action);
     void call.run(() => changes.message(text.trim(), action, to)).then((done) => {
-      if (done) setText("");
+      if (done) setText((now) => leftToSend(now, text));
     });
   };
   return (

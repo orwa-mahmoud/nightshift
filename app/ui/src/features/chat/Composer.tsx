@@ -1,4 +1,5 @@
 import { NAMESPACES } from "@core/constants";
+import { leftToSend } from "@core/left-to-send";
 import { ActionIcon, FileButton, Group, Stack, Text, Textarea, Tooltip } from "@mantine/core";
 import { IconArrowUp, IconPaperclip, IconPlayerStopFilled, IconX } from "@tabler/icons-react";
 import { type ClipboardEvent, type Dispatch, type DragEvent, type KeyboardEvent, type ReactNode, type Ref, type SetStateAction, useState } from "react";
@@ -90,7 +91,7 @@ export const Composer = ({ conversation, field, onSend, busy, blocked = null, as
       .then((sent) => {
         if (!sent) return;
         // What was typed or attached while it went stays for the next message.
-        setText((current) => (current.startsWith(text) ? current.slice(text.length).trimStart() : current));
+        setText((current) => leftToSend(current, text));
         onAttached((now) => without(now, attached));
         files.sent(ids);
       })
