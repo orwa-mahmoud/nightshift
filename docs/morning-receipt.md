@@ -80,8 +80,7 @@ brackets.
    and what the same source reported afterward. A tool that failed or went unavailable mid-shift is
    reported exactly that way — never folded into the cleared count.
 10. **Architecture** (`architecture`) — unless `receipts.evidence.architecture` is off, the shift's
-    diagram as it was left, linked, and each item whose receipt says `Diagram: updated — …`, with
-    what it changed.
+    diagram as it was left, linked.
 11. **Unsupported / unmeasured** (`unsupported`) — surfaces the ledger could not put through the
     usual pass/fail path: human-only judgment calls, unsupported checks, and anything left
     unmeasured.

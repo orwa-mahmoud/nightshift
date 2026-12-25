@@ -25,8 +25,7 @@ Every shift, unless its profile names another. A section with nothing to report 
   digests.
 - **What changed** (`changed`) — every finding against its baseline, and one line per fix with how
   to check it again.
-- **Architecture** (`architecture`) — the shift's diagram as it was left, and the items that
-  changed it.
+- **Architecture** (`architecture`) — the shift's diagram as it was left.
 - **Unsupported / unmeasured** (`unsupported`) — judgement calls, unsupported checks and anything
   left unmeasured.
 - **Next step** (`next`) — the open items and the last handover line.

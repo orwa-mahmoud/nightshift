@@ -147,9 +147,7 @@ Top to bottom, one item:
   that claim is about the work, not about how it was recorded or how often a gate ran.
 
 When the item-start notice names the architecture diagram, the item owes one more step after its
-commit and before its tick: write a missing or empty diagram, else only if the structure changed,
-and write the `Diagram:` line the notice gives. `Diagram: unchanged — <why>` is the usual
-answer and never a gap.
+commit and before its tick: write a missing or empty diagram, else only if the structure changed.
 
 Then the next item. Item anatomy: `references/plan/item-shape.md`. Promoting a draft into `## Items`
 happens only when the punch list has no open item, and only through Start; on shift, drafts stay
