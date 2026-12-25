@@ -390,27 +390,32 @@ the same few lines however long that conversation was. If the records leave one 
 computer that ran it still keeps it; a shift never needs it to carry on.
 
 The watchman consults the list before it stands by or resumes, for a usage limit, an idle session
-whose turn ended on a limit, a wedge, or a revival the host did not accept. Three cases start the
-next host:
+whose turn ended on a limit, a wedge, or a revival the host did not accept. A network error — no
+connection, DNS, or the API cannot be reached — never starts the next host: another model cannot
+clear it, the shift stays on the same agent, and the watchman keeps trying until the connection
+is back. An answer the API did give, such as 500, overloaded or authentication, is not a network
+error. Three cases start the next host:
 
 - The host reports an error that trying again cannot fix: a lost sign-in, no credit, an endpoint
   that is gone. This moves at once.
 - Launches keep failing at once: the CLI reports an error, at most one turn, no tokens, and ended
   within seconds, `agents.fallbackAfter` times in a row (shipped 3). A figure the CLI does not
   report is unknown and never counts as nothing done, and a launch that did work starts the count
-  again. `1` moves on the first; `0` turns moving for failed launches off, terminal errors
-  included. The destination left is not tried again for `agents.cooldownMinutes` (shipped 30),
-  and the shift log, one notice and Doctor say so with the time.
+  again. A network failure is left out of that count and does not reset it. `1` moves on the
+  first; `0` turns moving for failed launches off, terminal errors included. The destination
+  left is not tried again for `agents.cooldownMinutes` (shipped 30), and the shift log, one
+  notice and Doctor say so with the time.
 - The host's record names a reset further away than `agents.coordinator.waitMinutes`. The
   shipped value is 20. A missing value means 20. `0` moves as soon as the limit is seen. A reset
   inside the wait stays here when the watchman was going to wait it out. A session it was about
   to revive stands by for this wake instead, because the limit will clear inside the wait.
 - The record names no reset. The watchman waits the same number of minutes, standing by and not
   resuming, then moves.
-- A revival attempt fails for a reason other than meeting the same usage limit again, and the
-  following attempt fails too. The first failure stays on this host. The second starts the next
-  host. A revival that meets the limit again is retried after the reset, as the Claude Code and
-  Codex paragraphs above describe.
+- A revival attempt fails for a reason other than meeting the same usage limit again or a
+  network error, and the following attempt fails too. The first failure stays on this host. The
+  second starts the next host. A revival that meets the limit again is retried after the reset,
+  as the Claude Code and Codex paragraphs above describe. A revival that fails on the network
+  is not one of those two.
 
 The next host is a fresh session on the punch list (`freshRevivalPrompt`), carrying that entry's
 model and effort when they are set. The watchman takes the lease, records the shift as that host,

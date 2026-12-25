@@ -297,7 +297,7 @@ pub(super) fn after_failed_rung(
         }
     }
     if let Some(coordinator::Decision::Switch { dest, why, reset }) =
-        coordinator::refuse(&w.site, &w.limit_record(h))
+        coordinator::refuse(&w.site, &w.limit_record(h), &output, from)
     {
         if let Some(code) = switch_coordinator(w, &dest, why, reset) {
             return Err(code);
