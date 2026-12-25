@@ -7,6 +7,7 @@ import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { isComposing } from "@shared/hooks/composing";
 import { useWhileShown } from "@shared/hooks/use-while-shown";
 import { keyProblem, ownKeys } from "./skill-key";
 import { useCall } from "./use-call";
@@ -59,7 +60,7 @@ export const CustomizeSkill = ({ skill, taken, onMade }: Readonly<{
         onChange={(event) => { setKey(event.currentTarget.value); }}
         // It may stand inside a character's form, which Enter would save instead.
         onKeyDown={(event) => {
-          if (event.key !== "Enter") return;
+          if (event.key !== "Enter" || isComposing(event.nativeEvent)) return;
           event.preventDefault();
           make();
         }}

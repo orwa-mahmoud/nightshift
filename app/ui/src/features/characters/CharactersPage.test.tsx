@@ -4,7 +4,7 @@ import type { FolderListing } from "@contracts/projects";
 import { PROJECT_PATHS } from "@contracts/projects";
 import type { SkillsResponse, SkillSummary } from "@contracts/skills";
 import { SKILL_PATHS } from "@contracts/skills";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -174,7 +174,10 @@ describe("the characters page", () => {
     await userEvent.click(await within(form).findByRole("button", { name: "Make my own copy of pdf" }));
     const key = within(form).getByRole("textbox", { name: /Short name of your copy/ });
     await userEvent.clear(key);
-    await userEvent.type(key, "my-pdf");
+    await userEvent.type(key, "my-p");
+    // Enter that confirms the letters of an input method makes no copy yet.
+    fireEvent.keyDown(key, { key: "Enter", isComposing: true });
+    await userEvent.type(key, "df");
     await userEvent.click(within(form).getByRole("button", { name: "Make my copy of pdf" }));
     await waitFor(() => { expect(sent.find((request) => request.url === SKILL_PATHS.customize)?.body).toEqual({ source: "lib1", key: "pdf", as: "my-pdf" }); });
     await waitFor(() => { expect(within(form).getByTestId("character-skill")).toHaveAttribute("data-source", "personal"); });
