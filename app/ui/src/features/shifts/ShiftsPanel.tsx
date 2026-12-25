@@ -23,6 +23,7 @@ import { Link, useNavigate } from "react-router";
 import { AgentsAtWork } from "./AgentsAtWork";
 import { requestFields, requestsArgument } from "./archive-choices";
 import { ArchiveDialog } from "./ArchiveDialog";
+import { ArchiveDidNotWork, ArchiveStopped, type ArchiveStop, stopOf } from "./ArchiveDidNotWork";
 import { ArchiveButton, archiveShifts, refreshAfterArchiving } from "./ArchiveShift";
 import { useShifts, useTimelines } from "./api";
 import { type AtWork, atWork } from "./at-work";
@@ -90,6 +91,7 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const works = useMemo(() => (timelines.length === 0 ? NO_ITEMS : new Map(timelines.map((timeline) => [timeline.shiftId, atWork(read.data?.shifts.find((shift) => shift.id === timeline.shiftId) ?? { state: SHIFT_STATES.notArmed }, [], timeline)]))), [timelines, read.data]);
   const queryClient = useQueryClient();
   const { call, busy, error } = useClick();
+  const [stop, setStop] = useState<ArchiveStop | null>(null);
   const archivable = shifts.filter(isArchivable);
   const finished = archivable.filter((shift) => standingOf(shift) === SHIFT_STATES.ended);
   const [chosen, setChosen] = useState<readonly string[]>([]);
@@ -163,10 +165,16 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
         const not = other.length === 0 ? "" : `, not ${other.join(", ")}`;
         if (wanted.length === 0 || not !== "") throw new Error(`shiftIds must name finished or paused shifts of the project ${projectId}${not}`);
         // What was archived before a refusal stays archived, so every list is read again either way.
-        return archiveShifts(projectId, wanted, requestsArgument(args.choices)).finally(() => {
-          setChosen([]);
-          refreshAfterArchiving(queryClient, projectId);
-        });
+        setStop(null);
+        return archiveShifts(projectId, wanted, requestsArgument(args.choices))
+          .catch((cause: unknown) => {
+            setStop(stopOf(cause, wanted[0] ?? "", wanted, []));
+            throw cause instanceof ArchiveStopped ? (cause.cause ?? cause) : cause;
+          })
+          .finally(() => {
+            setChosen([]);
+            refreshAfterArchiving(queryClient, projectId);
+          });
       },
     }),
     [projectId, archivableIds.join("|"), read.data, queryClient],
@@ -225,7 +233,8 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
               )}
             </Group>
           )}
-          {error !== null && <StateView state={{ kind: "failed", message: error }} />}
+          {stop !== null && error !== null && <ArchiveDidNotWork projectId={projectId} stop={stop} shifts={asked} fallback={error} />}
+          {stop === null && error !== null && <StateView state={{ kind: "failed", message: error }} />}
         <CatalogTable<ShiftSummary>
           tableId={`shifts-${projectId}`}
           label={t("table")}

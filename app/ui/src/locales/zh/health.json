@@ -64,6 +64,11 @@
   "command": "这项修复没有按钮。请运行以下命令，或按以下步骤操作：",
   "failed": "无法开始修复。",
   "said": "命令的输出",
+  "showDetails": "显示详情",
+  "hideDetails": "隐藏详情",
+  "askAgent": "请智能体来修复",
+  "needsAgent": "请安装带有 Nightshift 插件的智能体来查看此事。",
+  "fixMessage": "健康页上的一次修复没有成功。\n\n发现项：{{finding}}\n命令：{{command}}\n它的输出：\n{{said}}\n\n请找出原因并修好。改动之前先询问，按我的设置来。",
   "repaired": {
     "done": "已完成。下面是现在的检查结果。",
     "refused": "修复拒绝运行。它的输出：",

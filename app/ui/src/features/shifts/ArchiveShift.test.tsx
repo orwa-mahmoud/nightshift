@@ -4,6 +4,7 @@ import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { agentOf, overviewOf } from "../../../test/agents";
 import { holdRequests, stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { emptyShift } from "../../../test/shift";
@@ -23,6 +24,9 @@ const archiving = (answer: (url: string) => Response, listed?: ShiftsResponse) =
       sent.push(url);
       return answer(url);
     }
+    if (url === "/api/agents") return Response.json(overviewOf(["claude"]));
+    if (url === "/api/agents/claude") return Response.json(agentOf("claude"));
+    if (url === "/api/chat/sessions") return Response.json({ sessions: [] });
     return listed === undefined ? new Response(null, { status: HTTP_STATUS.notFound }) : Response.json(listed);
   });
   return sent;
@@ -57,7 +61,54 @@ describe("archiving a shift from its page", () => {
     await userEvent.click(archive);
     const items = [{ id: "aa11", becomes: ITEM_BECOMES.notNeeded }, { id: "bb22", becomes: ITEM_BECOMES.drafts }];
     await vi.waitFor(() => { expect(bodies).toEqual([["/api/projects/p1/shifts/night/file", { items, keepDecisions: [] }]]); });
-    expect(await screen.findByRole("alert")).toHaveTextContent("the Reviewer still works");
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("the Reviewer still works");
+    expect(within(alert).getByTestId("command-details")).toHaveAttribute("open");
+    expect(within(alert).getByRole("button", { name: "Ask an agent to fix it" })).toBeInTheDocument();
+  });
+
+  it("names the program that has a file open, then offers the archive to an agent", async () => {
+    stubFetch(({ method }) => {
+      if (method !== "POST") return new Response(null, { status: HTTP_STATUS.notFound });
+      return Response.json({ error: SHIFT_ERROR_CODES.fileOpen, detail: "Word" }, { status: HTTP_STATUS.conflict });
+    });
+    renderWithProviders(<MemoryRouter><ArchiveShift projectId="p1" shift={finished} work={NOBODY} /></MemoryRouter>);
+    await userEvent.click(await screen.findByRole("button", { name: "Archive" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Archive" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("is open in Word");
+    expect(within(alert).getByRole("button", { name: "Ask an agent to fix it" })).toBeInTheDocument();
+  });
+
+  it("opens a conversation whose first message holds the shift, what the archive said and what is still in its old place", async () => {
+    const posted: { url: string; body: unknown }[] = [];
+    stubFetch(({ url, method, body }) => {
+      if (method === "POST") {
+        posted.push({ url, body });
+        if (url.endsWith("/file")) return refused("Left as it is: punch-list.md is still in the shift");
+        if (url === "/api/chat/sessions") return Response.json({ id: "s1" });
+        if (url === "/api/chat/sessions/s1/messages") return Response.json({ accepted: true });
+      }
+      if (url === "/api/agents") return Response.json(overviewOf(["claude"]));
+      if (url === "/api/agents/claude") return Response.json(agentOf("claude"));
+      if (url === "/api/chat/sessions") return Response.json({ sessions: [] });
+      return new Response(null, { status: HTTP_STATUS.notFound });
+    });
+    renderWithProviders(<MemoryRouter><ArchiveShift projectId="p1" shift={finished} work={NOBODY} /></MemoryRouter>);
+    await userEvent.click(await screen.findByRole("button", { name: "Archive" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Archive" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Left as it is: punch-list.md is still in the shift");
+    expect(alert).toHaveTextContent("Still in its old place: day");
+    await userEvent.click(within(alert).getByRole("button", { name: "Ask an agent to fix it" }));
+    await vi.waitFor(() => {
+      expect(posted.map(({ url }) => url)).toEqual(["/api/projects/p1/shifts/day/file", "/api/chat/sessions", "/api/chat/sessions/s1/messages"]);
+    });
+    expect(posted[1]?.body).toEqual({ host: "claude", purpose: "assistant", projectId: "p1" });
+    const text = (posted[2]?.body as { text: string }).text;
+    expect(text).toContain("day");
+    expect(text).toContain("ns archive-receipts --shift day");
+    expect(text).toContain("Left as it is: punch-list.md is still in the shift");
   });
 
   it("archives a finished shift, saying in one line that nothing is left open", async () => {
@@ -151,8 +202,51 @@ describe("archiving shifts from the Shifts tab", () => {
     const dialog = await screen.findByRole("dialog");
     await userEvent.click(within(dialog).getByRole("radio", { name: "Keep open in the project" }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Archive" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("the Reviewer still works");
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("the Reviewer still works");
+    expect(within(alert).getByRole("button", { name: "Ask an agent to fix it" })).toBeInTheDocument();
     // The second finished shift is not tried once the first was refused.
     expect(sent).toHaveLength(1);
+  });
+
+  it("says which shifts reached the Archive and which are still in their old place when filing stops part way", async () => {
+    const posted: { url: string; body: unknown }[] = [];
+    let filed = 0;
+    stubFetch(({ url, method, body }) => {
+      if (method === "POST") {
+        posted.push({ url, body });
+        if (url.endsWith("/file")) {
+          filed += 1;
+          const id = url.split("/").at(-2) ?? "";
+          return filed === 1 ? Response.json({ outcome: "filed", shiftId: id }) : refused("the Reviewer still works");
+        }
+        if (url === "/api/chat/sessions") return Response.json({ id: "s1" });
+        if (url === "/api/chat/sessions/s1/messages") return Response.json({ accepted: true });
+      }
+      if (url === "/api/agents") return Response.json(overviewOf(["claude"]));
+      if (url === "/api/agents/claude") return Response.json(agentOf("claude"));
+      if (url === "/api/chat/sessions") return Response.json({ sessions: [] });
+      return Response.json(listed);
+    });
+    renderWithProviders(<MemoryRouter><ShiftsPanel projectId="p1" /></MemoryRouter>);
+    await userEvent.click(await screen.findByRole("button", { name: "Archive all finished" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Keep open in the project" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Archive" }));
+    const files = posted.filter(({ url }) => url.endsWith("/file")).map(({ url }) => url.split("/").at(-2) ?? "");
+    expect(files).toHaveLength(2);
+    const [first, second] = files;
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("the Reviewer still works");
+    expect(alert).toHaveTextContent(`Already in the Archive: ${first ?? ""}`);
+    expect(alert).toHaveTextContent(`Still in its old place: ${second ?? ""}`);
+    await userEvent.click(within(alert).getByRole("button", { name: "Ask an agent to fix it" }));
+    await vi.waitFor(() => {
+      expect(posted.some(({ url }) => url === "/api/chat/sessions/s1/messages")).toBe(true);
+    });
+    const text = (posted.find(({ url }) => url === "/api/chat/sessions/s1/messages")?.body as { text: string }).text;
+    expect(text).toContain(second ?? "");
+    expect(text).toContain(`ns archive-receipts --shift ${second ?? ""}`);
+    expect(text).toContain("the Reviewer still works");
   });
 });

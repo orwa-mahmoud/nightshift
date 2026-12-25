@@ -151,6 +151,10 @@ describe("the Health page", () => {
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/repairs", body: { fix: ["repair", "hooks", "--host", "claude"] } }]); });
     const done = await screen.findByTestId("health-repair");
     expect(done).toHaveAttribute("data-done", "true");
+    const details = within(done).getByTestId("command-details");
+    expect(details).not.toHaveAttribute("open");
+    expect(within(done).queryByRole("button", { name: "Ask an agent to fix it" })).toBeNull();
+    fireEvent.click(within(details).getByText("Show details"));
     expect(done).toHaveTextContent("ok hooks the plugin is installed for claude");
     // The fix cleared it: nothing is broken any more.
     await waitFor(() => { expect(screen.getByTestId("health-counts")).toHaveTextContent("Broken: 0 · Need attention: 1 · Working: 2"); });
@@ -225,7 +229,8 @@ describe("the Health page", () => {
     fireEvent.click(await (await computerFinding()).findByRole("button", { name: "Fix it" }));
     const said = await screen.findByTestId("health-repair");
     expect(said).toHaveTextContent("is open in Word");
-    expect(said).not.toHaveTextContent("held-by");
+    expect(within(said).getByTestId("command-details")).toHaveAttribute("open");
+    expect(within(said).getByRole("button", { name: "Ask an agent to fix it" })).toBeInTheDocument();
   });
 
   it("says what a fix that did not finish said, and keeps the findings", async () => {
@@ -239,6 +244,40 @@ describe("the Health page", () => {
     const said = await screen.findByTestId("health-repair");
     expect(said).toHaveAttribute("data-done", "false");
     expect(said).toHaveTextContent("The fix would not run. What it said:refuse archive of night is not resumed: its shift is armed");
+    expect(within(said).getByTestId("command-details")).toHaveAttribute("open");
+    expect(within(said).getByRole("button", { name: "Ask an agent to fix it" })).toBeInTheDocument();
     expect(screen.getAllByTestId("health-finding")).toHaveLength(2);
+  });
+
+  it("opens a conversation whose first message holds the finding, the command and what it said", async () => {
+    const posted: { url: string; body: unknown }[] = [];
+    stubFetch(({ url, method, body }) => {
+      if (method === "POST") {
+        posted.push({ url, body });
+        if (url === "/api/projects/p1/repairs") return Response.json({ done: false, outcome: REPAIR_OUTCOMES.refused, heldBy: null, said: "refuse archive of night is not resumed: its shift is armed", health: HARBOR });
+        if (url === "/api/chat/sessions") return Response.json({ id: "s1" });
+        if (url === "/api/chat/sessions/s1/messages") return Response.json({ accepted: true });
+      }
+      if (url === "/api/projects/p1/health") return Response.json(HARBOR);
+      if (url === "/api/agents") return Response.json(overviewOf(["claude"]));
+      if (url === "/api/agents/claude") return Response.json(agentOf("claude"));
+      if (url === "/api/chat/sessions") return Response.json({ sessions: [] });
+      return new Response(null, { status: 404 });
+    });
+    renderWithProviders(
+      <MemoryRouter>
+        <HealthPanel projectId="p1" />
+      </MemoryRouter>,
+    );
+    fireEvent.click(await (await computerFinding()).findByRole("button", { name: "Fix it" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Ask an agent to fix it" }));
+    await waitFor(() => {
+      expect(posted.map(({ url }) => url)).toEqual(["/api/projects/p1/repairs", "/api/chat/sessions", "/api/chat/sessions/s1/messages"]);
+    });
+    expect(posted[1]?.body).toEqual({ host: "claude", purpose: "assistant", projectId: "p1" });
+    const text = (posted[2]?.body as { text: string }).text;
+    expect(text).toContain("Claude Code has no Nightshift plugin");
+    expect(text).toContain("ns repair hooks --host claude");
+    expect(text).toContain("refuse archive of night is not resumed: its shift is armed");
   });
 });
