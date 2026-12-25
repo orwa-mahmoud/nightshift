@@ -46,6 +46,7 @@ import { useFloorPalette } from "./use-floor-palette";
 import { useFloorPlayback } from "./use-floor-playback";
 import { useFloorScene } from "./use-floor-scene";
 import { storyOf } from "./story";
+import { plainWords } from "@shared/markdown/parse";
 
 const NO_SEATS: readonly TimelineSeat[] = [];
 
@@ -141,7 +142,7 @@ const Floor = () => {
       {shift.data !== undefined && (
         <Stack gap="sm" className={classes.page}>
           <PageHeading
-            name={shift.data.title}
+            name={plainWords(shift.data.title)}
             trail={trail}
             status={<FloorStatus paused={state.paused} pause={state.pause} ended={state.ended} deserted={deserted} finished={finished} />}
           />

@@ -6,7 +6,7 @@ import { useFormat } from "@shared/format";
 import { LabelBadges } from "@shared/labels/LabelBadges";
 import { Blocks } from "@shared/markdown/Blocks";
 import { InlineText } from "@shared/markdown/InlineText";
-import { parseBlocks } from "@shared/markdown/parse";
+import { parseBlocks, plainWords } from "@shared/markdown/parse";
 import { recordLinks } from "@shared/records/paths";
 import { Fact, RecordPart } from "@shared/records/RecordPart";
 import type { ReactNode } from "react";
@@ -54,7 +54,7 @@ export const DraftView = ({ draft, drafts, labels, projectId, onOpen, onPriority
       <span key={other.id}>
         {index > 0 && format.comma}
         <Anchor component="button" type="button" size="sm" ta="start" onClick={() => { onOpen(other.id); }}>
-          <bdi>{other.title}</bdi>
+          <bdi>{plainWords(other.title)}</bdi>
         </Anchor>
       </span>
     ));

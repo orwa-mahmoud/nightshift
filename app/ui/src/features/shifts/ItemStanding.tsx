@@ -5,6 +5,7 @@ import { Anchor, Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { movedPath } from "./moved-work";
+import { plainWords } from "@shared/markdown/parse";
 
 /** The colour each state of an item is shown in, by its name. */
 const ITEM_COLOURS: Readonly<Record<ItemState, string>> = {
@@ -40,7 +41,7 @@ export const ItemStanding = ({ projectId, ...standing }: Readonly<Standing & { p
   const { item, draft, working = false } = standing;
   if (draft !== undefined) {
     return (
-      <Anchor component={Link} to={movedPath(projectId, draft)} size="xs" fw={600} title={draft.title} style={{ flex: "none" }} onClick={(event) => { event.stopPropagation(); }}>
+      <Anchor component={Link} to={movedPath(projectId, draft)} size="xs" fw={600} title={plainWords(draft.title)} style={{ flex: "none" }} onClick={(event) => { event.stopPropagation(); }}>
         {t("item.moved")}
       </Anchor>
     );

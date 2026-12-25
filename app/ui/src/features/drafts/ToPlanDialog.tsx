@@ -11,6 +11,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DRAFT_ACTIONS } from "./DraftActions";
 import { useWhileShown } from "@shared/hooks/use-while-shown";
+import { plainWords } from "@shared/markdown/parse";
 
 /** Puts drafts into a plan that waits, or a new one, after showing them in order and what they still wait for. */
 export const ToPlanDialog = ({ projectId, chosen, drafts, onClose, onDone }: Readonly<{ projectId: string; chosen: readonly Draft[]; drafts: readonly Draft[]; onClose: () => void; onDone: () => void }>) => {
@@ -38,7 +39,7 @@ export const ToPlanDialog = ({ projectId, chosen, drafts, onClose, onDone }: Rea
             ))}
           </List>
           {ideas.length > 0 && <Text size="sm">{t("toPlan.ideas", { count: ideas.length })}</Text>}
-          {missing.length > 0 && <Text size="sm">{t("toPlan.waits", { titles: format.names(missing.map((draft) => draft.title)) })}</Text>}
+          {missing.length > 0 && <Text size="sm">{t("toPlan.waits", { titles: format.names(missing.map((draft) => plainWords(draft.title))) })}</Text>}
           <PlanPicker projectId={projectId} label={t("toPlan.plan")} value={plan} onChange={setPlan} />
           {adding.problem !== null && (
             <Alert color="red" variant="light" role="alert">

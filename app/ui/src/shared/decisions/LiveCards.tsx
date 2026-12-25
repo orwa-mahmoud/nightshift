@@ -185,7 +185,7 @@ export const LiveCards = () => {
     setSeen((before) => new Set([...before, ...fresh]));
     // The browser's own notification, when this window is not the one in front.
     if (document.hidden && canNotify() && Notification.permission === "granted") {
-      for (const decision of arrived) notify(t("live.notification", { project: decision.projectName }), { body: decision.title, tag: decisionKey(decision) });
+      for (const decision of arrived) notify(t("live.notification", { project: decision.projectName }), { body: plainWords(decision.title), tag: decisionKey(decision) });
     }
     // Only a decision that just arrived starts this: `freshKey` names exactly those.
   }, [freshKey]);

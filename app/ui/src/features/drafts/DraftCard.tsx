@@ -10,6 +10,7 @@ import { IconBulb, IconFileDescription } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { DraftBadges, waitsFor } from "./DraftView";
+import { plainWords } from "@shared/markdown/parse";
 
 const LINE_MARKER = /^\s*(?:[-*+>]|#+|\d+\.)\s+/;
 
@@ -50,7 +51,7 @@ export const DraftCard = ({ draft, drafts, labels, onPriority, pick, actions }: 
       )}
       {first.length > 0 && (
         <Text size="xs" lineClamp={2} data-testid="waits-for">
-          {t("waitsFor", { titles: format.names(first.map((other) => other.title)) })}
+          {t("waitsFor", { titles: format.names(first.map((other) => plainWords(other.title))) })}
         </Text>
       )}
       <Text size="xs" c="dimmed">

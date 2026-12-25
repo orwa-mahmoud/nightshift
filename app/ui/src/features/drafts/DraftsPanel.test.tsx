@@ -304,6 +304,19 @@ describe("a project's drafts", () => {
     expect(receipt.result).toMatchObject({ title: changed.title, body: changed.body });
   });
 
+  it("names a draft without the marks of its Markdown where only its words are shown", async () => {
+    const coded = { ...LAMP, title: "Teach `ns lamp` to dim" };
+    stubFetch(({ url }) => {
+      if (url.endsWith("/labels")) return Response.json(LABELS);
+      return Response.json(url.endsWith("/drafts") ? { ...WAITING, drafts: [coded, GLOW] } : {});
+    });
+    show("/projects/p1?tab=drafts&highlight=draft%3Agl2w");
+    await userEvent.click(await within(await screen.findByTestId("draft-view")).findByRole("button", { name: "Teach ns lamp to dim" }));
+    await userEvent.click(await within(await screen.findByTestId("draft-view")).findByRole("button", { name: "More actions: Teach ns lamp to dim" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Drop" }));
+    expect(await screen.findByText("Teach ns lamp to dim", { selector: "p" })).toBeInTheDocument();
+  });
+
   it("opens the draft a link names, over the list that holds it", async () => {
     const router = show("/projects/p1?tab=drafts&highlight=draft%3Ado3n");
     expect(await screen.findByTestId("draft-view")).toHaveTextContent("Spring");

@@ -38,6 +38,7 @@ import { ImportIssues } from "./ImportIssues";
 import { Orders } from "./Orders";
 import { DRAFT_ACTIONS } from "./DraftActions";
 import { type Leaving, Went } from "./Went";
+import { plainWords } from "@shared/markdown/parse";
 
 const NOTHING: DraftsResponse = { drafts: [], orders: [], ordersPath: "" };
 
@@ -116,7 +117,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const pick = useCallback(
     (draft: Draft) =>
       draft.state === DRAFT_STATES.open && (
-        <Checkbox size="sm" aria-label={t("pick.one", { title: draft.title })} checked={chosen.includes(draft.id)} onClick={(event) => { event.stopPropagation(); }} onChange={(event) => { choose(draft.id, event.currentTarget.checked); }} />
+        <Checkbox size="sm" aria-label={t("pick.one", { title: plainWords(draft.title) })} checked={chosen.includes(draft.id)} onClick={(event) => { event.stopPropagation(); }} onChange={(event) => { choose(draft.id, event.currentTarget.checked); }} />
       ),
     [choose, chosen, t],
   );

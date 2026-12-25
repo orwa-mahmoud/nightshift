@@ -9,7 +9,7 @@ import { NamedRecordGone } from "@shared/delegation/NamedRecordGone";
 import { NAMED, useNamedRecord } from "@shared/delegation/use-named-record";
 import { useFormat } from "@shared/format";
 import { Blocks } from "@shared/markdown/Blocks";
-import { parseBlocks } from "@shared/markdown/parse";
+import { parseBlocks, plainWords } from "@shared/markdown/parse";
 import { projectTabPath } from "@shared/project-tabs";
 import { recordLinks } from "@shared/records/paths";
 import type { RecordEntry } from "@shared/records/RecordReader";
@@ -77,7 +77,7 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
   const keepingOne = pending ? sentOne : null;
   const pick = useCallback(
     (finding: OpenFinding) => (
-      <Checkbox size="sm" aria-label={t("pick.one", { title: finding.title })} checked={chosen.includes(finding.id)} onClick={(event) => { event.stopPropagation(); }} onChange={(event) => { const on = event.currentTarget.checked; setChosen((now) => toggled(now, finding.id, on)); }} />
+      <Checkbox size="sm" aria-label={t("pick.one", { title: plainWords(finding.title) })} checked={chosen.includes(finding.id)} onClick={(event) => { event.stopPropagation(); }} onChange={(event) => { const on = event.currentTarget.checked; setChosen((now) => toggled(now, finding.id, on)); }} />
     ),
     [chosen, t],
   );

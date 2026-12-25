@@ -12,6 +12,7 @@ import { useUnsaved } from "@shared/ui/use-unsaved";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DRAFT_ACTIONS } from "./DraftActions";
+import { plainWords } from "@shared/markdown/parse";
 
 interface Props {
   readonly projectId: string;
@@ -58,7 +59,7 @@ export const DraftEditor = ({ projectId, draft, drafts, labels, onClose }: Reado
   const waited = draft?.after ?? [];
   // What a draft can wait for: the others still open that do not wait for it, and any it already waits for.
   const others = drafts.filter((other) => other.id !== draft?.id && (waited.includes(other.id) || (other.state === DRAFT_STATES.open && (draft === null || !isAfter(other, draft.id, drafts)))));
-  const choices = withSaved(others.map((other) => ({ value: other.id, label: other.title })), waited, () => t("edit.afterGone"));
+  const choices = withSaved(others.map((other) => ({ value: other.id, label: plainWords(other.title) })), waited, () => t("edit.afterGone"));
   const titleNeeded = title.trim() === "";
   const save = () => {
     setTried(true);
