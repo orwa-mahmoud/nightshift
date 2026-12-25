@@ -12,7 +12,7 @@ import type {
   ReceiptReason,
   ReceiptStatus,
 } from "@contracts/catalog";
-import { ACTION_KINDS, ALLOWED_BY, APPROVAL_MODES, APPROVAL_POLICIES, needsApproval, projectNamedBy, RECEIPT_REASONS, RECEIPT_STATUSES } from "@contracts/catalog";
+import { ACTION_KINDS, ALLOWED_BY, APPROVAL_MODES, APPROVAL_POLICIES, conversationsNamedBy, needsApproval, projectNamedBy, RECEIPT_REASONS, RECEIPT_STATUSES } from "@contracts/catalog";
 import type { AuthorityAnswer, AuthorityRequest, OnBehalf } from "@contracts/delegation";
 import { AUTHORITY, REQUESTER } from "@contracts/delegation";
 import { ApiError, reasonWords } from "../api/client";
@@ -86,11 +86,6 @@ const TAKEN_OVER_DETAIL = "the person took this call over";
 const CORRECTABLE: ReadonlySet<ReceiptReason | undefined> = new Set([RECEIPT_REASONS.unknownAction, RECEIPT_REASONS.invalidArguments, RECEIPT_REASONS.staleRevision]);
 const isCorrectable = (receipt: Receipt): boolean => CORRECTABLE.has(receipt.reason);
 const isWrite = (kind: ActionKind): boolean => kind === ACTION_KINDS.write || kind === ACTION_KINDS.destructive;
-
-const textOf = (args: Readonly<Record<string, unknown>>, name: string): string | null => {
-  const value = args[name];
-  return typeof value === "string" && value !== "" ? value : null;
-};
 
 /** Who let a call run without asking: a delegation, or what its conversation asks about. */
 const allowedBy = (answer: AuthorityAnswer): AllowedBy => (answer.delegation === null ? ALLOWED_BY.setting : ALLOWED_BY.delegation);
@@ -322,7 +317,7 @@ export class ActionCatalog {
       representative: origin.onBehalf.representative,
       action: call.key,
       projectId: projectNamedBy(call, action.descriptor) ?? origin.projectId,
-      sessionId: textOf(call.args, "sessionId"),
+      sessionIds: conversationsNamedBy(call, action.descriptor),
       conversation: origin.onBehalf.agent?.sessionId ?? null,
     });
   }

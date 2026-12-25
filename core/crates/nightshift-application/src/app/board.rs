@@ -633,7 +633,7 @@ impl Boards {
                 representative: representative.clone(),
                 action: text("BOARD_DISPATCH_ACTION").to_owned(),
                 project_id: Some(key.project_id.clone()),
-                session_id: None,
+                session_ids: Vec::new(),
                 conversation: None,
             };
             let answer = self

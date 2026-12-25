@@ -19,12 +19,14 @@ export interface Delegation {
   readonly projects: readonly string[];
   /** The catalog actions it covers by key; empty is every action its level allows. */
   readonly actions: readonly string[];
-  /** The sessions it may relay instructions to by id; empty is every session in its projects. */
+  /** The conversations it may change, such as by writing into them, by id; empty is every one in its projects. They limit no other change. */
   readonly sessions: readonly string[];
   /** The conversation whose agent it is for, by its session id, and with which it ends; null is any. */
   readonly conversation: string | null;
   /** Whether it may answer the owner's parked decisions. */
   readonly decisions: boolean;
+  /** Whether, at the level that acts without asking, it also makes a change that cannot be undone. */
+  readonly irreversible: boolean;
   readonly level: DelegationLevel;
   /** When it ends, as an ISO time; null lasts until revoked. */
   readonly until: string | null;
@@ -41,6 +43,7 @@ export interface DelegationChange {
   readonly sessions?: readonly string[];
   readonly conversation?: string | null;
   readonly decisions?: boolean;
+  readonly irreversible?: boolean;
   readonly level?: DelegationLevel;
   readonly until?: string | null;
 }
@@ -70,7 +73,8 @@ export interface AuthorityRequest {
   readonly representative: string | null;
   readonly action: string;
   readonly projectId: string | null;
-  readonly sessionId: string | null;
+  /** The conversations the call changes: the open one its action is on, and each one it names. */
+  readonly sessionIds: readonly string[];
   /** The conversation whose agent makes the call. */
   readonly conversation: string | null;
 }

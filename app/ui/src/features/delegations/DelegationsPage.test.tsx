@@ -25,6 +25,7 @@ const delegationOf = (id: string, overrides: Partial<Delegation> = {}): Delegati
   sessions: [],
   conversation: null,
   decisions: false,
+  irreversible: false,
   level: "approve",
   until: null,
   createdAt: "2026-12-13T09:00:00Z",
@@ -85,7 +86,7 @@ describe("the delegations page", () => {
     await userEvent.click(within(form).getByRole("radio", { name: /Prepares changes/ }));
     await userEvent.click(within(form).getByRole("button", { name: "Allow" }));
     await waitFor(() => { expect(sent).toHaveLength(1); });
-    expect(sent[0]).toMatchObject({ url: DELEGATION_PATHS.delegations, method: "POST", body: { representative: null, level: "draft", projects: [], actions: [], sessions: [], decisions: false, until: null } });
+    expect(sent[0]).toMatchObject({ url: DELEGATION_PATHS.delegations, method: "POST", body: { representative: null, level: "draft", projects: [], actions: [], sessions: [], decisions: false, irreversible: false, until: null } });
     expect(sent[0]?.headers.get(PERSON_CLICK_HEADER)).toBe("1");
 
     await userEvent.click(await screen.findByRole("button", { name: "Revoke the delegation for Ana" }));
@@ -119,10 +120,27 @@ describe("the delegations page", () => {
     expect(within(form).getByRole("switch", { name: /^May answer decisions for you/ })).not.toBeChecked();
     await userEvent.click(within(form).getByRole("combobox", { name: "Changes" }));
     await userEvent.click(await screen.findByRole("option", { name: "Answer a decision" }));
-    expect(within(form).queryByRole("switch")).toBeNull();
+    expect(within(form).queryByRole("switch", { name: /^May answer decisions for you/ })).toBeNull();
     await userEvent.click(within(form).getByRole("button", { name: "Allow" }));
     await waitFor(() => { expect(sent).toHaveLength(1); });
     expect(sent[0]).toMatchObject({ body: { actions: ["decision.answer"], decisions: true } });
+  });
+
+  it("covers what cannot be undone only where the person turns it on, and only while it acts without asking", async () => {
+    delegations = [delegationOf("d1", { level: "execute", irreversible: true })];
+    open();
+    expect(await screen.findByTestId("delegation")).toHaveTextContent("Acts without asking, also what cannot be undone");
+    await userEvent.click(screen.getByRole("button", { name: "Let an agent act for you" }));
+    const form = within(await screen.findByTestId("delegation-form"));
+    const irreversible = { name: /^Also what cannot be undone/ };
+    await userEvent.click(form.getByRole("radio", { name: /Asks you each time/ }));
+    expect(form.queryByRole("switch", irreversible)).toBeNull();
+    await userEvent.click(form.getByRole("radio", { name: /Acts without asking/ }));
+    expect(form.getByRole("switch", irreversible)).not.toBeChecked();
+    await userEvent.click(form.getByRole("switch", irreversible));
+    await userEvent.click(form.getByRole("button", { name: "Allow" }));
+    await waitFor(() => { expect(sent).toHaveLength(1); });
+    expect(sent[0]).toMatchObject({ body: { level: "execute", irreversible: true } });
   });
 
   it("offers every change from this page, drops what no longer fits, and sends none for a level that changes nothing", async () => {

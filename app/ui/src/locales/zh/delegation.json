@@ -25,11 +25,13 @@
     "sessions": "可以写入的对话",
     "everySession": "其项目中的所有对话",
     "decisions": "可以代你回答决定",
+    "irreversible": "也包括无法撤销的更改",
     "until": "有效期至",
     "untilHint": "留空则一直有效，直到你撤销。",
     "decisionsHint": "关闭时，无论它还能改什么，决定都由你来回答。",
+    "irreversibleHint": "关闭时，它在删除或进行其他无法撤销的更改之前会先问你。打开后，它会在此处所选的项目和更改范围内直接执行。",
     "otherChange": "其他更改（{{name}}）",
-    "sessionsHint": "选定对话后，它只能写入这些对话。它想做的其他更改，例如修改计划，都会等你处理。",
+    "sessionsHint": "选定对话后，它只能写入这些对话。其他更改，例如修改计划，则按所选的项目和更改处理。",
     "noSessions": "这些项目中没有对话。",
     "noProjects": "还没有项目。请到项目页面添加。",
     "untilPast": "这个时间已经过去。请选择更晚的时间，或留空。"
@@ -49,7 +51,7 @@
     },
     "execute": {
       "name": "不经询问直接操作",
-      "hint": "替你执行所选更改，但无法撤销的更改仍会先问你。你可以随时接手。"
+      "hint": "替你执行所选更改。对于无法撤销的更改会先问你，除非你在下面允许。你可以随时接手。"
     }
   },
   "actions": {
@@ -87,7 +89,8 @@
     "withConversation": "“{{title}}”进行期间",
     "everyChange": "所有更改，包括回答你的决定",
     "everyChangeButDecisions": "除回答你的决定之外的所有更改",
-    "noChange": "无"
+    "noChange": "无",
+    "alsoIrreversible": "{{level}}，也包括无法撤销的更改"
   },
   "history": {
     "label": "最近的请求和更改",
