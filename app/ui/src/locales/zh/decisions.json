@@ -34,6 +34,7 @@
     "hints": {
       "approve": "保留班次的默认选择。",
       "reject": "撤销默认选择。说明原因，以便班次修正。",
+      "rejectFinished": "撤销默认选择。说明修正放到哪里。",
       "later": "放入草稿，留给以后的班次。默认选择暂时保留。",
       "follow-up": "把问题和默认选择加入等待中的计划或新计划。",
       "ignore": "不作判断直接关闭，什么都不会改变。",
@@ -49,7 +50,12 @@
       "answer": "回答"
     },
     "planNeeded": "请选择计划，或为新计划命名。",
-    "wordsNeeded": "请写下你的回答。"
+    "wordsNeeded": "请写下你的回答。",
+    "correction": "修正放到哪里",
+    "toPlan": "将修正加入计划",
+    "toDraft": "加入草稿",
+    "correctionNeeded": "请说明修正放到哪里。",
+    "planForCorrection": "修正所在的计划"
   },
   "card": {
     "question": "问题",

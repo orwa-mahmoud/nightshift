@@ -74,7 +74,8 @@ answer in time you are told to apply your default, to leave the decision undecid
 with work that does not depend on it, or that the shift waits, in which case you work other items
 and, with none left, run `ns decide <id> wait` until it returns the answer. An answer that comes
 after a default was applied arrives as a follow-up message: rework what the default touched where
-it differs, and say so in the item's receipt.
+it differs, and say so in the item's receipt. A reject of a decision whose shift has finished asks
+once where the correction goes: a plan, or the drafts.
 
 ## Comments on a receipt
 

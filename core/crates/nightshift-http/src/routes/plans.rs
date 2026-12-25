@@ -190,6 +190,7 @@ fn decision_json(d: &Decision) -> Value {
         "text": d.text, "path": d.path, "receipt": d.receipt,
         "ask": d.card.map(|c| json!({ "until": c.until, "onTimeout": c.on_timeout.word(), "state": c.state.word() })),
         "followUp": d.follow_up,
+        "shiftFinished": d.shift_finished,
         "priority": (!d.priority.is_empty()).then_some(&d.priority),
         "tags": d.tags,
     })

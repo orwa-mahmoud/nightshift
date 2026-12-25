@@ -120,7 +120,28 @@ fn link_shifts(
             }
         }
     }
+    let opened = site(project)?;
+    for d in decisions {
+        d.shift_finished = shift_finished(&opened, d);
+    }
     Ok(())
+}
+
+/// Whether the shift of this decision has finished: filed, ended, or held by the project after
+/// filing. A running or paused shift has not.
+fn shift_finished(site: &Site, d: &Decision) -> bool {
+    if d.archived {
+        return true;
+    }
+    let path = d.path.replace('\\', "/");
+    let Some(name) = ["shifts/", "runs/"].into_iter().find_map(|folder| {
+        path.strip_prefix(folder)
+            .and_then(|rest| rest.split('/').next())
+            .filter(|name| !name.is_empty())
+    }) else {
+        return true;
+    };
+    nightshift_infra::shift_history::finished(&site.for_shift(name))
 }
 
 /// Where a project keeps its decisions, and the receipts they link to; every path is relative to
@@ -283,7 +304,10 @@ fn check_open_id(project: &Path, id: &str, notices: bool) -> Result<(), PlansErr
 /// # Errors
 /// The request is not one, no plugin, or the verb refused.
 pub fn answer(project: &Path, id: &str, body: &Value) -> Result<Decision, PlansError> {
-    let f = object(body, &["answer", "by", "note", "plan", "submission"])?;
+    let f = object(
+        body,
+        &["answer", "by", "note", "plan", "draft", "submission"],
+    )?;
     let answer = line(f.get("answer").ok_or(PlansError::Invalid)?)?;
     if answer != DISMISS && !ANSWERS.contains(&answer.as_str()) {
         return Err(PlansError::Invalid);
@@ -304,23 +328,41 @@ pub fn answer(project: &Path, id: &str, body: &Value) -> Result<Decision, PlansE
         .map(line)
         .transpose()?
         .map(|p| p.trim().to_owned());
+    let draft = match f.get("draft") {
+        None => false,
+        Some(Value::Bool(v)) => *v,
+        Some(_) => return Err(PlansError::Invalid),
+    };
     // The id a window gives one press of its button, so the same press sent twice counts once.
     let submission = f.get("submission").map(line).transpose()?;
     if by.as_deref() == Some("")
         || plan_name.as_deref() == Some("")
         || (answer == FOLLOW_UP && plan_name.is_none())
         || (answer == "answer" && note.as_deref().is_none_or(|n| n.trim().is_empty()))
+        || (draft && answer != "reject")
+        || (draft && plan_name.is_some())
         || submission.as_deref().is_some_and(|s| {
             s.is_empty() || !s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
         })
     {
         return Err(PlansError::Invalid);
     }
+    if answer == "reject" {
+        let current = all_decisions(project)?
+            .into_iter()
+            .find(|d| d.id == id)
+            .ok_or(PlansError::Refused(None))?;
+        if current.shift_finished && plan_name.is_none() && !draft {
+            return Err(PlansError::Refused(Some(
+                "say where the correction goes: a plan, or the drafts".to_owned(),
+            )));
+        }
+    }
     let plan_name = plan_name
         .map(|name| destination(project, &name))
         .transpose()?;
     let mut args = base("decide", project);
-    args.extend([id.to_owned(), answer]);
+    args.extend([id.to_owned(), answer.clone()]);
     for (flag, v) in [
         ("--by", by),
         ("--note", note),
@@ -330,6 +372,9 @@ pub fn answer(project: &Path, id: &str, body: &Value) -> Result<Decision, PlansE
         if let Some(v) = v {
             args.extend([flag.to_owned(), v]);
         }
+    }
+    if draft {
+        args.push("--draft".to_owned());
     }
     let lost = match verbs::run_accepted(project, &args, &[], |c| c == 0) {
         Ok(_) => false,

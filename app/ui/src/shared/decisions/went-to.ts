@@ -38,7 +38,7 @@ export const planTaken = (projectId: string, text: string): Pick<WentTo, "title"
 
 /** The plan or the draft that took a decision up; null for any other answer. */
 export const wentTo = (decision: ProjectDecision): WentTo | null => {
-  if (decision.state !== DECISION_STATES.followUp && decision.state !== DECISION_STATES.later) return null;
+  if (decision.state !== DECISION_STATES.followUp && decision.state !== DECISION_STATES.later && decision.state !== DECISION_STATES.rejected) return null;
   // The last such link in the text: an answer says where its question went at its end.
   const link = parseInline(decision.text).findLast((run): run is Link => run.kind === "link" && takenUpAt(run.href) !== null);
   const at = link === undefined ? null : takenUpAt(link.href);
