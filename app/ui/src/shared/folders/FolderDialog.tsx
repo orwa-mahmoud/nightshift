@@ -173,6 +173,11 @@ export const FolderDialog = ({ opened, title, start, files = false, error, busy 
     setTyped(null);
     setPath(folder);
   };
+  /** Lists the folder the box names; the one listed already is read again, for what was made in it since. */
+  const show = () => {
+    if (written === listed) void folders.refetch();
+    else setPath(written);
+  };
   return (
     <Dialog opened={opened} onClose={onClose} size="lg" title={title}>
       <Stack gap="sm">
@@ -186,12 +191,12 @@ export const FolderDialog = ({ opened, title, start, files = false, error, busy 
               onChange?.();
               setTyped(event.currentTarget.value);
             }}
-            onKeyDown={(event) => { if (event.key === "Enter" && !isComposing(event.nativeEvent)) setPath(written); }}
+            onKeyDown={(event) => { if (event.key === "Enter" && !isComposing(event.nativeEvent)) show(); }}
             error={problem}
             data-autofocus
             dir="ltr"
           />
-          <Button variant="default" onClick={() => { setPath(written); }}>
+          <Button variant="default" onClick={show}>
             {t("folders.go")}
           </Button>
         </Group>
