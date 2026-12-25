@@ -769,6 +769,18 @@ fn a_shift_whose_list_is_damaged_is_held_and_told_which_line() {
     assert!(!ended(&f));
 }
 
+/// Open boxes under a heading renamed in the middle of a shift are work left, not a done list.
+#[test]
+fn a_shift_whose_items_heading_was_renamed_is_held_and_told_to_put_it_back() {
+    let f = Fixture::new("gate-renamed-heading");
+    done_shift(&f, written(), &one_ticked());
+    let renamed = ONE_OPEN.replace("## Items", "## Tonight");
+    f.file("shifts/night/punch-list.md", &renamed);
+    let held = stop_answer(&f).expect("the shift is held");
+    assert!(held.contains("write the heading `## Items`"), "{held}");
+    assert!(!ended(&f));
+}
+
 /// A done shift the gate still holds is worked on, so a person who writes in its conversation while
 /// a background session works it takes the shift back: that session ends, and the person's tools
 /// are theirs.

@@ -13,12 +13,14 @@ use crate::revise::{attempted, revise, Attempt, Revised};
 use crate::site::Site;
 
 /// The boxes in `state` (`' '` open, `'x'` ticked, `'-'` stopped) under the file's `## Items`
-/// heading: zero for a file that is not there, `None` for one that cannot be read. A count that
+/// heading: zero for a file that is not there, `None` for one [`unread`] tells of. A count that
 /// failed is never zero.
 #[must_use]
 pub fn count(path: &Path, state: char) -> Option<usize> {
     match fs::read_to_string(path) {
-        Ok(text) => Some(punch::count_boxes(&text, state)),
+        Ok(text) => {
+            (punch::boxes_without_heading(&text) == 0).then(|| punch::count_boxes(&text, state))
+        }
         Err(e) if e.kind() == ErrorKind::NotFound => Some(0),
         Err(_) => None,
     }
@@ -44,11 +46,23 @@ pub fn unread(path: &Path) -> Option<Unread> {
             })
         }
     };
-    let good = std::str::from_utf8(&bytes).err()?.valid_up_to();
+    let good = match std::str::from_utf8(&bytes) {
+        Ok(text) => return without_heading(text),
+        Err(e) => e.valid_up_to(),
+    };
     let line = bytes[..good].split(|byte| *byte == b'\n').count();
     Some(Unread {
         why: format!("line {line} holds bytes that are not UTF-8 text"),
         repair: "mend those bytes in place and leave every other line as it is, and write no new list in its place",
+    })
+}
+
+/// The damage of a list whose open boxes stand under no `## Items` heading, so none is an item.
+fn without_heading(text: &str) -> Option<Unread> {
+    let boxes = punch::boxes_without_heading(text);
+    (boxes > 0).then(|| Unread {
+        why: format!("no `## Items` heading stands above its open boxes ({boxes})"),
+        repair: "write the heading `## Items` on a line of its own above the first item",
     })
 }
 
