@@ -167,7 +167,7 @@ fn a_failed_launch_is_judged_by_its_own_words_alone() {
     let from = std::fs::metadata(&out).expect("the output").len();
     assert_eq!(moved(coordinator::launch_failed(&s, &out, from)), None);
     let both = format!(
-        "{}network unreachable\n",
+        "{}model not found\n",
         std::fs::read_to_string(&out).expect("it reads")
     );
     std::fs::write(&out, both).expect("the second launch's words");
@@ -271,6 +271,133 @@ fn the_owner_sets_the_count_or_turns_moving_for_failures_off() {
         None,
         "not even a terminal error"
     );
+}
+
+fn lost_network(f: &Fixture) -> std::path::PathBuf {
+    output(
+        f,
+        "API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)\n",
+        true,
+        0,
+        Some(0),
+        800,
+    )
+}
+
+fn empty_record(f: &Fixture) -> std::path::PathBuf {
+    let record = f.project.join("conversation.jsonl");
+    std::fs::write(&record, "").expect("the record is written");
+    record
+}
+
+#[test]
+fn network_failures_never_move_the_coordinator() {
+    let f = Fixture::new("coord-network");
+    let s = site(&f, &with_fallback(", \"fallbackAfter\": 2"));
+    let record = empty_record(&f);
+    for _ in 0..6 {
+        let out = lost_network(&f);
+        assert_eq!(moved(launch_failed(&s, &out)), None);
+        assert_eq!(
+            moved(coordinator::refuse(&s, &record, &out, 0)),
+            None,
+            "a lost connection is not a refused revival"
+        );
+    }
+    // DNS, no connection, and a terminal-looking report of the same failure stay here too.
+    for words in [
+        "no connection\n",
+        "network unreachable\n",
+        "Could not resolve host: api.example\n",
+    ] {
+        let out = output(&f, words, true, 0, Some(0), 500);
+        assert_eq!(moved(launch_failed(&s, &out)), None, "{words}");
+        assert_eq!(
+            moved(coordinator::refuse(&s, &record, &out, 0)),
+            None,
+            "{words}"
+        );
+    }
+}
+
+#[test]
+fn two_other_failures_move_it_and_a_set_count_is_followed() {
+    let two = Fixture::new("coord-two");
+    let s = site(&two, &with_fallback(", \"fallbackAfter\": 2"));
+    let sterile = output(&two, "", true, 0, Some(0), 500);
+    assert_eq!(moved(launch_failed(&s, &sterile)), None);
+    let (dest, why) = moved(launch_failed(&s, &sterile)).expect("the second moves it");
+    assert_eq!((dest.entry, why), (0, "sterile"));
+
+    let refused = Fixture::new("coord-refused");
+    let s = site(&refused, &with_fallback(""));
+    let record = empty_record(&refused);
+    let out = output(&refused, "model not found\n", true, 0, Some(0), 500);
+    assert_eq!(moved(coordinator::refuse(&s, &record, &out, 0)), None);
+    let (dest, why) =
+        moved(coordinator::refuse(&s, &record, &out, 0)).expect("the second refusal moves it");
+    assert_eq!((dest.entry, why), (0, "refused"));
+
+    let one = Fixture::new("coord-set-one");
+    let s = site(&one, &with_fallback(", \"fallbackAfter\": 1"));
+    let (dest, why) = moved(launch_failed(&s, &output(&one, "", true, 0, Some(0), 500)))
+        .expect("a count of 1 moves on the first");
+    assert_eq!((dest.entry, why), (0, "sterile"));
+}
+
+#[test]
+fn a_network_failure_between_two_others_does_not_reset_the_count() {
+    let f = Fixture::new("coord-network-between");
+    let s = site(&f, &with_fallback(", \"fallbackAfter\": 2"));
+    let sterile = output(&f, "model not found\n", true, 0, Some(0), 500);
+    assert_eq!(moved(launch_failed(&s, &sterile)), None);
+    assert_eq!(moved(launch_failed(&s, &lost_network(&f))), None);
+    let (dest, why) =
+        moved(launch_failed(&s, &sterile)).expect("the network failure left the count");
+    assert_eq!((dest.entry, why), (0, "sterile"));
+
+    let refused = Fixture::new("coord-refuse-between");
+    let s = site(&refused, &with_fallback(""));
+    let record = empty_record(&refused);
+    let other = output(&refused, "model not found\n", true, 0, Some(0), 500);
+    assert_eq!(moved(coordinator::refuse(&s, &record, &other, 0)), None);
+    let lost = lost_network(&refused);
+    assert_eq!(moved(coordinator::refuse(&s, &record, &lost, 0)), None);
+    let (dest, why) = moved(coordinator::refuse(&s, &record, &other, 0))
+        .expect("the network failure left the refusal count");
+    assert_eq!((dest.entry, why), (0, "refused"));
+}
+
+#[test]
+fn an_answer_the_api_gave_still_counts() {
+    let f = Fixture::new("coord-api-answer");
+    let s = site(&f, &with_fallback(", \"fallbackAfter\": 1"));
+    for words in [
+        "API Error: 500 Internal Server Error\n",
+        "overloaded_error\n",
+    ] {
+        let site_one = Fixture::new(&format!("coord-api-{}", words.len()));
+        let s = site(&site_one, &with_fallback(", \"fallbackAfter\": 1"));
+        let (dest, why) = moved(launch_failed(
+            &s,
+            &output(&site_one, words, true, 0, Some(0), 500),
+        ))
+        .unwrap_or_else(|| panic!("{words} still counts"));
+        assert_eq!((dest.entry, why), (0, "sterile"), "{words}");
+    }
+    let (dest, why) = moved(launch_failed(
+        &s,
+        &output(
+            &f,
+            "API Error: 401 authentication_error: Invalid API key\n",
+            true,
+            4,
+            Some(0),
+            90_000,
+        ),
+    ))
+    .expect("authentication still moves at once");
+    assert_eq!((dest.entry, why), (0, "terminal"));
 }
 
 #[test]

@@ -378,9 +378,103 @@ fn only_a_usage_limit_is_told_as_one() {
             is_limit,
             "{log}{err}"
         );
-        assert_eq!(log.contains(words), !is_limit, "{log}{err}");
+        if is_limit {
+            assert!(!log.contains(words), "{log}{err}");
+        } else {
+            assert!(
+                log.contains(&outage::started_line(outage::NETWORK)),
+                "{log}{err}"
+            );
+        }
         assert_eq!(pauses.contains("usage limit"), is_limit, "{pauses}{err}");
     }
+}
+
+fn rules_with_fallback(after: Option<i64>) -> String {
+    let mut rules: serde_json::Value =
+        serde_json::from_str(&rules()).expect("the rules template is JSON");
+    rules["agents"]["coordinator"]["fallback"] = serde_json::json!([{ "host": "codex" }]);
+    if let Some(after) = after {
+        rules["agents"]["fallbackAfter"] = after.into();
+    }
+    rules.to_string()
+}
+
+fn moved_or_tried(log: &str) -> bool {
+    log.contains("moved the coordinator") || log.contains("could not start the Coordinator")
+}
+
+#[test]
+fn a_network_error_never_moves_the_coordinator_and_the_shift_goes_on() {
+    let f = Fixture::new("watch-network-fallback");
+    site(&f, "claude", OPEN);
+    f.file("rules.json", &rules_with_fallback(Some(2)));
+    closing_records(&f);
+    const LOST: &str = r#"#!/usr/bin/env bash
+before=$(grep -c called .nightshift/agent-calls 2>/dev/null)
+before=${before:-0}
+echo called >>.nightshift/agent-calls
+if [ "$before" -lt 4 ]; then
+  echo "API Error: Can't reach the API server (ENOTFOUND)"
+  exit 1
+fi
+"#;
+    const LOST_PS: &str = r#"$calls = Join-Path (Get-Location) '.nightshift/agent-calls'
+$before = 0
+if (Test-Path $calls) { $before = [IO.File]::ReadAllLines($calls).Length }
+[IO.File]::AppendAllText($calls, "called`n")
+if ($before -lt 4) {
+  "API Error: Can't reach the API server (ENOTFOUND)"
+  exit 1
+}
+"#;
+    for (name, body) in [
+        ("lost.sh", [LOST, TICK].concat()),
+        ("lost.ps1", [LOST_PS, TICK_PS].concat()),
+    ] {
+        std::fs::write(f.project.join(name), body).expect("the agent is written");
+    }
+    let args = ["--agent", "bash <project>/lost.sh", "--max-wakes", "6"];
+    let (_, err, _) = native_watchman(&f, &call("claude", &args));
+    let log = read(&f, "shift-log.md");
+    assert!(
+        !moved_or_tried(&log),
+        "a lost connection stays on this host: {log}{err}"
+    );
+    assert!(
+        read(&f, "punch-list.md").contains("- [x]"),
+        "the shift goes on once the connection is back: {log}{err}"
+    );
+    assert!(
+        read(&f, ".shift-session").contains("claude"),
+        "the same host still owns the shift"
+    );
+}
+
+#[test]
+fn another_error_moves_the_coordinator_after_the_tries_that_are_set() {
+    let f = Fixture::new("watch-other-fallback");
+    site(&f, "claude", OPEN);
+    f.file("rules.json", &rules_with_fallback(Some(2)));
+    for (name, body) in [
+        (
+            "other.sh",
+            "#!/usr/bin/env bash\necho called >>.nightshift/agent-calls\necho \"model not found\"\nexit 1\n",
+        ),
+        (
+            "other.ps1",
+            "[IO.File]::AppendAllText((Join-Path (Get-Location) '.nightshift/agent-calls'), \"called`n\")\n\"model not found\"\nexit 1\n",
+        ),
+    ] {
+        std::fs::write(f.project.join(name), body).expect("the agent is written");
+    }
+    let args = ["--agent", "bash <project>/other.sh", "--max-wakes", "2"];
+    let (_, err, _) = native_watchman(&f, &call("claude", &args));
+    let log = read(&f, "shift-log.md");
+    assert!(
+        moved_or_tried(&log),
+        "another error still moves it: {log}{err}"
+    );
 }
 
 #[test]

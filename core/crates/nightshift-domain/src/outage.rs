@@ -12,9 +12,38 @@ use crate::leaving::Why;
 pub const USAGE_LIMIT: &str = "a usage limit";
 /// The cause of an outage while the agent's CLI is signed out.
 pub const SIGNED_OUT: &str = "signed out";
+/// The cause of an outage while the network cannot be used: no connection, DNS, or the API
+/// cannot be reached. Another host or model cannot clear it.
+pub const NETWORK: &str = "the network";
 const NO_HEADWAY: &str = "the session started for it did no work";
 /// How an outage ended that the watchman ended.
 pub const BROUGHT_BACK: &str = "the watchman brought the session back";
+
+/// Words a CLI or the system uses when the network is the failure: no connection, DNS, or the
+/// API cannot be reached. An answer the API did give (500, overloaded, authentication) is not
+/// among them.
+static NETWORK_WORDS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(concat!(
+        r"(?i)\b(?:",
+        r"no connection|not connected|network(?: is)? unreachable|network error|",
+        r"no internet|check your internet|",
+        r"dns|enotfound|eai_again|getaddrinfo|",
+        r"could not resolve|name or service not known|nodename nor servname|",
+        r"temporary failure in name resolution|",
+        r"can(?:no)?t reach|cannot be reached|failed to connect|couldn'?t connect|",
+        r"connection (?:refused|reset|timed out)|",
+        r"econnrefused|econnreset|etimedout|enetunreach|ehostunreach|",
+        r"no route to host|fetch failed",
+        r")\b"
+    ))
+    .expect("compiles")
+});
+
+/// Whether `words` say the network failed, so trying another model cannot help.
+#[must_use]
+pub fn is_network(words: &str) -> bool {
+    NETWORK_WORDS.is_match(words)
+}
 
 const WATCHMAN: &str = "watchman: ";
 /// The longest wait between two tries, in minutes, unless the watch itself looks less often.
@@ -27,6 +56,7 @@ pub fn cause(last_words: &str) -> String {
     match Why::of_exit(1, said) {
         Why::OutOfUsage => USAGE_LIMIT.to_owned(),
         Why::SignedOut => SIGNED_OUT.to_owned(),
+        _ if is_network(said) => NETWORK.to_owned(),
         // A record of the session's stream is nothing it said.
         _ if said.is_empty() || said.starts_with('{') => NO_HEADWAY.to_owned(),
         _ => format!("“{said}”"),
@@ -370,7 +400,8 @@ pub fn fold(log: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        cause, fold, is_same_cause, wait_minutes, Outage, NO_HEADWAY, SIGNED_OUT, USAGE_LIMIT,
+        cause, fold, is_network, is_same_cause, wait_minutes, Outage, NETWORK, NO_HEADWAY,
+        SIGNED_OUT, USAGE_LIMIT,
     };
 
     /// One round of three tries that failed, as an older watchman logged it at `hour`.
@@ -493,6 +524,34 @@ mod tests {
             USAGE_LIMIT
         );
         assert_eq!(cause("{\"type\":\"system\"}"), NO_HEADWAY);
+        assert_eq!(
+            cause("API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)"),
+            NETWORK
+        );
+    }
+
+    #[test]
+    fn a_network_error_is_told_apart_from_an_answer_the_api_gave() {
+        for words in [
+            "no connection",
+            "network unreachable",
+            "API Error: Can't reach the API server (ENOTFOUND)",
+            "Could not resolve host: api.example",
+            "connect ECONNREFUSED 127.0.0.1:443",
+        ] {
+            assert!(is_network(words), "{words}");
+            assert_eq!(cause(words), NETWORK, "{words}");
+        }
+        for words in [
+            "API Error: 500 Internal Server Error",
+            "overloaded_error",
+            "API Error: 401 authentication_error: Invalid API key",
+            "Please run /login",
+            "model not found",
+        ] {
+            assert!(!is_network(words), "{words}");
+            assert_ne!(cause(words), NETWORK, "{words}");
+        }
     }
 
     #[test]

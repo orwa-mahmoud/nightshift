@@ -695,9 +695,11 @@ revivals, and the notice the move leaves.
 
 `agents.fallbackAfter` is how many launches in a row may fail at once before the coordinator
 moves along its fallback: shipped `3`, `1` moves on the first, `0` turns it off, including for an
-error the host reports as final. `agents.cooldownMinutes`, shipped `30`, is how long the
-destination left is not tried again. Each fallback entry may also name a `connection`, a provider
-connection of its host, which runs with that connection's own settings.
+error the host reports as final. A network error is left out of that count. The project, a plan
+and a shift may each set it, as they set the other `agents` fields. `agents.cooldownMinutes`,
+shipped `30`, is how long the destination left is not tried again. Each fallback entry may also
+name a `connection`, a provider connection of its host, which runs with that connection's own
+settings.
 
 `agents.coordinator.waitMinutes` is how long that wait is. The shipped value is `20`. A missing
 value means 20. `0` moves as soon as the limit is seen. The watchman reads it live, so a shift's file

@@ -2,7 +2,8 @@
 //! usage limit: hold while the reset falls inside the owner's wait, move once it does not (or once
 //! no reset is reported and the wait has passed, or the host refused revival twice). It also
 //! moves when the host reports an error that trying again cannot fix, or when its launches keep
-//! failing at once. The entry in use is remembered by its place in the list, so two entries on
+//! failing at once. A network error never moves it: another host or model cannot clear a lost
+//! connection. The entry in use is remembered by its place in the list, so two entries on
 //! one host are two destinations, and a destination that kept failing is left alone for a while.
 
 use std::fs;
@@ -283,16 +284,34 @@ pub fn launch_report(host: &str, output: &Path, from: u64) -> nightshift_domain:
     }
 }
 
+/// The words of one launch, from `from` bytes into `output`, without the conversation a stream
+/// may quote.
+fn launch_words(output: &Path, from: u64) -> String {
+    let Some(text) = limits::tail_of_lines_from(output, from, 262_144) else {
+        return String::new();
+    };
+    crate::worker::own_words(&text)
+}
+
+/// Whether this launch failed because the network could not be used.
+fn launch_lost_network(output: &Path, from: u64) -> bool {
+    nightshift_domain::outage::is_network(&launch_words(output, from))
+}
+
 /// Take one failed launch of the coordinator into account, whose words begin `from` bytes into
 /// `output`. A terminal error moves it at once,
 /// and launches that fail at once move it after the owner's count; anything else forgets the
-/// count. With the count set to zero nothing here moves anything. The destination it leaves is
-/// left alone for the cooldown.
+/// count. A network error moves nothing and leaves the count as it was: a lost connection
+/// between two other failures says nothing about them. With the count set to zero nothing here
+/// moves anything. The destination it leaves is left alone for the cooldown.
 #[must_use]
 pub fn launch_failed(site: &Site, output: &Path, from: u64) -> Option<Decision> {
     use nightshift_domain::launch::{classify, Failure};
     let after = fallback_after(site);
     if after <= 0 {
+        return None;
+    }
+    if launch_lost_network(output, from) {
         return None;
     }
     let host = session_host(site);
@@ -521,9 +540,14 @@ pub fn decide(site: &Site, verdict: &str, record: &Path) -> Decision {
     ))
 }
 
-/// Count a refused revival; after the second, move the coordinator.
+/// Count a refused revival; after the second, move the coordinator. A revival that failed on
+/// the network is not counted: another host cannot clear a lost connection, and the count of
+/// other refusals stays as it was.
 #[must_use]
-pub fn refuse(site: &Site, record: &Path) -> Option<Decision> {
+pub fn refuse(site: &Site, record: &Path, output: &Path, from: u64) -> Option<Decision> {
+    if launch_lost_network(output, from) {
+        return None;
+    }
     let dest = next(site)?;
     let mut stall = stall_read(site);
     stall.refused += 1;
