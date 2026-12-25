@@ -165,7 +165,7 @@ export const ShiftHero = ({ shift, pace, work, cast }: Readonly<{ shift: ShiftDe
                   {group.name ?? t("modelNotRecorded")}
                 </Text>
                 <Text size="xs" c="dimmed" truncate>
-                  {group.hosts.map((host) => tAgents(`hosts.${host}`, { defaultValue: host })).join(", ")}
+                  {format.names(group.hosts.map((host) => tAgents(`hosts.${host}`, { defaultValue: host })))}
                   {group.agents > 0 ? ` ×${format.number(group.agents)}` : ` · ${roleSaid}`}
                 </Text>
               </Group>

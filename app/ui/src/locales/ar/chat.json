@@ -225,6 +225,10 @@
     "used_many": "استُخدمت {{count}} أداة",
     "used_other": "استُخدمت {{count}} أداة",
     "failedCount": "فشل منها {{count}}",
+    "own": {
+      "command": "أمر",
+      "fileChange": "تعديل ملف"
+    },
     "unnamed": "أداة متصلة"
   },
   "shift": {

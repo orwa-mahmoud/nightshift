@@ -2,7 +2,7 @@ import { SHIFT_STATES } from "@contracts/shifts";
 import type { TimelineSeat } from "@contracts/timeline";
 import { NAMESPACES } from "@core/constants";
 import { Box, Divider, Group, Paper, ScrollArea, Stack, Text } from "@mantine/core";
-import { useFullscreenElement, useReducedMotion } from "@mantine/hooks";
+import { useFullscreenElement } from "@mantine/hooks";
 import { isNotThere } from "@shared/api/client";
 import { useProjectQuestions } from "@shared/decisions/use-open-decisions";
 import { projectShiftPath } from "@shared/project-tabs";
@@ -15,6 +15,7 @@ import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router";
 import { BackArrow } from "@shared/ui/reading-arrows";
+import { useLessMotion } from "@shared/settings/use-settings";
 import { useShift } from "../api";
 import { ShiftGone } from "../ShiftGone";
 import { activityOf, recordsOf } from "./activity";
@@ -45,6 +46,7 @@ import { useFloorPalette } from "./use-floor-palette";
 import { useFloorPlayback } from "./use-floor-playback";
 import { useFloorScene } from "./use-floor-scene";
 import { storyOf } from "./story";
+import { plainWords } from "@shared/markdown/parse";
 
 const NO_SEATS: readonly TimelineSeat[] = [];
 
@@ -57,7 +59,7 @@ const Floor = () => {
   const shift = useShift(projectId, shiftId);
   const floorDecisions = useProjectQuestions(projectId);
   const palette = useFloorPalette();
-  const reducedMotion = useReducedMotion();
+  const reducedMotion = useLessMotion();
   const [holder, setHolder] = useState<HTMLDivElement | null>(null);
   const scene = useRef<FloorScene | null>(null);
   const [cinematic, setCinematic] = useState(false);
@@ -140,7 +142,7 @@ const Floor = () => {
       {shift.data !== undefined && (
         <Stack gap="sm" className={classes.page}>
           <PageHeading
-            name={shift.data.title}
+            name={plainWords(shift.data.title)}
             trail={trail}
             status={<FloorStatus paused={state.paused} pause={state.pause} ended={state.ended} deserted={deserted} finished={finished} />}
           />

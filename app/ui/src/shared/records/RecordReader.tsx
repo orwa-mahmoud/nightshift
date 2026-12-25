@@ -6,7 +6,7 @@ import { useDialogEscape } from "@shared/hooks/use-dialog-escape";
 import { useReturnFocus } from "@shared/hooks/use-return-focus";
 import { classNames } from "@core/class-names";
 import { InlineText } from "@shared/markdown/InlineText";
-import { parseInline, plainText } from "@shared/markdown/parse";
+import { plainWords } from "@shared/markdown/parse";
 import { recordFileUrl } from "./paths";
 import classes from "./record-reader.module.css";
 
@@ -51,7 +51,7 @@ const isTyping = (target: EventTarget | null): boolean => target instanceof HTML
 
 /** The arrow at one side of a record, named by the record it leads to; the end of the list leaves it out of reach. */
 const StepButton = ({ to, label, className, onOpen, children }: Readonly<{ to: RecordEntry | undefined; label: string; className: string | undefined; onOpen: (key: string) => void; children: ReactNode }>) => (
-  <Tooltip label={to === undefined ? "" : plainText(parseInline(to.heading ?? to.title))} disabled={to === undefined} multiline maw={320}>
+  <Tooltip label={to === undefined ? "" : plainWords(to.heading ?? to.title)} disabled={to === undefined} multiline maw={320}>
     <ActionIcon variant="default" className={classNames(classes.step, className)} disabled={to === undefined} aria-label={label} onClick={() => { if (to !== undefined) onOpen(to.key); }}>
       {children}
     </ActionIcon>

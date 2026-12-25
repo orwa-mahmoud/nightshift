@@ -1,4 +1,4 @@
-import { SETTINGS_GROUP_PARAM } from "@shared/more-pages";
+import { SETTINGS_GROUP_PARAM, SETTINGS_PROJECT_PARAM } from "@shared/more-pages";
 import { PROJECT_TAB_PARAM, SHIFT_SECTION_PARAM } from "@shared/project-tabs";
 import { ConfirmDialog } from "@shared/ui/ConfirmButton";
 import { GONE_WITH, wouldLoseWords } from "@shared/ui/held-words";
@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { type BlockerFunction, type Location, NavigationType, useBlocker } from "react-router";
 
 /** The names in an address that say which part of a page shows. */
-const PARTS = [PROJECT_TAB_PARAM, SETTINGS_GROUP_PARAM, SHIFT_SECTION_PARAM];
+const PARTS = [PROJECT_TAB_PARAM, SETTINGS_GROUP_PARAM, SETTINGS_PROJECT_PARAM, SHIFT_SECTION_PARAM];
 
 const showsAnotherPart = (from: Location, to: Location): boolean => {
   const [before, after] = [new URLSearchParams(from.search), new URLSearchParams(to.search)];

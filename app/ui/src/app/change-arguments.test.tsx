@@ -26,7 +26,8 @@ import { Sharing } from "@features/health/Sharing";
 import { SupportFile } from "@features/health/SupportFile";
 import { DeleteOriginals } from "@features/history/DeleteOriginals";
 import { HistoryCleanup } from "@features/history/HistoryCleanup";
-import { useBoardActions, useBoardChange } from "@features/plans/board/use-board";
+import { useBoardChange } from "@features/plans/board/use-board";
+import { useBoardActions } from "@features/plans/board/use-board-actions";
 import { CouncilPage } from "@features/plans/council/CouncilPage";
 import { CouncilsSection } from "@features/plans/council/CouncilsSection";
 import { ContentActions } from "@features/plans/actions/ContentActions";
@@ -129,7 +130,7 @@ const PARTS: Readonly<Record<string, ReactNode>> = {
   "features/plans/actions/ContentActions.tsx": <ContentActions />,
   "features/plans/actions/SuggestionActions.tsx": <SuggestionActions />,
   "features/plans/actions/TeamActions.tsx": <TeamActions />,
-  "features/plans/board/use-board.ts": <Offers useChanges={() => { useBoardActions(undefined, useBoardChange("p1", "tidy"), [], null); }} />,
+  "features/plans/board/use-board-actions.ts": <Offers useChanges={() => { useBoardActions(undefined, useBoardChange("p1", "tidy"), [], null); }} />,
   "features/plans/council/CouncilsSection.tsx": <CouncilsSection projectId="p1" planKey="tidy" />,
   "features/plans/council/use-council-actions.ts": <CouncilPage />,
   "features/projects/ProjectsPage.tsx": <ProjectsPage />,

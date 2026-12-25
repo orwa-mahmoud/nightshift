@@ -1,5 +1,6 @@
 import { NAMESPACES } from "@core/constants";
 import { Stack, Text } from "@mantine/core";
+import { useFormat } from "@shared/format";
 import { useNow } from "@shared/hooks/use-now";
 import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -41,6 +42,7 @@ const Entry = ({ label, lines }: Readonly<{ label: string; lines: readonly strin
  */
 export const FloorScenes = ({ activity, stage, timing, words }: Readonly<{ activity: FloorActivity; stage: Stage; timing: Timing; words: SceneWords }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
+  const format = useFormat();
   const workerName = useWorkerName();
   const told = activity.reviews.size > 0 || activity.competitions.size > 0 || activity.readings.length > 0;
   const now = useNow(told && timing.kind === "live");
@@ -81,13 +83,13 @@ export const FloorScenes = ({ activity, stage, timing, words }: Readonly<{ activ
   };
   /** Everyone at a desk who draws on an allowance, or on one not known for null, or only those who wait at its limit. */
   const drawing = (dispenserId: string | null, waiting: boolean): string =>
-    stage.actors.flatMap(({ workerId, role, number: own, seat }) => {
+    format.names(stage.actors.flatMap(({ workerId, role, number: own, seat }) => {
       const draw = workerId === null ? undefined : energy.draws.get(workerId);
       if (role === null || seat === null || (draw?.dispenserId ?? null) !== dispenserId || (waiting && (draw?.waitsSince ?? null) === null)) return [];
       const number = numberOf.get(seat.deskId);
       const who = workerName({ role, number: own });
       return [role === COORDINATOR || number === undefined ? who : t("floor.onItem", { who, number })];
-    }).join(", ");
+    }));
 
   const unread = energy.dispensers.length === 0 ? "" : drawing(null, false);
 

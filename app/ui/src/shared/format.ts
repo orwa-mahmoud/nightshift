@@ -1,4 +1,4 @@
-import { formatBytes, formatCalendarDate, formatDateRange, formatDateTime, formatDay, formatDuration, formatMemory, formatNumber, formatTime } from "@core/format";
+import { formatBytes, formatCalendarDate, formatDateRange, formatDateTime, formatDay, formatDuration, formatMemory, formatNames, formatNumber, formatTime, listComma } from "@core/format";
 import { formatSpan } from "@core/span";
 import { useTranslation } from "react-i18next";
 import { SECOND_MS } from "@core/time";
@@ -14,6 +14,10 @@ export const useFormat = () => {
       value === null || value === undefined ? "—" : formatNumber(language, value, { notation: "compact", maximumFractionDigits: 1 }),
     /** Several words as the language lists them, such as "Mon, Wed, and Fri". */
     list: (words: readonly string[]) => new Intl.ListFormat(language, { type: "conjunction" }).format(words),
+    /** The comma between two names, for names that are links of their own. */
+    comma: listComma(language),
+    /** Names, files or numbers one after another, with the language's own comma. */
+    names: (words: readonly (string | number)[]) => formatNames(language, words),
     /** A share such as 0.74 as 74%. */
     percent: (ratio: number) => formatNumber(language, ratio, { style: "percent", maximumFractionDigits: 0 }),
     /** So many of one unit of time in its full word, such as 30 minutes. */

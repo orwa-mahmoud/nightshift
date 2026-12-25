@@ -3,7 +3,7 @@ import { AGENT_ROLES } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { Stack, TextInput } from "@mantine/core";
 import { useClick } from "@shared/catalog/use-click";
-import { parseInline, plainText } from "@shared/markdown/parse";
+import { plainWords } from "@shared/markdown/parse";
 import { ConfirmButton } from "@shared/ui/ConfirmButton";
 import { StateView } from "@shared/ui/StateView";
 import { useState } from "react";
@@ -23,7 +23,7 @@ const useStopWords = (projectId: string, shift: ShiftDetail, work: AtWork) => {
   const counts = useRoleCounts();
   if (shift.role !== AGENT_ROLES.coordinator) return { label: t("actions.stopAgent"), title: t("actions.stopAgentTitle", { who }), body: t("actions.stopAgentBody") };
   const others = headcount(work) === 0 ? [] : [t("actions.stopsWith", { agents: counts(work) })];
-  return { label: t("actions.stop"), title: t("actions.stopTitle", { title: plainText(parseInline(shift.title)) }), body: [t(isUnended(shift) ? "actions.stopClosedBody" : "actions.stopBody"), ...others].join(" ") };
+  return { label: t("actions.stop"), title: t("actions.stopTitle", { title: plainWords(shift.title) }), body: [t(isUnended(shift) ? "actions.stopClosedBody" : "actions.stopBody"), ...others].join(" ") };
 };
 
 /** The button that stops a shift, or one of its agents, and asks first; why it did not stop is said under it. */

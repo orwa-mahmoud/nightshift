@@ -108,8 +108,8 @@ describe("a plan's view", () => {
   it("shows every item of a staged draft before any has an id", async () => {
     items = UNTAGGED;
     start();
-    const cards = await screen.findAllByTestId("plan-item");
-    expect(cards).toHaveLength(26);
+    await waitFor(() => { expect(screen.getAllByTestId("plan-item")).toHaveLength(26); });
+    const cards = screen.getAllByTestId("plan-item");
     expect(cards.map((card) => card.getAttribute("data-number"))).toEqual(UNTAGGED.map((entry) => String(entry.number)));
     expect(cards[25]).toHaveTextContent("26. Staged item");
     // Reading the plan asks for nothing that writes.

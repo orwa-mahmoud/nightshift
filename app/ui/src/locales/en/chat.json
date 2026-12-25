@@ -217,6 +217,10 @@
     "used_one": "Used {{count}} tool",
     "used_other": "Used {{count}} tools",
     "failedCount": "{{count}} failed",
+    "own": {
+      "command": "Command",
+      "fileChange": "File change"
+    },
     "unnamed": "A connected tool"
   },
   "shift": {

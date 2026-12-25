@@ -72,7 +72,7 @@ export const CouncilSettingsForm = ({ value, participants, capacity, onChange }:
               {t("council.settings.capacity", { cpus: format.number(capacity.cpus) })}{" "}
               {running.length === 0
                 ? t("council.settings.nothingRunning")
-                : t("council.settings.running", { running: running.map(([host, count]) => `${title(host)} ${format.number(count)}`).join(", ") })}
+                : t("council.settings.running", { running: format.names(running.map(([host, count]) => `${title(host)} ${format.number(count)}`)) })}
             </Text>
           )}
         </Stack>

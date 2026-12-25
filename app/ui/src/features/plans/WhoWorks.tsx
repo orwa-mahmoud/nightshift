@@ -25,16 +25,18 @@ const isText = (value: string | undefined): value is string => value !== undefin
 /** A plan's order as lines to read: what can run at once, what goes in turn, what waits, and what does not say enough. */
 const useOrderLines = (order: PlanOrder): readonly OrderLine[] => {
   const { t } = useTranslation(NAMESPACES.plans);
+  const format = useFormat();
   const sharedBy = (group: readonly number[]) => [...new Set(order.items.filter((item) => group.includes(item.number)).flatMap((item) => item.shares.filter((share) => group.includes(share.with)).flatMap((share) => share.files)))];
   return [
     ...(order.together.length < 2 ? [] : [{ key: "together", icon: IconArrowsSplit2, label: t("order.together.label"), items: order.together, why: t("order.together.why") }]),
-    ...order.inTurn.map((group) => ({ key: `turn-${group.join("-")}`, icon: IconListNumbers, label: t("order.inTurn.label"), items: group, why: t("order.inTurn.why", { files: sharedBy(group).join(", ") }) })),
-    ...order.waiting.map((number) => ({ key: `wait-${String(number)}`, icon: IconHourglass, label: t("order.waiting.label"), items: [number], why: t("order.waiting.why", { items: (order.items.find((item) => item.number === number)?.waitsFor ?? []).join(", ") }) })),
+    ...order.inTurn.map((group) => ({ key: `turn-${group.join("-")}`, icon: IconListNumbers, label: t("order.inTurn.label"), items: group, why: t("order.inTurn.why", { files: format.names(sharedBy(group)) }) })),
+    ...order.waiting.map((number) => ({ key: `wait-${String(number)}`, icon: IconHourglass, label: t("order.waiting.label"), items: [number], why: t("order.waiting.why", { items: format.names((order.items.find((item) => item.number === number)?.waitsFor ?? [])) }) })),
     ...(order.unclear.length === 0 ? [] : [{ key: "unclear", icon: IconHelpCircle, label: t("order.unclear.label"), items: order.unclear, why: t("order.unclear.why") }]),
   ];
 };
 
 const Order = ({ order }: Readonly<{ order: PlanOrder }>) => {
+  const format = useFormat();
   const lines = useOrderLines(order);
   if (lines.length === 0) return null;
   return (
@@ -44,7 +46,7 @@ const Order = ({ order }: Readonly<{ order: PlanOrder }>) => {
           <line.icon size={18} style={{ flex: "none", marginTop: 2 }} color="var(--mantine-color-dimmed)" aria-hidden />
           <Text size="sm">
             <Text span fw={500}>
-              {line.label}: {line.items.join(", ")}.
+              {line.label}: {format.names(line.items)}.
             </Text>{" "}
             <Text span c="dimmed">
               <bdi>{line.why}</bdi>

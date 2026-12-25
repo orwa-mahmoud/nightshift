@@ -5,8 +5,9 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CallFields, EditLines } from "./CallInput";
 import classes from "./chat.module.css";
-import type { ToolCall, ToolKind } from "./chat-thread";
-import { commandOf, filesFound, toolKind, toolName, toolSummary } from "./chat-thread";
+import type { ToolCall } from "./chat-thread";
+import { commandOf, filesFound, searchedIn, type ToolKind, toolKind, toolSummary } from "./tool-call";
+import { useToolName } from "./use-tool-name";
 import { clockOf, SECOND_MS } from "@core/time";
 import { useNow } from "@shared/hooks/use-now";
 
@@ -104,6 +105,7 @@ const Opened = ({ call }: Readonly<{ call: ToolCall }>) => {
         <Text size="xs" data-testid="tool-query">
           {t("tools.searched")} <Code dir="ltr">{toolSummary(call)}</Code>
         </Text>
+        {hasInput(searchedIn(call.input)) && <CallFields input={searchedIn(call.input)} maxHeight={RESULT_MAX_HEIGHT} />}
         {files.length > 0 ? (
           <Stack gap={0} data-testid="tool-files">
             {files.map((file) => (
@@ -142,10 +144,10 @@ const Fold = ({ line, testId, children, ...data }: Readonly<{ line: ReactNode; t
 
 /** One call: its icon, name and what it worked on, opening to its input and result. */
 const Call = ({ call, now }: Readonly<{ call: ToolCall; now: number }>) => {
-  const { t } = useTranslation(NAMESPACES.chat);
+  const nameOf = useToolName();
   const kind = toolKind(call);
   const Icon = ICONS[kind];
-  const name = toolName(call.name) ?? t("tools.unnamed");
+  const name = nameOf(call.name);
   const summary = toolSummary(call);
   return (
     <Fold
@@ -179,6 +181,7 @@ const Call = ({ call, now }: Readonly<{ call: ToolCall; now: number }>) => {
  */
 export const ToolCalls = ({ tools }: Readonly<{ tools: readonly ToolCall[] }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
+  const nameOf = useToolName();
   const running = tools.findLast((call) => call.running);
   const now = useNow(running !== undefined);
   const [first] = tools;
@@ -200,7 +203,7 @@ export const ToolCalls = ({ tools }: Readonly<{ tools: readonly ToolCall[] }>) =
           {running !== undefined && (
             <>
               <Text size="xs" truncate>
-                {toolName(running.name) ?? t("tools.unnamed")}
+                {nameOf(running.name)}
               </Text>
               <Standing call={running} now={now} />
             </>

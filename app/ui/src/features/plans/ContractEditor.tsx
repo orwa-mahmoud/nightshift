@@ -7,11 +7,12 @@ import { IconPlus } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { TextEditor } from "./TextEditor";
+import { plainWords } from "@shared/markdown/parse";
 
 const NO_SECTION: PlanSection = { heading: "", text: "", revision: "" };
 
-/** One section of a plan's contract as it is now; an empty one when the contract has none by that heading. */
-export const sectionOf = (plan: Plan, heading: string): PlanSection => plan.sections.find((section) => section.heading.toLowerCase() === heading.toLowerCase()) ?? NO_SECTION;
+/** One section of a plan's contract as it is now, by its heading as a person reads it, without its Markdown; an empty one when the contract has none by that heading. */
+export const sectionOf = (plan: Plan, heading: string): PlanSection => plan.sections.find((section) => plainWords(section.heading).trim().toLowerCase() === heading.toLowerCase()) ?? NO_SECTION;
 
 /** A plan's contract: its sections to read, each with a way to change it, and a new one. */
 export const ContractEditor = ({ projectId, plan }: Readonly<{ projectId: string; plan: Plan }>) => {
@@ -20,7 +21,9 @@ export const ContractEditor = ({ projectId, plan }: Readonly<{ projectId: string
   const [editing, setEditing] = useState<string | null | undefined>(undefined);
   const addButton = useOpenerFocus(editing !== undefined);
   const close = () => { setEditing(undefined); };
-  if (editing !== undefined) return <TextEditor projectId={projectId} planKey={plan.key} heading={editing} part={editing === null ? NO_SECTION : sectionOf(plan, editing)} taken={plan.sections.map((section) => section.heading)} onClose={close} />;
+  const part = typeof editing === "string" ? sectionOf(plan, editing) : NO_SECTION;
+  // A section is saved under its heading as the plan writes it.
+  if (editing !== undefined) return <TextEditor projectId={projectId} planKey={plan.key} heading={part.heading === "" ? editing : part.heading} part={part} taken={plan.sections.map((section) => section.heading)} onClose={close} />;
   return (
     <Stack gap="sm">
       <PlanContract plan={plan} onEdit={setEditing} />

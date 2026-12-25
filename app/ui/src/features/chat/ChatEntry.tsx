@@ -13,7 +13,8 @@ import { IconMessageQuestion, IconTerminal2 } from "@tabler/icons-react";
 import { AskFrame } from "@shared/approval/AskFrame";
 import { answerAsk } from "@shared/chat/api";
 import { CallFields, EditLines, fieldsOf } from "./CallInput";
-import { diffLines, editOf, toolKind, toolName } from "./chat-thread";
+import { diffLines, editOf, toolKind } from "./tool-call";
+import { useToolName } from "./use-tool-name";
 import { ReadAloudButton } from "./voice/ReadAloud";
 
 const ICON = 16;
@@ -138,6 +139,7 @@ const QuestionField = ({ question: { question, options, other }, onAnswer }: Rea
 /** A permission or a question the agent waits on, answered in place. */
 export const AskCard = ({ sessionId, ask, agent }: Readonly<{ sessionId: string; ask: PendingAsk; agent: string }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
+  const nameOf = useToolName();
   const failure = useFailureText();
   const queryClient = useQueryClient();
   const [chosen, setChosen] = useState<Record<string, string>>({});
@@ -177,7 +179,7 @@ export const AskCard = ({ sessionId, ask, agent }: Readonly<{ sessionId: string;
       foot={error !== null && <StateView state={{ kind: "failed", message: error }} />}
     >
       <Stack gap="xs">
-        {questions === null && <Text fw={600}>{t("ask.permission", { tool: toolName(ask.tool) ?? t("tools.unnamed") })}</Text>}
+        {questions === null && <Text fw={600}>{t("ask.permission", { tool: nameOf(ask.tool) })}</Text>}
         {questions === null ? (
           <Asked tool={ask.tool} input={ask.input} />
         ) : (

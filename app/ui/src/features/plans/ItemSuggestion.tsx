@@ -1,6 +1,7 @@
 import type { WorkSuggestion } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Button, Group, Paper, Stack, Text } from "@mantine/core";
+import { useFormat } from "@shared/format";
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { StateView } from "@shared/ui/StateView";
 import { IconSparkles } from "@tabler/icons-react";
@@ -11,6 +12,7 @@ import { useSeatName } from "@shared/agents/use-seat-name";
 /** What an agent suggested for one item, and the two clicks that take it or let it go. */
 export const ItemSuggestion = ({ projectId, planKey, suggestion }: Readonly<{ projectId: string; planKey: string; suggestion: WorkSuggestion }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
+  const format = useFormat();
   const nameOf = useSeatName(projectId);
   const taking = useActionClick(PLAN_ACTIONS.accept);
   const ignoring = useActionClick(PLAN_ACTIONS.ignore);
@@ -41,7 +43,7 @@ export const ItemSuggestion = ({ projectId, planKey, suggestion }: Readonly<{ pr
         <Text size="sm" dir="auto">{suggestion.why}</Text>
         {suggestion.files.length > 0 && (
           <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
-            {t("suggest.files", { files: suggestion.files.join(", ") })}
+            {t("suggest.files", { files: format.names(suggestion.files) })}
           </Text>
         )}
         {problem !== null && <StateView state={{ kind: "failed", message: problem }} />}

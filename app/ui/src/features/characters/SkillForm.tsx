@@ -3,6 +3,7 @@ import { PERSONAL_SKILL_SOURCE, SKILL_DESCRIPTION_MAX, SKILL_KEY_MAX } from "@co
 import { NAMESPACES } from "@core/constants";
 import { Button, Group, Stack, Text, Textarea, TextInput } from "@mantine/core";
 import { changeSkill, createSkill, refreshSkills, useSkill } from "@shared/skills/api";
+import { useWhileShown } from "@shared/hooks/use-while-shown";
 import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
@@ -35,15 +36,20 @@ const OwnSkillFields = ({ initial, creating, taken, onTyped, onDone, onCancel }:
   const descriptionOk = draft.description.trim() !== "" && draft.description.length <= SKILL_DESCRIPTION_MAX;
   const isTyped = draft.key !== start.key || draft.description !== start.description || draft.instructions !== start.instructions;
   useEffect(() => { onTyped(isTyped); }, [onTyped, isTyped]);
+  const finish = useWhileShown(onDone);
   const save = () => {
     setTried(true);
     if (wrongKey !== null || !descriptionOk) return;
     void call.run(async () => {
       const done = creating
         ? await createSkill({ key: draft.key, description: draft.description.trim(), instructions: draft.instructions })
-        : await changeSkill({ source: PERSONAL_SKILL_SOURCE, key: draft.key }, { description: draft.description.trim(), instructions: draft.instructions });
+        : await changeSkill(
+            { source: PERSONAL_SKILL_SOURCE, key: draft.key },
+            // Only what the person wrote: an agent may have changed the rest meanwhile.
+            { ...(draft.description === start.description ? {} : { description: draft.description.trim() }), ...(draft.instructions === start.instructions ? {} : { instructions: draft.instructions }) },
+          );
       await refreshSkills(queryClient);
-      onDone(done.skill);
+      finish(done.skill);
     });
   };
   return (

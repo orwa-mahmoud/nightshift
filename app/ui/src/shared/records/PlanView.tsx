@@ -1,7 +1,9 @@
-import type { ItemState, Plan, PlanCompetition, PlanItem } from "@contracts/plans";
+import type { Assignment, ItemState, Plan, PlanCompetition, PlanItem } from "@contracts/plans";
 import { ITEM_STATES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Accordion, Badge, Button, Code, Group, Stack, Text } from "@mantine/core";
+import { usePlainView } from "@shared/characters/characters";
+import { useFormat } from "@shared/format";
 import { Blocks } from "@shared/markdown/Blocks";
 import { InlineText } from "@shared/markdown/InlineText";
 import type { Block, RecordSection } from "@shared/markdown/parse";
@@ -105,10 +107,14 @@ export const PlanContract = ({ plan, onEdit }: Readonly<{ plan: Plan; onEdit?: (
 export const PlanItems = ({ items }: Readonly<{ items: readonly PlanItem[] }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { t: tShifts } = useTranslation(NAMESPACES.shifts);
-  const nameOf = useAssignmentName();
+  const format = useFormat();
+  const plain = usePlainView();
+  const assignmentName = useAssignmentName();
+  /** Who a line names; in plain view its agent alone. */
+  const nameOf = ({ character, ...agent }: Assignment): string => assignmentName(plain || character === undefined ? agent : { ...agent, character });
   const reviewSaid = (review: NonNullable<PlanItem["review"]>): string => (review === "none" ? t("reviewNone") : nameOf(review));
   const judgedBy = ({ judge, strategy }: PlanCompetition): string => {
-    const names = [...(judge.coordinator ? [t("agents.places.coordinator")] : []), ...judge.agents.map(nameOf), ...(judge.person ? [t("competition.you")] : [])].join(", ");
+    const names = format.names([...(judge.coordinator ? [t("agents.places.coordinator")] : []), ...judge.agents.map(nameOf), ...(judge.person ? [t("competition.you")] : [])]);
     const judged = t("competition.judgedBy", { names });
     if (strategy === null) return judged;
     const strategyName = t(`competition.strategy.${strategy}.name`);
@@ -129,10 +135,10 @@ export const PlanItems = ({ items }: Readonly<{ items: readonly PlanItem[] }>) =
               {[
                 item.builder === null ? null : `${t("builtBy")}: ${nameOf(item.builder)}`,
                 item.review === null ? null : `${t("review")}: ${reviewSaid(item.review)}`,
-                item.fallback.length === 0 ? null : `${t("fallback")}: ${item.fallback.map(nameOf).join(", ")}`,
+                item.fallback.length === 0 ? null : `${t("fallback")}: ${format.names(item.fallback.map(nameOf))}`,
                 item.competition === null ? null : t("competition.inPlan", { count: item.competition.count, pace: item.competition.paceWords }),
-                item.competition === null ? null : t("competition.builtBy", { names: item.competition.candidates.map((lane) => (lane === null ? t("competition.itemsBuilder") : nameOf(lane))).join(", ") }),
-                item.repositories === null ? null : `${t("repositories.label")}: ${item.repositories.join(", ")}`,
+                item.competition === null ? null : t("competition.builtBy", { names: format.names(item.competition.candidates.map((lane) => (lane === null ? t("competition.itemsBuilder") : nameOf(lane)))) }),
+                item.repositories === null ? null : `${t("repositories.label")}: ${format.names(item.repositories)}`,
                 item.competition === null ? null : judgedBy(item.competition),
               ]
                 .filter((part) => part !== null)

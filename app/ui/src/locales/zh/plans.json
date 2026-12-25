@@ -523,6 +523,7 @@
     "down": "下移",
     "remove": "移除",
     "removeTitle": "移除此条目？",
+    "goneMeanwhile": "在你编辑期间，此条目已从计划中移除。你可以按所写的内容重新添加它。",
     "title": "标题",
     "what": "要做什么",
     "verify": "如何验证",

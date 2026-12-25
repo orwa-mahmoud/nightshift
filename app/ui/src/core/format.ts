@@ -5,6 +5,15 @@ const LATIN_DIGITS = { numberingSystem: "latn" } as const;
 /** What the language writes between the thousands of a number, such as the comma in 12,000. */
 export const thousandsMark = (language: string): string => new Intl.NumberFormat(language, LATIN_DIGITS).formatToParts(10_000).find((part) => part.type === "group")?.value ?? "";
 
+/** The comma of each language that has its own; the others write a comma and a space. */
+const LIST_COMMAS: Readonly<Record<string, string>> = { ar: "، ", ja: "、", zh: "、" };
+
+/** What the language writes between two names of a list. */
+export const listComma = (language: string): string => LIST_COMMAS[language] ?? ", ";
+
+/** Names one after another with the language's own comma, and no "and" before the last. */
+export const formatNames = (language: string, names: readonly (string | number)[]): string => names.join(listComma(language));
+
 export const formatNumber = (language: string, value: number, options: Intl.NumberFormatOptions = {}): string =>
   new Intl.NumberFormat(language, { ...options, ...LATIN_DIGITS }).format(value);
 

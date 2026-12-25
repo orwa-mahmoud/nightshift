@@ -122,7 +122,7 @@ const useValueWords = (projectId: string | null, names: Readonly<Record<string, 
   const named = new Map(Object.entries(names));
 
   const plainly = (value: unknown): string => {
-    if (Array.isArray(value)) return value.map(plainly).filter((part) => part !== "").join(", ");
+    if (Array.isArray(value)) return format.names(value.map(plainly).filter((part) => part !== ""));
     if (isRecord(value)) return joined(Object.values(value).map(plainly));
     if (typeof value === "boolean") return t(value ? "yes" : "no");
     if (typeof value === "number") return format.number(value);
@@ -161,6 +161,7 @@ const useSharedWordings = ({ plainly, character, seat, agent }: ValueWords): Wor
   const { t: tPlans } = useTranslation(NAMESPACES.plans);
   const { t: tDrafts } = useTranslation(NAMESPACES.drafts);
   const { t: tCharacters } = useTranslation(NAMESPACES.characters);
+  const format = useFormat();
   const lines = useShiftLines();
   const titleOf = useAgentTitle();
   const connectionLabel = useConnectionLabel();
@@ -181,7 +182,7 @@ const useSharedWordings = ({ plainly, character, seat, agent }: ValueWords): Wor
     coordinator: { says: agent },
     builder: { says: agent },
     review: { says: agent },
-    fallback: { says: (value) => text((list) => list.split(";").map((entry) => seat(entry.trim())).join(", "))(value) ?? agents(value) },
+    fallback: { says: (value) => text((list) => format.names(list.split(";").map((entry) => seat(entry.trim()))))(value) ?? agents(value) },
     candidates: { says: agents },
     judge: { says: (value) => (isRecord(value) ? judge(value) : null) },
     strategy: { says: oneOf(Object.values(STRATEGIES), (strategy) => tPlans(`competition.strategy.${strategy}.name`)) },

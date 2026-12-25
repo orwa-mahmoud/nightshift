@@ -524,6 +524,7 @@
     "down": "Move down",
     "remove": "Remove",
     "removeTitle": "Remove this item?",
+    "goneMeanwhile": "This item was taken out of the plan while you were writing. You can add it again, as you wrote it.",
     "title": "Title",
     "what": "What to build",
     "verify": "How it is checked",

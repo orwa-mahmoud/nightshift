@@ -159,7 +159,9 @@ export const SettingsPage = () => {
   /** Clears the picked file, so the same one can be picked again after it could not be kept. */
   const chooseAgain = useRef<() => void>(null);
   const sendBackground = (file: File | null) => {
-    if (file !== null) setBackground.mutate(file, { onSettled: () => { chooseAgain.current?.(); } });
+    if (file === null) return;
+    removeBackground.reset();
+    setBackground.mutate(file, { onSettled: () => { chooseAgain.current?.(); } });
   };
   const current = settings.data?.settings;
   const bodyPixels = useFontPixels();
@@ -237,7 +239,7 @@ export const SettingsPage = () => {
                     )}
                   </FileButton>
                   {settings.data.hasOwnBackground && (
-                    <ConfirmButton variant="subtle" size="sm" loading={removeBackground.isPending} label={t("background.remove")} body={t("background.removeBody")} onConfirm={() => { removeBackground.mutate(); }} />
+                    <ConfirmButton variant="subtle" size="sm" loading={removeBackground.isPending} label={t("background.remove")} body={t("background.removeBody")} onConfirm={() => { setBackground.reset(); removeBackground.mutate(); }} />
                   )}
                 </Group>
                 <MutationError error={setBackground.error ?? removeBackground.error} />

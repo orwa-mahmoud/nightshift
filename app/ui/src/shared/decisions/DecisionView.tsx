@@ -5,7 +5,7 @@ import { useFormat } from "@shared/format";
 import { Blocks } from "@shared/markdown/Blocks";
 import { InlineRuns, InlineText } from "@shared/markdown/InlineText";
 import type { Block, Inline } from "@shared/markdown/parse";
-import { parseBlocks, parseInline, plainText } from "@shared/markdown/parse";
+import { parseBlocks, parseInline, plainText, plainWords } from "@shared/markdown/parse";
 import { recordLinks } from "@shared/records/paths";
 import { Fact, RecordPart } from "@shared/records/RecordPart";
 import type { RecordEntry, ReaderSurface } from "@shared/records/RecordReader";
@@ -175,7 +175,7 @@ export const DecisionView = ({ decision, onAnswered, form }: Readonly<{ decision
 };
 
 /** A decision's title as a person reads it: its Markdown marks taken out. */
-export const decisionTitle = (decision: ProjectDecision): string => plainText(parseInline(decision.title));
+export const decisionTitle = (decision: ProjectDecision): string => plainWords(decision.title);
 
 /** The item a decision belongs to, as its short name: the part of its item line before the dash that starts the title. */
 const itemNameOf = (line: string): string | undefined => {

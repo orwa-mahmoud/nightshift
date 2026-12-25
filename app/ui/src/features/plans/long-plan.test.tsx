@@ -34,7 +34,7 @@ it("leaves the items of a long plan as they stand when a form opens beside them"
   stubFetch(({ url }) => (url in answers ? Response.json(answers[url]) : new Response("{}", { status: 404 })));
   const router = createMemoryRouter([{ path: "/projects/:projectId/plans/:planKey", element: <PlanPage /> }], { initialEntries: ["/projects/p1/plans/alpha"] });
   renderWithProviders(<RouterProvider router={router} />);
-  expect(await screen.findAllByTestId("plan-item")).toHaveLength(COUNT);
+  await waitFor(() => { expect(screen.getAllByTestId("plan-item")).toHaveLength(COUNT); });
   const drawn = vi.mocked(titles.numberedTitle).mock.calls;
   // The page's own answers have all come once nothing is drawn any more.
   await waitFor(async () => {

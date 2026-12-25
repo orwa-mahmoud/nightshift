@@ -5,12 +5,11 @@ import { Group, Paper, Select, SimpleGrid, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { Blocks } from "@shared/markdown/Blocks";
 import { InlineText } from "@shared/markdown/InlineText";
-import { parseBlocks } from "@shared/markdown/parse";
+import { parseBlocks, plainWords } from "@shared/markdown/parse";
 import surfaces from "@shared/ui/surfaces.module.css";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { nameIn } from "../council/requests";
-import { titleText } from "../item-title";
 import { PositionBadge, positionOf } from "./PositionBadge";
 import { authorIn, disagrees, responsesTo } from "./requests";
 
@@ -70,7 +69,7 @@ export const CompareRevisions = ({ proposal, planRevision, participants }: Reado
           <Select
             size="xs"
             label={t(`board.compare.${side}`)}
-            aria-label={t(`board.compare.${side}Of`, { title: titleText(proposal.title) })}
+            aria-label={t(`board.compare.${side}Of`, { title: plainWords(proposal.title) })}
             data={numbers.map((value) => ({ value: String(value), label: t("board.compare.revision", { number: value }) }))}
             value={number === null ? null : String(number)}
             onChange={(value) => { choose(value === null ? null : Number(value)); }}

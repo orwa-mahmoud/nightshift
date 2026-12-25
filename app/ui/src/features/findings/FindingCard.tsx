@@ -9,6 +9,7 @@ import { IconBug, IconCheck, IconClockPause } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
+import { plainWords } from "@shared/markdown/parse";
 
 /** Where a finding was made: its shift, linked, and the item it names. */
 export const FindingPlace = ({ projectId, finding }: Readonly<{ projectId: string; finding: OpenFinding }>) => {
@@ -22,7 +23,7 @@ export const FindingPlace = ({ projectId, finding }: Readonly<{ projectId: strin
           {finding.shift}
         </Anchor>
       )}
-      {finding.item !== null && <bdi>{` · ${finding.item.title}`}</bdi>}
+      {finding.item !== null && <bdi>{` · ${plainWords(finding.item.title)}`}</bdi>}
     </Text>
   );
 };

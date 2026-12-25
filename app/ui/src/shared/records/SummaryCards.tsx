@@ -6,7 +6,7 @@ import type { BlockContext } from "@shared/markdown/Blocks";
 import { Blocks } from "@shared/markdown/Blocks";
 import { InlineRuns } from "@shared/markdown/InlineText";
 import type { Block, Inline } from "@shared/markdown/parse";
-import { parseInline, plainText, recordParts } from "@shared/markdown/parse";
+import { parseInline, plainWords, recordParts } from "@shared/markdown/parse";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Fact, RecordPart } from "./RecordPart";
@@ -97,7 +97,7 @@ export const HistoryEntryCards = ({ entry }: Readonly<{ entry: FiledShift }>) =>
             <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
               {stated.map((field) => (
                 <Fact key={field} label={t(`entry.fields.${field}`)}>
-                  {field === "duration" ? format.span(entry[field]) : <bdi>{plainText(parseInline(entry[field] ?? ""))}</bdi>}
+                  {field === "duration" ? format.span(entry[field]) : <bdi>{plainWords(entry[field] ?? "")}</bdi>}
                 </Fact>
               ))}
             </SimpleGrid>

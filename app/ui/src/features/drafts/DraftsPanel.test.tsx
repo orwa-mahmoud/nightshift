@@ -264,6 +264,13 @@ describe("a project's drafts", () => {
     expect(sent).toEqual([{ url: "/api/projects/p1/github-issues/bring-in", body: { issues: [issue.url] } }]);
   });
 
+  it("tells issues apart by the comma of the keyboard they are typed on", async () => {
+    show();
+    await userEvent.click(await screen.findByRole("button", { name: "Import GitHub issues" }));
+    await userEvent.type(await screen.findByRole("textbox", { name: "Name issues" }), "7, 8، 9，10、11");
+    expect(screen.getByRole("button", { name: "Show the chosen ones (5)" })).toBeEnabled();
+  });
+
   it("leads from a draft a plan took to that plan's page", async () => {
     show(`/projects/p1?tab=drafts&highlight=draft:${DONE.id}`);
     expect(within(await screen.findByTestId("draft-view")).getByRole("link", { name: "Spring" })).toHaveAttribute("href", "/projects/p1/plans/spring");
@@ -297,9 +304,40 @@ describe("a project's drafts", () => {
     expect(receipt.result).toMatchObject({ title: changed.title, body: changed.body });
   });
 
+  it("names a draft without the marks of its Markdown where only its words are shown", async () => {
+    const coded = { ...LAMP, title: "Teach `ns lamp` to dim" };
+    stubFetch(({ url }) => {
+      if (url.endsWith("/labels")) return Response.json(LABELS);
+      return Response.json(url.endsWith("/drafts") ? { ...WAITING, drafts: [coded, GLOW] } : {});
+    });
+    show("/projects/p1?tab=drafts&highlight=draft%3Agl2w");
+    await userEvent.click(await within(await screen.findByTestId("draft-view")).findByRole("button", { name: "Teach ns lamp to dim" }));
+    await userEvent.click(await within(await screen.findByTestId("draft-view")).findByRole("button", { name: "More actions: Teach ns lamp to dim" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Drop" }));
+    expect(await screen.findByText("Teach ns lamp to dim", { selector: "p" })).toBeInTheDocument();
+  });
+
   it("opens the draft a link names, over the list that holds it", async () => {
     const router = show("/projects/p1?tab=drafts&highlight=draft%3Ado3n");
     expect(await screen.findByTestId("draft-view")).toHaveTextContent("Spring");
     expect(router.state.location.search).toBe("?tab=drafts&state=planned");
+  });
+
+  it("says in the open draft why its priority could not change", async () => {
+    refusal = "the lock is busy";
+    show("/projects/p1?tab=drafts&highlight=draft%3Ala1p");
+    const view = within(await screen.findByTestId("draft-view"));
+    await userEvent.click(view.getByRole("button", { name: "Priority: High. Change it" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Critical" }));
+    expect(await view.findByRole("alert")).toHaveTextContent("the lock is busy");
+  });
+
+  it("closes the open draft once it is dropped, so the page says where it went", async () => {
+    show("/projects/p1?tab=drafts&highlight=draft%3Ala1p");
+    await userEvent.click(within(await screen.findByTestId("draft-view")).getByRole("button", { name: "More actions: Fix the lamp" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Drop" }));
+    await userEvent.click(within(await screen.findByRole("dialog", { name: /Drop/ })).getByRole("button", { name: "Drop" }));
+    await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
+    expect(screen.getByRole("status")).toBeInTheDocument();
   });
 });

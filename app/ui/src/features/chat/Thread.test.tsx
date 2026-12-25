@@ -9,7 +9,8 @@ import { agentOf, connectionOf, modelOf, overviewOf } from "../../../test/agents
 import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { ChatView } from "./ChatView";
-import { diffLines, filesFound, threadOf } from "./chat-thread";
+import { threadOf } from "./chat-thread";
+import { diffLines, filesFound } from "./tool-call";
 import { Thread } from "./Thread";
 
 const AT = "2026-12-13T02:00:00Z";
@@ -130,6 +131,28 @@ describe("a conversation as it happened", () => {
     expect(screen.getAllByTestId("tool-output")[0]).toHaveTextContent("1 failed");
     expect(screen.getByTestId("tool-query")).toHaveTextContent("Searched for Titel");
     expect(screen.getByTestId("tool-files")).toHaveTextContent("src/export.tssrc/import.ts");
+  });
+
+  it("names the files a list of changes edits, with the lines of each", async () => {
+    const changes = [
+      { path: "src/new.ts", kind: { type: "add" }, diff: "const a = 1;\n" },
+      { path: "src/export.ts", kind: { type: "update", move_path: null }, diff: "@@ -1,2 +1,2 @@\n const z = 9;\n-Titel\n+Title\n" },
+    ];
+    renderWithProviders(<Thread items={threadOf([kept(1, { kind: "tool-call", id: "t1", name: "file change", input: { changes } })])} host="codex" showTools />);
+    const line = await screen.findByTestId("tool-call");
+    expect(line).toHaveTextContent("File changesrc/new.ts, src/export.ts");
+    fireEvent.click(within(line).getByRole("button"));
+    const drawn = screen.getAllByTestId("tool-diff").map((diff) => [...diff.children].map((each) => each.textContent));
+    expect(drawn).toEqual([["+ const a = 1;"], ["  @@ -1,2 +1,2 @@", "  const z = 9;", "- Titel", "+ Title"]]);
+  });
+
+  it("says what a search looks for, and where, also when it names its folder first", async () => {
+    renderWithProviders(<Thread items={threadOf([kept(1, { kind: "tool-call", id: "t1", name: "Grep", input: { path: "src/chat", pattern: "Titel" } })])} host="claude" showTools />);
+    const line = await screen.findByTestId("tool-call");
+    expect(line).toHaveTextContent("GrepTitel");
+    fireEvent.click(within(line).getByRole("button"));
+    expect(screen.getByTestId("tool-query")).toHaveTextContent("Searched for Titel");
+    expect(screen.getByTestId("call-fields")).toHaveTextContent("path src/chat");
   });
 
   it("shows a running call with its time, and a turn cut short with the reply as far as it got", async () => {
@@ -253,7 +276,8 @@ describe("a conversation as it happened", () => {
   it("reads an edit's changed lines and a search's files", () => {
     expect(diffLines("", "new")).toEqual([{ sign: "+", text: "new" }]);
     expect(diffLines("a\nb", "a\nb")).toEqual([{ sign: " ", text: "a" }, { sign: " ", text: "b" }]);
-    expect(filesFound("src/a.ts:3:x\nno match here\nsrc/a.ts:9:y\ndocs/b.md")).toEqual(["src/a.ts", "docs/b.md"]);
+    expect(filesFound("src/a.ts:3:x\n\nsrc/a.ts:9:y\ndocs/b.md")).toEqual(["src/a.ts", "docs/b.md"]);
+    expect(filesFound("src/a.ts:3:x\nMakefile:9:y")).toEqual([]);
   });
 });
 

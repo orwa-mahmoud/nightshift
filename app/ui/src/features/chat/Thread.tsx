@@ -7,6 +7,7 @@ import { useFormat } from "@shared/format";
 import { type BlockContext, Blocks } from "@shared/markdown/Blocks";
 import { parseBlocks } from "@shared/markdown/parse";
 import { useOpenerFocus } from "@shared/hooks/use-return-focus";
+import { useLessMotion } from "@shared/settings/use-settings";
 import { withKeys } from "@shared/ui/keys";
 import { writeOn } from "@shared/ui/write-on";
 import { IconArrowBackUp, IconPencil, IconQuote } from "@tabler/icons-react";
@@ -291,13 +292,14 @@ export const Thread = ({ items, sessionId = null, host, connection = null, showT
     return () => { window.clearTimeout(timer); };
   }, [highlighted]);
 
+  const lessMotion = useLessMotion();
   /** Bring the message a reply answers into view and mark it for a moment. */
   const jump = useCallback((seq: number): void => {
     const target = root.current?.querySelector<HTMLElement>(`[data-seq="${String(seq)}"]`);
     if (target === null || target === undefined) return;
-    target.scrollIntoView({ block: "center", behavior: "smooth" });
+    target.scrollIntoView({ block: "center", behavior: lessMotion ? "auto" : "smooth" });
     setHighlighted(seq);
-  }, []);
+  }, [lessMotion]);
   const onQuoted = useCallback(() => { setSelected(null); }, []);
   const shared = (seq: number | null): MessageProps => ({ actions, selected: selected !== null && selected.seq === seq ? selected.text : null, highlighted: highlighted !== null && highlighted === seq, onQuoted });
 

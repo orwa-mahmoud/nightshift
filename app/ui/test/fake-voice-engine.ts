@@ -5,6 +5,8 @@ import type { ListenProblem, ListenRequest, SpeakProblem, SpeakRequest, Voice } 
 interface FakeListening {
   readonly request: ListenRequest;
   over: boolean;
+  /** Told to stop at once, so it hands over no more words. */
+  dropped: boolean;
 }
 
 interface FakeSpeaking {
@@ -38,10 +40,10 @@ export const fakeVoiceEngine = (parts: { readonly hears?: boolean; readonly spea
           ? null
           : {
               listen: (request) => {
-                const listening: FakeListening = { request, over: false };
+                const listening: FakeListening = { request, over: false, dropped: false };
                 listenings.push(listening);
                 const end = () => { if (parts.slowToEnd !== true) endListening(listening, null); };
-                return { finish: end, cancel: end };
+                return { finish: end, cancel: () => { listening.dropped = true; end(); } };
               },
             },
       synthesizer:
@@ -64,7 +66,10 @@ export const fakeVoiceEngine = (parts: { readonly hears?: boolean; readonly spea
     heardIn: (): string[] => listenings.map((listening) => listening.request.language),
     isListening: (): boolean => listenings.some((listening) => !listening.over),
     /** The person says `words`, and the engine settles on them. */
-    say: (words: string): void => { hearing().request.onWords(words); },
+    say: (words: string): void => {
+      const { request, dropped } = hearing();
+      if (!dropped) request.onWords(words);
+    },
     /** The listening ends by itself, or with a problem. */
     endListening: (problem: ListenProblem | null = null): void => { endListening(hearing(), problem); },
     /** Every text the engine was asked to speak, in order. */

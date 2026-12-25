@@ -6,6 +6,8 @@ import { useTranslation } from "react-i18next";
 /** Where Settings is, and the group of it to open. */
 export const SETTINGS_PATH = "/settings";
 export const SETTINGS_GROUP_PARAM = "section";
+/** The project whose settings that page shows. */
+export const SETTINGS_PROJECT_PARAM = "project";
 
 /** Where each of the pages a person seldom needs is; they are reached from Settings, not from the dock. */
 export const MORE_PAGE_PATHS = { characters: "/characters", delegations: "/delegations", attestation: "/attestation" } as const;

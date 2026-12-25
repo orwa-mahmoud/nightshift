@@ -127,8 +127,8 @@ export const useModelName = (): ((id: string) => string) => {
 const MILLION = 1_000_000;
 const THOUSAND = 1_000;
 
-/** A context window as a picker shows it: 1M, 272K. */
-const windowText = (tokens: number): string => (tokens >= MILLION ? `${String(tokens / MILLION)}M` : `${String(Math.round(tokens / THOUSAND))}K`);
+/** A context window as a picker shows it, written as the ring writes a million: 1M, 1.05M, 272K. */
+const windowText = (tokens: number): string => (tokens >= MILLION ? `${String(Number((tokens / MILLION).toFixed(2)))}M` : `${String(Math.round(tokens / THOUSAND))}K`);
 
 /** A model as a picker offers it: its name, and its context window when the agent states one, such as "Fable 5.2 · 1M". */
 export const modelChoiceLabel = (model: AgentModel): string => (model.contextWindow === null || modelLabel(model).endsWith(` · ${windowText(model.contextWindow)}`) ? modelLabel(model) : `${modelLabel(model)} · ${windowText(model.contextWindow)}`);

@@ -1,33 +1,27 @@
+import { useFormat } from "@shared/format";
 import { useOpenerFocus } from "@shared/hooks/use-return-focus";
-import type { Catalog, CatalogEntry, CatalogScope } from "@contracts/catalogs";
-import { CATALOG_ACTIONS } from "@contracts/catalogs";
+import { type Catalog, type CatalogEntry, type CatalogScope, CATALOG_ACTIONS } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
-import { REMOVES } from "@core/theme";
-import { ActionIcon, Alert, Anchor, Badge, Button, Group, Menu, Stack, Text, ThemeIcon } from "@mantine/core";
+import { Alert, Badge, Button, Group, Stack, Text, ThemeIcon } from "@mantine/core";
 import { useCatalogChange, useCatalogEntry } from "@shared/catalogs/api";
 import { type EntryDraft, EntryForm } from "@shared/catalogs/EntryForm";
 import { EntryProblems } from "@shared/catalogs/Problems";
-import { hidingKey, hidingStep } from "@shared/catalogs/hiding";
+import { hidingKey } from "@shared/catalogs/hiding";
 import { Refusal } from "@shared/catalogs/Refusal";
-import { type CatalogPlace, scopeOf, scopesFor } from "@shared/catalogs/scopes";
-import { AGENT_SECTION, fencedBlock, splitHeading, splitSections } from "@shared/catalogs/sections";
+import { type CatalogPlace, scopeOf } from "@shared/catalogs/scopes";
+import { splitHeading } from "@shared/catalogs/sections";
 import { SourceBadge } from "@shared/catalogs/SourceBadge";
 import { isFactChoice, useFactWords } from "@shared/catalogs/words";
-import { type BlockContext, Blocks } from "@shared/markdown/Blocks";
-import { parseBlocks } from "@shared/markdown/parse";
-import { projectTabPath } from "@shared/project-tabs";
-import { PROJECT_SETTINGS, useRuleSettings, useSetRuleSetting } from "@shared/settings/rules";
 import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
-import { IconClipboardPlus, IconCopy, IconDots, IconEye, IconEyeOff, IconFolderSymlink, IconPencil, IconSparkles, IconTrash } from "@tabler/icons-react";
+import { IconClipboardPlus, IconPencil, IconSparkles } from "@tabler/icons-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
-import type { Ask } from "./ChangeDialog";
-import classes from "./catalogs.module.css";
+import type { Ask } from "./change";
 import { HuntDialog } from "./HuntDialog";
 import { kindColour, kindIcon, ownColour } from "./kinds";
-import { ProjectSelect, useChosenProject } from "./ProjectSelect";
+import { EntryMenu } from "./EntryMenu";
+import { EntrySections } from "./EntrySections";
 
 const ICON = 14;
 
@@ -38,9 +32,6 @@ const ENDING_LEAD = /^(finite|open-ended)\s+—\s+/i;
 export const withoutEnding = (entry: Pick<CatalogEntry, "description" | "facts">): string =>
   entry.facts.some((fact) => fact.name === "ending") ? entry.description.replace(ENDING_LEAD, "") : entry.description;
 
-/** Catalog entries are wrapped in their source; read here, their lines flow as paragraphs. */
-const PROSE: BlockContext = { softBreaks: true };
-
 /** The picture of the entry's kind, beside its badges. */
 const KindMark = ({ name, entry }: Readonly<{ name: string; entry: CatalogEntry }>) => {
   const KindIcon = kindIcon(name);
@@ -48,83 +39,6 @@ const KindMark = ({ name, entry }: Readonly<{ name: string; entry: CatalogEntry 
     <ThemeIcon size={40} radius="md" variant="light" color={ownColour(entry) ?? kindColour(name)} aria-hidden>
       <KindIcon size={20} />
     </ThemeIcon>
-  );
-};
-
-/** The project setting that names the template every receipt follows. */
-const RECEIPT_TEMPLATE = "receipts.templatePath";
-
-/** Whether a project's receipts follow this template, and the button that makes them. */
-const ReceiptUseIn = ({ projectId, location }: Readonly<{ projectId: string; location: string }>) => {
-  const { t } = useTranslation(NAMESPACES.catalogs);
-  const settings = useRuleSettings(projectId, PROJECT_SETTINGS);
-  const set = useSetRuleSetting(projectId, PROJECT_SETTINGS);
-  const inUse = settings.data?.settings.some((setting) => setting.name === RECEIPT_TEMPLATE && setting.value === location) === true;
-  return (
-    <>
-      <Group gap="sm">
-        {inUse ? (
-          <Text size="sm">{t("entry.receiptInUse")}</Text>
-        ) : (
-          <Button size="xs" loading={set.isPending} disabled={settings.data === undefined} onClick={() => { set.mutate({ name: RECEIPT_TEMPLATE, value: location }); }}>
-            {t("entry.receiptUseIt")}
-          </Button>
-        )}
-        <Anchor component={Link} to={projectTabPath(projectId, "settings")} size="sm">
-          {t("entry.receiptSettings")}
-        </Anchor>
-      </Group>
-      <Refusal error={settings.error ?? set.error} />
-    </>
-  );
-};
-
-/** Puts a receipt template in force for a project the person picks. */
-const ReceiptUse = ({ location }: Readonly<{ location: string }>) => {
-  const { t } = useTranslation(NAMESPACES.catalogs);
-  const chosen = useChosenProject(null);
-  const { projectId } = chosen;
-  return (
-    <Alert variant="light" color="indigo" data-testid="entry-receipt-use">
-      <Stack gap="xs">
-        <Text size="sm">{t("entry.receiptUse")}</Text>
-        <ProjectSelect label={t("entry.receiptProject")} chosen={chosen} />
-        {projectId !== null && <ReceiptUseIn key={projectId} projectId={projectId} location={location} />}
-      </Stack>
-    </Alert>
-  );
-};
-
-/**
- * The entry's text read as one page, each section under its own heading. A shift's ready item shows
- * as it lands in a plan, and a receipt template can be put in force for a project. What only the
- * agent needs is not shown.
- */
-const EntrySections = ({ catalog, text, location }: Readonly<{ catalog: Catalog; text: string; location: string }>) => {
-  const { t } = useTranslation(NAMESPACES.catalogs);
-  const parts = splitSections(text);
-  return (
-    <div className={classes.reading} data-testid="entry-text">
-      {parts.intro.trim() !== "" && <Blocks blocks={parseBlocks(parts.intro)} context={PROSE} />}
-      {parts.sections.filter((section) => section.heading !== AGENT_SECTION).map((section) => {
-        const item = catalog.ready ? fencedBlock(section.body) : null;
-        return (
-          <section key={section.heading} className={classes.readingPart} data-part="section" aria-label={section.heading}>
-            <Text component="h3" fw={600} m={0}>
-              {item === null ? section.heading : t("entry.preview")}
-            </Text>
-            {item === null ? (
-              <Blocks blocks={parseBlocks(section.body)} context={PROSE} />
-            ) : (
-              <div className={classes.preview} data-testid="entry-preview">
-                <Blocks blocks={parseBlocks(item)} context={PROSE} />
-              </div>
-            )}
-          </section>
-        );
-      })}
-      {catalog.name === "receipts" && <ReceiptUse location={location} />}
-    </div>
   );
 };
 
@@ -149,6 +63,7 @@ interface Props {
  */
 export const EntryView = ({ place, catalog, entryKey, fresh, onAsk, notice, kept, onTyped }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
+  const format = useFormat();
   const words = useFactWords();
   const detail = useCatalogEntry(place, catalog.name, entryKey);
   const send = useCatalogChange(place, catalog.name);
@@ -176,7 +91,7 @@ export const EntryView = ({ place, catalog, entryKey, fresh, onAsk, notice, kept
                 <SourceBadge entry={entry} />
                 {entry.replaced.length > 0 && (
                   <Badge size="xs" variant="outline" color="gray">
-                    {t("replaces", { sources: entry.replaced.map((source) => t(`sources.${source}`)).join(", ") })}
+                    {t("replaces", { sources: format.names(entry.replaced.map((source) => t(`sources.${source}`))) })}
                   </Badge>
                 )}
                 {entry.hiddenFor.map((scope) => (
@@ -210,39 +125,7 @@ export const EntryView = ({ place, catalog, entryKey, fresh, onAsk, notice, kept
               </Button>
               {/* A broken entry has nothing to copy or hide, and one Nightshift ships cannot be moved or deleted. */}
               {(!broken || own !== null) && (
-                <Menu position="bottom-end" withinPortal>
-                  <Menu.Target>
-                    <ActionIcon variant="default" size={36} aria-label={t("entry.more", { title: entry.title })} loading={send.isPending}>
-                      <IconDots size={16} />
-                    </ActionIcon>
-                  </Menu.Target>
-                  <Menu.Dropdown>
-                    {!broken && (
-                      <Menu.Item leftSection={<IconCopy size={ICON} />} onClick={() => { onAsk({ kind: "copy", entry }); }}>
-                        {t("entry.copy")}
-                      </Menu.Item>
-                    )}
-                    {own !== null && (
-                      <Menu.Item leftSection={<IconFolderSymlink size={ICON} />} onClick={() => { onAsk({ kind: "moveEntry", entry, scope: own }); }}>
-                        {t("entry.move")}
-                      </Menu.Item>
-                    )}
-                    {!broken && scopesFor(place).map((scope) => {
-                      const hidden = entry.hiddenFor.includes(scope);
-                      const HideIcon = hidden ? IconEye : IconEyeOff;
-                      return (
-                        <Menu.Item key={scope} leftSection={<HideIcon size={ICON} />} onClick={() => { toggleHidden(scope); }} data-testid={`entry-hide-${scope}`}>
-                          {t(`entry.${hidingStep(hidden, hidingKey(catalog, entry.key, scope), entry.key)}`)}: {t(`scopes.${scope}`)}
-                        </Menu.Item>
-                      );
-                    })}
-                    {own !== null && (
-                      <Menu.Item color={REMOVES} leftSection={<IconTrash size={ICON} />} onClick={() => { onAsk({ kind: "deleteEntry", entry }); }}>
-                        {t("entry.delete")}
-                      </Menu.Item>
-                    )}
-                  </Menu.Dropdown>
-                </Menu>
+                <EntryMenu place={place} catalog={catalog} entry={entry} broken={broken} busy={send.isPending} onAsk={onAsk} onHide={toggleHidden} />
               )}
             </Group>
           )}

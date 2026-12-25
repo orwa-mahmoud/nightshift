@@ -148,6 +148,7 @@ interface MeasuresProps {
  */
 const Measures = ({ use, pauses, axis, readAt }: MeasuresProps) => {
   const { t } = useTranslation(NAMESPACES.shifts);
+  const format = useFormat();
   const { name, say } = useFigureWords();
   const when = useWhen(axis);
   const [chosenAt, setChosenAt] = useState<number | null>(null);
@@ -168,7 +169,7 @@ const Measures = ({ use, pauses, axis, readAt }: MeasuresProps) => {
           max={last}
           value={samples.indexOf(told)}
           aria-label={t("computer.moment")}
-          aria-valuetext={[when(told.at), ...MEASURES.map(figureWords(told))].join(", ")}
+          aria-valuetext={format.names([when(told.at), ...MEASURES.map(figureWords(told))])}
           onChange={(event) => { setChosenAt(samples[Number(event.currentTarget.value)]?.at ?? null); }}
           onBlur={() => { setChosenAt(null); }}
         />
