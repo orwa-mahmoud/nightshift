@@ -1,7 +1,8 @@
-import type { ItemState, Plan, PlanCompetition, PlanItem } from "@contracts/plans";
+import type { Assignment, ItemState, Plan, PlanCompetition, PlanItem } from "@contracts/plans";
 import { ITEM_STATES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Accordion, Badge, Button, Code, Group, Stack, Text } from "@mantine/core";
+import { usePlainView } from "@shared/characters/characters";
 import { useFormat } from "@shared/format";
 import { Blocks } from "@shared/markdown/Blocks";
 import { InlineText } from "@shared/markdown/InlineText";
@@ -107,7 +108,10 @@ export const PlanItems = ({ items }: Readonly<{ items: readonly PlanItem[] }>) =
   const { t } = useTranslation(NAMESPACES.plans);
   const { t: tShifts } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
-  const nameOf = useAssignmentName();
+  const plain = usePlainView();
+  const assignmentName = useAssignmentName();
+  /** Who a line names; in plain view its agent alone. */
+  const nameOf = ({ character, ...agent }: Assignment): string => assignmentName(plain || character === undefined ? agent : { ...agent, character });
   const reviewSaid = (review: NonNullable<PlanItem["review"]>): string => (review === "none" ? t("reviewNone") : nameOf(review));
   const judgedBy = ({ judge, strategy }: PlanCompetition): string => {
     const names = format.names([...(judge.coordinator ? [t("agents.places.coordinator")] : []), ...judge.agents.map(nameOf), ...(judge.person ? [t("competition.you")] : [])]);
