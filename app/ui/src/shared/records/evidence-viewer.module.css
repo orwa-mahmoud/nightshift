@@ -23,6 +23,13 @@
   cursor: grabbing;
 }
 
+/* What the stage says stands on its dark ground in every colour scheme. */
+.stage [role="alert"],
+.stage [role="status"] {
+  color: var(--mantine-color-gray-1);
+  padding: 0 80px;
+}
+
 .media {
   max-width: 100%;
   max-height: 100%;
@@ -87,6 +94,7 @@
 }
 
 .frame {
+  width: 100%;
   display: flex;
   flex-direction: column;
   height: 100%;

@@ -182,15 +182,19 @@ export const AnswerForm = ({ decision, onAnswered, change = false, form }: Reado
           </SimpleGrid>
         </Stack>
         {rejectWhere && (
-          <Stack gap={4}>
-            <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="xs" role="group" aria-label={t("answer.correction")}>
+          <Stack gap={6}>
+            <Text id={`${hints}-correction`} size="sm" fw={600}>
+              {t("answer.correction")}
+            </Text>
+            <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="xs" role="group" aria-labelledby={`${hints}-correction`}>
               {CORRECTIONS.map((value) => (
                 <Button
                   key={value}
                   size="sm"
                   radius="md"
                   variant={value === correction ? "light" : "default"}
-                  h="100%"
+                  h="auto"
+                  mih={40}
                   py={8}
                   justify="flex-start"
                   aria-pressed={value === correction}
@@ -218,7 +222,7 @@ export const AnswerForm = ({ decision, onAnswered, change = false, form }: Reado
           </Stack>
         )}
         <Textarea
-          label={t(wordsLabel(answer))}
+          label={t(rejectWhere ? "answer.correctionNote" : wordsLabel(answer))}
           value={note}
           onChange={(event) => { set({ note: event.currentTarget.value }); }}
           readOnly={pending}

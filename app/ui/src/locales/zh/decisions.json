@@ -54,6 +54,7 @@
     "correction": "修正放到哪里",
     "toPlan": "将修正加入计划",
     "toDraft": "加入草稿",
+    "correctionNote": "要修正什么（可选，会随修正一起加入）",
     "correctionNeeded": "请说明修正放到哪里。",
     "planForCorrection": "修正所在的计划"
   },

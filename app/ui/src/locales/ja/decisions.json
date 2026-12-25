@@ -54,6 +54,7 @@
     "correction": "修正の行き先",
     "toPlan": "修正を計画に追加",
     "toDraft": "下書きに追加",
+    "correctionNote": "修正する内容（任意、修正と一緒に追加されます）",
     "correctionNeeded": "修正の行き先を選んでください。",
     "planForCorrection": "修正を入れる計画"
   },

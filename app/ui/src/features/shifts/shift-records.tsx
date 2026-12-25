@@ -104,7 +104,7 @@ const AllEvidence = ({ projectId, shift }: Readonly<{ projectId: string; shift: 
   if (asked && !pending && entries.length === 0 && openIndex !== null) {
     return (
       <>
-        <Button variant="light" size="xs" onClick={open} data-testid="all-evidence">
+        <Button variant="light" size="xs" style={{ alignSelf: "flex-start" }} onClick={open} data-testid="all-evidence">
           {t("receipt.evidence.all")}
         </Button>
         {unread || <Text size="sm" c="dimmed" role="status">{t("receipt.evidence.empty")}</Text>}
@@ -113,7 +113,7 @@ const AllEvidence = ({ projectId, shift }: Readonly<{ projectId: string; shift: 
   }
   return (
     <>
-      <Button variant="light" size="xs" onClick={open} loading={pending} data-testid="all-evidence">
+      <Button variant="light" size="xs" style={{ alignSelf: "flex-start" }} onClick={open} loading={pending} data-testid="all-evidence">
         {pending ? t("receipt.evidence.reading") : t("receipt.evidence.all")}
       </Button>
       {unread}

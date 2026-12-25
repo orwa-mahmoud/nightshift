@@ -89,6 +89,15 @@ describe("the evidence viewer", () => {
     expect(screen.getByText("The receipt it opened from")).toBeInTheDocument();
   });
 
+  it("steps with the keys while the switch of a pair has the focus", async () => {
+    stubFetch(() => new Response(null, { status: 200 }));
+    renderWithProviders(<Page />);
+    const viewer = await screen.findByTestId("evidence-viewer");
+    within(viewer).getByRole("radio", { name: "Before" }).focus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(within(viewer).getByTestId("evidence-place")).toHaveTextContent("2 of 4");
+  });
+
   it("follows the eye in a right-to-left language: the left key goes on, the right key goes back", async () => {
     stubFetch(() => new Response(null, { status: 200 }));
     renderWithProviders(<Page first={1} />, { dir: "rtl" });

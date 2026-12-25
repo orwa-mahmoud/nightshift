@@ -19,8 +19,14 @@ const VIEWER_LEVEL = DIALOG_LEVEL + 1;
 
 const TYPING = new Set(["INPUT", "TEXTAREA", "SELECT", "VIDEO"]);
 
-/** Whether a key press belongs to a field the person is typing in, or to a clip's own controls. */
-const isHeld = (target: EventTarget | null): boolean => target instanceof HTMLElement && (TYPING.has(target.tagName) || target.isContentEditable);
+/**
+ * Whether a key press belongs to a field the person is typing in, or to a clip's own controls. The
+ * switch of a pair holds none: up and down move it, left and right step on.
+ */
+const isHeld = (target: EventTarget | null): boolean => {
+  if (target instanceof HTMLInputElement && target.type === "radio") return false;
+  return target instanceof HTMLElement && (TYPING.has(target.tagName) || target.isContentEditable);
+};
 
 /** How a file the viewer asked for stands. */
 const FILE_STATES = { loading: "loading", shown: "shown", missing: "missing", failed: "failed" } as const;
@@ -214,7 +220,7 @@ export const EvidenceViewer = ({ projectId, shiftId, entries, openIndex, onOpen,
 
   const media = (() => {
     if (entry === undefined || file === null) {
-      return opened ? <Text size="sm" c="dimmed" role="status">{t("receipt.evidence.empty")}</Text> : null;
+      return opened ? <Text size="sm" role="status">{t("receipt.evidence.empty")}</Text> : null;
     }
     if (broken) {
       return (

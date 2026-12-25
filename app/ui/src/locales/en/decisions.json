@@ -54,6 +54,7 @@
     "correction": "Where the correction goes",
     "toPlan": "Add the correction to a plan",
     "toDraft": "Add it to the drafts",
+    "correctionNote": "What to correct (optional, it goes with the correction)",
     "correctionNeeded": "Say where the correction goes.",
     "planForCorrection": "Plan for the correction"
   },

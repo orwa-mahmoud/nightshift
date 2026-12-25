@@ -244,7 +244,7 @@ fn flatten(prefix: &str, body: &str, out: &mut Vec<String>) {
 static CONTRACT: LazyLock<Contract> = LazyLock::new(|| {
     let table = Regex::new(r"export const ([A-Z_]+)\s*(?::[^=]*)?=\s*\{").expect("compiles");
     let entry = Regex::new(
-        r#"(?s)^([A-Za-z][A-Za-z.-]*):\s*(?:"([^"]*)"|([0-9][0-9_]*)|([A-Z_]+)\.([A-Za-z]+)|\([^)]*\)\s*=>\s*`([^`]*)`)$"#,
+        r#"(?s)^([A-Za-z][A-Za-z0-9.-]*):\s*(?:"([^"]*)"|([0-9][0-9_]*)|([A-Z_]+)\.([A-Za-z]+)|\([^)]*\)\s*=>\s*`([^`]*)`)$"#,
     )
     .expect("compiles");
     let list =
@@ -563,6 +563,8 @@ mod tests {
         assert!(list("NAMED_COLORS").iter().any(|c| c == "indigo"));
         assert!(super::pattern("HEX_COLOR").is_match("#a0b1c2"));
         assert_eq!(value("CONNECTION_IDS", "apiKey"), "api-key");
+        // A key may hold a digit.
+        assert_eq!(value("RECEIPT_CLIP_TYPES", "mp4"), "video/mp4");
         assert_eq!(
             super::text("TIMELINE_PATH"),
             "/api/projects/:projectId/shifts/:shiftId/timeline"
