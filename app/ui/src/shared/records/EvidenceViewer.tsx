@@ -254,9 +254,9 @@ export const EvidenceViewer = ({ projectId, shiftId, entries, openIndex, onOpen,
         <Modal.Header style={{ borderBottom: "1px solid var(--mantine-color-default-border)" }}>
           <Group justify="space-between" wrap="nowrap" gap="md" w="100%" align="center">
             <Box style={{ minWidth: 0 }}>
-              <Modal.Title style={{ overflowWrap: "anywhere" }} data-testid="evidence-viewer-title">{title}</Modal.Title>
+              <Modal.Title style={{ overflowWrap: "anywhere" }} data-testid="evidence-viewer-title"><bdi>{title}</bdi></Modal.Title>
               {entry !== undefined && (
-                <Text size="sm" c="dimmed" data-testid="evidence-viewer-item">{entry.item}</Text>
+                <Text size="sm" c="dimmed" data-testid="evidence-viewer-item"><bdi>{entry.item}</bdi></Text>
               )}
             </Box>
             <Group gap="xs" wrap="nowrap" style={{ flex: "none" }}>
