@@ -2,17 +2,25 @@
 //! wherever it is. Nothing measures it by itself. Whoever asks gets the last figure at once, and
 //! one that is out of date is measured again by a process beside the caller, one for a project.
 
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::{fmt, fs, io};
 
 use nightshift_domain::bytes::size;
-use nightshift_domain::layout::shifts;
+use nightshift_domain::layout::{
+    is_per_shift, layout_version, shift_tail, shifts, LAYOUT_VERSION,
+};
+use nightshift_domain::lifecycle::{Lifecycle, Writer};
+use nightshift_domain::made_again::{filled, is_named_so, keeps_all, may_be_kept, Filled};
 
 use crate::computer_use::{self, is_older, launch, ONCE, PROJECT_DISK};
+use crate::ignored::is_a_tools;
 use crate::lock::{self, PidLock};
 use crate::site::Site;
+use crate::state_dir::{is_plain_file, is_plain_folder};
 use crate::{
-    archive, checkouts, clock, disk_use, filed_shift, record_files, records, worktree_aside, write,
+    archive, checkouts, clock, disk_use, filed_shift, paths, record_files, records, retention,
+    worktree_aside, write,
 };
 
 /// The layout key of the folder the figure is kept in.
@@ -25,6 +33,44 @@ const LOCK: &str = ".lock";
 const AT: &str = "at";
 const BYTES: &str = "bytes";
 const FAILED: &str = "failed";
+const WORKTREES: &str = "worktrees";
+const BUILD: &str = "build";
+const LOGS: &str = "logs";
+const RECORDS: &str = "records";
+const TREES: &str = "trees";
+
+/// The four parts a figure is made of. They add up to the total.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Parts {
+    /// Worktrees, without the build output in them.
+    pub worktrees: u64,
+    /// Build output inside worktrees.
+    pub build: u64,
+    /// What agents' programs printed.
+    pub logs: u64,
+    /// Everything else in the records folder.
+    pub records: u64,
+}
+
+impl Parts {
+    /// The four together.
+    #[must_use]
+    pub const fn total(self) -> u64 {
+        self.worktrees + self.build + self.logs + self.records
+    }
+}
+
+/// One worktree's own figures.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tree {
+    pub path: PathBuf,
+    /// Its size, build output included.
+    pub bytes: u64,
+    /// The build output in it.
+    pub build: u64,
+    /// The shift it belongs to, by the name its folder has.
+    pub shift: String,
+}
 
 /// What is known of the disk a project takes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,6 +81,10 @@ pub enum Known {
         bytes: u64,
         /// When, in milliseconds since 1970.
         at: i64,
+        /// The four parts, once a measurement that keeps them has been made.
+        parts: Option<Parts>,
+        /// Each worktree, once a measurement that keeps them has been made.
+        trees: Vec<Tree>,
     },
     /// Why it could not be measured.
     Failed(String),
@@ -45,7 +95,7 @@ impl fmt::Display for Known {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Unmeasured => f.write_str("being measured, ask again in a moment"),
-            Self::Measured { bytes, at } => {
+            Self::Measured { bytes, at, .. } => {
                 write!(f, "{}, measured {}", size(*bytes), computer_use::time(*at))
             }
             Self::Failed(why) => write!(f, "could not be read: {why}"),
@@ -84,14 +134,21 @@ pub fn measure(site: &Site) -> Result<(), String> {
     if !is_due(&folder) {
         return Ok(());
     }
-    let measured = folders(site)
-        .and_then(|all| disk_use::of(&all))
-        .map_err(|e| e.to_string());
-    let (name, value) = match &measured {
-        Ok(bytes) => (BYTES, bytes.to_string()),
-        Err(why) => (FAILED, why.replace('\n', " ")),
+    let measured = figure(site);
+    let text = match &measured {
+        Ok(figure) => kept(figure),
+        Err(why) => {
+            eprintln!(
+                "nightshift: the disk of {} could not be read: {why}",
+                site.state().root().display()
+            );
+            format!(
+                "{AT}={}\n{FAILED}={}\n",
+                clock::epoch_millis(),
+                why.replace('\n', " ")
+            )
+        }
     };
-    let text = format!("{AT}={}\n{name}={value}\n", clock::epoch_millis());
     write::replace(&folder.join(MEASURED), &text).map_err(unkept)?;
     measured
         .map(drop)
@@ -104,7 +161,9 @@ fn place(site: &Site) -> Option<PathBuf> {
 }
 
 fn is_due(folder: &Path) -> bool {
-    is_older(&folder.join(MEASURED), disk_use::EVERY)
+    let file = folder.join(MEASURED);
+    is_older(&file, disk_use::EVERY)
+        || (records::field(&file, BYTES).is_some() && records::field(&file, WORKTREES).is_none())
 }
 
 fn known(folder: &Path) -> Known {
@@ -112,20 +171,243 @@ fn known(folder: &Path) -> Known {
     let bytes = told(BYTES).and_then(|bytes| bytes.parse().ok());
     let at = told(AT).and_then(|at| at.parse().ok());
     match bytes.zip(at) {
-        Some((bytes, at)) => Known::Measured { bytes, at },
+        Some((bytes, at)) => Known::Measured {
+            bytes,
+            at,
+            parts: parts_of(&told),
+            trees: trees_of(&told),
+        },
         None => told(FAILED).map_or(Known::Unmeasured, Known::Failed),
     }
 }
 
-/// The records folder and every worktree that a live or a filed shift, or one of its agents, names.
-fn folders(site: &Site) -> io::Result<Vec<PathBuf>> {
-    let worktrees = worktree_records(site)?;
-    let worktrees = worktrees
+fn parts_of(told: &impl Fn(&str) -> Option<String>) -> Option<Parts> {
+    Some(Parts {
+        worktrees: told(WORKTREES)?.parse().ok()?,
+        build: told(BUILD)?.parse().ok()?,
+        logs: told(LOGS)?.parse().ok()?,
+        records: told(RECORDS)?.parse().ok()?,
+    })
+}
+
+fn trees_of(told: &impl Fn(&str) -> Option<String>) -> Vec<Tree> {
+    let Some(count) = told(TREES).and_then(|n| n.parse::<usize>().ok()) else {
+        return Vec::new();
+    };
+    (0..count)
+        .filter_map(|i| {
+            Some(Tree {
+                path: PathBuf::from(told(&format!("tree{i}.path"))?),
+                bytes: told(&format!("tree{i}.bytes"))?.parse().ok()?,
+                build: told(&format!("tree{i}.build"))?.parse().ok()?,
+                shift: told(&format!("tree{i}.shift"))?,
+            })
+        })
+        .collect()
+}
+
+fn kept(figure: &Figure) -> String {
+    let mut text = format!(
+        "{AT}={}\n{BYTES}={}\n{WORKTREES}={}\n{BUILD}={}\n{LOGS}={}\n{RECORDS}={}\n{TREES}={}\n",
+        clock::epoch_millis(),
+        figure.parts.total(),
+        figure.parts.worktrees,
+        figure.parts.build,
+        figure.parts.logs,
+        figure.parts.records,
+        figure.trees.len()
+    );
+    for (i, tree) in figure.trees.iter().enumerate() {
+        let path = tree.path.display().to_string().replace('\n', " ");
+        let shift = tree.shift.replace('\n', " ");
+        text.push_str(&format!(
+            "tree{i}.path={path}\ntree{i}.bytes={}\ntree{i}.build={}\ntree{i}.shift={shift}\n",
+            tree.bytes, tree.build
+        ));
+    }
+    text
+}
+
+struct Figure {
+    parts: Parts,
+    trees: Vec<Tree>,
+}
+
+/// One walk of the records folder and every worktree, each counted path put in one part.
+fn figure(site: &Site) -> Result<Figure, String> {
+    let trees = named_worktrees(site).map_err(|e| e.to_string())?;
+    let logs = log_places(site).map_err(|e| e.to_string())?;
+    let folders = folders_of(site, &trees);
+    let mut parts = Parts::default();
+    let mut sizes: BTreeMap<PathBuf, (u64, u64)> = BTreeMap::new();
+    let mut tools: HashMap<(PathBuf, String), bool> = HashMap::new();
+    disk_use::walk(&folders, |path, room| {
+        let part = part_of(path, &trees, &logs, &mut tools);
+        match part {
+            Part::Worktrees => parts.worktrees += room,
+            Part::Build => parts.build += room,
+            Part::Logs => parts.logs += room,
+            Part::Records => parts.records += room,
+        }
+        if let Some(tree) = owner(path, &trees) {
+            let slot = sizes.entry(tree.path.clone()).or_default();
+            slot.0 += room;
+            if part == Part::Build {
+                slot.1 += room;
+            }
+        }
+    })
+    .map_err(|e| e.to_string())?;
+    let trees = trees
+        .into_iter()
+        .map(|tree| {
+            let (bytes, build) = sizes.get(&tree.path).copied().unwrap_or((0, 0));
+            Tree {
+                path: tree.shown,
+                bytes,
+                build,
+                shift: tree.shift,
+            }
+        })
+        .collect();
+    Ok(Figure { parts, trees })
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Part {
+    Worktrees,
+    Build,
+    Logs,
+    Records,
+}
+
+struct Place {
+    path: PathBuf,
+    shown: PathBuf,
+    shift: String,
+}
+
+fn owner<'a>(path: &Path, trees: &'a [Place]) -> Option<&'a Place> {
+    trees
         .iter()
-        .filter_map(|record| worktree_aside::named_by(record));
-    Ok(std::iter::once(site.state().root().to_path_buf())
-        .chain(worktrees)
-        .collect())
+        .filter(|tree| path.starts_with(&tree.path))
+        .max_by_key(|tree| tree.path.as_os_str().len())
+}
+
+fn part_of(
+    path: &Path,
+    trees: &[Place],
+    logs: &[PathBuf],
+    tools: &mut HashMap<(PathBuf, String), bool>,
+) -> Part {
+    if let Some(tree) = owner(path, trees) {
+        return if is_build(path, &tree.path, tools) {
+            Part::Build
+        } else {
+            Part::Worktrees
+        };
+    }
+    if logs.iter().any(|log| path == log || path.starts_with(log)) {
+        Part::Logs
+    } else {
+        Part::Records
+    }
+}
+
+/// Whether `path` in the worktree `tree` is build output a tool makes again. Evidence and what a
+/// person may keep in the same folder are not.
+fn is_build(path: &Path, tree: &Path, tools: &mut HashMap<(PathBuf, String), bool>) -> bool {
+    let Ok(rel) = path.strip_prefix(tree) else {
+        return false;
+    };
+    let names: Vec<String> = rel
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect();
+    if names.iter().any(|name| keeps_all(name)) {
+        return false;
+    }
+    let mut entry = String::new();
+    let mut within: Option<Filled> = None;
+    let mut up: Vec<String> = Vec::new();
+    for (i, name) in names.iter().enumerate() {
+        if !entry.is_empty() {
+            entry.push('/');
+        }
+        entry.push_str(name);
+        let last = i + 1 == names.len();
+        if within.is_none() {
+            if filled(name).is_some() && tools_of(tree, &entry, tools) {
+                within = filled(name);
+                up.clear();
+                continue;
+            }
+            if last && is_named_so(name) {
+                return true;
+            }
+        } else if !last {
+            up.push(name.to_ascii_lowercase());
+        }
+    }
+    let Some(filled) = within else {
+        return false;
+    };
+    let Some(name) = names.last() else {
+        return true;
+    };
+    if fs::symlink_metadata(path).is_ok_and(|m| m.is_dir()) {
+        return true;
+    }
+    if is_named_so(name) {
+        return true;
+    }
+    !may_be_kept(name, filled, &up)
+}
+
+fn tools_of(tree: &Path, entry: &str, tools: &mut HashMap<(PathBuf, String), bool>) -> bool {
+    *tools
+        .entry((tree.to_path_buf(), entry.to_owned()))
+        .or_insert_with(|| is_a_tools(tree, entry))
+}
+
+/// The records folder and every worktree that a live or a filed shift, or one of its agents, names.
+fn folders_of(site: &Site, trees: &[Place]) -> Vec<PathBuf> {
+    std::iter::once(site.state().root().to_path_buf())
+        .chain(trees.iter().map(|tree| tree.shown.clone()))
+        .collect()
+}
+
+/// Every worktree a live or a filed shift, or one of its agents, names, with the shift it is of.
+fn named_worktrees(site: &Site) -> io::Result<Vec<Place>> {
+    let mut out = Vec::new();
+    if site.keeps_shifts() {
+        for name in shifts(site.state()) {
+            let of = site.for_shift(&name);
+            let shift = of.parent_shift().unwrap_or_else(|| name.clone());
+            add_records(&mut out, &shift, &checkouts::records(&of));
+        }
+    } else {
+        add_records(&mut out, "", &checkouts::records(site));
+    }
+    for (shift, dir) in filed_named(site)? {
+        let only = filed_shift::in_folder(site.table(), &dir, "shift-worktree");
+        let runtime = only.as_deref().and_then(Path::parent);
+        add_records(&mut out, &shift, &runtime.map_or_default(checkouts::records_in));
+    }
+    Ok(out)
+}
+
+fn add_records(out: &mut Vec<Place>, shift: &str, records: &[(String, PathBuf)]) {
+    for (_, record) in records {
+        let Some(shown) = worktree_aside::named_by(record) else {
+            continue;
+        };
+        out.push(Place {
+            path: paths::resolved_as_far(&shown),
+            shown,
+            shift: shift.to_owned(),
+        });
+    }
 }
 
 /// Every record of a worktree that a live or a filed shift, or one of its agents, works or worked
@@ -152,20 +434,102 @@ pub fn worktree_records(site: &Site) -> io::Result<Vec<PathBuf>> {
     Ok(all)
 }
 
-/// The folder of every shift filed in the project's archive, and of each of its agents.
-fn filed(site: &Site) -> io::Result<Vec<PathBuf>> {
+/// The folder of every shift filed in the project's archive, and of each of its agents, with the
+/// name of the shift each belongs to.
+fn filed_named(site: &Site) -> io::Result<Vec<(String, PathBuf)>> {
     let Some(root) = archive::root(site) else {
         return Ok(Vec::new());
     };
     let mut out = Vec::new();
     for shift in filed_shift::folders(&root)? {
+        let name = shift
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         let agents = filed_shift::agents_folder(&shift);
         let (names, _) = record_files::entries(&agents)
             .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", agents.display())))?;
-        out.extend(names.iter().map(|name| agents.join(name)));
-        out.push(shift);
+        out.extend(names.iter().map(|agent| (name.clone(), agents.join(agent))));
+        out.push((name, shift));
     }
     Ok(out)
+}
+
+/// The folder of every shift filed in the project's archive, and of each of its agents.
+fn filed(site: &Site) -> io::Result<Vec<PathBuf>> {
+    Ok(filed_named(site)?.into_iter().map(|(_, dir)| dir).collect())
+}
+
+/// The logs retention counts as what programs wrote: each shift's and agent's, and the shared ones.
+fn log_places(site: &Site) -> io::Result<Vec<PathBuf>> {
+    let mut out = runtime_logs(site);
+    let version = layout_version(site.state());
+    if site.keeps_shifts() {
+        for name in shifts(site.state()) {
+            let of = site.for_shift(&name);
+            add_logs(&of, &mut out);
+        }
+    } else {
+        add_logs(site, &mut out);
+    }
+    if let Some(root) = archive::root(site) {
+        for shift in filed_shift::folders(&root)? {
+            add_filed_logs(site, version, &shift, &mut out);
+            let agents = filed_shift::agents_folder(&shift);
+            let (names, _) = record_files::entries(&agents)
+                .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", agents.display())))?;
+            for name in names {
+                add_filed_logs(site, version, &agents.join(name), &mut out);
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn add_logs(of: &Site, out: &mut Vec<PathBuf>) {
+    for (key, _) in retention::RAW_LOGS {
+        if let Some(path) = of.path(key).filter(|p| fs::symlink_metadata(p).is_ok()) {
+            out.push(paths::resolved_as_far(&path));
+        }
+    }
+}
+
+fn add_filed_logs(site: &Site, version: u32, home: &Path, out: &mut Vec<PathBuf>) {
+    for (key, _) in retention::RAW_LOGS {
+        let Some(row) = site.table().path_at(version, key) else {
+            continue;
+        };
+        let tail = shift_tail(row).unwrap_or(row);
+        let path = home.join(tail);
+        if fs::symlink_metadata(&path).is_ok() {
+            out.push(paths::resolved_as_far(&path));
+        }
+    }
+}
+
+/// The runtime logs the newest layout keeps outside any run.
+fn runtime_logs(site: &Site) -> Vec<PathBuf> {
+    let ns = site.state().root();
+    let Ok(classes) = crate::lifecycle_table() else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for class in classes.values() {
+        let shared = site
+            .table()
+            .path_at(LAYOUT_VERSION, &class.key)
+            .is_some_and(|p| !is_per_shift(p));
+        if class.lifecycle != Lifecycle::Historical || class.writer != Writer::Host || !shared {
+            continue;
+        }
+        let Some(rel) = site.layout().relative(&class.key, "") else {
+            continue;
+        };
+        let path = ns.join(&rel);
+        if is_plain_file(&path) || is_plain_folder(&path) {
+            out.push(paths::resolved_as_far(&path));
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -209,14 +573,65 @@ mod tests {
 
         measure(&site).expect("it is measured");
         let first = ask_nobody(&site);
-        let Known::Measured { bytes, .. } = first else {
+        let Known::Measured { bytes, parts, .. } = first.clone() else {
             panic!("a figure: {first:?}");
         };
         assert!(is_about(bytes, 2), "{bytes}");
+        let parts = parts.expect("the parts");
+        assert_eq!(parts.total(), bytes);
+        assert!(parts.worktrees > 0, "{parts:?}");
 
         file(&outside.join("three"));
         measure(&site).expect("it is not due");
         assert_eq!(ask_nobody(&site), first);
+        write::drop_path(&root).expect("the folder is removed");
+    }
+
+    #[test]
+    fn the_parts_add_up_and_evidence_in_build_output_is_not_build() {
+        let root = std::env::temp_dir().join(format!("ns-project-disk-parts-{}", std::process::id()));
+        write::drop_path(&root).expect("the folder is clear");
+        let project = root.join("harbor");
+        let site = Site::open(&project, None).expect("the site opens");
+        fs::create_dir_all(site.state().root()).expect("the records");
+        fs::write(site.path("state-version").expect("a place"), "4\n").expect("it is written");
+        let worktree = site.state().root().join("worktrees/night");
+        fs::create_dir_all(worktree.join("target/evidence")).expect("the worktree");
+        fs::write(worktree.join("Cargo.toml"), "[package]\nname = \"n\"\n").expect("a build file");
+        file(&worktree.join("own"));
+        file(&worktree.join("target/made"));
+        file(&worktree.join("target/evidence/shot"));
+        let log = site
+            .for_shift("night")
+            .path("worker-output")
+            .expect("a place");
+        fs::create_dir_all(log.parent().expect("a folder")).expect("the runtime");
+        file(&log);
+        works_in(
+            &site
+                .for_shift("night")
+                .path("shift-worktree")
+                .expect("a place"),
+            &worktree,
+        );
+
+        measure(&site).expect("it is measured");
+        let Known::Measured {
+            bytes,
+            parts: Some(parts),
+            trees,
+            ..
+        } = ask_nobody(&site)
+        else {
+            panic!("a figure with parts");
+        };
+        assert_eq!(parts.total(), bytes);
+        assert!(parts.build > 0, "{parts:?}");
+        assert!(parts.logs > 0, "{parts:?}");
+        assert!(parts.worktrees > 0, "{parts:?}");
+        let tree = trees.iter().find(|t| t.path == worktree).expect("the worktree");
+        assert_eq!(tree.bytes, tree.build + (tree.bytes - tree.build));
+        assert!(tree.build > 0 && tree.bytes > tree.build, "{tree:?}");
         write::drop_path(&root).expect("the folder is removed");
     }
 

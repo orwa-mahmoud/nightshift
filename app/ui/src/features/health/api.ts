@@ -1,5 +1,6 @@
-import type { CleanHistoryEntry, CleanPass, CleanRequest, ProjectHealth, LeftWorktreesResponse, RepairResponse, SupportFile as SavedSupportFile, WorktreeRemoval } from "@contracts/health";
-import { HEALTH_PATHS, HEALTH_STATES } from "@contracts/health";
+import type { CleanHistoryEntry, CleanPass, CleanRequest, ProjectHealth, LeftWorktreesResponse, ProjectStorage, RepairResponse, SupportFile as SavedSupportFile, WorktreeRemoval } from "@contracts/health";
+import { HEALTH_PATHS, HEALTH_STATES, STORAGE_COLOURS, STORAGE_STATES } from "@contracts/health";
+import { COMPUTER_USE_EVERY_MS } from "@shared/computer-use/figures";
 import { PROJECT_STATES, type ProjectSummary } from "@contracts/projects";
 import type { Cleaning, CleaningAnswer, PromoteAnswer, PromoteRequest, PulledAcceptance, Room, SharingChange, SharingChangeAnswer, SharingState } from "@contracts/sharing";
 import { SHARING_PATHS } from "@contracts/sharing";
@@ -42,6 +43,31 @@ export const useHealth = () => {
 /** One project's health. */
 export const useProjectHealth = (projectId: string) =>
   useQuery(projectHealthQuery(projectId));
+
+const STORAGE_STATE_WORDS: ReadonlySet<string> = new Set(Object.values(STORAGE_STATES));
+const STORAGE_COLOUR_WORDS: ReadonlySet<string> = new Set(Object.values(STORAGE_COLOURS));
+
+/** Whether an answer is a project's storage, and not another call's body. */
+export const isProjectStorage = (value: unknown): value is ProjectStorage => {
+  if (typeof value !== "object" || value === null) return false;
+  const answer = value as { state?: unknown; colour?: unknown };
+  return typeof answer.state === "string" && STORAGE_STATE_WORDS.has(answer.state) && typeof answer.colour === "string" && STORAGE_COLOUR_WORDS.has(answer.colour);
+};
+
+const waitingForStorage = (data: ProjectStorage | undefined): boolean =>
+  data !== undefined && (data.state === STORAGE_STATES.unmeasured || (data.state === STORAGE_STATES.measured && data.parts === null));
+
+/** How much room a project's Nightshift folder takes. The last figure shows at once; a first look asks again until it is there. */
+export const useProjectStorage = (projectId: string) =>
+  useQuery({
+    queryKey: QUERY_KEYS.projectStorage(projectId),
+    queryFn: async ({ signal }) => {
+      const answer = await getJson<unknown>(fillPath(HEALTH_PATHS.storage, { projectId }), signal);
+      if (!isProjectStorage(answer)) throw new Error("the storage answer is not a project's storage");
+      return answer;
+    },
+    refetchInterval: ({ state }) => (waitingForStorage(state.data) ? COMPUTER_USE_EVERY_MS : false),
+  });
 
 const runRepair = (projectId: string, fix: readonly string[]) => sendJson<RepairResponse>(fillPath(HEALTH_PATHS.repairs, { projectId }), "POST", { fix });
 

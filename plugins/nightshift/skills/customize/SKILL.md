@@ -84,6 +84,7 @@ line of meaning. Nothing is asked line by line.
 - **Storage location** — the folder the project keeps its records in and what chose it, as `ns records-folder`
   prints it. Change it as `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/setup/records-folder.md` says.
 - **Retention** — `retention.runtimeLogDays`, `retention.archiveDays`, `retention.policies`, `retention.exclude`, `retention.pin`.
+- **Storage** — `disk.warnAt` and `disk.alertAt`, in megabytes: when the project's Health page turns the Nightshift folder's size yellow and red. Shipped 500 and 2048. `0` turns that one off; both `0` turns the warning off.
 - **Sharing** — what the project shares through Git and what stays in the person's room, as
   `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" share` shows it: each category and path, its Git state,
   links others cannot follow, sensitive paths, and pulled changes waiting for acceptance; and the

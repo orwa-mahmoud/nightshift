@@ -870,6 +870,32 @@
     },
     "removed": "已移除 {{folder}}。它的分支 {{branch}} 会保留。"
   },
+  "storage": {
+    "title": "存储",
+    "about": "这个项目的 Nightshift 文件夹占用多少空间，包括工作树。",
+    "measuring": "正在测量。",
+    "unread": "无法读取这个项目的 Nightshift 文件夹。",
+    "measured": "测量于 {{when}}。",
+    "under": "低于两项限度。",
+    "colour": {
+      "warn": "超过提醒限度",
+      "alert": "超过警告限度"
+    },
+    "parts": {
+      "worktrees": "工作树（不含其中的构建产物）：{{size}}",
+      "build": "工作树内的构建产物：{{size}}",
+      "logs": "智能体日志：{{size}}",
+      "records": "记录：{{size}}"
+    },
+    "tree": "{{shift}}：{{size}}，其中 {{build}} 是构建产物。",
+    "open": "这个班次仍在进行。归档之前，它的工作树会留下。",
+    "archiveTip": "这个班次已结束且尚未归档。归档后会去掉它的工作树。",
+    "removeTip": "这个班次已归档。移除会去掉工作树；分支和提交仍在。",
+    "archive": "归档它",
+    "buildTip": "构建产物是构建会再生成的内容。同一文件夹里的证据、报告和结果会留下。",
+    "logsTip": "日志是智能体程序打印的内容。",
+    "logsLink": "历史清理"
+  },
   "notSetUp": "这个项目还没有设置。",
   "setUp": "设置项目",
   "unread": "无法读取这个项目的健康状况。请重试；如果仍然如此，可能是无法访问项目的文件夹。"

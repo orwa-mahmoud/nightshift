@@ -18,6 +18,7 @@ import { useProjectHealth } from "./api";
 import { Findings } from "./Findings";
 import { Maintenance } from "./Maintenance";
 import { Sharing } from "./Sharing";
+import { Storage } from "./Storage";
 import { SupportFile } from "./SupportFile";
 
 /** The parts of a project's health: what needs a look, what can be tidied away, and what it shares through Git. */
@@ -92,6 +93,7 @@ export const HealthPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
           <div hidden={view !== VIEWS.sharing}>
             <Sharing projectId={projectId} />
           </div>
+          <Storage projectId={projectId} />
         </>
       )}
     </Stack>

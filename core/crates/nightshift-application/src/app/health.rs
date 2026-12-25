@@ -5,12 +5,19 @@
 
 use std::path::Path;
 
+use nightshift_domain::disk::{self, DEFAULT_ALERT_AT, DEFAULT_WARN_AT};
+use nightshift_domain::shift_records::ShiftState;
+use nightshift_infra::project_disk::{self, Known};
+use nightshift_infra::rules_loader;
+use nightshift_infra::site::Site;
 use serde_json::{json, Value};
 
 use super::contract::value;
 use super::plugin::NoCopy;
 use super::projects::{self, State, Summary};
+use super::shifts::{self, Role, Shift};
 use super::verbs::{self, VerbError};
+use crate::left_worktrees::{self, Left};
 use crate::verbs::clean::Logged;
 
 /// Why a health or retention request was not answered.
@@ -94,6 +101,141 @@ fn project(id: &str) -> Result<Summary, HealthError> {
 /// No such project, or the project list cannot be read.
 pub fn one(id: &str) -> Result<Value, HealthError> {
     project(id).map(|p| of(&p))
+}
+
+/// How much room the project's Nightshift folder takes: the last figure at once, its parts, and
+/// the colour against the project's limits. Measuring never holds the answer.
+///
+/// # Errors
+/// No such project, or the project list cannot be read.
+pub fn storage(id: &str) -> Result<Value, HealthError> {
+    let p = project(id)?;
+    if matches!(p.state, State::NotSetUp) {
+        return Ok(empty_storage("notSetUp", DEFAULT_WARN_AT, DEFAULT_ALERT_AT));
+    }
+    let site = Site::open(Path::new(&p.path), None).map_err(|e| {
+        HealthError::Unreadable(format!(
+            "the records of {} cannot be read: {e}",
+            p.path
+        ))
+    })?;
+    let (warn_at, alert_at) = limits(&site);
+    let known = project_disk::ask(&site);
+    Ok(storage_json(
+        &p,
+        &known,
+        warn_at,
+        alert_at,
+        &shifts::all(Path::new(&p.path)).unwrap_or_default(),
+        &left_worktrees::all(Path::new(&p.path)).unwrap_or_default(),
+    ))
+}
+
+fn limits(site: &Site) -> (u64, u64) {
+    let rules = rules_loader::in_force(site);
+    let of = |key: &str, default: u64| {
+        rules
+            .as_ref()
+            .and_then(|r| r.get_in("disk", key))
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(default)
+    };
+    (of("warnAt", DEFAULT_WARN_AT), of("alertAt", DEFAULT_ALERT_AT))
+}
+
+fn empty_storage(state: &str, warn_at: u64, alert_at: u64) -> Value {
+    json!({
+        "state": value("STORAGE_STATES", state),
+        "bytes": null,
+        "at": null,
+        "colour": value("STORAGE_COLOURS", "none"),
+        "warnAt": warn_at,
+        "alertAt": alert_at,
+        "parts": null,
+        "trees": [],
+    })
+}
+
+fn storage_json(
+    p: &Summary,
+    known: &Known,
+    warn_at: u64,
+    alert_at: u64,
+    shifts: &[Shift],
+    left: &[Left],
+) -> Value {
+    match known {
+        Known::Unmeasured => empty_storage("unmeasured", warn_at, alert_at),
+        Known::Failed(why) => {
+            eprintln!(
+                "ns ui: the disk of {} could not be read: {why}",
+                p.path
+            );
+            empty_storage("failed", warn_at, alert_at)
+        }
+        Known::Measured {
+            bytes,
+            at,
+            parts,
+            trees,
+        } => {
+            let colour = disk::colour(*bytes, warn_at, alert_at);
+            json!({
+                "state": value("STORAGE_STATES", "measured"),
+                "bytes": bytes,
+                "at": at,
+                "colour": value("STORAGE_COLOURS", colour.word()),
+                "warnAt": warn_at,
+                "alertAt": alert_at,
+                "parts": parts.map(|parts| json!({
+                    "worktrees": parts.worktrees,
+                    "build": parts.build,
+                    "logs": parts.logs,
+                    "records": parts.records,
+                })),
+                "trees": trees.iter().map(|tree| tree_json(tree, shifts, left)).collect::<Vec<_>>(),
+            })
+        }
+    }
+}
+
+fn tree_json(
+    tree: &project_disk::Tree,
+    shifts: &[Shift],
+    left: &[Left],
+) -> Value {
+    let found = shifts.iter().find(|shift| {
+        shift.role == Role::Shift
+            && (shift.live_name == tree.shift
+                || shift.id == tree.shift
+                || shift.archive.as_deref() == Some(tree.shift.as_str())
+                || shift
+                    .dir
+                    .file_name()
+                    .is_some_and(|name| name == tree.shift.as_str()))
+    });
+    let standing = found.map_or("open", |shift| {
+        if shift.archive.is_some() {
+            "archived"
+        } else if matches!(shift.state, ShiftState::Ended | ShiftState::Stopped) {
+            "archivable"
+        } else {
+            "open"
+        }
+    });
+    let leftover = left.iter().find(|one| one.path == tree.path);
+    let stays = leftover.and_then(|one| one.stays.as_ref().map(|(why, _)| *why));
+    let can_remove = standing == "archived" && leftover.is_some_and(|one| one.stays.is_none());
+    json!({
+        "path": tree.path.display().to_string(),
+        "bytes": tree.bytes,
+        "build": tree.build,
+        "shift": found.map_or_else(|| tree.shift.clone(), |shift| shift.title.clone()),
+        "shiftId": found.map(|shift| shift.id.clone()),
+        "standing": value("STORAGE_STANDING", standing),
+        "stays": stays,
+        "canRemove": can_remove,
+    })
 }
 
 /// Run the fix `body` names, when one of the project's findings names exactly that, and answer

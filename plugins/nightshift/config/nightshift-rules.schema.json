@@ -1259,6 +1259,23 @@
         }
       }
     },
+    "disk": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional. When the app warns that a project's Nightshift folder has grown. Both figures are megabytes. A missing block warns at 500 and alerts at 2048. A project's own, never a plan's or a shift's.",
+      "properties": {
+        "warnAt": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Megabytes at which the figure turns yellow. 0 never warns at this limit. Missing or invalid is treated as 500."
+        },
+        "alertAt": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Megabytes at which the figure turns red. 0 never alerts. Missing or invalid is treated as 2048. Both 0 turns the warning off."
+        }
+      }
+    },
     "loopGuard": {
       "type": "object",
       "additionalProperties": false,

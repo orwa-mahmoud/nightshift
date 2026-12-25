@@ -93,6 +93,7 @@ const SETTINGS_BLOCKS: &[&str] = &[
     "askOwner",
     "schedule",
     "loopGuard",
+    "disk",
     "cleanup",
     "signing",
 ];

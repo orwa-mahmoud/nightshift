@@ -301,5 +301,9 @@
     },
     "removed": "{{name}} 已从你的列表移除。它的文件仍在原处。",
     "purged": "{{name}} 已从你的列表移除，{{folder}} 中的 Nightshift 文件已删除。"
+  },
+  "storage": {
+    "warn": "{{size}}，超过提醒限度",
+    "alert": "{{size}}，超过警告限度"
   }
 }

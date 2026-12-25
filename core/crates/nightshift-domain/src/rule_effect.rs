@@ -43,6 +43,7 @@ const REACH: &[(&str, Reach)] = &[
     ("clockOutReminder", Reach::Shift),
     ("clockOutReminderLimit", Reach::Shift),
     ("clockOutReminderMode", Reach::Shift),
+    ("disk", Reach::Project),
     ("edgeCases", Reach::Project),
     ("elevation", Reach::Shift),
     ("expectedEmail", Reach::Shift),

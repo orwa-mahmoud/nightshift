@@ -120,6 +120,16 @@ When one running shift does not tell a figure, the project's is not told either:
 it. The project's disk is measured only when someone looks, at most every ten minutes and beside the answer,
 so the first look has none yet.
 
+**Storage**, on a project's Health page, shows the same figure: the total, its colour, and the four parts
+(worktrees without their build output, build output inside them, agents' logs, and records), with when it
+was measured. A first look says it is being measured, and the page asks again until the figure is there.
+A folder that could not be read says so. Each large part has a tip and, where something already clears it,
+its button: **Archive it** on a finished shift that is not archived, **Remove** on a worktree of an archived
+shift, and History cleanup for logs. A worktree of a shift that is still open says so and has no button.
+Nothing is removed without the click. On **Projects**, a project over a limit shows a small badge with the
+total and words for the colour; under both limits it shows nothing. The limits are
+[`disk.warnAt` and `disk.alertAt`](knobs.md#how-much-room-the-nightshift-folder-takes).
+
 The record is one small file in the shift's folder. A long shift's older samples are joined, and the highest
 of each figure is kept. To record nothing, turn off **Record use of the computer** in the settings, for a
 project or for one shift: [`shift.recordComputerUse`](knobs.md#shift-handoff-and-archive).
