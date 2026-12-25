@@ -180,6 +180,9 @@ export const plainText = (inline: readonly Inline[]): string =>
     })
     .join("");
 
+/** One line of Markdown as its words, without their marks, for where only plain text can stand, such as a name for a screen reader. */
+export const plainWords = (source: string): string => plainText(parseInline(source));
+
 const indentOf = (line: string): number => (/^\s*/.exec(line.replaceAll("\t", TAB))?.[0] ?? "").length;
 
 const cellsOf = (line: string): string[] => {

@@ -9,7 +9,7 @@ import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import classes from "@shared/approval/approval.module.css";
 import type { ShiftTargetProps } from "@shared/approval/shift-target";
-import { parseInline, plainText } from "@shared/markdown/parse";
+import { plainWords } from "@shared/markdown/parse";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
@@ -31,8 +31,6 @@ const readTarget = async (projectId: string, shiftId: string): Promise<Target> =
   return { shift, agent: named.role === AGENT_ROLES.coordinator ? null : named, working: atWork(shift, shift.items, timeline) };
 };
 
-const plain = (title: string): string => plainText(parseInline(title));
-
 /** Exactly what a call on a shift acts on and, when it stops something, whether anybody else stops with it. */
 export const ShiftTarget = ({ projectId, shiftId, action, does }: Readonly<ShiftTargetProps>) => {
   const { t } = useTranslation(NAMESPACES.approval);
@@ -51,7 +49,7 @@ export const ShiftTarget = ({ projectId, shiftId, action, does }: Readonly<Shift
   }
   const { shift, agent, working } = data;
   const numberOf = (itemId: string | null) => shift.items.find((item) => item.id === itemId)?.number;
-  const title = plain(shift.title);
+  const title = plainWords(shift.title);
   const named = working.agents.map((worker) => {
     const number = numberOf(worker.itemId);
     return number === undefined ? workerName(worker) : tShifts("floor.onItem", { who: workerName(worker), number });

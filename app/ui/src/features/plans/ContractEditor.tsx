@@ -6,13 +6,13 @@ import { PlanContract } from "@shared/records/PlanView";
 import { IconPlus } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { titleText } from "./item-title";
 import { TextEditor } from "./TextEditor";
+import { plainWords } from "@shared/markdown/parse";
 
 const NO_SECTION: PlanSection = { heading: "", text: "", revision: "" };
 
 /** One section of a plan's contract as it is now, by its heading as a person reads it, without its Markdown; an empty one when the contract has none by that heading. */
-export const sectionOf = (plan: Plan, heading: string): PlanSection => plan.sections.find((section) => titleText(section.heading).trim().toLowerCase() === heading.toLowerCase()) ?? NO_SECTION;
+export const sectionOf = (plan: Plan, heading: string): PlanSection => plan.sections.find((section) => plainWords(section.heading).trim().toLowerCase() === heading.toLowerCase()) ?? NO_SECTION;
 
 /** A plan's contract: its sections to read, each with a way to change it, and a new one. */
 export const ContractEditor = ({ projectId, plan }: Readonly<{ projectId: string; plan: Plan }>) => {

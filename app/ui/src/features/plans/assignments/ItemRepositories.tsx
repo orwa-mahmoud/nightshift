@@ -7,8 +7,8 @@ import { StateView } from "@shared/ui/StateView";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PLAN_ACTIONS } from "../action-keys";
-import { titleText } from "../item-title";
 import { usePlanInHand } from "./context";
+import { plainWords } from "@shared/markdown/parse";
 
 /** The names an item's line gives that are none of the project's repositories; none in a project that holds only one. */
 export const unknownRepositories = (plan: Plan, item: PlanItem): readonly string[] => (plan.repositories.length === 0 ? [] : (item.repositories ?? []).filter((name) => !plan.repositories.includes(name)));
@@ -41,14 +41,14 @@ export const ItemRepositories = ({ item, openAsk }: Readonly<{ item: PlanItem; /
         <Text size="xs">
           <Text span size="xs" c="dimmed">{t("repositories.label")}:</Text> {item.repositories === null ? t("repositories.all") : <bdi>{format.names(chosen)}</bdi>}
         </Text>
-        <Button size="compact-xs" variant="subtle" style={{ flex: "none" }} aria-expanded={changing} aria-label={`${changing ? tCommon("actions.close") : t("changeRoles")}: ${t("repositories.of", { title: titleText(item.title) })}`} onClick={() => { setChanging(!changing); }}>
+        <Button size="compact-xs" variant="subtle" style={{ flex: "none" }} aria-expanded={changing} aria-label={`${changing ? tCommon("actions.close") : t("changeRoles")}: ${t("repositories.of", { title: plainWords(item.title) })}`} onClick={() => { setChanging(!changing); }}>
           {changing ? tCommon("actions.close") : t("changeRoles")}
         </Button>
       </Group>
       {unknown.length > 0 && <Text size="xs" c="orange" role="status">{t("repositories.unknown", { names: format.names(unknown) })}</Text>}
       {changing && chosen.length === 1 && <Text size="xs" c="dimmed">{t("repositories.last")}</Text>}
       {changing && (
-        <Checkbox.Group aria-label={t("repositories.of", { title: titleText(item.title) })} value={[...chosen]} onChange={save}>
+        <Checkbox.Group aria-label={t("repositories.of", { title: plainWords(item.title) })} value={[...chosen]} onChange={save}>
           <Group gap="md">
             {[...plan.repositories, ...unknown].map((name) => (
               <Checkbox key={name} size="xs" value={name} label={unknown.includes(name) ? t("repositories.notHere", { name }) : name} disabled={saving.pending || (chosen.length === 1 && chosen[0] === name)} />

@@ -6,11 +6,11 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isPresent, oneOf, recipientsOf, stillThere } from "../council/requests";
 import { RecipientPicker } from "../council/RecipientPicker";
-import { titleText } from "../item-title";
 import { BoardProblem } from "./BoardProblem";
 import { nextStage, STAGES, stagesOf } from "./requests";
 import type { BoardChanger } from "./use-board";
 import { usePendingCall } from "@shared/hooks/use-pending-call";
+import { plainWords } from "@shared/markdown/parse";
 
 const MODES: readonly RouteMode[] = Object.values(ROUTE_MODES);
 
@@ -24,7 +24,7 @@ export const RouteForm = ({ board, proposal, participants, change }: Readonly<{ 
   const to = stillThere(picked, participants);
   if (board.councilId === null) return <Text size="xs" c="dimmed">{t("board.route.alone")}</Text>;
   if (participants.length > 0 && !participants.some(isPresent)) return <Text size="xs" c="dimmed">{t("council.composer.nobody")}</Text>;
-  const place = { title: titleText(proposal.title) };
+  const place = { title: plainWords(proposal.title) };
   return (
     <Stack gap="xs" data-testid="board-route">
       <Group grow align="flex-end">

@@ -6,8 +6,8 @@ import { List, Stack } from "@mantine/core";
 import { ApiError } from "@shared/api/client";
 import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
-import { titleText } from "../item-title";
 import { refusalOf } from "./api";
+import { plainWords } from "@shared/markdown/parse";
 
 /** What changed in the plan since the revision approved for launch: each item added, removed or edited, or the plan above its items. */
 export const PlanChanges = ({ changes }: Readonly<{ changes: readonly PlanChange[] }>) => {
@@ -18,7 +18,7 @@ export const PlanChanges = ({ changes }: Readonly<{ changes: readonly PlanChange
         <List.Item key={`${change.kind}-${change.itemId ?? ""}-${change.title}`} data-kind={change.kind}>
           {change.itemId === null
             ? t(`board.changes.contract.${change.kind}`)
-            : t(`board.changes.item.${change.kind}`, { title: titleText(change.title) })}
+            : t(`board.changes.item.${change.kind}`, { title: plainWords(change.title) })}
         </List.Item>
       ))}
     </List>

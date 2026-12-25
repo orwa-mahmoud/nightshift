@@ -18,7 +18,7 @@ import { Blocks } from "@shared/markdown/Blocks";
 import { LabelBadges } from "@shared/labels/LabelBadges";
 import { useLabels } from "@shared/labels/use-labels";
 import { recordLinks } from "@shared/records/paths";
-import { parseBlocks } from "@shared/markdown/parse";
+import { parseBlocks, plainWords } from "@shared/markdown/parse";
 import { InlineText } from "@shared/markdown/InlineText";
 
 import { ItemEditor, type ItemPart, type ItemWords } from "./ItemEditor";
@@ -29,7 +29,7 @@ import { ItemAgents } from "./assignments/ItemAgents";
 import { ItemRepositories, unknownRepositories } from "./assignments/ItemRepositories";
 import classes from "./plan-item.module.css";
 import { PLAN_ACTIONS } from "./action-keys";
-import { numberedTitle, titleText } from "./item-title";
+import { numberedTitle } from "./item-title";
 import { useFresh } from "./use-fresh";
 
 /** A long item folds to its first lines, so the plan can be read down. */
@@ -81,13 +81,13 @@ export const PlanItemCard = memo(function PlanItemCard({ item, picked, suggestio
               </Badge>
             )}
             <Tooltip label={t("edit.item")}>
-              <ActionIcon ref={editButton} variant="subtle" size="sm" aria-label={`${t("edit.item")}: ${titleText(item.title)}`} onClick={() => { setEditing("title"); }}>
+              <ActionIcon ref={editButton} variant="subtle" size="sm" aria-label={`${t("edit.item")}: ${plainWords(item.title)}`} onClick={() => { setEditing("title"); }}>
                 <IconPencil size={14} />
               </ActionIcon>
             </Tooltip>
             <Menu position="bottom-end" withinPortal>
               <Menu.Target>
-                <ActionIcon variant="subtle" size="sm" aria-label={t("edit.more", { title: titleText(item.title) })}>
+                <ActionIcon variant="subtle" size="sm" aria-label={t("edit.more", { title: plainWords(item.title) })}>
                   <IconDots size={14} />
                 </ActionIcon>
               </Menu.Target>
@@ -101,7 +101,7 @@ export const PlanItemCard = memo(function PlanItemCard({ item, picked, suggestio
             </Menu>
           </Group>
         </Group>
-        <ConfirmDialog opened={removing} title={t("edit.removeTitle")} body={titleText(item.title)} action={t("edit.remove")} onClose={() => { setRemoving(false); }} onConfirm={() => { taking.send({ ...named, revision: item.revision }); }} />
+        <ConfirmDialog opened={removing} title={t("edit.removeTitle")} body={plainWords(item.title)} action={t("edit.remove")} onClose={() => { setRemoving(false); }} onConfirm={() => { taking.send({ ...named, revision: item.revision }); }} />
         {sending !== null && <ItemToPlan projectId={projectId} planKey={planKey} item={item} copy={sending === "copy"} onClose={() => { setSending(null); }} />}
         {moveProblem !== null && <StateView state={{ kind: "failed", message: moveProblem }} />}
         {editing !== null && <ItemEditor projectId={projectId} planKey={planKey} item={item} fields={plan.itemFields} focus={editing} onLost={taking.sent === undefined ? onLost : undefined} onClose={() => { setEditing(null); }} />}

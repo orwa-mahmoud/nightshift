@@ -8,12 +8,13 @@ import { useFormat } from "@shared/format";
 import { StateView } from "@shared/ui/StateView";
 import { IconArrowDown, IconArrowUp } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
-import { numberedTitle, titleText } from "../item-title";
+import { numberedTitle } from "../item-title";
 import { BoardProblem } from "./BoardProblem";
 import { itemKey } from "./target";
 import type { BoardChanger } from "./use-board";
 import { InlineText } from "@shared/markdown/InlineText";
 import { usePendingCall } from "@shared/hooks/use-pending-call";
+import { plainWords } from "@shared/markdown/parse";
 
 /**
  * The plan's open items in the order they are written, each moved by hand one place at a time. A
@@ -32,10 +33,10 @@ const WrittenOrder = ({ items, planRevision, change }: Readonly<{ items: readonl
       <Text size="xs" c="dimmed">{t("board.sequence.written")}</Text>
       {open.map((item, place) => (
         <Group key={itemKey(item)} gap="xs" wrap="nowrap" data-testid="board-written-item" data-item={itemKey(item)}>
-          <ActionIcon size="sm" variant="subtle" aria-label={t("board.sequence.earlier", { title: titleText(item.title) })} disabled={place === 0} onClick={() => { to(itemKey(item), place - 1); }}>
+          <ActionIcon size="sm" variant="subtle" aria-label={t("board.sequence.earlier", { title: plainWords(item.title) })} disabled={place === 0} onClick={() => { to(itemKey(item), place - 1); }}>
             <IconArrowUp size={14} />
           </ActionIcon>
-          <ActionIcon size="sm" variant="subtle" aria-label={t("board.sequence.later", { title: titleText(item.title) })} disabled={place === open.length - 1} onClick={() => { to(itemKey(item), place + 1); }}>
+          <ActionIcon size="sm" variant="subtle" aria-label={t("board.sequence.later", { title: plainWords(item.title) })} disabled={place === open.length - 1} onClick={() => { to(itemKey(item), place + 1); }}>
             <IconArrowDown size={14} />
           </ActionIcon>
           <Text size="sm" dir="auto" style={{ overflowWrap: "anywhere" }}><InlineText text={numberedTitle(item)} /></Text>

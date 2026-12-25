@@ -10,7 +10,6 @@ import { IconArrowDown, IconArrowUp } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { nameIn } from "../council/requests";
-import { titleText } from "../item-title";
 import { BoardProblem } from "./BoardProblem";
 import { CompareRevisions } from "./CompareRevisions";
 import { PositionBadge } from "./PositionBadge";
@@ -23,6 +22,7 @@ import { usePendingCall } from "@shared/hooks/use-pending-call";
 import { useHeldWords } from "@shared/ui/held-words";
 import { ReviseForm } from "./ReviseForm";
 import { RouteForm } from "./RouteForm";
+import { plainWords } from "@shared/markdown/parse";
 
 const STATE_COLOURS = { open: "blue", accepted: "teal", "set-aside": "gray", later: "yellow" } as const;
 const PANELS = { revise: "revise", route: "route", compare: "compare", workflow: "workflow" } as const;
@@ -64,7 +64,7 @@ export const ProposalCard = ({ board, proposal, participants, parts, change, ear
   const answers = latestAnswers(proposal);
   const inFlight = proposal.routes.filter((route) => route.waiting.length > 0);
   const combinedInto = proposal.combinedInto === null ? null : (board.proposals.find((other) => other.id === proposal.combinedInto)?.title ?? proposal.combinedInto);
-  const title = titleText(proposal.title);
+  const title = plainWords(proposal.title);
   const place = { title };
   const aboutOf = (target: string): string => {
     const name = parts === null ? target : partName(parts, target);
@@ -133,7 +133,7 @@ export const ProposalCard = ({ board, proposal, participants, parts, change, ear
             {proposal.saved.holds ? t("board.proposal.savedHolds") : t("board.proposal.savedMissing", { missing: proposal.saved.missing.join("; ") })}
           </Text>
         )}
-        {combinedInto !== null && <Text size="xs" c="dimmed">{t("board.proposal.combinedInto", { title: titleText(combinedInto) })}</Text>}
+        {combinedInto !== null && <Text size="xs" c="dimmed">{t("board.proposal.combinedInto", { title: plainWords(combinedInto) })}</Text>}
         <Group gap="xs">
           {onTheBoard && (
             <Button size="compact-xs" disabled={board.planRevision === null} loading={call.pending} onClick={() => { const planRevision = board.planRevision; if (planRevision !== null) takeOff(t("board.proposal.accept"), () => change({ op: "accept", id: proposal.id, planRevision })); }}>

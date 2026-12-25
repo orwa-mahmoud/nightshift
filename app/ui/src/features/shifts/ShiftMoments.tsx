@@ -1,6 +1,6 @@
 import type { ShiftDetail } from "@contracts/shifts";
 import type { TimelineEvent } from "@contracts/timeline";
-import { parseInline, plainText } from "@shared/markdown/parse";
+import { plainWords } from "@shared/markdown/parse";
 import { classNames } from "@core/class-names";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Box, Group, Paper, Stack, Text, UnstyledButton } from "@mantine/core";
@@ -66,12 +66,12 @@ const Moment = memo(function Moment({ event, itemNumber, decision, onOpen, missi
           )}
         </Group>
         {words !== "" && decision === undefined && (
-          <Text size="sm" c="dimmed" lineClamp={2} dir="auto" title={plainText(parseInline(words))} className={classNames(surfaces.ownWords, moments.about)}>
+          <Text size="sm" c="dimmed" lineClamp={2} dir="auto" title={plainWords(words)} className={classNames(surfaces.ownWords, moments.about)}>
             <InlineText text={words} />
           </Text>
         )}
         {decision !== undefined && (
-          <UnstyledButton className={moments.opens} title={plainText(parseInline(words))} onClick={() => { onOpen?.(decision); }}>
+          <UnstyledButton className={moments.opens} title={plainWords(words)} onClick={() => { onOpen?.(decision); }}>
             <Text component="span" size="sm" lineClamp={2} dir="auto" className={classNames(surfaces.ownWords, moments.about)}>
               <InlineText text={words} />
             </Text>

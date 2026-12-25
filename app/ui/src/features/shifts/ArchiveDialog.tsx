@@ -7,7 +7,7 @@ import { DecisionStateBadge } from "@shared/decisions/DecisionCard";
 import { DecisionView } from "@shared/decisions/DecisionView";
 import { useProjectQuestions } from "@shared/decisions/use-open-decisions";
 import { InlineText } from "@shared/markdown/InlineText";
-import { parseInline, plainText } from "@shared/markdown/parse";
+import { plainWords } from "@shared/markdown/parse";
 import { isPaused, owesEvidence } from "@shared/shifts/standing";
 import { ConfirmDialog } from "@shared/ui/ConfirmButton";
 import { useState } from "react";
@@ -147,7 +147,7 @@ export const ArchiveDialog = ({ projectId, opened, shifts, onClose, onConfirm }:
     <ConfirmDialog
       opened={opened}
       size={shifts.some(hasChoices) ? "lg" : undefined}
-      title={!many && only !== undefined ? t("archiving.title", { title: plainText(parseInline(only.title)) }) : t("archiving.titleMany", { number: shifts.length })}
+      title={!many && only !== undefined ? t("archiving.title", { title: plainWords(only.title) }) : t("archiving.titleMany", { number: shifts.length })}
       action={t("archiving.label")}
       ready={ready}
       onClose={onClose}

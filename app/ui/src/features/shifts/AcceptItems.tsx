@@ -9,7 +9,7 @@ import { fillPath } from "@shared/api/paths";
 import { enumOf, textListArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
-import { parseInline, plainText } from "@shared/markdown/parse";
+import { plainWords } from "@shared/markdown/parse";
 import { Dialog } from "@shared/ui/Dialog";
 import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
@@ -33,7 +33,7 @@ export const waitingItems = (shift: ShiftDetail): readonly Waiting[] => {
     const item = shift.items.find((candidate) => candidate.id === review.itemId);
     if (review.standing !== REVIEW_STANDINGS.waiting || item?.state !== ITEM_STATES.ticked) return [];
     const found = (kind: FindingKind) => shift.review.findings.find((finding) => finding.itemId === item.id && groupOf(shift, finding) === kind);
-    return [{ receiptId: review.receiptId, label: `${String(item.number)}. ${plainText(parseInline(item.title))}`, doubt: found(FINDING_KINDS.failed) ?? found(FINDING_KINDS.unverified) ?? null }];
+    return [{ receiptId: review.receiptId, label: `${String(item.number)}. ${plainWords(item.title)}`, doubt: found(FINDING_KINDS.failed) ?? found(FINDING_KINDS.unverified) ?? null }];
   });
   const rank = ({ doubt }: Waiting) => {
     if (doubt === null) return 2;
@@ -60,7 +60,7 @@ const AcceptForm = ({ items, busy, error, onAccept }: Readonly<{ items: readonly
             <Checkbox
               key={receiptId}
               label={<bdi>{label}</bdi>}
-              description={doubt === null ? undefined : <>{t(whyKey(doubt.kind, doubt.note))} {doubt.note !== null && <bdi>{plainText(parseInline(doubt.note))}</bdi>}</>}
+              description={doubt === null ? undefined : <>{t(whyKey(doubt.kind, doubt.note))} {doubt.note !== null && <bdi>{plainWords(doubt.note)}</bdi>}</>}
               checked={ticked.includes(receiptId)}
               onChange={(event) => { setTicked(toggled(ticked, receiptId, event.currentTarget.checked)); }}
             />
