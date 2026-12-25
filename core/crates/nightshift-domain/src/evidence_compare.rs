@@ -22,8 +22,8 @@ pub const CLASSES: [&str; 8] = [
     "unchanged",
 ];
 
-/// The order the Markdown summary names the classes in.
-const SUMMARY_ORDER: [&str; 8] = [
+/// The order a summary line counts the classes in.
+pub const SUMMARY_ORDER: [&str; 8] = [
     "new",
     "cleared",
     "unchanged",

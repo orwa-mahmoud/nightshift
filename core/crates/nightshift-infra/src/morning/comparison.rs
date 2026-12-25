@@ -124,22 +124,13 @@ impl Page<'_> {
             }
         }
         sec.push(String::new());
-        let counts: Vec<String> = [
-            "new",
-            "cleared",
-            "unchanged",
-            "regressed",
-            "unavailable",
-            "rejected-duplicate",
-            "parked",
-            "human-only",
-        ]
-        .iter()
-        .map(|c| {
-            let n = rows.iter().filter(|r| shown(r) && r[1] == *c).count();
-            format!("{c} {n}")
-        })
-        .collect();
+        let counts: Vec<String> = nightshift_domain::evidence_compare::SUMMARY_ORDER
+            .iter()
+            .map(|c| {
+                let n = rows.iter().filter(|r| shown(r) && r[1] == *c).count();
+                format!("{c} {n}")
+            })
+            .collect();
         sec.push(format!("Summary: {}", counts.join(", ")));
         let debt = join_sorted(debt);
         if !debt.is_empty() {
