@@ -417,6 +417,14 @@ pub(crate) fn listed(checkout: &Path) -> Result<Vec<Listed>, String> {
     Ok(all)
 }
 
+/// The reason the worktree at `path` is locked for, empty when it has none, by the file Git keeps for
+/// it: a Git older than 2.31 lists no lock.
+fn lock(path: &Path) -> Option<String> {
+    let own = git(path, &["rev-parse", "--absolute-git-dir"]).ok()?;
+    let why = fs::read_to_string(Path::new(own.trim_end()).join("locked")).ok()?;
+    Some(why.trim_end().to_owned())
+}
+
 /// What a read-only Git command printed.
 fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
     let mut all = vec!["--no-optional-locks"];
@@ -513,7 +521,7 @@ fn settled(
             found: found.branch,
         });
     }
-    if let Some(why) = found.locked {
+    if let Some(why) = found.locked.or_else(|| lock(at)) {
         return Err(Keep::Locked((!why.is_empty()).then_some(why)));
     }
     if !now.in_use_by.is_empty() {
