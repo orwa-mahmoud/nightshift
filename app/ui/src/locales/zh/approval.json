@@ -129,6 +129,7 @@
     "saveSupportFile": "保存支持文件",
     "removeWorktree": "移除工作已合并的工作树",
     "deleteOriginals": "删除原始记录",
+    "deleteLogs": "删除日志",
     "archiveShifts": "将班次归档",
     "watchShift": "为班次开启看守",
     "addProposal": "在计划的提案板上添加提案",

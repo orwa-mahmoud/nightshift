@@ -26,6 +26,9 @@ pub enum Basis {
     /// What programs wrote while a filed shift was worked, whatever the policies say: it is nearly
     /// all of an archive's size, and no written record is among it.
     Raw,
+    /// The runtime logs of filed shifts: what the agents' programs printed, the event logs and the
+    /// watchman's logs. Evidence and every written record stay.
+    Logs,
 }
 
 /// What the rule that makes a condensed shift a candidate is called.

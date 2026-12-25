@@ -1,5 +1,6 @@
 import { NAMESPACES } from "@core/constants";
 import { Anchor, Stack } from "@mantine/core";
+import { DeliverySummaries } from "@shared/history/DeliverySummaries";
 import { projectTabPath } from "@shared/project-tabs";
 import { useProjectHistory } from "@shared/records/api";
 import { QueryState } from "@shared/ui/QueryState";
@@ -7,8 +8,6 @@ import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { CondensedSubjects } from "./CondensedSubjects";
-import { DeleteOriginals } from "./DeleteOriginals";
-import { DeliverySummaries } from "./DeliverySummaries";
 
 /**
  * One project's history: what each condensed shift delivered and the decisions still in force.
@@ -37,7 +36,6 @@ export const HistoryPanel = ({ projectId }: Readonly<{ projectId: string }>) => 
               </Anchor>
             </Stack>
           )}
-          <DeleteOriginals projectId={projectId} summaries={data.summaries} />
           <DeliverySummaries projectId={projectId} summaries={data.summaries} />
           <CondensedSubjects projectId={projectId} history={data} />
         </Stack>

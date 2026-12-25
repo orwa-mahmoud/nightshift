@@ -129,6 +129,7 @@
     "saveSupportFile": "Save a support file",
     "removeWorktree": "Remove a worktree whose work is merged",
     "deleteOriginals": "Delete original records",
+    "deleteLogs": "Delete logs",
     "archiveShifts": "Move shifts to the Archive",
     "watchShift": "Turn the watchman on for a shift",
     "addProposal": "Put a proposal on a plan's board",

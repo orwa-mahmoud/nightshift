@@ -717,7 +717,15 @@
     "summaryOnly": "记录已移除",
     "recordsGone": "这个班次自己的记录已不在这里。这份摘要是历史索引保留下来的内容。",
     "noDay": "未记录归档日期",
-    "delivered": "在历史中查看它的成果"
+    "delivered": "在历史中查看它的成果",
+    "summarized": "已总结",
+    "missing": "摘要未涵盖：",
+    "canDelete": "可以删除原始记录。摘要会保留。这将腾出 {{size}}。",
+    "logsFree": "删除日志将腾出 {{size}}。",
+    "deleteRecords": "删除记录",
+    "deleteLogs": "删除日志",
+    "recordsDeleted": "记录已删除，摘要已保留",
+    "openSummary": "打开摘要"
   },
   "watch": {
     "title": "没有看守盯着这个班次",

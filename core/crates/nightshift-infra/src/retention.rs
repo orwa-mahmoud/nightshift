@@ -28,7 +28,7 @@ use protect::judge;
 use records::records;
 use units::{filed_paths, find, grouped_shifts, index_names, inside, rel_of};
 
-pub use apply::{apply, Applied};
+pub use apply::{apply, apply_in, Applied};
 pub use archive::{export, restore, Exported, Restored};
 pub use expiry::{raw_bytes, Basis};
 pub use settings::{settings, Settings};
@@ -306,6 +306,12 @@ pub struct Preview {
 }
 
 impl Preview {
+    /// The archive folder of the filed shift `unit` is, or is a part of; `None` for anything else.
+    #[must_use]
+    pub fn folder_of<'a>(&self, unit: &'a Unit) -> Option<&'a str> {
+        folder_in(unit, self.archive.as_deref()?)
+    }
+
     /// The candidates, in path order.
     pub fn candidates(&self) -> impl Iterator<Item = &Judged> {
         self.judged
@@ -544,14 +550,32 @@ fn dangling(site: &Site, log: &[LogLine]) -> Vec<Missing> {
     out
 }
 
+/// The folder, below the archive `root`, of the filed shift `unit` is or is a part of.
+fn folder_in<'a>(unit: &'a Unit, root: &str) -> Option<&'a str> {
+    let shift = unit.shift.as_deref().unwrap_or(&unit.rel);
+    let folder = shift.strip_prefix(root)?.strip_prefix('/')?;
+    (!folder.is_empty() && !folder.contains('/')).then_some(folder)
+}
+
 /// What the owner's rules make of the history: every item judged, what is skipped and why, the
 /// links whose targets are gone, Git tracking and the exports that hold each item. Writes nothing.
 #[must_use]
 pub fn preview(site: &Site, basis: Basis) -> Preview {
-    preview_of(site, basis, &|_| true)
+    preview_in(site, basis, None)
 }
 
-fn preview_of(site: &Site, basis: Basis, considered: &dyn Fn(&Unit) -> bool) -> Preview {
+/// The same preview, limited to one filed shift's archive folder when `shift` names one.
+#[must_use]
+pub fn preview_in(site: &Site, basis: Basis, shift: Option<&str>) -> Preview {
+    preview_of(site, basis, shift, &|_| true)
+}
+
+pub(super) fn preview_of(
+    site: &Site,
+    basis: Basis,
+    shift: Option<&str>,
+    considered: &dyn Fn(&Unit) -> bool,
+) -> Preview {
     let settings = settings(site);
     let found = find(site);
     let mut problems = Vec::new();
@@ -572,7 +596,18 @@ fn preview_of(site: &Site, basis: Basis, considered: &dyn Fn(&Unit) -> bool) -> 
             }
         }
     }
-    let judged = judge(site, &settings, found.units, (basis, considered));
+    let archive = found.archive.clone();
+    let judged = judge(
+        site,
+        &settings,
+        found.units,
+        (basis, &|u| {
+            considered(u)
+                && shift.is_none_or(|folder| {
+                    archive.as_deref().and_then(|root| folder_in(u, root)) == Some(folder)
+                })
+        }),
+    );
     let mut settings = settings;
     settings.problems.extend(problems);
     Preview {

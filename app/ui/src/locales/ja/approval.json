@@ -129,6 +129,7 @@
     "saveSupportFile": "サポートファイルを保存する",
     "removeWorktree": "作業が統合済みの作業ツリーを削除する",
     "deleteOriginals": "元の記録を削除する",
+    "deleteLogs": "ログを削除する",
     "archiveShifts": "シフトをアーカイブに移す",
     "watchShift": "シフトに監視役を付ける",
     "addProposal": "計画のボードに提案を載せる",

@@ -33,7 +33,8 @@ const ItemFields = ({ projectId, path, item }: Readonly<{ projectId: string; pat
 
 const titleOf = ({ number, title }: DeliveredItem): string => (number === null ? title : `${String(number)}. ${title}`);
 
-const Summary = ({ projectId, summary }: Readonly<{ projectId: string; summary: DeliverySummary }>) => {
+/** One condensed shift's delivery summary: every completed item opens to its outcome, how it was checked and what was decided. */
+export const DeliverySummaryView = ({ projectId, summary }: Readonly<{ projectId: string; summary: DeliverySummary }>) => {
   const { t } = useTranslation(NAMESPACES.history);
   const { covered, completed, missing } = summary;
   const whole = covered === completed;
@@ -101,7 +102,7 @@ const Summary = ({ projectId, summary }: Readonly<{ projectId: string; summary: 
 export const DeliverySummaries = ({ projectId, summaries }: Readonly<{ projectId: string; summaries: readonly DeliverySummary[] }>) => (
   <Stack gap="md">
     {summaries.map((summary) => (
-      <Summary key={summary.folder} projectId={projectId} summary={summary} />
+      <DeliverySummaryView key={summary.folder} projectId={projectId} summary={summary} />
     ))}
   </Stack>
 );

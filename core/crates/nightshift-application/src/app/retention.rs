@@ -108,22 +108,62 @@ fn retain(id: &str, rest: Vec<String>) -> Result<Value, HealthError> {
     }
 }
 
-/// What the project's retention rules would expire, keep and protect; with `condensed`, the filed
-/// shifts the condensed history stands for, whatever the rules say. Writes nothing.
-///
-/// # Errors
-/// No such project, or the verb did not answer.
-pub fn preview(id: &str, condensed: bool) -> Result<Value, HealthError> {
-    retain(id, basis(condensed))
+/// What a retention preview or apply is asked: the policies, the condensed shifts, or the logs,
+/// and optionally one filed shift's archive folder.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RetentionAsk {
+    pub condensed: bool,
+    pub logs: bool,
+    pub shift: Option<String>,
 }
 
-/// The argument that makes condensed shifts the candidates, in place of what the policies expire.
-fn basis(condensed: bool) -> Vec<String> {
-    if condensed {
-        vec!["--condensed".to_owned()]
-    } else {
-        Vec::new()
+/// The arguments that choose the candidates and, when named, one shift.
+fn flags(ask: &RetentionAsk) -> Result<Vec<String>, HealthError> {
+    if ask.condensed && ask.logs {
+        return Err(HealthError::Invalid(
+            "a preview is condensed or logs, not both".into(),
+        ));
     }
+    let mut rest = Vec::new();
+    if ask.condensed {
+        rest.push("--condensed".to_owned());
+    }
+    if ask.logs {
+        rest.push("--logs".to_owned());
+    }
+    if let Some(shift) = ask.shift.as_deref().filter(|s| !s.is_empty()) {
+        if shift.contains('/') || shift.contains('\\') {
+            return Err(HealthError::Invalid(
+                "shift is one archive folder name, not a path".into(),
+            ));
+        }
+        rest.push("--shift".to_owned());
+        rest.push(shift.to_owned());
+    }
+    Ok(rest)
+}
+
+/// The ask a POST body names.
+fn ask_of(body: &Value) -> RetentionAsk {
+    RetentionAsk {
+        condensed: body.get("condensed").and_then(Value::as_bool) == Some(true),
+        logs: body.get("logs").and_then(Value::as_bool) == Some(true),
+        shift: body
+            .get("shift")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned),
+    }
+}
+
+/// What the project's retention rules would expire, keep and protect; with `condensed`, the filed
+/// shifts the condensed history stands for, whatever the rules say; with `logs`, their runtime
+/// logs. `shift` limits either to one archive folder. Writes nothing.
+///
+/// # Errors
+/// No such project, a request that names both condensed and logs, or the verb did not answer.
+pub fn preview(id: &str, ask: &RetentionAsk) -> Result<Value, HealthError> {
+    retain(id, flags(ask)?)
 }
 
 /// Remove the approved candidates `body.approved` names.
@@ -132,7 +172,7 @@ fn basis(condensed: bool) -> Vec<String> {
 /// No such project, no approved candidate, or the verb refused: a shift is armed, the rules do not
 /// read, or another program changes the records.
 pub fn apply(id: &str, body: &Value) -> Result<Value, HealthError> {
-    let mut rest = basis(body.get("condensed").and_then(Value::as_bool) == Some(true));
+    let mut rest = flags(&ask_of(body))?;
     rest.push("--apply".to_owned());
     rest.extend(approvals(body, true)?);
     retain(id, rest)

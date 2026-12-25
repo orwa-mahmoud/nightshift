@@ -22,7 +22,7 @@ export const HEALTH_PATHS = {
   clean: "/api/projects/:projectId/maintenance/clean",
   /** GET: every Cleaner pass the project's shifts recorded, newest first. */
   cleanHistory: "/api/projects/:projectId/maintenance/history",
-  /** GET: what `ns retain-history` would expire, keep and protect, and with `?condensed` the filed shifts the condensed history stands for instead; POST a `RetentionApplyRequest`: remove the approved candidates. */
+  /** GET: what `ns retain-history` would expire, keep and protect; `?condensed` the filed shifts the condensed history stands for, `?logs` their runtime logs, `?shift` one archive folder; POST a `RetentionApplyRequest`: remove the approved candidates. */
   retention: "/api/projects/:projectId/maintenance/retention",
   /** POST a `RetentionExportRequest`: write candidates to a verified compressed archive; removes nothing. */
   retentionExport: "/api/projects/:projectId/maintenance/retention/export",
@@ -30,8 +30,8 @@ export const HEALTH_PATHS = {
   retentionRestore: "/api/projects/:projectId/maintenance/retention/restore",
 } as const;
 
-/** The query parameter of the retention preview: `condensed`, with any value. */
-export const RETENTION_QUERY = { condensed: "condensed" } as const;
+/** The query parameters of the retention preview: `condensed` or `logs`, with any value, and `shift` naming one archive folder. */
+export const RETENTION_QUERY = { condensed: "condensed", logs: "logs", shift: "shift" } as const;
 
 /** Why Cleaner may take a leftover, or leaves it. */
 export const CLEAN_WHYS = ["shiftFinished", "shiftFiled", "holderExited", "noInstall", "noWatchman", "shiftResumable", "shiftWorking", "linked", "excluded", "notCleaners", "holderRuns", "holderUnknown", "installOpen", "watchmanRuns", "young"] as const;
@@ -347,6 +347,8 @@ export interface RetentionStorage {
 export interface RetentionCandidate {
   /** Its absolute path. */
   readonly path: string;
+  /** The archive folder of the filed shift it is, or is a part of; null for anything else. */
+  readonly folder: string | null;
   readonly category: RetentionCategory;
   /** Each limit that expires it, as `archiveDays=30` or `policies[0].maxCount=3`. */
   readonly rule: string;
@@ -380,6 +382,8 @@ export interface RetentionCandidate {
 /** An item a policy would expire that retention keeps, and why. */
 export interface RetentionProtected {
   readonly path: string;
+  /** The archive folder of the filed shift it is, or is a part of; null for anything else. */
+  readonly folder: string | null;
   readonly category: RetentionCategory;
   readonly why: RetentionProtection;
   /** What keeps it, in the core's English. */
@@ -433,6 +437,10 @@ export interface RetentionPreview {
 export interface RetentionApplyRequest {
   /** The candidates are those of the `?condensed` preview. */
   readonly condensed?: true;
+  /** The candidates are those of the `?logs` preview. */
+  readonly logs?: true;
+  /** One filed shift's archive folder; every other shift is left out. */
+  readonly shift?: string;
   readonly approved: readonly Pick<RetentionCandidate, "path" | "fingerprint">[];
 }
 

@@ -717,7 +717,15 @@
     "summaryOnly": "記録は削除済み",
     "recordsGone": "このシフト自身の記録はもうありません。この要約は、履歴の索引に残っている内容です。",
     "noDay": "アーカイブ日の記録なし",
-    "delivered": "成果を履歴で見る"
+    "delivered": "成果を履歴で見る",
+    "summarized": "要約済み",
+    "missing": "要約に含まれていないもの:",
+    "canDelete": "元の記録は削除できます。要約は残ります。{{size}} が空きます。",
+    "logsFree": "ログを削除すると {{size}} が空きます。",
+    "deleteRecords": "記録を削除",
+    "deleteLogs": "ログを削除",
+    "recordsDeleted": "記録は削除済み、要約は残っています",
+    "openSummary": "要約を開く"
   },
   "watch": {
     "title": "このシフトには監視役が付いていません",

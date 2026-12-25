@@ -277,8 +277,8 @@ pub(super) fn judge(
     (basis, considered): (Basis, &dyn Fn(&Unit) -> bool),
 ) -> Vec<Judged> {
     let mut recs = records(site, &index_names(site));
-    if basis == Basis::Raw {
-        // A record keeps its words when what it links to as evidence goes, so a link keeps none.
+    if basis == Basis::Raw || basis == Basis::Logs {
+        // A record keeps its words when what it links to as evidence or as a log goes, so a link keeps none.
         for (_, _, index) in &mut recs.links {
             *index = true;
         }
@@ -299,6 +299,14 @@ pub(super) fn judge(
         Basis::Policies => expiries(settings, &units, &excluded),
         Basis::Condensed => units.iter().map(|u| condensed_expiry(site, u)).collect(),
         Basis::Raw => units.iter().map(|u| raw_expiry(site, u)).collect(),
+        Basis::Logs => units
+            .iter()
+            .map(|u| {
+                (u.category == Category::RuntimeLogs)
+                    .then(|| raw_expiry(site, u))
+                    .flatten()
+            })
+            .collect(),
     };
     let mut protected = fixed_protections(site, settings, &units);
     let eligible: Vec<bool> = (0..units.len())

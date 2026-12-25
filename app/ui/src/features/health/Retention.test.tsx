@@ -20,6 +20,7 @@ const BASE = "/api/projects/p1/maintenance/retention";
 
 const OLD_SHIFT: RetentionCandidate = {
   path: `${ROOT}/.nightshift/archive/2026-09-01`,
+  folder: "2026-09-01",
   category: "filedShifts",
   rule: "archiveDays=90",
   dependencies: [],
@@ -40,6 +41,7 @@ const OLD_SHIFT: RetentionCandidate = {
 
 const OLD_LOG: RetentionCandidate = {
   path: `${ROOT}/.nightshift/scheduled.log`,
+  folder: null,
   category: "runtimeLogs",
   rule: "runtimeLogDays=14, policies[0].maxCount=3",
   dependencies: [`${ROOT}/.nightshift/history/index.md`],
@@ -78,8 +80,8 @@ const PREVIEW: RetentionPreview = {
   problemWords: [{ key: "rulesDays", values: { setting: "retention.archiveDays", value: "soon" } }],
   candidates: [OLD_SHIFT, OLD_LOG],
   protected: [
-    { path: `${ROOT}/.nightshift/archive/2026-08-01`, category: "filedShifts", why: "signed", detail: "a sentence this app has no wording for", words: { key: "fromALaterCore", values: {} } },
-    { path: `${ROOT}/.nightshift/shifts/night`, category: "receipts", why: "active", detail: "it holds open work", words: { key: "keptOpenWork", values: {} } },
+    { path: `${ROOT}/.nightshift/archive/2026-08-01`, folder: "2026-08-01", category: "filedShifts", why: "signed", detail: "a sentence this app has no wording for", words: { key: "fromALaterCore", values: {} } },
+    { path: `${ROOT}/.nightshift/shifts/night`, folder: null, category: "receipts", why: "active", detail: "it holds open work", words: { key: "keptOpenWork", values: {} } },
   ],
   excluded: [],
   skipped: [{ path: `${ROOT}/.nightshift/archive/not-a-shift`, reason: "a link: retention never follows one", words: { key: "unreadLink", values: {} } }],

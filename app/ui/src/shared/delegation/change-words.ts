@@ -105,6 +105,7 @@ const DOES = {
   "retention.restore": "restoreHistory",
   "history.organize": "organizeHistory",
   "history.delete-originals": "deleteOriginals",
+  "history.delete-logs": "deleteLogs",
   "health.support-file": "saveSupportFile",
   "health.remove-worktree": "removeWorktree",
   "history-rules.save": "changeHistoryRules",
