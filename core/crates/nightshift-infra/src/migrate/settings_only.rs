@@ -2,6 +2,7 @@
 //! settings, usage readings and findings. No shift was filed there, so each record goes back to the
 //! shift it came from, live or filed, and the folder goes.
 
+use std::fs;
 use std::path::Path;
 
 use nightshift_domain::layout::{
@@ -14,9 +15,10 @@ use serde_json::Value;
 use super::filed::UNKNOWN_ID;
 use super::halves::{known, Home};
 use super::layout4::{is_litter, outside, Moves, Place, SHIFT_ID_FILE};
+use super::moves::{composed, inside_of, named, under};
 use super::steps::is_empty_file;
-use super::{composed, fs, inside_of, is_plain_file, is_plain_folder, ls, named, under};
-use super::{Plan, Record};
+use super::{ls, Plan, Record};
+use crate::state_dir::{is_plain_file, is_plain_folder};
 
 const POLICY: &str = "shift-policy";
 const EVIDENCE: &str = "evidence";

@@ -7,7 +7,9 @@ use nightshift_domain::shift_records::archive_date;
 
 use super::filed::{names_folder, Group, TAG_LENGTH, UNKNOWN_ID};
 use super::layout4::{outside, SHIFT_ID_FILE};
-use super::{entry, is_plain_file, is_plain_folder, ls, under, Plan};
+use super::moves::under;
+use super::{entry, ls, Plan};
+use crate::state_dir::{is_plain_file, is_plain_folder};
 
 /// Where the other half of a filed shift is.
 pub(super) enum Home {

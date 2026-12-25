@@ -1,11 +1,10 @@
-import type { AgentInfo } from "@contracts/agents";
 import type { ChangeSessionRequest, SessionPurpose, TranscriptEntry } from "@contracts/chat";
 import { CHAT_PATHS, SESSION_PURPOSES } from "@contracts/chat";
 import { DEFAULT_SHOW_TOOL_CALLS } from "@contracts/settings";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Alert, Stack, Text } from "@mantine/core";
 import { NoAgentWords } from "@shared/agents/SeatFields";
-import { type AgentEntry, connectionOf, readyHost, useAgents } from "@shared/agents/use-agents";
+import type { AgentEntry } from "@shared/agents/use-agents";
 import { sendJson } from "@shared/api/client";
 import { reportUnexplained, useFailureText } from "@shared/api/failure";
 import { EffectiveCharacterTag, usePlainView } from "@shared/characters/characters";
@@ -15,8 +14,7 @@ import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ComponentProps, type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { changeSession, refusedAttachments, sendMessage, setAskBefore, stopSession, useSessions } from "@shared/chat/api";
-import { contextOf, switchCheck, windowFor } from "@shared/chat/context";
+import { refusedAttachments, sendMessage, setAskBefore, stopSession, useSessions } from "@shared/chat/api";
 import { type ApprovalPolicy } from "@contracts/catalog";
 import { useAsksOf } from "@shared/approval/asks";
 import { QueueLine } from "./QueueLine";
@@ -28,11 +26,12 @@ import { useLiveSession } from "./use-live-session";
 import { withKeys } from "@shared/ui/keys";
 import { useAutoRead } from "./voice/ReadAloud";
 import { type Attached, NOTHING_ATTACHED } from "./Composer";
-import { type Chosen, destinationConnection, destinationModel, nextChosen, seatOnceAsked, startingChoice } from "./session-choice";
+import { type Chosen, seatOnceAsked } from "./session-choice";
 import { SeatedComposer } from "./SeatedComposer";
 import { isAnswering } from "./session-state";
 import { canRewind, useRewind } from "./use-rewind";
-import { useSessionActions } from "./use-session-actions";
+import { useSeat } from "./use-seat";
+import { useSwitch } from "./use-switch";
 import { useShiftChoice } from "./use-shift-choice";
 import { ChatHeader } from "./ChatHeader";
 import { ChatOptions } from "./ChatOptions";
@@ -40,7 +39,7 @@ import type { ChatPlace } from "./chat-place";
 import { useAppLinks } from "./use-app-links";
 import { useFollowEnd } from "./use-follow-end";
 import { ChatBody, isKeptNoMore, leadsNowhere } from "./ChatBody";
-import { type HeldSwitch, SwitchOver } from "./SwitchOver";
+import { SwitchOver } from "./SwitchOver";
 import { useContextActions } from "./use-context-actions";
 import { useMessageAttachments } from "./use-message-attachments";
 import { type StartOn, useStartedSession } from "./use-started-session";
@@ -61,13 +60,6 @@ interface Props {
 
 /** What makes a transcript entry itself: when it was, what kind, and what it says. */
 const entryText = (entry: TranscriptEntry): string => `${entry.at ?? ""} ${entry.kind} ${entry.text}`;
-
-/** The person's own window for a model on one agent's connection, when they set one or the agent lists one. */
-const ownWindowOf = (agents: readonly AgentInfo[], host: string | null, connectionId: string | null, modelId: string | null): number | null => {
-  const agent = agents.find((candidate) => candidate.host === host);
-  const connection = agent === undefined ? undefined : connectionOf(agent, connectionId);
-  return connection?.models.find((model) => model.id === modelId)?.contextWindow ?? null;
-};
 
 /** Why a new conversation has no agent to run on; null once there is one, or while the agents have not all answered. */
 const agentMissing = (host: string | null, sessions: Readonly<{ isPending: boolean; isError: boolean }>, readings: readonly AgentEntry[]): ReactNode => {
@@ -127,7 +119,6 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   const thread = useThread(events, partial, thinking);
   /** What is still arriving. */
   const streaming = partial + thinking;
-  const [picked, setPicked] = useState<Chosen | null>(null);
   /** When a conversation not started yet asks, once the person chose otherwise than their setting. */
   const [pickedMode, setPickedMode] = useState<ApprovalPolicy | null>(null);
   const byDefault = useAskBefore();
@@ -139,26 +130,11 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   const { forShift, field: shiftField, missing: shiftMissing } = useShiftChoice({ sessionId, purpose, projectId, shiftId });
   const follow = useFollowEnd(sessionId);
   const session = detail.data?.session ?? null;
-  const { overview, entries: readings, agents } = useAgents();
-  /** What a conversation not started yet will start on. */
-  const chosen = useMemo(() => picked ?? startingChoice(sessions.data?.sessions ?? [], agents), [picked, sessions.data, agents]);
   const { startedId, openOrStart } = useStartedSession(sessionId, purpose, onStarted);
   const startsHere = sessionId === null || sessionId === startedId;
-  /** The agent it runs on: its own once it is read, or the one a conversation begun here starts on. */
-  const host = session?.host ?? (startsHere ? (chosen.host ?? readyHost(sessions.data?.hosts ?? [], agents)) : null);
-  /** Nothing was picked and some agent has not answered yet, so what the conversation starts on is not known. */
-  const isAsking = picked === null && chosen.host === null && (overview.isPending || readings.some(({ query }) => query.isPending));
-  // The room the conversation takes, from what its host reported, against the window that applies.
-  const context = useMemo(() => contextOf(events), [events]);
-  const ownWindow = (agentHost: string | null, connectionId: string | null, modelId: string | null): number | null => ownWindowOf(agents, agentHost, connectionId, modelId);
-  /** Where the conversation sits: on what it was started on, or on what the person chose for it before it starts. */
-  const seat = session ?? chosen;
-  const modelInUse = seat.model ?? context.model;
-  const window = windowFor(ownWindow(host, seat.connection, modelInUse), context.hostWindow, modelInUse);
-  const canCompact = agents.find((agent) => agent.host === host)?.capabilities.chatCompact ?? false;
-  useContextActions({ sessionId, context, window, model: modelInUse, canCompact });
-  const [heldSwitch, setHeldSwitch] = useState<HeldSwitch | null>(null);
-  const [startsFresh, setStartsFresh] = useState(false);
+  const on = useSeat({ session, startsHere, events, sessions });
+  const { host, chosen, isAsking, seat, context, window, canCompact } = on;
+  useContextActions({ sessionId, context, window, model: on.model, canCompact });
   // A conversation that keeps its events is drawn from them; one from before is drawn from its transcript.
   const fromEvents = events.length > 0 || streaming !== "";
   const legacy = withKeys(detail.data?.entries ?? [], entryText);
@@ -235,33 +211,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
       setAttached(NOTHING_ATTACHED);
     });
 
-  /** Holds a move for the person to decide when the conversation is more than its destination's window; false when it can go ahead. */
-  const holdsBack = (update: ChangeSessionRequest): boolean => {
-    // Before a switch, only what is carried to the destination is weighed against its window.
-    const moves = update.host !== undefined || update.connection !== undefined;
-    if (!moves && update.model === undefined) return false;
-    const toModel = destinationModel(update, moves, session);
-    const check = switchCheck({ purpose: session?.purpose ?? purpose, change: update, used: context.used, destinationWindow: windowFor(ownWindow(update.host ?? host, destinationConnection(update, session), toModel), null, toModel) });
-    if (check.kind === "over") {
-      setHeldSwitch({ update, carried: check.carried, window: check.window });
-      return true;
-    }
-    setStartsFresh(check.kind === "fresh");
-    return false;
-  };
-
-  const change = (update: ChangeSessionRequest) => {
-    if (sessionId === null) setPicked(nextChosen(chosen, update));
-    else if (!holdsBack(update)) apply(update);
-  };
-
-  useSessionActions(session, working, async (update) => {
-    if (sessionId === null) throw new Error("no conversation is open");
-    if (holdsBack(update)) return false;
-    await changeSession(sessionId, update);
-    void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSession(sessionId) });
-    return true;
-  });
+  const move = useSwitch({ sessionId, session, purpose: session?.purpose ?? purpose, working, on, run });
 
   const changeMode = (mode: ApprovalPolicy) => {
     if (sessionId === null) {
@@ -271,17 +221,9 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
     void run(() => setAskBefore(sessionId, mode)).then(() => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSession(sessionId) }));
   };
 
-  /** Moves the conversation as asked. */
-  const apply = (update: ChangeSessionRequest) => {
-    if (sessionId === null) return;
-    void run(() => changeSession(sessionId, update)).then((changed) => {
-      if (changed) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSession(sessionId) });
-    });
-  };
-
   const isGone = leadsNowhere(detail);
   const whyBlocked = (): ReactNode => {
-    if (sessionId === null) return agentMissing(host, sessions, readings) ?? shiftMissing;
+    if (sessionId === null) return agentMissing(host, sessions, on.readings) ?? shiftMissing;
     // What was read and typed stays on screen, to copy, though nothing can be sent to it.
     return isKeptNoMore(detail) ? t("gone") : shiftMissing;
   };
@@ -299,7 +241,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
     ...(onStarted === undefined ? {} : { onOpenSession: onStarted }),
   };
   const compactFirst = (id: string) => () => {
-    setHeldSwitch(null);
+    move.drop();
     void run(() => sendJson<undefined>(CHAT_PATHS.compact(id), "POST"));
   };
 
@@ -307,7 +249,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
     <Stack gap="xs" h="100%" style={{ minHeight: 0 }} data-testid="chat-view">
       {/* In the panel, whose header already names the assistant, a conversation shows its heading once it has its own title. */}
       {(place !== "panel" || session !== null) && !isGone && (
-        <ChatTop header={{ session, sessionId, place, purpose, working, waits: waits > 0, onMove }} isOffList={isOffList} onSeat={change} onProblem={(cause) => { setError(failure(cause)); }} />
+        <ChatTop header={{ session, sessionId, place, purpose, working, waits: waits > 0, onMove }} isOffList={isOffList} onSeat={move.change} onProblem={(cause) => { setError(failure(cause)); }} />
       )}
       <ChatBody
         turns={{ session, sessionId, thread: fromEvents ? thread : null, transcript: legacy, showTools, links, actions: turnActions }}
@@ -322,8 +264,8 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
         {shiftField}
         {error !== null && <StateView state={{ kind: "failed", message: error }} />}
         {sessionId !== null && queue !== null && <QueueLine key={sessionId} sessionId={sessionId} queue={queue} events={events} />}
-        {startsFresh && (
-          <Alert color="blue" variant="light" withCloseButton onClose={() => { setStartsFresh(false); }} role="status" data-testid="switch-fresh">
+        {move.startsFresh && (
+          <Alert color="blue" variant="light" withCloseButton onClose={move.dismissFresh} role="status" data-testid="switch-fresh">
             {t("context.switch.fresh")}
           </Alert>
         )}
@@ -342,7 +284,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
             {...(working && sessionId !== null ? { onStop: () => void run(() => stopSession(sessionId)) } : {})}
             openId={sessionId}
             seat={seatOn(host, seat)}
-            onSeat={change}
+            onSeat={move.change}
             projectId={session?.projectId ?? projectId ?? null}
             recordsOf={recordProject === null ? null : { projectId: recordProject, shiftId: session?.shiftId ?? shiftId ?? null }}
             onRecord={(choice) => void attachChoice(choice)}
@@ -353,13 +295,10 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
         )}
       </Stack>
       <SwitchOver
-        held={heldSwitch}
+        held={move.held}
         onCompact={canCompact && sessionId !== null ? compactFirst(sessionId) : null}
-        onCancel={() => { setHeldSwitch(null); }}
-        onGoOn={(update) => {
-          setHeldSwitch(null);
-          apply(update);
-        }}
+        onCancel={move.drop}
+        onGoOn={move.goOn}
       />
     </Stack>
   );

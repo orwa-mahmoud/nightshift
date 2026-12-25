@@ -1,0 +1,148 @@
+//! What the shift cost: its time, its tokens, and who worked it.
+
+use std::fs;
+use std::path::PathBuf;
+
+use nightshift_domain::session_words::{dim_label, duration, extra, scale};
+use nightshift_domain::usage::{field as usage_field, DIMENSIONS};
+
+use super::{ended_field, local, some, Page, Section, MIDDOT, NONE};
+use crate::receipt_ledger::{overlap, session_data};
+use crate::state_dir::{is_plain_file, is_plain_folder};
+use crate::{shift_records, usage};
+
+impl Page<'_> {
+    pub(super) fn session_host(&self) -> String {
+        if self.site.path("session").is_some_and(|p| is_plain_file(&p)) {
+            let host: String = shift_records::session_line(self.site, 5)
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .collect();
+            if !host.is_empty() {
+                return host;
+            }
+        }
+        let host = ended_field(self.site, "host");
+        if !host.is_empty() {
+            return host;
+        }
+        self.recs
+            .iter()
+            .map(|r| r.f("host"))
+            .rfind(|h| !h.is_empty())
+            .unwrap_or("")
+            .to_owned()
+    }
+
+    pub(super) fn ran_line(&self) -> String {
+        if !is_plain_folder(&self.receipts) {
+            return String::new();
+        }
+        let mut files: Vec<PathBuf> = fs::read_dir(&self.receipts)
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .map(|e| e.path())
+            .filter(|p| is_plain_file(p) && p.extension().is_some_and(|x| x == "md"))
+            .filter(|p| {
+                let n = p
+                    .file_name()
+                    .map_or_default(|n| n.to_string_lossy().into_owned());
+                !(n == "README.md"
+                    || n.starts_with("morning-")
+                    || n.starts_with("x-")
+                    || n.ends_with(".original.md")
+                    || n == "shift-map.md"
+                    || n == "architecture.md")
+            })
+            .collect();
+        files.sort();
+        let mut seen: Vec<String> = Vec::new();
+        for f in files {
+            for line in session_data(&f).unwrap_or_default().split('\n') {
+                let host = extra(line, "host");
+                if line.is_empty() || host.is_empty() {
+                    continue;
+                }
+                let piece = nightshift_domain::session_words::ran_words(&format!(
+                    "{host}\t{}\n",
+                    extra(line, "effort")
+                ));
+                if !piece.is_empty() && !seen.contains(&piece) {
+                    seen.push(piece);
+                }
+            }
+        }
+        seen.join(", ")
+    }
+
+    pub(super) fn usage(&self) -> Section {
+        let (start, last) = (self.marks.first()?.0, self.marks.last()?.0);
+        let end = self.ended_epoch.unwrap_or(last).max(start);
+        let mut sec = Vec::new();
+        if shift_records::receipts(self.site, "duration") == "off" {
+            sec.push("- Time: off".to_owned());
+        } else {
+            self.time_lines((start, end), &mut sec);
+        }
+        if shift_records::receipts(self.site, "usage") == "off" {
+            sec.push("- Tokens: off".to_owned());
+        } else {
+            self.token_lines(&mut sec);
+        }
+        some(sec)
+    }
+
+    /// The span, working, paused (by reason) and wall time from `start` to `end`.
+    fn time_lines(&self, (start, end): (i64, i64), sec: &mut Vec<String>) {
+        let wall = end - start;
+        let reasons: Vec<(String, i64)> = usage::pauses_by_reason(self.site, start, end)
+            .unwrap_or_default()
+            .split('\n')
+            .filter_map(|l| {
+                let (r, s) = l.split_once('\t')?;
+                (!s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
+                    .then(|| (r.to_owned(), s.parse().unwrap_or(0)))
+            })
+            .collect();
+        let paused: i64 = reasons.iter().map(|(_, s)| s).sum();
+        let work = (wall - paused).max(0);
+        sec.push(format!(
+            "- Span: {} → {}",
+            local(start).unwrap_or_default(),
+            local(end).unwrap_or_default()
+        ));
+        sec.push(format!("- Working: {}", duration(&work.to_string())));
+        if paused > 0 {
+            sec.push(format!("- Paused: {}", duration(&paused.to_string())));
+            for (reason, secs) in &reasons {
+                sec.push(format!("  - {reason}: {}", duration(&secs.to_string())));
+            }
+        } else {
+            sec.push(format!("- Paused: {NONE}"));
+        }
+        sec.push(format!("- Wall: {}", duration(&wall.to_string())));
+    }
+
+    /// The token table, then the hosts and segments the shift ran on.
+    fn token_lines(&self, sec: &mut Vec<String>) {
+        let fields = usage::total(self.site).unwrap_or_default();
+        let host = usage::hosts(self.site)
+            .filter(|h| !h.is_empty())
+            .unwrap_or_else(|| "unknown".to_owned());
+        let segs = usage::segments(self.site);
+        sec.push(String::new());
+        sec.push("| Tokens | Amount |".to_owned());
+        sec.push("| --- | ---: |".to_owned());
+        for dim in DIMENSIONS {
+            let v = usage_field(&fields, dim)
+                .filter(|v| !v.is_empty())
+                .map_or_else(|| "unavailable".to_owned(), scale);
+            sec.push(format!("| {} | {v} |", dim_label(dim)));
+        }
+        sec.push(String::new());
+        let word = if segs == 1 { "segment" } else { "segments" };
+        let first = host.split(' ').next().unwrap_or("");
+        sec.push(format!("{host} {MIDDOT} {segs} {word}. {}", overlap(first)));
+    }
+}

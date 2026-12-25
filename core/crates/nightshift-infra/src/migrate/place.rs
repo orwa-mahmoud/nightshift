@@ -9,7 +9,9 @@ use nightshift_domain::layout::{
 };
 
 use super::layout4::{OLD_ACCOUNTS, OLD_RECORD};
-use super::{is_plain_file, under, walk};
+use super::moves::under;
+use super::walk;
+use crate::state_dir::is_plain_file;
 
 /// The folder a shift's evidence is kept in, inside its runtime folder.
 const EVIDENCE: &str = "evidence";
