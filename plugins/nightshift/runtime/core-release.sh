@@ -26,7 +26,9 @@ ns_release() {
   return 1
 }
 
-# The platform cores are published for, as darwin-arm64 or linux-x64. Status 1 for any other.
+# The platform cores are published for, as darwin-arm64 or linux-x64. Status 1 for any other. It is
+# the computer's own: an Intel program that Apple silicon translates, such as an old Node, is told
+# x86_64, while the agents' hooks run natively and look for the arm64 core.
 ns_platform() {
   case "$(uname -s 2>/dev/null)" in
     Darwin) ns_os=darwin ;;
@@ -34,7 +36,10 @@ ns_platform() {
     *) return 1 ;;
   esac
   case "$(uname -m 2>/dev/null)" in
-    x86_64 | amd64) ns_arch=x64 ;;
+    x86_64 | amd64)
+      ns_arch=x64
+      [ "$ns_os" != darwin ] || [ "$(sysctl -n sysctl.proc_translated 2>/dev/null)" != 1 ] || ns_arch=arm64
+      ;;
     arm64 | aarch64) ns_arch=arm64 ;;
     *) return 1 ;;
   esac

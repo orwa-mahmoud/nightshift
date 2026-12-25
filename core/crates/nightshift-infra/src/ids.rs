@@ -9,6 +9,7 @@ use std::path::Path;
 use nightshift_domain::punch::id_from_bytes;
 
 use crate::site::Site;
+use crate::state_dir::files_below;
 
 /// Eight bytes from the operating system's random source, through a freshly keyed hasher: the one
 /// source every id, tag and shift id is drawn from.
@@ -81,30 +82,21 @@ fn random_bytes() -> [u8; 4] {
 }
 
 fn mentions(dir: &Path, needle: &[u8], id: &str) -> bool {
-    let mut stack = vec![dir.to_path_buf()];
     let exact = format!("{id}.md");
     let (head, tail) = (format!("{id}-"), format!("-{id}.md"));
-    while let Some(dir) = stack.pop() {
-        let Ok(entries) = fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.filter_map(Result::ok) {
-            let path = entry.path();
-            if entry.file_type().is_ok_and(|t| t.is_dir()) {
-                stack.push(path);
-                continue;
-            }
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let md = Path::new(&name).extension().is_some_and(|e| e == "md");
-            if name == exact || (name.starts_with(&head) && md) || name.ends_with(&tail) {
-                return true;
-            }
-            if fs::read(&path).is_ok_and(|bytes| bytes.windows(needle.len()).any(|w| w == needle)) {
-                return true;
-            }
-        }
-    }
-    false
+    files_below(dir).any(|entry| {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let md = Path::new(&name).extension().is_some_and(|e| e == "md");
+        name == exact
+            || (name.starts_with(&head) && md)
+            || name.ends_with(&tail)
+            || holds(&entry.path(), needle)
+    })
+}
+
+/// Whether the file at `path` holds `needle`.
+fn holds(path: &Path, needle: &[u8]) -> bool {
+    fs::read(path).is_ok_and(|bytes| bytes.windows(needle.len()).any(|w| w == needle))
 }
 
 /// Whether an id is taken: listed in `taken`, carried by an archived list or a receipt, or
@@ -132,23 +124,7 @@ pub fn fresh(site: &Site, taken: &[String]) -> Option<String> {
 /// Whether any file under `dir` holds `needle`.
 #[must_use]
 pub fn found_under(dir: &Path, needle: &str) -> bool {
-    let mut stack = vec![dir.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        let Ok(entries) = fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.filter_map(Result::ok) {
-            let path = entry.path();
-            if entry.file_type().is_ok_and(|t| t.is_dir()) {
-                stack.push(path);
-            } else if fs::read(&path)
-                .is_ok_and(|bytes| bytes.windows(needle.len()).any(|w| w == needle.as_bytes()))
-            {
-                return true;
-            }
-        }
-    }
-    false
+    files_below(dir).any(|entry| holds(&entry.path(), needle.as_bytes()))
 }
 
 /// A fresh shift id: sixteen hex digits no filed shift mentions, or `None` after 8 tries.

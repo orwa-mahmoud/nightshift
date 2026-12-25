@@ -5,6 +5,7 @@
 #
 #   install-core --from <path>   install from the asset file, or a folder holding it
 #   install-core --check         say whether the core is installed; install nothing
+#   install-core --platform      print the platform whose core this computer needs
 #
 # runtime/core-release.tsv names the version and each platform's asset with its SHA-256. The asset
 # is checked against that digest before it ever runs, started once to confirm it reports the
@@ -28,7 +29,7 @@ ns_root="$(cd -P "$ns_dir/.." 2>/dev/null && pwd)" || {
 . "$ns_root/runtime/core-release.sh"
 
 usage() {
-  printf 'usage: install-core --from <asset file or folder> | --check\n' >&2
+  printf 'usage: install-core --from <asset file or folder> | --check | --platform\n' >&2
   exit 2
 }
 
@@ -39,7 +40,7 @@ fail() {
   exit 1
 }
 
-from="" check=""
+from="" check="" named=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --from)
@@ -51,6 +52,10 @@ while [ $# -gt 0 ]; do
       check=1
       shift
       ;;
+    --platform)
+      named=1
+      shift
+      ;;
     -h | --help) usage ;;
     *) usage ;;
   esac
@@ -60,6 +65,10 @@ build_hint="build it in a checkout of the repository with: cargo build --release
 version="$(ns_release version)" || fail "$ns_root/runtime/core-release.tsv names no version"
 platform="$(ns_platform)" ||
   fail "no Nightshift core is published for $(uname -s) $(uname -m)" "$build_hint"
+if [ -n "$named" ]; then
+  printf '%s\n' "$platform"
+  exit 0
+fi
 store="$(ns_store)" || fail "neither XDG_DATA_HOME nor HOME is set, so there is no store for the core"
 target="$store/$version/$platform/ns"
 

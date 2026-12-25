@@ -202,6 +202,19 @@ HOSTS
   [[ "$output" == *"no Nightshift core is published for Plan9"*"cargo build --release"* ]] || false
 }
 
+@test "an Intel program translated on Apple silicon is given the core the agents' hooks look for" {
+  mkdir -p "$T/fakebin"
+  printf '#!/bin/sh\ncase "$1" in -s) echo Darwin ;; *) echo x86_64 ;; esac\n' >"$T/fakebin/uname"
+  printf '#!/bin/sh\necho 1\n' >"$T/fakebin/sysctl"
+  chmod 755 "$T/fakebin/uname" "$T/fakebin/sysctl"
+  PATH="$T/fakebin:$PATH" run "$PKG/runtime/ns" install-core --platform
+  [ "$status" -eq 0 ]
+  [ "$output" = darwin-arm64 ]
+  printf '#!/bin/sh\nexit 1\n' >"$T/fakebin/sysctl"
+  PATH="$T/fakebin:$PATH" run "$PKG/runtime/ns" install-core --platform
+  [ "$output" = darwin-x64 ]
+}
+
 @test "a release that publishes no core for this platform says so" {
   publish "$VERSION" "$CORE"
   sed -i.bak '/^asset/d' "$PKG/runtime/core-release.tsv"

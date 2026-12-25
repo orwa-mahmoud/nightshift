@@ -39,6 +39,40 @@ pub fn is_plain_folder(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_dir())
 }
 
+/// The plain folders directly in `dir`, in name order.
+#[must_use]
+pub fn folders_in(dir: &Path) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = fs::read_dir(dir).map_or_default(|e| {
+        e.filter_map(Result::ok)
+            .map(|e| e.path())
+            .filter(|p| is_plain_folder(p))
+            .collect()
+    });
+    out.sort();
+    out
+}
+
+/// Every file and link below `dir`, in no order of names. A link is given and never followed, and
+/// what cannot be read is passed over.
+pub fn files_below(dir: &Path) -> impl Iterator<Item = fs::DirEntry> {
+    let mut folders = vec![dir.to_path_buf()];
+    let mut open: Option<fs::ReadDir> = None;
+    std::iter::from_fn(move || loop {
+        let Some(entries) = open.as_mut() else {
+            open = fs::read_dir(folders.pop()?).ok();
+            continue;
+        };
+        match entries.next() {
+            None => open = None,
+            Some(Ok(entry)) if entry.file_type().is_ok_and(|t| t.is_dir()) => {
+                folders.push(entry.path());
+            }
+            Some(Ok(entry)) => return Some(entry),
+            Some(Err(_)) => {}
+        }
+    })
+}
+
 impl StateView for StateDir {
     fn state_version_line(&self) -> Option<String> {
         let path = self.at("state-version");

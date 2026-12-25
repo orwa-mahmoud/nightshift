@@ -19,6 +19,7 @@ use nightshift_domain::path_text::is_absolute;
 
 use crate::lock::PidLock;
 use crate::paths::resolved_as_far;
+use crate::state_dir::files_below;
 use crate::workspace::{folders, has_link, holds_records, is_chosen, workspace_regardless};
 
 /// The list's own name.
@@ -680,24 +681,11 @@ pub(crate) fn claude_folders() -> Vec<String> {
 pub(crate) fn codex_folders() -> Vec<String> {
     let root = std::env::var_os("CODEX_HOME")
         .map_or_else(|| PathBuf::from(home()).join(".codex"), PathBuf::from);
-    let mut out = Vec::new();
-    for dir in [root.join("sessions"), root.join("archived_sessions")] {
-        let mut stack = vec![dir];
-        while let Some(dir) = stack.pop() {
-            let Ok(entries) = fs::read_dir(&dir) else {
-                continue;
-            };
-            for entry in entries.filter_map(Result::ok) {
-                let path = entry.path();
-                if entry.file_type().is_ok_and(|t| t.is_dir()) {
-                    stack.push(path);
-                } else if let Some(cwd) = rollout_cwd(&path) {
-                    out.push(cwd);
-                }
-            }
-        }
-    }
-    out
+    [root.join("sessions"), root.join("archived_sessions")]
+        .iter()
+        .flat_map(|dir| files_below(dir))
+        .filter_map(|entry| rollout_cwd(&entry.path()))
+        .collect()
 }
 
 /// The folder a Codex rollout file ran in, from its first line; `None` for any other file.
