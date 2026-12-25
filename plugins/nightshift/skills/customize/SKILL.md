@@ -127,19 +127,19 @@ With no shift armed, write through the existing commands, and nothing else:
 - **Shift defaults** — `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" shift-policy defaults-set` with only
   the fields the owner named.
 - **The profile a project uses** — an entry of the profiles catalog. Every line is optional: plan
-  item, plan contract, receipt, morning report, permissions (`allow`, `deny`, or `project`), when
-  the checks run, the checks (a gates catalog key), and what is kept from the agent (commands it
-  may not run, text it may not commit, folders Git never touches). A line it leaves out stays as
-  the project has it. A plan's profile answers first, then the project's profile, then the
-  project's own rules. A plan's or a shift's own setting answers over every profile. The three
-  lines on what is kept from the agent add to what the project keeps already; a profile never
-  takes away something the project keeps. `Checks:` names the checks to run: when the shift starts
-  and its punch list's `## Gates` names no command, Start writes the entry's item gate and site
-  inspection there. A plan that names its own checks keeps them. Choose one for the project with
-  `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" set-rule plan.profile <key> --scope project`, or `--unset`
-  to go back to the project's own rules; a waiting plan takes its own
-  with `ns plan-settings --plan <name> --profile <key>`. Make or change one as any catalog entry,
-  below; in the app the owner does it in Settings, under Profiles.
+  item, plan contract, receipt, morning report, permissions (`allow`, `deny`, or `project`), when the
+  checks run, the checks (a gates catalog key), and what is kept from the agent (commands it may not
+  run, text it may not commit, folders Git never touches). A line it leaves out stays as the project
+  has it. A plan's profile answers first, then the project's profile, then the project's own rules. A
+  plan's or a shift's own setting answers over every profile. The three lines on what is kept from the
+  agent add to what the project keeps already; a profile never takes away something the project keeps.
+  `Checks:` names the checks to run: a plan whose `## Gates` names none takes the entry's item gate
+  when it is made or takes the profile, as commands, or as a line naming the entry when its words
+  depend on the project. A plan that names its own checks keeps them. Choose one for the project with
+  `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" set-rule plan.profile <key> --scope project`, or `--unset` to
+  go back to the project's own rules; a waiting plan takes its own with `ns plan-settings --plan
+  <name> --profile <key>`. Make or change one as any catalog entry, below; in the app the owner does
+  it in Settings, under Profiles.
 - **A new catalog entry or template** — `ns catalog new --catalog <catalog> --key <key>` starts
   the entry from the template in force in the project's folder (`ns path catalog-<catalog>`), and
   with `--for me` in the user folder for every project. The key is the entry's path below that

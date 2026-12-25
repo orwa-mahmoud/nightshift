@@ -555,7 +555,7 @@ External services: project
 | Line | Values |
 |---|---|
 | `Plan item:`, `Plan contract:`, `Receipt:`, `Morning report:` | The key of an entry of `plan-items`, `plan-contracts`, `receipts` and `morning-reports`. A line left out stays as the project has it |
-| `Checks:` | The key of an entry of the gates catalog, such as `languages/rust`. When a shift starts and its punch list's `## Gates` names no command, Start writes that entry's item gate and site inspection there. A plan that names its own checks keeps them |
+| `Checks:` | The key of an entry of the gates catalog, such as `languages/rust`. A plan whose `## Gates` names none takes that entry's item gate when it is made or takes the profile: its commands, or a line that names the entry when its words depend on the project. A plan that names its own checks keeps them |
 | `Checks run:` | `never`, `once, at the end`, `after each item`, `after every <n> items`, or `every <n> minutes` |
 | `Commands it may not run:`, `Text it may not commit:`, `Folders Git never touches:` | Patterns and folder names in backticks. These add to what the project already keeps. A profile never takes away something the project keeps |
 | `Sudo:`, `Containers:`, `Global packages:`, `Daemons:`, `External services:` | `allow`, `deny`, or `project` to leave the elevation category to the rules. A line left out stays as the project has it |

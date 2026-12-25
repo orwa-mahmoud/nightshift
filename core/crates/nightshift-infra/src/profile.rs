@@ -295,7 +295,14 @@ pub fn rule_layer(profile: &Profile, project: &[Row]) -> Option<Vec<Row>> {
 pub fn patterns_work(text: &str) -> Result<(), String> {
     rule_layer(&profile::read(text), &[])
         .and_then(|rows| crate::rules_loader::pattern_problem(&rows))
-        .map_or(Ok(()), Err)
+        .map_or(Ok(()), |why| {
+            // The person wrote the profile's line, not the rule it stands for.
+            let line = profile::LINES.iter().find_map(|line| {
+                let rest = why.strip_prefix(line.fact)?;
+                Some(format!("{}{rest}", line.opens.trim_end_matches(':')))
+            });
+            Err(line.unwrap_or(why))
+        })
 }
 
 /// `text`, a plan of `site`, with the checks `profile` picks where the plan has none; as it is when
