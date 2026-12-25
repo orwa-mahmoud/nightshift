@@ -889,3 +889,24 @@ fn a_setting_of_another_kind_is_named_and_the_watchmans_is_refused() {
     }
     assert!(!told("warn", "idleWindowMinutes takes"), "{out}");
 }
+
+/// Records a command run with `sudo` left to another user, for example.
+#[cfg(unix)]
+#[test]
+fn a_start_lock_that_cannot_be_written_is_not_told_as_another_start() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let f = Fixture::new("pf-closed-lock");
+    pf_site(&f);
+    let folder = f.project.join(".nightshift/runtime/starting");
+    std::fs::create_dir_all(&folder).expect("the folder");
+    let mode = |bits| {
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(bits)).expect("its mode");
+    };
+    mode(0o555);
+    let (out, _, code) = native(&f, "start-preflight", &["--host", "claude"]);
+    mode(0o755);
+    assert_eq!(code, 1, "{out}");
+    assert!(!out.contains("another Start"), "{out}");
+    assert!(out.contains("yours to write"), "{out}");
+}

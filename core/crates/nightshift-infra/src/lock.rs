@@ -254,7 +254,10 @@ impl PidLock {
                 Ok(true) => return Some(Self::new(dir, false)),
                 Ok(false) => {}
                 Err(e) => {
-                    eprintln!("ns: the lock {} was not taken: {e}", dir.display());
+                    eprintln!(
+                        "ns: the lock {} could not be written, though no process holds it: {e}",
+                        dir.display()
+                    );
                     return None;
                 }
             }

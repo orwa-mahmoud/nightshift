@@ -8,7 +8,7 @@ use nightshift_domain::plan_records::HostSeat;
 use nightshift_domain::punch::{shift_name, ItemState};
 use nightshift_infra::plans::Waiting;
 use nightshift_infra::site::Site;
-use nightshift_infra::starting::{Busy, Held};
+use nightshift_infra::starting::Held;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::work_mode::WorkMode;
 use nightshift_infra::{clock, folder_move, shifts, starting, trail, work_target};
@@ -107,16 +107,9 @@ pub(super) struct Begun {
 
 /// The start lock of the site's shift, after any other Start of it is through.
 pub(super) fn start_lock(site: &Site) -> Result<Held, u8> {
-    starting::hold(site).map_err(|Busy(pid)| {
-        crate::verbs::refuse(
-            &format!(
-                "start another Start of {} is under way (process {pid})",
-                site.selected_shift().unwrap_or_default()
-            ),
-            Some(&format!(
-                "run this again once it is through; if it hangs, end process {pid} first"
-            )),
-        )
+    starting::hold(site).map_err(|busy| {
+        let (why, repair) = busy.told(&site.selected_shift().unwrap_or_default());
+        crate::verbs::refuse(&why, Some(&repair))
     })
 }
 
