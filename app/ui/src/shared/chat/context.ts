@@ -39,7 +39,7 @@ export const contextOf = (events: readonly KeptEvent[]): ContextState => {
 
 /** Where a window's size comes from: the person's own figure for the model, the host's report, or the shipped table. */
 export const WINDOW_SOURCES = { person: "person", host: "host", table: "table" } as const;
-export type WindowSource = (typeof WINDOW_SOURCES)[keyof typeof WINDOW_SOURCES];
+type WindowSource = (typeof WINDOW_SOURCES)[keyof typeof WINDOW_SOURCES];
 
 export interface WindowOf {
   readonly tokens: number;
@@ -62,7 +62,7 @@ export const shareOf = (used: number | null, window: WindowOf | null): number | 
 
 /** How the ring is drawn: neutral with no share to show, then calm, amber and red by the person's thresholds. */
 export const RING_TONES = { neutral: "neutral", calm: "calm", amber: "amber", red: "red" } as const;
-export type RingTone = (typeof RING_TONES)[keyof typeof RING_TONES];
+type RingTone = (typeof RING_TONES)[keyof typeof RING_TONES];
 
 export const toneOf = (share: number | null, thresholds: ContextThresholds): RingTone => {
   if (share === null) return RING_TONES.neutral;
@@ -81,7 +81,7 @@ export const sizeLabel = (tokens: number): string => {
 };
 
 /** What a change of agent, connection or model does to the conversation's room at its destination. */
-export type SwitchCheck =
+type SwitchCheck =
   /** The destination starts a fresh session from the shift's files; the conversation so far is not sent to it. */
   | { readonly kind: "fresh" }
   /** What is carried over is more than the destination's window holds. */

@@ -24,7 +24,7 @@ export interface SceneWords extends AllowanceNames, BoardWords {
 }
 
 /** What the scenes need of the floor they play on. */
-export interface ShowHost {
+interface ShowHost {
   /** An agent's figure in its chair; undefined while it has none or is on its way. */
   readonly figureOf: (agentId: string) => DirectedFigure | undefined;
   /** When an agent was seen to sit down, in the shift's time; null when it sat there from the start. */

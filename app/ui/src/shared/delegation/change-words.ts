@@ -198,7 +198,7 @@ export const kindOf = (key: string): ChangeKind | null => (Object.keys(CHANGE_KI
 export const answersDecisions = (actions: readonly string[]): boolean => actions.some((action) => (DECISION_ACTIONS as readonly string[]).includes(action));
 
 /** What saying yes to a call beyond this once would allow; null for what asks each time, or acts on no one project. */
-export interface Allowable {
+interface Allowable {
   readonly kind: ChangeKind | null;
   readonly projectId: string;
   readonly actions: readonly string[];

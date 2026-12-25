@@ -80,13 +80,3 @@ export const buildTree = (catalog: Catalog, filter: TreeFilter): FolderNode => {
 
 /** Every entry under a folder, in the order the page draws them. */
 export const entriesUnder = (folder: FolderNode): readonly CatalogEntry[] => [...folder.entries, ...folder.folders.flatMap(entriesUnder)];
-
-/** The folder of the tree with `key`, when the tree still shows it. */
-export const findFolder = (root: FolderNode, key: string): FolderNode | null => {
-  if (root.key === key) return root;
-  for (const child of root.folders) {
-    const found = findFolder(child, key);
-    if (found !== null) return found;
-  }
-  return null;
-};

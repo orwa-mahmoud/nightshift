@@ -43,7 +43,7 @@ export const useHealth = () => {
 export const useProjectHealth = (projectId: string) =>
   useQuery(projectHealthQuery(projectId));
 
-export const runRepair = (projectId: string, fix: readonly string[]) => sendJson<RepairResponse>(fillPath(HEALTH_PATHS.repairs, { projectId }), "POST", { fix });
+const runRepair = (projectId: string, fix: readonly string[]) => sendJson<RepairResponse>(fillPath(HEALTH_PATHS.repairs, { projectId }), "POST", { fix });
 
 /** The worktrees the project's shifts left. */
 export const useLeftWorktrees = (projectId: string) =>

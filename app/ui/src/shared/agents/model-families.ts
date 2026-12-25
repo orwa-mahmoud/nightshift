@@ -17,7 +17,7 @@ const WINDOW_MARK = /\[(\d+)([mk])\]$/i;
 export const spokenId = (id: string): string => id.replace(WINDOW_MARK, (_mark, size: string, unit: string) => ` · ${size}${unit.toUpperCase()}`);
 
 /** The id of a model's family: its id without the effort it carries. */
-export const familyIdOf = (model: AgentModel): string => (model.carriedEffort === null ? model.id : model.id.slice(0, -(model.carriedEffort.length + 1)));
+const familyIdOf = (model: AgentModel): string => (model.carriedEffort === null ? model.id : model.id.slice(0, -(model.carriedEffort.length + 1)));
 
 /** The words every name holds, in the first name's order, less the words that name an effort. */
 const sharedWords = (names: readonly string[], effortWords: ReadonlySet<string>): string => {

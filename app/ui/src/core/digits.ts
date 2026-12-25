@@ -11,7 +11,7 @@ const latinOf = (letter: string): string => {
 };
 
 /** The text with every digit as a Latin one, as the app shows its numbers. */
-export const withLatinDigits = (text: string): string => Array.from(text, latinOf).join("");
+const withLatinDigits = (text: string): string => Array.from(text, latinOf).join("");
 
 /** Turns the digits typed in a number's box into Latin ones before the box reads them, since it drops any other. Letters still being composed are left alone. */
 export const takeEveryDigit = ({ target, nativeEvent }: SyntheticEvent<HTMLElement>): void => {

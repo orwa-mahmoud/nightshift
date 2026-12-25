@@ -20,7 +20,7 @@ export const EFFORT_GAPS = {
 export type EffortGap = (typeof EFFORT_GAPS)[keyof typeof EFFORT_GAPS];
 
 /** The efforts a seat can be given, or why there is none. */
-export interface EffortOffer {
+interface EffortOffer {
   readonly efforts: string[];
   readonly gap: EffortGap | null;
 }

@@ -37,7 +37,7 @@ const SHOWS_FOR_ANYONE = { hover: true, focus: true, touch: true };
 const NOTE_WIDTH = "min(460px, calc(100vw - 2rem))";
 
 /** One entry of the page's menu of actions. */
-export interface PageMenuEntry {
+interface PageMenuEntry {
   readonly label: string;
   readonly icon?: ReactNode;
   /** The heading the entry sits under, such as "Start a session"; entries without one come first. */
@@ -48,7 +48,7 @@ export interface PageMenuEntry {
 }
 
 /** Where pages add their actions: the frame keeps each one's latest entry, under an id, until the page leaves. */
-export interface PageMenuRegistry {
+interface PageMenuRegistry {
   readonly add: (id: string, read: () => PageMenuEntry) => () => void;
 }
 

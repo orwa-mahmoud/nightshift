@@ -18,7 +18,7 @@ const epochSeconds = (date: Date): number => Math.floor(date.getTime() / SECOND_
 const startOfDay = (day: Date, offset = 0): Date => new Date(day.getFullYear(), day.getMonth(), day.getDate() + offset);
 
 /** The local day a `YYYY-MM-DD` value names, or undefined for anything else. */
-export const parseDay = (value: string | null | undefined): Date | undefined => {
+const parseDay = (value: string | null | undefined): Date | undefined => {
   const match = DAY.exec(value ?? "");
   if (match === null) return undefined;
   const [, year, month, day] = match.map(Number);

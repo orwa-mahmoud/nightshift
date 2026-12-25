@@ -8,7 +8,7 @@ import { memo } from "react";
 import { useTranslation } from "react-i18next";
 
 /** One line of a shift log: when it happened, what happened, and what else the line says. */
-export interface LogEntry {
+interface LogEntry {
   /** The time as the log writes it; null for a line that carries none. */
   readonly at: string | null;
   readonly what: string;

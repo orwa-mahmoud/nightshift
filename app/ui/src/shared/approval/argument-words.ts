@@ -415,7 +415,7 @@ const useArchiveWordings = ({ plainly }: ValueWords): Readonly<Record<string, Wo
 };
 
 /** One argument as the card shows it; its text is empty when it adds nothing. */
-export interface SaidArgument {
+interface SaidArgument {
   readonly label: string;
   readonly text: string;
 }

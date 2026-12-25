@@ -34,7 +34,7 @@ import { changeOf, DELEGATION_STANDINGS, type DelegationDraft, draftOf, EMPTY_DR
 import { useDelegationActions } from "./use-delegation-actions";
 
 /** Every change the page makes, each followed by reading the delegations again. */
-export const useDelegationChanges = () => {
+const useDelegationChanges = () => {
   const queryClient = useQueryClient();
   const after = async (change: Promise<unknown>): Promise<unknown> => {
     const result = await change;

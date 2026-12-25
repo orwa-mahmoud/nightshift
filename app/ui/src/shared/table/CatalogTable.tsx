@@ -33,7 +33,7 @@ let callCounter = 0;
  * Registers a live table's own capabilities (filter, sort, group, page, read) in the app's catalog
  * while the table is on screen. The table checks each call's arguments itself.
  */
-export const useTableInCatalog = (tableId: string, session: AgentSession | null): void => {
+const useTableInCatalog = (tableId: string, session: AgentSession | null): void => {
   const catalog = useCatalog();
   useEffect(() => {
     if (session === null) return undefined;

@@ -10,24 +10,24 @@ import type { ActionCatalog } from "./catalog";
 export const WEB_MCP_SETTLE_MS = 200;
 
 /** What the page needs from the browser. The draft hangs this off `document.modelContext`. */
-export interface WebMcpModelContext {
+interface WebMcpModelContext {
   registerTool(tool: WebMcpTool, options?: { readonly signal?: AbortSignal }): Promise<unknown>;
   /** Asks agents to wait until the promise settles before reading the page's tools. */
   waitForToolsUntil?(promise: Promise<unknown>): void;
 }
 
-export interface WebMcpExecuteOptions {
+interface WebMcpExecuteOptions {
   readonly signal: AbortSignal;
 }
 
-export interface WebMcpInputSchema {
+interface WebMcpInputSchema {
   readonly type: "object";
   readonly properties: Readonly<Record<string, unknown>>;
   readonly required: readonly string[];
   readonly additionalProperties: false;
 }
 
-export interface WebMcpAnnotations {
+interface WebMcpAnnotations {
   readonly readOnlyHint?: boolean;
   readonly consequentialHint?: boolean;
 }
@@ -70,7 +70,7 @@ const fieldSchema = (field: ArgumentField): Record<string, unknown> => {
 
 /** The action's arguments, plus the catalog revision the call was planned against. */
 /** A nested schema the action's owner checks, with the revision argument every tool takes added. */
-export const withRevision = (schema: unknown): WebMcpInputSchema => {
+const withRevision = (schema: unknown): WebMcpInputSchema => {
   const base = typeof schema === "object" && schema !== null ? (schema as { properties?: Record<string, unknown>; required?: unknown }) : {};
   return {
     type: "object",
@@ -84,10 +84,10 @@ export const withRevision = (schema: unknown): WebMcpInputSchema => {
 };
 
 /** The schema an agent sees for an action: its flat arguments, or its own nested schema. */
-export const schemaFor = (descriptor: ActionDescriptor): WebMcpInputSchema =>
+const schemaFor = (descriptor: ActionDescriptor): WebMcpInputSchema =>
   descriptor.jsonSchema === undefined ? inputSchemaOf(descriptor.arguments) : withRevision(descriptor.jsonSchema);
 
-export const inputSchemaOf = (schema: ArgumentSchema): WebMcpInputSchema => {
+const inputSchemaOf = (schema: ArgumentSchema): WebMcpInputSchema => {
   const properties: Record<string, unknown> = Object.fromEntries(
     Object.entries(schema.properties).map(([name, field]) => [name, fieldSchema(field)]),
   );
@@ -101,7 +101,7 @@ export const inputSchemaOf = (schema: ArgumentSchema): WebMcpInputSchema => {
 };
 
 /** Reads may be called freely. A write or a destructive action is marked as consequential. */
-export const annotationsOf = (kind: ActionKind): WebMcpAnnotations | undefined => {
+const annotationsOf = (kind: ActionKind): WebMcpAnnotations | undefined => {
   if (kind === ACTION_KINDS.read) return { readOnlyHint: true };
   if (kind === ACTION_KINDS.write || kind === ACTION_KINDS.destructive) return { consequentialHint: true };
   return undefined;

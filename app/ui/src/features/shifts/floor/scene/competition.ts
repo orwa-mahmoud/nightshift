@@ -47,7 +47,7 @@ export interface CompetitionInput {
 }
 
 /** What the table needs from the floor it stands on. */
-export interface CompetitionHost {
+interface CompetitionHost {
   /** The figure of an agent; undefined while it has none. */
   readonly figureOf: (agentId: string) => SeatedFigure | undefined;
   readonly words: BoardWords;

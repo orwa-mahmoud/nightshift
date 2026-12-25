@@ -7,7 +7,7 @@ import { plainText } from "./parse";
 import { withKeys } from "@shared/ui/keys";
 
 /** Where a link a record writes leads: an address the browser opens, a page of the app, or something the app does. */
-export type LinkTarget = { readonly href: string } | { readonly path: string; readonly onFollow: () => void } | { readonly onClick: () => void };
+type LinkTarget = { readonly href: string } | { readonly path: string; readonly onFollow: () => void } | { readonly onClick: () => void };
 
 /** What a record's surroundings give its text: how its images are drawn and where its links lead. */
 export interface BlockContext {

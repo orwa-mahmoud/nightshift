@@ -6,12 +6,12 @@ import { useTranslation } from "react-i18next";
 import { useBranchProblem } from "./api";
 
 /** Who the branch comes from: the agent names a new one, the project has it, or the person names a new one. */
-export const BRANCH_CHOICES = { agent: "agent", there: "there", name: "name" } as const;
+const BRANCH_CHOICES = { agent: "agent", there: "there", name: "name" } as const;
 type BranchWay = (typeof BRANCH_CHOICES)[keyof typeof BRANCH_CHOICES];
 const WAYS: readonly BranchWay[] = Object.values(BRANCH_CHOICES);
 
 /** How a start gets its branch. What each choice was given is kept, so changing one's mind loses nothing. */
-export interface BranchDraft {
+interface BranchDraft {
   readonly choice: BranchWay;
   readonly instruction: string;
   /** The project's branch picked; null until the person picks: the current one stands in the field. */

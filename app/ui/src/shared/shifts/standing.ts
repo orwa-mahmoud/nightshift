@@ -9,7 +9,7 @@ export const UNFINISHED = "unfinished";
 export const GONE = "gone";
 
 /** A shift another clone of the project started: this one only shows what was shared of it. */
-export const ELSEWHERE = "elsewhere";
+const ELSEWHERE = "elsewhere";
 
 /** How a shift stands, as a person reads it. */
 export type Standing = ShiftState | typeof UNFINISHED | typeof GONE | typeof ELSEWHERE;

@@ -136,7 +136,7 @@ export const saysNone = (blocks: readonly Block[]): boolean => {
 };
 
 /** One check as the receipt's verification section writes it. */
-export interface StatedCheck {
+interface StatedCheck {
   /** The command the line names in code; null for a line that names none. */
   readonly command: string | null;
   readonly said: readonly Inline[];
@@ -196,8 +196,8 @@ export const statedChecks = (blocks: readonly Block[]): { readonly checks: reado
 });
 
 /** What a file a receipt names as evidence is. */
-export const EVIDENCE_FORMS = { image: "image", clip: "clip", file: "file" } as const;
-export type EvidenceForm = (typeof EVIDENCE_FORMS)[keyof typeof EVIDENCE_FORMS];
+const EVIDENCE_FORMS = { image: "image", clip: "clip", file: "file" } as const;
+type EvidenceForm = (typeof EVIDENCE_FORMS)[keyof typeof EVIDENCE_FORMS];
 
 export interface EvidenceFile {
   readonly form: EvidenceForm;
@@ -207,7 +207,7 @@ export interface EvidenceFile {
 }
 
 /** Two pictures of one thing, taken before and after the change. */
-export interface EvidencePair {
+interface EvidencePair {
   readonly before: EvidenceFile;
   readonly after: EvidenceFile;
 }
@@ -222,7 +222,7 @@ export interface Measure {
 }
 
 /** A receipt's evidence by its kind. */
-export interface EvidenceParts {
+interface EvidenceParts {
   readonly pairs: readonly EvidencePair[];
   readonly images: readonly EvidenceFile[];
   readonly clips: readonly EvidenceFile[];

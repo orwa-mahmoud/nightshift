@@ -5,14 +5,14 @@ import { MONO_STACK, SCRIPT_FONTS } from "./fonts";
 import { darkerShade, readableOn, shadesOf, WHITE } from "./palette";
 
 /** The theme's names for the person's main and second colours. */
-export const ACCENT = "accent";
-export const SECONDARY = "secondary";
+const ACCENT = "accent";
+const SECONDARY = "secondary";
 
 /** The colour of a menu's action that takes something away: a menu writes its words in the colour itself, so it is the readable one. */
 export const REMOVES = "var(--mantine-color-red-text)";
 
 /** Root variables the person's look sets: every font size is multiplied by the first, every fixed corner by the second. */
-export const TEXT_SCALE_VAR = "--app-text-scale";
+const TEXT_SCALE_VAR = "--app-text-scale";
 export const CORNER_SCALE_VAR = "--app-corner-scale";
 
 /** How much each corner choice rounds the theme's radii, and each density its spacing. */

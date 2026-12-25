@@ -10,7 +10,7 @@ import { refusalOf } from "./api";
 import { plainWords } from "@shared/markdown/parse";
 
 /** What changed in the plan since the revision approved for launch: each item added, removed or edited, or the plan above its items. */
-export const PlanChanges = ({ changes }: Readonly<{ changes: readonly PlanChange[] }>) => {
+const PlanChanges = ({ changes }: Readonly<{ changes: readonly PlanChange[] }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   return (
     <List size="sm" spacing={2} data-testid="board-plan-changes">

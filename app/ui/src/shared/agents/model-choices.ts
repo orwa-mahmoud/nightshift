@@ -21,7 +21,7 @@ export const standingOf = (preferences: ModelPreferences, key: string, model: st
 };
 
 /** The order in force for a connection: the project's own when it has one, else the role's, else the connection's. */
-export const orderIn = (preferences: ModelPreferences, key: string, context: PickContext = {}): readonly string[] => {
+const orderIn = (preferences: ModelPreferences, key: string, context: PickContext = {}): readonly string[] => {
   const forProject = context.projectId == null ? undefined : preferences.projects[context.projectId]?.[key];
   const forRole = context.role === undefined ? undefined : preferences.roles[context.role]?.[key];
   return forProject ?? forRole ?? preferences.connections[key]?.order ?? [];
@@ -53,7 +53,7 @@ export const CHOSEN_FLAGS = {
   /** The agent no longer lists it: it is kept, and may no longer run. */
   unreported: "unreported",
 } as const;
-export type ChosenFlag = (typeof CHOSEN_FLAGS)[keyof typeof CHOSEN_FLAGS];
+type ChosenFlag = (typeof CHOSEN_FLAGS)[keyof typeof CHOSEN_FLAGS];
 
 /** Whether the agent itself no longer lists a model, by its id or its full name: one only the person wrote down, on an agent that lists its models, or one nobody lists. */
 export const isUnreported = (agent: AgentInfo, models: readonly AgentModel[], model: string): boolean => {

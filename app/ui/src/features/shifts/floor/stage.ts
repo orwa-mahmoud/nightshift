@@ -44,7 +44,7 @@ export interface Paper {
 }
 
 /** The chair a figure got up from when it left its item, at the item's desk. */
-export interface Desertion {
+interface Desertion {
   readonly figureId: string;
   readonly chair: Chair;
 }

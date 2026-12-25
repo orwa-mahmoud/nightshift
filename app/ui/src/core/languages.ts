@@ -1,8 +1,8 @@
 /** How a language is written; it picks the font, the line height and the size step. */
-export const SCRIPTS = ["latin", "cyrillic", "arabic", "devanagari", "japanese", "chinese"] as const;
+const SCRIPTS = ["latin", "cyrillic", "arabic", "devanagari", "japanese", "chinese"] as const;
 export type Script = (typeof SCRIPTS)[number];
 
-export interface LanguageMeta {
+interface LanguageMeta {
   readonly name: string;
   readonly dir: "ltr" | "rtl";
   readonly script: Script;
@@ -15,7 +15,7 @@ export interface Language extends LanguageMeta {
 export const SOURCE_LANGUAGE = "en";
 const FOLDER_PATTERN = /\/locales\/([^/]+)\/[^/]+\.json$/;
 
-export const codeOfLocalePath = (path: string): string | undefined => FOLDER_PATTERN.exec(path)?.[1];
+const codeOfLocalePath = (path: string): string | undefined => FOLDER_PATTERN.exec(path)?.[1];
 
 const isMeta = (value: unknown): value is LanguageMeta =>
   typeof value === "object" &&

@@ -1,7 +1,7 @@
 import type { RosterKey, VerifiedAction } from "@contracts/attestation";
 
 /** The record each action targets, with every action on it, in the order verification listed them. */
-export interface RecordActions {
+interface RecordActions {
   readonly target: string;
   readonly actions: readonly VerifiedAction[];
 }

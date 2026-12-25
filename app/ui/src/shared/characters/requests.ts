@@ -59,7 +59,7 @@ export const characterChoiceArgument = (args: Readonly<Record<string, unknown>>)
 };
 
 /** The seat a character's fields are described with to the assistant. */
-export const SEAT_SCHEMA = {
+const SEAT_SCHEMA = {
   type: "object",
   properties: {
     host: { type: "string", description: "The agent, as the agents discovery names it." },

@@ -17,17 +17,17 @@ export const STATION_STATES = {
 export type StationState = (typeof STATION_STATES)[keyof typeof STATION_STATES];
 
 export const WORKER_STATES = { working: "working", paused: "paused", away: "away" } as const;
-export type WorkerState = (typeof WORKER_STATES)[keyof typeof WORKER_STATES];
+type WorkerState = (typeof WORKER_STATES)[keyof typeof WORKER_STATES];
 
 export const COORDINATOR = "coordinator";
 
 /** What an agent on the floor is there for, as its moments say. */
-export type HelperRole = NonNullable<TimelineEvent["role"]>;
+type HelperRole = NonNullable<TimelineEvent["role"]>;
 /** Who stands on the floor: the coordinator, or an agent in one of its roles. */
 export type WorkerRole = typeof COORDINATOR | HelperRole;
 
 /** Items each item comes after, by id. */
-export type ItemOrder = TimelineResponse["after"];
+type ItemOrder = TimelineResponse["after"];
 
 /** An agent that left an item before it was done, and why, as the records say it. */
 export interface Exit {

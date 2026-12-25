@@ -24,7 +24,7 @@ export const EMPTY_DRAFT: DelegationDraft = { representative: null, projects: []
 const pad = (value: number): string => String(value).padStart(2, "0");
 
 /** An ISO time as a local date-and-time field shows it. */
-export const localTimeOf = (iso: string | null): string => {
+const localTimeOf = (iso: string | null): string => {
   if (iso === null) return "";
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) throw new Error(`the delegation's end ${iso} is not a time`);

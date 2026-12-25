@@ -2,7 +2,7 @@ import { type RefObject, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 /** What a date-and-time field takes, and whether it holds only part of one. */
-export interface HalfTyped {
+interface HalfTyped {
   readonly field: { readonly ref: RefObject<HTMLInputElement | null>; readonly onInput: () => void };
   /** Reads the field as it stands; asked when the form is sent. */
   readonly check: () => boolean;

@@ -28,7 +28,7 @@ import { useAttestationActions } from "./use-attestation-actions";
 import { byRecord } from "./verification";
 
 /** What no signature proves, shown wherever verification is: never completeness, never every revocation. */
-export const VerificationLimits = () => {
+const VerificationLimits = () => {
   const { t } = useTranslation(NAMESPACES.attestation);
   return (
     <Alert variant="light" color="blue" icon={<IconInfoCircle size={16} />} data-testid="verification-limits">

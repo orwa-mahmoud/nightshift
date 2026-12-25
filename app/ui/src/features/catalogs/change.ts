@@ -40,7 +40,7 @@ export const subjectKey = (ask: Ask): string => {
 };
 
 /** The page's translate function, typed to its namespace. */
-export type CatalogsT = TFunction<typeof NAMESPACES.catalogs>;
+type CatalogsT = TFunction<typeof NAMESPACES.catalogs>;
 
 /** What the person filled in the dialog, which the change is made from. */
 interface Answers {

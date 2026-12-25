@@ -90,12 +90,12 @@ const Answered = ({ decision, onAnswered, form }: Readonly<{ decision: ProjectDe
 };
 
 /** A decision's text taken apart: the question, and each option it names. */
-export interface DecisionParts {
+interface DecisionParts {
   readonly question: readonly Block[];
   readonly options: readonly { readonly label: string; readonly text: readonly Inline[] }[];
 }
 
-export const decisionParts = (text: string): DecisionParts => {
+const decisionParts = (text: string): DecisionParts => {
   const question: string[] = [];
   const options: { label: string; text: readonly Inline[] }[] = [];
   for (const line of text.split("\n")) {

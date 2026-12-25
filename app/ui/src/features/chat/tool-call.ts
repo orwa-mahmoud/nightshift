@@ -109,7 +109,7 @@ const linesOfChange = ({ kind, diff }: FileChange): readonly DiffLine[] => {
 };
 
 /** One file an edit changes, with the lines it takes out and puts in. */
-export interface FileEdit {
+interface FileEdit {
   readonly file: string;
   readonly lines: readonly DiffLine[];
 }

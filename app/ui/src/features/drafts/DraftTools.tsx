@@ -15,7 +15,7 @@ const CLOSINGS = [
 ] as const;
 
 /** Something a draft's button starts: whether it runs for this draft now, and whether it can be started. */
-export interface DraftWork {
+interface DraftWork {
   readonly busy: boolean;
   readonly blocked: boolean;
   readonly run: () => void;

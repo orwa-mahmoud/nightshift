@@ -16,7 +16,7 @@ export interface ListItem {
   readonly children: readonly Block[];
 }
 
-export type CellAlign = "left" | "right" | "center" | null;
+type CellAlign = "left" | "right" | "center" | null;
 
 /** One part of a record as a person reads it. */
 export type Block =
@@ -356,7 +356,7 @@ export interface RecordSection {
 }
 
 /** A record taken apart: its title, what it says before its first section, and its sections in order. */
-export interface RecordParts {
+interface RecordParts {
   readonly title: string | null;
   readonly lead: readonly Block[];
   readonly sections: readonly RecordSection[];

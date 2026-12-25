@@ -13,7 +13,7 @@ export interface Target {
   readonly projectId?: string;
 }
 
-export interface PanelContext {
+interface PanelContext {
   readonly opened: boolean;
   /** The panel fills the window instead of opening beside its button. */
   readonly expanded: boolean;

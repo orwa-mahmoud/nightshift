@@ -22,7 +22,7 @@ import { isArchivable, isPaused, isUnended } from "@shared/shifts/standing";
 import { StopShift } from "./StopShift";
 
 /** The catalog action that archives the shift whose page is open. */
-export const ARCHIVE_KEY = "shift.archive";
+const ARCHIVE_KEY = "shift.archive";
 
 /** What an archived shift's open work was carried to, and the lists that show it, read again after any archiving. */
 export const refreshAfterArchiving = (queryClient: QueryClient, projectId: string) => {

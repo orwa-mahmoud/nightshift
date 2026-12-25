@@ -12,7 +12,7 @@ import { VERIFICATION_COLOURS } from "@shared/attestation/verification";
 import { useSignerNames } from "./key-names";
 
 /** What verification found, by name and colour, with what it means on hover. */
-export const VerificationBadge = ({ verification }: Readonly<{ verification: Verification }>) => {
+const VerificationBadge = ({ verification }: Readonly<{ verification: Verification }>) => {
   const { t } = useTranslation(NAMESPACES.attestation);
   return (
     <Tooltip label={t(`verifications.${verification}.hint`)} multiline maw={360} withArrow>

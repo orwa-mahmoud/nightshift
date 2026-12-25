@@ -2,7 +2,7 @@ import type { FloorState, FloorStation, FloorWorker } from "./replay";
 import { COORDINATOR, STATION_STATES, WORKER_STATES } from "./replay";
 
 /** A decision waiting for the owner, and the station it was parked at; null for one that names no item. */
-export interface WaitingDecision {
+interface WaitingDecision {
   readonly decisionId: string;
   readonly itemId: string | null;
 }

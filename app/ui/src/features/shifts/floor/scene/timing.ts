@@ -26,7 +26,7 @@ export interface SceneClock {
 }
 
 /** The person's own clock, and how many of its milliseconds have gone by since the shift's time was put where it is. */
-export interface Viewer {
+interface Viewer {
   readonly now: number;
   readonly passed: number;
   readonly reducedMotion: boolean;

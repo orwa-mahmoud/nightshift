@@ -17,7 +17,7 @@ export const useBoard = (projectId: string, planKey: string) =>
 export const changeBoard = (projectId: string, planKey: string, change: BoardChange, byPerson: boolean) =>
   sendJson<BoardDetail>(boardPath(projectId, planKey), "POST", change, undefined, byPerson ? PERSON_CLICK : {});
 
-export const isBoard = (value: unknown): value is BoardDetail => isRecord(value) && typeof value.revision === "number" && Array.isArray(value.proposals);
+const isBoard = (value: unknown): value is BoardDetail => isRecord(value) && typeof value.revision === "number" && Array.isArray(value.proposals);
 
 const isPlanChange = (value: unknown): value is PlanChange =>
   isRecord(value) &&

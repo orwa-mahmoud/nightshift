@@ -24,7 +24,7 @@ export const ITEM_STATE_COLOURS: Readonly<Record<ItemState, string>> = {
 };
 
 /** A plan's contract taken apart: what it opens with, its gates section, and its other sections in order. */
-export const planContractParts = (contract: string): { readonly sections: readonly RecordSection[]; readonly gates: RecordSection | null } => {
+const planContractParts = (contract: string): { readonly sections: readonly RecordSection[]; readonly gates: RecordSection | null } => {
   const parts = recordParts(contract);
   const lead: RecordSection[] = parts.lead.length === 0 ? [] : [{ heading: "", blocks: parts.lead }];
   const gates = parts.sections.find((section) => sectionKey(section.heading) === GATES_SECTION) ?? null;

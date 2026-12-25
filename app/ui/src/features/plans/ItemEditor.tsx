@@ -12,7 +12,7 @@ import { PLAN_ACTIONS } from "./action-keys";
 import { plainTitle } from "./item-title";
 
 /** The parts of an item in the form, in the order an item holds them. */
-export const ITEM_PARTS = ["what", ...ITEM_FIELDS] as const;
+const ITEM_PARTS = ["what", ...ITEM_FIELDS] as const;
 export type ItemPart = (typeof ITEM_PARTS)[number];
 
 const FIELD_NAMES = ["title", ...ITEM_PARTS] as const;
