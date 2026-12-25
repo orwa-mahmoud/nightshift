@@ -695,8 +695,8 @@ first remaining entry is next. When that host is the last remaining entry, reviv
 [Moving the coordinator](how-it-works.md#moving-the-coordinator) is the wait, the two failed
 revivals, and the notice the move leaves.
 
-`agents.fallbackAfter` is how many launches in a row may fail at once before the coordinator
-moves along its fallback: shipped `3`, `1` moves on the first, `0` turns it off, including for an
+`agents.fallbackAfter` is how many tries in a row may fail before the coordinator moves along its
+fallback, a launch that fails at once and a revival the host refuses alike: shipped `2`, `1` moves on the first, `0` turns it off, including for an
 error the host reports as final. A network error is left out of that count. The project, a plan
 and a shift may each set it, as they set the other `agents` fields. `agents.cooldownMinutes`,
 shipped `30`, is how long the destination left is not tried again. Each fallback entry may also

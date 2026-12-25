@@ -176,13 +176,12 @@ fn a_failed_launch_is_judged_by_its_own_words_alone() {
 }
 
 #[test]
-fn three_sterile_launches_move_it_and_a_productive_one_starts_the_count_again() {
+fn two_sterile_launches_move_it_and_a_productive_one_starts_the_count_again() {
     let f = Fixture::new("coord-sterile");
     let s = site(&f, &with_fallback(""));
     let sterile = |f: &Fixture| output(f, "", true, 0, Some(0), 1_200);
     assert_eq!(moved(launch_failed(&s, &sterile(&f))), None);
-    assert_eq!(moved(launch_failed(&s, &sterile(&f))), None);
-    // Two sterile, then one that did work: nothing moves, and the count starts over.
+    // One sterile, then one that did work: nothing moves, and the count starts over.
     assert_eq!(
         moved(launch_failed(
             &s,
@@ -191,8 +190,7 @@ fn three_sterile_launches_move_it_and_a_productive_one_starts_the_count_again() 
         None
     );
     assert_eq!(moved(launch_failed(&s, &sterile(&f))), None);
-    assert_eq!(moved(launch_failed(&s, &sterile(&f))), None);
-    let (dest, why) = moved(launch_failed(&s, &sterile(&f))).expect("the third in a row moves it");
+    let (dest, why) = moved(launch_failed(&s, &sterile(&f))).expect("the second in a row moves it");
     assert_eq!((dest.entry, why), (0, "sterile"));
 
     // The destination it left is left alone for the cooldown, and the log says until when.
@@ -349,23 +347,46 @@ fn two_other_failures_move_it_and_a_set_count_is_followed() {
 fn a_network_failure_between_two_others_does_not_reset_the_count() {
     let f = Fixture::new("coord-network-between");
     let s = site(&f, &with_fallback(", \"fallbackAfter\": 2"));
-    let sterile = output(&f, "model not found\n", true, 0, Some(0), 500);
-    assert_eq!(moved(launch_failed(&s, &sterile)), None);
+    let sterile = || output(&f, "model not found\n", true, 0, Some(0), 500);
+    assert_eq!(moved(launch_failed(&s, &sterile())), None);
     assert_eq!(moved(launch_failed(&s, &lost_network(&f))), None);
     let (dest, why) =
-        moved(launch_failed(&s, &sterile)).expect("the network failure left the count");
+        moved(launch_failed(&s, &sterile())).expect("the network failure left the count");
     assert_eq!((dest.entry, why), (0, "sterile"));
 
     let refused = Fixture::new("coord-refuse-between");
     let s = site(&refused, &with_fallback(""));
     let record = empty_record(&refused);
-    let other = output(&refused, "model not found\n", true, 0, Some(0), 500);
-    assert_eq!(moved(coordinator::refuse(&s, &record, &other, 0)), None);
+    let other = || output(&refused, "model not found\n", true, 0, Some(0), 500);
+    assert_eq!(moved(coordinator::refuse(&s, &record, &other(), 0)), None);
     let lost = lost_network(&refused);
     assert_eq!(moved(coordinator::refuse(&s, &record, &lost, 0)), None);
-    let (dest, why) = moved(coordinator::refuse(&s, &record, &other, 0))
+    let (dest, why) = moved(coordinator::refuse(&s, &record, &other(), 0))
         .expect("the network failure left the refusal count");
     assert_eq!((dest.entry, why), (0, "refused"));
+}
+
+#[test]
+fn a_warning_about_a_connection_does_not_hide_the_error_that_ended_the_launch() {
+    let f = Fixture::new("coord-warning");
+    let s = site(&f, &with_fallback(""));
+    let words = "MCP server failed to connect: connection refused\nCredit balance is too low\n";
+    let out = output(&f, words, true, 0, Some(0), 500);
+    let said = std::fs::read_to_string(&out).expect("it reads");
+    let (dest, why) = moved(launch_failed(&s, &out)).unwrap_or_else(|| panic!("it moves: {said}"));
+    assert_eq!((dest.entry, why), (0, "terminal"));
+}
+
+#[test]
+fn refused_revivals_follow_the_count_the_owner_set() {
+    for (count, moves_on) in [(1, Some(1)), (3, Some(3)), (0, None)] {
+        let f = Fixture::new(&format!("coord-refused-{count}"));
+        let s = site(&f, &with_fallback(&format!(", \"fallbackAfter\": {count}")));
+        let record = empty_record(&f);
+        let out = output(&f, "model not found\n", true, 0, Some(0), 500);
+        let moved_at = (1..=5).find(|_| moved(coordinator::refuse(&s, &record, &out, 0)).is_some());
+        assert_eq!(moved_at, moves_on, "a count of {count}");
+    }
 }
 
 #[test]

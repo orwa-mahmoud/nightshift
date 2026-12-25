@@ -399,7 +399,7 @@ error. Three cases start the next host:
 - The host reports an error that trying again cannot fix: a lost sign-in, no credit, an endpoint
   that is gone. This moves at once.
 - Launches keep failing at once: the CLI reports an error, at most one turn, no tokens, and ended
-  within seconds, `agents.fallbackAfter` times in a row (shipped 3). A figure the CLI does not
+  within seconds, `agents.fallbackAfter` times in a row (shipped 2). A figure the CLI does not
   report is unknown and never counts as nothing done, and a launch that did work starts the count
   again. A network failure is left out of that count and does not reset it. `1` moves on the
   first; `0` turns moving for failed launches off, terminal errors included. The destination
@@ -412,10 +412,9 @@ error. Three cases start the next host:
 - The record names no reset. The watchman waits the same number of minutes, standing by and not
   resuming, then moves.
 - A revival attempt fails for a reason other than meeting the same usage limit again or a
-  network error, and the following attempt fails too. The first failure stays on this host. The
-  second starts the next host. A revival that meets the limit again is retried after the reset,
-  as the Claude Code and Codex paragraphs above describe. A revival that fails on the network
-  is not one of those two.
+  network error, `agents.fallbackAfter` times in a row. Each failure before that stays on this
+  host. A revival that meets the limit again is retried after the reset, as the Claude Code and
+  Codex paragraphs above describe. A revival that fails on the network is left out of the count.
 
 The next host is a fresh session on the punch list (`freshRevivalPrompt`), carrying that entry's
 model and effort when they are set. The watchman takes the lease, records the shift as that host,

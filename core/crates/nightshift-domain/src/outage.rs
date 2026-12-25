@@ -26,12 +26,13 @@ static NETWORK_WORDS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
         r"(?i)\b(?:",
         r"no connection|not connected|network(?: is)? unreachable|network error|",
-        r"no internet|check your internet|",
+        r"no internet|check your internet|poor internet|unable to connect|connection error|",
+        r"error sending request|",
         r"dns|enotfound|eai_again|getaddrinfo|",
         r"could not resolve|name or service not known|nodename nor servname|",
         r"temporary failure in name resolution|",
         r"can(?:no)?t reach|cannot be reached|failed to connect|couldn'?t connect|",
-        r"connection (?:refused|reset|timed out)|",
+        r"connection ?(?:refused|reset|timed out)|",
         r"econnrefused|econnreset|etimedout|enetunreach|ehostunreach|",
         r"no route to host|fetch failed",
         r")\b"
@@ -538,6 +539,9 @@ mod tests {
             "API Error: Can't reach the API server (ENOTFOUND)",
             "Could not resolve host: api.example",
             "connect ECONNREFUSED 127.0.0.1:443",
+            "API Error: Connection error.",
+            "Unable to connect to API (ConnectionRefused)",
+            "stream disconnected before completion: error sending request for url",
         ] {
             assert!(is_network(words), "{words}");
             assert_eq!(cause(words), NETWORK, "{words}");

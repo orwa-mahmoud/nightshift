@@ -1245,7 +1245,7 @@
         "fallbackAfter": {
           "type": "integer",
           "minimum": 0,
-          "description": "Launches in a row that may fail at once (an error, at most one turn, no tokens, ended within seconds) before the coordinator moves along its fallback. 1 moves on the first; 0 turns moving for failed launches off, including for an error the host reports as final. Missing or invalid is treated as 3."
+          "description": "Tries in a row that may fail before the coordinator moves along its fallback: launches that fail at once (an error, at most one turn, no tokens, ended within seconds) and revivals the host refuses. A network error or a usage limit is not counted. 1 moves on the first; 0 turns moving for failed tries off, including for an error the host reports as final. Missing or invalid is treated as 2."
         },
         "cooldownMinutes": {
           "type": "integer",

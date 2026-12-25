@@ -4,8 +4,8 @@
 
 /// The longest a launch may have run and still count as having failed at once.
 pub const STERILE_SECONDS: f64 = 30.0;
-/// How many launches in a row may fail at once before the coordinator moves, when no rule says.
-pub const DEFAULT_FALLBACK_AFTER: i64 = 3;
+/// How many tries in a row may fail before the coordinator moves, when no rule says.
+pub const DEFAULT_FALLBACK_AFTER: i64 = 2;
 /// Minutes a destination that kept failing is left alone, when no rule says.
 pub const DEFAULT_COOLDOWN_MINUTES: i64 = 30;
 
