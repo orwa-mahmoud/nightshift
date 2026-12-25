@@ -35,6 +35,10 @@ function Get-NSPlatform {
     } else {
         $os = switch (& uname -s) { 'Darwin' { 'darwin' } 'Linux' { 'linux' } default { $null } }
         $arch = & uname -m
+        # An Intel program that Apple silicon translates is told x86_64; the agents run natively.
+        if ($os -eq 'darwin' -and $arch -ceq 'x86_64' -and (& sysctl -n sysctl.proc_translated 2>$null) -eq '1') {
+            $arch = 'arm64'
+        }
     }
     $cpu = switch ($arch) {
         { @('AMD64', 'x86_64', 'amd64') -ccontains $_ } { 'x64'; break }
