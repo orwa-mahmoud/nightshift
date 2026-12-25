@@ -7,6 +7,7 @@ import { hidingKey, hidingStep } from "@shared/catalogs/hiding";
 import { Refusal } from "@shared/catalogs/Refusal";
 import { scopeOf } from "@shared/catalogs/scopes";
 import { SourceBadge } from "@shared/catalogs/SourceBadge";
+import { TeammatesLack } from "@shared/catalogs/TeammatesLack";
 import { InlineText } from "@shared/markdown/InlineText";
 import { ConfirmDialog } from "@shared/ui/ConfirmButton";
 import { IconCopy, IconDots, IconEye, IconEyeOff, IconPencil, IconTrash } from "@tabler/icons-react";
@@ -153,6 +154,9 @@ export const ProfileCard = ({ entry, catalog, catalogs, projects, asked, onEdit,
             ))}
           </Group>
         )}
+        {projects.filter((project) => project.profile === entry.key).map((project) => (
+          <TeammatesLack key={project.id} projectId={project.id} profile={entry.key} projectName={project.name} />
+        ))}
         <Refusal error={change.error} />
         {!own && (
           <Text size="xs" c="dimmed">

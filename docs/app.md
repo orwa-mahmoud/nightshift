@@ -87,6 +87,10 @@ where a shift is started or gone on with, the app shows the profile in use and w
 (sudo, containers, global packages, daemons, external services), each with who says so. `ns start-shift`
 says the same in its `ok may-do` line.
 
+A profile you keep in your own folder is not in your teammates' clones. When you choose one for a project
+that shares its catalogs through Git, the app says so and offers to copy it to the project, with the
+templates and checks it names that only you have. Left alone, it is used as it is.
+
 **Archive**, on a finished or paused shift's page, card or table row, moves it whole to the Archive. The
 window names each unfinished item and open decision, and nothing moves until each has a choice. An item moves
 to Drafts, or is closed as **Already done** or **Not needed**, which its shift then shows. A decision stays

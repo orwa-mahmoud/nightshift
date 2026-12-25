@@ -1,4 +1,4 @@
-import type { CatalogChange, CatalogChangeResult, CatalogEntryDetail, CatalogFoldersResponse, CatalogRefusedBody, CatalogsResponse } from "@contracts/catalogs";
+import type { CatalogChange, CatalogChangeResult, CatalogEntryDetail, CatalogFoldersResponse, CatalogRefusedBody, CatalogsResponse, ProfileCopy, ProfileReach } from "@contracts/catalogs";
 import { CATALOG_ACTIONS, CATALOG_KEY_PARAM, CATALOGS_PATHS } from "@contracts/catalogs";
 import { ERROR_CODES } from "@contracts/api";
 import { QUERY_KEYS } from "@core/constants";
@@ -73,6 +73,22 @@ export const useCatalogChange = (place: CatalogPlace, catalog: string) => {
   return useMutation({
     mutationFn: (change: CatalogChange) => changeCatalog(place, catalog, change),
     onSuccess: (_, change) => refreshAfter(queryClient, place, change),
+  });
+};
+
+/** What the project's teammates lack of a profile. */
+export const useProfileReach = (projectId: string, profile: string) =>
+  useQuery({
+    queryKey: QUERY_KEYS.profileReach(projectId, profile),
+    queryFn: ({ signal }) => getJson<ProfileReach>(`${fillPath(CATALOGS_PATHS.profileReach, { projectId })}?${new URLSearchParams({ [CATALOG_KEY_PARAM]: profile }).toString()}`, signal),
+  });
+
+/** Copies to the project what its teammates lack of a profile; the catalogs are read again whatever came of it, since a copy may stop part way. */
+export const useProfileCopy = (projectId: string, profile: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => sendJson<ProfileReach>(fillPath(CATALOGS_PATHS.profileReach, { projectId }), "POST", { profile } satisfies ProfileCopy),
+    onSettled: () => refreshCatalogs(queryClient),
   });
 };
 

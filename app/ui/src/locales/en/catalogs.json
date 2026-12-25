@@ -285,5 +285,14 @@
     "templateSays": "The file a new entry of this project starts from.",
     "templateBuiltIn": "The built-in template is used.",
     "templateMissing": "This file is not there. Choose it where it is now, or go back to the built-in one."
+  },
+  "reach": {
+    "lack": "Your teammates do not have the profile {{profile}}.",
+    "lackOn": "Your teammates on {{project}} do not have the profile {{profile}}.",
+    "why": "It is only in your own folder. Copy it to the project and it is the same for everyone. The project then uses its own copy.",
+    "along": "The copy takes along what the profile names and only you have: {{names}}.",
+    "copy": "Copy it to the project",
+    "copied": "The project has its own copy now. Your teammates get it once it is committed and pushed.",
+    "unread": "Whether your teammates have this profile could not be read."
   }
 }

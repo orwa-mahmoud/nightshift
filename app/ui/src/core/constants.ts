@@ -73,6 +73,8 @@ export const QUERY_KEYS = {
   catalogFolders: (projectId: string, catalog: string) => ["catalogs", "folders", projectId, catalog] as const,
   /** Under the catalogs, so a change to any catalog reads again which profile each project uses. */
   profileUses: ["catalogs", "profile-uses"] as const,
+  /** Under the catalogs, so a copy or a deletion reads it again. */
+  profileReach: (projectId: string, profile: string) => ["catalogs", "profile-reach", projectId, profile] as const,
   usage: ["usage"],
   schedules: ["schedules"],
   shiftDiff: (projectId: string, shiftId: string) => ["shifts", projectId, shiftId, "diff"] as const,

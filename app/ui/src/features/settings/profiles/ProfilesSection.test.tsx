@@ -34,6 +34,7 @@ const serve = (profiles: Partial<Catalog> & { readonly entries: readonly Catalog
       else choices.push({ url, body });
       return Response.json(url.endsWith("/changes") ? { said: "wrote it" } : body);
     }
+    if (url.includes("/profile/reach")) return Response.json({ teammatesLack: [] });
     if (url.includes("/entry?")) {
       const key = new URL(url, "http://app").searchParams.get("key") ?? "";
       const found = profiles.entries.find((each) => each.key === key) ?? profile(key, key, { receipt: "gone" });

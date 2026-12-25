@@ -6,13 +6,14 @@ use std::path::Path;
 
 use serde_json::{json, Value};
 
-use nightshift_infra::catalog;
+use nightshift_infra::archive;
+use nightshift_infra::catalog::{self, Entry};
 use nightshift_infra::profile;
 use nightshift_infra::rule_change::{self, Scope};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
 
-use super::catalogs::{is_projects, CatalogsError};
+use super::catalogs::{self, is_persons, is_projects, CatalogsError};
 use super::contract::value;
 use super::plans::IN_THE_APP;
 use super::{plugin, projects};
@@ -109,4 +110,93 @@ pub fn choose(project: &Path, body: &Value) -> Result<Value, CatalogsError> {
         detail,
     })?;
     Ok(json!({ "profile": chosen(&site)? }))
+}
+
+/// The entry in force at `key` of the catalog `name` for `site`.
+fn entry(plugin: &Path, site: &Site, name: &str, key: &str) -> Option<Entry> {
+    catalog::survey(plugin, Some(site), name)
+        .tree
+        .entries
+        .into_iter()
+        .find(|e| e.key == key)
+}
+
+/// Whether what the project's team keeps in the catalog `name` reaches others through Git.
+fn reaches_others(site: &Site, name: &str) -> bool {
+    site.path(&format!("catalog-{name}"))
+        .is_some_and(|dir| archive::shares(site, &dir.join("entry.md")))
+}
+
+/// What teammates lack of the profile at `key`, each by its catalog: the templates and checks it
+/// names that are in the person's own folder alone, then the profile itself. Nothing when the
+/// profile is not the person's own, or when a copy in the project would not reach anybody.
+///
+/// A template of the person's that stands at a shipped key is left out: a copy of it would change
+/// every shift of the project, whatever profile it takes.
+fn only_persons(
+    plugin: &Path,
+    site: &Site,
+    key: &str,
+) -> Result<Vec<(&'static str, Entry)>, CatalogsError> {
+    let Some(own) = entry(plugin, site, profile::PROFILES, key).filter(|e| is_persons(&e.source))
+    else {
+        return Ok(Vec::new());
+    };
+    if !reaches_others(site, profile::PROFILES) {
+        return Ok(Vec::new());
+    }
+    let (_, profile) = profile::read(site, key).map_err(CatalogsError::Unreadable)?;
+    let mut lacking: Vec<_> = profile
+        .picks
+        .iter()
+        .filter(|(name, _)| reaches_others(site, name))
+        .filter_map(|(name, picked)| Some((*name, entry(plugin, site, name, picked)?)))
+        .filter(|(_, e)| is_persons(&e.source) && e.replaced.is_empty())
+        .collect();
+    lacking.push((profile::PROFILES, own));
+    Ok(lacking)
+}
+
+fn lacking_json(lacking: &[(&str, Entry)]) -> Value {
+    let each: Vec<Value> = lacking
+        .iter()
+        .map(|(name, e)| json!({ "catalog": name, "key": e.key, "title": e.title }))
+        .collect();
+    json!({ "teammatesLack": each })
+}
+
+/// What the project's teammates lack of the profile at `key`: a `ProfileReach`.
+///
+/// # Errors
+/// No plugin copy is installed, or the project or the profile cannot be read.
+pub fn reach(project: &Path, key: &str) -> Result<Value, CatalogsError> {
+    let installed = plugin::found().map_err(CatalogsError::NoCopy)?;
+    Ok(lacking_json(&only_persons(
+        &installed.root,
+        &site(project)?,
+        key,
+    )?))
+}
+
+/// Copies to the project what its teammates lack of the profile `body` names
+/// (`{ "profile": "<key>" }`), and answers as [`reach`] does then. The profile goes last, so a copy
+/// that stopped part way is offered again.
+///
+/// # Errors
+/// The request is not one, or a copy was refused.
+pub fn give(project: &Path, body: &Value) -> Result<Value, CatalogsError> {
+    let key = body
+        .get("profile")
+        .and_then(Value::as_str)
+        .ok_or_else(|| CatalogsError::Invalid("profile is the key of a profile".to_owned()))?;
+    let installed = plugin::found().map_err(CatalogsError::NoCopy)?;
+    for (name, e) in only_persons(&installed.root, &site(project)?, key)? {
+        let copy = json!({
+            "action": value("CATALOG_ACTIONS", "copy"),
+            "scope": value("CATALOG_SCOPES", "team"),
+            "key": e.key,
+        });
+        catalogs::change(Some(project), name, &copy)?;
+    }
+    reach(project, key)
 }

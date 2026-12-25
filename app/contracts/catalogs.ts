@@ -24,6 +24,8 @@ export const CATALOGS_PATHS = {
   profileUses: "/api/profiles/uses",
   /** POST a `ProfileChoice`: the profile the project's rules choose (`plan.profile`). */
   projectProfile: "/api/projects/:projectId/profile",
+  /** GET `?key=`: what the project's teammates lack of a profile, a `ProfileReach`. POST a `ProfileCopy`: copies that to the project, and answers the same. */
+  profileReach: "/api/projects/:projectId/profile/reach",
 } as const;
 
 /** The query parameter that names an entry. */
@@ -254,4 +256,14 @@ export interface ProfileUsesResponse {
 /** The profile a project chooses, by its key; null for none. */
 export interface ProfileChoice {
   readonly profile: string | null;
+}
+
+/** What the project's teammates lack of a profile, the profile itself last; empty when they have it, and when the project shares no catalogs. */
+export interface ProfileReach {
+  readonly teammatesLack: readonly { readonly catalog: string; readonly key: string; readonly title: string }[];
+}
+
+/** The profile to copy to the project, by its key, with the templates and checks it names that only the person has. */
+export interface ProfileCopy {
+  readonly profile: string;
 }

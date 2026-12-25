@@ -3,6 +3,7 @@ import { NAMESPACES } from "@core/constants";
 import { Alert, Button, Group, NumberInput, Paper, SegmentedControl, Select, Stack, Text, TextInput } from "@mantine/core";
 import { isRecord } from "@shared/catalog/arguments";
 import { useActionClick } from "@shared/catalog/use-action-click";
+import { TeammatesLack } from "@shared/catalogs/TeammatesLack";
 import { useNameTaken } from "@shared/plans/use-plans";
 import { PermissionsNote } from "@shared/settings/PermissionsNote";
 import { PROJECT_SETTINGS } from "@shared/settings/rules";
@@ -139,6 +140,7 @@ export const NewPlanDialog = ({ projectId, onClose, contracts, items, profiles =
           <>
             <Select label={t("new.choose.profile")} data={choices(profiles)} value={profile} onChange={(value) => { if (value !== null) chooseProfile(value); }} allowDeselect={false} />
             <PermissionsNote projectId={projectId} place={PROJECT_SETTINGS} asked={{ profile }} />
+            <TeammatesLack projectId={projectId} profile={profile} />
           </>
         )}
         {contracts.length > 1 && (

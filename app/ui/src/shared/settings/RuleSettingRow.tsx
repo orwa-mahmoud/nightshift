@@ -1,8 +1,10 @@
 import type { RuleSetting } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Box, Button, Group, Stack, Text } from "@mantine/core";
+import { TeammatesLack } from "@shared/catalogs/TeammatesLack";
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
+import { PROFILE_SETTING } from "./fields/ChoiceField";
 import { SaveNote } from "./fields/SaveNote";
 import { isWide, SettingField } from "./fields/SettingField";
 import { ShownValue, useSettingValue } from "./fields/ShownValue";
@@ -141,6 +143,7 @@ export const RuleSettingRow = memo(function RuleSettingRow({ projectId, records,
       </Group>
       {isWide(setting) && field}
       <SaveNote isSaved={isSaved} refusal={refusal} />
+      {!ended && setting.name === PROFILE_SETTING && typeof setting.value === "string" && setting.value !== "" && <TeammatesLack projectId={projectId} profile={setting.value} />}
       {holdsRules && <HistoryRules projectId={projectId} />}
     </Stack>
   );
