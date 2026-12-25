@@ -95,12 +95,14 @@ export const WalkActions = ({ beside }: Readonly<{ beside: (onBehalf: OnBehalf) 
         const plan = named === undefined || named === "" ? named : await planMeant(client, shown.projectId, named, args.newPlan);
         const walk = walkOpen();
         const key = decisionKey(shown);
+        const held = formOf(walk, key);
         const form: AnswerFields = {
-          ...formOf(walk, key),
+          ...held,
           ...(args.answer === undefined ? {} : { answer: args.answer as Answer }),
           ...(args.note === undefined ? {} : { note: textArgument(args.note) }),
           ...(plan === undefined ? {} : { plan }),
           ...(priority === undefined ? {} : { priority }),
+          ...(args.draft === true ? { correction: "draft" as const } : plan !== undefined && plan !== "" && (args.answer === "reject" || held.answer === "reject") ? { correction: "plan" as const } : {}),
         };
         keepWalk({ ...walk, forms: { ...walk.forms, [key]: form } });
         return { decisionId: shown.id, form };

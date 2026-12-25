@@ -2,7 +2,8 @@ import { type Decision, DECISION_STATES } from "@contracts/plans";
 import { fireEvent, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import type { ProjectDecision } from "./answer";
 import { decisionKey } from "./answer";
@@ -87,5 +88,29 @@ describe("a decision sent to a plan as a follow-up", () => {
     };
     renderWithProviders(<MemoryRouter><DecisionView decision={followUp} onAnswered={() => undefined} /></MemoryRouter>);
     expect(screen.getByRole("link", { name: "Word tools" })).toHaveAttribute("href", "/projects/p1/plans/word-tools");
+  });
+});
+
+describe("rejecting a decision", () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  const labels = { priorities: [], tags: [] };
+
+  it("asks where the correction goes when the shift has finished", () => {
+    stubFetch(({ url }) => (url.endsWith("/labels") ? Response.json(labels) : Response.json({ plans: [] })));
+    const finished: ProjectDecision = { ...DECISION, path: "shifts/export-notes/inbox/decisions/keep-the-column-name-k7qm.md", shiftFinished: true };
+    renderWithProviders(<MemoryRouter><DecisionView decision={finished} onAnswered={() => undefined} /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    expect(screen.getByRole("button", { name: "Add the correction to a plan" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add it to the drafts" })).toBeInTheDocument();
+  });
+
+  it("asks nothing extra when the shift still runs", () => {
+    stubFetch(({ url }) => (url.endsWith("/labels") ? Response.json(labels) : Response.json({ plans: [] })));
+    const running: ProjectDecision = { ...DECISION, path: "shifts/export-notes/inbox/decisions/keep-the-column-name-k7qm.md", shiftFinished: false };
+    renderWithProviders(<MemoryRouter><DecisionView decision={running} onAnswered={() => undefined} /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    expect(screen.queryByRole("button", { name: "Add the correction to a plan" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add it to the drafts" })).toBeNull();
   });
 });

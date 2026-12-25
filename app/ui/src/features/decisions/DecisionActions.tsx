@@ -48,9 +48,15 @@ export const DecisionActions = ({ beside }: Readonly<{ beside: (onBehalf: OnBeha
         const decisionId = requiredTextArgument(args, "decisionId");
         if (args.answer === "answer" && textArgument(args.note).trim() === "") throw new Error("an answer in words needs them in note");
         const key = `${projectId}-${decisionId}`;
-        const priority = args.priority === undefined ? null : labelKeyOf((await labelsOf(client, projectId)).priorities, textArgument(args.priority), "priority", [(await decisionOf(client, projectId, decisionId))?.priority ?? null]);
-        const plan = args.answer === "follow-up" ? await planMeant(client, projectId, textArgument(args.plan), args.newPlan) : "";
-        const fields: AnswerFields = { answer: args.answer as Answer, note: textArgument(args.note), plan, priority };
+        const current = await decisionOf(client, projectId, decisionId);
+        const priority = args.priority === undefined ? null : labelKeyOf((await labelsOf(client, projectId)).priorities, textArgument(args.priority), "priority", [current?.priority ?? null]);
+        const toDraft = args.answer === "reject" && args.draft === true;
+        const wantsPlan = args.answer === "follow-up" || (args.answer === "reject" && !toDraft && textArgument(args.plan) !== "");
+        const plan = wantsPlan ? await planMeant(client, projectId, textArgument(args.plan), args.newPlan) : "";
+        if (args.answer === "reject" && current?.shiftFinished === true && !toDraft && plan === "") {
+          throw new Error("say where the correction goes: a plan, or the drafts");
+        }
+        const fields: AnswerFields = { answer: args.answer as Answer, note: textArgument(args.note), plan, priority, correction: toDraft ? "draft" : plan !== "" && args.answer === "reject" ? "plan" : "" };
         const before = walkNow();
         if (onBehalf.agent !== null && before?.at === key) {
           keepWalk({ ...before, forms: { ...before.forms, [key]: fields } });
@@ -59,7 +65,7 @@ export const DecisionActions = ({ beside }: Readonly<{ beside: (onBehalf: OnBeha
         }
         try {
           if (priority !== null) await setLabels(projectId, decisionId, { priority });
-          const result = await answerDecision(projectId, decisionId, fields.answer, fields.note, fields.plan, args.change === true);
+          const result = await answerDecision(projectId, decisionId, fields.answer, fields.note, fields.plan, args.change === true, toDraft);
           const walk = walkNow();
           if (walk?.order.includes(key) !== true) return result;
           const decisions = await readDecisions(client, walk.projectId);

@@ -558,6 +558,8 @@ export interface Decision {
   readonly ask: DecisionCard | null;
   /** Whether its answer came after the default had shipped. */
   readonly followUp: boolean;
+  /** Whether its shift has finished: filed or ended. A reject then asks where the correction goes. */
+  readonly shiftFinished?: boolean;
   /** The key of its priority, from the priorities catalog; null when none is set. */
   readonly priority: string | null;
   /** The keys of its tags, from the tags catalog. */
