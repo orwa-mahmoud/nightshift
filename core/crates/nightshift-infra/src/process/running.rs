@@ -28,10 +28,7 @@ pub fn detach(
     };
     let (stdout, stderr) = match out {
         Some(path) => {
-            let log = std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(path)?;
+            let log = sys::open_output(path)?;
             let err = log.try_clone()?;
             (Stdio::from(log), Stdio::from(err))
         }

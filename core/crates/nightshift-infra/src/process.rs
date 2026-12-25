@@ -565,6 +565,26 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// Each start of an agent adds to the output of the one before, whoever writes it.
+    #[test]
+    fn a_program_started_again_adds_to_its_output() {
+        let dir = std::env::temp_dir().join(format!("ns-adds-{}", crate::ids::random_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let out = dir.join("out");
+        for run in [&["sh", "-c", "echo first"][..], &["git", "--version"]] {
+            let argv: Vec<String> = run.iter().map(|w| (*w).to_owned()).collect();
+            let mut child = super::detach(&dir, Some(&out), &argv, &[]).unwrap();
+            assert!(child.wait().unwrap().success());
+        }
+        let said = std::fs::read_to_string(&out).unwrap();
+        let lines: Vec<&str> = said.lines().collect();
+        assert!(
+            matches!(lines[..], ["first", version] if version.starts_with("git version")),
+            "{said}"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     /// What records a program's end reads why it failed from its output, so all of it is written by
     /// then, on every system.
     #[test]

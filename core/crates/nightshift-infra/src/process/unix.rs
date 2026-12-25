@@ -431,6 +431,14 @@ fn word(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }
 
+/// Opens the file at `path` for a program to add its output to.
+pub fn open_output(path: &std::path::Path) -> std::io::Result<std::fs::File> {
+    std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+}
+
 pub fn supervised(run: &[String], given: super::Given<'_>, then: &[String]) -> Vec<String> {
     let mut script = String::from("trap : TERM INT HUP; ");
     if !given.unset.is_empty() {
