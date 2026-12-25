@@ -412,7 +412,12 @@ fn a_project_renamed_under_a_stopped_shift_says_to_put_it_back() {
     );
     run(&f, &["stop-shift"]);
     let now = f.project.with_extension("renamed");
-    fs::rename(&f.project, &now).expect("the project is renamed");
+    // Windows keeps the folder of an agent whose process is still closing.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while let Err(e) = fs::rename(&f.project, &now) {
+        assert!(std::time::Instant::now() < deadline, "not renamed: {e}");
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
     f.project = now;
     let status = run(&f, &["status"]);
     assert!(
