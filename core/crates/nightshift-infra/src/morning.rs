@@ -592,19 +592,6 @@ impl Page<'_> {
         while sec.last().is_some_and(String::is_empty) {
             sec.pop();
         }
-        sec.push(String::new());
-        let changes = architecture::changes(self.site);
-        if changes.is_empty() {
-            sec.push("Changed by: no item this shift.".to_owned());
-        } else {
-            sec.push("Changed by:".to_owned());
-            sec.extend(
-                changes
-                    .into_iter()
-                    .filter(|(label, _)| !label.is_empty())
-                    .map(|(label, what)| format!("- {label} {DASH} {what}")),
-            );
-        }
         some(sec)
     }
 

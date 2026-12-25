@@ -2,13 +2,13 @@
   "args": [
     "bash",
     "-c",
-    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_architecture_changes \"$2\"",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_architecture_notice \"$2\"",
     "bash",
     "<root0.c>/.nightshift",
     "<root0.c>"
   ],
   "stdout": {
-    "text": "1. One.\tadded the queue\n3. Three.\tsplit the store\n"
+    "text": "after the commit and before the tick, write .nightshift/shifts/night/receipts/architecture.md if it is not there or is empty, otherwise update it only if this item changed the structure"
   },
   "stderr": {
     "text": ""
