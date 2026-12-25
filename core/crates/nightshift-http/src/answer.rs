@@ -93,6 +93,19 @@ impl Answer {
         self.headers.push((name.to_owned(), value.to_owned()));
         self
     }
+
+    /// A temporary redirect to `to`, which a browser does not keep.
+    #[must_use]
+    pub fn redirect(to: &str) -> Self {
+        Self {
+            status: contract::status("seeOther"),
+            headers: vec![
+                ("location".into(), to.to_owned()),
+                ("cache-control".into(), "no-store".into()),
+            ],
+            body: Vec::new(),
+        }
+    }
 }
 
 /// Send `answer` for `request`; a client gone before the answer is only logged.
@@ -155,5 +168,14 @@ mod tests {
             "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 4\r\ncontent-type: text/plain\r\nx-a: b\r\n\r\n"
         );
         assert!(!head_of(&Answer::no_content()).contains("Content-Length"));
+    }
+
+    #[test]
+    fn a_redirect_names_where_to_go_and_is_not_kept() {
+        let answer = Answer::redirect("http://127.0.0.1:4100/projects/p1?tab=shifts");
+        let head = head_of(&answer);
+        assert_eq!(answer.status, contract::status("seeOther"));
+        assert!(head.contains("location: http://127.0.0.1:4100/projects/p1?tab=shifts\r\n"));
+        assert!(head.contains("cache-control: no-store\r\n"));
     }
 }

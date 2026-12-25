@@ -10,8 +10,10 @@ use crate::sign_in::{self, SignIns};
 
 /// The loopback address the server listens on; nothing off the computer reaches it.
 pub const LOOPBACK: &str = "127.0.0.1";
+/// The name a person may type for that address; a page opened there goes to [`LOOPBACK`].
+const LOCALHOST: &str = "localhost";
 /// The host names a request may give: the loopback address and its name.
-const LOCAL_NAMES: [&str; 2] = [LOOPBACK, "localhost"];
+const LOCAL_NAMES: [&str; 2] = [LOOPBACK, LOCALHOST];
 const API_PREFIX: &str = "/api/";
 
 /// The headers the guard reads, lower-cased names.
@@ -79,6 +81,35 @@ fn opens_page(r: &Request<'_>) -> bool {
         && r.fetch_mode == Some("navigate")
         && r.fetch_dest == Some("document")
         && !r.url.starts_with(API_PREFIX)
+}
+
+/// Where a page opened at `localhost` goes: the same path and query at [`app_origin`]. `None`
+/// when this request stays at the name it used. The host of the answer is the server's own
+/// constant; a path that would leave this server or split a header is replaced by `/`.
+#[must_use]
+pub fn redirect_localhost_page(r: &Request<'_>, port: u16) -> Option<String> {
+    if !opens_page(r) {
+        return None;
+    }
+    let localhost = format!("{LOCALHOST}:{port}");
+    if r.host != Some(localhost.as_str()) {
+        return None;
+    }
+    Some(format!(
+        "{}{}",
+        app_origin(port),
+        kept_on_this_server(r.url)
+    ))
+}
+
+/// The request's path and query when they stay on this server; `/` otherwise.
+fn kept_on_this_server(url: &str) -> &str {
+    let path = crate::path_of(url);
+    if path.starts_with('/') && !path.starts_with("//") && !url.chars().any(char::is_control) {
+        url
+    } else {
+        "/"
+    }
 }
 
 /// The refusal a request gets, or `None` when it may go on.
@@ -265,5 +296,141 @@ mod tests {
             ..request()
         };
         assert_eq!(checked(&page, &SignIns::default()), None);
+    }
+
+    fn page_at<'a>(host: &'a str, url: &'a str) -> Request<'a> {
+        Request {
+            method: "GET",
+            url,
+            host: Some(host),
+            origin: None,
+            fetch_site: None,
+            fetch_mode: Some("navigate"),
+            fetch_dest: Some("document"),
+            key_header: None,
+            session_header: None,
+        }
+    }
+
+    #[test]
+    fn a_page_opened_at_localhost_goes_to_the_loopback_address_with_its_path_and_query() {
+        assert_eq!(
+            super::redirect_localhost_page(
+                &page_at("localhost:5123", "/projects/p1?tab=shifts"),
+                5123
+            )
+            .as_deref(),
+            Some("http://127.0.0.1:5123/projects/p1?tab=shifts")
+        );
+        assert_eq!(
+            super::redirect_localhost_page(
+                &Request {
+                    method: "HEAD",
+                    ..page_at("localhost:4100", "/")
+                },
+                4100
+            )
+            .as_deref(),
+            Some("http://127.0.0.1:4100/")
+        );
+    }
+
+    #[test]
+    fn only_a_browser_opening_a_page_at_localhost_is_sent_on() {
+        let stays = |r: &Request<'_>| super::redirect_localhost_page(r, 4100);
+        assert_eq!(stays(&page_at("127.0.0.1:4100", "/projects/p1")), None);
+        assert_eq!(
+            stays(&Request {
+                url: "/api/projects",
+                ..page_at("localhost:4100", "/api/projects")
+            }),
+            None
+        );
+        assert_eq!(
+            stays(&Request {
+                url: "/api/instance",
+                ..page_at("localhost:4100", "/api/instance")
+            }),
+            None
+        );
+        assert_eq!(
+            stays(&Request {
+                url: "/api/mcp/sessions/s1",
+                method: "POST",
+                fetch_mode: None,
+                fetch_dest: None,
+                ..page_at("localhost:4100", "/api/mcp/sessions/s1")
+            }),
+            None
+        );
+        assert_eq!(
+            stays(&Request {
+                url: "/assets/app.js",
+                fetch_mode: Some("no-cors"),
+                fetch_dest: Some("script"),
+                ..page_at("localhost:4100", "/assets/app.js")
+            }),
+            None
+        );
+        assert_eq!(
+            stays(&Request {
+                url: "/assets/app.css",
+                fetch_mode: Some("no-cors"),
+                fetch_dest: Some("style"),
+                ..page_at("localhost:4100", "/assets/app.css")
+            }),
+            None
+        );
+        assert_eq!(
+            stays(&Request {
+                fetch_mode: None,
+                fetch_dest: None,
+                ..page_at("localhost:4100", "/")
+            }),
+            None
+        );
+        assert_eq!(
+            stays(&Request {
+                method: "POST",
+                ..page_at("localhost:4100", "/")
+            }),
+            None
+        );
+    }
+
+    #[test]
+    fn a_foreign_host_is_still_refused() {
+        let foreign = page_at("evil.test:4100", "/");
+        assert_eq!(
+            checked(&foreign, &SignIns::default()).map(|x| (x.status, x.code)),
+            Some((403, "forbidden-host"))
+        );
+        assert_eq!(super::redirect_localhost_page(&foreign, 4100), None);
+    }
+
+    #[test]
+    fn a_path_that_would_leave_this_server_or_split_a_header_goes_to_the_first_page() {
+        let to = |url: &str| super::redirect_localhost_page(&page_at("localhost:4100", url), 4100);
+        assert_eq!(
+            to("//evil.example").as_deref(),
+            Some("http://127.0.0.1:4100/")
+        );
+        assert_eq!(
+            to("//evil.example/projects/p1?tab=shifts").as_deref(),
+            Some("http://127.0.0.1:4100/")
+        );
+        assert_eq!(
+            to("/projects/p1\r\nLocation: http://evil.example").as_deref(),
+            Some("http://127.0.0.1:4100/")
+        );
+        for location in [
+            to("//evil.example"),
+            to("/projects/p1\r\nLocation: http://evil.example"),
+        ] {
+            let location = location.expect("a redirect");
+            assert!(location.starts_with("http://127.0.0.1:4100/"));
+            assert!(!location.contains("evil.example"));
+            assert!(!location.contains(['\r', '\n']));
+        }
     }
 }

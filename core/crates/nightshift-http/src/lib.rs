@@ -421,18 +421,19 @@ fn header<'a>(request: &'a Request, name: &str) -> Option<&'a str> {
 fn handle(shared: &Shared, request: Request) {
     let method = request.method().as_str().to_owned();
     let url = request.url().to_owned();
+    let asked = guard::Request {
+        method: &method,
+        url: &url,
+        host: header(&request, "host"),
+        origin: header(&request, "origin"),
+        fetch_site: header(&request, "sec-fetch-site"),
+        fetch_mode: header(&request, "sec-fetch-mode"),
+        fetch_dest: header(&request, "sec-fetch-dest"),
+        key_header: header(&request, contract::value("AUTH", "headerName")),
+        session_header: header(&request, contract::value("AUTH", "sessionHeader")),
+    };
     let refused = guard::check(
-        &guard::Request {
-            method: &method,
-            url: &url,
-            host: header(&request, "host"),
-            origin: header(&request, "origin"),
-            fetch_site: header(&request, "sec-fetch-site"),
-            fetch_mode: header(&request, "sec-fetch-mode"),
-            fetch_dest: header(&request, "sec-fetch-dest"),
-            key_header: header(&request, contract::value("AUTH", "headerName")),
-            session_header: header(&request, contract::value("AUTH", "sessionHeader")),
-        },
+        &asked,
         shared.port,
         &guard::Keys {
             key: &shared.key,
@@ -441,6 +442,9 @@ fn handle(shared: &Shared, request: Request) {
     );
     if let Some(r) = refused {
         return answer::send(request, &Answer::error(r.status, r.code, None));
+    }
+    if let Some(to) = guard::redirect_localhost_page(&asked, shared.port) {
+        return answer::send(request, &Answer::redirect(&to));
     }
     if url.starts_with("/api/") {
         return answer_api(shared, request, &method, &url);
