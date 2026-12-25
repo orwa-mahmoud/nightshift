@@ -4,7 +4,7 @@
 use serde_json::Value;
 
 use nightshift_application::app::contract::{path_match, value};
-use nightshift_application::app::retention;
+use nightshift_application::app::retention::{self, RetentionAsk};
 
 use super::health::answer;
 use super::Call;
@@ -12,6 +12,17 @@ use crate::Answer;
 
 fn body(call: &Call) -> Value {
     serde_json::from_slice::<Value>(call.body).unwrap_or(Value::Null)
+}
+
+/// What the query of a retention preview asks.
+fn ask_of(url: &str) -> RetentionAsk {
+    RetentionAsk {
+        condensed: nightshift_domain::url_text::query_value(url, value("RETENTION_QUERY", "condensed"))
+            .is_some(),
+        logs: nightshift_domain::url_text::query_value(url, value("RETENTION_QUERY", "logs")).is_some(),
+        shift: nightshift_domain::url_text::query_value(url, value("RETENTION_QUERY", "shift"))
+            .filter(|s| !s.is_empty()),
+    }
 }
 
 /// The answer when `call` is a retention route; `None` when it is not one.
@@ -28,16 +39,7 @@ pub fn route(call: &Call) -> Option<Answer> {
     }
     let h = path_match(value("HEALTH_PATHS", "retention"), path)?;
     match call.method {
-        "GET" => {
-            let condensed = nightshift_domain::url_text::query_value(
-                call.url,
-                value("RETENTION_QUERY", "condensed"),
-            );
-            Some(answer(
-                "previewing retention",
-                retention::preview(&h[0], condensed.is_some()),
-            ))
-        }
+        "GET" => Some(answer("previewing retention", retention::preview(&h[0], &ask_of(call.url)))),
         "POST" => Some(answer(
             "applying retention",
             retention::apply(&h[0], &body(call)),

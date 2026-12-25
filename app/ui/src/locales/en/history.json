@@ -91,6 +91,12 @@
     "removed": "Deleted:",
     "skipped": "Left as they were:",
     "armed": "The shift \"{{shift}}\" is running. Nothing can be deleted until it ends.",
-    "armedUnnamed": "A shift is running. Nothing can be deleted until it ends."
+    "armedUnnamed": "A shift is running. Nothing can be deleted until it ends.",
+    "aboutOne": "The original records of {{shift}} can go. Its summary stays."
+  },
+  "logs": {
+    "title": "Delete logs",
+    "about": "The logs of {{shift}} can go: what the agents' programs printed. Receipts, decisions and every other written record stay.",
+    "confirmAbout": "Exactly these files are deleted. Receipts, decisions and every other written record stay."
   }
 }

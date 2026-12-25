@@ -129,6 +129,7 @@
     "saveSupportFile": "حفظ ملف الدعم",
     "removeWorktree": "إزالة شجرة عمل دُمج عملها",
     "deleteOriginals": "حذف السجلات الأصلية",
+    "deleteLogs": "حذف السجلات التشغيلية",
     "archiveShifts": "نقل ورديات إلى الأرشيف",
     "watchShift": "تشغيل الحارس لوردية",
     "addProposal": "وضع مقترح على لوحة خطة",

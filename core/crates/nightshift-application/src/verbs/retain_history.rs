@@ -50,12 +50,16 @@ struct Asked {
     project: PathBuf,
     json: bool,
     basis: Basis,
+    /// One filed shift's archive folder; every other shift is left out.
+    shift: Option<String>,
     /// Each link to a record that is gone is wanted, not only how many there are.
     links: bool,
     apply: bool,
     approved: Vec<(String, String)>,
     export: Option<PathBuf>,
     restore: Option<PathBuf>,
+    /// How many of `--condensed`, `--raw` and `--logs` were named.
+    bases: u8,
 }
 
 fn parse(args: &[String]) -> Result<Asked, u8> {
@@ -66,7 +70,10 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
     let mut i = 0;
     while i < args.len() {
         let flag = args[i].as_str();
-        if matches!(flag, "--project" | "--approve" | "--export" | "--restore") {
+        if matches!(
+            flag,
+            "--project" | "--approve" | "--export" | "--restore" | "--shift"
+        ) {
             let Some(v) = args.get(i + 1) else {
                 return Err(fail(&format!("{flag} needs a value"), 1));
             };
@@ -74,6 +81,15 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
                 "--project" => asked.project = v.into(),
                 "--export" => asked.export = Some(v.into()),
                 "--restore" => asked.restore = Some(v.into()),
+                "--shift" => {
+                    if v.is_empty() || v.contains('/') || v.contains('\\') {
+                        return Err(fail(
+                            "--shift takes one filed shift's archive folder name, not a path",
+                            1,
+                        ));
+                    }
+                    asked.shift = Some(v.clone());
+                }
                 _ => {
                     let Some((fingerprint, path)) = v.split_once(':') else {
                         return Err(fail(
@@ -92,8 +108,18 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
         match flag {
             "--apply" => asked.apply = true,
             "--json" => asked.json = true,
-            "--condensed" => asked.basis = Basis::Condensed,
-            "--raw" => asked.basis = Basis::Raw,
+            "--condensed" => {
+                asked.basis = Basis::Condensed;
+                asked.bases += 1;
+            }
+            "--raw" => {
+                asked.basis = Basis::Raw;
+                asked.bases += 1;
+            }
+            "--logs" => {
+                asked.basis = Basis::Logs;
+                asked.bases += 1;
+            }
             "--links" => asked.links = true,
             "-h" | "--help" => {
                 print!("{USAGE}");
@@ -112,6 +138,9 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
     if asked.restore.is_some() && (asked.apply || asked.export.is_some()) {
         return Err(fail("--restore stands alone", 1));
     }
+    if asked.bases > 1 {
+        return Err(fail("use only one of --condensed, --raw and --logs", 1));
+    }
     Ok(asked)
 }
 
@@ -129,8 +158,8 @@ fn open_site(project: &Path) -> Result<Site, u8> {
         .map_err(|e| fail(&format!("the layout table cannot be read: {e}"), 2))
 }
 
-/// `ns retain-history [--project DIR] [--json] [--condensed | --raw] [--links] [--apply --approve FINGERPRINT:PATH ...]
-/// [--export DIR] [--restore ARCHIVE]`.
+/// `ns retain-history [--project DIR] [--json] [--condensed | --raw | --logs] [--shift FOLDER] [--links]
+/// [--apply --approve FINGERPRINT:PATH ...] [--export DIR] [--restore ARCHIVE]`.
 pub fn run(args: &[String]) -> u8 {
     let asked = match parse(args) {
         Ok(a) => a,
@@ -141,7 +170,7 @@ pub fn run(args: &[String]) -> u8 {
         Err(code) => return code,
     };
     if asked.restore.is_none() && !asked.apply && asked.export.is_none() {
-        let preview = retention::preview(&site, asked.basis);
+        let preview = retention::preview_in(&site, asked.basis, asked.shift.as_deref());
         if asked.json {
             println!("{}", preview_json(&site, &preview, asked.basis));
         } else {
@@ -175,7 +204,7 @@ fn abs(site: &Site, rel: &str) -> String {
 /// The candidates in the order they are offered: by path, and raw data the biggest first.
 fn offered(p: &Preview, basis: Basis) -> Vec<&Judged> {
     let mut all: Vec<&Judged> = p.candidates().collect();
-    if basis == Basis::Raw {
+    if basis == Basis::Raw || basis == Basis::Logs {
         all.sort_by_key(|j| std::cmp::Reverse(j.unit.bytes));
     }
     all
@@ -358,6 +387,8 @@ fn print_preview(site: &Site, p: &Preview, asked: &Asked) {
         println!("Eligible: none");
         if basis == Basis::Raw {
             println!("No filed shift holds raw data that can go; the written records stay.");
+        } else if basis == Basis::Logs {
+            println!("No filed shift holds logs that can go; the written records and the evidence stay.");
         } else if s
             .policies
             .iter()
@@ -390,8 +421,17 @@ fn print_preview(site: &Site, p: &Preview, asked: &Asked) {
             Basis::Policies => "",
             Basis::Condensed => "--condensed ",
             Basis::Raw => "--raw ",
+            Basis::Logs => "--logs ",
         };
-        println!("  ns retain-history {flag}--apply {}", approvals.join(" "));
+        let shift = asked
+            .shift
+            .as_ref()
+            .map(|folder| format!("--shift {} ", super::quoted(folder)))
+            .unwrap_or_default();
+        println!(
+            "  ns retain-history {flag}{shift}--apply {}",
+            approvals.join(" ")
+        );
         println!("Add --export DIR, a folder outside the workspace, to keep a copy: it is written and checked first, and nothing is removed unless the copy is whole.");
     }
 }
@@ -551,12 +591,13 @@ fn print_applied(done: &Applied, approved: usize) {
 }
 
 fn apply(site: &Site, held: &PidLock, asked: &Asked) -> u8 {
-    match retention::apply(
+    match retention::apply_in(
         site,
         held,
         &asked.approved,
         asked.basis,
         asked.export.as_deref(),
+        asked.shift.as_deref(),
     ) {
         Ok(done) => {
             if asked.json {
@@ -574,7 +615,7 @@ fn export_only(site: &Site, held: &PidLock, asked: &Asked) -> u8 {
     let Some(dir) = &asked.export else {
         return fail("nothing to do", 1);
     };
-    let preview = retention::preview(site, asked.basis);
+    let preview = retention::preview_in(site, asked.basis, asked.shift.as_deref());
     let chosen: Vec<&nightshift_infra::retention::Unit> = preview
         .candidates()
         .filter(|j| {

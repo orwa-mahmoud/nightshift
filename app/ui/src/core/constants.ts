@@ -49,6 +49,12 @@ export const QUERY_KEYS = {
   history: (projectId: string) => ["history", projectId] as const,
   /** The records the project's condensed history stands for, checked against its summaries. */
   originals: (projectId: string) => ["history", projectId, "originals"] as const,
+  /** The same, for one filed shift's archive folder. */
+  originalsOf: (projectId: string, folder: string) => ["history", projectId, "originals", folder] as const,
+  /** The runtime logs of the project's filed shifts. */
+  logs: (projectId: string) => ["history", projectId, "logs"] as const,
+  /** The same, for one filed shift's archive folder. */
+  logsOf: (projectId: string, folder: string) => ["history", projectId, "logs", folder] as const,
   /** What the project's shifts use of the computer, together and each. */
   projectComputerUse: (projectId: string) => ["history", projectId, "computer-use"] as const,
   health: ["health"],

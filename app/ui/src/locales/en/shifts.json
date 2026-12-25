@@ -737,7 +737,15 @@
     "summaryOnly": "Records removed",
     "recordsGone": "The shift's own records are no longer here. This summary is what the history index kept.",
     "noDay": "Archiving day not recorded",
-    "delivered": "See what it delivered in History"
+    "delivered": "See what it delivered in History",
+    "summarized": "Summarized",
+    "missing": "The summary does not cover:",
+    "canDelete": "The original records can be deleted. The summary stays. This frees {{size}}.",
+    "logsFree": "Deleting the logs frees {{size}}.",
+    "deleteRecords": "Delete records",
+    "deleteLogs": "Delete logs",
+    "recordsDeleted": "Records deleted, summary kept",
+    "openSummary": "Open the summary"
   },
   "watch": {
     "title": "Nothing watches this shift",

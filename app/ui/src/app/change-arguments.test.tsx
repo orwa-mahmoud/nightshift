@@ -24,7 +24,6 @@ import { Retention } from "@features/health/Retention";
 import { RoomPanel } from "@features/health/Room";
 import { Sharing } from "@features/health/Sharing";
 import { SupportFile } from "@features/health/SupportFile";
-import { DeleteOriginals } from "@features/history/DeleteOriginals";
 import { HistoryCleanup } from "@features/history/HistoryCleanup";
 import { useBoardChange } from "@features/plans/board/use-board";
 import { useBoardActions } from "@features/plans/board/use-board-actions";
@@ -50,6 +49,7 @@ import { ActionCatalog, type ActionDefinition } from "@shared/catalog/catalog";
 import { useCatalogActions } from "@shared/catalogs/use-catalog-actions";
 import { MigrateRecords } from "@shared/projects/MigrateRecords";
 import { RecordsFolder } from "@shared/projects/RecordsFolder";
+import { DELETE_KINDS, DeleteFiled } from "@shared/history/DeleteFiled";
 import { HistoryRulesActions } from "@shared/settings/HistoryRulesActions";
 import { ResetShift } from "@shared/shifts/ResetShift";
 import { Unwatched } from "@shared/shifts/Unwatched";
@@ -122,8 +122,13 @@ const PARTS: Readonly<Record<string, ReactNode>> = {
   "features/health/Room.tsx": <RoomPanel projectId="p1" where={asItIs} />,
   "features/health/use-sharing.ts": <Sharing projectId="p1" />,
   "features/health/SupportFile.tsx": <SupportFile projectId="p1" />,
-  "features/history/DeleteOriginals.tsx": <DeleteOriginals projectId="p1" summaries={[]} />,
   "features/history/HistoryCleanup.tsx": <HistoryCleanup projectId="p1" />,
+  "shared/history/DeleteFiled.tsx": (
+    <>
+      <DeleteFiled projectId="p1" folder="night" title="night" kind={DELETE_KINDS.records} summary={null} opened onClose={() => undefined} />
+      <DeleteFiled projectId="p1" folder="night" title="night" kind={DELETE_KINDS.logs} summary={null} opened onClose={() => undefined} />
+    </>
+  ),
   "features/plans/ManagePlanActions.tsx": <ManagePlanActions />,
   "features/plans/use-default-seat.ts": <PlanPage />,
   "features/plans/use-plan-start.ts": <PlanPage />,

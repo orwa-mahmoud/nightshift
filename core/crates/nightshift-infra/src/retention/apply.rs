@@ -177,11 +177,26 @@ pub fn apply(
     basis: Basis,
     export_to: Option<&Path>,
 ) -> Result<Applied, Said> {
+    apply_in(site, held, approved, basis, export_to, None)
+}
+
+/// The same removal, limited to one filed shift's archive folder when `shift` names one.
+///
+/// # Errors
+/// A run is armed, the rules do not read, the archive root does not resolve, or the export failed.
+pub fn apply_in(
+    site: &Site,
+    held: &PidLock,
+    approved: &[(String, String)],
+    basis: Basis,
+    export_to: Option<&Path>,
+    shift: Option<&str>,
+) -> Result<Applied, Said> {
     let asked: BTreeMap<String, String> = approved
         .iter()
         .filter_map(|(path, fp)| Some((state_rel(site, path)?, fp.clone())))
         .collect();
-    let now = preview_of(site, basis, &|u| asked.contains_key(&u.rel));
+    let now = preview_of(site, basis, shift, &|u| asked.contains_key(&u.rel));
     if let Some(r) = removal_refusal(&now) {
         return Err(r);
     }

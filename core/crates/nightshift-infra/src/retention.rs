@@ -28,7 +28,7 @@ use protect::judge;
 use records::records;
 use units::{filed_paths, find, grouped_shifts, index_names, inside, rel_of};
 
-pub use apply::{apply, Applied};
+pub use apply::{apply, apply_in, Applied};
 pub use archive::{export, restore, Exported, Restored};
 pub use expiry::{raw_bytes, Basis};
 pub use settings::{settings, Settings};
@@ -544,14 +544,37 @@ fn dangling(site: &Site, log: &[LogLine]) -> Vec<Missing> {
     out
 }
 
+/// Whether `unit` is the filed shift in archive folder `folder`, or a part of that shift.
+fn belongs_to(unit: &Unit, archive: Option<&str>, folder: &str) -> bool {
+    let Some(root) = archive else {
+        return false;
+    };
+    if folder.is_empty() || folder.contains('/') || folder.contains('\\') {
+        return false;
+    }
+    let shift = format!("{root}/{folder}");
+    unit.rel == shift || unit.shift.as_deref() == Some(shift.as_str())
+}
+
 /// What the owner's rules make of the history: every item judged, what is skipped and why, the
 /// links whose targets are gone, Git tracking and the exports that hold each item. Writes nothing.
 #[must_use]
 pub fn preview(site: &Site, basis: Basis) -> Preview {
-    preview_of(site, basis, &|_| true)
+    preview_in(site, basis, None)
 }
 
-fn preview_of(site: &Site, basis: Basis, considered: &dyn Fn(&Unit) -> bool) -> Preview {
+/// The same preview, limited to one filed shift's archive folder when `shift` names one.
+#[must_use]
+pub fn preview_in(site: &Site, basis: Basis, shift: Option<&str>) -> Preview {
+    preview_of(site, basis, shift, &|_| true)
+}
+
+pub(super) fn preview_of(
+    site: &Site,
+    basis: Basis,
+    shift: Option<&str>,
+    considered: &dyn Fn(&Unit) -> bool,
+) -> Preview {
     let settings = settings(site);
     let found = find(site);
     let mut problems = Vec::new();
@@ -572,7 +595,19 @@ fn preview_of(site: &Site, basis: Basis, considered: &dyn Fn(&Unit) -> bool) -> 
             }
         }
     }
-    let judged = judge(site, &settings, found.units, (basis, considered));
+    let archive = found.archive.clone();
+    let judged = judge(
+        site,
+        &settings,
+        found.units,
+        (
+            basis,
+            &|u| {
+                considered(u)
+                    && shift.is_none_or(|folder| belongs_to(u, archive.as_deref(), folder))
+            },
+        ),
+    );
     let mut settings = settings;
     settings.problems.extend(problems);
     Preview {

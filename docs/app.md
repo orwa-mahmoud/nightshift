@@ -87,6 +87,15 @@ shifts in **Shifts**, or use **Archive all finished** in its menu. A shift at wo
 until it is stopped. The command is `ns archive-receipts --carry-forward`, with
 `--close <item>=already-done` or `=not-needed`.
 
+In **Archive**, a summarized shift's card says **Summarized** and opens its summary. When that summary
+covers every item the shift completed, the card says the original records can go, that the summary stays,
+and how much room that frees, with **Delete records**. When the summary leaves an item out, the card names
+it and offers no delete of the records. **Delete logs** is a choice of its own and needs no summary: it
+takes what the agents' programs printed, and every receipt, decision and other written record stays. Both
+show the exact files first and delete only after you say yes. Afterwards the card stays: **Records deleted,
+summary kept**, with the summary, or without its logs. **Summarize history** stays an Archive action.
+History holds what the summarized shifts delivered, and no delete of the originals.
+
 When an agent asks for a longer shift or another rule, its page shows the change with **Accept** and
 **Decline**. Nothing changes until you accept. [Which messages count](shift-lifecycle.md#which-messages-count)
 explains why it asks.
