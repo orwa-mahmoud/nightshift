@@ -140,11 +140,17 @@ Status and Doctor render **one resolved policy block**: every effective setting,
 and each elevation category with whether it is allowed permanently, for one shift, or denied.
 Preflight compares punch-list needs against that view before arming.
 
-**Verification profiles** (`fast`, `balanced`, `strict`, `custom`) live in
-`config/profiles/`. They decide when the punch list's `## Gates`
-run: `fast` never (items and receipts only), `balanced` once before clock-out, `strict` before every
-tick and once at the end, and `custom` on the cadence the punch list names. Profiles propose defaults during Setup; owner rules remain
-authoritative.
+**Verification profiles** (`fast`, `balanced`, `strict`, `custom`) decide when the punch list's
+`## Gates` run: `fast` never (items and receipts only), `balanced` once before clock-out, `strict`
+before every tick and once at the end, and `custom` on the cadence the punch list names. Owner
+rules remain authoritative.
+
+**Profiles.** A profile is an entry of the profiles catalog. Every section is optional: plan item,
+plan contract, receipt, morning report, permissions, when the checks run, the checks, and what is
+kept from the agent. A section it leaves out stays as the project has it. A plan's profile answers
+first, then the project's profile, then the project's own rules. A plan's or a shift's own setting
+answers over every profile. The shipped profiles are Recommended, No checks, Checks at the end,
+Checks on every item, No push, Own branch only, and No secrets in commits.
 
 **Tooling policies** are `existing-tools` (scan with what is already installed),
 `review-missing` (hold the clock until the owner approves a plan for what is missing), and

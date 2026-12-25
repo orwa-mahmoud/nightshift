@@ -2,16 +2,9 @@
 
 What the defaults screen also offers when the rules file or the punch list is already there.
 
-**Local rule profiles.** The defaults screen may list the shipped examples in
-`$NIGHTSHIFT_PLUGIN_ROOT/config/profiles/` (every version-1 or version-2 JSON
-file there). Apply the one the owner names as Customize's "A profile" says: show the exact
-changes first; applying requires an explicit yes, and is refused while armed. Profiles are a one-time local copy — no network, no
-subscription. After applying a profile,
-write a preset receipt from
-`$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/receipts/cycle-specialist-evidence.md` so branch mode,
-allowed sources, verification profile, receipt retention, resource limits, and direct-mode
-boundaries trace to `rules.json`. Owner rules remain authoritative;
-presets never capture hidden policy.
+**Profiles.** A profile is an entry of the profiles catalog. Every line is optional: a line it
+leaves out stays as the project has it. Choosing one for the project or a plan is Customize's,
+not this screen's.
 
 **Template evolution — offer, never impose.** On a re-run with the file already present, compare
 the shipped template's top-level keys and its nested `toolDeny` keys to the owner's file (read the

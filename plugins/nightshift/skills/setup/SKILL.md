@@ -164,7 +164,7 @@ language-stack row already won. Show the detected proposal with three first-clas
 - **edit** it — add, remove, or replace with THEIR own commands (any shell command is a valid gate),
 - **none** — no workspace gates.
 
-Say that every plan starts from these commands. The shipped `fast` profile skips that
+Say that every plan starts from these commands. The verification profile `fast` skips that
 block. The defaults screen is where the owner selects when the gates run. An item can still
 have its own `Verify:` checks.
 
@@ -216,8 +216,7 @@ has no repository toolchain to add, and repository-tool policies (`auto-add` and
 - the state move of section 1, when there is one: the `ns migrate-state` preview, applied only after an
   explicit yes;
 - keys this version added to the rules template that the owner's file lacks (section 5);
-- a contract restore, when the owner's punch-list contract differs from the shipped one (section 5);
-- the shipped rule profiles, any one of which may replace the screen's values (section 5).
+- a contract restore, when the owner's punch-list contract differs from the shipped one (section 5).
 
 ## 4. Applying the answers
 
@@ -252,7 +251,7 @@ has no repository toolchain to add, and repository-tool policies (`auto-add` and
  (`recovery.launchScope`, `elevation.<category>.policy`, `receipts.evidence.check`,
  `receipts.evidence.unavailable`, `receipts.evidence.review`) into `$NS/rules.json`, keeping every
  other value byte for byte.
-- **State move, template keys, contract, profile** — apply each only on the owner's explicit yes,
+- **State move, template keys, contract** — apply each only on the owner's explicit yes,
  as section 1 and section 5 describe.
 
 ## 5. Permissions — configured by the owner
@@ -296,9 +295,9 @@ and one-off exceptions — say so only if asked. If Claude Code's local project 
 `NIGHTSHIFT_*` env keys an earlier version synced from this file, offer to remove them on the defaults
 screen: the file is the one copy.
 
-**On a site that already has its rules file,** or when the owner names a rule profile, read
+**On a site that already has its rules file,** read
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/setup/rerun.md` before showing the defaults screen: it says how to
-offer the shipped profiles, the keys this version added and the template's contract. Offer them,
+offer the keys this version added and the template's contract. Offer them,
 never impose them; a value or wording the owner already has is never touched, and nothing is
 applied without an explicit yes.
 

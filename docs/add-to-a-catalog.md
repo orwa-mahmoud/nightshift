@@ -10,6 +10,7 @@ no code, and no other file changes: every listing finds a new file on its own.
 | Evidence | what a reviewer opens to judge one sort of change | [`evidence/kinds/`](../plugins/nightshift/skills/nightshift/references/evidence/kinds/) | [`evidence-kind.md`](../plugins/nightshift/skills/nightshift/references/templates/evidence-kind.md) | [`ui/general.md`](../plugins/nightshift/skills/nightshift/references/evidence/kinds/product/ui/general.md) |
 | Gate stacks | the checks one kind of project runs | [`compose/gates/`](../plugins/nightshift/skills/nightshift/references/compose/gates/) | [`gates-stack.md`](../plugins/nightshift/skills/nightshift/references/templates/gates-stack.md) | [`python/general.md`](../plugins/nightshift/skills/nightshift/references/compose/gates/languages/python/general.md) |
 | Edge-case packs | situations worth a test | [`plan/edge-cases/`](../plugins/nightshift/skills/nightshift/references/plan/edge-cases/) | [`edge-case-pack.md`](../plugins/nightshift/skills/nightshift/references/templates/edge-case-pack.md) | [`input.md`](../plugins/nightshift/skills/nightshift/references/plan/edge-cases/input.md) |
+| Profiles | the sections a project or a plan takes from ready-made choices | [`profiles/`](../plugins/nightshift/skills/nightshift/references/profiles/) | [`profile.md`](../plugins/nightshift/skills/nightshift/references/templates/profile.md) | [`no-push.md`](../plugins/nightshift/skills/nightshift/references/profiles/no-push.md) |
 
 ## Three steps
 

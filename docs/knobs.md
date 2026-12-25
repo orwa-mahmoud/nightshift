@@ -252,13 +252,6 @@ and the next shift tool call reads the change.
 | `NIGHTSHIFT_ASK_OWNER` | (rules file: `askOwner.enabled`) exactly `1` turns asking by phone on for the session, `0` turns it off; anything else defers to the file. Shipped **false** |
 | `NIGHTSHIFT_ASK_OWNER_WAIT` | (rules file: `askOwner.waitMinutes`) whole minutes above `0` a shift waits for a phone reply before its default stands. Shipped **10** |
 
-**Local profiles.** Customize applies any JSON profile in
-`plugins/nightshift/config/profiles/`; the shipped `balanced`, `fast`, and `strict` profiles also
-carry shift defaults and a Gates block. That is a one-time local write, not a policy subscription.
-Fill sets only the keys you have not set; replace sets every key the profile names. Customize shows
-the resulting changes first, writes them only on your yes and never while a shift is armed, keeps a
-copy of the rules file, and confirms `ns shift-policy resolve` still reads it.
-
 **Idle window.** `idleWindowMinutes` (shipped **30**, `NIGHTSHIFT_IDLE_WINDOW` for one session) is how long a live session must stay quiet before the watchman stops its process tree and revives the shift. Quiet means a stale pulse, an unchanged transcript or rollout, under a second of CPU across that tree, and no build, test, or browser child. Any of those signals resets the window. Missing or unreadable is 30. Two failed revivals of that session write one parking-lot notice and stop retrying until it is busy again or the next Start.
 
 **Two cadences have no env override.** `watchRetrySeconds` is the space-separated pause list
@@ -536,9 +529,9 @@ the settings at the start and each change, with its time.
 
 ### Profiles
 
-A profile is an entry of the `profiles` catalog that names one entry of four other catalogs and
-the permissions a shift runs with. It holds no text of its own, so a change to an entry it names
-reaches every profile that names it:
+A profile is an entry of the `profiles` catalog. Every line is optional. A line it leaves out
+stays as the project has it. A profile can hold one section or several. It holds no text of its
+own for a catalog entry it names, so a change to that entry reaches every profile that names it:
 
 ```text
 # Careful — our own receipt, no containers
@@ -547,6 +540,11 @@ Plan item: recommended
 Plan contract: recommended
 Receipt: careful
 Morning report: recommended
+Checks: languages/rust
+Checks run: after each item
+Commands it may not run: `git push`
+Text it may not commit: `(api[_-]?key|secret|password)`
+Folders Git never touches: `.env .aws`
 Sudo: deny
 Containers: deny
 Global packages: project
@@ -556,23 +554,29 @@ External services: project
 
 | Line | Values |
 |---|---|
-| `Plan item:`, `Plan contract:`, `Receipt:`, `Morning report:` | The key of an entry of `plan-items`, `plan-contracts`, `receipts` and `morning-reports`. Each is required |
-| `Sudo:`, `Containers:`, `Global packages:`, `Daemons:`, `External services:` | `allow`, `deny`, or `project` to leave the elevation category to the rules. A line left out is `project` |
+| `Plan item:`, `Plan contract:`, `Receipt:`, `Morning report:` | The key of an entry of `plan-items`, `plan-contracts`, `receipts` and `morning-reports`. A line left out stays as the project has it |
+| `Checks:` | The key of an entry of the gates catalog, such as `languages/rust`. When a shift starts and its punch list's `## Gates` names no command, Start writes that entry's item gate and site inspection there. A plan that names its own checks keeps them |
+| `Checks run:` | `never`, `once, at the end`, `after each item`, `after every <n> items`, or `every <n> minutes` |
+| `Commands it may not run:`, `Text it may not commit:`, `Folders Git never touches:` | Patterns and folder names in backticks. These add to what the project already keeps. A profile never takes away something the project keeps |
+| `Sudo:`, `Containers:`, `Global packages:`, `Daemons:`, `External services:` | `allow`, `deny`, or `project` to leave the elevation category to the rules. A line left out stays as the project has it |
 
 A project chooses one with `plan.profile` in its rules file (`ns set-rule plan.profile <key>
 --scope project`); a plan chooses its own with `ns plan-new --profile` or `ns plan-settings
---profile`, kept beside its contract and item template. The profile in force picks the plan
-contract and plan item template a new plan is offered first, the receipt template an item follows
-when it names none and `receipts.templatePath` is empty, and the sections of the morning report
-when `handoff.sections` is empty. Its permissions answer over the project's `elevation` policies,
-and a policy the shift's own rules or member settings state still answers over them. With no
-profile chosen, each catalog's `recommended` entry is in use and the rules alone give the
-permissions. The shipped `recommended` profile picks the shipped entries and leaves every
-permission to the project; the app's Settings page makes, renames, hides and deletes profiles,
-changes what each picks, and chooses which projects use each one. When a profile names an entry its
-catalog does not hold, the recommended one is used and the person is told: on the profile in
-Settings, on standard error when a plan starts, in the item's start notice for a receipt template,
-and at the top of the morning report for its sections.
+--profile`, kept beside its contract and item template. A plan's profile answers first, then the
+project's profile, then the project's own rules. A plan's or a shift's own setting answers over
+every profile. The profile in force picks the plan contract and plan item template a new plan is
+offered first, the receipt template an item follows when it names none and `receipts.templatePath`
+is empty, and the sections of the morning report when `handoff.sections` is empty. Its permissions
+answer over the project's `elevation` policies, and a policy the shift's own rules or member
+settings state still answers over them. With no profile chosen, each catalog's `recommended` entry
+is in use and the rules alone give the permissions. The shipped `recommended` profile picks the
+shipped entries and leaves every permission to the project. The other shipped profiles each hold
+only their own sections: No checks, Checks at the end, Checks on every item, No push, Own branch
+only, and No secrets in commits. The app's Settings page makes, renames, hides and deletes
+profiles, changes what each picks, and chooses which projects use each one. When a profile names
+an entry its catalog does not hold, the recommended one is used and the person is told: on the
+profile in Settings, on standard error when a plan starts, in the item's start notice for a
+receipt template, and at the top of the morning report for its sections.
 
 Who works the shift is the plan's own text, under a `## Shift` heading above its items:
 

@@ -34,9 +34,10 @@ hooks enforce those rules in every permission mode:
 - `elevation` covers five categories that create system state (`sudo`, `containers`,
   `global-packages`, `daemons`, `external-services`), each allowed or denied by the owner.
 
-Three shipped profiles set common combinations: `no-push`, `isolated-branch`, and
-`strict-secrets`. Customize shows what a profile would change and writes it only on the owner's
-yes.
+Three shipped profiles set common combinations: No push, Own branch only, and
+No secrets in commits. A profile sets only the sections it names, and a section it leaves out
+stays as the project has it. The three lines on what is kept from the agent add to what the
+project keeps already.
 [Owner knobs](docs/knobs.md) lists every setting. During a shift a rule changes only at the owner's own request, which the agent
 passes on with `ns set-rule` and the runtime [checks against the owner's message](docs/shift-lifecycle.md#which-messages-count).
 These guards are hardening, not a sandbox.

@@ -98,7 +98,7 @@ leftover while no shift is armed, they are no longer in Doctor — follow stop/s
 skills specify. Until that explicit ask, change nothing. During an unattended shift, the offer is
 informational only: continue the active work; ask nothing and write no state.
 
-Two repairs the report names are separate owner actions, never Doctor's own:
+The move the report names is a separate owner action, never Doctor's own:
 
 - The move into the current layout. On a workspace at an older state-version, or one holding a
   state file at an earlier path, the `[confirm]` action names each file with its old and new path
@@ -108,9 +108,6 @@ Two repairs the report names are separate owner actions, never Doctor's own:
   `--apply`. A future version is `[blocked]`: never downgrade a marker. The same command gives each
   decision that a filed shift's parking lot holds as an entry a file of its own; on a workspace at the
   current layout Doctor offers that alone, once nothing stands in its way.
-- A local rule profile. Doctor may list the shipped examples in
-  `$NIGHTSHIFT_PLUGIN_ROOT/config/profiles/` and say what one would change; applying one is
-  Customize's, and Doctor never writes `rules.json`.
 
 Some repairs are commands of their own, most of them `ns repair`, and the report names the one that
 fits. Doctor itself never runs one because it was invoked. Run one when the owner asks, or when

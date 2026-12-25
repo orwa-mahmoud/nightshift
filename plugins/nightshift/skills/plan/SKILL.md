@@ -108,8 +108,8 @@ offered with no model name, so the CLI keeps its own default. Sign-in `unknown` 
 cannot say; say so when you offer that host. For a new plan, the same question asks what it
 starts from: `plan-enter` prints a `profile:`, `plan contract:` or `plan item template:` line for each
 entry there is, the one in use marked `in use`. Ask only where a catalog has more than one, by title,
-the one in use offered as already chosen. A profile picks the other two, so ask for it first, and pass
-`--profile` only when it is not the project's. Create the plan's folder at this first planning session,
+the one in use offered as already chosen. A profile can pick the other two, among the sections it
+sets, so ask for it first, and pass `--profile` only when it is not the project's. Create the plan's folder at this first planning session,
 under a working title until the final one is known, with a flag for each key picked:
 
 ```bash
