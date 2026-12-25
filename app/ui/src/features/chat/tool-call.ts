@@ -56,12 +56,12 @@ export const toolSummary = (call: Pick<ToolCall, "name" | "input">): string => {
 };
 
 /** What a search looks for. */
-const SEARCHED_FIELDS: readonly string[] = ["pattern", "query"];
+const SEARCHED_FIELDS: ReadonlySet<string> = new Set(["pattern", "query"]);
 const queryOf = (input: unknown): string | null => field(input, ...SEARCHED_FIELDS);
 
 /** What a search was given besides what it looks for, such as the folder it looks in. */
 export const searchedIn = (input: unknown): Readonly<Record<string, unknown>> =>
-  queryOf(input) === null ? {} : Object.fromEntries(Object.entries(input as object).filter(([name]) => !SEARCHED_FIELDS.includes(name)));
+  queryOf(input) === null ? {} : Object.fromEntries(Object.entries(input as object).filter(([name]) => !SEARCHED_FIELDS.has(name)));
 
 /** The whole command a call runs, every line of it; empty for a call that runs none. */
 export const commandOf = (input: unknown): string => field(input, "command") ?? "";
