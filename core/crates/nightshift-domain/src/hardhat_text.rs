@@ -48,6 +48,22 @@ static FIND_ACT: LazyLock<Regex> =
 static CD_FIRST: LazyLock<Regex> =
     LazyLock::new(|| re(r"(?s)^\s*cd\s+(/[^;&|()\s]*)\s*(?:&&|;|\n)(.*)$"));
 
+/// One `find` command, up to where the shell ends it.
+static FIND_COMMAND: LazyLock<Regex> =
+    LazyLock::new(|| re(r"(?:^|[;&|(\n])[ \t]*find[ \t][^;&|\n]*"));
+/// The paths a `find` leaves out.
+static LEFT_OUT: LazyLock<Regex> =
+    LazyLock::new(|| re(r"\s(?:!|\\!|-not)\s+-i?(?:path|wholename)\s+[^\s$`()]+"));
+
+/// A normalized command without the paths its `find` leaves out: they are the ones it never reaches.
+fn without_left_out(normalized: &str) -> String {
+    FIND_COMMAND
+        .replace_all(normalized, |found: &regex::Captures| {
+            LEFT_OUT.replace_all(&found[0], "").into_owned()
+        })
+        .into_owned()
+}
+
 /// The command with escaped slashes and quotes taken out, the form the name checks read.
 #[must_use]
 pub fn normalize(cmd: &str) -> String {
@@ -78,7 +94,7 @@ pub fn enters_state_dir(cmd: &str) -> bool {
 /// runtime folder from inside it, or by deleting the state folder.
 #[must_use]
 pub fn lease_mentioned(cmd: &str, cwd: &str, ns: &str, run_rel: Option<&str>) -> bool {
-    let normalized = cmd.replace("\\/", "/").replace(['"', '\''], "");
+    let normalized = without_left_out(&normalize(cmd));
     if LEASE_NAME.is_match(&normalized) {
         return true;
     }
@@ -922,6 +938,8 @@ mod tests {
             "ls -la app/.nightshift/* 2>/dev/null | sort | tail -5",
             "ls .nightshift/shifts/*/runtime/* && python3 check.py",
             "ls -la \"$W\"/.nightshift/shifts/night/runtime/.shift-lease",
+            "find . -name '*.orig' -not -path './.nightshift/*' -delete",
+            "cd /w && find . -type f ! -path './.nightshift/*' ! -path './.git/*' -exec wc -l {} +",
         ] {
             assert!(!reaches_lease(cmd, "/w"), "{cmd}");
         }
@@ -966,6 +984,9 @@ mod tests {
             "find .nightshift/*\t-exec cat {} +",
             "find .nightshift/shifts/night/runtime/.shift-lease\t-delete",
             "X=-delete; find .nightshift/* $X",
+            "find .nightshift/* -not -path './.git/*' -delete",
+            "find . -not -path './.nightshift/*' -delete; cat .nightshift/*",
+            "cat ! -path .nightshift/*",
             "ls -d .nightshift/*/*/*/.* | xargs cat",
             "ls -d .nightshift/*/*/*/.* | sort --files0-from=-",
             "ls -d .nightshift/*/*/*/.* | while read f; do cat $f; done",
