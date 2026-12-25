@@ -83,8 +83,8 @@ export const projectNamedBy = (call: Pick<ActionCall, "args">, descriptor: Pick<
 /** The conversations a call changes, by id: the open one its action is on, and each one its arguments name. */
 export const conversationsNamedBy = (call: Pick<ActionCall, "args">, descriptor: Pick<ActionDescriptor, "on">): readonly string[] => {
   const { sessionId, sessionIds } = call.args;
-  const named: readonly unknown[] = [descriptor.on?.sessionId, sessionId, ...(Array.isArray(sessionIds) ? sessionIds : [])];
-  return named.filter((id): id is string => typeof id === "string" && id !== "");
+  const several: readonly unknown[] = Array.isArray(sessionIds) ? sessionIds : [];
+  return [descriptor.on?.sessionId, sessionId, ...several].filter((id): id is string => typeof id === "string" && id !== "");
 };
 
 export const RECEIPT_STATUSES = {
