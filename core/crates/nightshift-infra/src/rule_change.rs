@@ -192,6 +192,28 @@ fn named<'a>(schema: &'a Value, name: &str) -> Result<Rule<'a>, String> {
         .ok_or_else(|| format!("{}; {ALL_RULES}", rule_schema::no_rule(schema, name)))
 }
 
+/// What the project's rules file holds that no rule reads: a value its rule does not take, and a name
+/// that is no rule, one line each.
+///
+/// # Errors
+/// The schema or the file cannot be read.
+pub fn unused(site: &Site) -> Result<Vec<String>, String> {
+    let schema = schema()?;
+    let doc = document(&target(site, Scope::Project)?)?;
+    let unknown = doc
+        .keys()
+        // A name such as `$schema` is for the editor the file is written in.
+        .filter(|name| !name.starts_with('$') && rule_schema::find(&schema, name).is_none())
+        .map(|name| rule_schema::no_rule(&schema, name));
+    let mistaken = rule_schema::leaves(&schema, &[])
+        .into_iter()
+        .filter_map(|leaf| {
+            let rule = rule_schema::find(&schema, &leaf.name)?;
+            rule.held(&rule.of(&doc)?).err()
+        });
+    Ok(unknown.chain(mistaken).collect())
+}
+
 /// Whether `value` can be given to `rule` at `at`, and each part of a block to the rule it is for.
 fn taken(site: &Site, schema: &Value, rule: &Rule, value: &Value, at: At) -> Result<(), String> {
     let name = rule.name();

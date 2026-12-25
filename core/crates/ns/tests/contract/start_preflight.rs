@@ -862,3 +862,24 @@ fn a_guard_setting_that_cannot_be_used_is_refused_at_start() {
         assert!(out.contains(why), "{out}");
     }
 }
+
+/// Taken as 0, a word would leave the shift without a watchman and Start would call that ready.
+#[test]
+fn a_setting_of_another_kind_is_named_and_the_watchmans_is_refused() {
+    let f = Fixture::new("pf-other-kind");
+    pf_site(&f);
+    f.file(
+        "rules.json",
+        r#"{"watchMinutes": "five", "stallMax": "never", "idleWindowMinutes": "10", "watchMinuets": 5}"#,
+    );
+    let (out, _, code) = native(&f, "start-preflight", &["--host", "claude"]);
+    assert_eq!(code, 1, "{out}");
+    let told = |verdict: &str, name: &str| {
+        out.lines()
+            .any(|l| l.starts_with(verdict) && l.contains(name))
+    };
+    assert!(told("refuse", "watchMinutes is five"), "{out}");
+    assert!(told("warn", "stallMax takes"), "{out}");
+    assert!(told("warn", "watchMinuets"), "{out}");
+    assert!(!told("warn", "idleWindowMinutes takes"), "{out}");
+}
