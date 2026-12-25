@@ -6,7 +6,8 @@ use nightshift_domain::carry;
 use nightshift_domain::carry::{Kind as Carry, Reference};
 use nightshift_domain::shift_records::ShiftItem;
 
-use super::{Role, Shift, RECEIPT_SUFFIX};
+use super::papers::RECEIPT_SUFFIX;
+use super::{Role, Shift};
 use crate::app::records::{in_folder, layout, relative, text, RecordError};
 
 /// A record a filed shift left open, and where it went when the shift was filed.

@@ -2,9 +2,12 @@
 
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::scheduled::KIND_CLEAN;
+use super::request::Place;
+use nightshift_domain::agent_identity::Seat;
+use nightshift_domain::scheduled::{Schedule, KIND_CLEAN};
+use serde_json::Value;
 
-use super::{Place, Schedule, ScheduleError, Seat, Value, NEEDS_CHAT, NEEDS_WORKER};
+use super::{ScheduleError, NEEDS_CHAT, NEEDS_WORKER};
 use crate::app::plan_agents;
 
 /// What a schedule asks of its agent: the launch it makes, and the agent, model and effort it names.

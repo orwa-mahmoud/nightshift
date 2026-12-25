@@ -2,10 +2,11 @@
 
 use std::path::Path;
 
-use super::Shift;
-use crate::app::records::{in_folder, layout, relative, RecordError};
 use nightshift_domain::competition::Candidate;
 use nightshift_infra::competition::AgentNow;
+
+use super::Shift;
+use crate::app::records::{in_folder, layout, relative, RecordError};
 
 /// The Builder of one candidate, or one Judge, as the shift's page shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
