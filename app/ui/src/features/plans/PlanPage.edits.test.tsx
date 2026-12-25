@@ -218,6 +218,18 @@ describe("writing a plan on its page", () => {
     await waitFor(() => { expect(edits).toEqual([{ op: "section", heading: "gates and checks", text: "Run them all." }]); });
   });
 
+  it("changes a section whose heading holds Markdown under the heading the plan writes", async () => {
+    plan = { ...plan, contract: "# Evening\n\n## Rules for `main`\n\nKeep it calm.\n", sections: [{ heading: "Rules for `main`", text: "Keep it calm.", revision: "r1" }] };
+    start();
+    await userEvent.click(await screen.findByRole("radio", { name: "Contract" }));
+    await userEvent.click(screen.getByRole("button", { name: "Rules for main" }));
+    await userEvent.click(await screen.findByRole("button", { name: /: Rules for main$/ }));
+    expect(await field("Text")).toHaveValue("Keep it calm.");
+    await userEvent.type(await field("Text"), " Always.");
+    await userEvent.click(within(screen.getByTestId("plan-text-editor")).getByRole("button", { name: "Save" }));
+    await waitFor(() => { expect(edits).toEqual([{ op: "section", heading: "Rules for `main`", text: "Keep it calm. Always.", revision: "r1" }]); });
+  });
+
   it("asks before it lets an item go that is typed and not saved", async () => {
     start();
     await userEvent.click(await screen.findByRole("button", { name: "Add an item" }));
