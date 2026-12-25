@@ -1,5 +1,5 @@
 import type { CheckResult, CriterionAnswer, TokenCount } from "@contracts/shifts";
-import { CHECK_RESULTS, CRITERION_ANSWERS, RECEIPT_IMAGE_TYPES } from "@contracts/shifts";
+import { CHECK_RESULTS, CRITERION_ANSWERS, RECEIPT_CLIP_TYPES, RECEIPT_IMAGE_TYPES } from "@contracts/shifts";
 import type { Block, Inline, ListItem, RecordSection } from "@shared/markdown/parse";
 import { lineRest, parseBlocks, plainText, recordParts } from "@shared/markdown/parse";
 
@@ -234,7 +234,6 @@ export interface EvidenceParts {
   readonly rest: readonly Block[];
 }
 
-const CLIP_TYPES = new Set(["mp4", "webm", "mov", "m4v"]);
 const WEB_ADDRESS = /^[a-z][a-z0-9+.-]*:/i;
 const BEFORE = /\bbefore\b/i;
 const AFTER = /\bafter\b/i;
@@ -253,7 +252,7 @@ const extensionOf = (path: string): string => path.slice(path.lastIndexOf(".") +
 const formOf = (path: string): EvidenceForm => {
   const extension = extensionOf(path);
   if (Object.hasOwn(RECEIPT_IMAGE_TYPES, extension)) return EVIDENCE_FORMS.image;
-  return CLIP_TYPES.has(extension) ? EVIDENCE_FORMS.clip : EVIDENCE_FORMS.file;
+  return Object.hasOwn(RECEIPT_CLIP_TYPES, extension) ? EVIDENCE_FORMS.clip : EVIDENCE_FORMS.file;
 };
 
 /** A path a receipt writes as it sits in the receipts folder: `./folder/a.png` as `folder/a.png`. */

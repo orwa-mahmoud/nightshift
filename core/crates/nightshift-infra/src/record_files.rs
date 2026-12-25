@@ -3,7 +3,7 @@
 //! reads as absent; any other failure is an error.
 
 use std::fs;
-use std::io;
+use std::io::{self, Read as _, Seek as _};
 use std::path::Path;
 
 fn absent(e: &io::Error) -> bool {
@@ -63,6 +63,35 @@ pub fn bytes(path: &Path, max: u64) -> io::Result<Option<Vec<u8>>> {
         },
         _ => Ok(None),
     }
+}
+
+/// How many bytes a plain file holds; `None` when the path is absent or not a plain file.
+///
+/// # Errors
+/// The path cannot be looked at.
+pub fn length(path: &Path) -> io::Result<Option<u64>> {
+    Ok(plain_file(path)?.map(|m| m.len()))
+}
+
+/// A plain file's bytes from `first` to `last`, both included; `None` when the path is absent or not
+/// a plain file. Fewer come back when the file ends before `last`.
+///
+/// # Errors
+/// The file is there but cannot be read.
+pub fn part(path: &Path, first: u64, last: u64) -> io::Result<Option<Vec<u8>>> {
+    if plain_file(path)?.is_none() {
+        return Ok(None);
+    }
+    let mut file = match fs::File::open(path) {
+        Ok(f) => f,
+        Err(e) if absent(&e) => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    file.seek(io::SeekFrom::Start(first))?;
+    let mut bytes = Vec::new();
+    file.take((last + 1).saturating_sub(first))
+        .read_to_end(&mut bytes)?;
+    Ok(Some(bytes))
 }
 
 /// Whether the path is a real folder; a link to one is not.

@@ -29,7 +29,7 @@ type FileState = (typeof FILE_STATES)[keyof typeof FILE_STATES];
 /** Why a file did not show: the server has no such file, or it has one that did not arrive. A file that is there stays loading until the picture or the clip draws it. */
 const reasonOf = async (src: string): Promise<FileState> => {
   try {
-    const response = await fetch(src, { credentials: "same-origin", headers: sessionHeaders() });
+    const response = await fetch(src, { credentials: "same-origin", headers: { ...sessionHeaders(), Range: "bytes=0-0" } });
     if (response.ok) return FILE_STATES.loading;
     return response.status === HTTP_STATUS.notFound ? FILE_STATES.missing : FILE_STATES.failed;
   } catch {
@@ -113,6 +113,8 @@ export const EvidenceViewer = ({ projectId, shiftId, entries, openIndex, onOpen,
   const shownSrc = src === "" ? "" : withPass(src);
 
   useEffect(() => { setFileState(FILE_STATES.loading); }, [src]);
+  // A picture that fits again stands in the middle again, however it was zoomed out.
+  useEffect(() => { if (zoom === ZOOM_MIN) setPan({ x: 0, y: 0 }); }, [zoom]);
 
   const stepTo = (to: number | null) => {
     if (to === null) return;
@@ -268,7 +270,7 @@ export const EvidenceViewer = ({ projectId, shiftId, entries, openIndex, onOpen,
               {entry?.kind !== EVIDENCE_VIEWS.clip && (
                 <>
                   <Tooltip label={t("receipt.evidence.zoomOut")}>
-                    <ActionIcon variant="subtle" aria-label={t("receipt.evidence.zoomOut")} disabled={!zoomed} onClick={() => { setZoom((current) => zoomBy(current, 1 / ZOOM_STEP)); if (zoom / ZOOM_STEP <= ZOOM_MIN) setPan({ x: 0, y: 0 }); }}>
+                    <ActionIcon variant="subtle" aria-label={t("receipt.evidence.zoomOut")} disabled={!zoomed} onClick={() => { setZoom((current) => zoomBy(current, 1 / ZOOM_STEP)); }}>
                       <IconZoomOut size={18} />
                     </ActionIcon>
                   </Tooltip>

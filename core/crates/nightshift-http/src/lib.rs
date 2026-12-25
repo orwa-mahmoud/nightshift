@@ -494,6 +494,7 @@ fn answer_api(shared: &Shared, mut request: Request, method: &str, url: &str) {
         return answer::send(request, &signed_in(shared, &body));
     }
     let authorization = header(&request, "authorization").map(str::to_owned);
+    let range = header(&request, "range").map(str::to_owned);
     let by_person = guard::by_person(
         header(&request, contract::text("PERSON_CLICK_HEADER")),
         header(&request, "sec-fetch-site"),
@@ -503,6 +504,7 @@ fn answer_api(shared: &Shared, mut request: Request, method: &str, url: &str) {
         url,
         content_type: &content_type,
         authorization: authorization.as_deref(),
+        range: range.as_deref(),
         by_person,
         body: &body,
     };

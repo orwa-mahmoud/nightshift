@@ -27,6 +27,7 @@ pub mod board;
 pub mod branch_name;
 pub mod budget;
 pub mod builder_commits;
+pub mod byte_range;
 pub mod bytes;
 pub mod calendar;
 pub mod carry;

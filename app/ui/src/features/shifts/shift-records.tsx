@@ -92,6 +92,9 @@ const AllEvidence = ({ projectId, shift }: Readonly<{ projectId: string; shift: 
     })),
   });
   const pending = asked && queries.some((query) => query.isPending);
+  const unread = asked && !pending && queries.some((query) => query.isError) && (
+    <Text size="sm" c="orange" role="alert" data-testid="all-evidence-unread">{t("receipt.evidence.unread")}</Text>
+  );
   const documents = queries.flatMap((query) => (query.data === undefined ? [] : [query.data]));
   const entries = asked && !pending ? entriesOfShift(shift, documents, labelOf) : [];
   const open = () => {
@@ -104,7 +107,7 @@ const AllEvidence = ({ projectId, shift }: Readonly<{ projectId: string; shift: 
         <Button variant="light" size="xs" onClick={open} data-testid="all-evidence">
           {t("receipt.evidence.all")}
         </Button>
-        <Text size="sm" c="dimmed" role="status">{t("receipt.evidence.empty")}</Text>
+        {unread || <Text size="sm" c="dimmed" role="status">{t("receipt.evidence.empty")}</Text>}
       </>
     );
   }
@@ -113,6 +116,7 @@ const AllEvidence = ({ projectId, shift }: Readonly<{ projectId: string; shift: 
       <Button variant="light" size="xs" onClick={open} loading={pending} data-testid="all-evidence">
         {pending ? t("receipt.evidence.reading") : t("receipt.evidence.all")}
       </Button>
+      {unread}
       <EvidenceViewer
         projectId={projectId}
         shiftId={shift.id}

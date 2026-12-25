@@ -380,7 +380,8 @@
       "zoomOut": "Zoom out",
       "zoomReset": "Reset zoom",
       "empty": "This shift has no picture or clip to show.",
-      "reading": "Reading the evidence…"
+      "reading": "Reading the evidence…",
+      "unread": "Some receipts could not be read, so their evidence is missing here."
     },
     "ran": {
       "show": "Show what ran",

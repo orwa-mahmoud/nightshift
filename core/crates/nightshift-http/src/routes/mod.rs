@@ -44,6 +44,8 @@ pub struct Call<'a> {
     pub content_type: &'a str,
     /// The `Authorization` header, which a session's MCP endpoint reads.
     pub authorization: Option<&'a str>,
+    /// The `Range` header, by which a player asks for a part of a recording.
+    pub range: Option<&'a str>,
     /// Whether the person made this request with their own click on the app's screen.
     pub by_person: bool,
     pub body: &'a [u8],

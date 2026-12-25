@@ -44,7 +44,7 @@ export const SHIFT_PATHS = {
   recordFile: "/api/projects/:projectId/record-files/*",
 } as const;
 
-/** The images a shift serves from its receipts folder, by file extension. Nothing else is served as a file. */
+/** The images a shift serves from its receipts folder, by file extension. Beside them only its recordings are served as a file. */
 export const RECEIPT_IMAGE_TYPES = {
   svg: "image/svg+xml",
   png: "image/png",
@@ -56,6 +56,17 @@ export const RECEIPT_IMAGE_TYPES = {
 
 /** The largest receipt image the server sends. */
 export const RECEIPT_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
+
+/** The recordings a shift serves from its receipts folder, by file extension, at the images' address. */
+export const RECEIPT_CLIP_TYPES = {
+  mp4: "video/mp4",
+  webm: "video/webm",
+  mov: "video/quicktime",
+  m4v: "video/x-m4v",
+} as const;
+
+/** The longest part of a recording one answer carries; a player asks for the next one. */
+export const RECEIPT_CLIP_PART_BYTES = 4 * 1024 * 1024;
 
 export const SHIFT_PLACES = {
   live: "live",

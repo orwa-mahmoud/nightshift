@@ -29,7 +29,7 @@ use nightshift_infra::record_files;
 use nightshift_infra::settings_view::Place;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::records_folder;
-pub use pages::{image, image_type, receipt, receipt_file};
+pub use pages::{clip, clip_type, image, image_type, receipt, receipt_file, ClipSent};
 pub use reviewed::{competitions, reviews, Competitor, ItemCompetition, ItemReview};
 use serde_json::{json, Value};
 use telling::{tell_elsewhere, tell_now};
