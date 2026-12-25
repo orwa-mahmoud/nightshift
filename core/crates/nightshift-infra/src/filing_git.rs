@@ -1,13 +1,11 @@
 //! What Git sees of a shift before and after its folder is filed, so a record the project keeps
 //! private where it is live never shows up as a new file in the archive.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use crate::git::{exchange, toplevel};
+use crate::git::{self, toplevel};
 use crate::site::Site;
-
-/// `git check-ignore` found nothing ignored.
-const NONE_IGNORED: i32 = 1;
 
 /// The repositories that may hold the state folder: its own, and the project's around it.
 fn repositories(site: &Site) -> Vec<PathBuf> {
@@ -24,19 +22,9 @@ fn repositories(site: &Site) -> Vec<PathBuf> {
 
 /// For each of `paths`, whether Git ignores it in the repository at `top`, tracked or not.
 fn ignored(top: &Path, paths: &[String]) -> Result<Vec<bool>, String> {
-    if paths.is_empty() {
-        return Ok(Vec::new());
-    }
-    let input = paths.join("\0") + "\0";
-    let (_, out) = exchange(
-        top,
-        &["check-ignore", "--no-index", "-z", "--stdin"],
-        input.as_bytes(),
-        |code| code == 0 || code == NONE_IGNORED,
-    )?;
-    let named: std::collections::HashSet<String> = String::from_utf8_lossy(&out)
-        .split('\0')
-        .map(str::to_owned)
+    let named: HashSet<String> = git::ignored(top, &[], paths)?
+        .into_iter()
+        .map(|one| one.path)
         .collect();
     Ok(paths.iter().map(|p| named.contains(p)).collect())
 }

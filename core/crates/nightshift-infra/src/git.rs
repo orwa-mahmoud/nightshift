@@ -442,6 +442,48 @@ pub fn read(dir: &Path, args: &[&str], limit: usize) -> Result<(String, bool), S
     Ok((String::from_utf8_lossy(&done.stdout).into_owned(), done.cut))
 }
 
+/// A path Git ignores, and the rule that says so.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ignored {
+    pub path: String,
+    /// The file the rule is in, as Git names it.
+    pub file: String,
+    pub rule: String,
+}
+
+/// Those of `paths`, named from `dir`, that Git ignores there, tracked or not, with each setting of
+/// `config` in force. A path that is let in again by a rule such as `!shared.md` is none of them,
+/// also with a Git older than 2.26, which names it with the ignored ones.
+///
+/// # Errors
+/// Git cannot answer.
+pub fn ignored(dir: &Path, config: &[String], paths: &[String]) -> Result<Vec<Ignored>, String> {
+    if paths.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut args: Vec<&str> = Vec::new();
+    for setting in config {
+        args.extend(["-c", setting]);
+    }
+    args.extend(["check-ignore", "--no-index", "-v", "-z", "--stdin"]);
+    let asked = paths.join("\0") + "\0";
+    // It exits 1 when no rule speaks of any of them.
+    let (_, out) = exchange(dir, &args, asked.as_bytes(), |code| code == 0 || code == 1)?;
+    let said = String::from_utf8_lossy(&out);
+    // Each answer is the file, the rule's line number, the rule and the path asked about.
+    let fields: Vec<&str> = said.split_terminator('\0').collect();
+    let (answers, _) = fields.as_chunks::<4>();
+    Ok(answers
+        .iter()
+        .filter(|[_, _, rule, _]| !rule.starts_with('!'))
+        .map(|[file, _, rule, path]| Ignored {
+            path: (*path).to_owned(),
+            file: (*file).to_owned(),
+            rule: (*rule).to_owned(),
+        })
+        .collect())
+}
+
 /// What `git -C <dir> <args>` printed in full, with `input` on its standard input, and its exit
 /// code; Git's own words when it could not answer.
 ///
