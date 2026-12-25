@@ -1,5 +1,5 @@
 import { NAMESPACES } from "@core/constants";
-import { Alert, Badge, Code, Group, SimpleGrid, Stack, Table, Text } from "@mantine/core";
+import { Alert, Badge, Code, Group, SimpleGrid, Stack, Table, Text, UnstyledButton } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import type { BlockContext } from "@shared/markdown/Blocks";
 import { Blocks } from "@shared/markdown/Blocks";
@@ -8,8 +8,11 @@ import type { Block } from "@shared/markdown/parse";
 import { plainText } from "@shared/markdown/parse";
 import { withKeys } from "@shared/ui/keys";
 import { IconArrowDownRight, IconArrowUpRight, IconFile, IconFileOff, IconMovie } from "@tabler/icons-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { EvidenceImage } from "./EvidenceImage";
+import { entriesOfBlocks, indexOfPath, PAIR_SIDES, sideOfPath, type PairSide } from "./evidence-entries";
+import { EvidenceViewer } from "./EvidenceViewer";
 import { receiptImageUrl } from "./paths";
 import type { EvidenceFile } from "./receipt-parts";
 import { evidenceParts } from "./receipt-parts";
@@ -21,10 +24,10 @@ const fileIcon = (file: EvidenceFile, present: boolean) => {
 };
 
 /** A file the receipt names that the app does not draw: its name, where it is, and whether the shift still has it. */
-const FileEntry = ({ file, present }: Readonly<{ file: EvidenceFile; present: boolean }>) => {
+const FileEntry = ({ file, present, onOpen }: Readonly<{ file: EvidenceFile; present: boolean; onOpen?: (() => void) | undefined }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const Icon = fileIcon(file, present);
-  return (
+  const body = (
     <Group gap="xs" wrap="nowrap" data-testid="evidence-file" data-present={present}>
       <Icon size={16} color={present ? "var(--mantine-color-dimmed)" : "var(--mantine-color-orange-6)"} style={{ flex: "none" }} />
       <Text size="sm" style={{ overflowWrap: "anywhere" }}>
@@ -38,6 +41,12 @@ const FileEntry = ({ file, present }: Readonly<{ file: EvidenceFile; present: bo
       )}
     </Group>
   );
+  if (onOpen === undefined) return body;
+  return (
+    <UnstyledButton onClick={onOpen} aria-label={t("receipt.evidence.open", { name: file.label === "" ? file.path : file.label })} data-testid="evidence-open" style={{ width: "100%", textAlign: "start" }}>
+      {body}
+    </UnstyledButton>
+  );
 };
 
 /** The arrow by a measure's change: up for a rise, down for a fall, none when it held. */
@@ -47,11 +56,24 @@ const ChangeArrow = ({ change }: Readonly<{ change: number }>) => {
 };
 
 /** The evidence by its kind: pictures before and after side by side, the other pictures, clips and files, and measured figures with their change. */
-export const ReceiptEvidence = ({ blocks, context, projectId, shiftId, hasFile }: Readonly<{ blocks: readonly Block[]; context: BlockContext; projectId: string; shiftId: string; hasFile: (path: string) => boolean }>) => {
+export const ReceiptEvidence = ({ blocks, context, projectId, shiftId, receiptId, item, hasFile }: Readonly<{ blocks: readonly Block[]; context: BlockContext; projectId: string; shiftId: string; receiptId: string; item: string; hasFile: (path: string) => boolean }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   const evidence = evidenceParts(blocks);
-  const picture = (file: EvidenceFile, label: string) => <EvidenceImage src={receiptImageUrl(projectId, shiftId, file.path)} label={label} fileName={file.path} />;
+  const entries = entriesOfBlocks(blocks, { item, receiptId });
+  const [openIndex, setOpenIndex] = useState<number | null>(null);
+  const [startSide, setStartSide] = useState<PairSide>(PAIR_SIDES.before);
+  const openPath = (path: string) => {
+    const at = indexOfPath(entries, path);
+    if (at < 0) return;
+    const entry = entries[at];
+    setStartSide(entry === undefined ? PAIR_SIDES.before : sideOfPath(entry, path));
+    setOpenIndex(at);
+  };
+  const picture = (file: EvidenceFile, label: string) => {
+    const name = label === "" ? file.path : label;
+    return <EvidenceImage src={receiptImageUrl(projectId, shiftId, file.path)} label={label} fileName={file.path} onOpen={() => { openPath(file.path); }} openLabel={t("receipt.evidence.open", { name })} />;
+  };
   return (
     <Stack gap="md">
       {evidence.pairs.map((pair) => (
@@ -100,7 +122,10 @@ export const ReceiptEvidence = ({ blocks, context, projectId, shiftId, hasFile }
       )}
       {[...evidence.clips, ...evidence.files].length > 0 && (
         <Stack gap={4}>
-          {[...evidence.clips, ...evidence.files].map((file) => (
+          {evidence.clips.map((file) => (
+            <FileEntry key={file.path} file={file} present={hasFile(file.path)} onOpen={() => { openPath(file.path); }} />
+          ))}
+          {evidence.files.map((file) => (
             <FileEntry key={file.path} file={file} present={hasFile(file.path)} />
           ))}
         </Stack>
@@ -113,6 +138,7 @@ export const ReceiptEvidence = ({ blocks, context, projectId, shiftId, hasFile }
         </Alert>
       ))}
       {evidence.rest.length > 0 && <Blocks blocks={evidence.rest} context={context} />}
+      <EvidenceViewer projectId={projectId} shiftId={shiftId} entries={entries} openIndex={openIndex} onOpen={setOpenIndex} startSide={startSide} />
     </Stack>
   );
 };

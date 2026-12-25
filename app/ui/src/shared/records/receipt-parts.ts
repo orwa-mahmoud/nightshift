@@ -207,7 +207,7 @@ export interface EvidenceFile {
 }
 
 /** Two pictures of one thing, taken before and after the change. */
-interface EvidencePair {
+export interface EvidencePair {
   readonly before: EvidenceFile;
   readonly after: EvidenceFile;
 }
@@ -222,7 +222,7 @@ export interface Measure {
 }
 
 /** A receipt's evidence by its kind. */
-interface EvidenceParts {
+export interface EvidenceParts {
   readonly pairs: readonly EvidencePair[];
   readonly images: readonly EvidenceFile[];
   readonly clips: readonly EvidenceFile[];

@@ -258,7 +258,7 @@ export const ReceiptView = ({ projectId, shiftId, receipt, shift, onOpenReceipt 
       case "checks":
         return <StatedChecks blocks={blocks} context={context} />;
       case "evidence":
-        return <ReceiptEvidence blocks={blocks} context={context} projectId={projectId} shiftId={shiftId} hasFile={(path) => evidencePaths.has(`${folder}/${path}`)} />;
+        return <ReceiptEvidence blocks={blocks} context={context} projectId={projectId} shiftId={shiftId} receiptId={receipt.id} item={item === null ? parts.title : `${String(item.number)}. ${item.title}`} hasFile={(path) => evidencePaths.has(`${folder}/${path}`)} />;
       case "steps":
         return <Steps blocks={blocks} context={context} />;
       case "outputs":
