@@ -35,8 +35,7 @@ fn text(path: &Path) -> Option<String> {
 
 fn rel_to(root: &Path, dir: &Path) -> String {
     dir.strip_prefix(root)
-        .map(|p| shown(p).replace('\\', "/"))
-        .unwrap_or_else(|_| shown(dir))
+        .map_or_else(|_| shown(dir), |p| shown(p).replace('\\', "/"))
 }
 
 fn is_filed_folder(table: &nightshift_domain::layout::LayoutTable, dir: &Path) -> bool {
@@ -375,6 +374,21 @@ fn limits_of(policy: &ShiftPolicy) -> String {
     }
 }
 
+/// How an entry names an item: by its id, or by its title when it has none.
+fn code_of(item: &punch::Item) -> String {
+    if item.id.is_empty() {
+        item.label.clone()
+    } else {
+        item.id.clone()
+    }
+}
+
+/// The agent a morning page says worked the shift.
+fn host_from_morning(page: &str) -> Option<String> {
+    let host = line_value(section(page, "## How it ended")?, "Host")?;
+    Some(host.split('·').next().unwrap_or(host).trim().to_owned())
+}
+
 fn facts_of(site: &Site, root: &Path, dir: &Path, folders: &[PathBuf]) -> Facts {
     let table = site.table();
     let folder = rel_to(root, dir);
@@ -388,7 +402,7 @@ fn facts_of(site: &Site, root: &Path, dir: &Path, folders: &[PathBuf]) -> Facts 
         .and_then(goal_of)
         .filter(|g| !g.is_empty())
         .unwrap_or_else(|| title.clone());
-    let items = punch.as_deref().map(punch::items).unwrap_or_default();
+    let items = punch.as_deref().map_or_default(punch::items);
     let ticked = items
         .iter()
         .filter(|i| i.state == ItemState::Ticked)
@@ -396,13 +410,7 @@ fn facts_of(site: &Site, root: &Path, dir: &Path, folders: &[PathBuf]) -> Facts 
     let open: Vec<String> = items
         .iter()
         .filter(|i| i.state != ItemState::Ticked)
-        .map(|i| {
-            if i.id.is_empty() {
-                i.label.clone()
-            } else {
-                i.id.clone()
-            }
-        })
+        .map(code_of)
         .collect();
     let ended = record(table, dir, "ended");
     let shift_id = policy_id(&policy)
@@ -412,13 +420,7 @@ fn facts_of(site: &Site, root: &Path, dir: &Path, folders: &[PathBuf]) -> Facts 
     let host = ended
         .as_ref()
         .and_then(|p| records::field(p, "host"))
-        .or_else(|| {
-            morning
-                .as_deref()
-                .and_then(|page| section(page, "## How it ended"))
-                .and_then(|how| line_value(how, "Host"))
-                .map(|h| h.split('·').next().unwrap_or(h).trim().to_owned())
-        })
+        .or_else(|| morning.as_deref().and_then(host_from_morning))
         .unwrap_or_default();
     let (work_target, work_mode) = work_target_of(site, morning.as_deref());
     let (branch, base) = branch_of(table, dir);
@@ -440,29 +442,16 @@ fn facts_of(site: &Site, root: &Path, dir: &Path, folders: &[PathBuf]) -> Facts 
     } else {
         format!("{ticked} of {} ticked", items.len())
     };
-    let sources = record(table, dir, "receipts")
-        .map(|p| format!("{}/", rel_to(root, &p)))
-        .unwrap_or_else(|| format!("{folder}/"));
+    let sources = record(table, dir, "receipts").map_or_else(
+        || format!("{folder}/"),
+        |p| format!("{}/", rel_to(root, &p)),
+    );
     let mut facts = Facts {
         folder: folder.clone(),
         title,
         version: String::new(),
         objective,
-        contracts: if items.is_empty() {
-            String::new()
-        } else {
-            items
-                .iter()
-                .map(|i| {
-                    if i.id.is_empty() {
-                        i.label.clone()
-                    } else {
-                        i.id.clone()
-                    }
-                })
-                .collect::<Vec<_>>()
-                .join(" ")
-        },
+        contracts: items.iter().map(code_of).collect::<Vec<_>>().join(" "),
         verification: verification_of(&policy),
         sources,
         limits: limits_of(&policy),

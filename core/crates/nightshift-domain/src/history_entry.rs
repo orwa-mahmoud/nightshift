@@ -1,6 +1,8 @@
 //! One filed shift's entry in the history index: the shape the history-index page gives, and
 //! whether an index already holds that folder. A field not on record reads unavailable.
 
+use std::fmt::Write as _;
+
 /// What a field reads when the records do not hold it.
 pub const UNAVAILABLE: &str = "unavailable";
 
@@ -120,13 +122,14 @@ pub fn render(facts: &Facts) -> String {
     let version = shown(&facts.version);
     let mut out = format!("## {} — {title} ({version})\n\n", shown(&facts.folder));
     out.push_str("```text\n# history-context / preset\n");
-    out.push_str(&format!("objective: {}\n", shown(&facts.objective)));
-    out.push_str(&format!("contracts: {}\n", shown(&facts.contracts)));
-    out.push_str(&format!("verification: {}\n", shown(&facts.verification)));
-    out.push_str(&format!("sources: {}\n", shown(&facts.sources)));
-    out.push_str(&format!("limits: {}\n", shown(&facts.limits)));
+    put!(out, "objective: {}\n", shown(&facts.objective));
+    put!(out, "contracts: {}\n", shown(&facts.contracts));
+    put!(out, "verification: {}\n", shown(&facts.verification));
+    put!(out, "sources: {}\n", shown(&facts.sources));
+    put!(out, "limits: {}\n", shown(&facts.limits));
     out.push_str("```\n");
-    out.push_str(&format!(
+    put!(
+        out,
         "host: {} · shift {} · work target: {}, {} · branch {} from {}\n",
         shown(&facts.host),
         shown(&facts.shift_id),
@@ -134,16 +137,16 @@ pub fn render(facts: &Facts) -> String {
         shown(&facts.work_mode),
         shown(&facts.branch),
         shown(&facts.base)
-    ));
-    out.push_str(&format!("outcome: {}\n", shown(&facts.outcome)));
-    out.push_str(&format!("evidence: {}\n", shown(&facts.evidence)));
-    out.push_str(&format!("commits: {}\n", shown(&facts.commits)));
-    out.push_str(&format!("duration: {}\n", shown(&facts.duration)));
-    out.push_str(&format!("usage: {}\n", shown(&facts.usage)));
-    out.push_str(&format!("ending: {}\n", shown(&facts.ending)));
-    out.push_str(&format!("open items: {}\n", shown(&facts.open_items)));
-    out.push_str(&format!("earlier: {}\n", shown(&facts.earlier)));
-    out.push_str(&format!("record gaps: {}\n", shown(&facts.record_gaps)));
+    );
+    put!(out, "outcome: {}\n", shown(&facts.outcome));
+    put!(out, "evidence: {}\n", shown(&facts.evidence));
+    put!(out, "commits: {}\n", shown(&facts.commits));
+    put!(out, "duration: {}\n", shown(&facts.duration));
+    put!(out, "usage: {}\n", shown(&facts.usage));
+    put!(out, "ending: {}\n", shown(&facts.ending));
+    put!(out, "open items: {}\n", shown(&facts.open_items));
+    put!(out, "earlier: {}\n", shown(&facts.earlier));
+    put!(out, "record gaps: {}\n", shown(&facts.record_gaps));
     out
 }
 

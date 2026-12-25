@@ -567,7 +567,7 @@ mod tests {
             &Private::default(),
             REPO,
         );
-        assert!(report.removed.is_empty());
+        assert_eq!(report.removed, Vec::<String>::new());
         assert!(report
             .fields
             .what_happened

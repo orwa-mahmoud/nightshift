@@ -438,7 +438,7 @@ fn reject_of_a_finished_shift_asks_where_the_correction_goes() {
     );
     let answered = decision_file(&f, "ship-it-rr22.md");
     assert_eq!(standing(&answered), State::Rejected, "{answered}");
-    assert!(drafts_of(&f).is_empty());
+    assert_eq!(drafts_of(&f).len(), 0);
 
     let (out, err, code) = native(
         &f,
@@ -517,7 +517,7 @@ fn reject_of_a_running_shift_asks_nothing() {
         std::fs::read_to_string(f.project.join(".nightshift/shifts/night/inbox/messages.md"))
             .unwrap_or_default();
     assert!(told.contains("rr22") && told.contains("rejected"), "{told}");
-    assert!(drafts_of(&f).is_empty());
+    assert_eq!(drafts_of(&f).len(), 0);
     let answered = decision_file(&f, "ship-it-rr22.md");
     assert_eq!(standing(&answered), State::Rejected, "{answered}");
 }

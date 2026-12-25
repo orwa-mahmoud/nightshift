@@ -131,9 +131,9 @@ fn open_item(w: &Watch) -> String {
 }
 
 fn finished(w: &Watch) -> usize {
-    w.path("punch-list")
-        .map(|p| punch_file::count(&p, 'x').unwrap_or(0) + punch_file::count(&p, '-').unwrap_or(0))
-        .unwrap_or(0)
+    w.path("punch-list").map_or(0, |p| {
+        punch_file::count(&p, 'x').unwrap_or(0) + punch_file::count(&p, '-').unwrap_or(0)
+    })
 }
 
 fn file(w: &Watch) -> Option<PathBuf> {

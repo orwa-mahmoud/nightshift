@@ -404,13 +404,7 @@ fn moved_or_tried(log: &str) -> bool {
     log.contains("moved the coordinator") || log.contains("could not start the Coordinator")
 }
 
-#[test]
-fn a_network_error_never_moves_the_coordinator_and_the_shift_goes_on() {
-    let f = Fixture::new("watch-network-fallback");
-    site(&f, "claude", OPEN);
-    f.file("rules.json", &rules_with_fallback(Some(2)));
-    closing_records(&f);
-    const LOST: &str = r#"#!/usr/bin/env bash
+const LOST: &str = r#"#!/usr/bin/env bash
 before=$(grep -c called .nightshift/agent-calls 2>/dev/null)
 before=${before:-0}
 echo called >>.nightshift/agent-calls
@@ -419,7 +413,8 @@ if [ "$before" -lt 4 ]; then
   exit 1
 fi
 "#;
-    const LOST_PS: &str = r#"$calls = Join-Path (Get-Location) '.nightshift/agent-calls'
+
+const LOST_PS: &str = r#"$calls = Join-Path (Get-Location) '.nightshift/agent-calls'
 $before = 0
 if (Test-Path $calls) { $before = [IO.File]::ReadAllLines($calls).Length }
 [IO.File]::AppendAllText($calls, "called`n")
@@ -428,6 +423,13 @@ if ($before -lt 4) {
   exit 1
 }
 "#;
+
+#[test]
+fn a_network_error_never_moves_the_coordinator_and_the_shift_goes_on() {
+    let f = Fixture::new("watch-network-fallback");
+    site(&f, "claude", OPEN);
+    f.file("rules.json", &rules_with_fallback(Some(2)));
+    closing_records(&f);
     for (name, body) in [
         ("lost.sh", [LOST, TICK].concat()),
         ("lost.ps1", [LOST_PS, TICK_PS].concat()),
@@ -908,12 +910,7 @@ fn three_deaths_of_one_cause_tell_once_and_the_watchman_goes_on() {
     );
 }
 
-#[test]
-fn a_tick_between_deaths_starts_the_count_again() {
-    let f = Fixture::new("watch-tell-tick");
-    site(&f, "claude", "## Items\n- [ ] **1.**\n- [ ] **2.**\n");
-    as_repo(&f);
-    const TICK_ON_SECOND: &str = r#"#!/usr/bin/env bash
+const TICK_ON_SECOND: &str = r#"#!/usr/bin/env bash
 echo called >>.nightshift/agent-calls
 n=$(grep -c called .nightshift/agent-calls)
 echo "work $n" > work.txt
@@ -926,7 +923,8 @@ fi
 echo "model not found"
 exit 1
 "#;
-    const TICK_ON_SECOND_PS: &str = r#"[IO.File]::AppendAllText((Join-Path (Get-Location) '.nightshift/agent-calls'), "called`n")
+
+const TICK_ON_SECOND_PS: &str = r#"[IO.File]::AppendAllText((Join-Path (Get-Location) '.nightshift/agent-calls'), "called`n")
 $n = [IO.File]::ReadAllLines((Join-Path (Get-Location) '.nightshift/agent-calls')).Length
 Set-Content -Path work.txt -Value "work $n"
 git add work.txt
@@ -940,6 +938,12 @@ if ($n -eq 2) {
 "model not found"
 exit 1
 "#;
+
+#[test]
+fn a_tick_between_deaths_starts_the_count_again() {
+    let f = Fixture::new("watch-tell-tick");
+    site(&f, "claude", "## Items\n- [ ] **1.**\n- [ ] **2.**\n");
+    as_repo(&f);
     write_agent(
         &f,
         "tick-second",
@@ -971,12 +975,7 @@ exit 1
     );
 }
 
-#[test]
-fn another_cause_starts_the_death_count_again() {
-    let f = Fixture::new("watch-tell-cause");
-    site(&f, "claude", OPEN);
-    as_repo(&f);
-    const TWO_CAUSES: &str = r#"#!/usr/bin/env bash
+const TWO_CAUSES: &str = r#"#!/usr/bin/env bash
 echo called >>.nightshift/agent-calls
 n=$(grep -c called .nightshift/agent-calls)
 echo "work $n" > work.txt
@@ -989,7 +988,8 @@ else
 fi
 exit 1
 "#;
-    const TWO_CAUSES_PS: &str = r#"[IO.File]::AppendAllText((Join-Path (Get-Location) '.nightshift/agent-calls'), "called`n")
+
+const TWO_CAUSES_PS: &str = r#"[IO.File]::AppendAllText((Join-Path (Get-Location) '.nightshift/agent-calls'), "called`n")
 $n = [IO.File]::ReadAllLines((Join-Path (Get-Location) '.nightshift/agent-calls')).Length
 Set-Content -Path work.txt -Value "work $n"
 git add work.txt
@@ -997,6 +997,12 @@ git commit -q -m "work $n"
 if ($n -le 2) { "model not found" } else { "disk full" }
 exit 1
 "#;
+
+#[test]
+fn another_cause_starts_the_death_count_again() {
+    let f = Fixture::new("watch-tell-cause");
+    site(&f, "claude", OPEN);
+    as_repo(&f);
     write_agent(
         &f,
         "two-causes",

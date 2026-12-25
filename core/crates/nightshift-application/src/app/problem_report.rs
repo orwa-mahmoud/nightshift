@@ -175,7 +175,7 @@ fn host_version(hosts: &[Host]) -> String {
             let title = host_registry::title(host.name);
             host.version
                 .as_ref()
-                .map_or_else(|| title.to_owned(), |version| format!("{title} {version}"))
+                .map_or_else(|| title.clone(), |version| format!("{title} {version}"))
         })
         .collect();
     format!("The Nightshift app, with {}", named.join(", "))
