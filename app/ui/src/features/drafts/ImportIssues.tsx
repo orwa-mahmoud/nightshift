@@ -22,8 +22,8 @@ const MOST = 50;
 /** An issue as the list names it. */
 const issueName = (issue: GithubIssue): string => `#${String(issue.number)} ${issue.title}`;
 
-/** The issues the text field names, split at spaces and commas. */
-const namedIn = (text: string): readonly string[] => [...new Set(text.split(/[\s,]+/).filter((part) => part !== ""))];
+/** The issues the text field names, split at spaces and at the commas of every language. */
+const namedIn = (text: string): readonly string[] => [...new Set(text.split(/[\s,،，、]+/).filter((part) => part !== ""))];
 
 /** The issues chosen so far: as the person typed them, and picked from the list by address. */
 interface Choice {

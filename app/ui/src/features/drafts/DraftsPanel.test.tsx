@@ -264,6 +264,13 @@ describe("a project's drafts", () => {
     expect(sent).toEqual([{ url: "/api/projects/p1/github-issues/bring-in", body: { issues: [issue.url] } }]);
   });
 
+  it("tells issues apart by the comma of the keyboard they are typed on", async () => {
+    show();
+    await userEvent.click(await screen.findByRole("button", { name: "Import GitHub issues" }));
+    await userEvent.type(await screen.findByRole("textbox", { name: "Name issues" }), "7, 8، 9，10、11");
+    expect(screen.getByRole("button", { name: "Show the chosen ones (5)" })).toBeEnabled();
+  });
+
   it("leads from a draft a plan took to that plan's page", async () => {
     show(`/projects/p1?tab=drafts&highlight=draft:${DONE.id}`);
     expect(within(await screen.findByTestId("draft-view")).getByRole("link", { name: "Spring" })).toHaveAttribute("href", "/projects/p1/plans/spring");
