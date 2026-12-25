@@ -70,8 +70,6 @@ describe("a paused shift", () => {
     ["a running shift", { state: SHIFT_STATES.armed, pause: null }],
     ["a filed shift that kept open work", { place: SHIFT_PLACES.filed, archive: "night", pause: null }],
     ["one agent that was stopped", { role: "reviewer", parentId: "day", pause: null }],
-    ["a shift a teammate started", { state: SHIFT_STATES.notArmed, elsewhere: { by: "Alice Reed" }, pause: null }],
-    ["one a teammate worked on", { state: SHIFT_STATES.notArmed, elsewhere: { by: null }, pause: null, ticked: 1 }],
   ])("offers neither Start nor Resume on %s", (_, over) => {
     open(() => new Response(null, { status: HTTP_STATUS.notFound }));
     renderPaused(<PausedShift projectId="p1" shift={{ ...paused, ...over }} />);

@@ -64,7 +64,7 @@ const ReconstructableRecords = ({ paths, where }: Readonly<{ paths: readonly str
  */
 export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.health);
-  const { sharing, where, naming, draft, choose, discard, preview, applied, accepted, cleaned, change, cleaning, accepting, showChange, applyChange, clean, accept } = useSharingChanges(projectId);
+  const { sharing, where, naming, draft, choose, discard, preview, applied, cleaned, change, cleaning, showChange, applyChange, clean } = useSharingChanges(projectId);
   const state = sharing.data;
 
   const namingList = (
@@ -131,13 +131,7 @@ export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
               {preview === null && namingList}
               <UnfollowableLinks links={state.unfollowable} where={where} />
               <ReconstructableRecords paths={state.reconstructable} where={where} />
-              {accepted && (
-                <Alert color="teal" variant="light" role="status" data-testid="sharing-accepted">
-                  {t("sharing.accepted")}
-                </Alert>
-              )}
-              <PulledList pulled={state.pulled} where={where} busy={accepting.isBusy} onAccept={accept} />
-              {accepting.error !== null && <StateView state={{ kind: "failed", message: accepting.error }} />}
+              <PulledList pulled={state.pulled} where={where} />
             </Stack>
           )}
         </QueryState>

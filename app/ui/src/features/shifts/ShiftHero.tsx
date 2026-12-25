@@ -67,7 +67,7 @@ export const ShiftHero = ({ shift, pace, work, cast }: Readonly<{ shift: ShiftDe
   const crew = workersOf(shift);
   const longest = Math.max(1, ...crew.map((group) => group.seconds));
   const took = neverWorked(shift) ? null : pace.tookSeconds;
-  const unrecorded = isDoneUnrecorded(shift) || shift.elsewhere !== undefined;
+  const unrecorded = isDoneUnrecorded(shift);
   /** What stands where the time would, for a shift nobody worked. */
   const unworked = t(unrecorded ? "hero.noTime" : "hero.notStarted");
   const sequential = pace.oneAfterAnotherSeconds;

@@ -153,7 +153,6 @@
     "keepRoomHistory": "個人の記録の履歴を残す",
     "shareRoomRecord": "個人の記録を共有の記録へコピーする",
     "changeSharing": "プロジェクトが共有する内容を変更する",
-    "acceptPulled": "チームメイトからの変更を承認する",
     "cleanShared": "共有の記録からこのコンピューターのパスを取り除く",
     "signInAgent": "エージェントにサインインする",
     "answerShiftChange": "エージェントが求めた変更に回答する",

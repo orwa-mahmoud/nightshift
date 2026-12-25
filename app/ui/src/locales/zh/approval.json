@@ -153,7 +153,6 @@
     "keepRoomHistory": "为个人记录保留历史",
     "shareRoomRecord": "把个人记录复制到共享记录",
     "changeSharing": "更改项目共享的内容",
-    "acceptPulled": "接受来自队友的更改",
     "cleanShared": "从共享记录中去掉这台电脑的路径",
     "signInAgent": "登录智能体",
     "answerShiftChange": "答复智能体请求的更改",

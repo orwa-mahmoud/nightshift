@@ -33,8 +33,8 @@ const STATE: SharingState = {
   sensitive: [{ path: `${ROOT}/.nightshift/.env`, kind: "environment" }],
   naming: [],
   pulled: [
-    { path: RULES, category: "rules", revision: "b2c3", accepted: "a1b2" },
-    { path: PLAN, category: "plans", revision: "f00d", accepted: null },
+    { path: RULES, category: "rules", revision: "b2c3", before: "a1b2" },
+    { path: PLAN, category: "plans", revision: "f00d", before: null },
   ],
 };
 
@@ -108,7 +108,6 @@ describe("Sharing", () => {
       }
       if (url === "/api/projects/p1/sharing") return Response.json(STATE);
       if (url === "/api/projects/p1/sharing/change") return Response.json(bodyOf(body).apply === true ? APPLIED : PREVIEW);
-      if (url === "/api/projects/p1/sharing/accept") return Response.json(STATE);
       if (url === "/api/projects/p1/sharing/clean") return Response.json({ cleaning: [NAMES_COMPUTER], left: [], applied: true } satisfies CleaningAnswer);
       if (url === "/api/projects/p1/room") return Response.json(ROOM);
       if (url === "/api/projects/p1/room/history") return Response.json({ ...ROOM, history: true });
@@ -224,18 +223,12 @@ describe("Sharing", () => {
     expect(clicked).toEqual([false, true, false]);
   });
 
-  it("binds a pulled change only once the person accepts it, and accepts only what they picked", async () => {
+  it("tells what others changed since the last start, with nothing to accept", async () => {
     start();
     const rows = await screen.findAllByTestId("sharing-pulled");
-    expect(rows[0]).toHaveTextContent(`Revision ${leftToRight("b2c3")} · accepted: ${leftToRight("a1b2")}`);
-    expect(rows[1]).toHaveTextContent("never accepted");
-    const accept = screen.getByRole("button", { name: "Accept the selected" });
-    expect(accept).toBeDisabled();
-    await userEvent.click(screen.getByRole("checkbox", { name: `Accept ${leftToRight(".nightshift/rules.md")}` }));
-    expect(posts).toEqual([]);
-    await userEvent.click(accept);
-    await screen.findByTestId("sharing-accepted");
-    expect(posts).toEqual([{ url: "/api/projects/p1/sharing/accept", body: { paths: [RULES] } }]);
+    expect(rows[0]).toHaveTextContent(`Revision ${leftToRight("b2c3")} · at your last start: ${leftToRight("a1b2")}`);
+    expect(rows[1]).toHaveTextContent("new since your last start");
+    for (const row of rows) expect(within(row).queryByRole("checkbox")).toBeNull();
   });
 
   it("shows the room outside the project, and gives it its own history only when asked", async () => {
@@ -300,11 +293,10 @@ describe("Sharing", () => {
     expect(posts).toEqual([{ url: "/api/projects/p1/sharing/change", body: { set: [{ target: "receipts", choice: "shared" }], apply: false } }]);
     const refused = await Promise.all([
       catalog.execute({ key: "sharing.apply", args: { projectId: "p1", set: [{ target: "receipts", choice: "shared" }] }, idempotencyKey: "agent-apply" }),
-      catalog.execute({ key: "sharing.accept", args: { projectId: "p1", paths: [RULES] }, idempotencyKey: "agent-accept" }),
       catalog.execute({ key: "room.promote", args: { projectId: "p1", path: "plans/notes.md" }, idempotencyKey: "agent-promote" }),
       catalog.execute({ key: "room.history", args: { projectId: "p1" }, idempotencyKey: "agent-history" }),
     ]);
-    expect(refused.map((receipt) => receipt.status)).toEqual(["rejected", "rejected", "rejected", "rejected"]);
+    expect(refused.map((receipt) => receipt.status)).toEqual(["rejected", "rejected", "rejected"]);
     expect(posts).toHaveLength(1);
   });
 

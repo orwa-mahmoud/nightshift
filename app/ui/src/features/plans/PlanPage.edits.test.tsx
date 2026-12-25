@@ -64,7 +64,7 @@ describe("writing a plan on its page", () => {
         if (method === "POST") changes.push({ plan: new URL(url, "http://app").searchParams.get(SETTINGS_PLAN), change: body });
         return json(settingsAnswer([ruleSetting("shift.commit")]));
       }
-      if (url.endsWith("/start-options")) return json({ branch: null, branches: [], settings: [], coordinator: { host: "claude", model: "", effort: "" }, planRoomOpen: false });
+      if (url.endsWith("/start-options")) return json({ branch: null, branches: [], settings: [], coordinator: { host: "claude", model: "", effort: "" }, planRoomOpen: false, changed: [] });
       if (url.startsWith("/api/councils")) return json({ councils: [] });
       if (url === "/api/projects") return json({ listPath: "", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
       if (url === "/api/agents") return json(overviewOf(["claude", "codex"]));

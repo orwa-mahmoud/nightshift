@@ -37,6 +37,8 @@ let branch: string | null;
 let roles: PlanRoles;
 let runsAnswer: () => Response;
 let roomOpen: boolean;
+/** What others changed since the person's last start. */
+let changed: string[];
 let team: PlanTeam;
 /** The plan file has moved into its shift. */
 let gone: boolean;
@@ -66,6 +68,7 @@ describe("a plan's view", () => {
     roles = NO_ROLES;
     runsAnswer = () => json({ outcome: "started", shiftId: "draft" });
     roomOpen = false;
+    changed = [];
     gone = false;
     codexHooks = HOOK_STATES.on;
     team = NOTHING_LACKS.team;
@@ -97,7 +100,7 @@ describe("a plan's view", () => {
       if (url.endsWith("/work")) return json({ work: NO_WORK });
       if (url.endsWith("/agent-defaults")) return json({ agents: workers });
       if (url.includes("/branch-name?")) return json({ problem: url.endsWith("my%20new%20branch") ? { kind: "spaces", said: "it has spaces" } : null });
-      if (url.endsWith("/start-options")) return json({ branch, branches: ["main", "shift/2026-12-06-a-local-ui"], settings: ["mina", "one-core"], coordinator: workers.coordinator, planRoomOpen: roomOpen });
+      if (url.endsWith("/start-options")) return json({ branch, branches: ["main", "shift/2026-12-06-a-local-ui"], settings: ["mina", "one-core"], coordinator: workers.coordinator, planRoomOpen: roomOpen, changed });
       if (gone) return json({ error: "not-found" }, 404);
       return json({ plan: planOf(items) });
     });
@@ -320,6 +323,18 @@ describe("a plan's view", () => {
     await userEvent.click(await screen.findByRole("option", { name: /gpt-5/ }));
     await userEvent.click(go);
     await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/shifts", body: { plan: "draft", host: "codex", background: true, model: "gpt-5" } }]); });
+  });
+
+  it("names the rules and the plan others changed since the last start, and starts with nothing to accept", async () => {
+    items = MIXED;
+    changed = ["rules.json", "plans/draft/punch-list.md"];
+    start();
+    await screen.findAllByTestId("plan-item");
+    await userEvent.click(screen.getByRole("button", { name: "Start this plan" }));
+    const dialog = await screen.findByTestId("start-dialog");
+    expect(within(dialog).getByTestId("start-changed")).toHaveTextContent("rules.json, plans/draft/punch-list.md");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Start in the background" }));
+    await waitFor(() => { expect(posts.map((post) => post.url)).toEqual(["/api/projects/p1/shifts"]); });
   });
 
   it("warns that the plan room is open, leaves it on the person's click, and then starts", async () => {

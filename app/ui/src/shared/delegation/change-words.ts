@@ -156,7 +156,6 @@ const ONLY_YOU = {
   "room.history": "keepRoomHistory",
   "room.promote": "shareRoomRecord",
   "sharing.apply": "changeSharing",
-  "sharing.accept": "acceptPulled",
   "sharing.clean": "cleanShared",
   "agent.sign-in": "signInAgent",
   "shift.change.answer": "answerShiftChange",

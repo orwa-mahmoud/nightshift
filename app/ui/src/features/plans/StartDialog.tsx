@@ -141,6 +141,11 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, onPick
                 </Stack>
               </Fold>
             )}
+            {data.changed.length > 0 && (
+              <Text size="sm" c="dimmed" data-testid="start-changed">
+                {t("start.changed")} <bdi>{data.changed.join(", ")}</bdi>
+              </Text>
+            )}
             {empty && <Text size="sm" c="orange">{t("start.noItems")}</Text>}
             {data.planRoomOpen && (
               <Alert color="yellow" variant="light" title={t("start.planRoomTitle")}>

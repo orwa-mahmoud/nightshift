@@ -1,7 +1,7 @@
 import type { CleanHistoryEntry, CleanPass, CleanRequest, ProjectHealth, LeftWorktreesResponse, RepairResponse, SupportFile as SavedSupportFile, WorktreeRemoval } from "@contracts/health";
 import { HEALTH_PATHS, HEALTH_STATES } from "@contracts/health";
 import { PROJECT_STATES, type ProjectSummary } from "@contracts/projects";
-import type { Cleaning, CleaningAnswer, PromoteAnswer, PromoteRequest, PulledAcceptance, Room, SharingChange, SharingChangeAnswer, SharingState } from "@contracts/sharing";
+import type { Cleaning, CleaningAnswer, PromoteAnswer, PromoteRequest, Room, SharingChange, SharingChangeAnswer, SharingState } from "@contracts/sharing";
 import { SHARING_PATHS } from "@contracts/sharing";
 import { PERSON_CLICK } from "@shared/delegation/api";
 import { QUERY_KEYS } from "@core/constants";
@@ -91,9 +91,6 @@ export const useSharing = (projectId: string) => useQuery({ queryKey: QUERY_KEYS
 /** A change of sharing: its preview, or with `apply` the managed ignore block rewritten. Nothing is staged either way. */
 export const changeSharing = (projectId: string, change: SharingChange) =>
   sendJson<SharingChangeAnswer>(fillPath(SHARING_PATHS.change, { projectId }), "POST", change, undefined, change.apply ? PERSON_CLICK : {});
-
-/** Accepts pulled rules, plans or catalogs, so they bind from now on: the person's own click only. */
-export const acceptPulled = (projectId: string, acceptance: PulledAcceptance) => sendJson<SharingState>(fillPath(SHARING_PATHS.accept, { projectId }), "POST", acceptance, undefined, PERSON_CLICK);
 
 /** Writes the records chosen without what names the person's computer: the person's own click only. */
 export const cleanRecords = (projectId: string, cleaning: Cleaning) => sendJson<CleaningAnswer>(fillPath(SHARING_PATHS.clean, { projectId }), "POST", cleaning, undefined, PERSON_CLICK);

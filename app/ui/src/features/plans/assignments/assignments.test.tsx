@@ -72,7 +72,7 @@ describe("who works on an item of a plan", () => {
       if (url === "/api/skills") return Response.json({ sources: [{ id: "personal", kind: "personal", name: "", state: "ready" }], skills: [{ ...PDF, description: "Read forms." }, { ...CHARTS, description: "Draw charts." }], problems: [] });
       if (url.endsWith("/plans/tides/agents")) return Response.json({ agents, misread: [] });
       if (url.endsWith("/plans/tides/agents?host=codex&model=gpt-5")) return Response.json({ agents: askedAgents, misread: [] });
-      if (url.endsWith("/start-options")) return Response.json({ branch: "main", branches: ["main"], settings: [], coordinator: { host: "", model: "", effort: "" }, planRoomOpen: false });
+      if (url.endsWith("/start-options")) return Response.json({ branch: "main", branches: ["main"], settings: [], coordinator: { host: "", model: "", effort: "" }, planRoomOpen: false, changed: [] });
       if (url.endsWith("/work")) return Response.json({ work: NO_WORK });
       if (url.startsWith("/api/councils")) return Response.json({ councils: [] });
       if (url === "/api/projects") return Response.json({ listPath: "", projects: [] });
