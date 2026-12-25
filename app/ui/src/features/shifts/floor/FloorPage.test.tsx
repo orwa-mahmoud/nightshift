@@ -219,6 +219,14 @@ describe("the shift floor", () => {
     expect(shown.at(-1)).toEqual(before);
   });
 
+  it("holds still for a person who chose less motion in the app", async () => {
+    const answer = globalThis.fetch;
+    vi.stubGlobal("fetch", (...asked: Parameters<typeof fetch>) => (asked[0] === "/api/settings" ? Promise.resolve(json({ settings: { motion: "reduced" }, hasOwnBackground: false })) : answer(...asked)));
+    start();
+    expect(await screen.findAllByTestId("floor-moment")).toHaveLength(5);
+    await waitFor(() => { expect(screen.queryByRole("button", { name: "Follow action" })).toBeNull(); });
+  });
+
   it("lists the shift's moments, and shows the floor as it stood at the one clicked", async () => {
     start();
     expect(await screen.findAllByTestId("floor-moment")).toHaveLength(5);
