@@ -1,5 +1,6 @@
 import { CORNERS, DENSITIES, HEX_COLOR, TEXT_SCALE, type AccentColor, type AppAppearance, type Corners, type Density } from "@contracts/settings";
-import { Alert, Autocomplete, Badge, createTheme, Menu, Modal, MultiSelect, Popover, Select, TagsInput, DEFAULT_THEME, getPrimaryShade, isLightColor, rem, type CSSVariablesResolver, type MantineColorsTuple, type MantinePrimaryShade, type MantineTheme } from "@mantine/core";
+import { Alert, Autocomplete, Badge, createTheme, Menu, Modal, MultiSelect, NumberInput, Popover, Select, TagsInput, DEFAULT_THEME, getPrimaryShade, isLightColor, rem, type CSSVariablesResolver, type MantineColorsTuple, type MantinePrimaryShade, type MantineTheme } from "@mantine/core";
+import { takeEveryDigit } from "./digits";
 import { MONO_STACK, SCRIPT_FONTS } from "./fonts";
 import { darkerShade, readableOn, shadesOf, WHITE } from "./palette";
 
@@ -120,6 +121,8 @@ export const themeWith = ({ colors, corners, density }: Pick<AppAppearance, "col
       Select: Select.extend({ defaultProps: { openOnFocus: false, selectFirstOptionOnChange: true, onFocus: ({ currentTarget }) => { selectChosen(currentTarget); }, onClick: ({ currentTarget }) => { selectChosen(currentTarget); } } }),
       MultiSelect: MultiSelect.extend({ defaultProps: { openOnFocus: false, selectFirstOptionOnChange: true } }),
       Autocomplete: Autocomplete.extend({ defaultProps: { openOnFocus: false } }),
+      /** A number can be typed with the digits of the person's own keyboard. */
+      NumberInput: NumberInput.extend({ defaultProps: { onChangeCapture: takeEveryDigit } }),
       TagsInput: TagsInput.extend({ defaultProps: { openOnFocus: false } }),
     },
   });
