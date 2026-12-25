@@ -50,7 +50,7 @@ export const DraftCard = ({ draft, drafts, labels, onPriority, pick, actions }: 
       )}
       {first.length > 0 && (
         <Text size="xs" lineClamp={2} data-testid="waits-for">
-          {t("waitsFor", { titles: first.map((other) => other.title).join(", ") })}
+          {t("waitsFor", { titles: format.names(first.map((other) => other.title)) })}
         </Text>
       )}
       <Text size="xs" c="dimmed">

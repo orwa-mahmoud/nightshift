@@ -2,6 +2,7 @@ import type { GithubIssue, IssuesBroughtIn, IssuesResponse } from "@contracts/dr
 import { NAMESPACES } from "@core/constants";
 import { toggled } from "@core/lists";
 import { Alert, Anchor, Badge, Blockquote, Button, Checkbox, Group, ScrollArea, Spoiler, Stack, Text, TextInput } from "@mantine/core";
+import { useFormat } from "@shared/format";
 import { useFailureText } from "@shared/api/failure";
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { Dialog } from "@shared/ui/Dialog";
@@ -34,6 +35,7 @@ interface Choice {
 const Choose = ({ projectId, choice, onChoose, onRead }: Readonly<{ projectId: string; choice: Choice; onChoose: (choice: Choice) => void; onRead: (found: IssuesResponse) => void }>) => {
   const { t } = useTranslation(NAMESPACES.drafts);
   const { t: tCommon } = useTranslation();
+  const format = useFormat();
   const failureText = useFailureText();
   const open = useOpenIssues(projectId, true);
   const [sought, setSought] = useState("");
@@ -67,7 +69,7 @@ const Choose = ({ projectId, choice, onChoose, onRead }: Readonly<{ projectId: s
                     <Checkbox
                       key={issue.url}
                       label={<bdi>{issueName(issue)}</bdi>}
-                      description={issue.already === null ? issue.labels.join(", ") : t("issues.already", { title: issue.already })}
+                      description={issue.already === null ? format.names(issue.labels) : t("issues.already", { title: issue.already })}
                       disabled={issue.already !== null}
                       checked={picked.includes(issue.url)}
                       onChange={(event) => { onChoose({ ...choice, picked: toggled(picked, issue.url, event.currentTarget.checked) }); }}
@@ -125,6 +127,7 @@ const Shown = ({ issue, chosen, onChoose }: Readonly<{ issue: GithubIssue; chose
 const Review = ({ projectId, found, onBack, onDone }: Readonly<{ projectId: string; found: IssuesResponse; onBack: () => void; onDone: (titles: readonly string[]) => void }>) => {
   const { t } = useTranslation(NAMESPACES.drafts);
   const { t: tCommon } = useTranslation();
+  const format = useFormat();
   // One issue named in two ways is one draft.
   const issues = [...new Map(found.issues.flatMap(({ issue }) => (issue === null ? [] : [[issue.url, issue] as const]))).values()];
   const missing = found.issues.filter(({ issue }) => issue === null).map(({ said }) => said);
@@ -134,7 +137,7 @@ const Review = ({ projectId, found, onBack, onDone }: Readonly<{ projectId: stri
   return (
     <Stack gap="md" data-testid="review-issues">
       <Text size="sm" c="dimmed">{t("issues.quoted")}</Text>
-      {missing.length > 0 && <Alert color="orange" variant="light">{t("issues.missing", { names: missing.join(", ") })}</Alert>}
+      {missing.length > 0 && <Alert color="orange" variant="light">{t("issues.missing", { names: format.names(missing) })}</Alert>}
       {issues.map((issue) => <Shown key={issue.url} issue={issue} chosen={chosen.includes(issue.url)} onChoose={(on) => { setChosen((now) => toggled(now, issue.url, on)); }} />)}
       {adding.problem !== null && <Alert color="red" variant="light" role="alert">{adding.problem}</Alert>}
       <Group justify="flex-end" gap="xs">

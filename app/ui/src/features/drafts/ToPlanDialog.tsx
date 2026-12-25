@@ -2,6 +2,7 @@ import type { Draft } from "@contracts/drafts";
 import { DRAFT_KINDS, DRAFT_STATES } from "@contracts/drafts";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Button, Group, List, Stack, Text } from "@mantine/core";
+import { useFormat } from "@shared/format";
 import { Dialog } from "@shared/ui/Dialog";
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { InlineText } from "@shared/markdown/InlineText";
@@ -15,6 +16,7 @@ import { useWhileShown } from "@shared/hooks/use-while-shown";
 export const ToPlanDialog = ({ projectId, chosen, drafts, onClose, onDone }: Readonly<{ projectId: string; chosen: readonly Draft[]; drafts: readonly Draft[]; onClose: () => void; onDone: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.drafts);
   const { t: tCommon } = useTranslation();
+  const format = useFormat();
   const [plan, setPlan] = useState("");
   const closeThis = useWhileShown(onClose);
   const adding = useActionClick(DRAFT_ACTIONS.toPlan, () => {
@@ -36,7 +38,7 @@ export const ToPlanDialog = ({ projectId, chosen, drafts, onClose, onDone }: Rea
             ))}
           </List>
           {ideas.length > 0 && <Text size="sm">{t("toPlan.ideas", { count: ideas.length })}</Text>}
-          {missing.length > 0 && <Text size="sm">{t("toPlan.waits", { titles: missing.map((draft) => draft.title).join(", ") })}</Text>}
+          {missing.length > 0 && <Text size="sm">{t("toPlan.waits", { titles: format.names(missing.map((draft) => draft.title)) })}</Text>}
           <PlanPicker projectId={projectId} label={t("toPlan.plan")} value={plan} onChange={setPlan} />
           {adding.problem !== null && (
             <Alert color="red" variant="light" role="alert">

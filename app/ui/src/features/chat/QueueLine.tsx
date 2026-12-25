@@ -3,6 +3,7 @@ import { type KeptEvent, type MessageQueue, QUEUE_MODES, type QueueChange, QUEUE
 import { NAMESPACES } from "@core/constants";
 import { leftToRight } from "@core/direction";
 import { ActionIcon, Alert, Button, Group, Paper, SegmentedControl, Stack, Text, Textarea, Tooltip } from "@mantine/core";
+import { useFormat } from "@shared/format";
 import { errorCodeOf } from "@shared/api/client";
 import { useFailureText } from "@shared/api/failure";
 import { useOpenerFocus } from "@shared/hooks/use-return-focus";
@@ -45,11 +46,12 @@ const Carried = ({ message, sessionId }: Readonly<{ message: QueuedMessage; sess
  */
 const Held = ({ message, revision, change, busy }: Readonly<{ message: QueuedMessage; revision: number; change: Change; busy: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
+  const format = useFormat();
   const missing = message.attachments.filter((attachment) => attachment.refusal !== null);
   return (
     <Alert color="orange" variant="light" p="xs" data-testid="queued-held">
       <Stack gap={4}>
-        <Text size="xs">{t("queue.held", { names: missing.map((attachment) => leftToRight(attachment.name)).join(", ") })}</Text>
+        <Text size="xs">{t("queue.held", { names: format.names(missing.map((attachment) => leftToRight(attachment.name))) })}</Text>
         <Group gap="xs">
           {missing.map((attachment) => (
             <Button

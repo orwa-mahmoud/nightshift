@@ -4,6 +4,7 @@ import { ITEM_STATES, PLAN_LACKS } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { leftToRight } from "@core/direction";
 import { ActionIcon, Group, List, Stack, Text } from "@mantine/core";
+import { useFormat } from "@shared/format";
 import { StateView } from "@shared/ui/StateView";
 import { IconArrowDown, IconArrowUp } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
@@ -48,6 +49,7 @@ const WrittenOrder = ({ items, planRevision, change }: Readonly<{ items: readonl
 /** The order the plan's open items would run in, each with the items it waits for, and the ones that wait on one another in a circle, on one written later or on one the plan does not have. Nothing here rewrites an item. */
 export const SequencePreview = ({ sequence, items, planRevision, change }: Readonly<{ sequence: Sequence; items: readonly PlanItem[]; planRevision: string | null; change: BoardChanger }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
+  const format = useFormat();
   return (
     <Stack gap="xs" data-testid="board-sequence">
       {sequence.order.length === 0 ? (
@@ -58,7 +60,7 @@ export const SequencePreview = ({ sequence, items, planRevision, change }: Reado
             <List.Item key={entry.itemId} data-testid="board-sequence-item" data-item={entry.itemId}>
               <Group gap="xs" wrap="wrap">
                 <Text size="sm" fw={600} dir="auto" style={{ overflowWrap: "anywhere" }}><InlineText text={numberedTitle(entry)} /></Text>
-                {entry.after.length > 0 && <Text size="xs" c="dimmed">{t("board.sequence.waitsFor", { items: entry.after.join(", ") })}</Text>}
+                {entry.after.length > 0 && <Text size="xs" c="dimmed">{t("board.sequence.waitsFor", { items: format.names(entry.after) })}</Text>}
               </Group>
             </List.Item>
           ))}

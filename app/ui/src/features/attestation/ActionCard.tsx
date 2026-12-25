@@ -121,7 +121,7 @@ export const ActionCard = ({ action, others, onDispute }: Readonly<{ action: Ver
         )}
         {action.conflicts.length > 0 && (
           <Alert variant="light" color="red" icon={<IconAlertTriangle size={16} />} p="xs" data-testid="conflicts">
-            <Text size="xs">{t("action.conflicts", { list: action.conflicts.map(approval).join(", ") })}</Text>
+            <Text size="xs">{t("action.conflicts", { list: format.names(action.conflicts.map(approval)) })}</Text>
           </Alert>
         )}
         <Group gap="xl" align="flex-start" wrap="wrap">
@@ -140,7 +140,7 @@ export const ActionCard = ({ action, others, onDispute }: Readonly<{ action: Ver
         </Group>
         {inspecting && (
           <Stack gap={4} data-testid="inspection">
-            <Text size="xs" style={{ overflowWrap: "anywhere" }}>{t("action.targets", { list: payload.targets.join(", ") })}</Text>
+            <Text size="xs" style={{ overflowWrap: "anywhere" }}>{t("action.targets", { list: format.names(payload.targets) })}</Text>
             <Text size="xs" style={{ overflowWrap: "anywhere" }}>{t("action.revision", { revision: payload.revision })}</Text>
             <Text size="xs" fw={600}>
               {t("action.payload")}

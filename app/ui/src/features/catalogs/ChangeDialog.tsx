@@ -2,6 +2,7 @@ import { type Catalog, type CatalogScope, CATALOG_SCOPES } from "@contracts/cata
 import { NAMESPACES } from "@core/constants";
 import { isShortName, shortNameOf } from "@core/short-name";
 import { Button, Group, Select, Stack, Text, TextInput } from "@mantine/core";
+import { useFormat } from "@shared/format";
 import { useCatalogChange } from "@shared/catalogs/api";
 import { Refusal } from "@shared/catalogs/Refusal";
 import { type CatalogPlace, DEFAULT_SCOPE, scopeOf, scopesFor } from "@shared/catalogs/scopes";
@@ -29,6 +30,7 @@ interface Props {
 /** One question before a change: where a new or moved thing goes, which plan takes an item, or whether to delete. */
 export const ChangeDialog = ({ place, catalog, catalogs, ask, onClose, onDone }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
+  const format = useFormat();
   // An item goes into a project's plan: the page's project, or, on the catalogs every project reads, the one chosen in the dialog.
   const chosen = useChosenProject(place);
   const planProject = chosen.projectId;
@@ -120,7 +122,7 @@ export const ChangeDialog = ({ place, catalog, catalogs, ask, onClose, onDone }:
           {ask.kind === "use" && planProject !== null && <PlanPicker key={planProject} projectId={planProject} label={t("dialog.plan")} value={plan} onChange={setPlan} />}
           {ask.kind === "deleteEntry" && <Text size="sm">{shipped ? t("dialog.deleteShippedBody") : t("dialog.deleteEntryBody", { scope: t(`scopes.${scopeOf(ask.entry.source) ?? CATALOG_SCOPES.team}`) })}</Text>}
           {ask.kind === "deleteFolder" && <Text size="sm">{held === 0 ? t("dialog.deleteFolderBody") : t("dialog.folderHolds", { count: held })}</Text>}
-          {leftWithout.length > 0 && <Text size="sm">{t("dialog.namedBy", { profiles: leftWithout.join(", ") })}</Text>}
+          {leftWithout.length > 0 && <Text size="sm">{t("dialog.namedBy", { profiles: format.names(leftWithout) })}</Text>}
           <Refusal error={send.error} />
           <Group justify="flex-end" gap="xs">
             <Button variant="default" onClick={onClose} disabled={send.isPending}>

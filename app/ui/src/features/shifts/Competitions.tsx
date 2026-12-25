@@ -32,7 +32,7 @@ const VerdictLine = ({ verdict }: Readonly<{ verdict: CompetitionVerdict }>) => 
   return (
     <Stack gap={2} data-testid="competition-verdict" data-standing={verdict.standing}>
       <Text size="sm" fw={600}>
-        {t(key, { take: verdict.take, with: verdict.with.join(", ") })}
+        {t(key, { take: verdict.take, with: format.names(verdict.with) })}
       </Text>
       <Text size="xs" c="dimmed">
         {t("competition.by", { by: decider(verdict.by), at: format.span(verdict.at) })}

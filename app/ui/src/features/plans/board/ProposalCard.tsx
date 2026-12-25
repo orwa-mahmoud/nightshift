@@ -3,6 +3,7 @@ import type { CouncilParticipant } from "@contracts/council";
 import { REQUESTER } from "@contracts/delegation";
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Badge, Button, Checkbox, Group, Paper, Stack, Text } from "@mantine/core";
+import { useFormat } from "@shared/format";
 import { ConfirmDialog } from "@shared/ui/ConfirmButton";
 import surfaces from "@shared/ui/surfaces.module.css";
 import { IconArrowDown, IconArrowUp } from "@tabler/icons-react";
@@ -48,6 +49,7 @@ export const ProposalCard = ({ board, proposal, participants, parts, change, ear
 }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { t: tCommon } = useTranslation();
+  const format = useFormat();
   const [panel, setPanel] = useState<Panel | null>(null);
   /** The revision being written, kept while its panel is closed. */
   const [draft, setDraft] = useState<string | null>(null);
@@ -58,7 +60,7 @@ export const ProposalCard = ({ board, proposal, participants, parts, change, ear
   /** The change that takes the proposal off the board, and what is being written with it, while the person is asked about that. */
   const [leaving, setLeaving] = useState<{ readonly action: string; readonly go: () => void } | null>(null);
   const parted = proposal.disagreement;
-  const names = (ids: readonly string[]) => ids.map((id) => authorIn(participants, id, t("council.entries.owner"))).join(", ");
+  const names = (ids: readonly string[]) => format.names(ids.map((id) => authorIn(participants, id, t("council.entries.owner"))));
   const answers = latestAnswers(proposal);
   const inFlight = proposal.routes.filter((route) => route.waiting.length > 0);
   const combinedInto = proposal.combinedInto === null ? null : (board.proposals.find((other) => other.id === proposal.combinedInto)?.title ?? proposal.combinedInto);

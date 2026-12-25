@@ -130,7 +130,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
       { key: "pick", header: t("columns.pick"), accessor: pick },
       { key: "title", header: t("columns.title"), sortable: true, accessor: titleCell },
       { key: "priority", header: t("columns.labels"), sortable: true, sortValue: (draft) => priorityRank(labels.priorities, draft.priority), accessor: badgesCell(labels, rankOf) },
-      { key: "after", header: t("columns.after"), accessor: wordsCell((draft) => waitsFor(draft, every).map((other) => other.title).join(", ")) },
+      { key: "after", header: t("columns.after"), accessor: wordsCell((draft) => format.names(waitsFor(draft, every).map((other) => other.title))) },
       { key: "created", header: t("columns.created"), sortable: true, accessor: lineCell((draft) => format.dateTime(draft.created)) },
       { key: "actions", header: tCommon("columns.actions"), accessor: actionsOf },
     ],

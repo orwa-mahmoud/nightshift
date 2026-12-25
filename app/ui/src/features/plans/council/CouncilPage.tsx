@@ -72,7 +72,7 @@ const ParticipantRow = ({ projectId, participant, groups, changes, changing, onC
   const contextField = t("council.participants.contextOf", { label: participant.label });
   const clearContext = useClearButton({ "aria-label": contextField });
   const placed = [
-    ...(participant.groups.length === 0 ? [] : [t("council.participants.inGroups", { groups: participant.groups.join(", ") })]),
+    ...(participant.groups.length === 0 ? [] : [t("council.participants.inGroups", { groups: format.names(participant.groups) })]),
     ...(participant.context === null ? [] : [t("council.participants.told", { what: t(`council.settings.contexts.${participant.context}`) })]),
   ];
   const commitLabel = () => {

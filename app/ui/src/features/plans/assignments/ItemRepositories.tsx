@@ -1,6 +1,7 @@
 import type { Plan, PlanItem } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Button, Checkbox, Group, Stack, Text } from "@mantine/core";
+import { useFormat } from "@shared/format";
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { StateView } from "@shared/ui/StateView";
 import { useState } from "react";
@@ -16,6 +17,7 @@ export const unknownRepositories = (plan: Plan, item: PlanItem): readonly string
 export const ItemRepositories = ({ item, openAsk }: Readonly<{ item: PlanItem; /** Grows each time something elsewhere asks to change them. */ openAsk?: number | undefined }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { t: tCommon } = useTranslation();
+  const format = useFormat();
   const { projectId, plan } = usePlanInHand();
   const saving = useActionClick(PLAN_ACTIONS.repositories);
   const [changing, setChanging] = useState(false);
@@ -37,13 +39,13 @@ export const ItemRepositories = ({ item, openAsk }: Readonly<{ item: PlanItem; /
     <Stack gap={6} data-testid="item-repositories">
       <Group justify="space-between" align="center" wrap="nowrap" gap="sm">
         <Text size="xs">
-          <Text span size="xs" c="dimmed">{t("repositories.label")}:</Text> {item.repositories === null ? t("repositories.all") : <bdi>{chosen.join(", ")}</bdi>}
+          <Text span size="xs" c="dimmed">{t("repositories.label")}:</Text> {item.repositories === null ? t("repositories.all") : <bdi>{format.names(chosen)}</bdi>}
         </Text>
         <Button size="compact-xs" variant="subtle" style={{ flex: "none" }} aria-expanded={changing} aria-label={`${changing ? tCommon("actions.close") : t("changeRoles")}: ${t("repositories.of", { title: titleText(item.title) })}`} onClick={() => { setChanging(!changing); }}>
           {changing ? tCommon("actions.close") : t("changeRoles")}
         </Button>
       </Group>
-      {unknown.length > 0 && <Text size="xs" c="orange" role="status">{t("repositories.unknown", { names: unknown.join(", ") })}</Text>}
+      {unknown.length > 0 && <Text size="xs" c="orange" role="status">{t("repositories.unknown", { names: format.names(unknown) })}</Text>}
       {changing && chosen.length === 1 && <Text size="xs" c="dimmed">{t("repositories.last")}</Text>}
       {changing && (
         <Checkbox.Group aria-label={t("repositories.of", { title: titleText(item.title) })} value={[...chosen]} onChange={save}>

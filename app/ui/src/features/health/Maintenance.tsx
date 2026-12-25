@@ -79,7 +79,7 @@ const PassView = ({ pass, projectPath }: Readonly<{ pass: CleanPass; projectPath
               </Text>
               {candidate.depends.length > 0 && (
                 <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
-                  {t("maintenance.madeFrom", { keys: candidate.depends.join(", ") })}
+                  {t("maintenance.madeFrom", { keys: format.names(candidate.depends) })}
                 </Text>
               )}
             </Row>

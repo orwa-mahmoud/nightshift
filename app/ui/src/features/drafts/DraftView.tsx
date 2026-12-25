@@ -52,7 +52,7 @@ export const DraftView = ({ draft, drafts, labels, projectId, onOpen, onPriority
   const named = (list: readonly Draft[]) =>
     list.map((other, index) => (
       <span key={other.id}>
-        {index > 0 && ", "}
+        {index > 0 && format.comma}
         <Anchor component="button" type="button" size="sm" ta="start" onClick={() => { onOpen(other.id); }}>
           <bdi>{other.title}</bdi>
         </Anchor>

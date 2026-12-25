@@ -2,6 +2,7 @@ import { CATALOG_ACTIONS, CATALOG_SCOPES, PERMISSION_WORDS, PROFILE_PERMISSIONS,
 import { NAMESPACES } from "@core/constants";
 import { REMOVES } from "@core/theme";
 import { ActionIcon, Badge, Checkbox, Group, Menu, Paper, SegmentedControl, Select, SimpleGrid, Stack, Text } from "@mantine/core";
+import { useFormat } from "@shared/format";
 import type { FactOption } from "@shared/catalogs/EntryForm";
 import { hidingKey, hidingStep } from "@shared/catalogs/hiding";
 import { Refusal } from "@shared/catalogs/Refusal";
@@ -32,11 +33,12 @@ export const pickOptions = (catalogs: readonly Catalog[], fact: string): readonl
 /** What deleting a profile leaves, and the projects it is taken from. */
 export const DeletionNote = ({ entry, users }: Readonly<{ entry: CatalogEntry; users: readonly ProfileUse[] }>) => {
   const { t } = useTranslation(NAMESPACES.settings);
+  const format = useFormat();
   const replaces = entry.replaced.length > 0;
   return (
     <Stack gap="xs">
       <span>{t(replaces ? "profiles.deleteReplaced" : "profiles.deleteBody")}</span>
-      {!replaces && users.length > 0 && <span>{t("profiles.deleteUsed", { projects: users.map((project) => project.name).join(", ") })}</span>}
+      {!replaces && users.length > 0 && <span>{t("profiles.deleteUsed", { projects: format.names(users.map((project) => project.name)) })}</span>}
     </Stack>
   );
 };
@@ -107,6 +109,7 @@ const ProfileMenu = ({ entry, catalog, projects, busy, onChange, onEdit, onCopy 
 export const ProfileCard = ({ entry, catalog, catalogs, projects, asked, onEdit, onCopy }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.settings);
   const { t: tCatalogs } = useTranslation(NAMESPACES.catalogs);
+  const format = useFormat();
   const change = useProfileChange();
   const busy = change.isPending;
   const onChange = (run: () => Promise<unknown>) => { change.mutate(run); };
@@ -200,7 +203,7 @@ export const ProfileCard = ({ entry, catalog, catalogs, projects, asked, onEdit,
               <Text span inherit c="dimmed">
                 {t("profiles.permissions")}:
               </Text>{" "}
-              {decided.length === 0 ? t("profiles.permissionsOfProject") : decided.map(({ category, word }) => [tCatalogs(`facts.${category}`), tCatalogs(`factValues.${word}`)].join(" · ")).join(", ")}
+              {decided.length === 0 ? t("profiles.permissionsOfProject") : format.names(decided.map(({ category, word }) => [tCatalogs(`facts.${category}`), tCatalogs(`factValues.${word}`)].join(" · ")))}
             </Text>
           </Stack>
         )}

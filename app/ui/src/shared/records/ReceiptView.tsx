@@ -60,7 +60,7 @@ const TokenChart = ({ tokens }: Readonly<{ tokens: TokenCount }>) => {
   const most = Math.max(1, ...rows.map(([, amount]) => amount));
   const label = (name: (typeof rows)[number][0]): string => t(`receipt.tokens.${name}`);
   return (
-    <Stack gap={3} data-testid="receipt-tokens" role="img" aria-label={rows.map(([name, amount]) => `${label(name)} ${format.number(amount)}`).join(", ")}>
+    <Stack gap={3} data-testid="receipt-tokens" role="img" aria-label={format.names(rows.map(([name, amount]) => `${label(name)} ${format.number(amount)}`))}>
       {rows.map(([name, amount]) => (
         <Group key={name} gap="xs" wrap="nowrap" aria-hidden>
           <Text size="xs" c="dimmed" w={92} style={{ flex: "none" }}>
@@ -128,7 +128,7 @@ const Header = ({ parts, projectId, receipt, shift }: Readonly<{ parts: ReceiptP
           )}
           {workers.length > 0 && (
             <Fact label={t("receipt.agents")}>
-              {workers.map(worker).join(", ")}
+              {format.names(workers.map(worker))}
             </Fact>
           )}
         </Group>

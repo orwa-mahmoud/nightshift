@@ -1,3 +1,4 @@
+import { useFormat } from "@shared/format";
 import { useOpenerFocus } from "@shared/hooks/use-return-focus";
 import { type Catalog, type CatalogEntry, type CatalogScope, CATALOG_ACTIONS } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
@@ -62,6 +63,7 @@ interface Props {
  */
 export const EntryView = ({ place, catalog, entryKey, fresh, onAsk, notice, kept, onTyped }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
+  const format = useFormat();
   const words = useFactWords();
   const detail = useCatalogEntry(place, catalog.name, entryKey);
   const send = useCatalogChange(place, catalog.name);
@@ -89,7 +91,7 @@ export const EntryView = ({ place, catalog, entryKey, fresh, onAsk, notice, kept
                 <SourceBadge entry={entry} />
                 {entry.replaced.length > 0 && (
                   <Badge size="xs" variant="outline" color="gray">
-                    {t("replaces", { sources: entry.replaced.map((source) => t(`sources.${source}`)).join(", ") })}
+                    {t("replaces", { sources: format.names(entry.replaced.map((source) => t(`sources.${source}`))) })}
                   </Badge>
                 )}
                 {entry.hiddenFor.map((scope) => (
