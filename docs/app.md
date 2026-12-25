@@ -79,6 +79,11 @@ computer too when you work on more than one: your records then read `Ada (laptop
 still count one person. Both are yours for every project and are never written in one. The command is
 `ns person`.
 
+**Profiles** are in **Settings**. A profile sets only the sections you pick: a plan item, a plan
+contract, a receipt, a morning report, permissions, when the checks run, the checks, and what is
+kept from the agent. A section it leaves out stays as the project has it. A project uses the
+profile chosen for it, and a plan can choose another.
+
 **Archive**, on a finished or paused shift's page, card or table row, moves it whole to the Archive. The
 window names each unfinished item and open decision, and nothing moves until each has a choice. An item moves
 to Drafts, or is closed as **Already done** or **Not needed**, which its shift then shows. A decision stays

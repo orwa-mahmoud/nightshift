@@ -105,9 +105,8 @@ line of meaning. Nothing is asked line by line.
   whether its CLI is installed, its version, whether it is signed in where the CLI can say so,
   and the models it offers. A host with no model list shows `default` only. Show the table as
   printed. It is not a setting.
-- **Profiles** — the shipped examples in
-  `$NIGHTSHIFT_PLUGIN_ROOT/config/profiles/`, any one of which can fill in
-  or replace the shift defaults.
+- **Profiles** — the profiles catalog (`ns catalog-index --catalog profiles`): each entry's
+  title, the sections it sets, and which project or plan uses it.
 
 The owner names what to change ("deny sudo, 6 hours, my own receipt template") or asks what a line
 does. Answer a question from the schema description; never invent a meaning.
@@ -127,19 +126,18 @@ With no shift armed, write through the existing commands, and nothing else:
 
 - **Shift defaults** — `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" shift-policy defaults-set` with only
   the fields the owner named.
-- **A profile** — read the shipped profile in `$NIGHTSHIFT_PLUGIN_ROOT/config/profiles/<name>.json`. Its
-  `rules` keys go into `$NS/rules.json` (fill mode: only keys the owner has not set; replace mode:
-  every key it names), its `shiftDefaults` fields through
-  `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" shift-policy defaults-set`, and its `gates.itemGate`
-  commands into the punch list's `## Gates` block (an empty list writes the template's placeholder);
-  a `null` part leaves that file alone. Show the owner the resulting changes first, write them only
-  after a yes and never while a shift is armed, keep a copy of the rules file and every other value
-  byte for byte, and confirm `ns shift-policy resolve` still reads it.
-- **The profile a project uses** — an entry of the profiles catalog names the plan item, plan
-  contract, receipt template and morning report the project takes, and its permissions (`allow`,
-  `deny`, or `project` for the rules' own). Choose one for the project with
+- **The profile a project uses** — an entry of the profiles catalog. Every line is optional: plan
+  item, plan contract, receipt, morning report, permissions (`allow`, `deny`, or `project`), when
+  the checks run, the checks (a gates catalog key), and what is kept from the agent (commands it
+  may not run, text it may not commit, folders Git never touches). A line it leaves out stays as
+  the project has it. A plan's profile answers first, then the project's profile, then the
+  project's own rules. A plan's or a shift's own setting answers over every profile. The three
+  lines on what is kept from the agent add to what the project keeps already; a profile never
+  takes away something the project keeps. `Checks:` names the checks to run: when the shift starts
+  and its punch list's `## Gates` names no command, Start writes the entry's item gate and site
+  inspection there. A plan that names its own checks keeps them. Choose one for the project with
   `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" set-rule plan.profile <key> --scope project`, or `--unset`
-  to go back to the recommended entries and the rules' permissions; a waiting plan takes its own
+  to go back to the project's own rules; a waiting plan takes its own
   with `ns plan-settings --plan <name> --profile <key>`. Make or change one as any catalog entry,
   below; in the app the owner does it in Settings, under Profiles.
 - **A new catalog entry or template** — `ns catalog new --catalog <catalog> --key <key>` starts
