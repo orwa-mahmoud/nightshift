@@ -839,3 +839,26 @@ fn changes_waiting_on_the_current_layout_are_named_and_the_shift_starts() {
     assert_eq!(code, 0, "{out}{err}");
     assert_eq!(start(), Vec::<String>::new());
 }
+
+/// A guard whose setting it cannot work with would be off for the whole night, or refuse every
+/// command, so Start names the setting.
+#[test]
+fn a_guard_setting_that_cannot_be_used_is_refused_at_start() {
+    for (value, why) in [
+        (
+            r#"["rm -rf", "git push"]"#,
+            "forbiddenCommands is not one text",
+        ),
+        (r#""rm (""#, "forbiddenCommands is not a valid extended"),
+    ] {
+        let f = Fixture::new("pf-guard-setting");
+        pf_site(&f);
+        f.file(
+            "rules.json",
+            &format!("{{\"forbiddenCommands\": {value}}}\n"),
+        );
+        let (out, _, code) = native(&f, "start-preflight", &["--host", "claude"]);
+        assert_eq!(code, 1, "{out}");
+        assert!(out.contains(why), "{out}");
+    }
+}

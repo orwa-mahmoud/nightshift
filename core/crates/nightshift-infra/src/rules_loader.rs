@@ -122,21 +122,41 @@ fn grep_accepts(pattern: &str) -> bool {
     crate::elevation::matches(pattern, &[]).is_some()
 }
 
+/// The settings of the guards that are one text each, and whether that text is a pattern.
+const GUARDS: [(&str, bool); 4] = [
+    ("forbiddenCommands", true),
+    ("neverCommitPatterns", true),
+    ("protectedDirs", false),
+    ("expectedEmail", false),
+];
+
+/// What keeps a guard from working with its setting in `rows`: a pattern `grep` does not take, or a
+/// list where one text is read, which would leave the guard off.
 fn pattern_problem(rows: &[Row]) -> Option<String> {
-    rows.iter()
-        .filter(|r| r.p1 == "elevation" && r.p3 == "pattern" && r.kind == Kind::String)
-        .find(|r| {
-            let pattern = json_text(&r.value);
-            !pattern.is_empty() && !valid_ere(&pattern)
-        })
-        .map(|r| {
-            crate::elevation::unchecked().unwrap_or_else(|| {
-                format!(
-                    "elevation.{}.pattern is not a valid extended regular expression",
-                    r.p2
-                )
-            })
-        })
+    rows.iter().find_map(|row| {
+        let of_a_category = row.p1 == "elevation" && row.p3 == "pattern";
+        let guard = GUARDS
+            .iter()
+            .find(|(name, _)| row.p1 == *name && row.p2.is_empty());
+        let (name, is_pattern) = match guard {
+            Some((name, is_pattern)) => ((*name).to_owned(), *is_pattern),
+            None if of_a_category => (format!("elevation.{}.pattern", row.p2), true),
+            None => return None,
+        };
+        if row.kind != Kind::String {
+            return guard.map(|_| {
+                format!("{name} is not one text in quotes; write several as \"first|second\"")
+            });
+        }
+        let pattern = json_text(&row.value);
+        if !is_pattern || pattern.is_empty() || valid_ere(&pattern) {
+            return None;
+        }
+        Some(
+            crate::elevation::unchecked()
+                .unwrap_or_else(|| format!("{name} is not a valid extended regular expression")),
+        )
+    })
 }
 
 /// The rows of one rules file, read strictly.
@@ -515,7 +535,7 @@ fn with_profile(
     layered(site, base, pattern_err, layers)
 }
 
-/// The member settings and the shift's rules laid over `rows`; the first elevation pattern problem.
+/// The member settings and the shift's rules laid over `rows`; the first [`pattern_problem`].
 fn layered(
     site: &Site,
     mut rows: Vec<Row>,
