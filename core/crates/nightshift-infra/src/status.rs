@@ -499,20 +499,11 @@ pub fn last_activity(site: &Site) -> String {
         .unwrap_or_else(|| "none".to_owned())
 }
 
-/// Whether the shift in hand came with a pull from the clone that works it.
-fn elsewhere(site: &Site) -> bool {
-    let shift = site.selected_shift();
-    shift.is_some_and(|name| crate::shifts::from_another_clone(site, &name))
-}
-
 /// Whether the shift is armed, and for one that is not, what its list and its evidence say it waits
 /// for.
 fn armed_fact(site: &Site, (armed, lacking): (bool, &[Lacking]), open: usize) -> &'static str {
     if armed {
         return "yes";
-    }
-    if elsewhere(site) {
-        return "no (another clone of this project started the shift, and it goes on only there)";
     }
     if open > 0 {
         return "no (the punch list is a to-do file, not a shift; Start begins one)";

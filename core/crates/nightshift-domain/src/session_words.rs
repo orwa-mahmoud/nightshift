@@ -217,6 +217,9 @@ pub fn extra<'a>(line: &'a str, key: &str) -> &'a str {
 
 /// The field of a session line that names the shift or the agent that worked it.
 pub const SHIFT_FIELD: &str = "shift";
+/// The field that names the person, with their computer, who worked the session; only where Git
+/// shares the records.
+pub const BY_FIELD: &str = "by";
 /// What lines written before layout 4 call that field.
 pub const EARLIER_SHIFT_FIELD: &str = "run";
 

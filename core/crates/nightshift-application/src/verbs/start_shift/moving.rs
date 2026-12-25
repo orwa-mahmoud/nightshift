@@ -12,7 +12,7 @@ use nightshift_infra::site::Site;
 use nightshift_infra::starting::Held;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::work_mode::WorkMode;
-use nightshift_infra::{clock, folder_move, shifts, starting, trail, work_target};
+use nightshift_infra::{clock, folder_move, shift_log, shifts, starting, trail, work_target};
 
 use super::offer::may_move;
 use super::{ok, warn, Opts, Run};
@@ -226,6 +226,7 @@ fn move_plan(
             Some(&crate::verbs::write_again(site)),
         )
     })?;
+    let told = tell_changes(site, w);
     // Held before the shift can be found, so no other Start prepares it half made.
     let held = start_lock(&site.for_shift(&shift))?;
     let journals = site.path("moves").ok_or_else(|| {
@@ -255,11 +256,31 @@ fn move_plan(
         site.records_name()
     ));
     links_follow(site, w, &shift);
+    if let Some(line) = told {
+        shift_log::note(&site.for_shift(&shift), &line);
+    }
     Ok(Begun {
         shift,
         snapshot,
         held,
     })
+}
+
+/// Names what others changed of the rules and of the plan `w`, while the plan still has the path Git
+/// knows it by.
+fn tell_changes(site: &Site, w: &Waiting) -> Option<String> {
+    match crate::verbs::share::changed_by_others(site, &w.folder(site), true) {
+        Ok(line) => {
+            if let Some(line) = &line {
+                ok(line);
+            }
+            line
+        }
+        Err(why) => {
+            warn(&why);
+            None
+        }
+    }
 }
 
 /// Points the links to the plan `w` at the shift it became.

@@ -190,7 +190,7 @@ fn decision_json(d: &Decision) -> Value {
         "text": d.text, "path": d.path, "receipt": d.receipt,
         "ask": d.card.map(|c| json!({ "until": c.until, "onTimeout": c.on_timeout.word(), "state": c.state.word() })),
         "followUp": d.follow_up,
-        "shiftFinished": d.shift_finished,
+        "shiftFinished": d.shift_stands == nightshift_domain::plan_records::ShiftStands::Finished,
         "priority": (!d.priority.is_empty()).then_some(&d.priority),
         "tags": d.tags,
     })
@@ -263,6 +263,7 @@ fn start_options_json(o: &plans::StartOptions) -> Value {
         "settings": o.settings,
         "coordinator": role_seat_json(&o.coordinator),
         "planRoomOpen": o.plan_room_open,
+        "changed": o.changed,
     })
 }
 

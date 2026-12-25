@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
-use nightshift_domain::session_words::{decode, encode, extra, host_words, SHIFT_FIELD};
+use nightshift_domain::session_words::{decode, encode, extra, host_words, BY_FIELD, SHIFT_FIELD};
 use nightshift_domain::usage::{field, span_hosts};
 use nightshift_domain::usage_turns::span_fields;
 
@@ -328,6 +328,9 @@ pub fn session_row(site: &Site, label: &str, ended: &str) {
         {
             put!(extras, " turn={turn}");
         }
+    }
+    if let Some(who) = crate::shared_shift::worker(site) {
+        put!(extras, " {BY_FIELD}={}", encode(&who.to_string()));
     }
     let (park_keys, snag_keys) = (
         records::unseen_keys(site, "parking-lot"),

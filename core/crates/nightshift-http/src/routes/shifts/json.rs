@@ -109,9 +109,6 @@ pub(super) fn summary(project: &Path, shift: &Shift) -> Value {
     if let Some(at) = worked.last {
         told["lastActiveAt"] = json!(utc_text(at));
     }
-    if let Some(there) = &shift.elsewhere {
-        told["elsewhere"] = json!({ "by": there.by });
-    }
     if let Some(why) = shift.gone {
         told["gone"] = json!(value("LEAVE_REASONS", why.key()));
     }

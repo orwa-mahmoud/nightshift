@@ -9,8 +9,6 @@ export const SHARING_PATHS = {
   sharing: "/api/projects/:projectId/sharing",
   /** POST a `SharingChange`: its preview, or with `apply` the managed ignore block rewritten; answers a `SharingChangeAnswer`. An apply needs the person's own click (`PERSON_CLICK_HEADER`). */
   change: "/api/projects/:projectId/sharing/change",
-  /** POST a `PulledAcceptance`: the pulled instructions the person accepts, so they bind (none named: every one); answers the `SharingState` after. Needs the person's own click. */
-  accept: "/api/projects/:projectId/sharing/accept",
   /** POST a `Cleaning`: the records it names written without what names this computer; answers a `CleaningAnswer`. Needs the person's own click. */
   clean: "/api/projects/:projectId/sharing/clean",
   /** GET: how to open the conversation a shared record names by its label; answers a `ConversationWays`. */
@@ -89,13 +87,13 @@ export interface SharingCategoryState {
   readonly paths: readonly SharingPath[];
 }
 
-/** A shared rule, plan or catalog that changed since the person last accepted it: data until accepted. */
+/** A shared rule, plan or catalog that others wrote or changed since the person's last start here; the next start that follows it names it. */
 export interface PulledChange {
   readonly path: string;
   readonly category: SharingCategory;
-  /** The content's revision now, and the one the person accepted; null when never accepted. */
+  /** The content's revision now, and at the person's last start; null when no start knew it. */
   readonly revision: string;
-  readonly accepted: string | null;
+  readonly before: string | null;
 }
 
 /** The project's sharing as it stands. */
@@ -141,10 +139,6 @@ export interface SharingChangeAnswer {
   /** Records the change would share, or shared, that name this computer. */
   readonly naming: readonly NamingRecord[];
   readonly applied: boolean;
-}
-
-export interface PulledAcceptance {
-  readonly paths: readonly string[];
 }
 
 /** The records to clean, shared or still personal: files, or folders for all they hold. */

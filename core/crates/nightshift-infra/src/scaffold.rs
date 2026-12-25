@@ -64,18 +64,14 @@ pub type Line = String;
 /// what gives it work, a plan that starts or a caller that names it, never by a file on its own.
 ///
 /// # Errors
-/// The caller named no shift folder, named one another clone started, or named none where there is
-/// no single one.
+/// The caller named no shift folder, or named none where there is no single one.
 fn own_shift(site: &Site) -> Result<Site, Refusal> {
     if let Some(run) = selected_here(site) {
         return Ok(site.for_shift(&run));
     }
-    let runs = started_here(site);
+    let runs = planned(site);
     let why = if let Some(named) = named() {
-        site.selected_shift().map_or_else(
-            || format!("NIGHTSHIFT_SHIFT cannot name a shift: {named}"),
-            |s| shifts::started_elsewhere(&s),
-        )
+        format!("NIGHTSHIFT_SHIFT cannot name a shift: {named}")
     } else if runs.is_empty() {
         "there are no shifts yet - set NIGHTSHIFT_SHIFT to the name of the new one".to_owned()
     } else {
@@ -87,17 +83,16 @@ fn own_shift(site: &Site) -> Result<Site, Refusal> {
     Err((2, format!("scaffold: {why}")))
 }
 
-/// The shift named or the only one, unless another clone started it.
+/// The shift named or the only one.
 fn selected_here(site: &Site) -> Option<String> {
     site.selected_shift()
         .filter(|s| named().is_some() || !shifts::left_behind(site, s))
-        .filter(|s| !shifts::from_another_clone(site, s))
 }
 
-/// The shifts a person planned in this clone: none that a pull brought.
-fn started_here(site: &Site) -> Vec<String> {
+/// The shifts a person planned, but for what one left behind when a pull filed it.
+fn planned(site: &Site) -> Vec<String> {
     let mut all = site.planned_shifts();
-    all.retain(|s| !shifts::left_behind(site, s) && !shifts::from_another_clone(site, s));
+    all.retain(|s| !shifts::left_behind(site, s));
     all
 }
 
@@ -118,8 +113,7 @@ fn is_per_shift(site: &Site, key: &str) -> bool {
 /// What is written when no file is named: what every shift uses, and while the project has no
 /// shift yet only what its shifts share.
 fn unnamed(site: &Site) -> Vec<String> {
-    let none_yet =
-        named().is_none() && selected_here(site).is_none() && started_here(site).is_empty();
+    let none_yet = named().is_none() && selected_here(site).is_none() && planned(site).is_empty();
     DEFAULT
         .iter()
         .filter(|key| !(none_yet && is_per_shift(site, key)))

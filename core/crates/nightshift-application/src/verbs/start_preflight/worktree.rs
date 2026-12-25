@@ -8,13 +8,14 @@ use std::path::{Path, PathBuf};
 use nightshift_domain::layout::{STATE_FOLDER, WORKTREES_FOLDER};
 use nightshift_infra::branches::Branches;
 use nightshift_infra::git;
+use nightshift_infra::shared_shift::Brought;
 use nightshift_infra::site::Site;
 use nightshift_infra::verdicts::Verdicts;
 use nightshift_infra::work_mode::WorkMode;
 use nightshift_infra::workspace::check_writable;
 use nightshift_infra::{
-    checkouts, clock, prefs, records, resources, shift_branch, shift_log, work_target,
-    worktree_release,
+    checkouts, clock, prefs, records, resources, shared_shift, shift_branch, shift_log,
+    work_target, worktree_release,
 };
 
 use super::Opts;
@@ -635,6 +636,10 @@ fn checkout(site: &Site, v: &mut Verdicts) -> Result<PathBuf, u8> {
     }
     match prefs::pref(site, "shift", "isolation").as_str() {
         "" | "none" => {
+            let top = work_target::owner_work_target(site).ok();
+            if let Some(why) = top.and_then(|top| shared_shift::lacking_in(site, &top)) {
+                v.warn(&format!("worktree {why}"));
+            }
             v.ok("worktree none - the shift works in the work target itself");
             return Err(0);
         }
@@ -671,6 +676,14 @@ pub fn run(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
     let code = prepared(site, o, v);
     if code == 0 && !o.dry_run {
         unnamed(site, v);
+        match shared_shift::keep(site) {
+            Ok(None) => {}
+            Ok(Some(said)) => v.ok(&format!("record {said}")),
+            Err(e) => v.warn(&format!(
+                "record who goes on with this shift could not be written to {}: {e}",
+                site.name("shift-plan-record")
+            )),
+        }
     }
     code
 }
@@ -702,6 +715,28 @@ fn foretell(v: &mut Verdicts, plan: &Plan) {
     ));
 }
 
+/// Brings the branch of a shift that was last worked in another clone, as it was pushed, before its
+/// worktree is looked for.
+fn brought(site: &Site, v: &mut Verdicts, checkout: &Path) -> Result<(), u8> {
+    if let Err(why) = shared_shift::take_branch(site) {
+        v.refuse(&format!("worktree {why}"));
+        v.repair(&crate::verbs::write_again(site));
+        return Err(1);
+    }
+    let tops = if work_target::work_mode(site) == Some(WorkMode::Workspace) {
+        super::worktrees::in_shift(site)
+    } else {
+        vec![checkout.to_path_buf()]
+    };
+    for one in shared_shift::bring(site, &tops) {
+        match one {
+            Brought::Done(said) => v.ok(&format!("worktree {said}")),
+            Brought::Lacking(said) => v.warn(&format!("worktree {said}")),
+        }
+    }
+    Ok(())
+}
+
 /// Everything of the phase but the branch's name.
 fn prepared(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
     let checkout = match checkout(site, v) {
@@ -725,6 +760,11 @@ fn prepared(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
             v.refuse(&format!("worktree {why}"));
             v.repair(&crate::verbs::write_again(site));
             return 1;
+        }
+    }
+    if !o.dry_run {
+        if let Err(code) = brought(site, v, &checkout) {
+            return code;
         }
     }
     if work_target::work_mode(site) == Some(WorkMode::Workspace) {

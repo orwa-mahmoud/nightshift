@@ -6,7 +6,7 @@ use std::path::Path;
 
 use nightshift_domain::fits;
 use nightshift_domain::old_list::shift_folder;
-use nightshift_domain::plan_records::{self as records, Decision};
+use nightshift_domain::plan_records::{self as records, Decision, ShiftStands};
 use nightshift_domain::punch::{is_item_id, items, Item};
 use nightshift_infra::record_index::{Index, Query, Stamp};
 use nightshift_infra::site::Site;
@@ -122,7 +122,11 @@ fn link_shifts(
     }
     let opened = site(project)?;
     for d in decisions {
-        d.shift_finished = shift_finished(&opened, d);
+        d.shift_stands = if shift_finished(&opened, d) {
+            ShiftStands::Finished
+        } else {
+            ShiftStands::Open
+        };
     }
     Ok(())
 }
@@ -352,7 +356,7 @@ pub fn answer(project: &Path, id: &str, body: &Value) -> Result<Decision, PlansE
             .into_iter()
             .find(|d| d.id == id)
             .ok_or(PlansError::Refused(None))?;
-        if current.shift_finished && plan_name.is_none() && !draft {
+        if current.shift_stands == ShiftStands::Finished && plan_name.is_none() && !draft {
             return Err(PlansError::Refused(Some(
                 "say where the correction goes: a plan, or the drafts".to_owned(),
             )));

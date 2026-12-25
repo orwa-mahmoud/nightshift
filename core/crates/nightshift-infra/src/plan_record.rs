@@ -14,8 +14,12 @@ use crate::clock::{local_now, Precision};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 
+/// A shift was started from the plan.
+pub const STARTED: &str = "started";
+/// Somebody else, or the same person on another computer, went on with that shift.
+pub const GOES_ON: &str = "continued";
 /// The actions a plan's record holds, in the order a plan goes through them.
-pub const ACTIONS: [&str; 4] = ["proposed", "approved", "started", "reviewed"];
+pub const ACTIONS: [&str; 5] = ["proposed", "approved", STARTED, GOES_ON, "reviewed"];
 
 /// The key a plan's `action` is signed and disputed by.
 #[must_use]
@@ -123,7 +127,7 @@ fn computer_field(name: &str) -> String {
 /// # Errors
 /// The record could not be written.
 pub fn append(
-    record: &std::path::Path,
+    record: &Path,
     plan: &str,
     action: &str,
     who: &Actor,
@@ -140,6 +144,14 @@ pub fn append(
         line.push_str(SEPARATOR);
         line.push_str(part);
     }
+    add_line(record, plan, &line)
+}
+
+/// Append `line` to `record`, creating it under the heading of the plan `plan`.
+///
+/// # Errors
+/// The record could not be written.
+pub fn add_line(record: &Path, plan: &str, line: &str) -> io::Result<()> {
     if let Some(dir) = record.parent() {
         fs::create_dir_all(dir)?;
     }
@@ -148,7 +160,7 @@ pub fn append(
     } else {
         format!("# Record — {}\n\n", shift_name(plan))
     };
-    text.push_str(&line);
+    text.push_str(line);
     text.push('\n');
     fs::write(record, text)
 }

@@ -1,42 +1,37 @@
-//! The instructions a pull brings in, held back until a person accepts them.
+//! The rules, plans and catalogs a pull brings in, and what a start says of them.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use nightshift_domain::fits::INSTRUCTION;
-use nightshift_domain::layout::shift_of;
 use nightshift_domain::sharing;
 use nightshift_domain::sharing::Category;
 use nightshift_infra::drafts;
 use nightshift_infra::sharing::{self as git_sharing, Repo};
-use nightshift_infra::shifts::Brought;
-use serde_json::Value;
+use nightshift_infra::site::Site;
 
-use super::state::{pulled, state, Project};
+use super::state::{pulled, Project};
 
-/// Whether a shift of this clone could ever follow the tracked file `rel`: not a plan's identity,
-/// and nothing of a shift another clone started, which goes on only there.
-fn is_followed(p: &Project, brought: &Brought, rel: &str) -> bool {
-    let is = |key: &str| {
+/// How many changed files a start names before it counts the rest.
+const NAMED: usize = 5;
+
+/// Whether a shift could ever follow the tracked file `rel`: not the identity of a plan or a shift.
+fn is_followed(p: &Project, rel: &str) -> bool {
+    !["plan-identity", "shift-identity"].iter().any(|key| {
         p.pattern(key)
             .is_some_and(|(pat, _)| sharing::covers(&pat, rel))
-    };
-    !is("plan-identity")
-        && !is("shift-identity")
-        && !shift_of(rel).is_some_and(|name| brought.has(&p.site, name))
+    })
 }
 
-/// Every tracked file of a category that instructs a shift of this clone, with its category and
+/// Every tracked file of a category that instructs a shift, with its category and
 /// revision now. The drafting table is one once somebody typed in it; else it only lists the drafts.
 pub(super) fn instructions(
     p: &Project,
     tracked: &BTreeSet<String>,
 ) -> Result<Vec<(String, Category, String)>, String> {
-    let brought = Brought::to(&p.site)?;
     let table = p.site.path("drafting-table");
     let mut out = Vec::new();
-    for rel in tracked.iter().filter(|rel| is_followed(p, &brought, rel)) {
+    for rel in tracked.iter().filter(|rel| is_followed(p, rel)) {
         let Some(category) = Category::ALL
             .into_iter()
             .filter(|c| c.instructs())
@@ -63,53 +58,83 @@ pub(super) fn instructions(
     Ok(out)
 }
 
-/// The pulled instructions the start of a shift must not bind before the person accepts them:
-/// each path and why.
+/// Whether a start of the plan or shift in `folder` goes by the instruction `rel`: anything but what
+/// belongs to another plan or shift, or waits as a draft.
+fn governs(p: &Project, folder: &str, rel: &str) -> bool {
+    let own = format!("{folder}/");
+    let elsewhere = ["plans", "shifts", "staging"].iter().any(|key| {
+        p.pattern(key)
+            .is_some_and(|(pat, _)| rel.starts_with(&format!("{pat}/")))
+    });
+    !elsewhere || (!folder.is_empty() && rel.starts_with(&own))
+}
+
+/// What a pull changed since the person's last start here, of what a start of the plan or shift in
+/// `folder` (from the records folder; empty for none) goes by: one line that names it, `None` when
+/// nothing did. With `told` those revisions are kept, so the next start names only what changes after.
 ///
 /// # Errors
-/// Git or the room cannot be read.
-pub fn unaccepted(project: &Path) -> Result<Vec<String>, String> {
-    if !Repo::of(project).online {
+/// Git or the room cannot be read, or the room cannot be written; the line that says so.
+pub fn changed_by_others(site: &Site, folder: &str, told: bool) -> Result<Option<String>, String> {
+    changes(site, folder, told).map(told_of).map_err(|why| {
+        format!("pulled the shared rules, plans and catalogs could not be checked: {why}")
+    })
+}
+
+fn changes(site: &Site, folder: &str, told: bool) -> Result<Vec<String>, String> {
+    if !Repo::of(site.workspace()).online {
         return Ok(Vec::new());
     }
-    let p = Project::open(project)?;
+    let p = Project::open(site.workspace())?;
     let tracked = git_sharing::tracked(&p.repo)?;
-    Ok(pulled(&p, &tracked)?
+    let changed: Vec<(String, String)> = pulled(&p, &tracked)?
         .iter()
-        .map(|v| v["path"].as_str().unwrap_or_default().to_owned())
-        .collect())
+        .filter_map(|v| {
+            Some((
+                v["path"].as_str()?.to_owned(),
+                v["revision"].as_str()?.to_owned(),
+            ))
+        })
+        .filter(|(rel, _)| governs(&p, folder, rel))
+        .collect();
+    let names = changed.iter().map(|(rel, _)| rel.clone()).collect();
+    if told && !changed.is_empty() {
+        if let Some(room) = nightshift_infra::room::folder(p.site.workspace()) {
+            let mut seen = nightshift_infra::room::accepted(&room)?;
+            seen.extend(changed);
+            nightshift_infra::room::record_accepted(&room, &seen)?;
+        }
+    }
+    Ok(names)
 }
 
-/// Record the person's acceptance of the pulled instructions `named` (every one when none is
-/// named), and answer the sharing that stands after it.
+/// The files others changed since the person's last start, of those a start of the work in `folder`
+/// follows, for a page to name before it starts.
 ///
 /// # Errors
-/// A path named that is not a pulled instruction, or the room cannot be written.
-pub(in crate::verbs) fn accept(p: &Project, named: &[String]) -> Result<Value, String> {
-    let room = nightshift_infra::room::folder(p.site.workspace())
-        .ok_or("the person has no Nightshift folder to keep a room in")?;
-    let tracked = git_sharing::tracked(&p.repo)?;
-    let now: BTreeMap<String, String> = instructions(p, &tracked)?
-        .into_iter()
-        .map(|(rel, _, rev)| (rel, rev))
-        .collect();
-    let mut accepted = nightshift_infra::room::accepted(&room)?;
-    let wanted: Vec<String> = if named.is_empty() {
-        now.keys().cloned().collect()
-    } else {
-        named.iter().map(|n| p.typed(n)).collect::<Result<_, _>>()?
-    };
-    for rel in wanted {
-        let rev = now
-            .get(&rel)
-            .ok_or_else(|| INSTRUCTION.refusal(&rel, now.keys()))?;
-        accepted.insert(rel, rev.clone());
-    }
-    nightshift_infra::room::record_accepted(&room, &accepted)?;
-    state(p)
+/// Git or the records could not be read.
+pub fn followed_changes(site: &Site, folder: &str) -> Result<Vec<String>, String> {
+    changes(site, folder, false)
 }
 
-/// The shared instructions that stand at the revision the person accepted, and their room.
+/// The line of a start that names `names`.
+fn told_of(mut names: Vec<String>) -> Option<String> {
+    let rest = names.split_off(names.len().min(NAMED)).len();
+    if names.is_empty() {
+        return None;
+    }
+    let more = if rest == 0 {
+        String::new()
+    } else {
+        format!(" and {rest} more, which ns share lists")
+    };
+    Some(format!(
+        "pulled others wrote or changed what this start follows since your last one here: {}{more}",
+        names.join(", ")
+    ))
+}
+
+/// The shared instructions that stand at the revision the person last started on, and their room.
 pub(super) fn own_instructions(p: &Project) -> Result<Option<(PathBuf, Vec<String>)>, String> {
     let Some(room) = nightshift_infra::room::folder(p.site.workspace()) else {
         return Ok(None);
@@ -123,11 +148,8 @@ pub(super) fn own_instructions(p: &Project) -> Result<Option<(PathBuf, Vec<Strin
     Ok(Some((room, own)))
 }
 
-/// Keep the person's acceptance of the instructions in `own`, which only they cleaned since.
-pub(super) fn keep_accepted(
-    p: &Project,
-    own: Option<(PathBuf, Vec<String>)>,
-) -> Result<(), String> {
+/// Keep the instructions in `own` as ones the person knows, which only they cleaned since.
+pub(super) fn keep_known(p: &Project, own: Option<(PathBuf, Vec<String>)>) -> Result<(), String> {
     let Some((room, own)) = own else {
         return Ok(());
     };

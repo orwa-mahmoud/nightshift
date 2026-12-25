@@ -672,10 +672,18 @@ pub fn refresh_held(site: &Site, moves: &[(String, String)]) -> Result<(), Strin
         ),
         word: "draft",
     };
-    let brought = crate::shifts::Brought::to(site)?;
-    let theirs = |rel: &str| shift_of(rel).is_some_and(|shift| brought.has(site, shift));
+    // The clone that worked a shift last writes its pages, so a mere look at it changes no file that
+    // Git shares; one that moves records mends their links whoever wrote them.
+    let mut others: BTreeMap<&str, bool> = BTreeMap::new();
+    let mut theirs = |rel| {
+        moves.is_empty()
+            && shift_of(rel).is_some_and(|shift| {
+                *others.entry(shift).or_insert_with(|| {
+                    crate::shared_shift::comes_from_others(&site.for_shift(shift))
+                })
+            })
+    };
     for page in &records.pages {
-        // A teammate's shift is written in their clone, and comes here with a pull.
         if theirs(&page.rel) || page.kind == Kind::List(2) && started(&records.root, &page.rel) {
             continue;
         }

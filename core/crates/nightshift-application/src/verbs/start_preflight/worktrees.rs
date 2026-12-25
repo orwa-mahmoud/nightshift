@@ -604,6 +604,15 @@ fn tops(site: &Site, scope: &[Repository]) -> Vec<PathBuf> {
     scope.iter().map(|r| at.join(&r.path)).collect()
 }
 
+/// The owner's checkouts of the repositories the shift works in; none when that cannot be told, which
+/// the phase then refuses.
+pub(super) fn in_shift(site: &Site) -> Vec<PathBuf> {
+    let scope = repositories::selected(site)
+        .ok()
+        .and_then(|chosen| shift_scope(site, &chosen).ok());
+    scope.map_or_default(|scope| tops(site, &scope))
+}
+
 /// Why no branch of the shift's own can be made.
 const NO_NAME: &str =
     "no branch name after this shift is free; pass --branch with a name of your own";

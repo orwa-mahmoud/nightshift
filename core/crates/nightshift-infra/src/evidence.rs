@@ -290,11 +290,15 @@ pub struct Lacking {
     pub problems: Vec<String>,
 }
 
-/// Each ticked item of `punch_text` whose blocking evidence is not there, in list order, looked for
-/// only as far as it is asked.
+/// Each item of `punch_text` ticked since the shift came to this computer whose blocking evidence is not there, in list
+/// order, looked for only as far as it is asked. Evidence Git does not share stays where it was made.
 fn lacking_in<'a>(site: &'a Site, punch_text: &'a str) -> impl Iterator<Item = Lacking> + 'a {
     let of_shift = LazyCell::new(|| shift_value(site, "check"));
-    ticked(punch_text).into_iter().filter_map(move |label| {
+    let before = crate::shared_shift::done_before(site);
+    let here = ticked(punch_text)
+        .into_iter()
+        .filter(move |label| !before.contains(label));
+    here.filter_map(move |label| {
         let line = punch::item_evidence(punch_text, &label);
         if ev::effective(&line, "check", &|_| of_shift.clone()) != "block" {
             return None;

@@ -516,9 +516,10 @@ stall a headless snapshot.
 
 A team can share the records instead, from either of two places: the project's repository, or a repository
 of the records' own inside `.nightshift/`. The second is shared once it has a remote, which you add and push
-to yourself. Both behave the same: rules and plans a pull changed wait for your yes, a shift a teammate
-started stays theirs, each shift's folder ends in a code of its own, Doctor names tracked files that should
-stay private, and `ns share` works in the repository that holds the records.
+to yourself. Both behave the same: a start names the rules and plans a pull changed and goes on, a shift a
+teammate started [goes on in any clone](shift-lifecycle.md#go-on-with-a-teammates-shift), each shift's folder
+ends in a code of its own, Doctor names tracked files that should stay private, and `ns share` works in the
+repository that holds the records.
 
 A shared record names nobody's computer. A path in the workspace is written from the workspace root, any
 other path in the home folder from `~`, and a conversation as `ns conversation <label>`; its real id stays in

@@ -1,6 +1,7 @@
 //! The rules a shift reads: the rules file, member settings, and the watch settings and prompts.
 
 use nightshift_infra::scaffold::RULES_TEMPLATE;
+use nightshift_infra::shift_log;
 
 use super::{exists_or_link, fs, records, rules_check, Check, Main, Verdicts};
 
@@ -74,24 +75,22 @@ impl Main<'_> {
         }
     }
 
-    /// Shared rules, plans and catalogs that changed since the person accepted them: data until
-    /// they accept, so the shift does not arm on them.
-    pub(super) fn pulled(&self, v: &mut Verdicts) {
-        match crate::verbs::share::unaccepted(self.site.workspace()) {
-            Ok(paths) if paths.is_empty() => {}
-            Ok(paths) => {
-                v.refuse(&format!(
-                    "pulled {} shared instruction(s) changed since you accepted them",
-                    paths.len()
-                ));
-                for path in paths {
-                    println!("explain pulled {}/{path}", self.site.records_name());
+    /// Names the shared rules, plans and catalogs others changed since the person's last start.
+    pub(super) fn pulled(&self, dry_run: bool, v: &mut Verdicts) {
+        let folder = self
+            .site
+            .selected_shift()
+            .and_then(|shift| nightshift_domain::layout::shift_dir(self.site.state(), &shift));
+        let folder = folder.unwrap_or_default();
+        match crate::verbs::share::changed_by_others(&self.site, &folder, !dry_run) {
+            Ok(None) => {}
+            Ok(Some(line)) => {
+                if !dry_run {
+                    shift_log::note(&self.site, &line);
                 }
-                v.repair("review them with ns share, then accept them with ns share --accept");
+                v.ok(&line);
             }
-            Err(e) => v.warn(&format!(
-                "pulled the shared instructions could not be checked: {e}"
-            )),
+            Err(why) => v.warn(&why),
         }
     }
 

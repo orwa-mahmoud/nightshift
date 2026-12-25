@@ -425,7 +425,7 @@ pub fn run(site: Site, host_root: PathBuf, o: &Opts, v: &mut Verdicts) -> u8 {
         return code;
     }
     m.rules(v);
-    m.pulled(v);
+    m.pulled(o.dry_run, v);
     m.provisioning(v);
     m.policy(v);
     m.work(v);

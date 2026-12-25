@@ -106,6 +106,21 @@ ns start-shift --shift night-work
 - Each pause is on the shift's own page with its reason. Hours in which nothing worked on the shift, such as
   a night the computer slept, count as a pause.
 
+### Go on with a teammate's shift
+
+Where Git shares the records, a shift somebody else started and pushed is yours to go on with after a pull.
+Start, Stop, Reset, Archive and the app treat it as they treat your own, with no command of its own.
+
+- **The records** say what is done. Finished items stay finished, and a half-done item goes on from its
+  receipt.
+- **The code** comes from the shift's branch, so push that branch with the records. Start brings it from the
+  remote. When it was never pushed, or holds commits of yours the remote lacks, a `warn worktree` line says
+  so and the shift goes on with what is there.
+- **Who did what** is in the records: `plan-record.md` has a line for everyone who went on with the shift,
+  with their computer and the time, and each receipt names who worked it, and in which session.
+
+Agree on who works it now: two people on one shift at the same time make changes that Git has to merge.
+
 ## Deadlines
 
 A shift ends when its list is done, and a deadline is optional: a length the plan chose (on its page in

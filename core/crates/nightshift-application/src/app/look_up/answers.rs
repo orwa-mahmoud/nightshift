@@ -62,8 +62,6 @@ pub(in crate::app) fn shift_json(project: &Summary, shift: &Shift) -> Value {
         .map(|i| plain(&i.title));
     json!({
         "shift": plain(&shift.title), "project": project.name, "state": state_word(shift.standing()),
-        // Another clone of the project started it, and only that one goes on with it.
-        "startedInAnotherClone": shift.elsewhere.is_some(),
         // Armed, and whoever worked it is gone.
         "nobodyAtWork": shift.gone.is_some(),
         "itemsDone": shift.count(ItemState::Ticked), "items": shift.items.len(),

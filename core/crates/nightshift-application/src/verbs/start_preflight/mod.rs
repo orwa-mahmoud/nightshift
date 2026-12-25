@@ -15,11 +15,11 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::fits;
 use nightshift_domain::layout::STATE_FOLDER;
+use nightshift_infra::hosts;
 use nightshift_infra::site::Site;
 use nightshift_infra::starting::{self, Held};
 use nightshift_infra::verdicts::Verdicts;
 use nightshift_infra::workspace::{self, ChosenBy, Folders};
-use nightshift_infra::{hosts, shifts};
 
 const USAGE: &str = include_str!("../../../usage/start-preflight.txt");
 
@@ -231,18 +231,12 @@ fn site_check(host_root: &Path, ws: &Path, o: &Opts, v: &mut Verdicts) -> Result
 }
 
 /// Refuses a named shift that is not there, before anything is written under its name: a folder
-/// made for it would stand in the way of the plan of that name. One another clone started is
-/// refused too, before a record written into it can pass for a start of this clone's.
+/// made for it would stand in the way of the plan of that name.
 fn named_shift_is_there(site: &Site, v: &mut Verdicts) -> Result<(), u8> {
     let Some(name) = super::named_shift().filter(|n| !n.is_empty() && site.keeps_shifts()) else {
         return Ok(());
     };
     let Err(why) = Site::choose(site.workspace(), Some(name.clone())) else {
-        if shifts::from_another_clone(site, &name) {
-            v.refuse(&format!("shift {}", shifts::started_elsewhere(&name)));
-            v.repair(shifts::INSTEAD);
-            return Err(1);
-        }
         return Ok(());
     };
     v.refuse(&format!("shift {why}"));

@@ -360,9 +360,17 @@ pub struct Decision {
     pub priority: String,
     /// The keys of its tags.
     pub tags: Vec<String>,
-    /// Whether its shift has finished: filed, ended, or a decision the project holds after filing.
-    /// A reject then asks where the correction goes.
-    pub shift_finished: bool,
+    pub shift_stands: ShiftStands,
+}
+
+/// How the shift of a decision stands. A reject of one whose shift has finished asks where the
+/// correction goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShiftStands {
+    /// Running or paused, so an answer reaches it.
+    Open,
+    /// Filed, ended, or its decisions held by the project after filing.
+    Finished,
 }
 
 /// The id at the end of a decision's file name, `keep-the-name-k7qm.md` → `k7qm`.
@@ -466,7 +474,7 @@ pub fn decision(path: &str, markdown: &str) -> Option<Decision> {
         follow_up: !field(crate::ask::FOLLOW_UP).is_empty(),
         priority: field(crate::decision::PRIORITY),
         tags: crate::decision::tags_of(&field(crate::decision::TAGS)),
-        shift_finished: false,
+        shift_stands: ShiftStands::Open,
         id,
         kind,
     })

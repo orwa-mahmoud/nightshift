@@ -758,6 +758,8 @@ export interface StartOptions {
   readonly coordinator: AgentSeat;
   /** The project's plan room is open, and a shift never starts while it is. */
   readonly planRoomOpen: boolean;
+  /** The shared rules, and the files of the plan, that others changed since the person's last start here, by their paths in the records folder. */
+  readonly changed: readonly string[];
 }
 
 /** Who an item names, as a change sends it: each line whole, and a null clears it. */

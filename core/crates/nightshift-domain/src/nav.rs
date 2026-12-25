@@ -76,6 +76,16 @@ pub fn set(text: &str, nav: &str) -> String {
     joined(&out)
 }
 
+/// The navigation the text has; `None` when it has none.
+#[must_use]
+pub fn line(text: &str) -> Option<String> {
+    text.lines()
+        .skip_while(|l| *l != OPEN)
+        .nth(1)
+        .filter(|l| *l != CLOSE)
+        .map(str::to_owned)
+}
+
 /// The text without its navigation and the blank line [`set`] puts after it; text with none is
 /// returned as it is.
 #[must_use]
@@ -112,6 +122,8 @@ mod tests {
             assert!(shown.contains("[Index](a.md)"));
             assert_eq!(without(&shown).replace('\r', ""), text.replace('\r', ""));
             assert_eq!(set(&shown, "[Index](a.md)"), shown);
+            assert_eq!(line(&shown).as_deref(), Some("[Index](a.md)"));
+            assert_eq!(line(text), None);
         }
         assert_eq!(without("No marker.\n"), "No marker.\n");
         assert_eq!(without(&format!("{OPEN}\ncut\n")), format!("{OPEN}\ncut\n"));

@@ -13,7 +13,10 @@ fn ask(dir: &Path, args: &[&str]) -> Option<String> {
 }
 
 /// The remote the repository at `top` follows: `origin`, or its only one.
-fn remote(top: &Path) -> Result<String, String> {
+///
+/// # Errors
+/// It has none, or several and none called `origin`.
+pub fn remote(top: &Path) -> Result<String, String> {
     let said = ask(top, &["remote"]).unwrap_or_default();
     let all: Vec<&str> = said.lines().collect();
     match all.as_slice() {

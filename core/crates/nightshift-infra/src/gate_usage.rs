@@ -283,13 +283,14 @@ pub fn uncharged_labels(site: &Site, observe: bool) -> std::io::Result<Vec<Strin
         String::new()
     };
     let text = crate::punch_file::text(site);
-    let (labels, added) = gate::uncharged(
-        &marks,
-        &known,
-        &open_labels(&text),
-        &gate::ticked_labels(&text),
-        observe,
-    );
+    // What was done before the shift came here is on another computer's account.
+    let before = crate::shared_shift::done_before(site);
+    let mut done = gate::ticked_labels(&text);
+    done.retain(|label| !before.contains(label));
+    let (labels, added) = gate::uncharged(&marks, &known, &open_labels(&text), &done, observe);
+    if observe {
+        crate::shared_shift::reopened(site, &open_labels(&text))?;
+    }
     if !added.is_empty() {
         crate::write::append(&reopened, &format!("{}\n", added.join("\n")))?;
     }

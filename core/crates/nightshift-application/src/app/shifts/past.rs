@@ -104,9 +104,7 @@ pub fn worked(shift: &Shift) -> Result<Worked, RecordError> {
         return Ok(Worked::default());
     };
     // Start writes the settings of a shift before anything works on it.
-    let never_started = shift.standing() == ShiftState::NotArmed
-        && shift.elsewhere.is_none()
-        && shift.last_work.is_none();
+    let never_started = shift.standing() == ShiftState::NotArmed && shift.last_work.is_none();
     if never_started {
         return Ok(Worked::default());
     }

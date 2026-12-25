@@ -463,8 +463,6 @@ export interface ShiftSummary {
   readonly parentId: string | null;
   readonly itemId: string | null;
   readonly state: ShiftState;
-  /** Another clone of the project started it, and only that one goes on with it: who started it there, null when its record names nobody. Only then is it there. */
-  readonly elsewhere?: { readonly by: string | null };
   /** Why nobody works it although its state is armed: the agent that did is gone. Only then is it there; a shift's own is about its Coordinator. */
   readonly gone?: LeaveReason;
   /** When its work stopped, as an ISO time: only while it is armed and nobody works on it, as in a usage limit. */

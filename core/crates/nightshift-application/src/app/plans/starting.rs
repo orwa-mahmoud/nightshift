@@ -46,6 +46,9 @@ pub struct StartOptions {
     pub coordinator: records::RoleSeat,
     /// The project's plan room is open, and a shift never starts while it is.
     pub plan_room_open: bool,
+    /// The shared rules, and the files of the plan, that others changed since the person's last
+    /// start here.
+    pub changed: Vec<String>,
 }
 
 /// The choices Start shows for the plan `key` of the project.
@@ -69,11 +72,18 @@ pub fn start_options(project: &Path, key: &str) -> Result<StartOptions, PlansErr
     settings.sort();
     let [coordinator, _, _] = agent_defaults(project)?.seats;
     let (branch, branches) = crate::verbs::start_preflight::branches(&site, &list);
+    let place = nightshift_infra::plans::waiting(&site)
+        .into_iter()
+        .find(|w| w.key == key)
+        .map_or_default(|w| w.folder(&site));
+    let changed =
+        crate::verbs::share::followed_changes(&site, &place).map_err(PlansError::Unreadable)?;
     Ok(StartOptions {
         branch,
         branches,
         settings,
         coordinator,
         plan_room_open: nightshift_infra::plan_room::is_open(&site),
+        changed,
     })
 }

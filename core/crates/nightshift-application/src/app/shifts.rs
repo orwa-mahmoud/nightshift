@@ -32,7 +32,7 @@ use nightshift_infra::workspace::records_folder;
 pub use pages::{clip, clip_type, image, image_type, receipt, receipt_file, ClipSent};
 pub use reviewed::{competitions, reviews, Competitor, ItemCompetition, ItemReview};
 use serde_json::{json, Value};
-use telling::{tell_elsewhere, tell_now};
+use telling::tell_now;
 
 use super::contract::value;
 pub use super::records::RecordError;
@@ -98,13 +98,6 @@ pub struct Log {
     pub lines: Vec<String>,
 }
 
-/// Where a shift that came with a pull goes on: in the clone of whoever started it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Elsewhere {
-    /// Who started it there, when its record names them.
-    pub by: Option<String>,
-}
-
 /// One shift, read whole.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Shift {
@@ -123,8 +116,6 @@ pub struct Shift {
     /// The items of a finished live shift whose evidence its owner asked for and is not there, as
     /// its list names them.
     pub evidence_missing: Vec<String>,
-    /// Another clone of the project started it, and only that one goes on with it.
-    pub elsewhere: Option<Elsewhere>,
     /// Why nobody works it although it is armed: whoever did is gone.
     pub gone: Option<Why>,
     /// When its work stopped, while it is armed and neither it nor an agent of it works.
@@ -293,7 +284,6 @@ fn load(
         item_id: who.item_id,
         state,
         evidence_missing: Vec::new(),
-        elsewhere: None,
         gone: None,
         idle_since: None,
         in_hand: Vec::new(),
@@ -440,7 +430,6 @@ fn those(
         }
     }
     tell_now(project, &mut out, processes);
-    tell_elsewhere(project, &mut out);
     out.sort_by(|a, b| a.id.cmp(&b.id));
     Ok(out)
 }

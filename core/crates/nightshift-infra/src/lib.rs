@@ -160,6 +160,7 @@ pub mod screens_store;
 pub mod settings_view;
 pub mod setup;
 pub mod shared_records;
+pub mod shared_shift;
 pub mod shared_text;
 pub mod sharing;
 pub mod shift_branch;

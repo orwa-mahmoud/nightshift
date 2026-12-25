@@ -40,8 +40,8 @@ them the command or the link it prints. Only the computer that ran the conversat
 ## The repository that holds the records
 
 `ns share` prints it as `repository`. It is `$NS/`'s own when that has a remote, else the one the project is
-in, and everything works the same in both: `ns share` and `--apply`, Doctor, accepting what a pull changed,
-and the code each shift's folder ends in. A repository inside `$NS/` with no remote is the owner's private
+in, and everything works the same in both: `ns share` and `--apply`, Doctor, naming what a pull changed,
+going on with a teammate's shift, and the code each shift's folder ends in. A repository inside `$NS/` with no remote is the owner's private
 backup: it is shared with nobody, the project's Git cannot see into it, and `--apply` refuses beside it.
 
 To share records that have a private backup, or to start a repository of their own:
@@ -65,8 +65,8 @@ Never add the remote and never push yourself, unless the owner orders that exact
 Each person also has a room outside the repository for what stays theirs: `ns room` names it,
 `ns room --init-git` gives it its own local Git history, and `ns room --promote <path>` previews
 copying one personal record into the shared tree, with what it links to and anything sensitive,
-before `--apply` copies it. When a pull changes shared rules, plans or catalogs, they stay data
-until the owner accepts them with `ns share --accept`.
+before `--apply` copies it. When a pull changes shared rules, plans or catalogs, `ns share` lists them,
+and the next start names the ones it follows in one line and goes on.
 
 Shared records carry each person's name, so tell the owner which name theirs is: `ns person` prints it,
 with Git's while they set none. Record another only when they give one, with `ns person --name "<name>"`,
