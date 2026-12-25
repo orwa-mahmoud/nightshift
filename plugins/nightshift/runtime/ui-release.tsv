@@ -11,6 +11,6 @@
 #            absent until the first one.
 source	https://github.com/orwa-mahmoud/nightshift/releases/download/app-v{version}
 archive	nightshift-ui-{version}.tar.gz
-version	0.5.0
-contract	ccec13da1975dd45e89c465cf6f54de31988b28fc743f3652f3e1ac7ec6113de
-sha256	a95cf863d6327b6fd40c9e21f1658c73cbbb09381da57b4d680ce193d4535e5e
+version	0.6.0
+contract	b2730d27baeb4f83ffebdf5ee1c57cda3a98949a3009c4b2388374168c277a96
+sha256	ff3b62ac2f0a55f008287861d409563fed36b570a9cffb249408e2c2bf87b235
