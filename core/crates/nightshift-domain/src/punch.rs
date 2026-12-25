@@ -449,38 +449,46 @@ pub fn item_number(label: &str) -> &str {
 }
 
 /// One item with its indented lines, as written: the first still-open item when `want` is `None`,
-/// else the first item whose label, id or number is `want`. Trailing blank lines are left out.
+/// else the first item whose label, id or number is `want`. Once every item is closed, `None` gives
+/// the one that still holds an open box. Trailing blank lines are left out.
 #[must_use]
 pub fn item_text(text: &str, want: Option<&str>) -> Option<String> {
-    let mut out: Vec<&str> = Vec::new();
     // To the end of the file, as the clock-out gate counts its open items.
-    let under_the_heading = text
+    let lines: Vec<&str> = text
         .lines()
         .map(strip_cr)
-        .skip_while(|line| !is_items_heading(line));
-    for line in under_the_heading {
-        if out.is_empty() {
-            let Some(state) = checkbox(line) else {
-                continue;
-            };
-            let wanted = match want {
-                None => state == ItemState::Open && !is_blank_box(line),
-                Some(want) => names(&item_label(line), &item_id(line), want),
-            };
-            if wanted {
-                out.push(line);
-            }
-            continue;
-        }
-        if !line.is_empty() && !line.starts_with(is_space) {
-            break;
-        }
-        out.push(line);
-    }
-    while out.last().is_some_and(|line| line.is_empty()) {
-        out.pop();
-    }
-    (!out.is_empty()).then(|| out.join("\n"))
+        .skip_while(|line| !is_items_heading(line))
+        .collect();
+    let wanted = |line: &str| {
+        checkbox(line).is_some_and(|state| match want {
+            None => state == ItemState::Open && !is_blank_box(line),
+            Some(want) => names(&item_label(line), &item_id(line), want),
+        })
+    };
+    let at = lines.iter().position(|line| wanted(line));
+    let at = at.or_else(|| want.is_none().then(|| holds_an_open_box(&lines)).flatten())?;
+    let below = lines[at + 1..].iter().take_while(|line| is_inside(line));
+    let block: Vec<&str> = std::iter::once(&lines[at]).chain(below).copied().collect();
+    Some(block.join("\n").trim_end_matches('\n').to_owned())
+}
+
+/// Whether a line belongs to the item above it: it is indented or empty.
+fn is_inside(line: &str) -> bool {
+    line.is_empty() || line.starts_with(is_space)
+}
+
+/// Where the item stands that holds the first open box of `lines`: the box's own line when it
+/// stands in no item.
+fn holds_an_open_box(lines: &[&str]) -> Option<usize> {
+    let boxed = lines
+        .iter()
+        .position(|line| open_box(line) && !is_blank_box(line))?;
+    let above = lines[..=boxed].iter().rposition(|line| !is_inside(line));
+    Some(
+        above
+            .filter(|&at| checkbox(lines[at]).is_some())
+            .unwrap_or(boxed),
+    )
 }
 
 /// The whole title of the item carrying `id`: its bold text, or the line after its checkbox, without
@@ -1088,6 +1096,8 @@ mod tests {
         let list = "## Items\n\n- [x] **1. A.**\n  - [ ] Its last part\n";
         assert_eq!(count_boxes(list, ' '), 1);
         assert_eq!(first_open(list), "Its last part");
+        let item = "- [x] **1. A.**\n  - [ ] Its last part";
+        assert_eq!(item_text(list, None).as_deref(), Some(item));
     }
 
     #[test]
