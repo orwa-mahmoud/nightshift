@@ -846,10 +846,10 @@ fn notices(f: &Fixture) -> Vec<String> {
 fn dies_of(cause: &str) -> (String, String) {
     (
         format!(
-            "#!/usr/bin/env bash\necho called >>.nightshift/agent-calls\nn=$(grep -c called .nightshift/agent-calls)\necho \"work $n\" > work.txt\ngit add work.txt\ngit commit -q -m \"work $n\"\necho \"{cause}\"\nexit 0\n"
+            "#!/usr/bin/env bash\necho called >>.nightshift/agent-calls\nn=$(grep -c called .nightshift/agent-calls)\necho \"work $n\" > work.txt\ngit add work.txt\ngit commit -q -m \"work $n\"\necho \"{cause}\"\nexit 1\n"
         ),
         format!(
-            "[IO.File]::AppendAllText((Join-Path (Get-Location) '.nightshift/agent-calls'), \"called`n\")\n$n = [IO.File]::ReadAllLines((Join-Path (Get-Location) '.nightshift/agent-calls')).Length\nSet-Content -Path work.txt -Value \"work $n\"\ngit add work.txt\ngit commit -q -m \"work $n\"\n\"{cause}\"\nexit 0\n"
+            "[IO.File]::AppendAllText((Join-Path (Get-Location) '.nightshift/agent-calls'), \"called`n\")\n$n = [IO.File]::ReadAllLines((Join-Path (Get-Location) '.nightshift/agent-calls')).Length\nSet-Content -Path work.txt -Value \"work $n\"\ngit add work.txt\ngit commit -q -m \"work $n\"\n\"{cause}\"\nexit 1\n"
         ),
     )
 }
@@ -877,7 +877,7 @@ fn three_deaths_of_one_cause_tell_once_and_the_watchman_goes_on() {
     let told = notices(&f);
     assert_eq!(told.len(), 1, "told once at the third death: {told:?}{err}");
     assert!(
-        told[0].contains("model not found") && told[0].contains("**1.**"),
+        told[0].contains("model not found") && told[0].contains("Open item: 1"),
         "the notice names the cause and the open item: {told:?}"
     );
     let runs = read(&f, "notify-runs");
@@ -924,7 +924,7 @@ if [ "$n" -eq 2 ]; then
   mv .nightshift/pl.tmp .nightshift/punch-list.md
 fi
 echo "model not found"
-exit 0
+exit 1
 "#;
     const TICK_ON_SECOND_PS: &str = r#"[IO.File]::AppendAllText((Join-Path (Get-Location) '.nightshift/agent-calls'), "called`n")
 $n = [IO.File]::ReadAllLines((Join-Path (Get-Location) '.nightshift/agent-calls')).Length
@@ -938,7 +938,7 @@ if ($n -eq 2) {
   [IO.File]::WriteAllText($list, $open.Replace($text, '- [x]', 1))
 }
 "model not found"
-exit 0
+exit 1
 "#;
     write_agent(
         &f,
@@ -987,7 +987,7 @@ if [ "$n" -le 2 ]; then
 else
   echo "disk full"
 fi
-exit 0
+exit 1
 "#;
     const TWO_CAUSES_PS: &str = r#"[IO.File]::AppendAllText((Join-Path (Get-Location) '.nightshift/agent-calls'), "called`n")
 $n = [IO.File]::ReadAllLines((Join-Path (Get-Location) '.nightshift/agent-calls')).Length
@@ -995,7 +995,7 @@ Set-Content -Path work.txt -Value "work $n"
 git add work.txt
 git commit -q -m "work $n"
 if ($n -le 2) { "model not found" } else { "disk full" }
-exit 0
+exit 1
 "#;
     write_agent(
         &f,
@@ -1055,5 +1055,32 @@ fn tell_after_deaths_zero_tells_nothing() {
     assert!(
         read(&f, "agent-calls").lines().count() >= 4,
         "the watchman kept trying"
+    );
+}
+
+#[test]
+fn a_session_that_ends_its_turn_well_is_no_death() {
+    let f = Fixture::new("watch-tell-well");
+    site(&f, "claude", OPEN);
+    as_repo(&f);
+    let (sh, ps) = dies_of("Waiting for the agents.");
+    write_agent(
+        &f,
+        "waits",
+        &(
+            sh.replace("exit 1", "exit 0"),
+            ps.replace("exit 1", "exit 0"),
+        ),
+    );
+    let args = ["--agent", "bash <project>/waits.sh", "--max-wakes", "4"];
+    let (_, err, _) = native_watchman(&f, &call("claude", &args));
+    assert!(
+        read(&f, "agent-calls").lines().count() >= 4,
+        "the watchman brought it back each time: {err}"
+    );
+    assert!(
+        notices(&f).is_empty(),
+        "nothing failed, so nothing is told: {}",
+        read(&f, "parking-lot.md")
     );
 }

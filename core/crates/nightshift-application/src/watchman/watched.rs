@@ -26,6 +26,8 @@ pub(super) struct Try {
     unstarted: String,
     /// Where in the worker's output its own words begin.
     pub(super) output_from: u64,
+    /// How its session's program exited; `None` when none ran to its end.
+    exit: Option<i32>,
 }
 
 /// The watchman's state across wakes.
@@ -114,7 +116,10 @@ impl Watch {
     /// What a try comes to whose session did not run to its end; `None` for one that did.
     pub fn cut_short(&self, child: Child) -> Option<Spawned> {
         match child {
-            Child::Exited(_) => return None,
+            Child::Exited(status) => {
+                self.last_try.borrow_mut().exit = Some(status);
+                return None;
+            }
             Child::HandedOver => return Some(Spawned::Aborted),
             Child::LeaseRefused => {
                 self.did_not_start("the shift's lease could not be handed over");
@@ -152,7 +157,13 @@ impl Watch {
         *self.last_try.borrow_mut() = Try {
             unstarted: String::new(),
             output_from: output.map_or(0, |m| m.len()),
+            exit: None,
         };
+    }
+
+    /// Whether the session of the last try ended as a finished turn does, not by failing.
+    pub(super) fn ended_well(&self) -> bool {
+        self.last_try.borrow().exit == Some(0)
     }
 
     /// Why the last try failed.

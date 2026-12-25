@@ -243,7 +243,8 @@ describe("the Health page", () => {
     fireEvent.click(await (await computerFinding()).findByRole("button", { name: "Fix it" }));
     const said = await screen.findByTestId("health-repair");
     expect(said).toHaveAttribute("data-done", "false");
-    expect(said).toHaveTextContent("The fix would not run. What it said:refuse archive of night is not resumed: its shift is armed");
+    expect(said).toHaveTextContent("The fix would not run.");
+    expect(within(said).getByLabelText("What the command said")).toHaveTextContent("refuse archive of night is not resumed: its shift is armed");
     expect(within(said).getByTestId("command-details")).toHaveAttribute("open");
     expect(within(said).getByRole("button", { name: "Ask an agent to fix it" })).toBeInTheDocument();
     expect(screen.getAllByTestId("health-finding")).toHaveLength(2);
@@ -276,7 +277,7 @@ describe("the Health page", () => {
     });
     expect(posted[1]?.body).toEqual({ host: "claude", purpose: "assistant", projectId: "p1" });
     const text = (posted[2]?.body as { text: string }).text;
-    expect(text).toContain("Claude Code has no Nightshift plugin");
+    expect(text).toContain("has no Nightshift plugin, so nothing guards");
     expect(text).toContain("ns repair hooks --host claude");
     expect(text).toContain("refuse archive of night is not resumed: its shift is armed");
   });

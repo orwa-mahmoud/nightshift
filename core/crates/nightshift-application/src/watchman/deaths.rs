@@ -12,10 +12,7 @@ use nightshift_infra::{punch_file, rules_loader, watch};
 
 use super::watched::Watch;
 
-/// The runtime file that holds the count.
-const FILE: &str = ".session-deaths";
-
-/// What the watchman remembers of deaths of one cause.
+/// What the watchman remembers of deaths of one cause. There is a file only while it counts one.
 #[derive(Default)]
 struct Count {
     n: i64,
@@ -23,65 +20,51 @@ struct Count {
     told: bool,
     /// The last death's revival has not taken: later tries of it are the same death.
     open: bool,
+    /// How many items were finished at the last death.
     ticked: usize,
 }
 
-/// A finished item since the last look starts the count again.
+/// A finished item since the last death starts the count again.
 pub(super) fn item_finished(w: &Watch) {
-    let mut c = read(w);
-    let now = finished(w);
-    if c.ticked == 0 && c.n == 0 && c.cause.is_empty() && !c.open && !c.told {
-        c.ticked = now;
-        write(w, &c);
-        return;
+    if read(w).is_some_and(|c| finished(w) > c.ticked) {
+        forget(w);
     }
-    if now > c.ticked {
-        c.n = 0;
-        c.cause.clear();
-        c.told = false;
-        c.open = false;
-    }
-    c.ticked = now;
-    write(w, &c);
 }
 
 /// Whether this revival is another try of a death already counted.
 pub(super) fn continuing(w: &Watch) -> bool {
-    read(w).open
+    read(w).is_some_and(|c| c.open)
 }
 
 /// After a revival round: count a new death, keep the count when a revival takes, and tell once
-/// when the same cause has died as many times as the rule says. A tick during the revival starts
-/// the count again after this death is counted.
+/// when the same cause has died as many times as the rule says. A session that ended its turn
+/// well, or finished an item before it died, starts the count again. A wait counts nothing.
 pub(super) fn after_revival(w: &Watch, verdict: &str, revived: bool, continuing: bool) {
-    let cause = cause_of(w, verdict);
-    let mut c = read(w);
-    if is_wait(verdict, &cause) {
-        c.open = !revived;
-        c.ticked = finished(w);
-        write(w, &c);
+    let known = read(w);
+    let ticked = finished(w);
+    if revived && w.ended_well() || known.as_ref().is_some_and(|c| ticked > c.ticked) {
+        forget(w);
         return;
     }
-    if !continuing {
-        if c.cause.is_empty() || outage::is_same_cause(&c.cause, &cause) {
-            c.n += 1;
-        } else {
-            c.n = 1;
-            c.told = false;
+    let cause = cause_of(w, verdict);
+    if is_wait(verdict, &cause) {
+        if let Some(mut c) = known {
+            c.open = !revived;
+            write(w, &c);
         }
-        c.cause = cause;
-    } else if !c.cause.is_empty() && !outage::is_same_cause(&c.cause, &cause) {
-        c.n = 1;
-        c.told = false;
-        c.cause = cause;
+        return;
     }
-    let now = finished(w);
-    if now > c.ticked {
-        c.n = 0;
-        c.cause.clear();
-        c.told = false;
+    let mut c = known.unwrap_or_default();
+    if !outage::is_same_cause(&c.cause, &cause) {
+        c = Count {
+            n: 1,
+            cause,
+            ..Count::default()
+        };
+    } else if !continuing {
+        c.n += 1;
     }
-    c.ticked = now;
+    c.ticked = ticked;
     c.open = !revived;
     let after = tell_after(w);
     if after > 0 && c.n >= after && !c.told {
@@ -121,10 +104,10 @@ fn tell(w: &Watch, c: &Count) {
         .site
         .selected_shift()
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "this shift".into());
+        .unwrap_or_else(|| "the shift".into());
     let item = open_item(w);
     let message = format!(
-        "shift {shift} died {} times in a row: {}. Open item: {item}. The watchman keeps trying.",
+        "the session of {shift} ended {} times in a row for the same reason: {}. No item was finished in between. Open item: {item}. The watchman keeps trying.",
         c.n, c.cause
     );
     watch::park_minute(&w.site, &message);
@@ -142,7 +125,7 @@ fn open_item(w: &Watch) -> String {
             punch::items(&text)
                 .into_iter()
                 .find(|i| i.state == ItemState::Open)
-                .map(|i| i.to_string())
+                .map(|i| i.label.trim_end_matches('.').to_owned())
         })
         .unwrap_or_else(|| "none".into())
 }
@@ -154,17 +137,14 @@ fn finished(w: &Watch) -> usize {
 }
 
 fn file(w: &Watch) -> Option<PathBuf> {
-    w.path("watch-reason").map(|p| p.with_file_name(FILE))
+    w.path("session-deaths")
 }
 
-fn read(w: &Watch) -> Count {
-    let mut c = Count::default();
-    let Some(text) = file(w)
+fn read(w: &Watch) -> Option<Count> {
+    let text = file(w)
         .filter(|f| is_plain_file(f))
-        .and_then(|f| fs::read_to_string(f).ok())
-    else {
-        return c;
-    };
+        .and_then(|f| fs::read_to_string(f).ok())?;
+    let mut c = Count::default();
     for line in text.lines().map(|l| l.trim_end_matches('\r')) {
         if let Some(v) = line.strip_prefix("count=").and_then(|v| v.parse().ok()) {
             c.n = v;
@@ -178,7 +158,15 @@ fn read(w: &Watch) -> Count {
             c.ticked = v;
         }
     }
-    c
+    Some(c)
+}
+
+fn forget(w: &Watch) {
+    if let Some(path) = file(w).filter(|f| is_plain_file(f)) {
+        if let Err(e) = fs::remove_file(&path) {
+            eprintln!("nightshift: {} was not removed: {e}", path.display());
+        }
+    }
 }
 
 fn write(w: &Watch, c: &Count) {

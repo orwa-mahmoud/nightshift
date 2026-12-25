@@ -7,7 +7,7 @@ import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRepair } from "./api";
-import { AskAgentToFix, CommandDetails } from "./DidNotWork";
+import { AskAgentToFix, CommandDetails } from "@shared/chat/AskAgentToFix";
 import type { PlacedFinding } from "./health";
 import { commandOf, computerFindings, countsOf, findingsOf, LEVEL_COLOURS, ownFindings } from "./health";
 import { OwnerChoice } from "./OwnerChoice";

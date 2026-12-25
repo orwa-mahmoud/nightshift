@@ -1,7 +1,7 @@
 import { SESSION_PURPOSES } from "@contracts/chat";
 import { NAMESPACES } from "@core/constants";
 import { Button, Code, Group, Stack, Text } from "@mantine/core";
-import { useProjectSession } from "@shared/chat/use-project-session";
+import { useProjectSession } from "./use-project-session";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 

@@ -48,7 +48,8 @@ export const DecisionActions = ({ beside }: Readonly<{ beside: (onBehalf: OnBeha
         const decisionId = requiredTextArgument(args, "decisionId");
         if (args.answer === "answer" && textArgument(args.note).trim() === "") throw new Error("an answer in words needs them in note");
         const key = `${projectId}-${decisionId}`;
-        const current = await decisionOf(client, projectId, decisionId);
+        // Read only where the answer depends on the record: a priority it has, or a finished shift.
+        const current = args.priority !== undefined || args.answer === "reject" ? await decisionOf(client, projectId, decisionId) : undefined;
         const priority = args.priority === undefined ? null : labelKeyOf((await labelsOf(client, projectId)).priorities, textArgument(args.priority), "priority", [current?.priority ?? null]);
         const toDraft = args.answer === "reject" && args.draft === true;
         const wantsPlan = args.answer === "follow-up" || (args.answer === "reject" && !toDraft && textArgument(args.plan) !== "");

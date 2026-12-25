@@ -351,6 +351,10 @@ coordinator-stall	0	.coordinator-stall	file
 coordinator-stall	2	run/.coordinator-stall	file
 coordinator-stall	3	runs/*/run/.coordinator-stall	file
 coordinator-stall	4	shifts/*/runtime/.coordinator-stall	file
+session-deaths	0	.session-deaths	file
+session-deaths	2	run/.session-deaths	file
+session-deaths	3	runs/*/run/.session-deaths	file
+session-deaths	4	shifts/*/runtime/.session-deaths	file
 mint-failed	0	.mint-failed	file
 mint-failed	2	run/.mint-failed	file
 mint-failed	3	runs/*/run/.mint-failed	file

@@ -39,6 +39,7 @@ computer-use	historical	core	filed with the shift by Archive	-	kept
 context-reset	temporary	core	the next session starts	-	shift-ended
 conversations	operational	core	kept while the records name its labels	-	kept
 coordinator-stall	temporary	core	the coordinator works again	-	shift-ended
+session-deaths	temporary	core	the shift ends	-	shift-ended
 cursor-launch	operational	core	the shift ends	-	kept
 deadline	operational	owner	the shift ends	shift-policy	kept
 deadline-change	operational	core	removed once the deadline file and the shift policy both hold it	deadline shift-policy	kept

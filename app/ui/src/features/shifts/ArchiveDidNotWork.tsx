@@ -4,7 +4,7 @@ import { Alert, Stack, Text } from "@mantine/core";
 import { ApiError } from "@shared/api/client";
 import { plainWords } from "@shared/markdown/parse";
 import { useTranslation } from "react-i18next";
-import { AskAgentToFix, CommandDetails } from "../health/DidNotWork";
+import { AskAgentToFix, CommandDetails } from "@shared/chat/AskAgentToFix";
 
 /** How an archive from the app ended when it did not file every shift it was given. */
 export interface ArchiveStop {
@@ -32,8 +32,9 @@ const saidOf = (cause: unknown): string => {
 };
 
 const heldByOf = (cause: unknown): string | null => {
-  if (!(cause instanceof ApiError) || cause.code !== SHIFT_ERROR_CODES.fileOpen) return null;
-  return cause.detail ?? "";
+  if (!(cause instanceof ApiError)) return null;
+  const code: string = cause.code;
+  return code === SHIFT_ERROR_CODES.fileOpen ? (cause.detail ?? "") : null;
 };
 
 /** What to keep of a filing that threw, for the shift it stopped on and those not yet tried. */
@@ -65,7 +66,7 @@ export const ArchiveDidNotWork = ({ projectId, stop, shifts, fallback }: Readonl
         <Text size="sm">{held ?? fallback}</Text>
         {stop.filed.length > 0 && <Text size="sm">{t("archiving.partWay", { filed: names(stop.filed) })}</Text>}
         {stop.left.length > 0 && <Text size="sm">{t("archiving.stillThere", { left: names(stop.left) })}</Text>}
-        <CommandDetails said={stop.said === "" ? fallback : stop.said} startsOpen />
+        {stop.said !== fallback && <CommandDetails said={stop.said} startsOpen />}
         <AskAgentToFix projectId={projectId} message={message} />
       </Stack>
     </Alert>
