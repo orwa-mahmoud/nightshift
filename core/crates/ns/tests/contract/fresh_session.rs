@@ -14,7 +14,7 @@ use std::process::Command;
 #[cfg(unix)]
 use std::time::{Duration, Instant};
 
-use crate::support::{execute, fake_program, plugin_root, system_path, Fixture};
+use crate::support::{execute, fake_program, fixture_path, plugin_root, system_path, Fixture};
 use crate::workspace::{chosen, workspace};
 
 /// The Claude Code session and the Codex thread the conversations below belong to.
@@ -152,6 +152,11 @@ fn claude_settings(f: &Fixture, text: &str) {
     fs::write(path, text).expect("the settings");
 }
 
+/// The file [`claude_settings`] writes, as [`execute`] gives a path the core prints.
+fn shown_claude_settings(f: &Fixture) -> String {
+    fixture_path(&home(f).join(".claude/settings.json"))
+}
+
 /// Settings that let a worker in the background run its commands without asking first.
 const GRANTED: &str = r#"{"permissions":{"defaultMode":"bypassPermissions"}}"#;
 
@@ -251,7 +256,7 @@ fn a_conversation_whose_worker_would_ask_first_is_offered_a_new_chat_instead_of_
     let f = site("fresh-asks-first", &[]);
     claude_settings(&f, r#"{"theme":"dark"}"#);
     claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
-    let settings = home(&f).join(".claude/settings.json");
+    let settings = shown_claude_settings(&f);
     let (said, code) = preflight(&f, "claude", &[("CLAUDE_CODE_SESSION_ID", SESSION)]);
     assert_eq!(code, 0, "{said}");
     assert_eq!(
@@ -259,9 +264,8 @@ fn a_conversation_whose_worker_would_ask_first_is_offered_a_new_chat_instead_of_
         [format!(
             "ok conversation-size 195478 tokens, above shift.freshSessionAboveTokens 150000: \
             before anything else, offer to start the shift in a new chat instead of the \
-            background, since a worker in the background would stop at its first prompt ({} grants \
-            no headless permissions), or to stay in this conversation",
-            settings.display()
+            background, since a worker in the background would stop at its first prompt \
+            ({settings} grants no headless permissions), or to stay in this conversation"
         )],
         "{said}"
     );
@@ -391,7 +395,7 @@ fn an_offer_for_a_shift_whose_main_agent_on_another_host_would_ask_first_is_a_ne
             effort low, works on another host than this conversation's, and offer to start the \
             shift in a new chat on that host instead of the background, since a worker in the \
             background would stop at its first prompt ({} grants no headless permissions)",
-            home(&f).join(".claude/settings.json").display()
+            shown_claude_settings(&f)
         )],
         "{said}"
     );
@@ -1767,7 +1771,9 @@ fn a_waiting_plans_own_rules_the_strict_read_refuses_leave_the_offer_as_without_
         let lines: Vec<String> = said
             .lines()
             .filter(|l| l.starts_with("ok conversation-size ") || l.starts_with("refuse "))
-            .map(str::to_owned)
+            // The refusal names the shift's rules by their place in the state folder, and `execute`
+            // reads with `/` only a path that starts at a drive.
+            .map(|l| fixture_path(Path::new(l)))
             .collect();
         said_by_start.push((flags, lines, code));
         let refused = vec![
@@ -3156,16 +3162,15 @@ fn a_plan_whose_worker_would_ask_first_is_offered_a_new_chat() {
     let asks = r#"{"theme":"dark"}"#;
     let f = waiting("fresh-start-asks-first", "");
     claude_settings(&f, asks);
-    let settings = home(&f).join(".claude/settings.json");
+    let settings = shown_claude_settings(&f);
     assert_eq!(
         stopped(&f, &BANK_FILE_HERE, IN_CLAUDE),
         [
             &format!(
                 "ok conversation-size 195478 tokens, above shift.freshSessionAboveTokens 150000: \
                  before anything else, offer to start the shift in a new chat instead of the \
-                 background, since a worker in the background would stop at its first prompt ({} \
-                 grants no headless permissions), or to stay in this conversation",
-                settings.display()
+                 background, since a worker in the background would stop at its first prompt \
+                 ({settings} grants no headless permissions), or to stay in this conversation"
             ),
             "ok next the plan has not moved: the owner starts it in the new chat, or run this \
              again with --no-offer to stay",
@@ -3177,7 +3182,7 @@ fn a_plan_whose_worker_would_ask_first_is_offered_a_new_chat() {
     claude_settings(&f, asks);
     codex_conversation(&f, None);
     let in_codex = [("NIGHTSHIFT_HOST", "codex"), ("CODEX_THREAD_ID", THREAD)];
-    let settings = home(&f).join(".claude/settings.json");
+    let settings = shown_claude_settings(&f);
     assert_eq!(
         stopped(&f, &BANK_FILE, &in_codex),
         [
@@ -3187,8 +3192,7 @@ fn a_plan_whose_worker_would_ask_first_is_offered_a_new_chat() {
                  before anything else, say that the plan's Main agent, {main}, works on another \
                  host than this conversation's, and offer to start the shift in a new chat on \
                  that host instead of the background, since a worker in the background would stop \
-                 at its first prompt ({} grants no headless permissions)",
-                settings.display()
+                 at its first prompt ({settings} grants no headless permissions)"
             ),
             "ok next the plan has not moved: the owner starts it in the new chat",
         ]
@@ -3212,7 +3216,7 @@ fn a_shift_whose_new_worktree_holds_no_grant_is_offered_a_new_chat() {
          anything else, offer to start the shift in a new chat instead of the background, since a \
          worker in the background would stop at its first prompt ({} grants no headless \
          permissions), or to stay in this conversation",
-        home(&f).join(".claude/settings.json").display()
+        shown_claude_settings(&f)
     );
     assert_eq!(
         stopped(&f, &BANK_FILE_HERE, IN_CLAUDE),
@@ -3262,7 +3266,7 @@ fn a_plan_that_moves_into_a_worktree_of_its_own_is_offered_a_new_chat_without_a_
                  before anything else, offer to start the shift in a new chat instead of the \
                  background, since a worker in the background would stop at its first prompt ({} \
                  grants no headless permissions), or to stay in this conversation",
-                home(&f).join(".claude/settings.json").display()
+                shown_claude_settings(&f)
             ),
             "ok next the plan has not moved: the owner starts it in the new chat, or run this \
              again with --no-offer to stay"
@@ -3298,7 +3302,7 @@ fn a_waiting_plan_whose_own_rules_name_no_isolation_moves_into_a_worktree_of_its
                  before anything else, offer to start the shift in a new chat instead of the \
                  background, since a worker in the background would stop at its first prompt ({} \
                  grants no headless permissions), or to stay in this conversation",
-                home(&f).join(".claude/settings.json").display()
+                shown_claude_settings(&f)
             ),
             "ok next the plan has not moved: the owner starts it in the new chat, or run this \
              again with --no-offer to stay"
@@ -3413,7 +3417,7 @@ fn a_shift_whose_new_worktree_the_preflight_finds_no_grant_for_is_offered_a_new_
              before anything else, offer to start the shift in a new chat instead of the \
              background, since a worker in the background would stop at its first prompt ({} \
              grants no headless permissions), or to stay in this conversation",
-            home(&f).join(".claude/settings.json").display()
+            shown_claude_settings(&f)
         );
         assert_eq!(
             stopped(&f, &BANK_FILE_HERE, IN_CLAUDE),
@@ -3470,7 +3474,7 @@ fn a_grant_committed_in_a_repository_claude_code_has_not_trusted_gets_the_new_ch
          anything else, offer to start the shift in a new chat instead of the background, since a \
          worker in the background would stop at its first prompt ({} grants no headless \
          permissions), or to stay in this conversation",
-        home(&f).join(".claude/settings.json").display()
+        shown_claude_settings(&f)
     );
     assert_eq!(
         stopped(&f, &BANK_FILE_HERE, IN_CLAUDE),
@@ -3512,7 +3516,7 @@ fn a_shift_in_hand_never_placed_is_offered_a_new_chat_without_a_committed_grant(
          anything else, offer to start the shift in a new chat instead of the background, since a \
          worker in the background would stop at its first prompt ({} grants no headless \
          permissions), or to stay in this conversation",
-        home(&f).join(".claude/settings.json").display()
+        shown_claude_settings(&f)
     );
     let night = ["--shift", "night", "--host", "claude"];
     assert_eq!(
@@ -3583,7 +3587,7 @@ fn a_policy_for_tonight_says_where_the_shift_works_only_when_start_keeps_it() {
              before anything else, offer to start the shift in a new chat instead of the \
              background, since a worker in the background would stop at its first prompt ({} \
              grants no headless permissions), or to stay in this conversation",
-            home(&f).join(".claude/settings.json").display()
+            shown_claude_settings(&f)
         );
         let (said, code) = start_shift(&f, &["--shift", "night", "--host", "claude"], IN_CLAUDE);
         let lines: Vec<String> = said.lines().map(str::to_owned).collect();
