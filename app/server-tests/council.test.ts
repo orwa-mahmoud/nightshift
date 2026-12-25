@@ -89,7 +89,8 @@ describe("a planning council over HTTP", () => {
 
   it("says a round was stopped, asks nobody again for it, and goes on with the next message", async () => {
     const goOn = join(root, "go-on");
-    await writeFile(join(root, "script.json"), JSON.stringify([[{ fake: "wait", file: goOn }], reply("SQLite.")]));
+    // Stopped before its agent had begun, the round leaves this first turn to the next message.
+    await writeFile(join(root, "script.json"), JSON.stringify([[{ fake: "wait", file: goOn }, ...reply("SQLite.")], reply("SQLite.")]));
     const started = await send(COUNCIL_PATHS.councils, { projectId: projectIdOf(project), planKey: "label-the-folders", participants: [{ host: "claude", label: "Ana" }] });
     const { council } = (await started.json()) as CouncilDetail;
     await send(COUNCIL_PATHS.messages(council.id), { text: "Which store?" });
