@@ -511,8 +511,8 @@ pub fn accounting(site: &Site) -> bool {
         })
 }
 
-/// The marks the tick of `label` writes, its session row and the records each tick draws.
-pub fn usage_tick(site: &Site, label: &str) {
+/// The marks the tick of `label` writes, its session row and the records that tell of this item.
+fn usage_tick(site: &Site, label: &str) {
     if !site.state().root().is_dir() || !records::receipts_enabled(site) {
         return;
     }
@@ -547,6 +547,11 @@ pub fn usage_tick(site: &Site, label: &str) {
             eprintln!("ns: the {what} record of {label} was not updated: {e}");
         }
     }
+}
+
+/// What follows the ticks booked by [`usage_tick`], once for all of them: the index of the receipts
+/// and the shared records, which each take in the whole shift.
+fn after_ticks(site: &Site) {
     clear_due(site);
     if let Err(e) = receipts_index::write_index(site, false) {
         eprintln!("ns: the receipts index was not rewritten: {e}");
@@ -759,6 +764,7 @@ pub fn sync(site: &Site, transcripts: &[&Path]) -> std::io::Result<()> {
     for label in labels {
         usage_tick(site, &label);
     }
+    after_ticks(site);
     set_active(site, None);
     Ok(())
 }
