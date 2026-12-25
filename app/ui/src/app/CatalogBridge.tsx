@@ -13,7 +13,7 @@ import { useCatalog } from "@shared/catalog/context";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import { RECEIPT_STATUSES } from "@contracts/catalog";
-import { agentsActHere, followPerson, SCREEN_ID } from "./acting-screen";
+import { agentsActHere, followPerson, SCREEN_ID } from "@shared/acting-screen";
 
 const REPORT_DELAY_MS = 200;
 
@@ -33,7 +33,7 @@ const reportCatalog = (catalog: ActionCatalog): void => {
  * Who stands behind an agent's call: its session, read as it is now, so the character it acts as
  * when the call arrives is the representative the delegations are asked about.
  */
-export const originOf = async (sessionId: string): Promise<CallOrigin> => {
+const originOf = async (sessionId: string): Promise<CallOrigin> => {
   const { sessions } = await getJson<SessionsResponse>(CHAT_PATHS.sessions);
   const session = sessions.find((candidate) => candidate.id === sessionId);
   if (session === undefined) throw new Error(`the session ${sessionId} behind a catalog call is not in the session list`);

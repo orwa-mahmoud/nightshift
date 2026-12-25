@@ -84,7 +84,7 @@ export const useAgents = (how: AgentReading = {}) => {
 
 /** How an agent stands for work: `unknown` when nothing reads its sign-in and it was never tried. */
 export const AGENT_STANDINGS = { ready: "ready", unknown: "unknown", missing: "missing", signedOut: TRY_ANSWERS.signedOut, outOfUsage: TRY_ANSWERS.outOfUsage, silent: TRY_ANSWERS.silent, failed: TRY_ANSWERS.failed } as const;
-export type AgentStanding = (typeof AGENT_STANDINGS)[keyof typeof AGENT_STANDINGS];
+type AgentStanding = (typeof AGENT_STANDINGS)[keyof typeof AGENT_STANDINGS];
 
 /** An agent's standing, from what came back when it was last tried, else from what its CLI says of its sign-in. */
 export const standingOf = (agent: Pick<AgentInfo, "installed" | "connection" | "signedIn" | "lastTry">): AgentStanding => {
@@ -127,8 +127,8 @@ export const useModelName = (): ((id: string) => string) => {
 const MILLION = 1_000_000;
 const THOUSAND = 1_000;
 
-/** A context window as a picker shows it: 1M, 272K. */
-const windowText = (tokens: number): string => (tokens >= MILLION ? `${String(tokens / MILLION)}M` : `${String(Math.round(tokens / THOUSAND))}K`);
+/** A context window as a picker shows it, written as the ring writes a million: 1M, 1.05M, 272K. */
+const windowText = (tokens: number): string => (tokens >= MILLION ? `${String(Number((tokens / MILLION).toFixed(2)))}M` : `${String(Math.round(tokens / THOUSAND))}K`);
 
 /** A model as a picker offers it: its name, and its context window when the agent states one, such as "Fable 5.2 · 1M". */
 export const modelChoiceLabel = (model: AgentModel): string => (model.contextWindow === null || modelLabel(model).endsWith(` · ${windowText(model.contextWindow)}`) ? modelLabel(model) : `${modelLabel(model)} · ${windowText(model.contextWindow)}`);
@@ -165,7 +165,7 @@ export interface ModelChoice {
 }
 
 /** What a model picker offers of one agent. */
-export interface ChoiceOptions {
+interface ChoiceOptions {
   /** Also the agent's other connections that are set up, each with its own models; without it, the default connection only. */
   readonly connections?: boolean;
   /** Only agents that offer this. */

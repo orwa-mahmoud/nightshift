@@ -136,12 +136,26 @@ export const SortTool = <TRow,>({ link, highestFirst }: Readonly<{ link: TableLi
   return <SortMenu options={sort.options} value={sort.value} direction={sort.direction ?? SORT_ASCENDING} onChange={choose} />;
 };
 
+/** The room a window of filters leaves to the edge of the page. */
+const FILTERS_EDGE_PX = 5;
+
+/** A window of filters taller than its room, such as on a phone, scrolls. Any other does not, so a list opened in it may reach past its edge. */
+const FILTERS_FIT = {
+  size: {
+    padding: FILTERS_EDGE_PX,
+    apply: ({ availableHeight, elements: { floating } }: Readonly<{ availableHeight: number; elements: { readonly floating: HTMLElement } }>) => {
+      const isTaller = floating.scrollHeight > availableHeight;
+      Object.assign(floating.style, { maxHeight: isTaller ? `${String(availableHeight)}px` : "", overflowY: isTaller ? "auto" : "" });
+    },
+  },
+};
+
 /** A list's filters that need more than a choice, such as dates, behind the same funnel as a table's own. */
 export const FilterPopover = ({ active, children }: Readonly<{ active: boolean; children: ReactNode }>) => {
   const { t } = useTranslation();
   return (
     <Indicator disabled={!active} size={8} offset={6}>
-      <Popover position="bottom-end" shadow="md" radius="md" trapFocus {...RELEASES_FOCUS}>
+      <Popover position="bottom-end" shadow="md" radius="md" trapFocus middlewares={FILTERS_FIT} {...RELEASES_FOCUS}>
         <Tooltip label={t("tableTools.filter")}>
           <Popover.Target>
             <ActionIcon {...toolLook(active)} size={32} radius="xl" aria-label={t("tableTools.filter")}>

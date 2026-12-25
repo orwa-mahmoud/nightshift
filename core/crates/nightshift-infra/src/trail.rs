@@ -130,7 +130,7 @@ pub fn moved(site: &Site, text: &str, from: &Path, to: &Path) -> String {
     if from == to {
         return text.to_owned();
     }
-    let [from, to] = [from, to].map(|p| p.to_string_lossy().replace('\\', "/"));
+    let [from, to] = [from, to].map(|p| crate::paths::shown(&p));
     let moved = links(text, |target| {
         let (path, fragment) = target
             .find('#')
@@ -166,7 +166,7 @@ impl Places {
     fn of(site: &Site) -> Option<Self> {
         let rel = |p: PathBuf| {
             p.strip_prefix(site.state().root())
-                .map_or_default(|r| r.to_string_lossy().replace('\\', "/"))
+                .map_or_default(crate::paths::shown)
         };
         let named = |key: &str| {
             site.layout()
@@ -647,7 +647,7 @@ pub fn refresh_held(site: &Site, moves: &[(String, String)]) -> Result<(), Strin
     }
     let rel = |p: &Path| {
         p.strip_prefix(&records.root)
-            .map_or_default(|r| r.to_string_lossy().replace('\\', "/"))
+            .map_or_default(crate::paths::shown)
     };
     // A line naming two neighbours changes two more files with every new record, which makes
     // teammates' branches conflict, so a shared project's records name only their index.
@@ -710,7 +710,7 @@ pub fn behind(list: &Path, receipt: &Path, id: &str) -> Vec<String> {
         return Vec::new();
     };
     let lines = punch::item_text(&text, Some(id)).unwrap_or_default();
-    let shown = |p: &Path| p.to_string_lossy().replace('\\', "/");
+    let shown = |p: &Path| crate::paths::shown(p);
     let (list, receipt) = (shown(list), shown(receipt));
     let linked = |from: &str, text: &str, folder: &str| -> Vec<String> {
         targets(text)

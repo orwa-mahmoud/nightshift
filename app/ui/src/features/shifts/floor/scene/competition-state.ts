@@ -37,7 +37,7 @@ export interface CandidateState {
 }
 
 export const BALLOTS = { none: "none", sealed: "sealed", shown: "shown", stale: "stale", invalid: "invalid", leftOut: "leftOut" } as const;
-export type BallotStatus = (typeof BALLOTS)[keyof typeof BALLOTS];
+type BallotStatus = (typeof BALLOTS)[keyof typeof BALLOTS];
 
 /** Where one Judge's vote stands. Only a shown one says what it is. */
 export type BallotState = { readonly judge: number } & (
@@ -46,7 +46,7 @@ export type BallotState = { readonly judge: number } & (
 );
 
 /** The result as it stands: still open, waiting for whoever has the final say, or final. */
-export type Resolution =
+type Resolution =
   | { readonly kind: "open" }
   | { readonly kind: "pending"; readonly on: Decider; readonly recommended: Recommendation | null }
   | { readonly kind: "final"; readonly choice: Choice; readonly since: number };
@@ -200,7 +200,7 @@ export interface CompetitionFact {
   /** The numbers in it; several are given as one list, in order. */
   readonly values: Readonly<Record<string, number | string>>;
 }
-export type FactKey =
+type FactKey =
   | "presenting" | "unpresented" | "presented" | "withdrawn"
   | `${(typeof GIVEN)[Strategy]}.${Exclude<BallotStatus, "shown" | "leftOut"> | "choice"}` | "ballot.ranking" | "leftOut"
   | "total" | "eliminated" | "transfer" | "needed"

@@ -3,7 +3,7 @@ import { CHARACTER_EXAMPLES, CHARACTER_SCOPES } from "@contracts/characters";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { useAction } from "@shared/catalog/context";
 import { characterChangeArgument, characterChoiceArgument, characterFieldsSchema } from "@shared/characters/requests";
-import type { CharacterChanges } from "./CharactersPage";
+import type { CharacterChanges } from "./use-character-changes";
 import { enumOf, requiredTextArgument } from "@shared/catalog/arguments";
 
 /** The characters' actions for the assistant, the same changes the page's own controls make. */

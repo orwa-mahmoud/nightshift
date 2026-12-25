@@ -269,7 +269,7 @@ impl Plan<'_> {
         let resolved = crate::paths::resolved(workspace).ok();
         let mut homes: Vec<String> = std::iter::once(workspace)
             .chain(resolved.as_deref())
-            .map(|p| p.to_string_lossy().replace('\\', "/"))
+            .map(crate::paths::shown)
             .collect();
         for rel in &landing.files {
             if !rel.ends_with("punch-list.md") || landing.untouched(rel, archive) {

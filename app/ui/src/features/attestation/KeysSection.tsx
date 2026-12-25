@@ -105,7 +105,7 @@ const KeyCard = ({ rosterKey, keys, onEdit }: Readonly<{ rosterKey: RosterKey; k
         {rosterKey.replacedBy !== null && <Text size="xs">{t("keys.replacedBy", { name: nameOf(rosterKey.replacedBy) })}</Text>}
         {grant !== null && (
           <Text size="xs">
-            {t("keys.grant", { list: grant.actions.map(actionName).join(", ") })} {grant.until === null ? t("keys.grantUntilRevoked") : t("keys.grantUntil", { at: format.dateTime(grant.until) })}
+            {t("keys.grant", { list: format.names(grant.actions.map(actionName)) })} {grant.until === null ? t("keys.grantUntilRevoked") : t("keys.grantUntil", { at: format.dateTime(grant.until) })}
           </Text>
         )}
         {live && (

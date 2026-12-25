@@ -141,7 +141,7 @@ fn reconcile(filing: &Filing<'_>) -> Reconciled {
         r.live += counted;
         match filing.pair(&rel) {
             Pair::Same => r.same += counted,
-            Pair::Differs => r.differ.push(rel.to_string_lossy().replace('\\', "/")),
+            Pair::Differs => r.differ.push(nightshift_infra::paths::shown(&rel)),
             Pair::Missing | Pair::Mergeable | Pair::Earlier => {}
         }
     }
@@ -667,7 +667,7 @@ fn surviving(site: &Site, file: &Path) -> Vec<(String, String)> {
     let places = [(site.workspace(), ""), (site.state().root(), "./")];
     let Some((at, rel)) = places.into_iter().find_map(|(dir, from)| {
         let rel = file.strip_prefix(dir).ok()?;
-        let named = rel.to_string_lossy().replace('\\', "/");
+        let named = nightshift_infra::paths::shown(rel);
         Some((dir, format!("{from}{named}")))
     }) else {
         return Vec::new();

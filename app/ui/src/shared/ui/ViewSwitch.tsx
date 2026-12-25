@@ -3,7 +3,7 @@ import { Group, SegmentedControl, Tooltip } from "@mantine/core";
 import { type ReactNode, useEffect, useRef } from "react";
 import classes from "./view-switch.module.css";
 
-export interface ViewOption<V extends string> {
+interface ViewOption<V extends string> {
   readonly value: V;
   readonly label: string;
   readonly icon?: ReactNode;

@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { useLocation } from "react-router";
 
 /** The mark an element carries while a destination highlights it. */
-export const GUIDED_ATTRIBUTE = "data-guided";
+const GUIDED_ATTRIBUTE = "data-guided";
 
 /** The element a guide target names; null while the page has not drawn it. */
 const elementOf = (target: string): Element | null => document.querySelector(`[${GUIDE_TARGET_ATTRIBUTE}="${CSS.escape(target)}"]`);

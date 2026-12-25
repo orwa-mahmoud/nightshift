@@ -60,7 +60,7 @@ const TokenChart = ({ tokens }: Readonly<{ tokens: TokenCount }>) => {
   const most = Math.max(1, ...rows.map(([, amount]) => amount));
   const label = (name: (typeof rows)[number][0]): string => t(`receipt.tokens.${name}`);
   return (
-    <Stack gap={3} data-testid="receipt-tokens" role="img" aria-label={rows.map(([name, amount]) => `${label(name)} ${format.number(amount)}`).join(", ")}>
+    <Stack gap={3} data-testid="receipt-tokens" role="img" aria-label={format.names(rows.map(([name, amount]) => `${label(name)} ${format.number(amount)}`))}>
       {rows.map(([name, amount]) => (
         <Group key={name} gap="xs" wrap="nowrap" aria-hidden>
           <Text size="xs" c="dimmed" w={92} style={{ flex: "none" }}>
@@ -128,7 +128,7 @@ const Header = ({ parts, projectId, receipt, shift }: Readonly<{ parts: ReceiptP
           )}
           {workers.length > 0 && (
             <Fact label={t("receipt.agents")}>
-              {workers.map(worker).join(", ")}
+              {format.names(workers.map(worker))}
             </Fact>
           )}
         </Group>
@@ -235,9 +235,6 @@ export const ReceiptView = ({ projectId, shiftId, receipt, shift, onOpenReceipt 
       <GateChecks checks={checks} />
     </RecordPart>
   );
-  // What the item promised comes first: its criteria from the punch list, each with the receipt's answer.
-  const promised = shift?.items.find((item) => receipt.itemId !== null && item.id === receipt.itemId)?.criteria ?? [];
-  const answered = answeredCriteria(promised, parts.sections.find((section) => SECTION_KINDS.get(sectionKey(section.heading)) === "criteria")?.blocks ?? []);
   // What a person said about this receipt, and what they decided. A filed shift's records are closed.
   const item = shift?.items.find((candidate) => receipt.itemId !== null && candidate.id === receipt.itemId) ?? null;
   const review = shift?.reviews.find((candidate) => candidate.receiptId === receipt.id) ?? null;
@@ -245,7 +242,11 @@ export const ReceiptView = ({ projectId, shiftId, receipt, shift, onOpenReceipt 
   const canWrite = reviewable && shift?.archive === null;
   const target = { projectId, shiftId, receiptId: receipt.id };
   const kindOf = (section: RecordSection) => SECTION_KINDS.get(sectionKey(section.heading));
+  // What the item promised comes first: its criteria from the punch list, each with the receipt's answer.
+  const promised = item?.criteria ?? [];
   const criteria = parts.sections.find((section) => kindOf(section) === "criteria");
+  const answered = answeredCriteria(promised, criteria?.blocks ?? []);
+  const criteriaNotes = (criteria?.blocks ?? []).filter((block) => block.kind !== "list");
   const hasChecksSection = parts.sections.some((section) => kindOf(section) === "checks");
   // A section that says none, and that nobody commented on, is named in one line with the others like it.
   const isEmpty = (section: RecordSection) => saysNone(section.blocks) && commentsOn(review, section.heading).length === 0;
@@ -272,9 +273,9 @@ export const ReceiptView = ({ projectId, shiftId, receipt, shift, onOpenReceipt 
   return (
     <Stack gap="md" data-testid="receipt-view">
       <Header parts={parts} projectId={projectId} receipt={receipt} shift={shift} />
-      {answered.length > 0 && (
+      {(answered.length > 0 || criteriaNotes.length > 0) && (
         <CommentedPart target={target} title={criteria?.heading ?? t("receipt.parts.criteria")} part="criteria" review={review} canWrite={canWrite && criteria !== undefined}>
-          <Criteria criteria={answered} context={context} />
+          <Criteria criteria={answered} notes={criteriaNotes} context={context} />
         </CommentedPart>
       )}
       {parts.lead.length > 0 && (

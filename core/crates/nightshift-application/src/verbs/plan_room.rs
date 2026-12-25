@@ -2,6 +2,7 @@
 //! `plan-exit` is the owner closing it from a terminal, and `plan-record` reads or adds an
 //! attributed line to a plan's record.
 
+use nightshift_infra::lock::SHORT_WAIT;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -14,9 +15,6 @@ const ENTER_USAGE: &str = include_str!("../../usage/plan-enter.txt");
 const EXIT_USAGE: &str = include_str!("../../usage/plan-exit.txt");
 const RECORD_USAGE: &str = include_str!("../../usage/plan-record.txt");
 const WRITE_USAGE: &str = include_str!("../../usage/plan-write.txt");
-/// How many times a write tries the site lock before it refuses.
-const LOCK_TRIES: u32 = 20;
-
 fn fail(verb: &str, message: &str, code: u8) -> u8 {
     eprintln!("{verb}: {message}");
     code
@@ -427,10 +425,7 @@ pub fn run_write(args: &[String]) -> u8 {
     };
     let site = &was.site;
     let next = nightshift_infra::shared_text::revised(site, &was.file, &was.text, &given);
-    let Some(_held) = site
-        .path("lock")
-        .and_then(|l| nightshift_infra::lock::PidLock::acquire(&l, LOCK_TRIES))
-    else {
+    let Some(_held) = site.hold(SHORT_WAIT) else {
         return super::refuse(
             "lock another writer holds the site lock",
             Some("run this again"),

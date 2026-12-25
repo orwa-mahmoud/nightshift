@@ -38,7 +38,7 @@ const LOST_RETRY_MS = 5000;
 
 /** How long a tab waits for an answer before it keeps the stream itself, and how often it asks again. */
 const ROLL_CALL = { answerMs: 300, everyMs: 10_000 } as const;
-export type RollCall = Readonly<Record<keyof typeof ROLL_CALL, number>>;
+type RollCall = Readonly<Record<keyof typeof ROLL_CALL, number>>;
 
 /** Keeps the stream in one tab: `pass` hears what every other tab should hear too, and `onLost` hears when it fails for good. */
 type Keep = (pass: (passed: Passed) => void, onLost: () => void) => () => void;

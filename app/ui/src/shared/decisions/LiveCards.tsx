@@ -13,7 +13,7 @@ import type { ProjectDecision } from "./answer";
 import { ANSWER_COLOURS, decisionKey, STATE_COLOURS } from "./answer";
 import { Blocks } from "../markdown/Blocks";
 import { InlineText } from "../markdown/InlineText";
-import { parseBlocks, parseInline, plainText } from "../markdown/parse";
+import { parseBlocks, plainWords } from "../markdown/parse";
 import { FormsGoWith, GONE_WITH } from "../ui/held-words";
 import { useUnsaved } from "../ui/use-unsaved";
 import { useWho } from "../who";
@@ -93,7 +93,7 @@ const Card = ({ decision, now, onDismiss }: Readonly<{ decision: ProjectDecision
   const late = open && decision.ask !== null && decision.ask.onTimeout === "default" && decision.ask.until * SECOND_MS <= now;
 
   return (
-    <Paper withBorder shadow="md" radius="md" p="md" w={CARD_WIDTH} maw="calc(100vw - 2rem)" role="group" aria-label={plainText(parseInline(decision.title))} data-testid="live-card" data-decision={decision.id}>
+    <Paper withBorder shadow="md" radius="md" p="md" w={CARD_WIDTH} maw="calc(100vw - 2rem)" role="group" aria-label={plainWords(decision.title)} data-testid="live-card" data-decision={decision.id}>
       <Stack gap="xs">
         <Group justify="space-between" wrap="nowrap" align="flex-start" gap="xs">
           <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
@@ -185,7 +185,7 @@ export const LiveCards = () => {
     setSeen((before) => new Set([...before, ...fresh]));
     // The browser's own notification, when this window is not the one in front.
     if (document.hidden && canNotify() && Notification.permission === "granted") {
-      for (const decision of arrived) notify(t("live.notification", { project: decision.projectName }), { body: decision.title, tag: decisionKey(decision) });
+      for (const decision of arrived) notify(t("live.notification", { project: decision.projectName }), { body: plainWords(decision.title), tag: decisionKey(decision) });
     }
     // Only a decision that just arrived starts this: `freshKey` names exactly those.
   }, [freshKey]);

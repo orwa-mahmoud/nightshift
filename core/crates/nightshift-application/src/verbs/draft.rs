@@ -225,7 +225,7 @@ fn json(site: &Site, kept: &Kept) -> serde_json::Value {
     let d = &kept.draft;
     let from_workspace = |path: &Path| {
         let path = path.strip_prefix(site.workspace()).unwrap_or(path);
-        path.to_string_lossy().replace('\\', "/")
+        nightshift_infra::paths::shown(path)
     };
     let origin = filed_drafts::origin(site, kept).unwrap_or_else(|why| {
         eprintln!(

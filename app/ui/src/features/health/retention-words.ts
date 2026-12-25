@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 type Limit = "maxAgeDays" | "maxBytes" | "maxCount";
 
 /** One limit that expires an item, read out of a candidate's `rule`. */
-export interface RulePart {
+interface RulePart {
   /** The policy's name, as the preview gives it. */
   readonly policy: string;
   readonly limit: Limit;

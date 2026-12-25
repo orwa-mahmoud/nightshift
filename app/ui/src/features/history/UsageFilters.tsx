@@ -10,7 +10,7 @@ import { dayValue, defaultRange, PERIODS, type ModelChoice, type Period } from "
 /** Where the History page keeps its filter in the address, so a reload or a shared link keeps it. */
 const PARAMS = { period: "period", from: "from", to: "to", model: "model", project: "project", teammate: "teammate" } as const;
 
-export interface UsageFilterState {
+interface UsageFilterState {
   readonly period: Period;
   readonly from: string | null;
   readonly to: string | null;

@@ -200,7 +200,7 @@ fn record_lines(site: &Site, filed: &[ShiftAt], signed: &[(Signed, bool)]) -> Ve
                 action_id = id_of(
                     &record.file.strip_prefix(site.state().root()).map_or_else(
                         |_| record.file.display().to_string(),
-                        |rel| rel.to_string_lossy().replace('\\', "/"),
+                        nightshift_infra::paths::shown,
                     ),
                     n,
                 );

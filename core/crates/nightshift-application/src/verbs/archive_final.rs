@@ -480,7 +480,7 @@ impl Whole<'_> {
         let root = self.site.state().root();
         let rel = |p: &Path| {
             p.strip_prefix(root)
-                .map_or_default(|r| r.to_string_lossy().replace('\\', "/"))
+                .map_or_default(nightshift_infra::paths::shown)
         };
         if let Err(why) = trail::refresh(self.site, &[(rel(&self.live), rel(&self.filed))]) {
             note("the links to the shift's records", why);

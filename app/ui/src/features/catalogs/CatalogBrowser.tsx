@@ -1,7 +1,6 @@
-import type { Catalog, CatalogEntry, CatalogSource } from "@contracts/catalogs";
-import { CATALOG_ACTIONS, CATALOG_SOURCES, PROFILES_CATALOG } from "@contracts/catalogs";
+import { type Catalog, type CatalogEntry, CATALOG_ACTIONS, PROFILES_CATALOG } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
-import { Chip, Group, Menu, Stack, Switch, Text, Title } from "@mantine/core";
+import { Menu, Stack, Text } from "@mantine/core";
 import { useCatalogChange } from "@shared/catalogs/api";
 import type { EntryDraft } from "@shared/catalogs/EntryForm";
 import { Problems } from "@shared/catalogs/Problems";
@@ -9,35 +8,26 @@ import { profilePath } from "@shared/catalogs/profile-path";
 import { Refusal } from "@shared/catalogs/Refusal";
 import { type CatalogPlace, DEFAULT_SCOPE, scopesFor } from "@shared/catalogs/scopes";
 import { useCatalogActions } from "@shared/catalogs/use-catalog-actions";
-import { isCatalogName, useCatalogTitle } from "@shared/catalogs/words";
+import { isCatalogName } from "@shared/catalogs/words";
 import { YourFolders } from "@shared/catalogs/YourFolders";
-import type { RecordEntry } from "@shared/records/RecordReader";
-import { RecordReader, READER_SURFACES } from "@shared/records/RecordReader";
-import { FilterPopover, SearchField, ShapeTools, SortMenu } from "@shared/table/TableTools";
+import { type RecordEntry, RecordReader, READER_SURFACES } from "@shared/records/RecordReader";
 import { ConfirmDialog } from "@shared/ui/ConfirmButton";
 import { AddButton, InPageBar } from "@shared/ui/PageActions";
 import { StateView, type ViewState } from "@shared/ui/StateView";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
-import classes from "./catalogs.module.css";
-import type { Ask } from "./ChangeDialog";
+import type { Ask } from "./change";
 import { ChangeDialog } from "./ChangeDialog";
 import { EntryView } from "./EntryView";
 import { Taken, type TakenBy } from "./Taken";
-import type { TreeFilter } from "./tree";
-import { buildTree, entriesUnder, parentOf } from "./tree";
-import { CardGrid, FolderBody, type MoveEntry, type Sort, SORTS } from "./CatalogTree";
+import { type TreeFilter, buildTree, entriesUnder, parentOf } from "./tree";
+import { FolderBody, type MoveEntry, type Sort, SORTS } from "./CatalogTree";
 import { ProjectSelect, useChosenProject } from "./ProjectSelect";
+import { CatalogTools } from "./CatalogTools";
+import { SearchResults } from "./SearchResults";
 
-/** The sources the filter offers, in the order it lists them; a folder a project's rules add shows as its own badge, not here. */
-const FILTER_SOURCES = [CATALOG_SOURCES.shipped, CATALOG_SOURCES.team, CATALOG_SOURCES.person] as const;
-
-/** The filter's sources that some entry of `catalogs` comes from. */
-const sourcesIn = (catalogs: readonly Catalog[]): CatalogSource[] => {
-  const held = new Set(catalogs.flatMap((catalog) => catalog.entries.map((entry) => entry.source)));
-  return FILTER_SOURCES.filter((source) => held.has(source));
-};
+const NO_FILTER: TreeFilter = { text: "", sources: [], showHidden: false };
 
 /** The entry open in the full view: its catalog and its key. */
 interface Open {
@@ -55,11 +45,8 @@ interface Open {
  */
 export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ place: CatalogPlace; catalogs: readonly Catalog[]; name: string; onName: (name: string) => void }>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
-  const titleOf = useCatalogTitle();
   const catalog = catalogs.find((candidate) => candidate.name === name);
-  const [text, setText] = useState("");
-  const [sources, setSources] = useState<CatalogSource[]>([]);
-  const [showHidden, setShowHidden] = useState(false);
+  const [filter, setFilter] = useState<TreeFilter>(NO_FILTER);
   const [chosenSort, setChosenSort] = useState<Sort | null>(null);
   // A catalog a person puts in order opens in that order; any other by name.
   const sorts = SORTS.filter((each) => each !== "order" || catalog?.ordered === true);
@@ -77,14 +64,8 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
   const chosen = useChosenProject(place);
   const send = useCatalogChange(place, name);
   const scopes = scopesFor(place);
-  const present = useMemo(() => sourcesIn(catalogs), [catalogs]);
-  const filter = useMemo<TreeFilter>(() => ({ text, sources, showHidden }), [text, sources, showHidden]);
-  const searching = text.trim() !== "";
+  const searching = filter.text.trim() !== "";
   const root = useMemo(() => (catalog === undefined ? null : buildTree(catalog, filter)), [catalog, filter]);
-  const everywhere = useMemo(
-    () => (searching ? catalogs.map((each) => ({ catalog: each, entries: entriesUnder(buildTree(each, filter)) })).filter((found) => found.entries.length > 0) : []),
-    [catalogs, filter, searching],
-  );
   const openCatalog = catalogs.find((candidate) => candidate.name === open?.catalog);
   /** Opens an entry, or none, and lets go of what was typed in the one before. */
   const openNow = (next: Open | null) => {
@@ -182,35 +163,13 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
   /** Why a catalog shows nothing: it holds nothing, everything in it is hidden, or nothing passes the filter. */
   const nothingShown = (of: Catalog): ViewState => {
     if (of.entries.length === 0 && of.groups.length === 0) return { kind: "empty", message: t("filter.nothingYet"), action: { label: t("add.entry"), onClick: () => { onAsk(of.name, { kind: "newEntry", inside: "" }); } } };
-    if (sources.length === 0 && !showHidden) return { kind: "empty", message: t("filter.allHidden"), action: { label: t("filter.hidden"), onClick: () => { setShowHidden(true); } } };
+    if (filter.sources.length === 0 && !filter.showHidden) return { kind: "empty", message: t("filter.allHidden"), action: { label: t("filter.hidden"), onClick: () => { setFilter({ ...filter, showHidden: true }); } } };
     return { kind: "empty", message: t("filter.none") };
   };
 
   return (
     <Stack gap="md">
-      <InPageBar slot="tools">
-        <ShapeTools>
-          <SortMenu options={sorts.map((value) => ({ value, label: t(`sort.${value}`) }))} value={sort} onChange={(value) => { setChosenSort(SORTS.find((each) => each === value) ?? "name"); }} />
-          <FilterPopover active={sources.length > 0 || showHidden}>
-            {/* A source is offered only when the catalogs hold entries from it, and only when there is a choice. */}
-            {present.length > 1 && (
-              <Chip.Group multiple value={sources} onChange={(values) => { setSources(FILTER_SOURCES.filter((source) => values.includes(source))); }}>
-                <Group gap={6} aria-label={t("filter.sources")} role="group">
-                  {present.map((source) => (
-                    <Chip key={source} value={source} size="sm" variant="outline">
-                      {t(`sources.${source}`)}
-                    </Chip>
-                  ))}
-                </Group>
-              </Chip.Group>
-            )}
-            <Switch size="sm" label={t("filter.hidden")} checked={showHidden} onChange={(event) => { setShowHidden(event.currentTarget.checked); }} />
-          </FilterPopover>
-        </ShapeTools>
-      </InPageBar>
-      <InPageBar slot="search">
-        <SearchField label={t("search.everywhere")} value={text} onChange={setText} />
-      </InPageBar>
+      <CatalogTools catalogs={catalogs} filter={filter} onFilter={setFilter} sorts={sorts} sort={sort} onSort={setChosenSort} />
       <InPageBar slot="primary">
         <Menu position="bottom-end" withinPortal>
           <Menu.Target>
@@ -225,23 +184,7 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
       <Refusal error={send.error} />
       {taken !== null && open === null && <Taken by={taken} onClose={() => { setTaken(null); }} />}
       {searching ? (
-        <Stack gap="lg" data-testid="catalog-search">
-          <Text size="sm" c="dimmed" role="status">
-            {t("search.results", { count: everywhere.reduce((sum, found) => sum + found.entries.length, 0) })}
-          </Text>
-          {everywhere.length === 0 ? (
-            <StateView state={{ kind: "empty", message: t("filter.none") }} />
-          ) : (
-            everywhere.map((found) => (
-              <section key={found.catalog.name} className={classes.folder} data-testid="catalog-search-kind" data-catalog={found.catalog.name}>
-                <Title order={3} size="h5" className={classes.folderHead}>
-                  {titleOf(found.catalog.name)}
-                </Title>
-                <CardGrid catalog={found.catalog} entries={found.entries} sort={sort} onOpen={show} onAsk={onAsk} />
-              </section>
-            ))
-          )}
-        </Stack>
+        <SearchResults catalogs={catalogs} filter={filter} sort={sort} onOpen={show} onAsk={onAsk} />
       ) : (
         catalog !== undefined &&
         root !== null && (

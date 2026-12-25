@@ -336,7 +336,7 @@ enum Resolved {
 
 /// `path` as Git spells it.
 fn slashed(path: &Path) -> String {
-    path.to_string_lossy().replace('\\', "/")
+    nightshift_infra::paths::shown(path)
 }
 
 /// What the link `target` of `record` names; `around` is the repository the workspace is in. A

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatBytes, formatCalendarDate, formatDateTime, formatDuration, formatMemory, formatNumber, parseRecordTime } from "./format";
+import { formatBytes, formatCalendarDate, formatDateTime, formatDuration, formatMemory, formatNames, formatNumber, parseRecordTime } from "./format";
 
 const EASTERN_ARABIC_DIGITS = /[٠-٩۰-۹]/;
 
@@ -9,6 +9,10 @@ describe("formats", () => {
     expect(formatNumber("ar", 1234567)).toMatch(/1.?234.?567/);
     expect(formatDateTime("ar", "2026-12-06T04:31:00Z")).not.toMatch(EASTERN_ARABIC_DIGITS);
     expect(formatDuration("ar", 95 * 60_000)).not.toMatch(EASTERN_ARABIC_DIGITS);
+  });
+
+  it("puts the language's own comma between names, so no two run together", () => {
+    expect(["en", "ru", "hi", "ar", "zh", "ja"].map((language) => formatNames(language, ["Bash", "Edit", 3]))).toEqual(["Bash, Edit, 3", "Bash, Edit, 3", "Bash, Edit, 3", "Bash، Edit، 3", "Bash、Edit、3", "Bash、Edit、3"]);
   });
 
   it("uses the language's own words around the numbers", () => {

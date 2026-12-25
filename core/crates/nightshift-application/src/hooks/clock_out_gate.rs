@@ -11,7 +11,7 @@ use std::path::Path;
 use nightshift_domain::gate::DEFAULT_REMINDER_LIMIT;
 use nightshift_domain::punch;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
-use nightshift_infra::lock::PidLock;
+use nightshift_infra::lock::{PidLock, SHORT_WAIT};
 use nightshift_infra::open_calls::Over;
 use nightshift_infra::ownership::{self, Caller, Mode, Verdict};
 use nightshift_infra::shift_end::{self, rule};
@@ -25,9 +25,6 @@ use nightshift_infra::{
 };
 
 use super::Hook;
-
-/// How long the gate waits for the site lock before deciding unlocked.
-const LOCK_TRIES: u32 = 20;
 
 /// What the gate answers: hold the stop with a reason, or let it through.
 enum Answer {
@@ -609,7 +606,7 @@ fn decide(hook: &Hook) -> Answer {
         let _held = lock_path
             .as_ref()
             .filter(|_| gate.site.state().root().is_dir())
-            .and_then(|l| PidLock::acquire(l, LOCK_TRIES));
+            .and_then(|l| PidLock::acquire(l, SHORT_WAIT));
         return gate.honor_stop();
     }
     // Another host's own copy owns a conversation this copy only overhears.
@@ -641,7 +638,7 @@ fn owned(
     let _held = lock_path
         .as_ref()
         .filter(|_| gate.site.state().root().is_dir())
-        .and_then(|l| PidLock::acquire(l, LOCK_TRIES));
+        .and_then(|l| PidLock::acquire(l, SHORT_WAIT));
     if !unreadable {
         catch_up_usage(gate);
         worktree_cleanup::start(&gate.site, false);

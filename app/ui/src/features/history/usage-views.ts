@@ -18,7 +18,7 @@ const addNullable = (left: number | null, right: number | null): number | null =
   left === null && right === null ? null : (left ?? 0) + (right ?? 0);
 
 /** Two totals as one; a figure stays unrecorded only when neither side recorded it. */
-export const addTotals = (left: UsageTotals, right: UsageTotals): UsageTotals => ({
+const addTotals = (left: UsageTotals, right: UsageTotals): UsageTotals => ({
   workingSeconds: addNullable(left.workingSeconds, right.workingSeconds),
   pausedSeconds: addNullable(left.pausedSeconds, right.pausedSeconds),
   pauses: [...left.pauses, ...right.pauses],

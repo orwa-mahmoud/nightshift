@@ -19,7 +19,7 @@ use nightshift_domain::worker_seats::{self, Role};
 use nightshift_domain::{plan_records, punch};
 use nightshift_infra::cast;
 use nightshift_infra::hosts::{known, worker_name_ok};
-use nightshift_infra::lock::PidLock;
+use nightshift_infra::lock::{PidLock, SHORT_WAIT};
 use nightshift_infra::rule_change;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
@@ -32,7 +32,6 @@ const ROLES: [&str; 3] = [
     "reviewer",
 ];
 
-const LOCK_TRIES: u32 = 20;
 const USAGE: &str = include_str!("../../usage/agents.txt");
 
 /// A refusal: its exit status, what failed, and what to do.
@@ -221,13 +220,11 @@ fn print_roles(site: &Site) -> Result<String, Die> {
 }
 
 fn site_lock(site: &Site) -> Result<PidLock, Die> {
-    site.path("lock")
-        .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))
-        .ok_or(Die(
-            1,
-            "the lock is busy".into(),
-            Some("wait, then run ns agents again"),
-        ))
+    site.hold(SHORT_WAIT).ok_or(Die(
+        1,
+        "the lock is busy".into(),
+        Some("wait, then run ns agents again"),
+    ))
 }
 
 fn set_role(site: &Site, a: &Args) -> Result<String, Die> {

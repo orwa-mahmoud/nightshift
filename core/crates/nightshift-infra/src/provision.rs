@@ -366,6 +366,16 @@ fn settled(line: String, code: u8) -> Settled {
     Settled { line, code }
 }
 
+/// Remove the blob store and the transaction, or the reply that says why they are still there.
+fn clear(tx: &Path, store: &Path) -> Result<(), Settled> {
+    crate::write::drop_path(store)
+        .and_then(|()| crate::write::drop_path(tx))
+        .map_err(|e| {
+            let line = format!("provision-recover: cannot clear the transaction: {e}\n");
+            settled(line, 1)
+        })
+}
+
 /// The reply for a transaction that does not read, naming the field.
 #[must_use]
 pub fn malformed_reply(field: &str) -> Settled {
@@ -494,11 +504,8 @@ impl Transaction {
         if let Some(detail) = self.proof_failure() {
             return unproven(&detail);
         }
-        if let Err(e) = crate::write::drop_path(store).and_then(|()| crate::write::drop_path(tx)) {
-            return settled(
-                format!("provision-recover: cannot clear the transaction: {e}\n"),
-                1,
-            );
+        if let Err(left) = clear(tx, store) {
+            return left;
         }
         settled(
             format!(
@@ -600,11 +607,8 @@ impl Transaction {
         {
             return self.rollback(tx, store);
         }
-        if let Err(e) = crate::write::drop_path(store).and_then(|()| crate::write::drop_path(tx)) {
-            return settled(
-                format!("provision-recover: cannot clear the transaction: {e}\n"),
-                1,
-            );
+        if let Err(left) = clear(tx, store) {
+            return left;
         }
         settled(
             format!(

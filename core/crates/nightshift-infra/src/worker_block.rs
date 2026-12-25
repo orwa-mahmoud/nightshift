@@ -7,13 +7,10 @@ use std::fs;
 use nightshift_domain::progress::Source;
 
 use crate::lease;
-use crate::lock::PidLock;
+use crate::lock::{PidLock, SHORT_WAIT};
 use crate::progress;
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
-
-/// How long a change of the block waits for the site lock.
-const LOCK_TRIES: u32 = 20;
 
 /// The launch that is blocked; `None` when none is.
 #[must_use]
@@ -56,7 +53,7 @@ pub fn lift(site: &Site, nonce: &str) -> bool {
 /// The site lock, which orders a watchman that stands down and the turn that brings one back.
 #[must_use]
 pub fn lock(site: &Site) -> Option<PidLock> {
-    PidLock::acquire(&site.path("lock")?, LOCK_TRIES)
+    PidLock::acquire(&site.path("lock")?, SHORT_WAIT)
 }
 
 /// What moved since the launch `nonce`, in words; `None` when nothing is known to have.

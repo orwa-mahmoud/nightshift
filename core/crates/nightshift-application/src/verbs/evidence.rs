@@ -8,13 +8,11 @@ use nightshift_domain::evidence_ledger::{self as ledger, Schema};
 use nightshift_domain::fits::LEDGER_FINDING;
 use nightshift_domain::json::canonical;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
-use nightshift_infra::lock::PidLock;
+use nightshift_infra::lock::{PidLock, LONG_WAIT};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::no_records;
 use serde_json::Value;
 
-/// How long the ledger lock is waited for: fifty tries, ten seconds.
-const LOCK_TRIES: u32 = 50;
 const VERBS: &str = "{init|validate|append|disposition|render|export-tsv|migrate}";
 
 /// A failure: its exit status and what to say.
@@ -204,7 +202,7 @@ fn act(project_arg: &str, cmd: &Cmd) -> Result<String, Die> {
         None
     } else {
         let lock = PathBuf::from(format!("{}.lock", l.jsonl.display()));
-        Some(PidLock::acquire(&lock, LOCK_TRIES).ok_or_else(|| {
+        Some(PidLock::acquire(&lock, LONG_WAIT).ok_or_else(|| {
             die(
                 2,
                 format!(

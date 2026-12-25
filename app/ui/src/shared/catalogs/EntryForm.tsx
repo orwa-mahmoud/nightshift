@@ -110,6 +110,13 @@ export const EntryForm = ({ place, catalog, entry, text, onDone, facts: asked = 
     setFacts({});
     sections.startFrom(splitHeading(now.text).after);
   };
+  /** Keeps the parts the person wrote; the rest stand as they are now. */
+  const keepMine = () => {
+    if (title === from.title) setTitle(now.title);
+    if (description === from.description) setDescription(now.description);
+    if (sections.text === split.after) sections.startFrom(splitHeading(now.text).after);
+    setFrom(now);
+  };
   if (changedSince && !isTyped) startAgain();
   const done = () => {
     onTyped?.(null);
@@ -136,7 +143,7 @@ export const EntryForm = ({ place, catalog, entry, text, onDone, facts: asked = 
       }}
     >
       <Stack gap="md">
-        {changedSince && <ChangedSince now={text} onTheirs={startAgain} onMine={() => { setFrom(now); }} />}
+        {changedSince && <ChangedSince now={text} onTheirs={startAgain} onMine={keepMine} />}
         <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
           <Stack gap="sm">
             <TextInput label={t("form.title")} value={title} readOnly={send.isPending} onChange={(event) => { setTitle(event.currentTarget.value); }} required error={untitled ? t("form.titleNeeded") : undefined} dir="auto" />

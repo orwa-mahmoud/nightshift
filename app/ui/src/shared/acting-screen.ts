@@ -6,7 +6,7 @@ const KEPT = "nightshift:acting-screen";
 
 const take = (): void => { localStorage.setItem(KEPT, SCREEN_ID); };
 
-/** Whether agents act in this tab: the person was in it last, or no other tab says so. */
+/** Whether this is the tab the person was in last, or no other tab says so: agents act in it, and answers are read aloud in it. */
 export const agentsActHere = (): boolean => {
   const kept = localStorage.getItem(KEPT);
   return kept === null || kept === SCREEN_ID;

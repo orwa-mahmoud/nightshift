@@ -25,7 +25,7 @@ const QUOTED_MAX = 120;
 const STANDING_COLOURS = { [REVIEW_STANDINGS.waiting]: "gray", [REVIEW_STANDINGS.reviewed]: "teal", [REVIEW_STANDINGS.sentBack]: "orange" } as const;
 const KIND_COLOURS = { [COMMENT_KINDS.note]: "gray", [COMMENT_KINDS.question]: "blue", [COMMENT_KINDS.request]: "grape" } as const;
 
-export interface ReviewTarget {
+interface ReviewTarget {
   readonly projectId: string;
   readonly shiftId: string;
   readonly receiptId: string;

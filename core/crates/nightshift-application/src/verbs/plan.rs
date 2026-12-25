@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use nightshift_domain::carry;
 use nightshift_domain::draft::Draft;
 use nightshift_domain::punch::{item_ids, titled, ItemState};
-use nightshift_infra::lock::PidLock;
+use nightshift_infra::lock::SHORT_WAIT;
 use nightshift_infra::plans::{self, Waiting};
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
@@ -15,8 +15,6 @@ use nightshift_infra::workspace::workspace_root;
 use nightshift_infra::{drafts, ids, plan_choice, trail, write};
 
 const USAGE: &str = include_str!("../../usage/plan.txt");
-const LOCK_TRIES: u32 = 20;
-
 /// What can be done with a waiting plan.
 const ACTIONS: [&str; 3] = ["rename", "duplicate", "delete"];
 
@@ -90,8 +88,7 @@ fn act(a: &Args) -> Result<String, Refusal> {
         .filter(|s| s.state().root().is_dir())
         .ok_or_else(|| (1, format!("no workspace at {}", project.display())))?;
     let _held = site
-        .path("lock")
-        .and_then(|lock| PidLock::acquire(&lock, LOCK_TRIES))
+        .hold(SHORT_WAIT)
         .ok_or_else(|| (1, "the lock is busy".to_owned()))?;
     // What cannot be undone happens only to a plan named as it is now.
     let named = if a.action == "delete" {

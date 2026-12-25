@@ -2,7 +2,7 @@ import type { ShiftDetail } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { Anchor, Group, Text } from "@mantine/core";
 import { projectShiftPath } from "@shared/project-tabs";
-import { plainText, parseInline } from "@shared/markdown/parse";
+import { plainWords } from "@shared/markdown/parse";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { useAgentPlace } from "./agent-place";
@@ -16,7 +16,7 @@ export const AgentLine = ({ projectId, agent }: Readonly<{ projectId: string; ag
     <Group gap="sm" data-testid="agent-line">
       <Text fw={600}>{who}</Text>
       <Anchor component={Link} to={projectShiftPath(projectId, agent.parentId)} size="sm">
-        {t("agentPage.shift", { title: shift === undefined ? agent.parentId : plainText(parseInline(shift.title)) })}
+        {t("agentPage.shift", { title: shift === undefined ? agent.parentId : plainWords(shift.title) })}
       </Anchor>
     </Group>
   );

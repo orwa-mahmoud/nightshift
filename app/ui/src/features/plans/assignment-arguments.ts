@@ -8,7 +8,7 @@ import { seatOfChoice } from "./api";
 
 // What a call says of an agent of a plan, read the same way by every action that names one.
 
-export const SEAT_FORM = "host model <model> effort <level>, such as cursor model grok-4.7 effort high";
+const SEAT_FORM = "host model <model> effort <level>, such as cursor model grok-4.7 effort high";
 const SEAT_WORDS = /^\S+(?: model \S+)?(?: effort \S+)?$/;
 
 const SKILL = { type: "object", properties: { source: { type: "string" }, key: { type: "string" }, on: { type: "boolean" } }, required: ["source", "key", "on"], additionalProperties: false } as const;

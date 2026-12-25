@@ -271,7 +271,7 @@ describe("the catalogs page", () => {
     expect(form.getByRole("button", { name: "Save" })).toBeDisabled();
     fireEvent.click(form.getByRole("button", { name: "Keep mine" }));
     fireEvent.click(form.getByRole("button", { name: "Save" }));
-    await waitFor(() => { expect(sent).toEqual([expect.objectContaining({ key: "house/lint", title: "House lint", text: expect.stringContaining("Mine.") as unknown })]); });
+    await waitFor(() => { expect(sent).toEqual([expect.objectContaining({ key: "house/lint", title: "Lint of all", text: expect.stringContaining("Mine.") as unknown })]); });
   });
 
   it("puts a ready shift into a plan picked from its project's, says which took it, and offers another project's own plans", async () => {

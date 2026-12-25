@@ -34,7 +34,7 @@ import { changeOf, DELEGATION_STANDINGS, type DelegationDraft, draftOf, EMPTY_DR
 import { useDelegationActions } from "./use-delegation-actions";
 
 /** Every change the page makes, each followed by reading the delegations again. */
-export const useDelegationChanges = () => {
+const useDelegationChanges = () => {
   const queryClient = useQueryClient();
   const after = async (change: Promise<unknown>): Promise<unknown> => {
     const result = await change;
@@ -80,27 +80,26 @@ const usePersonCall = () => {
   return { run, pending, error, clear };
 };
 
-/** The names a list of ids reads as, each said once, or the words for all of them when it is empty. */
-const namesOf = (ids: readonly string[], lookup: (id: string) => string, every: string): string => (ids.length === 0 ? every : [...new Set(ids.map(lookup))].join(", "));
-
 /** What a delegation covers, each as a person reads it. */
 const useDelegationWords = () => {
   const { t } = useTranslation(NAMESPACES.delegation);
   const format = useFormat();
+  /** The names a list of ids reads as, each said once, or the words for all of them when it is empty. */
+  const listed = (ids: readonly string[], lookup: (id: string) => string, every: string): string => (ids.length === 0 ? every : format.names([...new Set(ids.map(lookup))]));
   const nameOf = useRepresentativeName();
   const says = useChangeWords();
   const names = useDelegationNames();
   return {
     who: (delegation: Delegation) => nameOf(delegation.representative),
-    projects: (delegation: Delegation) => namesOf(delegation.projects, names.projectName, t("form.everyProject")),
+    projects: (delegation: Delegation) => listed(delegation.projects, names.projectName, t("form.everyProject")),
     actions: (delegation: Delegation) => {
       if (!makesChanges(delegation.level)) return t("list.noChange");
       if (delegation.actions.length === 0) return t(delegation.decisions ? "list.everyChange" : "list.everyChangeButDecisions");
       // An answer it names and may not give is no change it can make.
       const allowed = delegation.actions.filter((key) => delegation.decisions || !answersDecisions([key]));
-      return namesOf(allowed, (key) => says(key, t("form.otherChange", { name: key })), t("list.noChange"));
+      return listed(allowed, (key) => says(key, t("form.otherChange", { name: key })), t("list.noChange"));
     },
-    sessions: (delegation: Delegation) => !makesChanges(delegation.level) ? t("list.noChange") : namesOf(delegation.sessions, (id) => names.sessionTitle(id), t("form.everySession")),
+    sessions: (delegation: Delegation) => !makesChanges(delegation.level) ? t("list.noChange") : listed(delegation.sessions, (id) => names.sessionTitle(id), t("form.everySession")),
     until: (delegation: Delegation) => {
       if (delegation.conversation !== null) return t("list.withConversation", { title: names.sessionTitle(delegation.conversation) });
       return delegation.until === null ? t("list.untilRevoked") : t("list.until", { at: format.dateTime(delegation.until) });

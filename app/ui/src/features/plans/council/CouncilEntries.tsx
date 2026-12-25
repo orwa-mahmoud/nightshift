@@ -99,7 +99,7 @@ const EntryCard = ({ projectId, entry, participants, onDecide }: Readonly<Shown 
     case COUNCIL_ENTRY_KINDS.asked:
       return card(
         <>
-          {t("council.entries.asked", { by: by(entry.by), question: entry.question, to: entry.to.length === 0 ? t("council.entries.everyone") : entry.to.map(name).join(", ") })}{" "}
+          {t("council.entries.asked", { by: by(entry.by), question: entry.question, to: entry.to.length === 0 ? t("council.entries.everyone") : format.names(entry.to.map(name)) })}{" "}
           <Badge size="xs" variant="light">{t(`council.actions.${entry.action}`)}</Badge>
         </>,
         <>

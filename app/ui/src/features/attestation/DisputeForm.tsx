@@ -12,7 +12,7 @@ import { useTranslation } from "react-i18next";
 import { refreshAttestation, sendDispute } from "./api";
 
 /** The person's own dispute: sent with their header, then everything is read again; the original stays. */
-export const usePersonDispute = (projectId: string) => {
+const usePersonDispute = (projectId: string) => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (dispute: ActionDispute) => sendDispute(projectId, dispute, true),

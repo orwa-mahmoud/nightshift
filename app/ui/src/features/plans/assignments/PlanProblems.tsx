@@ -2,6 +2,7 @@ import type { AssignmentProblem, MisreadLine, Plan, PlanAgent, PlanPlace, Seat }
 import { ASSIGNMENT_ORIGINS, ITEM_STATES, NO_CHARACTER, PLAN_PLACES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Button, Group, Stack, Text } from "@mantine/core";
+import { useFormat } from "@shared/format";
 import { flagOf } from "@shared/agents/model-choices";
 import { ModelFlag } from "@shared/agents/ModelFlag";
 import { useAgents } from "@shared/agents/use-agents";
@@ -100,6 +101,7 @@ const LINE_PLACES: Readonly<Record<string, PlanPlace>> = { Main: PLAN_PLACES.coo
 /** Each problem with the clicks that solve it: another choice, or the part that is missing taken off. Nothing is replaced by itself. */
 export const PlanProblems = ({ misread, onPick }: Readonly<{ misread: readonly MisreadLine[]; /** Opens the fields of a line. */ onPick: (place: ProblemPlace) => void }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
+  const format = useFormat();
   const { projectId, plan } = usePlanInHand();
   const words = useAgentWords(projectId);
   const lookup = useCharacterLookup();
@@ -175,7 +177,7 @@ export const PlanProblems = ({ misread, onPick }: Readonly<{ misread: readonly M
       {problems.repositories.map(({ item, names }) => {
         const named = onItem(item, t("repositories.label"));
         return (
-          <Row key={`repositories-${String(item)}`} who={named} text={<Text size="sm" c="dimmed">{t("repositories.unknown", { names: names.join(", ") })}</Text>}>
+          <Row key={`repositories-${String(item)}`} who={named} text={<Text size="sm" c="dimmed">{t("repositories.unknown", { names: format.names(names) })}</Text>}>
             {choose(named, { repositories: item })}
           </Row>
         );

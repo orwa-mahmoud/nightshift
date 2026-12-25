@@ -1,5 +1,5 @@
 /** The kinds of check a receipt and a shift group their checks by, in the order they are shown. */
-export const CHECK_CATEGORIES = {
+const CHECK_CATEGORIES = {
   formatLint: "formatLint",
   types: "types",
   tests: "tests",
@@ -10,7 +10,7 @@ export const CHECK_CATEGORIES = {
   other: "other",
 } as const;
 
-export type CheckCategory = (typeof CHECK_CATEGORIES)[keyof typeof CHECK_CATEGORIES];
+type CheckCategory = (typeof CHECK_CATEGORIES)[keyof typeof CHECK_CATEGORIES];
 
 /**
  * The words in a command that place it in a category, most specific first: `test:coverage` is

@@ -215,6 +215,7 @@ interface CardProps {
 /** One connection: how it reaches its provider, its key, and its models. */
 const ConnectionCard = ({ agent, connection, isDefault, keychainAvailable, focusKey, isAsked, onOpen }: Readonly<CardProps>) => {
   const { t } = useTranslation(NAMESPACES.agents);
+  const format = useFormat();
   const change = useAgentChange();
   const connectionName = useConnectionName();
   const [adding, setAdding] = useState(false);
@@ -246,7 +247,7 @@ const ConnectionCard = ({ agent, connection, isDefault, keychainAvailable, focus
         <Text size="xs" c="dimmed">
           {connection.provider === null ? t("connections.providerUnknown") : t("connections.provider", { provider: connection.provider })}
           {connection.keyVariable !== null && ` · ${t("connections.keyVariable", { variable: connection.keyVariable })}`}
-          {settings.length > 0 && ` · ${t("connections.settings", { names: settings.join(", ") })}`}
+          {settings.length > 0 && ` · ${t("connections.settings", { names: format.names(settings) })}`}
         </Text>
         {editing && <ConnectionForm agent={agent} connection={connection} onDone={() => { setEditing(false); }} />}
         {agent.installed && <KeyField agent={agent} connection={connection} keychainAvailable={keychainAvailable} focusKey={focusKey && connection.id === CONNECTION_IDS.apiKey} />}

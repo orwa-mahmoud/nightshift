@@ -1,7 +1,8 @@
 import type { AppSettings, AttachmentSettings, ChatSettings, CharacterSettings, ContextThresholds, ModelPreferences, ModelPreferencesPatch, PersonPatch, PersonSetting, SettingsPatch, SettingsResponse } from "@contracts/settings";
-import { CONTEXT_THRESHOLDS, DEFAULT_ATTACHMENTS, DEFAULT_CHAT, DEFAULT_CHARACTERS, NO_MODEL_PREFERENCES, SETTINGS_PATHS } from "@contracts/settings";
+import { CONTEXT_THRESHOLDS, DEFAULT_APPEARANCE, DEFAULT_ATTACHMENTS, DEFAULT_CHAT, DEFAULT_CHARACTERS, MOTIONS, NO_MODEL_PREFERENCES, SETTINGS_PATHS } from "@contracts/settings";
 import { APPROVAL_POLICIES, type ApprovalPolicy } from "@contracts/catalog";
 import { QUERY_KEYS } from "@core/constants";
+import { useReducedMotion } from "@mantine/hooks";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getJson, sendJson } from "../api/client";
 import { takeAnswer } from "../api/take-answer";
@@ -41,6 +42,13 @@ export const useCharacterSettings = (): CharacterSettings => useSentSettings()?.
 
 /** Which of an agent's changes the person is asked about first. */
 export const useAskBefore = (): ApprovalPolicy => useSentSettings()?.askBefore ?? APPROVAL_POLICIES.writes;
+
+/** Whether movement is kept still: the system asks for less, or the person does for the app. The global styles still what they animate; this is for what a script moves. */
+export const useLessMotion = (): boolean => {
+  const system = useReducedMotion();
+  const chosen = useSentSettings()?.motion ?? DEFAULT_APPEARANCE.motion;
+  return system || chosen === MOTIONS.reduced;
+};
 
 const SETTINGS_CHANGE = ["settings-change"] as const;
 

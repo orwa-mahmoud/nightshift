@@ -42,7 +42,7 @@ export interface StandingDesk extends DeskSize {
 }
 
 /** Who sits where at one moment. */
-export interface Seating {
+interface Seating {
   readonly desks: readonly StandingDesk[];
   readonly seats: ReadonlyMap<string, DeskSeat>;
 }

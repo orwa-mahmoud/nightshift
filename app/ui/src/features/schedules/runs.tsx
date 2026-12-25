@@ -153,7 +153,7 @@ export const EveryRun = ({ whereOf, onOpen }: Readonly<{ whereOf: (schedule: Sch
   const unread = read.data?.unread ?? [];
   return (
     <QueryState isPending={read.isPending} error={read.error} hasData={read.data !== undefined} onRetry={() => void read.refetch()}>
-      {unread.length > 0 && <Alert color="orange" variant="light">{t("runs.unread", { names: unread.join(", ") })}</Alert>}
+      {unread.length > 0 && <Alert color="orange" variant="light">{t("runs.unread", { names: format.names(unread) })}</Alert>}
       {runs.length === 0 ? (
         <StateView state={{ kind: "empty", message: t("runs.empty") }} />
       ) : (

@@ -1,4 +1,4 @@
-import { readableMarkdown } from "@shared/ui/readable-markdown";
+import { FENCE, readableMarkdown } from "@shared/ui/readable-markdown";
 
 /** A run of text inside a block. */
 export type Inline =
@@ -16,7 +16,7 @@ export interface ListItem {
   readonly children: readonly Block[];
 }
 
-export type CellAlign = "left" | "right" | "center" | null;
+type CellAlign = "left" | "right" | "center" | null;
 
 /** One part of a record as a person reads it. */
 export type Block =
@@ -30,8 +30,6 @@ export type Block =
   | { readonly kind: "rule" };
 
 const TAB = "    ";
-/** The line that opens a fence, read trimmed: three or more backticks or tildes, the code's language, and whatever else is said of it. */
-const FENCE = /^(`{3,}|~{3,})\s*([^\s`]*)[^`]*$/;
 /** The opening of a heading: one to six hashes and a space. */
 const HEADING_MARK = /^(#{1,6})\s/;
 const RULE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/;
@@ -123,15 +121,18 @@ const codeAt = (source: string, at: number): InlineMatch | null => {
   return null;
 };
 
+/** The punctuation of Arabic, Chinese and Japanese, which ends an address: no space need follow it, and no address holds it unescaped. */
+const WIDE_MARKS = "،؛؟、。，；：！？（）「」『』【】《》“”";
+
 /** The runs other than code, in the order they are tried where a run could start. */
 const INLINE_RULES: readonly InlineRule[] = [
   { pattern: new RegExp(IMAGE, "y"), run: (match) => ({ kind: "image", alt: match[1] ?? "", src: targetOf(match[2]) }) },
-  { pattern: new RegExp(String.raw`\[((?:[^\]\\]|\\.)*)\]\(${TARGET}(?:\s+"[^"]*")?\)`, "y"), run: (match) => ({ kind: "link", href: targetOf(match[2]), children: parseInline(match[1] ?? "") }) },
+  { pattern: new RegExp(String.raw`\[((?:[^[\]\\]|\\.|\[[^[\]]*\])*)\]\(${TARGET}(?:\s+"[^"]*")?\)`, "y"), run: (match) => ({ kind: "link", href: targetOf(match[2]), children: parseInline(match[1] ?? "") }) },
   { pattern: /\*\*(?!\s)((?:(?!\n[ \t]*\n)[^])+?)(?<!\s)\*\*/y, run: (match) => ({ kind: "strong", children: parseInline(match[1] ?? "") }) },
   { pattern: /(?<![\w*])\*(?!\s)([^*]+?)(?<!\s)\*(?![\w*])/y, run: (match) => ({ kind: "emphasis", children: parseInline(match[1] ?? "") }) },
-  { pattern: /(?<!\w)_(?!\s)([^_]+?)(?<!\s)_(?!\w)/y, run: (match) => ({ kind: "emphasis", children: parseInline(match[1] ?? "") }) },
+  { pattern: /(?<![\p{L}\p{M}\p{N}_])_(?!\s)([^_]+?)(?<!\s)_(?![\p{L}\p{M}\p{N}_])/uy, run: (match) => ({ kind: "emphasis", children: parseInline(match[1] ?? "") }) },
   { pattern: /<(https?:\/\/[^>\s]+)>/y, run: (match) => ({ kind: "link", href: match[1] ?? "", children: [{ kind: "text", text: match[1] ?? "" }] }) },
-  { pattern: /\bhttps?:\/\/[^\s<>)\]]+[^\s<>)\].,;:!?]/y, run: (match) => ({ kind: "link", href: match[0], children: [{ kind: "text", text: match[0] }] }) },
+  { pattern: new RegExp(String.raw`\bhttps?://[^\s<>)\]"${WIDE_MARKS}]+[^\s<>)\]"${WIDE_MARKS}.,;:!?]`, "y"), run: (match) => ({ kind: "link", href: match[0], children: [{ kind: "text", text: match[0] }] }) },
 ];
 
 /** The characters a run can start with: a code span's backtick, then each rule's first character. */
@@ -178,6 +179,9 @@ export const plainText = (inline: readonly Inline[]): string =>
       return plainText(run.children);
     })
     .join("");
+
+/** One line of Markdown as its words, without their marks, for where only plain text can stand, such as a name for a screen reader. */
+export const plainWords = (source: string): string => plainText(parseInline(source));
 
 const indentOf = (line: string): number => (/^\s*/.exec(line.replaceAll("\t", TAB))?.[0] ?? "").length;
 
@@ -352,7 +356,7 @@ export interface RecordSection {
 }
 
 /** A record taken apart: its title, what it says before its first section, and its sections in order. */
-export interface RecordParts {
+interface RecordParts {
   readonly title: string | null;
   readonly lead: readonly Block[];
   readonly sections: readonly RecordSection[];

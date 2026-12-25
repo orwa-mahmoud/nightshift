@@ -1,8 +1,9 @@
 import { NAMESPACES } from "@core/constants";
 import { Code, Stack, Text } from "@mantine/core";
 import { withKeys } from "@shared/ui/keys";
+import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
-import { diffLines, editOf } from "./chat-thread";
+import { type DiffLine, editsOf } from "./tool-call";
 
 const DIFF_COLOURS = { "+": "var(--mantine-color-teal-light)", "-": "var(--mantine-color-red-light)", " ": "transparent" } as const;
 
@@ -51,22 +52,24 @@ export const CallFields = ({ input, maxHeight }: Readonly<{ input: unknown; maxH
   );
 };
 
-/** An edit as the lines it takes out and puts in, under the file it changes. */
+const Lines = ({ lines, maxHeight }: Readonly<{ lines: readonly DiffLine[]; maxHeight: number }>) => (
+  <Code block dir="ltr" p={0} style={{ maxHeight, overflow: "auto" }} data-testid="tool-diff">
+    {withKeys(lines, (line) => `${line.sign}${line.text}`).map(({ key, item: line }) => (
+      <div key={key} data-sign={line.sign} style={{ background: DIFF_COLOURS[line.sign], whiteSpace: "pre-wrap", overflowWrap: "anywhere", paddingInline: 8 }}>
+        {line.sign} {line.text}
+      </div>
+    ))}
+  </Code>
+);
+
+/** An edit as the lines it takes out and puts in, under each file it changes; one that says neither, by its fields. */
 export const EditLines = ({ input, maxHeight }: Readonly<{ input: unknown; maxHeight: number }>) => {
-  const edit = editOf(input);
-  const lines = diffLines(edit.before, edit.after);
-  return (
-    <>
-      {edit.file !== "" && <Code dir="ltr" style={{ overflowWrap: "anywhere" }}>{edit.file}</Code>}
-      {lines.length > 0 && (
-        <Code block dir="ltr" p={0} style={{ maxHeight, overflow: "auto" }} data-testid="tool-diff">
-          {withKeys(lines, (line) => `${line.sign}${line.text}`).map(({ key, item: line }) => (
-            <div key={key} data-sign={line.sign} style={{ background: DIFF_COLOURS[line.sign], whiteSpace: "pre-wrap", overflowWrap: "anywhere", paddingInline: 8 }}>
-              {line.sign} {line.text}
-            </div>
-          ))}
-        </Code>
-      )}
-    </>
-  );
+  const edits = editsOf(input);
+  if (edits.every(({ lines }) => lines.length === 0)) return <CallFields input={input} maxHeight={maxHeight} />;
+  return withKeys(edits, ({ file }) => file).map(({ key, item: { file, lines } }) => (
+    <Fragment key={key}>
+      {file !== "" && <Code dir="ltr" style={{ overflowWrap: "anywhere" }}>{file}</Code>}
+      {lines.length > 0 && <Lines lines={lines} maxHeight={maxHeight} />}
+    </Fragment>
+  ));
 };

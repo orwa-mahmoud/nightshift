@@ -1,12 +1,14 @@
 import { NAMESPACES } from "@core/constants";
 import { Select } from "@mantine/core";
+import { useAddressParams } from "@shared/hooks/use-address-params";
+import { SETTINGS_PROJECT_PARAM } from "@shared/more-pages";
 import { projectChoices, useProjectNames } from "@shared/project-names";
 import { readyProjects, useProjects } from "@shared/projects/use-projects";
 import { RuleSettings } from "@shared/settings/RuleSettings";
 import { PROJECT_SETTINGS } from "@shared/settings/rules";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
-import { useContext, useState } from "react";
+import { useContext } from "react";
 import { useTranslation } from "react-i18next";
 import { NoProjects } from "./NoProjects";
 import { SettingSearch, useFound } from "./search";
@@ -20,7 +22,15 @@ export const ProjectSettings = () => {
   const projects = useProjects();
   const names = useProjectNames();
   const listed = readyProjects(projects.data);
-  const [chosen, setChosen] = useState<string | null>(null);
+  // In the address, so it stays picked while another group is looked at and when the page is loaded again.
+  const [params, setParams] = useAddressParams();
+  const chosen = params.get(SETTINGS_PROJECT_PARAM);
+  const choose = (id: string | null) => {
+    setParams((now) => {
+      if (id !== null) now.set(SETTINGS_PROJECT_PARAM, id);
+      return now;
+    }, { replace: true });
+  };
   const projectId = listed.some((project) => project.id === chosen) ? chosen : (listed[0]?.id ?? null);
   const search = useContext(SettingSearch);
   const named = useFound(t("project.title"), t("project.pick"), t("groups.shifts.about"));
@@ -35,7 +45,7 @@ export const ProjectSettings = () => {
       ) : (
         <>
           <div data-setting={named || undefined}>
-            <Select label={t("project.pick")} value={projectId} onChange={setChosen} allowDeselect={false} data={projectChoices(listed, names)} w={320} maw="100%" mb="md" />
+            <Select label={t("project.pick")} value={projectId} onChange={choose} allowDeselect={false} data={projectChoices(listed, names)} w={320} maw="100%" mb="md" />
           </div>
           <RuleSettings key={projectId} projectId={projectId} place={PROJECT_SETTINGS} search={search} />
         </>

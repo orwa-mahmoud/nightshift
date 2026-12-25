@@ -23,7 +23,7 @@ use crate::filing_links::{is_link, link_on_the_way, moving, place};
 use crate::receipts_index::TIMELINE_FILE;
 use crate::revise::{recover, revise, Revised};
 use crate::site::Site;
-use crate::state_dir::{is_plain_file, is_plain_folder};
+use crate::state_dir::{folders_in, is_plain_file, is_plain_folder};
 use crate::{filing_git, folder_move, receipt_ledger, write};
 use markers::retire;
 use merging::{ignore_pattern, merged_entries, merged_list};
@@ -86,18 +86,6 @@ const IGNORE_HEAD: &str =
 fn file_name(path: &Path) -> String {
     path.file_name()
         .map_or_default(|n| n.to_string_lossy().into_owned())
-}
-
-/// The plain folders directly in `dir`, in name order.
-fn folders_in(dir: &Path) -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = fs::read_dir(dir).map_or_default(|e| {
-        e.filter_map(Result::ok)
-            .map(|e| e.path())
-            .filter(|p| is_plain_folder(p))
-            .collect()
-    });
-    out.sort();
-    out
 }
 
 /// The shift's folder and the folder of each of its agents.

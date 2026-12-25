@@ -20,11 +20,11 @@ const Creates = ({ made }: Readonly<{ made: (args: Readonly<Record<string, unkno
 };
 
 const start = (contracts: readonly PlanTemplate[]) => {
-  const told = { onStart: vi.fn(), onCreated: vi.fn(), made: vi.fn() };
+  const told = { onStart: vi.fn(), onCreated: vi.fn(), onFind: vi.fn(), made: vi.fn() };
   renderWithProviders(
     <>
       <Creates made={told.made} />
-      <NewPlanDialog projectId="p1" onClose={vi.fn()} contracts={contracts} items={ITEMS} onStart={told.onStart} onFind={vi.fn()} onCreated={told.onCreated} busy={false} failure={null} />
+      <NewPlanDialog projectId="p1" onClose={vi.fn()} contracts={contracts} items={ITEMS} onStart={told.onStart} onFind={told.onFind} onCreated={told.onCreated} busy={false} failure={null} />
     </>,
   );
   return told;
@@ -52,6 +52,16 @@ describe("NewPlanDialog", () => {
     await userEvent.type(within(dialog).getByRole("textbox", { name: "Name of the plan" }), " Tide lights {Enter}");
     await waitFor(() => { expect(onCreated).toHaveBeenCalledWith("tide-lights"); });
     expect(made).toHaveBeenCalledWith({ projectId: "p1", name: "Tide lights" });
+  });
+
+  it("asks an agent to find work for one hour at the least", async () => {
+    const { onFind } = start(ITEMS);
+    const hours = await screen.findByRole("textbox", { name: "For how many hours" });
+    await userEvent.type(hours, "0{Enter}");
+    expect(onFind).not.toHaveBeenCalled();
+    await userEvent.clear(hours);
+    await userEvent.type(hours, "3{Enter}");
+    expect(onFind).toHaveBeenCalledWith({ sought: "anything", hours: 3 });
   });
 
   it("does not take a waiting plan's name for a new one", async () => {

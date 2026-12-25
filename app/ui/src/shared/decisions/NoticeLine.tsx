@@ -9,7 +9,7 @@ import { conversationIn, OpenConversation } from "./OpenConversation";
 const NOTICE_LEAD = /^\[notice\]\s*(?:\d{4}-\d{2}-\d{2}[^—]*—\s*)?/i;
 
 /** What a notice says, without the tag and time its title opens with. */
-export const noticeMessage = (title: string): string => {
+const noticeMessage = (title: string): string => {
   const message = title.replace(NOTICE_LEAD, "");
   return message.charAt(0).toLocaleUpperCase() + message.slice(1);
 };

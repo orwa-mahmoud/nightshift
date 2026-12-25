@@ -115,6 +115,12 @@ pub fn last_pause(site: &Site) -> Option<i64> {
         .filter(|m| *m != 0)
 }
 
+/// Every pause with a whole line, those that name no reason too.
+const EVERY_WHOLE_LINE: pauses::Reading = pauses::Reading {
+    partial_last: false,
+    unnamed: None,
+};
+
 fn pause_records(site: &Site, how: pauses::Reading) -> Option<pauses::Records> {
     let dir = dir(site)?;
     let file = dir.join(PAUSES);
@@ -140,27 +146,13 @@ fn pause_records(site: &Site, how: pauses::Reading) -> Option<pauses::Records> {
 /// When the pause that has not ended began; `None` while work goes on.
 #[must_use]
 pub fn paused_since(site: &Site) -> Option<i64> {
-    pause_records(
-        site,
-        pauses::Reading {
-            partial_last: false,
-            unnamed: None,
-        },
-    )?
-    .open_since()
+    pause_records(site, EVERY_WHOLE_LINE)?.open_since()
 }
 
 /// The not-work inside a span, and the reason of the last pause counted: `seconds\treason`.
 #[must_use]
 pub fn paused_between(site: &Site, from: i64, to: i64) -> Option<String> {
-    pause_records(
-        site,
-        pauses::Reading {
-            partial_last: false,
-            unnamed: None,
-        },
-    )?
-    .between(from, to)
+    pause_records(site, EVERY_WHOLE_LINE)?.between(from, to)
 }
 
 /// The not-work inside a span, one `reason\tseconds` line per reason.

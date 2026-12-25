@@ -11,3 +11,22 @@
 .card[data-hidden="true"] {
   opacity: 0.6;
 }
+
+/* The three words a permission can have. Each stays on one line, whatever the settings say of other switches. */
+.words {
+  flex: none;
+  max-width: 100%;
+}
+
+.card .words .word {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+/* On a narrow phone they break between words, closer together. */
+@media (max-width: 400px) {
+  .card .words .word {
+    white-space: normal;
+    padding-inline: 4px;
+  }
+}

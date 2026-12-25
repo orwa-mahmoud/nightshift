@@ -38,6 +38,7 @@ import { ImportIssues } from "./ImportIssues";
 import { Orders } from "./Orders";
 import { DRAFT_ACTIONS } from "./DraftActions";
 import { type Leaving, Went } from "./Went";
+import { plainWords } from "@shared/markdown/parse";
 
 const NOTHING: DraftsResponse = { drafts: [], orders: [], ordersPath: "" };
 
@@ -62,7 +63,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const [leaving, setLeaving] = useState<Leaving | null>(null);
   const picked = chosen.flatMap((id) => every.find((draft) => draft.id === id && draft.state === DRAFT_STATES.open) ?? []);
   const { start, failure } = useProjectSession(projectId, SESSION_PURPOSES.plan, t("workOut.needsAgent"));
-  const reopening = useActionClick(DRAFT_ACTIONS.move, (draft) => { setLeaving({ to: "open", drafts: [(draft as Draft).id] }); });
+  const reopening = useActionClick(DRAFT_ACTIONS.move, (draft) => { left("open", [draft as Draft]); });
   const ranking = useActionClick(DRAFT_ACTIONS.save);
   const { send: sendRank } = ranking;
   /** Changes a waiting draft's priority where it is listed or read. */
@@ -116,7 +117,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const pick = useCallback(
     (draft: Draft) =>
       draft.state === DRAFT_STATES.open && (
-        <Checkbox size="sm" aria-label={t("pick.one", { title: draft.title })} checked={chosen.includes(draft.id)} onClick={(event) => { event.stopPropagation(); }} onChange={(event) => { choose(draft.id, event.currentTarget.checked); }} />
+        <Checkbox size="sm" aria-label={t("pick.one", { title: plainWords(draft.title) })} checked={chosen.includes(draft.id)} onClick={(event) => { event.stopPropagation(); }} onChange={(event) => { choose(draft.id, event.currentTarget.checked); }} />
       ),
     [choose, chosen, t],
   );
@@ -130,25 +131,33 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
       { key: "pick", header: t("columns.pick"), accessor: pick },
       { key: "title", header: t("columns.title"), sortable: true, accessor: titleCell },
       { key: "priority", header: t("columns.labels"), sortable: true, sortValue: (draft) => priorityRank(labels.priorities, draft.priority), accessor: badgesCell(labels, rankOf) },
-      { key: "after", header: t("columns.after"), accessor: wordsCell((draft) => waitsFor(draft, every).map((other) => other.title).join(", ")) },
+      { key: "after", header: t("columns.after"), accessor: wordsCell((draft) => format.names(waitsFor(draft, every).map((other) => other.title))) },
       { key: "created", header: t("columns.created"), sortable: true, accessor: lineCell((draft) => format.dateTime(draft.created)) },
       { key: "actions", header: tCommon("columns.actions"), accessor: actionsOf },
     ],
     [actionsOf, every, format, labels, pick, rankOf, t, tCommon],
   );
 
+  /** Why the last thing pressed for a draft did not go through; said in its reader too, which covers the page. */
+  const problemsOf = useCallback(
+    (draft: Draft): readonly string[] =>
+      [start.variables === workOutMessage(draft) ? failure : null, reopening.sent?.draftId === draft.id ? reopening.problem : null, ranking.sent?.draftId === draft.id ? ranking.problem : null].filter((problem) => problem !== null),
+    [failure, ranking.problem, ranking.sent, reopening.problem, reopening.sent, start.variables, workOutMessage],
+  );
   const entries = useMemo<readonly RecordEntry[]>(
     () => shown.map((draft) => ({
       key: draft.id,
       title: draft.title,
       filePath: draft.path,
-      render: () => <DraftView draft={draft} drafts={every} labels={labels} projectId={projectId} onOpen={setOpenKey} onPriority={rankOf(draft)} actions={actionsOf(draft)} />,
+      render: () => <DraftView draft={draft} drafts={every} labels={labels} projectId={projectId} onOpen={setOpenKey} onPriority={rankOf(draft)} actions={<>{actionsOf(draft)}{problemsOf(draft).map((problem) => <StateView key={problem} state={{ kind: "failed", message: problem }} />)}</>} />,
     })),
-    [actionsOf, every, labels, projectId, rankOf, shown],
+    [actionsOf, every, labels, problemsOf, projectId, rankOf, shown],
   );
   const write = () => { setOver({ kind: "edit", draft: null }); };
+  /** Says where drafts went, in view: the reader closes when it shows one that left the list. */
   const left = (to: Leaving["to"], drafts: readonly Draft[]) => {
     const moved = drafts.map((draft) => draft.id);
+    setOpenKey((now) => (now !== null && moved.includes(now) ? null : now));
     setChosen((now) => now.filter((id) => !moved.includes(id)));
     setLeaving({ to, drafts: moved });
   };

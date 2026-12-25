@@ -53,6 +53,7 @@ import { useShiftPageActions } from "./use-shift-page-actions";
 import { ShiftSectionView } from "./ShiftSectionView";
 import { useShiftNight } from "./use-shift-night";
 import layout from "./shift-layout.module.css";
+import { plainWords } from "@shared/markdown/parse";
 
 const SECTION_ICONS: Readonly<Record<ShiftSection, ReactNode>> = {
   [SECTIONS.items]: <IconLayoutGrid size={16} />,
@@ -154,7 +155,7 @@ export const ShiftPage = () => {
       {data !== undefined && (
         <Stack gap="lg" data-testid="shift-page" data-shift={data.id} {...{ [GUIDE_TARGET_ATTRIBUTE]: guideTarget(DESTINATION_KINDS.shift, data.id) }}>
           <PageHeading
-            name={data.title}
+            name={plainWords(data.title)}
             trail={trail}
             status={
               <StandingBadge shift={data} />
@@ -177,7 +178,7 @@ export const ShiftPage = () => {
               <WaitingChanges shift={data} projectId={projectId} />
             </div>
             <Stack gap="lg" className={layout.main}>
-              <ViewSwitch label={data.title} value={section} onChange={show} options={sections.map((value) => ({ value, label: sectionLabels[value], icon: SECTION_ICONS[value] }))} />
+              <ViewSwitch label={plainWords(data.title)} value={section} onChange={show} options={sections.map((value) => ({ value, label: sectionLabels[value], icon: SECTION_ICONS[value] }))} />
               <ShiftSectionView
                 section={section}
                 projectId={projectId}

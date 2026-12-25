@@ -20,6 +20,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { purgeProject, purgeRefusedOf, readRemoval, removalQuery, removeProject } from "./api";
 import { takeAnswer } from "@shared/api/take-answer";
+import { plainWords } from "@shared/markdown/parse";
 
 /** A project that is off the list now. */
 export interface Removed {
@@ -104,7 +105,7 @@ const AtWork = ({ projectId, shifts }: Readonly<{ projectId: string; shifts: rea
   <Stack gap={2} align="flex-start" data-testid="removal-at-work">
     {shifts.map((shift) =>
       // The one shift an early version kept has no page of its own.
-      shift.id === "" ? <Text key={shift.title} size="sm"><bdi>{shift.title}</bdi></Text> : <Anchor key={shift.id} component={Link} to={projectShiftPath(projectId, shift.id)} size="sm"><bdi>{shift.title}</bdi></Anchor>,
+      shift.id === "" ? <Text key={shift.title} size="sm"><bdi>{plainWords(shift.title)}</bdi></Text> : <Anchor key={shift.id} component={Link} to={projectShiftPath(projectId, shift.id)} size="sm"><bdi>{plainWords(shift.title)}</bdi></Anchor>,
     )}
   </Stack>
 );

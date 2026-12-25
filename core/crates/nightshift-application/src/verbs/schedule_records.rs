@@ -21,7 +21,7 @@ use nightshift_domain::schedule::{
 };
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_domain::{record, scheduled};
-use nightshift_infra::lock::PidLock;
+use nightshift_infra::lock::{PidLock, SHORT_WAIT};
 use nightshift_infra::schedule_starts;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
@@ -68,7 +68,6 @@ const VALUED: [&str; 37] = [
     "--shift",
     "--note",
 ];
-const LOCK_TRIES: u32 = 20;
 /// Refuses a scope that is not one of the two a schedule can have.
 const ONE_SCOPE: &str = "--scope must be project or person";
 
@@ -412,7 +411,7 @@ impl Ctx {
             return Err(format!("schedules directory is a link: {}", dir.display()));
         }
         self.lock = Some(
-            PidLock::acquire(&dir.join(".lock.d"), LOCK_TRIES)
+            PidLock::acquire(&dir.join(".lock.d"), SHORT_WAIT)
                 .ok_or("the schedule lock is busy")?,
         );
         Ok(())

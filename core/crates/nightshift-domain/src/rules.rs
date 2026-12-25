@@ -110,24 +110,7 @@ struct Scanner<'a> {
 /// # Errors
 /// The named reason the document is not the accepted shape.
 pub fn scan(text: &str) -> Result<Vec<Row>, &'static str> {
-    let mut s = Scanner {
-        src: without_mark(text).as_bytes(),
-        i: 0,
-        rows: Vec::new(),
-    };
-    s.skip_ws()?;
-    if s.i >= s.src.len() {
-        return Err("empty document");
-    }
-    if s.peek() != Some(b'{') {
-        return Err("not a JSON object");
-    }
-    s.object(no_tab_or_newline, |s, key| s.top_value(&key))?;
-    s.skip_ws()?;
-    if s.i < s.src.len() {
-        return Err("unexpected nesting");
-    }
-    Ok(s.rows)
+    read_object(text, |s, key| s.top_value(&key))
 }
 
 /// Read one object of string values (a tool-deny list, a session override).
@@ -135,6 +118,22 @@ pub fn scan(text: &str) -> Result<Vec<Row>, &'static str> {
 /// # Errors
 /// The named reason the document is not an object of strings.
 pub fn scan_strings(text: &str) -> Result<Vec<Row>, &'static str> {
+    read_object(text, |s, key| {
+        if s.peek() != Some(b'"') {
+            return Err("unknown type");
+        }
+        let text = s.string()?;
+        s.rows
+            .push(Row::new(&key, "", "", Kind::String, encode(&text)));
+        Ok(())
+    })
+}
+
+/// The rows `member` makes of each member of the one object `text` is.
+fn read_object<'a>(
+    text: &'a str,
+    member: impl FnMut(&mut Scanner<'a>, String) -> Read<()>,
+) -> Read<Vec<Row>> {
     let mut s = Scanner {
         src: without_mark(text).as_bytes(),
         i: 0,
@@ -147,15 +146,7 @@ pub fn scan_strings(text: &str) -> Result<Vec<Row>, &'static str> {
     if s.peek() != Some(b'{') {
         return Err("not a JSON object");
     }
-    s.object(no_tab_or_newline, |s, key| {
-        if s.peek() != Some(b'"') {
-            return Err("unknown type");
-        }
-        let text = s.string()?;
-        s.rows
-            .push(Row::new(&key, "", "", Kind::String, encode(&text)));
-        Ok(())
-    })?;
+    s.object(no_tab_or_newline, member)?;
     s.skip_ws()?;
     if s.i < s.src.len() {
         return Err("unexpected nesting");

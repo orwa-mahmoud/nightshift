@@ -308,7 +308,7 @@ fn resumed_page(site: &Site, run: &str, t: &Target) -> bool {
                 |_| t.group.clone(),
                 |rel| {
                     t.group.join(nightshift_domain::layout::filed_rel(
-                        &rel.to_string_lossy().replace('\\', "/"),
+                        &nightshift_infra::paths::shown(rel),
                     ))
                 },
             );

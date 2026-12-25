@@ -110,7 +110,7 @@ export const AttachmentChip = ({ attachment, sessionId, status, problem = false,
 type Stage = "uploading" | "ready" | "removing" | "failed";
 
 /** One attachment of the message being written, before and after the server took it. */
-export interface DraftAttachment {
+interface DraftAttachment {
   readonly key: string;
   readonly stage: Stage;
   /** As the server last reported it; its id is empty when the server refused it and kept nothing. Null until it answers. */
@@ -129,7 +129,7 @@ export interface DraftAttachment {
 const kept = (draft: DraftAttachment): draft is DraftAttachment & { attachment: ChatAttachment } => draft.attachment !== null && draft.attachment.id !== "";
 
 /** What attaching one thing came to: the attachment as the server took it, or why it failed, in words. */
-export type Attaching = { readonly attachment: ChatAttachment } | { readonly error: string };
+type Attaching = { readonly attachment: ChatAttachment } | { readonly error: string };
 
 interface Started {
   readonly name: string;

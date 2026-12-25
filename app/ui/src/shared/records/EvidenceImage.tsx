@@ -7,8 +7,8 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 /** How an image a record names stands: still loading, shown, not on disk, or on disk and not shown. */
-export const IMAGE_STATES = { loading: "loading", shown: "shown", missing: "missing", failed: "failed" } as const;
-export type ImageState = (typeof IMAGE_STATES)[keyof typeof IMAGE_STATES];
+const IMAGE_STATES = { loading: "loading", shown: "shown", missing: "missing", failed: "failed" } as const;
+type ImageState = (typeof IMAGE_STATES)[keyof typeof IMAGE_STATES];
 
 const RETRY_PARAM = "attempt";
 const VERSION_PARAM = "version";

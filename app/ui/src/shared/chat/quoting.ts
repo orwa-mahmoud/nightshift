@@ -13,7 +13,7 @@ export interface ReplyTarget {
   readonly excerpt: string;
 }
 
-export interface MessageParts {
+interface MessageParts {
   readonly reply: ReplyTarget | null;
   readonly quotes: readonly string[];
   /** What the person wrote themselves. */

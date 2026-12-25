@@ -121,7 +121,7 @@ pub fn private_evidence(site: &Site, receipts: &Path) -> BTreeSet<String> {
         .strip_prefix(state)
         .ok()
         .filter(|_| archive::may_share(site))
-        .map(|rel| rel.to_string_lossy().replace('\\', "/"))
+        .map(crate::paths::shown)
     else {
         return BTreeSet::new();
     };

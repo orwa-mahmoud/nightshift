@@ -14,15 +14,12 @@ use nightshift_domain::{fits, nav, plan, punch};
 
 use crate::clock::{epoch_now, local_time, Precision};
 use crate::labels::{Labels, PRIORITIES, TAGS};
-use crate::lock::PidLock;
+use crate::lock::{PidLock, LONG_WAIT};
 use crate::named_files;
 use crate::paths::relative;
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
 use crate::{ids, record_files, shared_text, trail, write};
-
-/// How often a busy site lock is tried.
-const LOCK_TRIES: u32 = 50;
 
 /// What the drafting table opens with.
 const HEAD: &str = "Known work for a later shift, one file each. Change a draft in its own file, in the app, or with\n`ns draft`. Below the line, a box (`- [ ]`) becomes a draft and a bullet (`- `) becomes an idea.";
@@ -120,8 +117,7 @@ fn table(site: &Site) -> Option<PathBuf> {
 /// # Errors
 /// Something else holds it.
 pub fn hold(site: &Site) -> Result<PidLock, String> {
-    site.path("lock")
-        .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))
+    site.hold(LONG_WAIT)
         .ok_or_else(|| "the lock is busy; run this again".to_owned())
 }
 

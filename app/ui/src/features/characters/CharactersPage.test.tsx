@@ -4,7 +4,7 @@ import type { FolderListing } from "@contracts/projects";
 import { PROJECT_PATHS } from "@contracts/projects";
 import type { SkillsResponse, SkillSummary } from "@contracts/skills";
 import { SKILL_PATHS } from "@contracts/skills";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -84,6 +84,8 @@ describe("the characters page", () => {
           if ((body as { key: string }).key === "pdf-taken") return json({ error: "invalid-request", detail: "you already have a skill called pdf-taken: choose another key" }, 400);
           return json({ skill: { ...(body as object), source: "personal", folder: "/app/skills/x", origin: null } }, 201);
         }
+        const own = skills.skills.find((skill) => skill.source === "personal" && url === SKILL_PATHS.skill("personal", skill.key));
+        if (own !== undefined) return json({ skill: { ...own, instructions: `How to ${own.key}.`, ...(body as object | undefined) } });
         if (url === SKILL_PATHS.skill("lib1", "pdf")) return json({ skill: { ...LIB_PDF, instructions: "Use forms.md." } });
         return json(skills);
       }
@@ -172,7 +174,10 @@ describe("the characters page", () => {
     await userEvent.click(await within(form).findByRole("button", { name: "Make my own copy of pdf" }));
     const key = within(form).getByRole("textbox", { name: /Short name of your copy/ });
     await userEvent.clear(key);
-    await userEvent.type(key, "my-pdf");
+    await userEvent.type(key, "my-p");
+    // Enter that confirms the letters of an input method makes no copy yet.
+    fireEvent.keyDown(key, { key: "Enter", isComposing: true });
+    await userEvent.type(key, "df");
     await userEvent.click(within(form).getByRole("button", { name: "Make my copy of pdf" }));
     await waitFor(() => { expect(sent.find((request) => request.url === SKILL_PATHS.customize)?.body).toEqual({ source: "lib1", key: "pdf", as: "my-pdf" }); });
     await waitFor(() => { expect(within(form).getByTestId("character-skill")).toHaveAttribute("data-source", "personal"); });
@@ -281,6 +286,30 @@ describe("the characters page", () => {
     answer();
     await waitFor(() => { expect(form.getByRole("button", { name: "Save" })).not.toHaveAttribute("data-loading"); });
     expect(screen.getByTestId("character-form")).toBeInTheDocument();
+  });
+
+  it("keeps the skill being changed when the one closed before it is saved late, and sends only what was written", async () => {
+    const ownSkill = (key: string): SkillSummary => ({ source: "personal", key, description: `To ${key}.`, folder: `/app/skills/${key}`, origin: null });
+    skills = { ...SKILLS, skills: [...SKILLS.skills, ownSkill("lint"), ownSkill("sew")] };
+    open();
+    const answer = holdRequests("PATCH");
+    const change = async (key: string) => {
+      await userEvent.click(await screen.findByRole("button", { name: `Change the skill ${key}` }));
+      const form = within(await screen.findByTestId("skill-form"));
+      await userEvent.type(form.getByRole("textbox", { name: /Instructions/ }), " Be brief.");
+      return form;
+    };
+    await userEvent.click((await change("lint")).getByRole("button", { name: "Save" }));
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(within(await screen.findByRole("dialog", { name: "Close without saving?" })).getByRole("button", { name: "Close without saving" }));
+    await waitFor(() => { expect(screen.queryByTestId("skill-form")).toBeNull(); });
+    const form = await change("sew");
+    answer();
+    await waitFor(() => { expect(lastSent()).toMatchObject({ url: SKILL_PATHS.skill("personal", "lint"), body: { instructions: "How to lint. Be brief." } }); });
+    expect(lastSent()?.body).not.toHaveProperty("description");
+    await new Promise((resolve) => { setTimeout(resolve, 50); });
+    expect(form.getByRole("textbox", { name: /Instructions/ })).toHaveValue("How to sew. Be brief.");
+    expect(screen.getByTestId("skill-form")).toBeInTheDocument();
   });
 
   it("adds the folder a person chose as a library", async () => {

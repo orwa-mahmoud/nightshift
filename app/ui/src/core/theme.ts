@@ -1,17 +1,18 @@
 import { CORNERS, DENSITIES, HEX_COLOR, TEXT_SCALE, type AccentColor, type AppAppearance, type Corners, type Density } from "@contracts/settings";
-import { Alert, Autocomplete, Badge, createTheme, Modal, MultiSelect, Select, TagsInput, DEFAULT_THEME, getPrimaryShade, isLightColor, rem, type CSSVariablesResolver, type MantineColorsTuple, type MantinePrimaryShade, type MantineTheme } from "@mantine/core";
+import { Alert, Autocomplete, Badge, createTheme, Menu, Modal, MultiSelect, NumberInput, Popover, Select, TagsInput, DEFAULT_THEME, getPrimaryShade, isLightColor, rem, type CSSVariablesResolver, type MantineColorsTuple, type MantinePrimaryShade, type MantineTheme } from "@mantine/core";
+import { takeEveryDigit } from "./digits";
 import { MONO_STACK, SCRIPT_FONTS } from "./fonts";
 import { darkerShade, readableOn, shadesOf, WHITE } from "./palette";
 
 /** The theme's names for the person's main and second colours. */
-export const ACCENT = "accent";
-export const SECONDARY = "secondary";
+const ACCENT = "accent";
+const SECONDARY = "secondary";
 
 /** The colour of a menu's action that takes something away: a menu writes its words in the colour itself, so it is the readable one. */
 export const REMOVES = "var(--mantine-color-red-text)";
 
 /** Root variables the person's look sets: every font size is multiplied by the first, every fixed corner by the second. */
-export const TEXT_SCALE_VAR = "--app-text-scale";
+const TEXT_SCALE_VAR = "--app-text-scale";
 export const CORNER_SCALE_VAR = "--app-corner-scale";
 
 /** How much each corner choice rounds the theme's radii, and each density its spacing. */
@@ -59,6 +60,9 @@ const scaleOf = (colour: AccentColor): { shades: MantineColorsTuple; shade: Mant
   const { shades, index } = shadesOf(colour);
   return { shades, shade: { light: index, dark: darkerShade(index) } };
 };
+
+/** The room a menu leaves to the edge of the window. */
+const MENU_EDGE_PX = 5;
 
 /** Marks the chosen words of a list that can be searched, so typing replaces them; an open list is already being searched. */
 const selectChosen = (field: HTMLInputElement): void => {
@@ -109,10 +113,16 @@ export const themeWith = ({ colors, corners, density }: Pick<AppAppearance, "col
       Alert: Alert.extend({ defaultProps: { closeButtonLabel: closeLabel } }),
       /** A dialog's name is its largest heading. Its close button is an icon; its name is what a screen reader says for it. */
       Modal: Modal.extend({ defaultProps: { radius: "lg", centered: true, closeButtonProps: { "aria-label": closeLabel } }, styles: { title: { fontSize: "var(--mantine-font-size-lg)", fontWeight: 600, lineHeight: "var(--mantine-line-height)" } } }),
+      /** A window that opens beside its button keeps within the page of a narrow phone, whatever width it asks for. */
+      Popover: Popover.extend({ styles: { dropdown: { maxWidth: "calc(100vw - 2 * var(--mantine-spacing-md))" } } }),
+      /** A menu longer than the room beside its button scrolls, so its last entries stay in reach on a low screen. */
+      Menu: Menu.extend({ defaultProps: { middlewares: { flip: true, shift: true, size: { padding: MENU_EDGE_PX } } }, styles: { dropdown: { overflowY: "auto" } } }),
       /** A list opens when the person presses its field or types in it, never because a dialog put the focus there. What they type then looks for a choice in place of the chosen one, and Enter takes the first that fits. */
       Select: Select.extend({ defaultProps: { openOnFocus: false, selectFirstOptionOnChange: true, onFocus: ({ currentTarget }) => { selectChosen(currentTarget); }, onClick: ({ currentTarget }) => { selectChosen(currentTarget); } } }),
       MultiSelect: MultiSelect.extend({ defaultProps: { openOnFocus: false, selectFirstOptionOnChange: true } }),
       Autocomplete: Autocomplete.extend({ defaultProps: { openOnFocus: false } }),
+      /** A number can be typed with the digits of the person's own keyboard. */
+      NumberInput: NumberInput.extend({ defaultProps: { onChangeCapture: takeEveryDigit } }),
       TagsInput: TagsInput.extend({ defaultProps: { openOnFocus: false } }),
     },
   });

@@ -27,6 +27,9 @@ export interface FindRequest {
   readonly hours: number;
 }
 
+/** The fewest hours an agent can look for work and do it. */
+const FEWEST_HOURS = 1;
+
 /** The key of the entry in use, the one offered first; empty when the catalog holds none. */
 const inUse = (all: readonly { key: string; inUse: boolean }[]): string => (all.find((entry) => entry.inUse) ?? all[0])?.key ?? "";
 
@@ -54,9 +57,10 @@ const FindWay = ({ about, busy, failure, onFind }: Readonly<{ about: string; bus
   const { t } = useTranslation(NAMESPACES.plans);
   const [sought, setSought] = useState<FindRequest["sought"]>(SOUGHT.anything);
   const [hours, setHours] = useState<number | null>(null);
+  const isForHours = hours !== null && hours >= FEWEST_HOURS;
   return (
     <Way title={t("new.find.title")} about={about}>
-      <form onSubmit={(event) => { event.preventDefault(); if (hours !== null) onFind({ sought, hours }); }}>
+      <form onSubmit={(event) => { event.preventDefault(); if (isForHours) onFind({ sought, hours }); }}>
         <Stack gap="sm">
           <SegmentedControl
             aria-label={t("new.find.sought")}
@@ -66,8 +70,8 @@ const FindWay = ({ about, busy, failure, onFind }: Readonly<{ about: string; bus
           />
           {failure !== null && <StateView state={{ kind: "failed", message: failure }} />}
           <Group align="flex-end" gap="xs">
-            <NumberInput style={{ flex: 1 }} label={t("new.find.hours")} required value={hours ?? ""} onChange={(value) => { setHours(typeof value === "number" ? value : null); }} min={1} allowDecimal={false} allowNegative={false} />
-            <Button type="submit" variant="light" leftSection={<IconSparkles size={16} />} loading={busy} disabled={hours === null}>
+            <NumberInput style={{ flex: 1 }} label={t("new.find.hours")} required value={hours ?? ""} onChange={(value) => { setHours(typeof value === "number" ? value : null); }} min={FEWEST_HOURS} allowDecimal={false} allowNegative={false} />
+            <Button type="submit" variant="light" leftSection={<IconSparkles size={16} />} loading={busy} disabled={!isForHours}>
               {t("new.find.go")}
             </Button>
           </Group>

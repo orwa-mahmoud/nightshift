@@ -8,7 +8,7 @@ import { clickCall } from "@shared/catalog/context";
 import { tableActionKey } from "@shared/table/CatalogTable";
 import { PageMenu, PageMenuProvider, usePageMenuRegistry } from "@shared/ui/PageActions";
 import { useQueryClient } from "@tanstack/react-query";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -189,6 +189,21 @@ describe("the decisions list", () => {
     await userEvent.click(await screen.findByRole("button", { name: "More actions" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Go one by one" }));
     expect(await screen.findByTestId("one-by-one-left")).toHaveTextContent("2 left");
+  });
+
+  it("answers only the decisions the dialog named, not one that came while it was open", async () => {
+    let listed = [DECISION, SECOND];
+    stubFetch((request) => serve(listed)(request));
+    open("/decisions", <><Reread /><DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} /></>);
+    await userEvent.click(await screen.findByRole("button", { name: "Approve all" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    listed = [...listed, { ...DECISION, id: "z9zz", title: "Drop the old flag", text: "Nobody sets it." }];
+    fireEvent.click(screen.getByRole("button", { name: "Read again", hidden: true }));
+    await waitFor(() => { expect(titles()).toHaveLength(3); });
+    expect(dialog.queryByText("Drop the old flag")).toBeNull();
+    await userEvent.click(dialog.getByRole("button", { name: "Approve · 2" }));
+    await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
+    expect(sent.map(({ url }) => url).sort()).toEqual([`/api/projects/p1/decisions/${SECOND.id}`, `/api/projects/p1/decisions/${DECISION.id}`]);
   });
 
   it("says why when Nightshift refuses the answers, and keeps the decisions open", async () => {

@@ -28,18 +28,20 @@ export const BulkAnswerActions = ({ projectId, decisions }: Readonly<{ projectId
   const { t } = useTranslation(NAMESPACES.decisions);
   const queryClient = useQueryClient();
   const walk = useActionClick(WALK_ACTIONS.start);
-  const [asked, setAsked] = useState<BulkAnswer | null>(null);
+  /** The answer asked about and the decisions it was asked for: one that comes while the dialog is open is not answered with them. */
+  const [asked, setAsked] = useState<{ readonly answer: BulkAnswer; readonly keys: readonly string[] } | null>(null);
   const [done, setDone] = useState(0);
   const answering = useMutation({
-    mutationFn: async (answer: BulkAnswer) => {
+    mutationFn: async ({ answer, covered }: Readonly<{ answer: BulkAnswer; covered: readonly ProjectDecision[] }>) => {
       setDone(0);
-      const result = await answerEach(decisions, answer, () => { setDone((count) => count + 1); });
-      await Promise.all([...new Set(decisions.map((decision) => decision.projectId))].map((projectId) => refreshDecisions(queryClient, projectId)));
+      const result = await answerEach(covered, answer, () => { setDone((count) => count + 1); });
+      await Promise.all([...new Set(covered.map((decision) => decision.projectId))].map((projectId) => refreshDecisions(queryClient, projectId)));
       return result;
     },
     onSuccess: ({ failed }) => { if (failed === 0) setAsked(null); },
   });
   const offered = decisions.length >= FEWEST_AT_ONCE;
+  const waiting = decisions.filter((decision) => asked?.keys.includes(decisionKey(decision)));
 
   useAction(
     () => ({
@@ -51,33 +53,33 @@ export const BulkAnswerActions = ({ projectId, decisions }: Readonly<{ projectId
       },
       isAvailable: () => offered,
       run: async (args) => {
-        const { answered, failed } = await answering.mutateAsync(args.answer as BulkAnswer);
+        const { answered, failed } = await answering.mutateAsync({ answer: args.answer as BulkAnswer, covered: decisions });
         return { answered, failed };
       },
     }),
     [decisions.map((decision) => decision.id).join("|")],
   );
 
-  const covered = t("bulk.shown", { number: decisions.length });
+  const group = t("bulk.shown", { number: decisions.length });
   return (
     <>
       {offered && (
         <>
-          <PageAction group={covered} label={t("walk.start")} icon={<IconPlayerPlay size={16} />} onClick={() => { walk.send({ projectId, decisionIds: decisions.map(decisionKey) }); }} />
+          <PageAction group={group} label={t("walk.start")} icon={<IconPlayerPlay size={16} />} onClick={() => { walk.send({ projectId, decisionIds: decisions.map(decisionKey) }); }} />
           {BULK_ANSWERS.map((answer) => (
-            <PageAction key={answer} group={covered} label={t(`bulk.${answer}`)} icon={ICONS[answer]} onClick={() => { answering.reset(); setAsked(answer); }} />
+            <PageAction key={answer} group={group} label={t(`bulk.${answer}`)} icon={ICONS[answer]} onClick={() => { answering.reset(); setAsked({ answer, keys: decisions.map(decisionKey) }); }} />
           ))}
         </>
       )}
       {walk.problem !== null && <StateView state={{ kind: "failed", message: walk.problem }} />}
       <BulkAnswerDialog
-        answer={asked}
-        decisions={decisions}
+        answer={asked?.answer ?? null}
+        decisions={answering.isPending ? answering.variables.covered : waiting}
         pending={answering.isPending}
         done={done}
         result={answering.data}
         onClose={() => { setAsked(null); }}
-        onConfirm={(answer) => { answering.mutate(answer); }}
+        onConfirm={(answer) => { answering.mutate({ answer, covered: waiting }); }}
       />
     </>
   );

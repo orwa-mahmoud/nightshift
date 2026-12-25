@@ -1,9 +1,10 @@
 //! Where a shift's records are filed: the archive folder it gets, and one that is there already.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 
+use nightshift_infra::paths::shown;
 use nightshift_infra::site::Site;
+use nightshift_infra::state_dir::files_below;
 use nightshift_infra::{archive, archive_journal, drafts, receipts, records, work_target};
 
 use super::fail;
@@ -26,28 +27,15 @@ pub(super) fn filed(site: &Site, key: &str) -> String {
 
 /// Every `.md` page under `group` that is not hidden, relative to it.
 pub(super) fn pages_under(group: &Path, only_md: bool) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut stack = vec![group.to_path_buf()];
-    while let Some(d) = stack.pop() {
-        for e in fs::read_dir(&d)
-            .into_iter()
-            .flatten()
-            .filter_map(Result::ok)
-        {
-            let p = e.path();
+    let mut out: Vec<String> = files_below(group)
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .filter(|e| {
             let name = e.file_name().to_string_lossy().into_owned();
-            if e.file_type().is_ok_and(|t| t.is_dir()) {
-                stack.push(p);
-            } else if e.file_type().is_ok_and(|t| t.is_file())
-                && !name.starts_with('.')
-                && (!only_md || Path::new(&name).extension().is_some_and(|x| x == "md"))
-            {
-                if let Ok(r) = p.strip_prefix(group) {
-                    out.push(r.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/"));
-                }
-            }
-        }
-    }
+            let md = Path::new(&name).extension().is_some_and(|x| x == "md");
+            !name.starts_with('.') && (md || !only_md)
+        })
+        .filter_map(|e| Some(shown(e.path().strip_prefix(group).ok()?)))
+        .collect();
     out.sort();
     out
 }

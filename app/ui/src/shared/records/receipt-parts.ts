@@ -136,7 +136,7 @@ export const saysNone = (blocks: readonly Block[]): boolean => {
 };
 
 /** One check as the receipt's verification section writes it. */
-export interface StatedCheck {
+interface StatedCheck {
   /** The command the line names in code; null for a line that names none. */
   readonly command: string | null;
   readonly said: readonly Inline[];
@@ -196,8 +196,8 @@ export const statedChecks = (blocks: readonly Block[]): { readonly checks: reado
 });
 
 /** What a file a receipt names as evidence is. */
-export const EVIDENCE_FORMS = { image: "image", clip: "clip", file: "file" } as const;
-export type EvidenceForm = (typeof EVIDENCE_FORMS)[keyof typeof EVIDENCE_FORMS];
+const EVIDENCE_FORMS = { image: "image", clip: "clip", file: "file" } as const;
+type EvidenceForm = (typeof EVIDENCE_FORMS)[keyof typeof EVIDENCE_FORMS];
 
 export interface EvidenceFile {
   readonly form: EvidenceForm;
@@ -207,7 +207,7 @@ export interface EvidenceFile {
 }
 
 /** Two pictures of one thing, taken before and after the change. */
-export interface EvidencePair {
+interface EvidencePair {
   readonly before: EvidenceFile;
   readonly after: EvidenceFile;
 }
@@ -222,7 +222,7 @@ export interface Measure {
 }
 
 /** A receipt's evidence by its kind. */
-export interface EvidenceParts {
+interface EvidenceParts {
   readonly pairs: readonly EvidencePair[];
   readonly images: readonly EvidenceFile[];
   readonly clips: readonly EvidenceFile[];
@@ -385,6 +385,8 @@ export interface AnsweredCriterion {
   readonly answer: CriterionAnswer;
   /** The check or evidence the receipt gives for its answer. */
   readonly proof: readonly Inline[];
+  /** What the receipt writes under that line. */
+  readonly more: readonly Block[];
 }
 
 const ANSWER_WORDS = /^(met|not met|not checked)\b[\s:.—–-]*/i;
@@ -393,16 +395,27 @@ const ANSWERS_BY_WORD: ReadonlyMap<string, CriterionAnswer> = new Map([
   ["not met", CRITERION_ANSWERS.notMet],
 ]);
 
-const answerOf = (inline: readonly Inline[]): { readonly answer: CriterionAnswer; readonly proof: readonly Inline[] } => {
+/** An answer that is all its bold words say. */
+const ONLY_ANSWER = /^(?:met|not met|not checked)[\s:.—–-]*$/i;
+
+/** A line's runs, with an answer written in bold as plain words. */
+const withPlainAnswer = (inline: readonly Inline[]): readonly Inline[] => {
+  const [first, ...rest] = inline;
+  const bold = first?.kind === "strong" ? plainText(first.children) : "";
+  return ONLY_ANSWER.test(bold) ? [{ kind: "text", text: bold }, ...rest] : inline;
+};
+
+const answerOf = ({ inline: written, children: more }: ListItem): Pick<AnsweredCriterion, "answer" | "proof" | "more"> => {
+  const inline = withPlainAnswer(written);
   const first = inline[0];
   const said = first?.kind === "text" ? ANSWER_WORDS.exec(first.text) : null;
-  if (first?.kind !== "text" || said === null) return { answer: CRITERION_ANSWERS.notChecked, proof: inline };
+  if (first?.kind !== "text" || said === null) return { answer: CRITERION_ANSWERS.notChecked, proof: inline, more };
   const rest = first.text.slice(said[0].length);
   const proof = [...(rest === "" ? [] : [{ ...first, text: rest }]), ...inline.slice(1)];
   const answer = ANSWERS_BY_WORD.get((said[1] ?? "").toLowerCase()) ?? CRITERION_ANSWERS.notChecked;
   // "Met" with nothing to show for it is a claim, not an answer.
-  const proven = plainText(proof).trim() !== "";
-  return { answer: answer === CRITERION_ANSWERS.met && !proven ? CRITERION_ANSWERS.notChecked : answer, proof };
+  const proven = plainText(proof).trim() !== "" || more.length > 0;
+  return { answer: answer === CRITERION_ANSWERS.met && !proven ? CRITERION_ANSWERS.notChecked : answer, proof, more };
 };
 
 /**
@@ -412,12 +425,13 @@ const answerOf = (inline: readonly Inline[]): { readonly answer: CriterionAnswer
  * hand, the answers stand alone under their numbers.
  */
 export const answeredCriteria = (promised: readonly string[], blocks: readonly Block[]): AnsweredCriterion[] => {
-  const answers = blocks.flatMap((block) => (block.kind === "list" ? block.items.map((item) => answerOf(item.inline)) : []));
+  const answers = blocks.flatMap((block) => (block.kind === "list" ? block.items.map(answerOf) : []));
   const count = promised.length > 0 ? promised.length : answers.length;
   return Array.from({ length: count }, (_, index) => ({
     number: index + 1,
     text: promised[index] ?? "",
     answer: answers[index]?.answer ?? CRITERION_ANSWERS.notChecked,
     proof: answers[index]?.proof ?? [],
+    more: answers[index]?.more ?? [],
   }));
 };

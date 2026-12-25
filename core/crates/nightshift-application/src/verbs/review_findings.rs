@@ -10,7 +10,7 @@ use nightshift_domain::review_page::{self, Verdict};
 use nightshift_domain::review_step::Step;
 use nightshift_domain::shift_records::{agent_name, AgentRole};
 use nightshift_infra::clock::{local_now, Precision};
-use nightshift_infra::lock::PidLock;
+use nightshift_infra::lock::LONG_WAIT;
 use nightshift_infra::review_steps::{Said, Steps};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
@@ -20,9 +20,6 @@ pub(super) const FINDING: &str = "finding";
 pub(super) const FINISH: &str = "finish";
 pub(super) const SET_ASIDE: &str = "set-aside";
 const SERIOUS: &str = "--serious";
-/// How many times the site lock is tried, 0.2 seconds apart.
-const LOCK_TRIES: u32 = 50;
-
 /// Whether `args` ask for one of these actions.
 pub fn is_one(args: &[String]) -> bool {
     let mut rest = args.iter();
@@ -344,16 +341,12 @@ impl Review {
 
 fn work(a: &Args) -> Result<(), u8> {
     let review = open(a)?;
-    let _held = review
-        .site
-        .path("lock")
-        .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))
-        .ok_or_else(|| {
-            super::refuse(
-                "lock another change to the records holds the site lock",
-                Some("run this again in a moment"),
-            )
-        })?;
+    let _held = review.site.hold(LONG_WAIT).ok_or_else(|| {
+        super::refuse(
+            "lock another change to the records holds the site lock",
+            Some("run this again in a moment"),
+        )
+    })?;
     match a.action.as_str() {
         FINDING => review.finding(a),
         FINISH => review.finish(),

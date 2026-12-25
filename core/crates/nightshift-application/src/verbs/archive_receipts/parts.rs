@@ -269,7 +269,7 @@ pub(super) fn redraw_live(site: &Site, group: &Path, run_rel: &str) {
     }
     let rel = |p: &Path| {
         p.strip_prefix(site.state().root())
-            .map_or_default(|r| r.to_string_lossy().replace('\\', "/"))
+            .map_or_default(nightshift_infra::paths::shown)
     };
     let moves = [(run_rel.to_owned(), format!("{}/{run_rel}", rel(group)))];
     if let Err(why) = nightshift_infra::trail::refresh(site, &moves) {

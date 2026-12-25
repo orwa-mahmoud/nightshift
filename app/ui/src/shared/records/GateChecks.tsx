@@ -9,7 +9,7 @@ import { byCategory } from "./check-categories";
 import { isoOfEpoch } from "@core/time";
 
 
-export const CHECK_COLOURS: Readonly<Record<CheckResult, string>> = {
+const CHECK_COLOURS: Readonly<Record<CheckResult, string>> = {
   [CHECK_RESULTS.passed]: "teal",
   [CHECK_RESULTS.failed]: "red",
   [CHECK_RESULTS.skipped]: "gray",

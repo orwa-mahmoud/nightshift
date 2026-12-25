@@ -143,7 +143,8 @@ export const useDictation = (onWords: (words: string) => void): Dictation => {
   useEffect(
     () => () => {
       wanted.current = false;
-      session.current?.cancel();
+      // The words still being made out are heard to their end, and kept with the text.
+      session.current?.finish();
     },
     [],
   );

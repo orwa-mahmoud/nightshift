@@ -39,7 +39,7 @@ const receiptOrder = (shift: ShiftDetail): readonly ReceiptLink[] => {
 };
 
 /** A receipt's evidence: the files in the folder named after it, which may have no receipt of its own. */
-export interface EvidenceGroup {
+interface EvidenceGroup {
   readonly folder: string;
   readonly receipt: ReceiptLink | null;
   readonly files: readonly EvidenceLink[];

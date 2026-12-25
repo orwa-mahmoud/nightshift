@@ -11,11 +11,11 @@ import { WALL_AT } from "./room";
 
 /** How far before the wall somebody stands to reach a paper. */
 const AT_BOARD = 0.85;
-export const FACING_PERSON = 0;
+const FACING_PERSON = 0;
 export const FACING_WALL = Math.PI;
 
 /** What a room is measured by. */
-export interface Furnished {
+interface Furnished {
   readonly size: RoomSize;
   readonly places: DeskPlaces;
   /** The middle of the bench, along the wall. */

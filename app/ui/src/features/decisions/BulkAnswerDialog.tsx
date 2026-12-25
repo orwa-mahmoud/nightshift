@@ -67,7 +67,7 @@ export const BulkAnswerDialog = ({ answer, decisions, pending, done, result, onC
             <Button variant="default" disabled={pending} onClick={onClose}>
               {tCommon("actions.cancel")}
             </Button>
-            <Button color={ANSWER_COLOURS[answer]} loading={pending} onClick={() => { onConfirm(answer); }}>
+            <Button color={ANSWER_COLOURS[answer]} loading={pending} disabled={count === 0} onClick={() => { onConfirm(answer); }}>
               {t(`answer.do.${answer}`)} · {count}
             </Button>
           </Group>

@@ -49,7 +49,7 @@ export const fencedBlock = (body: string): string | null => {
 };
 
 /** An entry's text as a form edits it: the heading's own line apart from everything around it. */
-export interface SplitText {
+interface SplitText {
   readonly before: string;
   /** The heading's line as written; null when the text has none. */
   readonly heading: string | null;

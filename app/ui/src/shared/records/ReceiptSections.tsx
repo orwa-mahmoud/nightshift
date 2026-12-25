@@ -1,10 +1,10 @@
 import { CRITERION_ANSWERS } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Group, List, Paper, Spoiler, Stack, Text, Tooltip } from "@mantine/core";
+import { Badge, Group, Paper, Spoiler, Stack, Text, Tooltip } from "@mantine/core";
 import type { BlockContext } from "@shared/markdown/Blocks";
 import { Blocks } from "@shared/markdown/Blocks";
 import { InlineRuns } from "@shared/markdown/InlineText";
-import type { Block, Inline } from "@shared/markdown/parse";
+import type { Block, ListItem } from "@shared/markdown/parse";
 import { plainText } from "@shared/markdown/parse";
 import { withKeys } from "@shared/ui/keys";
 import { IconFile, IconGitCommit } from "@tabler/icons-react";
@@ -80,28 +80,24 @@ export const Cards = ({ blocks, context }: Readonly<{ blocks: readonly Block[]; 
   </Stack>
 );
 
-/** The steps to see the result working, numbered, whether the receipt numbered them or not. */
-export const Steps = ({ blocks, context }: Readonly<{ blocks: readonly Block[]; context: BlockContext }>) => {
-  const steps = blocks.flatMap((block): { inline: readonly Inline[]; children: readonly Block[] }[] => {
-    if (block.kind === "list") return block.items.map((item) => ({ inline: item.inline, children: item.children }));
-    return block.kind === "paragraph" ? [{ inline: block.inline, children: [] }] : [{ inline: [], children: [block] }];
-  });
-  return (
-    <List type="ordered" size="sm" spacing="xs" data-testid="receipt-steps">
-      {withKeys(steps, (step) => JSON.stringify(step)).map(({ key, item: step }) => (
-        <List.Item key={key}>
-          <InlineRuns inline={step.inline} context={context} />
-          {step.children.length > 0 && <Blocks blocks={step.children} context={context} gap={4} />}
-        </List.Item>
-      ))}
-    </List>
-  );
+/** Some steps as numbered lists, whether the receipt numbered them or not. With no list at all, each block is a step; beside one, it is words around the steps. */
+const numbered = (blocks: readonly Block[]): readonly Block[] => {
+  if (blocks.some((block) => block.kind === "list")) return blocks.map((block) => (block.kind === "list" ? { ...block, ordered: true } : block));
+  const items = blocks.map((block): ListItem => (block.kind === "paragraph" ? { checked: null, inline: block.inline, children: [] } : { checked: null, inline: [], children: [block] }));
+  return [{ kind: "list", ordered: true, start: 1, items }];
 };
 
-/** The lines of a block the outputs list: each item of a list, a paragraph as one line, nothing of any other block. */
-const outputLines = (block: Block): (readonly Inline[])[] => {
-  if (block.kind === "list") return block.items.map((item) => item.inline);
-  return block.kind === "paragraph" ? [block.inline] : [];
+/** The steps to see the result working. */
+export const Steps = ({ blocks, context }: Readonly<{ blocks: readonly Block[]; context: BlockContext }>) => (
+  <div data-testid="receipt-steps">
+    <Blocks blocks={numbered(blocks)} context={context} />
+  </div>
+);
+
+/** The lines of a block the outputs list, each with what stands under it: each item of a list, a paragraph as one line, nothing of any other block. */
+const outputLines = (block: Block): readonly Pick<ListItem, "inline" | "children">[] => {
+  if (block.kind === "list") return block.items;
+  return block.kind === "paragraph" ? [{ inline: block.inline, children: [] }] : [];
 };
 
 /** What the item left behind: each commit by its hash, each file by its path, each link where it leads. */
@@ -112,13 +108,16 @@ export const Outputs = ({ blocks, context }: Readonly<{ blocks: readonly Block[]
   return (
     <Stack gap={6} data-testid="receipt-outputs">
       {withKeys(lines, (line) => JSON.stringify(line)).map(({ key, item: line }) => {
-        const commit = line.find((shift) => shift.kind === "code" && isCommit(shift.text));
+        const commit = line.inline.find((shift) => shift.kind === "code" && isCommit(shift.text));
         return (
           <Group key={key} gap="xs" wrap="nowrap" align="flex-start" data-output={commit === undefined ? "file" : "commit"}>
             {commit === undefined ? <IconFile size={16} style={{ flex: "none", marginTop: 2 }} /> : <IconGitCommit size={16} style={{ flex: "none", marginTop: 2 }} aria-label={t("receipt.commit")} />}
-            <Text size="sm" style={{ overflowWrap: "anywhere" }}>
-              <InlineRuns inline={line} context={context} />
-            </Text>
+            <Stack gap={4} style={{ minWidth: 0 }}>
+              <Text size="sm" style={{ overflowWrap: "anywhere" }}>
+                <InlineRuns inline={line.inline} context={context} />
+              </Text>
+              {line.children.length > 0 && <Blocks blocks={line.children} context={context} gap={4} />}
+            </Stack>
           </Group>
         );
       })}
@@ -129,8 +128,8 @@ export const Outputs = ({ blocks, context }: Readonly<{ blocks: readonly Block[]
 
 const CRITERION_COLOURS = { [CRITERION_ANSWERS.met]: "teal", [CRITERION_ANSWERS.notMet]: "red", [CRITERION_ANSWERS.notChecked]: "gray" } as const;
 
-/** What the item promised, one line for each criterion: the answer, the criterion, and what shows it. */
-export const Criteria = ({ criteria, context }: Readonly<{ criteria: readonly AnsweredCriterion[]; context: BlockContext }>) => {
+/** What the item promised, one line for each criterion: the answer, the criterion, and what shows it. The section's other words, its `notes`, stand below. */
+export const Criteria = ({ criteria, notes, context }: Readonly<{ criteria: readonly AnsweredCriterion[]; notes: readonly Block[]; context: BlockContext }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   return (
     <Stack gap="xs" data-testid="receipt-criteria">
@@ -148,9 +147,11 @@ export const Criteria = ({ criteria, context }: Readonly<{ criteria: readonly An
                 <InlineRuns inline={criterion.proof} context={context} />
               </Text>
             )}
+            {criterion.more.length > 0 && <Blocks blocks={criterion.more} context={context} gap={4} />}
           </Stack>
         </Group>
       ))}
+      {notes.length > 0 && <Blocks blocks={notes} context={context} />}
     </Stack>
   );
 };
