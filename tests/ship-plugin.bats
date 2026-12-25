@@ -49,10 +49,16 @@ case " $* " in
       */issues/*/comments\?*) cat "$HUB/comments.json" 2>/dev/null || echo '[]' ;;
       */pulls/*) echo '{"title":"the title"}' ;;
       */check-runs\?*)
-        # The check ends on the second look.
-        looks=$(($(cat "$HUB/looks" 2>/dev/null || echo 0) + 1)); echo "$looks" >"$HUB/looks"
+        # The checks end on the second look at them all.
+        looks=$(cat "$HUB/looks" 2>/dev/null || echo 0)
+        case "$path" in *check_name=all-checks*) looks=$((looks + 1)); echo "$looks" >"$HUB/looks" ;; esac
         if [ "$looks" -lt 2 ]; then echo '{"check_runs":[{"status":"in_progress","conclusion":null}]}'
-        else printf '{"check_runs":[{"status":"completed","conclusion":"%s"}]}\n' "${CHECK:-success}"; fi ;;
+        else
+          ended="${CHECK:-success}"
+          # SCAN is how the second skill scan ended, when it is not as the rest.
+          case "$path" in *check_name=NVIDIA%20SkillSpector*) ended="${SCAN:-$ended}" ;; esac
+          printf '{"check_runs":[{"status":"completed","conclusion":"%s"}]}\n' "$ended"
+        fi ;;
       */status) echo '{"statuses":[{"context":"Release merge authorization","state":"pending"}]}' ;;
       *) echo "gh: unexpected $*" >&2; exit 1 ;;
     esac
@@ -120,6 +126,21 @@ plugin_release() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"did not come"* ]] || false
   [ ! -e "$HUB/merges" ]
+}
+
+@test "a skill scan with a serious finding leaves the pull request open" {
+  on_hub release/pin-core-0.3.0 open null made
+  SCAN=failure run "$SCRIPT" pin 0.3.0 made
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"NVIDIA SkillSpector of made ended in failure"* ]] || false
+  [ ! -e "$HUB/merges" ]
+}
+
+# A job renamed in its workflow would leave the release run waiting for a check that never comes.
+@test "every check the release run waits for is a job of a workflow" {
+  while IFS= read -r check; do
+    grep -rqxE "    name: $check|  $check:" "$BATS_TEST_DIRNAME/../.github/workflows" || { echo "no job reports $check"; false; }
+  done < <(. "$SCRIPT" && printf '%s\n' "${REQUIRED_CHECKS[@]}")
 }
 
 @test "a pin that is merged already is said and skipped" {

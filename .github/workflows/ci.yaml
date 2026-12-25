@@ -19,7 +19,7 @@ permissions:
   contents: read
   pull-requests: read
 
-# One required check: all-checks. It always runs, needs every other job, and fails unless the
+# One required check for this workflow: all-checks. It always runs, needs every other job, and fails unless the
 # change classification succeeded and every job either passed or was skipped for a path class the
 # pull request does not touch. A job added here joins its `needs`, and the ruleset on main never
 # changes. Workflow-level `paths` would skip the whole workflow and leave that check pending.

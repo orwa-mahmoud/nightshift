@@ -26,7 +26,8 @@
 # shellcheck source=.github/release-merge-gate.sh
 . "$(dirname "${BASH_SOURCE[0]}")/release-merge-gate.sh"
 
-REQUIRED_CHECK='all-checks'
+# The checks main requires; .github/workflows/skill-scanners.yml reports the last two.
+REQUIRED_CHECKS=('all-checks' 'Cisco skill-scanner' 'NVIDIA SkillSpector')
 # The core and the app are released from one pull request, the plugin from its own.
 RELEASE_BRANCH='release-please--branches--main'
 PLUGIN_BRANCH="$RELEASE_BRANCH--components--plugin"
@@ -68,15 +69,23 @@ pull_of() {
       .head.sha, .user.login] | @tsv'
 }
 
-# checked <commit> — `success` once the required check passed; empty while it has not ended.
+# checked <commit> — `success` once every required check passed; empty while one has not ended.
 checked() {
-  local conclusion
-  conclusion=$(gh api "repos/$GITHUB_REPOSITORY/commits/$1/check-runs?check_name=$REQUIRED_CHECK&filter=latest" |
-    jq -r '.check_runs[0] // empty | select(.status == "completed") | .conclusion')
-  case "$conclusion" in
-    success | '') printf '%s' "$conclusion" ;;
-    *) stop "$REQUIRED_CHECK of $1 ended in $conclusion; its pull request stays open" ;;
-  esac
+  local check name conclusion waits=""
+  for check in "${REQUIRED_CHECKS[@]}"; do
+    name=$(jq -rn --arg name "$check" '$name | @uri') || return 1
+    conclusion=$(gh api "repos/$GITHUB_REPOSITORY/commits/$1/check-runs?check_name=$name&filter=latest" |
+      jq -r '.check_runs[0] // empty | select(.status == "completed") | .conclusion') || return 1
+    case "$conclusion" in
+      success) ;;
+      '') waits=yes ;;
+      *)
+        stop "$check of $1 ended in $conclusion; its pull request stays open"
+        return 1
+        ;;
+    esac
+  done
+  [ -n "$waits" ] || printf success
 }
 
 # authorized <commit> — the gate's state for the commit; empty until it reports.
@@ -207,7 +216,7 @@ ship_proposed() {
     stop "#$number is at $head by $author, not at $commit as this release made it; merge it by hand once it is read"
     return 1
   fi
-  wait_until "$REQUIRED_CHECK of #$number" checked "$head" >/dev/null || return 1
+  wait_until "a pass of every required check of #$number" checked "$head" >/dev/null || return 1
   wait_until "$AUTHORIZATION of #$number" authorized "$head" >/dev/null || return 1
   title=$(title_of "$number") || return 1
   merge "$number" "$head" "$title"
@@ -274,7 +283,7 @@ ship_release() {
     return 1
   fi
   only_release_files origin/main "$head" "$version" || return 1
-  wait_until "$REQUIRED_CHECK of #$number" checked "$head" >/dev/null || return 1
+  wait_until "a pass of every required check of #$number" checked "$head" >/dev/null || return 1
   # The gate reports that a releaser is needed; the one who merged this release is that releaser.
   wait_until "$AUTHORIZATION of #$number" authorized "$head" >/dev/null || return 1
   title=$(title_of "$number") || return 1

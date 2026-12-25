@@ -164,6 +164,9 @@ Windows (under PowerShell 5.1 and 7), the Bats suite on Ubuntu and macOS (system
 remote SSH and devcontainer fixtures. Changes to the app, the core or plugin code run the app's
 types, lint, tests and build on Ubuntu and its server tests on macOS and Windows, and install a
 packaged release in clean containers. Lint and plugin validation run for the files they cover.
+Two skill scans, `Cisco skill-scanner` and `NVIDIA SkillSpector`, are required as well: a serious
+finding in a shipped skill keeps the pull request from merging. They report on every pull request,
+and scan when it changes a skill.
 
 A test of behaviour the core implements once for every platform belongs in the core's Rust suite.
 Bats and the PowerShell scripts under `tests/windows/` hold what needs a real process, file
