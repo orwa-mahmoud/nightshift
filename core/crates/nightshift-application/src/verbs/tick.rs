@@ -4,7 +4,7 @@
 //! its records, is refused with the repair.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use nightshift_domain::punch::{self, Item, ItemState};
 use nightshift_infra::closing;
@@ -38,51 +38,13 @@ pub fn run(args: &[String]) -> u8 {
         }
     };
     let file = site.path("punch-list").unwrap_or_default();
-    let text = is_plain_file(&file)
-        .then(|| fs::read_to_string(&file).ok())
-        .flatten();
-    let Some(text) = text else {
-        if let Some(damage) = nightshift_infra::punch_file::unread(&file) {
-            let name = site.name("punch-list");
-            return refuse(
-                &format!("item {name} cannot be read: {}", damage.why),
-                damage.repair,
-            );
-        }
-        return refuse(
-            &format!("item no punch list at {}", site.name("punch-list")),
-            "start a shift with Start, which writes the shift's punch list",
-        );
+    let text = match read_list(&site, &file) {
+        Ok(text) => text,
+        Err(code) => return code,
     };
-    let named = punch::items_named(&text, &want);
-    if named.len() > 1 {
-        let each: Vec<String> = named
-            .iter()
-            .map(|(_, item)| {
-                let shares_id = named.iter().filter(|(_, i)| i.id == item.id).count() > 1;
-                id_or_label(item, shares_id)
-            })
-            .collect();
-        return refuse(
-            &format!(
-                "item {want} names more than one item in {}: {}",
-                site.name("punch-list"),
-                each.join(", ")
-            ),
-            &format!(
-                "name the one you mean by its id or its whole label: {}",
-                each.join(", ")
-            ),
-        );
-    }
-    let Some((nth, item)) = named.into_iter().next() else {
-        return refuse(
-            &format!("item no item {want} in {}", site.name("punch-list")),
-            &format!(
-                "name an open item by its number, its id or its whole label: {}",
-                open_names(&text)
-            ),
-        );
+    let (nth, item) = match the_one_named(&site, &text, &want) {
+        Ok(found) => found,
+        Err(code) => return code,
     };
     match item.state {
         ItemState::Ticked => {
@@ -108,6 +70,63 @@ pub fn run(args: &[String]) -> u8 {
             2
         }
     }
+}
+
+/// The punch list at `file`, or the refusal already printed.
+fn read_list(site: &Site, file: &Path) -> Result<String, u8> {
+    let text = is_plain_file(file)
+        .then(|| fs::read_to_string(file).ok())
+        .flatten();
+    let Some(text) = text else {
+        if let Some(damage) = nightshift_infra::punch_file::unread(file) {
+            let name = site.name("punch-list");
+            return Err(refuse(
+                &format!("item {name} cannot be read: {}", damage.why),
+                damage.repair,
+            ));
+        }
+        return Err(refuse(
+            &format!("item no punch list at {}", site.name("punch-list")),
+            "start a shift with Start, which writes the shift's punch list",
+        ));
+    };
+    Ok(text)
+}
+
+/// The one item `want` names, with its place in the list, or the refusal already printed: no item,
+/// or more than one, answers to it.
+fn the_one_named(site: &Site, text: &str, want: &str) -> Result<(usize, Item), u8> {
+    let named = punch::items_named(text, want);
+    if named.len() > 1 {
+        let each: Vec<String> = named
+            .iter()
+            .map(|(_, item)| {
+                let shares_id = named.iter().filter(|(_, i)| i.id == item.id).count() > 1;
+                id_or_label(item, shares_id)
+            })
+            .collect();
+        return Err(refuse(
+            &format!(
+                "item {want} names more than one item in {}: {}",
+                site.name("punch-list"),
+                each.join(", ")
+            ),
+            &format!(
+                "name the one you mean by its id or its whole label: {}",
+                each.join(", ")
+            ),
+        ));
+    }
+    let Some((nth, item)) = named.into_iter().next() else {
+        return Err(refuse(
+            &format!("item no item {want} in {}", site.name("punch-list")),
+            &format!(
+                "name an open item by its number, its id or its whole label: {}",
+                open_names(text)
+            ),
+        ));
+    };
+    Ok((nth, item))
 }
 
 /// What the command line names: the item, and the shift and project it is looked for in.

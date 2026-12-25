@@ -226,41 +226,10 @@ pub(super) fn migrate_offer(r: &mut Report, plan: &[Record]) {
         return;
     }
     if let Some(why) = refused {
-        r.warn(said!(
-            "moveWaits",
-            "the move into layout {version} waits: {why}",
-            version = LAYOUT_VERSION,
-            why = why
-        ));
-        r.act(Act::Blocked, offered);
-        r.say(
-            said!(
-                "earlierLayoutWaits",
-                "Some of the project's records are in an earlier layout, and they cannot move yet: {why}",
-                why = why
-            ),
-            Some(said!(
-                "earlierLayoutWaits",
-                "Once that is settled, preview the move with ns migrate-state, then run it again with --apply. No file is deleted or overwritten."
-            )),
-        );
+        move_waits(r, why, offered);
         return;
     }
-    let conflicts: Vec<Said> = plan
-        .iter()
-        .filter_map(|p| match p {
-            Record::Conflict(a, _, why) if !why.is_empty() => {
-                Some(said!("conflictWhy", "{path} {why}", path = a, why = why))
-            }
-            Record::Conflict(a, b, _) => Some(said!(
-                "conflictDiffer",
-                "{path} and {other} differ",
-                path = a,
-                other = b
-            )),
-            _ => None,
-        })
-        .collect();
+    let conflicts = conflicts_of(plan);
     if conflicts.is_empty() {
         r.act(Act::Confirm, offered);
     } else {
@@ -280,6 +249,46 @@ pub(super) fn migrate_offer(r: &mut Report, plan: &[Record]) {
             ),
         );
     }
+}
+
+/// Says that the move into this layout waits, and for `why`.
+fn move_waits(r: &mut Report, why: &str, offered: Said) {
+    r.warn(said!(
+        "moveWaits",
+        "the move into layout {version} waits: {why}",
+        version = LAYOUT_VERSION,
+        why = why
+    ));
+    r.act(Act::Blocked, offered);
+    r.say(
+        said!(
+            "earlierLayoutWaits",
+            "Some of the project's records are in an earlier layout, and they cannot move yet: {why}",
+            why = why
+        ),
+        Some(said!(
+            "earlierLayoutWaits",
+            "Once that is settled, preview the move with ns migrate-state, then run it again with --apply. No file is deleted or overwritten."
+        )),
+    );
+}
+
+/// Each file of the plan that two places hold differently.
+fn conflicts_of(plan: &[Record]) -> Vec<Said> {
+    plan.iter()
+        .filter_map(|p| match p {
+            Record::Conflict(a, _, why) if !why.is_empty() => {
+                Some(said!("conflictWhy", "{path} {why}", path = a, why = why))
+            }
+            Record::Conflict(a, b, _) => Some(said!(
+                "conflictDiffer",
+                "{path} and {other} differ",
+                path = a,
+                other = b
+            )),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The deadline file against the policy's deadline.

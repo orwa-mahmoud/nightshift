@@ -216,8 +216,20 @@ pub(super) fn begin(site: &Site, o: &Opts, w: &Waiting) -> Result<Option<Begun>,
             Some("run this again to start the plan as it reads now"),
         ));
     }
+    move_plan(site, o, w, &name, snapshot).map(Some)
+}
+
+/// Moves the plan `w`, read as `snapshot`, to the shift named after `name`, while the move lock is
+/// held.
+fn move_plan(
+    site: &Site,
+    o: &Opts,
+    w: &Waiting,
+    name: &str,
+    snapshot: String,
+) -> Result<Begun, u8> {
     // Chosen again under the lock: another plan of this title may have taken the first choice.
-    let (dest, shift) = free_folder(site, &name)?;
+    let (dest, shift) = free_folder(site, name)?;
     w.leave_folder(site).map_err(|e| {
         crate::verbs::refuse(
             &format!("plan could not give {} its identity: {e}", w.dir.display()),
@@ -242,7 +254,7 @@ pub(super) fn begin(site: &Site, o: &Opts, w: &Waiting) -> Result<Option<Begun>,
             Some(&crate::verbs::write_again(site)),
         )
     })?;
-    settled(o, w, &list, &dest, &snapshot)?;
+    settled(o, w, &w.list(site), &dest, &snapshot)?;
     let how = match moved {
         folder_move::Moved::Renamed => "",
         folder_move::Moved::Copied => ", copied and verified",
@@ -253,11 +265,11 @@ pub(super) fn begin(site: &Site, o: &Opts, w: &Waiting) -> Result<Option<Begun>,
         site.records_name()
     ));
     links_follow(site, w, &shift);
-    Ok(Some(Begun {
+    Ok(Begun {
         shift,
         snapshot,
         held,
-    }))
+    })
 }
 
 /// Points the links to the plan `w` at the shift it became.

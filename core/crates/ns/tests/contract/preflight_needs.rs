@@ -2,7 +2,9 @@
 //! stopped boxes skipped, work orders under any heading, owner patterns old and new, a pattern
 //! `grep -E` refuses, policy verdicts, both formats, and the usage errors.
 
-use crate::support::{compare_writes, compare_writes_named, project_args, Fixture};
+use nightshift_domain::{decision, record};
+
+use crate::support::{compare_writes, compare_writes_named, native, project_args, Fixture};
 
 const TEMPLATE: &str =
     include_str!("../../../../../plugins/nightshift/config/nightshift-rules-template.json");
@@ -113,4 +115,50 @@ fn preflight_needs_refuses_as_the_shell_refuses() {
             p.join("missing").display().to_string(),
         ]
     });
+}
+
+/// Start parks each item the rules leave without a permission, under that item and in words the
+/// owner can read. A second start adds nothing, also once the owner answered or the list changed.
+#[test]
+fn park_needs_parks_an_item_once_under_its_own_name() {
+    let f = Fixture::new("pn-park");
+    f.file("state-version", "4\n");
+    rules(&f, r#"{"containers": {"policy": "deny"}}"#);
+    let list = |plain: u8, docker: u8| {
+        f.file("shifts/night/punch-list.md", &format!("# Punch List — night\n\n## Items\n\n- [ ] **{plain}. Tidy the notes.** <!-- id: aa11 -->\n- [ ] **{docker}. Start the \"orders\" stack.** <!-- id: bb22 -->\n  - Run `docker compose up -d`.\n"));
+    };
+    let park = |added: usize| {
+        let (out, err, code) = native(&f, "park-needs", &["--shift", "night"]);
+        assert_eq!(code, 0, "{out}{err}");
+        assert!(
+            out.ends_with(&format!("park-needs: added {added}\n")),
+            "{out}{err}"
+        );
+    };
+    list(1, 2);
+    park(1);
+    let folder = f.project.join(".nightshift/shifts/night/inbox/decisions");
+    let files: Vec<std::path::PathBuf> = std::fs::read_dir(&folder)
+        .expect("the decisions")
+        .map(|e| e.expect("an entry").path())
+        .collect();
+    let [file] = files.as_slice() else {
+        panic!("one item, one decision: {files:?}");
+    };
+    let text = std::fs::read_to_string(file).expect("the decision reads");
+    assert_eq!(
+        record::get(&text, "item"),
+        "Item 2 — Start the \"orders\" stack.",
+        "{text}"
+    );
+    assert!(!text.contains("id: bb22"), "{text}");
+    park(0);
+
+    let id = decision::file_id(&file.file_name().expect("a name").to_string_lossy())
+        .expect("the decision's id");
+    let (out, err, code) = native(&f, "decide", &[&id, "reject", "--by", "Ana"]);
+    assert_eq!(code, 0, "{out}{err}");
+    park(0);
+    list(2, 3);
+    park(0);
 }

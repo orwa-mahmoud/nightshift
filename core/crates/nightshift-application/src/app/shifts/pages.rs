@@ -6,7 +6,8 @@ use nightshift_infra::receipts_index::TIMELINE_FILE;
 use nightshift_infra::site::Site;
 use nightshift_infra::{receipts_index, record_files};
 
-use super::{one, ReceiptLink, RECEIPT_SUFFIX};
+use super::one;
+use super::papers::{ReceiptLink, RECEIPT_SUFFIX};
 use crate::app::contract::number;
 use crate::app::records::{folder_of, in_folder, layout, text, unreadable, RecordError};
 

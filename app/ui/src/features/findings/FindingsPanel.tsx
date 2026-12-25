@@ -9,45 +9,27 @@ import { NamedRecordGone } from "@shared/delegation/NamedRecordGone";
 import { NAMED, useNamedRecord } from "@shared/delegation/use-named-record";
 import { useFormat } from "@shared/format";
 import { Blocks } from "@shared/markdown/Blocks";
-import { InlineText } from "@shared/markdown/InlineText";
 import { parseBlocks } from "@shared/markdown/parse";
-import { projectShiftPath, projectTabPath } from "@shared/project-tabs";
+import { projectTabPath } from "@shared/project-tabs";
 import { recordLinks } from "@shared/records/paths";
 import type { RecordEntry } from "@shared/records/RecordReader";
 import { READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
-import { CardTitle } from "@shared/table/CardTitle";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { lineCell, wordsCell } from "@shared/table/cells";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
-import { IconBug, IconCheck, IconClockPause } from "@tabler/icons-react";
+import { IconCheck, IconClockPause } from "@tabler/icons-react";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { useFindings } from "./api";
 import { CloseDialog } from "./CloseDialog";
 import { FINDING_ACTIONS } from "./FindingActions";
-
-/** Where a finding was made: its shift, linked, and the item it names. */
-const Place = ({ projectId, finding }: Readonly<{ projectId: string; finding: OpenFinding }>) => {
-  const { t } = useTranslation(NAMESPACES.findings);
-  return (
-    <Text size="xs" c="dimmed" component="div" style={{ position: "relative", zIndex: 1 }}>
-      {finding.shiftId === null ? (
-        t("project")
-      ) : (
-        <Anchor component={Link} to={projectShiftPath(projectId, finding.shiftId)} size="xs" onClick={(event) => { event.stopPropagation(); }}>
-          {finding.shift}
-        </Anchor>
-      )}
-      {finding.item !== null && <bdi>{` · ${finding.item.title}`}</bdi>}
-    </Text>
-  );
-};
+import { FindingButtons, FindingCard, FindingPlace } from "./FindingCard";
 
 const titleCell = wordsCell((finding: OpenFinding) => finding.title, 240);
 const evidenceCell = wordsCell((finding: OpenFinding) => finding.evidence);
-const placeCell = (projectId: string) => (finding: OpenFinding) => <Place projectId={projectId} finding={finding} />;
+const placeCell = (projectId: string) => (finding: OpenFinding) => <FindingPlace projectId={projectId} finding={finding} />;
 
 /** Every finding the project's snag logs leave open, in one place: each with its run and item, to close or to keep for later. */
 export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
@@ -100,53 +82,12 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
     [chosen, t],
   );
   const actions = useCallback(
-    (finding: OpenFinding) => (
-      <Group gap={6} wrap="nowrap" onClick={(event) => { event.stopPropagation(); }}>
-        <Button size="xs" variant="light" color="teal" leftSection={<IconCheck size={14} />} onClick={() => { setClosing([finding]); }}>
-          {t("actions.close")}
-        </Button>
-        <Button
-          size="xs"
-          variant="light"
-          leftSection={<IconClockPause size={14} />}
-          loading={keepingOne === finding.id}
-          disabled={pending}
-          onClick={() => { keep([finding.id]); }}
-        >
-          {t("actions.keep")}
-        </Button>
-      </Group>
-    ),
-    [keep, keepingOne, pending, t],
+    (finding: OpenFinding) => <FindingButtons keeping={keepingOne === finding.id} blocked={pending} onClose={() => { setClosing([finding]); }} onKeep={() => { keep([finding.id]); }} />,
+    [keep, keepingOne, pending],
   );
   const day = useCallback((finding: OpenFinding) => (finding.day === "" ? "" : format.calendarDate(finding.day)), [format]);
 
-  const card = useCallback(
-    (finding: OpenFinding) => (
-      <Stack gap="xs" data-testid="finding-card">
-        <Group gap={8} wrap="nowrap" align="flex-start">
-          <IconBug size={18} color="var(--mantine-color-orange-6)" style={{ flex: "none", marginTop: 2 }} />
-          <CardTitle fw={600} lineClamp={4} style={{ flex: 1, minWidth: 0 }}>
-            <InlineText text={finding.title} />
-          </CardTitle>
-          {pick(finding)}
-        </Group>
-        {finding.evidence !== "" && (
-          <Text size="sm" c="dimmed" lineClamp={3}>
-            <InlineText text={finding.evidence} />
-          </Text>
-        )}
-        <Place projectId={projectId} finding={finding} />
-        {finding.day !== "" && (
-          <Text size="xs" c="dimmed">
-            {t("found", { when: day(finding) })}
-          </Text>
-        )}
-        {actions(finding)}
-      </Stack>
-    ),
-    [actions, day, pick, projectId, t],
-  );
+  const card = useCallback((finding: OpenFinding) => <FindingCard projectId={projectId} finding={finding} pick={pick(finding)} actions={actions(finding)} />, [actions, pick, projectId]);
 
   const columns = useMemo<ColumnInput<OpenFinding>[]>(
     () => [
@@ -168,7 +109,7 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
         filePath: finding.path,
         render: () => (
           <Stack gap="md" data-testid="finding-view">
-            <Place projectId={projectId} finding={finding} />
+            <FindingPlace projectId={projectId} finding={finding} />
             <Blocks blocks={parseBlocks(finding.evidence === "" ? finding.title : finding.evidence)} context={recordLinks(projectId, finding.path)} />
             {actions(finding)}
             {finding.id === sentOne && problem !== null && <StateView state={{ kind: "failed", message: problem }} />}

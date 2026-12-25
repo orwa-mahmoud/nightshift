@@ -1,12 +1,16 @@
 //! Reading a schedule request: where the schedule lives, its id and the fields it sets.
 
+use std::path::PathBuf;
+
+use nightshift_domain::layout::LAYOUT_VERSION;
+use nightshift_domain::scheduled::Schedule;
 use nightshift_infra::workspace::records_folder;
+use serde_json::Value;
 
+use super::{ScheduleError, ID_MAX};
+use crate::app::contract::{list, value};
 use crate::app::find::no_project;
-
-use super::{
-    list, projects, value, PathBuf, Schedule, ScheduleError, Value, ID_MAX, LAYOUT_VERSION,
-};
+use crate::app::projects;
 
 /// Where a schedule lives: the person's own folder, or a project's.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]

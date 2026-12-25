@@ -7,7 +7,8 @@ use nightshift_domain::scheduled::{Schedule, Start};
 
 use super::super::records::RecordError;
 use super::super::shifts;
-use super::{finish_start, key, now, Ending};
+use super::starts::{finish_start, Ending};
+use super::{key, now};
 
 /// A run whose shift was at work when the app last looked.
 pub(super) struct PlanRun {

@@ -11,7 +11,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { readIssues, useOpenIssues } from "./api";
-import { DRAFT_ACTIONS } from "./DraftActions";
+import { ISSUE_ACTIONS } from "./IssueActions";
 
 /** About eight lines of an issue; the rest opens in place. */
 const FOLDED_HEIGHT = 180;
@@ -132,7 +132,7 @@ const Review = ({ projectId, found, onBack, onDone }: Readonly<{ projectId: stri
   const issues = [...new Map(found.issues.flatMap(({ issue }) => (issue === null ? [] : [[issue.url, issue] as const]))).values()];
   const missing = found.issues.filter(({ issue }) => issue === null).map(({ said }) => said);
   const [chosen, setChosen] = useState<readonly string[]>(issues.filter((issue) => issue.open && issue.already === null).map((issue) => issue.url));
-  const adding = useActionClick(DRAFT_ACTIONS.bringIn, (result) => { onDone((result as IssuesBroughtIn).titles); });
+  const adding = useActionClick(ISSUE_ACTIONS.bringIn, (result) => { onDone((result as IssuesBroughtIn).titles); });
   const isNew = issues.some((issue) => issue.already === null);
   return (
     <Stack gap="md" data-testid="review-issues">
