@@ -42,11 +42,11 @@ export const waitingItems = (shift: ShiftDetail): readonly Waiting[] => {
   return all.toSorted((left, right) => rank(left) - rank(right));
 };
 
-/** The finished items to accept, all chosen to begin with, the doubtful ones named first with why. */
+/** The finished items to accept, the doubtful ones named first with why. Those there as it opens are chosen; one that finishes meanwhile is not until the person has seen it and ticks it. */
 const AcceptForm = ({ items, busy, error, onAccept }: Readonly<{ items: readonly Waiting[]; busy: boolean; error: string | null; onAccept: (receiptIds: readonly string[]) => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
-  const [left, setLeft] = useState<readonly string[]>([]);
-  const chosen = items.filter(({ receiptId }) => !left.includes(receiptId));
+  const [ticked, setTicked] = useState<readonly string[]>(() => items.map(({ receiptId }) => receiptId));
+  const chosen = items.filter(({ receiptId }) => ticked.includes(receiptId));
   const groups = [
     { key: "doubtful", items: items.filter(({ doubt }) => doubt !== null) },
     { key: "clear", items: items.filter(({ doubt }) => doubt === null) },
@@ -61,8 +61,8 @@ const AcceptForm = ({ items, busy, error, onAccept }: Readonly<{ items: readonly
               key={receiptId}
               label={<bdi>{label}</bdi>}
               description={doubt === null ? undefined : <>{t(whyKey(doubt.kind, doubt.note))} {doubt.note !== null && <bdi>{plainText(parseInline(doubt.note))}</bdi>}</>}
-              checked={!left.includes(receiptId)}
-              onChange={(event) => { setLeft(toggled(left, receiptId, !event.currentTarget.checked)); }}
+              checked={ticked.includes(receiptId)}
+              onChange={(event) => { setTicked(toggled(ticked, receiptId, event.currentTarget.checked)); }}
             />
           ))}
         </Stack>
