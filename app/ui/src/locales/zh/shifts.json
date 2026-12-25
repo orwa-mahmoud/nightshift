@@ -761,7 +761,10 @@
     "clear": "清除选择",
     "chosen": "归档所选",
     "allFinished": "归档所有已完成的",
-    "pick": "选择"
+    "pick": "选择",
+    "partWay": "归档中途停下。已在归档中：{{filed}}。",
+    "stillThere": "仍在原来的位置：{{left}}。",
+    "askMessage": "从应用归档班次没有完成。\n\n班次：{{shift}}\n命令：{{command}}\n归档命令的输出：\n{{said}}\n仍在原来的位置：{{left}}\n\n请找出原因并修好。改动之前先询问，按我的设置来。"
   },
   "acceptItems": {
     "label": "全部接受",
