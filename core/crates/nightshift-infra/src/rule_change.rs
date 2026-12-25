@@ -19,10 +19,11 @@ use serde_json::{Map, Value};
 use crate::decisions::ParkNotice;
 use crate::lock::{PidLock, LONG_WAIT};
 use crate::offered_models::{self, Standing};
+use crate::profile::{self, Says};
 use crate::rule_values::{self, built_in};
 use crate::rules_loader::{self, load, Strictness};
 use crate::site::Site;
-use crate::{catalog, policy_write, profile, shift_log, work_target, write};
+use crate::{catalog, policy_write, shift_log, work_target, write};
 
 /// The schema the plugin ships for the rules file.
 const SCHEMA: &str =
@@ -533,10 +534,14 @@ fn notes(
         .into_iter()
         .collect();
     if scope == Scope::Project {
-        if let Some((profile, word)) = profile::decides(site, &name) {
-            out.push(format!(
+        match profile::of_project_says(site, &name) {
+            Some((profile, Says::Is(word))) => out.push(format!(
                 "the project's profile {profile} says {word} for {name} and answers before the project's rules; change it in the profile, or choose another with plan.profile"
-            ));
+            )),
+            Some((profile, Says::Adds(added))) => out.push(format!(
+                "the project's profile {profile} adds {added} to {name}; a shift follows both"
+            )),
+            None => {}
         }
         for shift in reached {
             let holds = stated(shift, rule).ok().flatten();

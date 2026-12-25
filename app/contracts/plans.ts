@@ -333,8 +333,8 @@ export interface ShiftQuestions {
   readonly onTimeout: AskTimeout;
 }
 
-/** Where a choice comes from: the plan's own lines, the project's rules, or the default every shift starts with. */
-export const SHIFT_CHOICE_SOURCES = ["plan", "project", "built-in"] as const;
+/** Where a choice comes from: the plan's own lines, the project's rules, the default every shift starts with, or the profile in force. */
+export const SHIFT_CHOICE_SOURCES = ["plan", "project", "built-in", "profile"] as const;
 export interface ShiftChoice<T> {
   readonly value: T;
   readonly source: (typeof SHIFT_CHOICE_SOURCES)[number];
@@ -680,7 +680,9 @@ export interface RuleSetting {
   readonly builtIn: unknown;
   /** A plan's or a shift's own value that is not the project's. */
   readonly differs: boolean;
-  /** False where it cannot change: every setting of a shift that has ended, and a permission the project's profile decides. */
+  /** What the project's profile adds to the project's own value, which every shift follows with it; null when it adds nothing, and for a plan or a shift, whose value holds both. */
+  readonly adds: string | null;
+  /** False where it cannot change: every setting of a shift that has ended, and one the project's profile decides. */
   readonly changeable: boolean;
   /** The choices it counts together with, any one of them enough; empty for a setting that counts by itself. Each names a setting of the same answer. */
   readonly needs: readonly RuleSettingNeed[];

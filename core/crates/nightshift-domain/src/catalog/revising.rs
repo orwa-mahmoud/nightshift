@@ -34,8 +34,8 @@ fn set_line(lines: &mut Vec<String>, headed: &str, opens: &str, given: Option<St
 /// description go into the first H1 (with a shift's `ending` between them), a gate stack's
 /// `match` into its `Match:` line, a label's `color` into its `Color:` line, and an evidence entry's `files`, `min` and `type` into its
 /// check block. A part the text lacks is added; a fact left empty is left as the text has it. What
-/// an entry may go without is taken out when the form empties it: a label's colour, and a check
-/// block whose three keys are all empty.
+/// an entry may go without is taken out when the form empties it: a label's colour, a line of a profile, and
+/// a check block whose three keys are all empty.
 #[must_use]
 pub fn revised(
     text: &str,
@@ -85,7 +85,11 @@ pub fn revised(
     }
     if rule == crate::profile::RULE {
         let read = read_lines(&lines.join("\n"));
-        crate::profile::set_lines(&mut lines, &read, &fact);
+        let said = |name: &str| {
+            let given = given.iter().find(|(n, _)| n == name);
+            given.map(|(_, v)| v.trim().to_owned())
+        };
+        crate::profile::set_lines(&mut lines, &read, &said);
     }
     lines.join("\n")
 }

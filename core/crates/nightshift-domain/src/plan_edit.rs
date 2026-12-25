@@ -23,6 +23,7 @@ use sections::{gates, section};
 
 pub use item_body::{body_text, names_a_check, parts, template_fields, Parts};
 pub(crate) use sections::section_at;
+pub(crate) use sections::NO_GATES;
 pub use sections::{lacks, section_names, section_text, Lack};
 
 const INDENT: &str = "  ";

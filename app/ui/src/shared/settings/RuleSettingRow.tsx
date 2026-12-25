@@ -110,6 +110,11 @@ export const RuleSettingRow = memo(function RuleSettingRow({ projectId, records,
               {t("rules.profileDecides")}
             </Text>
           )}
+          {setting.adds !== null && (
+            <Text size="xs" c="dimmed" data-testid="profile-adds" style={{ overflowWrap: "anywhere" }}>
+              {t("rules.profileAdds", { value: setting.adds })}
+            </Text>
+          )}
           <Group gap={6}>
             {!stands && setting.source !== "built-in" && (
               <Badge size="xs" variant="light" color={setting.source === "own" ? "blue" : "gray"}>

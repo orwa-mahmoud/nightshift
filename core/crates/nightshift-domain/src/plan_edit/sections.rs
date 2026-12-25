@@ -8,7 +8,7 @@ use crate::punch::ItemState;
 use crate::{item_order, plan_records, shift_choices};
 
 /// What a plan says instead of its gates when it has none.
-const NO_GATES: &str = "_None configured._";
+pub(crate) const NO_GATES: &str = "_None configured._";
 
 /// Whether the line is the heading `name`.
 fn is_heading(line: &str, name: &str) -> bool {
@@ -213,7 +213,7 @@ pub fn lacks(text: &str) -> Vec<Lack> {
             .map(|i| i.number)
             .collect()
     };
-    if crate::morning_read::gate_commands(text).is_empty() {
+    if crate::morning_read::gate_commands(text).is_empty() && !crate::gates::names_entry(text) {
         out.push(Lack::Gates);
     }
     let unshown = without(|p| p.evidence);

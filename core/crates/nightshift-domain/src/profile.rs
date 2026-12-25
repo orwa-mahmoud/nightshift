@@ -1,16 +1,20 @@
-//! A profile: one entry of each catalog a plan and its shift draw on, and the permissions the shift
-//! runs with. A profile holds keys and words only, one line each, never a template's text, so a
-//! change to an entry it picks reaches every profile that picks it.
+//! A profile: what a person picks for a plan and its shift in one choice, such as the plan contract,
+//! when the checks run, what is kept from the agent and the permissions. Each is one line, and a
+//! profile holds only the ones its person wants: what it leaves out stays the project's. It holds
+//! keys and words, never a template's text, so a change to an entry it picks reaches every profile
+//! that picks it.
 //!
 //! ```text
-//! # Recommended — the shipped plan item, contract, receipt and morning report
+//! # Rust at night — checks after each item, and nothing is pushed
 //!
-//! Plan item: recommended
-//! Plan contract: recommended
 //! Receipt: item
-//! Morning report: recommended
-//! Sudo: project
+//! Checks: languages/rust
+//! Checks run: after each item
+//! Commands it may not run: `git push`
+//! Sudo: deny
 //! ```
+
+use crate::shift_choices::Checks;
 
 /// The catalog rule of a profile entry, as the catalog registry names it.
 pub const RULE: &str = "profile";
@@ -18,81 +22,108 @@ pub const RULE: &str = "profile";
 /// The value of a permission that leaves the category to the project's rules.
 pub const FROM_PROJECT: &str = "project";
 
-/// One line a profile holds: the fact the code reads, the words that open the line, and the catalog
-/// a pick names an entry of (`None` for a permission).
+/// What a line of a profile sets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sets {
+    /// An entry of this catalog, by its key.
+    Pick(&'static str),
+    /// When the checks run.
+    Checks,
+    /// What is kept from the agent, beside what the project keeps: the rule it adds to.
+    Kept(&'static str),
+    /// The policy of an elevation category.
+    Permission,
+}
+
+/// One line a profile holds, each optional: the fact the code reads, the words that open the line,
+/// and what it sets. What a profile leaves out is the project's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Line {
     pub fact: &'static str,
     pub opens: &'static str,
-    pub catalog: Option<&'static str>,
+    pub sets: Sets,
 }
 
-/// The catalog entries a profile picks, each required, in the order an entry writes them.
-pub const PICKS: [Line; 4] = [
-    Line {
-        fact: "planItem",
-        opens: "Plan item:",
-        catalog: Some("plan-items"),
-    },
-    Line {
-        fact: "planContract",
-        opens: "Plan contract:",
-        catalog: Some("plan-contracts"),
-    },
-    Line {
-        fact: "receipt",
-        opens: "Receipt:",
-        catalog: Some("receipts"),
-    },
-    Line {
-        fact: "morningReport",
-        opens: "Morning report:",
-        catalog: Some("morning-reports"),
-    },
+const fn line(fact: &'static str, opens: &'static str, sets: Sets) -> Line {
+    Line { fact, opens, sets }
+}
+
+/// The lines of a profile, in the order an entry writes them.
+pub const LINES: [Line; 14] = [
+    line("planItem", "Plan item:", Sets::Pick("plan-items")),
+    line(
+        "planContract",
+        "Plan contract:",
+        Sets::Pick("plan-contracts"),
+    ),
+    line("receipt", "Receipt:", Sets::Pick("receipts")),
+    line(
+        "morningReport",
+        "Morning report:",
+        Sets::Pick("morning-reports"),
+    ),
+    line("gates", "Checks:", Sets::Pick("gates")),
+    line("checks", "Checks run:", Sets::Checks),
+    line(
+        "forbiddenCommands",
+        "Commands it may not run:",
+        Sets::Kept("forbiddenCommands"),
+    ),
+    line(
+        "neverCommitPatterns",
+        "Text it may not commit:",
+        Sets::Kept("neverCommitPatterns"),
+    ),
+    line(
+        "protectedDirs",
+        "Folders Git never touches:",
+        Sets::Kept(FOLDERS),
+    ),
+    line("sudo", "Sudo:", Sets::Permission),
+    line("containers", "Containers:", Sets::Permission),
+    line("global-packages", "Global packages:", Sets::Permission),
+    line("daemons", "Daemons:", Sets::Permission),
+    line("external-services", "External services:", Sets::Permission),
 ];
 
-/// The permissions a profile sets, one per elevation category, each optional; a category left out
-/// is the project's.
-pub const PERMISSIONS: [Line; 5] = [
-    Line {
-        fact: "sudo",
-        opens: "Sudo:",
-        catalog: None,
-    },
-    Line {
-        fact: "containers",
-        opens: "Containers:",
-        catalog: None,
-    },
-    Line {
-        fact: "global-packages",
-        opens: "Global packages:",
-        catalog: None,
-    },
-    Line {
-        fact: "daemons",
-        opens: "Daemons:",
-        catalog: None,
-    },
-    Line {
-        fact: "external-services",
-        opens: "External services:",
-        catalog: None,
-    },
-];
+/// The rule that lists folders by name; every other one a profile adds to is a pattern.
+const FOLDERS: &str = "protectedDirs";
 
-/// Every fact a profile entry holds, picks first, as the catalog form edits them.
-pub const FACTS: [&str; 9] = [
-    PICKS[0].fact,
-    PICKS[1].fact,
-    PICKS[2].fact,
-    PICKS[3].fact,
-    PERMISSIONS[0].fact,
-    PERMISSIONS[1].fact,
-    PERMISSIONS[2].fact,
-    PERMISSIONS[3].fact,
-    PERMISSIONS[4].fact,
-];
+/// Every fact a profile entry holds, as the catalog form edits them.
+pub const FACTS: [&str; LINES.len()] = {
+    let mut facts = [""; LINES.len()];
+    let mut at = 0;
+    while at < LINES.len() {
+        facts[at] = LINES[at].fact;
+        at += 1;
+    }
+    facts
+};
+
+/// What the project keeps from the agent at `rule` with what a profile adds, so neither is lost.
+#[must_use]
+pub fn kept_with(rule: &str, project: &str, added: &str) -> String {
+    let (project, added) = (project.trim(), added.trim());
+    if project.is_empty() || project == added {
+        return added.to_owned();
+    }
+    if added.is_empty() {
+        return project.to_owned();
+    }
+    if rule != FOLDERS {
+        return format!("{project}|{added}");
+    }
+    let mut all: Vec<&str> = Vec::new();
+    for name in [project, added]
+        .iter()
+        .flat_map(|names| names.split([' ', '|']))
+    {
+        if !name.is_empty() && !all.contains(&name) {
+            all.push(name);
+        }
+    }
+    all.join(" ")
+}
 
 /// What a profile says of one elevation category.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -126,12 +157,16 @@ impl Permission {
     }
 }
 
-/// What a profile entry says.
+/// What a profile entry says; what it leaves out is not here.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Profile {
-    /// The key it picks in each catalog, by the catalog's name; a pick it lacks is not here.
+    /// The key it picks in each catalog, by the catalog's name.
     pub picks: Vec<(&'static str, String)>,
-    /// The categories it sets; a category it leaves out, or gives to the project, is not here.
+    /// When the checks run.
+    pub checks: Option<Checks>,
+    /// What it keeps from the agent, by the rule it adds to.
+    pub kept: Vec<(&'static str, String)>,
+    /// The categories it speaks of.
     pub permissions: Vec<(&'static str, Permission)>,
 }
 
@@ -150,99 +185,142 @@ impl Profile {
     pub fn policy(&self, category: &str) -> Option<&'static str> {
         self.permissions
             .iter()
-            .find(|(c, _)| *c == category)
+            .find(|(c, p)| *c == category && *p != Permission::Project)
             .map(|(_, p)| p.word())
+    }
+
+    /// What the profile adds to what the project keeps from the agent at `rule`.
+    #[must_use]
+    pub fn keeps(&self, rule: &str) -> Option<&str> {
+        self.kept
+            .iter()
+            .find(|(r, _)| *r == rule)
+            .map(|(_, added)| added.as_str())
+    }
+
+    /// This profile, a plan's, with what it leaves out as `project`, the project's profile, has it.
+    /// What either keeps from the agent stays kept.
+    #[must_use]
+    pub fn over(mut self, project: &Self) -> Self {
+        for (catalog, key) in &project.picks {
+            if self.pick(catalog).is_none() {
+                self.picks.push((catalog, key.clone()));
+            }
+        }
+        for (rule, kept) in &project.kept {
+            match self.kept.iter_mut().find(|(r, _)| r == rule) {
+                Some((_, own)) => *own = kept_with(rule, kept, own),
+                None => self.kept.push((rule, kept.clone())),
+            }
+        }
+        for (category, permission) in &project.permissions {
+            if !self.permissions.iter().any(|(c, _)| c == category) {
+                self.permissions.push((category, *permission));
+            }
+        }
+        self.checks = self.checks.or(project.checks);
+        self
     }
 }
 
-/// The value on the first of `lines` that opens with `opens`.
-fn value<'a>(lines: &'a [String], opens: &str) -> Option<&'a str> {
-    lines
+/// The value on the first of `lines` that opens with `l`; a pattern stands in backticks, which are
+/// not part of it.
+fn value<'a>(lines: &'a [String], l: &Line) -> Option<&'a str> {
+    let held = lines
         .iter()
-        .find_map(|l| l.strip_prefix(opens))
-        .map(|v| v.trim_matches([' ', '\t']))
+        .find_map(|line| line.strip_prefix(l.opens))
+        .map(|v| v.trim_matches([' ', '\t']))?;
+    let quoted = matches!(l.sets, Sets::Kept(_))
+        .then(|| held.strip_prefix('`')?.strip_suffix('`'))
+        .flatten();
+    Some(quoted.map_or(held, str::trim))
 }
 
-/// What the profile in `text` says; a line it lacks, or a permission word it does not know, is
-/// left out.
+/// What the profile in `text` says; a line it lacks, or whose words it does not know, is left out.
 #[must_use]
 pub fn read(text: &str) -> Profile {
     let lines = crate::catalog::prose_lines(text);
-    let picks = PICKS
-        .iter()
-        .filter_map(|l| {
-            let key = value(&lines, l.opens).filter(|v| !v.is_empty())?;
-            Some((l.catalog?, key.to_owned()))
-        })
-        .collect();
-    let permissions = PERMISSIONS
-        .iter()
-        .filter_map(|l| {
-            let permission = Permission::parse(value(&lines, l.opens)?)?;
-            (permission != Permission::Project).then_some((l.fact, permission))
-        })
-        .collect();
-    Profile { picks, permissions }
+    let mut profile = Profile::default();
+    for l in &LINES {
+        let Some(said) = value(&lines, l).filter(|v| !v.is_empty()) else {
+            continue;
+        };
+        match l.sets {
+            Sets::Pick(catalog) => profile.picks.push((catalog, said.to_owned())),
+            Sets::Checks => profile.checks = Checks::parse(said),
+            Sets::Kept(rule) => profile.kept.push((rule, said.to_owned())),
+            Sets::Permission => {
+                if let Some(permission) = Permission::parse(said) {
+                    profile.permissions.push((l.fact, permission));
+                }
+            }
+        }
+    }
+    profile
 }
 
 /// Every fact of the profile in `text` that it states, by name, as the catalog form shows them.
 #[must_use]
 pub fn facts(text: &str) -> Vec<(&'static str, String)> {
     let lines = crate::catalog::prose_lines(text);
-    PICKS
+    LINES
         .iter()
-        .chain(PERMISSIONS.iter())
         .filter_map(|l| {
-            value(&lines, l.opens)
-                .filter(|v| !v.is_empty())
-                .map(|v| (l.fact, v.to_owned()))
+            let said = value(&lines, l).filter(|v| !v.is_empty())?;
+            // When the checks run reads one way, however the entry words it.
+            let checks = (l.sets == Sets::Checks)
+                .then(|| Checks::parse(said))
+                .flatten();
+            Some((
+                l.fact,
+                checks.map_or_else(|| said.to_owned(), |c| c.to_string()),
+            ))
         })
         .collect()
 }
 
-/// Whether `line` is one a profile reads, so it is not content of its own.
+/// Whether `line` is one a profile reads.
 #[must_use]
 pub fn holds(line: &str) -> bool {
-    PICKS
-        .iter()
-        .chain(PERMISSIONS.iter())
-        .any(|l| line.starts_with(l.opens))
+    LINES.iter().any(|l| line.starts_with(l.opens))
 }
 
-/// What `lines`, a profile's prose, gets wrong: a pick it lacks or gives twice, a permission it
-/// gives twice or with a word other than allow, deny or project.
+/// What `lines`, a profile's prose, gets wrong: a line it gives twice or leaves empty, checks that
+/// run at no known time, a permission with a word other than allow, deny or project.
 #[must_use]
 pub fn problems(lines: &[String]) -> Vec<String> {
     let mut out = Vec::new();
-    let count = |opens: &str| lines.iter().filter(|l| l.starts_with(opens)).count();
-    for l in &PICKS {
-        match count(l.opens) {
-            0 => out.push(format!("missing {} line", l.opens.trim_end_matches(':'))),
-            1 if value(lines, l.opens).is_some_and(str::is_empty) => {
-                out.push(format!("{} names no entry", l.opens.trim_end_matches(':')));
-            }
-            1 => {}
-            _ => out.push(format!("duplicate {} line", l.opens.trim_end_matches(':'))),
+    for l in &LINES {
+        let name = l.opens.trim_end_matches(':');
+        if lines
+            .iter()
+            .filter(|held| held.starts_with(l.opens))
+            .count()
+            > 1
+        {
+            out.push(format!("duplicate {name} line"));
         }
-    }
-    for l in &PERMISSIONS {
-        if count(l.opens) > 1 {
-            out.push(format!("duplicate {} line", l.opens.trim_end_matches(':')));
-        }
-        if let Some(word) = value(lines, l.opens) {
-            if Permission::parse(word).is_none() {
-                out.push(format!(
-                    "{} must be allow, deny or {FROM_PROJECT}",
-                    l.opens.trim_end_matches(':')
-                ));
-            }
+        let Some(said) = value(lines, l) else {
+            continue;
+        };
+        match l.sets {
+            Sets::Pick(_) if said.is_empty() => out.push(format!("{name} names no entry")),
+            Sets::Kept(_) if said.is_empty() => out.push(format!("{name} names nothing")),
+            Sets::Checks if Checks::parse(said).is_none() => out.push(format!(
+                "{name} must be never, once, at the end, after each item, after every 3 items or every 30 minutes, with any number"
+            )),
+            Sets::Permission if Permission::parse(said).is_none() => out.push(format!(
+                "{name} must be allow, deny or {FROM_PROJECT}"
+            )),
+            _ => {}
         }
     }
     out
 }
 
-/// Sets, in `lines` of an entry whose prose lines (comments left out) are `read`, each profile
-/// line `fact` gives a value; a line the entry lacks is added after the heading's block of lines.
+/// Sets, in `lines` of an entry whose prose lines (comments left out) are `read`, each profile line
+/// `fact` speaks of: to the value it gives, or out of the entry with an empty one. A line the entry
+/// lacks is added after the heading's block of lines.
 pub fn set_lines(
     lines: &mut Vec<String>,
     read: &[(usize, String)],
@@ -260,10 +338,19 @@ pub fn set_lines(
         .or_else(|| heading.map(|n| n + 1))
         .unwrap_or(0);
     let mut opened = read.iter().any(|(_, l)| holds(l));
-    for l in PICKS.iter().chain(PERMISSIONS.iter()) {
+    let mut out = Vec::new();
+    for l in &LINES {
         let Some(v) = fact(l.fact) else { continue };
-        let line = format!("{} {v}", l.opens);
-        if let Some((n, _)) = read.iter().find(|(_, held)| held.starts_with(l.opens)) {
+        let held = read.iter().find(|(_, held)| held.starts_with(l.opens));
+        if v.is_empty() {
+            out.extend(held.map(|(n, _)| *n));
+            continue;
+        }
+        let line = match l.sets {
+            Sets::Kept(_) => format!("{} `{v}`", l.opens),
+            _ => format!("{} {v}", l.opens),
+        };
+        if let Some((n, _)) = held {
             lines[*n] = line;
             continue;
         }
@@ -274,6 +361,11 @@ pub fn set_lines(
         }
         lines.insert(at, line);
         at += 1;
+    }
+    // Every line added stands after the ones held, so these places are still theirs.
+    out.sort_unstable();
+    for n in out.into_iter().rev() {
+        lines.remove(n);
     }
 }
 
@@ -298,15 +390,62 @@ mod tests {
     }
 
     #[test]
-    fn every_pick_is_required_and_a_permission_takes_three_words() {
-        let lines = crate::catalog::prose_lines("# P\n\nPlan item: x\nSudo: maybe\n");
-        let found = problems(&lines);
-        assert!(found.contains(&"missing Plan contract line".to_owned()));
-        assert!(found.contains(&"missing Receipt line".to_owned()));
-        assert!(found.contains(&"Sudo must be allow, deny or project".to_owned()));
+    fn a_profile_holds_only_the_lines_its_person_wants() {
+        let text = "# P\n\nReceipt: item\nChecks: languages/rust\nChecks run: after every 3 items\nCommands it may not run: `git push`\n";
         assert_eq!(
-            problems(&crate::catalog::prose_lines(RECOMMENDED)),
+            problems(&crate::catalog::prose_lines(text)),
             Vec::<String>::new()
+        );
+        let p = read(text);
+        assert_eq!(p.pick("gates"), Some("languages/rust"));
+        assert_eq!(p.pick("plan-items"), None);
+        assert_eq!(p.checks, Some(Checks::Items(3)));
+        assert_eq!(p.keeps("forbiddenCommands"), Some("git push"));
+    }
+
+    #[test]
+    fn a_line_twice_or_with_words_it_does_not_take_is_wrong() {
+        let lines = crate::catalog::prose_lines(
+            "# P\n\nReceipt: a\nReceipt: b\nChecks run: sometimes\nText it may not commit: ``\nSudo: maybe\n",
+        );
+        let found = problems(&lines);
+        assert_eq!(found.len(), 4, "{found:?}");
+        assert!(found.contains(&"duplicate Receipt line".to_owned()));
+        assert!(found.contains(&"Text it may not commit names nothing".to_owned()));
+        assert!(found.contains(&"Sudo must be allow, deny or project".to_owned()));
+    }
+
+    #[test]
+    fn a_plans_profile_leaves_the_rest_to_the_projects_and_drops_nothing_it_keeps() {
+        let project = read(
+            "# Q\n\nReceipt: short\nMorning report: brief\nChecks run: after each item\nCommands it may not run: `rm -rf`\nFolders Git never touches: `.env`\nSudo: deny\nDaemons: deny\n",
+        );
+        let plan = read(
+            "# P\n\nReceipt: item\nCommands it may not run: `git push`\nFolders Git never touches: `.env .aws`\nSudo: project\n",
+        )
+        .over(&project);
+        assert_eq!(plan.pick("receipts"), Some("item"));
+        assert_eq!(plan.pick("morning-reports"), Some("brief"));
+        assert_eq!(plan.checks, Some(Checks::EachItem));
+        assert_eq!(plan.keeps("forbiddenCommands"), Some("rm -rf|git push"));
+        assert_eq!(plan.keeps("protectedDirs"), Some(".env .aws"));
+        assert_eq!(plan.policy("daemons"), Some("deny"));
+        assert_eq!(plan.policy("sudo"), None, "it gives sudo back to the rules");
+    }
+
+    #[test]
+    fn a_form_takes_a_line_out_and_adds_another() {
+        let text = "# P\n\nReceipt: a\nSudo: deny\n\nWords.";
+        let mut lines: Vec<String> = text.split('\n').map(str::to_owned).collect();
+        let read: Vec<(usize, String)> = lines.iter().cloned().enumerate().collect();
+        set_lines(&mut lines, &read, &|f| match f {
+            "receipt" => Some(String::new()),
+            "forbiddenCommands" => Some("git push".to_owned()),
+            _ => None,
+        });
+        assert_eq!(
+            lines.join("\n"),
+            "# P\n\nSudo: deny\nCommands it may not run: `git push`\n\nWords."
         );
     }
 

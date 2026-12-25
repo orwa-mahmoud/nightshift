@@ -207,6 +207,9 @@ fn save(a: &Args, g: &Ground) -> Result<String, Stop> {
         return Err(Stop::Refused("save needs --from FILE".into()));
     }
     let text = with_given(a, g, Path::new(&a.from))?;
+    if g.row.rule == nightshift_domain::profile::RULE {
+        nightshift_infra::profile::patterns_work(&text).map_err(Stop::Refused)?;
+    }
     let file = shape::save(&g.dir, &a.key, &text, &g.row.rule)?;
     Ok(format!("wrote {}", file.display()))
 }

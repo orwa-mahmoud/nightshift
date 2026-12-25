@@ -1,4 +1,4 @@
-import { CATALOG_ACTIONS, PROFILES_CATALOG, RECOMMENDED_PROFILE, type Catalog, type ProfileUse } from "@contracts/catalogs";
+import { CATALOG_ACTIONS, PROFILES_CATALOG, type Catalog, type ProfileUse } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
 import { shortNameOf } from "@core/short-name";
 import { Button, Group, Select, Stack, Switch, Text, TextInput } from "@mantine/core";
@@ -18,6 +18,9 @@ import { changeProfiles, saveProfile, useProfileChange, useProfileUses } from ".
 import { ProfileCard } from "./ProfileCard";
 import { ProfileDialog } from "./ProfileDialog";
 
+/** What a new profile that sets nothing yet is made from. No profile has this key. */
+const EMPTY = "/";
+
 /** The key a new profile is kept under: its name's short form, or, for a name with no Latin letter, the first number no profile has. */
 const keyFor = (name: string, taken: readonly string[]): string => {
   const short = shortNameOf(name);
@@ -35,7 +38,7 @@ const Profiles = ({ catalog, catalogs, projects }: Readonly<{ catalog: Catalog; 
   const [params] = useSearchParams();
   const asked = params.get(PROFILE_PARAM);
   const [name, setName] = useState("");
-  const [from, setFrom] = useState<string>(RECOMMENDED_PROFILE);
+  const [from, setFrom] = useState<string>(EMPTY);
   const [showHidden, setShowHidden] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   /** How often a copy was asked for; each time, its name is next to write. */
@@ -54,12 +57,16 @@ const Profiles = ({ catalog, catalogs, projects }: Readonly<{ catalog: Catalog; 
   const taken = [...entries.map((entry) => entry.key), ...problems.flatMap((problem) => (problem.key === null ? [] : [problem.key]))];
   const key = keyFor(name, taken);
   const isTaken = taken.includes(key);
-  const source = entries.find((entry) => entry.key === from) ?? entries[0];
+  /** The profile the new one is a copy of; none for one that starts empty. */
+  const source = entries.find((entry) => entry.key === from);
   const anyHidden = entries.some((entry) => entry.hiddenFor.length > 0);
   const shown = entries.filter((entry) => showHidden || entry.hiddenFor.length === 0 || entry.key === asked);
   const make = () => {
-    if (source === undefined) return;
     change.mutate(async () => {
+      if (source === undefined) {
+        await changeProfiles({ action: CATALOG_ACTIONS.save, key, title: name.trim(), description: "", facts: {}, text: `# ${name.trim()}\n` });
+        return;
+      }
       await changeProfiles({ action: CATALOG_ACTIONS.copy, key: source.key, to: key });
       await saveProfile(key, name.trim(), source.description);
     }, { onSuccess: () => { setName(""); } });
@@ -86,7 +93,7 @@ const Profiles = ({ catalog, catalogs, projects }: Readonly<{ catalog: Catalog; 
       <form onSubmit={(event) => { event.preventDefault(); if (key !== "" && !isTaken) make(); }}>
         <Group align="flex-end" gap="sm" wrap="wrap">
           <TextInput ref={nameField} label={t("profiles.newName")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} readOnly={change.isPending} error={isTaken ? t("profiles.taken") : undefined} dir="auto" />
-          <Select label={t("profiles.copyOf")} data={entries.map((entry) => ({ value: entry.key, label: entry.title }))} value={source?.key ?? null} onChange={(value) => { setFrom(value ?? RECOMMENDED_PROFILE); }} allowDeselect={false} />
+          <Select label={t("profiles.startFrom")} data={[{ value: EMPTY, label: t("profiles.empty") }, ...entries.map((entry) => ({ value: entry.key, label: entry.title }))]} value={source?.key ?? EMPTY} onChange={(value) => { setFrom(value ?? EMPTY); }} allowDeselect={false} />
           <Button type="submit" disabled={key === "" || isTaken} loading={change.isPending}>
             {t("profiles.make")}
           </Button>
@@ -99,8 +106,8 @@ const Profiles = ({ catalog, catalogs, projects }: Readonly<{ catalog: Catalog; 
 };
 
 /**
- * The profiles: each names one plan item, plan contract, receipt and morning report, and the
- * permissions a shift runs with. This is the one place a person makes, names, changes, hides and
+ * The profiles: each sets the parts its person picked, such as the receipt, when the checks run or
+ * the permissions, and leaves the rest to the project. This is the one place a person makes, names, changes, hides and
  * deletes them, and chooses which projects use each. A plan chooses its own when it is made.
  */
 export const ProfilesSection = () => {

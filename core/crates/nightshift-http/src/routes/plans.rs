@@ -391,6 +391,7 @@ fn setting_json(r: &Row) -> Value {
         "project": r.project,
         "builtIn": r.built_in,
         "differs": r.differs(),
+        "adds": r.adds,
         "changeable": r.changeable,
         "needs": r.needs.iter().map(need_json).collect::<Vec<_>>(),
         "counts": r.counts,

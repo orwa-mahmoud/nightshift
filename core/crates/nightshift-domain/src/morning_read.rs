@@ -611,7 +611,7 @@ fn in_table(line: &str) -> Option<Vec<String>> {
 
 /// The spans in backticks of a bullet that holds nothing else, a label such as `Item gate:` and the
 /// signs between them aside; `None` for any other line.
-fn only_commands(line: &str) -> Option<Vec<String>> {
+pub(crate) fn only_commands(line: &str) -> Option<Vec<String>> {
     let bullet = line.trim_start().strip_prefix(['-', '*', '+'])?;
     let listed = match bullet.split_once(':') {
         Some((label, rest)) if !label.contains('`') => rest,

@@ -562,7 +562,8 @@
     "source": {
       "plan": "在此计划中设置。",
       "project": "沿用项目的设置。",
-      "built-in": "Nightshift 的默认值。"
+      "built-in": "Nightshift 的默认值。",
+      "profile": "来自配置方案。"
     },
     "units": {
       "items": "个条目",
@@ -1733,6 +1734,7 @@
     "more": "更多设置",
     "ended": "此班次已结束。这些是当时生效的设置，不会再改变。",
     "profileDecides": "这由项目的配置方案决定。要更改，请选择其他配置方案。",
+    "profileAdds": "项目的配置方案增加了 {{value}}。班次两者都遵守。",
     "countsWhen": "仅当“{{name}}”为“{{value}}”时有效。",
     "countsUnless": "“{{name}}”为“{{value}}”时无效。",
     "needsNumber": "请输入不小于 {{min}} 的整数。",

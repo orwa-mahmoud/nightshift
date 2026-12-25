@@ -11,7 +11,8 @@ import { QueryState } from "@shared/ui/QueryState";
 import { useUnsaved } from "@shared/ui/use-unsaved";
 import { useTranslation } from "react-i18next";
 import { deleteProfile, usesProfile } from "./api";
-import { DeletionNote, pickOptions } from "./ProfileCard";
+import { DeletionNote } from "./ProfileCard";
+import { pickOptions } from "./ProfileParts";
 
 interface Props {
   readonly catalog: Catalog;

@@ -1,9 +1,8 @@
-import { CATALOG_ACTIONS, CATALOG_SCOPES, PERMISSION_WORDS, PROFILE_PERMISSIONS, PROFILE_PICKS, type Catalog, type CatalogEntry, type PermissionWord, type ProfileUse } from "@contracts/catalogs";
+import { CATALOG_ACTIONS, CATALOG_SCOPES, type Catalog, type CatalogEntry, type ProfileUse } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
 import { REMOVES } from "@core/theme";
-import { ActionIcon, Badge, Checkbox, Group, Menu, Paper, SegmentedControl, Select, SimpleGrid, Stack, Text } from "@mantine/core";
+import { ActionIcon, Badge, Checkbox, Group, Menu, Paper, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
-import type { FactOption } from "@shared/catalogs/EntryForm";
 import { hidingKey, hidingStep } from "@shared/catalogs/hiding";
 import { Refusal } from "@shared/catalogs/Refusal";
 import { scopeOf } from "@shared/catalogs/scopes";
@@ -15,20 +14,10 @@ import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NoProjects } from "../NoProjects";
 import { changeProfiles, chooseFor, deleteProfile, saveProfile, useProfileChange, usesProfile } from "./api";
+import { PartsEdit, PartsRead } from "./ProfileParts";
 import classes from "./profiles.module.css";
 
 const ICON = 14;
-
-const factOf = (entry: CatalogEntry, name: string): string => entry.facts.find((fact) => fact.name === name)?.value ?? "";
-
-const isPermissionWord = (value: string): value is PermissionWord => (Object.values(PERMISSION_WORDS) as readonly string[]).includes(value);
-
-/** What a profile can pick for one of its facts: the entries of that fact's catalog, by title; null for a fact that picks none. */
-export const pickOptions = (catalogs: readonly Catalog[], fact: string): readonly FactOption[] | null => {
-  const pick = PROFILE_PICKS.find((each) => each.fact === fact);
-  if (pick === undefined) return null;
-  return (catalogs.find((catalog) => catalog.name === pick.catalog)?.entries ?? []).map((entry) => ({ value: entry.key, label: entry.title }));
-};
 
 /** What deleting a profile leaves, and the projects it is taken from. */
 export const DeletionNote = ({ entry, users }: Readonly<{ entry: CatalogEntry; users: readonly ProfileUse[] }>) => {
@@ -109,26 +98,14 @@ const ProfileMenu = ({ entry, catalog, projects, busy, onChange, onEdit, onCopy 
 export const ProfileCard = ({ entry, catalog, catalogs, projects, asked, onEdit, onCopy }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.settings);
   const { t: tCatalogs } = useTranslation(NAMESPACES.catalogs);
-  const format = useFormat();
   const change = useProfileChange();
   const busy = change.isPending;
   const onChange = (run: () => Promise<unknown>) => { change.mutate(run); };
   const own = scopeOf(entry.source) !== null;
   const goTo = useCallback((card: HTMLElement | null) => { if (asked) card?.scrollIntoView({ block: "start" }); }, [asked]);
-  const save = (fact: string, value: string) => {
-    onChange(() => saveProfile(entry.key, entry.title, entry.description, { [fact]: value }));
+  const save = (facts: Readonly<Record<string, string>>) => {
+    onChange(() => saveProfile(entry.key, entry.title, entry.description, facts));
   };
-  const picks = PROFILE_PICKS.map(({ fact }) => {
-    const options = pickOptions(catalogs, fact) ?? [];
-    const key = factOf(entry, fact);
-    const title = options.find((option) => option.value === key)?.label;
-    return { fact, options, key, title, missing: title === undefined && key !== "" ? t("profiles.missing", { name: key }) : undefined };
-  });
-  /** The permissions it settles itself; every other one is the project's to say. */
-  const decided = PROFILE_PERMISSIONS.flatMap((category) => {
-    const word = factOf(entry, category);
-    return isPermissionWord(word) && word !== PERMISSION_WORDS.project ? [{ category, word }] : [];
-  });
   return (
     <Paper ref={goTo} withBorder p="md" radius="md" className={classes.card} data-testid={`profile-${entry.key}`} data-asked={asked} data-hidden={entry.hiddenFor.length > 0}>
       <Stack gap="sm">
@@ -153,60 +130,7 @@ export const ProfileCard = ({ entry, catalog, catalogs, projects, asked, onEdit,
           </Stack>
           <ProfileMenu entry={entry} catalog={catalog} projects={projects} busy={busy} onChange={onChange} onEdit={onEdit} onCopy={onCopy} />
         </Group>
-        {own ? (
-          <>
-            <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
-              {picks.map((pick) => (
-                <Select
-                  key={pick.fact}
-                  label={tCatalogs(`facts.${pick.fact}`)}
-                  data={pick.options}
-                  value={pick.title === undefined ? null : pick.key}
-                  error={pick.missing}
-                  onChange={(value) => { if (value !== null) save(pick.fact, value); }}
-                  disabled={busy}
-                  allowDeselect={false}
-                />
-              ))}
-            </SimpleGrid>
-            <Text size="sm" fw={600}>
-              {t("profiles.permissions")}
-            </Text>
-            {PROFILE_PERMISSIONS.map((category) => {
-              const said = factOf(entry, category);
-              return (
-                <Group key={category} justify="space-between" wrap="wrap" gap="xs">
-                  <Text size="sm">{tCatalogs(`facts.${category}`)}</Text>
-                  <SegmentedControl
-                    size="xs"
-                    classNames={{ root: classes.words, label: classes.word }}
-                    disabled={busy}
-                    value={isPermissionWord(said) ? said : PERMISSION_WORDS.project}
-                    onChange={(value) => { save(category, value); }}
-                    data={Object.values(PERMISSION_WORDS).map((word) => ({ value: word, label: tCatalogs(`factValues.${word}`) }))}
-                  />
-                </Group>
-              );
-            })}
-          </>
-        ) : (
-          <Stack gap={4}>
-            {picks.map((pick) => (
-              <Text key={pick.fact} size="sm">
-                <Text span inherit c="dimmed">
-                  {tCatalogs(`facts.${pick.fact}`)}:
-                </Text>{" "}
-                {pick.title ?? pick.missing}
-              </Text>
-            ))}
-            <Text size="sm">
-              <Text span inherit c="dimmed">
-                {t("profiles.permissions")}:
-              </Text>{" "}
-              {decided.length === 0 ? t("profiles.permissionsOfProject") : format.names(decided.map(({ category, word }) => [tCatalogs(`facts.${category}`), tCatalogs(`factValues.${word}`)].join(" · ")))}
-            </Text>
-          </Stack>
-        )}
+        {own ? <PartsEdit entry={entry} catalogs={catalogs} busy={busy} onSave={save} /> : <PartsRead entry={entry} catalogs={catalogs} />}
         <Text size="sm" fw={600}>
           {t("profiles.projects")}
         </Text>

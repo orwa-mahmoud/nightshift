@@ -76,6 +76,11 @@
     "planContract": "Plan contract",
     "receipt": "Receipt template",
     "morningReport": "Morning report",
+    "gates": "Checks",
+    "checks": "When the checks run",
+    "forbiddenCommands": "Commands it may not run",
+    "neverCommitPatterns": "Text it may not commit",
+    "protectedDirs": "Folders Git never touches",
     "sudo": "Administrator commands (sudo)",
     "containers": "Containers",
     "global-packages": "Global packages",
@@ -119,10 +124,10 @@
       "type": "The kind of file must be image, text, json or any. Choose one.",
       "fence": "A block that opens with ``` is never closed. Add ``` on a line of its own below it.",
       "body": "It holds only its title and settings. Write what it is about in a section.",
-      "lineMissing": "{{fact}} is not chosen. Choose one.",
       "lineEmpty": "{{fact}} is empty. Choose one.",
       "lineTwice": "{{fact}} is there more than once. Keep one line.",
-      "permission": "{{fact}} must be allowed, denied or the project's own. Choose one."
+      "permission": "{{fact}} must be allowed, denied or the project's own. Choose one.",
+      "cadence": "{{fact}} must be never, at the end, after each item, or after a number of items or minutes. Choose one."
     }
   },
   "add": {

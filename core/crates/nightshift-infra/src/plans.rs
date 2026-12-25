@@ -530,6 +530,8 @@ enum Origin {
         file: PathBuf,
         contract: (String, String),
         item_template: Option<String>,
+        /// The profile the plan starts from, its own or the project's.
+        profile: Option<nightshift_domain::profile::Profile>,
     },
 }
 
@@ -692,6 +694,7 @@ fn origin_of(site: &Site, source: &Source<'_>, picks: &Picks) -> Result<(Origin,
                     file: template,
                     contract,
                     item_template,
+                    profile: profile.or_else(|| of_project(site)),
                 },
                 (*name).to_owned(),
             ))
@@ -708,9 +711,20 @@ fn chosen_profile(
     picks
         .profile
         .as_deref()
-        .map(|key| crate::profile::read(site, key).map(|(_, p)| p))
+        .map(|key| crate::profile::as_chosen(site, key))
         .transpose()
         .map_err(|why| refused(1, &why))
+}
+
+/// The project's profile; one that cannot be read is said on stderr.
+fn of_project(site: &Site) -> Option<nightshift_domain::profile::Profile> {
+    crate::profile::in_force(site, None).map_or_else(
+        |why| {
+            eprintln!("plan-new: {why}");
+            None
+        },
+        |found| found.map(|(_, profile)| profile),
+    )
 }
 
 /// The new plan `name`, to be kept in `dir`: a shift list's contract and open items, or the
@@ -724,10 +738,16 @@ fn plan_text(site: &Site, origin: &Origin, name: &str, dir: &Path) -> io::Result
                 None => open,
             }
         }),
-        Origin::Template { file, contract, .. } => fs::read_to_string(file).map(|t| {
+        Origin::Template {
+            file,
+            contract,
+            profile,
+            ..
+        } => fs::read_to_string(file).map(|t| {
             let home = crate::archive::written_home(site, "plans");
             let records = crate::archive::written_records(site, &home);
             let text = plan::with_contract(&t, &contract.1);
+            let text = crate::profile::with_gates(site, profile.as_ref(), &text);
             plan::new_from_template(name, &plan::owner_template(&text, &home, &records, None))
         }),
     }

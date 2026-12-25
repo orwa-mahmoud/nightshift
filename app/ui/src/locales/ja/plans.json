@@ -562,7 +562,8 @@
     "source": {
       "plan": "この計画で設定。",
       "project": "プロジェクトの設定。",
-      "built-in": "Nightshift の既定値。"
+      "built-in": "Nightshift の既定値。",
+      "profile": "プロファイルの設定です。"
     },
     "units": {
       "items": "項目",
@@ -1733,6 +1734,7 @@
     "more": "その他の設定",
     "ended": "このシフトは終了しました。これらは当時有効だった設定で、もう変わりません。",
     "profileDecides": "これはプロジェクトのプロファイルが決めます。変えるには別のプロファイルを選んでください。",
+    "profileAdds": "プロジェクトのプロファイルが {{value}} を加えます。シフトは両方に従います。",
     "countsWhen": "「{{name}}」が「{{value}}」のときに有効です。",
     "countsUnless": "「{{name}}」が「{{value}}」のときは無効です。",
     "needsNumber": "{{min}} 以上の整数を入力してください。",

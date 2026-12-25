@@ -104,16 +104,45 @@ fn choices(said: &[(Setting, String)]) -> Result<(Choices, Vec<Setting>), String
 /// The plan at `list` without the lines a plan written earlier said its settings in, so its text
 /// holds only its contract's own words. Written under the site lock, and only when it changes.
 fn lines_off(site: &Site, list: &std::path::Path) -> Result<(), String> {
+    rewritten(site, list, |text| {
+        if Choices::of(text) == Choices::default() {
+            return Ok(text.to_owned());
+        }
+        plan_edit::apply(text, &Choices::lines_off())
+            .map_err(|why| format!("{} kept its setting lines: {why:?}", list.display()))
+    })
+}
+
+/// The plan `plan` with the checks its profile picks, when it has none of its own.
+fn take_gates(site: &Site, plan: &plans::Waiting) -> Result<(), String> {
+    let profile = nightshift_infra::profile::in_force(site, Some(&plan.key))?;
+    let Some((_, profile)) = profile else {
+        return Ok(());
+    };
+    rewritten(site, &plan.list(site), |text| {
+        Ok(nightshift_infra::profile::with_gates(
+            site,
+            Some(&profile),
+            text,
+        ))
+    })
+}
+
+/// Writes the plan at `list` as `change` makes it, under the site lock, and only when it differs.
+fn rewritten(
+    site: &Site,
+    list: &std::path::Path,
+    change: impl Fn(&str) -> Result<String, String>,
+) -> Result<(), String> {
     let _held = site
         .hold(SHORT_WAIT)
         .ok_or("another writer holds the site lock; run this again")?;
     let text = std::fs::read_to_string(list)
         .map_err(|e| format!("{} could not be read: {e}", list.display()))?;
-    if Choices::of(&text) == Choices::default() {
+    let next = change(&text)?;
+    if next == text {
         return Ok(());
     }
-    let next = plan_edit::apply(&text, &Choices::lines_off())
-        .map_err(|why| format!("{} kept its setting lines: {why:?}", list.display()))?;
     nightshift_infra::write::replace(list, &next)
         .map_err(|e| format!("{} was not written: {e}", list.display()))
 }
@@ -173,6 +202,9 @@ pub fn run(args: &[String]) -> u8 {
     if let Some(profile) = &asked.profile {
         let chosen = (!profile.eq_ignore_ascii_case(PROJECT)).then_some(profile.as_str());
         if let Err(why) = plan_choice::choose_profile(&site, &plan.key, chosen) {
+            return fail(&why, 2);
+        }
+        if let Err(why) = take_gates(&site, &plan) {
             return fail(&why, 2);
         }
     }

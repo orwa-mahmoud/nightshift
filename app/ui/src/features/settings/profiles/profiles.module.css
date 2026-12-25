@@ -30,3 +30,9 @@
     padding-inline: 4px;
   }
 }
+
+/* A pattern is read as code and may be longer than its card. */
+.pattern {
+  font-family: var(--mantine-font-family-monospace);
+  overflow-wrap: anywhere;
+}

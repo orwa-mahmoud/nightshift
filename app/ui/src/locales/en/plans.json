@@ -563,7 +563,8 @@
     "source": {
       "plan": "Set on this plan.",
       "project": "The project's setting.",
-      "built-in": "The built-in value."
+      "built-in": "The built-in value.",
+      "profile": "From the profile."
     },
     "units": {
       "items": "items",
@@ -1745,6 +1746,7 @@
     "more": "More settings",
     "ended": "This shift has ended. These settings were in force, and they no longer change.",
     "profileDecides": "The project's profile decides this. Pick another profile to change it.",
+    "profileAdds": "The project's profile adds {{value}}. A shift follows both.",
     "countsWhen": "Counts while “{{name}}” is “{{value}}”.",
     "countsUnless": "Counts unless “{{name}}” is “{{value}}”.",
     "needsNumber": "Enter a whole number, {{min}} or more.",

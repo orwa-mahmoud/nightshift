@@ -121,7 +121,7 @@ export const NewPlanDialog = ({ projectId, onClose, contracts, items, profiles =
   const choices = (all: readonly { key: string; title: string }[]) => all.map((entry) => ({ value: entry.key, label: entry.title }));
   const chooseProfile = (key: string) => {
     const next = profiles.find((entry) => entry.key === key);
-    setPicked({ profile: key, contract: held(contracts, next?.contract ?? null, contract), itemTemplate: held(items, next?.itemTemplate ?? null, itemTemplate) });
+    setPicked({ profile: key, contract: held(contracts, next?.contract ?? null, inUse(contracts)), itemTemplate: held(items, next?.itemTemplate ?? null, inUse(items)) });
   };
   const chosen = profiles.find((entry) => entry.key === profile);
   const lacks = (all: readonly PlanTemplate[], wanted: string | null | undefined) => wanted != null && !all.some((entry) => entry.key === wanted);

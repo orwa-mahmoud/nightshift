@@ -133,7 +133,7 @@ const GUARDS: [(&str, bool); 4] = [
 
 /// What keeps a guard from working with its setting in `rows`: a pattern `grep` does not take, or a
 /// list where one text is read, which would leave the guard off.
-fn pattern_problem(rows: &[Row]) -> Option<String> {
+pub(crate) fn pattern_problem(rows: &[Row]) -> Option<String> {
     rows.iter().find_map(|row| {
         let of_a_category = row.p1 == "elevation" && row.p3 == "pattern";
         let guard = GUARDS
@@ -433,8 +433,8 @@ fn use_last(site: &Site, shared: &Path, reason: &str, notice: &dyn Notice) -> Op
             .fold(base, |rows, layer| overlay(layer, &rows))
     };
     let mut rows = over(base.clone());
-    if let Some(permissions) = crate::profile::permission_rows(site, &rows) {
-        rows = over(overlay(&permissions, &base));
+    if let Some(of_profile) = crate::profile::rule_rows(site, &rows, &base) {
+        rows = over(overlay(&of_profile, &base));
     }
     note_once(site, shared, &dir, reason, notice);
     Some(Rules { rows })
@@ -529,7 +529,7 @@ fn load_as(
     Ok(Rules { rows })
 }
 
-/// `rows`, the rules laid in their layers, with the permissions of the profile they choose laid
+/// `rows`, the rules laid in their layers, with what the profile they choose sets laid
 /// over the shared rules beneath the member settings and the shift's own rules, so a rule either
 /// of those states for itself still answers first.
 fn with_profile(
@@ -538,14 +538,16 @@ fn with_profile(
     pattern_err: Option<String>,
     layers: [Option<&Path>; 2],
 ) -> Result<(Vec<Row>, Option<String>), String> {
-    let Some(permissions) = crate::profile::permission_rows(site, &rows) else {
-        return Ok((rows, pattern_err));
-    };
     let Some(shared) = site.path("rules") else {
         return Ok((rows, pattern_err));
     };
-    let base = overlay(&permissions, &ingest_of(site, &shared)?);
-    layered(site, base, pattern_err, layers)
+    let base = ingest_of(site, &shared)?;
+    let Some(of_profile) = crate::profile::rule_rows(site, &rows, &base) else {
+        return Ok((rows, pattern_err));
+    };
+    let pattern_err = pattern_err
+        .or_else(|| pattern_problem(&of_profile).map(|p| format!("with the profile: {p}")));
+    layered(site, overlay(&of_profile, &base), pattern_err, layers)
 }
 
 /// The member settings and the shift's rules laid over `rows`; the first [`pattern_problem`].

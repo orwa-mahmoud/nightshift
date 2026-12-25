@@ -247,7 +247,7 @@
     },
     "profiles": {
       "name": "Profiles",
-      "about": "One choice of plan item, contract, receipt, morning report and permissions, for a project or a plan."
+      "about": "Ready-made choices for a project or a plan: when the checks run, what is kept from the agent, permissions, templates."
     },
     "models": {
       "name": "Models",
@@ -279,12 +279,21 @@
     "none": "No setting matches."
   },
   "profiles": {
-    "hint": "A profile names one plan item, plan contract, receipt template and morning report, and the permissions a shift runs with. It holds no text of its own, so a change to a template reaches every profile that names it. A project uses the profile chosen for it; a plan can choose another when it is made. With none chosen, the recommended entries and the project's own permissions are in use.",
+    "hint": "A profile sets the parts you pick, such as the receipt, when the checks run or the permissions. What it leaves out stays as the project has it. It holds no template's text, so a change to a template reaches every profile that names it. A project uses the profile chosen for it, and a plan can choose another.",
     "permissions": "Permissions",
     "projects": "Projects that use it",
-    "shipped": "Comes with Nightshift. Copy it to change what it picks.",
+    "shipped": "Comes with Nightshift. Copy it to change what it sets.",
     "newName": "New profile",
-    "copyOf": "Copy of",
+    "startFrom": "Start from",
+    "empty": "Nothing, and pick its parts",
+    "setsNothing": "It sets nothing yet, so everything stays as the project has it.",
+    "neededOrOut": "Write something, or take this part out.",
+    "choose": "Choose one",
+    "addPart": "Add a part",
+    "takeOut": "Take out: {{part}}",
+    "keptPattern": "A pattern. It is added to what the project keeps from the agent.",
+    "keptFolders": "Folder names with a space between them, added to the project's own.",
+    "gatesHint": "A new plan starts with these checks, unless it already has its own.",
     "make": "Make it",
     "taken": "A profile with this name is already there.",
     "permissionsOfProject": "The project's own",

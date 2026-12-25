@@ -72,7 +72,7 @@ export const CATALOG_REFUSALS = {
 } as const;
 export type CatalogRefusal = (typeof CATALOG_REFUSALS)[keyof typeof CATALOG_REFUSALS];
 
-/** A fact the code reads from an entry beyond its heading: a shift's ending, a gate's match, an evidence check's files, min and type, a label's color, a profile's picks and permissions. */
+/** A fact the code reads from an entry beyond its heading: a shift's ending, a gate's match, an evidence check's files, min and type, a label's color, what a profile sets. */
 export interface CatalogFact {
   readonly name: string;
   readonly value: string;
@@ -216,15 +216,22 @@ export interface CatalogRefusedBody {
 export const PROFILES_CATALOG = "profiles" as const;
 export const RECOMMENDED_PROFILE = "recommended" as const;
 
-/** What a profile picks, by the facts its entry holds: one entry of each of these catalogs. */
+/** What a profile can pick, by the facts its entry holds: one entry of each of these catalogs. A fact it leaves out is the project's. */
 export const PROFILE_PICKS = [
   { fact: "planItem", catalog: "plan-items" },
   { fact: "planContract", catalog: "plan-contracts" },
   { fact: "receipt", catalog: "receipts" },
   { fact: "morningReport", catalog: "morning-reports" },
+  { fact: "gates", catalog: "gates" },
 ] as const;
 
-/** The permissions a profile sets, one fact per elevation category. */
+/** The fact of a profile that says when the checks run: `never`, `once, at the end`, `after each item`, `after every 3 items` or `every 30 minutes`, with any number. */
+export const PROFILE_CHECKS = "checks" as const;
+
+/** What a profile keeps from the agent, beside what the project keeps: commands and text by a pattern, and folders by name. */
+export const PROFILE_KEPT = ["forbiddenCommands", "neverCommitPatterns", "protectedDirs"] as const;
+
+/** The permissions a profile can set, one fact per elevation category. */
 export const PROFILE_PERMISSIONS = ["sudo", "containers", "global-packages", "daemons", "external-services"] as const;
 
 /** What a profile says of a permission: allowed, denied, or the project's own rule. */

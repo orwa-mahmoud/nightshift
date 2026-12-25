@@ -18,6 +18,7 @@ export const ruleSetting = (name: string, over: Partial<RuleSetting> = {}): Rule
   project: null,
   builtIn: true,
   differs: false,
+  adds: null,
   changeable: true,
   needs: [],
   counts: true,
