@@ -17,8 +17,8 @@ use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::workspace::{no_records, WorkspaceError};
 use nightshift_infra::{
-    archive_journal, control, gate_usage, lock, prefs, punch_file, receipts, shift_history,
-    state_dir,
+    archive_journal, control, gate_usage, history, lock, prefs, punch_file, receipts, records,
+    shift_history, state_dir, work_target,
 };
 
 use parts::open_count;
@@ -41,6 +41,8 @@ struct Opts {
     carry: bool,
     /// The open items to close instead of making drafts of them, each by its id or its label.
     close: Vec<(String, Closing)>,
+    /// Give every filed folder that has no history entry one, and do nothing else.
+    index_missing: bool,
 }
 
 /// One `--close` value, `<item>=already-done` or `<item>=not-needed`.
@@ -71,6 +73,7 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
         retire: Vec::new(),
         carry: false,
         close: Vec::new(),
+        index_missing: false,
     };
     let mut i = 0;
     while i < args.len() {
@@ -100,6 +103,11 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
                 i += 1;
                 continue;
             }
+            "--index-missing" => {
+                o.index_missing = true;
+                i += 1;
+                continue;
+            }
             "-h" | "--help" => {
                 print!("{USAGE}");
                 return Err(1);
@@ -126,8 +134,8 @@ fn date_ok(d: &str) -> bool {
         })
 }
 
-/// The site to file: the workspace resolved, its state checked, its run chosen.
-fn open_site(o: &Opts) -> Result<Site, u8> {
+/// The workspace resolved and its state checked, with no shift chosen.
+fn open_workspace(o: &Opts) -> Result<Site, u8> {
     let cannot = || fail(&format!("cannot cd to {}", o.project.display()), 1);
     if !o.project.is_dir() {
         return Err(cannot());
@@ -144,7 +152,52 @@ fn open_site(o: &Opts) -> Result<Site, u8> {
         StateKind::Absent => return Err(fail(&no_records(&ws), 2)),
         _ => {}
     }
+    Site::open(&ws, None).map_err(|e| fail(&e.to_string(), 2))
+}
+
+/// The site to file: the workspace resolved, its state checked, its run chosen.
+fn open_site(o: &Opts) -> Result<Site, u8> {
+    let site = open_workspace(o)?;
+    if !site.keeps_shifts() {
+        return Ok(site);
+    }
+    let ws = site.workspace().to_path_buf();
     Site::choose(&ws, o.run.clone()).map_err(|e| fail(&e, 2))
+}
+
+fn shift_id_of(site: &Site) -> String {
+    site.path("ended")
+        .and_then(|p| records::field(&p, "shiftId"))
+        .filter(|id| !id.is_empty())
+        .or_else(|| work_target::policy_shift_id(site))
+        .unwrap_or_default()
+}
+
+fn index_after_filing(site: &Site, run: &str, shift_id: &str) {
+    if let Err(e) = history::after_filing(site, run, shift_id) {
+        eprintln!("{VERB}: the history entry was not written: {e}");
+        eprintln!("{VERB}: the shift is filed. Then run: ns {VERB} --index-missing");
+    }
+}
+
+fn index_missing(o: &Opts) -> u8 {
+    let site = match open_workspace(o) {
+        Ok(s) => s,
+        Err(code) => return code,
+    };
+    match history::write_missing(&site) {
+        Ok(written) => {
+            if written.is_empty() {
+                println!("{VERB}: every filed folder already has its history entry");
+            } else {
+                for folder in written {
+                    println!("{folder}");
+                }
+            }
+            0
+        }
+        Err(e) => fail(&format!("the history index was not written: {e}"), 2),
+    }
 }
 
 /// Items worked while no hook ran are read back first, so the filed pages carry their figures.
@@ -237,18 +290,24 @@ fn label(site: &Site, t: &Target) -> String {
 }
 
 /// `ns archive-receipts [--project DIR] [--shift NAME] [--date YYYY-MM-DD] [--retire NAME]...
-/// [--carry-forward [--close ITEM=already-done|not-needed]...]`.
+/// [--carry-forward [--close ITEM=already-done|not-needed]...] [--index-missing]`.
 pub fn run(args: &[String]) -> u8 {
     let o = match parse(args) {
         Ok(o) => o,
         Err(code) => return code,
     };
+    if o.index_missing {
+        return index_missing(&o);
+    }
     let site = match open_site(&o) {
         Ok(s) => s,
         Err(code) => return code,
     };
+    let run_name = site.selected_shift().unwrap_or_default();
+    let shift_id = shift_id_of(&site);
     match file(&site, &o) {
         Ok(()) => {
+            index_after_filing(&site, &run_name, &shift_id);
             if let Some(run) = site
                 .selected_shift()
                 .filter(|_| !shift_history::paused(&site))

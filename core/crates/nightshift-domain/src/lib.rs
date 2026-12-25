@@ -68,6 +68,7 @@ pub mod hardhat_place;
 pub mod hardhat_powershell;
 pub mod hardhat_text;
 pub mod history;
+pub mod history_entry;
 pub mod history_index;
 pub mod inbox;
 pub mod item_closing;
