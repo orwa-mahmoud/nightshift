@@ -103,7 +103,7 @@ export const startFields = (decision: ProjectDecision): AnswerFields => ({ ...NE
 export const asksWhere = (decision: ProjectDecision, answer: Answer): boolean => answer === "reject" && decision.shiftFinished === true;
 
 /** What an answer still has to say: a follow-up names its plan, a reject of a finished shift names where the correction goes, and an answer in words has some. */
-const missingIn = ({ answer, note, plan, correction = "" }: AnswerFields, decision: ProjectDecision): "plan" | "note" | "correction" | null => {
+const missingIn = ({ answer, note, plan, correction }: AnswerFields, decision: ProjectDecision): "plan" | "note" | "correction" | null => {
   if (answer === "follow-up" && plan.trim() === "") return "plan";
   if (asksWhere(decision, answer) && correction === "") return "correction";
   if (asksWhere(decision, answer) && correction === "plan" && plan.trim() === "") return "plan";
@@ -131,7 +131,7 @@ export const AnswerForm = ({ decision, onAnswered, change = false, form }: Reado
   const labels = useLabels(decision.projectId);
   const [own, setOwn] = useState<AnswerFields>(() => startFields(decision));
   const { fields, onChange } = form ?? { fields: own, onChange: setOwn };
-  const { answer, note, plan, correction = "" } = fields;
+  const { answer, note, plan, correction } = fields;
   useHeldWords(form === undefined && note.trim() !== "");
   const priority = fields.priority ?? decision.priority ?? "";
   const set = (change: Partial<AnswerFields>) => { onChange({ ...fields, ...change }); };

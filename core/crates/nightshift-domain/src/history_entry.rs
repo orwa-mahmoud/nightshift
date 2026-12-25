@@ -1,8 +1,6 @@
 //! One filed shift's entry in the history index: the shape the history-index page gives, and
 //! whether an index already holds that folder. A field not on record reads unavailable.
 
-use crate::history_index::{self, FiledShift};
-
 /// What a field reads when the records do not hold it.
 pub const UNAVAILABLE: &str = "unavailable";
 
@@ -94,15 +92,6 @@ pub fn names_folder(text: &str, folder: &str) -> bool {
         from = start + 1;
     }
     false
-}
-
-/// Whether an index entry is about the filed folder `folder`.
-#[must_use]
-pub fn entry_covers(entry: &FiledShift, folder: &str) -> bool {
-    names_folder(&entry.folder, folder)
-        || entry
-            .field("evidence")
-            .is_some_and(|evidence| names_folder(evidence, folder))
 }
 
 /// Whether `index` already holds an entry for `folder`: its heading, its evidence, or a link in

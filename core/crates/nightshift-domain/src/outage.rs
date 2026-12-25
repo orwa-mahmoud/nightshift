@@ -193,6 +193,12 @@ fn stamped(line: &str) -> Option<(&str, &str)> {
     Some((c.get(1)?.as_str(), c.get(2)?.as_str()))
 }
 
+/// The time a line of the shift log opens with; `None` for a line that opens with none.
+#[must_use]
+pub fn written_at(line: &str) -> Option<&str> {
+    stamped(line).map(|(at, _)| at)
+}
+
 fn said(text: &str) -> Said<'_> {
     static FAILED: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"all \d+ attempts failed(?: \((.*)\))? — (?:knocking|backing)")

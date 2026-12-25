@@ -82,6 +82,8 @@ const Card = ({ decision, now, onDismiss }: Readonly<{ decision: ProjectDecision
   const [correction, setCorrection] = useState<"plan" | "draft" | "">("");
   const [plan, setPlan] = useState("");
   const [askedWhere, setAskedWhere] = useState(false);
+  /** Whether a reject into a plan was sent with no plan named. */
+  const [planless, setPlanless] = useState(false);
   const open = decision.state === DECISION_STATES.open;
   const asksWhere = decision.shiftFinished === true;
   const send = useMutation({
@@ -103,7 +105,9 @@ const Card = ({ decision, now, onDismiss }: Readonly<{ decision: ProjectDecision
       return;
     }
     setAskedWhere(true);
-    if (correction === "" || (correction === "plan" && plan.trim() === "")) return;
+    const noPlan = correction === "plan" && plan.trim() === "";
+    setPlanless(noPlan);
+    if (correction === "" || noPlan) return;
     press("reject", words.trim(), correction === "plan" ? plan.trim() : "", correction === "draft");
   };
   const failed = send.error !== null && !lost;
@@ -155,7 +159,10 @@ const Card = ({ decision, now, onDismiss }: Readonly<{ decision: ProjectDecision
                 {correction === "plan" && (
                   <PlanPicker projectId={decision.projectId} label={t("answer.planForCorrection")} value={plan} onChange={setPlan} />
                 )}
-                {askedWhere && correction === "" && (
+                {correction === "plan" && planless && plan.trim() === "" && (
+                  <Text size="xs" c="red" role="alert">{t("answer.planNeeded")}</Text>
+                )}
+                {correction === "" && (
                   <Text size="xs" c="red" role="alert">{t("answer.correctionNeeded")}</Text>
                 )}
               </Stack>

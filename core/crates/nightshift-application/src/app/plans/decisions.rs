@@ -96,7 +96,7 @@ fn link_shifts(
     }
     // A shift parks many decisions, so its list is read once.
     let mut lists: HashMap<String, Vec<Item>> = HashMap::new();
-    for d in decisions {
+    for d in decisions.iter_mut() {
         d.receipt = records::linked_receipt(d, receipts, &filed);
         if !is_item_id(&d.item) {
             continue;

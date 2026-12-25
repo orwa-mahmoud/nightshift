@@ -9,6 +9,7 @@ use nightshift_domain::history_entry::{self, Facts};
 use nightshift_domain::layout::{
     HISTORY_INDEX_FILE, HISTORY_SUBJECTS_FOLDER, LEGACY_HISTORY_INDEX_FILE, SEGMENTS_FILE,
 };
+use nightshift_domain::outage;
 use nightshift_domain::policy::ShiftPolicy;
 use nightshift_domain::punch::{self, ItemState};
 use nightshift_domain::session_words::{dim_label, scale};
@@ -182,12 +183,9 @@ fn duration_of(
         return String::new();
     };
     let lines = shift_records::shift_log(&log);
-    match (lines.first(), lines.last()) {
-        (Some(first), Some(last)) => {
-            let start = first.split(" · ").next().unwrap_or(first);
-            let end = last.split(" · ").next().unwrap_or(last);
-            format!("{start} → {end}")
-        }
+    let times: Vec<&str> = lines.iter().filter_map(|l| outage::written_at(l)).collect();
+    match (times.first(), times.last()) {
+        (Some(start), Some(end)) => format!("{start} → {end}"),
         _ => String::new(),
     }
 }
@@ -540,16 +538,6 @@ fn ensure_index(root: &Path) -> io::Result<String> {
     Ok(text)
 }
 
-fn folder_matches(site: &Site, dir: &Path, run: &str, shift_id: &str) -> bool {
-    if !shift_id.is_empty() && claim_id(dir).as_deref() == Some(shift_id) {
-        return true;
-    }
-    if dir.file_name().is_some_and(|n| n == run) {
-        return true;
-    }
-    filed_shift::live_name(site.table(), dir).is_ok_and(|name| name == run)
-}
-
 /// Write the history entry of the filed folder `dir`, unless one is already there. The table
 /// at the top is brought up to date afterwards.
 ///
@@ -574,64 +562,4 @@ pub fn write_folder(site: &Site, dir: &Path) -> io::Result<bool> {
     write::replace(&root.join(HISTORY_INDEX_FILE), &index)?;
     history_table(&root)?;
     Ok(true)
-}
-
-/// After a filing: write the entry of `run` when its live folder has gone. A paused shift,
-/// still live, gets none.
-///
-/// # Errors
-/// The archive or its index cannot be written.
-pub fn after_filing(site: &Site, run: &str, shift_id: &str) -> io::Result<()> {
-    let Some(rel) = nightshift_domain::layout::shift_dir(site.state(), run) else {
-        return Ok(());
-    };
-    if is_plain_folder(&site.state().root().join(rel)) {
-        return Ok(());
-    }
-    let Some(root) = archive::root(site) else {
-        return Ok(());
-    };
-    for dir in filed_folders(site, &root)? {
-        if folder_matches(site, &dir, run, shift_id) {
-            write_folder(site, &dir)?;
-        }
-    }
-    Ok(())
-}
-
-/// Give every filed folder that has no history entry one, and do nothing else. The folders
-/// written are returned, relative to the records folder.
-///
-/// # Errors
-/// The archive or its index cannot be read or written.
-pub fn write_missing(site: &Site) -> io::Result<Vec<String>> {
-    let Some(root) = archive::root(site) else {
-        return Err(io::Error::other(archive::root_outside(site)));
-    };
-    let mut written = Vec::new();
-    for dir in filed_folders(site, &root)? {
-        if write_folder(site, &dir)? {
-            written.push(rel_to(site.state().root(), &dir));
-        }
-    }
-    Ok(written)
-}
-
-/// The folders of filed shifts that no history entry is about, relative to the records folder.
-///
-/// # Errors
-/// The archive or its index cannot be read.
-pub fn without_entry(site: &Site) -> io::Result<Vec<String>> {
-    let Some(root) = archive::root(site) else {
-        return Ok(Vec::new());
-    };
-    let index = read_index(&root).unwrap_or_default();
-    let mut out = Vec::new();
-    for dir in filed_folders(site, &root)? {
-        let folder = rel_to(&root, &dir);
-        if !history_entry::covers(&index, &folder) {
-            out.push(rel_to(site.state().root(), &dir));
-        }
-    }
-    Ok(out)
 }

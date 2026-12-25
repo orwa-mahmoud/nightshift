@@ -1191,6 +1191,6 @@ fn an_older_log_is_filed_with_each_outage_in_two_lines_and_all_else_kept() {
     assert_eq!(filed.lines().count(), kept.len() + 2, "{filed}");
     let over = filed.lines().find_map(Outage::of_line).expect("one outage");
     assert_eq!(over.tries, 9);
-    assert!(over.cause.contains("Connection refused"));
+    assert_eq!(over.cause, nightshift_domain::outage::NETWORK);
     assert!(over.from.starts_with("2026-12-12 02:01") && over.to.starts_with("2026-12-12 04:09"));
 }

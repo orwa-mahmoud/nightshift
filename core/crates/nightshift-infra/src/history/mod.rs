@@ -4,5 +4,5 @@
 mod entry;
 mod table;
 
-pub use entry::{after_filing, without_entry, write_missing};
+pub use entry::write_folder;
 pub use table::history_table;

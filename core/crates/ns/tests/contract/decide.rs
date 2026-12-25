@@ -110,7 +110,16 @@ fn decisions_are_answered_as_the_shell_answers_them() {
         &["rr22", "reject", "--by", "Ana", "--note", "Not this week."],
         &["ss33", "ignore", "--by", "Bo"],
         &["tt44", "follow-up", "--by", "Ana", "--plan", "Later work"],
-        &["uu55", "follow-up", "--by", "Ana", "--plan", "Later work"],
+        &[
+            "uu55",
+            "follow-up",
+            "--by",
+            "Ana",
+            "--plan",
+            "Later work",
+            "--note",
+            "Same plan.",
+        ],
         &["qq11", "reject", "--by", "Bo"],
         &["zz00", "approve", "--by", "Ana"],
         &["vv66", "approve", "--by", "Ana"],
@@ -398,6 +407,15 @@ fn later_and_a_follow_up_carry_the_note() {
     assert!(plan.contains("Decision: [uu55]"), "{plan}");
 }
 
+/// Ends the shift of [`site`]: its one item ticked, its session clocked out.
+fn end(f: &Fixture) {
+    f.file(
+        "shifts/night/punch-list.md",
+        "# Punch List — night\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n",
+    );
+    f.file("shifts/night/runtime/.ended", "done\n");
+}
+
 /// Rejecting a decision of a finished shift without a destination records the reject and asks
 /// where the correction goes. With a destination, the plan or the draft holds the note and the
 /// two link to each other.
@@ -405,7 +423,7 @@ fn later_and_a_follow_up_carry_the_note() {
 fn reject_of_a_finished_shift_asks_where_the_correction_goes() {
     let f = Fixture::new("decide-reject-finished");
     site(&f);
-    f.file("shifts/night/runtime/.ended", "done\n");
+    end(&f);
     let (out, err, code) = native(
         &f,
         "decide",
@@ -449,7 +467,7 @@ fn reject_of_a_finished_shift_asks_where_the_correction_goes() {
 
     let g = Fixture::new("decide-reject-draft");
     site(&g);
-    g.file("shifts/night/runtime/.ended", "done\n");
+    end(&g);
     let (out, err, code) = native(
         &g,
         "decide",

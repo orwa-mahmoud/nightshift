@@ -42,7 +42,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/inbox/decisions/rename-ss33.md",
       "bytes": {
-        "text": "---\nkind: decision\nrun: night\nstatus: ignored\ncreated: 2026-12-10 09:00 (UTC+04:00)\nby: Bo\nanswered: 2026-12-12 22:54 (UTC+04:00)\n---\n# Rename the flag?\n\n<!-- nightshift:nav -->\n[Index](../../../../decisions.md)\n<!-- /nightshift:nav -->\n\nSome context.\n\n## Answer\n\nignored by Bo\n"
+        "text": "---\nkind: decision\nrun: night\nstatus: ignored\ncreated: 2026-12-10 09:00 (UTC+04:00)\nby: Bo\nanswered: 2026-12-12 01:17 (UTC+04:00)\n---\n# Rename the flag?\n\n<!-- nightshift:nav -->\n[Index](../../../../decisions.md)\n<!-- /nightshift:nav -->\n\nSome context.\n\n## Answer\n\nignored by Bo\n"
       }
     },
     {

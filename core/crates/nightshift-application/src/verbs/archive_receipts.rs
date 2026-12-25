@@ -17,9 +17,11 @@ use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::workspace::{no_records, WorkspaceError};
 use nightshift_infra::{
-    archive_journal, control, gate_usage, history, lock, prefs, punch_file, receipts, records,
-    shift_history, state_dir, work_target,
+    archive_journal, control, gate_usage, history, lock, prefs, punch_file, receipts,
+    shift_history, state_dir,
 };
+
+use crate::app::history::without_entry;
 
 use parts::open_count;
 use target::{filed, Target};
@@ -165,39 +167,28 @@ fn open_site(o: &Opts) -> Result<Site, u8> {
     Site::choose(&ws, o.run.clone()).map_err(|e| fail(&e, 2))
 }
 
-fn shift_id_of(site: &Site) -> String {
-    site.path("ended")
-        .and_then(|p| records::field(&p, "shiftId"))
-        .filter(|id| !id.is_empty())
-        .or_else(|| work_target::policy_shift_id(site))
-        .unwrap_or_default()
-}
-
-fn index_after_filing(site: &Site, run: &str, shift_id: &str) {
-    if let Err(e) = history::after_filing(site, run, shift_id) {
-        eprintln!("{VERB}: the history entry was not written: {e}");
-        eprintln!("{VERB}: the shift is filed. Then run: ns {VERB} --index-missing");
-    }
-}
-
-fn index_missing(o: &Opts) -> u8 {
-    let site = match open_workspace(o) {
-        Ok(s) => s,
-        Err(code) => return code,
-    };
-    match history::write_missing(&site) {
-        Ok(written) => {
-            if written.is_empty() {
-                println!("{VERB}: every filed folder already has its history entry");
-            } else {
-                for folder in written {
-                    println!("{folder}");
-                }
-            }
-            0
+/// Write the history entry of every filed folder that has none, and name each folder written.
+fn index_missing(o: &Opts) -> Result<(), u8> {
+    let site = open_workspace(o)?;
+    let folders = without_entry(site.workspace())
+        .map_err(|e| fail(&format!("the archive was not read: {e}"), 2))?;
+    let mut written = false;
+    for folder in folders {
+        let dir = site.state().root().join(&folder);
+        if history::write_folder(&site, &dir).map_err(|e| {
+            fail(
+                &format!("{folder}: its history entry was not written: {e}"),
+                2,
+            )
+        })? {
+            println!("{folder}");
+            written = true;
         }
-        Err(e) => fail(&format!("the history index was not written: {e}"), 2),
     }
+    if !written {
+        println!("{VERB}: every filed folder already has its history entry");
+    }
+    Ok(())
 }
 
 /// Items worked while no hook ran are read back first, so the filed pages carry their figures.
@@ -297,17 +288,14 @@ pub fn run(args: &[String]) -> u8 {
         Err(code) => return code,
     };
     if o.index_missing {
-        return index_missing(&o);
+        return index_missing(&o).err().unwrap_or_default();
     }
     let site = match open_site(&o) {
         Ok(s) => s,
         Err(code) => return code,
     };
-    let run_name = site.selected_shift().unwrap_or_default();
-    let shift_id = shift_id_of(&site);
     match file(&site, &o) {
         Ok(()) => {
-            index_after_filing(&site, &run_name, &shift_id);
             if let Some(run) = site
                 .selected_shift()
                 .filter(|_| !shift_history::paused(&site))

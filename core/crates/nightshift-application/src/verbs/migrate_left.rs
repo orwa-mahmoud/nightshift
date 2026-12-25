@@ -10,7 +10,6 @@ use nightshift_infra::older_records;
 use nightshift_infra::site::Site;
 
 use crate::app::history;
-use crate::app::records::RecordError;
 
 const GUIDE: &str = "Bring old records up to date: follow the \"Bring old records up to date\" section of the Archive skill. It lists what to fill in and where each fact may come from.";
 const COMPLETE: &str = "The migration is complete: every filed shift has its history entry, and every record has its place.";
@@ -40,10 +39,7 @@ impl Left {
         // The apply may have changed the settings that say where records are.
         let site = Site::open(workspace, None)
             .map_err(|e| format!("the layout table cannot be read: {e}"))?;
-        let no_entry = history::without_entry(workspace).map_err(|e| match e {
-            RecordError::NotFound => "the archive is not there".to_owned(),
-            RecordError::Unreadable(why) => why,
-        })?;
+        let no_entry = history::without_entry(workspace).map_err(|e| e.to_string())?;
         let notes = older_records::read(&site)?
             .iter()
             .filter(|note| note.shift().is_some() || note.unsure())

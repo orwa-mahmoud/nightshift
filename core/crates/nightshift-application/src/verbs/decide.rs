@@ -196,6 +196,12 @@ fn give(c: &Call) -> Result<(), u8> {
     let late = status != ask::PUT_OFF && card.is_some_and(|card| card.default_shipped(epoch_now()));
     let title = title_of(&text, &c.id);
     let finished = asks_where(&site, &ns, &file);
+    if c.answer == "reject" && !finished && (c.draft || !c.plan.trim().is_empty()) {
+        return Err(refuse(
+            "reject its shift has not finished, so the reject goes to that shift and not to a plan or a draft",
+            "answer again without --plan and --draft",
+        ));
+    }
     let link = taken_up(c, &site, &file, &text, &note, finished)?;
     let given = Given {
         status,
@@ -556,7 +562,7 @@ fn draft_answer_link(here: &Path, kept: &drafts::Kept, text: &str, rejected: boo
         relative(&dir(here), &dir(&kept.file))
     );
     if rejected {
-        format!("Put off into the draft {link}.")
+        format!("Put into the draft {link}.")
     } else {
         let default = draft::default_of(text);
         let stays = if default.is_empty() {
