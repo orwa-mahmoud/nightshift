@@ -17,4 +17,12 @@ worktree and branch, after the snapshot and before arming; phase bind checks tha
 answers the session and classifies the Codex identity, after the binding probe and before the
 watchman.
 
+Where the host's own record of the conversation the command runs in gives its size, phase
+preflight prints one `ok conversation-size` line after every check that can refuse, unless one
+refused: above shift.freshSessionAboveTokens it says what Start offers before anything else, or
+that nothing is open to start here yet. Where no worker of the agent can be started, or one would
+stop at its first prompt, as Codex's own worker may, that is a new chat; for an agent of another
+host that cannot be started there it is nothing, with what makes it ready. It never changes the
+exit status.
+
 Exit: 0 may arm · 1 refused · 2 usage

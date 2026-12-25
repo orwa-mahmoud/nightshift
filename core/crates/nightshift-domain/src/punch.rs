@@ -240,6 +240,12 @@ pub fn items_section(text: &str) -> impl Iterator<Item = &str> {
     })
 }
 
+/// Whether an item of the list goes on until the time is up, so the shift needs an end.
+#[must_use]
+pub fn is_open_ended(text: &str) -> bool {
+    items_section(text).any(|line| line.contains("Ending: open-ended"))
+}
+
 /// Whether a line of the items section is an item [`items`] lists: a checkbox and a label.
 fn is_item(line: &str) -> bool {
     checkbox(line).is_some() && !item_label(line).is_empty()

@@ -64,7 +64,9 @@ line of meaning. Nothing is asked line by line.
   policy, worktree isolation, `autoRemoveMergedWorktrees` (a merged Builder's worktree leaves by itself;
   its branch and commits stay), `recordComputerUse` (the memory, processor, disk and agents of a shift,
   recorded while it works and shown on its page and by `ns computer-use`), the `prepare`,
-  `prepareBuilder` and `teardown` commands, copy-in files, item budget, and `baselineGates` (run the gates once before arming).
+  `prepareBuilder` and `teardown` commands, copy-in files, item budget, `baselineGates` (run the gates once
+  before arming), and `freshSessionAboveTokens` (how big the conversation Start runs in may grow before
+  Start offers a fresh session).
 - **Agents** — `agents.coordinator`, `agents.builder` and `agents.reviewer`: the host, model, effort and
   ordered fallback of that role, used when a plan's lines do not say. Empty leaves the choice to the launch.
   `agents.coordinator.waitMinutes` (default 20) is how long a usage limit is waited out before the

@@ -1,7 +1,8 @@
 //! The policy a workspace runs under, as every reader sees it: the resolved settings with their
-//! source and expiry, and the owner's shift defaults.
+//! source and expiry, what a start does with tonight's snapshot, and the owner's shift defaults.
 
 use std::fs;
+use std::path::PathBuf;
 
 use nightshift_domain::defaults::{read as read_defaults, Defaults, ShiftBlock};
 use nightshift_domain::policy::ShiftPolicy;
@@ -18,6 +19,49 @@ pub fn shift_policy(site: &Site) -> ShiftPolicy {
         .path("shift-policy")
         .and_then(|p| fs::read_to_string(p).ok());
     ShiftPolicy::read(text.as_deref())
+}
+
+/// What a start does with tonight's snapshot before the shift arms.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PolicyAtStart {
+    /// It keeps the snapshot: one that reads, in a file, whose shift the archive has not filed.
+    Kept,
+    /// It finds no snapshot in a file, and arms from the rules.
+    Absent,
+    /// It sets aside a snapshot that cannot be read, for the reason given, and arms from the rules.
+    Malformed(String),
+    /// It sets aside the snapshot of the shift `id`, which has already run and is filed as `filed`,
+    /// and arms from the rules.
+    Filed { id: String, filed: PathBuf },
+}
+
+impl PolicyAtStart {
+    /// Whether the start sets the snapshot aside, so the shift reads its rules where it would have
+    /// read the snapshot.
+    #[must_use]
+    pub fn is_set_aside(&self) -> bool {
+        matches!(self, Self::Malformed(_) | Self::Filed { .. })
+    }
+}
+
+/// What a start of the shift of `site` does with tonight's snapshot: a malformed one, or one whose
+/// shift the archive has already filed, is set aside.
+#[must_use]
+pub fn policy_at_start(site: &Site) -> PolicyAtStart {
+    let in_a_file = site.path("shift-policy").is_some_and(|p| p.is_file());
+    match shift_policy(site) {
+        ShiftPolicy::Malformed(reason) => PolicyAtStart::Malformed(reason),
+        ShiftPolicy::Ok(snapshot) if in_a_file => {
+            match crate::archive::archived_policy(site, &snapshot.shift_id) {
+                Some(filed) => PolicyAtStart::Filed {
+                    id: snapshot.shift_id,
+                    filed,
+                },
+                None => PolicyAtStart::Kept,
+            }
+        }
+        _ => PolicyAtStart::Absent,
+    }
 }
 
 /// Every setting resolved from the rules and tonight's snapshot, and why the rules could not be

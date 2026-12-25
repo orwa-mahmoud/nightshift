@@ -40,6 +40,7 @@ pub mod commit_policy;
 pub mod competition;
 pub mod competition_edit;
 pub mod computer_use;
+pub mod conversation_size;
 pub mod council;
 pub mod database;
 pub mod decision;

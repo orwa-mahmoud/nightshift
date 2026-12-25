@@ -43,6 +43,7 @@ Receipts:
 - Paused: <total, or none>
   - <reason from usage/pauses.tsv>: <time>
 - Wall: <end minus start>
+- Started with: <n> tokens already in the conversation      # usage/conversation-at-start, only when it names the session `.shift-session` does, and not with tokens off
 
 | Tokens | Amount |
 | --- | ---: |

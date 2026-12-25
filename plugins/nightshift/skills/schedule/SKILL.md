@@ -30,8 +30,8 @@ exactly where they are. `ns status` lists the shifts with their open items.
 
 - **A shift with open work** — that is the one. When several have some, ask which.
 - **A waiting plan** — make its shift now, without starting it:
-  `ns start-shift --plan "<name>" --host <host>` moves it into `shifts/` and prepares its worktree. Stop
-  before Start's "Create the marker", and schedule that shift.
+  `ns start-shift --plan "<name>" --host <host> --no-offer` moves it into `shifts/` and prepares its
+  worktree. Stop before Start's "Create the marker", and schedule that shift.
 - **Nothing** — say so plainly and offer the ways to fix it: compose a shift with Hunt (answer **later**,
   not **now**), or put drafts into a plan (`ns draft plan <id> --plan "<name>"`). Never schedule an empty
   list without saying it will do nothing.

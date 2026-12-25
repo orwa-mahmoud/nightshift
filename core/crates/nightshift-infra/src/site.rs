@@ -4,8 +4,8 @@
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::layout::{
-    expand_injected, layout_version, selected_shift, shifts, Layout, LayoutTable, TableError,
-    STATE_FOLDER,
+    expand_injected, layout_version, selected_shift, shift_tail, shifts, Layout, LayoutTable,
+    TableError, STATE_FOLDER,
 };
 use nightshift_domain::path_text::is_absolute;
 use nightshift_domain::{inbox, punch};
@@ -22,8 +22,15 @@ pub struct Site {
     state: StateDir,
     table: LayoutTable,
     named_shift: Option<String>,
-    /// The personal keys the person's room moves out of the shared tree.
+    /// The keys kept elsewhere than the layout says: the personal ones the person's room moves out
+    /// of the shared tree, and a waiting plan's own.
     moved: Vec<(String, PathBuf)>,
+    /// The member settings of the start this site is read for, empty when it names none; `None` when
+    /// it is read for no start.
+    start: Option<String>,
+    /// The folder of the waiting plan this site reads as the shift it becomes once Start moves it;
+    /// `None` when it reads no waiting plan.
+    waiting: Option<PathBuf>,
     /// What says whether the processes its records name still run.
     processes: Processes,
 }
@@ -41,6 +48,8 @@ impl Site {
             moved: crate::room::moved(workspace, &table),
             table,
             named_shift,
+            start: None,
+            waiting: None,
             processes: Processes::default(),
         })
     }
@@ -63,6 +72,8 @@ impl Site {
             table: self.table.clone(),
             named_shift: None,
             moved: Vec::new(),
+            start: None,
+            waiting: None,
             processes: self.processes.clone(),
         }
     }
@@ -256,8 +267,55 @@ impl Site {
             table: self.table.clone(),
             named_shift: Some(run.to_owned()),
             moved: self.moved.clone(),
+            start: self.start.clone(),
+            waiting: self.waiting.clone(),
             processes: self.processes.clone(),
         }
+    }
+
+    /// The same workspace, resolving per-shift keys in the shift `run` that the plan waiting in
+    /// `folder` becomes once Start moves it: until then they, and the shift's own rules, are read
+    /// where the plan waits.
+    #[must_use]
+    pub fn for_waiting(&self, run: &str, folder: &Path) -> Self {
+        let version = layout_version(&self.state);
+        let mut site = self.for_shift(run);
+        for row in self.table.rows() {
+            let tail = self.table.path_at(version, &row.key).and_then(shift_tail);
+            let kept = site.moved.iter().any(|(key, _)| *key == row.key);
+            if let Some(tail) = tail.filter(|_| !kept) {
+                let path = folder.join(tail.replace('*', ""));
+                site.moved.push((row.key.clone(), path));
+            }
+        }
+        site.waiting = Some(folder.to_path_buf());
+        site
+    }
+
+    /// The same site as a start that names the member settings `settings` reads it before it writes
+    /// anything: with those settings over the team's rules, the session's own launch scope for a shift
+    /// that records none yet, where the shift works as the start will write it into the shift's own
+    /// rules, and no copy kept of what it reads.
+    #[must_use]
+    pub fn for_start(&self, settings: &str) -> Self {
+        Self {
+            start: Some(settings.to_owned()),
+            ..self.clone()
+        }
+    }
+
+    /// The member settings of the start this site is read for, empty when it names none; `None` when
+    /// it is read for no start.
+    #[must_use]
+    pub fn start(&self) -> Option<&str> {
+        self.start.as_deref()
+    }
+
+    /// The folder of the waiting plan this site reads as the shift it becomes once Start moves it;
+    /// `None` when it reads no waiting plan.
+    #[must_use]
+    pub fn waiting_plan(&self) -> Option<&Path> {
+        self.waiting.as_deref()
     }
 
     /// The same site, for one answer that asks about many of the processes its records name: they

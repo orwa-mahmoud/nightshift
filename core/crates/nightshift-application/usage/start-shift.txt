@@ -1,6 +1,7 @@
 ns start-shift — start a named plan as a shift of its own, or go on with a paused shift.
 
-  ns start-shift --project DIR (--plan NAME | --shift NAME) [--host HOST] [--background] [--settings NAME]
+  ns start-shift --project DIR (--plan NAME | --shift NAME) [--host HOST]
+               [--background] [--no-offer] [--settings NAME]
                [--branch NAME | --branch-instruction TEXT] [--model NAME] [--effort LEVEL] [--hours N | --until TIME]
                [-- CLI-arg...]
 
@@ -54,11 +55,24 @@ was paused is said and dropped, and the shift goes on without one. --hours, from
 time as ns extend takes it, gives the shift that end in place of any other.
 
 Without --background, Start continues in the conversation that asked, with NIGHTSHIFT_SHIFT set
-to the name printed here. With --background, this arms the shift, takes its lease for a headless
-session started the way the watchman starts a fresh one, and starts the shift's watchman; the
-conversation that asked stays free. Starts of one shift at the same moment take their turn: the
-first works it. A shift an agent or a conversation works now is not started again; the command says
-who works it.
+to the name printed here. With --background, this parks each need an open item's elevation is
+denied for, as ns park-needs does, and lists those items in the shift log; it arms the shift, takes
+its lease for a headless session started the way the watchman starts a fresh one, told first to
+load the nightshift skill and to run ns projects add and Start's bind phase, and starts the shift's
+watchman; the conversation that asked stays free. A need that cannot be parked starts nothing.
+Starts of one shift at the same moment take their turn: the first works it. A shift an agent or a
+conversation works now is not started again; the command says who works it.
+
+Without --background, in a conversation that holds more tokens than shift.freshSessionAboveTokens, a
+start that its checks let through stops for the owner before a waiting plan moves, or before a
+paused shift goes on. `ok conversation-size` says what to offer, and `ok next` what to add to the
+same command, before any --, for each answer: --background for a fresh session, --no-offer to stay.
+--no-offer goes on here with no offer; beside --background it changes nothing. Where no worker of the
+agent can be started, or one would stop at its first prompt, as Codex's own worker may, a new chat
+is offered instead of the background; it adds nothing to the command: the owner runs Start there.
+When no worker of an agent of another host can be started there, the start is refused. A
+conversation whose host keeps no record of its size, and a shift with no open item, are offered
+nothing.
 
 --model and --effort, with --background, are the common spelling. Each host puts them on its own
 command line. Anything after -- is passed to that background worker's CLI as written, just before
@@ -68,4 +82,5 @@ CLI's own message and the command to retry with.
 
 Prints one verdict per line, as the Start preflight does: `ok shift <name>` names the shift, then
 `ok`, `warn` or `refuse` lines for each step, each refusal followed by its `repair`.
-Exit: 0 placed (and started, with --background) · 1 refused · 2 usage
+Exit: 0 placed (and started, with --background) · 1 refused · 2 usage · 3 the owner must choose:
+      nothing is refused or started, and `ok next` says how to go on

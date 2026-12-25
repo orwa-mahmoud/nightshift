@@ -151,6 +151,12 @@ named_script() {
   printf '%s' "$hit"
 }
 
+# rust_text FILE... — the files with each string continuation joined as Rust joins it: a line that
+# ends in a backslash runs on into the next line's text, without its leading blanks.
+rust_text() {
+  sed -e ':a' -e '/\\$/{N;s/\\\n[[:space:]]*//;ba' -e '}' "$@"
+}
+
 documented_pages() {
   find "$SKILLS" -name '*.md' -print
   find "$ROOT/docs" -name '*.md' -print
@@ -240,6 +246,290 @@ documented_pages() {
       echo "raw Windows helper path in $f"
       return 1
     fi
+  done
+}
+
+# A chat that sends a warning as its last message ends its turn there, and the shift it said it would
+# start never starts. The whole line is held, so nothing in it lets a warning stop the Start.
+@test "Start passes on a warning as it goes, and no warning ends the Start" {
+  local warning
+  warning="- **\`warn <topic> <detail>\`** — say it once in plain English, as an update while you go on, then arm anyway: a warning never ends this Start. The choice stays the owner's. - **\`refuse"
+  tr '\n' ' ' <"$SKILLS/start/SKILL.md" | tr -s ' ' | grep -qF -- "$warning" \
+    || { echo "Start's warn line does not say that a warning goes out as an update and never ends the Start"; return 1; }
+}
+
+# Schedule makes a plan's shift from the owner's chat without working it there. A start that stops
+# to offer a fresh session would leave that shift unmade.
+@test "Schedule makes a plan's shift with no offer of a fresh session" {
+  local starts
+  starts="$(grep -o '`ns start-shift [^`]*`' "$SKILLS/schedule/SKILL.md")"
+  [ -n "$starts" ]
+  if printf '%s\n' "$starts" | grep -v -- ' --no-offer'; then
+    echo "the Schedule skill's start-shift may stop with an offer"
+    return 1
+  fi
+}
+
+# Every call a shift makes in a big conversation reads all of it again, so Start offers a fresh
+# session. The core says when and what to offer; Start acts on the lines it prints, and each line
+# Start names must be one the core still prints.
+@test "Start reads the fresh-session offer from the lines the core prints" {
+  start="$SKILLS/start/SKILL.md"
+  offer="$ROOT/core/crates/nightshift-application/src/verbs/fresh_session.rs"
+  # Words Start also says in its own prose are read in the backticks it quotes them in.
+  for words in 'conversation-size' '`before anything else`' 'nothing is open to start here' \
+    'offer to start the shift in a fresh session in the background' \
+    'offer to start the shift in a new chat instead of the background' \
+    'a new chat on that host instead of the background' \
+    "works on another host than this conversation's" 'and cannot be started there' \
+    'ask the owner for'; do
+    grep -qF -- "$words" "$start" || { echo "Start does not read: $words"; return 1; }
+    rust_text "$offer" | grep -qF -- "${words//\`/}" || { echo "the core no longer prints: $words"; return 1; }
+  done
+  # The list of what the offer says is held whole: a line offers the background or a new chat, never
+  # both, so each has its own case there, and the new chat's gives its reason and no background. It is
+  # held on into the paragraph after it, so that nothing more is said of the background at its end.
+  flat="$(tr '\n' ' ' <"$start" | tr -s ' ')"
+  offered="as the line words it: - the conversation's size; - the one place the line offers, which begins with none of this conversation: - \`offer to start the shift in a fresh session in the background\`: there, on the model and effort, or the plan's \`Main:\` agent or the one that worked the shift, as the line names them; - \`offer to start the shift in a new chat instead of the background\`, or for a Main agent on another host \`a new chat on that host instead of the background\`, naming that agent: a chat the owner opens and starts the shift in. Give the reason as the line prints it: why the background cannot, or may not, work the shift. Do not offer the background then; - that the owner can stay here, unless the line offers no stay. When the line says to \`ask the owner for\` the model or the effort, ask before the launch, with the offer. The line"
+  case "$flat" in *"$offered"*) ;; *)
+    echo "Start's list does not offer the one place the line offers: the background, or a new chat with why the background cannot, or may not, work it"
+    return 1
+    ;;
+  esac
+  # The stop itself is start-shift's, and the end that passed is the preflight's: each is checked
+  # where it is printed, as the words Start reads and the code that prints them.
+  verbs="$ROOT/core/crates/nightshift-application/src/verbs"
+  while IFS='|' read -r words file code; do
+    grep -qF -- "$words" "$start" || { echo "Start does not read: $words"; return 1; }
+    rust_text "$verbs/$file" | grep -qF -- "$code" \
+      || { echo "$file no longer prints $words as: $code"; return 1; }
+  done <<'LINES'
+`ok next`|start_shift/offer.rs|ok(&format!("next {so_far}: {}", offer.answers()));
+with exit 3|start_shift/offer.rs|const OWNER_CHOOSES: u8 = 3;
+`warn plan …`|start_shift/moving.rs|warn(&format!("plan {why}"));
+`warn worker …`|start_shift/seat.rs|warn("worker --model, --effort and what follows -- are for a worker in the background
+`--host is required`|start_shift/seat.rs|"--host is required: the plan has no Main line. {}",
+`--host is required`|start_shift/seat.rs|"--host is required: the plan's Main line names no agent. {}",
+`warn passed-deadline`|start_preflight/preflight/resume.rs|"passed-deadline it passed at {}
+LINES
+}
+
+@test "Start makes the fresh-session offer after its own questions and before anything else" {
+  start="$SKILLS/start/SKILL.md"
+  for words in "**With work waiting, this asks nothing but a big conversation's offer.**" \
+    'ask what Start asks anyway first' 'then make the offer before anything else, in one message, as the line' \
+    'is no offer: relay the reason and the repair as printed, ask nothing, and stop.' \
+    'is no offer either: ask which work to do, and the offer comes with that choice.'; do
+    grep -qF -- "$words" "$start" || { echo "Start does not say: $words"; return 1; }
+  done
+}
+
+# The owner answers once, and a yes costs one call in the big conversation, not one per step.
+@test "Start launches the fresh session in one shell call and passes on the owner's answer" {
+  start="$SKILLS/start/SKILL.md"
+  flat="$(tr '\n' ' ' <"$start" | tr -s ' ')"
+  for words in 'The owner answers once' \
+    "goes in as \`--background\` or \`--no-offer\`, for a staged plan the owner picks and for a paused shift's \`--shift <name> --hours <N>\` alike." \
+    'When the line says to `ask the owner for` the model or the effort, ask before the launch, with the offer.' \
+    'For the fresh session in the background, start it as "In the background" under "Start a plan" says; to stay, go on here.' \
+    'or the fresh session in the background the owner chose: one shell call,' \
+    "For a shift with open items, pass \`--shift <name>\`, its folder's name, in place of \`--plan \"<name>\"\`." \
+    'it needs no offer' 'with exit 3, which is no refusal' \
+    "its \`ok next\` line says what to add to this same command for each answer; run it again with the owner's, unless that is a new chat, which ends this Start as step 1 says." \
+    '"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" verify && "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" start-shift --plan "<name>" --background' \
+    'relay its lines and stop, without looking at the watchman log again'; do
+    case "$flat" in *"$words"*) ;; *) echo "Start does not say: $words"; return 1 ;; esac
+  done
+}
+
+# A new chat is the owner's to open, so that answer goes into no command: `--no-offer` would start the
+# shift in the big conversation the owner chose to leave.
+@test "Start runs nothing more here when the owner picks a new chat" {
+  start="$SKILLS/start/SKILL.md"
+  flat="$(tr '\n' ' ' <"$start" | tr -s ' ')"
+  for words in 'The owner answers once. A new chat ends this Start: run no `start-shift` for that work here, since `--no-offer` would start it in this conversation.' \
+    'Say that the shift has not started, and give the owner the line to type in the new chat: `/nightshift:start <name>` on Claude Code and Cursor, `$nightshift:start <name>` on Codex, then what else they asked of this start (a branch, a length, settings, an agent), since that chat holds none of this one.' \
+    'With any other answer, every `start-shift` this Start then runs for that work takes it'; do
+    case "$flat" in *"$words"*) ;; *) echo "Start does not say: $words"; return 1 ;; esac
+  done
+}
+
+# On native Windows the one call is PowerShell's, where Windows PowerShell has no &&: the start is
+# gated on verify's exit code instead, and Start says what is left out with no approval.
+@test "Start gives the fresh session's one call in PowerShell too" {
+  start="$SKILLS/start/SKILL.md"
+  call="$(grep -F 'ns.ps1" start-shift --plan "<name>" --background' "$start")"
+  [ "$call" = '& "$NIGHTSHIFT_PLUGIN_ROOT\runtime\windows\ns.ps1" verify; if ($LASTEXITCODE -eq 0) { & "$NIGHTSHIFT_PLUGIN_ROOT\runtime\windows\ns.ps1" start-shift --plan "<name>" --background }' ] \
+    || { echo "Start's PowerShell call is: $call"; return 1; }
+  flat="$(tr '\n' ' ' <"$start" | tr -s ' ')"
+  case "$flat" in *'Leave out the `verify` part when the plan carries no approval: `verify &&` in bash, and in PowerShell all but the start inside the braces.'*) ;; *)
+    echo "Start does not say what bash and PowerShell leave out with no approval"
+    return 1
+    ;;
+  esac
+}
+
+@test "Start's PowerShell call starts the shift only once verify passes" {
+  command -v pwsh >/dev/null || skip "pwsh is not installed"
+  call="$(grep -F 'ns.ps1" start-shift --plan "<name>" --background' "$SKILLS/start/SKILL.md")"
+  [ -n "$call" ]
+  root="$BATS_TEST_TMPDIR/plugin"
+  mkdir -p "$root/runtime/windows"
+  printf '%s\n' \
+    '"$($args -join " ")" | Add-Content -LiteralPath (Join-Path $PSScriptRoot "calls")' \
+    'if ($args[0] -eq "verify") { exit [int]$env:VERIFY_EXIT }' >"$root/runtime/windows/ns.ps1"
+  printf '%s\n' "\$NIGHTSHIFT_PLUGIN_ROOT = '$root'" "${call//<name>/bank-file}" \
+    >"$BATS_TEST_TMPDIR/call.ps1"
+  calls="$root/runtime/windows/calls"
+  VERIFY_EXIT=3 pwsh -NoProfile -NonInteractive -File "$BATS_TEST_TMPDIR/call.ps1" || true
+  [ "$(cat "$calls")" = "verify" ] || { echo "verify refused, then: $(cat "$calls")"; return 1; }
+  rm "$calls"
+  VERIFY_EXIT=1 pwsh -NoProfile -NonInteractive -File "$BATS_TEST_TMPDIR/call.ps1" || true
+  [ "$(cat "$calls")" = "verify" ] || { echo "verify failed, then: $(cat "$calls")"; return 1; }
+  rm "$calls"
+  VERIFY_EXIT=0 pwsh -NoProfile -NonInteractive -File "$BATS_TEST_TMPDIR/call.ps1"
+  [ "$(cat "$calls")" = "$(printf 'verify\nstart-shift --plan bank-file --background')" ] \
+    || { echo "verify passed, then: $(cat "$calls")"; return 1; }
+}
+
+# The owner's word on who works the shift wins over the plan's, so "Who works" says to pass it, and the
+# offer then names the agent the owner asked for. A model goes with a host, since alone it would go to
+# the Main line's host, or to the last background worker's, which may not have it. What the Main line
+# already names is the plan's own agent and needs no flag: with this conversation's host beside it, its
+# model would go to a host that may not have it. Another host takes nothing from the plan or the offer,
+# so there all the owner gave goes along. A conversation works a shift on its own host alone, so a paused
+# shift the owner wants on another starts in the background.
+# Asked for up front in the background, a start had no offer, so it adds what "Who works" says. A paused
+# shift gets a host only by the owner's word, since --host would win over the model and the effort it was
+# worked on. Its start for a new length follows the same rule. Where the start asks for a host, it gets
+# the one the owner named, or this one, and the model and effort they gave. After a yes, a Main line that
+# names only a character chooses nothing unless its character or the rules name an agent: the size line
+# then offers the conversation's own model and effort, which the yes must pass. Only the size line knows
+# which. An owner who names another agent with the yes gets that one, on another host with the model and
+# effort they gave and none of the offer's, which that host may not have.
+# Each rule is held whole with what it adds, and the two are held side by side.
+@test "Start passes the agent the owner names, over the plan's and over the offer's, and otherwise leaves theirs" {
+  start="$SKILLS/start/SKILL.md"
+  offer="$ROOT/core/crates/nightshift-application/src/verbs/fresh_session.rs"
+  words='pass start-shift no --host, --model or --effort'
+  flat="$(tr '\n' ' ' <"$start" | tr -s ' ')"
+  who_works="- **Who works.** Pass your own host, unless the plan has a \`- Main:\` line: then leave \`--host\` out, since it would win over the plan's choice. What the owner names wins over that line: pass the host, model and effort they gave, with your own host beside a model given without one. Without another host, what that line already names adds nothing. When the shift's agent is then on another host than yours, say so and start it in the background."
+  up_front='Asked for up front, with no offer first, add what "Who works" says, but for a paused shift leave `--host` out unless the owner names a host or a model, so that it goes on with the agent of its last background worker. When that start says `--host is required`, run it again with the host the owner named, or your own, and the model and effort they gave.'
+  after_yes="After the owner's yes to the offer, with no \`ok next\` line, add \`--host <host> --model <model> --effort <effort>\` unless the size line says to \`$words\`: your host, and the model and effort the offer named or the owner gave, leaving out what neither named."
+  over_the_lines="with what the line names added, and nothing more. When the owner named another host, model or effort than the offer, theirs wins over either line: pass it in place of the line's, with \`--host <host>\` beside a model. On another host than the offer's, pass only the model and effort they gave with it."
+  missing=""
+  case "$flat" in *"$who_works"*) ;; *)
+    missing="$missing
+  who works: the owner's host, model and effort over the Main line's, a model with a host, nothing for what that line already names unless they name another host, and the background for an agent on another host"
+    ;;
+  esac
+  paused='**A paused shift goes on in place:** the same folder, worktree, branch, receipts and history. One the owner wants on another host starts in the background, as "Who works" says.'
+  case "$flat" in *"$paused"*) ;; *)
+    missing="$missing
+  a paused shift the owner wants on another host starts in the background, as Who works says"
+    ;;
+  esac
+  case "$flat" in *"$up_front"*) ;; *)
+    missing="$missing
+  up front, a start adds what Who works says, and a paused shift gets no --host unless the owner names one or a model; a start that asks for a host gets the owner's, or this one, and the model and effort they gave"
+    ;;
+  esac
+  new_length='`ns start-shift --shift <name> --host <host> --hours <N>` (or `--until <time>`), which also goes on with it, then continue at "Create the marker" in step 4. For the background it takes `--host`, `--model` and `--effort` only as "In the background" under "Start a plan" says.'
+  case "$flat" in *"$new_length"*) ;; *)
+    missing="$missing
+  a paused shift's start for a new length takes --host, --model and --effort in the background by the same rule"
+    ;;
+  esac
+  case "$flat" in *"$after_yes"*) ;; *)
+    missing="$missing
+  after a yes with no ok next line, --host, --model and --effort are added, from the offer or the owner, unless the size line says to pass none"
+    ;;
+  esac
+  case "$flat" in *"$up_front $after_yes"*) ;; *)
+    missing="$missing
+  the rule up front and the rule after a yes, side by side"
+    ;;
+  esac
+  case "$flat" in *"$over_the_lines"*) ;; *)
+    missing="$missing
+  after a yes, another host, model or effort the owner named goes in place of what the size line or the ok next line says to pass, a model with a host, and another host with only the model and effort they gave"
+    ;;
+  esac
+  [ -z "$missing" ] || { echo "Start does not say:$missing"; return 1; }
+  rust_text "$offer" | grep -qF -- "$words" || { echo "the core no longer prints: $words"; return 1; }
+}
+
+# Two things are not the owner's to answer: a Main agent on another host that can start there is
+# started in the background unasked, and an ok next line's flags go on the command that printed it.
+@test "Start starts another host's Main agent unasked, and adds an ok next line's flags to its command" {
+  start="$SKILLS/start/SKILL.md"
+  offer="$ROOT/core/crates/nightshift-application/src/verbs/fresh_session.rs"
+  words='and start the shift in a fresh session in the background'
+  flat="$(tr '\n' ' ' <"$start" | tr -s ' ')"
+  case "$flat" in *"$words\` is no offer either: say so, ask nothing, and start it as \"In the background\" under \"Start a plan\" says."*) ;; *)
+    echo "Start does not say it starts another host's Main agent unasked, as In the background under Start a plan says"
+    return 1
+    ;;
+  esac
+  rust_text "$offer" | grep -qF -- "$words" || { echo "the core no longer prints: $words"; return 1; }
+  grep -qF -- 'the `start-shift` command that printed it, with what the line names added' "$start" \
+    || { echo "Start does not say where an ok next line's flags go"; return 1; }
+}
+
+# A new chat is offered for two reasons: no worker of the agent can be started, or one would stop
+# at its first prompt, as Codex's own worker may. Each text that says where the new chat is offered
+# names both, side by side: the usage texts and pages in one form of words, and the knobs table's
+# row and the schema's description of the threshold in another. The Start skill relays the reason
+# the core prints, as "Start reads the fresh-session offer from the lines the core prints" holds.
+@test "every text that says where a new chat is offered names a worker that would stop at its first prompt, as Codex's own may" {
+  usage="$ROOT/core/crates/nightshift-application/usage"
+  both="no worker of the agent can be started,? or one would stop at its first prompt, as Codex's own worker may"
+  for text in "$usage/start-shift.txt" "$usage/start-preflight.txt" "$ROOT/docs/commands.md" \
+    "$ROOT/docs/shift-lifecycle.md"; do
+    flat="$(tr '\n' ' ' <"$text" | tr -s ' ')"
+    printf '%s\n' "$flat" | grep -qE -- "$both" \
+      || { echo "$text does not name both reasons together: $both"; return 1; }
+  done
+  setting="no worker can be started in the background or it would stop at its first prompt, as Codex's own worker may"
+  row="$(grep -F -- '| `freshSessionAboveTokens` |' "$ROOT/docs/knobs.md")"
+  [[ "$row" == *"$setting"* ]] \
+    || { echo "docs/knobs.md's freshSessionAboveTokens row does not name both reasons together: $setting"; return 1; }
+  described="$(jq -r '.properties.shift.properties.freshSessionAboveTokens.description' \
+    "$PLUGIN/config/nightshift-rules.schema.json")"
+  [[ "$described" == *"$setting"* ]] \
+    || { echo "the schema's description of shift.freshSessionAboveTokens does not name both reasons together: $setting"; return 1; }
+}
+
+# The start that stops says what to add to the command for each answer. A new chat adds nothing, since
+# the owner starts the shift in it: each text that lists what the answers add says so.
+@test "every text that says what each answer adds to start-shift says a new chat adds nothing" {
+  nothing='adds nothing to the command: (you run|the owner runs) Start there'
+  for text in "$ROOT/core/crates/nightshift-application/usage/start-shift.txt" \
+    "$ROOT/docs/commands.md" "$ROOT/docs/shift-lifecycle.md"; do
+    flat="$(tr '\n' ' ' <"$text" | tr -s ' ')"
+    printf '%s\n' "$flat" | grep -qE -- "$nothing" \
+      || { echo "$text does not say that a new chat $nothing"; return 1; }
+  done
+}
+
+# The owner changes the threshold where every shift default is changed, so Customize names it there.
+@test "Customize lists the fresh-session threshold among the shift defaults" {
+  customize="$SKILLS/customize/SKILL.md"
+  bullet="$(awk '/^- \*\*Shift defaults\*\* — the `shift` block/ { f = 1; print; next }
+    f && /^- \*\*/ { exit } f { print }' "$customize")"
+  [ -n "$bullet" ] || { echo "Customize has no Shift defaults bullet"; return 1; }
+  [[ "$bullet" == *'`freshSessionAboveTokens`'* ]] \
+    || { echo "the Shift defaults bullet leaves it out: $bullet"; return 1; }
+}
+
+# In a big conversation start-shift refuses, where it would have asked, a start that no answer could
+# carry on. Its lines say what to do, so Start passes them on and asks nothing.
+@test "Start relays as printed what start-shift refuses where it would have asked" {
+  start="$SKILLS/start/SKILL.md"
+  for words in 'an agent of another host that cannot be started there' \
+    'open-ended work whose end has passed or that has none' 'warn passed-deadline' 'warn plan' \
+    'as printed, and ask nothing for them'; do
+    grep -qF -- "$words" "$start" || { echo "Start does not say: $words"; return 1; }
   done
 }
 

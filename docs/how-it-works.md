@@ -92,7 +92,8 @@ starts one.
 contract and receipts, and Start [goes on with it in place](shift-lifecycle.md#pause-and-resume). Archive moves
 a finished shift's whole folder, contract included, and a new plan starts from the shipped contract.
 
-Start asks nothing when a shift has open items; otherwise it offers the plans and drafts that wait.
+When a shift has open items, Start asks nothing but, in a big conversation, whether to work them in a fresh
+session; otherwise it offers the plans and drafts that wait.
 Before it arms, it runs one native preflight —
 `ns start-preflight` (native Windows: `ns.ps1 start-preflight`) — which prints
 one verdict per line: `ok` for a fact worth stating, `warn` for something the owner should hear

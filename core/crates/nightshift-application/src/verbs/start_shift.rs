@@ -6,6 +6,7 @@ mod branch;
 mod find;
 mod moving;
 mod occupied;
+mod offer;
 mod place;
 mod seat;
 
@@ -16,15 +17,18 @@ use std::process::{Command, Stdio};
 use nightshift_domain::assignment_places::Place;
 use nightshift_domain::naming::slug;
 use nightshift_domain::person::Actor;
+use nightshift_domain::punch::count_boxes;
+use nightshift_domain::shift_choices::Choices;
 use nightshift_domain::worker_choice::launch_choice;
 use nightshift_infra::deadline::Ask;
 use nightshift_infra::person::Nameless;
 use nightshift_infra::site::Site;
 use nightshift_infra::{
-    cast, fence, hosts, migrate, person, plan_record, records, rules_check, shift_branch, starting,
-    usage, workspace,
+    cast, hosts, migrate, person, plan_choice, plan_record, records, rules_check, rules_loader,
+    shift_branch, shifts, starting, workspace,
 };
 
+use super::fresh_session::ChosenAgent;
 use super::quoted;
 use super::start_agent::CHOICE_REPAIR;
 use background::{background, phases};
@@ -32,6 +36,7 @@ use branch::choices;
 use find::{find, Located};
 use moving::{begin, DRY_RUN};
 use occupied::{at_work, going_on};
+use offer::may_go_on;
 use place::{lasts, place, until};
 use seat::chosen;
 
@@ -48,6 +53,8 @@ struct Opts {
     /// The live shift to go on with, by its own name.
     shift: String,
     background: bool,
+    /// Go on here, however big the conversation is, without offering a fresh session.
+    no_offer: bool,
     host: String,
     settings: String,
     branch: String,
@@ -112,6 +119,10 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
             }
             "--background" => {
                 o.background = true;
+                i += 1;
+            }
+            "--no-offer" => {
+                o.no_offer = true;
                 i += 1;
             }
             "--" => {
@@ -189,8 +200,14 @@ impl Run<'_> {
         self.site.state().root()
     }
 
-    /// One Start preflight phase for this shift, its verdicts relayed. `None` on a refusal.
-    fn phase(&self, name: &str) -> Option<String> {
+    /// The shift's site as its worker reads it once this start goes on: with the member settings the
+    /// start names, which the shift records only then.
+    fn as_started(&self) -> Site {
+        self.site.for_start(&self.o.settings)
+    }
+
+    /// One Start preflight phase for this shift: whether it passed, and what it printed.
+    fn preflight(&self, name: &str) -> Option<(bool, String)> {
         let exe = std::env::current_exe().ok()?;
         let mut cmd = Command::new(exe);
         cmd.arg("start-preflight")
@@ -210,11 +227,17 @@ impl Run<'_> {
             .output()
             .ok()?;
         let text = nightshift_infra::process::all_it_said(&out);
+        Some((out.status.success(), text))
+    }
+
+    /// One Start preflight phase for this shift, its verdicts relayed. `None` on a refusal.
+    fn phase(&self, name: &str) -> Option<String> {
+        let (passed, text) = self.preflight(name)?;
         // The dry run before the move says nothing the shift's own preflight repeats after it, unless
         // it refuses.
         let kinds: &[&str] = if name != DRY_RUN {
             &["warn ", "refuse ", "explain ", "repair "]
-        } else if out.status.success() {
+        } else if passed {
             &[]
         } else {
             &["refuse ", "explain ", "repair "]
@@ -228,22 +251,51 @@ impl Run<'_> {
                 println!("{line}");
             }
         }
-        out.status.success().then_some(text)
+        passed.then_some(text)
+    }
+
+    /// Whether the Start preflight would let this shift start, asked without a write or a word. The
+    /// end this start gives the shift, from the command or from its plan, is kept only once it goes
+    /// on, so it answers a refusal for want of a deadline here.
+    fn may_start(&self) -> bool {
+        let Some((passed, text)) = self.preflight(DRY_RUN) else {
+            return false;
+        };
+        let refused: Vec<&str> = text
+            .lines()
+            .filter(|line| line.starts_with("refuse "))
+            .collect();
+        let is_given_an_end =
+            self.o.length.is_some() || self.plans_hours(&self.plans_choices()).is_some();
+        let lacks_only_an_end =
+            matches!(refused[..], [only] if only.starts_with("refuse deadline "));
+        passed || (is_given_an_end && lacks_only_an_end)
     }
 
     /// Whether the plan's record says this shift was started.
     fn start_recorded(&self) -> bool {
-        self.site.path("shift-plan-record").is_some_and(|f| {
-            fs::read_to_string(f).is_ok_and(|t| {
-                t.lines()
-                    .any(|l| plan_record::started_shift(l) == Some(self.name.as_str()))
-            })
-        })
+        plan_record::start_recorded(&self.site, &self.name)
     }
 
     /// Whether the shift was worked before, so this Start goes on with it.
     fn goes_on(&self) -> bool {
-        self.start_recorded() || fence::site_paused(&self.site) || usage::mark_count(&self.site) > 0
+        shifts::goes_on(&self.site, &self.name)
+    }
+
+    /// The choices the plan makes for its shift: what its own rules file keeps, over what its text
+    /// says. A file that cannot be read gives none here; the start refuses it once it goes on.
+    fn plans_choices(&self) -> Choices {
+        let held = rules_loader::shift_file_path(&self.site)
+            .and_then(|file| plan_choice::read_rules(&file).ok())
+            .unwrap_or_default();
+        Choices::from_rules(&held).or(Choices::of(&self.snapshot))
+    }
+
+    /// How many hours the plan's `choices` give the shift. Its length is the shift's first one: a
+    /// shift that goes on keeps what is left of it, or what its owner said since.
+    fn plans_hours(&self, choices: &Choices) -> Option<u64> {
+        let hours = choices.hours.filter(|h| *h > 0);
+        hours.filter(|_| self.o.length.is_none() && !self.goes_on())
     }
 
     /// The plan's record, which moved with it, names who started this shift and from which
@@ -348,7 +400,7 @@ fn opening(o: &Opts) -> Result<Site, u8> {
     Ok(site)
 }
 
-fn start(o: &Opts) -> Result<(), u8> {
+fn start(o: &Opts, agent: Option<&ChosenAgent>) -> Result<(), u8> {
     let site = opening(o)?;
     if o.shift.is_empty() && slug(&o.plan).is_empty() {
         return Err(super::refuse(
@@ -360,7 +412,7 @@ fn start(o: &Opts) -> Result<(), u8> {
     let (run, key, moved_from, snapshot, _start) = loop {
         match find(&site, o)? {
             Located::Waiting(w) => {
-                if let Some(b) = begin(&site, o, &w)? {
+                if let Some(b) = begin(&site, o, &w, agent)? {
                     break (b.shift, w.key.clone(), Some(w.dir), b.snapshot, b.held);
                 }
             }
@@ -381,13 +433,18 @@ fn start(o: &Opts) -> Result<(), u8> {
         snapshot,
     };
     let live = at_work(&r)?;
+    // A plan this start moved was past the offer before it moved, and a shift with no open item has
+    // nothing to start in a fresh session.
+    if r.moved_from.is_none() && count_boxes(&r.snapshot, ' ') > 0 {
+        may_go_on(&r, agent)?;
+    }
     match choices(&r, live.as_deref()) {
         Err(0) => return Ok(()),
         Err(code) => return Err(code),
         Ok(()) => {}
     }
     place(&r)?;
-    let until = until(&r)?;
+    let until = until(o)?;
     lasts(&r, until)?;
     phases(&r, until)?;
     if !o.background {
@@ -404,14 +461,14 @@ fn start(o: &Opts) -> Result<(), u8> {
     background(&r)
 }
 
-/// `ns start-shift --project DIR (--plan NAME | --shift NAME) [--host HOST] [--background] [--settings NAME]
+/// `ns start-shift --project DIR (--plan NAME | --shift NAME) [--host HOST] [--background] [--no-offer] [--settings NAME]
 /// [--branch NAME | --branch-instruction TEXT] [--model NAME] [--effort LEVEL] [-- CLI-arg...]`.
 pub fn run(args: &[String]) -> u8 {
-    let o = match parse(args).and_then(chosen) {
-        Ok(o) => o,
+    let (o, agent) = match parse(args).and_then(chosen) {
+        Ok(start) => start,
         Err(code) => return code,
     };
-    match start(&o) {
+    match start(&o, agent.as_ref()) {
         Ok(()) => 0,
         Err(code) => code,
     }

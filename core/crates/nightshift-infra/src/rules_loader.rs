@@ -1,8 +1,9 @@
 //! The effective rules a caller reads: the team's `rules.json`, the member settings the shift
-//! selected laid over it, and the shift's own `rules.json` over both. A read whose elevation patterns
-//! are usable is copied into the shift folder by Start and while the shift is armed; a read that
-//! fails then falls back to that copy and says so once. A strict read, the one Start makes, never
-//! takes the copy. With no shift at work nothing is written.
+//! selected, or a start names, laid over it, and the shift's own `rules.json` over both. A read whose
+//! elevation patterns are usable is copied into the shift folder by Start and while the shift is
+//! armed; a read that fails then falls back to that copy and says so once. A strict read, the one
+//! Start makes, never takes the copy. With no shift at work nothing is written, nor for a start that
+//! has not begun.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -196,21 +197,33 @@ fn the_shift(site: &Site) -> Option<String> {
     site.parent_shift().or_else(|| site.selected_shift())
 }
 
-/// Where the selected shift keeps its own rules, whether or not it has written any; `None` when the
-/// layout keeps no shifts or none is selected.
+/// Where the selected shift keeps its own rules, whether or not it has written any: a plan that
+/// still waits keeps them in its folder, which Start moves into the shift. `None` when the layout
+/// keeps no shifts or none is selected.
 #[must_use]
 pub fn shift_file_path(site: &Site) -> Option<PathBuf> {
     let run = the_shift(site)?;
     let rules = site.table().path_at(LAYOUT_VERSION, "rules")?;
+    if let Some(folder) = site.waiting_plan() {
+        return Some(folder.join(rules));
+    }
     let dir = shift_dir(site.state(), &run)?;
     Some(site.state().root().join(dir).join(rules))
 }
 
+/// The shift's own rules file over `shared`, when it keeps one. A plan that still waits keeps one
+/// that the strict read refuses, one that cannot be read or has a [`pattern_problem`], out of what is
+/// read before it moves: Start refuses that file once the plan has moved.
 fn run_file(site: &Site, shared: &Path) -> Option<PathBuf> {
     if site.path("rules").as_deref() != Some(shared) {
         return None;
     }
-    shift_file_path(site).filter(|file| is_plain_file(file))
+    shift_file_path(site)
+        .filter(|file| is_plain_file(file))
+        .filter(|file| {
+            site.waiting_plan().is_none()
+                || ingest(file).is_ok_and(|rows| pattern_problem(&rows).is_none())
+        })
 }
 
 fn member_file(site: &Site, shared: &Path) -> Result<Option<PathBuf>, String> {
@@ -220,16 +233,16 @@ fn member_file(site: &Site, shared: &Path) -> Result<Option<PathBuf>, String> {
     let Some(run) = the_shift(site) else {
         return Ok(None);
     };
-    let Some(record) = site.for_shift(&run).path("member-settings") else {
+    let recorded = || {
+        let record = site.for_shift(&run).path("member-settings")?;
+        is_plain_file(&record)
+            .then(|| records::first_line(&record))
+            .flatten()
+    };
+    let named = site.start().filter(|n| !n.is_empty()).map(str::to_owned);
+    let Some(name) = named.or_else(recorded).filter(|n| !n.is_empty()) else {
         return Ok(None);
     };
-    if !is_plain_file(&record) {
-        return Ok(None);
-    }
-    let name = records::first_line(&record).unwrap_or_default();
-    if name.is_empty() {
-        return Ok(None);
-    }
     let Some(dir) = site.path("settings") else {
         return Ok(None);
     };
@@ -510,7 +523,7 @@ fn load_as(
         }
         return Ok(Rules { rows });
     }
-    if keep && (strictness == Strictness::Strict || site.is_live()) {
+    if keep && site.start().is_none() && (strictness == Strictness::Strict || site.is_live()) {
         remember(site, &shared, member.as_deref(), run.as_deref());
     }
     Ok(Rules { rows })

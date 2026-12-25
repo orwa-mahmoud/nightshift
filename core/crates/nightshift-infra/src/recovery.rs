@@ -65,13 +65,19 @@ pub fn effective_scope(site: &Site, host: &str) -> String {
         "host-default" => return "host-default".to_owned(),
         _ => {}
     }
-    match policy_view::shift_policy(site) {
-        ShiftPolicy::Ok(_) => {}
+    let (recorded, provenance) = match policy_view::shift_policy(site) {
+        ShiftPolicy::Ok(_) => (
+            launch_field(site, "launchScope"),
+            launch_field(site, "launchProvenance"),
+        ),
+        // A start records the scope of the session it runs in.
+        ShiftPolicy::Absent if site.start().is_some() => {
+            let (scope, provenance) = crate::policy_write::launch_observed(&hosts::env_host());
+            (scope, provenance.to_owned())
+        }
         ShiftPolicy::Absent => return "unavailable:unrecorded".to_owned(),
         ShiftPolicy::Malformed(_) => return "unavailable:unreadable".to_owned(),
-    }
-    let recorded = launch_field(site, "launchScope");
-    let provenance = launch_field(site, "launchProvenance");
+    };
     if provenance == "observed" && !recorded.is_empty() && recorded != "unknown" {
         let supported = hosts::field(host, "LAUNCH_SCOPES")
             .unwrap_or_default()

@@ -21,10 +21,10 @@ fn usage() -> u8 {
 
 /// An item that waits for the owner to allow a category of commands.
 #[derive(PartialEq, Eq)]
-struct Need {
-    category: String,
+pub(super) struct Need {
+    pub category: String,
     /// The item's label, without the id its line carries.
-    item: String,
+    pub item: String,
 }
 
 impl Need {
@@ -83,19 +83,36 @@ pub fn run(args: &[String]) -> u8 {
             return 2;
         }
     };
-    let lot = parking_entries(&site).or_else(|| site.path("parking-lot"));
+    let added = match park(&site) {
+        Ok(added) => added,
+        Err(why) => {
+            eprintln!("park-needs: {why}");
+            return 2;
+        }
+    };
+    for need in &added {
+        println!("parked {}: {}", need.category, need.item);
+    }
+    println!("park-needs: added {}", added.len());
+    0
+}
+
+/// Park each gap the preflight finds that the shift's parking lot does not hold yet: the gaps it
+/// parked, or why an entry cannot be written.
+pub(super) fn park(site: &Site) -> Result<Vec<Need>, String> {
+    let lot = parking_entries(site).or_else(|| site.path("parking-lot"));
     let parked = lot
         .as_ref()
         .filter(|l| l.is_file())
         .and_then(|l| fs::read_to_string(l).ok())
         .unwrap_or_default();
-    let added = unparked(&site, &parked);
+    let added = unparked(site, &parked);
     let keeps_files = site.path("parked").is_some();
     for need in &added {
         let done = if keeps_files {
-            park_about(&site, &need.item, &need.entry())
+            park_about(site, &need.item, &need.entry())
         } else {
-            parking_add(&site, &need.entry())
+            parking_add(site, &need.entry())
         };
         if let Err(e) = done {
             let why = match e {
@@ -103,15 +120,10 @@ pub fn run(args: &[String]) -> u8 {
                 StoreError::Failed(why) => why,
             };
             let shown = lot.as_ref().map_or_default(|l| l.display().to_string());
-            eprintln!("park-needs: cannot write {shown}: {why}");
-            return 2;
+            return Err(format!("cannot write {shown}: {why}"));
         }
     }
-    for need in &added {
-        println!("parked {}: {}", need.category, need.item);
-    }
-    println!("park-needs: added {}", added.len());
-    0
+    Ok(added)
 }
 
 /// The project and the shift the arguments name; the exit status when they ask for the usage or are
