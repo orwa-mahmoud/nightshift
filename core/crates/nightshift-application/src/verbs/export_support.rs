@@ -15,7 +15,7 @@ use nightshift_infra::rules_loader::{ingest, json_text};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::{has_link, no_records, records_folder, workspace_root};
 use nightshift_infra::{
-    clock, lease, plugin, policy_view, rules_check, shift_records, state_dir, status, work_target,
+    clock, lease, plugin, policy_view, rules_check, state_dir, status, work_target,
     worker, write,
 };
 
@@ -259,9 +259,7 @@ fn evidence_lines(out: &mut String, site: &Site) {
     if let Some(idle) = status::idle_sentence(site) {
         nightshift_domain::put!(out, "{idle}\n");
     }
-    let activity =
-        shift_records::pulse_epoch(site).map_or_else(|| "none".to_owned(), |p| p.to_string());
-    nightshift_domain::put!(out, "last activity: {activity}\n");
+    nightshift_domain::put!(out, "last activity: {}\n", status::last_activity(site));
     nightshift_domain::put!(out, "last checkpoint: {}\n", worker::checkpoint_token(site));
     nightshift_domain::put!(out, "stall attempts: {}\n", status::stall_attempts(site));
     if let Some(n) = status::tooling_items(site) {
