@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
 use nightshift_domain::made_again::{
-    filled, is_hashed, is_marked, is_named_so, is_secret, keeps_all, may_be_kept,
+    filled, is_a_result, is_hashed, is_marked, is_named_so, is_secret, keeps_all, may_be_kept,
     stands_as_a_tools, Filled,
 };
 
@@ -133,6 +133,8 @@ pub struct Ignored<'a> {
     checkout: &'a Path,
     known: &'a Known,
     until: Instant,
+    /// Reports and results in a build's output are kept too.
+    results: bool,
     committed: OnceCell<HashMap<String, Vec<PathBuf>>>,
 }
 
@@ -206,8 +208,16 @@ impl<'a> Ignored<'a> {
             checkout,
             known,
             until: Instant::now() + time,
+            results: false,
             committed: OnceCell::new(),
         }
+    }
+
+    /// Keeps the reports and the results in a build's output as well.
+    #[must_use]
+    pub const fn with_results(mut self) -> Self {
+        self.results = true;
+        self
     }
 
     /// The files in the ignored folder `entry` that may be somebody's, and the repositories in it
@@ -339,7 +349,11 @@ impl<'a> Ignored<'a> {
         } else {
             here.filled
         };
-        if !here.kept && !may_be_kept(name, within, &here.up) {
+        let result = self.results && within == Filled::Output && here.installed.is_none();
+        let kept = here.kept
+            || may_be_kept(name, within, &here.up)
+            || result && is_a_result(name, &here.up);
+        if !kept {
             return false;
         }
         if let Some(installed) = here.installed {

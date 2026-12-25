@@ -23,6 +23,7 @@ import { Maintenance } from "@features/health/Maintenance";
 import { Retention } from "@features/health/Retention";
 import { RoomPanel } from "@features/health/Room";
 import { Sharing } from "@features/health/Sharing";
+import { Storage } from "@features/health/Storage";
 import { SupportFile } from "@features/health/SupportFile";
 import { HistoryCleanup } from "@features/history/HistoryCleanup";
 import { useBoardChange } from "@features/plans/board/use-board";
@@ -121,6 +122,7 @@ const PARTS: Readonly<Record<string, ReactNode>> = {
   "features/health/use-retention-actions.ts": <Retention projectId="p1" where={asItIs} />,
   "features/health/Room.tsx": <RoomPanel projectId="p1" where={asItIs} />,
   "features/health/use-sharing.ts": <Sharing projectId="p1" />,
+  "features/health/Storage.tsx": <Storage projectId="p1" archiving={{ can: () => true, ask: () => undefined }} />,
   "features/health/SupportFile.tsx": <SupportFile projectId="p1" />,
   "features/history/HistoryCleanup.tsx": <HistoryCleanup projectId="p1" />,
   "shared/history/DeleteFiled.tsx": (
@@ -146,7 +148,7 @@ const PARTS: Readonly<Record<string, ReactNode>> = {
   "features/shifts/AcceptItems.tsx": <AcceptItems projectId="p1" shift={NIGHT} />,
   "features/shifts/ArchiveShift.tsx": <ArchiveShift projectId="p1" shift={NIGHT} work={NOBODY} />,
   "features/shifts/PausedShift.tsx": <PausedShift projectId="p1" shift={NIGHT} />,
-  "features/shifts/ShiftsPanel.tsx": <ShiftsPanel projectId="p1" />,
+  "features/shifts/use-archiving.tsx": <ShiftsPanel projectId="p1" />,
   "features/shifts/WaitingChanges.tsx": <WaitingChanges projectId="p1" shift={NIGHT} />,
   "features/shifts/shift-panels.tsx": <ShiftActions projectId="p1" shift={NIGHT} work={NOBODY} />,
   "shared/catalogs/use-catalog-actions.ts": <Offers useChanges={() => { useCatalogActions(null, [], () => true); }} />,

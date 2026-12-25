@@ -108,6 +108,7 @@ const DOES = {
   "history.delete-logs": "deleteLogs",
   "health.support-file": "saveSupportFile",
   "health.remove-worktree": "removeWorktree",
+  "health.clear-build": "clearBuild",
   "history-rules.save": "changeHistoryRules",
   "history-rules.reset": "resetHistoryRules",
   "history-rules.seen": "compareHistoryRules",

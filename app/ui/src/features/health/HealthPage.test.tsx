@@ -147,7 +147,7 @@ describe("the Health page", () => {
     const sent = serve();
     renderWithProviders(
       <MemoryRouter>
-        <HealthPanel projectId="p1" />
+        <HealthPanel projectId="p1" withArchiving={({ children }) => children({ can: () => false, ask: () => undefined })} />
       </MemoryRouter>,
     );
     // The project's own findings stand first; what is about the computer waits in a fold.
@@ -186,7 +186,7 @@ describe("the Health page", () => {
     });
     renderWithProviders(
       <MemoryRouter>
-        <HealthPanel projectId="p1" />
+        <HealthPanel projectId="p1" withArchiving={({ children }) => children({ can: () => false, ask: () => undefined })} />
       </MemoryRouter>,
     );
     fireEvent.click(await screen.findByRole("button", { name: "Leave it" }));
@@ -220,7 +220,7 @@ describe("the Health page", () => {
     });
     renderWithProviders(
       <MemoryRouter>
-        <HealthPanel projectId="p1" />
+        <HealthPanel projectId="p1" withArchiving={({ children }) => children({ can: () => false, ask: () => undefined })} />
       </MemoryRouter>,
     );
     const row = within(await screen.findByTestId("health-finding"));
@@ -234,7 +234,7 @@ describe("the Health page", () => {
     serve({ done: false, outcome: REPAIR_OUTCOMES.failed, said: "held-by Word\narchive-receipts: not archived", heldBy: "Word", health: HARBOR });
     renderWithProviders(
       <MemoryRouter>
-        <HealthPanel projectId="p1" />
+        <HealthPanel projectId="p1" withArchiving={({ children }) => children({ can: () => false, ask: () => undefined })} />
       </MemoryRouter>,
     );
     fireEvent.click(await (await computerFinding()).findByRole("button", { name: "Fix it" }));
@@ -248,7 +248,7 @@ describe("the Health page", () => {
     serve({ done: false, outcome: REPAIR_OUTCOMES.refused, heldBy: null, said: "refuse archive of night is not resumed: its shift is armed", health: HARBOR });
     renderWithProviders(
       <MemoryRouter>
-        <HealthPanel projectId="p1" />
+        <HealthPanel projectId="p1" withArchiving={({ children }) => children({ can: () => false, ask: () => undefined })} />
       </MemoryRouter>,
     );
     fireEvent.click(await (await computerFinding()).findByRole("button", { name: "Fix it" }));
@@ -279,7 +279,7 @@ describe("the Health page", () => {
     });
     renderWithProviders(
       <MemoryRouter>
-        <HealthPanel projectId="p1" />
+        <HealthPanel projectId="p1" withArchiving={({ children }) => children({ can: () => false, ask: () => undefined })} />
       </MemoryRouter>,
     );
     fireEvent.click(await (await computerFinding()).findByRole("button", { name: "Fix it" }));
@@ -300,7 +300,7 @@ describe("the Health page", () => {
     serve({ done: false, outcome: REPAIR_OUTCOMES.refused, heldBy: null, said: "refuse archive of night is not resumed: its shift is armed", health: HARBOR });
     renderWithProviders(
       <MemoryRouter>
-        <HealthPanel projectId="p1" />
+        <HealthPanel projectId="p1" withArchiving={({ children }) => children({ can: () => false, ask: () => undefined })} />
       </MemoryRouter>,
     );
     fireEvent.click(await (await computerFinding()).findByRole("button", { name: "Fix it" }));

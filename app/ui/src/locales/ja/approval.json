@@ -128,6 +128,7 @@
     "importIssues": "GitHub の Issue を下書きとして取り込む",
     "saveSupportFile": "サポートファイルを保存する",
     "removeWorktree": "作業が統合済みの作業ツリーを削除する",
+    "clearBuild": "作業ツリーのビルド出力を消去する",
     "deleteOriginals": "元の記録を削除する",
     "deleteLogs": "ログを削除する",
     "archiveShifts": "シフトをアーカイブに移す",

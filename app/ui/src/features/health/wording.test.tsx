@@ -97,7 +97,7 @@ const open = async (language: string, findings: readonly HealthFinding[]) => {
   });
   renderWithProviders(
     <MemoryRouter>
-      <HealthPanel projectId="p1" />
+      <HealthPanel projectId="p1" withArchiving={({ children }) => children({ can: () => false, ask: () => undefined })} />
     </MemoryRouter>,
   );
   await screen.findAllByTestId("health-finding");

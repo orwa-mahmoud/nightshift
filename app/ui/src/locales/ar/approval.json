@@ -128,6 +128,7 @@
     "importIssues": "استيراد مشكلات GitHub كمسودات",
     "saveSupportFile": "حفظ ملف الدعم",
     "removeWorktree": "إزالة شجرة عمل دُمج عملها",
+    "clearBuild": "مسح ناتج البناء في شجرة عمل",
     "deleteOriginals": "حذف السجلات الأصلية",
     "deleteLogs": "حذف السجلات التشغيلية",
     "archiveShifts": "نقل ورديات إلى الأرشيف",

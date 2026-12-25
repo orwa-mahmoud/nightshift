@@ -401,6 +401,41 @@ fn the_owner_takes_one_away_though_the_setting_is_off_and_never_one_not_merged()
 }
 
 #[test]
+fn the_owner_clears_build_output_of_a_shift_at_rest_and_evidence_beside_it_stays() {
+    let f = shift("cleanup-build", ONE);
+    let wt = built(&f);
+    ignore(&f, "target/\n");
+    let put = |path: &str| {
+        let file = wt.join(path);
+        fs::create_dir_all(file.parent().expect("a folder")).expect("made");
+        fs::write(&file, "x").expect("written");
+        file
+    };
+    let own = put("unsaved.rs");
+    let object = put("target/debug/app.o");
+    let shot = put("target/evidence/login.png");
+    let result = put("target/run-results.json");
+    let path = wt.display().to_string();
+    let clear = ["release-worktrees", "--worktree", &path, "--build"];
+
+    let (said, code) = night(&f, &clear);
+    assert_eq!(code, 1, "{said}");
+    assert!(said.contains("which is at work"), "{said}");
+    assert!(object.exists(), "a shift at work lost its build: {said}");
+
+    let (said, code) = night(&f, &["stop-shift", "--shift", "night"]);
+    assert_eq!(code, 0, "{said}");
+    let (said, code) = night(&f, &clear);
+    assert_eq!(code, 0, "{said}");
+    assert!(said.contains("ok cleared "), "{said}");
+    assert!(said.contains("ok kept target/evidence/login.png"), "{said}");
+    assert!(!wt.join("target/debug").exists(), "{said}");
+    for file in [own, shot, result] {
+        assert!(file.exists(), "{} went: {said}", file.display());
+    }
+}
+
+#[test]
 fn a_review_to_come_and_a_check_that_failed_keep_it() {
     let f = shift(
         "cleanup-checks",

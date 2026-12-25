@@ -1,4 +1,4 @@
-import type { CleanHistoryEntry, CleanPass, CleanRequest, ProjectHealth, LeftWorktreesResponse, RepairResponse, SupportFile as SavedSupportFile, WorktreeRemoval } from "@contracts/health";
+import type { BuildCleared, BuildClearing, CleanHistoryEntry, CleanPass, CleanRequest, ProjectHealth, LeftWorktreesResponse, RepairResponse, SupportFile as SavedSupportFile, WorktreeRemoval } from "@contracts/health";
 import { HEALTH_PATHS, HEALTH_STATES } from "@contracts/health";
 import { PROJECT_STATES, type ProjectSummary } from "@contracts/projects";
 import type { Cleaning, CleaningAnswer, PromoteAnswer, PromoteRequest, Room, SharingChange, SharingChangeAnswer, SharingState } from "@contracts/sharing";
@@ -42,6 +42,10 @@ export const useHealth = () => {
 /** One project's health. */
 export const useProjectHealth = (projectId: string) =>
   useQuery(projectHealthQuery(projectId));
+
+/** Clears what a build makes again in one worktree; the worktree itself stays. */
+export const clearBuild = (projectId: string, path: string) =>
+  sendJson<BuildCleared>(fillPath(HEALTH_PATHS.storage, { projectId }), "POST", { path } satisfies BuildClearing);
 
 const runRepair = (projectId: string, fix: readonly string[]) => sendJson<RepairResponse>(fillPath(HEALTH_PATHS.repairs, { projectId }), "POST", { fix });
 

@@ -117,6 +117,7 @@ describe("an archived shift's card", () => {
     await userEvent.click(dialog.getByRole("button", { name: "Delete these files" }));
     await vi.waitFor(() => { expect(sent).toEqual([{ logs: true, shift: "night", approved: [{ path: "/w/.nightshift/archive/night/agents/builder/runtime/worker-output.log", fingerprint: "fp-log-night" }] }]); });
     expect(await dialog.findByTestId("originals-outcome")).toHaveTextContent("night/agents/builder/runtime/worker-output.log");
+    expect(dialog.queryByTestId("original-kept")).toBeNull();
     await userEvent.keyboard("{Escape}");
     await vi.waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
     expect(screen.getByTestId("shift-card")).toBeInTheDocument();

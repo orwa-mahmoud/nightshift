@@ -30,7 +30,7 @@ use units::{filed_paths, find, grouped_shifts, index_names, inside, rel_of};
 
 pub use apply::{apply, apply_in, Applied};
 pub use archive::{export, restore, Exported, Restored};
-pub use expiry::{raw_bytes, Basis};
+pub use expiry::{raw_bytes, Basis, RAW_LOGS};
 pub use settings::{settings, Settings};
 pub use units::{AgeFrom, Unit};
 

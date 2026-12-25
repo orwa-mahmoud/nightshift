@@ -236,6 +236,22 @@ fn sorted(folder: &Path, copies: &[String], ignored: Vec<String>) -> (Held, Vec<
     (held, own)
 }
 
+/// The ignored folders of the worktree `folder` that a tool fills. A link to one elsewhere is not one.
+///
+/// # Errors
+/// Git cannot answer.
+pub fn tools_folders(folder: &Path, known: &Known) -> Result<Vec<String>, String> {
+    let (_, ignored) = status(folder)?;
+    let (held, _) = sorted(folder, &known.copies, ignored);
+    Ok(held
+        .build
+        .iter()
+        .filter_map(|entry| entry.strip_suffix('/'))
+        .filter(|entry| !is_link(&folder.join(entry)) && is_a_tools(folder, entry))
+        .map(str::to_owned)
+        .collect())
+}
+
 /// What somebody may keep in the folders `build` of the worktree `folder`.
 fn kept_in(
     folder: &Path,

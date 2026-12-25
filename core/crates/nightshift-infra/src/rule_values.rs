@@ -112,6 +112,8 @@ fn of_its_reader(name: &str) -> Option<Value> {
         | "retention.archiveDays"
         | "retention.runtimeLogDays"
         | "stallWarnEvery" => 0.into(),
+        "disk.alertAt" => nightshift_domain::disk::DEFAULT_ALERT_AT.into(),
+        "disk.warnAt" => nightshift_domain::disk::DEFAULT_WARN_AT.into(),
         "loopGuard.stopAt" => loop_guard::DEFAULT_STOP_AT.into(),
         "loopGuard.warnAt" => loop_guard::DEFAULT_WARN_AT.into(),
         "notifyCommand" | "receipts.evidence.kindTemplatePath" | "watchAgent" => "".into(),

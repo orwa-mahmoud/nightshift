@@ -197,6 +197,7 @@ pub mod worker;
 pub mod worker_block;
 pub mod workspace;
 pub mod worktree_aside;
+pub mod worktree_build;
 pub mod worktree_cleanup;
 pub mod worktree_contents;
 pub mod worktree_release;

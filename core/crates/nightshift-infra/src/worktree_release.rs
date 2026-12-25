@@ -7,6 +7,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use nightshift_domain::worktree_keep::{Keep, Pending, Place};
 
@@ -20,6 +21,7 @@ use crate::state_dir::is_plain_file;
 use crate::work_target::Worktree;
 use crate::workspace::{workspace_root, LINK_FILE};
 use crate::worktree_aside::{place, Refused, Spot};
+use crate::worktree_build::{Build, Cleared};
 use crate::worktree_contents::{self, known, Held};
 use crate::{agents, checkouts};
 
@@ -189,6 +191,36 @@ pub fn may_go(workspace: &Path, record: &Path) -> Result<(), Keep> {
     in_checkout(co, &branch)?;
     looked_through(record, co, &now)?;
     worktree_contents::vacant(&now)
+}
+
+/// Clear the build output of the worktree `record` names, when it belongs to `workspace` and nothing
+/// works in it. Everything else in the worktree stays, and so does a report, a result or evidence in
+/// the same folders.
+///
+/// # Errors
+/// Why nothing was removed.
+pub fn clear_build(workspace: &Path, record: &Path) -> Result<Cleared, Keep> {
+    let said = |name| field(record, name).ok_or(Keep::NotRecorded);
+    let (path, checkout) = (said("path")?, said("checkout")?);
+    let (home, co) = (Path::new(&path), Path::new(&checkout));
+    if !belongs(workspace, home, co) {
+        return Err(Keep::Elsewhere);
+    }
+    if same(home, co) {
+        return Err(Keep::OwnCheckout);
+    }
+    let now = place(record, home);
+    if let Some(why) = out_of_reach(&now) {
+        return Err(Keep::Unreachable(why));
+    }
+    if is_link(&now) || !checkout_of(&now, co) {
+        return Err(Keep::NotAWorktree);
+    }
+    worktree_contents::vacant(&now)?;
+    let seen = SystemTime::now();
+    let build = Build::of(&now, co, &known(record)).map_err(Keep::Unreadable)?;
+    worktree_contents::vacant(&now)?;
+    Ok(build.clear(seen))
 }
 
 /// Release the worktree `record` names, when it belongs to `workspace`. `kind` (shift, agent or

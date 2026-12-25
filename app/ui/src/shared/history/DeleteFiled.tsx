@@ -155,7 +155,7 @@ export const DeleteFiled = ({ projectId, folder, title, kind, summary, opened, o
         const approved = candidates.filter(({ path }) => named.includes(path)).map(({ path, fingerprint }) => ({ path, fingerprint }));
         const answer = await applyRetentionAsk(projectId, records ? { condensed: true, shift: folder, approved } : { logs: true, shift: folder, approved });
         setApplied(answer);
-        await Promise.all([QUERY_KEYS.history(projectId), QUERY_KEYS.shifts(projectId), QUERY_KEYS.projectHealth(projectId), QUERY_KEYS.originals(projectId), QUERY_KEYS.logs(projectId)].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+        await Promise.all([QUERY_KEYS.history(projectId), QUERY_KEYS.shifts(projectId), QUERY_KEYS.projectHealth(projectId), QUERY_KEYS.projectStorage(projectId), QUERY_KEYS.originals(projectId), QUERY_KEYS.logs(projectId)].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
         return answer;
       },
     }),
@@ -174,7 +174,7 @@ export const DeleteFiled = ({ projectId, folder, title, kind, summary, opened, o
         {applied !== null && <Outcome folder={folder} applied={applied} />}
         {error !== null && <StateView state={{ kind: "failed", message: error }} />}
         <QueryState isPending={preview.isPending} error={preview.error} hasData={preview.data !== undefined} onRetry={() => void preview.refetch()}>
-          {preview.data !== undefined && (
+          {preview.data !== undefined && applied === null && (
             <>
               {armed !== null && <RunningShift projectId={projectId} shiftId={armed} />}
               {ready ? <Files folder={folder} going={candidates} kind={kind} /> : <Kept preview={preview.data} folder={folder} summary={summary} />}

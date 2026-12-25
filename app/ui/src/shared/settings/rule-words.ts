@@ -58,6 +58,7 @@ const GROUP_OF: Readonly<Record<string, RuleGroup>> = {
   archive: "archive",
   shifts: "archive",
   retention: "archive",
+  disk: "archive",
   agents: "agents",
   schedule: "agents",
 };

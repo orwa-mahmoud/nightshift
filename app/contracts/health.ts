@@ -28,10 +28,24 @@ export const HEALTH_PATHS = {
   retentionExport: "/api/projects/:projectId/maintenance/retention/export",
   /** POST a `RetentionRestoreRequest`: put an exported archive back, verified against its manifest. */
   retentionRestore: "/api/projects/:projectId/maintenance/retention/restore",
+  /** GET: how much room the project's Nightshift folder takes, its parts, and the colour against the limits. POST a `BuildClearing`: clear one worktree's build output. */
+  storage: "/api/projects/:projectId/storage",
 } as const;
 
 /** The query parameters of the retention preview: `condensed` or `logs`, with any value, and `shift` naming one archive folder. */
 export const RETENTION_QUERY = { condensed: "condensed", logs: "logs", shift: "shift" } as const;
+
+/** How a project's storage figure stands. */
+export const STORAGE_STATES = { unmeasured: "unmeasured", measured: "measured", failed: "failed", notSetUp: "notSetUp" } as const;
+export type StorageState = (typeof STORAGE_STATES)[keyof typeof STORAGE_STATES];
+
+/** The colour a measured figure takes against the project's limits. */
+export const STORAGE_COLOURS = { none: "none", warn: "warn", alert: "alert" } as const;
+export type StorageColour = (typeof STORAGE_COLOURS)[keyof typeof STORAGE_COLOURS];
+
+/** Where the shift of a worktree stands, for the tip that names what clears it. */
+export const STORAGE_STANDING = { atWork: "atWork", open: "open", finished: "finished", archived: "archived" } as const;
+export type StorageStanding = (typeof STORAGE_STANDING)[keyof typeof STORAGE_STANDING];
 
 /** Why Cleaner may take a leftover, or leaves it. */
 export const CLEAN_WHYS = ["shiftFinished", "shiftFiled", "holderExited", "noInstall", "noWatchman", "shiftResumable", "shiftWorking", "linked", "excluded", "notCleaners", "holderRuns", "holderUnknown", "installOpen", "watchmanRuns", "young"] as const;
@@ -479,4 +493,54 @@ export interface RetentionRestored {
   readonly restored: readonly string[];
   /** Files left as they were: already there unchanged, or a different file is there and restore never overwrites. */
   readonly skipped: readonly RetentionSkipped[];
+}
+
+/** The four parts a project's Nightshift folder is made of. They add up to the total. */
+export interface StorageParts {
+  readonly worktrees: number;
+  readonly build: number;
+  readonly logs: number;
+  readonly records: number;
+}
+
+/** One worktree's own figures, with the shift it belongs to. */
+export interface StorageTree {
+  readonly path: string;
+  readonly bytes: number;
+  readonly build: number;
+  readonly shift: string;
+  /** The shift's id, when it is known. */
+  readonly shiftId: string | null;
+  readonly standing: StorageStanding;
+}
+
+/** How much room a project's Nightshift folder takes, as the Health page and the Projects badge read it. */
+export interface ProjectStorage {
+  readonly state: StorageState;
+  readonly bytes: number | null;
+  readonly at: number | null;
+  /** Something changed since or the figure is old, so a new one is being measured. */
+  readonly due: boolean;
+  readonly colour: StorageColour;
+  readonly warnAt: number;
+  readonly alertAt: number;
+  readonly parts: StorageParts | null;
+  readonly trees: readonly StorageTree[];
+}
+
+/** Clear the build output of the worktree at `path`; the worktree itself stays. */
+export interface BuildClearing {
+  readonly path: string;
+}
+
+/** What clearing build output did. */
+export interface BuildCleared {
+  /** Why nothing was removed; null when the clear ran. */
+  readonly stays: WorktreeStays | null;
+  /** The room it gave back. */
+  readonly bytes: number;
+  /** What stayed in the same folders, relative to the worktree. */
+  readonly kept: readonly string[];
+  /** What could not be removed, with why. */
+  readonly failed: readonly string[];
 }

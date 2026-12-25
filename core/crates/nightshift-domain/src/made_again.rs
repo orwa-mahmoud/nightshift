@@ -400,6 +400,26 @@ pub fn may_be_kept(name: &str, within: Filled, up: &[String]) -> bool {
         && words(stem).any(|word| KEPT_WORDS.contains(&word))
 }
 
+/// Words that say a file, or all of a folder, is what a check found.
+const RESULT_WORDS: [&str; 4] = ["report", "reports", "result", "results"];
+const PAGE: &str = "html";
+
+/// Whether the file `name` in a build's output reads as a report or a result somebody may still
+/// want, where `up` names the folders between the output and the file. A bundle or an object file
+/// with such a name is not one, and neither is a page deep in the documentation a tool wrote.
+#[must_use]
+pub fn is_a_result(name: &str, up: &[String]) -> bool {
+    let says_so = |text: &str| words(text).any(|word| RESULT_WORDS.contains(&word));
+    let name = name.to_ascii_lowercase();
+    let ending = name.rsplit_once('.').map_or("", |(_, ending)| ending);
+    let made = if ending == PAGE {
+        up.len() > 1
+    } else {
+        PRODUCT_ENDINGS.contains(&ending)
+    };
+    up.iter().any(|folder| says_so(folder)) || !made && says_so(&name)
+}
+
 /// Whether a folder called `name` is one a compiler names after what it holds, such as Cargo's
 /// `openssl-sys-0123456789abcdef` or the `0123456789abcdef` inside `openssl-sys`.
 #[must_use]

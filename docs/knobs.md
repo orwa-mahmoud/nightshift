@@ -92,7 +92,7 @@ where it belongs.
 
 | It counts for | Settings |
 |---|---|
-| The project alone | `archive.historyTemplatePath`, `archive.root`, `catalogs`, `edgeCases`, `gates`, `planRoom`, `receipts.evidence.kindTemplatePath`, `receipts.evidence.kindsPaths`, `retention`, `schedule`, `shift.execution`, `shifts`, `signing`, and the `host`, `model` and `effort` of `agents.coordinator` |
+| The project alone | `archive.historyTemplatePath`, `archive.root`, `catalogs`, `disk`, `edgeCases`, `gates`, `planRoom`, `receipts.evidence.kindTemplatePath`, `receipts.evidence.kindsPaths`, `retention`, `schedule`, `shift.execution`, `shifts`, `signing`, and the `host`, `model` and `effort` of `agents.coordinator` |
 | The project, and a plan that waits | `baselineGates`, `shift.hours`, `shift.isolation`, `shift.prepare` |
 | The project, a plan and a running shift | Every other setting of this page |
 
@@ -360,6 +360,18 @@ own files, and the planning conversation cannot change `rules.json`.
   "blockedCommands": "git (commit|push|tag)|npm publish"
 }
 ```
+
+### How much room the Nightshift folder takes
+
+```json
+"disk": { "warnAt": 500, "alertAt": 2000 }
+```
+
+The project's Health page shows how much room its Nightshift folder takes, worktrees included.
+The figure turns yellow at `warnAt` megabytes and red at `alertAt`. `0` turns that one limit off.
+Both `0` turns the warning off. A missing block uses 500 and 2000. These two are the project's
+alone: a plan or a shift does not set them. The Projects page marks a project that is over a
+limit.
 
 ### Repeated identical failures
 

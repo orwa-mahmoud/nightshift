@@ -888,6 +888,41 @@
     },
     "removed": "Removed {{folder}}. Its branch, {{branch}}, stays."
   },
+  "storage": {
+    "title": "Storage",
+    "about": "How much room this project's Nightshift folder takes, worktrees included.",
+    "measuring": "Being measured.",
+    "unread": "This project's Nightshift folder could not be read.",
+    "measured": "Measured {{when}}.",
+    "under": "Under both limits.",
+    "colour": {
+      "warn": "Over the warning limit",
+      "alert": "Over the alert limit"
+    },
+    "parts": {
+      "worktrees": "Worktrees, without their build output: {{size}}",
+      "build": "Build output inside worktrees: {{size}}",
+      "logs": "Agents' logs: {{size}}",
+      "records": "Records: {{size}}"
+    },
+    "tree": "{{shift}}: {{size}}",
+    "open": "This shift is not finished. Its worktree stays until the shift is archived.",
+    "archiveTip": "This shift is finished and not archived. Archive it to take its worktrees away.",
+    "removeTip": "This shift is archived. Remove takes the worktree away; its branch and commits stay.",
+    "archive": "Archive it",
+    "logsTip": "Logs are what agents' programs printed. For an archived shift, “Delete logs” on its card clears them.",
+    "logsLink": "Open the Archive",
+    "again": "A new figure is being measured.",
+    "atWork": "This shift is at work. Nothing here can be cleared until it is paused or finished.",
+    "clear": "Clear it",
+    "clearTip": "{{size}} of it is build output, which a build or an install makes again. Clear it to get that room back. Evidence, reports and results in the same folders stay.",
+    "confirm": "Clear this build output?",
+    "confirmBody": "{{size}} goes. The worktree, its branch and its changes stay. The next build there makes it again and takes longer.",
+    "cleared": "Cleared {{size}}.",
+    "stayed": "These stayed:",
+    "failed": "These could not be removed:",
+    "nothing": "Nothing was cleared."
+  },
   "notSetUp": "This project is not set up yet.",
   "setUp": "Set it up",
   "unread": "This project's health could not be read. Try again; if it stays like this, the project's folder may not be reachable."

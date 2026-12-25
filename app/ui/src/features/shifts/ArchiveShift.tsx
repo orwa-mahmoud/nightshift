@@ -27,7 +27,7 @@ const ARCHIVE_KEY = "shift.archive";
 
 /** What an archived shift's open work was carried to, and the lists that show it, read again after any archiving. */
 export const refreshAfterArchiving = (queryClient: QueryClient, projectId: string) => {
-  for (const queryKey of [QUERY_KEYS.shifts(projectId), QUERY_KEYS.history(projectId), QUERY_KEYS.drafts(projectId), QUERY_KEYS.decisions(projectId), QUERY_KEYS.findings(projectId)]) void queryClient.invalidateQueries({ queryKey });
+  for (const queryKey of [QUERY_KEYS.shifts(projectId), QUERY_KEYS.history(projectId), QUERY_KEYS.drafts(projectId), QUERY_KEYS.decisions(projectId), QUERY_KEYS.findings(projectId), QUERY_KEYS.leftWorktrees(projectId), QUERY_KEYS.projectStorage(projectId)]) void queryClient.invalidateQueries({ queryKey });
 };
 
 /** Archives shifts one after another, each with what `requests` holds for it by its id, as the filing takes the project's lock for each; the first refusal stops the rest and is what the caller hears. */

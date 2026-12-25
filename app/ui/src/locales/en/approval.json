@@ -128,6 +128,7 @@
     "importIssues": "Import GitHub issues as drafts",
     "saveSupportFile": "Save a support file",
     "removeWorktree": "Remove a worktree whose work is merged",
+    "clearBuild": "Clear a worktree's build output",
     "deleteOriginals": "Delete original records",
     "deleteLogs": "Delete logs",
     "archiveShifts": "Move shifts to the Archive",

@@ -7,9 +7,10 @@ use nightshift_domain::shift_records::ShiftState;
 use nightshift_domain::worktree_keep::Keep;
 use nightshift_infra::records::field;
 use nightshift_infra::site::Site;
+use nightshift_infra::worktree_build::Cleared;
 use nightshift_infra::worktree_cleanup::{self as cleanup, Fate, Swept, When};
 use nightshift_infra::worktree_release::{self, Released};
-use nightshift_infra::{checkouts, worktree_aside};
+use nightshift_infra::{checkouts, project_disk, worktree_aside};
 
 use crate::app::shifts::{self, Role, Shift};
 
@@ -152,4 +153,48 @@ pub fn remove(project: &Path, path: &Path) -> Result<(bool, String), String> {
         "no shift of this project has the worktree {}",
         path.display()
     ))
+}
+
+/// Whether `shift` is the one whose folder, live or filed, has the name `folder`.
+#[must_use]
+pub fn is_named(shift: &Shift, folder: &str) -> bool {
+    shift.role == Role::Shift
+        && shift
+            .archive
+            .as_deref()
+            .map_or(shift.live_name == folder, |filed| filed == folder)
+}
+
+/// Clear the build output of the worktree at `path`, which the owner chose: what a build or an
+/// install makes again. The worktree stays, with every report, result and piece of evidence in it.
+/// While its shift is at work nothing is removed.
+///
+/// # Errors
+/// Why nothing was removed, or no shift of the project has the worktree.
+pub fn clear_build(project: &Path, path: &Path) -> Result<Result<Cleared, Keep>, String> {
+    let site = Site::open(project, None)
+        .map_err(|e| format!("the records of {} cannot be read: {e}", project.display()))?;
+    let tree = project_disk::named_worktrees(&site)
+        .map_err(|e| format!("the worktrees of {} cannot be read: {e}", project.display()))?
+        .into_iter()
+        .find(|tree| tree.shown == path)
+        .ok_or_else(|| {
+            format!(
+                "no shift of this project has the worktree {}",
+                path.display()
+            )
+        })?;
+    let at_work = coordinators(project)?.into_iter().find(|shift| {
+        is_named(shift, &tree.shift) && shift.archive.is_none() && shift.state == ShiftState::Armed
+    });
+    if let Some(shift) = at_work {
+        let who = format!("the shift \"{}\", which is at work", shift.title);
+        return Ok(Err(Keep::InUse(vec![who])));
+    }
+    let done = worktree_release::clear_build(project, &tree.record);
+    if done.is_ok() {
+        project_disk::outdate(&site)
+            .map_err(|e| format!("the project's size could not be marked out of date: {e}"))?;
+    }
+    Ok(done)
 }

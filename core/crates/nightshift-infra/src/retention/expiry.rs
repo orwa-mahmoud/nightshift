@@ -38,10 +38,10 @@ const CONDENSED: &str = "condensed";
 const RAW: &str = "raw";
 
 /// A log by its key in the layout, and what it is to a person.
-type RawLog = (&'static str, fn() -> Said);
+pub type RawLog = (&'static str, fn() -> Said);
 
 /// The logs programs wrote inside a filed shift, by the key of each, and what each is to a person.
-pub(super) const RAW_LOGS: [RawLog; 3] = [
+pub const RAW_LOGS: [RawLog; 3] = [
     ("worker-output", || {
         said!(
             "rawAgentLog",

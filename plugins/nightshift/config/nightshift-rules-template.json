@@ -135,6 +135,10 @@
     "runtimeLogDays": 0,
     "archiveDays": 0
   },
+  "disk": {
+    "warnAt": 500,
+    "alertAt": 2000
+  },
   "planRoom": {
     "blockedTools": [],
     "blockedCommands": "git (commit|push|tag)"

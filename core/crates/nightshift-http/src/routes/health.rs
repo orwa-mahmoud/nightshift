@@ -73,6 +73,22 @@ pub fn route(call: &Call) -> Option<Answer> {
         return (call.method == "GET")
             .then(|| answer("reading a project's health", health::one(&h[0])));
     }
+    if let Some(h) = path_match(value("HEALTH_PATHS", "storage"), path) {
+        return match call.method {
+            "GET" => Some(answer(
+                "reading a project's storage",
+                health::storage(&h[0]),
+            )),
+            "POST" => {
+                let body = serde_json::from_slice::<Value>(call.body).unwrap_or(Value::Null);
+                Some(answer(
+                    "clearing build output",
+                    health::clear_build(&h[0], &body),
+                ))
+            }
+            _ => None,
+        };
+    }
     if let Some(h) = path_match(value("HEALTH_PATHS", "clean"), path) {
         let shift = nightshift_domain::url_text::query_value(call.url, "shift");
         return match call.method {

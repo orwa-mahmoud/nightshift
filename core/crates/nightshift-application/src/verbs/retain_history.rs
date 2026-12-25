@@ -12,6 +12,7 @@ use nightshift_domain::bytes::size;
 use nightshift_domain::retention::Category;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::lock::{PidLock, SHORT_WAIT};
+use nightshift_infra::project_disk;
 use nightshift_infra::retention::{
     self, Applied, Basis, Exported, Judged, Left, Missing, Preview, Restored, Standing,
 };
@@ -592,6 +593,13 @@ fn print_applied(done: &Applied, approved: usize) {
     );
 }
 
+/// Has the project's size measured again. What was asked is done either way, so a failure is only said.
+fn measure_again(site: &Site) {
+    if let Err(e) = project_disk::outdate(site) {
+        eprintln!("retain-history: the project's size could not be marked out of date: {e}");
+    }
+}
+
 fn apply(site: &Site, held: &PidLock, asked: &Asked) -> u8 {
     match retention::apply_in(
         site,
@@ -602,6 +610,7 @@ fn apply(site: &Site, held: &PidLock, asked: &Asked) -> u8 {
         asked.shift.as_deref(),
     ) {
         Ok(done) => {
+            measure_again(site);
             if asked.json {
                 println!("{}", applied_json(site, &done));
             } else {
@@ -645,6 +654,7 @@ fn export_only(site: &Site, held: &PidLock, asked: &Asked) -> u8 {
 fn restore(site: &Site, held: &PidLock, archive: &Path, as_json: bool) -> u8 {
     match retention::restore(site, held, archive) {
         Ok(r) => {
+            measure_again(site);
             if as_json {
                 println!("{}", restored_json(site, &r));
             } else {

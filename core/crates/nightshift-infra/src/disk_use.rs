@@ -15,6 +15,17 @@ pub const EVERY: Duration = Duration::from_mins(10);
 /// # Errors
 /// A file or a folder cannot be read; the message names it.
 pub fn of(folders: &[PathBuf]) -> io::Result<u64> {
+    let mut bytes = 0;
+    walk(folders, |_, room| bytes += room)?;
+    Ok(bytes)
+}
+
+/// Walks `folders` as [`of`] does, and gives `each` every file and folder that counts, with the
+/// room it takes. A file with several names is given once, the first time it is found.
+///
+/// # Errors
+/// A file or a folder cannot be read; the message names it.
+pub fn walk(folders: &[PathBuf], mut each: impl FnMut(&Path, u64)) -> io::Result<()> {
     let mut places = BTreeSet::new();
     for folder in folders {
         places.extend(still_there(folder, crate::paths::resolved(folder))?);
@@ -30,7 +41,6 @@ pub fn of(folders: &[PathBuf]) -> io::Result<u64> {
         .cloned()
         .collect();
     let mut counted = BTreeSet::new();
-    let mut bytes = 0;
     while let Some(path) = waiting.pop() {
         let Some(found) = still_there(&path, fs::symlink_metadata(&path))? else {
             continue;
@@ -49,9 +59,19 @@ pub fn of(folders: &[PathBuf]) -> io::Result<u64> {
                 continue;
             }
         }
-        bytes += sys::room(&found);
+        each(&path, sys::room(&found));
     }
-    Ok(bytes)
+    Ok(())
+}
+
+/// The room that removing the file or folder at `path` gives back: none while a file has another name.
+#[must_use]
+pub fn freed_by(path: &Path, found: &fs::Metadata) -> u64 {
+    if found.is_file() && sys::one_of_several(path, found).is_some() {
+        0
+    } else {
+        sys::room(found)
+    }
 }
 
 /// What reading `path` found; `None` when it is gone.

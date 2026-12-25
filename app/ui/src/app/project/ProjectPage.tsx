@@ -4,6 +4,7 @@ import { DraftsPanel } from "@features/drafts/DraftsPanel";
 import { CATALOGS_PAGE_PATHS } from "@features/catalogs/paths";
 import { FindingsPanel } from "@features/findings/FindingsPanel";
 import { HealthPanel } from "@features/health/HealthPanel";
+import { WithArchiving } from "@features/shifts/use-archiving";
 import { HistoryCleanup } from "@features/history/HistoryCleanup";
 import { HistoryPanel } from "@features/history/HistoryPanel";
 import { readProjectComputerUse } from "@features/usage/api";
@@ -268,7 +269,7 @@ const OpenProject = () => {
           )}
           {tab === "history" && <HistoryPanel projectId={projectId} />}
           {tab === "usage" && <ProjectUsage projectId={projectId} />}
-          {tab === "health" && <HealthPanel projectId={projectId} />}
+          {tab === "health" && <HealthPanel projectId={projectId} withArchiving={WithArchiving} />}
           {tab === "settings" && (
             <Section title={t("project.tabs.settings")}>
               <RuleSettings projectId={projectId} place={PROJECT_SETTINGS} opensAt={search.get(SETTING_PARAM)} />
