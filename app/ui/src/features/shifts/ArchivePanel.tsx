@@ -10,6 +10,7 @@ import { InlineText } from "@shared/markdown/InlineText";
 import { projectTabPath } from "@shared/project-tabs";
 import { useProjectHistory } from "@shared/records/api";
 import { READER_SURFACES, type RecordEntry, RecordReader } from "@shared/records/RecordReader";
+import { Fact } from "@shared/records/RecordPart";
 import { HistoryEntryCards } from "@shared/records/SummaryCards";
 import { CardTitle } from "@shared/table/CardTitle";
 import { CatalogTable } from "@shared/table/CatalogTable";
@@ -52,6 +53,26 @@ const Details = ({ row }: Readonly<{ row: ArchiveRow }>) => {
 
 /** The title of a filed shift, as the table shows it. */
 const ArchiveTitle = ({ title }: Readonly<{ title: string }>) => <InlineText text={title} />;
+
+/** The goal and the outcome the history index kept of a filed shift, when it has them. */
+const EntryFacts = ({ entry }: Readonly<{ entry: FiledShift | null }>) => {
+  const { t } = useTranslation(NAMESPACES.history);
+  if (entry === null || (entry.objective === null && entry.outcome === null)) return null;
+  return (
+    <Stack gap={4}>
+      {entry.objective !== null && (
+        <Fact label={t("entry.fields.objective")}>
+          <InlineText text={entry.objective} />
+        </Fact>
+      )}
+      {entry.outcome !== null && (
+        <Fact label={t("entry.fields.outcome")}>
+          <InlineText text={entry.outcome} />
+        </Fact>
+      )}
+    </Stack>
+  );
+};
 
 /** The day a filed shift was archived; a dash when it is not on record. */
 const ArchiveWhen = ({ day }: Readonly<{ day: string | null }>) => {
@@ -99,7 +120,14 @@ const archiveColumns = (t: TFunction<typeof NAMESPACES.shifts>): ColumnInput<Arc
 
 const ArchiveCard = ({ row }: Readonly<{ row: ArchiveRow }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
-  if (row.shift !== null) return <ShiftCard shift={row.shift}><FiledDay day={row.archivedOn} /></ShiftCard>;
+  if (row.shift !== null) {
+    return (
+      <ShiftCard shift={row.shift}>
+        <FiledDay day={row.archivedOn} />
+        <EntryFacts entry={row.entry} />
+      </ShiftCard>
+    );
+  }
   return (
     <Stack gap="xs" data-testid="archive-entry">
       <Group justify="space-between" wrap="nowrap" align="flex-start">
@@ -109,9 +137,12 @@ const ArchiveCard = ({ row }: Readonly<{ row: ArchiveRow }>) => {
         <Details row={row} />
       </Group>
       <FiledDay day={row.archivedOn} />
-      <Text size="sm" lineClamp={3}>
-        <InlineText text={row.entry?.outcome ?? t("archive.recordsGone")} />
-      </Text>
+      <EntryFacts entry={row.entry} />
+      {row.entry?.outcome === null || row.entry?.outcome === undefined ? (
+        <Text size="sm" lineClamp={3}>
+          {t("archive.recordsGone")}
+        </Text>
+      ) : null}
     </Stack>
   );
 };

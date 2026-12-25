@@ -154,12 +154,18 @@ describe("what a project uses of the computer, on its page", () => {
     expect(page.shown()).toBe(projectSettingPath("p1", RECORDING_SETTING));
   });
 
-  it("is not there with a core that has no such answer, and the rest of the history is", async () => {
+  it("is not there with a core that has no such answer, and the rest of the usage is", async () => {
     open(() => Response.json({ error: "not-found" }, { status: 404 }));
     expect(await screen.findByRole("radio", { name: "By shift" })).toBeInTheDocument();
     await waitFor(() => { expect(screen.queryByRole("radio", { name: VIEW })).toBeNull(); });
-    expect(screen.getByRole("radio", { name: "Summaries" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "By shift" })).toBeChecked();
     expect(screen.queryByTestId("project-computer")).toBeNull();
+  });
+
+  it("opens Usage from an old History link that named a usage view", async () => {
+    const page = open(() => Response.json(USE), { address: "/projects/p1?tab=history&by=computer" });
+    expect(await screen.findByRole("radio", { name: VIEW })).toBeChecked();
+    expect(page.shown()).toBe(projectComputerPath("p1"));
   });
 
   it.each([
@@ -175,7 +181,7 @@ describe("what a project uses of the computer, on its page", () => {
   });
 
   it("gives an agent the same figures and shows them", async () => {
-    const page = open(() => Response.json(USE), { address: "/projects/p1?tab=history" });
+    const page = open(() => Response.json(USE), { address: "/projects/p1?tab=usage" });
     await screen.findByRole("radio", { name: VIEW });
     expect((await page.catalog.execute({ key: "project.computer-use", args: {}, idempotencyKey: "a" })).result).toEqual(USE);
     await waitFor(() => { expect(page.shown()).toBe(projectComputerPath("p1")); });

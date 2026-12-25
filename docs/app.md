@@ -38,9 +38,10 @@ only while no other app does.
 ## Where things are
 
 A project opens on its own pages: **Plans** holds the work that waits for Start, **Shifts** every shift that
-is not archived yet, paused and finished ones included, **Archive** every archived shift, and **History** what
-the summarized ones delivered, with time and tokens by shift and by model. The plans are listed newest
-first, each with the date it was made; a plan that records no date shows the earliest its files still have.
+is not archived yet, paused and finished ones included, **Archive** every archived shift, **History** what
+the summarized ones delivered and the decisions still in force, and **Usage** time and tokens by shift and
+by model. The plans are listed newest first, each with the date it was made; a plan that records no date
+shows the earliest its files still have.
 Under **Shifts**, each shift's card and table row say how many of its decisions wait for you and how many of
 its findings are open. A shift's page has its items, receipts, decisions, messages, findings, shift log and
 timeline, [what it uses of the
@@ -50,7 +51,7 @@ In **Shifts** and **Archive**, a shift's card and table row say when it started 
 when one of its agents last worked on it. A shift that never started shows neither. The sort button orders
 both lists by **Started** or **Last active**, the newest first until you choose the other order.
 
-**History** in the main menu adds up working time and tokens across every project, by project, by model and,
+**Usage** in the main menu adds up working time and tokens across every project, by project, by model and,
 once two people have started shifts, by teammate. The period, project, teammate and model behind the filter
 button narrow all of it together.
 
@@ -74,7 +75,7 @@ cards in a list, and the buttons for the ones you chose appear above it.
 
 **Your name** is in **Settings**, under **The app**: the name on every decision you answer, receipt you
 review, plan you record and shift you start. While it is empty, Git's name is used and shown there. Name your
-computer too when you work on more than one: your records then read `Ada (laptop)`, and History and the filters
+computer too when you work on more than one: your records then read `Ada (laptop)`, and Usage and the filters
 still count one person. Both are yours for every project and are never written in one. The command is
 `ns person`.
 
@@ -112,7 +113,7 @@ Another project's sessions and other programs never do.
 - **Could not be read** stands for a figure the system does not tell. The shift goes on. The memory and the
   processor read so in a conversation whose process Nightshift cannot tell from the others of its program.
 
-**Computer use**, in a project's History, shows the whole project: what its running shifts use together, the
+**Computer use**, in a project's Usage, shows the whole project: what its running shifts use together, the
 disk its Nightshift folder fills with every worktree, and the highest figures of each shift. The list of
 projects shows what the running shifts of each use now. The command is `ns computer-use --project-total`.
 When one running shift does not tell a figure, the project's is not told either: the rest would read as all of

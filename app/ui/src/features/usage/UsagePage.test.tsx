@@ -5,7 +5,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
-import { HistoryPage } from "./HistoryPage";
+import { UsagePage } from "./UsagePage";
 
 const totals = { input: 0, cached: 0, output: 0, sessions: 0, workingSeconds: 0, pausedSeconds: 0 };
 const USAGE = { total: totals, byProject: [], byShift: [], byModel: [], byTeammate: [], models: [], projects: [], teammates: [] } as unknown as UsageOverview;
@@ -24,7 +24,7 @@ describe("the usage page", () => {
       asked.push(new URL(url, "http://app.test").searchParams.get("from"));
       return Response.json(USAGE);
     });
-    renderWithProviders(<RouterProvider router={createMemoryRouter([{ path: "/", element: <HistoryPage /> }], { initialEntries: ["/?period=today"] })} />);
+    renderWithProviders(<RouterProvider router={createMemoryRouter([{ path: "/", element: <UsagePage /> }], { initialEntries: ["/?period=today"] })} />);
     const midnight = (day: number) => String(new Date(2026, 11, day).getTime() / SECOND_MS);
     await waitFor(() => { expect(asked).toEqual([midnight(24)]); });
     act(() => { vi.advanceTimersByTime(MINUTE_MS); });

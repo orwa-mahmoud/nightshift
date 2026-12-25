@@ -4,7 +4,7 @@ import { ITEM_STATES, MESSAGE_SENDERS, SHIFT_PLACES, AGENT_ROLES, SHIFT_STATES }
 import { AgentsPage } from "@features/agents/AgentsPage";
 import { SessionPage, SessionWindow, SessionsPage } from "@features/chat/SessionsPage";
 import { DecisionsPage } from "@features/decisions/DecisionsPage";
-import { HistoryPage } from "@features/history/HistoryPage";
+import { UsagePage } from "@features/usage/UsagePage";
 import { PlanPage } from "@features/plans/PlanPage";
 import { ProjectsPage } from "@features/projects/ProjectsPage";
 import { ShiftPage } from "@features/shifts/ShiftPage";
@@ -147,11 +147,12 @@ const SCREENS: readonly {
   { name: "project decisions", pattern: "/projects/:projectId", entry: "/projects/p1?tab=decisions", element: <ProjectPage />, namespace: "decisions", key: "empty", english: "No decision is waiting. When a shift has a question only you can answer, it goes on with a default and leaves the question here." },
   { name: "project findings", pattern: "/projects/:projectId", entry: "/projects/p1?tab=findings", element: <ProjectPage />, namespace: "findings", key: "empty", english: "No finding is open. When a shift notices something it does not fix, it leaves it here for you." },
   { name: "project archive", pattern: "/projects/:projectId", entry: "/projects/p1?tab=archive", element: <ProjectPage />, namespace: "shifts", key: "archive.empty", english: "No shift is filed yet. A finished shift comes here once it is filed, with everything it recorded." },
-  { name: "project history", pattern: "/projects/:projectId", entry: "/projects/p1?tab=history", element: <ProjectPage />, namespace: "history", key: "nothingYet", english: "Nothing is recorded yet. Once a shift has run, this page shows how long its agents worked, how many tokens they used and what the shift delivered." },
+  { name: "project history", pattern: "/projects/:projectId", entry: "/projects/p1?tab=history", element: <ProjectPage />, namespace: "history", key: "openArchive", english: "Open the Archive" },
+  { name: "project usage", pattern: "/projects/:projectId", entry: "/projects/p1?tab=usage", element: <ProjectPage />, namespace: "usage", key: "nothingYet", english: "Nothing is recorded yet. Once a shift has run, this page shows how long its agents worked and how many tokens they used." },
   { name: "shift", pattern: "/projects/:projectId/shifts/:shiftId", entry: "/projects/p1/shifts/tidy-logs", element: <ShiftPage />, namespace: "shifts", key: "actions.stop", english: "Stop the shift", role: "button", digits: true },
   { name: "plan", pattern: "/projects/:projectId/plans/:planKey", entry: "/projects/p1/plans/tidy", element: <PlanPage />, namespace: "plans", key: "start.label", english: "Start this plan", role: "button" },
   { name: "decisions", pattern: "/decisions", entry: "/decisions", element: <DecisionsPage />, namespace: "decisions", key: "empty", english: "No decision is waiting. When a shift has a question only you can answer, it goes on with a default and leaves the question here." },
-  { name: "history", pattern: "/history", entry: "/history", element: <HistoryPage />, namespace: "history", key: "board.projects", english: "Working time by project" },
+  { name: "usage", pattern: "/usage", entry: "/usage", element: <UsagePage />, namespace: "usage", key: "board.projects", english: "Working time by project" },
   { name: "agents", pattern: "/agents", entry: "/agents", element: <AgentsPage />, namespace: "agents", key: "table", english: "Agents" },
   { name: "schedules", pattern: "/schedules", entry: "/schedules", element: <SchedulesPage />, namespace: "schedules", key: "onlyWhileOpen", english: "Schedules run only while this app is running. A time that passes while it is closed is recorded as missed." },
   { name: "sessions", pattern: "/sessions", entry: "/sessions", element: <SessionsPage />, namespace: "chat", key: "noSessions", english: "No conversations yet." },

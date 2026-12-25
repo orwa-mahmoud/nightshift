@@ -89,7 +89,7 @@
     "projects": "المشاريع",
     "settings": "الإعدادات",
     "decisions": "القرارات",
-    "history": "السجل",
+    "usage": "الاستخدام",
     "agents": "الوكلاء",
     "characters": "الشخصيات",
     "delegations": "التفويضات",
@@ -106,6 +106,7 @@
       "decisions": "القرارات",
       "findings": "الملاحظات",
       "history": "السجل",
+      "usage": "الاستخدام",
       "health": "الصحة",
       "archive": "الأرشيف",
       "settings": "الإعدادات"

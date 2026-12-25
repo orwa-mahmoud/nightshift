@@ -109,6 +109,7 @@ export const NAMESPACES = {
   drafts: "drafts",
   findings: "findings",
   history: "history",
+  usage: "usage",
   catalogs: "catalogs",
   health: "health",
   agents: "agents",
