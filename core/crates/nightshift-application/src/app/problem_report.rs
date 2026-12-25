@@ -37,11 +37,12 @@ pub enum ReportError {
 pub fn write(project_id: &str, body: &Value) -> Result<Value, ReportError> {
     let project = project(project_id)?;
     let asked = asked(body)?;
-    let host = host_of(asked.host.as_deref());
+    let hosts = hosts_of(asked.host.as_deref());
+    let names: Vec<&str> = hosts.iter().map(|host| host.name).collect();
     let facts = Facts {
-        harness: problem_report::harness_of(&host).to_owned(),
+        harness: problem_report::harness_of(&names).to_owned(),
         version: plugin_version(),
-        host_version: host_version(&host),
+        host_version: host_version(&hosts),
         environment: environment(),
         happened: asked.happened,
         steps: asked.steps,
@@ -118,20 +119,42 @@ fn project(id: &str) -> Result<Summary, ReportError> {
         .ok_or(ReportError::NotFound)
 }
 
-fn host_of(named: Option<&str>) -> String {
-    if let Some(host) = named {
-        return host.to_owned();
-    }
-    agents::hosts()
-        .into_iter()
-        .find(|host| {
-            agents::agent(host)
-                .ok()
-                .and_then(|a| a.get("installed").and_then(Value::as_bool))
-                == Some(true)
+/// An agent the report is about, and its version as it was read for this report.
+struct Host {
+    name: &'static str,
+    version: Option<String>,
+}
+
+/// The agents the report is about: the one named, else every installed one. Each is asked once, and
+/// all at the same time, since each answer waits for a program to start.
+fn hosts_of(named: Option<&str>) -> Vec<Host> {
+    let known = agents::hosts();
+    let asked: Vec<&'static str> = match named {
+        // The form names a host in public, so only one the app knows is written.
+        Some(host) => known.into_iter().filter(|known| *known == host).collect(),
+        None => known,
+    };
+    let read = |name: &'static str| {
+        let agent = agents::agent(name).unwrap_or(Value::Null);
+        let there = named.is_some() || agent["installed"].as_bool() == Some(true);
+        there.then(|| Host {
+            name,
+            version: agent["version"]
+                .as_str()
+                .filter(|version| !version.is_empty())
+                .map(str::to_owned),
         })
-        .unwrap_or("other")
-        .to_owned()
+    };
+    std::thread::scope(|scope| {
+        let reads: Vec<_> = asked
+            .into_iter()
+            .map(|name| scope.spawn(move || read(name)))
+            .collect();
+        reads
+            .into_iter()
+            .filter_map(|one| one.join().expect("reading an agent does not panic"))
+            .collect()
+    })
 }
 
 fn plugin_version() -> String {
@@ -141,16 +164,20 @@ fn plugin_version() -> String {
         .unwrap_or_else(|| "unknown".to_owned())
 }
 
-fn host_version(host: &str) -> String {
-    let title = host_registry::title(host);
-    let version = agents::agent(host)
-        .ok()
-        .and_then(|a| a.get("version").and_then(Value::as_str).map(str::to_owned))
-        .filter(|v| !v.is_empty());
-    match version {
-        Some(version) => format!("{title} {version}, the app"),
-        None => format!("{title}, the app"),
+fn host_version(hosts: &[Host]) -> String {
+    if hosts.is_empty() {
+        return "The Nightshift app, no agent installed".to_owned();
     }
+    let named: Vec<String> = hosts
+        .iter()
+        .map(|host| {
+            let title = host_registry::title(host.name);
+            host.version
+                .as_ref()
+                .map_or_else(|| title.to_owned(), |version| format!("{title} {version}"))
+        })
+        .collect();
+    format!("The Nightshift app, with {}", named.join(", "))
 }
 
 fn environment() -> String {
@@ -160,6 +187,7 @@ fn environment() -> String {
         other if !other.is_empty() => other.to_owned(),
         _ => "unknown system".to_owned(),
     };
+    let system = format!("{system} ({})", std::env::consts::ARCH);
     let shell = shell_name();
     if shell.is_empty() {
         system
@@ -199,7 +227,10 @@ fn private_of(project: &Summary) -> Result<Private, ReportError> {
     let all = shifts::all(Path::new(&project.path))
         .map_err(|why| ReportError::Unreadable(why.to_string()))?;
     for shift in all {
-        private.shifts.push(shift.id.clone());
+        // A filed shift's id is its folder and its name, joined.
+        private
+            .shifts
+            .extend(shift.id.split('~').map(str::to_owned));
         if !shift.title.is_empty() {
             private.shifts.push(shift.title);
         }
@@ -227,4 +258,17 @@ fn private_of(project: &Summary) -> Result<Private, ReportError> {
     private.people.retain(|n| !n.trim().is_empty());
     private.folders.retain(|n| !n.trim().is_empty());
     Ok(private)
+}
+
+#[cfg(test)]
+mod tests {
+    use nightshift_domain::problem_report::KINDS;
+
+    #[test]
+    fn the_app_has_a_word_for_every_kind_a_report_takes_out() {
+        assert_eq!(
+            super::super::contract::values("PROBLEM_REPORT_KINDS"),
+            KINDS
+        );
+    }
 }

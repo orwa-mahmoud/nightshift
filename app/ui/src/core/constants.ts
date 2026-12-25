@@ -54,6 +54,7 @@ export const QUERY_KEYS = {
   health: ["health"],
   leftWorktrees: (projectId: string) => ["health", "worktrees", projectId] as const,
   projectHealth: (projectId: string) => ["health", projectId] as const,
+  problemReport: (projectId: string, problem: object) => ["problem-report", projectId, problem] as const,
   cleanPreview: (projectId: string, shift: string | null) => ["health", projectId, "clean", shift ?? ""] as const,
   cleanHistory: (projectId: string) => ["health", projectId, "clean-history"] as const,
   sharing: (projectId: string) => ["health", projectId, "sharing"] as const,

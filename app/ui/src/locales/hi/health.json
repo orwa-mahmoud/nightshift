@@ -77,6 +77,15 @@
   "reportTitle": "इस समस्या की रिपोर्ट करें",
   "reportNothingRemoved": "कोई निजी बात नहीं हटाई गई।",
   "reportRemoved": "हटाया गया: {{kinds}}।",
+  "reportKinds": {
+    "project": "प्रोजेक्ट के नाम",
+    "folder": "फ़ोल्डर के पथ",
+    "shift": "शिफ़्ट के नाम",
+    "person": "लोगों के नाम",
+    "email": "ईमेल पते",
+    "address": "पते",
+    "key": "कुंजियाँ"
+  },
   "openForm": "GitHub पर फ़ॉर्म खोलें",
   "reportFields": {
     "harness": "होस्ट प्रोग्राम",

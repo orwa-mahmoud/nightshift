@@ -44,11 +44,13 @@ describe("a problem report an agent writes", () => {
       idempotencyKey: "report-1",
     });
     expect(receipt.status).toBe("executed");
+    // The agent never holds the form's address: only the person's click opens it.
+    expect(JSON.stringify(receipt)).not.toContain(REPORT.url);
     const dialog = await screen.findByTestId("problem-report-dialog");
     expect(dialog).toHaveTextContent("The Health page stayed empty.");
     expect(dialog).toHaveTextContent("Open Health.");
     expect(dialog).toHaveTextContent("The findings did not load.");
-    expect(dialog).toHaveTextContent("project, folder");
+    expect(dialog).toHaveTextContent("Taken out: project names and folder paths.");
     const link = screen.getByRole("link", { name: "Open the form on GitHub" });
     expect(link).toHaveAttribute("href", REPORT.url);
     expect(link).toHaveAttribute("target", "_blank");

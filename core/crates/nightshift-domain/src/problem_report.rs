@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
-use regex::Regex;
+use regex::{Captures, Regex};
 
 use crate::url_text::percent_encoded;
 
@@ -22,7 +22,8 @@ pub const HARNESS_CURSOR: &str = "Cursor";
 pub const HARNESS_ANTIGRAVITY: &str = "Google Antigravity";
 pub const HARNESS_OTHER: &str = "Other or multiple hosts (identify below)";
 
-/// What the form is filled from.
+/// What the form is filled from. The first four are the computer's own facts; the rest is text
+/// somebody wrote, and is cleaned.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Facts {
     /// The form's exact harness option.
@@ -79,14 +80,15 @@ impl Fields {
     }
 }
 
-/// The form's harness option for a host name, or the last option when the host is unknown.
+/// The form's harness option for the agents a report is about: the last one for several, and for one
+/// the form does not list.
 #[must_use]
-pub fn harness_of(host: &str) -> &'static str {
-    match host {
-        "claude" => HARNESS_CLAUDE,
-        "codex" => HARNESS_CODEX,
-        "cursor" => HARNESS_CURSOR,
-        "antigravity" => HARNESS_ANTIGRAVITY,
+pub fn harness_of(hosts: &[&str]) -> &'static str {
+    match hosts {
+        ["claude"] => HARNESS_CLAUDE,
+        ["codex"] => HARNESS_CODEX,
+        ["cursor"] => HARNESS_CURSOR,
+        ["antigravity"] => HARNESS_ANTIGRAVITY,
         _ => HARNESS_OTHER,
     }
 }
@@ -96,22 +98,20 @@ pub fn harness_of(host: &str) -> &'static str {
 #[must_use]
 pub fn write(facts: &Facts, private: &Private, repository: &str) -> Report {
     let mut kinds = BTreeSet::new();
-    let names = named(private);
+    let masks = Masks::new(private, repository);
     let mut fields = Fields {
         harness: facts.harness.clone(),
-        version: clean(&facts.version, &names, repository, private, &mut kinds),
-        host_version: clean(&facts.host_version, &names, repository, private, &mut kinds),
-        environment: clean(&facts.environment, &names, repository, private, &mut kinds),
-        what_happened: clean(&facts.happened, &names, repository, private, &mut kinds),
+        version: facts.version.clone(),
+        host_version: facts.host_version.clone(),
+        environment: facts.environment.clone(),
+        what_happened: clean(&facts.happened, &masks, &mut kinds),
         repro: clean(
             &format!("Steps:\n{}\n\nError:\n{}", facts.steps, facts.error),
-            &names,
-            repository,
-            private,
+            &masks,
             &mut kinds,
         ),
     };
-    let removed: Vec<String> = kinds.into_iter().collect();
+    let removed: Vec<String> = kinds.into_iter().map(str::to_owned).collect();
     let line = closing(&removed);
     fields.what_happened = with_line(&fields.what_happened, &line);
     fields.repro = with_line(&fields.repro, &line);
@@ -139,254 +139,311 @@ fn closing(removed: &[String]) -> String {
             "Taken out: {}.",
             removed
                 .iter()
-                .map(|kind| format!("<{}>", token(kind)))
+                .map(|kind| token(kind))
                 .collect::<Vec<_>>()
                 .join(", ")
         )
     }
 }
 
+/// The product's own name is public, also when a project carries it.
+const PUBLIC_NAME: &str = "nightshift";
+
+/// A word of a person's name shorter than this is left alone.
+const NAME_WORD_MIN: usize = 3;
+
+/// One private name, ready to look for.
 struct Named {
-    text: String,
+    finder: Regex,
+    length: usize,
     kind: &'static str,
 }
 
-fn named(private: &Private) -> Vec<Named> {
-    let mut names = Vec::new();
-    push_all(&mut names, &private.projects, "project");
-    push_all(&mut names, &private.folders, "folder");
-    push_all(&mut names, &private.shifts, "shift");
-    push_all(&mut names, &private.people, "person");
-    if !private.home.is_empty() {
-        names.push(Named {
-            text: private.home.clone(),
-            kind: "folder",
-        });
-    }
-    names.sort_by(|a, b| b.text.len().cmp(&a.text.len()).then(a.text.cmp(&b.text)));
-    names.dedup_by(|a, b| a.text.eq_ignore_ascii_case(&b.text));
-    names
+/// What a report is cleaned with: the names and folders to look for, longest first.
+struct Masks {
+    names: Vec<Named>,
+    folders: Vec<Regex>,
+    repository: String,
 }
 
-fn push_all(into: &mut Vec<Named>, values: &[String], kind: &'static str) {
-    for value in values {
-        let text = value.trim();
-        if !text.is_empty() {
-            into.push(Named {
-                text: text.to_owned(),
-                kind,
-            });
+impl Masks {
+    fn new(private: &Private, repository: &str) -> Self {
+        let mut names = Vec::new();
+        for (values, kind) in [
+            (&private.projects, PROJECT),
+            (&private.shifts, SHIFT),
+            (&private.people, PERSON),
+        ] {
+            for value in values {
+                names.extend(named(value, kind, "(?i)"));
+            }
+        }
+        // A person is also named by one word of their name, written as a name is.
+        for person in private
+            .people
+            .iter()
+            .filter(|p| p.trim().contains(char::is_whitespace))
+        {
+            for word in person
+                .split_whitespace()
+                .filter(|w| w.chars().count() >= NAME_WORD_MIN)
+            {
+                names.extend(named(word, PERSON, ""));
+            }
+        }
+        names.sort_by_key(|name| std::cmp::Reverse(name.length));
+        let mut folders: Vec<&str> = private
+            .folders
+            .iter()
+            .chain(std::iter::once(&private.home))
+            .map(|folder| folder.trim().trim_end_matches(['/', '\\']))
+            .filter(|folder| !folder.is_empty())
+            .collect();
+        folders.sort_by_key(|folder| std::cmp::Reverse(folder.len()));
+        folders.dedup();
+        Self {
+            names,
+            folders: folders.into_iter().map(folder_finder).collect(),
+            repository: repository.trim_end_matches('/').to_lowercase(),
         }
     }
 }
 
-fn clean(
-    text: &str,
-    names: &[Named],
-    repository: &str,
-    private: &Private,
-    kinds: &mut BTreeSet<String>,
-) -> String {
+/// Finds `name` however its words are joined: a title and the folder named after it are one name.
+fn named(name: &str, kind: &'static str, flags: &str) -> Option<Named> {
+    let words: Vec<String> = name
+        .split(|c: char| c.is_whitespace() || c == '-' || c == '_')
+        .filter(|word| !word.is_empty())
+        .map(regex::escape)
+        .collect();
+    if words.is_empty() || name.trim().eq_ignore_ascii_case(PUBLIC_NAME) {
+        return None;
+    }
+    let pattern = format!("{flags}{}", words.join(r"[\s_\-]+"));
+    Some(Named {
+        finder: Regex::new(&pattern).expect("an escaped name compiles"),
+        length: name.trim().len(),
+        kind,
+    })
+}
+
+/// Finds `folder`, written with either separator, and the rest of the path after it.
+fn folder_finder(folder: &str) -> Regex {
+    let parts: Vec<String> = folder.split(['/', '\\']).map(regex::escape).collect();
+    let pattern = format!(r#"(?i){}[^\s<>"'`]*"#, parts.join(r"[/\\]+"));
+    Regex::new(&pattern).expect("an escaped folder compiles")
+}
+
+/// `text` without the private details in it, in the order that keeps a whole detail together: an
+/// address goes before the path in it, a path before the names in it.
+fn clean(text: &str, masks: &Masks, kinds: &mut BTreeSet<&'static str>) -> String {
     let mut out = text.to_owned();
-    out = take_keys(&out, kinds);
-    out = take_emails(&out, kinds);
-    out = take_urls(&out, repository, kinds);
-    out = take_paths(&out, private, kinds);
-    for name in names {
+    for pattern in [&PRIVATE_KEY, &BEARER, &PREFIX] {
+        out = take(&out, pattern, KEY, kinds);
+    }
+    out = take(&out, &FILE_URL, FOLDER, kinds);
+    let mut kept = Vec::new();
+    out = take_urls(&out, masks, &mut kept, kinds);
+    out = take(&out, &REMOTE, ADDRESS, kinds);
+    out = take(&out, &EMAIL, EMAIL_KIND, kinds);
+    out = take(&out, &ASSIGNED, KEY, kinds);
+    for folder in &masks.folders {
+        out = take_path(&out, folder, 0, kinds);
+    }
+    out = take(&out, &QUOTED_PATH, FOLDER, kinds);
+    out = take_path(&out, &PATH, 1, kinds);
+    out = take(&out, &AFTER_PATH, FOLDER, kinds);
+    out = take_path(&out, &RELATIVE_PATH, 0, kinds);
+    for name in &masks.names {
         out = take_name(&out, name, kinds);
+    }
+    out = take_random(&out, kinds);
+    out = take(&out, &IP, ADDRESS, kinds);
+    for (i, address) in kept.iter().enumerate() {
+        out = out.replace(&held(i), address);
     }
     out
 }
 
-fn take_name(text: &str, name: &Named, kinds: &mut BTreeSet<String>) -> String {
-    if name.text.is_empty() {
+/// What stands in for the repository's own address while the rest is cleaned.
+fn held(index: usize) -> String {
+    format!("\u{E000}{index}\u{E001}")
+}
+
+fn take(
+    text: &str,
+    pattern: &Regex,
+    kind: &'static str,
+    kinds: &mut BTreeSet<&'static str>,
+) -> String {
+    if !pattern.is_match(text) {
         return text.to_owned();
     }
-    let escaped = regex::escape(&name.text);
-    let pattern = format!(r"(?i)(^|[^\p{{L}}\p{{N}}_])({escaped})([^\p{{L}}\p{{N}}_]|$)");
-    let finder = Regex::new(&pattern).expect("an escaped name compiles");
-    let replacement = format!("<{}>", token(name.kind));
-    if !finder.is_match(text) {
-        return text.to_owned();
-    }
-    kinds.insert(name.kind.to_owned());
-    finder
-        .replace_all(text, |caps: &regex::Captures| {
-            format!(
-                "{}{replacement}{}",
-                caps.get(1).map_or("", |m| m.as_str()),
-                caps.get(3).map_or("", |m| m.as_str())
-            )
-        })
-        .into_owned()
+    kinds.insert(kind);
+    pattern.replace_all(text, token(kind)).into_owned()
 }
 
-fn token(kind: &str) -> &str {
-    match kind {
-        "project" => "project",
-        "shift" => "shift",
-        "person" => "person",
-        "email" => "email",
-        "address" => "address",
-        "key" => "key",
-        _ => "folder",
-    }
-}
-
-static EMAIL: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\b[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}\b")
-        .expect("the email pattern compiles")
-});
-
-static URL: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?i)\b(?:https?://|www\.)[^\s<>"']+"#).expect("the URL pattern compiles")
-});
-
-static FILE_URL: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)file://[^\s<>']+").expect("the file URL pattern compiles"));
-
-static UNIX_PATH: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(^|[\s=:'"(<])(/(?:[^/\s<>"']+/)*[^/\s<>"']+)"#)
-        .expect("the Unix path pattern compiles")
-});
-
-static WIN_PATH: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?i)(^|[\s=:'"(<])([A-Z]:[\\/][^\s<>"']+)"#)
-        .expect("the Windows path pattern compiles")
-});
-
-static UNC_PATH: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(^|[\s=:'"(<])(\\\\[^\s<>"']+)"#).expect("the UNC path pattern compiles")
-});
-
-static PRIVATE_KEY: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----")
-        .expect("the private-key pattern compiles")
-});
-
-static BEARER: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\bBearer\s+[A-Za-z0-9._\-+/=]+").expect("the bearer pattern compiles")
-});
-
-static ASSIGNED: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?i)\b(?:api[_-]?key|key|token|password|secret|passwd)\s*[=:]\s*['"]?[^\s'"]+"#)
-        .expect("the assigned-secret pattern compiles")
-});
-
-static PREFIX: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"\b(?:sk-[A-Za-z0-9_\-]{8,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[A-Za-z0-9\-]{10,}|AKIA[A-Z0-9]{16})\b",
-    )
-    .expect("the key-prefix pattern compiles")
-});
-
-static RANDOM: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\b[A-Za-z0-9+/_\-]{32,}={0,2}\b").expect("the long-token pattern compiles")
-});
-
-fn take_keys(text: &str, kinds: &mut BTreeSet<String>) -> String {
-    let mut out = PRIVATE_KEY.replace_all(text, "<key>").into_owned();
-    if out != text {
-        kinds.insert("key".to_owned());
-    }
-    out = replace_found(&out, &BEARER, "<key>", "key", kinds);
-    out = replace_found(&out, &ASSIGNED, "<key>", "key", kinds);
-    out = replace_found(&out, &PREFIX, "<key>", "key", kinds);
-    replace_random(&out, kinds)
-}
-
-fn replace_random(text: &str, kinds: &mut BTreeSet<String>) -> String {
-    RANDOM
-        .replace_all(text, |caps: &regex::Captures| {
-            let found = caps.get(0).map_or("", |m| m.as_str());
-            if looks_random(found) {
-                kinds.insert("key".to_owned());
-                "<key>".to_owned()
-            } else {
-                found.to_owned()
+/// Takes a path out and leaves what `lead` matched before it and the punctuation after it.
+fn take_path(
+    text: &str,
+    pattern: &Regex,
+    lead: usize,
+    kinds: &mut BTreeSet<&'static str>,
+) -> String {
+    pattern
+        .replace_all(text, |caps: &Captures| {
+            let whole = &caps[0];
+            let before = if lead == 0 { "" } else { &caps[lead] };
+            let path = &whole[before.len()..];
+            let bare = path.trim_end_matches(['.', ',', ';', ':', ')', ']']);
+            // A command of the plugin is written like a path, and a date like a relative one.
+            if path.starts_with("/nightshift:") || !bare.contains(char::is_alphabetic) {
+                return whole.to_owned();
             }
+            kinds.insert(FOLDER);
+            format!("{before}{}{}", token(FOLDER), &path[bare.len()..])
         })
         .into_owned()
 }
 
-fn looks_random(text: &str) -> bool {
-    let has_digit = text.chars().any(|c| c.is_ascii_digit());
-    let has_lower = text.chars().any(|c| c.is_ascii_lowercase());
-    let has_upper = text.chars().any(|c| c.is_ascii_uppercase());
-    has_digit && (has_lower || has_upper) && text.len() >= 32
-}
-
-fn take_emails(text: &str, kinds: &mut BTreeSet<String>) -> String {
-    replace_found(text, &EMAIL, "<email>", "email", kinds)
-}
-
-fn take_urls(text: &str, repository: &str, kinds: &mut BTreeSet<String>) -> String {
-    let repo = repository.trim_end_matches('/');
-    URL.replace_all(text, |caps: &regex::Captures| {
-        let found = caps.get(0).map_or("", |m| m.as_str());
-        if own_address(found, repo) {
-            found.to_owned()
-        } else {
-            kinds.insert("address".to_owned());
-            "<address>".to_owned()
+fn take_name(text: &str, name: &Named, kinds: &mut BTreeSet<&'static str>) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut from = 0;
+    for found in name.finder.find_iter(text) {
+        let joins = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+        let inside = joins(text[..found.start()].chars().next_back())
+            || joins(text[found.end()..].chars().next());
+        // A token already written holds the kind's own word.
+        let in_token = text[..found.start()].ends_with('<') && text[found.end()..].starts_with('>');
+        if inside || in_token {
+            continue;
         }
+        kinds.insert(name.kind);
+        out.push_str(&text[from..found.start()]);
+        out.push_str(&token(name.kind));
+        from = found.end();
+    }
+    out.push_str(&text[from..]);
+    out
+}
+
+fn take_random(text: &str, kinds: &mut BTreeSet<&'static str>) -> String {
+    RANDOM
+        .replace_all(text, |caps: &Captures| {
+            let found = &caps[0];
+            let random = found.contains(|c: char| c.is_ascii_digit())
+                && found.contains(|c: char| c.is_ascii_alphabetic());
+            if !random {
+                return found.to_owned();
+            }
+            kinds.insert(KEY);
+            token(KEY)
+        })
+        .into_owned()
+}
+
+fn take_urls(
+    text: &str,
+    masks: &Masks,
+    kept: &mut Vec<String>,
+    kinds: &mut BTreeSet<&'static str>,
+) -> String {
+    URL.replace_all(text, |caps: &Captures| {
+        let found = &caps[0];
+        if own_address(found, &masks.repository) {
+            kept.push(found.to_owned());
+            return held(kept.len() - 1);
+        }
+        kinds.insert(ADDRESS);
+        token(ADDRESS)
     })
     .into_owned()
 }
 
+/// Whether `found` is the repository's own page or one below it.
 fn own_address(found: &str, repository: &str) -> bool {
-    let lower = found.to_lowercase();
-    let repo = repository.to_lowercase();
-    lower.starts_with(&repo)
-        || lower.starts_with(&repo.replacen("https://", "http://", 1))
-        || repo.strip_prefix("https://").is_some_and(|host| {
-            lower.starts_with(host) || lower.starts_with(&format!("www.{host}"))
-        })
+    found
+        .to_lowercase()
+        .strip_prefix(repository)
+        .is_some_and(|rest| !rest.starts_with(|c: char| c.is_alphanumeric() || "-_@".contains(c)))
 }
 
-fn take_paths(text: &str, private: &Private, kinds: &mut BTreeSet<String>) -> String {
-    let mut out = text.to_owned();
-    if !private.home.is_empty() {
-        let home = &private.home;
-        if out.contains(home) {
-            out = out.replace(home, "<folder>");
-            kinds.insert("folder".to_owned());
-        }
-        let slashed = home.replace('\\', "/");
-        if slashed != *home && out.contains(&slashed) {
-            out = out.replace(&slashed, "<folder>");
-            kinds.insert("folder".to_owned());
-        }
-    }
-    out = replace_found(&out, &FILE_URL, "<folder>", "folder", kinds);
-    out = replace_prefixed(&out, &UNC_PATH, kinds);
-    out = replace_prefixed(&out, &WIN_PATH, kinds);
-    replace_prefixed(&out, &UNIX_PATH, kinds)
+fn token(kind: &str) -> String {
+    format!("<{kind}>")
 }
 
-fn replace_prefixed(text: &str, pattern: &Regex, kinds: &mut BTreeSet<String>) -> String {
-    pattern
-        .replace_all(text, |caps: &regex::Captures| {
-            kinds.insert("folder".to_owned());
-            format!("{}<folder>", caps.get(1).map_or("", |m| m.as_str()))
-        })
-        .into_owned()
+const PROJECT: &str = "project";
+const FOLDER: &str = "folder";
+const SHIFT: &str = "shift";
+const PERSON: &str = "person";
+const EMAIL_KIND: &str = "email";
+const ADDRESS: &str = "address";
+const KEY: &str = "key";
+
+/// Every kind of private detail a report can say it took out.
+pub const KINDS: [&str; 7] = [PROJECT, FOLDER, SHIFT, PERSON, EMAIL_KIND, ADDRESS, KEY];
+
+fn compiled(pattern: &str) -> Regex {
+    Regex::new(pattern).expect("a report's own pattern compiles")
 }
 
-fn replace_found(
-    text: &str,
-    pattern: &Regex,
-    replacement: &str,
-    kind: &str,
-    kinds: &mut BTreeSet<String>,
-) -> String {
-    if pattern.is_match(text) {
-        kinds.insert(kind.to_owned());
-        pattern.replace_all(text, replacement).into_owned()
-    } else {
-        text.to_owned()
-    }
-}
+static EMAIL: LazyLock<Regex> = LazyLock::new(|| compiled(r"(?i)[\w.%+\-]+@[\w.\-]+\.\w{2,}"));
+
+static URL: LazyLock<Regex> =
+    LazyLock::new(|| compiled(r#"(?i)\b(?:[a-z][a-z0-9+.\-]*://|www\.)[^\s<>"'`]+"#));
+
+static FILE_URL: LazyLock<Regex> = LazyLock::new(|| compiled(r#"(?i)file://[^\s<>"'`]+"#));
+
+/// A Git remote over SSH, such as `git@host:owner/name.git`.
+static REMOTE: LazyLock<Regex> = LazyLock::new(|| compiled(r#"[\w.\-]+@[\w.\-]+:[^\s<>"'`]+"#));
+
+static IP: LazyLock<Regex> = LazyLock::new(|| compiled(r"\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b"));
+
+/// A path in quotes, which may hold spaces.
+static QUOTED_PATH: LazyLock<Regex> = LazyLock::new(|| {
+    let start = r"(?:~[\w.\-]*/|\.{1,2}/|/[^\s/]|[A-Za-z]:[\\/]|\\\\)";
+    compiled(&format!(
+        r#""{start}[^"\n]*/[^"\n]*"|'{start}[^'\n]*/[^'\n]*'|`{start}[^`\n]*/[^`\n]*`|"{start}[^"\n]*\\[^"\n]*"|'{start}[^'\n]*\\[^'\n]*'"#
+    ))
+});
+
+/// A path from the root, the home folder, a drive, a share or the folder at hand.
+static PATH: LazyLock<Regex> = LazyLock::new(|| {
+    compiled(
+        r#"(^|[^\p{L}\p{N}_./\\~<>\-])(?:(?:~[\w.\-]*|\.{1,2})?/[^\s<>"'`/][^\s<>"'`]*|[A-Za-z]:[\\/][^\s<>"'`]+|\\\\[^\s<>"'`]+)"#,
+    )
+});
+
+/// What a space in a folder's name left behind after the path was taken out.
+static AFTER_PATH: LazyLock<Regex> =
+    LazyLock::new(|| compiled(r#"<folder>(?:(?: [^\s/\\<>"'`]+){1,2}[/\\][^\s<>"'`]*)+"#));
+
+/// A path of three parts or more that starts at no root.
+static RELATIVE_PATH: LazyLock<Regex> =
+    LazyLock::new(|| compiled(r#"[^\s<>"'`/\\:=(]+(?:[/\\][^\s<>"'`/\\]+){2,}[/\\]?"#));
+
+static PRIVATE_KEY: LazyLock<Regex> = LazyLock::new(|| {
+    compiled(
+        r"(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|\z)",
+    )
+});
+
+static BEARER: LazyLock<Regex> =
+    LazyLock::new(|| compiled(r"(?i)\b(?:bearer|basic)\s+[A-Za-z0-9._\-+/=]{6,}"));
+
+static ASSIGNED: LazyLock<Regex> = LazyLock::new(|| {
+    compiled(
+        r#"(?i)[\w\-]*(?:key|token|password|passwd|secret)["']?\s*[=:]\s*(?:"[^"\n]*"|'[^'\n]*'|[^\s'"<]+)"#,
+    )
+});
+
+static PREFIX: LazyLock<Regex> = LazyLock::new(|| {
+    compiled(
+        r"\b(?:sk-[A-Za-z0-9_\-]{8,}|gh[a-z]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[A-Za-z0-9\-]{10,}|AKIA[A-Z0-9]{16}|AIza[A-Za-z0-9_\-]{20,}|eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9._\-]+)",
+    )
+});
+
+static RANDOM: LazyLock<Regex> = LazyLock::new(|| compiled(r"[A-Za-z0-9+/_\-]{32,}={0,2}"));
 
 fn fit_url(repository: &str, fields: &mut Fields) -> String {
     let mut url = address(repository, fields);
@@ -576,6 +633,101 @@ mod tests {
         assert!(!report.fields.what_happened.contains(" Al."));
     }
 
+    /// `text` as the report's first field shows it, without the closing line.
+    fn cleaned(text: &str, private: &Private) -> String {
+        let report = write(&facts(text, "s", "e"), private, REPO);
+        let shown = report.fields.what_happened;
+        shown
+            .rsplit_once("\n\n")
+            .map_or(shown.clone(), |(body, _)| body.to_owned())
+    }
+
+    #[test]
+    fn a_path_goes_whole_wherever_it_starts() {
+        let mut private = private();
+        private
+            .folders
+            .push("/Users/listed-person/My Work/client".to_owned());
+        for (text, shown) in [
+            (
+                "at /Users/listed-person/acme/plans/x.md:12.",
+                "at <folder>.",
+            ),
+            (
+                "in /Users/listed-person/My Work/client/a/b now",
+                "in <folder> now",
+            ),
+            (
+                "in /Users/listed-person/Other Client/a/b now",
+                "in <folder> now",
+            ),
+            (
+                "open \"/Volumes/Big Disk/Acme Ltd/a b.txt\" now",
+                "open <folder> now",
+            ),
+            (
+                "see `~/acme/plan.md`, then ../acme/x",
+                "see <folder>, then <folder>",
+            ),
+            ("wrote acme/plans/secret.md", "wrote <folder>"),
+            ("error:C:\\Acme\\x.txt", "error:<folder>"),
+            (
+                "run /nightshift:start on 26/12/2026",
+                "run /nightshift:start on 26/12/2026",
+            ),
+        ] {
+            assert_eq!(cleaned(text, &private), shown, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_name_goes_however_it_is_joined_and_as_often_as_it_stands() {
+        let mut private = private();
+        private.projects.push("nightshift".to_owned());
+        private.people.push("Sam Rivers".to_owned());
+        for (text, shown) in [
+            ("listed-project listed-project", "<project> <project>"),
+            ("night-listing and Night listing", "<shift> and <shift>"),
+            (
+                "rejected by Sam, said sam",
+                "rejected by <person>, said sam",
+            ),
+            ("Nightshift did not start", "Nightshift did not start"),
+        ] {
+            assert_eq!(cleaned(text, &private), shown, "{text}");
+        }
+    }
+
+    #[test]
+    fn an_address_goes_whole_and_only_the_repositorys_own_pages_stay() {
+        let own = format!("see {REPO}/issues/123456789012345678901234567890");
+        for (text, shown) in [
+            (own.as_str(), own.as_str()),
+            (&format!("see {REPO}-private/x"), "see <address>"),
+            (
+                "push git@github.com:acme/secret.git failed",
+                "push <address> failed",
+            ),
+            (
+                "ssh://me:pw@acme.example/x and 10.1.2.3:4300",
+                "<address> and <address>",
+            ),
+        ] {
+            assert_eq!(cleaned(text, &Private::default()), shown, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_key_goes_with_its_value() {
+        for (text, shown) in [
+            ("API_TOKEN=\"two words\" left", "<key> left"),
+            ("x-nightshift-key: abc123 left", "<key> left"),
+            ("gho_abcdefghijklmnopqrstuvwxyz left", "<key> left"),
+        ] {
+            assert_eq!(cleaned(text, &Private::default()), shown, "{text}");
+        }
+    }
+
     #[test]
     fn a_long_text_is_shortened_so_the_address_fits() {
         let long = "word ".repeat(4_000);
@@ -589,12 +741,12 @@ mod tests {
 
     #[test]
     fn each_host_maps_to_the_form_option() {
-        assert_eq!(harness_of("claude"), "Claude Code");
-        assert_eq!(harness_of("codex"), "OpenAI Codex");
-        assert_eq!(harness_of("cursor"), "Cursor");
-        assert_eq!(harness_of("antigravity"), "Google Antigravity");
+        assert_eq!(harness_of(&["claude"]), "Claude Code");
+        assert_eq!(harness_of(&["codex"]), "OpenAI Codex");
+        assert_eq!(harness_of(&["cursor"]), "Cursor");
+        assert_eq!(harness_of(&["antigravity"]), "Google Antigravity");
         assert_eq!(
-            harness_of("other"),
+            harness_of(&["claude", "cursor"]),
             "Other or multiple hosts (identify below)"
         );
     }

@@ -77,6 +77,15 @@
   "reportTitle": "Report this problem",
   "reportNothingRemoved": "Nothing private was taken out.",
   "reportRemoved": "Taken out: {{kinds}}.",
+  "reportKinds": {
+    "project": "project names",
+    "folder": "folder paths",
+    "shift": "shift names",
+    "person": "names of people",
+    "email": "email addresses",
+    "address": "addresses",
+    "key": "keys"
+  },
   "openForm": "Open the form on GitHub",
   "reportFields": {
     "harness": "Harness",

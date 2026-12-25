@@ -76,6 +76,15 @@
   "reportTitle": "この問題を報告する",
   "reportNothingRemoved": "個人的な内容は取り除いていません。",
   "reportRemoved": "取り除いたもの: {{kinds}}。",
+  "reportKinds": {
+    "project": "プロジェクト名",
+    "folder": "フォルダーのパス",
+    "shift": "シフト名",
+    "person": "人の名前",
+    "email": "メールアドレス",
+    "address": "アドレス",
+    "key": "キー"
+  },
   "openForm": "GitHub でフォームを開く",
   "reportFields": {
     "harness": "ホスト",

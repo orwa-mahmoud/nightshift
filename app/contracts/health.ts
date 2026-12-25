@@ -252,9 +252,21 @@ export type RepairOutcome = (typeof REPAIR_OUTCOMES)[keyof typeof REPAIR_OUTCOME
 /** The longest happened, steps or error a problem report may carry. */
 export const PROBLEM_REPORT_FIELD_MAX = 20_000;
 
+/** The kinds of private detail a problem report takes out, as its text names them. */
+export const PROBLEM_REPORT_KINDS = {
+  project: "project",
+  folder: "folder",
+  shift: "shift",
+  person: "person",
+  email: "email",
+  address: "address",
+  key: "key",
+} as const;
+export type ProblemReportKind = (typeof PROBLEM_REPORT_KINDS)[keyof typeof PROBLEM_REPORT_KINDS];
+
 /** What the person or the agent says happened, for the repository's bug form. */
 export interface ProblemReportRequest {
-  /** The agent the report is about; left out, the first installed one. */
+  /** The agent the report is about; left out, every installed one. */
   readonly host?: string;
   readonly happened: string;
   readonly steps: string;
@@ -272,7 +284,7 @@ export interface ProblemReportResponse {
     readonly "what-happened": string;
     readonly repro: string;
   };
-  readonly removed: readonly string[];
+  readonly removed: readonly ProblemReportKind[];
 }
 
 /** What the repair said, and the project's findings after it. */

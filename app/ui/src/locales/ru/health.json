@@ -79,6 +79,15 @@
   "reportTitle": "Сообщить об этой проблеме",
   "reportNothingRemoved": "Ничего личного не убрано.",
   "reportRemoved": "Убрано: {{kinds}}.",
+  "reportKinds": {
+    "project": "названия проектов",
+    "folder": "пути к папкам",
+    "shift": "названия смен",
+    "person": "имена людей",
+    "email": "адреса почты",
+    "address": "адреса",
+    "key": "ключи"
+  },
   "openForm": "Открыть форму на GitHub",
   "reportFields": {
     "harness": "Программа",

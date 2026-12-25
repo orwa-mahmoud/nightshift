@@ -17,7 +17,7 @@ const FIELD_LABEL = {
 
 /** The report an agent wrote, over the page: every field's exact text, what was taken out, and the person's click that opens the form. */
 export const ProblemReportDialog = () => {
-  const { t } = useTranslation(NAMESPACES.health);
+  const { t, i18n } = useTranslation(NAMESPACES.health);
   const report = useSyncExternalStore(subscribeReport, shownReport, shownReport);
   if (report === null) return null;
   return (
@@ -34,7 +34,7 @@ export const ProblemReportDialog = () => {
           </Stack>
         ))}
         <Text size="sm">
-          {report.removed.length === 0 ? t("reportNothingRemoved") : t("reportRemoved", { kinds: report.removed.join(", ") })}
+          {report.removed.length === 0 ? t("reportNothingRemoved") : t("reportRemoved", { kinds: new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(report.removed.map((kind) => t(`reportKinds.${kind}`))) })}
         </Text>
         <Button component="a" href={report.url} target="_blank" rel="noreferrer" data-testid="open-problem-form">
           {t("openForm")}

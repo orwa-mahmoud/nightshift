@@ -76,6 +76,15 @@
   "reportTitle": "报告此问题",
   "reportNothingRemoved": "没有去掉任何私人内容。",
   "reportRemoved": "已去掉：{{kinds}}。",
+  "reportKinds": {
+    "project": "项目名称",
+    "folder": "文件夹路径",
+    "shift": "班次名称",
+    "person": "人名",
+    "email": "电子邮件地址",
+    "address": "地址",
+    "key": "密钥"
+  },
   "openForm": "在 GitHub 上打开表单",
   "reportFields": {
     "harness": "宿主程序",

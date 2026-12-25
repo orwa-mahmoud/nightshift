@@ -81,6 +81,15 @@
   "reportTitle": "أبلغ عن هذه المشكلة",
   "reportNothingRemoved": "لم يُحذف شيء خاص.",
   "reportRemoved": "حُذف: {{kinds}}.",
+  "reportKinds": {
+    "project": "أسماء المشاريع",
+    "folder": "مسارات المجلدات",
+    "shift": "أسماء الورديات",
+    "person": "أسماء الأشخاص",
+    "email": "عناوين البريد الإلكتروني",
+    "address": "العناوين",
+    "key": "المفاتيح"
+  },
   "openForm": "افتح النموذج على GitHub",
   "reportFields": {
     "harness": "البرنامج المضيف",
