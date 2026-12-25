@@ -125,8 +125,12 @@ fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resol
     };
     let mut rc = 0;
     let at = nightshift_infra::clock::epoch_now();
-    let Ok(first) = control::write_stop(&site, reason) else {
-        return (1, None);
+    let first = match control::write_stop(&site, reason) {
+        Ok(first) => first,
+        Err(e) => {
+            let why = format!("the stop-work order was not written, so the shift goes on: {e}");
+            return (fail("stop-shift", &why, 1), None);
+        }
     };
     leave_work(&site, reason, at);
     let watch = match control::stop_watchman(&site) {
