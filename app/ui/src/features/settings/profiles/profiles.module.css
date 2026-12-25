@@ -11,3 +11,18 @@
 .card[data-hidden="true"] {
   opacity: 0.6;
 }
+
+/* The three words a permission can have, each on one line where the card has the room. */
+.words {
+  flex: none;
+  max-width: 100%;
+}
+
+.word {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+@media (max-width: 400px) {
+  .word { white-space: normal; }
+}

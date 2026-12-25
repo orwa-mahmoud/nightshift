@@ -176,7 +176,7 @@ export const ProfileCard = ({ entry, catalog, catalogs, projects, asked, onEdit,
                   <Text size="sm">{tCatalogs(`facts.${category}`)}</Text>
                   <SegmentedControl
                     size="xs"
-                    styles={{ root: { flex: "none" }, label: { whiteSpace: "nowrap", overflowWrap: "normal" } }}
+                    classNames={{ root: classes.words, label: classes.word }}
                     disabled={busy}
                     value={isPermissionWord(said) ? said : PERMISSION_WORDS.project}
                     onChange={(value) => { save(category, value); }}
