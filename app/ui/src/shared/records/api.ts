@@ -3,6 +3,7 @@ import { API_PATHS } from "@contracts/api";
 import type { CommandOutput, ReceiptCommands, ReceiptDocument, ShiftDetail } from "@contracts/shifts";
 import { COMMAND_OUTPUT_PORTION, SHIFT_PATHS } from "@contracts/shifts";
 import { QUERY_KEYS } from "@core/constants";
+import { characterCount } from "@core/cut-text";
 import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { queryOptions, useInfiniteQuery, useQuery } from "@tanstack/react-query";
@@ -34,7 +35,7 @@ export const useCommandOutput = (projectId: string, shiftId: string, callId: str
     queryFn: ({ pageParam }) =>
       getJson<CommandOutput>(`${fillPath(SHIFT_PATHS.commandOutput, { projectId, shiftId, callId })}?offset=${String(pageParam)}&limit=${String(COMMAND_OUTPUT_PORTION)}`),
     getNextPageParam: (last) => {
-      const end = last.offset + last.text.length;
+      const end = last.offset + characterCount(last.text);
       return last.available && last.text.length > 0 && end < last.total ? end : undefined;
     },
   });
