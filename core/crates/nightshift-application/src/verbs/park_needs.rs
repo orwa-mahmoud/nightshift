@@ -6,7 +6,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use nightshift_infra::decisions::{parking_add, StoreError};
+use nightshift_domain::punch;
+use nightshift_infra::decisions::{park_about, parking_add, StoreError};
 use nightshift_infra::shift_page::parking_entries;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::{no_records, records_folder, workspace_root};
@@ -18,11 +19,47 @@ fn usage() -> u8 {
     1
 }
 
-/// The entry the owner reads: what is missing, which item it holds, and the default taken.
-fn entry(category: &str, title: &str) -> String {
-    format!(
-        "- **needs allowance: {category}** — item \"{title}\" needs the {category} elevation category, which is denied for this shift. Default: parked, worked last if the owner allows it before then."
-    )
+/// An item that waits for the owner to allow a category of commands.
+#[derive(PartialEq, Eq)]
+struct Need {
+    category: String,
+    /// The item's label, without the id its line carries.
+    item: String,
+}
+
+impl Need {
+    /// What stands in an entry before and after the item's label.
+    fn around(category: &str) -> (String, String) {
+        (
+            format!("**needs allowance: {category}** — item \""),
+            format!("\" needs the {category} elevation category"),
+        )
+    }
+
+    /// The entry the owner reads: what is missing, which item it holds, and the default taken.
+    fn entry(&self) -> String {
+        let (before, after) = Self::around(&self.category);
+        format!(
+            "- {before}{}{after}, which is denied for this shift. Default: parked, worked last if the owner allows it before then.",
+            self.item
+        )
+    }
+
+    /// Whether `entry` is this need's own, whatever number the item had then.
+    fn is_in(&self, entry: &str) -> bool {
+        let words = |label: &str| {
+            let label = punch::without_id(label).trim();
+            let number = punch::item_number(label);
+            label[number.len()..]
+                .trim_start_matches(['.', ')', ' '])
+                .to_owned()
+        };
+        let (before, after) = Self::around(&self.category);
+        entry
+            .split_once(&before)
+            .and_then(|(_, rest)| rest.split_once(&after))
+            .is_some_and(|(label, _)| words(label) == words(&self.item))
+    }
 }
 
 /// `ns park-needs --project DIR`.
@@ -52,9 +89,15 @@ pub fn run(args: &[String]) -> u8 {
         .filter(|l| l.is_file())
         .and_then(|l| fs::read_to_string(l).ok())
         .unwrap_or_default();
-    let (added, lines) = unparked(&site, &parked);
-    for line in &lines {
-        if let Err(e) = parking_add(&site, line) {
+    let added = unparked(&site, &parked);
+    let keeps_files = site.path("parked").is_some();
+    for need in &added {
+        let done = if keeps_files {
+            park_about(&site, &need.item, &need.entry())
+        } else {
+            parking_add(&site, &need.entry())
+        };
+        if let Err(e) = done {
             let why = match e {
                 StoreError::Kept => "the entry belongs back in the parking lot".to_owned(),
                 StoreError::Failed(why) => why,
@@ -64,8 +107,8 @@ pub fn run(args: &[String]) -> u8 {
             return 2;
         }
     }
-    for (category, title) in &added {
-        println!("parked {category}: {title}");
+    for need in &added {
+        println!("parked {}: {}", need.category, need.item);
     }
     println!("park-needs: added {}", added.len());
     0
@@ -111,19 +154,17 @@ fn workspace(project: &Path) -> Result<PathBuf, u8> {
     })
 }
 
-/// The gaps the preflight finds that the `parked` lot does not hold yet, each once: by category
-/// and title, and as the lines to add.
-fn unparked(site: &Site, parked: &str) -> (Vec<(String, String)>, Vec<String>) {
-    let mut added: Vec<(String, String)> = Vec::new();
-    let mut lines: Vec<String> = Vec::new();
+/// The gaps the preflight finds that the `parked` lot does not hold yet, each once.
+fn unparked(site: &Site, parked: &str) -> Vec<Need> {
+    let mut added: Vec<Need> = Vec::new();
     for (category, title) in nightshift_infra::preflight_needs::assess(site).gaps() {
-        let line = entry(&category, &title);
-        let bare = line.strip_prefix("- ").unwrap_or(&line);
-        if parked.lines().any(|l| l == line || l == bare) || lines.contains(&line) {
-            continue;
+        let need = Need {
+            category,
+            item: punch::without_id(&title).to_owned(),
+        };
+        if !parked.lines().any(|entry| need.is_in(entry)) && !added.contains(&need) {
+            added.push(need);
         }
-        lines.push(line);
-        added.push((category, title));
     }
-    (added, lines)
+    added
 }
