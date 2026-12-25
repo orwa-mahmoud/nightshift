@@ -13,7 +13,7 @@ use nightshift_domain::punch;
 
 use crate::clock::{epoch_now, today};
 use crate::prefs::pref;
-use crate::shift_records::{receipts_enabled, session_present};
+use crate::shift_records::{receipts_enabled, session_line, session_present};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 use crate::{
@@ -358,6 +358,38 @@ fn agent_end(site: &Site, parent: &str, summary: &str) -> bool {
     is_plain_file(&ended) && !armed.exists()
 }
 
+/// Whether the folder of `other` is a copy of the shift of `site`, made while that was at work: it
+/// names the same conversation, and its shift log is how this one's begins.
+fn is_copy(site: &Site, other: &Site) -> bool {
+    let conversation = session_line(site, 1);
+    let log = shift_log::text(other);
+    !conversation.is_empty()
+        && session_line(other, 1) == conversation
+        && log.lines().nth(1).is_some()
+        && shift_log::text(site).starts_with(&log)
+}
+
+/// Disarm the copies a person made of the folder of the shift `run`, which has ended: its
+/// conversation would be taken for theirs next, and held on the items they still show open.
+fn disarm_copies(site: &Site, run: &str) {
+    for name in site.planned_shifts().iter().filter(|name| *name != run) {
+        let other = site.for_shift(name);
+        let Some(armed) = other.path("armed").filter(|a| is_plain_file(a)) else {
+            continue;
+        };
+        if !is_copy(site, &other) {
+            continue;
+        }
+        shift_log::note(
+            site,
+            &match fs::remove_file(&armed) {
+                Ok(()) => format!("{name} is a copy of this shift, so it is not at work any more"),
+                Err(e) => format!("{name}, a copy of this shift, is still armed: {e}"),
+            },
+        );
+    }
+}
+
 /// End the shift with `summary`. `false` when the ended marker could not be written, or the shift
 /// is still armed afterwards.
 #[must_use]
@@ -395,6 +427,7 @@ pub fn end(site: &Site, summary: &str) -> bool {
             shift_log::note(site, &format!("the armed marker was not removed: {e}"));
         }
     }
+    disarm_copies(site, &run);
     release_lease(site);
     // One that fails stays on record, and Archive tries it again.
     if let Err(why) = resources::release_all(site, &run) {

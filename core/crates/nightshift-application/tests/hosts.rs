@@ -2753,7 +2753,9 @@ fn a_host_that_forks_is_asked_to_fork_through_the_turn_before_the_message() {
     // The fork has a thread of its own; a later start resumes that one and forks nothing.
     // An agent that stops before the host made the fork leaves it to the next one: the thread
     // that was rewound is never carried on.
+    // Nor by the app that opens next, which finds only what was kept.
     chat.stop_session(&new.id).expect("it stops");
+    let chat = opened(&computer);
     chat.send(&new.id, "are you there?").expect("it is sent");
     let retried = launches_of(&new.id);
     assert_eq!(
@@ -3725,6 +3727,97 @@ fn an_edit_of_the_plan_that_is_not_whole_writes_nothing_of_the_call() {
     let said = councils.call(session, "council_plan_edit", args.as_object().unwrap());
     assert!(matches!(said, Some(Err(_))), "{said:?}");
     assert_eq!(*plans.text.lock().unwrap(), COUNCIL_PLAN);
+}
+
+/// A round the app closed in is over, and says so, when the app opens again: whoever was asked and
+/// gave no answer is named, and is told who it is with its next question.
+#[test]
+fn a_council_round_the_app_closed_in_says_who_gave_no_answer() {
+    let computer = Computer::new("council-closed");
+    computer.install_all();
+    let project = project_with_a_run(&computer);
+    let plans = MemoryPlans::new(COUNCIL_PLAN);
+    let (_chat, councils) = councils_on(&computer, Arc::clone(&plans));
+    let ana = seated("probe-host", Some("Ana"));
+    let id = councils
+        .start(&project, "night", &[ana], None)
+        .expect("the council starts");
+    councils.say(&id, &owner("Ship it?")).expect("it is asked");
+    let (session, _) = members(&councils, &id).remove(0);
+    while received(&session).is_empty() {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+
+    let (chat, councils) = councils_on(&computer, plans);
+    chat.load().expect("the conversations load");
+    councils.load().expect("the councils load");
+    let kinds = |councils: &Councils| -> Vec<String> {
+        settled(councils, &id)["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["kind"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(kinds(&councils), ["asked", "unanswered"]);
+    let before = received(&session).len();
+    councils.say(&id, &owner("And now?")).expect("it is asked");
+    while received(&session).len() == before {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let asked = &received(&session)[before].1;
+    assert!(
+        asked.contains("Ana") && asked.contains("And now?"),
+        "{asked}"
+    );
+}
+
+/// What the person writes with a participant alone, and what waits behind it, is answered first and
+/// stays between the two: the council's question goes after it, and only its own answer is kept.
+#[test]
+fn a_council_asks_a_participant_once_the_persons_own_turns_with_it_are_over() {
+    use nightshift_domain::chat::Event;
+    let computer = Computer::new("council-aside");
+    computer.install_all();
+    let project = project_with_a_run(&computer);
+    let (chat, councils) = councils_on(&computer, MemoryPlans::new(COUNCIL_PLAN));
+    let ana = seated("probe-host", Some("Ana"));
+    let id = councils
+        .start(&project, "night", &[ana], None)
+        .expect("the council starts");
+    let (session, _) = members(&councils, &id).remove(0);
+    chat.say(&session, "between us").expect("it is sent");
+    chat.say(&session, "and this").expect("it waits");
+    councils.say(&id, &owner("Ship it?")).expect("it is asked");
+
+    for (n, (asked, answer)) in [
+        ("between us", "a private word"),
+        ("and this", "another one"),
+        ("Ship it?", "yes, ship it"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        while received(&session).len() == n {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        // Long enough for a question that does not wait to arrive too.
+        std::thread::sleep(Duration::from_millis(50));
+        let handed = received(&session);
+        assert_eq!(handed.len(), n + 1, "one turn at a time: {handed:?}");
+        assert!(handed[n].1.contains(asked), "{handed:?}");
+        let agent = Arc::clone(hooks_of(&session).last().expect("its agent"));
+        (agent.event)(Event::Message {
+            assistant: true,
+            text: answer.to_owned(),
+        });
+        turn_ends(&agent);
+    }
+    let said: Vec<String> = answers(&settled(&councils, &id), true)
+        .into_iter()
+        .map(|(_, text)| text)
+        .collect();
+    assert_eq!(said, ["yes, ship it"]);
 }
 
 #[test]

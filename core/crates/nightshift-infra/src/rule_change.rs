@@ -192,6 +192,59 @@ fn named<'a>(schema: &'a Value, name: &str) -> Result<Rule<'a>, String> {
         .ok_or_else(|| format!("{}; {ALL_RULES}", rule_schema::no_rule(schema, name)))
 }
 
+/// What the rules files of `site` hold that its shift cannot use: a name that is no rule, and a value
+/// its rule does not take or the code that reads it cannot work with, one line each. A line of the
+/// member settings or of the shift's own rules opens with the file.
+///
+/// # Errors
+/// The schema or a file cannot be read.
+pub fn unusable(site: &Site) -> Result<Vec<String>, String> {
+    let schema = schema()?;
+    let shared = site.path("rules");
+    let mut lines = Vec::new();
+    for file in rules_loader::layers(site)? {
+        let found = unusable_in(site, &schema, &document(&file)?);
+        lines.extend(found.into_iter().map(|line| {
+            if shared.as_ref() == Some(&file) {
+                line
+            } else {
+                format!("{}: {line}", file.display())
+            }
+        }));
+    }
+    Ok(lines)
+}
+
+fn unusable_in(site: &Site, schema: &Value, doc: &Map<String, Value>) -> Vec<String> {
+    let mut lines = Vec::new();
+    unknown(schema, doc, "", &mut lines);
+    for leaf in rule_schema::leaves(schema, &[]) {
+        let Some(rule) = rule_schema::find(schema, &leaf.name) else {
+            continue;
+        };
+        if let Some(value) = rule.of(doc) {
+            let checked = rule
+                .held(&value)
+                .and_then(|()| rule_values::usable(site, &rule, &value));
+            lines.extend(checked.err());
+        }
+    }
+    lines
+}
+
+/// Each name in `block`, the one `at` leads to, that is no rule, those of its own blocks included.
+fn unknown(schema: &Value, block: &Map<String, Value>, at: &str, lines: &mut Vec<String>) {
+    // A name such as `$schema` is for the editor the file is written in.
+    for (key, value) in block.iter().filter(|(key, _)| !key.starts_with('$')) {
+        let name = format!("{at}{key}");
+        if rule_schema::find(schema, &name).is_none() {
+            lines.push(rule_schema::no_rule(schema, &name));
+        } else if let Value::Object(inner) = value {
+            unknown(schema, inner, &format!("{name}."), lines);
+        }
+    }
+}
+
 /// Whether `value` can be given to `rule` at `at`, and each part of a block to the rule it is for.
 fn taken(site: &Site, schema: &Value, rule: &Rule, value: &Value, at: At) -> Result<(), String> {
     let name = rule.name();

@@ -479,21 +479,24 @@ pub fn report(site: &Site) -> String {
             put!(out, "Plan room:   open, bound to conversation {bound}\n");
         }
     }
-    let pulse = shift_records::pulse_epoch(site);
     put!(out, "liveness:    {}\n", liveness(site));
     if let Some(idle) = idle_sentence(site) {
         put!(out, "{idle}\n");
     }
-    put!(
-        out,
-        "last activity: {}\n",
-        pulse.map_or_else(|| "none".to_owned(), |p| p.to_string())
-    );
+    put!(out, "last activity: {}\n", last_activity(site));
     let checkpoint = worker::checkpoint_token(site);
     put!(out, "last checkpoint: {checkpoint}\n");
     put!(out, "stall attempts: {}\n\nfacts\n", stall_attempts(site));
     facts(&mut out, site, &all, (armed, &lacking), open, &punch_text);
     out
+}
+
+/// When the shift last showed a sign of life, as local time; `none` before any.
+#[must_use]
+pub fn last_activity(site: &Site) -> String {
+    shift_records::pulse_epoch(site)
+        .and_then(|at| crate::clock::local_time(at, crate::clock::Precision::Second))
+        .unwrap_or_else(|| "none".to_owned())
 }
 
 /// Whether the shift in hand came with a pull from the clone that works it.

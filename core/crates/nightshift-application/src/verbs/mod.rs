@@ -86,6 +86,8 @@ mod work_mode;
 mod work_target;
 mod worker_done;
 
+pub use ask_owner::KEYS as ASK_OWNER_KEYS;
+
 use nightshift_domain::layout::records_in;
 
 /// A verb's entry point.
@@ -131,6 +133,14 @@ fn help(usage: &str) -> String {
 pub(crate) fn unusable(error: &nightshift_infra::workspace::WorkspaceError) -> (String, String) {
     let told = nightshift_infra::workspace::explained(error);
     (format!("workspace {}", told.wrong.text), told.fix.text)
+}
+
+/// What is refused, and what puts it right, when the record `file` is there and cannot be read.
+fn unreadable(file: &std::path::Path, e: &std::io::Error) -> (String, &'static str) {
+    (
+        format!("file {} cannot be read: {e}", file.display()),
+        "save it again as UTF-8 text, then run this again",
+    )
 }
 
 /// The repair of a refusal whose record in the project of `site` could not be written.

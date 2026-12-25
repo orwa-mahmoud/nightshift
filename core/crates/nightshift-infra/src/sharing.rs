@@ -269,22 +269,14 @@ pub fn left_out_by(repo: &Repo) -> Result<Option<LeftOut>, String> {
     if !repo.holds_state() || repo.prefix.is_empty() {
         return Ok(None);
     }
-    let (_, out) = git::exchange(
-        &repo.top,
-        &["check-ignore", "--no-index", "-v", "-z", "--stdin"],
-        repo.state_rel().as_bytes(),
-        |c| c == 0 || c == 1,
-    )?;
-    // Each answer is the file, the line's number, the line and the path asked about.
-    let said = String::from_utf8_lossy(&out);
-    let mut parts = said.split('\0');
-    let (Some(file), Some(_), Some(line)) = (parts.next(), parts.next(), parts.next()) else {
-        return Ok(None);
-    };
-    Ok((line != repo.hiding_rule()).then(|| LeftOut {
-        file: file.to_owned(),
-        line: line.to_owned(),
-    }))
+    let found = git::ignored(&repo.top, &[], &[repo.state_rel().to_owned()])?;
+    Ok(found
+        .into_iter()
+        .find(|one| one.rule != repo.hiding_rule())
+        .map(|one| LeftOut {
+            file: one.file,
+            line: one.rule,
+        }))
 }
 
 /// Every file and folder under the state folder, relative to it, `/`-separated, in byte order;
@@ -468,22 +460,8 @@ pub fn tracked_ignored(repo: &Repo) -> Result<BTreeSet<String>, String> {
 /// Which of `paths` (named from the repository's top) Git's ignore rules keep out, asked with
 /// `check-ignore` in `dir`, tracked or not.
 fn check(dir: &Path, paths: &[String], config: &[String]) -> Result<BTreeSet<String>, String> {
-    if paths.is_empty() {
-        return Ok(BTreeSet::new());
-    }
-    let mut input = Vec::new();
-    for p in paths {
-        input.extend_from_slice(p.as_bytes());
-        input.push(0);
-    }
-    let mut args: Vec<&str> = Vec::new();
-    for c in config {
-        args.extend(["-c", c.as_str()]);
-    }
-    args.extend(["check-ignore", "--no-index", "--stdin", "-z"]);
-    // check-ignore exits 1 when it ignores none of them.
-    let (_, out) = git::exchange(dir, &args, &input, |c| c == 0 || c == 1)?;
-    Ok(nul_list(&out, ""))
+    let found = git::ignored(dir, config, paths)?;
+    Ok(found.into_iter().map(|one| one.path).collect())
 }
 
 /// Which of `paths` (named from the repository's top) Git ignores now.

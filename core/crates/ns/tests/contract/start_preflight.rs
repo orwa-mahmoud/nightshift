@@ -839,3 +839,74 @@ fn changes_waiting_on_the_current_layout_are_named_and_the_shift_starts() {
     assert_eq!(code, 0, "{out}{err}");
     assert_eq!(start(), Vec::<String>::new());
 }
+
+/// A guard whose setting it cannot work with would be off for the whole night, or refuse every
+/// command, so Start names the setting.
+#[test]
+fn a_guard_setting_that_cannot_be_used_is_refused_at_start() {
+    for (value, why) in [
+        (
+            r#"["rm -rf", "git push"]"#,
+            "forbiddenCommands is not one text",
+        ),
+        (r#""rm (""#, "forbiddenCommands is not a valid extended"),
+    ] {
+        let f = Fixture::new("pf-guard-setting");
+        pf_site(&f);
+        f.file(
+            "rules.json",
+            &format!("{{\"forbiddenCommands\": {value}}}\n"),
+        );
+        let (out, _, code) = native(&f, "start-preflight", &["--host", "claude"]);
+        assert_eq!(code, 1, "{out}");
+        assert!(out.contains(why), "{out}");
+    }
+}
+
+/// Taken as 0, a word would leave the shift without a watchman and Start would call that ready.
+#[test]
+fn a_setting_of_another_kind_is_named_and_the_watchmans_is_refused() {
+    let f = Fixture::new("pf-other-kind");
+    pf_site(&f);
+    f.file(
+        "rules.json",
+        r#"{"watchMinutes": "five", "stallMax": "never", "idleWindowMinutes": "10", "watchMinuets": 5,
+            "agents": {"builder": {"host": "cluade"}, "reveiwer": {"host": "claude"}}}"#,
+    );
+    f.file("shifts/night/runtime/member-settings", "alice\n");
+    f.file("settings/alice.json", r#"{"stallWarnEvery": "often"}"#);
+    let (out, _, code) = native(&f, "start-preflight", &["--host", "claude"]);
+    assert_eq!(code, 1, "{out}");
+    let told = |verdict: &str, name: &str| {
+        out.lines()
+            .any(|l| l.starts_with(verdict) && l.contains(name))
+    };
+    assert!(told("refuse", "watchMinutes is five"), "{out}");
+    assert!(told("warn", "stallMax takes"), "{out}");
+    assert!(told("warn", "alice.json: stallWarnEvery takes"), "{out}");
+    for name in ["watchMinuets", "cluade", "agents.reveiwer"] {
+        assert!(told("warn", name), "{name}: {out}");
+    }
+    assert!(!told("warn", "idleWindowMinutes takes"), "{out}");
+}
+
+/// Records a command run with `sudo` left to another user, for example.
+#[cfg(unix)]
+#[test]
+fn a_start_lock_that_cannot_be_written_is_not_told_as_another_start() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let f = Fixture::new("pf-closed-lock");
+    pf_site(&f);
+    let folder = f.project.join(".nightshift/runtime/starting");
+    std::fs::create_dir_all(&folder).expect("the folder");
+    let mode = |bits| {
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(bits)).expect("its mode");
+    };
+    mode(0o555);
+    let (out, _, code) = native(&f, "start-preflight", &["--host", "claude"]);
+    mode(0o755);
+    assert_eq!(code, 1, "{out}");
+    assert!(!out.contains("another Start"), "{out}");
+    assert!(out.contains("yours to write"), "{out}");
+}

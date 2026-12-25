@@ -5,24 +5,10 @@
 
 use std::process::Stdio;
 
+use nightshift_infra::process::powershell_literal as literal;
+
 /// The folder Task Scheduler keeps the task in: its root, which needs no folder of its own.
 pub const TASK_PATH: &str = "\\";
-
-/// The marks PowerShell takes for a single quote: the straight one and the typographic ones.
-const SINGLE_QUOTES: [char; 5] = ['\'', '\u{2018}', '\u{2019}', '\u{201a}', '\u{201b}'];
-
-/// One PowerShell literal: single quotes, an inner quote doubled.
-fn literal(s: &str) -> String {
-    let mut out = String::from("'");
-    for c in s.chars() {
-        out.push(c);
-        if SINGLE_QUOTES.contains(&c) {
-            out.push(c);
-        }
-    }
-    out.push('\'');
-    out
-}
 
 fn xml_escape(s: &str) -> String {
     s.replace('&', "&amp;")

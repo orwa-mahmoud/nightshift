@@ -2,7 +2,8 @@
 
 use nightshift_domain::outage;
 use nightshift_domain::outage::Outage;
-use nightshift_infra::{idle, watch};
+use nightshift_infra::idle::{self, computer_slept};
+use nightshift_infra::{agents, watch};
 
 use super::host::WatchHost;
 use super::standing_down::{shift_over, waits, WAITS};
@@ -112,21 +113,13 @@ impl Pace {
 /// How often a sleeping watchman looks whether its wait is over, in seconds.
 pub(crate) const WAIT_LOOK: u64 = 15;
 
-/// How much longer than asked a nap may take on a busy computer, in seconds.
-const NAP_OVERRUN: u64 = 120;
-
-/// Whether a nap of `nap` seconds that took from `from` to `to` is one the computer slept through:
-/// its timers stand still meanwhile, and its clock goes on.
-pub(super) fn computer_slept(nap: u64, from: i64, to: i64) -> bool {
-    u64::try_from(to - from).is_ok_and(|took| took > nap + NAP_OVERRUN)
-}
-
 /// Record the time the computer slept through a nap: the session and its agents slept with it, and
 /// none of that time was work or idleness, whatever call was under way.
 pub(super) fn slept(w: &Watch, nap: u64, from: i64, to: i64) {
     if !computer_slept(nap, from, to) || !w.exists("armed") {
         return;
     }
+    agents::woke(&w.site, to);
     if let Err(e) = nightshift_infra::shift_history::quiet(&w.site, from, to) {
         w.log(&format!(
             "watchman: the time the computer slept was not recorded: {e}"
@@ -176,21 +169,5 @@ pub(super) fn sleep_for(w: &Watch, h: &dyn WatchHost, pace: &Pace) {
         {
             return;
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{computer_slept, WAIT_LOOK};
-
-    #[test]
-    fn only_a_nap_that_took_far_longer_than_asked_is_the_computer_asleep() {
-        let nine_hours = 9 * 3_600;
-        assert!(computer_slept(WAIT_LOOK, 1_000, 1_000 + nine_hours));
-        assert!(!computer_slept(WAIT_LOOK, 1_000, 1_040), "a busy computer");
-        assert!(
-            !computer_slept(WAIT_LOOK, 1_000, 900),
-            "its clock was set back"
-        );
     }
 }

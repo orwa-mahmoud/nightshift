@@ -293,6 +293,46 @@ fn a_reader_whose_cli_fails_at_once_is_cleared_and_the_work_stays() {
     assert!(wt.join("unfinished.txt").is_file());
 }
 
+/// A Builder sent on whose CLI ends at once is told in the words of that launch, not of the one
+/// before it, which may have failed for a reason that was put right since.
+#[test]
+fn a_builder_sent_on_that_ends_at_once_is_told_in_its_own_words() {
+    let f = shift("reading-own-words", ONE);
+    built(&f, "one");
+    let output = agent(&f, "builder-aa11").join("worker-output.log");
+    let mut before = fs::read_to_string(&output).expect("its output");
+    before.push_str("Invalid API key\n");
+    fs::write(&output, before).expect("the earlier launch's words");
+    let bin = f.project.join(".bin");
+    fs::create_dir_all(&bin).expect("a folder");
+    crate::support::fake_program(&bin, "claude", &[]);
+    let path = std::env::join_paths(std::iter::once(bin).chain(std::env::split_paths(
+        &std::env::var_os("PATH").expect("PATH"),
+    )))
+    .expect("a path");
+    let (out, err, code) = ns_with(
+        &f,
+        &[
+            "start-agent",
+            "--item",
+            "aa11",
+            "--host",
+            "claude",
+            "--follow-up",
+            "Go on.",
+        ],
+        &[
+            ("PATH", path.to_string_lossy().into_owned()),
+            ("NIGHTSHIFT_WORKER_SETTLE_SECONDS", "5".to_owned()),
+        ],
+    );
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(
+        out.contains("CLI exited at once: it printed nothing"),
+        "{out}{err}"
+    );
+}
+
 #[test]
 fn several_judges_read_the_candidates_where_they_are_at_the_same_time() {
     let f = shift(

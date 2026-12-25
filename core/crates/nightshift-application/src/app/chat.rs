@@ -150,6 +150,9 @@ impl Summary {
 struct Stored {
     summary: Summary,
     host_session: Option<String>,
+    /// The host's turn the next launch forks `host_session` through, set by a rewind on a host that
+    /// forks. Until the host has made that fork, the session is still the rewound conversation's.
+    fork: Option<String>,
     cwd: String,
     /// The character chosen for this conversation alone.
     character: Option<String>,
@@ -166,6 +169,7 @@ impl Stored {
         let kept = |key: &str| v.get(key).and_then(Value::as_str).map(str::to_owned);
         Ok(Self {
             host_session: kept("hostSessionId"),
+            fork: kept("forkThrough"),
             cwd: kept("cwd").unwrap_or_default(),
             character: kept("character"),
             summary,
@@ -178,7 +182,7 @@ impl Stored {
         if let Some(fields) = summary.as_object_mut() {
             fields.remove("state");
         }
-        json!({ "summary": summary, "hostSessionId": self.host_session, "cwd": self.cwd, "character": self.character })
+        json!({ "summary": summary, "hostSessionId": self.host_session, "forkThrough": self.fork, "cwd": self.cwd, "character": self.character })
     }
 
     /// The character that applies to the conversation with `book`, and where it was chosen.
@@ -206,9 +210,6 @@ struct Live {
     /// The message a resuming agent was given, and what a new one would be told with it, until
     /// the host shows that it still has the conversation.
     resending: Option<(Outgoing, Option<String>)>,
-    /// The host's turn the next launch forks the host's conversation through, once: set by a
-    /// rewind on a host that forks.
-    fork: Option<String>,
     /// Answers the person gave to changes its agent no longer waits for, still to be told to it.
     untold: Vec<String>,
     idle_since: Option<Instant>,
@@ -237,7 +238,6 @@ impl Live {
             handoff: None,
             resending: None,
             untold: Vec::new(),
-            fork: None,
             idle_since: None,
             stopping_idle: false,
             elsewhere: None,
@@ -322,7 +322,8 @@ pub struct Chat {
     /// `http://127.0.0.1:<port>`, where a session's MCP endpoint is.
     origin: String,
     /// Who waits to hear how a session's turn ends, by session: a scheduled prompt.
-    watchers: Mutex<BTreeMap<String, Sender<&'static str>>>,
+    /// Who hears how a conversation's turn ends, and from which turn on.
+    watchers: Mutex<BTreeMap<String, (i64, Sender<&'static str>)>>,
     /// Held while a conversation's line is read and written, so two changes never cross.
     lines: Mutex<()>,
     /// What else offers tools to a conversation's agent, run by the server itself.
@@ -627,6 +628,7 @@ impl Chat {
             if another_provider {
                 // The host's own conversation belongs to the connection it was held on.
                 l.stored.host_session = None;
+                l.stored.fork = None;
             }
             l.stored.summary.host = seat.host;
             l.stored.summary.connection = seat.connection;

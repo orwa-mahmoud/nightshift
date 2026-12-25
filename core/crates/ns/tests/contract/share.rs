@@ -1213,6 +1213,11 @@ fn a_line_of_the_persons_that_leaves_the_records_out_is_named_and_kept() {
     assert_eq!(fs::read_to_string(&file).expect("the person's file"), own);
     assert_eq!(seen_by_git(&project), Vec::<String>::new());
 
+    // A later line that lets the records in again leaves nothing out.
+    write(&file, "dist/\n.nightshift/\n!.nightshift/\n");
+    let applied = ns(&project, &home, &set);
+    assert!(applied["leftOutBy"].is_null(), "{applied}");
+
     // Without that line the choice made earlier holds, and Git sees no more than it.
     write(&file, "dist/\n");
     let seen = git(&project, &["status", "--porcelain", "-uall"]);

@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use nightshift_domain::fits;
 use nightshift_domain::layout::STATE_FOLDER;
 use nightshift_infra::site::Site;
-use nightshift_infra::starting::{self, Busy, Held};
+use nightshift_infra::starting::{self, Held};
 use nightshift_infra::verdicts::Verdicts;
 use nightshift_infra::workspace::{self, ChosenBy, Folders};
 use nightshift_infra::{hosts, shifts};
@@ -261,13 +261,10 @@ fn held(site: &Site, o: &Opts, v: &mut Verdicts) -> Result<Option<Held>, u8> {
     if o.dry_run {
         return Ok(None);
     }
-    starting::hold(site).map(Some).map_err(|Busy(pid)| {
-        v.refuse(&format!(
-            "start another Start of this shift is under way (process {pid})"
-        ));
-        v.repair(&format!(
-            "run this again once it is through; if it hangs, end process {pid} first"
-        ));
+    starting::hold(site).map(Some).map_err(|busy| {
+        let (why, repair) = busy.told("this shift");
+        v.refuse(&why);
+        v.repair(&repair);
         1
     })
 }

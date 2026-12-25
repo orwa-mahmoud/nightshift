@@ -89,9 +89,13 @@ pub fn ask_owner(
     let settings: Vec<AskSetting> = out
         .lines()
         .filter_map(|l| {
+            // What else it says, such as the folder it wrote to, is no setting.
             let mut parts = l.splitn(3, ' ');
             Some(AskSetting {
-                key: parts.next()?.to_owned(),
+                key: parts
+                    .next()
+                    .filter(|key| crate::verbs::ASK_OWNER_KEYS.contains(key))?
+                    .to_owned(),
                 value: parts.next()?.to_owned(),
                 source: parts.next()?.to_owned(),
             })

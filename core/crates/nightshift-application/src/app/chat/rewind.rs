@@ -90,7 +90,7 @@ impl Chat {
             l.stored.summary.character = Applied::of(l.stored.character(&book));
             if let Some((session, turn)) = fork {
                 l.stored.host_session = Some(session);
-                l.fork = Some(turn);
+                l.stored.fork = Some(turn);
             }
             l.stored.clone()
         };

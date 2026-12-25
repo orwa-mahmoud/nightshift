@@ -86,29 +86,27 @@ impl Chat {
         self.read_transcript(id)
     }
 
-    /// The agent's reply in the conversation's latest turn: its last whole message, or what the
-    /// turn ended with when it gave none.
+    /// The agent's reply in the latest turn that has ended: its last whole message, or what the
+    /// turn ended with when it gave none. A turn begun since has no reply yet.
     ///
     /// # Errors
     /// No such session, or the store cannot be read.
     pub fn last_reply(&self, id: &str) -> Result<String, ChatError> {
-        let turn = self
-            .lock()
-            .get(id)
-            .ok_or_else(|| ChatError::Unknown(id.to_owned()))?
-            .thread
-            .turn;
-        let events = self.with_store(|store| store.events(id, 0))?;
-        let of_turn: Vec<Value> = events
+        self.session(id)?;
+        let events: Vec<(i64, Value)> = self
+            .with_store(|store| store.events(id, 0))?
             .iter()
-            .filter(|e| e.turn == turn)
-            .filter_map(|e| serde_json::from_str(&e.json).ok())
+            .filter_map(|e| Some((e.turn, serde_json::from_str(&e.json).ok()?)))
             .collect();
-        let message = of_turn
+        let Some((turn, end)) = events.iter().rfind(|(_, e)| e["kind"] == "turn-end") else {
+            return Ok(String::new());
+        };
+        let message = events
             .iter()
-            .rev()
-            .find(|e: &&Value| e["kind"] == "message" && e["role"] == "assistant")
-            .or_else(|| of_turn.iter().rev().find(|e| e["kind"] == "turn-end"))
+            .filter(|(of, _)| of == turn)
+            .map(|(_, e)| e)
+            .rfind(|e| e["kind"] == "message" && e["role"] == "assistant")
+            .or(Some(end))
             .and_then(|e| e["text"].as_str())
             .unwrap_or_default();
         Ok(message.to_owned())

@@ -41,6 +41,23 @@ pub fn worker_result(site: &Site, agent: &str, field: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// Add `field=value` to an agent's worker-result record. The record keeps its date, which shows when
+/// the agent last wrote.
+///
+/// # Errors
+/// The agent has no worker result, or it could not be written.
+pub fn add_to_result(site: &Site, agent: &str, field: &str, value: &str) -> std::io::Result<()> {
+    use std::io::Write as _;
+    let file = site
+        .for_shift(agent)
+        .path("worker-result")
+        .ok_or_else(|| std::io::Error::other("this layout keeps no worker result"))?;
+    let mut out = std::fs::OpenOptions::new().append(true).open(&file)?;
+    let written = out.metadata()?.modified()?;
+    out.write_all(format!("{field}={value}\n").as_bytes())?;
+    out.set_modified(written)
+}
+
 /// The agent id of the coordinator's subagent that works `agent`, as its record names it; `None`
 /// for an agent with a worker of its own.
 #[must_use]
@@ -409,13 +426,7 @@ pub fn leaving(rc: i32, words: &str) -> (Why, Option<String>) {
 }
 
 /// The end of what a worker's CLI printed: the error its last JSON result tells, else its last
-/// lines in plain words.
-#[must_use]
-pub fn last_words(log: &std::path::Path) -> String {
-    last_words_from(log, 0)
-}
-
-/// The same of the launch whose words begin `from` bytes into `log`, as
+/// lines in plain words. Its words begin `from` bytes into `log`, as
 /// [`output_from`](crate::worker::output_from) gives it.
 #[must_use]
 pub fn last_words_from(log: &std::path::Path, from: u64) -> String {
@@ -463,18 +474,40 @@ pub fn last_wrote(site: &Site, agent: &str) -> Option<std::time::SystemTime> {
         .max()
 }
 
+/// The field of a worker result that says when the computer last woke while the agent was at work.
+const WOKE: &str = "woke";
+
+/// The computer slept until `at`, and the agents of the shift `site` selects with it: the silence of
+/// each one at work is counted from there.
+pub fn woke(site: &Site, at: i64) {
+    let shift = site.selected_shift().unwrap_or_default();
+    for agent in of(site, &shift).iter().filter(|a| running(site, a)) {
+        if let Err(e) = add_to_result(site, agent, WOKE, &at.to_string()) {
+            eprintln!("nightshift: the time the computer slept counts as silence of {agent}: {e}");
+        }
+    }
+}
+
+/// Since when an agent is silent: when it last wrote something, or when the computer woke since.
+fn silent_since(site: &Site, agent: &str) -> Option<std::time::SystemTime> {
+    let woke = worker_result(site, agent, WOKE)
+        .and_then(|at| at.parse().ok())
+        .map(|at| std::time::UNIX_EPOCH + std::time::Duration::from_secs(at));
+    last_wrote(site, agent).max(woke)
+}
+
 /// Whether an agent is running and wrote something within the idle window. One that went quiet for
 /// longer no longer counts as at work, as the watchman judges a session.
 #[must_use]
 pub fn at_work(site: &Site, agent: &str) -> bool {
     // When it wrote is asked first: whether it runs may take reading the end of its transcript.
-    last_wrote(site, agent).is_some_and(|at| !past_window(site, at)) && running(site, agent)
+    silent_since(site, agent).is_some_and(|at| !past_window(site, at)) && running(site, agent)
 }
 
-/// When an agent last wrote something, once that is longer ago than the idle window.
+/// Since when an agent is silent, once that is longer ago than the idle window.
 #[must_use]
 pub fn quiet_since(site: &Site, agent: &str) -> Option<std::time::SystemTime> {
-    last_wrote(site, agent).filter(|at| past_window(site, *at))
+    silent_since(site, agent).filter(|at| past_window(site, *at))
 }
 
 /// Whether `at` is longer ago than the idle window.

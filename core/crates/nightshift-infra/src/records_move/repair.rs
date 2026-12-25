@@ -20,6 +20,7 @@ use crate::sharing::tree;
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 use crate::workspace::name_from;
+use crate::write::replace;
 use crate::{projects, registrations, shared_records};
 
 /// What was written for the new place, and what could not be.
@@ -80,10 +81,28 @@ impl Checkout {
         self.known_link()?.parent().map(Path::to_path_buf)
     }
 
+    /// Write the two paths by which it and its repository find each other, for a Git older than
+    /// 2.29, which has no command for it.
+    fn connect(&self) -> std::io::Result<()> {
+        let link = self.at.join(GIT_FOLDER);
+        replace(&link, &format!("gitdir: {}\n", git_path(&self.own)))?;
+        replace(&self.own.join("gitdir"), &format!("{}\n", git_path(&link)))
+    }
+
     /// Whether its repository finds it where it is.
     fn is_known(&self) -> bool {
         let link = resolved(self.at.join(GIT_FOLDER)).ok();
         link.is_some() && self.known_link().and_then(|known| resolved(known).ok()) == link
+    }
+}
+
+/// `path` the way Git writes one in its own files.
+fn git_path(path: &Path) -> String {
+    let shown = path.display().to_string();
+    if cfg!(windows) {
+        shown.replace('\\', "/")
+    } else {
+        shown
     }
 }
 
@@ -147,13 +166,18 @@ fn worktrees(site: &Site, was: &Path, done: &mut Repaired) {
         let paths: Vec<String> = moved.iter().map(|c| c.at.display().to_string()).collect();
         let mut args = vec!["worktree", "repair"];
         args.extend(paths.iter().map(String::as_str));
-        let answer = git::exchange(common, &args, b"", |code| code == 0);
+        let mut why = "Git said nothing".to_owned();
+        if let Err(refused) = git::exchange(common, &args, b"", |code| code == 0) {
+            why = refused;
+            for checkout in moved.iter().filter(|checkout| !checkout.is_known()) {
+                if let Err(e) = checkout.connect() {
+                    why = format!("{why}; its link could not be written: {e}");
+                }
+            }
+        }
         let (known, lost): (Vec<&Checkout>, Vec<&Checkout>) =
             moved.into_iter().partition(|checkout| checkout.is_known());
         done.worktrees += known.len();
-        let why = answer
-            .err()
-            .unwrap_or_else(|| "Git said nothing".to_owned());
         done.wrong.extend(lost.iter().map(|checkout| {
             format!(
                 "Git does not find the worktree {}: {why}",
@@ -267,5 +291,35 @@ fn followers(site: &Site, was: &Path, done: &mut Repaired) {
         if let Err(why) = projects::keep_records(&project, list_name(&project, now), None) {
             done.wrong.push(why);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scratch::Scratch;
+
+    #[test]
+    fn a_worktree_and_its_repository_find_each_other_where_both_were_moved() {
+        let scratch = Scratch::new(&std::env::temp_dir()).expect("a scratch folder");
+        let root = resolved(scratch.path()).expect("it resolves");
+        let (was, now) = (root.join("was"), root.join("now"));
+        fs::create_dir_all(&was).expect("the folder is made");
+        let person = ["-c", "user.name=B", "-c", "user.email=b@example.com"];
+        let git = |dir: &Path, args: &[&str]| {
+            git::read(dir, &[&person[..], args].concat(), usize::MAX).expect("git answers")
+        };
+        git(&was, &["init", "-q", "repo"]);
+        let repo = was.join("repo");
+        git(&repo, &["commit", "-q", "--allow-empty", "-m", "one"]);
+        git(&repo, &["worktree", "add", "-q", "-b", "side", "../wt"]);
+        fs::rename(&was, &now).expect("both move");
+
+        let checkout = Checkout::read(&now, &was, "wt").expect("the checkout");
+        assert!(!checkout.is_known());
+        checkout.connect().expect("they are written");
+        assert!(checkout.is_known());
+        let (branch, _) = git(&now.join("wt"), &["rev-parse", "--abbrev-ref", "HEAD"]);
+        assert_eq!(branch.trim(), "side");
     }
 }

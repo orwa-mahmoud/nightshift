@@ -23,7 +23,7 @@ pub use custom::{
     custom_argv, custom_done, custom_launch, custom_load, custom_name_ok, custom_names,
     custom_rules, custom_usage, template_problem, Custom,
 };
-pub use endings::{cli_text, cli_text_from, error_result, last_words, own_words, record_end};
+pub use endings::{cli_text_from, error_result, last_words, own_words, record_end};
 
 /// A host's command line for a worker that reads its prompt from its standard input, and the
 /// session it names when the host lets one be named.
@@ -719,7 +719,7 @@ fn started(site: &Site, spec: &Spec) -> Result<u32, Refused> {
 
 #[cfg(test)]
 mod tests {
-    use super::endings::{cli_text, own_words};
+    use super::endings::own_words;
     use super::*;
 
     #[test]
@@ -746,7 +746,7 @@ mod tests {
         let result = serde_json::json!({ "type": "result", "is_error": true, "result": "You've hit your weekly limit · resets 9am (Asia/Dubai)" });
         fs::write(&log, format!("{{\"type\":\"system\"}}\n{result}\n")).unwrap();
         assert_eq!(
-            cli_text(&log),
+            cli_text_from(&log, 0),
             "You've hit your weekly limit · resets 9am (Asia/Dubai)"
         );
         // A launch that printed nothing is not told in the words of the one before it.
@@ -754,17 +754,17 @@ mod tests {
         assert_eq!(cli_text_from(&log, before), "it printed nothing");
         assert_eq!(crate::agents::last_words_from(&log, before), "");
         fs::write(&log, "{\"type\":\"system\"}\n").unwrap();
-        assert_eq!(cli_text(&log), "it printed nothing");
+        assert_eq!(cli_text_from(&log, 0), "it printed nothing");
         // Without the plugin the start command is unknown, and that is an answer like any other.
         let answer = serde_json::json!({ "type": "result", "is_error": false, "result": "Unknown command: /nightshift:start" });
         fs::write(&log, format!("{answer}\n")).unwrap();
-        assert!(cli_text(&log).contains("Unknown command: /nightshift:start"));
+        assert!(cli_text_from(&log, 0).contains("Unknown command: /nightshift:start"));
         // The summary of a turn may follow its result.
         fs::write(&log, format!("{result}\n{{\"type\":\"system\"}}\n")).unwrap();
-        assert!(cli_text(&log).starts_with("You've hit your weekly limit"));
+        assert!(cli_text_from(&log, 0).starts_with("You've hit your weekly limit"));
         // A tool's raw output may hold bytes that are no text.
         fs::write(&log, b"caf\xe9 closed\nInvalid API key\n").unwrap();
-        assert!(cli_text(&log).ends_with("closed Invalid API key"));
+        assert!(cli_text_from(&log, 0).ends_with("closed Invalid API key"));
         fs::write(&log, b"caf\xe9 closed\n{\"in\":5,\"out\":7}\n").unwrap();
         assert_eq!(
             custom_usage(&log, "json-line", "in", "out").as_deref(),

@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::punch::{self, Item, ItemState};
 use nightshift_infra::closing;
+use nightshift_infra::revise::{attempted, Attempt};
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::workspace::workspace_root;
@@ -37,38 +38,53 @@ pub fn run(args: &[String]) -> u8 {
             return 2;
         }
     };
+    let gave_up = format!(
+        "tick: {} changed each time it was read; tick the item again",
+        site.name("punch-list")
+    );
+    attempted(gave_up, || Ok(tick(&site, &want))).unwrap_or_else(|why| {
+        eprintln!("{why}");
+        2
+    })
+}
+
+/// One try at ticking the item `want` names: the exit status, or again when somebody else wrote the
+/// list meanwhile.
+fn tick(site: &Site, want: &str) -> Attempt<u8> {
+    let (item, file, text, nth) = match open_item(site, want) {
+        Ok(open) => open,
+        Err(code) => return Attempt::Done(code),
+    };
+    let lacks = closing::missing(site, &item);
+    if lacks.is_empty() {
+        return write_tick(&file, &text, nth, &item);
+    }
+    for missing in &lacks {
+        println!("refuse {} {}", missing.topic(), missing.reason());
+        println!("repair {}", missing.repair());
+    }
+    Attempt::Done(2)
+}
+
+/// The open item `want` names, the list it stands in, that list's text and the item's place there;
+/// or the exit status once it is said why there is none.
+fn open_item(site: &Site, want: &str) -> Result<(Item, PathBuf, String, usize), u8> {
     let file = site.path("punch-list").unwrap_or_default();
-    let text = match read_list(&site, &file) {
-        Ok(text) => text,
-        Err(code) => return code,
-    };
-    let (nth, item) = match the_one_named(&site, &text, &want) {
-        Ok(found) => found,
-        Err(code) => return code,
-    };
+    let text = read_list(site, &file)?;
+    let (nth, item) = the_one_named(site, &text, want)?;
     match item.state {
         ItemState::Ticked => {
             println!("already done: {} is already ticked", item.label);
-            0
+            Err(0)
         }
-        ItemState::Stopped => refuse(
+        ItemState::Stopped => Err(refuse(
             &format!(
                 "stopped {} was closed as stopped at its hard budget",
                 item.label
             ),
             "leave it stopped: a spent hard budget closes an item as stopped, never as ticked",
-        ),
-        ItemState::Open => {
-            let lacks = closing::missing(&site, &item);
-            if lacks.is_empty() {
-                return write_tick(&file, &text, nth, &item);
-            }
-            for missing in &lacks {
-                println!("refuse {} {}", missing.topic(), missing.reason());
-                println!("repair {}", missing.repair());
-            }
-            2
-        }
+        )),
+        ItemState::Open => Ok((item, file, text, nth)),
     }
 }
 
@@ -182,14 +198,18 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
     })
 }
 
-/// Tick the `nth` item and say so.
-fn write_tick(file: &std::path::Path, text: &str, nth: usize, item: &Item) -> u8 {
+/// Tick the `nth` item of the list that read as `text`, and say so. One that somebody else wrote
+/// since is left as they wrote it.
+fn write_tick(file: &std::path::Path, text: &str, nth: usize, item: &Item) -> Attempt<u8> {
+    if fs::read(file).is_ok_and(|now| now != text.as_bytes()) {
+        return Attempt::Again;
+    }
     if let Err(e) = nightshift_infra::write::replace(file, &punch::with_item_ticked(text, nth)) {
         eprintln!("tick: {} was not written: {e}", file.display());
-        return 2;
+        return Attempt::Done(2);
     }
     println!("ticked {}", item.label);
-    0
+    Attempt::Done(0)
 }
 
 /// The open items as a person names them: each one's number, else its id, else its label.
@@ -228,4 +248,24 @@ fn id_or_label(item: &Item, shares_id: bool) -> String {
 fn refuse(what: &str, repair: &str) -> u8 {
     println!("refuse {what}\nrepair {repair}");
     2
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_list_the_owner_edited_meanwhile_keeps_their_edit() {
+        let dir = std::env::temp_dir().join(format!("ns-tick-meanwhile-{}", std::process::id()));
+        fs::create_dir_all(&dir).expect("the folder is made");
+        let file = dir.join("punch-list.md");
+        let read = "## Items\n\n- [ ] **1. One.**\n";
+        let edited = format!("{read}- [ ] **2. Two.**\n");
+        fs::write(&file, &edited).expect("the list is written");
+        let item = punch::items(read).remove(0);
+        assert_eq!(write_tick(&file, read, 0, &item), Attempt::Again);
+        assert_eq!(fs::read_to_string(&file).expect("the list"), edited);
+        assert_eq!(write_tick(&file, &edited, 0, &item), Attempt::Done(0));
+        fs::remove_dir_all(&dir).expect("the folder is removed");
+    }
 }

@@ -415,11 +415,7 @@ fn room_for(h: &Agent, list: &str) -> Result<(), u8> {
             allowed.at_once
         ));
     }
-    let log = h
-        .parent
-        .path("shift-log")
-        .and_then(|p| fs::read_to_string(p).ok())
-        .unwrap_or_default();
+    let log = nightshift_infra::shift_log::text(&h.parent);
     if agents::dropped_out(&log, &h.name) {
         return Ok(());
     }

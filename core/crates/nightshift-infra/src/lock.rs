@@ -72,16 +72,22 @@ fn claim(dir: &Path, names: Names) -> std::io::Result<bool> {
     }
     let staged = beside(dir);
     fs::create_dir(&staged)?;
+    let written = name_holder(&staged, names);
+    let taken = written.is_ok() && fs::rename(&staged, dir).is_ok();
+    if !taken {
+        crate::write::drop_path(&staged)?;
+    }
+    written.map(|()| taken)
+}
+
+/// Write in the lock folder `staged` that this process holds it.
+fn name_holder(staged: &Path, names: Names) -> std::io::Result<()> {
     let pid = std::process::id().to_string();
     fs::write(staged.join(PID), &pid)?;
     if names == Names::ProcessAndStart {
         fs::write(staged.join(START), crate::process::start_time(&pid))?;
     }
-    let taken = fs::rename(&staged, dir).is_ok();
-    if !taken {
-        crate::write::drop_path(&staged)?;
-    }
-    Ok(taken)
+    Ok(())
 }
 
 /// Whether a process with this id is running.
@@ -254,7 +260,10 @@ impl PidLock {
                 Ok(true) => return Some(Self::new(dir, false)),
                 Ok(false) => {}
                 Err(e) => {
-                    eprintln!("ns: the lock {} was not taken: {e}", dir.display());
+                    eprintln!(
+                        "ns: the lock {} could not be written, though no process holds it: {e}",
+                        dir.display()
+                    );
                     return None;
                 }
             }

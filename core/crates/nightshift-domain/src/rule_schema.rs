@@ -245,6 +245,18 @@ impl Rule<'_> {
         })
     }
 
+    /// What keeps `value`, as a rules file holds it, from being one this rule takes. A number or a
+    /// switch written in quotes is read as the one it spells.
+    ///
+    /// # Errors
+    /// What the rule takes instead.
+    pub fn held(&self, value: &Value) -> Result<(), String> {
+        match value {
+            Value::String(text) => self.read(text).map(|_| ()),
+            _ => check(self.schema, value, &self.name(), false),
+        }
+    }
+
     /// What `doc` holds for this rule; for a seat, the parts of it that are there.
     #[must_use]
     pub fn of(&self, doc: &Map<String, Value>) -> Option<Value> {

@@ -182,6 +182,23 @@ pub fn windows_powershell() -> String {
     )
 }
 
+/// The marks PowerShell takes for a single quote: the straight one and the typographic ones.
+const SINGLE_QUOTES: [char; 5] = ['\'', '\u{2018}', '\u{2019}', '\u{201a}', '\u{201b}'];
+
+/// `s` as one PowerShell literal: in single quotes, every mark PowerShell takes for one doubled.
+#[must_use]
+pub fn powershell_literal(s: &str) -> String {
+    let mut out = String::from("'");
+    for c in s.chars() {
+        out.push(c);
+        if SINGLE_QUOTES.contains(&c) {
+            out.push(c);
+        }
+    }
+    out.push('\'');
+    out
+}
+
 /// Windows PowerShell, started without the module path of the PowerShell that started this
 /// process: PowerShell 7 puts its own modules on `PSModulePath`, and Windows PowerShell then fails
 /// to load the ones it ships, `Get-FileHash` among them. Without it, Windows PowerShell uses its own.
@@ -472,6 +489,34 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(700));
         assert_eq!(super::pid_alive(&pid), super::Alive::No);
         child.wait().unwrap();
+    }
+
+    /// A server that a command leaves running keeps the command's output open.
+    #[cfg(unix)]
+    #[test]
+    fn a_command_that_leaves_a_server_running_is_answered_when_it_ends() {
+        use std::time::Duration;
+        let began = std::time::Instant::now();
+        let left = super::owner_command("echo up; sleep 30 &", &[]);
+        let done = super::run_bounded(left, Duration::from_secs(20), 1024).expect("it runs");
+        assert_eq!((done.code, done.stdout.as_slice()), (Some(0), &b"up\n"[..]));
+        let waits = super::owner_command("echo up; sleep 30 & wait", &[]);
+        let done = super::run_bounded(waits, Duration::from_secs(1), 1024).expect("it runs");
+        assert!(done.timed_out);
+        assert_eq!(done.stdout, b"up\n");
+        assert!(
+            began.elapsed() < Duration::from_secs(20),
+            "{:?}",
+            began.elapsed()
+        );
+    }
+
+    #[test]
+    fn every_mark_powershell_takes_for_a_quote_is_doubled() {
+        assert_eq!(
+            super::powershell_literal("it's Dan\u{2019}s \u{2018}x\u{201a}\u{201b}"),
+            "'it''s Dan\u{2019}\u{2019}s \u{2018}\u{2018}x\u{201a}\u{201a}\u{201b}\u{201b}'"
+        );
     }
 
     #[test]

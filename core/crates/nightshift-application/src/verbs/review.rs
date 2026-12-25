@@ -299,10 +299,8 @@ fn draft(a: &Args, it: &Item, by: &Actor, folder: &Path) -> Result<(String, Stri
 
 /// The refusal of a change to `file`, which is there and cannot be read.
 fn unreadable(file: &Path, e: &std::io::Error) -> Stop {
-    refuse(
-        format!("file {} cannot be read: {e}", file.display()),
-        "save it again as UTF-8 text, then run this again",
-    )
+    let (what, repair) = super::unreadable(file, e);
+    refuse(what, repair)
 }
 
 /// Open the revision of a finished item where the person chose, and return its id and place.
