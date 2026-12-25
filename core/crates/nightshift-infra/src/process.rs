@@ -565,6 +565,32 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// What records a program's end reads why it failed from its output, so all of it is written by
+    /// then, on every system.
+    #[test]
+    fn a_supervised_program_has_written_its_output_when_its_end_is_recorded() {
+        let dir = std::env::temp_dir().join(format!("ns-written-{}", crate::ids::random_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = |name: &str, text: &str| {
+            let file = dir.join(name);
+            std::fs::write(&file, text).unwrap();
+            ["sh".to_owned(), file.display().to_string()]
+        };
+        let run = script("run.sh", "echo \"You've hit your limit\"\nexit 3\n");
+        let mut then = script("then.sh", "cp out seen\necho \"$1\" >code\n").to_vec();
+        then.push(super::EXIT_STATUS.to_owned());
+        let made = super::supervised(&run, super::Given::default(), &then);
+        let ended = made.detach(&dir, &dir.join("out")).unwrap().wait().unwrap();
+        let read = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap_or_default();
+        assert_eq!(
+            (read("seen").trim(), read("code").trim(), ended.code()),
+            ("You've hit your limit", "3", Some(3)),
+            "in the end: {}",
+            read("out")
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn a_program_name_drops_its_folder_and_exe() {
         assert_eq!(program("/usr/local/bin/claude"), "claude");

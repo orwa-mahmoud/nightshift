@@ -64,7 +64,7 @@ fn wait_for(f: &Fixture, ready: impl Fn(&str) -> bool) -> String {
 }
 
 /// What the stand-in agents printed, for a failure to show.
-fn said(f: &Fixture) -> String {
+pub fn said(f: &Fixture) -> String {
     let agents = f.project.join(".nightshift/shifts/night/agents");
     let mut out = String::new();
     for agent in fs::read_dir(agents).into_iter().flatten().flatten() {

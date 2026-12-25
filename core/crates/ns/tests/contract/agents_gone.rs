@@ -318,7 +318,8 @@ fn a_custom_agent_out_of_usage_is_told_so() {
     }
     assert!(
         said().contains("left: out of usage · “You've hit your usage limit."),
-        "{}",
-        said()
+        "{}{}",
+        said(),
+        crate::voting::said(&f)
     );
 }
