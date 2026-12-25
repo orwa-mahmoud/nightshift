@@ -1,4 +1,4 @@
-import { readableMarkdown } from "@shared/ui/readable-markdown";
+import { FENCE, readableMarkdown } from "@shared/ui/readable-markdown";
 
 /** A run of text inside a block. */
 export type Inline =
@@ -30,8 +30,6 @@ export type Block =
   | { readonly kind: "rule" };
 
 const TAB = "    ";
-/** The line that opens a fence, read trimmed: three or more backticks or tildes, the code's language, and whatever else is said of it. */
-const FENCE = /^(`{3,}|~{3,})\s*([^\s`]*)[^`]*$/;
 /** The opening of a heading: one to six hashes and a space. */
 const HEADING_MARK = /^(#{1,6})\s/;
 const RULE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/;

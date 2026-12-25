@@ -16,6 +16,20 @@ describe("a record's Markdown as blocks", () => {
     expect(steps.ordered).toBe(true);
   });
 
+  it("reads a comment quoted as code as the record's own words, and loses none of the lines after it", () => {
+    const [quoted, ran, code, last] = parseBlocks("The `<!-- id: a1 -->` mark and `ns plan`. <!-- id: b2 -->\n\n| Command | Said |\n| --- | --- |\n| `grep '<!--' a.md` | <!-- usage |\n| `cargo test` | passed |\n\n```html\n<!-- kept -->\n```\n\nShown <!-- for\ntools --> last.");
+    expect(quoted?.kind === "paragraph" ? quoted.inline : null).toEqual([
+      { kind: "text", text: "The " },
+      { kind: "code", text: "<!-- id: a1 -->" },
+      { kind: "text", text: " mark and " },
+      { kind: "code", text: "ns plan" },
+      { kind: "text", text: "." },
+    ]);
+    expect(ran?.kind === "table" ? ran.rows.map((row) => row.map(plainText)) : null).toEqual([["grep '<!--' a.md", "<!-- usage"], ["cargo test", "passed"]]);
+    expect(code).toEqual({ kind: "code", language: "html", text: "<!-- kept -->" });
+    expect(last?.kind === "paragraph" ? plainText(last.inline) : null).toBe("Shown  last.");
+  });
+
   it("keeps code, links and images as what they are, and a fenced block as code", () => {
     const blocks = parseBlocks("Run `npm test` and see [the page](./02-next-b2.md) or https://example.com/a.\n\n![Before](./01-a/before.png)\n\n```text\nline | not a table\n- not a list\n```\n");
     const [paragraph, image, code] = blocks;
