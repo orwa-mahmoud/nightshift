@@ -8,7 +8,7 @@ import { IconChartBar } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
-import classes from "./history.module.css";
+import classes from "./usage.module.css";
 import type { UsageEntry } from "./usage-views";
 
 /** One figure of a row, named beside it where the columns' heads have no room. */
@@ -25,7 +25,7 @@ const Figure = ({ label, dimmed = false, children }: Readonly<{ label: string; d
 
 /** One ranked view of usage: each row's working time as a bar against the longest, then its figures. */
 export const UsageBoard = ({ title, nameHeader, unnamed, entries, footer }: Readonly<{ title: string; nameHeader: string; unnamed: string; entries: readonly UsageEntry[]; footer?: ReactNode }>) => {
-  const { t } = useTranslation(NAMESPACES.history);
+  const { t } = useTranslation(NAMESPACES.usage);
   const { t: tAgents } = useTranslation(NAMESPACES.agents);
   const format = useFormat();
   const longest = Math.max(1, ...entries.map((entry) => entry.totals.workingSeconds ?? 0));

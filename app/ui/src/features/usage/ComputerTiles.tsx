@@ -13,7 +13,7 @@ interface Tile {
 
 /** The project as a whole: what its running shifts use together now, against what the computer has, and the disk all of its shifts take. */
 export const ComputerTiles = ({ use, running }: Readonly<{ use: ProjectComputerUse; running: boolean }>) => {
-  const { t } = useTranslation(NAMESPACES.history);
+  const { t } = useTranslation(NAMESPACES.usage);
   const format = useFormat();
   const { name, say, ofComputer } = useFigureWords();
   const { now, disk, recording, computer } = use;

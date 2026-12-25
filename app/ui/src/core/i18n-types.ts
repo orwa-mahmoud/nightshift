@@ -8,6 +8,7 @@ import type drafts from "../locales/en/drafts.json";
 import type approval from "../locales/en/approval.json";
 import type findings from "../locales/en/findings.json";
 import type history from "../locales/en/history.json";
+import type usage from "../locales/en/usage.json";
 import type catalogs from "../locales/en/catalogs.json";
 import type health from "../locales/en/health.json";
 import type agents from "../locales/en/agents.json";
@@ -32,6 +33,7 @@ declare module "i18next" {
       approval: typeof approval;
       findings: typeof findings;
       history: typeof history;
+      usage: typeof usage;
       catalogs: typeof catalogs;
       health: typeof health;
       agents: typeof agents;

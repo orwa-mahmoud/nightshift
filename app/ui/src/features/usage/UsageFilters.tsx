@@ -7,7 +7,7 @@ import { useAddressParams } from "@shared/hooks/use-address-params";
 import { useTranslation } from "react-i18next";
 import { dayValue, defaultRange, PERIODS, type ModelChoice, type Period } from "./usage-filter";
 
-/** Where the History page keeps its filter in the address, so a reload or a shared link keeps it. */
+/** Where the Usage page keeps its filter in the address, so a reload or a shared link keeps it. */
 const PARAMS = { period: "period", from: "from", to: "to", model: "model", project: "project", teammate: "teammate" } as const;
 
 interface UsageFilterState {
@@ -25,7 +25,7 @@ const PERIOD_NAMES: readonly string[] = Object.values(PERIODS);
 
 const isPeriod = (value: string | null): value is Period => value !== null && PERIOD_NAMES.includes(value);
 
-/** The History filter as the address holds it, and the ways to change it. Defaults leave the address clean. */
+/** The Usage filter as the address holds it, and the ways to change it. Defaults leave the address clean. */
 export const useUsageFilterState = () => {
   const [params, setParams] = useAddressParams();
   const asked = params.get(PARAMS.period);
@@ -81,9 +81,9 @@ interface Props {
   readonly reversed: boolean;
 }
 
-/** The period, project, teammate and model the History page counts, behind the filter button of the page bar. */
+/** The period, project, teammate and model the Usage page counts, behind the filter button of the page bar. */
 export const UsageFilters = ({ filter, choices, projects, teammates, reversed }: Readonly<Props>) => {
-  const { t } = useTranslation(NAMESPACES.history);
+  const { t } = useTranslation(NAMESPACES.usage);
   const clearButton = useClearButtons();
   const { state } = filter;
   const today = dayValue(new Date());

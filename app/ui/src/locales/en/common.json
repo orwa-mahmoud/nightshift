@@ -89,7 +89,7 @@
     "projects": "Projects",
     "settings": "Settings",
     "decisions": "Decisions",
-    "history": "History",
+    "usage": "Usage",
     "agents": "Agents",
     "characters": "Characters",
     "delegations": "Delegations",
@@ -106,6 +106,7 @@
       "decisions": "Decisions",
       "findings": "Findings",
       "history": "History",
+      "usage": "Usage",
       "health": "Health",
       "archive": "Archive",
       "settings": "Settings"

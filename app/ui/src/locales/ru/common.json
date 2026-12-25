@@ -89,7 +89,7 @@
     "projects": "Проекты",
     "settings": "Настройки",
     "decisions": "Решения",
-    "history": "История",
+    "usage": "Использование",
     "agents": "Агенты",
     "characters": "Персонажи",
     "delegations": "Поручения",
@@ -106,6 +106,7 @@
       "decisions": "Решения",
       "findings": "Замечания",
       "history": "История",
+      "usage": "Использование",
       "health": "Состояние",
       "archive": "Архив",
       "settings": "Настройки"

@@ -32,7 +32,7 @@ const entriesOf = (view: View, data: UsageOverview, projectNames: ReadonlyMap<st
   if (view === VIEWS.teammates) {
     return byWorkingTime(data.byTeammate.map((teammate) => ({ key: teammate.teammate ?? "", name: teammate.teammate, colour: null, hosts: [], totals: teammate.totals })));
   }
-  return byWorkingTime(data.byProject.map((project) => ({ key: project.projectId, name: projectNames.get(project.projectId) ?? project.name, colour: null, hosts: [], totals: project.totals, to: projectTabPath(project.projectId, "history") })));
+  return byWorkingTime(data.byProject.map((project) => ({ key: project.projectId, name: projectNames.get(project.projectId) ?? project.name, colour: null, hosts: [], totals: project.totals, to: projectTabPath(project.projectId, "usage") })));
 };
 
 /**
@@ -63,8 +63,8 @@ const useFilteredUsage = () => {
 };
 
 /** Usage across every project: the totals, then one view at a time by project, model or teammate, for the period, project, teammate and model chosen. */
-export const HistoryPage = () => {
-  const { t } = useTranslation(NAMESPACES.history);
+export const UsagePage = () => {
+  const { t } = useTranslation(NAMESPACES.usage);
   const format = useFormat();
   const { filter, choices, projects, teammates: people, unfiltered, noDays, reversed, usage } = useFilteredUsage();
   const projectNames = useProjectNames();

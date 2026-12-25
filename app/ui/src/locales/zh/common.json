@@ -89,7 +89,7 @@
     "projects": "项目",
     "settings": "设置",
     "decisions": "决定",
-    "history": "历史",
+    "usage": "用量",
     "agents": "智能体",
     "characters": "角色",
     "delegations": "委托",
@@ -106,6 +106,7 @@
       "decisions": "决定",
       "findings": "发现项",
       "history": "历史",
+      "usage": "用量",
       "health": "健康状况",
       "archive": "归档",
       "settings": "设置"

@@ -58,7 +58,7 @@ const HighestCell = ({ highest, measure }: Readonly<Pick<ShiftComputerUse, "high
 
 /** A shift's highest figures, and what it uses now while it runs or when it was last measured. */
 const CardFigures = ({ shift, highest }: Readonly<{ shift: ShiftComputerUse; highest: ComputerFigures }>) => {
-  const { t } = useTranslation(NAMESPACES.history);
+  const { t } = useTranslation(NAMESPACES.usage);
   const { name, say, line } = useFigureWords();
   const lastMeasured = useLastMeasured();
   const now = shift.now === null ? "" : line(shift.now);
@@ -79,7 +79,7 @@ const CardFigures = ({ shift, highest }: Readonly<{ shift: ShiftComputerUse; hig
 
 /** One shift's card: its name and its figures, or that it has none, as a shift that has only just begun. */
 const ShiftUseCard = ({ shift }: Readonly<{ shift: ShiftComputerUse }>) => {
-  const { t } = useTranslation(NAMESPACES.history);
+  const { t } = useTranslation(NAMESPACES.usage);
   return (
     <Stack gap="xs" data-testid="computer-shift" data-shift={shift.shiftId}>
       <Group justify="space-between" wrap="nowrap" align="flex-start">
@@ -107,7 +107,7 @@ const highestCell = (measure: Measure) => (shift: ShiftComputerUse) => <HighestC
 
 /** The project's shifts, the newest first: each at its highest, and leading to what it used over its whole run. */
 const ShiftList = ({ projectId, shifts }: Readonly<{ projectId: string; shifts: readonly ShiftComputerUse[] }>) => {
-  const { t } = useTranslation(NAMESPACES.history);
+  const { t } = useTranslation(NAMESPACES.usage);
   const { name } = useFigureWords();
   const lastMeasured = useLastMeasured();
   const navigate = useNavigate();
@@ -143,7 +143,7 @@ const ShiftList = ({ projectId, shifts }: Readonly<{ projectId: string; shifts: 
 
 /** What each of the project's shifts used of the computer; in its place, why there is nothing yet, with the way to the setting when the recording is off. */
 export const ComputerShifts = ({ projectId, use }: Readonly<{ projectId: string; use: ProjectComputerUse }>) => {
-  const { t } = useTranslation(NAMESPACES.history);
+  const { t } = useTranslation(NAMESPACES.usage);
   const { t: tCommon } = useTranslation();
   const navigate = useNavigate();
   const settingPath = projectSettingPath(projectId, RECORDING_SETTING);
