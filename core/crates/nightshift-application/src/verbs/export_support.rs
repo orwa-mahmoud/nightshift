@@ -15,8 +15,7 @@ use nightshift_infra::rules_loader::{ingest, json_text};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::{has_link, no_records, records_folder, workspace_root};
 use nightshift_infra::{
-    clock, lease, plugin, policy_view, rules_check, state_dir, status, work_target,
-    worker, write,
+    clock, lease, plugin, policy_view, rules_check, state_dir, status, work_target, worker, write,
 };
 
 const USAGE: &str = include_str!("../../usage/export-support.txt");
