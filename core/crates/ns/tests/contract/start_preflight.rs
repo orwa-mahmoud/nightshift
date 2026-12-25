@@ -870,7 +870,8 @@ fn a_setting_of_another_kind_is_named_and_the_watchmans_is_refused() {
     pf_site(&f);
     f.file(
         "rules.json",
-        r#"{"watchMinutes": "five", "stallMax": "never", "idleWindowMinutes": "10", "watchMinuets": 5}"#,
+        r#"{"watchMinutes": "five", "stallMax": "never", "idleWindowMinutes": "10", "watchMinuets": 5,
+            "agents": {"builder": {"host": "cluade"}, "reveiwer": {"host": "claude"}}}"#,
     );
     let (out, _, code) = native(&f, "start-preflight", &["--host", "claude"]);
     assert_eq!(code, 1, "{out}");
@@ -880,6 +881,8 @@ fn a_setting_of_another_kind_is_named_and_the_watchmans_is_refused() {
     };
     assert!(told("refuse", "watchMinutes is five"), "{out}");
     assert!(told("warn", "stallMax takes"), "{out}");
-    assert!(told("warn", "watchMinuets"), "{out}");
+    for name in ["watchMinuets", "cluade", "agents.reveiwer"] {
+        assert!(told("warn", name), "{name}: {out}");
+    }
     assert!(!told("warn", "idleWindowMinutes takes"), "{out}");
 }

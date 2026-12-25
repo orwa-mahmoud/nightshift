@@ -31,6 +31,8 @@ impl Main<'_> {
                     v.refuse(&format!(
                         "rules rules.json is not the accepted shape: {reason}"
                     ));
+                    // The reason names no place in the file; these lines do.
+                    self.unusable_settings(v);
                     v.repair(&format!(
                         "fix that named reason in {} or re-run Setup; never half-apply a broken file",
                         rules.display()
@@ -113,12 +115,12 @@ impl Main<'_> {
         }
     }
 
-    /// Names each entry of the rules file the shift would work without.
-    fn unused_settings(&self, v: &mut Verdicts) {
-        match nightshift_infra::rule_change::unused(&self.site) {
+    /// Names each entry of the rules file the shift cannot use.
+    fn unusable_settings(&self, v: &mut Verdicts) {
+        match nightshift_infra::rule_change::unusable(&self.site) {
             Ok(lines) => {
                 for line in lines {
-                    v.warn(&format!("rules {line}; the shift works without this entry"));
+                    v.warn(&format!("rules {line}"));
                 }
             }
             Err(why) => v.warn(&format!("rules {why}")),
@@ -184,7 +186,7 @@ impl Main<'_> {
         self.rules_ok = self.rules_readable(v);
         if self.rules_ok {
             self.member_settings(v);
-            self.unused_settings(v);
+            self.unusable_settings(v);
             self.watch_settings(v);
         }
     }
