@@ -163,10 +163,14 @@ shared page carries a broken link or a path from the owner's computer. Keep the 
 
 ## Index
 
-After filing, add an entry for the folder you just filed to the private history index,
-`history-index.md` at the top of the archive root, then run `ns pages`. Read
+`ns archive-receipts` writes the filed folder's entry in `history-index.md` at the top of the
+archive root, from the shift's records, and brings the table at the top up to date. Read
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/history/history-index.md` first: it gives the
-entry's shape and what to leave alone. A figure nobody recorded reads unavailable, never a guess.
+entry's shape and what to leave alone. Add only what the records do not hold, such as the pull
+request and the release, to that same entry. Never add a second entry for a folder that already
+has one, and never change an entry's existing words except to add those missing facts. When a
+filed folder has no entry, run `ns archive-receipts --index-missing`. Then run `ns pages`. A
+figure nobody recorded reads unavailable, never a guess.
 
 ## Bring old records up to date
 

@@ -6,8 +6,12 @@ snag log (inbox/), its agents (agents/), and the shift log, the usage readings a
 (runtime/). Links between those records keep working as written. A link to one
 that stays live is repointed back to it in the filed page, which is the only copy filed.
 
-A finished shift is filed whole. A paused one, whatever paused it, with an item still open or
-stopped at its budget, is left as it is: nothing of it is filed, and Start resumes it.
+A finished shift is filed whole. After it is filed, the command writes that folder's entry in
+the history index from the shift's records, and brings the table at the top up to date. A field
+the records do not hold reads unavailable. An entry already there keeps its text, and filing
+again never adds a second one. When that write fails, the filing stands and the command names
+ns archive-receipts --index-missing as the way on. A paused one, whatever paused it, with an item
+still open or stopped at its budget, is left as it is: nothing of it is filed, and Start resumes it.
 --carry-forward files it for good all the same. Nothing is filed, moved or released while anything
 still works on the shift: the watchman, a process that holds a lease or a lock, or an agent of any
 kind, a subagent included. What a filed shift leaves open goes to the project first, each record
@@ -41,8 +45,10 @@ Archive-only. Hooks, start, status, Doctor, and recovery must never invoke this.
 
   ns archive-receipts [--project DIR] [--shift NAME] [--date YYYY-MM-DD] [--retire NAME]...
                       [--carry-forward [--close ITEM=already-done|not-needed]...]
+  ns archive-receipts --index-missing [--project DIR]
 
   --shift NAME    the shift to file, when the project has several.
+  --index-missing give every filed folder that has no history entry one, and do nothing else.
   --retire NAME   a record established as closed, by file name. Repeatable. A name the shift does
                   not hold is told back.
   --carry-forward file a paused shift for good, carrying its open work to the project. Not asked
