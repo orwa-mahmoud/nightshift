@@ -55,7 +55,7 @@ line of meaning. Nothing is asked line by line.
 
 - **Guards** — `forbiddenCommands`, `protectedDirs`, `neverCommitPatterns`, `expectedEmail`,
   `toolDeny`, and the five `elevation` categories (all allowed when shipped).
-- **Recovery and watching** — `recovery.launchScope`, `recovery.cursorFlags`, `watchMinutes`,
+- **Recovery and watching** — `recovery.launchScope`, `recovery.cursorFlags`, `recovery.tellAfterDeaths`, `watchMinutes`,
   `idleWindowMinutes`, `stallMax`, `notifyCommand`.
 - **Asking by phone** — `askOwner.enabled`, `askOwner.waitMinutes`.
 - **Asking live in the app** — `askOwner.mode` (`default`, `ask`), `askOwner.onTimeout` (`default`,

@@ -1117,6 +1117,10 @@
             "--trust": "信任该文件夹 (--trust)",
             "--yolo": "--force 的另一名称 (--yolo)"
           }
+        },
+        "tellAfterDeaths": {
+          "name": "连续停止这么多次后告知",
+          "hint": "会话因同一原因连续停止这么多次，且没有条目完成。0 从不告知。"
         }
       },
       "revivalPrompt": {

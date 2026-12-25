@@ -18,6 +18,8 @@ pub const NETWORK: &str = "the network";
 const NO_HEADWAY: &str = "the session started for it did no work";
 /// How an outage ended that the watchman ended.
 pub const BROUGHT_BACK: &str = "the watchman brought the session back";
+/// Deaths in a row of one cause before the person is told, when no rule says.
+pub const DEFAULT_TELL_AFTER_DEATHS: i64 = 3;
 
 /// Words a CLI or the system uses when the network is the failure: no connection, DNS, or the
 /// API cannot be reached. An answer the API did give (500, overloaded, authentication) is not
