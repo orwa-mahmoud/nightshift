@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::ask::{Mode, OnTimeout};
 use nightshift_domain::owner_request::SET_RULE;
-use nightshift_infra::lock::PidLock;
+use nightshift_infra::lock::SHORT_WAIT;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::workspace::workspace_root;
@@ -25,8 +25,6 @@ const USAGE: &str = include_str!("../../usage/ask-owner.txt");
 const BLOCK: &str = "askOwner";
 /// The settings it shows, one to a line.
 pub const KEYS: [&str; 3] = ["mode", "waitMinutes", "onTimeout"];
-const LOCK_TRIES: u32 = 20;
-
 fn fail(message: &str) -> u8 {
     eprintln!("ask-owner: {message}");
     1
@@ -258,8 +256,7 @@ fn work(a: &Args) -> Result<String, String> {
     let changing = !a.set.is_empty() || !a.unset.is_empty();
     if changing && !made_as_rules(a, &workspace)? {
         let _held = site
-            .path("lock")
-            .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))
+            .hold(SHORT_WAIT)
             .ok_or("the lock is busy: wait, then run ns ask-owner again")?;
         match &run {
             Some(file) => write(file, a, false)?,

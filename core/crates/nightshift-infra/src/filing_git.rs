@@ -44,9 +44,7 @@ pub fn newly_visible(site: &Site, moves: &[(PathBuf, PathBuf)]) -> Result<Vec<us
         let inside = |p: &PathBuf| -> Option<String> {
             let rel = p.strip_prefix(site.state().root()).ok()?;
             let full = root.join(rel);
-            full.strip_prefix(&top)
-                .ok()
-                .map(|r| r.to_string_lossy().replace('\\', "/"))
+            full.strip_prefix(&top).ok().map(crate::paths::shown)
         };
         let pairs: Vec<(usize, String, String)> = moves
             .iter()

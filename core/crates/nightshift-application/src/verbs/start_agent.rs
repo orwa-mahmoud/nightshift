@@ -20,7 +20,6 @@ use nightshift_domain::reading::Read;
 use nightshift_domain::shift_records::{agent_name, AgentRole};
 use nightshift_domain::team::Team;
 use nightshift_infra::git;
-use nightshift_infra::lock::PidLock;
 use nightshift_infra::site::Site;
 use nightshift_infra::work_target::Worktree;
 use nightshift_infra::{
@@ -491,15 +490,7 @@ fn hand_out<'a>(
     let receipt = receipts::base(&parent, &label, Some(&o.item));
     // Held from what is read and who is at work to the record that says so, so two starts never
     // take the same work to write and to read.
-    let held = parent
-        .path("lock")
-        .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))
-        .ok_or_else(|| {
-            super::refuse(
-                "lock another change to the records holds the site lock",
-                Some("run this again in a moment"),
-            )
-        })?;
+    let held = super::hold_records(&parent, LOCK_TRIES)?;
     let (role, reads) = if o.reads_only() {
         reader::plan(&parent, &parent_run, &o.item, &receipt, o.role()).map_err(|why| {
             super::refuse(

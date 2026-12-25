@@ -321,8 +321,8 @@ pub struct Chat {
     store: Lazy,
     /// `http://127.0.0.1:<port>`, where a session's MCP endpoint is.
     origin: String,
-    /// Who waits to hear how a session's turn ends, by session: a scheduled prompt.
-    /// Who hears how a conversation's turn ends, and from which turn on.
+    /// Who waits to hear how a conversation's turn ends, by conversation, and from which turn on: a
+    /// scheduled prompt.
     watchers: Mutex<BTreeMap<String, (i64, Sender<&'static str>)>>,
     /// Held while a conversation's line is read and written, so two changes never cross.
     lines: Mutex<()>,

@@ -17,15 +17,13 @@ use nightshift_domain::rule_schema::{self, Rule};
 use serde_json::{Map, Value};
 
 use crate::decisions::ParkNotice;
-use crate::lock::PidLock;
+use crate::lock::{PidLock, LONG_WAIT};
 use crate::offered_models::{self, Standing};
 use crate::rule_values::{self, built_in};
 use crate::rules_loader::{self, load, Strictness};
 use crate::site::Site;
 use crate::{catalog, policy_write, profile, shift_log, work_target, write};
 
-/// How often the site lock is tried, a fifth of a second apart.
-const LOCK_TRIES: u32 = 50;
 /// The schema the plugin ships for the rules file.
 const SCHEMA: &str =
     include_str!("../../../../plugins/nightshift/config/nightshift-rules.schema.json");
@@ -367,8 +365,7 @@ fn put_back(file: &Path, text: Option<&str>) -> std::io::Result<()> {
 /// # Errors
 /// Another command holds it.
 pub(crate) fn hold(site: &Site) -> Result<PidLock, String> {
-    site.path("lock")
-        .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))
+    site.hold(LONG_WAIT)
         .ok_or_else(|| {
             "another Nightshift command holds this project's lock; wait a moment, then run this again".to_owned()
         })

@@ -14,7 +14,7 @@ use nightshift_domain::review::{self, Comment, Kind, Reply, Verdict};
 use nightshift_domain::{done_criteria, plan};
 use nightshift_infra::clock::{local_now, Precision};
 use nightshift_infra::drafts;
-use nightshift_infra::lock::PidLock;
+use nightshift_infra::lock::SHORT_WAIT;
 use nightshift_infra::paths::relative;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::{check_writable, workspace_root};
@@ -29,7 +29,6 @@ const EXITS: Exits = Exits {
     refused: 1,
 };
 const USAGE: &str = include_str!("../../usage/review.txt");
-const LOCK_TRIES: u32 = 20;
 /// What can be done with an item's review.
 const ACTIONS: [&str; 8] = [
     "comment",
@@ -372,8 +371,7 @@ fn work(a: &Args) -> Result<String, Stop> {
     }
     let lock = it
         .site
-        .path("lock")
-        .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))
+        .hold(SHORT_WAIT)
         .ok_or_else(|| refuse("lock the lock is busy", "wait, then run ns review again"))?;
     let mut record = reviews::read(&it.record).map_err(|e| unreadable(&it.record, &e))?;
     let now = local_now(Precision::Minute);

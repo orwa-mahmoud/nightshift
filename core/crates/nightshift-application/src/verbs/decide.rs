@@ -40,8 +40,7 @@ fn refuse(what: &str, repair: &str) -> u8 {
 
 /// The project's lock, held while an answer is written.
 fn hold(site: &Site) -> Result<PidLock, u8> {
-    site.path("lock")
-        .and_then(|lock| PidLock::acquire(&lock, 10))
+    site.hold(10)
         .ok_or_else(|| refuse("lock the lock is busy", "wait, then run ns decide again"))
 }
 

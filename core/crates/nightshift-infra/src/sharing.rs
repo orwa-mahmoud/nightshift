@@ -108,7 +108,7 @@ impl Repo {
         };
         let state_rel = at
             .strip_prefix(&top)
-            .map_or_else(|_| shown(&at), |r| r.to_string_lossy().replace('\\', "/"));
+            .map_or_else(|_| shown(&at), crate::paths::shown);
         Self {
             top,
             online,

@@ -159,7 +159,7 @@ fn shown(site: &nightshift_infra::site::Site, file: &std::path::Path) -> String 
             format!(
                 "{}/{}",
                 site.records_name(),
-                rel.to_string_lossy().replace('\\', "/")
+                nightshift_infra::paths::shown(rel)
             )
         },
     )
@@ -467,6 +467,19 @@ fn refuse(verdict: &str, repair: Option<&str>) -> u8 {
         println!("repair {r}");
     }
     1
+}
+
+/// The records' lock, tried `tries` times, or the refusal already printed.
+fn hold_records(
+    site: &nightshift_infra::site::Site,
+    tries: u32,
+) -> Result<nightshift_infra::lock::PidLock, u8> {
+    site.hold(tries).ok_or_else(|| {
+        refuse(
+            "lock another change to the records holds the site lock",
+            Some("run this again in a moment"),
+        )
+    })
 }
 
 /// Who acts in the project of `site`: `by` when the call names somebody, else the person who runs

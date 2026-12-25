@@ -236,7 +236,7 @@ pub fn shares(site: &Site, path: &Path) -> bool {
     let Ok(rel) = path.strip_prefix(state) else {
         return false;
     };
-    let rel = rel.to_string_lossy().replace('\\', "/");
+    let rel = crate::paths::shown(rel);
     let hidden = crate::git::ignored(state, &[], &[rel]).is_ok_and(|found| !found.is_empty());
     !hidden && Repo::of(site.workspace()).shared()
 }

@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use nightshift_domain::layout::SHIFTS_FOLDER;
 use nightshift_domain::plan_records::HostSeat;
 use nightshift_domain::punch::{shift_name, ItemState};
+use nightshift_infra::lock::{PidLock, SHORT_WAIT};
 use nightshift_infra::plans::Waiting;
 use nightshift_infra::site::Site;
 use nightshift_infra::starting::Held;
@@ -20,15 +21,8 @@ use crate::casting;
 pub(super) const DRY_RUN: &str = "dry-run";
 
 /// The site lock a plan's folder is moved under.
-pub(super) fn move_lock(site: &Site) -> Result<nightshift_infra::lock::PidLock, u8> {
-    site.path("lock")
-        .and_then(|l| nightshift_infra::lock::PidLock::acquire(&l, LOCK_TRIES))
-        .ok_or_else(|| {
-            crate::verbs::refuse(
-                "lock another change to the records holds the site lock",
-                Some("run this again in a moment"),
-            )
-        })
+pub(super) fn move_lock(site: &Site) -> Result<PidLock, u8> {
+    crate::verbs::hold_records(site, SHORT_WAIT)
 }
 
 /// The free folder under `shifts/` a shift called `name` takes, and the shift's own name.
@@ -304,6 +298,3 @@ fn settled(o: &Opts, w: &Waiting, list: &Path, dest: &Path, snapshot: &str) -> R
     }
     Ok(())
 }
-
-/// How many times the site lock is tried before Start is refused.
-const LOCK_TRIES: u32 = 20;

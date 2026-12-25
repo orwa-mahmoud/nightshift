@@ -341,12 +341,7 @@ impl Review {
 
 fn work(a: &Args) -> Result<(), u8> {
     let review = open(a)?;
-    let _held = review.site.hold(LONG_WAIT).ok_or_else(|| {
-        super::refuse(
-            "lock another change to the records holds the site lock",
-            Some("run this again in a moment"),
-        )
-    })?;
+    let _held = super::hold_records(&review.site, LONG_WAIT)?;
     match a.action.as_str() {
         FINDING => review.finding(a),
         FINISH => review.finish(),
