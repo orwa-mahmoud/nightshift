@@ -189,16 +189,7 @@ fn scan(text: &str) -> Option<String> {
                 word.begun = true;
                 quoted(&mut chars, c, &mut word.text)?;
             }
-            '\\' => match chars.next() {
-                // A line goes on after it.
-                Some('\n') | None => {}
-                // `find` ends the command it runs with it.
-                Some(';') => ends(&mut kept, &mut word, Some(';')),
-                Some(next) => {
-                    word.begun = true;
-                    word.text.extend(['\\', next]);
-                }
-            },
+            '\\' => escaped(chars.next(), &mut kept, &mut word),
             '#' if !word.begun => while chars.next_if(|next| *next != '\n').is_some() {},
             '&' if word.text.ends_with(['>', '<']) || chars.peek() == Some(&'>') => {
                 word.begun = true;
@@ -213,15 +204,10 @@ fn scan(text: &str) -> Option<String> {
                 }
             }
             ';' | '(' | ')' | '\n' => {
-                // A substitution keeps its mark at the word that runs in it.
-                let runs = c == '(' && word.text.ends_with('$');
-                if runs {
-                    word.text.pop();
-                }
-                ends(&mut kept, &mut word, (!runs).then_some(c));
-                if runs {
-                    kept.separator('$');
-                    kept.text.push('(');
+                if c == '(' && word.text.ends_with('$') {
+                    substitutes(&mut kept, &mut word);
+                } else {
+                    ends(&mut kept, &mut word, Some(c));
                 }
             }
             '`' => ends(&mut kept, &mut word, Some(c)),
@@ -246,6 +232,28 @@ fn ends(kept: &mut Kept, word: &mut Word, mark: Option<char>) {
     if let Some(mark) = mark {
         kept.separator(mark);
     }
+}
+
+/// Takes the character `next` that a backslash stands before.
+fn escaped(next: Option<char>, kept: &mut Kept, word: &mut Word) {
+    match next {
+        // A line goes on after it.
+        Some('\n') | None => {}
+        // `find` ends the command it runs with it.
+        Some(';') => ends(kept, word, Some(';')),
+        Some(next) => {
+            word.begun = true;
+            word.text.extend(['\\', next]);
+        }
+    }
+}
+
+/// Ends the word before a `$(`, which keeps its mark at the word that runs in it.
+fn substitutes(kept: &mut Kept, word: &mut Word) {
+    word.text.pop();
+    ends(kept, word, None);
+    kept.separator('$');
+    kept.text.push('(');
 }
 
 /// Adds the text up to the quote `end` to `into`; `None` when it does not close.

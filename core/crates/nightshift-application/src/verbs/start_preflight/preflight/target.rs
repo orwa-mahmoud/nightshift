@@ -247,16 +247,8 @@ impl Main<'_> {
         match work_target(&self.site) {
             Ok(target) => {
                 v.ok(&format!("work-target {}", target.display()));
-                if !self.o.dry_run && target != ws && target.is_dir() {
-                    let linked =
-                        nightshift_infra::workspace::workspace_root(&target).is_ok_and(|w| w == ws);
-                    if !linked {
-                        if let Err(e) = setup::record_workspace_link(&target, &ws) {
-                            eprintln!(
-                                "start-preflight: the work target's link was not written: {e}"
-                            );
-                        }
-                    }
+                if !self.o.dry_run {
+                    link_back(&target, &ws);
                 }
                 self.target = Some(target);
             }
@@ -271,29 +263,32 @@ impl Main<'_> {
                 ));
                 v.repair("run Setup to record one of them as the work target, or workspace mode with the ones to work on; several child repositories make the choice ambiguous and Nightshift never guesses");
             }
-            Err(TargetError::Unresolved) => {
-                if let Some((at, why)) = repositories::refused(&ws) {
-                    v.refuse(&format!(
-                        "work-target Git does not work in the repository {}: {why}",
-                        at.display()
-                    ));
-                    v.repair("settle what Git named, then run Start again");
-                } else if self
-                    .site
-                    .path("work-target")
-                    .is_some_and(|p| exists_or_link(&p))
-                {
-                    // A shift that was moved with its project names worktrees of the old place.
-                    if super::super::worktrees::ours(&self.site, v).is_err() {
-                        return;
-                    }
-                    v.refuse(&format!("work-target cannot be resolved from {} - the recorded target is not a usable folder", ws.display()));
-                    v.repair("run Setup to record the work target again");
-                } else {
-                    v.refuse(&format!("work-target no Git repository at {} or in one immediate child folder, and none is recorded", ws.display()));
-                    v.repair("open the project from its Git checkout, or link the workspace where the shift lives with ns link-workspace; run Setup here only to start a new site");
-                }
+            Err(TargetError::Unresolved) => self.unresolved(v, &ws),
+        }
+    }
+
+    /// Says why the workspace at `ws` names no work target, and what mends it.
+    fn unresolved(&self, v: &mut Verdicts, ws: &Path) {
+        if let Some((at, why)) = repositories::refused(ws) {
+            v.refuse(&format!(
+                "work-target Git does not work in the repository {}: {why}",
+                at.display()
+            ));
+            v.repair("settle what Git named, then run Start again");
+        } else if self
+            .site
+            .path("work-target")
+            .is_some_and(|p| exists_or_link(&p))
+        {
+            // A shift that was moved with its project names worktrees of the old place.
+            if super::super::worktrees::ours(&self.site, v).is_err() {
+                return;
             }
+            v.refuse(&format!("work-target cannot be resolved from {} - the recorded target is not a usable folder", ws.display()));
+            v.repair("run Setup to record the work target again");
+        } else {
+            v.refuse(&format!("work-target no Git repository at {} or in one immediate child folder, and none is recorded", ws.display()));
+            v.repair("open the project from its Git checkout, or link the workspace where the shift lives with ns link-workspace; run Setup here only to start a new site");
         }
     }
 
@@ -345,5 +340,17 @@ impl Main<'_> {
         } else {
             v.warn(&format!("tree {modified} modified and {untracked} untracked path(s) in {} while shift.isolation is none - the shift works beside them", target.display()));
         }
+    }
+}
+
+/// Records in the work target which workspace works on it, when it stands outside and does not say so.
+fn link_back(target: &Path, ws: &Path) {
+    let linked =
+        || nightshift_infra::workspace::workspace_root(target).is_ok_and(|named| named == ws);
+    if target == ws || !target.is_dir() || linked() {
+        return;
+    }
+    if let Err(e) = setup::record_workspace_link(target, ws) {
+        eprintln!("start-preflight: the work target's link was not written: {e}");
     }
 }

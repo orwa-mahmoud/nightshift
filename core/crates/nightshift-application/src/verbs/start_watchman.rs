@@ -218,35 +218,58 @@ fn at_work(site: &Site, pidfile: &Path, run: &str) -> Option<String> {
     live_for_project(site.workspace(), run)
 }
 
-/// `ns start-watchman --project DIR --host HOST [--shift NAME] [-- WATCHMAN-ARGS...]`.
-pub fn run(args: &[String]) -> u8 {
-    let (mut project, mut host, mut extra) = (String::new(), String::new(), Vec::new());
-    let mut named = super::named_shift();
-    let mut i = 0;
-    while i < args.len() {
-        match args[i].as_str() {
-            a @ ("--project" | "--host" | "--shift") => {
-                let Some(v) = args.get(i + 1) else {
-                    return fail(&format!("{a} needs a value"), 1);
-                };
-                match a {
-                    "--project" => v.clone_into(&mut project),
-                    "--host" => v.clone_into(&mut host),
-                    _ => named = Some(v.clone()),
+/// What a call of `ns start-watchman` names.
+struct Call {
+    project: String,
+    host: String,
+    shift: Option<String>,
+    /// What the watchman itself is given.
+    extra: Vec<String>,
+}
+
+/// The call `args` make, or the usage already printed.
+fn parse(args: &[String]) -> Result<Call, u8> {
+    let mut call = Call {
+        project: String::new(),
+        host: String::new(),
+        shift: super::named_shift(),
+        extra: Vec::new(),
+    };
+    let mut rest = args.iter();
+    while let Some(arg) = rest.next() {
+        match arg.as_str() {
+            "--project" | "--host" | "--shift" => {
+                let value = rest
+                    .next()
+                    .ok_or_else(|| fail(&format!("{arg} needs a value"), 1))?;
+                match arg.as_str() {
+                    "--project" => value.clone_into(&mut call.project),
+                    "--host" => value.clone_into(&mut call.host),
+                    _ => call.shift = Some(value.clone()),
                 }
-                i += 2;
             }
-            "--" => {
-                extra = args[i + 1..].to_vec();
-                break;
-            }
+            "--" => call.extra = rest.by_ref().cloned().collect(),
             "-h" | "--help" => {
                 print!("{USAGE}");
-                return 1;
+                return Err(1);
             }
-            other => return fail(&format!("unknown argument: {other}"), 1),
+            other => return Err(fail(&format!("unknown argument: {other}"), 1)),
         }
     }
+    Ok(call)
+}
+
+/// `ns start-watchman --project DIR --host HOST [--shift NAME] [-- WATCHMAN-ARGS...]`.
+pub fn run(args: &[String]) -> u8 {
+    let Call {
+        project,
+        host,
+        shift: named,
+        extra,
+    } = match parse(args) {
+        Ok(call) => call,
+        Err(code) => return code,
+    };
     if project.is_empty() {
         return fail("--project is required", 1);
     }

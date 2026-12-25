@@ -317,21 +317,7 @@ impl Builder<'_> {
 
     fn decision(&mut self, Source { path, text }: &Source) {
         let root = ROOT_TAIL.replace(path, "");
-        let mut value: HashMap<String, String> = HashMap::new();
-        let mut fences = 0;
-        for line in without_mark(text).split('\n') {
-            let line = line.strip_suffix('\r').unwrap_or(line);
-            if line == "---" && fences < 2 {
-                fences += 1;
-            } else if fences == 1 {
-                if let Some((key, rest)) = line.split_once(':') {
-                    value.insert(key.trim().to_ascii_lowercase(), rest.trim().to_owned());
-                }
-            } else if fences == 2 && line.starts_with("# ") {
-                value.insert("title".into(), line[2..].to_owned());
-                break;
-            }
-        }
+        let value = fields_of(text);
         let get = |k: &str| value.get(k).cloned().unwrap_or_default();
         let or = |a: String, b: String| if a.is_empty() { b } else { a };
         if is_notice_record(&get("kind"), &get("title")) {
@@ -375,6 +361,27 @@ impl Builder<'_> {
             &root,
         );
     }
+}
+
+/// The fields a record states between its `---` lines, by their names in small letters, and its
+/// heading as `title`.
+fn fields_of(text: &str) -> HashMap<String, String> {
+    let mut value: HashMap<String, String> = HashMap::new();
+    let mut fences = 0;
+    for line in without_mark(text).split('\n') {
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        if line == "---" && fences < 2 {
+            fences += 1;
+        } else if fences == 1 {
+            if let Some((key, rest)) = line.split_once(':') {
+                value.insert(key.trim().to_ascii_lowercase(), rest.trim().to_owned());
+            }
+        } else if fences == 2 && line.starts_with("# ") {
+            value.insert("title".into(), line[2..].to_owned());
+            break;
+        }
+    }
+    value
 }
 
 /// The records under `base` at `paths`, read: of a parking lot, each entry it still holds.

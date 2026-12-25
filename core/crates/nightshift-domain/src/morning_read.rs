@@ -567,25 +567,17 @@ pub fn building(map: &str) -> Option<(String, String, String)> {
 /// words after the program. Never one with a `<placeholder>`.
 #[must_use]
 pub fn gate_commands(punch: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut inside = false;
-    let mut fenced = false;
     // A last line with no newline is not read, as a shell `read` loop leaves it.
     let complete = punch.rfind('\n').map_or("", |i| &punch[..=i]);
-    for line in complete.split_terminator('\n') {
-        if line.starts_with("## Gates") {
-            inside = true;
-            continue;
-        }
-        if line.starts_with("## ") {
-            if inside {
-                break;
-            }
-            continue;
-        }
-        if !inside {
-            continue;
-        }
+    let is_gates = |line: &str| line.starts_with("## Gates");
+    let section = complete
+        .split_terminator('\n')
+        .skip_while(|line| !is_gates(line))
+        .filter(|line| !is_gates(line))
+        .take_while(|line| !line.starts_with("## "));
+    let mut out = Vec::new();
+    let mut fenced = false;
+    for line in section {
         let bare = line.trim();
         if crate::punch::FENCES.iter().any(|f| bare.starts_with(f)) {
             fenced = !fenced;

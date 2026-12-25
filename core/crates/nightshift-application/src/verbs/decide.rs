@@ -143,33 +143,21 @@ pub fn run(args: &[String]) -> u8 {
         "wait" => wait(&c),
         "label" => label(&c),
         "dismiss" => dismiss(&c),
-        _ => give(&c),
+        _ => give(&c).err().unwrap_or(0),
     }
 }
 
 /// Give the decision the answer asked for, and tell the shift that waits for it.
-fn give(c: &Call) -> u8 {
-    let status = match asked(c) {
-        Ok(status) => status,
-        Err(code) => return code,
-    };
-    let (site, ns, by) = match answering(c) {
-        Ok(found) => found,
-        Err(code) => return code,
-    };
-    let held = match hold(&site) {
-        Ok(held) => held,
-        Err(code) => return code,
-    };
+fn give(c: &Call) -> Result<(), u8> {
+    let status = asked(c)?;
+    let (site, ns, by) = answering(c)?;
+    let held = hold(&site)?;
     let Some(file) = find(&site, &ns, &c.id) else {
-        return no_file(&site, &ns, &c.id);
+        return Err(no_file(&site, &ns, &c.id));
     };
-    let text = match to_change(&file) {
-        Ok(text) => text,
-        Err(code) => return code,
-    };
+    let text = to_change(&file)?;
     if let Some(code) = settled(&text, c) {
-        return code;
+        return Err(code);
     }
     if status == ask::PUT_OFF && put_off(&site, &text, &c.id).is_some() {
         // The same answer from a second window: the draft is there, and there is one of it.
@@ -178,16 +166,13 @@ fn give(c: &Call) -> u8 {
             c.id,
             decision::answerer(&text)
         );
-        return 0;
+        return Ok(());
     }
     let card = Card::of(&text);
     // Put off, the default simply stands: there is nothing for the shift to rework.
     let late = status != ask::PUT_OFF && card.is_some_and(|card| card.default_shipped(epoch_now()));
     let title = title_of(&text, &c.id);
-    let link = match taken_up(c, &site, &file, &text) {
-        Ok(link) => link,
-        Err(code) => return code,
-    };
+    let link = taken_up(c, &site, &file, &text)?;
     let given = Given {
         status,
         by: &by,
@@ -197,10 +182,10 @@ fn give(c: &Call) -> u8 {
         late,
     };
     if answer(&file, &given).is_err() {
-        return refuse(
+        return Err(refuse(
             &format!("decision {} was not updated", c.id),
             &super::write_again(&site),
-        );
+        ));
     }
     drop(held);
     let pages_site = pages_site(site, &ns, &file);
@@ -216,13 +201,13 @@ fn give(c: &Call) -> u8 {
         tell_shift(&pages_site, &message);
     }
     if !listed(&pages_site, &file, status == ask::PUT_OFF) {
-        return refuse(
+        return Err(refuse(
             "pages the answer is saved, but the pages that list it were not rewritten",
             "run ns pages",
-        );
+        ));
     }
     println!("ok answer {status} {} by {by}", c.id);
-    0
+    Ok(())
 }
 
 /// Writes the pages that list the decision at `file` again, and the drafts' page when one was

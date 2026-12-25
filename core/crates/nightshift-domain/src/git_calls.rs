@@ -149,12 +149,7 @@ pub fn commit_picks(args: &[String]) -> Result<(Picks, Vec<String>), String> {
         } else if COMMIT_UNREAD.contains(&name) {
             return Err(word.clone());
         } else if word.starts_with("--") {
-            match name {
-                "--all" => picks = Picks::Tracked,
-                "--include" => picks = Picks::Include,
-                "--only" => picks = Picks::Only,
-                _ => {}
-            }
+            picks = named_pick(name).unwrap_or(picks);
             if COMMIT_VALUES.contains(&word.as_str()) {
                 words.next();
             }
@@ -170,6 +165,16 @@ pub fn commit_picks(args: &[String]) -> Result<(Picks, Vec<String>), String> {
         picks = Picks::Only;
     }
     Ok((picks, paths))
+}
+
+/// How a commit's long option `name` picks what is written; `None` for any other option.
+fn named_pick(name: &str) -> Option<Picks> {
+    match name {
+        "--all" => Some(Picks::Tracked),
+        "--include" => Some(Picks::Include),
+        "--only" => Some(Picks::Only),
+        _ => None,
+    }
 }
 
 /// Reads a bundle of a commit's short options, and says whether the next word is the value of the
