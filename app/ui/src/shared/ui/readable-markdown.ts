@@ -2,7 +2,7 @@ const OPENS = "<!--";
 const CLOSES = "-->";
 const EXTRA_BLANK_LINES = /\n{3,}/g;
 /** The line that opens a fence, read trimmed: three or more backticks or tildes, the code's language, and whatever else is said of it. */
-export const FENCE = /^(`{3,}|~{3,})\s*([^\s`]*)[^`]*$/;
+export const FENCE = /^(`{3,}(?!`)|~{3,}(?!~))(?!.*`)\s*(\S*)/;
 /** Code inside a line. */
 const CODE = /(?<!`)(`+)(?!`).+?(?<!`)\1(?!`)/g;
 /** Code inside a line, or a comment that opens and closes in it. */

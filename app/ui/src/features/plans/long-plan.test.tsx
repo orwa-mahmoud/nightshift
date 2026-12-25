@@ -40,10 +40,10 @@ it("leaves the items of a long plan as they stand when a form opens beside them"
   await waitFor(async () => {
     const before = drawn.length;
     await new Promise((resolve) => { setTimeout(resolve, 100); });
-    expect(drawn.length).toBe(before);
+    expect(drawn).toHaveLength(before);
   });
   const before = drawn.length;
   await userEvent.click(screen.getByRole("button", { name: "Add an item" }));
   expect(screen.getByRole("textbox", { name: "Title" })).toBeInTheDocument();
-  expect(drawn.length).toBe(before);
+  expect(drawn).toHaveLength(before);
 });

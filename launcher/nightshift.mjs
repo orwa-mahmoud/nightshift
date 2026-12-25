@@ -63,12 +63,13 @@ if (installed.status !== 0) {
   const folder = packageFolder(name);
   if (folder === undefined) {
     const translated = platform.cpu !== process.arch;
+    const processor = translated ? ` --cpu=${platform.cpu}` : "";
     fail([
       `npm did not install ${name}, the core for ${shown}.`,
       translated
         ? `This Node.js is built for ${process.arch}, so npm chose the packages for ${process.arch}.`
         : "npm leaves optional packages out with --omit=optional, or when a lockfile was written on another platform.",
-      `Reinstall with: npm install ${own.name}@${own.version} --include=optional${translated ? ` --cpu=${platform.cpu}` : ""}`,
+      `Reinstall with: npm install ${own.name}@${own.version} --include=optional${processor}`,
     ]);
   }
   const core = join(folder, "bin", windows ? "ns.exe" : "ns");

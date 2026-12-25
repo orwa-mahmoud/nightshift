@@ -70,6 +70,13 @@ const SkillRow = ({ skill, listing, onChange, onRemove }: Readonly<{
   );
 };
 
+type SkillsChange = (skills: readonly CharacterSkill[]) => readonly CharacterSkill[];
+
+const withChange = (skill: CharacterSkill, change: Partial<CharacterSkill>): SkillsChange =>
+  (current) => current.map((candidate) => (sameSkill(candidate, skill) ? { ...candidate, ...change } : candidate));
+
+const without = (skill: CharacterSkill): SkillsChange => (current) => current.filter((candidate) => !sameSkill(candidate, skill));
+
 /**
  * The character's skills: each by its source and key, switched on or off, removed, or swapped for
  * the person's own copy of a library's; and any skill a source offers, added.
@@ -77,7 +84,7 @@ const SkillRow = ({ skill, listing, onChange, onRemove }: Readonly<{
 export const CharacterSkills = ({ skills, onChange }: Readonly<{
   skills: readonly CharacterSkill[];
   /** Changes the skills as they are by then: a copy is made in its own time, and the others may change meanwhile. */
-  onChange: (change: (skills: readonly CharacterSkill[]) => readonly CharacterSkill[]) => void;
+  onChange: (change: SkillsChange) => void;
 }>) => {
   const { t } = useTranslation(NAMESPACES.characters);
   const { t: tCommon } = useTranslation();
@@ -100,8 +107,8 @@ export const CharacterSkills = ({ skills, onChange }: Readonly<{
                 key={skillValueOf(skill)}
                 skill={skill}
                 listing={listing}
-                onChange={(change) => { onChange((current) => current.map((candidate) => (sameSkill(candidate, skill) ? { ...candidate, ...change } : candidate))); }}
-                onRemove={() => { onChange((current) => current.filter((candidate) => !sameSkill(candidate, skill))); }}
+                onChange={(change) => { onChange(withChange(skill, change)); }}
+                onRemove={() => { onChange(without(skill)); }}
               />
             ))}
             {groups.length === 0 ? (

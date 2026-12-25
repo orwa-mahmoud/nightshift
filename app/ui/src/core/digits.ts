@@ -5,7 +5,7 @@ const ZEROS = [0x0660, 0x06f0, 0x0966, 0xff10];
 const DIGITS = 10;
 
 const latinOf = (letter: string): string => {
-  const code = letter.charCodeAt(0);
+  const code = letter.codePointAt(0) ?? 0;
   const zero = ZEROS.find((each) => code >= each && code < each + DIGITS);
   return zero === undefined ? letter : String(code - zero);
 };

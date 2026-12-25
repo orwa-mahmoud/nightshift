@@ -10,7 +10,7 @@ export const PATH_CHOICES: readonly SharingSetChoice[] = [FOLLOW_CATEGORY, ...CH
 /** One choice a person made: a category or a path, and where it should live. */
 export type SharingSetting = SharingChange["set"][number];
 
-const isChoice = (value: unknown): value is SharingChoice => typeof value === "string" && CHOICES.some((choice) => choice === value);
+const isChoice = (value: unknown): value is SharingChoice => (CHOICES as readonly unknown[]).includes(value);
 
 /** The categories a change may name. */
 const categoriesOf = (state: SharingState): string[] => state.categories.map((category) => category.category);

@@ -45,6 +45,9 @@ const NOTHING: DraftsResponse = { drafts: [], orders: [], ordersPath: "" };
 const titleCell = wordsCell((draft: Draft) => draft.title, 220);
 const badgesCell = (labels: LabelsResponse, rankOf: (draft: Draft) => ((priority: string) => void) | undefined) => (draft: Draft) => <DraftBadges draft={draft} labels={labels} onPriority={rankOf(draft)} />;
 
+/** What did not go through for a draft, a line each. */
+const Problems = ({ messages }: Readonly<{ messages: readonly string[] }>) => messages.map((message) => <StateView key={message} state={{ kind: "failed", message }} />);
+
 /** A project's drafts and ideas: what is known and waits for a later shift, each one read, ranked, changed, planned or dropped. Hunt's timed orders sit below. */
 export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.drafts);
@@ -149,7 +152,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
       key: draft.id,
       title: draft.title,
       filePath: draft.path,
-      render: () => <DraftView draft={draft} drafts={every} labels={labels} projectId={projectId} onOpen={setOpenKey} onPriority={rankOf(draft)} actions={<>{actionsOf(draft)}{problemsOf(draft).map((problem) => <StateView key={problem} state={{ kind: "failed", message: problem }} />)}</>} />,
+      render: () => <DraftView draft={draft} drafts={every} labels={labels} projectId={projectId} onOpen={setOpenKey} onPriority={rankOf(draft)} actions={<>{actionsOf(draft)}<Problems messages={problemsOf(draft)} /></>} />,
     })),
     [actionsOf, every, labels, problemsOf, projectId, rankOf, shown],
   );

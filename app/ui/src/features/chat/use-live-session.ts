@@ -75,7 +75,7 @@ const settled = (live: Live, sessionId: string | null, loaded: ReadSession | und
   const isSame = live.sessionId === sessionId;
   if (sessionId !== null && loaded !== undefined && (!isSame || (loadedAt > live.loadedAt && isCurrent(loaded, live)))) {
     const waited = isSame ? live.ahead.filter(({ at }) => at >= loaded.askedAt) : [];
-    return waited.reduce(after, fromDetail(sessionId, loadedAt, loaded));
+    return waited.reduce((live, heard) => after(live, heard), fromDetail(sessionId, loadedAt, loaded));
   }
   return isSame ? live : EMPTY;
 };
