@@ -208,6 +208,30 @@ fn the_app_checks_a_branch_refuses_a_bad_one_in_words_and_shows_the_one_in_use()
     assert_eq!(diff["diff"]["branch"], "feat/export", "{diff}");
 }
 
+#[test]
+fn the_app_shows_the_changes_whatever_a_persons_git_does_to_its_diffs() {
+    let p = person("branch-diff");
+    let app = App::opened_from(&p, CLAUDE_COPY);
+    let (said, code) = start(&p, &[]);
+    assert_eq!(code, 0, "{said}");
+    let own = worktree(&p).0;
+    std::fs::write(own.join("تصدير.csv"), "one\n").expect("a file");
+    git(&own, &["add", "-A"]);
+    git(&own, &["commit", "-qm", "export"]);
+    for (setting, value) in [
+        ("diff.external", "echo another tool"),
+        ("diff.noprefix", "true"),
+        ("color.ui", "always"),
+    ] {
+        git(&own, &["config", setting, value]);
+    }
+    let at = format!("{}/night-work/diff", app.shifts());
+    let (_, said) = app.call("GET", &at, &Value::Null);
+    let patch = said["diff"]["patch"].as_str().expect("a patch");
+    assert!(patch.contains("\n+++ b/تصدير.csv\n"), "{patch}");
+    assert!(patch.ends_with("\n+one\n"), "{patch}");
+}
+
 /// Whether the disk the project is on takes `A` and `a` for one name.
 fn ignores_case(p: &Person) -> bool {
     p.f.project.join(".git/hEAD").exists()

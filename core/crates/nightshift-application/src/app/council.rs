@@ -5,32 +5,34 @@
 //! site lock; the owner's decisions go on the plan's record through `ns plan-record`. The
 //! council's own record is kept in the app's store, beside the conversations.
 
+mod asking;
+mod following;
+mod members;
+mod opening;
+mod plan_files;
+mod reading;
+mod record;
+mod seats;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
 
-use serde_json::{json, Map, Value};
-
 use nightshift_domain::agent_identity::Seat;
-use nightshift_domain::character::{self as characters, Scope, Work, WorkKind};
 use nightshift_domain::chat::Purpose;
 use nightshift_domain::council::{
     self as domain, Action, Context, Entry, Participant, Replace, Settings, Target, Tools,
 };
 use nightshift_domain::line_ends::one_line;
-use nightshift_domain::punch::shift_name_or;
+use nightshift_infra::agent_process::{app_runs, this_app};
 use nightshift_infra::app_store::{AppStore, Lazy};
+pub use opening::Joining;
+pub use plan_files::{NsPlans, PlanFiles, PlanText, Written};
+use serde_json::{json, Map, Value};
 
 use super::catalog::Sink;
 use super::chat::{Chat, ChatError, SessionTools};
 use super::contract::value;
-
-mod asking;
-mod following;
-mod members;
-mod plan_files;
-mod record;
-pub use plan_files::{NsPlans, PlanFiles, PlanText, Written};
 
 /// Why a council request did not do what was asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -109,22 +111,6 @@ impl Member {
     }
 }
 
-/// Checks that `label` is not empty and that no member but `participant` is called it.
-fn label_free(members: &[Member], participant: &str, label: &str) -> Result<(), CouncilError> {
-    let taken = members
-        .iter()
-        .any(|m| m.p.id != participant && m.p.label.eq_ignore_ascii_case(label.trim()));
-    if label.trim().is_empty() {
-        return Err(CouncilError::Invalid("a participant needs a name".into()));
-    }
-    if taken {
-        return Err(CouncilError::Invalid(format!(
-            "another participant is called {label}: choose another name"
-        )));
-    }
-    Ok(())
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Council {
     id: String,
@@ -163,6 +149,10 @@ pub struct Councils {
     freed: Condvar,
 }
 
+/// The part of a council's record that names who was asked and has not answered yet, and by which
+/// app.
+const OWING: &str = "owing";
+
 fn now() -> String {
     nightshift_infra::clock::utc_millis()
 }
@@ -171,6 +161,40 @@ fn tools() -> Tools {
     Tools {
         read: value("COUNCIL_TOOLS", "read").to_owned(),
         edit: value("COUNCIL_TOOLS", "edit").to_owned(),
+    }
+}
+
+impl Live {
+    /// Who still owes an answer: whoever is in a turn, and in a round everyone its question went to
+    /// who has not had one.
+    fn owing(&self) -> BTreeSet<String> {
+        let mut owing = self.answering.clone();
+        if !self.busy || self.stopping {
+            return owing;
+        }
+        for (entry, _) in &self.council.entries {
+            match entry {
+                Entry::Asked { question, to, .. } if *question == self.council.questions => {
+                    owing.extend(to.iter().cloned());
+                }
+                Entry::Answered {
+                    question,
+                    participant,
+                    ..
+                } if *question == self.council.questions
+                    && !self.answering.contains(participant) =>
+                {
+                    owing.remove(participant);
+                }
+                Entry::Unanswered { participant, .. } | Entry::Left { participant }
+                    if !self.answering.contains(participant) =>
+                {
+                    owing.remove(participant);
+                }
+                _ => {}
+            }
+        }
+        owing
     }
 }
 
@@ -271,17 +295,6 @@ impl Council {
     }
 }
 
-/// One participant a council's start or a join names.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Joining {
-    pub seat: Seat,
-    pub label: Option<String>,
-    pub groups: Vec<String>,
-    pub context: Option<Context>,
-    /// The character it alone acts as; `None` follows the project's or the person's choice.
-    pub character: Option<String>,
-}
-
 /// A change to one participant; `context: Some(None)` follows the council again, and
 /// `character: Some(None)` follows the project's or the person's choice again.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -364,21 +377,23 @@ impl Councils {
         self.store.with(work).map_err(CouncilError::Store)
     }
 
-    /// Load the councils kept from earlier runs of the app; no round is going on in any.
+    /// Load the councils kept from earlier runs of the app; no round is going on in any, and one the
+    /// app closed in says who gave no answer. One this version cannot read, such as a newer one's,
+    /// is left out and does not keep the app from opening.
     ///
     /// # Errors
-    /// A council's record cannot be read.
+    /// The store cannot be read.
     pub fn load(&self) -> Result<(), CouncilError> {
         for (id, text) in self.with_store(AppStore::councils)? {
-            let council = serde_json::from_str::<Value>(&text)
-                .ok()
-                .as_ref()
-                .and_then(Council::from_json)
-                .ok_or_else(|| {
-                    CouncilError::Store(format!("the planning council {id} cannot be read"))
-                })?;
+            let read = serde_json::from_str::<Value>(&text).unwrap_or_default();
+            let Some(council) = Council::from_json(&read) else {
+                eprintln!(
+                    "ns ui: the planning council {id} is left out, and its record stays as it is: this version cannot read it"
+                );
+                continue;
+            };
             self.lock().insert(
-                id,
+                id.clone(),
                 Live {
                     council,
                     busy: false,
@@ -387,17 +402,44 @@ impl Councils {
                     to_verify: Vec::new(),
                 },
             );
+            self.close_turns(&id, &read[OWING]);
         }
         self.follow_plans(|_| true);
         Ok(())
     }
 
+    /// Say of each participant that its record, `owing`, names as asked by an app that has closed
+    /// since that it gave no answer. A round another running app is in is that app's own.
+    fn close_turns(&self, id: &str, owing: &Value) {
+        let app = owing["app"].as_str().unwrap_or_default();
+        if app != this_app() && app_runs(app) {
+            return;
+        }
+        for participant in owing["participants"].as_array().into_iter().flatten() {
+            let Some(participant) = participant.as_str().map(str::to_owned) else {
+                continue;
+            };
+            self.record(
+                id,
+                Entry::Unanswered {
+                    participant,
+                    why: None,
+                },
+            );
+        }
+    }
+
     /// Keep the council as it stands and tell the screens it changed.
     fn keep(&self, id: &str) {
-        let Some(council) = self.lock().get(id).map(|l| l.council.clone()) else {
+        let Some((council, owing)) = self.lock().get(id).map(|l| (l.council.clone(), l.owing()))
+        else {
             return;
         };
-        let kept = self.with_store(|store| store.put_council(id, &council.to_json().to_string()));
+        let mut record = council.to_json();
+        if !owing.is_empty() {
+            record[OWING] = json!({ "app": this_app(), "participants": owing });
+        }
+        let kept = self.with_store(|store| store.put_council(id, &record.to_string()));
         if let Err(e) = kept {
             eprintln!("ns ui: keeping the planning council {id} failed: {e:?}");
         }
@@ -507,243 +549,6 @@ impl Councils {
         self.chat
             .entitle(session, &format!("{plan} · {label}"))
             .map_err(from_chat)
-    }
-
-    /// The character `id`, as a participant is given it now.
-    fn bound(&self, id: &str) -> Result<Bound, CouncilError> {
-        let book = self.chat.book().map_err(from_chat)?;
-        let c = book.usable(id).map_err(CouncilError::Invalid)?;
-        Ok(Bound {
-            id: c.id.clone(),
-            name: c.name.clone(),
-            at: now(),
-        })
-    }
-
-    /// Every participant given the character `id`, as it was when it was given: newest first.
-    #[must_use]
-    pub fn bound_to(&self, id: &str) -> Vec<Work> {
-        let holds = |c: &Council| {
-            c.members
-                .iter()
-                .any(|m| m.character.as_ref().is_some_and(|b| b.id == id))
-        };
-        let work = self
-            .those(holds)
-            .iter()
-            .flat_map(|(c, _)| {
-                let title = self.title(c);
-                c.members.iter().filter_map(move |m| {
-                    let b = m.character.as_ref().filter(|b| b.id == id)?;
-                    Some(Work {
-                        kind: WorkKind::Participant,
-                        id: m.p.id.clone(),
-                        council: Some(c.id.clone()),
-                        title: format!("{title} · {}", m.p.label),
-                        host: m.seat.host.clone(),
-                        model: m.seat.model.clone(),
-                        name_then: b.name.clone(),
-                        at: b.at.clone(),
-                    })
-                })
-            })
-            .collect();
-        characters::newest_first(work)
-    }
-
-    /// Start a council on one of `project_id`'s waiting plans with `joining`, its settings
-    /// `settings` laid over the defaults. Answers its id.
-    ///
-    /// # Errors
-    /// No such project or plan, a participant whose seat cannot hold a conversation, or settings
-    /// that are not ones.
-    pub fn start(
-        &self,
-        project_id: &str,
-        plan_key: &str,
-        joining: &[Joining],
-        settings: Option<&Value>,
-    ) -> Result<String, CouncilError> {
-        let project = super::projects::by_id(project_id)
-            .map_err(|e| CouncilError::Store(format!("{e:?}")))?
-            .ok_or_else(|| CouncilError::Unknown(project_id.to_owned()))?;
-        let project_path = PathBuf::from(&project.path);
-        let plan = self
-            .plans
-            .read(&project_path, plan_key)
-            .map_err(|_| CouncilError::Unknown(plan_key.to_owned()))?;
-        let identity = self
-            .plans
-            .identity(&project_path, plan_key)
-            .map_err(CouncilError::Store)?;
-        let defaults = Settings::default();
-        let settings = match settings {
-            Some(change) => defaults.with(change).map_err(CouncilError::Invalid)?,
-            None => defaults.clone(),
-        };
-        let title = shift_name_or(&plan.text, plan_key);
-        let mut members = Vec::new();
-        let seated = joining
-            .iter()
-            .enumerate()
-            .try_for_each(|(at, j)| -> Result<(), CouncilError> {
-                let m = self
-                    .member(&project.id, &title, j, &members)
-                    .map_err(|e| of_seat(e, at + 1))?;
-                members.push(m);
-                Ok(())
-            })
-            .and_then(|()| {
-                let everyone: Vec<Participant> = members.iter().map(|m| m.p.clone()).collect();
-                settings
-                    .naming(&everyone, &defaults)
-                    .map_err(CouncilError::Invalid)
-            });
-        let settings = match seated {
-            Ok(settings) => settings,
-            Err(e) => {
-                self.unseat(&members);
-                return Err(e);
-            }
-        };
-        let id = nightshift_infra::ids::random_id();
-        let council = Council {
-            id: id.clone(),
-            project_id: project.id,
-            project: project_path,
-            plan_key: plan_key.to_owned(),
-            plan: identity,
-            title,
-            created_at: now(),
-            settings,
-            members,
-            entries: Vec::new(),
-            questions: 0,
-        };
-        self.lock().insert(
-            id.clone(),
-            Live {
-                council,
-                busy: false,
-                stopping: false,
-                answering: BTreeSet::new(),
-                to_verify: Vec::new(),
-            },
-        );
-        self.keep(&id);
-        Ok(id)
-    }
-
-    /// Take back the conversations of participants whose council did not start.
-    fn unseat(&self, members: &[Member]) {
-        for m in members {
-            if let Err(e) = self.chat.delete(&m.session) {
-                eprintln!(
-                    "ns ui: the conversation {} of a council that did not start stayed: {e:?}",
-                    m.session
-                );
-            }
-        }
-    }
-
-    /// Every council of a project, or of every project, newest first.
-    #[must_use]
-    pub fn list(&self, project_id: Option<&str>) -> Vec<Value> {
-        self.follow_plans(|c| c.plan.is_some() && project_id.is_none_or(|p| c.project_id == p));
-        let mut all = self.those(|c| project_id.is_none_or(|p| c.project_id == p));
-        all.sort_by(|(a, _), (b, _)| b.created_at.cmp(&a.created_at));
-        all.iter().map(|(c, busy)| self.summary(c, *busy)).collect()
-    }
-
-    /// The councils `wanted` picks as they stand, each with whether a round is going on.
-    fn those(&self, wanted: impl Fn(&Council) -> bool) -> Vec<(Council, bool)> {
-        self.lock()
-            .values()
-            .filter(|l| wanted(&l.council))
-            .map(|l| (l.council.clone(), l.busy))
-            .collect()
-    }
-
-    /// What the council is called: what its plan is called now, a shift's title once it started;
-    /// the title it had at the council's start when neither is there any more.
-    fn title(&self, c: &Council) -> String {
-        self.plans
-            .title(&c.project, c.plan_name())
-            .unwrap_or_else(|why| {
-                eprintln!(
-                    "ns ui: what the plan of the planning council {} is called could not be read: {why}",
-                    c.id
-                );
-                None
-            })
-            .unwrap_or_else(|| c.title.clone())
-    }
-
-    fn summary(&self, c: &Council, busy: bool) -> Value {
-        json!({ "id": c.id, "projectId": c.project_id, "planKey": c.plan_key, "title": self.title(c), "createdAt": c.created_at, "busy": busy })
-    }
-
-    /// A council as the screens show it.
-    ///
-    /// # Errors
-    /// No such council.
-    pub fn detail(&self, id: &str) -> Result<Value, CouncilError> {
-        self.follow_plans(|c| c.id == id);
-        let (council, busy, answering) =
-            self.with_council(id, |l| Ok((l.council.clone(), l.busy, l.answering.clone())))?;
-        let editors: BTreeSet<String> =
-            domain::editors(&council.participants(), &council.settings.editing)
-                .iter()
-                .map(|p| p.id.clone())
-                .collect();
-        let participants = council
-            .members
-            .iter()
-            .map(|m| {
-                let state = if m.p.left {
-                    "left"
-                } else if m.spent {
-                    "stopped"
-                } else if answering.contains(&m.p.id) {
-                    "answering"
-                } else {
-                    "idle"
-                };
-                // Its conversation's choice is the participant's own, when it has one.
-                let mut character = self.chat.session(&m.session).map_err(from_chat)?.character;
-                if m.character.is_some() && character.from == Some(Scope::Session) {
-                    character.from = Some(Scope::Participant);
-                }
-                Ok(json!({
-                    "id": m.p.id, "label": m.p.label, "seat": m.seat.to_json(), "sessionId": m.session,
-                    "groups": m.p.groups, "context": m.p.context.map(record::context_key),
-                    "state": value("PARTICIPANT_STATES", state), "edits": editors.contains(&m.p.id),
-                    "usedTokens": m.used, "character": character.to_json(),
-                }))
-            })
-            .collect::<Result<Vec<Value>, CouncilError>>()?;
-        let revision = self
-            .plans
-            .read(&council.project, council.plan_name())
-            .ok()
-            .map(|p| p.revision);
-        let running: Map<String, Value> = self
-            .chat
-            .running()
-            .into_iter()
-            .map(|(h, n)| (h, json!(n)))
-            .collect();
-        Ok(json!({
-            "council": self.summary(&council, busy),
-            "settings": council.settings.to_json(),
-            "participants": participants,
-            "entries": council.entries.iter().map(|(e, at)| record::entry_json(e, at)).collect::<Vec<_>>(),
-            "planRevision": revision,
-            "capacity": {
-                "cpus": std::thread::available_parallelism().map_or(1, std::num::NonZero::get),
-                "running": running,
-            },
-        }))
     }
 
     /// Change the council's settings: the parts named are set, the rest stay. A participant that
@@ -1013,105 +818,6 @@ impl Councils {
             .get(id)
             .map_or_else(|| participant.to_owned(), |l| l.council.label(participant))
     }
-
-    /// The council and participant a conversation belongs to.
-    fn seat_of(&self, session: &str) -> Option<(String, String, bool)> {
-        let all = self.lock();
-        all.values().find_map(|l| {
-            let c = &l.council;
-            let m = c
-                .members
-                .iter()
-                .find(|m| m.session == session && !m.p.left)?;
-            let edits = domain::editors(&c.participants(), &c.settings.editing)
-                .iter()
-                .any(|p| p.id == m.p.id);
-            Some((c.id.clone(), m.p.id.clone(), edits))
-        })
-    }
-
-    /// Edit the plan for `participant`: from the revision it names, under the lock every writer
-    /// uses. A revision the plan has moved on from is refused with the plan as it now stands.
-    ///
-    /// # Errors
-    /// What the agent should do: read the plan again, or fix an edit whose text is not found.
-    pub fn edit_plan(
-        &self,
-        id: &str,
-        participant: &str,
-        revision: &str,
-        edits: &[Replace],
-    ) -> Result<String, String> {
-        let (project, key) = self
-            .lock()
-            .get(id)
-            .map(|l| (l.council.project.clone(), l.council.plan_name().to_owned()))
-            .ok_or_else(|| format!("no council {id}"))?;
-        let stale = |now: &PlanText| {
-            format!(
-            "The plan has moved on to revision {}; your edit was made on revision {revision} and was not written. Read it again and make your change on revision {}. The plan now:\n\n{}",
-            now.revision, now.revision, now.text
-        )
-        };
-        let base = self.plans.read(&project, &key)?;
-        if base.revision != revision {
-            self.record(
-                id,
-                Entry::Edited {
-                    participant: participant.to_owned(),
-                    from: revision.to_owned(),
-                    to: None,
-                },
-            );
-            return Err(stale(&base));
-        }
-        let next = domain::apply_edits(&base.text, edits)?;
-        match self.plans.write(&project, &key, revision, &next)? {
-            Written::Saved(to) => {
-                self.record(
-                    id,
-                    Entry::Edited {
-                        participant: participant.to_owned(),
-                        from: revision.to_owned(),
-                        to: Some(to.clone()),
-                    },
-                );
-                let idle = self
-                    .with_council(id, |l| {
-                        l.to_verify.push((participant.to_owned(), to.clone()));
-                        Ok(!l.busy)
-                    })
-                    .unwrap_or(false);
-                // With no round going on, the read-back happens now; otherwise when the round ends.
-                if idle {
-                    if let Some(me) = self.me.upgrade() {
-                        let cid = id.to_owned();
-                        std::thread::spawn(move || me.verify_pending(&cid));
-                    }
-                }
-                Ok(to)
-            }
-            Written::Stale(now) => {
-                self.record(
-                    id,
-                    Entry::Edited {
-                        participant: participant.to_owned(),
-                        from: revision.to_owned(),
-                        to: None,
-                    },
-                );
-                Err(stale(&now))
-            }
-        }
-    }
-}
-
-/// Says which participant of a council's start a refusal is about, by its place from 1.
-fn of_seat(e: CouncilError, at: usize) -> CouncilError {
-    match e {
-        CouncilError::Invalid(why) => CouncilError::Invalid(format!("participant {at}: {why}")),
-        other => other,
-    }
 }
 
 impl SessionTools for Councils {
@@ -1172,20 +878,23 @@ impl SessionTools for Councils {
             ));
         }
         let revision = args.get("revision").and_then(Value::as_str).unwrap_or("");
+        // One edit that cannot be read leaves all of them unwritten, so none is lost unseen.
         let parsed: Option<Vec<Replace>> =
-            args.get("edits").and_then(Value::as_array).map(|list| {
-                list.iter()
-                    .filter_map(|e| {
-                        Some(Replace {
-                            find: e.get("find")?.as_str()?.to_owned(),
-                            replace: e.get("replace")?.as_str()?.to_owned(),
+            args.get("edits")
+                .and_then(Value::as_array)
+                .and_then(|list| {
+                    list.iter()
+                        .map(|e| {
+                            Some(Replace {
+                                find: e.get("find")?.as_str()?.to_owned(),
+                                replace: e.get("replace")?.as_str()?.to_owned(),
+                            })
                         })
-                    })
-                    .collect()
-            });
+                        .collect()
+                });
         let Some(edits) = parsed.filter(|e| !e.is_empty()) else {
             return Some(Err(
-                "name the revision and at least one edit with find and replace".to_owned(),
+                "nothing was written: name the revision and at least one edit, each with find and replace".to_owned(),
             ));
         };
         Some(

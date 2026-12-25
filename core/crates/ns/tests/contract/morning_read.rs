@@ -128,7 +128,7 @@ fn review_groups_match_the_shell() {
     std::fs::write(&l, log).expect("log");
     let theirs = awk(READ, &[("op", "review"), ("fs", FS)], &[&m, &l]);
     std::fs::remove_dir_all(&dir).expect("the folder goes");
-    let h = review(&marks, log);
+    let h = review(&marks, &|_| None, log);
     let mut ours = format!("{}{FS}{}\n", h.first, h.last);
     for g in &h.groups {
         let key = match &g.owner {

@@ -1,9 +1,11 @@
 //! Messages between the owner and a running shift: one file per shift that both sides append to and
 //! nobody rewrites, the owner's lines under `## Owner · <time>` and the worker's under
-//! `## Agent · <time>`, the text between headings kept exactly as written.
+//! `## Agent · <time>`, the text between headings kept as written but for a line that reads as one.
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write as _};
+
+use nightshift_domain::shift_records::message_text;
 
 use crate::clock::{local_now, Precision};
 use crate::site::Site;
@@ -49,9 +51,10 @@ pub fn append(site: &Site, who: Author, text: &str) -> io::Result<()> {
         out.write_all(b"# Messages\n")?;
     }
     let message = format!(
-        "\n{}{}\n\n{text}\n",
+        "\n{}{}\n\n{}\n",
         who.heading(),
-        local_now(Precision::Second)
+        local_now(Precision::Second),
+        message_text(text)
     );
     out.write_all(message.as_bytes())
 }

@@ -8,7 +8,6 @@ export type ScheduleScope = (typeof SCHEDULE_SCOPES)[keyof typeof SCHEDULE_SCOPE
 export const CADENCES = ["minutes", "hours", "daily", "weekly", "monthly", "once"] as const;
 /** The weekday names a weekly schedule lists, in the order `Date.getDay()` numbers them. */
 export const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
-export type Weekday = (typeof WEEKDAYS)[number];
 export type Cadence = (typeof CADENCES)[number];
 
 /**

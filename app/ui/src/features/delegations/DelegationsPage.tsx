@@ -6,6 +6,7 @@ import type { Delegation, DelegationChange } from "@contracts/delegation";
 import type { Receipt } from "@contracts/catalog";
 import { RECEIPT_STATUSES } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
+import { MINUTE_MS } from "@core/time";
 import { Badge, Button, Group, Stack, Text } from "@mantine/core";
 import { Dialog } from "@shared/ui/Dialog";
 import { reportError } from "@shared/api/report-error";
@@ -16,11 +17,13 @@ import { answersDecisions, useChangeWords } from "@shared/delegation/change-word
 import { useRepresentativeName } from "@shared/delegation/OnBehalf";
 import { useDelegationNames } from "@shared/delegation/use-names";
 import { useFormat } from "@shared/format";
+import { useNow } from "@shared/hooks/use-now";
 import { useSettingsTrail } from "@shared/more-pages";
 import { PageHeading, PagePrimary } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
+import { useUnsaved } from "@shared/ui/use-unsaved";
 import { IconPencil } from "@tabler/icons-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
@@ -31,7 +34,7 @@ import { changeOf, DELEGATION_STANDINGS, type DelegationDraft, draftOf, EMPTY_DR
 import { useDelegationActions } from "./use-delegation-actions";
 
 /** Every change the page makes, each followed by reading the delegations again. */
-export const useDelegationChanges = () => {
+const useDelegationChanges = () => {
   const queryClient = useQueryClient();
   const after = async (change: Promise<unknown>): Promise<unknown> => {
     const result = await change;
@@ -73,30 +76,30 @@ const usePersonCall = () => {
     },
     [catalog, problemOf, tCommon],
   );
-  return { run, pending, error };
+  const clear = useCallback(() => { setError(null); }, []);
+  return { run, pending, error, clear };
 };
-
-/** The names a list of ids reads as, each said once, or the words for all of them when it is empty. */
-const namesOf = (ids: readonly string[], lookup: (id: string) => string, every: string): string => (ids.length === 0 ? every : [...new Set(ids.map(lookup))].join(", "));
 
 /** What a delegation covers, each as a person reads it. */
 const useDelegationWords = () => {
   const { t } = useTranslation(NAMESPACES.delegation);
   const format = useFormat();
+  /** The names a list of ids reads as, each said once, or the words for all of them when it is empty. */
+  const listed = (ids: readonly string[], lookup: (id: string) => string, every: string): string => (ids.length === 0 ? every : format.names([...new Set(ids.map(lookup))]));
   const nameOf = useRepresentativeName();
   const says = useChangeWords();
   const names = useDelegationNames();
   return {
     who: (delegation: Delegation) => nameOf(delegation.representative),
-    projects: (delegation: Delegation) => namesOf(delegation.projects, names.projectName, t("form.everyProject")),
+    projects: (delegation: Delegation) => listed(delegation.projects, names.projectName, t("form.everyProject")),
     actions: (delegation: Delegation) => {
       if (!makesChanges(delegation.level)) return t("list.noChange");
       if (delegation.actions.length === 0) return t(delegation.decisions ? "list.everyChange" : "list.everyChangeButDecisions");
       // An answer it names and may not give is no change it can make.
       const allowed = delegation.actions.filter((key) => delegation.decisions || !answersDecisions([key]));
-      return namesOf(allowed, (key) => says(key, t("form.otherChange", { name: key })), t("list.noChange"));
+      return listed(allowed, (key) => says(key, t("form.otherChange", { name: key })), t("list.noChange"));
     },
-    sessions: (delegation: Delegation) => !makesChanges(delegation.level) ? t("list.noChange") : namesOf(delegation.sessions, (id) => names.sessionTitle(id), t("form.everySession")),
+    sessions: (delegation: Delegation) => !makesChanges(delegation.level) ? t("list.noChange") : listed(delegation.sessions, (id) => names.sessionTitle(id), t("form.everySession")),
     until: (delegation: Delegation) => {
       if (delegation.conversation !== null) return t("list.withConversation", { title: names.sessionTitle(delegation.conversation) });
       return delegation.until === null ? t("list.untilRevoked") : t("list.until", { at: format.dateTime(delegation.until) });
@@ -208,15 +211,20 @@ export const DelegationsPage = () => {
   const list = delegations.data?.delegations;
   useDelegationActions(list, changes);
   const words = useDelegationWords();
+  // One that ends while the page is open is shown as ended.
+  const minute = useNow(true, MINUTE_MS);
+  const { setTyped, done, close, question } = useUnsaved(() => {
+    setEditing(null);
+    save.clear();
+  });
   const onEdit = useCallback((delegation: Delegation) => { setEditing({ kind: "change", delegation }); }, []);
   const columns = useMemo(() => delegationColumns(t, tCommon("columns.actions"), words, onEdit), [t, tCommon, words, onEdit]);
   const card = useCallback((delegation: Delegation) => <DelegationCard delegation={delegation} words={words} onEdit={onEdit} />, [words, onEdit]);
   // The ones in force come first; one that ended or was revoked stays listed for what it once allowed.
-  const rows = useMemo(() => [...(list ?? [])].sort((left, right) => Number(standsNow(left) !== DELEGATION_STANDINGS.active) - Number(standsNow(right) !== DELEGATION_STANDINGS.active)), [list]);
-  const submit = (draft: DelegationDraft) => {
-    if (editing === null) return;
-    const call = editing.kind === "grant" ? save.run("delegation.grant", { ...grantOf(draft) }) : save.run("delegation.change", { id: editing.delegation.id, ...changeOf(editing.delegation, draft) });
-    void call.then((done) => { if (done) setEditing(null); });
+  const rows = useMemo(() => [...(list ?? [])].sort((left, right) => Number(standsNow(left) !== DELEGATION_STANDINGS.active) - Number(standsNow(right) !== DELEGATION_STANDINGS.active)), [list, minute]);
+  const submit = (draft: DelegationDraft): Promise<boolean> => {
+    if (editing === null) return Promise.resolve(false);
+    return editing.kind === "grant" ? save.run("delegation.grant", { ...grantOf(draft) }) : save.run("delegation.change", { id: editing.delegation.id, ...changeOf(editing.delegation, draft) });
   };
   return (
     <Stack gap="lg">
@@ -234,20 +242,23 @@ export const DelegationsPage = () => {
       <Section title={t("history.label")}>
         <CallHistory />
       </Section>
-      <Dialog opened={editing !== null} onClose={() => { setEditing(null); }} title={editing?.kind === "change" ? t("actions.changeOf", { name: words.who(editing.delegation) }) : t("actions.grantNew")} size="lg">
+      <Dialog opened={editing !== null} onClose={close} title={editing?.kind === "change" ? t("actions.changeOf", { name: words.who(editing.delegation) }) : t("actions.grantNew")} size="lg">
         {editing !== null && (
           <Stack gap="sm">
             <DelegationForm
               initial={editing.kind === "change" ? draftOf(editing.delegation) : EMPTY_DRAFT}
               granting={editing.kind === "grant"}
               busy={save.pending}
+              onTyped={setTyped}
               onSave={submit}
-              onCancel={() => { setEditing(null); }}
+              onSaved={done}
+              onCancel={close}
             />
             {save.error !== null && <StateView state={{ kind: "failed", message: save.error }} />}
           </Stack>
         )}
       </Dialog>
+      {question}
     </Stack>
   );
 };

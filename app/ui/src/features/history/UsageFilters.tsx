@@ -3,14 +3,14 @@ import { Select, Stack, TextInput } from "@mantine/core";
 import { ClearFilters, FilterPopover, ShapeTools } from "@shared/table/TableTools";
 import { IN_POPOVER } from "@shared/ui/in-popover";
 import { useClearButtons } from "@shared/ui/use-clear-button";
-import { useSearchParams } from "react-router";
+import { useAddressParams } from "@shared/hooks/use-address-params";
 import { useTranslation } from "react-i18next";
 import { dayValue, defaultRange, PERIODS, type ModelChoice, type Period } from "./usage-filter";
 
 /** Where the History page keeps its filter in the address, so a reload or a shared link keeps it. */
 const PARAMS = { period: "period", from: "from", to: "to", model: "model", project: "project", teammate: "teammate" } as const;
 
-export interface UsageFilterState {
+interface UsageFilterState {
   readonly period: Period;
   readonly from: string | null;
   readonly to: string | null;
@@ -27,7 +27,7 @@ const isPeriod = (value: string | null): value is Period => value !== null && PE
 
 /** The History filter as the address holds it, and the ways to change it. Defaults leave the address clean. */
 export const useUsageFilterState = () => {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useAddressParams();
   const asked = params.get(PARAMS.period);
   const state: UsageFilterState = {
     period: isPeriod(asked) ? asked : PERIODS.all,

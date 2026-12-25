@@ -1,9 +1,13 @@
 //! Migrating the catalogs and plan records: where each now belongs, and the links that follow it.
 
-use nightshift_domain::migrate::carried;
+use std::path::Path;
 
-use super::{carried_first, entry, is_plain_file, under, Moves, Path, Plan, Record};
+use nightshift_domain::migrate::{carried, Record};
+
+use super::moves::{carried_first, under, Moves};
+use super::{entry, Plan};
 use crate::older_records::{self, Older, Owner};
+use crate::state_dir::is_plain_file;
 
 impl Plan<'_> {
     /// The owner's top-level catalog entries, in the project and in the user folder, bound for the
@@ -118,9 +122,12 @@ impl Plan<'_> {
 
     /// The archive folder the project's rules name, else the layout's.
     pub(super) fn archive_root(&self) -> String {
-        self.rules_value("archive", "root")
-            .map(|r| r.trim_end_matches('/').to_owned())
-            .or_else(|| self.cur("archive"))
-            .unwrap_or_default()
+        let named = || {
+            self.rules_value("archive", "root")
+                .map(|r| r.trim_end_matches('/').to_owned())
+                .or_else(|| self.cur("archive"))
+                .unwrap_or_default()
+        };
+        self.archive.get_or_init(named).clone()
     }
 }

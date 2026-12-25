@@ -1,10 +1,10 @@
 import type { AgentConnection, AgentInfo, AgentModel, AgentsOverview, Seat } from "@contracts/agents";
-import { AGENT_PATHS, CONNECTION_KINDS, CONNECTIONS, SIGN_IN_RUNS, SIGN_IN_STATES, seatOf, seatText, TRY_ANSWERS } from "@contracts/agents";
+import { AGENT_PATHS, CONNECTION_KINDS, CONNECTIONS, HOOK_STATES, SIGN_IN_RUNS, SIGN_IN_STATES, seatOf, seatText, TRY_ANSWERS } from "@contracts/agents";
 import type { ModelRole } from "@contracts/settings";
 import { modelConnectionKey } from "@contracts/settings";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { SECOND_MS } from "@core/time";
-import { type UseQueryResult, useQueries, useQuery } from "@tanstack/react-query";
+import { type QueryClient, queryOptions, type UseQueryResult, useQueries, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { getJson } from "../api/client";
 import { useModelPreferences } from "../settings/use-settings";
@@ -29,9 +29,32 @@ interface AgentReading {
   readonly fresh?: boolean;
 }
 
-const reading = ({ fresh = false }: AgentReading) => (fresh ? { staleTime: AGENT_ANSWER_MS, refetchOnMount: "always" as const } : { staleTime: AGENT_ANSWER_MS });
+const overviewQuery = queryOptions({ queryKey: QUERY_KEYS.agents, queryFn: ({ signal }) => getJson<AgentsOverview>(AGENT_PATHS.agents, signal), staleTime: AGENT_ANSWER_MS });
+const agentQuery = (host: string) => queryOptions({ queryKey: QUERY_KEYS.agent(host), queryFn: ({ signal }) => getJson<AgentInfo>(AGENT_PATHS.agent(host), signal), staleTime: AGENT_ANSWER_MS });
 
-export const useAgentsOverview = (how: AgentReading = {}) => useQuery({ queryKey: QUERY_KEYS.agents, queryFn: ({ signal }) => getJson<AgentsOverview>(AGENT_PATHS.agents, signal), ...reading(how) });
+/**
+ * The agents once every one was asked, for a choice that would be wrong while some still answer. One
+ * whose answer cannot be read is left out: it can be given nothing now.
+ */
+export const readAgents = async (client: QueryClient): Promise<readonly AgentInfo[]> => {
+  const { hosts } = await client.query(overviewQuery);
+  const answers = await Promise.allSettled(hosts.map((host) => client.query(agentQuery(host))));
+  return answers.flatMap((answer) => (answer.status === "fulfilled" ? [answer.value] : []));
+};
+
+const reading = ({ fresh = false }: AgentReading) => (fresh ? { refetchOnMount: "always" as const } : {});
+
+/** Whether an agent still needs something a person does outside the app: installing it, signing in from a terminal, or Nightshift and its hooks in it. */
+const needsPerson = (agent: AgentInfo): boolean =>
+  standingOf(agent) !== AGENT_STANDINGS.ready || !agent.plugin.installed || !agent.plugin.compatible || agent.plugin.hooks !== HOOK_STATES.on;
+
+/** A page that reads the agents afresh asks again, when the person comes back to it, each one they may just have set up. */
+const readingAgent = (how: AgentReading) =>
+  how.fresh === true
+    ? { ...reading(how), refetchOnWindowFocus: ({ state }: { readonly state: { readonly data: AgentInfo | undefined } }) => (state.data === undefined || needsPerson(state.data) ? ("always" as const) : false) }
+    : {};
+
+export const useAgentsOverview = (how: AgentReading = {}) => useQuery({ ...overviewQuery, ...reading(how) });
 
 /** An agent's name as a person reads it, known before the agent's own CLI answers; its id until then. */
 export const useAgentTitle = (): ((host: string) => string) => {
@@ -47,7 +70,7 @@ export const useAgents = (how: AgentReading = {}) => {
   const overview = useAgentsOverview(how);
   const hosts = overview.data?.hosts ?? [];
   const queries = useQueries({
-    queries: hosts.map((host) => ({ queryKey: QUERY_KEYS.agent(host), queryFn: ({ signal }) => getJson<AgentInfo>(AGENT_PATHS.agent(host), signal), refetchInterval: ({ state }: { readonly state: { readonly data: AgentInfo | undefined } }) => (state.data?.signingIn.state === SIGN_IN_RUNS.running ? SIGNING_IN_POLL_MS : false), ...reading(how) })),
+    queries: hosts.map((host) => ({ ...agentQuery(host), refetchInterval: ({ state }: { readonly state: { readonly data: AgentInfo | undefined } }) => (state.data?.signingIn.state === SIGN_IN_RUNS.running ? SIGNING_IN_POLL_MS : false), ...readingAgent(how) })),
   });
   // useQueries answers one query per host, in the hosts' order.
   const entries: AgentEntry[] = hosts.flatMap((host, index) => {
@@ -61,7 +84,7 @@ export const useAgents = (how: AgentReading = {}) => {
 
 /** How an agent stands for work: `unknown` when nothing reads its sign-in and it was never tried. */
 export const AGENT_STANDINGS = { ready: "ready", unknown: "unknown", missing: "missing", signedOut: TRY_ANSWERS.signedOut, outOfUsage: TRY_ANSWERS.outOfUsage, silent: TRY_ANSWERS.silent, failed: TRY_ANSWERS.failed } as const;
-export type AgentStanding = (typeof AGENT_STANDINGS)[keyof typeof AGENT_STANDINGS];
+type AgentStanding = (typeof AGENT_STANDINGS)[keyof typeof AGENT_STANDINGS];
 
 /** An agent's standing, from what came back when it was last tried, else from what its CLI says of its sign-in. */
 export const standingOf = (agent: Pick<AgentInfo, "installed" | "connection" | "signedIn" | "lastTry">): AgentStanding => {
@@ -104,8 +127,8 @@ export const useModelName = (): ((id: string) => string) => {
 const MILLION = 1_000_000;
 const THOUSAND = 1_000;
 
-/** A context window as a picker shows it: 1M, 272K. */
-const windowText = (tokens: number): string => (tokens >= MILLION ? `${String(tokens / MILLION)}M` : `${String(Math.round(tokens / THOUSAND))}K`);
+/** A context window as a picker shows it, written as the ring writes a million: 1M, 1.05M, 272K. */
+const windowText = (tokens: number): string => (tokens >= MILLION ? `${String(Number((tokens / MILLION).toFixed(2)))}M` : `${String(Math.round(tokens / THOUSAND))}K`);
 
 /** A model as a picker offers it: its name, and its context window when the agent states one, such as "Fable 5.2 · 1M". */
 export const modelChoiceLabel = (model: AgentModel): string => (model.contextWindow === null || modelLabel(model).endsWith(` · ${windowText(model.contextWindow)}`) ? modelLabel(model) : `${modelLabel(model)} · ${windowText(model.contextWindow)}`);
@@ -142,7 +165,7 @@ export interface ModelChoice {
 }
 
 /** What a model picker offers of one agent. */
-export interface ChoiceOptions {
+interface ChoiceOptions {
   /** Also the agent's other connections that are set up, each with its own models; without it, the default connection only. */
   readonly connections?: boolean;
   /** Only agents that offer this. */

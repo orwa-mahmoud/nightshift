@@ -3,6 +3,9 @@
 //! lease or the plan room. A path is a hit only when its canonical absolute form is the file's own,
 //! so `//`, `/./`, `/../`, backslashes and symlinks on the way cannot slip past.
 
+mod paths;
+mod payload;
+
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -16,11 +19,13 @@ use nightshift_domain::hardhat_place::{by_default_name, taken, Records};
 use nightshift_domain::hardhat_text::{self as text, normalize};
 use nightshift_domain::layout::{LINK_FILE, STATE_FOLDER};
 use regex::Regex;
-use serde_json::Value;
 
 use crate::evidence::glob;
 use crate::projects::{list_file, LIST_FILE};
 use crate::site::Site;
+use paths::{absolute, called_from, lex_abs, slashed, there};
+
+pub use payload::{payload_targets, payload_texts, Target};
 
 /// The control files a shift guards, by layout key.
 pub const CONTROL_KEYS: &[&str] = &[
@@ -38,10 +43,13 @@ pub const CONTROL_KEYS: &[&str] = &[
     "punch-list",
     "deadline-change",
 ];
+
 /// The folders a shift guards with everything in them, by layout key.
 const CONTROL_FOLDERS: [&str; 2] = ["item-sessions", "owner-requests"];
+
 /// The files that can say where a project keeps its records: its link, and the person's list.
 const POINTERS: [&str; 2] = [LINK_FILE, LIST_FILE];
+
 /// Tools that only read.
 pub const READONLY_TOOLS: &[&str] = &[
     "Read",
@@ -65,36 +73,28 @@ static CONTROL_PREFILTER: LazyLock<Regex> = LazyLock::new(|| {
         r"(STOP|\.shift-armed|\.ended|\.shift-session|\.shift-worker|work-target|work-mode|shift-policy\.json|shift-defaults\.json|deadline|punch-list\.md|owner-requests|\.?budget\.tsv|\.?item-sessions)",
     )
 });
+
 static DELETE_VERB: LazyLock<Regex> = LazyLock::new(|| {
-    re(r"(^|[;&|()[:space:]])(rm|rmdir|unlink|mv|Remove-Item|Move-Item|Rename-Item)([[:space:]]|$)")
+    re(
+        r"(^|[;&|()[:space:]])(rm|rmdir|unlink|mv|del|erase|Remove-Item|Move-Item|Rename-Item)([[:space:]]|$)",
+    )
 });
+
 static RULES_NAME: LazyLock<Regex> =
     LazyLock::new(|| re(r"(^|/)\.?nightshift/rules\.json$|(^|/)nightshift-rules\.json$"));
+
 static RULES_ANYWHERE: LazyLock<Regex> = LazyLock::new(|| {
     re(&format!(
         r"{}/rules\.json|nightshift-rules\.json",
         regex::escape(STATE_FOLDER)
     ))
 });
+
 static PLAN_ROOM: LazyLock<Regex> =
     LazyLock::new(|| re(r"(^|[/[:space:]])\.?plan-room($|[^[:alnum:]_.-])"));
+
 static PLAN_EXIT: LazyLock<Regex> =
     LazyLock::new(|| re(r"(^|[^[:alnum:]_-])plan-exit(\.sh|\.ps1)?($|[^[:alnum:]_./-])"));
-static PATH_KEY: LazyLock<Regex> = LazyLock::new(|| {
-    re(
-        r"(?i)((^|_)(path|filepath|file|filename|directory|dir|uri|name)$|^(target|destination|dest|source|src)$)",
-    )
-});
-static COMMAND_KEY: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)(^|_)(command|cmd|script)$"));
-static DIR_KEY: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)^(directory|dir)$"));
-static NAME_KEY: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)^(name|filename|file)$"));
-
-/// A file tool's targets, as its payload names them: paths, and commands to read as commands.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Target {
-    Path(String),
-    Command(String),
-}
 
 /// The guard's view of one hook call's site.
 pub struct Guard<'a> {
@@ -166,72 +166,6 @@ struct Control {
     dirs: Vec<PathBuf>,
 }
 
-/// Whether `p`, written with `/`, starts at a Windows drive's root: `C:/` or just `C:`.
-fn drive_rooted(p: &str) -> bool {
-    let b = p.as_bytes();
-    b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b.len() == 2 || b[2] == b'/')
-}
-
-/// A path as the guard reads it: on Windows with `/` between folders and without the `//?/` in
-/// front that a resolved path carries; elsewhere as it is, since a backslash is part of a name.
-fn slashed(p: &str) -> String {
-    if !cfg!(windows) {
-        return p.to_owned();
-    }
-    let p = p.replace('\\', "/");
-    p.strip_prefix("//?/")
-        .map_or_else(|| p.clone(), str::to_owned)
-}
-
-/// Whether `p`, written with `/`, is absolute: from `/`, or on Windows from a drive's root.
-fn absolute(p: &str) -> bool {
-    p.starts_with('/') || (cfg!(windows) && drive_rooted(p))
-}
-
-/// An absolute path, from `/` or from a drive's root, with its `.` and `..` steps taken.
-fn lex_abs(p: &str) -> Option<String> {
-    let (root, rest) = if let Some(rest) = p.strip_prefix('/') {
-        ("", rest)
-    } else if drive_rooted(p) {
-        (&p[..2], p[2..].trim_start_matches('/'))
-    } else {
-        return None;
-    };
-    let mut parts: Vec<&str> = Vec::new();
-    for part in rest.split('/') {
-        match part {
-            "" | "." => {}
-            ".." => {
-                parts.pop();
-            }
-            other => parts.push(other),
-        }
-    }
-    Some(format!("{root}/{}", parts.join("/")))
-}
-
-/// The full path a command in the folder `from` calls `path`, with its `.` and `..` steps taken;
-/// `None` where the folder is not known.
-fn called_from(from: &str, path: &str) -> Option<String> {
-    let path = slashed(path);
-    let full = if path == "~" || path.starts_with("~/") {
-        let home = crate::paths::home()?;
-        format!("{}{}", slashed(&home.display().to_string()), &path[1..])
-    } else if absolute(&path) {
-        path
-    } else {
-        format!("{from}/{path}")
-    };
-    lex_abs(&full)
-}
-
-/// The resolved path of what a command in the folder `from` calls `path`; `None` when nothing is
-/// there.
-fn there(from: &str, path: &str) -> Option<String> {
-    let real = crate::paths::resolved(called_from(from, path)?).ok()?;
-    Some(slashed(&real.display().to_string()))
-}
-
 /// Where `site` keeps the runtime files of a shift, inside the shift's folder.
 fn runtime_rel(site: &Site) -> Option<String> {
     site.layout().relative("runtime", "")
@@ -240,87 +174,6 @@ fn runtime_rel(site: &Site) -> Option<String> {
 /// The folder of the records of `site` that holds the shifts, as its layout names it.
 fn shifts_rel(site: &Site) -> &'static str {
     nightshift_domain::layout::shifts_folder(site.state())
-}
-
-fn all_strings(v: &Value, out: &mut Vec<String>) {
-    match v {
-        Value::String(s) => out.push(s.clone()),
-        Value::Array(a) => a.iter().for_each(|x| all_strings(x, out)),
-        Value::Object(o) => o.values().for_each(|x| all_strings(x, out)),
-        _ => {}
-    }
-}
-
-fn objects<'v>(v: &'v Value, out: &mut Vec<&'v serde_json::Map<String, Value>>) {
-    match v {
-        Value::Object(o) => {
-            out.push(o);
-            o.values().for_each(|x| objects(x, out));
-        }
-        Value::Array(a) => a.iter().for_each(|x| objects(x, out)),
-        _ => {}
-    }
-}
-
-/// A file tool's targets from its payload's tool input at `input_path`: every value of a
-/// path-like key, every value of a command-like key, and each directory joined with each name,
-/// object by object in document order. `None` for a payload that is not JSON.
-#[must_use]
-pub fn payload_targets(raw: &str, input_path: &str) -> Option<Vec<Target>> {
-    let doc: Value = serde_json::from_str(raw).ok()?;
-    let Some(at) = input_path
-        .trim_start_matches('.')
-        .split('.')
-        .filter(|k| !k.is_empty())
-        .try_fold(&doc, |at, key| at.get(key))
-    else {
-        return Some(Vec::new());
-    };
-    let mut objs = Vec::new();
-    objects(at, &mut objs);
-    let mut out = Vec::new();
-    for o in objs {
-        out.extend(keyed_strings(o, &PATH_KEY).into_iter().map(Target::Path));
-        out.extend(
-            keyed_strings(o, &COMMAND_KEY)
-                .into_iter()
-                .map(Target::Command),
-        );
-        let (dirs, names) = (keyed_strings(o, &DIR_KEY), keyed_strings(o, &NAME_KEY));
-        for d in &dirs {
-            out.extend(names.iter().map(|n| Target::Path(format!("{d}/{n}"))));
-        }
-    }
-    Some(out)
-}
-
-/// Every text a tool call's payload hands its tool.
-#[must_use]
-pub fn payload_texts(raw: &str, host: &str) -> Vec<String> {
-    let input = crate::hosts::field(host, "IN_TOOL_INPUT")
-        .filter(|f| !f.is_empty())
-        .unwrap_or_else(|| ".tool_input".into());
-    let mut out = Vec::new();
-    if let Ok(doc) = serde_json::from_str::<Value>(raw) {
-        let at = input
-            .trim_start_matches('.')
-            .split('.')
-            .filter(|k| !k.is_empty())
-            .try_fold(&doc, |at, key| at.get(key));
-        if let Some(at) = at {
-            all_strings(at, &mut out);
-        }
-    }
-    out
-}
-
-/// Every string under the keys of `o` that `re` matches, in document order.
-fn keyed_strings(o: &serde_json::Map<String, Value>, re: &Regex) -> Vec<String> {
-    let mut v = Vec::new();
-    for (_, val) in o.iter().filter(|(k, _)| re.is_match(k)) {
-        all_strings(val, &mut v);
-    }
-    v
 }
 
 /// Why a check could not run on a call.
@@ -1120,6 +973,7 @@ pub fn control_key(name: &str) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
+    use super::paths::lex_abs;
     use super::*;
 
     #[test]

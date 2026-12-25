@@ -48,7 +48,7 @@ const STEP_KEYS = {
 } as const;
 
 /** Where a key moves focus among `count` dock items from `index`: a step either way, wrapping, or to either end. */
-export const dockKeyTarget = (key: string, index: number, count: number, steps: { readonly forward: string; readonly backward: string }): number | undefined => {
+const dockKeyTarget = (key: string, index: number, count: number, steps: { readonly forward: string; readonly backward: string }): number | undefined => {
   if (key === steps.forward) return (index + 1) % count;
   if (key === steps.backward) return (index - 1 + count) % count;
   if (key === "Home") return 0;
@@ -162,6 +162,7 @@ const useDockDrag = (navRef: RefObject<HTMLElement | null>, chosenSide: DockSide
     if (!dragging) return undefined;
     const onKey = (event: globalThis.KeyboardEvent): void => {
       if (event.key !== "Escape") return;
+      dragged.current = true;
       press.current = null;
       setDrag(null);
     };

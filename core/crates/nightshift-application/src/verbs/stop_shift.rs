@@ -17,7 +17,8 @@ use nightshift_infra::records_move::shifts_at_work;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::{no_records, records_folder, records_name};
 use nightshift_infra::{
-    gate_usage, lock, provision, resources, shift_history, shift_log, shift_records, shifts, usage,
+    gate_usage, lock, provision, punch_file, resources, shift_history, shift_log, shift_records,
+    shifts, usage,
 };
 
 fn fail(verb: &str, message: &str, code: u8) -> u8 {
@@ -124,8 +125,12 @@ fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resol
     };
     let mut rc = 0;
     let at = nightshift_infra::clock::epoch_now();
-    let Ok(first) = control::write_stop(&site, reason) else {
-        return (1, None);
+    let first = match control::write_stop(&site, reason) {
+        Ok(first) => first,
+        Err(e) => {
+            let why = format!("the stop-work order was not written, so the shift goes on: {e}");
+            return (fail("stop-shift", &why, 1), None);
+        }
     };
     leave_work(&site, reason, at);
     let watch = match control::stop_watchman(&site) {
@@ -169,8 +174,7 @@ fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resol
     }
     let open = site
         .path("punch-list")
-        .and_then(|p| fs::read_to_string(p).ok())
-        .map_or(0, |t| punch::count_boxes(&t, ' '));
+        .map_or(0, |p| punch::count_boxes(&punch_file::shown(&p), ' '));
     println!("stopped {}", records_folder(&r.workspace).display());
     if let Some(name) = agent {
         println!("agent {name}: {}", agent_line::words(&name));

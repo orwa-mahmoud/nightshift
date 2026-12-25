@@ -1,3 +1,4 @@
+import { useOpenerFocus } from "@shared/hooks/use-return-focus";
 import type { CouncilEntry, CouncilParticipant } from "@contracts/council";
 import { COUNCIL_ENTRY_KINDS } from "@contracts/council";
 import { NAMESPACES } from "@core/constants";
@@ -13,23 +14,26 @@ import { OpenConversation } from "./OpenConversation";
 import { isParticipant, nameIn } from "./requests";
 import { CouncilProblem } from "./CouncilProblem";
 import { usePendingCall } from "@shared/hooks/use-pending-call";
+import { useHeldWords } from "@shared/ui/held-words";
 
 /** The owner's answer to one question, written where the question was asked. */
 const DecideForm = ({ question, onDecide }: Readonly<{ question: number; onDecide: (question: number, text: string) => Promise<unknown> }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
+  const openButton = useOpenerFocus(open);
+  useHeldWords(open && text.trim() !== "");
   const call = usePendingCall("council.decide");
   if (!open) {
     return (
-      <Button size="compact-xs" variant="light" onClick={() => { setOpen(true); }} style={{ alignSelf: "flex-start" }}>
+      <Button ref={openButton} size="compact-xs" variant="light" onClick={() => { setOpen(true); }} style={{ alignSelf: "flex-start" }}>
         {t("council.decide.label")}
       </Button>
     );
   }
   return (
     <Stack gap={4}>
-      <Textarea label={t("council.decide.text", { question })} description={t("council.decide.hint")} value={text} onChange={(event) => { setText(event.currentTarget.value); }} autosize minRows={2} dir="auto" autoFocus />
+      <Textarea label={t("council.decide.text", { question })} description={t("council.decide.hint")} value={text} onChange={(event) => { setText(event.currentTarget.value); }} readOnly={call.pending} autosize minRows={2} dir="auto" autoFocus />
       <Group gap="xs">
         <Button
           size="xs"
@@ -95,7 +99,7 @@ const EntryCard = ({ projectId, entry, participants, onDecide }: Readonly<Shown 
     case COUNCIL_ENTRY_KINDS.asked:
       return card(
         <>
-          {t("council.entries.asked", { by: by(entry.by), question: entry.question, to: entry.to.length === 0 ? t("council.entries.everyone") : entry.to.map(name).join(", ") })}{" "}
+          {t("council.entries.asked", { by: by(entry.by), question: entry.question, to: entry.to.length === 0 ? t("council.entries.everyone") : format.names(entry.to.map(name)) })}{" "}
           <Badge size="xs" variant="light">{t(`council.actions.${entry.action}`)}</Badge>
         </>,
         <>

@@ -1,13 +1,32 @@
 //! The one place the core asks the system about processes and starts them: is a pid alive and
 //! still the process that was recorded, what runs under it, how to stop it, and how to start a
 //! program detached or run an owner's command. Every other module goes through these functions,
-//! so the platform split lives here alone: `ps`, `kill`, `lsof` and `sh` on Unix, the system's own
-//! process list, CIM (`Win32_Process`) for command lines, `taskkill` and PowerShell on Windows.
+//! so the platform split lives here alone: `ps`, `kill`, `lsof` and `sh` on Unix, with Linux's own
+//! files where `ps` is not installed; on Windows the system's process list, CIM (`Win32_Process`)
+//! for command lines, `taskkill` and PowerShell.
+
+mod running;
+mod table;
+#[cfg(unix)]
+mod unix;
+#[cfg(windows)]
+mod windows;
 
 use std::collections::HashMap;
-use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::Command;
 use std::sync::{Arc, LazyLock};
+
+#[cfg(unix)]
+use unix as sys;
+#[cfg(windows)]
+use windows as sys;
+
+pub use running::{
+    all_it_said, awaited, detach, detach_after, end_gently, open_url, owner_command,
+    owner_command_merged, run_bounded, run_bounded_on, supervised, Finished, Given, Supervised,
+    EXIT_STATUS,
+};
+pub use table::{ancestor, ancestor_named, centiseconds, commands, parents, table, tree, Row};
 
 /// What a liveness check found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,34 +48,8 @@ pub enum Signal {
     Kill,
 }
 
-/// One process in the system's table.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Row {
-    pub pid: u32,
-    pub parent: u32,
-    /// CPU time used so far, in hundredths of a second, when the system reports it.
-    pub cpu: Option<i64>,
-    /// Resident memory, in bytes, when the system reports it.
-    pub memory: Option<u64>,
-    /// How long ago it started, in seconds, when the system reports it.
-    pub age: Option<i64>,
-    /// The program's name, without its folder or a Windows `.exe`.
-    pub name: String,
-}
-
 fn numeric(pid: &str) -> bool {
     !pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit())
-}
-
-/// A program name as the process table gives it, reduced to the program itself.
-fn program(raw: &str) -> String {
-    let base = raw.trim().rsplit(['/', '\\']).next().unwrap_or("");
-    match Path::new(base).extension() {
-        Some(ext) if ext.eq_ignore_ascii_case("exe") && base.len() > 4 => {
-            base[..base.len() - 4].to_owned()
-        }
-        _ => base.to_owned(),
-    }
 }
 
 /// Whether a process with this id is running.
@@ -94,7 +87,7 @@ pub fn recorded(pid: &str, start: &str) -> Alive {
 
 /// Whether the running `pid`, which began at `now`, is the process recorded as begun at `start`.
 fn still(pid: &str, start: &str, now: &str) -> Alive {
-    if now.is_empty() || now == start || sys::start_time_here(pid) == start {
+    if now.is_empty() || now == start || sys::earlier_start_times(pid).any(|said| said == start) {
         Alive::Yes
     } else {
         Alive::No
@@ -103,6 +96,7 @@ fn still(pid: &str, start: &str, now: &str) -> Alive {
 
 /// What one listing says of a process: what [`pid_alive`] answers of it, and its [`start_time`].
 type Listed = (Alive, String);
+
 /// Every process by its id; `None` where the system gives no such listing.
 type Listing = Option<HashMap<u32, Listed>>;
 
@@ -186,6 +180,23 @@ pub fn windows_powershell() -> String {
                 .to_string()
         },
     )
+}
+
+/// The marks PowerShell takes for a single quote: the straight one and the typographic ones.
+const SINGLE_QUOTES: [char; 5] = ['\'', '\u{2018}', '\u{2019}', '\u{201a}', '\u{201b}'];
+
+/// `s` as one PowerShell literal: in single quotes, every mark PowerShell takes for one doubled.
+#[must_use]
+pub fn powershell_literal(s: &str) -> String {
+    let mut out = String::from("'");
+    for c in s.chars() {
+        out.push(c);
+        if SINGLE_QUOTES.contains(&c) {
+            out.push(c);
+        }
+    }
+    out.push('\'');
+    out
 }
 
 /// Windows PowerShell, started without the module path of the PowerShell that started this
@@ -311,95 +322,6 @@ pub fn named(name: &str) -> Option<Vec<String>> {
     sys::named(name)
 }
 
-/// Every process with its parent, CPU time, memory, age and program; `None` when the table cannot
-/// be read.
-#[must_use]
-pub fn table() -> Option<Vec<Row>> {
-    sys::table().filter(|rows| !rows.is_empty())
-}
-
-/// How much older than its parent a process can read: both ages are whole seconds.
-const AGE_SLACK: i64 = 1;
-
-/// Whether `child` was started by `parent`. Windows keeps the id of a parent that ended, and may
-/// give it to another program since: a process older than the one with that id is not its child.
-fn started_by(child: &Row, parent: &Row) -> bool {
-    child.parent == parent.pid
-        && child.pid != parent.pid
-        && child
-            .age
-            .zip(parent.age)
-            .is_none_or(|(child, parent)| child <= parent + AGE_SLACK)
-}
-
-/// The processes of `table` that `pid` descends from, nearest first: each one [`started_by`] tells
-/// from a later program with the same id. Empty when the table does not hold `pid`.
-#[must_use]
-pub fn parents(table: &[Row], pid: u32) -> Vec<&Row> {
-    let Some(mut child) = table.iter().find(|r| r.pid == pid) else {
-        return Vec::new();
-    };
-    let mut above: Vec<&Row> = Vec::new();
-    while let Some(up) = table.iter().find(|r| started_by(child, r)) {
-        if up.pid == pid || above.iter().any(|seen| seen.pid == up.pid) {
-            break;
-        }
-        above.push(up);
-        child = up;
-    }
-    above
-}
-
-/// The processes of `table` with the ids `roots`, each once, then every one below them.
-#[must_use]
-pub fn tree<'a>(table: &'a [Row], roots: &[u32]) -> Vec<&'a Row> {
-    let mut found: Vec<&Row> = table
-        .iter()
-        .filter(|row| roots.contains(&row.pid))
-        .collect();
-    let mut next = 0;
-    while let Some(parent) = found.get(next).copied() {
-        next += 1;
-        for row in table.iter().filter(|row| started_by(row, parent)) {
-            if !found.iter().any(|known| known.pid == row.pid) {
-                found.push(row);
-            }
-        }
-    }
-    found
-}
-
-/// Every process with its full command line; `None` when the table cannot be read.
-#[must_use]
-pub fn commands() -> Option<Vec<(u32, String)>> {
-    sys::commands()
-}
-
-/// The nearest process named `wanted`, starting at `from` and climbing at most six parents: the
-/// host process every hook of a conversation descends from. `None` past the first process, when
-/// the system cannot say, or when none of them is named that.
-#[must_use]
-pub fn ancestor(wanted: &str, from: u32) -> Option<String> {
-    ancestor_named(&[wanted], from)
-}
-
-/// [`ancestor`], under any of the names `wanted`. The hook before every tool call climbs here, so
-/// it asks the way that is quickest on this system.
-#[must_use]
-pub fn ancestor_named(wanted: &[&str], from: u32) -> Option<String> {
-    const CLIMB: usize = 6;
-    let step = sys::climbing();
-    let mut pid = from;
-    for _ in 0..CLIMB {
-        let (parent, name) = step(pid).filter(|_| pid > 1)?;
-        if wanted.contains(&name.as_str()) {
-            return Some(pid.to_string());
-        }
-        pid = parent;
-    }
-    None
-}
-
 /// Ask `pid` to end. `true` when the request was delivered.
 #[must_use]
 pub fn signal(pid: u32, how: Signal) -> bool {
@@ -432,1322 +354,10 @@ pub fn system_name() -> String {
     sys::system_name()
 }
 
-/// Start `argv` detached in `dir`: its own session or process group, no terminal, with `env`
-/// added, output appended to `out` or dropped without one.
-///
-/// # Errors
-/// The output file could not be opened, or the program not started.
-pub fn detach(
-    dir: &Path,
-    out: Option<&Path>,
-    argv: &[String],
-    env: &[(&str, &str)],
-) -> std::io::Result<Child> {
-    let (Some(first), rest) = (argv.first(), argv.get(1..).unwrap_or_default()) else {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidInput,
-            "detach: no program named",
-        ));
-    };
-    let (stdout, stderr) = match out {
-        Some(path) => {
-            let log = std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(path)?;
-            let err = log.try_clone()?;
-            (Stdio::from(log), Stdio::from(err))
-        }
-        None => (Stdio::null(), Stdio::null()),
-    };
-    let mut cmd = sys::detached(first, rest);
-    cmd.envs(env.iter().copied())
-        .current_dir(dir)
-        .stdin(Stdio::null())
-        .stdout(stdout)
-        .stderr(stderr)
-        .spawn()
-}
-
-/// Start `argv` detached in `dir` once `pid` has exited, without the variables `unset`.
-///
-/// # Errors
-/// The waiting starter could not be started.
-pub fn detach_after(
-    pid: u32,
-    dir: &Path,
-    argv: &[String],
-    unset: &[&str],
-) -> std::io::Result<Child> {
-    let (starter, starter_args) = sys::after(pid, argv);
-    let mut cmd = sys::detached(&starter, &starter_args);
-    for name in unset {
-        cmd.env_remove(name);
-    }
-    cmd.current_dir(dir)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-}
-
-/// The owner's command `text` (a gate, a prepare step, a notification), run by the platform's
-/// shell: `sh -c` on Unix with `args` as its positional parameters, PowerShell on Windows, where
-/// `args` reach the command only through the environment the caller sets.
-#[must_use]
-pub fn owner_command(text: &str, args: &[&str]) -> Command {
-    sys::owner_command(text, args, false)
-}
-
-/// The owner's command `text` with its error stream joined to its output.
-#[must_use]
-pub fn owner_command_merged(text: &str) -> Command {
-    sys::owner_command(text, &[], true)
-}
-
-/// Stands for the program's exit status in the `then` of [`supervised`].
-pub const EXIT_STATUS: &str = "{exit-status}";
-
-/// What [`supervised`] runs, and what it is given beside its arguments.
-#[derive(Clone, Copy, Default)]
-pub struct Given<'a> {
-    /// What the program's environment gains.
-    pub env: &'a [(String, String)],
-    /// The variables dropped before it runs.
-    pub unset: &'a [&'a str],
-    /// The file it reads as its standard input; taken away as the program starts.
-    pub input: Option<&'a Path>,
-}
-
-/// A trampoline: its command line, and what its own environment holds for the program.
-pub struct Supervised {
-    argv: Vec<String>,
-    env: Vec<(String, String)>,
-}
-
-impl Supervised {
-    /// Start it as [`detach`] does.
-    ///
-    /// # Errors
-    /// As [`detach`].
-    pub fn detach(&self, dir: &Path, out: &Path) -> std::io::Result<Child> {
-        let env: Vec<_> = self.env.iter().map(|(k, v)| (&**k, &**v)).collect();
-        detach(dir, Some(out), &self.argv, &env)
-    }
-}
-
-/// The variable the trampoline is handed the `at`th value of the program's environment in. The
-/// process list shows every argument, so a value is never one.
-fn handed(at: usize) -> String {
-    format!("NIGHTSHIFT_HANDED_{at}")
-}
-
-/// A trampoline that runs `run` with what it is `given`, then `then` with the exit status in place
-/// of [`EXIT_STATUS`], and exits with that status. On Unix the trampoline holds a no-op trap, so a
-/// stop that reaches the whole process group still lets it record the program's end; the program
-/// itself keeps the default handlers.
-#[must_use]
-pub fn supervised(run: &[String], given: Given<'_>, then: &[String]) -> Supervised {
-    Supervised {
-        argv: sys::supervised(run, given, then),
-        env: (0..)
-            .zip(given.env)
-            .map(|(at, (_, value))| (handed(at), value.clone()))
-            .collect(),
-    }
-}
-
-/// How a bounded command ended.
-#[derive(Debug)]
-pub struct Finished {
-    /// The exit code; `None` when a signal or the time limit ended it.
-    pub code: Option<i32>,
-    pub stdout: Vec<u8>,
-    pub stderr: Vec<u8>,
-    /// The output passed its limit, was cut there, and the command was stopped.
-    pub cut: bool,
-    /// The command ran past its time and was stopped.
-    pub timed_out: bool,
-}
-
-/// The most of a command's error output a bounded run keeps.
-const STDERR_KEPT: usize = 64 * 1024;
-/// How often a bounded run checks whether its command has ended.
-const WAIT_STEP: std::time::Duration = std::time::Duration::from_millis(20);
-
-fn read_capped(
-    mut from: impl std::io::Read,
-    limit: usize,
-    over: &std::sync::atomic::AtomicBool,
-) -> std::io::Result<Vec<u8>> {
-    let mut kept = Vec::new();
-    let mut chunk = [0_u8; 8192];
-    loop {
-        let n = match from.read(&mut chunk) {
-            Ok(0) => return Ok(kept),
-            Ok(n) => n,
-            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-            Err(e) => return Err(e),
-        };
-        let room = limit.saturating_sub(kept.len());
-        kept.extend_from_slice(&chunk[..n.min(room)]);
-        if n > room {
-            over.store(true, std::sync::atomic::Ordering::SeqCst);
-            return Ok(kept);
-        }
-    }
-}
-
-/// How long a program asked to end has to finish what it is in the middle of.
-const END_GRACE: std::time::Duration = std::time::Duration::from_secs(5);
-
-/// End `child` without cutting it off: it has `closes` to exit by itself, as a program does once
-/// its input closes, then it is asked to, and it is killed only when it does neither. An agent's
-/// CLI may be renewing its saved sign-in, which a kill in the middle would lose.
-///
-/// # Errors
-/// The child cannot be waited for or ended.
-pub fn end_gently(
-    child: &mut std::process::Child,
-    closes: std::time::Duration,
-) -> std::io::Result<std::process::ExitStatus> {
-    if let Some(status) = exited_within(child, closes)? {
-        return Ok(status);
-    }
-    if signal(child.id(), Signal::Term) {
-        if let Some(status) = exited_within(child, END_GRACE)? {
-            return Ok(status);
-        }
-    }
-    // It may end on its own between the check and the kill.
-    if let Err(e) = child.kill() {
-        if e.kind() != std::io::ErrorKind::InvalidInput {
-            return Err(e);
-        }
-    }
-    child.wait()
-}
-
-/// The status of `child` once it exits, `None` when it has not by `limit`.
-fn exited_within(
-    child: &mut std::process::Child,
-    limit: std::time::Duration,
-) -> std::io::Result<Option<std::process::ExitStatus>> {
-    let started = std::time::Instant::now();
-    loop {
-        let status = child.try_wait()?;
-        if status.is_some() || started.elapsed() >= limit {
-            return Ok(status);
-        }
-        std::thread::sleep(WAIT_STEP);
-    }
-}
-
-/// Run `cmd` with no input, keeping at most `limit` bytes of its output, and stop it once it runs
-/// past `timeout` or its output passes the limit.
-///
-/// # Errors
-/// The command cannot be started.
-pub fn run_bounded(
-    cmd: Command,
-    timeout: std::time::Duration,
-    limit: usize,
-) -> std::io::Result<Finished> {
-    run_bounded_on(cmd, None, timeout, limit)
-}
-
-/// [`run_bounded`], with `input` on the command's standard input when there is any.
-///
-/// # Errors
-/// The command cannot be started.
-pub fn run_bounded_on(
-    mut cmd: Command,
-    input: Option<Vec<u8>>,
-    timeout: std::time::Duration,
-    limit: usize,
-) -> std::io::Result<Finished> {
-    use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::Arc;
-    let mut child = cmd
-        .stdin(if input.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
-    if let Some((mut pipe, input)) = child.stdin.take().zip(input) {
-        // Its output says what a command that did not take all of it made of that.
-        std::thread::spawn(move || {
-            if let Err(e) = std::io::Write::write_all(&mut pipe, &input) {
-                eprintln!("ns: a command did not take its whole input: {e}");
-            }
-        });
-    }
-    let cut = Arc::new(AtomicBool::new(false));
-    let out = child.stdout.take().map(|pipe| {
-        let cut = Arc::clone(&cut);
-        std::thread::spawn(move || read_capped(pipe, limit, &cut))
-    });
-    let err = child.stderr.take().map(|pipe| {
-        std::thread::spawn(move || read_capped(pipe, STDERR_KEPT, &AtomicBool::new(false)))
-    });
-    let started = std::time::Instant::now();
-    let mut timed_out = false;
-    let status = loop {
-        if let Some(status) = child.try_wait()? {
-            break status;
-        }
-        let over = cut.load(Ordering::SeqCst);
-        if over || started.elapsed() > timeout {
-            timed_out = !over;
-            break end_gently(&mut child, std::time::Duration::ZERO)?;
-        }
-        std::thread::sleep(WAIT_STEP);
-    };
-    let joined = |h: Option<std::thread::JoinHandle<std::io::Result<Vec<u8>>>>| match h {
-        None => Ok(Vec::new()),
-        Some(h) => h
-            .join()
-            .map_err(|_| std::io::Error::other("a reader of the command's output stopped"))?,
-    };
-    Ok(Finished {
-        code: status.code().filter(|_| !timed_out),
-        stdout: joined(out)?,
-        stderr: joined(err)?,
-        cut: cut.load(Ordering::SeqCst),
-        timed_out,
-    })
-}
-
-/// Open `url` with the system's own handler: the default browser for a web address.
-///
-/// # Errors
-/// The handler could not be started.
-pub fn open_url(url: &str) -> std::io::Result<()> {
-    let program = if cfg!(target_os = "macos") {
-        "open"
-    } else if cfg!(windows) {
-        "explorer.exe"
-    } else {
-        "xdg-open"
-    };
-    Command::new(program)
-        .arg(url)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map(drop)
-}
-
-/// CPU time as `ps` prints it (`[dd-][hh:]mm:ss[.ff]`) in hundredths of a second.
-#[must_use]
-pub fn centiseconds(raw: &str) -> Option<i64> {
-    let t = raw.trim();
-    let (days, t) = match t.split_once('-') {
-        Some((d, r)) => (d.parse::<i64>().ok()?, r),
-        None => (0, t),
-    };
-    if t.is_empty()
-        || !t
-            .chars()
-            .all(|c| c.is_ascii_digit() || c == ':' || c == '.')
-    {
-        return None;
-    }
-    let parts: Vec<&str> = t.split(':').collect();
-    let (h, m, rest) = match parts.as_slice() {
-        [h, m, r] => (h.parse::<i64>().ok()?, m.parse::<i64>().ok()?, *r),
-        [m, r] => (0, m.parse::<i64>().ok()?, *r),
-        [r] => (0, 0, *r),
-        _ => return None,
-    };
-    let (s, frac) = rest.split_once('.').unwrap_or((rest, ""));
-    let s: i64 = s.parse().ok()?;
-    let frac: i64 = format!("{frac}00")[..2].parse().unwrap_or(0);
-    Some(days * 8_640_000 + h * 360_000 + m * 6000 + s * 100 + frac)
-}
-
-#[cfg(unix)]
-mod sys {
-    use super::{program, Alive, Inside, Listed, Listing, Row, Signal};
-    use std::fmt::Write as _;
-    use std::path::Path;
-    use std::process::{Command, Stdio};
-
-    fn quiet(mut cmd: Command) -> Option<std::process::Output> {
-        cmd.stdin(Stdio::null()).stderr(Stdio::null()).output().ok()
-    }
-
-    /// What `ps <args> -p <pid>` prints, trailing line breaks removed, when it succeeds.
-    fn ps(pid: &str, args: &[&str]) -> Option<String> {
-        let mut cmd = Command::new("ps");
-        cmd.args(args).args(["-p", pid]);
-        let out = quiet(cmd)?;
-        out.status.success().then(|| {
-            String::from_utf8_lossy(&out.stdout)
-                .trim_end_matches('\n')
-                .to_owned()
-        })
-    }
-
-    /// The answer is read from what `kill` says, so its language is fixed.
-    pub fn alive(pid: &str) -> Alive {
-        let Ok(out) = Command::new("kill")
-            .args(["-0", pid])
-            .env("LC_ALL", "C")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .output()
-        else {
-            return Alive::Unknown;
-        };
-        if out.status.success() {
-            // A process that ended keeps its id until its parent collects it; it runs nothing.
-            let ended = ps(pid, &["-o", "stat="]).is_some_and(|s| s.trim_start().starts_with('Z'));
-            return if ended { Alive::No } else { Alive::Yes };
-        }
-        let err = String::from_utf8_lossy(&out.stderr).to_lowercase();
-        if err.contains("no such process") {
-            Alive::No
-        } else {
-            Alive::Unknown
-        }
-    }
-
-    /// `ps` writes the time in the language and the time zone of whoever asks, so both are fixed:
-    /// the same process reads the same from a terminal, a scheduler and the app.
-    pub fn start_time(pid: &str) -> String {
-        let mut cmd = Command::new("ps");
-        cmd.args(["-o", "lstart=", "-p", pid])
-            .env("LC_ALL", "C")
-            .env("TZ", "UTC0");
-        said(cmd)
-    }
-
-    /// Every process, as [`alive`] and [`start_time`] tell each: one that ended and was not
-    /// collected runs nothing, and another user's may not be asked about.
-    pub fn listing() -> Listing {
-        let mut cmd = Command::new("ps");
-        cmd.args([
-            "-ax", "-o", "pid=", "-o", "uid=", "-o", "stat=", "-o", "lstart=",
-        ])
-        .env("LC_ALL", "C")
-        .env("TZ", "UTC0");
-        let out = quiet(cmd).filter(|out| out.status.success())?;
-        let text = String::from_utf8_lossy(&out.stdout).into_owned();
-        let rows: Vec<(u32, &str, &str, &str)> = text.lines().filter_map(listed).collect();
-        let (_, me, _, _) = *rows.iter().find(|(pid, ..)| *pid == std::process::id())?;
-        let told = |(pid, user, state, start): (u32, &str, &str, &str)| -> (u32, Listed) {
-            let alive = if state.starts_with('Z') {
-                Alive::No
-            } else if user == me || me == ROOT {
-                Alive::Yes
-            } else {
-                Alive::Unknown
-            };
-            (pid, (alive, start.to_owned()))
-        };
-        Some(rows.into_iter().map(told).collect())
-    }
-
-    /// The id of the user who may ask about every process.
-    const ROOT: &str = "0";
-
-    /// The id, the user, the state and the start in one line of [`listing`]. The start holds
-    /// spaces, and keeps them as [`start_time`] does.
-    fn listed(line: &str) -> Option<(u32, &str, &str, &str)> {
-        let (pid, rest) = first_word(line)?;
-        let (user, rest) = first_word(rest)?;
-        let (state, start) = first_word(rest)?;
-        Some((pid.parse().ok()?, user, state, start.trim()))
-    }
-
-    /// The first word of `text`, and what comes after it.
-    fn first_word(text: &str) -> Option<(&str, &str)> {
-        text.trim_start().split_once(char::is_whitespace)
-    }
-
-    /// The start time as this process's own language and time zone write it, which is how an
-    /// earlier version kept it.
-    pub fn start_time_here(pid: &str) -> String {
-        let mut cmd = Command::new("ps");
-        cmd.args(["-o", "lstart=", "-p", pid]);
-        said(cmd)
-    }
-
-    fn said(cmd: Command) -> String {
-        quiet(cmd).map_or_default(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
-    }
-
-    pub fn started(pid: &str) -> Option<i64> {
-        let lived = super::centiseconds(&ps(pid, &["-o", "etime="])?)? / 100;
-        Some(crate::clock::epoch_now() - lived)
-    }
-
-    pub fn parent(pid: &str) -> Option<String> {
-        ps(pid, &["-o", "ppid="]).map(|p| p.chars().filter(|c| !c.is_whitespace()).collect())
-    }
-
-    pub fn command_line(pid: &str) -> Option<String> {
-        ps(pid, &["-ww", "-o", "args="]).filter(|a| !a.is_empty())
-    }
-
-    pub fn cwd(pid: &str) -> Option<String> {
-        if let Ok(p) = std::fs::read_link(format!("/proc/{pid}/cwd")) {
-            return Some(p.display().to_string());
-        }
-        let mut cmd = Command::new("lsof");
-        cmd.args(["-a", "-p", pid, "-d", "cwd", "-Fn"]);
-        let out = quiet(cmd)?;
-        String::from_utf8_lossy(&out.stdout)
-            .lines()
-            .find_map(|l| l.strip_prefix('n').map(str::to_owned))
-    }
-
-    /// As `/proc` has it: what may not be read belongs to another user.
-    fn inside_proc(folder: &Path) -> Vec<Inside> {
-        let leads_in = |link: &Path| std::fs::read_link(link).is_ok_and(|p| p.starts_with(folder));
-        let mut out = Vec::new();
-        for entry in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
-            let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() else {
-                continue;
-            };
-            let own = entry.path();
-            let open = || {
-                std::fs::read_dir(own.join("fd"))
-                    .into_iter()
-                    .flatten()
-                    .flatten()
-                    .any(|fd| leads_in(&fd.path()))
-            };
-            if leads_in(&own.join("cwd")) || leads_in(&own.join("exe")) || open() {
-                let name = std::fs::read_to_string(own.join("comm")).unwrap_or_default();
-                out.push(Inside {
-                    pid,
-                    name: name.trim().to_owned(),
-                });
-            }
-        }
-        out
-    }
-
-    pub fn inside(folder: &Path) -> Result<Vec<Inside>, String> {
-        if std::fs::symlink_metadata("/proc/self/cwd").is_ok() {
-            return Ok(inside_proc(folder));
-        }
-        // A start by the system's scheduler may have no `/usr/sbin` on its path.
-        let said = ["lsof", "/usr/sbin/lsof"].into_iter().find_map(|program| {
-            let mut cmd = Command::new(program);
-            cmd.args(["-n", "-P", "-w", "-Fpcn"])
-                .env("LC_ALL", "en_US.UTF-8");
-            quiet(cmd).filter(|o| !o.stdout.is_empty())
-        });
-        let said = said.ok_or("lsof did not say what processes have open")?;
-        let (mut pid, mut name) = (0, String::new());
-        let mut out = Vec::new();
-        for line in String::from_utf8_lossy(&said.stdout).lines() {
-            match line.split_at_checked(1) {
-                Some(("p", id)) => pid = id.parse().unwrap_or(0),
-                Some(("c", command)) => command.clone_into(&mut name),
-                Some(("n", path)) if Path::new(path).starts_with(folder) => out.push(Inside {
-                    pid,
-                    name: name.clone(),
-                }),
-                _ => {}
-            }
-        }
-        Ok(out)
-    }
-
-    pub fn named(name: &str) -> Option<Vec<String>> {
-        let mut cmd = Command::new("pgrep");
-        cmd.args(["-x", name]);
-        let out = quiet(cmd)?;
-        Some(
-            String::from_utf8_lossy(&out.stdout)
-                .split_whitespace()
-                .map(str::to_owned)
-                .collect(),
-        )
-    }
-
-    /// Tells the parent and the program of a process, one question for each: the whole table takes
-    /// as long as a dozen of them.
-    pub fn climbing() -> impl Fn(u32) -> Option<(u32, String)> {
-        |pid: u32| {
-            let said = ps(&pid.to_string(), &["-o", "ppid=", "-o", "comm="])?;
-            let (parent, name) = first_word(&said)?;
-            Some((parent.parse().ok()?, program(name.trim())))
-        }
-    }
-
-    pub fn table() -> Option<Vec<Row>> {
-        let mut cmd = Command::new("ps");
-        cmd.args([
-            "-ax", "-o", "pid=", "-o", "ppid=", "-o", "time=", "-o", "rss=", "-o", "etime=", "-o",
-            "comm=",
-        ]);
-        let out = quiet(cmd)?;
-        let text = String::from_utf8_lossy(&out.stdout).into_owned();
-        Some(
-            text.lines()
-                .filter_map(|line| {
-                    let mut f = line.split_whitespace();
-                    let (pid, parent, time) = (f.next()?, f.next()?, f.next()?);
-                    let (resident, elapsed) = (f.next()?, f.next()?);
-                    let comm: Vec<&str> = f.collect();
-                    Some(Row {
-                        pid: pid.parse().ok()?,
-                        parent: parent.parse().ok()?,
-                        cpu: super::centiseconds(time),
-                        memory: resident.parse::<u64>().ok().map(|kib| kib * 1024),
-                        age: super::centiseconds(elapsed).map(|c| c / 100),
-                        name: program(&comm.join(" ")),
-                    })
-                })
-                .collect(),
-        )
-    }
-
-    pub fn commands() -> Option<Vec<(u32, String)>> {
-        let mut cmd = Command::new("ps");
-        cmd.args(["-axww", "-o", "pid=", "-o", "command="]);
-        let out = quiet(cmd)?;
-        Some(
-            String::from_utf8_lossy(&out.stdout)
-                .lines()
-                .filter_map(|line| {
-                    let (pid, command) = line.trim_start().split_once(char::is_whitespace)?;
-                    Some((pid.parse().ok()?, command.trim_start().to_owned()))
-                })
-                .collect(),
-        )
-    }
-
-    fn sig(how: Signal) -> &'static str {
-        match how {
-            Signal::Term => "-TERM",
-            Signal::Kill => "-KILL",
-        }
-    }
-
-    fn kill(args: &[&str]) -> bool {
-        Command::new("kill")
-            .args(args)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success())
-    }
-
-    pub fn signal(pid: u32, how: Signal) -> bool {
-        kill(&[sig(how), "--", &pid.to_string()])
-    }
-
-    pub fn end_group(pid: u32, how: Signal) -> bool {
-        let id = pid.to_string();
-        kill(&[sig(how), "--", &format!("-{id}")]) || kill(&[sig(how), "--", &id])
-    }
-
-    pub fn finished(pid: &str) -> bool {
-        ps(pid, &["-o", "stat="]).is_none_or(|s| s.trim().is_empty() || s.trim().starts_with('Z'))
-    }
-
-    pub fn signal_name(n: i32) -> String {
-        let mut cmd = Command::new("sh");
-        cmd.args(["-c", "kill -l \"$1\"", "sh", &n.to_string()]);
-        quiet(cmd)
-            .filter(|o| o.status.success())
-            .map_or_default(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
-    }
-
-    pub fn system_name() -> String {
-        let mut cmd = Command::new("uname");
-        cmd.arg("-s");
-        quiet(cmd).map_or_default(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
-    }
-
-    /// A command that runs `program` in a session of its own: through `nohup`, and `perl`'s or
-    /// `setsid`'s session start where one is installed, else in a process group of its own.
-    pub fn detached(program: &str, args: &[String]) -> Command {
-        let mut cmd = Command::new("nohup");
-        if crate::hosts::on_path("perl").is_some() {
-            cmd.args([
-                "perl",
-                "-MPOSIX",
-                "-e",
-                "POSIX::setsid(); exec @ARGV or die \"exec: $!\\n\"",
-            ]);
-        } else if crate::hosts::on_path("setsid").is_some() {
-            cmd.arg("setsid");
-        } else {
-            use std::os::unix::process::CommandExt as _;
-            cmd.process_group(0);
-        }
-        cmd.arg(program).args(args);
-        cmd
-    }
-
-    pub fn after(pid: u32, argv: &[String]) -> (String, Vec<String>) {
-        let mut words = vec![
-            "-c".to_owned(),
-            "pid=$1; shift; while kill -0 \"$pid\" 2>/dev/null; do sleep 0.2; done; exec \"$@\""
-                .to_owned(),
-            "ns-after".to_owned(),
-            pid.to_string(),
-        ];
-        words.extend(argv.iter().cloned());
-        ("sh".to_owned(), words)
-    }
-
-    /// One shell word: single quotes, an inner quote closed, escaped and reopened.
-    fn word(s: &str) -> String {
-        format!("'{}'", s.replace('\'', "'\\''"))
-    }
-
-    pub fn supervised(run: &[String], given: super::Given<'_>, then: &[String]) -> Vec<String> {
-        let mut script = String::from("trap : TERM INT HUP; ");
-        if !given.unset.is_empty() {
-            script.push_str("unset ");
-            script.push_str(&given.unset.join(" "));
-            script.push_str("; ");
-        }
-        // The program's own shell, so what it is given stays out of what runs after it.
-        script.push_str("rc=127; if [ \"$#\" -gt 0 ]; then ( ");
-        for (at, (name, _)) in (0..).zip(given.env) {
-            let handed = super::handed(at);
-            nightshift_domain::put!(script, "export {name}=\"${handed}\"; unset {handed}; ");
-        }
-        if let Some(input) = given.input {
-            nightshift_domain::put!(script, "rm -f {}; ", word(&input.display().to_string()));
-        }
-        script.push_str("exec \"$@\" )");
-        if let Some(input) = given.input {
-            nightshift_domain::put!(script, " <{}", word(&input.display().to_string()));
-        }
-        script.push_str("; rc=$?; fi;");
-        for (at, _) in (0..).zip(given.env) {
-            nightshift_domain::put!(script, " unset {};", super::handed(at));
-        }
-        for w in then {
-            script.push(' ');
-            if w == super::EXIT_STATUS {
-                script.push_str("\"$rc\"");
-            } else {
-                script.push_str(&word(w));
-            }
-        }
-        script.push_str("; exit \"$rc\"");
-        let mut argv = vec![
-            "sh".to_owned(),
-            "-c".to_owned(),
-            script,
-            "ns-supervised".to_owned(),
-        ];
-        argv.extend(run.iter().cloned());
-        argv
-    }
-
-    pub fn owner_command(text: &str, args: &[&str], merged: bool) -> Command {
-        let mut cmd = Command::new("sh");
-        let script = if merged {
-            format!("exec 2>&1; {text}")
-        } else {
-            text.to_owned()
-        };
-        cmd.arg("-c").arg(script).arg("nightshift").args(args);
-        cmd
-    }
-}
-
-#[cfg(windows)]
-mod sys {
-    use super::{program, Alive, Row, Signal};
-    use std::fmt::Write as _;
-    use std::os::windows::process::CommandExt as _;
-    use std::process::{Command, Stdio};
-
-    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    /// The fields one WMI row prints, tab separated: pid, command line.
-    const ROW: &str = "ForEach-Object { \"{0}`t{1}\" -f $_.ProcessId, ($_.CommandLine -replace '[\\r\\n\\t]', ' ') }";
-
-    /// Nothing: Windows does not tell which folder another process works in. The folder has to be
-    /// one that can be read.
-    pub fn inside(folder: &std::path::Path) -> Result<Vec<super::Inside>, String> {
-        std::fs::read_dir(folder)
-            .map(|_| Vec::new())
-            .map_err(|e| format!("{} cannot be read: {e}", folder.display()))
-    }
-
-    fn powershell(script: &str) -> Command {
-        let mut cmd = super::windows_powershell_command();
-        cmd.args(["-NoProfile", "-NonInteractive", "-Command", script]);
-        cmd
-    }
-
-    struct Cim {
-        pid: u32,
-        command: String,
-    }
-
-    /// Say once, on the error stream, why Windows could not list the command lines of its
-    /// processes: every check of one reads as unknown until it can.
-    fn told(why: &str) {
-        static TOLD: std::sync::Once = std::sync::Once::new();
-        TOLD.call_once(|| eprintln!("ns: Windows could not list its processes: {why}"));
-    }
-
-    /// The command lines of the processes WMI lists under the WQL condition `filter` (empty for
-    /// every process); `None` when the query failed. The query goes through the `[wmisearcher]`
-    /// accelerator, which loads no module: a cmdlet's module would be looked up in an analysis
-    /// cache that a fresh profile rebuilds on every start, slowly, and that starts at the same
-    /// moment collide on.
-    fn cim(filter: &str) -> Option<Vec<Cim>> {
-        let select = if filter.is_empty() {
-            String::new()
-        } else {
-            format!(" WHERE {filter}")
-        };
-        let script = format!(
-            "$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); ([wmisearcher]\"SELECT ProcessId, CommandLine FROM Win32_Process{select}\").Get() | {ROW}"
-        );
-        let out = match powershell(&script).stdin(Stdio::null()).output() {
-            Ok(out) => out,
-            Err(e) => {
-                told(&format!("PowerShell could not start: {e}"));
-                return None;
-            }
-        };
-        if !out.status.success() {
-            told(&format!(
-                "the Win32_Process query{select} exited {}: {}",
-                out.status.code().unwrap_or(-1),
-                String::from_utf8_lossy(&out.stderr).trim()
-            ));
-            return None;
-        }
-        Some(
-            String::from_utf8_lossy(&out.stdout)
-                .lines()
-                .filter_map(|line| {
-                    let (pid, command) = line.trim_end_matches('\r').split_once('\t')?;
-                    Some(Cim {
-                        pid: pid.parse().ok()?,
-                        command: command.to_owned(),
-                    })
-                })
-                .collect(),
-        )
-    }
-
-    /// What the process list says about one pid; `None` when it lists none or cannot be read.
-    fn one(pid: &str) -> Option<Cim> {
-        cim(&format!("ProcessId={pid}")).and_then(|rows| rows.into_iter().next())
-    }
-
-    pub fn alive(pid: &str) -> Alive {
-        pid.parse().map_or(Alive::Invalid, native::alive)
-    }
-
-    pub fn start_time(pid: &str) -> String {
-        pid.parse()
-            .ok()
-            .and_then(native::start_time)
-            .unwrap_or_default()
-    }
-
-    /// None: Windows tells about each without starting a program.
-    pub fn listing() -> super::Listing {
-        None
-    }
-
-    /// The same: Windows gives the time itself, in no language.
-    pub fn start_time_here(pid: &str) -> String {
-        start_time(pid)
-    }
-
-    pub fn started(pid: &str) -> Option<i64> {
-        nightshift_domain::calendar::utc_epoch(&start_time(pid))
-    }
-
-    /// The checks Windows answers itself, through a handle to the process or to a snapshot of
-    /// the process list, opened, read and closed: no program is started, so a check takes
-    /// microseconds. Each `unsafe` block is one
-    /// call into the Windows API, with arguments this module owns for the length of the call.
-    #[allow(unsafe_code)]
-    mod native {
-        use super::super::{filetime_epoch, filetime_text, Alive};
-        use windows_sys::Win32::Foundation::{
-            CloseHandle, GetLastError, SetHandleInformation, ERROR_INVALID_PARAMETER, FILETIME,
-            HANDLE, HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, STILL_ACTIVE,
-        };
-        use windows_sys::Win32::System::Console::{
-            GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
-        };
-        use windows_sys::Win32::System::Diagnostics::ToolHelp::{
-            CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
-            TH32CS_SNAPPROCESS,
-        };
-        use windows_sys::Win32::System::ProcessStatus::{
-            K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
-        };
-        use windows_sys::Win32::System::Threading::{
-            GetExitCodeProcess, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
-        };
-
-        /// Mark this process's standard input, output and error as not inherited. Windows hands
-        /// every inheritable handle to each process started, so one started to outlive this
-        /// process would keep its output open; the standard library still gives each child its
-        /// own copies where it asks for them.
-        pub fn keep_own_handles() {
-            for which in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
-                // SAFETY: `GetStdHandle` takes a plain value and answers this process's handle,
-                // or null or invalid when it has none.
-                let handle = unsafe { GetStdHandle(which) };
-                if handle.is_null() || handle == INVALID_HANDLE_VALUE {
-                    continue;
-                }
-                // SAFETY: the handle is this process's own and stays open; only its inherit flag
-                // changes. A handle that is no pipe or file refuses, and stays as it was.
-                unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) };
-            }
-        }
-
-        /// One process in a snapshot of the process list.
-        pub struct Listed {
-            pub pid: u32,
-            pub parent: u32,
-            /// Its program's file name, `ns.exe` say.
-            pub exe: String,
-        }
-
-        /// Every running process, its parent and its program, from one snapshot; `None` when
-        /// Windows would not take one.
-        pub fn snapshot() -> Option<Vec<Listed>> {
-            // SAFETY: `CreateToolhelp32Snapshot` takes plain values and answers a handle.
-            let handle = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
-            if handle.is_null() || handle == INVALID_HANDLE_VALUE {
-                return None;
-            }
-            let held = Opened(handle);
-            // SAFETY: an all-zero PROCESSENTRY32W is a valid value of this plain C struct.
-            let mut entry: PROCESSENTRY32W = unsafe { std::mem::zeroed() };
-            entry.dwSize = u32::try_from(std::mem::size_of::<PROCESSENTRY32W>()).ok()?;
-            let mut all = Vec::new();
-            // SAFETY: the snapshot is open, and `entry` with its size set outlives the call.
-            let mut more = unsafe { Process32FirstW(held.0, &raw mut entry) } != 0;
-            while more {
-                let len = entry
-                    .szExeFile
-                    .iter()
-                    .position(|&c| c == 0)
-                    .unwrap_or(entry.szExeFile.len());
-                all.push(Listed {
-                    pid: entry.th32ProcessID,
-                    parent: entry.th32ParentProcessID,
-                    exe: String::from_utf16_lossy(&entry.szExeFile[..len]),
-                });
-                // SAFETY: as for the first entry.
-                more = unsafe { Process32NextW(held.0, &raw mut entry) } != 0;
-            }
-            Some(all)
-        }
-
-        /// An open process handle, closed when dropped.
-        struct Opened(HANDLE);
-
-        impl Drop for Opened {
-            fn drop(&mut self) {
-                // SAFETY: the handle came from `OpenProcess` and is closed only here, once.
-                unsafe { CloseHandle(self.0) };
-            }
-        }
-
-        /// What opening a process found.
-        enum Open {
-            Handle(Opened),
-            /// No process has the id.
-            Gone,
-            /// It exists, or the system would not say: another user's, say.
-            Unreadable,
-        }
-
-        fn open(pid: u32) -> Open {
-            // SAFETY: `OpenProcess` takes plain values and answers a handle or null.
-            let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
-            if !handle.is_null() {
-                return Open::Handle(Opened(handle));
-            }
-            // SAFETY: reads this thread's last error, which `OpenProcess` just set.
-            if unsafe { GetLastError() } == ERROR_INVALID_PARAMETER {
-                Open::Gone
-            } else {
-                Open::Unreadable
-            }
-        }
-
-        pub fn alive(pid: u32) -> Alive {
-            let process = match open(pid) {
-                Open::Handle(process) => process,
-                Open::Gone => return Alive::No,
-                Open::Unreadable => return Alive::Unknown,
-            };
-            let mut code = 0_u32;
-            // SAFETY: the handle is open, and `code` outlives the call that writes it.
-            if unsafe { GetExitCodeProcess(process.0, &raw mut code) } == 0 {
-                return Alive::Unknown;
-            }
-            // A process that ended stays openable while a handle to it is held elsewhere.
-            if code == STILL_ACTIVE.unsigned_abs() {
-                Alive::Yes
-            } else {
-                Alive::No
-            }
-        }
-
-        fn ticks(time: FILETIME) -> u64 {
-            (u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime)
-        }
-
-        /// When a process was created and the processor time it used, both in ticks of 100 ns.
-        fn times(process: &Opened) -> Option<(u64, u64)> {
-            let empty = || FILETIME {
-                dwLowDateTime: 0,
-                dwHighDateTime: 0,
-            };
-            let (mut created, mut exited, mut kernel, mut user) =
-                (empty(), empty(), empty(), empty());
-            // SAFETY: the handle is open, and the four times outlive the call that writes them.
-            let read = unsafe {
-                GetProcessTimes(
-                    process.0,
-                    &raw mut created,
-                    &raw mut exited,
-                    &raw mut kernel,
-                    &raw mut user,
-                )
-            };
-            (read != 0).then(|| (ticks(created), ticks(kernel) + ticks(user)))
-        }
-
-        pub fn start_time(pid: u32) -> Option<String> {
-            let Open::Handle(process) = open(pid) else {
-                return None;
-            };
-            times(&process).map(|(created, _)| filetime_text(created))
-        }
-
-        /// The memory a process keeps in the computer's, in bytes.
-        fn resident(process: &Opened) -> Option<u64> {
-            let size = u32::try_from(std::mem::size_of::<PROCESS_MEMORY_COUNTERS>()).ok()?;
-            let mut counters = PROCESS_MEMORY_COUNTERS {
-                cb: size,
-                ..PROCESS_MEMORY_COUNTERS::default()
-            };
-            // SAFETY: the handle is open, and `counters`, of the size named, outlives the call.
-            let read = unsafe { K32GetProcessMemoryInfo(process.0, &raw mut counters, size) };
-            (read != 0)
-                .then(|| u64::try_from(counters.WorkingSetSize).ok())
-                .flatten()
-        }
-
-        /// What the system counts for one process; what it does not tell is absent.
-        #[derive(Default)]
-        pub struct Counted {
-            /// When it started, in UNIX seconds.
-            pub started: Option<i64>,
-            /// Its processor time, in hundredths of a second.
-            pub cpu: Option<i64>,
-            /// Its resident memory, in bytes.
-            pub memory: Option<u64>,
-        }
-
-        /// What the system counts for the process `pid`; `None` once it is gone.
-        pub fn counted(pid: u32) -> Option<Counted> {
-            const TICKS_PER_CENTISECOND: u64 = 100_000;
-            let process = match open(pid) {
-                Open::Handle(process) => process,
-                Open::Gone => return None,
-                Open::Unreadable => return Some(Counted::default()),
-            };
-            let times = times(&process);
-            Some(Counted {
-                started: times.map(|(created, _)| filetime_epoch(created)),
-                cpu: times.and_then(|(_, used)| i64::try_from(used / TICKS_PER_CENTISECOND).ok()),
-                memory: resident(&process),
-            })
-        }
-    }
-
-    /// The listed process `pid`, from one snapshot of the process list.
-    fn listed(pid: &str) -> Option<native::Listed> {
-        let pid: u32 = pid.parse().ok()?;
-        native::snapshot()?.into_iter().find(|p| p.pid == pid)
-    }
-
-    pub fn parent(pid: &str) -> Option<String> {
-        listed(pid).map(|p| p.parent.to_string())
-    }
-
-    pub fn command_line(pid: &str) -> Option<String> {
-        one(pid).map(|r| r.command).filter(|c| !c.is_empty())
-    }
-
-    pub fn cwd(_pid: &str) -> Option<String> {
-        None
-    }
-
-    pub fn named(name: &str) -> Option<Vec<String>> {
-        if !name
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
-        {
-            return Some(Vec::new());
-        }
-        let exe = format!("{name}.exe");
-        native::snapshot().map(|all| {
-            all.into_iter()
-                .filter(|p| p.exe.eq_ignore_ascii_case(&exe))
-                .map(|p| p.pid.to_string())
-                .collect()
-        })
-    }
-
-    /// Tells the parent and the program of a process, from one snapshot of them all. The parent is
-    /// 0 when it ended and its id is another program's since, one that started after the child.
-    pub fn climbing() -> impl Fn(u32) -> Option<(u32, String)> {
-        let all = native::snapshot().unwrap_or_default();
-        let started = |pid: u32| native::counted(pid).and_then(|c| c.started);
-        move |pid: u32| {
-            let found = all.iter().find(|p| p.pid == pid)?;
-            let reused = started(found.parent)
-                .zip(started(pid))
-                .is_some_and(|(parent, child)| parent > child + super::AGE_SLACK);
-            let parent = if reused { 0 } else { found.parent };
-            Some((parent, program(&found.exe)))
-        }
-    }
-
-    pub fn table() -> Option<Vec<Row>> {
-        let now = crate::clock::epoch_now();
-        Some(
-            native::snapshot()?
-                .into_iter()
-                .filter_map(|p| {
-                    let counted = native::counted(p.pid)?;
-                    Some(Row {
-                        pid: p.pid,
-                        parent: p.parent,
-                        cpu: counted.cpu,
-                        memory: counted.memory,
-                        age: counted.started.map(|at| now - at),
-                        name: program(&p.exe),
-                    })
-                })
-                .collect(),
-        )
-    }
-
-    pub fn commands() -> Option<Vec<(u32, String)>> {
-        cim("").map(|rows| rows.into_iter().map(|r| (r.pid, r.command)).collect())
-    }
-
-    fn taskkill(args: &[&str]) -> bool {
-        Command::new("taskkill.exe")
-            .args(args)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success())
-    }
-
-    pub fn signal(pid: u32, how: Signal) -> bool {
-        let id = pid.to_string();
-        match how {
-            Signal::Term => taskkill(&["/PID", &id]) || taskkill(&["/F", "/PID", &id]),
-            Signal::Kill => taskkill(&["/F", "/PID", &id]),
-        }
-    }
-
-    pub fn end_group(pid: u32, how: Signal) -> bool {
-        let id = pid.to_string();
-        match how {
-            Signal::Term => taskkill(&["/T", "/PID", &id]) || taskkill(&["/T", "/F", "/PID", &id]),
-            Signal::Kill => taskkill(&["/T", "/F", "/PID", &id]),
-        }
-    }
-
-    pub fn finished(_pid: &str) -> bool {
-        false
-    }
-
-    pub fn signal_name(_n: i32) -> String {
-        String::new()
-    }
-
-    pub fn system_name() -> String {
-        "Windows_NT".to_owned()
-    }
-
-    /// `program` as Windows finds it on `PATH`, `.cmd` launchers included; as given otherwise.
-    pub fn detached(program: &str, args: &[String]) -> Command {
-        let found = crate::hosts::on_path(program);
-        let mut cmd = Command::new(
-            found
-                .as_deref()
-                .map_or(program.as_ref(), std::path::Path::as_os_str),
-        );
-        cmd.args(args)
-            .creation_flags(CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW);
-        // A detached process outlives this one: it must not hold this one's output open, or
-        // whoever reads that output waits for it to end.
-        keep_own_handles();
-        cmd
-    }
-
-    pub fn keep_own_handles() {
-        native::keep_own_handles();
-    }
-
-    /// One PowerShell literal: single quotes, an inner quote doubled.
-    fn literal(s: &str) -> String {
-        format!("'{}'", s.replace('\'', "''"))
-    }
-
-    /// One argument to a program Windows PowerShell starts, as a literal. PowerShell drops an
-    /// empty argument and passes a `"` inside one as it is, quoting only one with a space in it,
-    /// so the argument is escaped as the program's runtime reads a command line: `""` for an
-    /// empty one, a quote as `\"` with the backslashes before it doubled, and the backslashes
-    /// ending one that gets quoted doubled.
-    fn native_arg(s: &str) -> String {
-        if s.is_empty() {
-            return literal("\"\"");
-        }
-        let mut out = String::with_capacity(s.len());
-        let mut slashes = 0;
-        for c in s.chars() {
-            match c {
-                '\\' => slashes += 1,
-                '"' => {
-                    out.push_str(&"\\".repeat(slashes));
-                    out.push('\\');
-                    slashes = 0;
-                }
-                _ => slashes = 0,
-            }
-            out.push(c);
-        }
-        if s.contains(char::is_whitespace) {
-            out.push_str(&"\\".repeat(slashes));
-        }
-        literal(&out)
-    }
-
-    /// A PowerShell call of `words`: the program first, then its arguments.
-    fn call<'a>(words: impl IntoIterator<Item = &'a str>) -> String {
-        words
-            .into_iter()
-            .enumerate()
-            .map(|(i, w)| if i == 0 { literal(w) } else { native_arg(w) })
-            .collect::<Vec<_>>()
-            .join(" ")
-    }
-
-    pub fn after(pid: u32, argv: &[String]) -> (String, Vec<String>) {
-        let script = format!(
-            "Wait-Process -Id {pid} -ErrorAction SilentlyContinue; & {}; exit $LASTEXITCODE",
-            call(argv.iter().map(String::as_str))
-        );
-        (
-            super::windows_powershell(),
-            vec![
-                "-NoProfile".to_owned(),
-                "-NonInteractive".to_owned(),
-                "-Command".to_owned(),
-                script,
-            ],
-        )
-    }
-
-    pub fn supervised(run: &[String], given: super::Given<'_>, then: &[String]) -> Vec<String> {
-        let mut script = String::new();
-        for name in given.unset {
-            nightshift_domain::put!(
-                script,
-                "Remove-Item -LiteralPath {} -ErrorAction SilentlyContinue; ",
-                literal(&format!("Env:{name}"))
-            );
-        }
-        for (at, (name, _)) in (0..).zip(given.env) {
-            let handed = literal(&format!("Env:{}", super::handed(at)));
-            nightshift_domain::put!(
-                script,
-                "Set-Item -LiteralPath {} -Value (Get-Item -LiteralPath {handed}).Value; Remove-Item -LiteralPath {handed}; ",
-                literal(&format!("Env:{name}"))
-            );
-        }
-        let mut piped = "";
-        if let Some(input) = given.input {
-            let file = literal(&input.display().to_string());
-            nightshift_domain::put!(
-                script,
-                "$OutputEncoding = [Text.UTF8Encoding]::new($false); $said = [IO.File]::ReadAllText({file}); Remove-Item -LiteralPath {file}; "
-            );
-            piped = "$said | ";
-        }
-        script.push_str("$rc = 127; ");
-        if !run.is_empty() {
-            nightshift_domain::put!(
-                script,
-                // A command PowerShell runs itself sets no exit code; its success says it.
-                "{piped}& {}; $ok = $?; $rc = if ($null -ne $LASTEXITCODE) {{ $LASTEXITCODE }} elseif ($ok) {{ 0 }} else {{ 1 }}; ",
-                call(run.iter().map(String::as_str))
-            );
-        }
-        let after: Vec<String> = then
-            .iter()
-            .enumerate()
-            .map(|(i, w)| {
-                if w == super::EXIT_STATUS {
-                    "$rc".to_owned()
-                } else if i == 0 {
-                    literal(w)
-                } else {
-                    native_arg(w)
-                }
-            })
-            .collect();
-        if !after.is_empty() {
-            nightshift_domain::put!(script, "& {}; ", after.join(" "));
-        }
-        script.push_str("exit $rc");
-        vec![
-            super::windows_powershell(),
-            "-NoProfile".to_owned(),
-            "-NonInteractive".to_owned(),
-            "-Command".to_owned(),
-            script,
-        ]
-    }
-
-    pub fn owner_command(text: &str, _args: &[&str], merged: bool) -> Command {
-        if merged {
-            powershell(&format!("& {{ {text} }} 2>&1"))
-        } else {
-            powershell(text)
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{centiseconds, filetime_text, parents, program, tree, Row};
+    use super::table::{centiseconds, program, tree, Row};
+    use super::{filetime_text, parents};
 
     fn row(pid: u32, parent: u32, age: i64) -> Row {
         Row {
@@ -1881,6 +491,34 @@ mod tests {
         child.wait().unwrap();
     }
 
+    /// A server that a command leaves running keeps the command's output open.
+    #[cfg(unix)]
+    #[test]
+    fn a_command_that_leaves_a_server_running_is_answered_when_it_ends() {
+        use std::time::Duration;
+        let began = std::time::Instant::now();
+        let left = super::owner_command("echo up; sleep 30 &", &[]);
+        let done = super::run_bounded(left, Duration::from_secs(20), 1024).expect("it runs");
+        assert_eq!((done.code, done.stdout.as_slice()), (Some(0), &b"up\n"[..]));
+        let waits = super::owner_command("echo up; sleep 30 & wait", &[]);
+        let done = super::run_bounded(waits, Duration::from_secs(1), 1024).expect("it runs");
+        assert!(done.timed_out);
+        assert_eq!(done.stdout, b"up\n");
+        assert!(
+            began.elapsed() < Duration::from_secs(20),
+            "{:?}",
+            began.elapsed()
+        );
+    }
+
+    #[test]
+    fn every_mark_powershell_takes_for_a_quote_is_doubled() {
+        assert_eq!(
+            super::powershell_literal("it's Dan\u{2019}s \u{2018}x\u{201a}\u{201b}"),
+            "'it''s Dan\u{2019}\u{2019}s \u{2018}\u{2018}x\u{201a}\u{201a}\u{201b}\u{201b}'"
+        );
+    }
+
     #[test]
     fn a_process_started_about_when_it_did() {
         let now = crate::clock::epoch_now();
@@ -1924,6 +562,52 @@ mod tests {
             "{said}"
         );
         assert!(!input.exists(), "its input is gone");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Each start of an agent adds to the output of the one before, whoever writes it.
+    #[test]
+    fn a_program_started_again_adds_to_its_output() {
+        let dir = std::env::temp_dir().join(format!("ns-adds-{}", crate::ids::random_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let out = dir.join("out");
+        for run in [&["sh", "-c", "echo first"][..], &["git", "--version"]] {
+            let argv: Vec<String> = run.iter().map(|w| (*w).to_owned()).collect();
+            let mut child = super::detach(&dir, Some(&out), &argv, &[]).unwrap();
+            assert!(child.wait().unwrap().success());
+        }
+        let said = std::fs::read_to_string(&out).unwrap();
+        let lines: Vec<&str> = said.lines().collect();
+        assert!(
+            matches!(lines[..], ["first", version] if version.starts_with("git version")),
+            "{said}"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// What records a program's end reads why it failed from its output, so all of it is written by
+    /// then, on every system.
+    #[test]
+    fn a_supervised_program_has_written_its_output_when_its_end_is_recorded() {
+        let dir = std::env::temp_dir().join(format!("ns-written-{}", crate::ids::random_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = |name: &str, text: &str| {
+            let file = dir.join(name);
+            std::fs::write(&file, text).unwrap();
+            ["sh".to_owned(), file.display().to_string()]
+        };
+        let run = script("run.sh", "echo \"You've hit your limit\"\nexit 3\n");
+        let mut then = script("then.sh", "cp out seen\necho \"$1\" >code\n").to_vec();
+        then.push(super::EXIT_STATUS.to_owned());
+        let made = super::supervised(&run, super::Given::default(), &then);
+        let ended = made.detach(&dir, &dir.join("out")).unwrap().wait().unwrap();
+        let read = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap_or_default();
+        assert_eq!(
+            (read("seen").trim(), read("code").trim(), ended.code()),
+            ("You've hit your limit", "3", Some(3)),
+            "in the end: {}",
+            read("out")
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

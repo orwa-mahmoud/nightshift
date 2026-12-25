@@ -24,6 +24,9 @@ An item can carry several lines:
     - the tests added and the behaviour each covers
 ```
 
+A second `Evidence:` line on the item works the same way. Every file and `kind:` is checked, on
+whichever line it stands.
+
 The plan's gates, and an item's own `Verify:` when it has one, are what must pass. `Evidence:` is
 what you look at to decide whether the result is right.
 
@@ -58,6 +61,8 @@ agent saves it under that name:
   - Evidence: the checkout step at 375 px with the keyboard open `checkout-375.png`
 ```
 
+A command in backticks, such as `cargo test`, is not taken for a file.
+
 With `receipts.evidence.review` on, the agent opens what it produced, compares it with the item and the catalog entry, fixes what it sees, and says in the receipt what it
 looked at. Archive files each finished item's evidence folder with its receipt, and any other
 folder beside the receipt that the receipt links into. A folder that still belongs to an open
@@ -66,7 +71,8 @@ item stays with that item.
 ## Decide what a missing file does
 
 You choose how much weight a named file carries. `receipts.evidence.check` sets it for the shift,
-and `check:` on an item's `Evidence:` line sets it for that item:
+and `check:` in an item's evidence sets it for that item. When several of its lines carry one, the
+strictest counts:
 
 | `check` | A named file is missing |
 | --- | --- |
@@ -85,7 +91,7 @@ working, and `note` ticks the item with the reason in its receipt.
 
 ## Evidence for the whole shift
 
-Three settings apply to every item:
+Four settings apply to every item:
 
 - `receipts.evidence.default` gives every item without its own line the same request, such as
   "before/after screenshots for UI items". Empty until you set it.
@@ -94,6 +100,9 @@ Three settings apply to every item:
 - `receipts.evidence.architecture` keeps one diagram of the components the shift touched,
   written by the first item ticked and updated by a later item that changes the structure. On
   unless you turn it off.
+- `receipts.evidence.commands` lists the commands that ran for each item on a page of its own, which
+  the receipt links. Off until you turn it on; see
+  [What ran](receipts.md#what-ran-is-recorded-by-the-runtime).
 
 ## Add your own entries
 

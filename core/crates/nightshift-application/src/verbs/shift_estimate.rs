@@ -1,12 +1,11 @@
 //! `ns shift-estimate`: size a shift from the Time and Tokens of every ticked item's receipt, live
 //! and archived. Read-only. Exit 0 printed, 1 usage or resolve.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::shift_estimate::{report, Sample};
 use nightshift_infra::site::Site;
-use nightshift_infra::state_dir::{is_plain_file, is_plain_folder};
+use nightshift_infra::state_dir::{files_below, is_plain_file, is_plain_folder};
 use nightshift_infra::workspace::{no_records, records_folder, workspace_root};
 use nightshift_infra::{receipt_ledger, receipts};
 
@@ -24,28 +23,14 @@ fn item_receipt(name: &str) -> bool {
         && !nightshift_domain::naming::is_kept_original(name)
 }
 
-/// Every item receipt filed under the archive, at any depth below a `receipts` folder, in byte
-/// order of its path.
+/// Every item receipt filed under the archive, in byte order of its path. It stands right in a
+/// `receipts` folder; what stands in a folder of its own there, such as a review, is about an item.
 fn archived(dir: &Path) -> Vec<PathBuf> {
-    fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-        let Ok(entries) = fs::read_dir(dir) else {
-            return;
-        };
-        for e in entries.filter_map(Result::ok) {
-            let path = e.path();
-            let Ok(t) = e.file_type() else { continue };
-            if t.is_dir() {
-                walk(&path, out);
-            } else if t.is_file()
-                && path.components().any(|part| part.as_os_str() == "receipts")
-                && item_receipt(&e.file_name().to_string_lossy())
-            {
-                out.push(path);
-            }
-        }
-    }
-    let mut out = Vec::new();
-    walk(dir, &mut out);
+    let mut out: Vec<PathBuf> = files_below(dir)
+        .filter(|e| item_receipt(&e.file_name().to_string_lossy()))
+        .map(|e| e.path())
+        .filter(|p| p.parent().is_some_and(|d| d.ends_with("receipts")) && is_plain_file(p))
+        .collect();
     out.sort_unstable_by(|a, b| {
         a.as_os_str()
             .as_encoded_bytes()

@@ -9,9 +9,7 @@ use nightshift_domain::carry::Move;
 /// A path written as links are, with `/` between its folders and none at either end.
 #[must_use]
 pub fn place(path: &Path) -> String {
-    let text = path
-        .to_string_lossy()
-        .replace(std::path::MAIN_SEPARATOR, "/");
+    let text = crate::paths::shown(path);
     text.trim_matches('/').to_owned()
 }
 

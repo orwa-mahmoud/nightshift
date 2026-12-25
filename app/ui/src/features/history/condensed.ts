@@ -2,7 +2,7 @@ import type { HistorySubject } from "@contracts/history";
 
 /** What a condensed subject says, by the field names Organize History writes, in the order a person reads them. */
 export const SUBJECT_FIELDS = ["Now", "Why", "Replaced", "Open", "Covers", "Removed"] as const;
-export type SubjectField = (typeof SUBJECT_FIELDS)[number];
+type SubjectField = (typeof SUBJECT_FIELDS)[number];
 
 /** One subject of the condensed history: the decision in force, and its details from the subject's own file. */
 export interface Subject {

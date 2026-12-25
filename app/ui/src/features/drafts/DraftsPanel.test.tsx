@@ -1,8 +1,11 @@
 import type { Draft, DraftsResponse, LabelsResponse } from "@contracts/drafts";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { ActionCatalog } from "@shared/catalog/catalog";
+import { clickCall } from "@shared/catalog/context";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { agentOf, overviewOf } from "../../../test/agents";
 import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { DraftActions } from "./DraftActions";
@@ -18,9 +21,9 @@ const LABELS: LabelsResponse = { priorities: [label("critical", "Critical"), lab
 let sent: { url: string; body: unknown }[];
 let refusal: string | null;
 
-const show = (path = "/projects/p1?tab=drafts") => {
+const show = (path = "/projects/p1?tab=drafts", catalog = new ActionCatalog()) => {
   const router = createMemoryRouter([{ path: "/projects/:projectId", element: <><DraftActions /><DraftsPanel projectId="p1" /></> }], { initialEntries: [path] });
-  renderWithProviders(<RouterProvider router={router} />);
+  renderWithProviders(<RouterProvider router={router} />, { catalog });
   return router;
 };
 const card = async (draft: Draft) => {
@@ -87,6 +90,29 @@ describe("a project's drafts", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("starts one conversation on an idea, however often it is pressed, once a slow agent has answered", async () => {
+    let answer = (): void => undefined;
+    const codex = new Promise<Response>((resolve) => { answer = () => { resolve(Response.json(agentOf("codex"))); }; });
+    const posted: string[] = [];
+    stubFetch(({ url, method }) => {
+      if (method === "POST") {
+        posted.push(url);
+        return Response.json({ id: "s1" });
+      }
+      if (url === "/api/agents") return Response.json(overviewOf(["codex"]));
+      if (url === "/api/agents/codex") return codex;
+      if (url.endsWith("/labels")) return Response.json(LABELS);
+      return Response.json(url.endsWith("/drafts") ? WAITING : { sessions: [] });
+    });
+    show();
+    const work = (await card(GLOW)).getByRole("button", { name: "Work it out" });
+    await userEvent.click(work);
+    await userEvent.click(work);
+    expect(screen.queryByText("Install an agent with the Nightshift plugin to work it out in a chat.")).toBeNull();
+    answer();
+    await waitFor(() => { expect(posted).toEqual(["/api/chat/sessions", "/api/chat/sessions/s1/messages"]); });
+  });
+
   it("writes a new draft with what the person chose", async () => {
     show();
     await userEvent.click(await screen.findByRole("button", { name: "New draft" }));
@@ -134,6 +160,26 @@ describe("a project's drafts", () => {
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/drafts-to-plan", body: { drafts: ["la1p", "gl2w"], plan: "Lights" } }]); });
     await waitFor(() => { expect(screen.queryByTestId("picked")).toBeNull(); });
     expect(await screen.findByRole("status")).toHaveTextContent("2 drafts added to a plan");
+  });
+
+  it("saves only what was changed, so what another tab changed meanwhile stays", async () => {
+    show();
+    await userEvent.click((await card(LAMP)).getByRole("button", { name: "More actions: Fix the lamp" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Edit" }));
+    const editor = within(await screen.findByTestId("draft-editor"));
+    await userEvent.type(editor.getByRole("textbox", { name: /Title/ }), " now");
+    await userEvent.click(editor.getByRole("button", { name: "Save" }));
+    await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/drafts/la1p", body: { title: "Fix the lamp now" } }]); });
+  });
+
+  it("keeps the other drafts ticked when one is dropped by itself", async () => {
+    show();
+    await userEvent.click((await card(GLOW)).getByRole("checkbox"));
+    await userEvent.click((await card(LAMP)).getByRole("button", { name: "More actions: Fix the lamp" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Drop" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Drop" }));
+    await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
+    expect((await card(GLOW)).getByRole("checkbox")).toBeChecked();
   });
 
   it("drops a draft with a reason, and says why when it could not", async () => {
@@ -218,14 +264,80 @@ describe("a project's drafts", () => {
     expect(sent).toEqual([{ url: "/api/projects/p1/github-issues/bring-in", body: { issues: [issue.url] } }]);
   });
 
+  it("tells issues apart by the comma of the keyboard they are typed on", async () => {
+    show();
+    await userEvent.click(await screen.findByRole("button", { name: "Import GitHub issues" }));
+    await userEvent.type(await screen.findByRole("textbox", { name: "Name issues" }), "7, 8، 9，10、11");
+    expect(screen.getByRole("button", { name: "Show the chosen ones (5)" })).toBeEnabled();
+  });
+
   it("leads from a draft a plan took to that plan's page", async () => {
     show(`/projects/p1?tab=drafts&highlight=draft:${DONE.id}`);
     expect(within(await screen.findByTestId("draft-view")).getByRole("link", { name: "Spring" })).toHaveAttribute("href", "/projects/p1/plans/spring");
+  });
+
+  it("keeps the filter the person chose when an agent opens a draft of another state", async () => {
+    const catalog = new ActionCatalog();
+    const router = show(undefined, catalog);
+    await card(LAMP);
+    await userEvent.click(screen.getByRole("button", { name: "Filter" }));
+    await userEvent.click(await screen.findByRole("combobox", { name: "Tags" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Bug" }));
+    await waitFor(() => { expect(router.state.location.search).toContain("tags=bug"); });
+    await act(async () => { await catalog.execute(clickCall("draft.open", { draftId: DONE.id })); });
+    expect(new URLSearchParams(router.state.location.search).get("tags")).toBe("bug");
+    expect(await screen.findByTestId("draft-view")).toHaveTextContent("Spring");
+  });
+
+  it("hands an agent the draft as it reads after it was changed on the open page", async () => {
+    const catalog = new ActionCatalog();
+    show(undefined, catalog);
+    await card(LAMP);
+    const changed = { ...LAMP, title: "Fix both lamps", body: "- Verify: both light." };
+    stubFetch(({ url, method }) => {
+      if (url.endsWith("/labels")) return Response.json(LABELS);
+      return Response.json(method === "POST" ? { draft: changed } : { ...WAITING, drafts: [changed, GLOW, DONE] });
+    });
+    await act(async () => { await catalog.execute(clickCall("draft.save", { projectId: "p1", draftId: LAMP.id, title: changed.title, body: changed.body })); });
+    await screen.findByText(changed.title);
+    const receipt = await act(() => catalog.execute(clickCall("draft.open", { draftId: LAMP.id })));
+    expect(receipt.result).toMatchObject({ title: changed.title, body: changed.body });
+  });
+
+  it("names a draft without the marks of its Markdown where only its words are shown", async () => {
+    const coded = { ...LAMP, title: "Teach `ns lamp` to dim" };
+    stubFetch(({ url }) => {
+      if (url.endsWith("/labels")) return Response.json(LABELS);
+      return Response.json(url.endsWith("/drafts") ? { ...WAITING, drafts: [coded, GLOW] } : {});
+    });
+    show("/projects/p1?tab=drafts&highlight=draft%3Agl2w");
+    await userEvent.click(await within(await screen.findByTestId("draft-view")).findByRole("button", { name: "Teach ns lamp to dim" }));
+    await userEvent.click(await within(await screen.findByTestId("draft-view")).findByRole("button", { name: "More actions: Teach ns lamp to dim" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Drop" }));
+    expect(await screen.findByText("Teach ns lamp to dim", { selector: "p" })).toBeInTheDocument();
   });
 
   it("opens the draft a link names, over the list that holds it", async () => {
     const router = show("/projects/p1?tab=drafts&highlight=draft%3Ado3n");
     expect(await screen.findByTestId("draft-view")).toHaveTextContent("Spring");
     expect(router.state.location.search).toBe("?tab=drafts&state=planned");
+  });
+
+  it("says in the open draft why its priority could not change", async () => {
+    refusal = "the lock is busy";
+    show("/projects/p1?tab=drafts&highlight=draft%3Ala1p");
+    const view = within(await screen.findByTestId("draft-view"));
+    await userEvent.click(view.getByRole("button", { name: "Priority: High. Change it" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Critical" }));
+    expect(await view.findByRole("alert")).toHaveTextContent("the lock is busy");
+  });
+
+  it("closes the open draft once it is dropped, so the page says where it went", async () => {
+    show("/projects/p1?tab=drafts&highlight=draft%3Ala1p");
+    await userEvent.click(within(await screen.findByTestId("draft-view")).getByRole("button", { name: "More actions: Fix the lamp" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Drop" }));
+    await userEvent.click(within(await screen.findByRole("dialog", { name: /Drop/ })).getByRole("button", { name: "Drop" }));
+    await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
+    expect(screen.getByRole("status")).toBeInTheDocument();
   });
 });

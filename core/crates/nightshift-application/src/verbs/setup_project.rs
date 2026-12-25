@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use nightshift_infra::repositories::{choose, Chosen};
 use nightshift_infra::rule_change::{self, Scope};
 use nightshift_infra::site::Site;
-use nightshift_infra::work_mode::{propose, WorkMode};
+use nightshift_infra::work_mode::{propose, ProposeError, WorkMode};
 use nightshift_infra::worktree_cleanup;
 
 const USAGE: &str = include_str!("../../usage/setup-project.txt");
@@ -156,11 +156,15 @@ fn mode_of(o: &Opts, project: &Path) -> Result<String, String> {
     }
     propose(project)
         .map(|m| m.as_str().to_owned())
-        .map_err(|_| {
-            format!(
+        .map_err(|e| match e {
+            ProposeError::Refused(at, why) => format!(
+                "Git does not work in the repository {}: {why}",
+                at.display()
+            ),
+            ProposeError::Scratch | ProposeError::Unreadable => format!(
                 "{} is a disposable scratch folder, or cannot be read",
                 project.display()
-            )
+            ),
         })
 }
 

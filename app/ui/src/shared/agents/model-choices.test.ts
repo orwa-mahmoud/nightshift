@@ -3,6 +3,7 @@ import type { ModelPreferences } from "@contracts/settings";
 import { MODEL_ROLES, NO_MODEL_PREFERENCES } from "@contracts/settings";
 import { describe, expect, it } from "vitest";
 import { agentOf, connectionOf, modelOf } from "../../../test/agents";
+import { modelChoiceLabel } from "./use-agents";
 import { CHOSEN_FLAGS, flagOf, MODEL_STANDINGS, moved, ordered, pickable, standingOf } from "./model-choices";
 
 const MODELS = ["opus", "sonnet", "haiku", "fable"].map((id) => modelOf(id));
@@ -12,6 +13,11 @@ const ids = (models: readonly { id: string }[]) => models.map((model) => model.i
 const preferences = (over: Partial<ModelPreferences>): ModelPreferences => ({ ...NO_MODEL_PREFERENCES, ...over });
 
 describe("the person's choices about models", () => {
+  it("names a context window in a short number, also one that is a power of two", () => {
+    const named = (contextWindow: number) => modelChoiceLabel(modelOf("pro", { contextWindow }));
+    expect([1_000_000, 1_048_576, 272_000].map(named)).toEqual(["pro · 1M", "pro · 1.05M", "pro · 272K"]);
+  });
+
   it("lists a connection's models in the dragged order, the rest after in the agent's own", () => {
     const set = preferences({ connections: { [KEY]: { order: ["fable", "opus"], hidden: [], disabled: [] } } });
     expect(ids(ordered(MODELS, set, KEY))).toEqual(["fable", "opus", "sonnet", "haiku"]);

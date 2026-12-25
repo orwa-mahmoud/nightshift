@@ -19,6 +19,10 @@ const nextId = (parts: EditedParts): number => Math.max(-1, ...parts.sections.ma
 export const useSections = (written: string) => {
   const [parts, setParts] = useState<EditedParts>(() => withIds(splitSections(written)));
   const [raw, setRaw] = useState<string | null>(null);
+  const startFrom = (text: string) => {
+    setParts(withIds(splitSections(text)));
+    setRaw(null);
+  };
   return {
     parts,
     raw,
@@ -35,10 +39,9 @@ export const useSections = (written: string) => {
       setParts((current) => ({ ...current, sections: current.sections.filter((each) => each.id !== id) }));
     },
     showRaw: () => { setRaw(joinSections(parts)); },
-    showFields: () => {
-      setParts(withIds(splitSections(raw ?? "")));
-      setRaw(null);
-    },
+    showFields: () => { startFrom(raw ?? ""); },
+    /** Lets go of what was edited, and edits this text instead. */
+    startFrom,
   };
 };
 

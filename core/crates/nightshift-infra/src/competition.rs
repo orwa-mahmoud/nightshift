@@ -43,13 +43,20 @@ pub fn account(site: &Site, base: &str, number: u32) -> PathBuf {
         .join(account_name(number))
 }
 
-/// The record a file holds; an empty one for a file that is not there.
+/// The record a file holds; an empty one for a file that is not there, and one that says it is
+/// damaged for a file that cannot be read.
 #[must_use]
 pub fn load(file: &Path) -> Record {
     if !is_plain_file(file) {
         return Record::default();
     }
-    fs::read_to_string(file).map_or_default(|text| competition::parse(&text))
+    match crate::write::text_to_change(file) {
+        Ok(text) => competition::parse(&text),
+        Err(e) => Record {
+            damaged: Some(e.to_string()),
+            ..Record::default()
+        },
+    }
 }
 
 /// Write the record under the item's label.
@@ -209,7 +216,7 @@ pub fn note_start(
     let Some(file) = unstarted_file(site) else {
         return Ok(());
     };
-    let before = fs::read_to_string(&file).unwrap_or_default();
+    let before = crate::write::text_to_change(&file)?;
     let of_it = format!("{item}\t{candidate}\t");
     let mut lines: Vec<String> = before
         .lines()

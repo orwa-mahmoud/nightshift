@@ -1,5 +1,6 @@
 import type { FiledShift } from "@contracts/history";
 import type { ShiftSummary } from "@contracts/shifts";
+import { newestNameFirst } from "./shift-insights";
 
 /** One filed shift in the Archive: with its own records, or with the history index's entry alone. */
 export interface ArchiveRow {
@@ -24,4 +25,4 @@ export const archiveRows = (filed: readonly ShiftSummary[], entries: readonly Fi
   [
     ...filed.map((shift): ArchiveRow => ({ key: shift.id, title: shift.title, archivedOn: shift.filedOn, orderedOn: shift.orderedOn ?? shift.filedOn, shift, entry: entries.find((entry) => entry.records === shift.id) ?? null, items: shift.itemTitles.join(" · ") })),
     ...entries.filter((entry) => entry.records === null).map((entry): ArchiveRow => ({ key: ["entry", entry.folder, entry.shiftId ?? entry.title].join(" "), title: entry.title, archivedOn: null, orderedOn: dayOf(entry), shift: null, entry, items: entry.objective ?? "" })),
-  ].sort((left, right) => (right.orderedOn ?? "").localeCompare(left.orderedOn ?? "") || right.key.localeCompare(left.key));
+  ].sort((left, right) => (right.orderedOn ?? "").localeCompare(left.orderedOn ?? "") || newestNameFirst(left.key, right.key));

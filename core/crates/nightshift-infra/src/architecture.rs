@@ -3,7 +3,7 @@
 
 use std::fs;
 
-use crate::receipt_files::write_block;
+use crate::receipt_files::{write_beside, write_block};
 use crate::records;
 use crate::shift_records::receipts;
 use crate::site::Site;
@@ -42,25 +42,23 @@ pub fn tick(site: &Site, label: &str) -> std::io::Result<()> {
     if !is_plain_file(&page) {
         return Ok(());
     }
-    let base = receipt
-        .file_stem()
-        .map_or_default(|s| s.to_string_lossy().into_owned());
     let current = fs::read(&page)?;
     let same = !last.is_empty()
         && fs::read(dir.join(&last).join("architecture.md")).is_ok_and(|kept| kept == current);
     if !same {
-        let folder = dir.join(&base);
-        let linked = fs::symlink_metadata(&folder).is_ok_and(|m| m.file_type().is_symlink());
-        if !linked
-            && fs::create_dir_all(&folder).is_ok()
-            && fs::write(folder.join("architecture.md"), &current).is_ok()
-        {
-            last.clone_from(&base);
-            let recorded = records::set(&state, "shift", &sid)
-                .and_then(|()| records::set(&state, "last", &last));
-            if let Err(e) = recorded {
-                eprintln!("ns: the architecture state was not recorded: {e}");
+        match write_beside(&receipt, "architecture.md", &current) {
+            Ok(folder) => {
+                last = folder;
+                let recorded = records::set(&state, "shift", &sid)
+                    .and_then(|()| records::set(&state, "last", &last));
+                if let Err(e) = recorded {
+                    eprintln!("ns: the architecture state was not recorded: {e}");
+                }
             }
+            Err(e) => eprintln!(
+                "ns: the diagram was not copied beside {}: {e}",
+                receipt.display()
+            ),
         }
     }
     let body = if last.is_empty() {

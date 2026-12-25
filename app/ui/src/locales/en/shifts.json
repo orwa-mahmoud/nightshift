@@ -120,6 +120,7 @@
     "planBoard": "Items",
     "parkingBoard": "Decisions",
     "noAgentPage": "The records hold no page for this agent yet.",
+    "noMessages": "No messages were sent to this shift, and it is not at work now.",
     "kinds": {
       "start": "Shift started",
       "item-started": "Item started",
@@ -371,6 +372,8 @@
       "missing": "Missing"
     },
     "ran": {
+      "show": "Show what ran",
+      "hide": "Hide what ran",
       "note": "These are the commands the agent itself reported running. A command that ended well does not prove every test passed.",
       "outcomes": {
         "passed": "Passed",
@@ -634,6 +637,10 @@
   },
   "emptyArchived": "Every shift of this project is in the Archive.",
   "openArchive": "Open the Archive",
+  "gone": {
+    "body": "This project has no shift under this name. It may have been renamed or deleted.",
+    "openShifts": "Open the shifts"
+  },
   "atWork": {
     "total_one": "{{count}} agent working now",
     "total_other": "{{count}} agents working now",
@@ -647,7 +654,6 @@
       "judge_one": "{{count}} Judge",
       "judge_other": "{{count}} Judges"
     },
-    "title": "Working now",
     "nobody": "Nobody is working at this moment.",
     "subagents_one": "{{count}} other subagent",
     "subagents_other": "{{count}} other subagents",

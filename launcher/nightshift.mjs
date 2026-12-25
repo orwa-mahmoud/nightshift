@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The npm package's command. It finds the core this release ships for the platform in its optional
+// The npm package's command. It finds the core this release ships for the computer in its optional
 // platform package, installs it into the per-user store with the plugin's verified installer (the
 // same store the plugin's hooks and watchman read), and starts the app with the screens from the
 // UI package and this package's own plugin folder. Nothing is downloaded or compiled.
@@ -46,11 +46,13 @@ const fail = (lines) => {
 };
 
 const library = libc();
-const platform = platforms.find((p) => p.os === process.platform && p.cpu === process.arch && (p.libc === undefined || p.libc === library));
 const installed = ns(["install-core", "--check"], { stdio: "ignore" });
 if (installed.error) throw installed.error;
 if (installed.status !== 0) {
-  const shown = [process.platform, process.arch, library].filter(Boolean).join(" ");
+  // The plugin names the computer's platform, which is not this Node's when an Intel one is translated.
+  const asset = ns(["install-core", "--platform"], { encoding: "utf8" }).stdout.trim();
+  const platform = platforms.find((p) => p.asset === asset && (p.libc === undefined || p.libc === library));
+  const shown = [process.platform, platform?.cpu ?? process.arch, library].filter(Boolean).join(" ");
   if (platform === undefined) {
     fail([
       `no Nightshift core is published for ${shown}.`,
@@ -60,10 +62,14 @@ if (installed.status !== 0) {
   const name = `nightshift-core-${platform.package}`;
   const folder = packageFolder(name);
   if (folder === undefined) {
+    const translated = platform.cpu !== process.arch;
+    const processor = translated ? ` --cpu=${platform.cpu}` : "";
     fail([
       `npm did not install ${name}, the core for ${shown}.`,
-      "npm leaves optional packages out with --omit=optional, or when a lockfile was written on another platform.",
-      `Reinstall with: npm install ${own.name}@${own.version} --include=optional`,
+      translated
+        ? `This Node.js is built for ${process.arch}, so npm chose the packages for ${process.arch}.`
+        : "npm leaves optional packages out with --omit=optional, or when a lockfile was written on another platform.",
+      `Reinstall with: npm install ${own.name}@${own.version} --include=optional${processor}`,
     ]);
   }
   const core = join(folder, "bin", windows ? "ns.exe" : "ns");

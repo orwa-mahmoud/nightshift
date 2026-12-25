@@ -1,123 +1,32 @@
-import type { BoardDetail, Proposal, ProposalStage, RouteMode } from "@contracts/board";
-import { PROPOSAL_STATES, ROUTE_MODES } from "@contracts/board";
+import { type BoardDetail, type Proposal, PROPOSAL_STATES } from "@contracts/board";
 import type { CouncilParticipant } from "@contracts/council";
 import { REQUESTER } from "@contracts/delegation";
 import { NAMESPACES } from "@core/constants";
-import { ActionIcon, Badge, Button, Checkbox, Group, Paper, Select, Stack, Text, Textarea } from "@mantine/core";
+import { ActionIcon, Badge, Button, Checkbox, Group, Paper, Stack, Text } from "@mantine/core";
+import { useFormat } from "@shared/format";
+import { ConfirmDialog } from "@shared/ui/ConfirmButton";
 import surfaces from "@shared/ui/surfaces.module.css";
 import { IconArrowDown, IconArrowUp } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { isPresent, nameIn, oneOf, recipientsOf } from "../council/requests";
-import { RecipientPicker } from "../council/RecipientPicker";
-import { titleText } from "../item-title";
-
+import { nameIn } from "../council/requests";
 import { BoardProblem } from "./BoardProblem";
 import { CompareRevisions } from "./CompareRevisions";
 import { PositionBadge } from "./PositionBadge";
-import { authorIn, latestAnswers, latestRevision, nextStage, STAGES, stagesOf, withEditBlock, writtenAsEdits } from "./requests";
+import { authorIn, latestAnswers, latestRevision, stagesOf } from "./requests";
 import { partName, type PlanParts } from "./target";
 import type { BoardChanger } from "./use-board";
 import { WorkflowEditor } from "./WorkflowEditor";
 import { InlineText } from "@shared/markdown/InlineText";
 import { usePendingCall } from "@shared/hooks/use-pending-call";
+import { useHeldWords } from "@shared/ui/held-words";
+import { ReviseForm } from "./ReviseForm";
+import { RouteForm } from "./RouteForm";
+import { plainWords } from "@shared/markdown/parse";
 
 const STATE_COLOURS = { open: "blue", accepted: "teal", "set-aside": "gray", later: "yellow" } as const;
 const PANELS = { revise: "revise", route: "route", compare: "compare", workflow: "workflow" } as const;
 type Panel = (typeof PANELS)[keyof typeof PANELS];
-const MODES: readonly RouteMode[] = Object.values(ROUTE_MODES);
-
-/** Sends a proposal's latest revision to participants the person picks, for one stage, in one of the three ways. */
-const RouteForm = ({ board, proposal, participants, change }: Readonly<{ board: BoardDetail; proposal: Proposal; participants: readonly CouncilParticipant[]; change: BoardChanger }>) => {
-  const { t } = useTranslation(NAMESPACES.plans);
-  const [stage, setStage] = useState<ProposalStage | null>(nextStage(stagesOf(board, proposal), proposal.stage));
-  const [picked, setPicked] = useState<string[]>([]);
-  const [mode, setMode] = useState<RouteMode>(ROUTE_MODES.independent);
-  const call = usePendingCall("board.route");
-  if (board.councilId === null) return <Text size="xs" c="dimmed">{t("board.route.alone")}</Text>;
-  if (participants.length > 0 && !participants.some(isPresent)) return <Text size="xs" c="dimmed">{t("council.composer.nobody")}</Text>;
-  const place = { title: titleText(proposal.title) };
-  return (
-    <Stack gap="xs" data-testid="board-route">
-      <Group grow align="flex-end">
-        <Select
-          size="xs"
-          label={t("board.route.stage")}
-          aria-label={t("board.route.stageOf", place)}
-          data={STAGES.map((value) => ({ value, label: t(`board.stages.${value}`) }))}
-          value={stage}
-          onChange={(value) => { setStage(oneOf(STAGES, value)); }}
-          placeholder={t("board.workflow.pick")}
-          allowDeselect={false}
-        />
-        <Select
-          size="xs"
-          label={t("board.route.mode")}
-          aria-label={t("board.route.modeOf", place)}
-          data={MODES.map((value) => ({ value, label: t(`board.route.modes.${value}`) }))}
-          value={mode}
-          onChange={(value) => { setMode(oneOf(MODES, value) ?? ROUTE_MODES.independent); }}
-          allowDeselect={false}
-        />
-      </Group>
-      <RecipientPicker participants={participants} groups={false} label={t("board.route.to")} placeholder={t("board.route.pick")} description={mode === ROUTE_MODES.ordered ? t("board.route.orderedHint") : undefined} value={picked} onChange={setPicked} />
-      <Button
-        size="xs"
-        style={{ alignSelf: "flex-start" }}
-        disabled={stage === null || picked.length === 0}
-        loading={call.pending}
-        onClick={() => {
-          if (stage === null) return;
-          void call.run(() => change({ op: "route", id: proposal.id, stage, to: recipientsOf(picked), mode })).then((done) => { if (done) setPicked([]); });
-        }}
-      >
-        {t("board.route.send")}
-      </Button>
-      <BoardProblem error={call.error} />
-    </Stack>
-  );
-};
-
-/** A new revision of the proposal's text, from its latest one; the earlier ones stay to compare. */
-const ReviseForm = ({ proposal, draft, onDraft, change, onDone }: Readonly<{
-  proposal: Proposal;
-  /** What the person typed and did not save yet; null while the latest revision stands as it is. */
-  draft: string | null;
-  onDraft: (text: string | null) => void;
-  change: BoardChanger;
-  onDone: () => void;
-}>) => {
-  const { t } = useTranslation(NAMESPACES.plans);
-  const latest = latestRevision(proposal)?.text ?? "";
-  const text = draft ?? latest;
-  const call = usePendingCall("board.revise");
-  const unchanged = text.trim() === "" || text === latest;
-  const save = () => {
-    void call.run(() => change({ op: "revise", id: proposal.id, text })).then((done) => {
-      if (!done) return;
-      onDraft(null);
-      onDone();
-    });
-  };
-  return (
-    <form onSubmit={(event) => { event.preventDefault(); if (!unchanged) save(); }}>
-      <Stack gap="xs">
-        <Textarea label={t("board.revise.label")} aria-label={t("board.revise.labelOf", { title: titleText(proposal.title) })} value={text} onChange={(event) => { onDraft(event.currentTarget.value); }} autosize minRows={3} dir="auto" />
-        <Group gap="xs">
-          <Button type="submit" size="xs" disabled={unchanged} loading={call.pending}>
-            {t("board.revise.save")}
-          </Button>
-          {writtenAsEdits(proposal.scope) && (
-            <Button size="xs" variant="subtle" onClick={() => { onDraft(withEditBlock(text)); }}>
-              {t("board.add.editBlock")}
-            </Button>
-          )}
-        </Group>
-        <BoardProblem error={call.error} />
-      </Stack>
-    </form>
-  );
-};
 
 /**
  * One proposal: what it is about, where it stands, its latest text, and every change the person
@@ -139,17 +48,23 @@ export const ProposalCard = ({ board, proposal, participants, parts, change, ear
   onSelect?: (selected: boolean) => void;
 }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
+  const { t: tCommon } = useTranslation();
+  const format = useFormat();
   const [panel, setPanel] = useState<Panel | null>(null);
   /** The revision being written, kept while its panel is closed. */
   const [draft, setDraft] = useState<string | null>(null);
   const call = usePendingCall("board.proposal");
   const latest = latestRevision(proposal);
+  const isUnsaved = draft !== null && draft !== (latest?.text ?? "");
+  useHeldWords(isUnsaved);
+  /** The change that takes the proposal off the board, and what is being written with it, while the person is asked about that. */
+  const [leaving, setLeaving] = useState<{ readonly action: string; readonly go: () => void } | null>(null);
   const parted = proposal.disagreement;
-  const names = (ids: readonly string[]) => ids.map((id) => authorIn(participants, id, t("council.entries.owner"))).join(", ");
+  const names = (ids: readonly string[]) => format.names(ids.map((id) => authorIn(participants, id, t("council.entries.owner"))));
   const answers = latestAnswers(proposal);
   const inFlight = proposal.routes.filter((route) => route.waiting.length > 0);
   const combinedInto = proposal.combinedInto === null ? null : (board.proposals.find((other) => other.id === proposal.combinedInto)?.title ?? proposal.combinedInto);
-  const title = titleText(proposal.title);
+  const title = plainWords(proposal.title);
   const place = { title };
   const aboutOf = (target: string): string => {
     const name = parts === null ? target : partName(parts, target);
@@ -158,6 +73,10 @@ export const ProposalCard = ({ board, proposal, participants, parts, change, ear
   const onTheBoard = proposal.state === PROPOSAL_STATES.open || proposal.state === PROPOSAL_STATES.later;
   /** One change at a time: each is made from the board the one before it left. */
   const run = (send: () => Promise<unknown>) => { if (!call.pending) void call.run(send); };
+  const takeOff = (action: string, send: () => Promise<unknown>) => {
+    if (isUnsaved) setLeaving({ action, go: () => { run(send); } });
+    else run(send);
+  };
   const toggle = (next: Panel) => { setPanel(panel === next ? null : next); };
   return (
     <Paper p="sm" radius="md" className={surfaces.solid} data-testid="board-proposal" data-proposal={proposal.id} data-state={proposal.state} data-flag={parted ? "disagrees" : undefined}>
@@ -214,10 +133,10 @@ export const ProposalCard = ({ board, proposal, participants, parts, change, ear
             {proposal.saved.holds ? t("board.proposal.savedHolds") : t("board.proposal.savedMissing", { missing: proposal.saved.missing.join("; ") })}
           </Text>
         )}
-        {combinedInto !== null && <Text size="xs" c="dimmed">{t("board.proposal.combinedInto", { title: titleText(combinedInto) })}</Text>}
+        {combinedInto !== null && <Text size="xs" c="dimmed">{t("board.proposal.combinedInto", { title: plainWords(combinedInto) })}</Text>}
         <Group gap="xs">
           {onTheBoard && (
-            <Button size="compact-xs" disabled={board.planRevision === null} loading={call.pending} onClick={() => { const planRevision = board.planRevision; if (planRevision !== null) run(() => change({ op: "accept", id: proposal.id, planRevision })); }}>
+            <Button size="compact-xs" disabled={board.planRevision === null} loading={call.pending} onClick={() => { const planRevision = board.planRevision; if (planRevision !== null) takeOff(t("board.proposal.accept"), () => change({ op: "accept", id: proposal.id, planRevision })); }}>
               {t("board.proposal.accept")}
             </Button>
           )}
@@ -232,7 +151,7 @@ export const ProposalCard = ({ board, proposal, participants, parts, change, ear
             </Button>
           )}
           {onTheBoard && (
-            <Button size="compact-xs" variant="subtle" color="gray" onClick={() => { run(() => change({ op: "state", id: proposal.id, state: PROPOSAL_STATES.setAside })); }}>
+            <Button size="compact-xs" variant="subtle" color="gray" onClick={() => { takeOff(t("board.proposal.setAside"), () => change({ op: "state", id: proposal.id, state: PROPOSAL_STATES.setAside })); }}>
               {t("board.proposal.setAside")}
             </Button>
           )}
@@ -258,6 +177,7 @@ export const ProposalCard = ({ board, proposal, participants, parts, change, ear
             onFollow={() => { run(() => change({ op: "workflow", id: proposal.id, stages: null })); }}
           />
         )}
+        {leaving !== null && <ConfirmDialog opened title={tCommon("confirm.title", { action: leaving.action })} body={tCommon("unsaved.body")} action={leaving.action} onClose={() => { setLeaving(null); }} onConfirm={leaving.go} />}
       </Stack>
     </Paper>
   );

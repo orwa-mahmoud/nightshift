@@ -75,6 +75,18 @@ describe("the profiles, in Settings", () => {
     expect(changes[0]?.text).toContain("Keep it calm.");
   });
 
+  it("asks before it closes over words that are not saved", async () => {
+    serve({ entries: [SHIPPED, NIGHT] });
+    show();
+    await choose("Night work", "Change its name and text");
+    const title = within(await screen.findByTestId("entry-form")).getByRole("textbox", { name: "Title" });
+    await userEvent.type(title, " and days");
+    await userEvent.keyboard("{Escape}");
+    expect(title).toHaveValue("Night work and days");
+    await userEvent.click(await screen.findByRole("button", { name: "Close without saving" }));
+    await waitFor(() => { expect(screen.queryByTestId("entry-form")).toBeNull(); });
+  });
+
   it("saves what a person writes in the raw text, not the parts it held before", async () => {
     const { changes } = serve({ entries: [SHIPPED, NIGHT] });
     show();

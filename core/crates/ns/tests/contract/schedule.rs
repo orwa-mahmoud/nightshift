@@ -961,6 +961,8 @@ fn a_printed_systemd_service_starts_its_agent_whatever_the_folders_name() {
         // systemd takes a quote around a folder as part of its name, and starts nothing.
         assert!(!out.contains("WorkingDirectory=\""), "{out}");
         assert!(runs_bare(&as_systemd_runs(&out)), "{name}: {out}");
+        // Without it systemd ends the watchman together with the agent it is there to bring back.
+        assert!(out.contains("\nKillMode=process\n"), "{out}");
         let log = project.join(".nightshift/scheduled.log");
         assert!(
             std::fs::read_to_string(log)
@@ -978,18 +980,8 @@ fn a_printed_systemd_service_starts_its_agent_whatever_the_folders_name() {
 fn a_printed_path_holds_the_folders_that_last() {
     let f = Fixture::new("schedule-lasting");
     site(&f);
-    // Beside the program, as `/tmp` would not last; a checkout whose own folder has a made-up name
-    // would not either, so there the project's folder holds them.
-    let beside =
-        Path::new(env!("CARGO_BIN_EXE_ns")).with_file_name(format!("tools-{}", std::process::id()));
-    let made_up = beside
-        .iter()
-        .any(|name| name.len() >= 16 && name.as_encoded_bytes().iter().all(u8::is_ascii_hexdigit));
-    let home = if made_up {
-        f.project.join("tools")
-    } else {
-        beside
-    };
+    // The temporary folder does not last, and a checkout can be in one.
+    let home = crate::support::lasting_base().join(format!("tools-{}", std::process::id()));
     stand_in(&home.join("node/v22.1.0/bin"), "my-agent");
     std::os::unix::fs::symlink(home.join("node/v22.1.0"), home.join("node/current"))
         .expect("the link is made");

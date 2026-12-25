@@ -73,13 +73,17 @@ pub struct Holding {
     pub fixed: Option<Fixed>,
 }
 
-/// The text of the record at `path`; `None` for a link, a folder, or a file that is no text.
+/// The text of the record at `path`; `None` for a link, a folder, a file that is no text, or one
+/// that is gone.
 fn text_of(path: &Path) -> Result<Option<String>, String> {
     let unreadable = |e: std::io::Error| format!("{} cannot be read: {e}", path.display());
     if !is_plain_file(path) {
         return Ok(None);
     }
-    let mut file = fs::File::open(path).map_err(unreadable)?;
+    let mut file = match fs::File::open(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        opened => opened.map_err(unreadable)?,
+    };
     let mut bytes = Vec::new();
     file.by_ref()
         .take(OPENING)
@@ -257,7 +261,7 @@ fn reachable(site: &Site, dir: &str) -> Result<Vec<String>, String> {
                 .ok()
                 .map(Path::to_path_buf)
         })
-        .map(|root| root.to_string_lossy().replace('\\', "/"));
+        .map(|root| crate::paths::shown(&root));
     // An agent's folder is filed inside its shift's.
     let shift = dir
         .split(&format!("/{AGENTS_FOLDER}/"))

@@ -277,7 +277,7 @@ fn check_budgets(doc: &Map<String, Value>) -> Result<(), String> {
 
 fn check_receipts_and_catalogs(doc: &Map<String, Value>) -> Result<(), String> {
     let receipts = doc.get("receipts");
-    for key in ["fileMap", "architecture"] {
+    for key in ["fileMap", "architecture", "commands"] {
         if !optional_in(receipts, &format!("evidence.{key}"), |v| {
             text_in(Some(v), &["off", "on"])
         }) {

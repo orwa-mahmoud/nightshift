@@ -8,12 +8,13 @@ import { ASSIGNMENT_ORIGINS, PLAN_PLACES } from "@contracts/plans";
 import { leftToRight } from "@core/direction";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { clickCall } from "@shared/catalog/context";
-import { screen, waitFor, within } from "@testing-library/react";
+import { focusManager } from "@tanstack/react-query";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agentOf, overviewOf } from "../../../../test/agents";
-import { stubFetch } from "../../../../test/fetch-stub";
+import { holdRequests, stubFetch } from "../../../../test/fetch-stub";
 import { renderWithProviders } from "../../../../test/render";
 import { PlanPage } from "../PlanPage";
 import { NOTHING_LACKS, NO_PARTS, NO_ROLES, planAgent } from "../../../../test/plans";
@@ -98,6 +99,7 @@ const COUNCIL: CouncilDetail = {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 let board: BoardDetail;
+let council: CouncilDetail;
 let plan: Plan;
 /** The plan became a shift: neither it nor its board can be read any more. */
 let isPlanGone: boolean;
@@ -152,6 +154,7 @@ const lastChange = () => changes.at(-1);
 describe("the plan's proposal board", () => {
   beforeEach(() => {
     board = BOARD;
+    council = COUNCIL;
     plan = PLAN;
     isPlanGone = false;
     coordinator = null;
@@ -175,7 +178,7 @@ describe("the plan's proposal board", () => {
         boardReads += 1;
         return json(board);
       }
-      if (url === "/api/councils/c1") return json(COUNCIL);
+      if (url === "/api/councils/c1") return json(council);
       if (url.startsWith("/api/councils")) return json({ councils: [COUNCIL.council] });
       if (url === "/api/projects") return json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
       if (url === "/api/agents") return json(overviewOf(["claude", "codex"]));
@@ -227,6 +230,20 @@ describe("the plan's proposal board", () => {
     await waitFor(() => { expect(lastChange()).toEqual({ op: "combine", ids: ["p1", "p3"], title: "Fast list", text: "Both together.", boardRevision: 7 }); });
   });
 
+  it("routes a proposal only to those still in the council when it is sent", async () => {
+    start();
+    await openBoard();
+    const cache = await card("p1");
+    await userEvent.click(cache.getByRole("button", { name: "Route Cache" }));
+    await pick("Participants", "Bo");
+    await pick("Participants", "Ana");
+    council = { ...COUNCIL, participants: COUNCIL.participants.filter((participant) => participant.id !== "c-bo") };
+    act(() => { focusManager.setFocused(false); focusManager.setFocused(true); });
+    await waitFor(() => { expect(screen.queryByText("Bo")).toBeNull(); });
+    await userEvent.click(cache.getByRole("button", { name: "Send the latest revision" }));
+    await waitFor(() => { expect(lastChange()).toMatchObject({ op: "route", to: ["c-ana"] }); });
+  });
+
   it("keeps a revision that is being written while its panel and the board are closed", async () => {
     start();
     await openBoard();
@@ -238,6 +255,46 @@ describe("the plan's proposal board", () => {
     await userEvent.click(screen.getByRole("button", { name: "Open the board" }));
     await userEvent.click(search.getByRole("button", { name: "Revise Search" }));
     expect(search.getByRole("textbox", { name: "New revision of Search" })).toHaveValue("Search, first. Better.");
+  });
+
+  it("asks before a proposal leaves the board with a revision that is not saved", async () => {
+    start();
+    await openBoard();
+    const search = await card("p2");
+    await userEvent.click(search.getByRole("button", { name: "Revise Search" }));
+    await userEvent.type(search.getByRole("textbox", { name: "New revision of Search" }), " Better.");
+    await userEvent.click(search.getByRole("button", { name: "Accept into the plan" }));
+    const question = await screen.findByRole("dialog");
+    expect(changes).toEqual([]);
+    await userEvent.click(within(question).getByRole("button", { name: "Cancel" }));
+    expect(search.getByRole("textbox", { name: "New revision of Search" })).toHaveValue("Search, first. Better.");
+    await userEvent.click(search.getByRole("button", { name: "Save the revision" }));
+    await waitFor(() => { expect(changes).toEqual([expect.objectContaining({ op: "revise", id: "p2", text: "Search, first. Better." })]); });
+  });
+
+  it("takes no words into a proposal or a revision while it is on its way, so none are dropped when it is answered", async () => {
+    start();
+    await openBoard();
+    const release = holdRequests("POST");
+    const add = within(screen.getByTestId("board-add"));
+    const text = add.getByRole("textbox", { name: /^Proposal/ });
+    await userEvent.type(add.getByRole("textbox", { name: "Title" }), "Export");
+    await userEvent.type(text, "Add a CSV export.");
+    await userEvent.click(add.getByRole("button", { name: "Put on the board" }));
+    await userEvent.type(text, " And a print view.");
+    expect(text).toHaveValue("Add a CSV export.");
+    release();
+    await waitFor(() => { expect(text).toHaveValue(""); });
+    const releaseRevision = holdRequests("POST");
+    const search = await card("p2");
+    await userEvent.click(search.getByRole("button", { name: "Revise Search" }));
+    const revision = search.getByRole("textbox", { name: "New revision of Search" });
+    await userEvent.type(revision, " Better.");
+    await userEvent.click(search.getByRole("button", { name: "Save the revision" }));
+    await userEvent.type(revision, " Faster.");
+    expect(revision).toHaveValue("Search, first. Better.");
+    releaseRevision();
+    await waitFor(() => { expect(lastChange()).toMatchObject({ op: "revise", text: "Search, first. Better." }); });
   });
 
   it("dispatches on the project's Coordinator as it is, and says which shift the plan became", async () => {

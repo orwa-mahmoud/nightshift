@@ -4,7 +4,7 @@ import type { CSSProperties } from "react";
 /** The button's size, the room kept between it and the window's edge, and between it and its panel, in pixels. */
 export const LAUNCHER_SIZE = 52;
 export const EDGE_ROOM = 8;
-export const PANEL_GAP = 12;
+const PANEL_GAP = 12;
 
 const clampOffset = (value: number): number => Math.min(ASSISTANT_OFFSET_MAX, Math.max(EDGE_ROOM, Math.round(value)));
 

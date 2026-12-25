@@ -70,6 +70,7 @@
     "default": "Default:"
   },
   "emptyFound": "No decision matches what you chose.",
+  "unread": "The decisions of these projects could not be read: {{names}}",
   "state": {
     "open": "Open",
     "all": "All",

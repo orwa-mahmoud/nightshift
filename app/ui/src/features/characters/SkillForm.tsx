@@ -3,6 +3,7 @@ import { PERSONAL_SKILL_SOURCE, SKILL_DESCRIPTION_MAX, SKILL_KEY_MAX } from "@co
 import { NAMESPACES } from "@core/constants";
 import { Button, Group, Stack, Text, Textarea, TextInput } from "@mantine/core";
 import { changeSkill, createSkill, refreshSkills, useSkill } from "@shared/skills/api";
+import { useWhileShown } from "@shared/hooks/use-while-shown";
 import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
@@ -35,15 +36,20 @@ const OwnSkillFields = ({ initial, creating, taken, onTyped, onDone, onCancel }:
   const descriptionOk = draft.description.trim() !== "" && draft.description.length <= SKILL_DESCRIPTION_MAX;
   const isTyped = draft.key !== start.key || draft.description !== start.description || draft.instructions !== start.instructions;
   useEffect(() => { onTyped(isTyped); }, [onTyped, isTyped]);
+  const finish = useWhileShown(onDone);
   const save = () => {
     setTried(true);
     if (wrongKey !== null || !descriptionOk) return;
     void call.run(async () => {
       const done = creating
         ? await createSkill({ key: draft.key, description: draft.description.trim(), instructions: draft.instructions })
-        : await changeSkill({ source: PERSONAL_SKILL_SOURCE, key: draft.key }, { description: draft.description.trim(), instructions: draft.instructions });
+        : await changeSkill(
+            { source: PERSONAL_SKILL_SOURCE, key: draft.key },
+            // Only what the person wrote: an agent may have changed the rest meanwhile.
+            { ...(draft.description === start.description ? {} : { description: draft.description.trim() }), ...(draft.instructions === start.instructions ? {} : { instructions: draft.instructions }) },
+          );
       await refreshSkills(queryClient);
-      onDone(done.skill);
+      finish(done.skill);
     });
   };
   return (
@@ -55,7 +61,7 @@ const OwnSkillFields = ({ initial, creating, taken, onTyped, onDone, onCancel }:
           inputWrapperOrder={["label", "input", "description", "error"]}
           value={draft.key}
           onChange={(event) => { setDraft({ ...draft, key: event.currentTarget.value }); }}
-          readOnly={!creating}
+          readOnly={!creating || call.pending}
           error={tried && !call.pending && wrongKey !== null ? t(`skills.${wrongKey}`, { max: SKILL_KEY_MAX }) : undefined}
           required
           dir="ltr"
@@ -67,12 +73,13 @@ const OwnSkillFields = ({ initial, creating, taken, onTyped, onDone, onCancel }:
           inputWrapperOrder={["label", "input", "description", "error"]}
           value={draft.description}
           onChange={(event) => { setDraft({ ...draft, description: event.currentTarget.value }); }}
+          readOnly={call.pending}
           error={tried && !descriptionOk ? t("skills.descriptionNeeded") : undefined}
           maxLength={SKILL_DESCRIPTION_MAX}
           required
           dir="auto"
         />
-        <Textarea label={t("skills.instructions")} description={t("skills.instructionsHint")} value={draft.instructions} onChange={(event) => { setDraft({ ...draft, instructions: event.currentTarget.value }); }} dir="auto" autosize minRows={8} maxRows={24} />
+        <Textarea label={t("skills.instructions")} description={t("skills.instructionsHint")} value={draft.instructions} onChange={(event) => { setDraft({ ...draft, instructions: event.currentTarget.value }); }} readOnly={call.pending} dir="auto" autosize minRows={8} maxRows={24} />
         {call.error !== null && <StateView state={{ kind: "failed", message: call.error }} />}
         <Group justify="flex-end" gap="xs">
           <Button variant="default" onClick={onCancel} disabled={call.pending}>

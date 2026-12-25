@@ -67,7 +67,7 @@ export const UsageBoard = ({ title, nameHeader, unnamed, entries, footer }: Read
                   )}
                   {entry.hosts.length > 0 && (
                     <Text size="xs" c="dimmed" truncate>
-                      {entry.hosts.map((host) => tAgents(`hosts.${host}`, { defaultValue: host })).join(", ")}
+                      {format.names(entry.hosts.map((host) => tAgents(`hosts.${host}`, { defaultValue: host })))}
                     </Text>
                   )}
                 </Group>

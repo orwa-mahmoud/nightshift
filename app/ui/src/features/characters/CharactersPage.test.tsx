@@ -4,13 +4,13 @@ import type { FolderListing } from "@contracts/projects";
 import { PROJECT_PATHS } from "@contracts/projects";
 import type { SkillsResponse, SkillSummary } from "@contracts/skills";
 import { SKILL_PATHS } from "@contracts/skills";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agentOf, overviewOf } from "../../../test/agents";
 import { characterOf, charactersOf } from "../../../test/characters";
-import { type StubRequest, stubFetch } from "../../../test/fetch-stub";
+import { holdRequests, type StubRequest, stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { CharactersPage } from "./CharactersPage";
 
@@ -35,6 +35,8 @@ const SKILLS: SkillsResponse = {
   problems: [],
 };
 let skills: SkillsResponse;
+/** What a copy waits for before it is made. */
+let copying: Promise<void>;
 const HOME: FolderListing = { path: "/home/me", parent: "/home", home: "/home/me", entries: [{ name: "skills", path: "/home/me/skills", hasNightshift: false }] };
 
 /** The choices as the server keeps them after one more. */
@@ -67,6 +69,7 @@ describe("the characters page", () => {
   beforeEach(() => {
     state = charactersOf([ANA, BO]);
     skills = SKILLS;
+    copying = Promise.resolve();
     sent = [];
     stubFetch((request) => {
       const { url, method, body } = request;
@@ -75,12 +78,14 @@ describe("the characters page", () => {
         if (url === SKILL_PATHS.customize) {
           const made: SkillSummary = { source: "personal", key: (body as { as: string }).as, description: LIB_PDF.description, folder: "/app/skills/my-pdf", origin: { source: "lib1", sourceName: "Team", key: "pdf" } };
           skills = { ...skills, skills: [...skills.skills, made] };
-          return json({ skill: { ...made, instructions: "Use forms.md." } }, 201);
+          return copying.then(() => json({ skill: { ...made, instructions: "Use forms.md." } }, 201));
         }
         if (url === SKILL_PATHS.skills && method === "POST") {
           if ((body as { key: string }).key === "pdf-taken") return json({ error: "invalid-request", detail: "you already have a skill called pdf-taken: choose another key" }, 400);
           return json({ skill: { ...(body as object), source: "personal", folder: "/app/skills/x", origin: null } }, 201);
         }
+        const own = skills.skills.find((skill) => skill.source === "personal" && url === SKILL_PATHS.skill("personal", skill.key));
+        if (own !== undefined) return json({ skill: { ...own, instructions: `How to ${own.key}.`, ...(body as object | undefined) } });
         if (url === SKILL_PATHS.skill("lib1", "pdf")) return json({ skill: { ...LIB_PDF, instructions: "Use forms.md." } });
         return json(skills);
       }
@@ -169,13 +174,33 @@ describe("the characters page", () => {
     await userEvent.click(await within(form).findByRole("button", { name: "Make my own copy of pdf" }));
     const key = within(form).getByRole("textbox", { name: /Short name of your copy/ });
     await userEvent.clear(key);
-    await userEvent.type(key, "my-pdf");
+    await userEvent.type(key, "my-p");
+    // Enter that confirms the letters of an input method makes no copy yet.
+    fireEvent.keyDown(key, { key: "Enter", isComposing: true });
+    await userEvent.type(key, "df");
     await userEvent.click(within(form).getByRole("button", { name: "Make my copy of pdf" }));
     await waitFor(() => { expect(sent.find((request) => request.url === SKILL_PATHS.customize)?.body).toEqual({ source: "lib1", key: "pdf", as: "my-pdf" }); });
     await waitFor(() => { expect(within(form).getByTestId("character-skill")).toHaveAttribute("data-source", "personal"); });
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
     await waitFor(() => { expect(lastSent()).toMatchObject({ method: "PATCH", body: { skills: [{ source: "personal", key: "my-pdf", enabled: true }] } }); });
     expect(sent.some((request) => request.method === "PATCH" && request.url.startsWith("/api/skills/lib1"))).toBe(false);
+  });
+
+  it("keeps a skill added while a copy of another is being made", async () => {
+    let finish = (): void => undefined;
+    copying = new Promise((resolve) => { finish = resolve; });
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Change Ana" }));
+    const form = await screen.findByTestId("character-form");
+    await userEvent.click(await within(form).findByRole("button", { name: "Make my own copy of pdf" }));
+    const key = within(form).getByRole("textbox", { name: /Short name of your copy/ });
+    await userEvent.clear(key);
+    await userEvent.type(key, "my-pdf");
+    await userEvent.click(within(form).getByRole("button", { name: "Make my copy of pdf" }));
+    await userEvent.click(within(form).getByRole("combobox", { name: "Add a skill" }));
+    await userEvent.click(await screen.findByRole("option", { name: "pdf — Read PDFs aloud." }));
+    finish();
+    await waitFor(() => { expect(within(form).getAllByTestId("character-skill").map((row) => row.dataset.source)).toEqual(["personal", "lib2"]); });
   });
 
   it("shows a skill whose library is gone as missing, and keeps it until it is removed", async () => {
@@ -242,6 +267,49 @@ describe("the characters page", () => {
     const question = await screen.findByRole("dialog", { name: "Close without saving?" });
     await userEvent.click(within(question).getByRole("button", { name: "Cancel" }));
     expect(within(screen.getByTestId("character-form")).getByRole("textbox", { name: /How it thinks and works/ })).toHaveValue("Reads closely.\n\nStyle: Plain. Be brief.");
+  });
+
+  it("keeps the character being changed when the one closed before it is saved late", async () => {
+    open();
+    const answer = holdRequests("PATCH");
+    const change = async (name: string) => {
+      await userEvent.click(await screen.findByRole("button", { name: `Change ${name}` }));
+      const form = within(await screen.findByTestId("character-form"));
+      await userEvent.type(form.getByRole("textbox", { name: /How it thinks and works/ }), " Be brief.");
+      return form;
+    };
+    await userEvent.click((await change("Ana")).getByRole("button", { name: "Save" }));
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(within(await screen.findByRole("dialog", { name: "Close without saving?" })).getByRole("button", { name: "Close without saving" }));
+    await waitFor(() => { expect(screen.queryByTestId("character-form")).toBeNull(); });
+    const form = await change("Bo");
+    answer();
+    await waitFor(() => { expect(form.getByRole("button", { name: "Save" })).not.toHaveAttribute("data-loading"); });
+    expect(screen.getByTestId("character-form")).toBeInTheDocument();
+  });
+
+  it("keeps the skill being changed when the one closed before it is saved late, and sends only what was written", async () => {
+    const ownSkill = (key: string): SkillSummary => ({ source: "personal", key, description: `To ${key}.`, folder: `/app/skills/${key}`, origin: null });
+    skills = { ...SKILLS, skills: [...SKILLS.skills, ownSkill("lint"), ownSkill("sew")] };
+    open();
+    const answer = holdRequests("PATCH");
+    const change = async (key: string) => {
+      await userEvent.click(await screen.findByRole("button", { name: `Change the skill ${key}` }));
+      const form = within(await screen.findByTestId("skill-form"));
+      await userEvent.type(form.getByRole("textbox", { name: /Instructions/ }), " Be brief.");
+      return form;
+    };
+    await userEvent.click((await change("lint")).getByRole("button", { name: "Save" }));
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(within(await screen.findByRole("dialog", { name: "Close without saving?" })).getByRole("button", { name: "Close without saving" }));
+    await waitFor(() => { expect(screen.queryByTestId("skill-form")).toBeNull(); });
+    const form = await change("sew");
+    answer();
+    await waitFor(() => { expect(lastSent()).toMatchObject({ url: SKILL_PATHS.skill("personal", "lint"), body: { instructions: "How to lint. Be brief." } }); });
+    expect(lastSent()?.body).not.toHaveProperty("description");
+    await new Promise((resolve) => { setTimeout(resolve, 50); });
+    expect(form.getByRole("textbox", { name: /Instructions/ })).toHaveValue("How to sew. Be brief.");
+    expect(screen.getByTestId("skill-form")).toBeInTheDocument();
   });
 
   it("adds the folder a person chose as a library", async () => {

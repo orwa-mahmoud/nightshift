@@ -13,16 +13,20 @@ most one Builder", or a line under `## Shift`:
 ```
 
 The number is the most that work at once, and the agents after it are the ones to use, each as many
-times as it says; `ns start-agent` refuses one more. `- Builders: none` means you work alone, and
-`- Main:` is you. Builders need commits, so a contract that asks for none, or artifact mode, means
-working alone whatever the line says; say so in the receipt.
+times as it says; `ns start-agent` refuses one more. **You are not one of them:** "2 agents", "2 helpers"
+or "at most 2" means you work too, with two beside you. `- Coordinator: directs only` under `## Shift`
+means that you build nothing: you hand out, merge, check and tick. `- Builders: none` means you work
+alone, and `- Main:` is you. Builders need commits, so a contract that asks for none, or artifact mode,
+means working alone whatever the line says; say so in the receipt.
 
 ### Hand an item out
 
 Give out an item only when it touches other files than the work in hand and needs nothing from it. Its
 `After items` line says what it waits for, its `Touches:` line which files it changes; without them you
-judge. Hand out every item that can go now, up to the limit, before you take one yourself, and the next
-as soon as a Builder ends.
+judge. Hand out every item that can go now, up to the limit, before you take one yourself. Then work beside
+the Builders on something you can put down: as soon as one ends, merge its work, check it, tick it, and
+give out the next item before you go on with yours. A large item left to one Builder may be split into
+parts that share no file.
 
 ```bash
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" start-agent --item <id> --host <host>
@@ -65,8 +69,9 @@ again goes on from what is there.
 
 ### Wait without holding the turn
 
-While agents work and nothing else can start, the owner must still be able to reach you. So never wait in
-a foreground command, and never with a sleep:
+Wait only when nothing is left for you: every open item is with an agent or comes after one that is, or
+you only direct and as many Builders work as the plan allows. The owner must still be able to reach you,
+so never wait in a foreground command, and never with a sleep:
 
 1. Run `ns wait-agents` as a **background command of your host**, then end the turn. The gate lets it end
    and the shift stays armed.

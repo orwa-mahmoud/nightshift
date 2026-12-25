@@ -13,8 +13,10 @@ import { SessionCharacter } from "@features/chat/SessionCharacter";
 import { SessionsPage } from "@features/chat/SessionsPage";
 import { BulkAnswerActions } from "@features/decisions/BulkAnswer";
 import { DecisionActions } from "@features/decisions/DecisionActions";
+import { WalkActions } from "@features/decisions/WalkActions";
 import { DelegationsPage } from "@features/delegations/DelegationsPage";
 import { DraftActions } from "@features/drafts/DraftActions";
+import { IssueActions } from "@features/drafts/IssueActions";
 import { FindingActions } from "@features/findings/FindingActions";
 import { LeftWorktrees } from "@features/health/LeftWorktrees";
 import { Maintenance } from "@features/health/Maintenance";
@@ -24,11 +26,14 @@ import { Sharing } from "@features/health/Sharing";
 import { SupportFile } from "@features/health/SupportFile";
 import { DeleteOriginals } from "@features/history/DeleteOriginals";
 import { HistoryCleanup } from "@features/history/HistoryCleanup";
-import { useBoardActions, useBoardChange } from "@features/plans/board/use-board";
+import { useBoardChange } from "@features/plans/board/use-board";
+import { useBoardActions } from "@features/plans/board/use-board-actions";
 import { CouncilPage } from "@features/plans/council/CouncilPage";
 import { CouncilsSection } from "@features/plans/council/CouncilsSection";
+import { ContentActions } from "@features/plans/actions/ContentActions";
+import { SuggestionActions } from "@features/plans/actions/SuggestionActions";
+import { TeamActions } from "@features/plans/actions/TeamActions";
 import { ManagePlanActions } from "@features/plans/ManagePlanActions";
-import { PlanActions } from "@features/plans/PlanActions";
 import { PlanPage } from "@features/plans/PlanPage";
 import { ProjectsPage } from "@features/projects/ProjectsPage";
 import { SchedulesPage } from "@features/schedules/SchedulesPage";
@@ -58,7 +63,7 @@ import { renderWithProviders } from "../../test/render";
 import { emptyShift } from "../../test/shift";
 import { Tour } from "./frame/Tour";
 import { usePersonActions } from "./person-actions";
-import { RepresentativeActions } from "./RepresentativeActions";
+import { RepresentativeActions } from "./representative/RepresentativeActions";
 
 const NIGHT = emptyShift("night");
 const SESSION: ChatSessionSummary = {
@@ -86,7 +91,9 @@ const Offers = ({ useChanges }: Readonly<{ useChanges: () => void }>) => {
 
 /** Every file that offers a change to an agent, by its path, with the part of the app that puts it there. */
 const PARTS: Readonly<Record<string, ReactNode>> = {
-  "app/RepresentativeActions.tsx": <RepresentativeActions />,
+  "app/representative/use-conversations.ts": <RepresentativeActions />,
+  "app/representative/use-councils.ts": <RepresentativeActions />,
+  "app/representative/use-shift-work.ts": <RepresentativeActions />,
   "app/frame/Tour.tsx": <Tour />,
   "app/person-actions.ts": <Offers useChanges={usePersonActions} />,
   "features/agents/AgentActions.tsx": <AgentActions />,
@@ -95,34 +102,41 @@ const PARTS: Readonly<Record<string, ReactNode>> = {
   "features/attestation/use-attestation-actions.ts": <Offers useChanges={() => { useAttestationActions("p1", undefined, undefined, undefined); }} />,
   "features/characters/use-character-actions.ts": <CharactersPage />,
   "features/characters/use-skill-actions.ts": <Offers useChanges={() => { useSkillActions(undefined); }} />,
-  "features/chat/ChatView.tsx": <ChatView sessionId={null} place="page" />,
-  "features/chat/QueueLine.tsx": <ChatView sessionId={null} place="page" />,
   "features/chat/SessionCharacter.tsx": <SessionCharacter session={SESSION} onSeat={() => undefined} onProblem={() => undefined} />,
   "features/chat/SessionsPage.tsx": <SessionsPage />,
+  "features/chat/use-context-actions.ts": <ChatView sessionId={null} place="page" />,
+  "features/chat/use-message-attachments.ts": <ChatView sessionId={null} place="page" />,
+  "features/chat/use-queue-actions.ts": <ChatView sessionId={null} place="page" />,
   "features/chat/use-rewind.ts": <ChatView sessionId={null} place="page" />,
   "features/chat/use-session-actions.ts": <ChatView sessionId={null} place="page" />,
   "features/decisions/BulkAnswer.tsx": <BulkAnswerActions projectId="p1" decisions={[]} />,
   "features/decisions/DecisionActions.tsx": <DecisionActions beside={() => undefined} />,
+  "features/decisions/WalkActions.tsx": <WalkActions beside={() => undefined} />,
   "features/delegations/use-delegation-actions.ts": <DelegationsPage />,
   "features/drafts/DraftActions.tsx": <DraftActions />,
+  "features/drafts/IssueActions.tsx": <IssueActions />,
   "features/findings/FindingActions.tsx": <FindingActions />,
   "features/health/LeftWorktrees.tsx": <LeftWorktrees projectId="p1" where={asItIs} />,
   "features/health/Maintenance.tsx": <Maintenance projectId="p1" />,
-  "features/health/Retention.tsx": <Retention projectId="p1" where={asItIs} />,
+  "features/health/use-retention-actions.ts": <Retention projectId="p1" where={asItIs} />,
   "features/health/Room.tsx": <RoomPanel projectId="p1" where={asItIs} />,
-  "features/health/Sharing.tsx": <Sharing projectId="p1" />,
+  "features/health/use-sharing.ts": <Sharing projectId="p1" />,
   "features/health/SupportFile.tsx": <SupportFile projectId="p1" />,
   "features/history/DeleteOriginals.tsx": <DeleteOriginals projectId="p1" summaries={[]} />,
   "features/history/HistoryCleanup.tsx": <HistoryCleanup projectId="p1" />,
   "features/plans/ManagePlanActions.tsx": <ManagePlanActions />,
-  "features/plans/PlanActions.tsx": <PlanActions />,
-  "features/plans/PlanPage.tsx": <PlanPage />,
-  "features/plans/board/use-board.ts": <Offers useChanges={() => { useBoardActions(undefined, useBoardChange("p1", "tidy"), [], null); }} />,
+  "features/plans/use-default-seat.ts": <PlanPage />,
+  "features/plans/use-plan-start.ts": <PlanPage />,
+  "features/plans/actions/ContentActions.tsx": <ContentActions />,
+  "features/plans/actions/SuggestionActions.tsx": <SuggestionActions />,
+  "features/plans/actions/TeamActions.tsx": <TeamActions />,
+  "features/plans/board/use-board-actions.ts": <Offers useChanges={() => { useBoardActions(undefined, useBoardChange("p1", "tidy"), [], null); }} />,
   "features/plans/council/CouncilsSection.tsx": <CouncilsSection projectId="p1" planKey="tidy" />,
   "features/plans/council/use-council-actions.ts": <CouncilPage />,
   "features/projects/ProjectsPage.tsx": <ProjectsPage />,
   "features/projects/RemoveProjectDialog.tsx": <ProjectsPage />,
-  "features/schedules/SchedulesPage.tsx": <SchedulesPage />,
+  "features/projects/use-setup-actions.ts": <ProjectsPage />,
+  "features/schedules/use-schedule-actions.ts": <SchedulesPage />,
   "features/settings/SettingsActions.tsx": <SettingsActions />,
   "features/shifts/AcceptItems.tsx": <AcceptItems projectId="p1" shift={NIGHT} />,
   "features/shifts/ArchiveShift.tsx": <ArchiveShift projectId="p1" shift={NIGHT} work={NOBODY} />,
@@ -130,7 +144,7 @@ const PARTS: Readonly<Record<string, ReactNode>> = {
   "features/shifts/ShiftsPanel.tsx": <ShiftsPanel projectId="p1" />,
   "features/shifts/WaitingChanges.tsx": <WaitingChanges projectId="p1" shift={NIGHT} />,
   "features/shifts/shift-panels.tsx": <ShiftActions projectId="p1" shift={NIGHT} work={NOBODY} />,
-  "shared/catalogs/use-catalog-actions.ts": <Offers useChanges={() => { useCatalogActions(null, [], () => undefined); }} />,
+  "shared/catalogs/use-catalog-actions.ts": <Offers useChanges={() => { useCatalogActions(null, [], () => true); }} />,
   "shared/projects/MigrateRecords.tsx": <MigrateRecords project={{ id: "p1", name: "harbor" }} description="Migrate harbor." onDone={() => Promise.resolve()} />,
   "shared/projects/RecordsFolder.tsx": <RecordsFolder>{null}</RecordsFolder>,
   "shared/settings/HistoryRulesActions.tsx": <HistoryRulesActions />,

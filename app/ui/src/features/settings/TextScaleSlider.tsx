@@ -4,7 +4,7 @@ import { applyTextScale } from "@core/theme";
 import { Group, Slider, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { IconLetterCaseToggle } from "@tabler/icons-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 /** The marks under the slider, in percent. The slider is inset so the end marks' labels stay inside the row. */
@@ -26,14 +26,15 @@ interface Props {
 export const TextScaleSlider = ({ value, labelId, bodyPixels, onSave }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.settings);
   const format = useFormat();
-  const [shown, setShown] = useState(value);
-  useEffect(() => { setShown(value); }, [value]);
+  /** The size the person chose, until it is saved or could not be; null while the saved one stands. */
+  const [chosen, setChosen] = useState<number | null>(null);
+  const shown = chosen ?? value;
   const percent = (scale: number) => format.percent(scale / TEXT_SCALE.default);
   const release = (next: number) => {
     void onSave(next).then((saved) => {
-      if (saved) return;
-      setShown(value);
-      applyTextScale(value);
+      // A size chosen since is on its way itself.
+      setChosen((now) => (now === next ? null : now));
+      if (!saved) applyTextScale(value);
     });
   };
   return (
@@ -55,7 +56,7 @@ export const TextScaleSlider = ({ value, labelId, bodyPixels, onSave }: Readonly
         label={percent}
         marks={MARKS.map((mark) => ({ value: mark, label: mark === TEXT_SCALE.default ? t("textSize.default") : percent(mark) }))}
         onChange={(next) => {
-          setShown(next);
+          setChosen(next);
           applyTextScale(next);
         }}
         onChangeEnd={release}

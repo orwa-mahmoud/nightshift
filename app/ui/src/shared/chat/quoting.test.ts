@@ -20,6 +20,17 @@ describe("quotes and replies in a message's text", () => {
     expect(parseMessage("> only this")).toEqual({ reply: null, quotes: [], body: "> only this" });
   });
 
+  it("keeps every blank line the person wrote, with a quote above them or without", () => {
+    const body = "def one():\n    pass\n\n\ndef two():\n    pass";
+    expect(parseMessage(body).body).toBe(body);
+    const parts = { reply: null, quotes: ["Which functions?"], body };
+    expect(parseMessage(composeMessage(parts))).toEqual(parts);
+  });
+
+  it("never cuts an emoji in half", () => {
+    expect(excerptOf(`${"a".repeat(159)}😀 and more`)).toBe(`${"a".repeat(159)}…`);
+  });
+
   it("cuts a long message to one short line for a reply", () => {
     expect(excerptOf("a\n  b")).toBe("a b");
     const long = excerptOf("word ".repeat(80));

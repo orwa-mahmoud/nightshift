@@ -21,7 +21,7 @@
 /* The views in that glass show it through. */
 .plain { background: none; }
 
-/* Inside the page bar, which is glass already: a flat well, as wide as its views, so the bar can tell when they do not fit. */
+/* Inside the page bar, which is glass already: a flat well, as wide as its views, so they scroll where they do not fit. */
 .bar {
   flex: none;
   padding: 3px;
@@ -55,7 +55,7 @@
 
 .name { padding-inline: 6px 4px; }
 
-/* No room for it in the bar: out of sight, still read aloud, and as wide as it would be. */
+/* In the bar, the name of a view that is not open: out of sight, still read aloud. */
 .away {
   position: absolute;
   clip-path: inset(50%);

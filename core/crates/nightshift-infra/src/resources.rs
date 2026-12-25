@@ -6,11 +6,12 @@
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use nightshift_domain::shift_records::AgentRole;
 
+use crate::scratch::Scratch;
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 use crate::{agents, competition, prefs, process, records, shift_log, write};
@@ -119,6 +120,24 @@ fn tail(text: &str) -> String {
     lines[lines.len().saturating_sub(3)..].join(" ")
 }
 
+/// Run the owner's `command` to its end: its exit status and the end of what it said. What it says
+/// goes to a file, since a server it leaves running would hold a pipe open for as long as it runs.
+///
+/// # Errors
+/// It could not be started, or what it said could not be read.
+fn ran(mut command: Command) -> Result<(i32, String), String> {
+    let scratch = Scratch::new(&std::env::temp_dir())?;
+    let output = scratch.path().join("output");
+    let kept = fs::File::create(&output).map_err(|e| format!("{}: {e}", output.display()))?;
+    let status = command
+        .stdin(Stdio::null())
+        .stdout(kept)
+        .status()
+        .map_err(|e| e.to_string())?;
+    let said = crate::limits::tail_of_lines(&output, OUTPUT as u64).unwrap_or_default();
+    Ok((status.code().unwrap_or(1), tail(&said)))
+}
+
 /// Run the owner's preparation in the worktree `wt` of `repository`. What a failed one left is
 /// taken away again at once.
 ///
@@ -150,18 +169,9 @@ pub fn prepare(site: &Site, repository: &str, wt: &Path) -> Result<(), Failed> {
     )
     .and_then(|()| write::drop_path(&list(&record)))
     .map_err(unwritten)?;
-    let out = process::owner_command_merged(&command)
-        .current_dir(wt)
-        .envs(told(site, repository, &record))
-        .stdin(std::process::Stdio::null())
-        .output();
-    let (code, said) = match out {
-        Ok(o) => (
-            o.status.code().unwrap_or(1),
-            tail(&String::from_utf8_lossy(&o.stdout)),
-        ),
-        Err(e) => (127, e.to_string()),
-    };
+    let mut run = process::owner_command_merged(&command);
+    run.current_dir(wt).envs(told(site, repository, &record));
+    let (code, said) = ran(run).unwrap_or_else(|why| (127, why));
     if code == 0 {
         return records::set(&record, "state", READY).map_err(unwritten);
     }
@@ -321,4 +331,25 @@ pub fn lines(site: &Site, who: &str) -> Vec<String> {
             line
         })
         .collect()
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_preparation_that_leaves_a_server_running_is_over_when_it_returns() {
+        let mut command = process::owner_command_merged("sleep 30 & echo $! ready");
+        command.current_dir(std::env::temp_dir());
+        let began = std::time::Instant::now();
+        let (code, said) = ran(command).expect("it runs");
+        assert!(began.elapsed() < Duration::from_secs(20), "it waited");
+        let (server, word) = said.split_once(' ').expect("what it said");
+        assert_eq!((code, word), (0, "ready"));
+        let pid = server.parse().expect("its process");
+        assert!(
+            process::signal(pid, process::Signal::Term),
+            "the server runs"
+        );
+    }
 }

@@ -1202,7 +1202,7 @@ fn a_copy_that_cannot_run_is_told_apart_from_no_copy_and_from_skills_alone() {
     assert!(
         broken["detail"]
             .as_str()
-            .is_some_and(|d| d.contains(nightshift_infra::core_release::INSTALL_COMMAND)),
+            .is_some_and(|d| d.contains("npx nightshift-agents@9.9.9")),
         "{broken}"
     );
     assert!(matches!(
@@ -2751,7 +2751,18 @@ fn a_host_that_forks_is_asked_to_fork_through_the_turn_before_the_message() {
         "a fork carries the conversation itself, so nothing is retold"
     );
     // The fork has a thread of its own; a later start resumes that one and forks nothing.
-    let forked = Arc::clone(&hooks_of(&new.id)[0]);
+    // An agent that stops before the host made the fork leaves it to the next one: the thread
+    // that was rewound is never carried on.
+    // Nor by the app that opens next, which finds only what was kept.
+    chat.stop_session(&new.id).expect("it stops");
+    let chat = opened(&computer);
+    chat.send(&new.id, "are you there?").expect("it is sent");
+    let retried = launches_of(&new.id);
+    assert_eq!(
+        (retried[1].resume.as_deref(), retried[1].fork.as_deref()),
+        (Some("thread-1"), Some("turn-2"))
+    );
+    let forked = Arc::clone(&hooks_of(&new.id)[1]);
     (forked.host_session)("thread-2".to_owned());
     turn_ends(&forked);
     chat.stop_session(&new.id).expect("it stops");
@@ -2788,6 +2799,11 @@ fn a_host_that_forks_is_asked_to_fork_through_the_turn_before_the_message() {
         .0;
     let (_, how) = chat
         .rewind(&id, fourth, "another fourth")
+        .expect("it rewinds");
+    assert_eq!(how, "history");
+    // Nor for a message from before the move: its turns are in the thread that was left.
+    let (_, how) = chat
+        .rewind(&id, third, "a third again")
         .expect("it rewinds");
     assert_eq!(how, "history");
 }
@@ -3688,6 +3704,139 @@ fn two_editors_take_the_lock_in_turn_and_the_stale_one_is_shown_the_newer_plan()
     gives(json!({ "mode": "owner", "editors": [] }));
     let latest = latest["revision"].as_str().unwrap();
     assert!(tries(2, latest, "- Think", "- Rest").is_err());
+}
+
+#[test]
+fn an_edit_of_the_plan_that_is_not_whole_writes_nothing_of_the_call() {
+    use nightshift_application::app::chat::SessionTools as _;
+    let computer = Computer::new("council-half-edit");
+    computer.install_all();
+    let project = project_with_a_run(&computer);
+    let plans = MemoryPlans::new(COUNCIL_PLAN);
+    let (_chat, councils) = councils_on(&computer, Arc::clone(&plans));
+    let settings = json!({ "editing": { "mode": "one", "editors": ["Ana"] } });
+    let ana = seated("probe-host", Some("Ana"));
+    let id = councils
+        .start(&project, "night", &[ana], Some(&settings))
+        .expect("the council starts");
+    let (session, _) = &members(&councils, &id)[0];
+    let args = json!({
+        "revision": nightshift_infra::plan_record::revision(COUNCIL_PLAN),
+        "edits": [{ "find": "- Work.", "replace": "- Rest." }, { "find": "Items" }],
+    });
+    let said = councils.call(session, "council_plan_edit", args.as_object().unwrap());
+    assert!(matches!(said, Some(Err(_))), "{said:?}");
+    assert_eq!(*plans.text.lock().unwrap(), COUNCIL_PLAN);
+}
+
+/// A round the app closed in is over, and says so, when the app opens again: whoever was asked and
+/// gave no answer is named, and is told who it is with its next question.
+#[test]
+fn a_council_round_the_app_closed_in_says_who_gave_no_answer() {
+    let computer = Computer::new("council-closed");
+    computer.install_all();
+    let project = project_with_a_run(&computer);
+    let plans = MemoryPlans::new(COUNCIL_PLAN);
+    let (_chat, councils) = councils_on(&computer, Arc::clone(&plans));
+    let ana = seated("probe-host", Some("Ana"));
+    let id = councils
+        .start(&project, "night", &[ana], None)
+        .expect("the council starts");
+    councils.say(&id, &owner("Ship it?")).expect("it is asked");
+    let (session, _) = members(&councils, &id).remove(0);
+    while received(&session).is_empty() {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+
+    let (chat, councils) = councils_on(&computer, plans);
+    chat.load().expect("the conversations load");
+    councils.load().expect("the councils load");
+    let kinds = |councils: &Councils| -> Vec<String> {
+        settled(councils, &id)["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["kind"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(kinds(&councils), ["asked", "unanswered"]);
+    let before = received(&session).len();
+    councils.say(&id, &owner("And now?")).expect("it is asked");
+    while received(&session).len() == before {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let asked = &received(&session)[before].1;
+    assert!(
+        asked.contains("Ana") && asked.contains("And now?"),
+        "{asked}"
+    );
+}
+
+/// What the person writes with a participant alone, and what waits behind it, is answered first and
+/// stays between the two: the council's question goes after it, and only its own answer is kept.
+#[test]
+fn a_council_asks_a_participant_once_the_persons_own_turns_with_it_are_over() {
+    use nightshift_domain::chat::Event;
+    let computer = Computer::new("council-aside");
+    computer.install_all();
+    let project = project_with_a_run(&computer);
+    let (chat, councils) = councils_on(&computer, MemoryPlans::new(COUNCIL_PLAN));
+    let ana = seated("probe-host", Some("Ana"));
+    let id = councils
+        .start(&project, "night", &[ana], None)
+        .expect("the council starts");
+    let (session, _) = members(&councils, &id).remove(0);
+    chat.say(&session, "between us").expect("it is sent");
+    chat.say(&session, "and this").expect("it waits");
+    councils.say(&id, &owner("Ship it?")).expect("it is asked");
+
+    for (n, (asked, answer)) in [
+        ("between us", "a private word"),
+        ("and this", "another one"),
+        ("Ship it?", "yes, ship it"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        while received(&session).len() == n {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        // Long enough for a question that does not wait to arrive too.
+        std::thread::sleep(Duration::from_millis(50));
+        let handed = received(&session);
+        assert_eq!(handed.len(), n + 1, "one turn at a time: {handed:?}");
+        assert!(handed[n].1.contains(asked), "{handed:?}");
+        let agent = Arc::clone(hooks_of(&session).last().expect("its agent"));
+        (agent.event)(Event::Message {
+            assistant: true,
+            text: answer.to_owned(),
+        });
+        turn_ends(&agent);
+    }
+    let said: Vec<String> = answers(&settled(&councils, &id), true)
+        .into_iter()
+        .map(|(_, text)| text)
+        .collect();
+    assert_eq!(said, ["yes, ship it"]);
+}
+
+#[test]
+fn a_record_of_a_newer_version_does_not_keep_the_app_from_opening() {
+    use nightshift_infra::app_store::AppStore;
+    let computer = Computer::new("newer-record");
+    computer.install_all();
+    let kept = probe_session(&opened(&computer));
+    let store = AppStore::open(&computer.root.join("app")).expect("the store opens");
+    let newer = r#"{"summary":{"id":"newer","purpose":"not-known-yet"}}"#;
+    store.put_session("newer", newer).expect("kept");
+    store.put_council("newer", "{}").expect("kept");
+
+    let (chat, councils) = councils_on(&computer, MemoryPlans::new(COUNCIL_PLAN));
+    chat.load().expect("the conversations load");
+    councils.load().expect("the councils load");
+    assert!(chat.session(&kept).is_ok());
+    let records = store.sessions().expect("they read");
+    assert!(records.iter().any(|(_, record)| record == newer));
 }
 
 #[test]
@@ -4967,6 +5116,26 @@ fn a_retired_character_takes_no_new_work_and_keeps_what_it_did() {
 }
 
 #[test]
+fn a_rewound_conversation_keeps_the_character_chosen_for_it() {
+    let computer = Computer::new("characters-rewind");
+    computer.install_all();
+    let (chat, _councils, characters) = characters_on(&computer);
+    let ada = character(&characters, &json!({ "name": "Ada" }));
+    let id = probe_session(&chat);
+    choose(&characters, Scope::Session, Some(&id), Some(&ada));
+    exchange(&chat, &id, "one", "fine", None);
+    exchange(&chat, &id, "two", "fine", None);
+    let second = said(&chat, &id)
+        .into_iter()
+        .find(|(_, _, text)| text == "two")
+        .expect("the second message")
+        .0;
+    let (new, _) = chat.rewind(&id, second, "two, better").expect("it rewinds");
+    assert_eq!(acting_of(&chat, &new.id)["character"], ada.as_str());
+    assert!(!received(&new.id)[0].1.contains(NO_CHARACTER));
+}
+
+#[test]
 fn a_character_changes_no_seat_launch_or_tool_of_its_session() {
     use nightshift_application::app::mcp::Door as _;
     let computer = Computer::new("characters-rights");
@@ -5956,7 +6125,7 @@ fn the_overview_of_every_project_lists_the_processes_once() {
 }
 
 /// Six projects: one running, one with decisions, one with drafts and findings, one stopped with a
-/// message, an empty one, and one whose snag log is not text.
+/// message, an empty one, and one whose snag log nobody may open.
 fn six_projects(computer: &Computer) {
     let write = |project: &str, rel: &str, text: &[u8]| {
         let file = computer.root.join(project).join(".nightshift").join(rel);
@@ -6008,8 +6177,10 @@ fn six_projects(computer: &Computer) {
     write(
         "wreck",
         "inbox/snag-log.md",
-        b"# Snag Log\n\n---\n\n- Caf\xe9 closed\n",
+        b"# Snag Log\n\n---\n\n- The hold is wet\n",
     );
+    let closed = computer.root.join("wreck/.nightshift/inbox/snag-log.md");
+    std::fs::set_permissions(closed, std::fs::Permissions::from_mode(0o000)).unwrap();
     for name in ["pier", "cove", "reef", "dune", "wreck"] {
         let path = computer.root.join(name).display().to_string();
         nightshift_application::app::projects::add(&path, true).expect("the project is listed");

@@ -22,6 +22,7 @@ import { Part, PathText, Row } from "./parts";
 import { Retention } from "./Retention";
 import { useClick } from "@shared/catalog/use-click";
 import { projectIdField } from "@shared/catalog/arguments";
+import { plainWords } from "@shared/markdown/parse";
 
 
 /** The shift picker's value for every shift of the project. */
@@ -79,7 +80,7 @@ const PassView = ({ pass, projectPath }: Readonly<{ pass: CleanPass; projectPath
               </Text>
               {candidate.depends.length > 0 && (
                 <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
-                  {t("maintenance.madeFrom", { keys: candidate.depends.join(", ") })}
+                  {t("maintenance.madeFrom", { keys: format.names(candidate.depends) })}
                 </Text>
               )}
             </Row>
@@ -200,6 +201,7 @@ const HistoryList = ({ projectId, titleOf }: Readonly<{ projectId: string; title
  */
 export const Maintenance = ({ projectId }: Readonly<{ projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.health);
+  const { t: tCommon } = useTranslation();
   const format = useFormat();
   const { click, busy, error } = useClick();
   const queryClient = useQueryClient();
@@ -216,7 +218,7 @@ export const Maintenance = ({ projectId }: Readonly<{ projectId: string }>) => {
   /** A shift by its title, or by its folder's name when it has none or is filed since. */
   const titleOf = (id: string): string => {
     const title = shifts.find((one) => one.id === id)?.title ?? "";
-    return title === "" ? leftToRight(id) : inOwnOrder(title);
+    return title === "" ? leftToRight(id) : inOwnOrder(plainWords(title));
   };
   const candidates = preview.data?.candidates ?? [];
 
@@ -282,13 +284,15 @@ export const Maintenance = ({ projectId }: Readonly<{ projectId: string }>) => {
           <Group gap="sm" align="flex-end" wrap="wrap">
             <Select
               label={t("maintenance.shifts")}
-              data={[{ value: ALL_SHIFTS, label: t("maintenance.allShifts") }, ...shifts.map((one) => ({ value: one.id, label: one.title === "" ? one.id : one.title }))]}
+              data={[{ value: ALL_SHIFTS, label: t("maintenance.allShifts") }, ...shifts.map((one) => ({ value: one.id, label: one.title === "" ? one.id : plainWords(one.title) }))]}
               value={shift}
               onChange={(value) => {
                 setShift(value ?? ALL_SHIFTS);
                 setApplied(null);
               }}
               allowDeselect={false}
+              searchable
+              nothingFoundMessage={tCommon("states.noMatch")}
             />
             <Button variant="default" loading={preview.isFetching} onClick={() => void preview.refetch()}>
               {t("refresh")}

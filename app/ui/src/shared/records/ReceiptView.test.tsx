@@ -4,7 +4,7 @@ import { CHECK_RESULTS, EVIDENCE_KINDS, FINDING_KINDS, ITEM_STATES, RECEIPT_KIND
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import template from "../../../../../plugins/nightshift/skills/nightshift/references/templates/receipt-item.md?raw";
-import { stubFetch } from "../../../test/fetch-stub";
+import { holdRequests, stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { emptyShift } from "../../../test/shift";
 import { ReceiptView } from "./ReceiptView";
@@ -57,6 +57,8 @@ const BODIES: Readonly<Record<string, string>> = {
     "| --- | ---: | ---: |",
     "| Export time (ms) | 200 | 150 |",
     "| Memory (MB) | 40 | 44 |",
+    "| Requests | 1,250 | 1,000 |",
+    "| Start | 1.2 s | 800 ms |",
   ].join("\n"),
   "Check it yourself": "- Run `ns pages`.\n- Open the export.\n- Read the first line.",
   Outputs: "- `1a2b3c4d5e6f7a8b` feat: keep the column heading\n- [the export module](./src/export.ts)",
@@ -145,7 +147,7 @@ describe("a receipt laid out by its parts", () => {
     expect(files.map((file) => [file.textContent.includes("trace.json"), file.getAttribute("data-present")])).toEqual([[false, "true"], [false, "true"], [true, "false"]]);
     expect(files[2]).toHaveTextContent("Missing");
     expect(evidence.getByTestId("evidence-unavailable")).toHaveTextContent("Lighthouse: unavailable — no browser on this computer");
-    expect(evidence.getAllByTestId("measure-change").map((cell) => cell.textContent)).toEqual(["-25%", "+10%"]);
+    expect(evidence.getAllByTestId("measure-change").map((cell) => cell.textContent)).toEqual(["-25%", "+10%", "-20%", "—"]);
 
     expect(within(part("steps").getByTestId("receipt-steps")).getAllByRole("listitem")).toHaveLength(3);
     expect([...part("outputs").getByTestId("receipt-outputs").querySelectorAll("[data-output]")].map((line) => line.getAttribute("data-output"))).toEqual(["commit", "file"]);
@@ -238,6 +240,9 @@ describe("a receipt laid out by its parts", () => {
 describe("what ran, under a receipt", () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  /** A receipt that links the page of what ran. */
+  const linking = () => `${shippedReceipt()}\n<!-- commands -->\n**What ran:** [commands.md](./${BASE}/commands.md)\n<!-- /commands -->\n`;
+  const openCommands = () => { fireEvent.click(screen.getByRole("button", { name: "Show what ran" })); };
   const attempt = (at: number, outcome: "passed" | "failed", failedTests: readonly string[] | null, result: string) => ({ at, outcome, exit: outcome === "failed" ? 101 : null, result, call: `call-${String(at)}`, failedTests, bytes: 1 });
   const COMMANDS = {
     groups: [
@@ -265,15 +270,29 @@ describe("what ran, under a receipt", () => {
       if (call === null) return new Response(null, { status: 404 });
       const whole = outputs[call[1] ?? ""] ?? null;
       if (whole === null) return Response.json({ available: false, text: "", offset: 0, total: 0, cutByHost: false });
+      // The core counts an emoji as one character, a string as two.
+      const characters = Array.from(whole);
       const offset = Number(call[2]);
-      return Response.json({ available: true, text: whole.slice(offset, offset + Number(call[3])), offset, total: whole.length, cutByHost: false });
+      return Response.json({ available: true, text: characters.slice(offset, offset + Number(call[3])).join(""), offset, total: characters.length, cutByHost: false });
     });
     return asked;
   };
 
+  it("says nothing of what ran where the receipt does not link it, and asks for the list only on a click", async () => {
+    const asked = answer({});
+    await show(shippedReceipt());
+    expect(document.querySelector('[data-part="ran"]')).toBeNull();
+    cleanup();
+    await show(linking());
+    expect(asked.some((url) => url.endsWith("/commands"))).toBe(false);
+    openCommands();
+    expect(await screen.findByTestId("what-ran")).toBeInTheDocument();
+  });
+
   it("shows each command once with how it stands, and its attempts only when asked", async () => {
     answer({});
-    await show(shippedReceipt());
+    await show(linking());
+    openCommands();
     const ran = within(await screen.findByTestId("what-ran"));
     const groups = ran.getAllByTestId("command-group");
     expect(groups.map((group) => group.getAttribute("data-outcome"))).toEqual(["passed", "failed"]);
@@ -294,7 +313,8 @@ describe("what ran, under a receipt", () => {
 
   it("reads a command's output a portion at a time, only once asked", async () => {
     const asked = answer({ "call-1794971600": LONG });
-    await show(shippedReceipt());
+    await show(linking());
+    openCommands();
     const suite = within((await screen.findAllByTestId("command-group"))[0] ?? document.body);
     expect(asked.some((url) => url.includes("/output"))).toBe(false);
     fireEvent.click(suite.getByRole("button", { name: "Show output" }));
@@ -306,9 +326,22 @@ describe("what ran, under a receipt", () => {
     expect(suite.queryByRole("button", { name: "Show more" })).toBeNull();
   });
 
+  it("leaves nothing out between two portions of an output with emoji", async () => {
+    const whole = `${"🚀".repeat(20)}${LONG}the end`;
+    answer({ "call-1794971600": whole });
+    await show(linking());
+    openCommands();
+    const suite = within((await screen.findAllByTestId("command-group"))[0] ?? document.body);
+    fireEvent.click(suite.getByRole("button", { name: "Show output" }));
+    expect(await suite.findByText("20,000 of 25,027 characters")).toBeInTheDocument();
+    fireEvent.click(suite.getByRole("button", { name: "Show more" }));
+    await waitFor(() => { expect(suite.getByTestId("command-output").textContent).toBe(whole); });
+  });
+
   it("says so when the session that holds the output is gone", async () => {
     answer({});
-    await show(shippedReceipt());
+    await show(linking());
+    openCommands();
     const suite = within((await screen.findAllByTestId("command-group"))[0] ?? document.body);
     fireEvent.click(suite.getByRole("button", { name: "Show output" }));
     expect(await suite.findByTestId("command-output-unavailable")).toHaveTextContent("The output is not available");
@@ -321,7 +354,8 @@ describe("what ran, under a receipt", () => {
       if (!url.includes("/output")) return new Response(null, { status: 404 });
       return reachable ? Response.json({ available: true, text: "2 passed", offset: 0, total: 8, cutByHost: false }) : new Response(null, { status: 500 });
     });
-    await show(shippedReceipt());
+    await show(linking());
+    openCommands();
     const suite = within((await screen.findAllByTestId("command-group"))[0] ?? document.body);
     fireEvent.click(suite.getByRole("button", { name: "Show output" }));
     expect(await suite.findByRole("alert")).toBeInTheDocument();
@@ -334,9 +368,11 @@ describe("what ran, under a receipt", () => {
   it("keeps the receipt's own words where no record of the commands is at hand", async () => {
     stubFetch(() => new Response(null, { status: 404 }));
     await show(`${shippedReceipt()}\n<!-- commands -->\n## What ran\n\n| Command | Stands |\n| --- | --- |\n| \`cargo test\` | passed after 2 failed attempts |\n<!-- /commands -->\n`);
+    expect(screen.queryByText("passed after 2 failed attempts")).toBeNull();
+    openCommands();
     const view = screen.getByTestId("receipt-view");
     const part = within(view.querySelector<HTMLElement>(':scope > [data-part="ran"]') ?? view);
-    expect(part.getByText("passed after 2 failed attempts")).toBeInTheDocument();
+    expect(await part.findByText("passed after 2 failed attempts")).toBeInTheDocument();
     expect(screen.queryByTestId("what-ran")).toBeNull();
   });
 
@@ -345,13 +381,15 @@ describe("what ran, under a receipt", () => {
     const block = "## What ran\n\n| Command | Stands |\n| --- | --- |\n| `grep '<!-- commands -->\\|<!-- /commands -->' notes.md` | passed |\n| `cargo test` | failed |\n<!-- /commands -->\n";
     const cut = block.slice(block.indexOf("<!-- /commands -->") + "<!-- /commands -->".length);
     await show(`${shippedReceipt()}\n${cut}\n${block}\n<!-- commands -->\n${block}\n<!-- commands -->\n${block}`);
-    expect(screen.getAllByText("cargo test")).toHaveLength(1);
+    openCommands();
+    expect(await screen.findAllByText("cargo test")).toHaveLength(1);
   });
 
   it("opens a long list with the commands that ended badly", async () => {
     const many = Array.from({ length: 30 }, (_, index) => ({ shown: `step ${String(index + 1)}`, scope: "", attempts: [attempt(1794971400 + index, index === 28 ? "failed" : "passed", null, "")] }));
     stubFetch(({ url }) => (url.endsWith("/commands") ? Response.json({ groups: many, discrepancies: [] }) : new Response(null, { status: 404 })));
-    await show(shippedReceipt());
+    await show(linking());
+    openCommands();
     const ran = within(await screen.findByTestId("what-ran"));
     expect(ran.getAllByTestId("command-group")).toHaveLength(20);
     expect(ran.getAllByTestId("command-group")[0]).toHaveTextContent("step 29");
@@ -381,6 +419,27 @@ describe("what an item promised, first in its receipt", () => {
     expect(rows[2]).toHaveTextContent("Not checked3. The old file still opens.");
     expect(rows[3]).toHaveTextContent("Not checked4. The docs name the column.");
     expect(within(rows[2] ?? document.body).queryByTestId("criterion-proof")).toBeNull();
+  });
+
+  it("shows every line around the answers, and reads an answer written in bold", async () => {
+    stubFetch(() => new Response(null, { status: 404 }));
+    const section = "## Done criteria\n\nChecked on a copy.\n\n1. **Met.** The test passes.\n   - On Linux too.\n";
+    await show(shippedReceipt().replace("## What was delivered", `${section}\n## What was delivered`));
+    const criteria = screen.getByTestId("receipt-criteria");
+    expect(within(criteria).getByTestId("receipt-criterion")).toHaveAttribute("data-answer", "met");
+    expect(criteria).toHaveTextContent("Checked on a copy.");
+    expect(criteria).toHaveTextContent("On Linux too.");
+    cleanup();
+    await show(shippedReceipt().replace("## What was delivered", "## Done criteria\n\nNothing could be checked.\n\n## What was delivered"));
+    expect(screen.getByTestId("receipt-criteria")).toHaveTextContent("Nothing could be checked.");
+  });
+
+  it("numbers the steps and not the words before them, and keeps what stands under an output", async () => {
+    stubFetch(() => new Response(null, { status: 404 }));
+    await show("# 1. Item\n\n## Check it yourself\n\nIn a new project:\n\n- Open it.\n- Close it.\n\n## Outputs\n\n- The branch:\n  - `217ba9c` the fixture\n");
+    expect(within(screen.getByTestId("receipt-steps")).getAllByRole("listitem").map((step) => step.textContent)).toEqual(["Open it.", "Close it."]);
+    expect(screen.getByTestId("receipt-steps")).toHaveTextContent("In a new project:");
+    expect(screen.getByTestId("receipt-outputs")).toHaveTextContent("217ba9c the fixture");
   });
 
   it("shows the criteria before any answer is written, and nothing for an item written as prose", async () => {
@@ -467,6 +526,34 @@ describe("reviewing a finished item from its receipt", () => {
     fireEvent.click(form.getByRole("button", { name: "Add comment" }));
     await waitFor(() => { expect(sent).toHaveLength(1); });
     expect(sent[0]).toEqual({ action: "comment", kind: "question", on: "Evidence", text: "Which export is this?" });
+  });
+
+  it("takes no more words into a comment that is on its way", async () => {
+    const sent = serve();
+    await show(shippedReceipt(), REVIEWED);
+    const release = holdRequests("POST");
+    fireEvent.click(await screen.findByRole("button", { name: "Comment on Evidence" }));
+    const field = screen.getByRole("textbox", { name: "Your comment" });
+    fireEvent.change(field, { target: { value: "Which export is this?" } });
+    expect(field).not.toHaveAttribute("readonly");
+    fireEvent.click(screen.getByRole("button", { name: "Add comment" }));
+    await waitFor(() => { expect(field).toHaveAttribute("readonly"); });
+    release();
+    await waitFor(() => { expect(sent).toHaveLength(1); });
+    await waitFor(() => { expect(screen.queryByTestId("comment-form")).toBeNull(); });
+  });
+
+  it("quotes a selected line only in a comment on the section it stands in", async () => {
+    serve();
+    await show(shippedReceipt(), REVIEWED);
+    const selectLine = () => window.getSelection()?.selectAllChildren(within(screen.getByLabelText("Not verified")).getByText(/The Windows path/));
+    selectLine();
+    fireEvent.click(screen.getByRole("button", { name: "Comment on Evidence" }));
+    expect(screen.getByText("About: Evidence")).toBeInTheDocument();
+    // The form that opened took the focus, and the selection with it.
+    selectLine();
+    fireEvent.click(screen.getByRole("button", { name: "Comment on Not verified" }));
+    expect(screen.getByText("About: Not verified — The Windows path, no runner on this computer.")).toBeInTheDocument();
   });
 
   it("accepts an item, and sends one back only with a reason, to the place chosen", async () => {

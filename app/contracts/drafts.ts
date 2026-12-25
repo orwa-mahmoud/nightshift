@@ -74,21 +74,9 @@ export const DRAFT_MOVES = ["drop", "reopen"] as const;
 /** A move of the draft in the project, or how it is closed on the archived shift it came from, which moves it there. */
 export type DraftMove = (typeof DRAFT_MOVES)[number] | ItemClosing;
 
-export interface DraftMoveRequest {
-  readonly move: DraftMove;
-  /** Why it is dropped or closed. */
-  readonly reason?: string;
-}
-
 /** The draft as it then stands; null for one that is with its archived shift now, and no longer the project's. */
 export interface DraftMoveResponse {
   readonly draft: Draft | null;
-}
-
-/** Puts drafts into a plan, in this order; a plan that is not there is started. */
-export interface DraftsToPlanRequest {
-  readonly drafts: readonly string[];
-  readonly plan: string;
 }
 
 /** A priority or a tag, as its catalog gives it. */

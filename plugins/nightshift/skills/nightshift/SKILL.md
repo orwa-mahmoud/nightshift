@@ -169,8 +169,9 @@ finished work, and a **Judge** compares the candidates of a competition. Read
 contract allows or asks for one, when an item has a `Builder:`, `Review:` or `Candidates:` line, and
 when your own prompt says you are one of them.
 
-Two things hold whoever works. An agent commits on its own branch, and only the Coordinator merges,
-with `ns integrate`, and ticks. And waiting for agents never holds the turn, so the owner's messages
+Three things hold whoever works. You work too, beside the agents the plan allows: hand out first, then
+take an item yourself, unless `## Shift` says `- Coordinator: directs only`. An agent commits on its own
+branch, and only the Coordinator merges, with `ns integrate`, and ticks. And waiting for agents never holds the turn, so the owner's messages
 are answered: work another item, or let `ns wait-agents` wait as that page says.
 
 **Your character.** When a line of the plan gives you one, `ns character` prints who you act as and
@@ -214,7 +215,7 @@ is charged to an item, and when a baseline or a checkpoint is due.
 the permanent id on the item's line (`<!-- id: k7q2 -->`). The pulse names the file, the runtime
 finds it by its id, and between shifts it is renamed to follow a renumbered or retitled item.
 
-The runtime writes the Tokens, Time, Sessions and What ran sections. **Do not write, estimate or
+The runtime writes the Tokens, Time and Sessions sections. **Do not write, estimate or
 edit a usage or duration figure, and leave those sections as the runtime wrote them.**
 
 **Start the receipt when substantive work on the item starts.** While it is running, keep one

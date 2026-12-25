@@ -4,15 +4,18 @@
 //! shift's, so it makes no second waiting plan.
 
 use std::collections::BTreeSet;
+use std::fs;
 
 use nightshift_domain::layout::{LAYOUT_VERSION, PLANS_FOLDER};
-
-use crate::plans::Identity;
+use nightshift_domain::migrate::Record;
 
 use super::layout4::Moves;
-use super::{entry, fs, is_plain_file, is_plain_folder, ls, record_started, under, Plan, Record};
+use super::moves::under;
+use super::{entry, ls, record_started, Plan};
 use crate::older_records;
 use crate::plan_record::{revisions_in, unnumbered_revision};
+use crate::plans::Identity;
+use crate::state_dir::{is_plain_file, is_plain_folder};
 
 /// Pairs of names: a thread and the plan it belongs to, or a revision and the shift started at it.
 type Pairs = [(String, String)];

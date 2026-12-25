@@ -1,6 +1,7 @@
 //! A scratch folder for files handed to another program, removed when it goes out of use.
 
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 /// A folder of its own under a base folder, removed with everything in it when dropped.
@@ -12,10 +13,18 @@ impl Scratch {
     /// # Errors
     /// The folder cannot be made.
     pub fn new(base: &Path) -> Result<Self, String> {
-        let dir = base.join(format!(".work-{}", crate::ids::random_id()));
-        fs::create_dir_all(&dir)
-            .map_err(|e| format!("the scratch folder {} cannot be made: {e}", dir.display()))?;
-        Ok(Self(dir))
+        let refused =
+            |dir: &Path, e| format!("the scratch folder {} cannot be made: {e}", dir.display());
+        fs::create_dir_all(base).map_err(|e| refused(base, e))?;
+        loop {
+            let dir = base.join(format!(".work-{}", crate::ids::random_id()));
+            match fs::create_dir(&dir) {
+                Ok(()) => return Ok(Self(dir)),
+                // Another program works in the folder of that name.
+                Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
+                Err(e) => return Err(refused(&dir, e)),
+            }
+        }
     }
 
     /// Where it is.

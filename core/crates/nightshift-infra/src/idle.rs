@@ -318,6 +318,33 @@ pub fn rest(site: &Site, transcript: &str, pids: &[u32], grace: i64) {
     }
 }
 
+/// How much longer than asked a nap may take on a busy computer, in seconds.
+const NAP_OVERRUN: u64 = 120;
+
+/// Whether a nap of `nap` seconds that took from `from` to `to` is one the computer slept through:
+/// its timers stand still meanwhile, and its clock goes on.
+#[must_use]
+pub fn computer_slept(nap: u64, from: i64, to: i64) -> bool {
+    u64::try_from(to - from).is_ok_and(|took| took > nap + NAP_OVERRUN)
+}
+
+/// Leave the time the computer slept, `from` to `to`, out of a quiet spell: the worker could not work
+/// in it, so it has the rest of its window from the moment the computer woke.
+///
+/// # Errors
+/// The idle record cannot be written.
+pub fn leave_out_sleep(site: &Site, from: i64, to: i64) -> std::io::Result<()> {
+    let mut r = load(site);
+    let Ok(since) = r.since.parse::<i64>() else {
+        return Ok(());
+    };
+    if r.stuck || r.episode {
+        return Ok(());
+    }
+    r.since = (since + (to - from).max(0)).min(to).to_string();
+    save(site, &r)
+}
+
 /// How long the worker has been quiet, in whole minutes, at least one.
 fn quiet_minutes(r: &Record, now: i64) -> i64 {
     ((now - r.since.parse::<i64>().unwrap_or(now)) / 60).max(1)
@@ -392,10 +419,7 @@ fn examine(site: &Site, transcript: &str, fresh: bool, pids: &[u32], purpose: Pu
                 .map(u32::to_string)
                 .collect::<Vec<_>>()
                 .join(" ");
-            r.evidence = format!(
-                "pulse stale, transcript unchanged, cpu {}, no busy child",
-                cpu_label(delta)
-            );
+            r.evidence = quiet_evidence(delta);
             if save(site, &r).is_err() {
                 return Idle::Unavailable;
             }
@@ -403,6 +427,67 @@ fn examine(site: &Site, transcript: &str, fresh: bool, pids: &[u32], purpose: Pu
                 return Idle::Quiet;
             }
             stop_idle(site, &mut r, pids, purpose, now)
+        }
+    }
+}
+
+/// What shows that a worker is idle, `cpu` being what its processes spent since it fell quiet.
+fn quiet_evidence(cpu: i64) -> String {
+    format!(
+        "pulse stale, transcript unchanged, cpu {}, no busy child",
+        cpu_label(cpu)
+    )
+}
+
+fn tell_stopped(site: &Site, minutes: i64, evidence: &str) {
+    shift_log::note(
+        site,
+        &format!(
+            "watchman: worker alive but idle for {minutes} min — {evidence} — stopped it, reviving"
+        ),
+    );
+}
+
+/// The quiet spell of a session the watchman brought back itself. The watchman waits for that one
+/// to end, so it makes no wakes that would find it idle.
+#[derive(Default)]
+pub struct Spell(Option<Quiet>);
+
+/// How the session stood when it fell quiet.
+#[derive(Clone, Copy)]
+struct Quiet {
+    since: i64,
+    cpu: i64,
+    bytes: u64,
+}
+
+impl Spell {
+    /// Look at the session `pid`, which prints to `output` and whose pulse is `fresh` or not: once
+    /// it was idle for the whole window, by the evidence of [`take`], its processes are stopped.
+    pub fn look(&mut self, site: &Site, output: &str, fresh: bool, pid: u32) {
+        let now = crate::clock::epoch_now();
+        let bytes = transcript_bytes(output);
+        let (cpu, known, busy) = sample(&[pid]);
+        let begun = *self.0.get_or_insert(Quiet {
+            since: now,
+            cpu,
+            bytes,
+        });
+        let seen = Seen {
+            moved: fresh || bytes != begun.bytes,
+            known,
+            delta: cpu - begun.cpu,
+            busy,
+        };
+        match verdict(&seen, Some(begun.since), now, window(site)) {
+            Verdict::Pending => {}
+            Verdict::Busy | Verdict::Unavailable => self.0 = None,
+            Verdict::Due => {
+                if stop_tree(&[pid]) {
+                    let minutes = (now - begun.since) / 60;
+                    tell_stopped(site, minutes, &quiet_evidence(seen.delta));
+                }
+            }
         }
     }
 }
@@ -418,14 +503,7 @@ fn stop_idle(site: &Site, r: &mut Record, pids: &[u32], purpose: Purpose, now: i
         };
     }
     if stop_tree(pids) {
-        shift_log::note(
-            site,
-            &format!(
-                "watchman: worker alive but idle for {} min — {} — stopped it, reviving",
-                quiet_minutes(r, now),
-                r.evidence
-            ),
-        );
+        tell_stopped(site, quiet_minutes(r, now), &r.evidence);
         start_episode(site, r);
         return Idle::Revive;
     }
@@ -513,4 +591,70 @@ pub fn host_outside_tree(comm: &str, project: &str, roots: &[u32]) -> bool {
             && p.parse::<u32>()
                 .is_ok_and(|n| !members.iter().any(|row| row.pid == n))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A project with one shift, and its folder.
+    fn project(name: &str) -> (std::path::PathBuf, Site) {
+        let root = std::env::temp_dir().join(format!("ns-idle-{name}-{}", std::process::id()));
+        let state = root.join(nightshift_domain::layout::STATE_FOLDER);
+        fs::create_dir_all(state.join("shifts/night/runtime")).expect("the shift's folder is made");
+        fs::write(state.join("state-version"), "4\n").expect("the layout is written");
+        let site = Site::open(&root, Some("night".to_owned())).expect("the site opens");
+        (root, site)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_session_the_watchman_brought_back_that_hangs_is_stopped_after_the_window_only() {
+        let (root, site) = project("hangs");
+        let session = std::process::Command::new("sleep")
+            .arg("60")
+            .spawn()
+            .expect("the session starts");
+        let pid = session.id();
+        let ended = process::awaited(session);
+        let mut spell = Spell::default();
+        spell.look(&site, "no output", false, pid);
+        let alive = |pid: u32| process::pid_alive(&pid.to_string());
+        assert_eq!(alive(pid), process::Alive::Yes, "it has only fallen quiet");
+
+        let quiet = spell.0.as_mut().expect("a quiet spell began");
+        quiet.since -= WINDOW_DEFAULT * 60;
+        spell.look(&site, "no output", false, pid);
+        let waited = ended.recv_timeout(std::time::Duration::from_secs(20));
+        assert!(waited.is_ok(), "it was stopped");
+        fs::remove_dir_all(&root).expect("the fixture is removed");
+    }
+
+    #[test]
+    fn only_a_nap_that_took_far_longer_than_asked_is_the_computer_asleep() {
+        let nine_hours = 9 * 3_600;
+        assert!(computer_slept(15, 1_000, 1_000 + nine_hours));
+        assert!(!computer_slept(15, 1_000, 1_040), "a busy computer");
+        assert!(!computer_slept(15, 1_000, 900), "its clock was set back");
+    }
+
+    #[test]
+    fn a_night_the_computer_slept_through_is_no_idleness() {
+        let (root, site) = project("sleep");
+        let woke = crate::clock::epoch_now();
+        let fell_asleep = woke - 9 * 3_600;
+        let quiet = Record {
+            since: (fell_asleep - 60).to_string(),
+            cpu: "0".to_owned(),
+            bytes: "0".to_owned(),
+            ..Record::default()
+        };
+        save(&site, &quiet).expect("the idle record is saved");
+
+        leave_out_sleep(&site, fell_asleep, woke).expect("the idle record is moved");
+
+        let found = mark_quiet(&site, "no transcript", false);
+        assert_eq!(found, Idle::Quiet, "one quiet minute, not nine hours");
+        fs::remove_dir_all(&root).expect("the fixture is removed");
+    }
 }

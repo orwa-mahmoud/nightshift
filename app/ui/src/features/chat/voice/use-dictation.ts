@@ -58,7 +58,10 @@ export const useDictation = (onWords: (words: string) => void): Dictation => {
   const [problem, setProblem] = useState<ListenProblem | null>(null);
   const [asking, setAsking] = useState(false);
   const [refusedHere, setRefusedHere] = useState(false);
+  /** The listening the engine has open: it stays until the engine says it is over, a while after it is told to end. */
   const session = useRef<Listening | null>(null);
+  /** The open one was told to end, so one asked for since begins when it is over, however short it was. */
+  const ending = useRef(false);
   /** The person wants to be heard: held down, or switched on. */
   const wanted = useRef(false);
   const waiting = useRef(false);
@@ -67,7 +70,8 @@ export const useDictation = (onWords: (words: string) => void): Dictation => {
 
   function listen(): void {
     const { recognizer } = latest.current;
-    if (recognizer === null) return;
+    // Two at once would each hand over the same words.
+    if (recognizer === null || session.current !== null) return;
     const startedAt = Date.now();
     let heard = false;
     setProblem(null);
@@ -83,9 +87,11 @@ export const useDictation = (onWords: (words: string) => void): Dictation => {
         setHearing(words);
       },
       onEnd: (cause) => {
+        const wasTold = ending.current;
+        ending.current = false;
         session.current = null;
         setHearing("");
-        if (cause === null && wanted.current && !waiting.current && (heard || Date.now() - startedAt >= TOO_SOON_MS)) {
+        if (cause === null && wanted.current && !waiting.current && (wasTold || heard || Date.now() - startedAt >= TOO_SOON_MS)) {
           listen();
           return;
         }
@@ -115,13 +121,16 @@ export const useDictation = (onWords: (words: string) => void): Dictation => {
     wanted.current = false;
     waiting.current = false;
     setPaused(false);
-    session.current?.finish();
+    if (session.current === null) return;
+    ending.current = true;
+    session.current.finish();
   };
 
   useEffect(() => {
     if (reading && session.current !== null) {
       waiting.current = true;
       setPaused(true);
+      ending.current = true;
       session.current.cancel();
     } else if (!reading && waiting.current) {
       waiting.current = false;
@@ -134,7 +143,8 @@ export const useDictation = (onWords: (words: string) => void): Dictation => {
   useEffect(
     () => () => {
       wanted.current = false;
-      session.current?.cancel();
+      // The words still being made out are heard to their end, and kept with the text.
+      session.current?.finish();
     },
     [],
   );

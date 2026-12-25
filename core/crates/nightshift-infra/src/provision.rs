@@ -236,6 +236,47 @@ impl Transaction {
     }
 }
 
+/// The stage of the record `ns provision baseline` writes: the files an install may change are kept.
+const BASELINE_STAGE: &str = "baseline";
+
+/// What stands for the tool in what is said of such a record, which names none.
+const UNNAMED: &str = "unnamed";
+
+/// A file an install may change, as `ns provision baseline` found it.
+pub struct Surface {
+    /// Where it is in the work target.
+    pub rel: String,
+    /// The digest its bytes are kept under; `None` when it was not there.
+    pub digest: Option<String>,
+}
+
+/// The files the list at `manifest` names, one a line: the path, `1` when it was there, and the
+/// digest of its bytes.
+#[must_use]
+pub fn surfaces(manifest: &Path) -> Vec<Surface> {
+    fs::read_to_string(manifest)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split('\t');
+            let rel = fields.next().filter(|rel| !rel.is_empty())?.to_owned();
+            let existed = fields.next() == Some("1");
+            let digest = existed.then(|| fields.next().unwrap_or_default().to_owned());
+            Some(Surface { rel, digest })
+        })
+        .collect()
+}
+
+impl Surface {
+    /// Whether the file can still be put back as it was, from the bytes kept in `store`.
+    fn provable(&self, target: &Path, store: &Path) -> bool {
+        let kept = self.digest.as_ref().is_none_or(|digest| {
+            fs::read(store.join(digest)).is_ok_and(|bytes| digest_bytes(&bytes) == *digest)
+        });
+        kept && !is_real_dir(&target.join(&self.rel))
+    }
+}
+
 /// What an install record on disk says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Diagnosis {
@@ -288,17 +329,24 @@ pub fn diagnosis(site: &Site) -> Option<Diagnosis> {
     }
     let target =
         crate::work_target::work_target(site).unwrap_or_else(|_| site.workspace().to_path_buf());
+    let store = site.path("provision-baseline").unwrap_or_default();
+    if let Some(manifest) = site.path("provision-surface").filter(|m| m.is_file()) {
+        return Some(Diagnosis::Read {
+            stage: BASELINE_STAGE.to_owned(),
+            capability: UNNAMED.to_owned(),
+            provable: surfaces(&manifest)
+                .iter()
+                .all(|file| file.provable(&target, &store)),
+        });
+    }
     let text = fs::read_to_string(&tx).unwrap_or_default();
     Some(match read(&text, &target) {
         Err(field) => Diagnosis::Malformed(field),
-        Ok(t) => {
-            let store = site.path("provision-baseline").unwrap_or_default();
-            Diagnosis::Read {
-                provable: t.provable(&store),
-                stage: t.stage.clone(),
-                capability: t.capability.clone(),
-            }
-        }
+        Ok(t) => Diagnosis::Read {
+            provable: t.provable(&store),
+            stage: t.stage.clone(),
+            capability: t.capability.clone(),
+        },
     })
 }
 
@@ -316,6 +364,16 @@ pub struct Settled {
 
 fn settled(line: String, code: u8) -> Settled {
     Settled { line, code }
+}
+
+/// Remove the blob store and the transaction, or the reply that says why they are still there.
+fn clear(tx: &Path, store: &Path) -> Result<(), Settled> {
+    crate::write::drop_path(store)
+        .and_then(|()| crate::write::drop_path(tx))
+        .map_err(|e| {
+            let line = format!("provision-recover: cannot clear the transaction: {e}\n");
+            settled(line, 1)
+        })
 }
 
 /// The reply for a transaction that does not read, naming the field.
@@ -446,11 +504,8 @@ impl Transaction {
         if let Some(detail) = self.proof_failure() {
             return unproven(&detail);
         }
-        if let Err(e) = crate::write::drop_path(store).and_then(|()| crate::write::drop_path(tx)) {
-            return settled(
-                format!("provision-recover: cannot clear the transaction: {e}\n"),
-                1,
-            );
+        if let Err(left) = clear(tx, store) {
+            return left;
         }
         settled(
             format!(
@@ -552,11 +607,8 @@ impl Transaction {
         {
             return self.rollback(tx, store);
         }
-        if let Err(e) = crate::write::drop_path(store).and_then(|()| crate::write::drop_path(tx)) {
-            return settled(
-                format!("provision-recover: cannot clear the transaction: {e}\n"),
-                1,
-            );
+        if let Err(left) = clear(tx, store) {
+            return left;
         }
         settled(
             format!(

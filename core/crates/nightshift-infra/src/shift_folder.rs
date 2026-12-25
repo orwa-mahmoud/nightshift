@@ -6,21 +6,16 @@
 //! hold a record under one name are the two put together, file by file: what the archive has the same of leaves, what it lacks
 //! moves, and two records that differ both stay and are named.
 
-use std::fs;
-use std::io;
-use std::path::{Path, PathBuf};
+mod markers;
+mod merging;
 
-use nightshift_domain::agent_line;
-use nightshift_domain::carry::{blocks, Move};
+use std::path::{Path, PathBuf};
+use std::{fs, io};
+
+use nightshift_domain::carry::Move;
 use nightshift_domain::decision::file_id;
-use nightshift_domain::inbox::{self, Piece};
-use nightshift_domain::layout::{
-    shift_dir, shift_tail, AGENTS_FOLDER, LAYOUT_VERSION, RUNTIME_FOLDER,
-};
-use nightshift_domain::lifecycle::{Lifecycle, Release};
+use nightshift_domain::layout::AGENTS_FOLDER;
 use nightshift_domain::migrate::OLD_RECORDS_GUIDE;
-use nightshift_domain::plan;
-use nightshift_domain::receipt_sessions::{authored, is_measured};
 
 use crate::carry_forward::Unfiled;
 use crate::filed_copies::Copies;
@@ -28,10 +23,14 @@ use crate::filing_links::{is_link, link_on_the_way, moving, place};
 use crate::receipts_index::TIMELINE_FILE;
 use crate::revise::{recover, revise, Revised};
 use crate::site::Site;
-use crate::state_dir::{is_plain_file, is_plain_folder};
-use crate::{
-    agents, filing_git, folder_move, lock, process, receipt_ledger, watchman_start, write,
-};
+use crate::state_dir::{folders_in, is_plain_file, is_plain_folder};
+use crate::{filing_git, folder_move, receipt_ledger, write};
+use markers::retire;
+use merging::{ignore_pattern, merged_entries, merged_list};
+
+pub(crate) use markers::tail;
+pub use markers::{at_work, markers, retire_markers_of};
+pub(crate) use merging::{merged_log, one_page};
 
 /// The record in a filed shift's folder that says whose it is.
 pub const CLAIM: &str = ".shift-id";
@@ -77,37 +76,16 @@ pub fn give_up_emptied(filed: &Path) -> io::Result<()> {
 
 /// The key of the notes of what was copied into the archive while the shift was live.
 const COPIES: &str = "filed-copies";
+
 /// The file that keeps a filed shift's private records out of Git.
 const IGNORE: &str = ".gitignore";
+
 const IGNORE_HEAD: &str =
     "# Git ignored these records in the live shift's folder; this archive folder keeps them private.\n/.gitignore\n";
-
-/// The keys of the markers that name a process or a conversation at work, beside the temporary
-/// ones: each means nothing once the shift is filed and none of them runs.
-const PROCESS_MARKERS: [&str; 6] = [
-    "armed",
-    "cursor-launch",
-    "lease",
-    "pending-filing",
-    "session",
-    "watchman",
-];
 
 fn file_name(path: &Path) -> String {
     path.file_name()
         .map_or_default(|n| n.to_string_lossy().into_owned())
-}
-
-/// The plain folders directly in `dir`, in name order.
-fn folders_in(dir: &Path) -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = fs::read_dir(dir).map_or_default(|e| {
-        e.filter_map(Result::ok)
-            .map(|e| e.path())
-            .filter(|p| is_plain_folder(p))
-            .collect()
-    });
-    out.sort();
-    out
 }
 
 /// The shift's folder and the folder of each of its agents.
@@ -115,128 +93,6 @@ fn members(live: &Path) -> Vec<PathBuf> {
     let mut out = vec![live.to_path_buf()];
     out.extend(folders_in(&live.join(AGENTS_FOLDER)));
     out
-}
-
-/// Where the per-shift `key` is inside a shift's folder; `None` for a shared key or a pattern.
-pub(crate) fn tail<'a>(site: &'a Site, key: &str) -> Option<&'a str> {
-    site.table()
-        .path_at(LAYOUT_VERSION, key)
-        .and_then(shift_tail)
-        .filter(|t| !t.contains('*'))
-}
-
-/// What still works on the shift in the folder `live`: a process that holds a lease or a lock there
-/// or in the folder of one of its agents, a watchman, or an agent that may still write.
-#[must_use]
-pub fn at_work(site: &Site, live: &Path) -> Option<String> {
-    let shift = file_name(live);
-    let site = &site.for_shift(&shift);
-    let agents = agents::of(site, &shift);
-    let mut dirs = members(live);
-    // An agent may still be kept beside the shift it is of.
-    for agent in &agents {
-        let dir = shift_dir(site.state(), agent).map(|rel| site.state().root().join(rel));
-        dirs.extend(dir.filter(|d| !dirs.contains(d)));
-    }
-    let unseen = || watchman_start::unseen(site).map(|said| said.text);
-    process_in(site, &dirs).or_else(unseen).or_else(|| {
-        agents
-            .iter()
-            .find(|agent| agents::may_write(site, agent))
-            .map(|agent| format!("{} is still at work", agent_line::words(agent)))
-    })
-}
-
-/// The process that works in one of `dirs`.
-fn process_in(site: &Site, dirs: &[PathBuf]) -> Option<String> {
-    dirs.iter().find_map(|dir| {
-        let whose =
-            |what: &str, pid: &str| format!("{what} {pid} still runs for {}", dir.display());
-        let at = |key: &str| tail(site, key).map(|t| dir.join(t));
-        if let Some(pid) = at("watchman").and_then(|f| watchman_start::holder(&f)) {
-            return Some(whose("the watchman", &pid));
-        }
-        let lease = at("lease")
-            .filter(|f| is_plain_file(f))
-            .and_then(|f| fs::read_to_string(f).ok())
-            .unwrap_or_default();
-        let lines: Vec<&str> = lease.lines().collect();
-        if let [_, _, _, _, pid, start] = lines.as_slice() {
-            if !pid.is_empty() && process::recorded(pid, start) == process::Alive::Yes {
-                return Some(whose("process", pid));
-            }
-            if process::hidden(pid, start) {
-                return Some(format!(
-                    "process {pid} of {} cannot be checked from inside the agent's sandbox, only from a terminal outside it",
-                    dir.display()
-                ));
-            }
-        }
-        let held = fs::read_to_string(at("lease-lock")?.join("pid")).ok()?;
-        let pid = held.trim();
-        pid.parse()
-            .is_ok_and(lock::alive)
-            .then(|| whose("process", pid))
-    })
-}
-
-/// The runtime markers in the shift's folder and its agents' that mean nothing once it is filed:
-/// each is one the lifecycle table names, never a file told by how it looks. The caller has seen
-/// that nothing works there.
-///
-/// # Errors
-/// The lifecycle table cannot be read.
-pub fn markers(site: &Site, live: &Path) -> Result<Vec<PathBuf>, String> {
-    let classes = crate::lifecycle_table().map_err(|e| e.to_string())?;
-    let open_provision = tail(site, "provision-transaction").map(|t| live.join(t));
-    let open_provision = open_provision.is_some_and(|f| fs::symlink_metadata(f).is_ok());
-    let goes = |key: &str, lifecycle: Lifecycle, release: Release| {
-        PROCESS_MARKERS.contains(&key)
-            || lifecycle == Lifecycle::Temporary
-                && match release {
-                    Release::ShiftEnded | Release::HolderExited | Release::WatchmanGone => true,
-                    Release::ProvisionSettled => !open_provision,
-                    Release::Kept => false,
-                }
-    };
-    let mut out = Vec::new();
-    for dir in members(live) {
-        for class in classes.values() {
-            if !goes(&class.key, class.lifecycle, class.release) {
-                continue;
-            }
-            let Some(path) = tail(site, &class.key).map(|t| dir.join(t)) else {
-                continue;
-            };
-            // A link is nobody's marker: the runtime never makes one.
-            if link_on_the_way(live, &path).is_none() && fs::symlink_metadata(&path).is_ok() {
-                out.push(path);
-            }
-        }
-        // The copies of the rules the runtime reads by, which it writes again at every read.
-        let copies = crate::rules_loader::COPIES.map(|name| dir.join(RUNTIME_FOLDER).join(name));
-        out.extend(
-            copies
-                .into_iter()
-                .filter(|f| link_on_the_way(live, f).is_none() && is_plain_file(f)),
-        );
-    }
-    out.sort();
-    Ok(out)
-}
-
-/// Remove `markers`, a folder with what it holds.
-fn retire(markers: &[PathBuf]) -> Vec<Unfiled> {
-    markers
-        .iter()
-        .filter_map(|m| {
-            let e = write::drop_path(m).err()?;
-            Some(Unfiled::new(
-                m.display().to_string(),
-                format!("this runtime marker could not be removed: {e}"),
-            ))
-        })
-        .collect()
 }
 
 /// Every file and link under `dir`, relative to it, in path order; a link is listed and never
@@ -879,16 +735,6 @@ impl Filing<'_> {
     }
 }
 
-/// A folder of a shift that only held runtime markers: they go, and the folder once it is empty.
-///
-/// # Errors
-/// The markers cannot be told, or the folder cannot be read.
-pub fn retire_markers_of(site: &Site, live: &Path) -> Result<Vec<Unfiled>, String> {
-    let left = retire(&markers(site, live)?);
-    remove_empty(live).map_err(|e| format!("{} could not be removed: {e}", live.display()))?;
-    Ok(left)
-}
-
 /// Remove the empty folders under `dir`, deepest first, and `dir` itself once empty.
 fn remove_empty(dir: &Path) -> io::Result<()> {
     for sub in folders_in(dir) {
@@ -926,106 +772,6 @@ fn ended(text: &str) -> String {
     } else {
         format!("{text}\n")
     }
-}
-
-/// The page two copies are when they differ only in what the runtime writes into it: the live one,
-/// which it wrote to last, unless only the filed one holds what the runtime measured.
-#[must_use]
-pub(crate) fn one_page<'a>(live: &'a str, filed: &'a str) -> Option<&'a str> {
-    (authored(live) == authored(filed)).then(|| {
-        if is_measured(live) || !is_measured(filed) {
-            live
-        } else {
-            filed
-        }
-    })
-}
-
-/// The path as a Git ignore pattern that names it alone.
-fn ignore_pattern(path: &str) -> String {
-    let mut out = String::new();
-    for c in path.chars() {
-        if matches!(c, '\\' | '*' | '?' | '[' | ' ') {
-            out.push('\\');
-        }
-        out.push(c);
-    }
-    out
-}
-
-/// The list above its first item, without the blank lines that lead to it.
-fn contract(text: &str) -> &str {
-    let first = blocks(text).first().and_then(|b| text.find(&b.text));
-    text[..first.unwrap_or(text.len())].trim_end()
-}
-
-/// The filed list with the live one's items it lacks; `None` when they are not one list: another
-/// contract, or an item that reads differently on the two sides.
-fn merged_list(live: &str, filed: &str) -> Option<String> {
-    if contract(live) != contract(filed) {
-        return None;
-    }
-    let there = blocks(filed);
-    let mut add = String::new();
-    for item in blocks(live) {
-        if there.iter().any(|b| b.text == item.text) {
-            continue;
-        }
-        if there.iter().any(|b| {
-            (&b.id, &b.label) == (&item.id, &item.label) || !b.id.is_empty() && b.id == item.id
-        }) {
-            return None;
-        }
-        add.push_str(&item.text);
-        add.push('\n');
-    }
-    Some(if add.is_empty() {
-        filed.to_owned()
-    } else {
-        plan::insert_items(filed, &add)
-    })
-}
-
-/// The filed log with the lines the live one gained after it, which an earlier attempt may have
-/// added already.
-pub(crate) fn merged_log(live: &str, filed: &str) -> String {
-    let body = live
-        .split_once('\n')
-        .filter(|(head, _)| head.starts_with("# "))
-        .map_or(live, |(_, body)| body);
-    let filed = ended(filed);
-    let body = ended(body);
-    if body.trim().is_empty() || filed.ends_with(&body) {
-        return filed;
-    }
-    filed + &body
-}
-
-/// The filed log of entries with each entry, reference and line of the live one below its rule
-/// that it lacks; a pointer to what was filed has nothing to point at any more.
-fn merged_entries(live: &str, filed: &str) -> String {
-    let read = inbox::read(live);
-    let rule = read.rule.unwrap_or(0);
-    let mut out = ended(filed);
-    let mut at = 0;
-    for piece in &read.pieces {
-        let (start, count, text) = match piece {
-            Piece::Kept(text) => (at + 1, 1, text.as_str()),
-            Piece::Entry { start, text } => (*start, text.split('\n').count(), text.as_str()),
-        };
-        at = start + count - 1;
-        let text = text.trim_end();
-        let dropped = start <= rule
-            || text.is_empty()
-            || text.starts_with("# ")
-            || text.trim_start_matches("- ").starts_with("Filed:");
-        if dropped || format!("\n{out}").contains(&format!("\n{text}\n")) {
-            continue;
-        }
-        out.push_str(text);
-        out.push('\n');
-    }
-    out
 }
 
 #[cfg(test)]

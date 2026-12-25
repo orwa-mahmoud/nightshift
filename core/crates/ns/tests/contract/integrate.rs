@@ -327,3 +327,107 @@ fn a_project_with_one_repository_merges_the_same_way() {
     );
     assert!(own.join("b.txt").is_file());
 }
+
+/// Agents work side by side, so another item is often ticked first after a Builder's commit.
+#[test]
+fn the_morning_page_credits_a_builders_commit_to_its_own_item() {
+    let two = format!("{ITEM}- [ ] **2. Two.** <!-- id: bb22 -->\n");
+    let f = crate::competition::shift("integrate-credit", &two);
+    let run = |args: &[&str]| {
+        let (out, err, code) = crate::competition::ns_with(&f, args, &[]);
+        assert_eq!(code, 0, "{out}{err}");
+        out
+    };
+    let agent = f
+        .project
+        .join(".nightshift/shifts/night/agents/builder-aa11/runtime");
+    run(&["start-agent", "--item", "aa11", "--custom", "quick"]);
+    ended(&agent);
+    commit(
+        &crate::reading::worktree(&agent.join("shift-worktree")),
+        "b.txt",
+        "a change",
+    );
+    run(&["integrate", "--item", "aa11"]);
+    let now = nightshift_infra::clock::epoch_now();
+    f.file(
+        "shifts/night/runtime/usage/marks.tsv",
+        &format!(
+            "{}\tarm\t\t\t\n{}\t2. Two.\t\ttick\t\n",
+            now - 600,
+            now + 600
+        ),
+    );
+    let page = run(&["morning-receipt", "--view", "reviewer"]);
+    // The fixture's own first commit is in the range too, and goes to the item marked after it.
+    let credited = page
+        .lines()
+        .any(|l| l.contains("1. One.") && l.contains("1 commit"));
+    assert!(credited, "{page}");
+}
+
+/// A shift can end while a Builder's work waits, or in the middle of the merge.
+#[test]
+fn the_morning_page_names_the_work_nobody_merged() {
+    let f = crate::competition::shift("integrate-left", ITEM);
+    let run = |args: &[&str]| crate::competition::ns_with(&f, args, &[]).0;
+    let runtime = f.project.join(".nightshift/shifts/night");
+    let agent = runtime.join("agents/builder-aa11/runtime");
+    run(&["start-agent", "--item", "aa11", "--custom", "quick"]);
+    ended(&agent);
+    let theirs = crate::reading::worktree(&agent.join("shift-worktree"));
+    let own = crate::reading::worktree(&runtime.join("runtime/shift-worktree"));
+    commit(&theirs, "a.txt", "theirs");
+    let page = || run(&["morning-receipt"]);
+    let waits = "- Builder of item aa11: branch ";
+    assert!(page().contains(waits), "{}", page());
+
+    commit(&own, "a.txt", "the shift's");
+    run(&["integrate", "--item", "aa11"]);
+    let begun = "- git merge not finished in ";
+    assert!(page().contains(begun), "{}", page());
+
+    fs::write(own.join("a.txt"), "both").expect("the settled file");
+    git(&own, &["add", "a.txt"]);
+    git(&own, &["commit", "-qm", "both"]);
+    let settled = page();
+    assert!(
+        !settled.contains(begun) && !settled.contains(waits),
+        "{settled}"
+    );
+}
+
+/// The branches moved with the folder: only the old place is gone, and Setup would not mend that.
+#[test]
+fn a_project_renamed_under_a_stopped_shift_says_to_put_it_back() {
+    let mut f = crate::competition::shift("integrate-renamed", ITEM);
+    let run = |f: &Fixture, args: &[&str]| {
+        let (out, err, _) = crate::competition::ns_with(f, args, &[]);
+        out + &err
+    };
+    run(&f, &["start-agent", "--item", "aa11", "--custom", "quick"]);
+    ended(
+        &f.project
+            .join(".nightshift/shifts/night/agents/builder-aa11/runtime"),
+    );
+    run(&f, &["stop-shift"]);
+    let now = f.project.with_extension("renamed");
+    // Windows keeps the folder of an agent whose process is still closing.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while let Err(e) = fs::rename(&f.project, &now) {
+        assert!(std::time::Instant::now() < deadline, "not renamed: {e}");
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    f.project = now;
+    let status = run(&f, &["status"]);
+    assert!(
+        status.contains("its work could not be read: the repository ")
+            && !status.contains(" is gone"),
+        "{status}"
+    );
+    let start = run(&f, &["start-shift", "--shift", "night", "--host", "claude"]);
+    assert!(
+        start.contains("put it back so that ") && !start.contains("run Setup"),
+        "{start}"
+    );
+}

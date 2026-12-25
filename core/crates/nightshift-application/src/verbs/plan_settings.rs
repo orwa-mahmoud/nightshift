@@ -7,15 +7,13 @@ use nightshift_domain::shift_choices::{
     commit_said, commit_words, length_hours, length_words, push_said, push_words, Checks, Choices,
     Questions, Setting,
 };
-use nightshift_infra::lock::PidLock;
+use nightshift_infra::lock::SHORT_WAIT;
 use nightshift_infra::plan_choice;
 use nightshift_infra::plans;
 use nightshift_infra::site::Site;
+use nightshift_infra::workspace::workspace_root;
 
 const USAGE: &str = include_str!("../../usage/plan-settings.txt");
-
-/// How long a write waits for the site lock.
-const LOCK_TRIES: u32 = 20;
 
 /// The word that takes the plan's own choice off, so the project's answers again.
 const PROJECT: &str = "project";
@@ -107,8 +105,7 @@ fn choices(said: &[(Setting, String)]) -> Result<(Choices, Vec<Setting>), String
 /// holds only its contract's own words. Written under the site lock, and only when it changes.
 fn lines_off(site: &Site, list: &std::path::Path) -> Result<(), String> {
     let _held = site
-        .path("lock")
-        .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))
+        .hold(SHORT_WAIT)
         .ok_or("another writer holds the site lock; run this again")?;
     let text = std::fs::read_to_string(list)
         .map_err(|e| format!("{} could not be read: {e}", list.display()))?;
@@ -143,7 +140,11 @@ pub fn run(args: &[String]) -> u8 {
         Ok(asked) => asked,
         Err(code) => return code,
     };
-    let site = match Site::open(std::path::Path::new(&asked.project), super::named_shift()) {
+    let workspace = match workspace_root(std::path::Path::new(&asked.project)) {
+        Ok(workspace) => workspace,
+        Err(e) => return fail(&e.to_string(), 1),
+    };
+    let site = match Site::open(&workspace, super::named_shift()) {
         Ok(site) => site,
         Err(e) => return fail(&format!("{e}"), 1),
     };

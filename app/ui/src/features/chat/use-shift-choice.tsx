@@ -8,6 +8,7 @@ import { isOver } from "@shared/shifts/standing";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { shiftFor } from "./session-choice";
+import { plainWords } from "@shared/markdown/parse";
 
 interface ShiftChoice {
   /** The shift a new conversation is about; null while there is none. */
@@ -49,7 +50,7 @@ export const useShiftChoice = ({ sessionId, purpose, projectId, shiftId }: Reado
       <Select
         size="xs"
         label={t("shift.pick")}
-        data={going.map((shift) => ({ value: shift.id, label: shift.title === "" ? leftToRight(shift.id) : shift.title }))}
+        data={going.map((shift) => ({ value: shift.id, label: shift.title === "" ? leftToRight(shift.id) : plainWords(shift.title) }))}
         value={forShift}
         onChange={setPicked}
         allowDeselect={false}

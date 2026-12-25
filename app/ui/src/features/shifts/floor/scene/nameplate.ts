@@ -14,7 +14,7 @@ const GAP = 10;
 const PIXEL = 0.0031;
 
 /** What is written over somebody. */
-export interface PlateWords {
+interface PlateWords {
   readonly name: string;
   /** What it is there for; null for nothing. */
   readonly task: string | null;

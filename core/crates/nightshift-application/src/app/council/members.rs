@@ -1,6 +1,7 @@
 //! A council's members: joining one, leaving one and renaming a member.
 
-use super::{from_chat, label_free, ChatError, CouncilError, Councils, Entry, Joining, Renaming};
+use super::opening::label_free;
+use super::{from_chat, ChatError, CouncilError, Councils, Entry, Joining, Renaming};
 
 impl Councils {
     /// A participant joins at any point; its first message tells it what its context setting names.

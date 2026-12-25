@@ -1,3 +1,5 @@
+import { useShown } from "@shared/hooks/use-shown";
+import { freshPage } from "@shared/ui/fresh-page";
 import { CardTitle } from "@shared/table/CardTitle";
 import type { ChatSessionSummary } from "@contracts/chat";
 import { SESSION_STATES } from "@contracts/chat";
@@ -159,13 +161,13 @@ const RenameDialog = ({ session, onClose }: Readonly<{ session: ChatSessionSumma
   const { t } = useTranslation(NAMESPACES.chat);
   const { t: tCommon } = useTranslation();
   const [title, setTitle] = useState(session.title);
-  const { click, busy, error } = useClick();
+  const { call, busy, error } = useClick();
   return (
     <Dialog opened onClose={onClose} title={t("manage.renameTitle")}>
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          void click(RENAME_KEY, { sessionId: session.id, title: title.trim() }).then((ran) => { if (ran) onClose(); });
+          call(RENAME_KEY, { sessionId: session.id, title: title.trim() }, onClose);
         }}
       >
         <Stack gap="md">
@@ -329,11 +331,11 @@ export const SessionsPage = () => {
   );
 };
 
-/** One conversation as a full page. */
-export const SessionPage = () => {
+const PageOfOne = () => {
   const { sessionId = "" } = useParams();
   const panel = useChatPanel();
   const navigate = useNavigate();
+  const isShown = useShown();
   // A page opened from its address has nothing of the app behind it to go back to.
   const isFirst = useLocation().key === FIRST_LOCATION;
   const move = (place: ChatPlace, id: string) => {
@@ -346,23 +348,29 @@ export const SessionPage = () => {
   };
   return (
     <Box className={classes.page} data-fill-page>
-      <ChatView key={sessionId} sessionId={sessionId} place="page" onMove={move} onStarted={(id) => void navigate(sessionPath(id))} />
+      <ChatView sessionId={sessionId} place="page" onMove={move} onStarted={(id) => { if (isShown()) void navigate(sessionPath(id)); }} />
     </Box>
   );
 };
 
-/** One conversation in a window of its own. Its agent still drives the main window. */
-export const SessionWindow = () => {
+/** One conversation as a full page. */
+export const SessionPage = freshPage(PageOfOne);
+
+const WindowOfOne = () => {
   const { sessionId = "" } = useParams();
   const navigate = useNavigate();
+  const isShown = useShown();
   const move = (place: ChatPlace, id: string) => {
     if (place !== "panel") return;
     handBackToPanel(id);
     window.close();
   };
   return (
-    <Box h="100vh" p="sm">
-      <ChatView key={sessionId} sessionId={sessionId} place="window" onMove={move} onStarted={(id) => void navigate(sessionWindowPath(id))} />
+    <Box h="100dvh" p="sm">
+      <ChatView sessionId={sessionId} place="window" onMove={move} onStarted={(id) => { if (isShown()) void navigate(sessionWindowPath(id)); }} />
     </Box>
   );
 };
+
+/** One conversation in a window of its own. Its agent still drives the main window. */
+export const SessionWindow = freshPage(WindowOfOne);

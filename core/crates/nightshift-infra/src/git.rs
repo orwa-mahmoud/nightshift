@@ -227,6 +227,28 @@ fn ask_place(dir: &Path, place: Place) -> Option<String> {
     (place.may_be_none() || !said.is_empty()).then(|| said.to_owned())
 }
 
+/// Why Git does not work in the repository that holds `dir`, in Git's words: its files belong to
+/// another user, or Git cannot be started. `None` when it works there, and for a folder in no
+/// repository.
+#[must_use]
+pub fn refused(dir: &Path) -> Option<String> {
+    Marks::of(dir).filter(|marks| marks.head)?;
+    let asked = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["rev-parse", "--git-dir"])
+        .stdin(Stdio::null())
+        .output();
+    match asked {
+        Ok(out) if out.status.success() => None,
+        Ok(out) => {
+            let said = String::from_utf8_lossy(&out.stderr);
+            Some(said.split_whitespace().collect::<Vec<_>>().join(" "))
+        }
+        Err(e) => Some(format!("git could not be started: {e}")),
+    }
+}
+
 /// The Git command that was begun in the checkout `dir` and is not finished, such as a merge with
 /// conflicts or an `am` with patches still to come.
 ///
@@ -305,6 +327,34 @@ pub fn succeeds(dir: &Path, args: &[&str]) -> bool {
         .is_ok_and(|s| s.success())
 }
 
+/// What `git -C <dir> <args>` printed; `None` when it failed or could not start.
+#[must_use]
+pub fn printed(dir: &Path, args: &[&str]) -> Option<Vec<u8>> {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(PLAIN)
+        .args(args)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    out.status.success().then_some(out.stdout)
+}
+
+/// What `git -C <dir> <args>` printed, as text without its last line break; `None` when it failed.
+#[must_use]
+pub fn said(dir: &Path, args: &[&str]) -> Option<String> {
+    let out = printed(dir, args)?;
+    let text = String::from_utf8_lossy(&out);
+    Some(text.trim_end_matches(['\n', '\r']).to_owned())
+}
+
+/// Runs `git -C <dir> <args>` to tidy up, whatever comes of it: the caller looks at what is left.
+pub fn attempt(dir: &Path, args: &[&str]) {
+    let _tidied = succeeds(dir, args);
+}
+
 /// The Git user name of the work target, else of the workspace; empty when Git has none.
 #[must_use]
 pub fn user_name(site: &crate::site::Site) -> String {
@@ -317,21 +367,8 @@ pub fn user_name(site: &crate::site::Site) -> String {
 /// fits on one record line.
 #[must_use]
 pub fn user_name_in(dir: &Path) -> String {
-    Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(["config", "user.name"])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .map_or_default(|o| {
-            String::from_utf8_lossy(&o.stdout)
-                .chars()
-                .filter(|c| *c != '\r' && *c != '\n')
-                .collect()
-        })
+    said(dir, &["config", "user.name"])
+        .map_or_default(|name| name.chars().filter(|c| !matches!(c, '\r' | '\n')).collect())
 }
 
 /// The email Git puts on a commit made in `dir` now; `None` when it has none to put.
@@ -342,6 +379,33 @@ pub fn committer_email(dir: &Path) -> Option<String> {
     let (_, rest) = ident.split_once('<')?;
     rest.split_once('>').map(|(email, _)| email.to_owned())
 }
+
+/// What Git is told first when its answer is read, whatever the person set for themselves: no
+/// colours, no signature checks among the commits, their messages in UTF-8, and file names in their
+/// own letters and from the top folder on.
+pub const PLAIN: [&str; 12] = [
+    "-c",
+    "color.ui=false",
+    "-c",
+    "color.diff=false",
+    "-c",
+    "log.showSignature=false",
+    "-c",
+    "core.quotePath=false",
+    "-c",
+    "diff.relative=false",
+    "-c",
+    "i18n.logOutputEncoding=UTF-8",
+];
+
+/// The arguments of a `git diff` whose patch is read, after [`PLAIN`]: Git's own text with `a/` and
+/// `b/` before the paths, whatever diff tool or prefixes the person set.
+pub const PLAIN_DIFF: [&str; 4] = [
+    "diff",
+    "--no-ext-diff",
+    "--src-prefix=a/",
+    "--dst-prefix=b/",
+];
 
 /// How long one read-only Git command may take before it is stopped.
 const READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
@@ -354,7 +418,7 @@ const READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
 /// Git's own words.
 pub fn read(dir: &Path, args: &[&str], limit: usize) -> Result<(String, bool), String> {
     let mut cmd = Command::new("git");
-    cmd.arg("-C").arg(dir).args(args);
+    cmd.arg("-C").arg(dir).args(PLAIN).args(args);
     let shown = format!("git {}", args.join(" "));
     let done = crate::process::run_bounded(cmd, READ_TIMEOUT, limit)
         .map_err(|e| format!("{shown} could not start in {}: {e}", dir.display()))?;
@@ -378,6 +442,48 @@ pub fn read(dir: &Path, args: &[&str], limit: usize) -> Result<(String, bool), S
     Ok((String::from_utf8_lossy(&done.stdout).into_owned(), done.cut))
 }
 
+/// A path Git ignores, and the rule that says so.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ignored {
+    pub path: String,
+    /// The file the rule is in, as Git names it.
+    pub file: String,
+    pub rule: String,
+}
+
+/// Those of `paths`, named from `dir`, that Git ignores there, tracked or not, with each setting of
+/// `config` in force. A path that is let in again by a rule such as `!shared.md` is none of them,
+/// also with a Git older than 2.26, which names it with the ignored ones.
+///
+/// # Errors
+/// Git cannot answer.
+pub fn ignored(dir: &Path, config: &[String], paths: &[String]) -> Result<Vec<Ignored>, String> {
+    if paths.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut args: Vec<&str> = Vec::new();
+    for setting in config {
+        args.extend(["-c", setting]);
+    }
+    args.extend(["check-ignore", "--no-index", "-v", "-z", "--stdin"]);
+    let asked = paths.join("\0") + "\0";
+    // It exits 1 when no rule speaks of any of them.
+    let (_, out) = exchange(dir, &args, asked.as_bytes(), |code| code == 0 || code == 1)?;
+    let said = String::from_utf8_lossy(&out);
+    // Each answer is the file, the rule's line number, the rule and the path asked about.
+    let fields: Vec<&str> = said.split_terminator('\0').collect();
+    let (answers, _) = fields.as_chunks::<4>();
+    Ok(answers
+        .iter()
+        .filter(|[_, _, rule, _]| !rule.starts_with('!'))
+        .map(|[file, _, rule, path]| Ignored {
+            path: (*path).to_owned(),
+            file: (*file).to_owned(),
+            rule: (*rule).to_owned(),
+        })
+        .collect())
+}
+
 /// What `git -C <dir> <args>` printed in full, with `input` on its standard input, and its exit
 /// code; Git's own words when it could not answer.
 ///
@@ -395,6 +501,7 @@ pub fn exchange(
     let mut child = Command::new("git")
         .arg("-C")
         .arg(dir)
+        .args(PLAIN)
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -427,7 +534,7 @@ pub fn exchange(
 
 #[cfg(test)]
 mod tests {
-    use super::{common_dir, toplevel};
+    use super::{common_dir, read, toplevel};
     use std::fs;
     use std::path::Path;
     use std::process::Command;
@@ -436,6 +543,19 @@ mod tests {
         let ran = Command::new("git").arg("-C").arg(dir).args(args).output();
         let ran = ran.expect("git runs");
         assert!(ran.status.success(), "git {args:?}: {ran:?}");
+    }
+
+    #[test]
+    fn a_commit_is_named_in_its_own_letters_whatever_encoding_git_prints() {
+        let scratch = crate::scratch::Scratch::new(&std::env::temp_dir()).expect("a folder");
+        let dir = scratch.path();
+        git(dir, &["init", "-q"]);
+        git(dir, &["config", "i18n.logOutputEncoding", "ISO-8859-1"]);
+        let who = ["-c", "user.name=T", "-c", "user.email=t@example.invalid"];
+        let commit = ["commit", "-q", "--allow-empty", "-m", "Add the Café menu"];
+        git(dir, &[who.as_slice(), &commit].concat());
+        let (title, _) = read(dir, &["log", "-1", "--format=%s"], 1000).expect("Git answers");
+        assert_eq!(title.trim_end(), "Add the Café menu");
     }
 
     #[test]

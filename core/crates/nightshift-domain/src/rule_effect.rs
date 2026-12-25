@@ -246,6 +246,7 @@ pub fn needs(name: &str) -> Vec<Need> {
         | "receipts.duration"
         | "receipts.templatePath"
         | "receipts.evidence.fileMap"
+        | "receipts.evidence.commands"
         | "receipts.evidence.architecture" => {
             vec![Need::only("receipts.enabled", [true.into()])]
         }

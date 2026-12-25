@@ -12,6 +12,12 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
+/// How often a busy lock is tried by what must not keep an agent waiting: about four seconds.
+pub const SHORT_WAIT: u32 = 20;
+
+/// How often a busy lock is tried by a command a person or an agent asked for: about ten seconds.
+pub const LONG_WAIT: u32 = 50;
+
 /// How often moving a lock away is tried while Windows refuses it, 5ms apart: a folder cannot be
 /// moved while a file in it is open, and a waiting process reads the holder's id now and then.
 const MOVE_TRIES: u32 = 400;
@@ -66,16 +72,22 @@ fn claim(dir: &Path, names: Names) -> std::io::Result<bool> {
     }
     let staged = beside(dir);
     fs::create_dir(&staged)?;
+    let written = name_holder(&staged, names);
+    let taken = written.is_ok() && fs::rename(&staged, dir).is_ok();
+    if !taken {
+        crate::write::drop_path(&staged)?;
+    }
+    written.map(|()| taken)
+}
+
+/// Write in the lock folder `staged` that this process holds it.
+fn name_holder(staged: &Path, names: Names) -> std::io::Result<()> {
     let pid = std::process::id().to_string();
     fs::write(staged.join(PID), &pid)?;
     if names == Names::ProcessAndStart {
         fs::write(staged.join(START), crate::process::start_time(&pid))?;
     }
-    let taken = fs::rename(&staged, dir).is_ok();
-    if !taken {
-        crate::write::drop_path(&staged)?;
-    }
-    Ok(taken)
+    Ok(())
 }
 
 /// Whether a process with this id is running.
@@ -248,7 +260,10 @@ impl PidLock {
                 Ok(true) => return Some(Self::new(dir, false)),
                 Ok(false) => {}
                 Err(e) => {
-                    eprintln!("ns: the lock {} was not taken: {e}", dir.display());
+                    eprintln!(
+                        "ns: the lock {} could not be written, though no process holds it: {e}",
+                        dir.display()
+                    );
                     return None;
                 }
             }

@@ -3,7 +3,7 @@ import { seatText } from "@contracts/agents";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import type { ChangeSessionRequest, ChatSessionSummary } from "@contracts/chat";
 import { useAgents } from "@shared/agents/use-agents";
-import { effortsOf, takesEffort } from "@shared/agents/use-efforts";
+import { effortsOf, takesEffort } from "@shared/agents/efforts";
 import { useSeatAsked } from "@shared/agents/use-seat-asked";
 import { enumOf, textArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";

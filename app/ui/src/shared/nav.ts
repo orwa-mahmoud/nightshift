@@ -2,9 +2,9 @@ import { matchPath } from "react-router";
 import type { Icon } from "@tabler/icons-react";
 import type common from "../locales/en/common.json";
 
-export type NavLabelKey = keyof (typeof common)["nav"];
+type NavLabelKey = keyof (typeof common)["nav"];
 
-export interface NavIndicator {
+interface NavIndicator {
   /** A number shown on the entry, such as decisions waiting. */
   readonly count?: number;
   /** A dot for something running, such as a shift. */

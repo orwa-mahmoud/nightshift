@@ -4,10 +4,11 @@ import { useFormat } from "@shared/format";
 import { InlineText } from "@shared/markdown/InlineText";
 import { lineRest } from "@shared/markdown/parse";
 import { withKeys } from "@shared/ui/keys";
+import { memo } from "react";
 import { useTranslation } from "react-i18next";
 
 /** One line of a shift log: when it happened, what happened, and what else the line says. */
-export interface LogEntry {
+interface LogEntry {
   /** The time as the log writes it; null for a line that carries none. */
   readonly at: string | null;
   readonly what: string;
@@ -55,8 +56,8 @@ export const logEntries = (lines: readonly string[]): readonly LogEntry[] => {
   return entries;
 };
 
-/** A shift log as a timeline: one moment a line, its time first, never the log's own text in a block. */
-export const ShiftLogView = ({ lines }: Readonly<{ lines: readonly string[] }>) => {
+/** A shift log as a timeline: one moment a line, its time first, never the log's own text in a block. It is drawn again only when it has other lines. */
+export const ShiftLogView = memo(function ShiftLogView({ lines }: Readonly<{ lines: readonly string[] }>) {
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   const entries = logEntries(lines);
@@ -85,4 +86,4 @@ export const ShiftLogView = ({ lines }: Readonly<{ lines: readonly string[] }>) 
       ))}
     </Timeline>
   );
-};
+});

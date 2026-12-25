@@ -7,7 +7,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { stubFetch } from "../../../test/fetch-stub";
+import { holdRequests, stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { Sharing } from "./Sharing";
 
@@ -170,6 +170,23 @@ describe("Sharing", () => {
     expect(screen.queryByTestId("sharing-applied")).toBeNull();
   });
 
+  it("takes no other choice while a change is previewed, so what is applied is what was chosen", async () => {
+    let answer: (response: Response) => void = () => undefined;
+    const previewed = new Promise<Response>((resolve) => { answer = resolve; });
+    stubFetch(({ url, method }) => {
+      if (method === "POST") return previewed;
+      return Response.json(url === "/api/projects/p1/sharing" ? STATE : url === "/api/projects" ? PROJECTS : ROOM);
+    });
+    start();
+    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Where Receipts lives" }), "shared");
+    await userEvent.click(screen.getByRole("button", { name: "Preview the change" }));
+    const rules = screen.getByRole("combobox", { name: "Where Rules lives" });
+    await waitFor(() => { expect(rules).toBeDisabled(); });
+    answer(Response.json(PREVIEW));
+    await screen.findByTestId("sharing-change");
+    expect(rules).toBeEnabled();
+  });
+
   it("applies the previewed change and shows the tracked files the index now holds unexpectedly", async () => {
     start();
     await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Where Receipts lives" }), "shared");
@@ -248,6 +265,20 @@ describe("Sharing", () => {
     await userEvent.click(screen.getByRole("button", { name: "Copy it into the project" }));
     await screen.findByTestId("room-promoted");
     expect(posts.at(-1)).toEqual({ url: "/api/projects/p1/room/promote", body: { path: "plans/notes.md", apply: true } });
+  });
+
+  it("keeps the record picked while the preview of another one was on its way", async () => {
+    start();
+    await screen.findByTestId("room-location");
+    await pickRecord("plans/notes.md");
+    const answer = holdRequests("POST");
+    await userEvent.click(screen.getByRole("button", { name: "Preview" }));
+    await pickRecord("plans/draft.md");
+    answer();
+    await waitFor(() => { expect(posts).toHaveLength(1); });
+    await waitFor(() => { expect(screen.getByRole("button", { name: "Preview" })).toBeEnabled(); });
+    expect(screen.getByRole("combobox", { name: "Record" })).toHaveValue("plans/draft.md");
+    expect(screen.queryByTestId("room-promote-preview")).toBeNull();
   });
 
   it("asks for a new promote preview once another record is picked", async () => {

@@ -6,7 +6,7 @@ export const CHEERS = {
   item: { pieces: 60, lasts: 2.4 },
   plan: { pieces: 260, lasts: 4 },
 } as const;
-export type Cheer = (typeof CHEERS)[keyof typeof CHEERS];
+type Cheer = (typeof CHEERS)[keyof typeof CHEERS];
 
 /** How far before the board the pieces start, so none falls through it. */
 const BEFORE = 0.3;

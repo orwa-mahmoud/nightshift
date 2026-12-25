@@ -16,7 +16,7 @@ use nightshift_domain::cleanup::{judge, Facts, Guard, Standing, Verdict};
 use nightshift_domain::lifecycle::{FileClass, Lifecycle as Kind, Release};
 use nightshift_domain::shift_records::ShiftState;
 use nightshift_infra::checkouts;
-use nightshift_infra::lock::PidLock;
+use nightshift_infra::lock::{PidLock, SHORT_WAIT};
 use nightshift_infra::process::may_run;
 use nightshift_infra::provision;
 use nightshift_infra::rules_loader::{ingest, json_text};
@@ -29,8 +29,6 @@ use crate::app::shifts::{self, Shift};
 use crate::ports::Lifecycle as _;
 
 const USAGE: &str = include_str!("../../usage/clean.txt");
-/// How many times an apply tries the site lock.
-const LOCK_TRIES: u32 = 20;
 const DAY_SECONDS: u64 = 86_400;
 /// The key of what a stopped command left half written, which no lifecycle row names: it may stand
 /// beside any record.
@@ -398,24 +396,14 @@ fn worktree(record: &Path) -> Option<Worktree> {
     if !Path::new(&path).is_dir() {
         return None;
     }
-    let git = |args: &[&str]| {
-        std::process::Command::new("git")
-            .arg("-C")
-            .arg(&path)
-            .args(args)
-            .stdin(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .output()
-            .ok()
-            .filter(|o| o.status.success())
-            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
-    };
+    let git = |args: &[&str]| nightshift_infra::git::said(Path::new(&path), args);
     Some(Worktree {
         branch: git(&["rev-parse", "--abbrev-ref", "HEAD"])
             .unwrap_or_default()
             .trim()
             .to_owned(),
-        changes: git(&["status", "--porcelain"]).map_or(0, |o| o.lines().count()),
+        changes: git(&["status", "--porcelain", "--untracked-files=normal"])
+            .map_or(0, |o| o.lines().count()),
         path,
     })
 }
@@ -439,7 +427,7 @@ pub fn apply(workspace: &Path, named: Option<&str>, preview: &Pass) -> Result<Ap
     let lock = site
         .path("lock")
         .ok_or("this workspace keeps no site lock")?;
-    let _held = PidLock::acquire(&lock, LOCK_TRIES).ok_or("another writer holds the site lock")?;
+    let _held = PidLock::acquire(&lock, SHORT_WAIT).ok_or("another writer holds the site lock")?;
     let again = find(workspace, named)?;
     let mut done = Applied::default();
     let mut logs: BTreeSet<String> = BTreeSet::new();

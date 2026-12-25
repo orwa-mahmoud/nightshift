@@ -247,6 +247,24 @@ fn doctor_at(f: &Fixture, home: &std::path::Path) -> String {
     format!("{out}{err}")
 }
 
+#[test]
+fn doctor_stops_the_shift_it_speaks_of_where_two_are_at_work() {
+    let f = Fixture::new("dr-two-shifts");
+    full(&f);
+    f.file("shifts/night/STOP", "owner\n");
+    f.file(
+        "shifts/day/punch-list.md",
+        "# Punch List — day\n\n## Items\n\n- [ ] **1. Day.** <!-- id: dd11 -->\n",
+    );
+    let project = f.project.display().to_string();
+    let (out, err, _) =
+        crate::support::native(&f, "doctor", &["--project", &project, "--shift", "night"]);
+    assert!(
+        out.contains(" stop-shift --shift night --project "),
+        "{out}{err}"
+    );
+}
+
 /// A launchd agent `name` in `agents` that runs `line` in a shell.
 #[cfg(not(windows))]
 fn shell_agent(agents: &std::path::Path, name: &str, line: &str) {

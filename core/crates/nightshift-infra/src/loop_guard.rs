@@ -15,6 +15,7 @@ use serde_json::Value;
 
 use crate::hook_io::field;
 use crate::hosts;
+use crate::rules_loader;
 use crate::said::{said, Said};
 use crate::site::Site;
 
@@ -23,16 +24,7 @@ const BLOCK: &str = "loopGuard";
 /// One threshold of the rules in force for the site's shift; `default` when no rule states a whole
 /// number.
 fn threshold(site: &Site, key: &str, default: u32) -> u32 {
-    site.path("rules")
-        .filter(|r| r.is_file())
-        .and_then(|_| {
-            crate::rules_loader::load(
-                site,
-                crate::rules_loader::Strictness::Lenient,
-                &crate::decisions::ParkNotice,
-            )
-            .ok()
-        })
+    rules_loader::in_force(site)
         .and_then(|r| r.get_in(BLOCK, key))
         .and_then(|v| v.parse().ok())
         .unwrap_or(default)

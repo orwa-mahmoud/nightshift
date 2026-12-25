@@ -10,9 +10,9 @@ import { type QueryClient, useQuery } from "@tanstack/react-query";
 export type AlertsResponse = Pick<VerifyResponse, "actions">;
 
 
-export const readAlerts = (projectId: string) => getJson<AlertsResponse>(fillPath(ATTESTATION_PATHS.alerts, { projectId }));
+const readAlerts = (projectId: string) => getJson<AlertsResponse>(fillPath(ATTESTATION_PATHS.alerts, { projectId }));
 
-export const readKeys = (projectId: string) => getJson<KeysResponse>(fillPath(ATTESTATION_PATHS.keys, { projectId }));
+const readKeys = (projectId: string) => getJson<KeysResponse>(fillPath(ATTESTATION_PATHS.keys, { projectId }));
 
 
 export const useAlerts = (projectId: string) => useQuery({ queryKey: QUERY_KEYS.attestationAlerts(projectId), queryFn: () => readAlerts(projectId) });

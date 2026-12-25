@@ -2,6 +2,7 @@
 //! `plan-exit` is the owner closing it from a terminal, and `plan-record` reads or adds an
 //! attributed line to a plan's record.
 
+use nightshift_infra::lock::SHORT_WAIT;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -14,9 +15,6 @@ const ENTER_USAGE: &str = include_str!("../../usage/plan-enter.txt");
 const EXIT_USAGE: &str = include_str!("../../usage/plan-exit.txt");
 const RECORD_USAGE: &str = include_str!("../../usage/plan-record.txt");
 const WRITE_USAGE: &str = include_str!("../../usage/plan-write.txt");
-/// How many times a write tries the site lock before it refuses.
-const LOCK_TRIES: u32 = 20;
-
 fn fail(verb: &str, message: &str, code: u8) -> u8 {
     eprintln!("{verb}: {message}");
     code
@@ -237,14 +235,6 @@ pub fn run_exit(args: &[String]) -> u8 {
     0
 }
 
-fn refuse(what: &str, repair: Option<&str>) -> u8 {
-    println!("refuse {what}");
-    if let Some(r) = repair {
-        println!("repair {r}");
-    }
-    1
-}
-
 /// A waiting plan opened for a verb: its site, key, file, record and text.
 struct Opened {
     site: Site,
@@ -260,35 +250,35 @@ fn open_plan(pairs: &[(String, String)], plan: &str) -> Result<Opened, u8> {
         value(pairs, "--project").map_or_else(super::host_project, PathBuf::from);
     let ws = workspace_root(&project).map_err(|e| {
         let (what, repair) = super::unusable(&e);
-        refuse(&what, Some(&repair))
+        super::refuse(&what, Some(&repair))
     })?;
     let site = match Site::open(&ws, super::named_shift()) {
         Ok(site) => site,
         Err(e) => {
-            return Err(refuse(
+            return Err(super::refuse(
                 &format!("layout the layout table cannot be read: {e}"),
                 None,
             ))
         }
     };
     if slug(plan).is_empty() {
-        return Err(refuse(
+        return Err(super::refuse(
             &format!("plan {plan} has no letters or digits to name it by"),
             None,
         ));
     }
     let Some(record_file) = plan_record::file(&site, plan) else {
-        return Err(refuse(
+        return Err(super::refuse(
             "layout this workspace keeps no plan records",
             Some("preview the move to the current layout with ns migrate-state, make it with --apply"),
         ));
     };
     let waiting = nightshift_infra::plans::named(&site, plan)
-        .map_err(|why| refuse(&format!("plan {why}"), None))?;
+        .map_err(|why| super::refuse(&format!("plan {why}"), None))?;
     let plan_file = waiting.list(&site);
     let text = fs::read_to_string(&plan_file).map_err(|e| {
         let shown = super::shown(&site, &plan_file);
-        refuse(&format!("plan {shown} could not be read: {e}"), None)
+        super::refuse(&format!("plan {shown} could not be read: {e}"), None)
     })?;
     Ok(Opened {
         site,
@@ -389,7 +379,7 @@ fn add(site: &Site, pairs: &[(String, String)], p: &Plan<'_>) -> u8 {
         extras.push(format!("note {note}"));
     }
     if plan_record::append(p.record, p.text, p.action, &who, &extras).is_err() {
-        return refuse(
+        return super::refuse(
             &format!(
                 "record could not write {}/{}.md",
                 site.name("plan-records"),
@@ -423,7 +413,7 @@ pub fn run_write(args: &[String]) -> u8 {
         );
     };
     let Ok(given) = fs::read_to_string(&from) else {
-        return refuse(
+        return super::refuse(
             &format!("from {from} cannot be read as text"),
             Some("pass the file that holds the plan's new text"),
         );
@@ -435,11 +425,8 @@ pub fn run_write(args: &[String]) -> u8 {
     };
     let site = &was.site;
     let next = nightshift_infra::shared_text::revised(site, &was.file, &was.text, &given);
-    let Some(_held) = site
-        .path("lock")
-        .and_then(|l| nightshift_infra::lock::PidLock::acquire(&l, LOCK_TRIES))
-    else {
-        return refuse(
+    let Some(_held) = site.hold(SHORT_WAIT) else {
+        return super::refuse(
             "lock another writer holds the site lock",
             Some("run this again"),
         );
@@ -456,7 +443,7 @@ pub fn run_write(args: &[String]) -> u8 {
         return 1;
     }
     if let Err(e) = nightshift_infra::write::replace(&opened.file, &next) {
-        return refuse(
+        return super::refuse(
             &format!("write {} could not be written: {e}", opened.file.display()),
             Some(&super::write_again(site)),
         );

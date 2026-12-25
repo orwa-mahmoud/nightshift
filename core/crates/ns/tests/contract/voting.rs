@@ -64,7 +64,7 @@ fn wait_for(f: &Fixture, ready: impl Fn(&str) -> bool) -> String {
 }
 
 /// What the stand-in agents printed, for a failure to show.
-fn said(f: &Fixture) -> String {
+pub fn said(f: &Fixture) -> String {
     let agents = f.project.join(".nightshift/shifts/night/agents");
     let mut out = String::new();
     for agent in fs::read_dir(agents).into_iter().flatten().flatten() {
@@ -730,6 +730,41 @@ fn a_tie_reserved_to_the_person_takes_the_coordinators_recommendation_and_their_
         "{out}"
     );
     assert_eq!(decisions(&f).len(), 1);
+}
+
+#[test]
+fn an_answer_written_into_the_question_stands_over_the_default() {
+    let f = night(
+        "voting-in-words",
+        2,
+        "person after votes; votes",
+        "  - Judging: majority vote\n",
+        "1 1\n2 2\n",
+    );
+    judged(&f);
+    let recommend = [
+        "judge",
+        "--candidate",
+        "1",
+        "--recommend",
+        "--why",
+        "Smaller.",
+    ];
+    let (out, code) = competition(&f, &recommend);
+    assert_eq!(code, 0, "{out}");
+    let (file, text) = decisions(&f).remove(0);
+    std::fs::write(
+        &file,
+        format!("{text}\n· answered by Sam: take candidate 2\n"),
+    )
+    .expect("the answer is written");
+    let by = "the default, no choice from the person";
+    let default = ["judge", "--candidate", "1", "--by", by, "--why", "x"];
+    let (out, code) = competition(&f, &default);
+    assert!(
+        code == 2 && out.contains("the person answered (approved, take candidate 2)"),
+        "{out}"
+    );
 }
 
 #[test]

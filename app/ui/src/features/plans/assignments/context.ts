@@ -6,7 +6,7 @@ import { createContext, useContext } from "react";
 import { type LineRef, ownLine, sameLine } from "./lines";
 
 /** The plan whose agents a screen shows and changes, and what each role can be given. */
-export interface PlanInHand {
+interface PlanInHand {
   readonly projectId: string;
   readonly plan: Plan;
   /** Who each agent would work as; undefined until that is read. */

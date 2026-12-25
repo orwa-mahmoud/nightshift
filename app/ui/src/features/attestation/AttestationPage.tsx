@@ -16,7 +16,8 @@ import { StateView } from "@shared/ui/StateView";
 import { IconInfoCircle, IconRefresh } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate, useSearchParams } from "react-router";
+import { useNavigate } from "react-router";
+import { useAddressParams } from "@shared/hooks/use-address-params";
 import { ActionCard } from "./ActionCard";
 import { countsOf, useVerification, VERIFICATION_COLOURS } from "@shared/attestation/verification";
 import { useAlerts, useKeys } from "./api";
@@ -27,7 +28,7 @@ import { useAttestationActions } from "./use-attestation-actions";
 import { byRecord } from "./verification";
 
 /** What no signature proves, shown wherever verification is: never completeness, never every revocation. */
-export const VerificationLimits = () => {
+const VerificationLimits = () => {
   const { t } = useTranslation(NAMESPACES.attestation);
   return (
     <Alert variant="light" color="blue" icon={<IconInfoCircle size={16} />} data-testid="verification-limits">
@@ -158,7 +159,7 @@ export const AttestationPage = () => {
   const navigate = useNavigate();
   const projects = useProjects();
   const names = useProjectNames();
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useAddressParams();
   const ready = readyProjects(projects.data);
   const asked = params.get(PROJECT_PARAM);
   const projectId = ready.find((project) => project.id === asked)?.id ?? ready[0]?.id;

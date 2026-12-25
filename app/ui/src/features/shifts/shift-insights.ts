@@ -81,7 +81,7 @@ const stretchesMs = (work: readonly Moment[], endMs: number | undefined): number
 };
 
 /** The moments a shift nobody ended is counted to: its own time, and the time of the items it has in hand. */
-export interface CountedTo {
+interface CountedTo {
   readonly shift: number;
   readonly items: number;
 }
@@ -182,7 +182,7 @@ export const neverWorked = (shift: ShiftDetail): boolean => shift.state === SHIF
 export const workersOf = (shift: ShiftDetail): readonly CrewGroup[] => crewOf(shift).filter((group) => group.name !== null || group.seconds > 0 || group.output > 0);
 
 /** One kind of worker in a shift: the coordinator, or the agents that ran one model. */
-export interface CrewGroup {
+interface CrewGroup {
   readonly key: string;
   /** Null when the records never named the model. */
   readonly name: string | null;
@@ -259,6 +259,9 @@ export const withAgents = (shift: ShiftSummary, all: readonly ShiftSummary[]): S
   return { ...shift, tokens: agents.reduce((sum, agent) => addTokens(sum, agent.tokens), shift.tokens), models: [...models.values()] };
 };
 
+/** Orders shifts by name, the newest first: the tenth shift of a day comes before its second. */
+export const newestNameFirst = (left: string, right: string): number => right.localeCompare(left, undefined, { numeric: true });
+
 /** The shifts that are not filed, as a person looks for them: by how they stand, then the newest name first. */
 export const byStanding = (shifts: readonly ShiftSummary[]): ShiftSummary[] =>
-  [...shifts].sort((left, right) => placeInList(left) - placeInList(right) || right.id.localeCompare(left.id));
+  [...shifts].sort((left, right) => placeInList(left) - placeInList(right) || newestNameFirst(left.id, right.id));

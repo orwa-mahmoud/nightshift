@@ -1,6 +1,7 @@
 import { thousandsMark } from "@core/format";
 import { NumberInput, type NumberInputProps, TextInput, type TextInputProps } from "@mantine/core";
 import { errorCodeOf } from "@shared/api/client";
+import { isComposing } from "@shared/hooks/composing";
 import { type SavedNumber, useSavedNumber } from "@shared/hooks/use-saved-number";
 import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
@@ -38,7 +39,7 @@ export const SettingNumber = <Value extends number | null>({ labelId, needs, val
 
 /** A text box that saves when it is left or Enter is pressed; Enter that only picks a word while one is being composed does not. */
 export const SavingTextInput = ({ onSave, ...props }: Readonly<Omit<TextInputProps, "onBlur" | "onKeyDown"> & { onSave: () => void }>) => (
-  <TextInput {...props} onBlur={onSave} onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) onSave(); }} />
+  <TextInput {...props} onBlur={onSave} onKeyDown={(event) => { if (event.key === "Enter" && !isComposing(event.nativeEvent)) onSave(); }} />
 );
 
 /** Why saving a setting failed, in the person's words; nothing while it has not. */

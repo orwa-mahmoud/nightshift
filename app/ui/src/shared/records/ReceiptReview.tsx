@@ -1,6 +1,7 @@
 import type { CommentKind, ItemReview, ReceiptComment, ReviewAction, ReviewResponse, RevisionPlace } from "@contracts/shifts";
 import { COMMENT_KINDS, REVIEW_STANDINGS, REVISION_PLACES, SHIFT_PATHS } from "@contracts/shifts";
 import { SHIPPED_COMMENT_KIND } from "@contracts/settings";
+import { cutText } from "@core/cut-text";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Badge, Button, Code, Group, NumberInput, Paper, Select, Stack, Text, Textarea } from "@mantine/core";
 import { sendJson } from "@shared/api/client";
@@ -13,9 +14,10 @@ import { withKeys } from "@shared/ui/keys";
 import { useWho } from "@shared/who";
 import { IconMessagePlus } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { type MouseEvent, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { RecordPart } from "./RecordPart";
+import { useHeldWords } from "../ui/held-words";
 
 /** The longest piece of a line a comment quotes as what it is about. */
 const QUOTED_MAX = 120;
@@ -23,7 +25,7 @@ const QUOTED_MAX = 120;
 const STANDING_COLOURS = { [REVIEW_STANDINGS.waiting]: "gray", [REVIEW_STANDINGS.reviewed]: "teal", [REVIEW_STANDINGS.sentBack]: "orange" } as const;
 const KIND_COLOURS = { [COMMENT_KINDS.note]: "gray", [COMMENT_KINDS.question]: "blue", [COMMENT_KINDS.request]: "grape" } as const;
 
-export interface ReviewTarget {
+interface ReviewTarget {
   readonly projectId: string;
   readonly shiftId: string;
   readonly receiptId: string;
@@ -109,12 +111,20 @@ const isOn = (comment: ReceiptComment, heading: string): boolean => comment.on =
 /** The comments on the section under `heading`. */
 export const commentsOn = (review: ItemReview | null, heading: string): readonly ReceiptComment[] => (review?.comments ?? []).filter((comment) => isOn(comment, heading));
 
+/** The words selected inside `part`; empty when the selection is anywhere else on the page, or reaches out of it. */
+const selectedIn = (part: Element | null): string => {
+  const selection = window.getSelection();
+  if (selection === null || part === null) return "";
+  return part.contains(selection.anchorNode) && part.contains(selection.focusNode) ? selection.toString() : "";
+};
+
 /** A comment being written on `on`: a section, or a line of it. */
 const CommentForm = ({ target, on, onClose }: Readonly<{ target: ReviewTarget; on: string; onClose: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const settings = useSettings();
   const send = useReviewAction(target);
   const [text, setText] = useState("");
+  useHeldWords(text.trim() !== "");
   const [picked, setPicked] = useState<CommentKind | null>(null);
   const kind = picked ?? settings.data?.settings.commentKind ?? SHIPPED_COMMENT_KIND;
   return (
@@ -131,7 +141,7 @@ const CommentForm = ({ target, on, onClose }: Readonly<{ target: ReviewTarget; o
           data={Object.values(COMMENT_KINDS).map((each) => ({ value: each, label: t(`itemReview.kindChoices.${each}`) }))}
           allowDeselect={false}
         />
-        <Textarea aria-label={t("itemReview.text")} placeholder={t("itemReview.text")} value={text} onChange={(event) => { setText(event.currentTarget.value); }} autosize minRows={2} maxRows={8} autoFocus dir="auto" {...keepsOnEscape(text)} />
+        <Textarea aria-label={t("itemReview.text")} placeholder={t("itemReview.text")} value={text} onChange={(event) => { setText(event.currentTarget.value); }} readOnly={send.isPending} autosize minRows={2} maxRows={8} autoFocus dir="auto" {...keepsOnEscape(text)} />
         <Group gap="xs" justify="flex-end">
           <Button size="compact-xs" variant="default" onClick={onClose}>
             {t("itemReview.cancel")}
@@ -153,9 +163,9 @@ const CommentForm = ({ target, on, onClose }: Readonly<{ target: ReviewTarget; o
 export const CommentedPart = ({ target, title, part, review, canWrite, warns = false, children }: Readonly<{ target: ReviewTarget; title: string; part: string; review: ItemReview | null; canWrite: boolean; warns?: boolean; children: ReactNode }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const [on, setOn] = useState<string | null>(null);
-  const begin = () => {
-    // A line selected in the receipt is what the comment is about; with none, the section is.
-    const picked = (window.getSelection()?.toString() ?? "").replace(/\s+/g, " ").trim().slice(0, QUOTED_MAX);
+  const begin = (event: MouseEvent<HTMLButtonElement>) => {
+    // A line selected in the section is what the comment is about; with none, the section is.
+    const picked = cutText(selectedIn(event.currentTarget.closest("[data-part]")).replace(/\s+/g, " ").trim(), QUOTED_MAX);
     setOn(picked === "" ? title : `${title} — ${picked}`);
   };
   const write = canWrite && on === null && (
@@ -206,6 +216,7 @@ const SendBackForm = ({ target, running, said, onChange, onClose, onSent }: Read
   const { t } = useTranslation(NAMESPACES.shifts);
   const send = useReviewAction(target);
   const { reason, plan, position } = said;
+  useHeldWords(reason.trim() !== "");
   const places = Object.values(REVISION_PLACES).filter((place) => running || place !== REVISION_PLACES.now);
   // The shift may have ended since it was chosen.
   const place = places.includes(said.place) ? said.place : REVISION_PLACES.next;
@@ -234,6 +245,7 @@ const SendBackForm = ({ target, running, said, onChange, onClose, onSent }: Read
         description={t("itemReview.reasonHint")}
         value={reason}
         onChange={(event) => { onChange({ ...said, reason: event.currentTarget.value }); }}
+        readOnly={send.isPending}
         autosize
         minRows={2}
         maxRows={8}

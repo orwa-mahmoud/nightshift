@@ -33,7 +33,7 @@ let callCounter = 0;
  * Registers a live table's own capabilities (filter, sort, group, page, read) in the app's catalog
  * while the table is on screen. The table checks each call's arguments itself.
  */
-export const useTableInCatalog = (tableId: string, session: AgentSession | null): void => {
+const useTableInCatalog = (tableId: string, session: AgentSession | null): void => {
   const catalog = useCatalog();
   useEffect(() => {
     if (session === null) return undefined;
@@ -144,7 +144,7 @@ interface Props<TRow> {
    * its address); the list's own layout switch is then left out.
    */
   readonly layout?: string;
-  /** The list is long and looked through by name: it opens as the table, its rows come in pages, and its search stands open. */
+  /** The list is long and looked through by name: it opens as the table and its rows come in pages. */
   readonly paged?: boolean;
   /** The columns the sort menu starts with the highest of, such as how much a shift used. */
   readonly highestFirst?: readonly string[];
@@ -200,14 +200,14 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
         <>
           <InPageBar slot="tools"><ListTools link={link} keys={filterKeys} highestFirst={highestFirst} layouts={layouts} chosen={layout !== undefined} /></InPageBar>
           <InPageBar slot="search">
-            <SearchTool link={link} standing={paged} />
+            <SearchTool link={link} />
           </InPageBar>
         </>
       )}
       {toolsIn === "list" && (
         <Group justify="flex-end" gap="xs">
           <ListTools link={link} keys={filterKeys} highestFirst={highestFirst} layouts={layouts} chosen={layout !== undefined} />
-          <SearchTool link={link} standing={paged} />
+          <SearchTool link={link} />
         </Group>
       )}
       <DataTable<TRow>

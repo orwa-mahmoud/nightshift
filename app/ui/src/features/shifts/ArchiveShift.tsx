@@ -1,3 +1,4 @@
+import { useShown } from "@shared/hooks/use-shown";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import type { ArchiveRequest, ShiftActionReceipt, ShiftDetail, ShiftSummary } from "@contracts/shifts";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
@@ -21,7 +22,7 @@ import { isArchivable, isPaused, isUnended } from "@shared/shifts/standing";
 import { StopShift } from "./StopShift";
 
 /** The catalog action that archives the shift whose page is open. */
-export const ARCHIVE_KEY = "shift.archive";
+const ARCHIVE_KEY = "shift.archive";
 
 /** What an archived shift's open work was carried to, and the lists that show it, read again after any archiving. */
 export const refreshAfterArchiving = (queryClient: QueryClient, projectId: string) => {
@@ -77,6 +78,7 @@ export const ArchiveShift = ({ projectId, shift, work }: Readonly<{ projectId: s
   const { t } = useTranslation(NAMESPACES.shifts);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const isShown = useShown();
   const { call, busy, error } = useClick();
   const [asking, setAsking] = useState(false);
   const archivable = isArchivable(shift);
@@ -96,7 +98,7 @@ export const ArchiveShift = ({ projectId, shift, work }: Readonly<{ projectId: s
         fileShift(projectId, shift.id, requestArgument(args))
           .then(async (receipt) => {
             // The page follows the shift to the address it has in the Archive.
-            await navigate(projectShiftPath(projectId, receipt.shiftId), { replace: true });
+            if (isShown()) await navigate(projectShiftPath(projectId, receipt.shiftId), { replace: true });
             return receipt;
           })
           .finally(() => { refreshAfterArchiving(queryClient, projectId); }),

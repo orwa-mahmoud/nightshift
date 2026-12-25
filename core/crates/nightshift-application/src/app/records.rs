@@ -1,6 +1,7 @@
 //! Reading a project's shift records for the app: where the layout keeps each file of a shift, and
 //! reads that treat a missing file as absent and any other failure as an error that names it.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::layout::{
@@ -587,6 +588,9 @@ pub fn has_extension(name: &str, ext: &str) -> bool {
 /// The layout's key of the folder filed shifts live in, which opens its record folders below.
 const ARCHIVE: &str = "archive";
 
+/// The part of a record folder's pattern that stands for each subfolder.
+const EVERY_SUBFOLDER: &str = "*";
+
 /// The folders under a records folder where records live, relative to it, `*` each subfolder.
 /// Only these are watched: worktrees and saved evidence can hold whole code trees.
 pub const RECORD_FOLDERS: [&str; 28] = [
@@ -620,11 +624,39 @@ pub const RECORD_FOLDERS: [&str; 28] = [
     "schedules/starts/*",
 ];
 
+/// Every real subfolder of `dir`; none, said on the way, when it cannot be listed.
+fn subfolders(dir: &Path) -> Vec<PathBuf> {
+    match record_files::entries(dir) {
+        Ok((names, _)) => names.into_iter().map(|name| dir.join(name)).collect(),
+        Err(e) => {
+            eprintln!(
+                "ns ui: listing {} for its records failed: {e}",
+                dir.display()
+            );
+            Vec::new()
+        }
+    }
+}
+
+/// The real subfolder `name` of `dir`, when it is there; said on the way when that cannot be told.
+fn subfolder(dir: &Path, name: &str) -> Option<PathBuf> {
+    let folder = dir.join(name);
+    record_files::is_folder(&folder)
+        .unwrap_or_else(|e| {
+            eprintln!(
+                "ns ui: looking at {} for its records failed: {e}",
+                folder.display()
+            );
+            false
+        })
+        .then_some(folder)
+}
+
 /// The record folders under `root` that exist now, each `*` expanded to every real subfolder.
 /// `root` holds the records of `project`, whose archive is the folder it files its shifts in;
 /// without a project it is a folder of the person's own.
 #[must_use]
-pub fn record_folders(root: &Path, project: Option<&Path>) -> std::collections::BTreeSet<PathBuf> {
+pub fn record_folders(root: &Path, project: Option<&Path>) -> BTreeSet<PathBuf> {
     let archive = project
         .map_or_else(
             || Ok(ARCHIVE.to_owned()),
@@ -637,7 +669,8 @@ pub fn record_folders(root: &Path, project: Option<&Path>) -> std::collections::
             );
             ARCHIVE.to_owned()
         });
-    let mut found = std::collections::BTreeSet::new();
+    let mut found = BTreeSet::new();
+    let mut listed = BTreeMap::new();
     for pattern in RECORD_FOLDERS {
         let pattern = match pattern.strip_prefix(ARCHIVE) {
             Some(inside) => format!("{archive}{inside}"),
@@ -648,21 +681,14 @@ pub fn record_folders(root: &Path, project: Option<&Path>) -> std::collections::
             current = current
                 .iter()
                 .flat_map(|dir| {
-                    let names = record_files::entries(dir).map_or_else(
-                        |e| {
-                            eprintln!(
-                                "ns ui: listing {} for its records failed: {e}",
-                                dir.display()
-                            );
-                            Vec::new()
-                        },
-                        |(folders, _)| folders,
-                    );
-                    names
-                        .into_iter()
-                        .filter(|n| part == "*" || n == part)
-                        .map(|n| dir.join(n))
-                        .collect::<Vec<_>>()
+                    if part == EVERY_SUBFOLDER {
+                        listed
+                            .entry(dir.clone())
+                            .or_insert_with(|| subfolders(dir))
+                            .clone()
+                    } else {
+                        Vec::from_iter(subfolder(dir, part))
+                    }
                 })
                 .collect();
         }

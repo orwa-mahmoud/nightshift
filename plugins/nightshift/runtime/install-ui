@@ -193,7 +193,7 @@ case "$mode" in
         "$(manifest_field "$dir$manifest" contract)" "${dir%/}"
     done
     [ -n "$found" ] || printf 'No screens are installed in %s.\n' "$store"
-    printf 'The core this copy runs is not installed, so which of these it serves is not known. Install it as the Install section of %s says.\n' "$ns_root/README.md"
+    printf 'The core this copy runs is not installed, so which of these it serves is not known. To see it, %s.\n' "$(ns_core_repair)"
     exit 0
     ;;
   pin)

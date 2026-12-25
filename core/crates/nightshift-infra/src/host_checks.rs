@@ -3,7 +3,6 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 use serde_json::Value;
 
@@ -34,27 +33,17 @@ pub fn claude_user_settings() -> PathBuf {
     claude_config_dir().join("settings.json")
 }
 
-fn git(dir: &Path, args: &[&str]) -> Option<String> {
-    let out = Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(args)
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    out.status
-        .success()
-        .then(|| String::from_utf8_lossy(&out.stdout).trim_end().to_owned())
-}
-
-/// The main checkout of the repository `dir` belongs to.
+/// The main checkout of the repository `dir` belongs to, spelled with `/` on every system, as
+/// Claude Code writes it.
 #[must_use]
 pub fn claude_repo_root(dir: &Path) -> Option<String> {
-    let common = git(
-        dir,
-        &["rev-parse", "--path-format=absolute", "--git-common-dir"],
-    )?;
+    let common = crate::paths::resolved(&crate::git::common_dir(dir)?).ok()?;
+    let common = common.display().to_string();
+    let common = if cfg!(windows) {
+        common.replace('\\', "/")
+    } else {
+        common
+    };
     Some(common.strip_suffix("/.git").unwrap_or(&common).to_owned())
 }
 
@@ -102,14 +91,17 @@ pub(crate) fn claude_permissions(site: &Site, target: &Path, v: &mut Verdicts) {
         && work_target::shift_worktree_current(site).is_none()
         && crate::checkouts::folder(site).is_none()
         && (chosen.is_empty()
-            || git(target, &["symbolic-ref", "--quiet", "--short", "HEAD"]).unwrap_or_default()
+            || crate::git::said(target, &["symbolic-ref", "--quiet", "--short", "HEAD"])
+                .unwrap_or_default()
                 != chosen);
     if new_worktree {
         reads = format!(
             "the new worktree's .claude (committed in {})",
             target.display()
         );
-        if git(target, &["show", "HEAD:.claude/settings.json"]).is_some_and(|t| grants(&t)) {
+        if crate::git::said(target, &["show", "HEAD:.claude/settings.json"])
+            .is_some_and(|t| grants(&t))
+        {
             grant = Some(format!(
                 "{}/.claude/settings.json as committed",
                 target.display()

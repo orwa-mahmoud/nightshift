@@ -7,6 +7,7 @@ import { PERSON_CLICK } from "@shared/delegation/api";
 import { QUERY_KEYS } from "@core/constants";
 import { getJson, sendJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
+import { takeAnswer } from "@shared/api/take-answer";
 import { useProjects } from "@shared/projects/use-projects";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -42,7 +43,7 @@ export const useHealth = () => {
 export const useProjectHealth = (projectId: string) =>
   useQuery(projectHealthQuery(projectId));
 
-export const runRepair = (projectId: string, fix: readonly string[]) => sendJson<RepairResponse>(fillPath(HEALTH_PATHS.repairs, { projectId }), "POST", { fix });
+const runRepair = (projectId: string, fix: readonly string[]) => sendJson<RepairResponse>(fillPath(HEALTH_PATHS.repairs, { projectId }), "POST", { fix });
 
 /** The worktrees the project's shifts left. */
 export const useLeftWorktrees = (projectId: string) =>
@@ -59,7 +60,7 @@ export const useRepair = (projectId: string) => {
   return useMutation({
     mutationFn: (fix: readonly string[]) => runRepair(projectId, fix),
     onSuccess: (response) => {
-      queryClient.setQueryData(QUERY_KEYS.projectHealth(projectId), response.health);
+      takeAnswer(queryClient, QUERY_KEYS.projectHealth(projectId), response.health);
       return queryClient.invalidateQueries({ queryKey: QUERY_KEYS.health });
     },
   });

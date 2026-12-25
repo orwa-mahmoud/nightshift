@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::hardhat_heredoc::reduce_data_heredocs;
+use crate::hardhat_data::without_data;
 use crate::layout::{
     AGENTS_FOLDER, LAYOUT_3_AGENTS_FOLDER, LAYOUT_3_SHIFTS_FOLDER, SHIFTS_FOLDER, STATE_FOLDER,
     WORKTREES_FOLDER,
@@ -31,7 +31,7 @@ static LEASE_NAME: LazyLock<Regex> = LazyLock::new(|| {
 });
 static DELETE_NS: LazyLock<Regex> = LazyLock::new(|| {
     re(&format!(
-        r"(^|[;&|()[:space:]])(rm|rmdir|unlink|mv)[[:space:]]+([^;&|\n]*[[:space:]]+)?(\./)?{}/?([;&|()[:space:]]|$)",
+        r"(^|[;&|()[:space:]])(rm|rmdir|unlink|mv|del|erase|Remove-Item|Move-Item|Rename-Item)[[:space:]]+([^;&|\n]*[[:space:]]+)?(\./)?{}/?([;&|()[:space:]]|$)",
         NS.as_str()
     ))
 });
@@ -47,6 +47,22 @@ static FIND_ACT: LazyLock<Regex> =
 
 static CD_FIRST: LazyLock<Regex> =
     LazyLock::new(|| re(r"(?s)^\s*cd\s+(/[^;&|()\s]*)\s*(?:&&|;|\n)(.*)$"));
+
+/// One `find` command, up to where the shell ends it.
+static FIND_COMMAND: LazyLock<Regex> =
+    LazyLock::new(|| re(r"(?:^|[;&|(\n])[ \t]*find[ \t][^;&|\n]*"));
+/// The paths a `find` leaves out.
+static LEFT_OUT: LazyLock<Regex> =
+    LazyLock::new(|| re(r"\s(?:!|\\!|-not)\s+-i?(?:path|wholename)\s+[^\s$`()]+"));
+
+/// A normalized command without the paths its `find` leaves out: they are the ones it never reaches.
+fn without_left_out(normalized: &str) -> String {
+    FIND_COMMAND
+        .replace_all(normalized, |found: &regex::Captures| {
+            LEFT_OUT.replace_all(&found[0], "").into_owned()
+        })
+        .into_owned()
+}
 
 /// The command with escaped slashes and quotes taken out, the form the name checks read.
 #[must_use]
@@ -78,7 +94,7 @@ pub fn enters_state_dir(cmd: &str) -> bool {
 /// runtime folder from inside it, or by deleting the state folder.
 #[must_use]
 pub fn lease_mentioned(cmd: &str, cwd: &str, ns: &str, run_rel: Option<&str>) -> bool {
-    let normalized = cmd.replace("\\/", "/").replace(['"', '\''], "");
+    let normalized = without_left_out(&normalize(cmd));
     if LEASE_NAME.is_match(&normalized) {
         return true;
     }
@@ -725,76 +741,22 @@ fn git_allowed(rest: &str, padded: &str, mode: &str) -> bool {
     }
 }
 
-/// One line with the literal arguments of a command that prints or searches dropped:
-/// substitutions and redirections stay, and a later command after a separator is itself again.
-fn mask_data_line(line: &str) -> String {
-    let Some(tokens) = split_tokens(line).filter(|t| !t.is_empty()) else {
-        return line.to_owned();
-    };
-    let mut mask = DataMask::default();
-    for tok in tokens {
-        mask.push(tok);
-    }
-    mask.out.join(" ")
-}
-
-/// The words a masked line keeps, and where the scan stands.
-#[derive(Default)]
-struct DataMask {
-    out: Vec<String>,
-    /// The words that follow are a printing or searching command's literal arguments.
-    data: bool,
-    /// The word that follows is a redirection's target.
-    redir: bool,
-}
-
-impl DataMask {
-    /// Keeps or drops one word.
-    fn push(&mut self, tok: String) {
-        if matches!(tok.as_str(), "|" | "||" | ";" | "&&" | "&") {
-            self.data = false;
-            self.redir = false;
-        } else if self.redir {
-            self.redir = false;
-        } else if matches!(tok.as_str(), ">" | ">>" | "<" | "<<" | "<<-") {
-            self.redir = true;
-        } else if self.data {
-            if tok.contains("$(") || tok.contains('`') {
-                self.out.push(tok);
-            }
-            return;
-        } else if !tok.contains('=') {
-            let base = tok.rsplit('/').next().unwrap_or("");
-            self.data = matches!(base, "echo" | "printf" | "grep" | "rg" | "egrep" | "fgrep");
-        }
-        self.out.push(tok);
-    }
-}
-
-fn mask_data_words(input: &str) -> String {
-    let mut lines: Vec<&str> = input.split('\n').collect();
-    if input.ends_with('\n') {
-        lines.pop();
-    }
-    let mut s = lines
-        .iter()
-        .map(|l| mask_data_line(l))
-        .collect::<Vec<_>>()
-        .join("\n");
-    if input.ends_with('\n') {
-        s.push('\n');
-    }
-    s
-}
-
 /// The text the elevation patterns see: data bodies and data arguments removed, project installs
 /// (`uv pip`, a venv's pip) renamed so a global-install pattern cannot claim them.
 #[must_use]
 pub fn elevation_prepare(cmd: &str) -> String {
-    let text = mask_data_words(&reduce_data_heredocs(cmd));
+    let text = without_data(cmd);
     let text = re(r"(^|[;&|(\s])(\./)?(\.venv|venv)/bin/python[0-9.]*\s+-m\s+pip3?")
         .replace_all(&text, "${1}nsvenv");
     let text = re(r"(^|[;&|(\s])(\./)?(\.venv|venv)/bin/pip3?").replace_all(&text, "${1}nsvenv");
+    // An activated environment's own pip, called by its bare name.
+    let active = re(r"(^|[;&|(\s])(source|\.)\s+(\./)?(\.venv|venv)/bin/activate").is_match(&text);
+    let own = re(r"(^|[;&|(\s])(python[0-9.]*\s+-m\s+)?pip3?\s");
+    let text = if active {
+        own.replace_all(&text, "${1}nsvenv ")
+    } else {
+        text
+    };
     re(r"(^|[;&|(\s])uv\s+pip3?")
         .replace_all(&text, "${1}uv-tool")
         .into_owned()
@@ -854,6 +816,18 @@ mod tests {
         assert_eq!(literal_append_target("echo x >> a; rm b"), None);
         assert_eq!(literal_append_target("echo $(id) >> a"), None);
         assert_eq!(literal_append_target("ls >> a"), None);
+    }
+
+    #[test]
+    fn a_projects_own_environment_is_no_global_install() {
+        for (cmd, global) in [
+            (". .venv/bin/activate && pip install -r r.txt", false),
+            ("source venv/bin/activate; python -m pip install x", false),
+            ("pip install x", true),
+        ] {
+            let left = elevation_prepare(cmd).contains("pip install");
+            assert_eq!(left, global, "{cmd}");
+        }
     }
 
     #[test]
@@ -964,6 +938,8 @@ mod tests {
             "ls -la app/.nightshift/* 2>/dev/null | sort | tail -5",
             "ls .nightshift/shifts/*/runtime/* && python3 check.py",
             "ls -la \"$W\"/.nightshift/shifts/night/runtime/.shift-lease",
+            "find . -name '*.orig' -not -path './.nightshift/*' -delete",
+            "cd /w && find . -type f ! -path './.nightshift/*' ! -path './.git/*' -exec wc -l {} +",
         ] {
             assert!(!reaches_lease(cmd, "/w"), "{cmd}");
         }
@@ -1008,6 +984,9 @@ mod tests {
             "find .nightshift/*\t-exec cat {} +",
             "find .nightshift/shifts/night/runtime/.shift-lease\t-delete",
             "X=-delete; find .nightshift/* $X",
+            "find .nightshift/* -not -path './.git/*' -delete",
+            "find . -not -path './.nightshift/*' -delete; cat .nightshift/*",
+            "cat ! -path .nightshift/*",
             "ls -d .nightshift/*/*/*/.* | xargs cat",
             "ls -d .nightshift/*/*/*/.* | sort --files0-from=-",
             "ls -d .nightshift/*/*/*/.* | while read f; do cat $f; done",

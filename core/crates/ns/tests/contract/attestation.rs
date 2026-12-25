@@ -382,7 +382,9 @@ fn shared_approvals() -> Scene {
         ops::trust_key(ctx, present, &desk.key_id, &bob_print).expect("alice trusts bob");
     });
 
-    // Both clones attribute each action to who signed it, while Git names the committer.
+    // Both clones attribute each action to who signed it, while Git names the committer, also for a
+    // person whose Git always prints colours.
+    git(&a, &["config", "color.ui", "always"]);
     for (person, clone) in [(&alice, &a), (&bob, &b)] {
         let report = with(&w, person, clone, "attest-view", |ctx| {
             ops::verify(ctx).expect("verify")

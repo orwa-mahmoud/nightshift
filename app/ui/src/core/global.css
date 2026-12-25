@@ -86,6 +86,8 @@
 body {
   font-family: var(--app-font-family);
   line-height: var(--mantine-line-height);
+  /* A word wider than its box, such as a test's name in a finding, breaks and stays inside. */
+  overflow-wrap: break-word;
 }
 
 /* Mantine's own elements keep the size their component gives them. */

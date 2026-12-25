@@ -1,13 +1,14 @@
 {
   "args": [
     "bash",
-    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/continuity-handoff.sh"
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/continuity-handoff.sh",
+    "--bogus"
   ],
   "stdout": {
     "text": ""
   },
   "stderr": {
-    "text": "ns continuity-handoff — cross-host handoff and campaign sequencing.\n\n  ns continuity-handoff fence-check --project DIR\n  ns continuity-handoff handoff-package|campaign-sequence|transition-history --input PATH\n\nfence-check reads the on-disk lease / session / pid. --input JSON flags cannot grant\ntakeover. Missing or unreadable fence refuses (non-zero).\n\nExit: 0 ok · 1 refuse/usage · 2 unavailable/missing runtime\n"
+    "text": "continuity-handoff: unknown argument: --bogus\n"
   },
   "code": 1,
   "changes": []

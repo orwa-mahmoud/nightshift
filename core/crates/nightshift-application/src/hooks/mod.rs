@@ -65,6 +65,20 @@ impl Hook {
             .map(|s| s.for_session(&self.input.session_id))
     }
 
+    /// The site this hook has something to do in: one with a live shift or an open plan room, whose
+    /// records this version reads. A recovered worker's hooks always look.
+    pub fn at_work(&self) -> Option<Site> {
+        let workspace = self.workspace()?;
+        let unread = matches!(
+            state_dir::kind(&workspace),
+            StateKind::Malformed | StateKind::Future
+        );
+        if unread || !(revival() || live_or_planning(&workspace)) {
+            return None;
+        }
+        self.site(&workspace)
+    }
+
     /// Print a reply for the host, as one write.
     pub fn say(text: &str) {
         if text.is_empty() {

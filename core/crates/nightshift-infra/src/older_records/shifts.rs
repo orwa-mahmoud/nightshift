@@ -86,7 +86,7 @@ fn archive_folder(site: &Site) -> Option<String> {
     let root = site.state().root();
     let read = archive::root(site).and_then(|dir| {
         let rel = dir.strip_prefix(root).ok()?;
-        Some(rel.to_string_lossy().replace('\\', "/"))
+        Some(crate::paths::shown(rel))
     });
     let written = || migrate::rules_value(site, "archive", "root");
     let shipped = || site.layout().relative("archive", "");

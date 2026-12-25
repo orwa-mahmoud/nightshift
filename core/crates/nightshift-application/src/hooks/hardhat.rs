@@ -6,6 +6,7 @@
 use std::path::Path;
 
 use nightshift_domain::hardhat_heredoc::scrub;
+use nightshift_domain::hardhat_powershell::as_shell;
 use nightshift_domain::owner_request::{self, Shell};
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::hardhat::Guard;
@@ -39,6 +40,16 @@ struct Call<'a> {
     raw: &'a str,
     session: &'a str,
     scrubbed: String,
+}
+
+/// The command of a shell tool as the guard reads it. A tool that names `PowerShell` runs nothing
+/// else.
+fn read_as_shell(tool: &str, cmd: &str) -> String {
+    if tool == "PowerShell" {
+        scrub(&as_shell(cmd))
+    } else {
+        scrub(cmd)
+    }
 }
 
 pub(super) fn shell_tool(host: &str, tool: &str) -> bool {
@@ -92,10 +103,7 @@ fn payload_unreadable(raw: &str) -> bool {
 }
 
 fn refuse_unreadable(site: &Site) -> String {
-    let logged = site
-        .path("shift-log")
-        .and_then(|l| std::fs::read_to_string(l).ok())
-        .is_some_and(|t| t.contains(UNREADABLE_LOG));
+    let logged = shift_log::text(site).contains(UNREADABLE_LOG);
     if !logged {
         if let Err(e) = shift_log::append(site, UNREADABLE_LOG) {
             eprintln!("nightshift: the shift log was not written: {e}");
@@ -107,6 +115,12 @@ fn refuse_unreadable(site: &Site) -> String {
 /// The owner's emergency commands, run through the plugin's own launcher on this workspace: stop,
 /// reset and purge (purge only with its confirmation path).
 fn trusted_shift_control(cmd: &str, plugin: &Path, workspace: &Path) -> bool {
+    // PowerShell calls a quoted path with `&`, and runs what stands in brackets.
+    let called = cmd.strip_prefix("& ");
+    if called.is_some_and(|c| c.contains(['(', '{', '@'])) {
+        return false;
+    }
+    let cmd = called.unwrap_or(cmd);
     if cmd.is_empty() || cmd.contains(['\n', '\r', ';', '&', '|', '`', '$', '<', '>']) {
         return false;
     }
@@ -139,7 +153,7 @@ fn trusted_shift_control(cmd: &str, plugin: &Path, workspace: &Path) -> bool {
 /// A plain file named by a path with a folder in it, its folder's links resolved.
 fn regular_file(p: &str) -> Option<std::path::PathBuf> {
     let path = Path::new(p);
-    if !is_plain_file(path) || !p.contains('/') {
+    if !is_plain_file(path) || !p.contains(std::path::is_separator) {
         return None;
     }
     Some(
@@ -149,13 +163,18 @@ fn regular_file(p: &str) -> Option<std::path::PathBuf> {
     )
 }
 
-/// Whether `word` is the path of the plugin's own launcher.
+/// The plugin's own launchers: the one of every shell, and native Windows' own.
+const LAUNCHERS: [&str; 2] = ["runtime/ns", "runtime/windows/ns.ps1"];
+
+/// Whether `word` is the path of one of the plugin's own launchers.
 fn is_launcher(word: &str, plugin: &Path) -> bool {
     let Ok(plugin) = nightshift_infra::paths::resolved(plugin) else {
         return false;
     };
     regular_file(word).is_some_and(|launcher| {
-        regular_file(&plugin.join("runtime/ns").display().to_string()) == Some(launcher)
+        LAUNCHERS.iter().any(|own| {
+            regular_file(&plugin.join(own).display().to_string()).as_ref() == Some(&launcher)
+        })
     })
 }
 
@@ -181,7 +200,7 @@ fn control_flags(flags: &[String]) -> Option<(String, String)> {
         };
         match tok.as_str() {
             "--project" => project.clone_from(value),
-            "--reason" => {}
+            "--shift" | "--reason" => {}
             "--confirm-path" => confirm.clone_from(value),
             _ => return None,
         }
@@ -381,7 +400,7 @@ fn decide(hook: &Hook) -> Answer {
         cmd: &input.command,
         raw: &input.raw,
         session: &input.session_id,
-        scrubbed: scrub(&input.command),
+        scrubbed: read_as_shell(&input.tool, &input.command),
     };
     let stands_down = hook.adapter.stands_down(&site, &input.transcript);
     if !stands_down {
@@ -517,7 +536,7 @@ fn owner_command(c: &Call<'_>, site: &Site, workspace: &Path) -> Option<Answer> 
             Ok(Err(missing)) => {
                 return Some(Answer::Deny(format!(
                     "BLOCKED: {}. Until it is theirs, park the need in {} and keep working.",
-                    proof::refusal(&missing, &call),
+                    proof::refusal(&missing, &call, &asked.change),
                     site.name("parking-lot")
                 )))
             }
@@ -661,7 +680,7 @@ fn rules(c: &Call<'_>, site: &Site, guard: &Guard<'_>) -> Answer {
     if shell_tool(hook.host, c.tool) {
         let knobs = Knobs::read(site);
         if let Some(reason) =
-            hardhat_command::command_reason(site, &knobs, c.cmd, &c.scrubbed, &hook.input.cwd)
+            hardhat_command::command_reason(site, &knobs, &c.scrubbed, c.cmd, &hook.input.cwd)
         {
             return Answer::Deny(reason);
         }

@@ -105,14 +105,17 @@ by `ns review` and shared through Git like the receipt. A filed shift's records 
 
 ## What ran is recorded by the runtime
 
-Under each item's receipt, a **What ran** section lists the commands the agent's host reported for
-that item. Nightshift writes it and redraws it when a stretch of work closes; the agent does not.
+With `receipts.evidence.commands` set to `on`, each item gets a page of the commands the agent's host
+reported for it: `commands.md`, in the item's evidence folder, with one link to it at the foot of the
+receipt. Nightshift writes the page and redraws it when a stretch of work closes; the agent does not.
+The setting is `off` by default, and then a receipt has neither the page nor the link.
+
 Each command appears once, with where it ran, how it stands, how many times it ran and one line of
 what it last said. A command that ran more than once also lists each attempt in order, and when two
 attempts both end in a whole test report, the tests that started failing, stopped failing and kept
 failing between them. A narrower rerun is a command of its own and never clears the suite it came
 from. Commands that only read, such as `cat` or `git log`, are counted and not listed, unless one is a
-check of the plan or the receipt names it. The app lists every command.
+check of the plan or the receipt names it.
 
 | It shows | It never shows |
 | --- | --- |
@@ -122,21 +125,21 @@ check of the plan or the receipt names it. The app lists every command.
 
 A result the host did not report is `unknown`. A command that ended well does not prove every test
 passed. When a line of the receipt names a command in backticks and says outright that it passed or
-failed, and its last observed attempt ended the other way, the section says so; a missing result, a
+failed, and its last observed attempt ended the other way, the page says so; a missing result, a
 stopped command or a command the receipt does not spell exactly is never called a contradiction.
-Nothing in this section holds up a tick.
+Nothing on this page holds up a tick.
 
-The app's receipt view draws the same records, and reads a command's output only when you ask for
+Where a receipt links the page, the app's receipt view opens the same records on a click, and reads a command's output only when you ask for
 it, a portion at a time, from the session that ran it. That works on the computer that ran the
 session while the host still keeps it; anywhere else the view says the output is not available, and
-the section's own lines still read.
+the page's own lines still read.
 
 | Host | What it reports |
 | --- | --- |
 | Claude Code | Each shell command, a failed one with its exit code. |
 | Cursor | Each shell command, and a failure as its own event. |
 | Codex | Each shell command, with an exit code where its payload carries one; otherwise `unknown`. |
-| Antigravity | No per-command result: no section is written. |
+| Antigravity | No per-command result: no page is written. |
 
 ## Token usage is measured by the runtime
 

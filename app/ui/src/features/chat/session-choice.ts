@@ -2,8 +2,10 @@ import type { AgentInfo } from "@contracts/agents";
 import type { CharacterSeat } from "@contracts/characters";
 import type { ChangeSessionRequest, ChatSessionSummary } from "@contracts/chat";
 import type { ShiftSummary } from "@contracts/shifts";
-import { chatHost } from "@shared/agents/use-agents";
+import { chatHost, readAgents, readyHost } from "@shared/agents/use-agents";
+import type { SessionsResponse } from "@shared/chat/api";
 import { latestOf } from "@shared/chat/use-project-session";
+import type { QueryClient } from "@tanstack/react-query";
 
 /** What a conversation not started yet will start on. */
 export interface Chosen {
@@ -29,6 +31,13 @@ export const shiftFor = (shiftId: string | undefined, going: readonly ShiftSumma
 export const startingChoice = (sessions: readonly ChatSessionSummary[], agents: readonly AgentInfo[]): Chosen => {
   const latest = latestOf(sessions);
   return latest !== null && chatHost(agents, latest.host) === latest.host ? { host: latest.host, connection: latest.connection, model: latest.model, effort: latest.effort } : NOTHING_CHOSEN;
+};
+
+/** What a new conversation starts on when it is sent before the agents have answered: each is waited for, so it is never one that cannot be spoken with. */
+export const seatOnceAsked = async (client: QueryClient, listed: SessionsResponse | undefined): Promise<Chosen> => {
+  const agents = await readAgents(client);
+  const last = startingChoice(listed?.sessions ?? [], agents);
+  return last.host === null ? { ...last, host: readyHost(listed?.hosts ?? [], agents) } : last;
 };
 
 /**

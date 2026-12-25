@@ -265,48 +265,7 @@ impl Index {
     /// # Errors
     /// The index cannot be read.
     pub fn decisions(&self, query: &Query) -> Result<Vec<Decision>, String> {
-        let mut wheres: Vec<String> = Vec::new();
-        let mut values: Vec<String> = Vec::new();
-        let mut bind = |clause: &str, value: &str| {
-            values.push(value.to_owned());
-            wheres.push(clause.replace('?', &format!("?{}", values.len())));
-        };
-        for (clause, value) in [
-            ("d.run = ?", &query.shift),
-            ("d.item = ?", &query.item),
-            ("d.by = ?", &query.by),
-            ("substr(d.created, 1, 10) >= ?", &query.parked_from),
-            ("substr(d.created, 1, 10) <= ?", &query.parked_to),
-            ("substr(d.answered_at, 1, 10) >= ?", &query.answered_from),
-            (
-                "d.answered_at != '' AND substr(d.answered_at, 1, 10) <= ?",
-                &query.answered_to,
-            ),
-        ] {
-            if !value.is_empty() {
-                bind(clause, value);
-            }
-        }
-        if let Some(found) = match_query(&query.words) {
-            bind(
-                "(d.path, d.id) IN (SELECT path, id FROM decisions_fts WHERE decisions_fts MATCH ?)",
-                &found,
-            );
-        }
-        if !query.states.is_empty() {
-            let from = values.len();
-            values.extend(query.states.iter().cloned());
-            let holes: Vec<String> = (from + 1..=values.len()).map(|n| format!("?{n}")).collect();
-            wheres.push(format!("d.state IN ({})", holes.join(", ")));
-        }
-        if let Some(notice) = query.notice {
-            wheres.push(format!("d.notice = {}", i64::from(notice)));
-        }
-        let filter = if wheres.is_empty() {
-            String::new()
-        } else {
-            format!("WHERE {}", wheres.join(" AND "))
-        };
+        let (filter, values) = conditions(query);
         let direction = if query.descending { "DESC" } else { "ASC" };
         let sql = format!(
             "SELECT d.path, d.id, d.title, d.kind, d.status, d.state, d.run, d.item, d.by, d.created,
@@ -321,45 +280,95 @@ impl Index {
             .prepare(&sql)
             .map_err(failed("read its records"))?;
         let found = rows
-            .query_map(params_from_iter(values.iter()), |r| {
-                let state: String = r.get(5)?;
-                let (until, rule, card_state): (Option<i64>, String, String) =
-                    (r.get(16)?, r.get(17)?, r.get(18)?);
-                Ok(Decision {
-                    card: until.map(|until| nightshift_domain::ask::Card {
-                        until,
-                        on_timeout: nightshift_domain::ask::OnTimeout::parse(&rule)
-                            .unwrap_or_default(),
-                        state: nightshift_domain::ask::CardState::parse(&card_state),
-                    }),
-                    follow_up: r.get(19)?,
-                    priority: r.get(20)?,
-                    tags: nightshift_domain::decision::tags_of(&r.get::<_, String>(21)?),
-                    path: r.get(0)?,
-                    id: r.get(1)?,
-                    title: r.get(2)?,
-                    kind: r.get(3)?,
-                    status: r.get(4)?,
-                    state: nightshift_domain::decision::State::of(&state),
-                    shift: r.get(6)?,
-                    item: r.get(7)?,
-                    item_title: None,
-                    by: Actor::new(r.get::<_, String>(8)?, r.get::<_, String>(22)?),
-                    created: r.get(9)?,
-                    answered: r.get(10)?,
-                    answered_at: r.get(11)?,
-                    answer: r.get(12)?,
-                    notice: r.get(13)?,
-                    archived: r.get(14)?,
-                    text: r.get(15)?,
-                    receipt: None,
-                })
-            })
+            .query_map(params_from_iter(values.iter()), decision_of)
             .map_err(failed("read its records"))?;
         found
             .collect::<Result<Vec<_>, _>>()
             .map_err(failed("read its records"))
     }
+}
+
+/// What `query` keeps, as the `WHERE` of a statement over the decisions `d`, and the values its
+/// holes stand for.
+fn conditions(query: &Query) -> (String, Vec<String>) {
+    let mut wheres: Vec<String> = Vec::new();
+    let mut values: Vec<String> = Vec::new();
+    let mut bind = |clause: &str, value: &str| {
+        values.push(value.to_owned());
+        wheres.push(clause.replace('?', &format!("?{}", values.len())));
+    };
+    for (clause, value) in [
+        ("d.run = ?", &query.shift),
+        ("d.item = ?", &query.item),
+        ("d.by = ?", &query.by),
+        ("substr(d.created, 1, 10) >= ?", &query.parked_from),
+        ("substr(d.created, 1, 10) <= ?", &query.parked_to),
+        ("substr(d.answered_at, 1, 10) >= ?", &query.answered_from),
+        (
+            "d.answered_at != '' AND substr(d.answered_at, 1, 10) <= ?",
+            &query.answered_to,
+        ),
+    ] {
+        if !value.is_empty() {
+            bind(clause, value);
+        }
+    }
+    if let Some(found) = match_query(&query.words) {
+        bind(
+            "(d.path, d.id) IN (SELECT path, id FROM decisions_fts WHERE decisions_fts MATCH ?)",
+            &found,
+        );
+    }
+    if !query.states.is_empty() {
+        let from = values.len();
+        values.extend(query.states.iter().cloned());
+        let holes: Vec<String> = (from + 1..=values.len()).map(|n| format!("?{n}")).collect();
+        wheres.push(format!("d.state IN ({})", holes.join(", ")));
+    }
+    if let Some(notice) = query.notice {
+        wheres.push(format!("d.notice = {}", i64::from(notice)));
+    }
+    let filter = if wheres.is_empty() {
+        String::new()
+    } else {
+        format!("WHERE {}", wheres.join(" AND "))
+    };
+    (filter, values)
+}
+
+/// The decision in the row `r`, whose columns stand as [`Index::decisions`] asks for them.
+fn decision_of(r: &rusqlite::Row) -> rusqlite::Result<Decision> {
+    let state: String = r.get(5)?;
+    let (until, rule, card_state): (Option<i64>, String, String) =
+        (r.get(16)?, r.get(17)?, r.get(18)?);
+    Ok(Decision {
+        card: until.map(|until| nightshift_domain::ask::Card {
+            until,
+            on_timeout: nightshift_domain::ask::OnTimeout::parse(&rule).unwrap_or_default(),
+            state: nightshift_domain::ask::CardState::parse(&card_state),
+        }),
+        follow_up: r.get(19)?,
+        priority: r.get(20)?,
+        tags: nightshift_domain::decision::tags_of(&r.get::<_, String>(21)?),
+        path: r.get(0)?,
+        id: r.get(1)?,
+        title: r.get(2)?,
+        kind: r.get(3)?,
+        status: r.get(4)?,
+        state: nightshift_domain::decision::State::of(&state),
+        shift: r.get(6)?,
+        item: r.get(7)?,
+        item_title: None,
+        by: Actor::new(r.get::<_, String>(8)?, r.get::<_, String>(22)?),
+        created: r.get(9)?,
+        answered: r.get(10)?,
+        answered_at: r.get(11)?,
+        answer: r.get(12)?,
+        notice: r.get(13)?,
+        archived: r.get(14)?,
+        text: r.get(15)?,
+        receipt: None,
+    })
 }
 
 #[cfg(test)]

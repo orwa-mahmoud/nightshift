@@ -3,7 +3,7 @@ import { NAMESPACES } from "@core/constants";
 import { Anchor, Select, type SelectProps, Stack, Text } from "@mantine/core";
 import { AGENTS_PAGE_PATHS } from "@shared/agents/paths";
 import { type ModelChoice, useAgents, useAgentTitle } from "@shared/agents/use-agents";
-import { effortsOf, takesEffort } from "@shared/agents/use-efforts";
+import { effortsOf, takesEffort } from "@shared/agents/efforts";
 import { useClearButton } from "@shared/ui/use-clear-button";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";

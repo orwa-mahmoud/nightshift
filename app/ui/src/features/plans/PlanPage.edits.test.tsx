@@ -9,7 +9,7 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agentOf, overviewOf } from "../../../test/agents";
-import { stubFetch } from "../../../test/fetch-stub";
+import { holdRequests, stubFetch } from "../../../test/fetch-stub";
 import { NOTHING_LACKS, NO_PARTS, NO_ROLES, NO_WORK, planAgent } from "../../../test/plans";
 import { renderWithProviders } from "../../../test/render";
 import { ruleSetting, settingsAnswer } from "../../../test/rule-settings";
@@ -110,6 +110,16 @@ describe("writing a plan on its page", () => {
     expect(offered()).toEqual(["What to build", "Commit message"]);
   });
 
+  it("gives the focus back to the button whose place a form took", async () => {
+    start();
+    for (const name of ["Add an item", "Edit the item: Light the lamp."]) {
+      await userEvent.click(await screen.findByRole("button", { name }));
+      await field("Title");
+      await userEvent.click(within(screen.getByTestId("plan-item-editor")).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => { expect(screen.getByRole("button", { name })).toHaveFocus(); });
+    }
+  });
+
   it("offers the parts the owner's own template lists, in its order", async () => {
     plan = { ...plan, itemFields: ["commit", "verify"] };
     start();
@@ -133,11 +143,25 @@ describe("writing a plan on its page", () => {
     expect(only().title).toBe("Light the lamp.");
     await userEvent.click(within(both).getByRole("button", { name: "Keep mine" }));
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => { expect(edits).toEqual([expect.objectContaining({ title: "Light both lamps", revision: "r2" })]); });
+    await waitFor(() => { expect(edits).toEqual([{ op: "change", item: "la1p", title: "Light both lamps", revision: "r2" }]); });
 
     // An agent that read the item before that change is told what it says now.
     const late = await catalog.execute(clickCall(PLAN_ACTIONS.change, { projectId: "p1", planKey: "evening", item: "la1p", verify: "x", revision: "r1" }));
     expect(late).toMatchObject({ status: RECEIPT_STATUSES.failed, code: "plan-changed", said: expect.stringContaining("Light both lamps") as unknown });
+  });
+
+  it("keeps the words of an item someone else takes out of the plan, to add it again", async () => {
+    const { catalog } = start();
+    await userEvent.click(await screen.findByRole("button", { name: "Edit the item: Light the lamp." }));
+    await userEvent.type(await field("What to build"), " All night.");
+    plan = { ...plan, items: plan.items.slice(1) };
+    await catalog.execute(clickCall(PLAN_ACTIONS.change, { projectId: "p1", planKey: "evening", item: "be2l", verify: "x" }));
+    const lost = within(await screen.findByTestId("lost-item"));
+    expect(await field("What to build")).toHaveValue("- Make it shine. All night.");
+    edits = [];
+    await userEvent.click(lost.getByRole("button", { name: "Add an item" }));
+    await waitFor(() => { expect(edits).toEqual([expect.objectContaining({ op: "add", title: "Light the lamp.", what: "- Make it shine. All night." })]); });
+    await waitFor(() => { expect(screen.queryByTestId("lost-item")).toBeNull(); });
   });
 
   it("offers each setting of the plan's shift once, and changes it on this plan alone", async () => {
@@ -194,6 +218,18 @@ describe("writing a plan on its page", () => {
     await waitFor(() => { expect(edits).toEqual([{ op: "section", heading: "gates and checks", text: "Run them all." }]); });
   });
 
+  it("changes a section whose heading holds Markdown under the heading the plan writes", async () => {
+    plan = { ...plan, contract: "# Evening\n\n## Rules for `main`\n\nKeep it calm.\n", sections: [{ heading: "Rules for `main`", text: "Keep it calm.", revision: "r1" }] };
+    start();
+    await userEvent.click(await screen.findByRole("radio", { name: "Contract" }));
+    await userEvent.click(screen.getByRole("button", { name: "Rules for main" }));
+    await userEvent.click(await screen.findByRole("button", { name: /: Rules for main$/ }));
+    expect(await field("Text")).toHaveValue("Keep it calm.");
+    await userEvent.type(await field("Text"), " Always.");
+    await userEvent.click(within(screen.getByTestId("plan-text-editor")).getByRole("button", { name: "Save" }));
+    await waitFor(() => { expect(edits).toEqual([{ op: "section", heading: "Rules for `main`", text: "Keep it calm. Always.", revision: "r1" }]); });
+  });
+
   it("asks before it lets an item go that is typed and not saved", async () => {
     start();
     await userEvent.click(await screen.findByRole("button", { name: "Add an item" }));
@@ -205,6 +241,38 @@ describe("writing a plan on its page", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Close without saving" }));
     await waitFor(() => { expect(screen.queryByTestId("plan-item-editor")).toBeNull(); });
     expect(edits).toEqual([]);
+  });
+
+  it("takes no words into an item or a section while it is being saved, so none are dropped when it is", async () => {
+    start();
+    await userEvent.click(await screen.findByRole("button", { name: "Add an item" }));
+    await userEvent.type(await field("Title"), "Sweep the pier");
+    const release = holdRequests("POST");
+    await userEvent.click(within(screen.getByTestId("plan-item-editor")).getByRole("button", { name: "Add an item" }));
+    await userEvent.type(await field("Title"), " twice");
+    expect(await field("Title")).toHaveValue("Sweep the pier");
+    release();
+    await waitFor(() => { expect(screen.queryByTestId("plan-item-editor")).toBeNull(); });
+    await userEvent.click(await screen.findByRole("radio", { name: "Contract" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add a section" }));
+    await userEvent.type(await field("Heading"), "Weather");
+    await userEvent.type(await field("Text"), "Stop in a storm.");
+    const releaseSection = holdRequests("POST");
+    await userEvent.click(within(screen.getByTestId("plan-text-editor")).getByRole("button", { name: "Save" }));
+    await userEvent.type(await field("Text"), " Or in fog.");
+    expect(await field("Text")).toHaveValue("Stop in a storm.");
+    releaseSection();
+    await waitFor(() => { expect(screen.queryByTestId("plan-text-editor")).toBeNull(); });
+  });
+
+  it("keeps the first item being typed when another one is added to the empty plan meanwhile", async () => {
+    plan = { ...plan, items: [], lacks: [] };
+    const { catalog } = start();
+    await userEvent.type(await field("Title"), "Sweep the floor");
+    plan = { ...plan, items: [item(1, "la1p", "Light the lamp.")] };
+    await catalog.execute(clickCall(PLAN_ACTIONS.change, { projectId: "p1", planKey: "evening", item: "la1p", title: "Light the lamp." }));
+    await screen.findByTestId("plan-item");
+    expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("Sweep the floor");
   });
 
   it("adds, moves and removes items, and writes the gates one command a line", async () => {

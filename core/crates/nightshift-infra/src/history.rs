@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use nightshift_domain::history;
 
 use crate::paths::relative;
-use crate::state_dir::is_plain_file;
+use crate::state_dir::{files_below, is_plain_file};
 use crate::write;
 
 /// Put `text` into `file` unless it already holds it. Empty text is refused.
@@ -25,31 +25,10 @@ fn put(file: &Path, text: &str) -> io::Result<()> {
 }
 
 fn filed_indexes(root: &Path) -> Vec<PathBuf> {
-    let mut out = Vec::new();
-    let mut stack = vec![root.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        let Ok(entries) = fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.filter_map(Result::ok) {
-            let path = entry.path();
-            let Ok(kind) = entry.file_type() else {
-                continue;
-            };
-            if kind.is_dir() {
-                stack.push(path);
-            } else if kind.is_file()
-                && path.file_name().is_some_and(|n| n == "README.md")
-                && path
-                    .parent()
-                    .and_then(Path::file_name)
-                    .is_some_and(|n| n == "receipts")
-            {
-                out.push(path);
-            }
-        }
-    }
-    out
+    files_below(root)
+        .map(|entry| entry.path())
+        .filter(|path| path.ends_with("receipts/README.md") && is_plain_file(path))
+        .collect()
 }
 
 /// Rewrite the history table at the top of `history-index.md`, and link every filed shift's

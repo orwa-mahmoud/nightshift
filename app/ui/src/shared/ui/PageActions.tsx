@@ -1,4 +1,4 @@
-import { ActionIcon, Anchor, Button, type ButtonProps, Group, Menu, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, type ActionIconProps, Anchor, Button, type ButtonProps, Group, Menu, Text, Tooltip } from "@mantine/core";
 import { IconDots, IconInfoCircle, IconPlus } from "@tabler/icons-react";
 import { createContext, Fragment, type ReactNode, type Ref, useContext, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -37,7 +37,7 @@ const SHOWS_FOR_ANYONE = { hover: true, focus: true, touch: true };
 const NOTE_WIDTH = "min(460px, calc(100vw - 2rem))";
 
 /** One entry of the page's menu of actions. */
-export interface PageMenuEntry {
+interface PageMenuEntry {
   readonly label: string;
   readonly icon?: ReactNode;
   /** The heading the entry sits under, such as "Start a session"; entries without one come first. */
@@ -48,7 +48,7 @@ export interface PageMenuEntry {
 }
 
 /** Where pages add their actions: the frame keeps each one's latest entry, under an id, until the page leaves. */
-export interface PageMenuRegistry {
+interface PageMenuRegistry {
   readonly add: (id: string, read: () => PageMenuEntry) => () => void;
 }
 
@@ -90,8 +90,8 @@ export const PageAction = (entry: Readonly<PageMenuEntry>) => {
   );
 };
 
-/** The look of the button that adds something to a page: in the bar, the same on every page. */
-export const PrimaryButton = ({ label, icon = <IconPlus size={16} />, ref, ...button }: Readonly<Omit<ButtonProps, "children"> & { label: string; icon?: ReactNode; onClick?: () => void; ref?: Ref<HTMLButtonElement> }>) => (
+/** The page's main button in the bar, with its words, such as the one that starts a plan. */
+export const PrimaryButton = ({ label, icon, ref, ...button }: Readonly<Omit<ButtonProps, "children"> & { label: string; icon: ReactNode; onClick?: () => void; ref?: Ref<HTMLButtonElement> }>) => (
   <Button ref={ref} size="sm" radius="xl" leftSection={icon} classNames={{ root: bar.primary, section: bar.primaryIcon, label: bar.primaryLabel }} {...button}>
     {label}
   </Button>
@@ -104,10 +104,19 @@ export const SecondLink = ({ label, icon, to }: Readonly<{ label: string; icon: 
   </Button>
 );
 
+/** The button that adds something to a page: a plus on every page, named on hover and to a screen reader. */
+export const AddButton = ({ label, icon = <IconPlus size={18} />, ref, ...button }: Readonly<Omit<ActionIconProps, "children"> & { label: string; icon?: ReactNode; onClick?: () => void; ref?: Ref<HTMLButtonElement> }>) => (
+  <Tooltip label={label}>
+    <ActionIcon ref={ref} variant="filled" size={36} radius="xl" aria-label={label} {...button}>
+      {icon}
+    </ActionIcon>
+  </Tooltip>
+);
+
 /** The one thing a page adds, as a button in the bar rather than an entry of its menu. */
 export const PagePrimary = (button: Readonly<{ label: string; icon?: ReactNode; loading?: boolean; onClick: () => void }>) => (
   <InPageBar slot="primary">
-    <PrimaryButton {...button} />
+    <AddButton {...button} />
   </InPageBar>
 );
 

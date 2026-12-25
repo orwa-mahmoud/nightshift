@@ -98,18 +98,41 @@ fn throwaway_bases() -> [PathBuf; 4] {
     ]
 }
 
-/// Each folder right under `temp` that `text` names, with where in the text it is named.
-fn mentions(text: &str, temp: &str) -> Vec<(usize, PathBuf)> {
+/// Whether `c` ends the name of a folder in a call's text.
+fn ends_a_name(c: char) -> bool {
+    matches!(c, '/' | '\'' | '"' | ' ' | '\n' | ';' | ')')
+}
+
+/// Each folder right under `temp` that `text` names, with where in the text it is named. A folder on
+/// the way to the repository, given as each spelling of its path in `repos`, is where the checkout
+/// is and none of a test's own; one a test makes inside the repository, as in its build folder, is.
+fn mentions(text: &str, temp: &str, repos: &[String]) -> Vec<(usize, PathBuf)> {
     let base = format!("{}/", temp.trim_end_matches('/'));
+    let checkouts: Vec<std::ops::Range<usize>> = repos
+        .iter()
+        .flat_map(|repo| text.match_indices(repo.as_str()))
+        .map(|(at, repo)| at..at + repo.len())
+        .filter(|path| text[path.end..].chars().next().is_none_or(ends_a_name))
+        .collect();
     text.match_indices(&base)
+        .filter(|(at, _)| {
+            !checkouts
+                .iter()
+                .any(|path| path.start <= *at && at + base.len() <= path.end)
+        })
         .filter_map(|(at, _)| {
             let name: String = text[at + base.len()..]
                 .chars()
-                .take_while(|c| !matches!(c, '/' | '\'' | '"' | ' ' | '\n' | ';' | ')'))
+                .take_while(|c| !ends_a_name(*c))
                 .collect();
             (!name.is_empty()).then(|| (at, Path::new(temp).join(name)))
         })
         .collect()
+}
+
+/// The folder the repository is checked out in.
+fn repository() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
 }
 
 /// The throwaway folders a call names: each first path component under the temporary folder
@@ -134,11 +157,16 @@ fn roots(cmd: &Command) -> Vec<PathBuf> {
             temps.push(spelled(&c.display().to_string()));
         }
     }
+    let repo = repository();
+    let mut repos = vec![normal_path(&repo)];
+    if let Ok(resolved) = nightshift_infra::paths::resolved(&repo) {
+        repos.push(spelled(&resolved.display().to_string()));
+    }
     let mut found: Vec<(usize, usize, PathBuf)> = Vec::new();
     for (t, text) in texts.iter().enumerate() {
         for temp in &temps {
             found.extend(
-                mentions(text, temp)
+                mentions(text, temp, &repos)
                     .into_iter()
                     .map(|(at, folder)| (t, at, folder)),
             );
@@ -174,17 +202,15 @@ impl Tokens {
                     throwaway_bases()
                         .into_iter()
                         .find(|b| {
-                            nightshift_infra::paths::resolved(b).is_ok_and(|c| root.starts_with(c))
+                            nightshift_infra::paths::resolved(b)
+                                .is_ok_and(|c| root.parent() == Some(c.as_path()))
                         })
                         .map(|b| b.join(n))
                 })
                 .unwrap_or_else(|| root.clone());
             bases.push((format!("root{i}"), given));
         }
-        bases.push((
-            "repo".into(),
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.."),
-        ));
+        bases.push(("repo".into(), repository()));
         if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
             bases.push(("home".into(), home));
         }
@@ -625,4 +651,42 @@ fn replay(file: &Path, roots: &[PathBuf], tokens: &Tokens, args: &[String]) -> R
         value_bytes(&doc["stderr"], tokens),
         i32::try_from(doc["code"].as_i64().unwrap_or(-1)).unwrap_or(-1),
     )
+}
+
+/// The folders right under `temp` a call's `text` names, for a repository checked out at `repo`.
+fn named(text: &str, temp: &str, repo: &str) -> Vec<PathBuf> {
+    mentions(text, temp, &[repo.to_owned()])
+        .into_iter()
+        .map(|(_, folder)| folder)
+        .collect()
+}
+
+#[test]
+fn a_checkout_under_the_temporary_folder_is_not_taken_for_a_tests_folder() {
+    let fixture = [PathBuf::from("/t/ns-contract-1")];
+    for repo in [
+        "/t/clone/nightshift",
+        "/t/with space/nightshift",
+        "/t/nightshift",
+    ] {
+        let call = format!("bash {repo}/plugins/start.sh --project /t/ns-contract-1");
+        assert_eq!(named(&call, "/t", repo), fixture, "{repo}");
+    }
+    // Beside a checkout whose name it only begins with, a folder is a test's own.
+    assert_eq!(
+        named("/t/nightshift-1/a", "/t", "/t/nightshift"),
+        [PathBuf::from("/t/nightshift-1")]
+    );
+}
+
+#[test]
+fn a_folder_a_test_makes_in_the_build_folder_stays_its_own() {
+    let repo = "/t/clone/nightshift";
+    let built = format!("{repo}/core/target");
+    let call = format!("{built}/ns-made/file");
+    assert_eq!(
+        named(&call, &built, repo),
+        [Path::new(&built).join("ns-made")]
+    );
+    assert_eq!(named(&call, "/t", repo), Vec::<PathBuf>::new());
 }

@@ -344,6 +344,35 @@ fn starts_at_the_same_instant_leave_one_agent_and_say_who_it_is() {
     p.end_workers();
 }
 
+/// A caller that reads a Start to its end would otherwise wait for the whole shift.
+#[cfg(unix)]
+#[test]
+fn a_worker_keeps_no_pipe_its_starter_was_given() {
+    let p = Project::new("again-pipe");
+    let ns = p.command(&[]);
+    let mut shell = Command::new("sh");
+    shell.args(["-c", "exec 7>&1; exec \"$0\" \"$@\""]);
+    shell.arg(ns.get_program()).args([
+        "start-shift",
+        "--plan",
+        "night-work",
+        "--host",
+        "claude",
+        "--background",
+    ]);
+    shell.current_dir(&p.0.project);
+    for (name, value) in ns.get_envs() {
+        match value {
+            Some(value) => shell.env(name, value),
+            None => shell.env_remove(name),
+        };
+    }
+    let out = shell.output().expect("the Start ends");
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(p.workers().1.len(), 1, "the worker still runs: {out:?}");
+    p.end_workers();
+}
+
 #[test]
 fn a_worker_that_ended_its_turn_is_gone_before_another_starts() {
     let p = Project::new("again-leaving");

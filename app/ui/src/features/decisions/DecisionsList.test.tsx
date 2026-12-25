@@ -7,17 +7,19 @@ import { ActionCatalog } from "@shared/catalog/catalog";
 import { clickCall } from "@shared/catalog/context";
 import { tableActionKey } from "@shared/table/CatalogTable";
 import { PageMenu, PageMenuProvider, usePageMenuRegistry } from "@shared/ui/PageActions";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { useQueryClient } from "@tanstack/react-query";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../test/render";
-import { type StubRequest, stubFetch } from "../../../test/fetch-stub";
+import { holdRequests, type StubRequest, stubFetch } from "../../../test/fetch-stub";
 import { DecisionActions } from "./DecisionActions";
 import { DecisionsList } from "./DecisionsList";
 import { DecisionsPage } from "./DecisionsPage";
 import { DecisionsPanel } from "./DecisionsPanel";
 import { useWaitingDecisions } from "./queries";
+import { openSearch } from "../../../test/open-search";
 
 const DECISION: Decision = {
   id: "k7qm",
@@ -106,6 +108,12 @@ const open = (path: string, element: React.ReactNode, catalog?: ActionCatalog) =
   return router;
 };
 
+/** Reads every list again, as a change of the project's records does. */
+const Reread = () => {
+  const client = useQueryClient();
+  return <button type="button" onClick={() => { void client.invalidateQueries(); }}>Read again</button>;
+};
+
 /** A page under the frame's menu of actions. */
 const WithMenu = ({ children }: Readonly<{ children: React.ReactNode }>) => {
   const menu = usePageMenuRegistry();
@@ -183,6 +191,21 @@ describe("the decisions list", () => {
     expect(await screen.findByTestId("one-by-one-left")).toHaveTextContent("2 left");
   });
 
+  it("answers only the decisions the dialog named, not one that came while it was open", async () => {
+    let listed = [DECISION, SECOND];
+    stubFetch((request) => serve(listed)(request));
+    open("/decisions", <><Reread /><DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} /></>);
+    await userEvent.click(await screen.findByRole("button", { name: "Approve all" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    listed = [...listed, { ...DECISION, id: "z9zz", title: "Drop the old flag", text: "Nobody sets it." }];
+    fireEvent.click(screen.getByRole("button", { name: "Read again", hidden: true }));
+    await waitFor(() => { expect(titles()).toHaveLength(3); });
+    expect(dialog.queryByText("Drop the old flag")).toBeNull();
+    await userEvent.click(dialog.getByRole("button", { name: "Approve · 2" }));
+    await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
+    expect(sent.map(({ url }) => url).sort()).toEqual([`/api/projects/p1/decisions/${SECOND.id}`, `/api/projects/p1/decisions/${DECISION.id}`]);
+  });
+
   it("says why when Nightshift refuses the answers, and keeps the decisions open", async () => {
     stubFetch((request) => (request.method === "POST" ? Response.json({ error: ERROR_CODES.nsRefused, detail: "No Git user name." }, { status: HTTP_STATUS.conflict }) : serve([DECISION, SECOND])(request)));
     open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
@@ -205,6 +228,13 @@ describe("the decisions list", () => {
     expect(within(notices).getAllByTestId("decision-notice")).toHaveLength(1);
     await userEvent.click(await within(notices).findByRole("button", { name: "Dismiss" }));
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/decisions/n0tc", body: { answer: "dismiss" } }]); });
+  });
+
+  it("keeps every other project's decisions when one project cannot be read, and names that one", async () => {
+    stubFetch((request) => (request.url.startsWith("/api/projects/p2/decisions") ? Response.json({ error: ERROR_CODES.unknownProject }, { status: HTTP_STATUS.notFound }) : serve([DECISION])(request)));
+    open("/decisions", <DecisionsPage />);
+    expect(await screen.findByText("The decisions of these projects could not be read: keel")).toBeInTheDocument();
+    expect(screen.getByText("Keep the column name")).toBeInTheDocument();
   });
 
   it("opens the conversation a notice names by its label, and says so when it ran on another computer", async () => {
@@ -264,7 +294,7 @@ describe("the decisions list", () => {
   it("asks the server for the words typed, and keeps them in the address", async () => {
     const router = open("/decisions?state=all", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
     await waitFor(() => { expect(titles()).toHaveLength(4); });
-    await userEvent.type(screen.getByRole("textbox", { name: "Search" }), "tonight");
+    await userEvent.type(await openSearch("Search"), "tonight");
     await waitFor(() => { expect(titles()).toEqual([APPROVED.title]); });
     expect(new URLSearchParams(router.state.location.search).get("q")).toBe("tonight");
     expect(asked.some((url) => new URL(url, "http://app.test").searchParams.get(DECISION_QUERY.words) === "tonight")).toBe(true);
@@ -446,7 +476,7 @@ describe("the decisions list", () => {
     const view = await decisionDialog(SECOND.title);
     await userEvent.click(within(view).getByRole("button", { name: "Close" }));
     await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
-    await userEvent.type(screen.getByRole("textbox", { name: "Search" }), "k");
+    await userEvent.type(await openSearch("Search"), "k");
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -460,6 +490,17 @@ describe("the decisions list", () => {
     expect(screen.queryByRole("combobox", { name: "Answered by" })).toBeNull();
     await userEvent.click(screen.getByRole("combobox", { name: "Project" }));
     expect((await screen.findAllByRole("option")).length).toBeGreaterThan(0);
+  });
+
+  it("lists a day's second shift before its tenth, in the filter and as groups", async () => {
+    stubFetch(serve([{ ...DECISION, shift: "2026-12-24-shift-10" }, { ...SECOND, shift: "2026-12-24-shift-2" }]));
+    open("/decisions?group=shift", <DecisionsList tableId="decisions-all" showProject />);
+    await screen.findByText("Keep the column name");
+    const [first, last] = [screen.getByText("Keep the scheduled check"), screen.getByText("Keep the column name")];
+    expect(first.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Filter" }));
+    await userEvent.click(await screen.findByRole("combobox", { name: "Shift" }));
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual(["2026-12-24-shift-2", "2026-12-24-shift-10"]);
   });
 
   it("names the item a decision came up in by its title, on its card and in the filter, and never by a bare id", async () => {
@@ -494,11 +535,51 @@ describe("the decisions list", () => {
     await waitFor(() => { expect(new URLSearchParams(router.state.location.search).get("shift")).toBe("tidy-logs"); });
   });
 
+  it("tells an agent a decision as it stands once it was answered while the list was open", async () => {
+    let listed = DECISION;
+    stubFetch((request) => serve([listed])(request));
+    const catalog = new ActionCatalog();
+    open("/decisions?state=all", <><Reread /><DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} /></>, catalog);
+    await screen.findByText(DECISION.title);
+    listed = { ...DECISION, status: "approved", state: DECISION_STATES.approved, answer: "keep it" };
+    await userEvent.click(screen.getByRole("button", { name: "Read again" }));
+    await waitFor(() => { expect(screen.getByTestId("decision-card")).toHaveTextContent("keep it"); });
+    const receipt = await act(() => catalog.execute(clickCall("decision.open", { decisionId: DECISION.id })));
+    expect(receipt).toMatchObject({ status: RECEIPT_STATUSES.executed, result: { state: DECISION_STATES.approved, answer: "keep it" } });
+  });
+
+  it("reads out a decision as its record stands once its text changed while the list was open", async () => {
+    let listed = DECISION;
+    stubFetch((request) => serve([listed])(request));
+    const catalog = new ActionCatalog();
+    open("/decisions?state=all", <><Reread /><DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} /></>, catalog);
+    await screen.findByText(DECISION.title);
+    listed = { ...DECISION, title: "Which lamp stays on?", text: "The hall has two." };
+    await userEvent.click(screen.getByRole("button", { name: "Read again" }));
+    await screen.findByText(listed.title);
+    const receipt = await act(() => catalog.execute(clickCall("decision.open", { decisionId: DECISION.id })));
+    expect(receipt).toMatchObject({ status: RECEIPT_STATUSES.executed, result: { title: listed.title, text: listed.text } });
+  });
+
   it("says that the filters leave nothing, and clears them with one press", async () => {
     open("/decisions?q=nothing-like-it", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
     expect(await screen.findByText("No decision matches what you chose.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Clear the filters" }));
     await waitFor(() => { expect(titles()).toHaveLength(2); });
+  });
+
+  it("takes no words into an answer while it is on its way", async () => {
+    stubFetch(serve([DECISION, SECOND]));
+    open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
+    await userEvent.click(await screen.findByText(DECISION.title));
+    const dialog = await decisionDialog(DECISION.title);
+    const note = within(dialog).getByLabelText("Note (optional)");
+    await userEvent.type(note, "Keep it.");
+    const release = holdRequests("POST");
+    await userEvent.click(within(within(dialog).getByTestId("decision-answer")).getAllByRole("button").at(-1) ?? dialog);
+    await userEvent.type(note, " For a week.");
+    expect(note).toHaveValue("Keep it.");
+    release();
   });
 
   it("opens another decision with a fresh answer form, and keeps the words typed for the first", async () => {
@@ -616,6 +697,14 @@ describe("the decisions page", () => {
     open("/decisions?group=project", <DecisionsPage />);
     await waitFor(() => {
       expect(screen.getAllByTestId("decision-group").map((group) => within(group).getAllByTestId("decision-card").map((card) => within(card).queryAllByRole("button")[0]?.textContent))).toEqual([[DECISION.title], [KEEL.title]]);
+    });
+  });
+
+  it("keeps shifts of the same name in two projects apart, each named with its project", async () => {
+    stubFetch(({ url }) => (url === "/api/projects" ? Response.json(PROJECTS) : answered(url.includes("/p1/") ? [DECISION] : [{ ...KEEL, shift: DECISION.shift }], url)));
+    open("/decisions?group=shift", <DecisionsPage />);
+    await waitFor(() => {
+      expect(screen.getAllByTestId("decision-group").map((group) => [group.getAttribute("data-group"), within(group).getAllByTestId("decision-card").length])).toEqual([[`${DECISION.shift} · harbor`, 1], [`${DECISION.shift} · keel`, 1]]);
     });
   });
 

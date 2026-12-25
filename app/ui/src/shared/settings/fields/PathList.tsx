@@ -32,22 +32,22 @@ interface Props {
 export const PathList = ({ setting, from, label, paths, path, ordered, empty, disabled, refusal, onSave, renderDetail }: Props) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const check = useWordCheck();
-  /** The line whose path is being picked: one of the list's, or the next one for a new path. */
-  const [asked, setAsked] = useState<number | null>(null);
+  /** What is being picked: another path in place of `path`, or a new one when it is null. */
+  const [asked, setAsked] = useState<{ readonly path: string | null } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [isSent, setIsSent] = useState(false);
-  const ask = (index: number | null) => {
+  const ask = (next: typeof asked) => {
     setProblem(null);
     setIsSent(false);
-    setAsked(index);
+    setAsked(next);
   };
   const pick = (picked: string) => {
-    const at = asked ?? paths.length;
-    const found = check(picked, paths.filter((_, index) => index !== at));
+    const replaced = asked?.path ?? null;
+    const found = check(picked, paths.filter((each) => each !== replaced));
     setProblem(found);
     if (found !== null) return;
     setIsSent(true);
-    onSave(at === paths.length ? [...paths, picked] : paths.map((each, index) => (index === at ? picked : each)), () => { ask(null); });
+    onSave(replaced !== null && paths.includes(replaced) ? paths.map((each) => (each === replaced ? picked : each)) : [...paths, picked], () => { ask(null); });
   };
   return (
     <>
@@ -59,11 +59,11 @@ export const PathList = ({ setting, from, label, paths, path, ordered, empty, di
         empty={empty}
         disabled={disabled}
         onChange={onSave}
-        renderLine={(each, index) => (
+        renderLine={(each) => (
           <Stack gap={2}>
             <Group gap="xs" wrap="nowrap" justify="space-between">
               <PathText path={each} size="xs" />
-              <Button size="compact-xs" variant="subtle" style={{ flex: "none" }} aria-label={t("rules.list.changeOne", { name: each })} disabled={disabled} onClick={() => { ask(index); }}>
+              <Button size="compact-xs" variant="subtle" style={{ flex: "none" }} aria-label={t("rules.list.changeOne", { name: each })} disabled={disabled} onClick={() => { ask({ path: each }); }}>
                 {t("rules.list.change")}
               </Button>
             </Group>
@@ -71,7 +71,7 @@ export const PathList = ({ setting, from, label, paths, path, ordered, empty, di
           </Stack>
         )}
       >
-        <Button size="xs" variant="light" style={{ alignSelf: "flex-start" }} disabled={disabled} onClick={() => { ask(paths.length); }}>
+        <Button size="xs" variant="light" style={{ alignSelf: "flex-start" }} disabled={disabled} onClick={() => { ask({ path: null }); }}>
           {t(`rules.list.addPath.${path}`)}
         </Button>
       </ListLines>

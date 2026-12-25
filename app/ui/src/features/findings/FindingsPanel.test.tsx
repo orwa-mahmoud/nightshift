@@ -111,4 +111,26 @@ describe("a project's open findings", () => {
     show("/?highlight=finding%3A25e6eff9");
     expect(await screen.findByTestId("finding-view")).toHaveTextContent("seen twice in the hall");
   });
+
+  it("closes the open finding once it is kept, so the page says where it went", async () => {
+    show("/?highlight=finding%3A25e6eff9");
+    await userEvent.click(within(await screen.findByTestId("finding-view")).getByRole("button", { name: "Keep for later" }));
+    await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
+    expect(await screen.findByRole("status")).toHaveTextContent("Kept as a draft");
+  });
+
+  it("says in the open finding why it could not be kept", async () => {
+    stubFetch(({ method }) => (method === "POST" ? Response.json({ error: "ns-refused", detail: "The log is locked." }, { status: 409 }) : Response.json({ findings: left })));
+    show("/?highlight=finding%3A25e6eff9");
+    await userEvent.click(within(await screen.findByTestId("finding-view")).getByRole("button", { name: "Keep for later" }));
+    expect(await within(screen.getByTestId("finding-view")).findByRole("alert")).toHaveTextContent("The log is locked.");
+  });
+
+  it("says that the finding a link names is gone, over the list, until the person closes that", async () => {
+    show("/?highlight=finding%3Aclosed1");
+    expect(await screen.findByText("lamp flickers", { exact: false })).toBeInTheDocument();
+    const said = await screen.findByTestId("named-record-gone");
+    await userEvent.click(within(said).getByRole("button", { name: "Close" }));
+    await waitFor(() => { expect(screen.queryByTestId("named-record-gone")).toBeNull(); });
+  });
 });

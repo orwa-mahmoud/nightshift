@@ -437,6 +437,29 @@ fn a_coordinator_waits_for_items_behind_its_agents_but_never_past_one_it_can_sta
 }
 
 #[test]
+fn a_coordinator_that_only_directs_waits_while_its_builders_are_all_it_may_have() {
+    let shift = |lines: &str| format!("## Shift\n\n{lines}\n\n");
+    let started = |name: &str, lines: &str| {
+        let f = helped(name, FREE);
+        let list = f.project.join(".nightshift/shifts/night/punch-list.md");
+        let text = std::fs::read_to_string(&list).expect("the list");
+        let with = text.replacen("## Items", &format!("{}## Items", shift(lines)), 1);
+        std::fs::write(&list, with).expect("the list is written");
+        f
+    };
+    let one = "- Builders: at most 1 at once";
+    let two = "- Builders: at most 2 at once";
+    let directs = "- Coordinator: directs only";
+
+    let full = started("gate-directs-full", &format!("{one}\n{directs}"));
+    assert!(headless_let_go(&full), "its only Builder is at work");
+    let room = started("gate-directs-room", &format!("{two}\n{directs}"));
+    assert!(!headless_let_go(&room), "a second Builder can take item 5");
+    let works = started("gate-works-too", one);
+    assert!(!headless_let_go(&works), "it can take item 5 itself");
+}
+
+#[test]
 fn a_dead_or_idle_agent_does_not_keep_the_coordinator_waiting() {
     let dead = helped("gate-helper-dead", BEHIND);
     let mut gone = crate::support::sleeper();
@@ -688,6 +711,33 @@ fn a_done_shift_ends_only_once_its_ticked_items_closing_records_are_there() {
     }
 }
 
+/// A copy of the shift's folder, made while it was at work, never holds the conversation of the
+/// shift that ended; another shift of the same conversation still does.
+#[test]
+fn a_copy_of_an_ended_shift_does_not_hold_its_conversation() {
+    let started = "# Shift Log\n2026-12-24 23:24:47 (UTC+04:00) · shift started (claude)\n";
+    let later = "# Shift Log\n2026-12-25 08:00:00 (UTC+04:00) · shift started (claude)\n";
+    for (log, held) in [(started, false), (later, true)] {
+        let f = Fixture::new(&format!("gate-copy-{held}"));
+        done_shift(&f, case("both-settings-off"), &one_ticked());
+        f.file(
+            "shifts/night/runtime/shift-log.md",
+            &format!("{started}2026-12-25 03:00:00 (UTC+04:00) · item 1 done\n"),
+        );
+        let copy = "shifts/night copy";
+        f.file(&format!("{copy}/punch-list.md"), ONE_OPEN);
+        f.file(&format!("{copy}/runtime/.shift-armed"), "");
+        f.file(
+            &format!("{copy}/runtime/.shift-session"),
+            "s1\n\n\n\nclaude\n",
+        );
+        f.file(&format!("{copy}/runtime/shift-log.md"), log);
+        assert_eq!(stop_answer(&f), None, "the done shift ends");
+        assert!(ended(&f));
+        assert_eq!(stop_answer(&f).is_some(), held, "{}", shift_log(&f));
+    }
+}
+
 /// A receipt that cannot be read never holds the shift: a record that is there but cannot be read
 /// as text lets a done shift end.
 #[test]
@@ -699,6 +749,36 @@ fn a_done_shift_whose_records_cannot_be_read_as_text_ends() {
         assert_eq!(stop_answer(&f), None, "{} lets the done shift end", u.name);
         assert!(ended(&f), "{} ends the shift", u.name);
     }
+}
+
+/// A list that cannot be read is not a done one, and the hold says what is wrong with it.
+#[test]
+fn a_shift_whose_list_is_damaged_is_held_and_told_which_line() {
+    let f = Fixture::new("gate-damaged-list");
+    done_shift(&f, written(), &one_ticked());
+    let list = f.project.join(".nightshift/shifts/night/punch-list.md");
+    let mut bytes = one_ticked().into_bytes();
+    let line = bytes.split(|b| *b == b'\n').count();
+    bytes.push(0xe2);
+    std::fs::write(list, bytes).expect("the damaged list");
+    let held = stop_answer(&f).expect("the shift is held");
+    assert!(
+        held.contains(&format!("line {line} holds bytes that are not UTF-8")),
+        "{held}"
+    );
+    assert!(!ended(&f));
+}
+
+/// Open boxes under a heading renamed in the middle of a shift are work left, not a done list.
+#[test]
+fn a_shift_whose_items_heading_was_renamed_is_held_and_told_to_put_it_back() {
+    let f = Fixture::new("gate-renamed-heading");
+    done_shift(&f, written(), &one_ticked());
+    let renamed = ONE_OPEN.replace("## Items", "## Tonight");
+    f.file("shifts/night/punch-list.md", &renamed);
+    let held = stop_answer(&f).expect("the shift is held");
+    assert!(held.contains("write the heading `## Items`"), "{held}");
+    assert!(!ended(&f));
 }
 
 /// A done shift the gate still holds is worked on, so a person who writes in its conversation while

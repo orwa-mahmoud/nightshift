@@ -3,11 +3,13 @@
 
 use nightshift_domain::outage;
 use nightshift_infra::prompt::Prompt;
+use nightshift_infra::{coordinator, idle, lease, process, shift_records, usage, watch};
 
-use super::{
-    coordinator, detail, disarmed_or_blocked, hold_reason, idle, lease, process, shift_records,
-    usage, watch, Pace, Spawned, Wake, Watch, WatchHost,
-};
+use super::host::{Spawned, WatchHost};
+use super::pace::Pace;
+use super::standing_down::disarmed_or_blocked;
+use super::watched::{detail, Watch};
+use super::{hold_reason, Wake};
 
 pub(super) fn pause(w: &Watch, why: &str) {
     if let Err(e) = usage::pause(&w.site, why, None) {
@@ -273,8 +275,9 @@ pub(super) fn after_failed_rung(
     let output = w
         .path("worker-output")
         .unwrap_or_else(|| w.site.state().root().join("worker-output.log"));
+    let from = w.last_try.borrow().output_from;
     if let Some(coordinator::Decision::Switch { dest, why, reset }) =
-        coordinator::launch_failed(&w.site, &output)
+        coordinator::launch_failed(&w.site, &output, from)
     {
         if let Some(code) = switch_coordinator(w, &dest, why, reset) {
             return Err(code);
@@ -512,17 +515,7 @@ pub(super) fn notify_down(w: &Watch, h: &dyn WatchHost) {
     } else {
         format!("nightshift: the shift session is down and revival failed — it needs you: {resume}")
     };
-    let status = process::owner_command(&w.notify, &[&summary])
-        .env("NIGHTSHIFT_SUMMARY", &summary)
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status();
-    match status {
-        Ok(s) if s.success() => {}
-        Ok(s) => w.log(&format!(
-            "watchman: notifyCommand exited {}",
-            s.code().unwrap_or(-1)
-        )),
-        Err(e) => w.log(&format!("watchman: notifyCommand did not run: {e}")),
+    if let Some(wrong) = nightshift_infra::notify::ring(&w.notify, &summary) {
+        w.log(&format!("watchman: {wrong}"));
     }
 }

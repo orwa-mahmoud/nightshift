@@ -214,6 +214,9 @@ fn solo_then_shared_evidence(c: &Clones) {
         fs::read_to_string(a.join(".nightshift/.gitignore")).unwrap(),
         shipped
     );
+    // One --set takes several choices, as its usage writes it.
+    let both = ["share", "--set", "decisions=personal", "evidence=shared"];
+    assert_eq!(ns(a, home_a, &both)["sharing"], preview["sharing"]);
     let applied = ns(a, home_a, &["share", "--set", "evidence=shared", "--apply"]);
     assert_eq!(applied["applied"], true);
     let ignore = fs::read_to_string(a.join(".nightshift/.gitignore")).unwrap();
@@ -488,6 +491,22 @@ fn promote_from_the_room(c: &Clones, room_dir: &Path) {
     assert!(a.join(".nightshift/notes/idea.md").is_file());
     assert_eq!(staged(a), "");
     assert_eq!(git(a, &["remote"]), "origin\n", "no remote was changed");
+}
+
+#[test]
+fn a_shared_record_in_another_encoding_stops_nothing() {
+    let s = Scratch::new("encoding");
+    let (project, home) = (s.0.join("project"), s.0.join("home"));
+    fs::create_dir_all(&home).expect("a home");
+    records(&project);
+    git(&project, &["init", "-q"]);
+    // As Windows PowerShell writes what a command printed.
+    let notes = project.join(".nightshift/shifts/night/receipts/notes.md");
+    fs::write(&notes, b"\xff\xfeo\0k\0").expect("the notes are written");
+    let args = ["share", "--set", "receipts=shared", "--apply"];
+    ns(&project, &home, &args);
+    let state = ns(&project, &home, &["share"]);
+    assert_eq!(category(&state, "receipts")["choice"], "shared");
 }
 
 #[test]
@@ -858,6 +877,7 @@ fn a_shift_a_teammate_started_goes_on_only_in_their_clone() {
         for (how, (said, code)) in [
             ("stopped", stop("stop-shift")),
             ("reset", stop("reset-shift")),
+            ("filed", stop("archive-receipts")),
             ("by its name", b.start(["--shift", &shift])),
             (
                 "as the only one",
@@ -1052,6 +1072,22 @@ fn set_up(s: &Scratch, ignored: &str) -> (PathBuf, PathBuf) {
     (project, home)
 }
 
+#[test]
+fn a_records_folder_the_work_target_makes_is_kept_out_of_git_too() {
+    let s = Scratch::new("target-first");
+    let (project, home) = (s.0.join("my app"), s.0.join("home"));
+    fs::create_dir_all(&home).expect("the home folder is made");
+    fs::create_dir_all(&project).expect("the project is made");
+    git(&project, &["init", "-q", "-b", "main"]);
+    // As the Setup skill runs them: the target is recorded before any file is written.
+    let path = project.display().to_string();
+    for step in [&["work-target", "--path", &path][..], &["scaffold"]] {
+        let (out, err, code) = ns_raw(&project, &home, step);
+        assert_eq!(code, 0, "{out}{err}");
+    }
+    assert_eq!(seen_by_git(&project), Vec::<String>::new());
+}
+
 /// The records Git would add to `project` now.
 fn seen_by_git(project: &Path) -> Vec<String> {
     git(project, &["ls-files", "--others", "--exclude-standard"])
@@ -1177,6 +1213,11 @@ fn a_line_of_the_persons_that_leaves_the_records_out_is_named_and_kept() {
     assert_eq!(fs::read_to_string(&file).expect("the person's file"), own);
     assert_eq!(seen_by_git(&project), Vec::<String>::new());
 
+    // A later line that lets the records in again leaves nothing out.
+    write(&file, "dist/\n.nightshift/\n!.nightshift/\n");
+    let applied = ns(&project, &home, &set);
+    assert!(applied["leftOutBy"].is_null(), "{applied}");
+
     // Without that line the choice made earlier holds, and Git sees no more than it.
     write(&file, "dist/\n");
     let seen = git(&project, &["status", "--porcelain", "-uall"]);
@@ -1285,6 +1326,9 @@ fn a_shift_worked_ended_and_filed_names_neither_the_home_folder_nor_a_conversati
                 .collect();
             assert!(named.is_empty(), "{kept:?} {when}: {named:#?}");
         };
+        let mut rules: Value = serde_json::from_str(&a.read("rules.json")).expect("the rules read");
+        rules["receipts"]["evidence"]["commands"] = "on".into();
+        a.write("rules.json", &rules.to_string());
         a.write(&own("runtime/.shift-armed"), "");
         a.write(
             &own("runtime/.shift-session"),
@@ -1310,9 +1354,14 @@ fn a_shift_worked_ended_and_filed_names_neither_the_home_folder_nor_a_conversati
         let text = fs::read_to_string(&receipt).expect("the receipt reads");
         assert!(
             text.replace('\\', "/")
-                .contains("Built in pier from ~/notes.md.")
-                && text.contains(&format!("claude --resume {LABEL} -p")),
+                .contains("Built in pier from ~/notes.md."),
             "{kept:?}: {text}"
+        );
+        let ran = fs::read_to_string(receipt.with_extension("").join("commands.md"))
+            .expect("the page of what ran reads");
+        assert!(
+            ran.contains(&format!("claude --resume {LABEL} -p")),
+            "{kept:?}: {ran}"
         );
         let opener = format!("ns conversation {LABEL}");
         assert!(!a.holding(&[&opener]).is_empty(), "{kept:?}: the notice");

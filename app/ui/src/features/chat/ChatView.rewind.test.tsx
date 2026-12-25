@@ -35,6 +35,8 @@ const SESSION: SessionDetail["session"] = { id: "s1", host: "claude", connection
 
 let session: SessionDetail["session"];
 let posts: { url: string; body: unknown }[];
+/** How a message's send is answered, when a test decides when. */
+let sendAnswer: Promise<Response> | null = null;
 
 const start = (onStarted?: (sessionId: string) => void) =>
   renderWithProviders(
@@ -70,11 +72,12 @@ describe("quoting, replying to and rewinding messages", () => {
   beforeEach(() => {
     session = SESSION;
     posts = [];
+    sendAnswer = null;
     stubFetch(({ url, method, body }) => {
       if (method === "POST") {
         posts.push({ url, body });
         if (url.endsWith("/rewind")) return Response.json({ session: { ...SESSION, id: "s2", title: "Second question, asked better" }, how: "history" });
-        return Response.json({ accepted: true, queued: false }, { status: 202 });
+        return sendAnswer ?? Response.json({ accepted: true, queued: false }, { status: 202 });
       }
       if (url === "/api/chat/sessions") return Response.json({ hosts: ["claude"], sessions: [session] });
       if (url === "/api/agents") return Response.json(overviewOf(["claude"], { titles: { claude: "Claude Code" } }));
@@ -112,6 +115,21 @@ describe("quoting, replying to and rewinding messages", () => {
     await waitFor(() => { expect(posts).toContainEqual({ url: "/api/chat/sessions/s1/messages", body: { text: "> answer with details\n\nWhich details?" } }); });
     // What was attached went with the message and is gone from the composer.
     await waitFor(() => { expect(screen.queryByTestId("chat-attached")).toBeNull(); });
+  });
+
+  it("keeps a quote taken while a message is on its way for the next message", async () => {
+    let arrive: (answer: Response) => void = () => undefined;
+    sendAnswer = new Promise((resolve) => { arrive = resolve; });
+    start();
+    await screen.findByText("Fourth answer.");
+    select(2, "answer with details");
+    await userEvent.click(within(message(2)).getByRole("button", { name: "Quote the selection" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Write a message" }), "Which details?{Enter}");
+    await waitFor(() => { expect(posts).toHaveLength(1); });
+    select(4, "Second");
+    await userEvent.click(within(message(4)).getByRole("button", { name: "Quote the selection" }));
+    arrive(Response.json({ accepted: true, queued: false }, { status: 202 }));
+    await waitFor(() => { expect(screen.getAllByTestId("chat-attached-quote").map((quote) => quote.textContent)).toEqual(["Quoted: Second"]); });
   });
 
   it("a reply names what it answers, and its link scrolls to that message and marks it", async () => {

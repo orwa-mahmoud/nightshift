@@ -8,9 +8,10 @@ import { useTranslation } from "react-i18next";
 import { sendJson } from "../api/client";
 import { fillPath } from "../api/paths";
 import { useActionClick } from "../catalog/use-action-click";
+import { useHeldWords } from "../ui/held-words";
 import { StateView } from "../ui/StateView";
 import { labelChoices, useLabels } from "../labels/use-labels";
-import { parseInline, plainText } from "../markdown/parse";
+import { plainWords } from "../markdown/parse";
 import { PlanPicker } from "../plans/PlanPicker";
 
 export const ANSWERS = ["approve", "reject", "answer", "later", "follow-up", "ignore"] as const;
@@ -50,7 +51,7 @@ export const isListed = (decision: Decision): boolean => decision.path.endsWith(
 export const decisionKey = (decision: ProjectDecision): string => `${decision.projectId}-${decision.id}`;
 
 /** The item a decision came up in, as its shift's list names it, else in the words of its record; empty when there is only the item's id, which names nothing to a person. */
-export const itemWords = (decision: Decision): string => plainText(parseInline(decision.itemTitle ?? (/\s/.test(decision.item) ? decision.item : "")));
+export const itemWords = (decision: Decision): string => plainWords(decision.itemTitle ?? (/\s/.test(decision.item) ? decision.item : ""));
 
 /** The item a decision came up in, by its id when nothing names it. */
 export const itemName = (decision: Decision): string => itemWords(decision) || decision.item;
@@ -118,6 +119,7 @@ export const AnswerForm = ({ decision, onAnswered, change = false, form }: Reado
   const [own, setOwn] = useState<AnswerFields>(() => startFields(decision));
   const { fields, onChange } = form ?? { fields: own, onChange: setOwn };
   const { answer, note, plan } = fields;
+  useHeldWords(form === undefined && note.trim() !== "");
   const priority = fields.priority ?? decision.priority ?? "";
   const set = (change: Partial<AnswerFields>) => { onChange({ ...fields, ...change }); };
   const hints = useId();
@@ -179,6 +181,7 @@ export const AnswerForm = ({ decision, onAnswered, change = false, form }: Reado
           label={t(wordsLabel(answer))}
           value={note}
           onChange={(event) => { set({ note: event.currentTarget.value }); }}
+          readOnly={pending}
           required={answer === "answer"}
           error={tried && missing === "note" && t("answer.wordsNeeded")}
           autosize

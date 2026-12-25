@@ -227,6 +227,46 @@ fn the_app_tells_a_refusal_whole() {
     }
 }
 
+/// The answer box and a shell both take an answer on several lines; its words stay apart.
+#[test]
+fn an_answer_on_several_lines_keeps_its_words() {
+    let f = Fixture::new("decide-lines");
+    site(&f);
+    let words = "Not this week.\nThe export comes first.\n";
+    let answer = ["qq11", "answer", "--by", "Ana", "--note", words];
+    let (out, err, code) = native(&f, "decide", &answer);
+    assert_eq!(code, 0, "{out}{err}");
+    let text = std::fs::read_to_string(
+        f.project
+            .join(".nightshift/shifts/night/inbox/decisions/which-db-qq11.md"),
+    )
+    .expect("the decision reads");
+    assert!(
+        text.ends_with("\nNot this week. The export comes first.\n"),
+        "{text}"
+    );
+}
+
+/// A decision whose file holds a byte that is no text is named with what to do, never as one that
+/// is not there, and never written again without that byte.
+#[test]
+fn a_decision_with_a_damaged_byte_is_found_and_kept() {
+    let f = Fixture::new("decide-damaged");
+    site(&f);
+    let file = f
+        .project
+        .join(".nightshift/shifts/night/inbox/decisions/which-db-qq11.md");
+    let mut damaged = std::fs::read(&file).expect("the decision reads");
+    damaged.extend_from_slice(b"caf\xe9\n");
+    std::fs::write(&file, &damaged).expect("written");
+    let (out, err, code) = native(&f, "decide", &["qq11", "approve", "--by", "Ana"]);
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(out.contains("save it again as UTF-8 text"), "{out}{err}");
+    assert_eq!(std::fs::read(&file).expect("it reads"), damaged);
+    let (out, err, _) = native(&f, "decide", &["zz99", "approve", "--by", "Ana"]);
+    assert!(out.contains("Which database?"), "{out}{err}");
+}
+
 /// A decision filed with its shift is answered as any other. One that its list still holds as an
 /// entry says how to give it a file, and keeps its id when it gets one.
 #[test]

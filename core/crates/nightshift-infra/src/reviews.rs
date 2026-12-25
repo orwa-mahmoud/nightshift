@@ -4,7 +4,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::layout::shifts;
 use nightshift_domain::punch;
 use nightshift_domain::review::{self, Comment, Review};
 
@@ -23,12 +22,26 @@ pub fn file(site: &Site, base: &str) -> PathBuf {
 }
 
 /// The record a file holds; an empty one for a file that is not there.
+///
+/// # Errors
+/// The file is there and cannot be read as text.
+pub fn read(file: &Path) -> std::io::Result<Review> {
+    crate::write::text_to_change(file).map(|text| review::parse(&text))
+}
+
+/// The record a file holds, to show: an empty one for a file that is not there or cannot be read.
 #[must_use]
 pub fn load(file: &Path) -> Review {
     if !is_plain_file(file) {
         return Review::default();
     }
-    fs::read_to_string(file).map_or_default(|text| review::parse(&text))
+    read(file).unwrap_or_else(|e| {
+        eprintln!(
+            "nightshift: the review {} cannot be read: {e}",
+            file.display()
+        );
+        Review::default()
+    })
 }
 
 /// Write the record under the item's label.
@@ -51,13 +64,25 @@ pub struct Waiting {
     pub comment: Comment,
 }
 
+/// Whether an item of the site's shift has a review record.
+fn is_reviewed(site: &Site) -> bool {
+    fs::read_dir(crate::receipts::dir(site)).is_ok_and(|entries| {
+        entries
+            .filter_map(Result::ok)
+            .any(|entry| is_plain_file(&entry.path().join(FILE)))
+    })
+}
+
 /// Every comment of the workspace's shifts that still waits for the agent: the questions and
 /// requests with no reply, on any shift's receipts, since a finished shift's are for the next shift.
 #[must_use]
 pub fn waiting(site: &Site) -> Vec<Waiting> {
     let mut out = Vec::new();
-    for run in shifts(site.state()) {
+    for run in site.planned_shifts() {
         let of_run = site.for_shift(&run);
+        if !is_reviewed(&of_run) {
+            continue;
+        }
         let Some(text) = of_run
             .path("punch-list")
             .and_then(|p| fs::read_to_string(p).ok())

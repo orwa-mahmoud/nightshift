@@ -392,14 +392,20 @@ pub fn shift_dir(view: &dyn StateView, name: &str) -> Option<String> {
 }
 
 /// The shift a per-shift key resolves in: `named` when it is a shift folder name, else the only
-/// shift.
+/// shift. The agents that work for it, which are kept inside it, are no further shifts.
 #[must_use]
 pub fn selected_shift(view: &dyn StateView, named: Option<&str>) -> Option<String> {
     if let Some(name) = named.filter(|n| !n.is_empty()) {
         return shift_name_ok(name).then(|| name.to_owned());
     }
-    let all = shifts(view);
-    (all.len() == 1).then(|| all[0].clone())
+    let mut own = view
+        .folders(shifts_folder(view))
+        .into_iter()
+        .filter(|name| shift_name_ok(name));
+    match (own.next(), own.next()) {
+        (Some(only), None) => Some(only),
+        _ => None,
+    }
 }
 
 /// Resolves keys to paths for one state folder.
@@ -713,6 +719,21 @@ mod tests {
             folders: folders.iter().map(|f| (*f).to_owned()).collect(),
             ..Fake::default()
         }
+    }
+
+    #[test]
+    fn the_agents_of_the_only_shift_leave_it_the_only_one() {
+        let mut view = Fake {
+            version: Some("4".to_owned()),
+            folders: vec![
+                "shifts/night".to_owned(),
+                "shifts/night/agents/builder-ab12".to_owned(),
+            ],
+            ..Fake::default()
+        };
+        assert_eq!(selected_shift(&view, None).as_deref(), Some("night"));
+        view.folders.push("shifts/day".to_owned());
+        assert_eq!(selected_shift(&view, None), None);
     }
 
     #[test]

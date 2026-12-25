@@ -5,7 +5,7 @@ import { SIGNED_SETTING, useActionName } from "../attestation/action-names";
 
 /** The groups the settings are in, by what they are for, in the order a person needs them. */
 export const RULE_GROUPS = ["shift", "questions", "place", "watch", "guards", "records", "archive", "agents", "catalogs"] as const;
-export type RuleGroup = (typeof RULE_GROUPS)[number];
+type RuleGroup = (typeof RULE_GROUPS)[number];
 
 /** Which group each setting, or each block of them, is in: the longest name that opens the setting's own wins. */
 const GROUP_OF: Readonly<Record<string, RuleGroup>> = {

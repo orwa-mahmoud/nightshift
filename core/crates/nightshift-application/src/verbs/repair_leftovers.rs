@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use nightshift_domain::layout::{shift_name_ok, SHIFTS_FOLDER, UNNAMED_SHIFT};
 use nightshift_infra::shift_folder::{self, Filing, Pair};
 use nightshift_infra::site::Site;
-use nightshift_infra::state_dir::{is_plain_file, is_plain_folder};
+use nightshift_infra::state_dir::{folders_in, is_plain_file};
 use nightshift_infra::{archive, archive_journal, plans, records, work_target};
 
 /// What a leftover folder is.
@@ -28,18 +28,6 @@ pub(super) struct Leftover {
     pub run: String,
     pub dir: PathBuf,
     pub kind: Kind,
-}
-
-/// The folders directly under `dir`, in name order.
-fn folders(dir: &Path) -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = fs::read_dir(dir).map_or_default(|e| {
-        e.filter_map(Result::ok)
-            .map(|e| e.path())
-            .filter(|p| is_plain_folder(p))
-            .collect()
-    });
-    out.sort();
-    out
 }
 
 /// The path of the per-shift `key` inside the shift folder `dir`.
@@ -75,7 +63,7 @@ fn filed_shift(site: &Site, dir: &Path) -> Option<(String, PathBuf)> {
         return Some(found);
     }
     let plan = inside(site, dir, "shift-identity").and_then(|f| plans::identity_at(&f))?;
-    folders(&archive::root(site)?)
+    folders_in(&archive::root(site)?)
         .into_iter()
         .find_map(|filed| {
             let same = inside(site, &filed, "shift-identity")
@@ -123,7 +111,7 @@ fn judge(site: &Site, dir: &Path) -> Result<Option<Kind>, String> {
 pub(super) fn shown(files: &[PathBuf]) -> Vec<String> {
     files
         .iter()
-        .map(|f| f.to_string_lossy().replace('\\', "/"))
+        .map(|f| nightshift_infra::paths::shown(f))
         .collect()
 }
 
@@ -133,7 +121,7 @@ pub(super) fn shown(files: &[PathBuf]) -> Vec<String> {
 /// A folder or the lifecycle table cannot be read.
 pub(super) fn find(site: &Site, named: &str) -> Result<Vec<Leftover>, String> {
     let mut out = Vec::new();
-    for dir in folders(&site.state().root().join(SHIFTS_FOLDER)) {
+    for dir in folders_in(&site.state().root().join(SHIFTS_FOLDER)) {
         let run = dir
             .file_name()
             .map_or_default(|n| n.to_string_lossy().into_owned());

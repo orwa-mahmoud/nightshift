@@ -1,4 +1,4 @@
-import { plainText, parseInline } from "@shared/markdown/parse";
+import { plainWords } from "@shared/markdown/parse";
 import type { Cast, CharacterTag } from "./cast";
 import type { Exit, FloorState, FloorStation, ParkedDecision, StationState, WorkerRole } from "./replay";
 import { COORDINATOR, IN_HAND, READING_ROLES, STATION_STATES, WORKER_STATES } from "./replay";
@@ -44,7 +44,7 @@ export interface Paper {
 }
 
 /** The chair a figure got up from when it left its item, at the item's desk. */
-export interface Desertion {
+interface Desertion {
   readonly figureId: string;
   readonly chair: Chair;
 }
@@ -124,7 +124,7 @@ export const stageAt = (state: FloorState, cast: Cast, at: number): Stage => {
   const papers = state.stations.map((station): Paper => ({
     itemId: station.itemId,
     number: station.number,
-    title: plainText(parseInline(station.title)),
+    title: plainWords(station.title),
     state: station.state,
     failed: station.failed,
     decisionIds: station.decisionIds,

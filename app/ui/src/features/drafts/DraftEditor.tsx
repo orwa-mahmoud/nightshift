@@ -12,6 +12,7 @@ import { useUnsaved } from "@shared/ui/use-unsaved";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DRAFT_ACTIONS } from "./DraftActions";
+import { plainWords } from "@shared/markdown/parse";
 
 interface Props {
   readonly projectId: string;
@@ -29,6 +30,12 @@ const isAfter = (draft: Draft, id: string, drafts: readonly Draft[], seen: reado
   draft.after.includes(id) ||
   drafts.some((other) => draft.after.includes(other.id) && !seen.includes(other.id) && isAfter(other, id, drafts, [...seen, draft.id]));
 
+type Fields = Readonly<Record<"title" | "kind" | "body" | "priority" | "tags" | "after", string | readonly string[]>>;
+
+/** The fields of `now` that are not as they were `before`. */
+const changedSince = (before: Fields, now: Fields): Partial<Fields> =>
+  Object.fromEntries(Object.entries(now).filter(([name, value]) => String(value) !== String(before[name as keyof Fields])));
+
 /** Writes a draft or an idea, or changes one: what it is, what it holds, how urgent it is and what it waits for. */
 export const DraftEditor = ({ projectId, draft, drafts, labels, onClose }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.drafts);
@@ -44,18 +51,21 @@ export const DraftEditor = ({ projectId, draft, drafts, labels, onClose }: Reado
   const saving = useActionClick(DRAFT_ACTIONS.save, done);
   const labelWords = useLabelWords(projectId);
   const clearButton = useClearButtons();
-  const now = JSON.stringify([kind, title, body, priority, tags, after]);
-  const [start] = useState(now);
-  useEffect(() => { setTyped(now !== start); }, [setTyped, now, start]);
+  const fields: Fields = { title: title.trim(), kind, body, priority, tags, after };
+  const [opened] = useState(fields);
+  const changed = changedSince(opened, fields);
+  const isTyped = Object.keys(changed).length > 0;
+  useEffect(() => { setTyped(isTyped); }, [setTyped, isTyped]);
   const waited = draft?.after ?? [];
   // What a draft can wait for: the others still open that do not wait for it, and any it already waits for.
   const others = drafts.filter((other) => other.id !== draft?.id && (waited.includes(other.id) || (other.state === DRAFT_STATES.open && (draft === null || !isAfter(other, draft.id, drafts)))));
-  const choices = withSaved(others.map((other) => ({ value: other.id, label: other.title })), waited, () => t("edit.afterGone"));
+  const choices = withSaved(others.map((other) => ({ value: other.id, label: plainWords(other.title) })), waited, () => t("edit.afterGone"));
   const titleNeeded = title.trim() === "";
   const save = () => {
     setTried(true);
     if (titleNeeded || saving.pending) return;
-    saving.send({ projectId, draftId: draft?.id ?? "", title: title.trim(), kind, body, priority, tags, after });
+    // Only what the person changed goes out, so what somebody else changed meanwhile stays.
+    saving.send(draft === null ? { projectId, draftId: "", ...fields } : { projectId, draftId: draft.id, ...changed });
   };
   return (
     <>
@@ -74,8 +84,8 @@ export const DraftEditor = ({ projectId, draft, drafts, labels, onClose }: Reado
                 {t(`edit.kindHint.${kind}`)}
               </Text>
             </Stack>
-            <TextInput label={t("edit.title")} value={title} onChange={(event) => { setTitle(event.currentTarget.value); }} error={tried && titleNeeded ? t("edit.titleNeeded") : undefined} required dir="auto" data-autofocus />
-            <Textarea label={t("edit.body")} description={t(`edit.bodyHint.${kind}`)} value={body} onChange={(event) => { setBody(event.currentTarget.value); }} autosize minRows={5} maxRows={16} dir="auto" />
+            <TextInput label={t("edit.title")} value={title} onChange={(event) => { setTitle(event.currentTarget.value); }} readOnly={saving.pending} error={tried && titleNeeded ? t("edit.titleNeeded") : undefined} required dir="auto" data-autofocus />
+            <Textarea label={t("edit.body")} description={t(`edit.bodyHint.${kind}`)} value={body} onChange={(event) => { setBody(event.currentTarget.value); }} readOnly={saving.pending} autosize minRows={5} maxRows={16} dir="auto" />
             <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm">
               <Select label={t("edit.priority")} placeholder={t("edit.none")} data={labelChoices(labels.priorities, [priority])} value={priority === "" ? null : priority} onChange={(value) => { setPriority(value ?? ""); }} nothingFoundMessage={labelWords("priorities")} clearable clearButtonProps={clearButton(t("edit.priority"))} />
               <MultiSelect label={t("edit.tags")} placeholder={tags.length === 0 ? t("edit.none") : ""} data={labelChoices(labels.tags, tags)} value={tags} onChange={setTags} nothingFoundMessage={labelWords("tags")} clearable clearButtonProps={clearButton(t("edit.tags"))} searchable />

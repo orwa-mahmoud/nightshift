@@ -32,11 +32,16 @@ export const useDecisionsOf = (projectId: string | undefined, query: string) => 
     const project = projects[index];
     return project === undefined || result.data === undefined ? [] : ofProject(project, names, result.data);
   });
+  const failed = results.filter((result) => result.isError);
   return {
     decisions,
     projects,
+    /** Every project's decisions are here as they stand now. */
+    isRead: list.isSuccess && !list.isFetching && results.every((result) => result.isSuccess && !result.isFetching),
     isPending: list.isPending || results.some((result) => result.isPending),
-    error: list.error ?? results.find((result) => result.error !== null)?.error ?? null,
+    error: list.error ?? (failed.length === results.length ? failed[0]?.error : null) ?? null,
+    /** The projects that could not be read while others could, by name. */
+    unread: failed.length === results.length ? [] : projects.filter((_, index) => results[index]?.isError === true).map((project) => names.get(project.id) ?? project.name),
     hasData: list.data !== undefined && (results.length === 0 || results.some((result) => result.data !== undefined)),
     refetch: () => {
       if (list.error !== null) void list.refetch();

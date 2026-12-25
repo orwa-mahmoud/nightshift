@@ -11,7 +11,7 @@ import { type Choice, withSaved } from "@shared/ui/choices";
 import { useClearButtons } from "@shared/ui/use-clear-button";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { IconLayoutGrid, IconTable } from "@tabler/icons-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import styles from "./decisions.module.css";
 import { DEFAULT_FILTERS, type DecisionFilters, GROUPS, narrowedBy, SORTS, STATE_CHOICES, type StateChoice, VIEWS } from "./filters";
@@ -72,10 +72,19 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
   const clearButton = useClearButtons();
   const [words, setWords] = useState(filters.words);
   // The box follows the address when that changes under it: Back, a link, or Clear.
-  useEffect(() => { setWords(filters.words); }, [filters.words]);
+  const sent = useRef(filters.words);
+  useEffect(() => {
+    // Words this box sent come back once the list is drawn; what was typed meanwhile stays.
+    if (filters.words === sent.current) return;
+    sent.current = filters.words;
+    setWords(filters.words);
+  }, [filters.words]);
   useEffect(() => {
     if (words === filters.words) return undefined;
-    const waiting = setTimeout(() => { onChange({ words }); }, SEARCH_PAUSE_MS);
+    const waiting = setTimeout(() => {
+      sent.current = words;
+      onChange({ words });
+    }, SEARCH_PAUSE_MS);
     return () => { clearTimeout(waiting); };
   }, [words, filters.words, onChange]);
   const changed = (Object.keys(DEFAULT_FILTERS) as (keyof DecisionFilters)[]).some((name) => name !== "view" && filters[name] !== DEFAULT_FILTERS[name]);
@@ -152,7 +161,7 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
         />
       </InPageBar>
       <InPageBar slot="search">
-        <SearchField label={tCommon("tableTools.search")} value={words} onChange={setWords} standing />
+        <SearchField label={tCommon("tableTools.search")} value={words} onChange={setWords} />
       </InPageBar>
     </>
   );

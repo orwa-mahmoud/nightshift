@@ -715,6 +715,8 @@ fn nothing_is_filed_through_a_link_or_while_something_works_in_the_folder() {
     worker.wait().expect("the worker ended");
     assert_eq!(code, INCOMPLETE, "{out}");
     assert!(out.contains("still runs for"), "{out}");
+    // A shift stopped in the conversation that asks is not let go before the turn is over.
+    assert!(out.contains("until its turn ends"), "{out}");
     assert_eq!(read(&f, "shifts/night/punch-list.md"), before);
     // Nothing was begun, so there is nothing to repair: the same command files it now.
     assert!(
@@ -929,6 +931,23 @@ fn a_filing_stopped_while_it_took_its_archive_name_goes_on_under_that_name() {
         filed_once(&f);
         assert!(!there(&f, "archive/night-shift-2"), "{case}: {out}");
     }
+}
+
+#[test]
+fn a_shift_nobody_ended_says_how_it_is_filed_for_good() {
+    let f = night("whole-unended");
+    fs::remove_file(state(&f).join("shifts/night/runtime/.ended")).expect("it never ended");
+    let (out, code) = archive(&f);
+    assert_eq!(code, 0, "{out}");
+    assert!(there(&f, "shifts/night/punch-list.md"), "{out}");
+    let stop = "ns stop-shift --shift night";
+    assert!(out.contains(stop), "nothing says why it stayed: {out}");
+    let (said, code) = ns(&f, &["stop-shift", "--shift", "night"]);
+    assert_eq!(code, 0, "{said}");
+    let (out, code) = archive(&f);
+    assert_eq!(code, 0, "{out}");
+    assert!(there(&f, "archive/night/punch-list.md"), "{out}");
+    assert!(!there(&f, "shifts/night"), "{out}");
 }
 
 #[test]

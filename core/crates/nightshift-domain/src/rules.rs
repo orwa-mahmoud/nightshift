@@ -3,6 +3,8 @@
 //! trailing commas, fractions, `null` at the top level and unexpected nesting fail closed with a
 //! named reason. A read yields rows, one per value, addressed by up to three path parts.
 
+use crate::line_ends::without_mark;
+
 /// What a row holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -108,24 +110,7 @@ struct Scanner<'a> {
 /// # Errors
 /// The named reason the document is not the accepted shape.
 pub fn scan(text: &str) -> Result<Vec<Row>, &'static str> {
-    let mut s = Scanner {
-        src: text.as_bytes(),
-        i: 0,
-        rows: Vec::new(),
-    };
-    s.skip_ws()?;
-    if s.i >= s.src.len() {
-        return Err("empty document");
-    }
-    if s.peek() != Some(b'{') {
-        return Err("not a JSON object");
-    }
-    s.object(no_tab_or_newline, |s, key| s.top_value(&key))?;
-    s.skip_ws()?;
-    if s.i < s.src.len() {
-        return Err("unexpected nesting");
-    }
-    Ok(s.rows)
+    read_object(text, |s, key| s.top_value(&key))
 }
 
 /// Read one object of string values (a tool-deny list, a session override).
@@ -133,8 +118,24 @@ pub fn scan(text: &str) -> Result<Vec<Row>, &'static str> {
 /// # Errors
 /// The named reason the document is not an object of strings.
 pub fn scan_strings(text: &str) -> Result<Vec<Row>, &'static str> {
+    read_object(text, |s, key| {
+        if s.peek() != Some(b'"') {
+            return Err("unknown type");
+        }
+        let text = s.string()?;
+        s.rows
+            .push(Row::new(&key, "", "", Kind::String, encode(&text)));
+        Ok(())
+    })
+}
+
+/// The rows `member` makes of each member of the one object `text` is.
+fn read_object<'a>(
+    text: &'a str,
+    member: impl FnMut(&mut Scanner<'a>, String) -> Read<()>,
+) -> Read<Vec<Row>> {
     let mut s = Scanner {
-        src: text.as_bytes(),
+        src: without_mark(text).as_bytes(),
         i: 0,
         rows: Vec::new(),
     };
@@ -145,15 +146,7 @@ pub fn scan_strings(text: &str) -> Result<Vec<Row>, &'static str> {
     if s.peek() != Some(b'{') {
         return Err("not a JSON object");
     }
-    s.object(no_tab_or_newline, |s, key| {
-        if s.peek() != Some(b'"') {
-            return Err("unknown type");
-        }
-        let text = s.string()?;
-        s.rows
-            .push(Row::new(&key, "", "", Kind::String, encode(&text)));
-        Ok(())
-    })?;
+    s.object(no_tab_or_newline, member)?;
     s.skip_ws()?;
     if s.i < s.src.len() {
         return Err("unexpected nesting");
@@ -795,15 +788,9 @@ pub fn encode(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
     out.push('"');
     for c in s.chars() {
-        match c {
-            '\\' => out.push_str("\\\\"),
-            '"' => out.push_str("\\\""),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            '\u{8}' => out.push_str("\\b"),
-            '\u{c}' => out.push_str("\\f"),
-            _ => out.push(c),
+        match crate::json::escaped(c) {
+            Some(short) => out.push_str(short),
+            None => out.push(c),
         }
     }
     out.push('"');
@@ -818,21 +805,15 @@ pub fn canonical(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
     out.push('"');
     for c in s.chars() {
-        match c {
-            '\\' => out.push_str("\\\\"),
-            '"' => out.push_str("\\\""),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            '\u{8}' => out.push_str("\\b"),
-            '\u{c}' => out.push_str("\\f"),
-            c if (c as u32) < 32 || (c as u32) >= 128 => {
-                let mut units = [0u16; 2];
-                for unit in c.encode_utf16(&mut units) {
-                    put!(out, "\\u{unit:04x}");
-                }
+        if let Some(short) = crate::json::escaped(c) {
+            out.push_str(short);
+        } else if (c as u32) < 32 || (c as u32) >= 128 {
+            let mut units = [0u16; 2];
+            for unit in c.encode_utf16(&mut units) {
+                put!(out, "\\u{unit:04x}");
             }
-            c => out.push(c),
+        } else {
+            out.push(c);
         }
     }
     out.push('"');
@@ -879,6 +860,13 @@ mod tests {
 
     fn reason(text: &str) -> &'static str {
         scan(text).expect_err("the document fails closed")
+    }
+
+    /// Windows PowerShell writes the mark before a file it is asked to save as UTF-8.
+    #[test]
+    fn a_file_saved_with_a_byte_order_mark_reads_the_same() {
+        let rules = r#"{"stallMax": 3}"#;
+        assert_eq!(scan(&format!("\u{feff}{rules}")), scan(rules));
     }
 
     #[test]

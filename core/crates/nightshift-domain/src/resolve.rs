@@ -74,6 +74,7 @@ pub const GROUP_KEYS: &[&str] = &[
     "receipts.enabled",
     "receipts.evidence.architecture",
     "receipts.evidence.check",
+    "receipts.evidence.commands",
     "receipts.evidence.default",
     "receipts.evidence.fileMap",
     "receipts.evidence.review",
@@ -149,6 +150,7 @@ const FROZEN: &[(&str, &[&str])] = &[
             "enabled",
             "evidence.architecture",
             "evidence.check",
+            "evidence.commands",
             "evidence.default",
             "evidence.fileMap",
             "evidence.review",
@@ -237,9 +239,10 @@ pub fn builtin(name: &str) -> Option<&'static str> {
         "handoff.view" => "\"owner\"",
         "recovery.launchScope" => "\"host-default\"",
         "receipts.duration" | "receipts.evidence.architecture" => "\"on\"",
-        "receipts.evidence.fileMap" | "receipts.evidence.review" | "receipts.evidence.check" => {
-            "\"off\""
-        }
+        "receipts.evidence.fileMap"
+        | "receipts.evidence.commands"
+        | "receipts.evidence.review"
+        | "receipts.evidence.check" => "\"off\"",
         "receipts.progressMinutes" => "20",
         "receipts.progressMode" => "\"time\"",
         "receipts.progressTokens" => "100000",

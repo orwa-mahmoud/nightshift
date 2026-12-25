@@ -6,10 +6,14 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::calendar::{civil_from_days, days_from_civil, month_days};
+use crate::calendar::{civil_from_days, days_from_civil, month_days, utc_epoch};
+use crate::line_ends::without_mark;
+use crate::schedule::{weekdays, CONTEXT_HEADING, PROMPT_HEADING};
 
 const MINUTE: i64 = 60;
 const HOUR: i64 = 60 * MINUTE;
+/// How a run that a closed app missed ended.
+const MISSED: &str = "missed";
 /// How far ahead to look for the next due day before deciding there is none.
 const SEARCH_DAYS: i64 = 400;
 /// The weekday names a weekly schedule lists, Sunday first.
@@ -114,7 +118,7 @@ pub struct Schedule {
     pub access: Option<String>,
     /// Queue a start that comes due while a prompt still works, instead of skipping it.
     pub queue: bool,
-    /// Start once for the times a closed app missed, instead of recording them missed.
+    /// Start once for the times that were missed, instead of recording them missed.
     pub run_missed: bool,
     pub limit_minutes: Option<i64>,
     /// Paused until this day, inclusive.
@@ -165,10 +169,11 @@ impl Schedule {
 /// A record's `key: value` lines, or its sections by lowercase heading, in order.
 pub type Fields = Vec<(String, String)>;
 
-/// A record's front matter and its `## Section` bodies.
+/// A record's front matter, and its prompt and context, each under its own heading. Any other heading
+/// is part of the text it stands in.
 #[must_use]
 pub fn read_record(text: &str) -> (Fields, Fields) {
-    let text = text.replace("\r\n", "\n");
+    let text = without_mark(text).replace("\r\n", "\n");
     let Some(c) = RECORD.captures(&text) else {
         return (Vec::new(), Vec::new());
     };
@@ -182,7 +187,8 @@ pub fn read_record(text: &str) -> (Fields, Fields) {
     let mut sections: Vec<(String, String)> = Vec::new();
     let mut current: Option<(String, Vec<&str>)> = None;
     for line in c[2].split('\n') {
-        if let Some(h) = line.strip_prefix("## ").filter(|h| !h.is_empty()) {
+        let own = [PROMPT_HEADING, CONTEXT_HEADING].contains(&line.trim_end());
+        if let Some(h) = line.strip_prefix("## ").filter(|_| own) {
             if let Some((name, lines)) = current.take() {
                 sections.push((name, lines.join("\n").trim().to_owned()));
             }
@@ -232,98 +238,159 @@ impl Invalid {
     }
 }
 
+fn bad(field: &str, value: &str) -> Invalid {
+    Invalid {
+        field: field.to_owned(),
+        value: value.to_owned(),
+    }
+}
+
+/// The front matter of a record, asked field by field. A field written twice says what its last line
+/// says, and an empty one is not there.
+struct Header(Fields);
+
+impl Header {
+    fn get(&self, field: &str) -> Option<String> {
+        self.0
+            .iter()
+            .rev()
+            .find(|(name, _)| name == field)
+            .map(|(_, value)| value.clone())
+            .filter(|value| !value.is_empty())
+    }
+
+    fn required(&self, field: &str) -> Result<String, Invalid> {
+        self.get(field).ok_or_else(|| bad(field, ""))
+    }
+
+    /// A field that has to say one of `words`, as it is written.
+    fn required_of(&self, field: &str, words: &[&str]) -> Result<String, Invalid> {
+        let value = self.required(field)?;
+        if words.contains(&value.as_str()) {
+            Ok(value)
+        } else {
+            Err(bad(field, &value))
+        }
+    }
+
+    /// One of the `words` a field may say, however it is capitalized; none when it is not there. A
+    /// word nobody knows is never taken for the default: a schedule meant to rest would start.
+    fn one_of(&self, field: &str, words: &[&str]) -> Result<Option<String>, Invalid> {
+        let Some(value) = self.get(field) else {
+            return Ok(None);
+        };
+        let word = value.to_lowercase();
+        if words.contains(&word.as_str()) {
+            Ok(Some(word))
+        } else {
+            Err(bad(field, &value))
+        }
+    }
+
+    /// A whole number from 1 on.
+    fn number(&self, field: &str) -> Result<Option<i64>, Invalid> {
+        let Some(value) = self.get(field) else {
+            return Ok(None);
+        };
+        match value.parse::<i64>() {
+            Ok(n) if n >= 1 && n.to_string() == value => Ok(Some(n)),
+            _ => Err(bad(field, &value)),
+        }
+    }
+
+    fn matching(&self, field: &str, pattern: &Regex) -> Result<Option<String>, Invalid> {
+        match self.get(field) {
+            Some(value) if !pattern.is_match(&value) => Err(bad(field, &value)),
+            other => Ok(other),
+        }
+    }
+
+    /// The words of a field that lists several, between commas.
+    fn list(&self, field: &str) -> Vec<String> {
+        listed(&self.get(field).unwrap_or_default())
+    }
+
+    /// The days a weekly schedule runs on, as the record keeps them.
+    fn weekdays(&self) -> Result<Vec<String>, Invalid> {
+        self.get("weekdays").map_or(Ok(Vec::new()), |said| {
+            weekdays(&said)
+                .map(|days| listed(&days))
+                .ok_or_else(|| bad("weekdays", &said))
+        })
+    }
+}
+
+fn listed(text: &str) -> Vec<String> {
+    text.split(',')
+        .map(str::trim)
+        .filter(|word| !word.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The fields a schedule of this cadence cannot do without.
+fn needed_by(cadence: Cadence) -> &'static [&'static str] {
+    match cadence {
+        Cadence::Minutes | Cadence::Hours => &["every"],
+        Cadence::Daily => &["time"],
+        Cadence::Weekly => &["time", "weekdays"],
+        Cadence::Monthly => &["time", "monthday"],
+        Cadence::Once => &["date"],
+    }
+}
+
 /// A schedule record.
 ///
 /// # Errors
 /// A field the timer cannot act on, by name.
 pub fn parse(text: &str, file: &str, project_path: Option<&str>) -> Result<Schedule, Invalid> {
     let (header, sections) = read_record(text);
-    let get = |k: &str| {
-        header
-            .iter()
-            .rev()
-            .find(|(n, _)| n == k)
-            .map(|(_, v)| v.clone())
-            .filter(|v| !v.is_empty())
-    };
-    let bad = |field: &str, value: &str| Invalid {
-        field: field.to_owned(),
-        value: value.to_owned(),
-    };
-    let required = |k: &str| get(k).ok_or_else(|| bad(k, ""));
-    let section = |k: &str| {
+    let header = Header(header);
+    let section = |name: &str| {
         sections
             .iter()
-            .find(|(n, _)| n == k)
+            .find(|(n, _)| n == name)
             .map(|(_, v)| v.clone())
     };
-    let cadence_word = required("cadence")?;
+    let cadence_word = header.required("cadence")?;
     let cadence = Cadence::from_word(&cadence_word).ok_or_else(|| bad("cadence", &cadence_word))?;
-    let number = |k: &str| -> Result<Option<i64>, Invalid> {
-        let Some(v) = get(k) else { return Ok(None) };
-        match v.parse::<i64>() {
-            Ok(n) if n >= 1 && n.to_string() == v => Ok(Some(n)),
-            _ => Err(bad(k, &v)),
-        }
-    };
-    let checked = |k: &str, pattern: &Regex| -> Result<Option<String>, Invalid> {
-        match get(k) {
-            Some(v) if !pattern.is_match(&v) => Err(bad(k, &v)),
-            other => Ok(other),
-        }
-    };
-    let created_text = required("created")?;
-    let created_at = parse_stamp(&created_text).ok_or_else(|| bad("created", &created_text))?;
-    let kind = required("kind")?;
-    if kind != "prompt" && kind != KIND_PLAN && kind != KIND_CLEAN {
-        return Err(bad("kind", &kind));
+    let created = header.required("created")?;
+    let created_at = parse_stamp(&created).ok_or_else(|| bad("created", &created))?;
+    let kind = header.required_of("kind", &["prompt", KIND_PLAN, KIND_CLEAN])?;
+    let scope = header.required_of("scope", &["project", "person"])?;
+    for field in needed_by(cadence) {
+        header.required(field)?;
     }
-    let scope = required("scope")?;
-    if scope != "project" && scope != "person" {
-        return Err(bad("scope", &scope));
-    }
-    let list = |k: &str| -> Vec<String> {
-        get(k)
-            .unwrap_or_default()
-            .split(',')
-            .map(str::trim)
-            .filter(|i| !i.is_empty())
-            .map(str::to_owned)
-            .collect()
-    };
     Ok(Schedule {
-        id: required("id")?,
-        name: required("name")?,
-        active: get("status").as_deref() != Some("paused"),
-        every: number("every")?,
-        time: checked("time", &TIME)?,
-        weekdays: list("weekdays")
-            .into_iter()
-            .map(|d| d.to_lowercase())
-            .collect(),
-        monthday: number("monthday")?,
-        date: checked("date", &DATE)?,
-        timezone: get("timezone"),
+        id: header.required("id")?,
+        name: header.required("name")?,
+        active: header.one_of("status", &["active", "paused"])?.as_deref() != Some("paused"),
+        every: header.number("every")?,
+        time: header.matching("time", &TIME)?,
+        weekdays: header.weekdays()?,
+        monthday: header.number("monthday")?,
+        date: header.matching("date", &DATE)?,
+        timezone: header.get("timezone"),
         prompt: section("prompt"),
-        plan: get("plan"),
-        skill: get("skill"),
+        plan: header.get("plan"),
+        skill: header.get("skill"),
         context: section("context"),
-        host: get("host"),
-        model: get("model"),
-        effort: get("effort"),
-        access: get("access"),
-        queue: get("overlap").as_deref() == Some("queue"),
-        run_missed: get("missed").as_deref() != Some("skip"),
-        limit_minutes: number("limit")?,
-        until: checked("until", &DATE)?,
-        projects: list("projects"),
+        host: header.get("host"),
+        model: header.get("model"),
+        effort: header.get("effort"),
+        access: header.get("access"),
+        queue: header.one_of("overlap", &["skip", "queue"])?.as_deref() == Some("queue"),
+        run_missed: header.one_of("missed", &["run", "skip"])?.as_deref() != Some("skip"),
+        limit_minutes: header.number("limit")?,
+        until: header.matching("until", &DATE)?,
+        projects: header.list("projects"),
         project_path: project_path.map(str::to_owned),
         file: file.to_owned(),
         cadence,
         kind,
         scope,
         created_at,
-        clean: get("clean").filter(|c| !c.is_empty()),
+        clean: header.get("clean"),
     })
 }
 
@@ -346,6 +413,14 @@ impl Start {
     #[must_use]
     pub fn is_open(&self) -> bool {
         self.ended.is_none() && self.outcome.is_none()
+    }
+
+    /// The last due time this start answers for. One that was missed stands for each due time from
+    /// its start through its end.
+    fn answers_through(&self) -> Option<i64> {
+        let missed = self.outcome.as_deref() == Some(MISSED);
+        let end = self.ended.as_ref().filter(|_| missed);
+        utc_epoch(end.unwrap_or(&self.started))
     }
 }
 
@@ -439,22 +514,61 @@ pub fn next_due(s: &Schedule, after: i64, zone: &dyn Zone) -> Option<i64> {
     None
 }
 
-/// Whether a pause holds at `at`: a paused schedule, or one paused until a day, through the end of
-/// that day on its clock.
-#[must_use]
-pub fn paused_at(s: &Schedule, at: i64, zone: &dyn Zone) -> bool {
-    if !s.active {
-        return true;
-    }
-    let Some(until) = &s.until else {
-        return false;
-    };
-    let w = zone.wall(at);
-    format!("{:04}-{:02}-{:02}", w.year, w.month, w.day) <= *until
+/// The last second of a pause that ends with the day `until`, on the zone's clock.
+fn pause_end(until: &str, zone: &dyn Zone) -> Option<i64> {
+    let mut parts = until.split('-').map(|p| p.parse::<i64>().ok());
+    let (year, month, day) = (parts.next()??, parts.next()??, parts.next()??);
+    let last_minute = zone.instant(Wall {
+        year,
+        month,
+        day,
+        hour: 23,
+        minute: 59,
+    });
+    Some(last_minute + MINUTE - 1)
 }
 
-/// The due times from `from` through `to`, oldest first: what a closed app missed.
-pub fn due_between<'a>(
+/// Whether a pause holds at `at`: one until a day, through the end of that day on the schedule's
+/// clock; any other, until the schedule is resumed.
+#[must_use]
+pub fn paused_at(s: &Schedule, at: i64, zone: &dyn Zone) -> bool {
+    match &s.until {
+        Some(until) => pause_end(until, zone).is_none_or(|end| at <= end),
+        None => !s.active,
+    }
+}
+
+/// The first time after `after` the schedule is due and no pause holds; `None` when there is none.
+#[must_use]
+pub fn next_start(s: &Schedule, after: i64, zone: &dyn Zone) -> Option<i64> {
+    let from = match &s.until {
+        Some(until) => after.max(pause_end(until, zone)?),
+        None if s.active => after,
+        None => return None,
+    };
+    next_due(s, from, zone)
+}
+
+/// The first and the last due time that was missed by `now`; `None` when none was. They
+/// count from the last one a start in `starts` answers for, or from when the schedule was `changed`,
+/// the later of the two: what it said before asks for nothing any more.
+#[must_use]
+pub fn missed(
+    s: &Schedule,
+    starts: &[Start],
+    changed: Option<i64>,
+    now: i64,
+    zone: &dyn Zone,
+) -> Option<(i64, i64)> {
+    let answered = starts.iter().filter_map(Start::answers_through).max();
+    let from = s.created_at.max(answered.max(changed).unwrap_or(0));
+    let mut due = due_between(s, from, now, zone).filter(|at| !paused_at(s, *at, zone));
+    let first = due.next()?;
+    Some((first, due.last().unwrap_or(first)))
+}
+
+/// The due times from `from` through `to`, oldest first.
+fn due_between<'a>(
     s: &'a Schedule,
     from: i64,
     to: i64,
@@ -466,7 +580,10 @@ pub fn due_between<'a>(
 
 #[cfg(test)]
 mod tests {
-    use super::{due_between, next_due, parse, parse_stamp, paused_at, Wall, Zone};
+    use super::{
+        due_between, missed, next_due, next_start, parse, parse_stamp, parse_start, paused_at,
+        Wall, Zone,
+    };
     use crate::calendar::{civil_from_days, days_from_civil};
 
     /// A zone with a fixed offset, in minutes.
@@ -526,6 +643,23 @@ mod tests {
     }
 
     #[test]
+    fn a_prompt_keeps_the_headings_written_in_it() {
+        let text = record("cadence: hours\nevery: 1").replace(
+            "Check.\n",
+            "## Goal\n\nCheck.\n\n## Rules\n\nChange nothing.\n\n## Context\n\n## Folders\n\nsrc\n",
+        );
+        // The second as Windows PowerShell saves it.
+        for text in [text.clone(), format!("\u{feff}{text}")] {
+            let s = parse(&text, "f.md", None).unwrap();
+            assert_eq!(
+                s.prompt.as_deref(),
+                Some("## Goal\n\nCheck.\n\n## Rules\n\nChange nothing.")
+            );
+            assert_eq!(s.context.as_deref(), Some("## Folders\n\nsrc"));
+        }
+    }
+
+    #[test]
     fn a_monthly_day_a_month_lacks_runs_on_its_last_day_and_intervals_count_from_creation() {
         let s = parse(
             &record("cadence: monthly\ntime: 06:00\nmonthday: 31"),
@@ -560,17 +694,86 @@ mod tests {
                 .field,
             "time"
         );
-        let s = parse(&record("cadence: daily\nuntil: 2026-12-05"), "f.md", None).unwrap();
-        assert!(paused_at(
-            &s,
-            parse_stamp("2026-12-05 23:59 (UTC+04:00)").unwrap(),
-            &Fixed(240)
-        ));
-        assert!(!paused_at(
-            &s,
-            parse_stamp("2026-12-06 00:00 (UTC+04:00)").unwrap(),
-            &Fixed(240)
-        ));
+    }
+
+    #[test]
+    fn a_schedule_edited_by_hand_rests_when_it_says_so_and_runs_on_the_day_it_names() {
+        let read = |extra: &str| parse(&record(extra), "f.md", None);
+        let daily = "cadence: daily\ntime: 07:30";
+        assert!(!read(&format!("{daily}\nstatus: Paused")).unwrap().active);
+        for (extra, field) in [
+            ("status: off", "status"),
+            ("overlap: wait", "overlap"),
+            ("missed: never", "missed"),
+        ] {
+            let refused = read(&format!("{daily}\n{extra}")).unwrap_err();
+            assert_eq!(refused.field, field);
+        }
+        // Nothing said would mean every minute.
+        assert_eq!(read("cadence: minutes").unwrap_err().field, "every");
+        let weekly = "cadence: weekly\ntime: 07:30\nweekdays:";
+        assert_eq!(
+            read(&format!("{weekly} Monday, Thursday"))
+                .unwrap()
+                .weekdays,
+            ["mon", "thu"]
+        );
+        assert_eq!(
+            read(&format!("{weekly} someday")).unwrap_err().field,
+            "weekdays"
+        );
+    }
+
+    #[test]
+    fn a_schedule_paused_until_a_day_starts_again_the_day_after() {
+        let zone = Fixed(240);
+        let at = |stamp: &str| parse_stamp(&format!("{stamp} (UTC+04:00)")).unwrap();
+        let paused = "cadence: daily\ntime: 07:30\nstatus: paused";
+        // As `ns schedule pause --until` writes it.
+        let until = parse(
+            &record(&format!("{paused}\nuntil: 2026-12-05")),
+            "f.md",
+            None,
+        )
+        .unwrap();
+        assert!(paused_at(&until, at("2026-12-05 23:59"), &zone));
+        assert!(!paused_at(&until, at("2026-12-06 00:00"), &zone));
+        assert_eq!(
+            next_start(&until, at("2026-12-02 09:00"), &zone),
+            Some(at("2026-12-06 07:30"))
+        );
+        let resumed_by_hand = parse(&record(paused), "f.md", None).unwrap();
+        assert_eq!(
+            next_start(&resumed_by_hand, at("2026-12-02 09:00"), &zone),
+            None
+        );
+    }
+
+    #[test]
+    fn a_missed_time_is_counted_once_and_never_from_before_the_schedule_changed() {
+        let zone = Fixed(0);
+        let at = |stamp: &str| parse_stamp(&format!("{stamp} (UTC+00:00)")).unwrap();
+        let s = parse(&record("cadence: daily\ntime: 02:00"), "f.md", None).unwrap();
+        let run = |rest: &str| {
+            let text = format!("---\nid: r1\nstarted: 2026-12-02T02:00:00Z\n{rest}---\n");
+            parse_start(&text, &["done", "missed"]).expect("a start")
+        };
+        let now = at("2026-12-06 12:00");
+        let through = |first: &str| Some((at(first), at("2026-12-06 02:00")));
+
+        let done = run("ended: 2026-12-04T02:30:00Z\noutcome: done\n");
+        assert_eq!(
+            missed(&s, &[done], None, now, &zone),
+            through("2026-12-03 02:00")
+        );
+        let closed = run("ended: 2026-12-05T02:00:00Z\noutcome: missed\n");
+        assert_eq!(
+            missed(&s, &[closed], None, now, &zone),
+            through("2026-12-06 02:00")
+        );
+        // Resumed, or given another time, after the last time it was due.
+        let changed = Some(at("2026-12-06 09:00"));
+        assert_eq!(missed(&s, &[], changed, now, &zone), None);
     }
 
     #[test]

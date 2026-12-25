@@ -389,7 +389,7 @@ pub fn moved_itself(site: &Site, before: &Snapshot) -> bool {
 #[must_use]
 pub fn pulse_fresh(site: &Site, interval_min: u64) -> bool {
     let window = i64::try_from(interval_min.saturating_mul(120)).unwrap_or(i64::MAX);
-    crate::shift_records::pulse_epoch(site).is_some_and(|e| crate::clock::epoch_now() - e < window)
+    crate::shift_records::pulse_epoch(site).is_some_and(|e| crate::clock::seconds_since(e) < window)
 }
 
 /// Whether the pulse is stale: older than two wake intervals, or never written that long after
@@ -397,9 +397,8 @@ pub fn pulse_fresh(site: &Site, interval_min: u64) -> bool {
 #[must_use]
 pub fn pulse_stale(site: &Site, interval_min: u64, clock: Option<i64>) -> bool {
     let window = i64::try_from(interval_min.saturating_mul(120)).unwrap_or(i64::MAX);
-    let now = crate::clock::epoch_now();
     if let Some(e) = crate::shift_records::pulse_epoch(site) {
-        return now - e >= window;
+        return crate::clock::seconds_since(e) >= window;
     }
     let armed = site
         .path("armed")
@@ -408,7 +407,7 @@ pub fn pulse_stale(site: &Site, interval_min: u64, clock: Option<i64>) -> bool {
         .and_then(|m| m.modified().ok())
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .and_then(|d| i64::try_from(d.as_secs()).ok());
-    now - armed.or(clock).unwrap_or(now) >= window
+    armed.or(clock).map_or(0, crate::clock::seconds_since) >= window
 }
 
 /// The conversation the record names, and the host that owns the shift.

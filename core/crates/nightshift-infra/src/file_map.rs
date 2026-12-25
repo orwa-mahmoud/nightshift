@@ -3,10 +3,10 @@
 
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 
 use nightshift_domain::file_map::{self as map, Kind, Row};
 
+use crate::git;
 use crate::receipt_files::write_block;
 use crate::records;
 use crate::shift_records::receipts;
@@ -35,14 +35,7 @@ fn set(site: &Site, key: &str, value: &str) -> std::io::Result<()> {
 }
 
 fn head(target: &Path) -> String {
-    Command::new("git")
-        .arg("-C")
-        .arg(target)
-        .args(["rev-parse", "--verify", "--quiet", "HEAD"])
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .map_or_default(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+    git::head(target).unwrap_or_default()
 }
 
 /// Record where the shift starts: the work target's HEAD, once per shift.
@@ -78,16 +71,7 @@ pub fn start(site: &Site) -> std::io::Result<()> {
 /// The files Git says changed between two commits, with their line counts.
 #[must_use]
 pub fn git_rows(dir: &Path, from: &str, to: &str) -> Option<Vec<Row>> {
-    let diff = |flag: &str| {
-        Command::new("git")
-            .arg("-C")
-            .arg(dir)
-            .args(["diff", "-M", flag, "-z", from, to])
-            .output()
-            .ok()
-            .filter(|o| o.status.success())
-            .map(|o| o.stdout)
-    };
+    let diff = |flag: &str| git::printed(dir, &["diff", "-M", flag, "-z", from, to]);
     Some(map::git_rows(&diff("--name-status")?, &diff("--numstat")?))
 }
 

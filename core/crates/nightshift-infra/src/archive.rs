@@ -8,10 +8,13 @@ use nightshift_domain::layout::records_in;
 use nightshift_domain::path_text::is_absolute;
 use nightshift_domain::schedule::date_ok;
 
+use crate::filed_copies::Copies;
+use crate::paths::shown;
 use crate::prefs::pref;
 use crate::sharing::{Repo, IGNORE_FILE};
 use crate::shift_folder::CLAIM;
 use crate::site::Site;
+use crate::state_dir::files_below;
 use crate::write;
 
 /// The folders of records in use, which the archive never shares.
@@ -190,19 +193,27 @@ fn named_dir(
     }
 }
 
-/// The archive folder the live shift `run` took while its records gave no id, as a filing that
-/// stopped before the first record moved leaves it: it holds nothing but that claim.
-fn begun_for(root: &Path, run: &str) -> Option<PathBuf> {
+/// The archive folder the live shift `run` took while its records gave no id: it holds nothing but
+/// that claim, as a filing that stopped before the first record moved leaves it, or copies the
+/// shift itself has on record. One that holds anything else is an earlier shift's of that name.
+fn begun_for(site: &Site, root: &Path, run: &str) -> Option<PathBuf> {
     let mut dirs: Vec<PathBuf> = fs::read_dir(root)
         .ok()?
         .filter_map(Result::ok)
         .map(|e| e.path())
         .collect();
     dirs.sort();
+    let copies = Copies::read(site.path("filed-copies"), site.state().root())
+        .unwrap_or_else(|e| {
+            eprintln!("nightshift: what {run} filed before cannot be read: {e}");
+            Copies::default()
+        })
+        .standing();
     dirs.into_iter().find(|dir| {
         !is_link(dir)
             && crate::records::field(&dir.join(CLAIM), CLAIMED_FOR).as_deref() == Some(run)
-            && !crate::shift_folder::holds_records(dir)
+            && (copies.iter().any(|copy| copy.starts_with(dir))
+                || !crate::shift_folder::holds_records(dir))
     })
 }
 
@@ -225,8 +236,8 @@ pub fn shares(site: &Site, path: &Path) -> bool {
     let Ok(rel) = path.strip_prefix(state) else {
         return false;
     };
-    let rel = rel.to_string_lossy().replace('\\', "/");
-    let hidden = crate::git::succeeds(state, &["check-ignore", "-q", "--no-index", "--", &rel]);
+    let rel = crate::paths::shown(rel);
+    let hidden = crate::git::ignored(state, &[], &[rel]).is_ok_and(|found| !found.is_empty());
     !hidden && Repo::of(site.workspace()).shared()
 }
 
@@ -304,10 +315,17 @@ pub fn share_tag() -> String {
 /// The archive root is refused or the folder could not be claimed.
 pub fn archive_dir(site: &Site, date: &str, id: &str, name: &str) -> Result<PathBuf, String> {
     let root = root(site).ok_or_else(|| root_outside(site))?;
-    let run = site.selected_shift().filter(|_| id == "unknown");
-    if let Some(own) = folder_of(site, id).or_else(|| begun_for(&root, run.as_deref()?)) {
+    if let Some(own) = folder_of(site, id) {
         return Ok(own);
     }
+    let run = site.selected_shift();
+    if let Some(own) = run.as_deref().and_then(|run| begun_for(site, &root, run)) {
+        if id != "unknown" {
+            write::replace(&own.join(CLAIM), &claim_of(id, None)).map_err(|e| e.to_string())?;
+        }
+        return Ok(own);
+    }
+    let run = run.filter(|_| id == "unknown");
     let tag = if site_shares(site, "summaries") {
         if id == "unknown" {
             share_tag()
@@ -408,7 +426,7 @@ pub fn archived_policy(site: &Site, id: &str) -> Option<PathBuf> {
         .into_iter()
         .flatten()
         .find_map(|folder| policy_in(&folder, id));
-    filed.or_else(|| first_named(root, &format!("shift-policy-{id}.json")))
+    filed.or_else(|| first_named(&root, &format!("shift-policy-{id}.json")))
 }
 
 /// The shift policy of shift `id` in its filed folder, under any name it has been filed by.
@@ -427,33 +445,17 @@ fn policy_in(folder: &Path, id: &str) -> Option<PathBuf> {
 }
 
 /// The first file called `name` anywhere under `root`, in path order.
-fn first_named(root: PathBuf, name: &str) -> Option<PathBuf> {
-    let mut found: Vec<PathBuf> = Vec::new();
-    let mut stack = vec![root];
-    while let Some(d) = stack.pop() {
-        for e in fs::read_dir(&d)
-            .into_iter()
-            .flatten()
-            .filter_map(Result::ok)
-        {
-            let p = e.path();
-            if e.file_type().is_ok_and(|t| t.is_dir()) {
-                stack.push(p);
-            } else if e.file_name().to_string_lossy() == name {
-                found.push(p);
-            }
-        }
-    }
-    found.into_iter().min()
+fn first_named(root: &Path, name: &str) -> Option<PathBuf> {
+    files_below(root)
+        .filter(|e| e.file_name().to_string_lossy() == name)
+        .map(|e| e.path())
+        .min()
 }
 
 /// The folder, relative to the state folder, a live record at `record` is kept in.
 fn live_dir(record: &Path, ns: &Path) -> Option<String> {
     let rel = record.strip_prefix(ns).ok()?;
-    Some(
-        rel.parent()
-            .map_or_default(|p| p.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/")),
-    )
+    Some(rel.parent().map_or_default(shown))
 }
 
 /// A live record's text with its links repointed for where its copy `filed` sits inside
@@ -504,35 +506,21 @@ pub fn relocate_text(
     group: &Path,
     ns: &Path,
 ) -> Option<String> {
-    let link_name = |path: &Path| {
-        path.to_string_lossy()
-            .replace(std::path::MAIN_SEPARATOR, "/")
-    };
     let from = filed.strip_prefix(group).ok()?;
-    let dir = from.parent().map_or_default(link_name);
+    let dir = from.parent().map_or_default(shown);
     let depth = filed
         .strip_prefix(ns)
         .ok()?
         .parent()
         .map_or(0, |path| path.components().count());
     let back = "../".repeat(depth);
-    let mut moved = std::collections::HashSet::new();
-    let mut stack = vec![group.to_path_buf()];
-    while let Some(d) = stack.pop() {
-        for e in fs::read_dir(&d)
-            .into_iter()
-            .flatten()
-            .filter_map(Result::ok)
-        {
-            let p = e.path();
+    let moved = files_below(group)
+        .filter(|e| {
             let name = e.file_name().to_string_lossy().into_owned();
-            if e.file_type().is_ok_and(|t| t.is_dir()) {
-                stack.push(p);
-            } else if !name.starts_with('.') && !name.ends_with(".original.md") {
-                moved.insert(p.strip_prefix(group).map_or_default(link_name));
-            }
-        }
-    }
+            !name.starts_with('.') && !name.ends_with(".original.md")
+        })
+        .map(|e| e.path().strip_prefix(group).map_or_default(shown))
+        .collect();
     let r = nightshift_domain::archive::Relocation {
         back,
         dir,

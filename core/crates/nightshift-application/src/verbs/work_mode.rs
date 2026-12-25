@@ -53,5 +53,12 @@ pub fn run(args: &[String]) -> u8 {
             eprintln!("work-mode: cannot read {project}");
             1
         }
+        Err(ProposeError::Refused(at, why)) => {
+            eprintln!(
+                "work-mode: Git does not work in the repository {}: {why}",
+                at.display()
+            );
+            1
+        }
     }
 }

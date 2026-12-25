@@ -7,8 +7,7 @@ use nightshift_domain::agent_line;
 
 fn line(site: &Site, punch: &str, gone: &Gone) -> String {
     let Gone { agent, item } = gone;
-    let host = agents::worker_result(site, agent, "host").unwrap_or_default();
-    let after = agents::taken_over_by(punch, item, &host).map_or_else(
+    let after = agents::taken_over_by(punch, item, &agents::seat(site, agent)).map_or_else(
         || "The item names nobody to take over: read the worker-output.log in its folder, then start the agent again or work the item yourself.".to_owned(),
         |command| format!("Hand the item to its fallback now, before you review or merge anything: {command}"),
     );
@@ -23,16 +22,14 @@ pub(super) fn notice(site: &Site) -> String {
     let Some(run) = site.selected_shift() else {
         return String::new();
     };
-    let read = |key: &str| {
-        site.path(key)
-            .and_then(|p| std::fs::read_to_string(p).ok())
-            .unwrap_or_default()
-    };
-    let gone = agents::gone_unsaid(site, &run, &read("shift-log"));
+    let gone = agents::gone_unsaid(site, &run, &crate::shift_log::text(site));
     if gone.is_empty() {
         return String::new();
     }
-    let punch = read("punch-list");
+    let punch = site
+        .path("punch-list")
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .unwrap_or_default();
     gone.iter()
         .map(|(agent, said)| {
             crate::shift_log::note_stamped(site, said);

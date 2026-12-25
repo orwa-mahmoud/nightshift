@@ -40,13 +40,18 @@ fn texts(value: &Value, out: &mut Vec<String>) {
     }
 }
 
+/// `text` in small letters, each character still one, so a place in it is the same place in `text`.
+fn lowered(text: &str) -> impl Iterator<Item = char> + '_ {
+    text.chars().map(|c| c.to_lowercase().next().unwrap_or(c))
+}
+
 /// What was said around the first place `text` holds `find`, without regard to case, `around`
 /// characters on each side.
 fn excerpt(text: &str, find: &str, around: usize) -> Option<String> {
     let chars: Vec<char> = text.chars().collect();
-    let lower: Vec<char> = text.to_lowercase().chars().collect();
-    let wanted: Vec<char> = find.to_lowercase().chars().collect();
-    if wanted.is_empty() || lower.len() != chars.len() {
+    let lower: Vec<char> = lowered(text).collect();
+    let wanted: Vec<char> = lowered(find).collect();
+    if wanted.is_empty() {
         return None;
     }
     let at = lower
@@ -172,30 +177,41 @@ fn search(site: &Site, asked: &Asked) -> Option<usize> {
         .collect();
     for transcript in transcripts {
         kept_here = true;
-        let Ok(text) = fs::read_to_string(&transcript) else {
-            continue;
-        };
-        for piece in mentions(&text, asked) {
-            shown += 1;
-            println!("excerpt {shown}: {piece}");
-            if shown >= asked.max {
-                return Some(shown);
+        let read = nightshift_infra::growing_file::first_to_last(&transcript, |lines| {
+            for piece in mentions(lines, asked).take(asked.max - shown) {
+                shown += 1;
+                println!("excerpt {shown}: {piece}");
             }
+        });
+        if let Err(e) = read {
+            eprintln!("{} cannot be read: {e}", transcript.display());
+        }
+        if shown >= asked.max {
+            return Some(shown);
         }
     }
     kept_here.then_some(shown)
 }
 
 /// The excerpts of a transcript's lines that mention what is asked, in the order they were said.
-fn mentions<'a>(text: &'a str, asked: &'a Asked) -> impl Iterator<Item = String> + 'a {
-    let find = asked.find.to_lowercase();
-    text.lines()
-        .filter(move |l| l.to_lowercase().contains(&find))
+fn mentions<'a>(
+    lines: impl Iterator<Item = String> + 'a,
+    asked: &'a Asked,
+) -> impl Iterator<Item = String> + 'a {
+    let find: String = lowered(&asked.find).collect();
+    // A transcript's line is JSON, which writes a quote or a backslash with another in front.
+    let written = Value::from(find.as_str()).to_string();
+    let written = written[1..written.len() - 1].to_owned();
+    lines
+        .filter(move |l| {
+            let line: String = lowered(l).collect();
+            line.contains(&find) || line.contains(&written)
+        })
         .flat_map(|line| {
             let mut said = Vec::new();
-            match serde_json::from_str::<Value>(line) {
+            match serde_json::from_str::<Value>(&line) {
                 Ok(value) => texts(&value, &mut said),
-                Err(_) => said.push(line.to_owned()),
+                Err(_) => said.push(line),
             }
             said.into_iter()
                 .filter_map(|s| excerpt(&s, &asked.find, asked.around))
@@ -204,7 +220,7 @@ fn mentions<'a>(text: &'a str, asked: &'a Asked) -> impl Iterator<Item = String>
 
 #[cfg(test)]
 mod tests {
-    use super::excerpt;
+    use super::*;
 
     #[test]
     fn an_excerpt_shows_as_much_around_the_words_as_asked() {
@@ -215,5 +231,22 @@ mod tests {
         let wide = excerpt(&said, "deploy key", 2_000).expect("found");
         assert_eq!(wide, said, "a context wider than the text shows all of it");
         assert_eq!(excerpt(&said, "missing", 300), None);
+    }
+
+    #[test]
+    fn quoted_words_a_windows_path_and_a_text_in_turkish_are_found() {
+        let said = r#"İşlem: keep "Night Mode" in C:\work\app"#;
+        let transcript = serde_json::json!({ "message": { "content": said } }).to_string();
+        for find in [r#""night mode""#, r"c:\work\app", "işlem"] {
+            let asked = Asked {
+                project: PathBuf::new(),
+                run: String::new(),
+                find: find.to_owned(),
+                max: DEFAULT_MAX,
+                around: DEFAULT_AROUND,
+            };
+            let found: Vec<String> = mentions([transcript.clone()].into_iter(), &asked).collect();
+            assert_eq!(found, [said], "{find}");
+        }
     }
 }

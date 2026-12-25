@@ -24,8 +24,8 @@ the workspace and `$NS`, its `.nightshift/` folder. `$SHIFT` below is the folder
 Windows: `$env:NIGHTSHIFT_SHIFT`), and `ns path <key>` prints where a file is (`ns path --list` names
 every key). The working directory persists between calls, so never use a bare relative path.
 
-When the core this copy runs is not installed, `ns` says so and names the plugin's README: relay its
-lines to the user and stop; the user installs the core as the README says, then runs setup again.
+When the core this copy runs is not installed, `ns` says so and names the command that installs it: relay
+its lines to the user and stop; the user installs the core, then runs setup again.
 
 The records go into `.nightshift/` in the project unless the owner chose otherwise. When they name another
 folder, or another workspace whose records to use, or when a command says the project's storage location or
@@ -37,7 +37,7 @@ first. Never make `.nightshift/` beside a folder that was chosen.
 Before creating or changing any file, resolve the project root to an absolute path. If it is under
 `/workspace/scratch/`, this is a disposable ChatGPT scratch workspace that cannot affect the user's
 repository. **Stop immediately: create no `$NS/` directory, rules, settings, receipts repo,
-or other files.** Tell the user directly:
+or other files.** Tell the user:
 
 > Nightshift needs a persistent software project workspace. This ChatGPT conversation is using a
 > temporary workspace, so files created here will not affect your repository.
@@ -45,8 +45,7 @@ or other files.** Tell the user directly:
 > Open your project in Codex (a Git repository or a persistent local folder), or start Codex connected to its GitHub repository. Then mention
 > Nightshift and say: “Set up Nightshift in this project.”
 
-Leave Claude Code out of this ChatGPT-specific redirect: the user is already in an OpenAI
-product, so give them the shortest OpenAI-native route. Do not infer “temporary” merely because the
+Leave Claude Code out of this redirect: the user is already in an OpenAI product. Do not infer “temporary” merely because the
 project is not a git repository — local non-git projects and the recommended parent-workspace
 layout remain valid. Only a path under `/workspace/scratch/` stops Setup, never another folder whose name
 or place looks temporary.
@@ -68,6 +67,8 @@ or a folder that could be either mode), explain it and ask before persisting it;
   (research, docs, audits, planning): `ns work-target --path <folder> --mode artifact`. Say so plainly:
   gates, commits, and stack detection that require Git do not apply; an item completes with its receipt.
 - scratch (`ns work-mode` exits 2) — stop; create nothing.
+- an error that Git does not work in the repository — tell the owner Git's words and stop until it is
+  settled; it is a repository, so never record `artifact` for it.
 
 Never persist an ambiguous mode until the owner confirms. Never `git init` a notes folder to change an artifact proposal into repository mode.
 On a later Setup, keep the recorded mode and targets unless the owner explicitly changes them; running
@@ -123,8 +124,8 @@ repository, or to take in shared rules, plans or catalogs a pull changed, read
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/setup/sharing.md`. Show the preview first, and apply only on the
 owner's yes.
 
-Without sharing (the shipped default) the records stay the owner's alone: `ns scaffold` keeps a folder it
-makes out of Git in this clone, and prints `hidden`. Only when it prints `warn` instead, append the line it
+Without sharing (the shipped default) the records stay the owner's alone: the command that makes the
+folder, `ns work-target` or `ns scaffold`, keeps it out of Git in this clone, and prints `hidden`. Only when it prints `warn` instead, append the line it
 names to the repository's `.gitignore`, once.
 
 Copy `$NIGHTSHIFT_PLUGIN_ROOT/config/nightshift-rules-template.json` to
@@ -280,22 +281,20 @@ object; report a broken one plainly — never half-apply it.
 
 The template's `$schema` field points at
 `$NIGHTSHIFT_PLUGIN_ROOT/config/nightshift-rules.schema.json` so editors
-catch invalid names, types, and values; it is ignored at runtime. Editor discovery is documented
-in https://github.com/orwa-mahmoud/nightshift/blob/main/docs/knobs.md.
+catch invalid names, types, and values; it is ignored at runtime.
 
-The rules file is portable across hosts, so never generate a host-specific copy. Its `toolDeny`
-map carries three native question names: `AskUserQuestion` for Claude Code, `request_user_input`
+One rules file serves every host. Its `toolDeny` map carries three native question names: `AskUserQuestion` for Claude Code, `request_user_input`
 for Codex, and `AskQuestion` for Cursor. A non-empty value denies that exact tool with the owner's
 message; an empty value allows it. All three entries stay present so deleting a key can never
 activate an invisible default. JSON has no comments; the schema descriptions and
 https://github.com/orwa-mahmoud/nightshift/blob/main/docs/knobs.md#tool-rules are the inline help.
 
 The hooks read this file directly on every tool call: an owner's edit applies from their very next
-action. Nothing is synced anywhere, nothing needs a restart, and there is no second copy. Env vars
-of the matching names (`NIGHTSHIFT_FORBIDDEN_COMMANDS`, `NIGHTSHIFT_TOOL_RULES`, …) remain
-session-start overrides for tests and one-off exceptions — say so only if asked. If Claude Code's local
-project settings still carry `NIGHTSHIFT_*` env keys an earlier version
-synced from this file, offer to remove them on the defaults screen: the file is the one copy.
+action, with no second copy and no restart. Env vars of the matching names
+(`NIGHTSHIFT_FORBIDDEN_COMMANDS`, `NIGHTSHIFT_TOOL_RULES`, …) remain session-start overrides for tests
+and one-off exceptions — say so only if asked. If Claude Code's local project settings still carry
+`NIGHTSHIFT_*` env keys an earlier version synced from this file, offer to remove them on the defaults
+screen: the file is the one copy.
 
 **On a site that already has its rules file,** or when the owner names a rule profile, read
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/setup/rerun.md` before showing the defaults screen: it says how to

@@ -6,7 +6,7 @@ import { SOURCE_LANGUAGE } from "./languages";
 /** Every word file, each loaded on its own: a page asks for its areas first, in the active language. */
 const WORD_FILES = import.meta.glob<Record<string, unknown>>("../locales/*/*.json", { import: "default" });
 
-export const wordFileLoader = (language: string, namespace: string) => WORD_FILES[`../locales/${language}/${namespace}.json`];
+const wordFileLoader = (language: string, namespace: string) => WORD_FILES[`../locales/${language}/${namespace}.json`];
 
 const wordFilesBackend: BackendModule = {
   type: "backend",

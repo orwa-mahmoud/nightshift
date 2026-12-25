@@ -1,7 +1,7 @@
 import type { ShiftSummary } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { List, Stack, Text } from "@mantine/core";
-import { parseInline, plainText } from "@shared/markdown/parse";
+import { plainWords } from "@shared/markdown/parse";
 import { owesEvidence } from "@shared/shifts/standing";
 import { Section } from "@shared/ui/Section";
 import { useTranslation } from "react-i18next";
@@ -15,7 +15,7 @@ export const LackingEvidence = ({ shift }: Readonly<{ shift: ShiftSummary }>) =>
       <List size="sm" spacing={4}>
         {shift.evidenceMissing?.map((item) => (
           <List.Item key={item}>
-            <bdi>{plainText(parseInline(item))}</bdi>
+            <bdi>{plainWords(item)}</bdi>
           </List.Item>
         ))}
       </List>

@@ -2,6 +2,8 @@
 //! lines `key: value` (or `key:` when empty), then a line `---`. A file that does not open and close
 //! that way has no header, so every field is empty and so is the body.
 
+use crate::line_ends::without_mark;
+
 fn bare(line: &str) -> &str {
     line.strip_suffix('\r').unwrap_or(line)
 }
@@ -32,8 +34,22 @@ fn field_key(line: &str) -> Option<&str> {
 fn field_value(line: &str) -> &str {
     let text = bare(line);
     text.find(':').map_or("", |colon| {
-        text[colon + 1..].strip_prefix(' ').unwrap_or("")
+        let value = &text[colon + 1..];
+        value.strip_prefix(' ').unwrap_or(value)
     })
+}
+
+/// The header line that holds the field `key`: the first written as records are, else one a person
+/// wrote by hand, such as `status:approved` or `Status: approved`.
+fn field_at(header: &[&str], key: &str) -> Option<usize> {
+    let by_hand = |line: &str| {
+        line.split_once(':')
+            .is_some_and(|(name, _)| name.trim().eq_ignore_ascii_case(key))
+    };
+    header
+        .iter()
+        .position(|l| field_key(l) == Some(key))
+        .or_else(|| header.iter().position(|l| by_hand(l)))
 }
 
 /// The lines of a file as awk reads them, and whether its last byte is a newline.
@@ -49,7 +65,7 @@ fn lines(text: &str) -> (Vec<&str>, bool) {
 }
 
 fn closing(lines: &[&str]) -> Option<usize> {
-    if !lines.first().is_some_and(|l| is_fence(l)) {
+    if !lines.first().is_some_and(|l| is_fence(without_mark(l))) {
         return None;
     }
     lines
@@ -75,10 +91,8 @@ pub fn get(text: &str, key: &str) -> String {
     let Some(close) = closing(&lines) else {
         return String::new();
     };
-    lines[1..close]
-        .iter()
-        .find(|l| field_key(l) == Some(key))
-        .map_or_default(|l| field_value(l).to_owned())
+    let header = &lines[1..close];
+    field_at(header, key).map_or_default(|at| field_value(header[at]).to_owned())
 }
 
 /// The words after the header, without the navigation line; empty when there is no header.
@@ -111,7 +125,7 @@ pub fn set(text: &str, key: &str, value: &str) -> Option<String> {
         }
     };
     let mut out: Vec<String> = lines.iter().map(|l| (*l).to_owned()).collect();
-    if let Some(at) = (1..close).find(|&i| field_key(lines[i]) == Some(key)) {
+    if let Some(at) = field_at(&lines[1..close], key).map(|at| at + 1) {
         out[at] = written(cr(lines[at]));
     } else {
         let mut ending = cr(lines[close]);
@@ -144,6 +158,29 @@ pub fn write(fields: &[(&str, &str)], body: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Windows PowerShell writes the mark before a file it is asked to save as UTF-8.
+    #[test]
+    fn a_header_after_a_byte_order_mark_is_read_and_changed() {
+        let text = "\u{feff}---\nstatus: open\n---\n# Title\n";
+        assert_eq!(get(text, "status"), "open");
+        let next = set(text, "status", "approved").expect("the field is set");
+        assert_eq!(next, text.replace("open", "approved"));
+        let found = crate::plan_records::decision("inbox/decisions/title-ab12.md", text);
+        assert!(found.is_some_and(|d| d.title == "Title"));
+    }
+
+    #[test]
+    fn a_field_written_by_hand_is_read_and_changed_in_its_place() {
+        for line in ["status:approved", "Status: approved", "status : approved"] {
+            let text = format!("---\nkind: decision\n{line}\n---\n# Title\n");
+            assert_eq!(get(&text, "status"), "approved", "{line}");
+            assert_eq!(
+                set(&text, "status", "rejected").as_deref(),
+                Some("---\nkind: decision\nstatus: rejected\n---\n# Title\n")
+            );
+        }
+    }
 
     #[test]
     fn fields_read_and_change_in_place() {

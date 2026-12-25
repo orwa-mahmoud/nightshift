@@ -90,6 +90,18 @@ describe("a decision a shift asks about, live", () => {
     expect(within(card).getByTestId("card-countdown")).toHaveTextContent("3:59 left");
   });
 
+  it("still shows the card where the browser refuses to make a notification from a page, as a phone's does", async () => {
+    const refusing = Object.assign(vi.fn(() => { throw new TypeError("Illegal constructor"); }), { permission: "granted" });
+    vi.stubGlobal("Notification", refusing);
+    vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    serve([ASKED]);
+    renderWithProviders(<LiveCards />);
+    expect(await screen.findByTestId("live-card")).toHaveTextContent("Keep the column name");
+    await waitFor(() => { expect(refusing).toHaveBeenCalled(); });
+    expect(screen.getByTestId("live-card")).toBeInTheDocument();
+  });
+
   it("reads the same deadline again after the page is loaded again", async () => {
     serve([ASKED]);
     const first = renderWithProviders(<LiveCards />);

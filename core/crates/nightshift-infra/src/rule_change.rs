@@ -10,21 +10,20 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::layout;
+use nightshift_domain::line_ends::without_mark;
 use nightshift_domain::owner_request::BUILT_IN;
 use nightshift_domain::rule_effect::{self, At};
 use nightshift_domain::rule_schema::{self, Rule};
 use serde_json::{Map, Value};
 
 use crate::decisions::ParkNotice;
-use crate::lock::PidLock;
+use crate::lock::{PidLock, LONG_WAIT};
 use crate::offered_models::{self, Standing};
 use crate::rule_values::{self, built_in};
 use crate::rules_loader::{self, load, Strictness};
 use crate::site::Site;
 use crate::{catalog, policy_write, profile, shift_log, work_target, write};
 
-/// How often the site lock is tried, a fifth of a second apart.
-const LOCK_TRIES: u32 = 50;
 /// The schema the plugin ships for the rules file.
 const SCHEMA: &str =
     include_str!("../../../../plugins/nightshift/config/nightshift-rules.schema.json");
@@ -107,7 +106,8 @@ pub fn live_shifts(site: &Site) -> Vec<Site> {
 pub fn document(file: &Path) -> Result<Map<String, Value>, String> {
     let text =
         fs::read_to_string(file).map_err(|e| format!("{} cannot be read: {e}", file.display()))?;
-    serde_json::from_str(&text).map_err(|e| format!("{} cannot be read: {e}", file.display()))
+    serde_json::from_str(without_mark(&text))
+        .map_err(|e| format!("{} cannot be read: {e}", file.display()))
 }
 
 /// What the rules in force for `site` state for `rule`, from the narrowest file that states it.
@@ -188,6 +188,59 @@ pub fn schema() -> Result<Value, String> {
 fn named<'a>(schema: &'a Value, name: &str) -> Result<Rule<'a>, String> {
     rule_schema::find(schema, name)
         .ok_or_else(|| format!("{}; {ALL_RULES}", rule_schema::no_rule(schema, name)))
+}
+
+/// What the rules files of `site` hold that its shift cannot use: a name that is no rule, and a value
+/// its rule does not take or the code that reads it cannot work with, one line each. A line of the
+/// member settings or of the shift's own rules opens with the file.
+///
+/// # Errors
+/// The schema or a file cannot be read.
+pub fn unusable(site: &Site) -> Result<Vec<String>, String> {
+    let schema = schema()?;
+    let shared = site.path("rules");
+    let mut lines = Vec::new();
+    for file in rules_loader::layers(site)? {
+        let found = unusable_in(site, &schema, &document(&file)?);
+        lines.extend(found.into_iter().map(|line| {
+            if shared.as_ref() == Some(&file) {
+                line
+            } else {
+                format!("{}: {line}", file.display())
+            }
+        }));
+    }
+    Ok(lines)
+}
+
+fn unusable_in(site: &Site, schema: &Value, doc: &Map<String, Value>) -> Vec<String> {
+    let mut lines = Vec::new();
+    unknown(schema, doc, "", &mut lines);
+    for leaf in rule_schema::leaves(schema, &[]) {
+        let Some(rule) = rule_schema::find(schema, &leaf.name) else {
+            continue;
+        };
+        if let Some(value) = rule.of(doc) {
+            let checked = rule
+                .held(&value)
+                .and_then(|()| rule_values::usable(site, &rule, &value));
+            lines.extend(checked.err());
+        }
+    }
+    lines
+}
+
+/// Each name in `block`, the one `at` leads to, that is no rule, those of its own blocks included.
+fn unknown(schema: &Value, block: &Map<String, Value>, at: &str, lines: &mut Vec<String>) {
+    // A name such as `$schema` is for the editor the file is written in.
+    for (key, value) in block.iter().filter(|(key, _)| !key.starts_with('$')) {
+        let name = format!("{at}{key}");
+        if rule_schema::find(schema, &name).is_none() {
+            lines.push(rule_schema::no_rule(schema, &name));
+        } else if let Value::Object(inner) = value {
+            unknown(schema, inner, &format!("{name}."), lines);
+        }
+    }
 }
 
 /// Whether `value` can be given to `rule` at `at`, and each part of a block to the rule it is for.
@@ -312,8 +365,7 @@ fn put_back(file: &Path, text: Option<&str>) -> std::io::Result<()> {
 /// # Errors
 /// Another command holds it.
 pub(crate) fn hold(site: &Site) -> Result<PidLock, String> {
-    site.path("lock")
-        .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))
+    site.hold(LONG_WAIT)
         .ok_or_else(|| {
             "another Nightshift command holds this project's lock; wait a moment, then run this again".to_owned()
         })

@@ -14,13 +14,11 @@ use nightshift_domain::policy::ShiftPolicy;
 use serde_json::{json, Map, Value};
 
 use crate::clock::{self, Precision};
-use crate::lock::PidLock;
+use crate::lock::LONG_WAIT;
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 use crate::{shift_log, write};
 
-/// How often the site lock is tried, a fifth of a second apart.
-const LOCK_TRIES: u32 = 50;
 const SECONDS_PER_HOUR: i64 = 3_600;
 const NO_DEADLINE: &str =
     "this shift has no deadline: it ends when its last item is done, so there is nothing to extend";
@@ -204,10 +202,9 @@ fn finish(site: &Site, change: &Change) -> Result<(), String> {
         set_in_policy(&file, change.to.into())?;
     }
     // A finish that stopped after its line wrote it already.
-    let logged = site
-        .path("shift-log")
-        .and_then(|l| fs::read_to_string(l).ok())
-        .is_some_and(|t| t.lines().any(|l| l.ends_with(&change.line)));
+    let logged = shift_log::text(site)
+        .lines()
+        .any(|l| l.ends_with(&change.line));
     if !logged {
         shift_log::append(site, &change.line)
             .map_err(|e| format!("the shift log could not be written: {e}"))?;
@@ -318,10 +315,9 @@ pub fn preview(site: &Site, ask: &Ask) -> Result<Extended, String> {
 pub fn extend(site: &Site, ask: &Ask, said: &str) -> Result<Extended, String> {
     let at = record(site)
         .ok_or("this project's records are in an earlier layout; run ns migrate-state, then run this again")?;
-    let _held = site
-        .path("lock")
-        .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))
-        .ok_or("another Nightshift command holds this project's lock; wait a moment, then run this again")?;
+    let _held = site.hold(LONG_WAIT).ok_or(
+        "another Nightshift command holds this project's lock; wait a moment, then run this again",
+    )?;
     // The shift may have ended while the lock was held.
     if let Some(why) = refused(site) {
         return Err(why);

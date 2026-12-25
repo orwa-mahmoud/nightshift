@@ -72,7 +72,7 @@ pub fn id_ok(id: &str) -> bool {
 /// The whole number `v` within `min..=max`, without leading zeros.
 #[must_use]
 pub fn whole(v: &str, min: u64, max: u64) -> Option<String> {
-    if v.is_empty() || v.len() > 9 || !v.bytes().all(|c| c.is_ascii_digit()) {
+    if v.is_empty() || !v.bytes().all(|c| c.is_ascii_digit()) {
         return None;
     }
     let n: u64 = v.parse().ok()?;
@@ -85,10 +85,16 @@ pub fn plain(s: &str, max: usize) -> bool {
     !s.is_empty() && s.chars().count() <= max && !s.chars().any(char::is_control)
 }
 
+/// The heading a record's prompt stands under.
+pub const PROMPT_HEADING: &str = "## Prompt";
+/// The heading a record's context stands under.
+pub const CONTEXT_HEADING: &str = "## Context";
+
 /// Whether text carries no line that is one of a record's own headings.
 #[must_use]
 pub fn no_marker(s: &str) -> bool {
-    !s.lines().any(|l| l == "## Prompt" || l == "## Context")
+    !s.lines()
+        .any(|l| l == PROMPT_HEADING || l == CONTEXT_HEADING)
 }
 
 fn trim_blank(s: &str) -> &str {
@@ -189,7 +195,7 @@ pub fn when(
 }
 
 /// A prompt record's prompt and context, read from its body: the title line, then `## Prompt`,
-/// then optionally `## Context`, each followed by one blank line. `None` when the body has no
+/// then optionally `## Context`, each followed by one blank line, whatever ends its lines have. `None` when the body has no
 /// prompt heading.
 #[must_use]
 pub fn prompt_parts(body: &str) -> Option<(String, String)> {
@@ -205,7 +211,7 @@ pub fn prompt_parts(body: &str) -> Option<(String, String)> {
     }
     let mut phase = Phase::Title;
     let (mut prompt, mut context): (Vec<&str>, Vec<&str>) = (Vec::new(), Vec::new());
-    for line in body.split_terminator('\n') {
+    for line in body.lines() {
         let mut line_phase = phase;
         loop {
             match line_phase {
@@ -215,14 +221,14 @@ pub fn prompt_parts(body: &str) -> Option<(String, String)> {
                     line_phase = Phase::Mark;
                     continue;
                 }
-                Phase::Mark if line == "## Prompt" => phase = Phase::AfterPrompt,
+                Phase::Mark if line == PROMPT_HEADING => phase = Phase::AfterPrompt,
                 Phase::Mark => return None,
                 Phase::AfterPrompt if line.is_empty() => phase = Phase::Prompt,
                 Phase::AfterPrompt => {
                     line_phase = Phase::Prompt;
                     continue;
                 }
-                Phase::Prompt if line == "## Context" => phase = Phase::AfterContext,
+                Phase::Prompt if line == CONTEXT_HEADING => phase = Phase::AfterContext,
                 Phase::Prompt => {
                     phase = Phase::Prompt;
                     prompt.push(line);
@@ -279,6 +285,8 @@ mod tests {
         assert!(utc_ok("2026-12-12T08:00:00Z") && !utc_ok("2026-12-12 08:00:00"));
         assert_eq!(whole("007", 1, 31).as_deref(), Some("7"));
         assert_eq!(whole("32", 1, 31), None);
+        let tokens = "1200000000";
+        assert_eq!(whole(tokens, 0, 1_000_000_000_000).as_deref(), Some(tokens));
         assert_eq!(
             weekdays(" Friday,mon , wed").as_deref(),
             Some("mon,wed,fri")
@@ -294,6 +302,11 @@ mod tests {
         assert_eq!(
             prompt_parts(body),
             Some(("fix the tests\nthen lint".into(), "the repo".into()))
+        );
+        // As Git writes the file on Windows.
+        assert_eq!(
+            prompt_parts(&body.replace('\n', "\r\n")),
+            prompt_parts(body)
         );
         assert_eq!(prompt_parts("# Plan only\n"), None);
     }

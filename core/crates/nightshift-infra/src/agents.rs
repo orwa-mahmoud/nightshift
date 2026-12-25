@@ -21,6 +21,13 @@ pub fn of(site: &Site, parent: &str) -> Vec<String> {
         .collect()
 }
 
+/// Whether the shift `site` selects is an agent's: a Builder's, a Reviewer's or a Judge's.
+#[must_use]
+pub fn is_agent(site: &Site) -> bool {
+    site.selected_shift()
+        .is_some_and(|run| site.layout().agent_field(&run, "parent").is_some())
+}
+
 /// The last `field=` value of an agent's worker-result record.
 #[must_use]
 pub fn worker_result(site: &Site, agent: &str, field: &str) -> Option<String> {
@@ -32,6 +39,23 @@ pub fn worker_result(site: &Site, agent: &str, field: &str) -> Option<String> {
         .next_back()
         .filter(|v| !v.is_empty())
         .map(str::to_owned)
+}
+
+/// Add `field=value` to an agent's worker-result record. The record keeps its date, which shows when
+/// the agent last wrote.
+///
+/// # Errors
+/// The agent has no worker result, or it could not be written.
+pub fn add_to_result(site: &Site, agent: &str, field: &str, value: &str) -> std::io::Result<()> {
+    use std::io::Write as _;
+    let file = site
+        .for_shift(agent)
+        .path("worker-result")
+        .ok_or_else(|| std::io::Error::other("this layout keeps no worker result"))?;
+    let mut out = std::fs::OpenOptions::new().append(true).open(&file)?;
+    let written = out.metadata()?.modified()?;
+    out.write_all(format!("{field}={value}\n").as_bytes())?;
+    out.set_modified(written)
 }
 
 /// The agent id of the coordinator's subagent that works `agent`, as its record names it; `None`
@@ -175,10 +199,7 @@ pub fn gone_why(site: &Site, agent: &str) -> Option<Why> {
     if !run.is_live() || !started || busy(site, agent) {
         return None;
     }
-    let log = run
-        .path("shift-log")
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .unwrap_or_default();
+    let log = crate::shift_log::text(&run);
     let left = last_said(&log, agent).and_then(|line| Left::of_line(&line));
     Some(left.map_or(Why::Crashed, |l| l.why))
 }
@@ -238,9 +259,30 @@ fn flags(seat: &HostSeat) -> String {
     out
 }
 
-/// Who takes the item over after `host` dropped out: the entry after it in the item's order, which
-/// opens with its worker. The contract's order stands for an item that names none.
-fn next(punch: &str, item: &str, host: &str) -> Option<HostSeat> {
+/// The host an agent was started on, with the model and the effort it was asked to use.
+#[must_use]
+pub fn seat(site: &Site, agent: &str) -> HostSeat {
+    let field = |key| site.layout().agent_field(agent, key);
+    HostSeat {
+        host: worker_result(site, agent, "host")
+            .or_else(|| field("host"))
+            .unwrap_or_default(),
+        model: field("model"),
+        effort: field("effort"),
+    }
+}
+
+/// Whether `entry` of a fallback order is the seat `was`: a model or an effort it leaves open is any.
+fn names(entry: &HostSeat, was: &HostSeat) -> bool {
+    let same = |said: Option<&str>, used: Option<&str>| said.is_none() || said == used;
+    entry.host == was.host
+        && same(entry.model.as_deref(), was.model.as_deref())
+        && same(entry.effort.as_deref(), was.effort.as_deref())
+}
+
+/// Who takes the item over after `was` dropped out: the entry after it in the item's order, or the
+/// first when it is none of them. The contract's order stands for an item that names none.
+fn next(punch: &str, item: &str, was: &HostSeat) -> Option<HostSeat> {
     let plan = plan_records::plan("", punch, None);
     let roles = &plan
         .items
@@ -254,16 +296,16 @@ fn next(punch: &str, item: &str, host: &str) -> Option<HostSeat> {
     };
     let from = fallback
         .iter()
-        .position(|seat| seat.host == host)
+        .position(|entry| names(entry, was))
         .map_or(0, |at| at + 1);
     fallback.get(from).cloned()
 }
 
-/// The command that hands `item` to who takes it over after `host` dropped out, as the punch list
+/// The command that hands `item` to who takes it over after `was` dropped out, as the punch list
 /// says; `None` when it names nobody more.
 #[must_use]
-pub fn taken_over_by(punch: &str, item: &str, host: &str) -> Option<String> {
-    next(punch, item, host).map(|seat| format!("ns start-agent --item {item} {}", flags(&seat)))
+pub fn taken_over_by(punch: &str, item: &str, was: &HostSeat) -> Option<String> {
+    next(punch, item, was).map(|seat| format!("ns start-agent --item {item} {}", flags(&seat)))
 }
 
 /// Whether the shift log's `log` last has an agent leave its item before it was done, with nobody
@@ -339,11 +381,8 @@ pub fn wait_for_start(site: &Site) {
     let Some(agent) = site.selected_shift() else {
         return;
     };
-    let told = || {
-        site.path("shift-log")
-            .and_then(|log| std::fs::read_to_string(log).ok())
-            .is_some_and(|log| last_said(&log, &agent).is_some_and(|line| line.took_up()))
-    };
+    let told =
+        || last_said(&crate::shift_log::text(site), &agent).is_some_and(|line| line.took_up());
     let stopped = || site.path("stop").is_some_and(|s| s.exists());
     // Asked in this order: the line is written before its writer ends.
     while starting(site, &agent) && !told() && !stopped() {
@@ -363,10 +402,7 @@ pub fn left(site: &Site, why: Why, said: Option<String>) {
     if site.path("ended").is_some_and(|e| e.is_file()) {
         return;
     }
-    let told = site
-        .path("shift-log")
-        .and_then(|log| std::fs::read_to_string(log).ok())
-        .unwrap_or_default();
+    let told = crate::shift_log::text(site);
     if last_said(&told, &run).is_some_and(|line| Left::of_line(&line).is_some()) {
         return;
     }
@@ -390,12 +426,13 @@ pub fn leaving(rc: i32, words: &str) -> (Why, Option<String>) {
 }
 
 /// The end of what a worker's CLI printed: the error its last JSON result tells, else its last
-/// lines in plain words.
+/// lines in plain words. Its words begin `from` bytes into `log`, as
+/// [`output_from`](crate::worker::output_from) gives it.
 #[must_use]
-pub fn last_words(log: &std::path::Path) -> String {
+pub fn last_words_from(log: &std::path::Path, from: u64) -> String {
     const TAIL: u64 = 16 * 1024;
     const LINES: usize = 4;
-    let text = crate::limits::tail_of_lines(log, TAIL).unwrap_or_default();
+    let text = crate::limits::tail_of_lines_from(log, from, TAIL).unwrap_or_default();
     crate::worker::error_result(&text).unwrap_or_else(|| {
         let mut lines: Vec<&str> = text
             .lines()
@@ -437,25 +474,48 @@ pub fn last_wrote(site: &Site, agent: &str) -> Option<std::time::SystemTime> {
         .max()
 }
 
+/// The field of a worker result that says when the computer last woke while the agent was at work.
+const WOKE: &str = "woke";
+
+/// The computer slept until `at`, and the agents of the shift `site` selects with it: the silence of
+/// each one at work is counted from there.
+pub fn woke(site: &Site, at: i64) {
+    let shift = site.selected_shift().unwrap_or_default();
+    for agent in of(site, &shift).iter().filter(|a| running(site, a)) {
+        if let Err(e) = add_to_result(site, agent, WOKE, &at.to_string()) {
+            eprintln!("nightshift: the time the computer slept counts as silence of {agent}: {e}");
+        }
+    }
+}
+
+/// Since when an agent is silent: when it last wrote something, or when the computer woke since.
+fn silent_since(site: &Site, agent: &str) -> Option<std::time::SystemTime> {
+    let woke = worker_result(site, agent, WOKE)
+        .and_then(|at| at.parse().ok())
+        .map(|at| std::time::UNIX_EPOCH + std::time::Duration::from_secs(at));
+    last_wrote(site, agent).max(woke)
+}
+
 /// Whether an agent is running and wrote something within the idle window. One that went quiet for
 /// longer no longer counts as at work, as the watchman judges a session.
 #[must_use]
 pub fn at_work(site: &Site, agent: &str) -> bool {
     // When it wrote is asked first: whether it runs may take reading the end of its transcript.
-    last_wrote(site, agent).is_some_and(|at| !past_window(site, at)) && running(site, agent)
+    silent_since(site, agent).is_some_and(|at| !past_window(site, at)) && running(site, agent)
 }
 
-/// When an agent last wrote something, once that is longer ago than the idle window.
+/// Since when an agent is silent, once that is longer ago than the idle window.
 #[must_use]
 pub fn quiet_since(site: &Site, agent: &str) -> Option<std::time::SystemTime> {
-    last_wrote(site, agent).filter(|at| past_window(site, *at))
+    silent_since(site, agent).filter(|at| past_window(site, *at))
 }
 
 /// Whether `at` is longer ago than the idle window.
 fn past_window(site: &Site, at: std::time::SystemTime) -> bool {
     let window = u64::try_from(crate::idle::window(site)).unwrap_or(0) * 60;
-    // A file dated after this moment was written just now.
-    at.elapsed().is_ok_and(|quiet| quiet.as_secs() >= window)
+    // A file dated after this moment was written before the clock was set back.
+    let quiet = at.elapsed().unwrap_or_else(|ahead| ahead.duration());
+    quiet.as_secs() >= window
 }
 
 /// Whether an agent may still write to its shift's records: its process lives, it is a subagent at
@@ -550,7 +610,12 @@ pub fn status_line(site: &Site, agent: &str) -> String {
         "ended".to_owned()
     } else if running(site, agent) {
         let worker = subagent(site, agent).map_or_else(
-            || format!("pid {}", lease::load(&run).map_or_default(|l| l.pid)),
+            || {
+                // An agent of the owner's own command holds no lease: its worker's record names it.
+                let held = lease::load(&run).map(|l| l.pid).filter(|p| !p.is_empty());
+                let pid = held.or_else(|| worker_result(site, agent, "pid"));
+                format!("pid {}", pid.unwrap_or_default())
+            },
             |id| format!("subagent {id}"),
         );
         format!("running ({worker}){}", progress(site, agent))
@@ -587,4 +652,31 @@ pub fn status_line(site: &Site, agent: &str) -> String {
         "{}, {state}{branch} ({agent})",
         nightshift_domain::agent_line::title(agent)
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_item_goes_to_the_next_model_of_the_same_host_and_then_on() {
+        let punch = "## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n  - Builder: claude model opus\n  - Fallback: claude model sonnet; claude model haiku; codex\n";
+        let after = |model: &str| {
+            let was = HostSeat {
+                host: "claude".to_owned(),
+                model: Some(model.to_owned()),
+                effort: None,
+            };
+            next(punch, "aa11", &was).map(|seat| flags(&seat))
+        };
+        assert_eq!(
+            after("opus").as_deref(),
+            Some("--host claude --model sonnet")
+        );
+        assert_eq!(
+            after("sonnet").as_deref(),
+            Some("--host claude --model haiku")
+        );
+        assert_eq!(after("haiku").as_deref(), Some("--host codex"));
+    }
 }

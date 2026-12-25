@@ -50,7 +50,7 @@ struct Field<'a> {
 
 /// The header's lines and the text after it; `None` when the text does not open with a header.
 fn split(text: &str) -> Option<(Vec<&str>, &str)> {
-    let mut rest = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let mut rest = crate::line_ends::without_mark(text);
     let first = rest.split_inclusive('\n').next()?;
     if first.trim_end() != "---" {
         return None;

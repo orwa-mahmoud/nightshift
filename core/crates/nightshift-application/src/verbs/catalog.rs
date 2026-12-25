@@ -14,13 +14,12 @@ use nightshift_domain::template_copy;
 use nightshift_infra::catalog::{self, Reach, Scope};
 use nightshift_infra::catalog_shape::{self as shape, Stop};
 use nightshift_infra::labels::{PRIORITIES, TAGS};
-use nightshift_infra::lock::PidLock;
+use nightshift_infra::lock::LONG_WAIT;
 use nightshift_infra::site::Site;
 use nightshift_infra::{ids, write};
 
 const USAGE: &str = include_str!("../../usage/catalog.txt");
 const PREFIX: &str = "catalog";
-const LOCK_TRIES: u32 = 50;
 /// What can be done to a catalog's own folders.
 const ACTIONS: [&str; 10] = [
     "folder", "move", "copy", "new", "save", "hide", "show", "delete", "use", "order",
@@ -261,8 +260,7 @@ fn use_in_plan(a: &Args, g: &Ground) -> Result<String, Stop> {
     let entry = in_force(a, g)?;
     let source = read(&entry.file)?;
     let _lock = site
-        .path("lock")
-        .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))
+        .hold(LONG_WAIT)
         .ok_or_else(|| Stop::Refused("the lock is busy; run this again".into()))?;
     super::note_new_plan(site, &a.plan);
     let started = nightshift_infra::plans::start_named(site, &a.plan)

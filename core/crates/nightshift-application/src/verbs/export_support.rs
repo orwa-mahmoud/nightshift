@@ -15,8 +15,7 @@ use nightshift_infra::rules_loader::{ingest, json_text};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::{has_link, no_records, records_folder, workspace_root};
 use nightshift_infra::{
-    clock, lease, plugin, policy_view, rules_check, shift_records, state_dir, status, work_target,
-    worker, write,
+    clock, lease, plugin, policy_view, rules_check, state_dir, status, work_target, worker, write,
 };
 
 const USAGE: &str = include_str!("../../usage/export-support.txt");
@@ -126,22 +125,30 @@ fn bundle(site: &Site, host: &Path, link: &str) -> (String, String) {
     } else {
         nightshift_domain::put!(out, "work_target: {}\n", token(&target));
     }
+    let several = match site.selected_shift() {
+        Some(_) => Vec::new(),
+        None => site.planned_shifts(),
+    };
+    if several.is_empty() {
+        shift_lines(&mut out, site);
+    }
+    for (place, shift) in several.iter().enumerate() {
+        nightshift_domain::put!(out, "\n== shift {} of {} ==\n", place + 1, several.len());
+        shift_lines(&mut out, &site.for_shift(shift));
+    }
+    (stamp, out)
+}
+
+/// What the bundle says of the shift `site` resolves in.
+fn shift_lines(out: &mut String, site: &Site) {
     out.push_str("\n== markers ==\n");
-    marker(&mut out, site, "armed", "armed", "yes", "no", true);
-    marker(&mut out, site, "ended", "ended", "yes", "no", true);
-    marker(&mut out, site, "stop", "stop", "yes", "no", false);
+    marker(out, site, "armed", "armed", "yes", "no", true);
+    marker(out, site, "ended", "ended", "yes", "no", true);
+    marker(out, site, "stop", "stop", "yes", "no", false);
+    marker(out, site, "session-end", "session_end", "yes", "no", true);
+    marker(out, site, "pulse", "shift_pulse", "yes", "no", true);
     marker(
-        &mut out,
-        site,
-        "session-end",
-        "session_end",
-        "yes",
-        "no",
-        true,
-    );
-    marker(&mut out, site, "pulse", "shift_pulse", "yes", "no", true);
-    marker(
-        &mut out,
+        out,
         site,
         "session",
         "session_record",
@@ -149,9 +156,9 @@ fn bundle(site: &Site, host: &Path, link: &str) -> (String, String) {
         "absent",
         true,
     );
-    lease_lines(&mut out, site);
+    lease_lines(out, site);
     marker(
-        &mut out,
+        out,
         site,
         "watchman",
         "watchman_pidfile",
@@ -159,9 +166,9 @@ fn bundle(site: &Site, host: &Path, link: &str) -> (String, String) {
         "absent",
         true,
     );
-    rules_lines(&mut out, site);
-    policy_lines(&mut out, site);
-    evidence_lines(&mut out, site);
+    rules_lines(out, site);
+    policy_lines(out, site);
+    evidence_lines(out, site);
     out.push_str("\n== runtime log ==\nomitted\n\n== watchman reason ==\n");
     let code: String = site
         .path("watch-reason")
@@ -179,7 +186,6 @@ fn bundle(site: &Site, host: &Path, link: &str) -> (String, String) {
     } else {
         nightshift_domain::put!(out, "code: {code}\nlabel: {}\n", watch_reason::label(&code));
     }
-    (stamp, out)
 }
 
 fn lease_lines(out: &mut String, site: &Site) {
@@ -252,23 +258,10 @@ fn evidence_lines(out: &mut String, site: &Site) {
     if let Some(idle) = status::idle_sentence(site) {
         nightshift_domain::put!(out, "{idle}\n");
     }
-    let activity =
-        shift_records::pulse_epoch(site).map_or_else(|| "none".to_owned(), |p| p.to_string());
-    nightshift_domain::put!(out, "last activity: {activity}\n");
+    nightshift_domain::put!(out, "last activity: {}\n", status::last_activity(site));
     nightshift_domain::put!(out, "last checkpoint: {}\n", worker::checkpoint_token(site));
     nightshift_domain::put!(out, "stall attempts: {}\n", status::stall_attempts(site));
-    let caps = site.path("capabilities").unwrap_or_default();
-    if state_dir::is_plain_file(&caps) {
-        let n = fs::read_to_string(&caps)
-            .ok()
-            .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
-            .and_then(|v| v.get("items").cloned())
-            .map_or(0, |items| match items {
-                serde_json::Value::Array(a) => a.len(),
-                serde_json::Value::Object(o) => o.len(),
-                serde_json::Value::String(s) => s.chars().count(),
-                _ => 0,
-            });
+    if let Some(n) = status::tooling_items(site) {
         nightshift_domain::put!(out, "inventory items: {n}\n");
     } else {
         out.push_str("inventory items: omitted\n");

@@ -377,6 +377,7 @@ fn decision_file_id(path: &str) -> String {
 /// One decision file; `None` for one without front matter or an id.
 #[must_use]
 pub fn decision(path: &str, markdown: &str) -> Option<Decision> {
+    let markdown = crate::line_ends::without_mark(markdown);
     let text = crate::nav::without(&markdown.replace("\r\n", "\n"));
     let rest = text.strip_prefix("---\n")?;
     let end = rest.find("\n---\n")?;
@@ -768,6 +769,15 @@ mod card_tests {
             ""
         );
         assert_eq!(answered(""), "");
+    }
+
+    #[test]
+    fn the_condition_of_an_answer_is_read_from_a_file_saved_with_windows_line_ends() {
+        let text = "# Cap it?\n\n## Answer\n\naccepted by Ana\n\nYes, but only at night.\n";
+        assert_eq!(
+            crate::decision::said_in(&text.replace('\n', "\r\n")),
+            "Yes, but only at night."
+        );
     }
 
     #[test]

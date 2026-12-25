@@ -9,6 +9,7 @@ import type { ReactNode } from "react";
 import { WAITS_COLOR } from "@shared/approval/asks";
 import { SESSION_STATE_COLORS } from "./session-state";
 import type { ChatPlace } from "./chat-place";
+import { plainWords } from "@shared/markdown/parse";
 
 /** The conversation's name, that its agent is at work or waits for the person, and the ways to move it to another place. */
 export const ChatHeader = ({ session, sessionId, place, purpose, working, waits, onMove, options }: Readonly<{
@@ -30,7 +31,7 @@ export const ChatHeader = ({ session, sessionId, place, purpose, working, waits,
   /** The shift it is about by its title, and by its id until that is known. */
   const shiftName = (id: string): string => {
     const title = (shifts.data?.shifts ?? []).find((shift) => shift.id === id)?.title ?? "";
-    return title === "" ? leftToRight(id) : inOwnOrder(title);
+    return title === "" ? leftToRight(id) : inOwnOrder(plainWords(title));
   };
   return (
     <Group justify="space-between" gap="xs" wrap="nowrap">

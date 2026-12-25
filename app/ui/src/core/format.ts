@@ -5,6 +5,15 @@ const LATIN_DIGITS = { numberingSystem: "latn" } as const;
 /** What the language writes between the thousands of a number, such as the comma in 12,000. */
 export const thousandsMark = (language: string): string => new Intl.NumberFormat(language, LATIN_DIGITS).formatToParts(10_000).find((part) => part.type === "group")?.value ?? "";
 
+/** The comma of each language that has its own; the others write a comma and a space. */
+const LIST_COMMAS: Readonly<Record<string, string>> = { ar: "، ", ja: "、", zh: "、" };
+
+/** What the language writes between two names of a list. */
+export const listComma = (language: string): string => LIST_COMMAS[language] ?? ", ";
+
+/** Names one after another with the language's own comma, and no "and" before the last. */
+export const formatNames = (language: string, names: readonly (string | number)[]): string => names.join(listComma(language));
+
 export const formatNumber = (language: string, value: number, options: Intl.NumberFormatOptions = {}): string =>
   new Intl.NumberFormat(language, { ...options, ...LATIN_DIGITS }).format(value);
 
@@ -16,40 +25,42 @@ export const parseRecordTime = (value: string): Date => {
   return new Date(day === undefined || time === undefined || offset === undefined ? value : `${day}T${time}${offset}`);
 };
 
+/** `at` as `format` writes it; `value` as it was written when it names no moment, such as a day a record puts in a thirteenth month. */
+const written = (value: Date | string, at: Date, format: Intl.DateTimeFormat): string => (typeof value === "string" && Number.isNaN(at.getTime()) ? value : format.format(at));
+
+const momentOf = (value: Date | string): Date => (typeof value === "string" ? parseRecordTime(value) : value);
+
 /** A calendar date written as YYYY-MM-DD, such as Dec 11, 2026; it names a day, not an instant, so no time zone moves it. */
 export const formatCalendarDate = (language: string, value: string): string =>
-  new Intl.DateTimeFormat(language, { dateStyle: "medium", timeZone: "UTC", ...LATIN_DIGITS }).format(new Date(`${value}T00:00:00Z`));
+  written(value, new Date(`${value}T00:00:00Z`), new Intl.DateTimeFormat(language, { dateStyle: "medium", timeZone: "UTC", ...LATIN_DIGITS }));
 
 const DATE_ALONE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A day and time, on the reader's clock or on `timeZone`'s; the day alone when that is all that was recorded. */
 export const formatDateTime = (language: string, value: Date | string, timeZone?: string): string => {
   if (typeof value === "string" && DATE_ALONE.test(value.trim())) return formatCalendarDate(language, value.trim());
-  const at = typeof value === "string" ? parseRecordTime(value) : value;
-  // A time written by hand that names no instant reads as it was written.
-  if (typeof value === "string" && Number.isNaN(at.getTime())) return value;
-  return new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short", ...(timeZone === undefined ? {} : { timeZone }), ...LATIN_DIGITS }).format(at);
+  return written(value, momentOf(value), new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short", ...(timeZone === undefined ? {} : { timeZone }), ...LATIN_DIGITS }));
 };
 
 /** A day as a heading reads it, such as Thursday, Dec 11, 2026. */
 export const formatDay = (language: string, value: Date | string): string =>
-  new Intl.DateTimeFormat(language, { weekday: "long", year: "numeric", month: "short", day: "numeric", ...LATIN_DIGITS }).format(typeof value === "string" ? parseRecordTime(value) : value);
+  written(value, momentOf(value), new Intl.DateTimeFormat(language, { weekday: "long", year: "numeric", month: "short", day: "numeric", ...LATIN_DIGITS }));
 
 /** The time of day alone, such as 8:00 PM. */
 export const formatTime = (language: string, value: Date | string): string =>
-  new Intl.DateTimeFormat(language, { timeStyle: "short", ...LATIN_DIGITS }).format(typeof value === "string" ? parseRecordTime(value) : value);
+  written(value, momentOf(value), new Intl.DateTimeFormat(language, { timeStyle: "short", ...LATIN_DIGITS }));
 
 /** The local calendar day an instant falls on, as a key two instants of one day share. */
 export const dayKey = (value: Date | string): string => {
-  const date = typeof value === "string" ? parseRecordTime(value) : value;
+  const date = momentOf(value);
   return `${String(date.getFullYear())}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 };
 
 /** From one instant to another, the day said once when both fall on it, as the language writes a range. */
 export const formatDateRange = (language: string, start: Date | string, end: Date | string, timeZone?: string): string =>
   new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short", ...(timeZone === undefined ? {} : { timeZone }), ...LATIN_DIGITS }).formatRange(
-    typeof start === "string" ? parseRecordTime(start) : start,
-    typeof end === "string" ? parseRecordTime(end) : end,
+    momentOf(start),
+    momentOf(end),
   );
 
 const HOUR_MINUTES = 60;

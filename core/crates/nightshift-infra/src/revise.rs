@@ -9,8 +9,10 @@
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
+use crate::open_files::patiently;
 use crate::process::{pid_alive, Alive};
 use crate::state_dir::is_plain_file;
 
@@ -25,6 +27,10 @@ const MEANWHILE: &str = "meanwhile";
 const LINGER: Duration = Duration::from_millis(25);
 /// How often another writer may take the record's name before this one gives up.
 const TRIES: u8 = 50;
+
+/// Held by the thread that changes a record: what it sets aside is named by the process, so the
+/// threads of one take turns.
+static IN_TURN: Mutex<()> = Mutex::new(());
 
 /// What became of a record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -133,7 +139,7 @@ fn place(
         }
         // Numbered by what is set aside already, so it takes nothing's place.
         let meanwhile = beside(path, &format!("{MEANWHILE}{}", asides.len()))?;
-        match fs::rename(path, &meanwhile) {
+        match patiently(|| fs::rename(path, &meanwhile)) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
             moved => moved?,
         }
@@ -200,9 +206,10 @@ pub fn revise(path: &Path, seen: &[u8], now: Option<&[u8]>) -> io::Result<Revise
             format!("{} is not a plain file", path.display()),
         ));
     }
+    let _held = IN_TURN.lock().unwrap_or_else(PoisonError::into_inner);
     let was = beside(path, WAS)?;
     fs::write(beside(path, NEXT)?, b"")?;
-    fs::rename(path, &was)?;
+    patiently(|| fs::rename(path, &was))?;
     let old = fs::read(&was)?;
     let mut asides = vec![Aside {
         file: was,

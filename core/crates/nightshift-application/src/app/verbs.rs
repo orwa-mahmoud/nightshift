@@ -11,6 +11,18 @@ use crate::dispatch::ARGS_ON_INPUT;
 
 /// How long one verb may run before it is stopped.
 const VERB_TIMEOUT: Duration = Duration::from_secs(60);
+/// The verbs whose time grows with the project: a start runs its checks and makes its worktree, and
+/// the others move, copy or delete its records and worktrees.
+const LONG_VERBS: [&str; 6] = [
+    "start-shift",
+    crate::verbs::archive_receipts::VERB,
+    "clean",
+    "migrate-state",
+    "release-worktrees",
+    "retain-history",
+];
+/// How long one of [`LONG_VERBS`] may run: stopped part way, it leaves its work half done.
+const LONG_VERB_TIMEOUT: Duration = Duration::from_hours(1);
 /// The most of a verb's output the app reads.
 const OUTPUT_LIMIT: usize = 16 * 1024 * 1024;
 /// The most of a refused verb's error output the log keeps.
@@ -51,6 +63,15 @@ pub fn run(project: &Path, args: &[String], env: &[(String, String)]) -> Result<
     launch(&installed, owner.as_deref(), project, args, env)
 }
 
+/// How long the verb `name` may run.
+fn time_for(name: &str) -> Duration {
+    if LONG_VERBS.contains(&name) {
+        LONG_VERB_TIMEOUT
+    } else {
+        VERB_TIMEOUT
+    }
+}
+
 /// Run `ns <args>` with `installed`, for `host` when the verb runs for one.
 fn launch(
     installed: &Installed,
@@ -77,22 +98,22 @@ fn launch(
         cmd.env(k, v);
     }
     let verb = args.first().map_or("", String::as_str);
-    let done =
-        nightshift_infra::process::run_bounded_on(cmd, Some(input), VERB_TIMEOUT, OUTPUT_LIMIT)
-            .map_err(|e| {
-                eprintln!(
-                    "ns ui: ns {verb} could not start in {}: {e}",
-                    project.display()
-                );
-                VerbError::Refused {
-                    code: None,
-                    stderr: e.to_string(),
-                }
-            })?;
+    let limit = time_for(verb);
+    let done = nightshift_infra::process::run_bounded_on(cmd, Some(input), limit, OUTPUT_LIMIT)
+        .map_err(|e| {
+            eprintln!(
+                "ns ui: ns {verb} could not start in {}: {e}",
+                project.display()
+            );
+            VerbError::Refused {
+                code: None,
+                stderr: e.to_string(),
+            }
+        })?;
     if done.timed_out {
         eprintln!(
             "ns ui: ns {verb} ran past {}s in {}",
-            VERB_TIMEOUT.as_secs(),
+            limit.as_secs(),
             project.display()
         );
         return Err(VerbError::Refused {

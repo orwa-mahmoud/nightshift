@@ -1,6 +1,6 @@
 # Auto-add seatbelt (frozen)
 
-The model installs. The command only captures a write surface, diffs it, and restores.
+The model installs. The command only captures a write surface, diffs it, and restores or keeps it.
 
 ## CLI
 
@@ -8,6 +8,7 @@ The model installs. The command only captures a write surface, diffs it, and res
 ns provision --project DIR baseline --surface PATH [PATH ...]
 ns provision --project DIR baseline --surface PATH [--surface PATH ...]
 ns provision --project DIR diff
+ns provision --project DIR keep
 ns provision --project DIR rollback
 ns provision --project DIR recover
 ```
@@ -23,8 +24,10 @@ path) · `3` a restore that could not be proven.
 ## Skill loop
 
 Inspect the package manager → choose a compatible tool → `baseline` the files that will
-change → install → smoke → `diff` → record → tooling commit. On smoke or commit failure,
+change → install → smoke → `diff` → record → tooling commit → `keep`. On smoke or commit failure,
 `rollback` must actually run. Write `$NS/runtime/capabilities.json` only after the commit succeeds.
+`keep` settles the install, so no later rollback undoes it. One install is open at a time: `baseline`
+refuses while an earlier one changed a file and is not settled.
 Do not ask the owner to install Python or `jq`. No pinned recipe runner.
 
 [`tooling-hints.md`](tooling-hints.md) names the tools commonly used per ecosystem. It is a

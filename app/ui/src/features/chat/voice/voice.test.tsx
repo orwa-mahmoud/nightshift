@@ -7,7 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { VoiceEnginesProvider } from "@shared/voice/context";
 import { LISTEN_PROBLEMS } from "@shared/voice/port";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { fakeVoiceEngine } from "../../../../test/fake-voice-engine";
 import { stubFetch } from "../../../../test/fetch-stub";
 import { renderWithProviders } from "../../../../test/render";
@@ -146,6 +146,37 @@ describe("speaking a message and hearing the answer", () => {
     expect(box).toHaveValue("First thought second thought");
   });
 
+  it("hears once when the microphone is pressed again before the browser has ended the first listening", async () => {
+    const fake = fakeVoiceEngine({ slowToEnd: true });
+    start(fake);
+    await composer();
+    await waitFor(() => { expect(microphone()).toHaveAttribute("aria-pressed", "false"); });
+    fireEvent.pointerDown(microphone(), { button: 0, pointerId: 1 });
+    fireEvent.pointerUp(microphone(), { pointerId: 1 });
+    fireEvent.pointerDown(microphone(), { button: 0, pointerId: 1 });
+    expect(fake.heardIn()).toHaveLength(1);
+    act(() => { fake.endListening(); });
+    expect(fake.isListening()).toBe(true);
+    expect(fake.heardIn()).toHaveLength(2);
+    fireEvent.pointerUp(microphone(), { pointerId: 1 });
+    act(() => { fake.endListening(); });
+    expect(fake.isListening()).toBe(false);
+  });
+
+  it("keeps the words still being made out when the panel closes", async () => {
+    const fake = fakeVoiceEngine({ slowToEnd: true });
+    const { unmount } = start(fake);
+    await userEvent.type(await composer(), "Open");
+    await waitFor(() => { expect(microphone()).toHaveAttribute("aria-pressed", "false"); });
+    fireEvent.pointerDown(microphone(), { button: 0, pointerId: 1 });
+    unmount();
+    act(() => { fake.say("the decisions"); });
+    act(() => { fake.endListening(); });
+    start(fake);
+    expect(await composer()).toHaveValue("Open the decisions");
+    expect(fake.isListening()).toBe(false);
+  });
+
   it("asks before the first use, and a refusal leaves the microphone off with the reason", async () => {
     voice = DEFAULT_VOICE;
     const fake = fakeVoiceEngine();
@@ -246,6 +277,19 @@ describe("speaking a message and hearing the answer", () => {
     expect(screen.getByTestId("read-aloud")).toHaveAttribute("aria-pressed", "false");
   });
 
+  it("stops reading once no conversation is on the page to stop it from", async () => {
+    const fake = fakeVoiceEngine();
+    const { unmount } = start(fake);
+    await screen.findByText("Two shifts ended.");
+    await userEvent.click(screen.getByTestId("read-aloud"));
+    vi.useFakeTimers();
+    unmount();
+    expect(fake.speaking()).toHaveLength(1);
+    vi.runAllTimers();
+    vi.useRealTimers();
+    expect(fake.speaking()).toEqual([]);
+  });
+
   it("reads in the voice the person picked for the language", async () => {
     voice = { ...GRANTED, language: "ar-SA", voices: { "ar-SA": "urn:majed" } };
     const voices = [
@@ -280,6 +324,25 @@ describe("speaking a message and hearing the answer", () => {
     if (stop === undefined) throw new Error("the reading bar's stop is missing");
     await userEvent.click(stop);
     expect(fake.speaking()).toEqual([]);
+  });
+
+  it("leaves an arriving answer to the window that reads it already", async () => {
+    voice = { ...GRANTED, autoRead: true };
+    const asked: string[] = [];
+    const locks = { request: (name: string, _: unknown, granted: (lock: null) => unknown) => {
+      asked.push(name);
+      return Promise.resolve(granted(null));
+    } };
+    Object.defineProperty(navigator, "locks", { value: locks, configurable: true });
+    onTestFinished(() => { Reflect.deleteProperty(navigator, "locks"); });
+    const fake = fakeVoiceEngine();
+    start(fake);
+    const box = await composer();
+    await screen.findByText("Two shifts ended.");
+    await userEvent.type(box, "And the rest?{Enter}");
+    await screen.findByText(ANSWER.text);
+    await waitFor(() => { expect(asked).toHaveLength(1); });
+    expect(fake.spoken()).toEqual([]);
   });
 
   it("does not read an arriving answer when reading answers is switched off", async () => {

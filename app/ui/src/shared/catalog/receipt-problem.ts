@@ -17,7 +17,7 @@ type WordedCode = ApiErrorCode | (typeof WORDED_RUN_CODES)[number];
 const isKnownCode = (code: string | undefined): code is WordedCode => code !== undefined && KNOWN_CODES.has(code);
 
 /** The error a click that did not go through is shown as: the server's own reason, else the app's fault, else a bad request. */
-export const problemCodeOf = (receipt: Receipt): WordedCode | ErrorCode => {
+const problemCodeOf = (receipt: Receipt): WordedCode | ErrorCode => {
   if (isKnownCode(receipt.code)) return receipt.code;
   return receipt.status === RECEIPT_STATUSES.failed ? ERROR_CODES.internal : ERROR_CODES.invalidRequest;
 };

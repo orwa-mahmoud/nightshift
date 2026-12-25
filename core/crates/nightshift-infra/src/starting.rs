@@ -26,6 +26,25 @@ pub enum Held {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Busy(pub String);
 
+impl Busy {
+    /// Why the start lock of `shift` was not taken, and what to do about it. No process is named
+    /// where the lock could not be written.
+    #[must_use]
+    pub fn told(&self, shift: &str) -> (String, String) {
+        let Self(pid) = self;
+        if pid.is_empty() {
+            return (
+                format!("start the lock for starting {shift} was not taken, though no process holds it"),
+                "check that .nightshift/ and all in it are yours to write and the disk has room, then run this again".to_owned(),
+            );
+        }
+        (
+            format!("start another Start of {shift} is under way (process {pid})"),
+            format!("run this again once it is through; if it hangs, end process {pid} first"),
+        )
+    }
+}
+
 /// The start lock of the site's shift. A layout without the folder keeps one shift, which its own
 /// lock and lease guard.
 fn lock_of(site: &Site) -> Option<PathBuf> {

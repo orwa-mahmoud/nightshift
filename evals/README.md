@@ -23,7 +23,7 @@ attaches samples, and that comparison is never a release gate.
 
 | Path | Role |
 | --- | --- |
-| `schema/` | Case, contract, and report schemas |
+| `schema/` | Case and report schemas |
 | `cases/v1.json` | Versioned scenario book |
 | `fixtures/` | Representative repository and artifact trees |
 | `reports/` | Generated `latest.md` / `latest.json` (gitignored) |

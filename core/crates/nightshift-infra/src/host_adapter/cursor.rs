@@ -2,14 +2,20 @@
 //! a worker's conversation, and the commands that launch and resume one.
 
 use std::fmt::Write as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::{fs, io};
 
+use nightshift_domain::allowance::{self as said, Reading};
 use serde_json::Value;
 
-use super::{
-    cli, fs, gate_usage, io, is_plain_file, lease, lease_pid_live, record_line, said, session_line,
-    usage, Ask, Cursor, HostAdapter, Path, Places, Reading, Refused, Site, Verdicts,
-};
+use super::{cli, record_line, Cursor, HostAdapter, Places};
+use crate::fence::lease_pid_live;
+use crate::shift_records::session_line;
+use crate::site::Site;
+use crate::state_dir::is_plain_file;
+use crate::verdicts::Verdicts;
+use crate::worker::{Ask, Refused};
+use crate::{gate_usage, lease, usage};
 
 impl HostAdapter for Cursor {
     fn project_folders(&self) -> Vec<String> {
@@ -166,7 +172,7 @@ impl HostAdapter for Cursor {
     /// ("Grok 4.7 256K Extra High") is recorded as one word; with no result the model is kept and
     /// the tokens stay unavailable.
     fn worker_usage(&self, site: &Site, log: &Path) -> io::Result<()> {
-        let text = fs::read_to_string(log)?;
+        let text = crate::record_files::text(log)?.unwrap_or_default();
         let Some((model, fields)) = cursor_stream_usage(&text) else {
             return Ok(());
         };
@@ -656,15 +662,9 @@ pub fn cursor_model_missing(model: &str) -> bool {
     if model.is_empty() {
         return false;
     }
-    let Ok(out) = std::process::Command::new("agent")
-        .arg("--list-models")
-        .stderr(std::process::Stdio::null())
-        .output()
-    else {
-        return false;
-    };
-    let list = String::from_utf8_lossy(&out.stdout);
-    if list.trim().is_empty() {
+    let (list, code) = crate::hosts::answer("agent", &["--list-models"]);
+    // A list cut short by the time limit names too few.
+    if code.is_none() || list.trim().is_empty() {
         return false;
     }
     !list.lines().map(|l| l.trim_end_matches('\r')).any(|l| {

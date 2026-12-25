@@ -242,7 +242,8 @@ fn sets(words: &[String], variable: &str) -> bool {
 }
 
 /// The program a word names: no folder, and none of the endings Windows adds.
-fn program_name(word: &str) -> &str {
+#[must_use]
+pub fn program_name(word: &str) -> &str {
     let name = word.rsplit(['/', '\\']).next().unwrap_or(word);
     [".exe", ".ps1", ".cmd"]
         .iter()
@@ -364,6 +365,10 @@ fn read_line(line: &str, depth: usize, out: &mut Vec<Simple>) {
             }
             '"' => {
                 read_quoted(&mut reader, &mut chars);
+            }
+            // The command goes on in the next line.
+            '\\' if chars.peek() == Some(&'\n') => {
+                chars.next();
             }
             // A backslash before anything else is part of a Windows path.
             '\\' if chars

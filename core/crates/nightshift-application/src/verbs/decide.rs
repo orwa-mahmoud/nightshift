@@ -21,7 +21,10 @@ use nightshift_infra::shared_text::kept;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::workspace::{no_records, records_folder, workspace_root};
-use nightshift_infra::{archive, decision_pages, drafts, filed_shift, ids, trail, write};
+use nightshift_infra::{
+    archive, decision_pages, drafts, filed_shift, hosts, ids, record_files, shift_records, trail,
+    write,
+};
 
 const USAGE: &str = include_str!("../../usage/decide.txt");
 
@@ -35,6 +38,12 @@ fn refuse(what: &str, repair: &str) -> u8 {
     super::refuse(what, Some(repair))
 }
 
+/// The project's lock, held while an answer is written.
+fn hold(site: &Site) -> Result<PidLock, u8> {
+    site.hold(10)
+        .ok_or_else(|| refuse("lock the lock is busy", "wait, then run ns decide again"))
+}
+
 /// The folder of a shift, or of the project, that holds its decisions.
 const DECISIONS: &str = "inbox/decisions";
 /// The exit status of an answer that lost to an earlier one.
@@ -43,7 +52,7 @@ const ANSWERED: u8 = 3;
 const WAIT_SECONDS: u64 = 540;
 const WAIT_STEP: std::time::Duration = std::time::Duration::from_secs(2);
 
-fn one_line(s: &str) -> String {
+fn without_breaks(s: &str) -> String {
     s.replace(['\r', '\n'], "")
 }
 
@@ -80,8 +89,8 @@ fn parse(args: &[String]) -> Result<Call, u8> {
                     "--project" => c.project = value.into(),
                     "--by" => value.clone_into(&mut c.by),
                     "--note" => value.clone_into(&mut c.note),
-                    "--priority" => c.priority = Some(one_line(value)),
-                    "--tags" => c.tags = Some(one_line(value)),
+                    "--priority" => c.priority = Some(without_breaks(value)),
+                    "--tags" => c.tags = Some(without_breaks(value)),
                     "--submission" => value.clone_into(&mut c.submission),
                     "--seconds" => match value.parse() {
                         Ok(seconds) => c.seconds = seconds,
@@ -103,15 +112,10 @@ fn parse(args: &[String]) -> Result<Call, u8> {
         }
         i += 1;
     }
-    for field in [
-        &mut c.id,
-        &mut c.answer,
-        &mut c.note,
-        &mut c.plan,
-        &mut c.submission,
-    ] {
-        *field = one_line(field);
+    for field in [&mut c.id, &mut c.answer, &mut c.plan, &mut c.submission] {
+        *field = without_breaks(field);
     }
+    c.note = nightshift_domain::line_ends::one_line(&c.note);
     Ok(c)
 }
 
@@ -139,32 +143,21 @@ pub fn run(args: &[String]) -> u8 {
         "wait" => wait(&c),
         "label" => label(&c),
         "dismiss" => dismiss(&c),
-        _ => give(&c),
+        _ => give(&c).err().unwrap_or(0),
     }
 }
 
 /// Give the decision the answer asked for, and tell the shift that waits for it.
-fn give(c: &Call) -> u8 {
-    let status = match asked(c) {
-        Ok(status) => status,
-        Err(code) => return code,
-    };
-    let (site, ns, by) = match answering(c) {
-        Ok(found) => found,
-        Err(code) => return code,
-    };
-    let Some(held) = site
-        .path("lock")
-        .and_then(|lock| PidLock::acquire(&lock, 10))
-    else {
-        return refuse("lock the lock is busy", "wait, then run ns decide again");
-    };
+fn give(c: &Call) -> Result<(), u8> {
+    let status = asked(c)?;
+    let (site, ns, by) = answering(c)?;
+    let held = hold(&site)?;
     let Some(file) = find(&site, &ns, &c.id) else {
-        return no_file(&site, &ns, &c.id);
+        return Err(no_file(&site, &ns, &c.id));
     };
-    let text = fs::read_to_string(&file).unwrap_or_default();
+    let text = to_change(&file)?;
     if let Some(code) = settled(&text, c) {
-        return code;
+        return Err(code);
     }
     if status == ask::PUT_OFF && put_off(&site, &text, &c.id).is_some() {
         // The same answer from a second window: the draft is there, and there is one of it.
@@ -173,16 +166,13 @@ fn give(c: &Call) -> u8 {
             c.id,
             decision::answerer(&text)
         );
-        return 0;
+        return Ok(());
     }
     let card = Card::of(&text);
     // Put off, the default simply stands: there is nothing for the shift to rework.
     let late = status != ask::PUT_OFF && card.is_some_and(|card| card.default_shipped(epoch_now()));
     let title = title_of(&text, &c.id);
-    let link = match taken_up(c, &site, &file, &text) {
-        Ok(link) => link,
-        Err(code) => return code,
-    };
+    let link = taken_up(c, &site, &file, &text)?;
     let given = Given {
         status,
         by: &by,
@@ -192,10 +182,10 @@ fn give(c: &Call) -> u8 {
         late,
     };
     if answer(&file, &given).is_err() {
-        return refuse(
+        return Err(refuse(
             &format!("decision {} was not updated", c.id),
             &super::write_again(&site),
-        );
+        ));
     }
     drop(held);
     let pages_site = pages_site(site, &ns, &file);
@@ -205,18 +195,19 @@ fn give(c: &Call) -> u8 {
             .path("armed")
             .is_some_and(|marker| marker.is_file());
     let is_live = filed_home(&pages_site, &file).is_none();
-    if is_live && (changed || card.is_some() && !c.submission.is_empty()) {
+    let news = changed || card.is_some() && !relayed(&pages_site, c);
+    if is_live && news {
         let message = ask::answer_message(&title, &c.id, status, &c.note, late);
         tell_shift(&pages_site, &message);
     }
     if !listed(&pages_site, &file, status == ask::PUT_OFF) {
-        return refuse(
+        return Err(refuse(
             "pages the answer is saved, but the pages that list it were not rewritten",
             "run ns pages",
-        );
+        ));
     }
     println!("ok answer {status} {} by {by}", c.id);
-    0
+    Ok(())
 }
 
 /// Writes the pages that list the decision at `file` again, and the drafts' page when one was
@@ -231,7 +222,14 @@ fn listed(site: &Site, file: &Path, drafted: bool) -> bool {
     pages.is_ok() && drafts
 }
 
-/// Sends an answer given in the app to a live card to the shift, as the owner's message.
+/// Whether the shift's own conversation records an answer the owner gave it, which it has read. An
+/// answer that names its submission comes from the app, wherever that was started.
+fn relayed(site: &Site, c: &Call) -> bool {
+    let caller = hosts::bound_session();
+    c.submission.is_empty() && !caller.is_empty() && caller == shift_records::session_line(site, 1)
+}
+
+/// Sends an answer to a live card to the shift, as the owner's message.
 fn tell_shift(site: &Site, message: &str) {
     use nightshift_infra::messages::{append, Author};
     if let Err(e) = append(site, Author::Owner, message) {
@@ -253,11 +251,9 @@ fn dismiss(c: &Call) -> u8 {
         Ok(found) => found,
         Err(code) => return code,
     };
-    let Some(held) = site
-        .path("lock")
-        .and_then(|lock| PidLock::acquire(&lock, 10))
-    else {
-        return refuse("lock the lock is busy", "wait, then run ns decide again");
+    let held = match hold(&site) {
+        Ok(held) => held,
+        Err(code) => return code,
     };
     let Some(file) = find_notice(&ns, &c.id) else {
         return refuse(
@@ -265,7 +261,10 @@ fn dismiss(c: &Call) -> u8 {
             "a decision is answered: approve, reject, answer, follow-up, later or ignore",
         );
     };
-    let text = fs::read_to_string(&file).unwrap_or_default();
+    let text = match to_change(&file) {
+        Ok(text) => text,
+        Err(code) => return code,
+    };
     if decision::State::of(&record::get(&text, "status")).is_open() {
         let set = record::set(&text, "status", "ignored")
             .and_then(|text| decision::with_answerer(&text, &by))
@@ -297,16 +296,17 @@ fn label(c: &Call) -> u8 {
         Ok(found) => found,
         Err(code) => return code,
     };
-    let Some(held) = site
-        .path("lock")
-        .and_then(|lock| PidLock::acquire(&lock, 10))
-    else {
-        return refuse("lock the lock is busy", "wait, then run ns decide again");
+    let held = match hold(&site) {
+        Ok(held) => held,
+        Err(code) => return code,
     };
     let Some(file) = find(&site, &ns, &c.id) else {
         return no_file(&site, &ns, &c.id);
     };
-    let mut text = fs::read_to_string(&file).unwrap_or_default();
+    let mut text = match to_change(&file) {
+        Ok(text) => text,
+        Err(code) => return code,
+    };
     for (field, catalog, said) in [
         (decision::PRIORITY, PRIORITIES, &c.priority),
         (decision::TAGS, TAGS, &c.tags),
@@ -455,6 +455,15 @@ fn settled(text: &str, c: &Call) -> Option<u8> {
     Some(ANSWERED)
 }
 
+/// The text of the decision at `file` for a change to start from, or the refusal already printed
+/// when it holds something that is not text, which writing it again would lose.
+fn to_change(file: &Path) -> Result<String, u8> {
+    write::text_to_change(file).map_err(|e| {
+        let (what, repair) = super::unreadable(file, &e);
+        refuse(&what, repair)
+    })
+}
+
 /// The site, its state folder and who answers, or the refusal already printed.
 fn answering(c: &Call) -> Result<(Site, PathBuf, Actor), u8> {
     let (site, ns) = resolve(c)?;
@@ -493,7 +502,7 @@ fn resolve(c: &Call) -> Result<(Site, PathBuf), u8> {
 /// The id `ns decide` matches: the header's, when an older file carries one, else the one at the
 /// end of the file name. None for a notice, and for a file that only says where its decision went.
 fn id_of(file: &Path) -> Option<String> {
-    let text = fs::read_to_string(file).ok()?;
+    let text = record_files::shown(file);
     if decision::is_notice(&text) || carry::is_reference(&text) {
         return None;
     }
@@ -514,7 +523,7 @@ fn find_notice(ns: &Path, id: &str) -> Option<PathBuf> {
 /// The id at the end of a notice's file name, with its text; none for a file that is no notice.
 fn notice_id(file: &Path) -> Option<(String, String)> {
     let id = decision::file_id(&file.file_name()?.to_string_lossy())?;
-    let text = fs::read_to_string(file).ok()?;
+    let text = record_files::shown(file);
     decision::is_notice(&text).then_some((id, text))
 }
 
@@ -635,7 +644,7 @@ fn open(ns: &Path) -> Vec<String> {
     decision_files(ns)
         .iter()
         .filter_map(|f| {
-            let text = fs::read_to_string(f).ok()?;
+            let text = record_files::shown(f);
             let id = id_of(f).filter(|_| decision::standing(&text).is_open())?;
             Some(fits::titled(&id, &title_of(&text, &id)))
         })
@@ -734,7 +743,7 @@ fn wait(c: &Call) -> u8 {
     };
     let until = std::time::Instant::now() + std::time::Duration::from_secs(c.seconds);
     loop {
-        let text = fs::read_to_string(&file).unwrap_or_default();
+        let text = record_files::shown(&file);
         let status = record::get(&text, "status");
         if !decision::State::of(&status).is_open() {
             println!(
@@ -742,9 +751,9 @@ fn wait(c: &Call) -> u8 {
                 c.id,
                 decision::answerer(&text)
             );
-            let body = record::body(&text);
-            if let Some((_, said)) = body.rsplit_once("\n## Answer\n") {
-                println!("{}", said.trim());
+            let said = decision::last_answer(&record::body(&text));
+            if !said.is_empty() {
+                println!("{said}");
             }
             return 0;
         }

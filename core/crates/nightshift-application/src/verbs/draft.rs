@@ -15,6 +15,12 @@ use nightshift_infra::labels::{self, PRIORITIES, TAGS};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
 
+use super::stop::{refuse, tell, Exits, Stop};
+
+const EXITS: Exits = Exits {
+    usage: 2,
+    refused: 1,
+};
 const USAGE: &str = include_str!("../../usage/draft.txt");
 
 /// What can be done with drafts.
@@ -33,21 +39,8 @@ const ACTIONS: [&str; 9] = [
 /// The repair of an id no draft has.
 const BY_ID: &str = "give a draft's id, as the list of drafts shows it";
 
-/// Why a call ended early: its usage, or a refusal with its repair.
-enum Stop {
-    Usage(String),
-    Refused { what: String, repair: String },
-}
-
 fn usage<T>(why: impl Into<String>) -> Result<T, Stop> {
     Err(Stop::Usage(why.into()))
-}
-
-fn refuse(what: impl Into<String>, repair: impl Into<String>) -> Stop {
-    Stop::Refused {
-        what: what.into(),
-        repair: repair.into(),
-    }
 }
 
 /// A file that could not be written, or a lock that is held.
@@ -232,7 +225,7 @@ fn json(site: &Site, kept: &Kept) -> serde_json::Value {
     let d = &kept.draft;
     let from_workspace = |path: &Path| {
         let path = path.strip_prefix(site.workspace()).unwrap_or(path);
-        path.to_string_lossy().replace('\\', "/")
+        nightshift_infra::paths::shown(path)
     };
     let origin = filed_drafts::origin(site, kept).unwrap_or_else(|why| {
         eprintln!(
@@ -449,12 +442,7 @@ pub fn run(args: &[String]) -> u8 {
             print!("{said}");
             0
         }
-        Err(Stop::Usage(why)) => {
-            eprintln!("draft: {why}");
-            2
-        }
-        Err(Stop::Refused { what, repair }) => {
-            super::refuse(&format!("draft {what}"), Some(&repair))
-        }
+        Err(Stop::Refuse(what, repair)) => super::refuse(&format!("draft {what}"), Some(&repair)),
+        Err(stop) => tell(&stop, "draft", &EXITS),
     }
 }

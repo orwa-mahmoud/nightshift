@@ -129,21 +129,29 @@ pub fn string(s: &str) -> String {
     out
 }
 
+/// The short escape JSON has for `c`, when it has one.
+pub(crate) fn escaped(c: char) -> Option<&'static str> {
+    Some(match c {
+        '"' => "\\\"",
+        '\\' => "\\\\",
+        '\n' => "\\n",
+        '\r' => "\\r",
+        '\t' => "\\t",
+        '\u{8}' => "\\b",
+        '\u{c}' => "\\f",
+        _ => return None,
+    })
+}
+
 fn push_string(s: &str, out: &mut String) {
     out.push('"');
     for c in s.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\t' => out.push_str("\\t"),
-            '\r' => out.push_str("\\r"),
-            '\u{8}' => out.push_str("\\b"),
-            '\u{c}' => out.push_str("\\f"),
-            c if (c as u32) < 0x20 || c == '\u{7f}' => {
-                put!(out, "\\u{:04x}", c as u32);
-            }
-            c => out.push(c),
+        if let Some(short) = escaped(c) {
+            out.push_str(short);
+        } else if (c as u32) < 0x20 || c == '\u{7f}' {
+            put!(out, "\\u{:04x}", c as u32);
+        } else {
+            out.push(c);
         }
     }
     out.push('"');

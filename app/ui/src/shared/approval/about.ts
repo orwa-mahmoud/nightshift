@@ -27,7 +27,7 @@ import { readVerification } from "@shared/attestation/verification";
 import type { SessionsResponse } from "@shared/chat/api";
 import { excerptOf, parseMessage } from "@shared/chat/quoting";
 import { decisionsQuery } from "@shared/decisions/use-open-decisions";
-import { parseInline, plainText } from "@shared/markdown/parse";
+import { plainWords } from "@shared/markdown/parse";
 import { projectNames } from "@shared/project-names";
 import { projectsQuery } from "@shared/projects/use-projects";
 import { scheduleKeyOf } from "@shared/schedules/key";
@@ -48,8 +48,6 @@ interface Said {
 type Finder = (said: Said) => ((client: QueryClient) => Promise<Names>) | null;
 
 const textOf = (value: unknown): string | null => (typeof value === "string" && value !== "" ? value : null);
-
-const plain = (title: string): string => plainText(parseInline(title));
 
 /** The opening of what the person wrote in a message, without what it answers or quotes. */
 const openingOf = (text: string): string => excerptOf(parseMessage(text).body);
@@ -211,7 +209,7 @@ const namesOf = async (client: QueryClient, namings: readonly Naming[]): Promise
       return ids.map((id) => [id, names.get(id)] as const);
     }),
   );
-  return all.flat().map(([id, name]) => [id, name === undefined ? undefined : plain(name)] as const);
+  return all.flat().map(([id, name]) => [id, name === undefined ? undefined : plainWords(name)] as const);
 };
 
 /** The shift a call acts on: the one its arguments name, or the open one of the screen it belongs to. */
@@ -225,7 +223,7 @@ const readAbout = async (client: QueryClient, call: ActionCall, descriptor: Acti
   const records = acted.map(([id, name]) => name ?? id);
   const names = mentioned.flatMap(([id, name]) => (name === undefined ? [] : [[id, name] as const]));
   const shiftId = shiftOf(call, descriptor);
-  const shift = records.length > 0 || shiftId === null || projectId === null ? null : plain((await getJson<ShiftDetail>(fillPath(SHIFT_PATHS.shift, { projectId, shiftId }))).title);
+  const shift = records.length > 0 || shiftId === null || projectId === null ? null : plainWords((await getJson<ShiftDetail>(fillPath(SHIFT_PATHS.shift, { projectId, shiftId }))).title);
   const given = [call.args.title, call.args.name].find((value): value is string => typeof value === "string" && value !== "");
   return { projectId, records, subject: records.length > 0 ? records.join(", ") : (shift ?? given ?? null), ...(names.length === 0 ? {} : { names: Object.fromEntries(names) }) };
 };

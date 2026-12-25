@@ -161,11 +161,15 @@ pub fn write_stop(site: &Site, reason: &str) -> std::io::Result<bool> {
     };
     // The order takes its name whole, so whoever finds it reads its reason.
     let written = stop.with_extension(format!("{}.new", std::process::id()));
-    fs::write(
-        &written,
-        format!("{reason} · {}\n", local_now(Precision::Second)),
-    )?;
-    let placed = place_stop(&written, &stop, reason);
+    let text = format!("{reason} · {}\n", local_now(Precision::Second));
+    let placed = fs::write(&written, text)
+        .or_else(|e| {
+            // On a full disk the file is made and holds nothing. The shift stops all the same.
+            fs::File::create(&written)?;
+            eprintln!("ns: the reason of the stop-work order was not written: {e}");
+            Ok(())
+        })
+        .and_then(|()| place_stop(&written, &stop, reason));
     crate::write::drop_path(&written)?;
     placed
 }

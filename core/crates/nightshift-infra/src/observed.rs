@@ -1,11 +1,13 @@
 //! The commands a host reports an agent ran: each one recorded as an event when its post-tool hook
-//! fires, read back for an item, drawn at the foot of the item's receipt, and its output fetched
-//! from the session it ran in when someone asks for it. Output is never copied into a record.
+//! fires, read back for an item, listed on a page the item's receipt links when the owner asks for
+//! one, and its output fetched from the session it ran in when someone asks for it. Output is never
+//! copied into a record.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::events::Kind;
+use nightshift_domain::gates::runs;
 use nightshift_domain::hardhat_text::only_reads;
 use nightshift_domain::layout::WORKTREES_FOLDER;
 use nightshift_domain::morning_read::gate_commands;
@@ -16,7 +18,9 @@ use serde_json::Value;
 
 use crate::hook_io::field;
 use crate::hosts;
+use crate::receipt_files;
 use crate::shared_text::Shared;
+use crate::shift_records::receipts;
 use crate::site::Site;
 
 /// Where a command ran, relative to the work it belongs to: below the shift's worktree when it
@@ -34,7 +38,7 @@ fn scope(site: &Site, cwd: &str) -> String {
                 .map(Path::to_path_buf)
         });
     match inside {
-        Some(below) => below.to_string_lossy().replace('\\', "/"),
+        Some(below) => crate::paths::shown(&below),
         None => cwd
             .file_name()
             .map_or_default(|n| n.to_string_lossy().into_owned()),
@@ -81,7 +85,7 @@ pub fn record(site: &Site, host: &str, session: &str, payload: &str) {
     };
     let gates: Vec<Value> = listed
         .into_iter()
-        .filter(|gate| command.contains(gate.as_str()) || placed.contains(gate.as_str()))
+        .filter(|gate| runs(&command, gate) || runs(&placed, gate))
         .map(Value::from)
         .collect();
     let call = of("IN_CALL");
@@ -269,28 +273,50 @@ pub fn beside(site: &Site, receipt: &Path, text: &str, seen: &mut [Observation])
     shared.text(text)
 }
 
-/// Draw the item's observed commands at the foot of its receipt, in place of the section it had.
-/// A receipt that does not exist, or an item with nothing observed and no section, is left alone.
+/// Whether the owner asked for a page of what ran beside each receipt.
+#[must_use]
+pub fn listed(site: &Site) -> bool {
+    receipts(site, "evidence.commands") == "on"
+}
+
+/// List the item's observed commands on the page beside its receipt and link it at the receipt's
+/// foot, when the owner asked for one. A list an earlier version wrote into the receipt goes either
+/// way. A receipt that does not exist is left alone.
 ///
 /// # Errors
-/// The receipt is there and could not be read or written.
+/// The receipt is there and could not be read, or it or its page could not be written.
 pub fn redraw(site: &Site, receipt: &Path, label: &str) -> std::io::Result<()> {
     if !receipt.is_file() || fs::symlink_metadata(receipt)?.file_type().is_symlink() {
         return Ok(());
     }
     let text = fs::read_to_string(receipt)?;
-    let mut seen = of_item(site, label);
-    let told = beside(site, receipt, &text, &mut seen);
-    let groups = observed::groups(&seen);
-    let found = observed::discrepancies(&told, &groups);
-    let section = observed::section(&told, &groups, &found, &|at| {
-        crate::clock::local_time(at, crate::clock::Precision::Minute).unwrap_or_default()
-    });
-    let next = observed::redraw(&text, &section);
+    let page = if listed(site) {
+        page(site, receipt, label, &text)
+    } else {
+        String::new()
+    };
+    let link = if page.is_empty() {
+        String::new()
+    } else {
+        let folder = receipt_files::write_beside(receipt, observed::PAGE, page.as_bytes())?;
+        observed::link(&folder)
+    };
+    let next = observed::redraw(&text, &link);
     if next == text {
         return Ok(());
     }
-    crate::receipt_files::rewrite_keeping_time(receipt, &next)
+    receipt_files::rewrite_keeping_time(receipt, &next)
+}
+
+/// The page of what ran for the item `label`, whose receipt reads `text`; empty when nothing did.
+fn page(site: &Site, receipt: &Path, label: &str, text: &str) -> String {
+    let mut seen = of_item(site, label);
+    let told = beside(site, receipt, text, &mut seen);
+    let groups = observed::groups(&seen);
+    let found = observed::discrepancies(&told, &groups);
+    observed::page(&told, &groups, &found, &|at| {
+        crate::clock::local_time(at, crate::clock::Precision::Minute).unwrap_or_default()
+    })
 }
 
 /// A part of what a command printed, fetched from the session it ran in.
@@ -331,13 +357,14 @@ pub fn output(transcript: &Path, call: &str, offset: usize, limit: usize) -> Opt
     if call.is_empty() || !crate::state_dir::is_plain_file(transcript) {
         return None;
     }
-    let text = fs::read_to_string(transcript).ok()?;
-    let whole = text
-        .lines()
-        // Only a line that names the call is worth parsing: a session holds thousands of others.
-        .filter(|line| line.contains(call))
-        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-        .find_map(|line| result_of(&line, call))?;
+    let whole = crate::growing_file::first_to_last(transcript, |lines| {
+        lines
+            // Only a line that names the call is worth parsing: a session holds thousands of others.
+            .filter(|line| line.contains(call))
+            .filter_map(|line| serde_json::from_str::<Value>(&line).ok())
+            .find_map(|line| result_of(&line, call))
+    })
+    .ok()??;
     let total = whole.chars().count();
     Some(Output {
         text: whole.chars().skip(offset).take(limit).collect(),

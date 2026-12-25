@@ -45,7 +45,10 @@ const Profiles = ({ catalog, catalogs, projects }: Readonly<{ catalog: Catalog; 
   useEffect(() => {
     if (copies > 0) nameField.current?.focus();
   }, [copies]);
-  useCatalogActions(null, [catalog], (_, key) => { void navigate(profilePath(key), { replace: true }); });
+  useCatalogActions(null, [catalog], (_, key) => {
+    void navigate(profilePath(key), { replace: true });
+    return true;
+  });
   const { entries, problems } = catalog;
   // A broken profile is in its folder too, so its key is taken as well.
   const taken = [...entries.map((entry) => entry.key), ...problems.flatMap((problem) => (problem.key === null ? [] : [problem.key]))];
@@ -82,7 +85,7 @@ const Profiles = ({ catalog, catalogs, projects }: Readonly<{ catalog: Catalog; 
       ))}
       <form onSubmit={(event) => { event.preventDefault(); if (key !== "" && !isTaken) make(); }}>
         <Group align="flex-end" gap="sm" wrap="wrap">
-          <TextInput ref={nameField} label={t("profiles.newName")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} error={isTaken ? t("profiles.taken") : undefined} dir="auto" />
+          <TextInput ref={nameField} label={t("profiles.newName")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} readOnly={change.isPending} error={isTaken ? t("profiles.taken") : undefined} dir="auto" />
           <Select label={t("profiles.copyOf")} data={entries.map((entry) => ({ value: entry.key, label: entry.title }))} value={source?.key ?? null} onChange={(value) => { setFrom(value ?? RECOMMENDED_PROFILE); }} allowDeselect={false} />
           <Button type="submit" disabled={key === "" || isTaken} loading={change.isPending}>
             {t("profiles.make")}

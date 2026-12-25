@@ -120,6 +120,7 @@
     "planBoard": "条目",
     "parkingBoard": "决定",
     "noAgentPage": "记录里还没有这个智能体的页面。",
+    "noMessages": "没有人给这个班次发过消息，它现在也不在工作。",
     "kinds": {
       "start": "班次开始",
       "item-started": "条目开始",
@@ -367,6 +368,8 @@
       "missing": "缺失"
     },
     "ran": {
+      "show": "显示运行记录",
+      "hide": "隐藏运行记录",
       "note": "这些是智能体自己报告运行过的命令。命令正常结束并不能证明每个测试都已通过。",
       "outcomes": {
         "passed": "通过",
@@ -626,6 +629,10 @@
   },
   "emptyArchived": "这个项目的所有班次都已归档。",
   "openArchive": "打开归档",
+  "gone": {
+    "body": "这个项目里没有以此命名的班次。它可能已改名或被删除。",
+    "openShifts": "打开班次"
+  },
   "atWork": {
     "total_other": "现在有 {{count}} 个智能体在工作",
     "roles": {
@@ -634,7 +641,6 @@
       "reviewer_other": "{{count}} 个审阅者",
       "judge_other": "{{count}} 个评委"
     },
-    "title": "正在工作",
     "nobody": "此刻没有人在工作。",
     "subagents_other": "另有 {{count}} 个子智能体",
     "itemUnknown": "尚未记录每个子智能体在处理哪个条目。"

@@ -7,7 +7,8 @@
 use nightshift_infra::worker_block::{self, Standing};
 use nightshift_infra::{shift_records, watchman_start};
 
-use super::{Watch, WatchHost};
+use super::host::WatchHost;
+use super::watched::Watch;
 
 /// What the block means for this wake.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

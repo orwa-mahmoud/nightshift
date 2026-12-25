@@ -38,6 +38,18 @@ pub fn text(path: &Path) -> io::Result<Option<String>> {
     }
 }
 
+/// A record's text for a page or a count to show, damaged characters replaced; empty when it is
+/// not there or cannot be read, which is said. Never for a change of the file to start from.
+#[must_use]
+pub fn shown(path: &Path) -> String {
+    text(path)
+        .unwrap_or_else(|e| {
+            eprintln!("nightshift: {} cannot be read: {e}", path.display());
+            None
+        })
+        .unwrap_or_default()
+}
+
 /// A plain file's bytes; `None` when the path is absent, not a plain file, or larger than `max`.
 ///
 /// # Errors

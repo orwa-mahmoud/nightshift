@@ -9,7 +9,8 @@ use nightshift_domain::shift_records::{agent_name, AgentRole};
 use nightshift_infra::site::Site;
 use nightshift_infra::{agents, checkouts, integration, reading, review_record, revision};
 
-use super::{remove, Agent};
+use super::worktrees::remove;
+use super::Agent;
 
 /// What a reader in `role` reads, and the role with its review's number: a review that was cut
 /// short goes on in its own record while the work is as it was, and any other is a new one.

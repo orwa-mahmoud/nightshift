@@ -196,3 +196,58 @@ fn evidence_is_checked_as_the_shell_checks_it() {
     }
     assert_eq!(a.len(), b.len());
 }
+
+/// Whether a shift whose one item asks for `evidence` is held, and what the agent is told.
+fn held_for(name: &str, evidence: &str, files: &[&str]) -> Option<String> {
+    std::env::set_var("NIGHTSHIFT_PLUGIN_ROOT", plugin_root());
+    let f = Fixture::new(name);
+    f.file("state-version", "4\n");
+    f.file(
+        "shifts/night/punch-list.md",
+        &format!("# Punch List — night\n\n## Items\n\n- [x] **1. Export.** <!-- id: ex11 -->\n{evidence}"),
+    );
+    f.file("shifts/night/receipts/01-export-ex11.md", "# 1. Export\n");
+    for file in files {
+        f.file(
+            &format!("shifts/night/receipts/01-export-ex11/{file}"),
+            "words",
+        );
+    }
+    let site = Site::open(&f.project, Some("night".to_owned())).expect("the site opens");
+    evidence::hold(&site)
+}
+
+#[test]
+fn a_shift_is_held_for_a_file_named_on_any_line_of_an_items_evidence() {
+    for (name, asked) in [
+        (
+            "evidence-list",
+            "  - Evidence: check: block\n    - the run `run.txt`\n    - the tests `tests.md`\n",
+        ),
+        (
+            "evidence-indented",
+            "  - Evidence: the run `run.txt` check: block\n    the tests `tests.md`\n",
+        ),
+        (
+            "evidence-twice",
+            "  - Evidence: the run `run.txt`\n  - Verify: read it\n  - Evidence: the tests `tests.md` check: block\n",
+        ),
+    ] {
+        let held = held_for(name, asked, &["run.txt"]).expect("the shift is held");
+        assert!(held.contains("missing tests.md"), "{name}: {held}");
+        assert!(!held.contains("run.txt"), "{name}: {held}");
+        assert_eq!(held_for(name, asked, &["run.txt", "tests.md"]), None);
+    }
+}
+
+#[test]
+fn a_hold_names_the_file_an_evidence_kind_wants() {
+    let asked = "  - Evidence: `run.txt` kind: code/cli-or-tooling/command check: block\n";
+    let held = held_for("evidence-kind", asked, &["run.txt"]).expect("the shift is held");
+    assert!(
+        held.contains("code/cli-or-tooling/command needs command.txt"),
+        "{held}"
+    );
+    let both = ["run.txt", "command.txt"];
+    assert_eq!(held_for("evidence-kind", asked, &both), None);
+}

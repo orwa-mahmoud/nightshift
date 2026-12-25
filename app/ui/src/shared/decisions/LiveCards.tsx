@@ -13,7 +13,8 @@ import type { ProjectDecision } from "./answer";
 import { ANSWER_COLOURS, decisionKey, STATE_COLOURS } from "./answer";
 import { Blocks } from "../markdown/Blocks";
 import { InlineText } from "../markdown/InlineText";
-import { parseBlocks, parseInline, plainText } from "../markdown/parse";
+import { parseBlocks, plainWords } from "../markdown/parse";
+import { FormsGoWith, GONE_WITH } from "../ui/held-words";
 import { useUnsaved } from "../ui/use-unsaved";
 import { useWho } from "../who";
 import type { CardAnswer } from "./ask-owner";
@@ -26,6 +27,15 @@ const CARD_WIDTH = 380;
 const QUESTION_HEIGHT = 160;
 
 const canNotify = (): boolean => typeof Notification !== "undefined";
+
+/** Shows the browser's own notification. A phone's browser has the name and refuses to make one from a page; the card itself still says it. */
+const notify = (title: string, options: NotificationOptions): void => {
+  try {
+    new Notification(title, options);
+  } catch (error) {
+    reportError(error, "decision.notification");
+  }
+};
 
 interface Press {
   readonly answer: CardAnswer;
@@ -83,7 +93,7 @@ const Card = ({ decision, now, onDismiss }: Readonly<{ decision: ProjectDecision
   const late = open && decision.ask !== null && decision.ask.onTimeout === "default" && decision.ask.until * SECOND_MS <= now;
 
   return (
-    <Paper withBorder shadow="md" radius="md" p="md" w={CARD_WIDTH} maw="calc(100vw - 2rem)" role="group" aria-label={plainText(parseInline(decision.title))} data-testid="live-card" data-decision={decision.id}>
+    <Paper withBorder shadow="md" radius="md" p="md" w={CARD_WIDTH} maw="calc(100vw - 2rem)" role="group" aria-label={plainWords(decision.title)} data-testid="live-card" data-decision={decision.id}>
       <Stack gap="xs">
         <Group justify="space-between" wrap="nowrap" align="flex-start" gap="xs">
           <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
@@ -175,7 +185,7 @@ export const LiveCards = () => {
     setSeen((before) => new Set([...before, ...fresh]));
     // The browser's own notification, when this window is not the one in front.
     if (document.hidden && canNotify() && Notification.permission === "granted") {
-      for (const decision of arrived) new Notification(t("live.notification", { project: decision.projectName }), { body: decision.title, tag: decisionKey(decision) });
+      for (const decision of arrived) notify(t("live.notification", { project: decision.projectName }), { body: plainWords(decision.title), tag: decisionKey(decision) });
     }
     // Only a decision that just arrived starts this: `freshKey` names exactly those.
   }, [freshKey]);
@@ -185,6 +195,8 @@ export const LiveCards = () => {
 
   useEffect(() => {
     if (!counting) return undefined;
+    // The clock stood still while no card counted down.
+    setNow(Date.now());
     const timer = window.setInterval(() => { setNow(Date.now()); }, SECOND_MS);
     return () => { window.clearInterval(timer); };
   }, [counting]);
@@ -198,9 +210,11 @@ export const LiveCards = () => {
             {t("live.notify")}
           </Button>
         )}
-        {cards.map((decision) => (
-          <Card key={decisionKey(decision)} decision={decision} now={now} onDismiss={() => { setDismissed((before) => new Set([...before, decisionKey(decision)])); }} />
-        ))}
+        <FormsGoWith value={GONE_WITH.tab}>
+          {cards.map((decision) => (
+            <Card key={decisionKey(decision)} decision={decision} now={now} onDismiss={() => { setDismissed((before) => new Set([...before, decisionKey(decision)])); }} />
+          ))}
+        </FormsGoWith>
       </Stack>
     </Affix>
   );

@@ -4,7 +4,7 @@ import type { ActionCall, HeldAs, HeldCall, Receipt } from "@contracts/catalog";
 import { CHAT_PATHS } from "@contracts/chat";
 import { getJson, sendJson } from "@shared/api/client";
 import { reportError } from "@shared/api/report-error";
-import { useAppEvents } from "@shared/api/use-app-events";
+import { useAppEvents, useAppStreamOpened } from "@shared/api/use-app-events";
 import { REQUESTER } from "@contracts/delegation";
 import { aboutOf } from "@shared/approval/about";
 import type { ActionCatalog, CallOrigin } from "@shared/catalog/catalog";
@@ -13,9 +13,8 @@ import { useCatalog } from "@shared/catalog/context";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import { RECEIPT_STATUSES } from "@contracts/catalog";
+import { agentsActHere, followPerson, SCREEN_ID } from "@shared/acting-screen";
 
-/** One id per open screen, so the server can send an agent's call to exactly one of them. */
-const SCREEN_ID = crypto.randomUUID();
 const REPORT_DELAY_MS = 200;
 
 /** An agent changed what the screen shows: who, and where the person was before. */
@@ -34,7 +33,7 @@ const reportCatalog = (catalog: ActionCatalog): void => {
  * Who stands behind an agent's call: its session, read as it is now, so the character it acts as
  * when the call arrives is the representative the delegations are asked about.
  */
-export const originOf = async (sessionId: string): Promise<CallOrigin> => {
+const originOf = async (sessionId: string): Promise<CallOrigin> => {
   const { sessions } = await getJson<SessionsResponse>(CHAT_PATHS.sessions);
   const session = sessions.find((candidate) => candidate.id === sessionId);
   if (session === undefined) throw new Error(`the session ${sessionId} behind a catalog call is not in the session list`);
@@ -90,7 +89,8 @@ const carryOut = async (catalog: ActionCatalog, held: HeldCall, approved: boolea
 const placeNow = (): string => `${window.location.pathname}${window.location.search}`;
 
 /**
- * Connects this screen's catalog to agents outside it: reports what it offers whenever that changes,
+ * Connects this screen's catalog to agents outside it: reports what it offers whenever that changes
+ * while the agents act in this tab,
  * runs the calls the server forwards to it, posts each receipt back, and says when an agent's call
  * moved the screen.
  */
@@ -99,20 +99,23 @@ export const CatalogBridge = ({ onMoved }: Readonly<{ onMoved?: (move: AgentMove
   const client = useQueryClient();
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
+  /** The screen that reported last runs the agents' calls, so only the tab they act in reports. */
+  const report = useCallback((): void => {
+    if (!agentsActHere()) return;
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => { reportCatalog(catalog); }, REPORT_DELAY_MS);
+  }, [catalog]);
   useEffect(() => {
-    const report = (): void => {
-      clearTimeout(timer.current);
-      timer.current = setTimeout(() => { reportCatalog(catalog); }, REPORT_DELAY_MS);
-    };
-    report();
     const unsubscribe = catalog.subscribe(report);
-    window.addEventListener("focus", report);
+    const stay = followPerson(report);
     return () => {
       unsubscribe();
-      window.removeEventListener("focus", report);
+      stay();
       clearTimeout(timer.current);
     };
-  }, [catalog]);
+  }, [catalog, report]);
+  // An app that started again meanwhile knows nothing of what this screen offers.
+  useAppStreamOpened(report);
 
   const onEvent = useCallback(
     (event: AppEvent) => {

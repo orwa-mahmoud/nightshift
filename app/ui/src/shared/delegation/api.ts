@@ -8,7 +8,7 @@ import { getJson, sendJson } from "../api/client";
 export const PERSON_CLICK = { [PERSON_CLICK_HEADER]: "1" } as const;
 
 /** The list as the server answers it; a grant, change or revoke is followed by reading it again. */
-export interface DelegationsResponse {
+interface DelegationsResponse {
   readonly delegations: readonly Delegation[];
 }
 

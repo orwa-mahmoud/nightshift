@@ -747,7 +747,7 @@ and the refused split-runtime boundary are in [Remote environments](remote-envir
 - **Cost:** a stuck finite shift is held and flagged for you by default. A deadline bounds the shift,
   an [item budget](item-budgets.md#item-budgets) bounds one item, and `stallMax` clocks out after a
   number of stuck attempts.
-- **Pushing:** nothing blocks a push unless you add it to the rules, such as `git .*push` in
+- **Pushing:** nothing blocks a push unless you add it to the rules, such as `git push` in
   `forbiddenCommands`.
 - **Hardening, not a sandbox:** command rules match command text. They keep a cooperative agent
   inside your boundaries; for isolation, use the host's sandbox or a container.

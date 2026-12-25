@@ -4,9 +4,6 @@
     "dir": "ltr",
     "script": "chinese"
   },
-  "app": {
-    "name": "Nightshift"
-  },
   "runRefused": "Nightshift 没有执行。{{why}}",
   "errors": {
     "unauthorized": "这个浏览器还没有登录应用。请用启动应用时终端显示的链接打开它。",
@@ -123,6 +120,7 @@
     "next": "下一条记录",
     "place": "{{position}} / {{total}}",
     "gone": "打开这条记录的列表里已经没有它了。",
+    "namedGone": "此链接指向的记录已不在这里。它可能已被删除、关闭或改名。",
     "summary": "摘要",
     "image": {
       "missing": "这个班次的记录里没有这个文件。",
@@ -239,7 +237,8 @@
   },
   "copyLine": {
     "copy": "复制",
-    "copied": "已复制"
+    "copied": "已复制",
+    "refused": "浏览器不允许应用复制这段文字。请选中文字后自行复制。"
   },
   "computer": {
     "measures": {
@@ -292,5 +291,12 @@
     "restoreNotAFile": "{{archive}} 不是导出生成的文件。请给出以 .tar.gz 结尾的文件的完整路径。",
     "restoreMismatch": "{{archive}} 的内容与它自带的清单不符，所以没有恢复任何内容。请使用它的另一份副本。问题：{{why}}",
     "restoreFailed": "恢复没有完成。已放回的文件会保留。原因：{{why}}"
+  },
+  "timeHalfTyped": "日期和时间不完整。请都填上，或清空此栏。",
+  "changedSince": {
+    "title": "在你编写时它已更改",
+    "body": "有人在编辑器或另一个窗口中更改了它。现在的内容是：",
+    "theirs": "采用当前内容",
+    "mine": "保留我的内容"
   }
 }

@@ -424,7 +424,7 @@ pub struct Record {
     pub verdicts: Vec<Verdict>,
     /// The Judges' ballots and what they came to; `None` while no Judge was asked.
     pub judging: Option<Judging>,
-    /// Why the ballots the file holds could not be read.
+    /// Why the file, or the ballots it holds, could not be read.
     pub damaged: Option<String>,
 }
 
@@ -459,6 +459,33 @@ const VERDICT_MARK: &str = "### Verdict ";
 const JUDGING_OPEN: &str = "<!-- judging: ";
 const JUDGING_CLOSE: &str = " -->";
 
+/// Each Judge with its ballot, `given` naming what it gives, and the count once none is waited for.
+fn judges_text(j: &Judging, outcome: &judging::Outcome, given: &str) -> String {
+    let mut out = String::new();
+    put!(
+        out,
+        "\n| Judge | On | {given} | Why |\n| ---: | --- | --- | --- |\n"
+    );
+    for (n, seat) in &j.judges {
+        put!(
+            out,
+            "| {n} | {} | {} | {} |\n",
+            cell(seat),
+            cell(&j.ballot_words(*n)),
+            cell(j.reasons(*n))
+        );
+    }
+    let waiting = j.settled.is_none() && !j.waiting(&std::collections::BTreeSet::new()).is_empty();
+    if !waiting {
+        out.push('\n');
+        for round in outcome.rounds_words() {
+            put!(out, "- {round}\n");
+        }
+        put!(out, "- {}\n", outcome.words());
+    }
+    out
+}
+
 /// The judging as the record and the receipt show it: each Judge and its ballot, the count round by
 /// round, the ballots set aside and who decided.
 #[must_use]
@@ -481,26 +508,8 @@ pub fn judging_text(j: &Judging) -> String {
         }
     }
     let given = capitalised(j.strategy.gives());
-    put!(
-        out,
-        "\n| Judge | On | {given} | Why |\n| ---: | --- | --- | --- |\n"
-    );
-    for (n, seat) in &j.judges {
-        put!(
-            out,
-            "| {n} | {} | {} | {} |\n",
-            cell(seat),
-            cell(&j.ballot_words(*n)),
-            cell(j.reasons(*n))
-        );
-    }
-    let waiting = j.settled.is_none() && !j.waiting(&std::collections::BTreeSet::new()).is_empty();
-    if !waiting {
-        out.push('\n');
-        for round in outcome.rounds_words() {
-            put!(out, "- {round}\n");
-        }
-        put!(out, "- {}\n", outcome.words());
+    if !j.judges.is_empty() {
+        out.push_str(&judges_text(j, &outcome, &given));
     }
     let aside = j.set_aside_words(&outcome);
     if !aside.is_empty() {
@@ -937,6 +946,24 @@ mod tests {
         assert!(section(&kept, "x").contains("| 2 | codex | candidate 1, recorded by the Coordinator after the Judge ended | a / b --> c"));
         let damaged = parse(&text.replace("\"strategy\":\"majority\"", "\"strategy\":\"coin\""));
         assert!(damaged.damaged.is_some_and(|why| why.contains("coin")));
+    }
+
+    #[test]
+    fn a_choice_without_judges_shows_no_judge() {
+        let mut j = Judging {
+            owner_decides: true,
+            settled: Some(judging::Settled {
+                by: judging::Authority::Owner,
+                candidate: 1,
+                with: Vec::new(),
+            }),
+            ..Judging::default()
+        };
+        let alone = judging_text(&j);
+        assert!(!alone.contains("Judge"), "{alone}");
+        assert!(alone.contains("candidate 1"), "{alone}");
+        j.judges = [(1, "codex".to_owned())].into_iter().collect();
+        assert!(judging_text(&j).contains("| 1 | codex |"));
     }
 
     #[test]

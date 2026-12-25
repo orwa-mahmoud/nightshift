@@ -4,13 +4,14 @@ import { CATALOG_REFUSALS, CATALOG_SCOPES, CATALOG_SOURCES } from "@contracts/ca
 import { CHAT_PATHS } from "@contracts/chat";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { SETTINGS_PATH } from "@shared/more-pages";
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { agentOf, overviewOf } from "../../../test/agents";
 import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { CatalogsPage } from "./CatalogsPage";
+import { openSearch } from "../../../test/open-search";
 
 const PROJECT = "p1";
 
@@ -156,7 +157,7 @@ describe("the catalogs page", () => {
     await waitFor(() => { expect(screen.getByTestId("catalog-tree")).toHaveAttribute("data-catalog", "shifts"); });
     expect(cards()).toEqual(["tidy"]);
     // A search reaches every kind at once, each kind's matches under its own name.
-    fireEvent.change(screen.getByRole("textbox", { name: "Search every catalog" }), { target: { value: "i" } });
+    fireEvent.change(await openSearch("Search every catalog"), { target: { value: "i" } });
     await waitFor(() => { expect(screen.getAllByTestId("catalog-search-kind").map((kind) => kind.getAttribute("data-catalog"))).toEqual(["shifts", "gates"]); });
   });
 
@@ -172,10 +173,20 @@ describe("the catalogs page", () => {
     await waitFor(() => { expect(sent).toEqual([expect.objectContaining({ action: "order", keys: ["urgent", "later", "low"] })]); });
   });
 
+  it("moves a priority past the one shown next to it, over any that are hidden between them", async () => {
+    const priorities: Catalog = { name: "priorities", factNames: ["color"], ordered: true, ready: false, groups: [], problems: [], entries: [entry("urgent", { title: "Urgent" }), entry("low", { title: "Low", hiddenFor: [CATALOG_SCOPES.person] }), entry("later", { title: "Later" })] };
+    const { sent } = serve(undefined, { catalogs: [GATES, priorities] });
+    await show();
+    fireEvent.click(screen.getAllByTestId("catalog-kind")[1] ?? document.body);
+    await waitFor(() => { expect(cards()).toEqual(["urgent", "later"]); });
+    fireEvent.click(screen.getByRole("button", { name: "Move Later earlier" }));
+    await waitFor(() => { expect(sent).toEqual([expect.objectContaining({ action: "order", keys: ["later", "urgent", "low"] })]); });
+  });
+
   it("searches every level and filters by source", async () => {
     serve();
     await show();
-    fireEvent.change(screen.getByRole("textbox", { name: "Search every catalog" }), { target: { value: "linter" } });
+    fireEvent.change(await openSearch("Search every catalog"), { target: { value: "linter" } });
     await waitFor(() => { expect(cards()).toEqual(["house/lint"]); });
     fireEvent.change(screen.getByRole("textbox", { name: "Search every catalog" }), { target: { value: "languages" } });
     await waitFor(() => { expect(cards()).toEqual(["languages/go", "languages/php"]); });
@@ -232,6 +243,35 @@ describe("the catalogs page", () => {
     await waitFor(() => { expect(sent).toHaveLength(1); });
     expect(sent[0]).toEqual({ action: "save", scope: CATALOG_SCOPES.team, key: "house/lint", title: "Lint", description: "the team's linter", facts: {}, text: "# House lint — the team's linter\n\n## Detect\n\nMatch: stack\n" });
     await waitFor(() => { expect(screen.queryByTestId("entry-form")).toBeNull(); });
+  });
+
+  it("says that an entry changed in another window while it was written, and saves over it only when the person keeps theirs", async () => {
+    let title = "House lint";
+    const all = (): CatalogsResponse => ({ catalogs: ALL.catalogs.map((each) => ({ ...each, entries: each.entries.map((one) => (one.key === "house/lint" ? { ...one, title } : one)) })) });
+    const sent: unknown[] = [];
+    stubFetch(({ url, method, body }) => {
+      if (method === "POST") {
+        sent.push(body);
+        return Response.json({ said: "wrote it" });
+      }
+      if (url.endsWith("/catalogs")) return Response.json(all());
+      if (url.includes("/entry?")) return Response.json({ catalog: "gates", entry: all().catalogs.flatMap((each) => each.entries).find((one) => one.key === "house/lint"), text: TEXT.replace("House lint", title), problems: [] });
+      return new Response(null, { status: 404 });
+    });
+    await show();
+    fireEvent.click((await openEntry("House lint")).getByRole("button", { name: "Edit" }));
+    const form = within(await screen.findByTestId("entry-form"));
+    const text = form.getByRole("textbox", { name: "Text of Detect" });
+    fireEvent.change(text, { target: { value: "\nMine.\n" } });
+    title = "Lint of all";
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+    expect(within(await form.findByTestId("changed-since")).getByText(/Lint of all/)).toBeInTheDocument();
+    expect(sent).toEqual([]);
+    expect(text).toHaveValue("\nMine.\n");
+    expect(form.getByRole("button", { name: "Save" })).toBeDisabled();
+    fireEvent.click(form.getByRole("button", { name: "Keep mine" }));
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+    await waitFor(() => { expect(sent).toEqual([expect.objectContaining({ key: "house/lint", title: "Lint of all", text: expect.stringContaining("Mine.") as unknown })]); });
   });
 
   it("puts a ready shift into a plan picked from its project's, says which took it, and offers another project's own plans", async () => {
@@ -297,6 +337,22 @@ describe("the catalogs page", () => {
     fireEvent.click(within(await screen.findByRole("dialog", { name: "Leave without saving?" })).getByRole("button", { name: "Leave" }));
     await waitFor(() => { expect(screen.getByTestId("catalog-entry")).toHaveAttribute("data-key", "house/quick"); });
     expect(screen.queryByTestId("entry-form")).toBeNull();
+  });
+
+  it("asks before an agent that opens another entry loses the words typed in this one", async () => {
+    serve();
+    const catalog = await show();
+    fireEvent.click((await openEntry("House lint")).getByRole("button", { name: "Edit" }));
+    const title = () => within(screen.getByTestId("entry-form")).getByRole("textbox", { name: "Title" });
+    await screen.findByTestId("entry-form");
+    fireEvent.change(title(), { target: { value: "Lint it all" } });
+    const opens = (key: string, id: string) => act(() => catalog.execute({ key: "catalogs.open", args: { catalog: "gates", key }, idempotencyKey: id, byPerson: true }));
+    // The entry that is open already stays as it is, words and all.
+    expect((await opens("house/lint", "o1")).status).toBe("executed");
+    expect((await opens("languages/go", "o2")).status).toBe("failed");
+    expect(title()).toHaveValue("Lint it all");
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Leave without saving?" })).getByRole("button", { name: "Leave" }));
+    await waitFor(() => { expect(screen.getByTestId("catalog-entry")).toHaveAttribute("data-key", "languages/go"); });
   });
 
   it("names what is wrong with a short name before anything is sent", async () => {
@@ -468,7 +524,7 @@ describe("the catalogs page", () => {
     it("finds one by its words, and opens it in Settings for a person and for an agent", async () => {
       serve(undefined, WITH_PROFILES);
       await show();
-      fireEvent.change(screen.getByRole("textbox", { name: "Search every catalog" }), { target: { value: "night" } });
+      fireEvent.change(await openSearch("Search every catalog"), { target: { value: "night" } });
       fireEvent.click(await screen.findByRole("button", { name: "Open Night work" }));
       expect(await screen.findByTestId("went-to")).toHaveTextContent("?section=profiles&profile=night-work");
       cleanup();

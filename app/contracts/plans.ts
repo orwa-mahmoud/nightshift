@@ -441,11 +441,6 @@ export interface PlanEditResponse {
   readonly itemId: string | null;
 }
 
-/** The body of the answer when a part changed since it was read: what it says now. */
-export interface PlanChangedBody {
-  readonly error: "plan-changed";
-  readonly now: string;
-}
 
 export interface PlansResponse {
   readonly plans: readonly Plan[];
@@ -605,26 +600,9 @@ export interface AskOwnerSettings {
   readonly onTimeout: AskSetting<AskTimeout>;
 }
 
-/** The keys of {@link AskOwnerSettings}, as a change names the ones to hand back to the next source. */
-export const ASK_KEYS = ["mode", "waitMinutes", "onTimeout"] as const;
-export type AskKey = (typeof ASK_KEYS)[number];
-
-/** A change to how the owner is asked: the values to set, and the keys to hand back to the next source. */
-export interface AskOwnerChange {
-  readonly mode?: AskMode;
-  readonly waitMinutes?: number;
-  readonly onTimeout?: AskTimeout;
-  readonly unset?: readonly AskKey[];
-}
-
 /** Whether merged Builder worktrees are removed by themselves, for a project or for one of its shifts. */
 export interface WorktreeSettings {
   readonly autoRemoveMerged: AskSetting<boolean>;
-}
-
-/** A change to {@link WorktreeSettings}; null hands the setting back to the next source. */
-export interface WorktreeChange {
-  readonly autoRemoveMerged: boolean | null;
 }
 
 /** The query parameter that names the shift whose settings are asked for; without it, the project's. */
@@ -667,9 +645,6 @@ export interface RuleSettingNeed {
   readonly values: readonly unknown[];
   readonly except: boolean;
 }
-
-/** The value of a setting of the kind `seat`; an empty part names none. A `seats` list holds the same parts, each left out when empty, and may name a provider `connection`. */
-export type RuleSettingSeat = AgentSeat;
 
 /** One setting of the rules file, for the project, a waiting plan or a shift. */
 export interface RuleSetting {

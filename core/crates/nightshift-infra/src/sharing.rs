@@ -108,7 +108,7 @@ impl Repo {
         };
         let state_rel = at
             .strip_prefix(&top)
-            .map_or_else(|_| shown(&at), |r| r.to_string_lossy().replace('\\', "/"));
+            .map_or_else(|_| shown(&at), crate::paths::shown);
         Self {
             top,
             online,
@@ -269,22 +269,14 @@ pub fn left_out_by(repo: &Repo) -> Result<Option<LeftOut>, String> {
     if !repo.holds_state() || repo.prefix.is_empty() {
         return Ok(None);
     }
-    let (_, out) = git::exchange(
-        &repo.top,
-        &["check-ignore", "--no-index", "-v", "-z", "--stdin"],
-        repo.state_rel().as_bytes(),
-        |c| c == 0 || c == 1,
-    )?;
-    // Each answer is the file, the line's number, the line and the path asked about.
-    let said = String::from_utf8_lossy(&out);
-    let mut parts = said.split('\0');
-    let (Some(file), Some(_), Some(line)) = (parts.next(), parts.next(), parts.next()) else {
-        return Ok(None);
-    };
-    Ok((line != repo.hiding_rule()).then(|| LeftOut {
-        file: file.to_owned(),
-        line: line.to_owned(),
-    }))
+    let found = git::ignored(&repo.top, &[], &[repo.state_rel().to_owned()])?;
+    Ok(found
+        .into_iter()
+        .find(|one| one.rule != repo.hiding_rule())
+        .map(|one| LeftOut {
+            file: one.file,
+            line: one.rule,
+        }))
 }
 
 /// Every file and folder under the state folder, relative to it, `/`-separated, in byte order;
@@ -312,8 +304,13 @@ fn joined(rel: &str, name: String) -> String {
 
 /// Adds everything under `dir`, named from `rel`, to `out`. A folder that holds a repository of
 /// its own, such as a shift's worktree, is listed but not walked: its files are that repository's.
+/// One that is gone by the time it is read, as a lock of a shift at work is, holds nothing.
 fn walk_tree(dir: &Path, rel: &str, out: &mut Tree) -> Result<(), String> {
-    for entry in fs::read_dir(dir).map_err(|e| unreadable(dir, &e))? {
+    let entries = match fs::read_dir(dir) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        read => read.map_err(|e| unreadable(dir, &e))?,
+    };
+    for entry in entries {
         let entry = entry.map_err(|e| unreadable(dir, &e))?;
         let name = entry.file_name().to_string_lossy().into_owned();
         if rel.is_empty() && name == git::GIT_FOLDER {
@@ -463,22 +460,8 @@ pub fn tracked_ignored(repo: &Repo) -> Result<BTreeSet<String>, String> {
 /// Which of `paths` (named from the repository's top) Git's ignore rules keep out, asked with
 /// `check-ignore` in `dir`, tracked or not.
 fn check(dir: &Path, paths: &[String], config: &[String]) -> Result<BTreeSet<String>, String> {
-    if paths.is_empty() {
-        return Ok(BTreeSet::new());
-    }
-    let mut input = Vec::new();
-    for p in paths {
-        input.extend_from_slice(p.as_bytes());
-        input.push(0);
-    }
-    let mut args: Vec<&str> = Vec::new();
-    for c in config {
-        args.extend(["-c", c.as_str()]);
-    }
-    args.extend(["check-ignore", "--no-index", "--stdin", "-z"]);
-    // check-ignore exits 1 when it ignores none of them.
-    let (_, out) = git::exchange(dir, &args, &input, |c| c == 0 || c == 1)?;
-    Ok(nul_list(&out, ""))
+    let found = git::ignored(dir, config, paths)?;
+    Ok(found.into_iter().map(|one| one.path).collect())
 }
 
 /// Which of `paths` (named from the repository's top) Git ignores now.
@@ -542,16 +525,11 @@ fn info_exclude(repo: &Repo) -> Result<Option<PathBuf>, String> {
     }
     let (_, out) = git::exchange(
         &repo.top,
-        &[
-            "rev-parse",
-            "--path-format=absolute",
-            "--git-path",
-            "info/exclude",
-        ],
+        &["rev-parse", "--git-path", "info/exclude"],
         &[],
         |c| c == 0,
     )?;
-    let path = PathBuf::from(String::from_utf8_lossy(&out).trim());
+    let path = repo.top.join(String::from_utf8_lossy(&out).trim());
     Ok(path.is_file().then_some(path))
 }
 
@@ -761,6 +739,14 @@ mod tests {
         assert_eq!(whole.matches("plans/*/plan-record.md").count(), 1);
         assert!(whole.contains("/staging/drafting-table.md merge=union\n"));
         assert_eq!(with_merges(&whole), None, "a second time adds nothing");
+    }
+
+    #[test]
+    fn a_folder_that_goes_while_the_records_are_read_stops_nothing() {
+        let gone = std::env::temp_dir().join(format!("ns-sharing-gone-{}", std::process::id()));
+        let mut out = Tree::default();
+        assert_eq!(walk_tree(&gone, "runtime/lock", &mut out), Ok(()));
+        assert_eq!(out.files, Vec::<String>::new());
     }
 
     #[test]

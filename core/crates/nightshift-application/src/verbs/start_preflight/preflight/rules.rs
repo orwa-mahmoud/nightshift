@@ -31,6 +31,8 @@ impl Main<'_> {
                     v.refuse(&format!(
                         "rules rules.json is not the accepted shape: {reason}"
                     ));
+                    // The reason names no place in the file; these lines do.
+                    self.unusable_settings(v);
                     v.repair(&format!(
                         "fix that named reason in {} or re-run Setup; never half-apply a broken file",
                         rules.display()
@@ -113,6 +115,18 @@ impl Main<'_> {
         }
     }
 
+    /// Names each entry of the rules file the shift cannot use.
+    fn unusable_settings(&self, v: &mut Verdicts) {
+        match nightshift_infra::rule_change::unusable(&self.site) {
+            Ok(lines) => {
+                for line in lines {
+                    v.warn(&format!("rules {line}"));
+                }
+            }
+            Err(why) => v.warn(&format!("rules {why}")),
+        }
+    }
+
     /// The watchman's cadence and prompts, the knobs a plugin update brought, the ask tools.
     pub(super) fn watch_settings(&self, v: &mut Verdicts) {
         let minutes = rules_check::rule(
@@ -120,11 +134,14 @@ impl Main<'_> {
             "watchMinutes",
             std::env::var("NIGHTSHIFT_WATCH").ok().as_deref(),
         );
-        let minutes: u64 = if minutes.bytes().all(|b| b.is_ascii_digit()) {
-            minutes.parse().unwrap_or(0)
-        } else {
-            0
-        };
+        if !minutes.bytes().all(|b| b.is_ascii_digit()) {
+            v.refuse(&format!(
+                "rules watchMinutes is {minutes}, which is not a number of minutes, so nothing would bring a stopped shift back"
+            ));
+            v.repair("set watchMinutes to a whole number of minutes, or to 0 to run without the watchman");
+            return;
+        }
+        let minutes: u64 = minutes.parse().unwrap_or(0);
         if minutes > 0 {
             v.ok(&format!("watch-minutes {minutes}"));
             self.watch_prompts(v);
@@ -169,6 +186,7 @@ impl Main<'_> {
         self.rules_ok = self.rules_readable(v);
         if self.rules_ok {
             self.member_settings(v);
+            self.unusable_settings(v);
             self.watch_settings(v);
         }
     }

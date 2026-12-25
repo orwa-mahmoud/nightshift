@@ -25,7 +25,7 @@ fn shift(f: &Fixture) {
     f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\nclaude\n");
 }
 
-fn next_item(f: &Fixture) -> String {
+fn next_item_command(f: &Fixture) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
     command
         .args(["punch-list", "next", "--project"])
@@ -33,9 +33,30 @@ fn next_item(f: &Fixture) -> String {
         .current_dir(&f.project)
         .env("HOME", &f.project)
         .env("NIGHTSHIFT_SHIFT", "night");
-    let (out, err, code) = execute(command, None);
+    command
+}
+
+fn next_item(f: &Fixture) -> String {
+    let (out, err, code) = execute(next_item_command(f), None);
     assert_eq!(code, 0, "{err}");
     out
+}
+
+/// Windows has its zone from the system, not from `TZ`.
+#[cfg(unix)]
+#[test]
+fn a_deadline_written_for_the_hour_the_clocks_skip_still_ends_the_shift() {
+    let f = Fixture::new("deadline-clocks-change");
+    shift(&f);
+    f.file("shifts/night/runtime/deadline", "2099-03-29T02:30:00\n");
+    let mut command = next_item_command(&f);
+    command.env("TZ", "CET-1CEST,M3.5.0,M10.5.0/3");
+    let (out, err, code) = execute(command, None);
+    assert_eq!(code, 0, "{err}");
+    assert!(
+        out.contains("- Length: until 2099-03-29 03:30 (UTC+02:00)"),
+        "{out}"
+    );
 }
 
 fn deadline(f: &Fixture, at: i64) {

@@ -1,13 +1,12 @@
 //! The Antigravity watchman: it watches the transcript the session record names, resumes the
 //! recorded conversation with `agy --conversation` first and starts a fresh `agy` otherwise.
 
-use nightshift_infra::hosts;
-use nightshift_infra::progress;
-use nightshift_infra::revival::{self, Revival};
+use nightshift_infra::revival::Revival;
 use nightshift_infra::shift_records::session_line;
-use nightshift_infra::watch;
+use nightshift_infra::{progress, watch};
 
-use super::{detail, Baseline, Clocked, Programs, Spawned, Watch, WatchHost};
+use super::host::{Baseline, Clocked, Programs, Spawned, WatchHost};
+use super::watched::{detail, Watch};
 
 /// The programs an Antigravity session runs as.
 const PROGRAMS: Programs = Programs {
@@ -46,23 +45,20 @@ impl Antigravity {
         } else {
             w.agent.split_whitespace().map(str::to_owned).collect()
         };
-        let child = revival::run_child(
-            &w.site,
-            &Revival {
-                host: "antigravity",
-                session: &sid,
-                work_target: &w.work_target,
-                project_env: "NIGHTSHIFT_PROJECT_DIR",
-                project: &w.project,
-                argv,
-                is_owners: !w.agent_is_default,
-                prompt: if is_resumed {
-                    &w.prompt_resume
-                } else {
-                    &w.prompt_fresh
-                },
+        let child = w.run_child(&Revival {
+            host: "antigravity",
+            session: &sid,
+            work_target: &w.work_target,
+            project_env: "NIGHTSHIFT_PROJECT_DIR",
+            project: &w.project,
+            argv,
+            is_owners: !w.agent_is_default,
+            prompt: if is_resumed {
+                &w.prompt_resume
+            } else {
+                &w.prompt_fresh
             },
-        );
+        });
         if let Some(ended) = w.cut_short(child) {
             return ended;
         }
@@ -111,15 +107,7 @@ impl WatchHost for Antigravity {
     }
 
     fn log_revived(&self, w: &Watch, how: &str) {
-        let way = hosts::resume_command(w.host, &w.session(), &w.project);
-        let thread = if way.is_empty() {
-            way
-        } else {
-            format!(": {way}")
-        };
-        w.log(&format!(
-            "watchman: revival returned after the session {how} — the night continues{thread}"
-        ));
+        w.revived(how);
     }
 
     fn rebaseline(&mut self, w: &Watch) {

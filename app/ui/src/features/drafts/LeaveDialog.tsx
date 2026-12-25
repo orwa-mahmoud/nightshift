@@ -5,6 +5,7 @@ import type { useActionClick } from "@shared/catalog/use-action-click";
 import { Dialog } from "@shared/ui/Dialog";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { plainWords } from "@shared/markdown/parse";
 
 interface LeaveDialogProps {
   readonly title: string;
@@ -26,10 +27,10 @@ export const LeaveDialog = ({ title, about, confirm, drafts, leaving, onConfirm,
     <Dialog opened onClose={onClose} title={title} radius="lg">
       <Stack gap="md">
         <Stack gap={4} mah={160} style={{ overflow: "auto" }}>
-          {drafts.map((draft) => <Text key={draft.id} size="sm" fw={600} dir="auto">{draft.title}</Text>)}
+          {drafts.map((draft) => <Text key={draft.id} size="sm" fw={600} dir="auto">{plainWords(draft.title)}</Text>)}
         </Stack>
         <Text size="sm">{about}</Text>
-        <Textarea label={t("leave.reason")} value={reason} onChange={(event) => { setReason(event.currentTarget.value); }} dir="auto" autosize minRows={1} data-autofocus />
+        <Textarea label={t("leave.reason")} value={reason} onChange={(event) => { setReason(event.currentTarget.value); }} readOnly={leaving.pending} dir="auto" autosize minRows={1} data-autofocus />
         {leaving.problem !== null && (
           <Alert color="red" variant="light" role="alert">
             {leaving.problem}

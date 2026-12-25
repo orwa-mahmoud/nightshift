@@ -287,7 +287,8 @@ decides; one left out keeps the project's:
   --questions "ask, wait 10 minutes, then use the default" --length "5 hours"
 ```
 
-The shift's agent is told them with each item. Who works the shift goes under a `## Shift` heading above `## Plan`, only the lines the owner decides:
+The shift's agent is told them with each item. Who works the shift goes under a `## Shift` heading above
+`## Plan`, only the lines the owner decides:
 
 ```text
 ## Shift
@@ -296,9 +297,9 @@ The shift's agent is told them with each item. Who works the shift goes under a 
 - Builders: at most 3 at once: 2 × cursor model <name>; 1 × codex
 ```
 
-With Builders, give each item a `Touches: <file>, <folder>/` line: items that share no file are handed
-out together. `- Commits: coordinator` there makes Builders leave their edits for the Coordinator to commit
-once reviewed; without it they commit on their own branches.
+The Coordinator works too, unless you add `- Coordinator: directs only`. Give each item a
+`Touches: <file>, <folder>/` line: items that share no file are handed out together. Builders commit on
+their own branches; `- Commits: coordinator` leaves that to the Coordinator, once reviewed.
 
 In a workspace of several repositories, an item names the ones it works in, `- Repositories: web, api`, by
 the names `ns status` shows; without the line it may touch them all. A check of one repository goes in
@@ -311,9 +312,8 @@ item's receipt should take a shape other than the shift's.
 
 - **Commits follow the owner's contract.** Under the shipped contract each item is one commit, so an
   item that would need two is two items. Order is dependency order: nothing is built twice. When an
-  item must wait for others the list order does not show, say so in one plain line of that item,
-  "after item 3" or "after items 4 to 7"; the shift is reminded of it, and of what is still open,
-  when the item starts.
+  item must wait for others the list order does not show, say so in one line of it, "after
+  item 3" or "after items 4 to 7"; the shift is reminded of it, and of what is still open, when it starts.
 - **Done is acceptance, not activity.** Each WHEN/THEN states behaviour someone could observe and a
   test could fail on. "Tests pass" or "it works" is not a scenario. A plan that already words its
   items its own way keeps its wording.

@@ -196,6 +196,16 @@ fn a_preview_writes_nothing_and_shows_each_candidate_with_its_facts() {
 }
 
 #[test]
+fn the_command_a_preview_offers_keeps_a_name_with_blanks_whole() {
+    let f = Fixture::new("rh-blanks");
+    ended(&f, "night one", 40 * DAY);
+    rules(&f, r#"{ "archiveDays": 30 }"#);
+    let (out, err, code) = ns(&f, &[], &[]);
+    assert_eq!(code, 0, "{err}");
+    assert!(out.contains(":archive/night\\ one"), "{out}");
+}
+
+#[test]
 fn limits_hold_at_their_boundary_and_age_comes_from_the_recorded_end() {
     let f = Fixture::new("rh-boundary");
     ended(&f, "under", 30 * DAY - 3600);

@@ -167,3 +167,28 @@ fn only_missing_filed_review_links_are_flagged() {
     assert!(log.contains("broken archive pointer · ../../../archive/g/missing.md"));
     assert!(!log.contains("broken archive pointer · ../../../archive/g/snags.md"));
 }
+
+#[test]
+fn a_decision_goes_with_the_shift_by_what_its_status_means_however_it_is_typed() {
+    let f = Fixture::new("filed-typed-status");
+    site(&f, LIST);
+    let decision = |name: &str, status: &str| {
+        f.file(
+            &format!("shifts/night/inbox/decisions/{name}.md"),
+            &format!("---\n{status}\n---\n# {name}\n\nWhich?\n"),
+        );
+    };
+    decision("tight", "status:open");
+    decision("capital", "Status: Open");
+    decision("settled", "Status:Answered");
+    let site = Site::open(&f.project, Some("night".to_owned())).expect("the site opens");
+    let state = f.project.join(".nightshift");
+    files::review_source(&site, "parking-lot", &state.join("archive/g"), "parked")
+        .expect("the decisions are filed");
+    let waits = |name: &str| {
+        let at = format!("shifts/night/inbox/decisions/{name}.md");
+        state.join(at).is_file()
+    };
+    assert!(waits("tight") && waits("capital"), "an open one stays");
+    assert!(!waits("settled"), "an answered one goes with the shift");
+}

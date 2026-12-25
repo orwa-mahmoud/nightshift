@@ -230,22 +230,25 @@ impl Verb<'_> {
                     .written
                     .push(t.split_once('=').map_or("", |(_, v)| v).to_owned());
             }
-            "--target-directory" | "-t" => {
-                if copies {
-                    self.next = Next::Take;
-                } else if self.base == "touch" {
-                    self.next = Next::Skip;
-                }
-            }
-            "-d" | "--date" | "-r" | "--reference" | "--time" | "-s" | "--size" | "-S"
-            | "--suffix" => {
-                if !copies || matches!(w, "-S" | "--suffix") {
-                    self.next = Next::Skip;
-                }
-            }
+            "--target-directory" | "-t" if copies => self.next = Next::Take,
+            t if takes_value(&self.base, t) => self.next = Next::Skip,
             t if t.starts_with('-') => {}
             _ => self.out.written.push(w.to_owned()),
         }
+    }
+}
+
+/// Whether the word after the option `option` of the path verb `base` is its value, and no path
+/// the verb writes. The same letter may be a plain switch of another verb, as in `rm -r`.
+fn takes_value(base: &str, option: &str) -> bool {
+    match base {
+        "cp" | "mv" | "ln" => matches!(option, "-S" | "--suffix"),
+        "touch" => matches!(
+            option,
+            "-d" | "--date" | "-r" | "--reference" | "--time" | "-t"
+        ),
+        "truncate" => matches!(option, "-r" | "--reference" | "-s" | "--size"),
+        _ => false,
     }
 }
 
@@ -663,6 +666,10 @@ mod tests {
         assert_eq!(targets("echo hi > out.txt"), ["out.txt"]);
         assert_eq!(targets("cat a 2>> err.log"), ["err.log"]);
         assert_eq!(targets("rm -f a b"), ["a", "b"]);
+        assert_eq!(targets("rm -r a"), ["a"]);
+        assert_eq!(targets("rm -d a"), ["a"]);
+        assert_eq!(targets("touch -r like -t 0102 a"), ["a"]);
+        assert_eq!(targets("truncate -s 0 a"), ["a"]);
         assert_eq!(targets("cp -t dest src"), ["dest", "src"]);
         assert_eq!(targets("sed -i 's/a/b/' f.txt"), ["f.txt"]);
         assert_eq!(targets("sed -I '' 's/a/b/' f.txt"), ["f.txt"]);

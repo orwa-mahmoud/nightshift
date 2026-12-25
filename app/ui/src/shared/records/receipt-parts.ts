@@ -28,8 +28,8 @@ export interface ReceiptParts {
   /** What the receipt says before its first section. */
   readonly lead: readonly Block[];
   readonly sections: readonly RecordSection[];
-  /** What the receipt's own text says ran, kept for a reader whose computer holds no record of the commands. */
-  readonly ran: RecordSection | null;
+  /** What the receipt's own text holds of the commands that ran: the link to their page, or the list an earlier version wrote; null when it holds neither. */
+  readonly ran: readonly Block[] | null;
   /** Where the item's time went, as the runtime wrote it under the receipt. */
   readonly timeStates: readonly Block[];
 }
@@ -37,7 +37,7 @@ export interface ReceiptParts {
 // The mark of a block opens a line: a command the receipt lists may name one inside its own.
 const USAGE_BLOCK = /^<!-- usage -->[\s\S]*?^<!-- \/usage -->/m;
 /** The commands the runtime observed, which the view draws from their records and not from this text. A receipt may hold copies of the block, and one may lack its first mark. */
-const COMMANDS_BLOCK = /^(?:<!-- commands -->\n)?(## What ran\n[\s\S]*?)^<!-- \/commands -->/gm;
+const COMMANDS_BLOCK = /^(?:<!-- commands -->\n)?((?:## What ran\n|\*\*What ran:\*\*)[\s\S]*?)^<!-- \/commands -->/gm;
 /** What is left of a copy that was cut inside one of its rows: from the rest of that row to the end mark. */
 const CUT_COMMANDS = /^(?!\||#|<!--).*\|\n(?:(?!#|<!--).*\n)*<!-- \/commands -->/gm;
 const NAV_BLOCK = /^<!-- nightshift:nav -->[\s\S]*?^<!-- \/nightshift:nav -->/m;
@@ -90,7 +90,8 @@ export const receiptParts = (markdown: string): ReceiptParts => {
     .split("\n")
     .map(sessionOf)
     .filter((session) => session !== null);
-  const ran = [...markdown.matchAll(COMMANDS_BLOCK)].at(-1)?.[1] ?? "";
+  const ran = [...markdown.matchAll(COMMANDS_BLOCK)].at(-1)?.[1];
+  const ranParts = ran === undefined ? null : recordParts(ran);
   const parts = recordParts(markdown.replace(USAGE_BLOCK, "").replace(NAV_BLOCK, "").replace(COMMANDS_BLOCK, "").replace(CUT_COMMANDS, "").replace(TIME_STATES_BLOCK, ""));
   const numbered = numberedTitle(parts.title ?? "");
   return {
@@ -100,7 +101,7 @@ export const receiptParts = (markdown: string): ReceiptParts => {
     sessions,
     lead: parts.lead,
     sections: parts.sections,
-    ran: recordParts(ran).sections[0] ?? null,
+    ran: ranParts && (ranParts.sections[0]?.blocks ?? ranParts.lead),
     timeStates: parseBlocks(TIME_STATES_BLOCK.exec(markdown)?.[1] ?? ""),
   };
 };
@@ -135,7 +136,7 @@ export const saysNone = (blocks: readonly Block[]): boolean => {
 };
 
 /** One check as the receipt's verification section writes it. */
-export interface StatedCheck {
+interface StatedCheck {
   /** The command the line names in code; null for a line that names none. */
   readonly command: string | null;
   readonly said: readonly Inline[];
@@ -195,8 +196,8 @@ export const statedChecks = (blocks: readonly Block[]): { readonly checks: reado
 });
 
 /** What a file a receipt names as evidence is. */
-export const EVIDENCE_FORMS = { image: "image", clip: "clip", file: "file" } as const;
-export type EvidenceForm = (typeof EVIDENCE_FORMS)[keyof typeof EVIDENCE_FORMS];
+const EVIDENCE_FORMS = { image: "image", clip: "clip", file: "file" } as const;
+type EvidenceForm = (typeof EVIDENCE_FORMS)[keyof typeof EVIDENCE_FORMS];
 
 export interface EvidenceFile {
   readonly form: EvidenceForm;
@@ -206,7 +207,7 @@ export interface EvidenceFile {
 }
 
 /** Two pictures of one thing, taken before and after the change. */
-export interface EvidencePair {
+interface EvidencePair {
   readonly before: EvidenceFile;
   readonly after: EvidenceFile;
 }
@@ -216,12 +217,12 @@ export interface Measure {
   readonly name: string;
   readonly before: string;
   readonly after: string;
-  /** The change as a share of the earlier figure; null when either is not a number or the earlier is zero. */
+  /** The change as a share of the earlier figure; null when either is not a number, the two are in different units, or the earlier is zero. */
   readonly change: number | null;
 }
 
 /** A receipt's evidence by its kind. */
-export interface EvidenceParts {
+interface EvidenceParts {
   readonly pairs: readonly EvidencePair[];
   readonly images: readonly EvidenceFile[];
   readonly clips: readonly EvidenceFile[];
@@ -240,7 +241,12 @@ const AFTER = /\bafter\b/i;
 const BEFORE_OR_AFTER = /\b(?:before|after)\b/gi;
 /** Evidence that could not be produced is written `unavailable — <reason>`. */
 const UNAVAILABLE = /\bunavailable\s*[—–:-]/i;
-const NUMBER = /-?\d+(?:[.,]\d+)?/;
+/** A figure and the word or the sign after it. */
+const FIGURE = /(-?\d+(?:,\d{3})*(?:[.,]\d+)?)\s*(%|\p{L}+)?/u;
+/** A figure whose commas part its thousands; in any other a comma is the decimal one. */
+const IN_THOUSANDS = /^-?[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$/;
+/** The units of time, size and share a measure is written in: a figure in one says nothing against a figure in another. */
+const UNITS = new Set(["ms", "s", "sec", "min", "m", "h", "b", "kb", "mb", "gb", "kib", "mib", "gib", "%"]);
 
 const extensionOf = (path: string): string => path.slice(path.lastIndexOf(".") + 1).toLowerCase();
 
@@ -282,11 +288,25 @@ const filesOf = (blocks: readonly Block[]): EvidenceFile[] =>
 /** What two pictures share once "before" and "after" are taken out of their names. */
 const pairKey = (file: EvidenceFile): string => `${file.path} ${file.label}`.replaceAll(BEFORE_OR_AFTER, "").toLowerCase();
 
-const numberOf = (cell: string): number | null => {
-  const found = NUMBER.exec(cell)?.[0];
-  if (found === undefined) return null;
-  const value = Number(found.replace(",", "."));
-  return Number.isFinite(value) ? value : null;
+interface Figure {
+  readonly value: number;
+  /** The unit it is written in; null when it names none the app knows. */
+  readonly unit: string | null;
+}
+
+const figureOf = (cell: string): Figure | null => {
+  const [, number, word = ""] = FIGURE.exec(cell) ?? [];
+  if (number === undefined) return null;
+  const value = Number(IN_THOUSANDS.test(number) ? number.replaceAll(",", "") : number.replace(",", "."));
+  const unit = word.toLowerCase();
+  return Number.isFinite(value) ? { value, unit: UNITS.has(unit) ? unit : null } : null;
+};
+
+/** How much a figure moved, as a share of the earlier one; null when the two cannot be compared. */
+const changeOf = (from: Figure | null, to: Figure | null): number | null => {
+  if (from === null || to === null || from.value === 0) return null;
+  if (from.unit !== null && to.unit !== null && from.unit !== to.unit) return null;
+  return (to.value - from.value) / from.value;
 };
 
 const measuresOf = (block: Block): Measure[] | null => {
@@ -299,8 +319,7 @@ const measuresOf = (block: Block): Measure[] | null => {
   return block.rows.map((row) => {
     const was = plainText(row[before] ?? []);
     const is = plainText(row[after] ?? []);
-    const [from, to] = [numberOf(was), numberOf(is)];
-    return { name: plainText(row[name] ?? []), before: was, after: is, change: from === null || to === null || from === 0 ? null : (to - from) / from };
+    return { name: plainText(row[name] ?? []), before: was, after: is, change: changeOf(figureOf(was), figureOf(is)) };
   });
 };
 
@@ -366,6 +385,8 @@ export interface AnsweredCriterion {
   readonly answer: CriterionAnswer;
   /** The check or evidence the receipt gives for its answer. */
   readonly proof: readonly Inline[];
+  /** What the receipt writes under that line. */
+  readonly more: readonly Block[];
 }
 
 const ANSWER_WORDS = /^(met|not met|not checked)\b[\s:.—–-]*/i;
@@ -374,16 +395,27 @@ const ANSWERS_BY_WORD: ReadonlyMap<string, CriterionAnswer> = new Map([
   ["not met", CRITERION_ANSWERS.notMet],
 ]);
 
-const answerOf = (inline: readonly Inline[]): { readonly answer: CriterionAnswer; readonly proof: readonly Inline[] } => {
+/** An answer that is all its bold words say. */
+const ONLY_ANSWER = /^(?:met|not met|not checked)[\s:.—–-]*$/i;
+
+/** A line's runs, with an answer written in bold as plain words. */
+const withPlainAnswer = (inline: readonly Inline[]): readonly Inline[] => {
+  const [first, ...rest] = inline;
+  const bold = first?.kind === "strong" ? plainText(first.children) : "";
+  return ONLY_ANSWER.test(bold) ? [{ kind: "text", text: bold }, ...rest] : inline;
+};
+
+const answerOf = ({ inline: written, children: more }: ListItem): Pick<AnsweredCriterion, "answer" | "proof" | "more"> => {
+  const inline = withPlainAnswer(written);
   const first = inline[0];
   const said = first?.kind === "text" ? ANSWER_WORDS.exec(first.text) : null;
-  if (first?.kind !== "text" || said === null) return { answer: CRITERION_ANSWERS.notChecked, proof: inline };
+  if (first?.kind !== "text" || said === null) return { answer: CRITERION_ANSWERS.notChecked, proof: inline, more };
   const rest = first.text.slice(said[0].length);
   const proof = [...(rest === "" ? [] : [{ ...first, text: rest }]), ...inline.slice(1)];
   const answer = ANSWERS_BY_WORD.get((said[1] ?? "").toLowerCase()) ?? CRITERION_ANSWERS.notChecked;
   // "Met" with nothing to show for it is a claim, not an answer.
-  const proven = plainText(proof).trim() !== "";
-  return { answer: answer === CRITERION_ANSWERS.met && !proven ? CRITERION_ANSWERS.notChecked : answer, proof };
+  const proven = plainText(proof).trim() !== "" || more.length > 0;
+  return { answer: answer === CRITERION_ANSWERS.met && !proven ? CRITERION_ANSWERS.notChecked : answer, proof, more };
 };
 
 /**
@@ -393,12 +425,13 @@ const answerOf = (inline: readonly Inline[]): { readonly answer: CriterionAnswer
  * hand, the answers stand alone under their numbers.
  */
 export const answeredCriteria = (promised: readonly string[], blocks: readonly Block[]): AnsweredCriterion[] => {
-  const answers = blocks.flatMap((block) => (block.kind === "list" ? block.items.map((item) => answerOf(item.inline)) : []));
+  const answers = blocks.flatMap((block) => (block.kind === "list" ? block.items.map(answerOf) : []));
   const count = promised.length > 0 ? promised.length : answers.length;
   return Array.from({ length: count }, (_, index) => ({
     number: index + 1,
     text: promised[index] ?? "",
     answer: answers[index]?.answer ?? CRITERION_ANSWERS.notChecked,
     proof: answers[index]?.proof ?? [],
+    more: answers[index]?.more ?? [],
   }));
 };

@@ -1,0 +1,124 @@
+//! The worktrees a filed shift and its agents worked in, removed once their work is merged.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use nightshift_domain::shift_records::{agent_dir_parts, AgentRole};
+use nightshift_infra::site::Site;
+use nightshift_infra::state_dir::is_plain_folder;
+use nightshift_infra::worktree_cleanup::{
+    enabled, sweep, Fate, Looked, Swept, When, BUSY, SETTING,
+};
+use nightshift_infra::worktree_release::{release, Released};
+use nightshift_infra::{checkouts, records, work_target};
+
+use super::VERB;
+
+fn report_release(r: Released) {
+    match r {
+        Released::Removed(line) => println!("{VERB}: {line}"),
+        Released::Kept(line) => eprintln!("{VERB}: {line}"),
+        Released::Untouched => {}
+    }
+}
+
+/// Releases the worktree `record` names, and the folder it stood in once none of a workspace's
+/// worktrees is left there.
+fn release_one(workspace: &Path, record: &Path, kind: &str) {
+    let folder = records::field(record, "repository")
+        .and_then(|_| records::field(record, "path"))
+        .and_then(|path| Path::new(&path).parent().map(Path::to_path_buf));
+    report_release(release(workspace, record, kind));
+    if let Some(folder) = folder.filter(|dir| dir.is_dir()) {
+        checkouts::clear_folder(&folder);
+    }
+}
+
+/// The shift's own worktree leaves once its branch is in the owner's checkout. A record left by
+/// an earlier shift is never followed.
+pub(in crate::verbs) fn release_shift_worktree(site: &Site) {
+    for (_, record) in checkouts::records(site) {
+        let shift = records::field(&record, "shift").unwrap_or_default();
+        if work_target::is_current(site, &shift) {
+            release_one(site.workspace(), &record, "shift");
+        }
+    }
+}
+
+/// The worktrees of every agent of a finished shift, once its folder is inside the shift's: a
+/// Builder's goes when nothing needs it any more, and each one that stays is named with why.
+pub(in crate::verbs) fn release_agents(site: &Site, run_dir: &Path) {
+    let mut looked = match sweep(site, When::Filing) {
+        Ok(Swept::Looked(all)) => all,
+        Ok(Swept::Busy) => {
+            println!("{VERB}: {BUSY}");
+            return;
+        }
+        Err(why) => {
+            eprintln!("{VERB}: the Builders' worktrees were not looked at: {why}");
+            return;
+        }
+    };
+    looked.sort_by(|a, b| (&a.agent, &a.repository).cmp(&(&b.agent, &b.repository)));
+    say_looked(&looked);
+    release_readers(site, run_dir);
+}
+
+/// Name each Builder's worktree that was looked at, with what became of it.
+fn say_looked(looked: &[Looked]) {
+    // One thing that cannot be read keeps every worktree from being looked at: it is said once.
+    let mut unread: Vec<(&str, usize)> = Vec::new();
+    for one in looked {
+        if let Fate::Unread(why) = &one.fate {
+            match unread.iter_mut().find(|(said, _)| said == why) {
+                Some((_, times)) => *times += 1,
+                None => unread.push((why, 1)),
+            }
+        } else if matches!(one.fate, Fate::Removed | Fate::Gone) {
+            println!("{VERB}: {one}");
+        } else {
+            eprintln!("{VERB}: {one}");
+        }
+    }
+    for (why, times) in unread {
+        eprintln!("{VERB}: {times} Builders' worktrees were not looked at: {why}");
+    }
+}
+
+/// The worktrees an earlier release gave the Reviewers and Judges of the shift filed at `run_dir`.
+fn release_readers(site: &Site, run_dir: &Path) {
+    let agents = run_dir.join(nightshift_domain::layout::AGENTS_FOLDER);
+    if !is_plain_folder(&agents) {
+        return;
+    }
+    let mut dirs: Vec<PathBuf> = fs::read_dir(&agents)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| is_plain_folder(p))
+        .collect();
+    dirs.sort();
+    for dir in dirs {
+        let name = dir.file_name().map_or_default(|n| n.to_string_lossy());
+        let reader = match agent_dir_parts(&name) {
+            Some((AgentRole::Review(_), _)) => "Reviewer",
+            Some((AgentRole::Judge(_), _)) => "Judge",
+            _ => continue,
+        };
+        let runtime = dir.join(nightshift_domain::layout::RUNTIME_FOLDER);
+        for record in checkouts::records_in(&runtime) {
+            match enabled(site) {
+                Ok(true) => release_one(site.workspace(), &record, reader),
+                Ok(false) => eprintln!(
+                    "{VERB}: kept the {reader} worktree {}: shift.{SETTING} is off",
+                    records::field(&record, "path").unwrap_or_default()
+                ),
+                Err(why) => eprintln!(
+                    "{VERB}: the {reader} worktree {} was not looked at: {why}",
+                    records::field(&record, "path").unwrap_or_default()
+                ),
+            }
+        }
+    }
+}

@@ -131,7 +131,12 @@ fn a_comment_reaches_the_next_shift_once_and_its_reply_shows_under_it() {
         "the receipt is as it was"
     );
 
-    // The shift that runs next is told about the question, once; the note asks nothing of it.
+    // The shift that runs next is told about the question, once, however many agents worked for the
+    // shift it is asked of; the note asks nothing of it.
+    f.file(
+        "shifts/done/agents/builder-aa11/runtime/agent",
+        "parent=done\nitem=aa11\nrole=builder\n",
+    );
     let next = Site::open(&f.project, Some("next".into())).expect("the site opens");
     let told = nightshift_infra::pulse::notices_for(&next, "s1", "claude");
     assert!(told.contains("The owner asks about the receipt of '1. Keep the heading.' (shift done), on \"Evidence — The export\": Is this the new heading?"), "{told}");
@@ -139,6 +144,11 @@ fn a_comment_reaches_the_next_shift_once_and_its_reply_shows_under_it() {
         told.contains(&format!(
             "ns review reply --shift done --item aa11 --comment {id}"
         )),
+        "{told}"
+    );
+    assert_eq!(
+        told.matches("Is this the new heading?").count(),
+        1,
         "{told}"
     );
     assert!(!told.contains("Nice picture."), "{told}");
@@ -238,6 +248,22 @@ fn a_reply_resolves_a_question_with_its_commit_and_a_note_gets_none() {
         ns(&f, &with("comment", &["--kind", "shout", "--text", "x"])).2,
         2
     );
+}
+
+#[test]
+fn a_record_that_cannot_be_read_is_never_replaced() {
+    let f = Fixture::new("review-unreadable");
+    site(&f);
+    // As an editor saves it in another encoding.
+    let held = b"# Review of 1. Keep the heading.\n\n## Comment c1c1\n- kind: note\n- by: Andr\xe9\n\nKeep it.\n";
+    let rel = "shifts/done/receipts/01-keep-the-heading-aa11/review.md";
+    f.file(rel, "");
+    let file = f.project.join(".nightshift").join(rel);
+    std::fs::write(&file, held).expect("the record");
+    let (out, _, code) = ns(&f, &with("accept", &["--by", "Mina"]));
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("review.md cannot be read"), "{out}");
+    assert_eq!(std::fs::read(&file).expect("the record"), held);
 }
 
 #[test]

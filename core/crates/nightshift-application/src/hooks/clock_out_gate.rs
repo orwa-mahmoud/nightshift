@@ -11,7 +11,7 @@ use std::path::Path;
 use nightshift_domain::gate::DEFAULT_REMINDER_LIMIT;
 use nightshift_domain::punch;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
-use nightshift_infra::lock::PidLock;
+use nightshift_infra::lock::{PidLock, SHORT_WAIT};
 use nightshift_infra::open_calls::Over;
 use nightshift_infra::ownership::{self, Caller, Mode, Verdict};
 use nightshift_infra::shift_end::{self, rule};
@@ -25,9 +25,6 @@ use nightshift_infra::{
 };
 
 use super::Hook;
-
-/// How long the gate waits for the site lock before deciding unlocked.
-const LOCK_TRIES: u32 = 20;
 
 /// What the gate answers: hold the stop with a reason, or let it through.
 enum Answer {
@@ -116,7 +113,7 @@ impl Gate<'_> {
             return None;
         }
         let snag = self.path("snag-log").filter(|p| is_plain_file(p))?;
-        let text = fs::read_to_string(&snag).ok()?;
+        let text = nightshift_infra::record_files::shown(&snag);
         let lines: Vec<(usize, String)> = nightshift_domain::inbox::read(&text)
             .open(REVIEW_DISPOSITIONS)
             .into_iter()
@@ -263,10 +260,7 @@ impl Gate<'_> {
             .path("punch-list")
             .and_then(|p| fs::read_to_string(p).ok())
             .unwrap_or_default();
-        punch::items(&text)
-            .into_iter()
-            .find(|i| i.state == punch::ItemState::Open)
-            .map_or_default(|i| i.label)
+        punch::first_open(&text)
     }
 
     fn list_fingerprint(&self) -> String {
@@ -612,7 +606,7 @@ fn decide(hook: &Hook) -> Answer {
         let _held = lock_path
             .as_ref()
             .filter(|_| gate.site.state().root().is_dir())
-            .and_then(|l| PidLock::acquire(l, LOCK_TRIES));
+            .and_then(|l| PidLock::acquire(l, SHORT_WAIT));
         return gate.honor_stop();
     }
     // Another host's own copy owns a conversation this copy only overhears.
@@ -644,7 +638,7 @@ fn owned(
     let _held = lock_path
         .as_ref()
         .filter(|_| gate.site.state().root().is_dir())
-        .and_then(|l| PidLock::acquire(l, LOCK_TRIES));
+        .and_then(|l| PidLock::acquire(l, SHORT_WAIT));
     if !unreadable {
         catch_up_usage(gate);
         worktree_cleanup::start(&gate.site, false);
@@ -674,11 +668,29 @@ fn owned(
     }
     let transcript = Path::new(&hook.input.transcript);
     note_allowance(gate, transcript);
-    release_for_agents(gate)
+    let answer = release_for_agents(gate)
         .or_else(|| release_blocked_worker(gate, transcript))
         .or_else(|| release_at_limit(gate, transcript))
         .or_else(|| release_for_subagents(gate, transcript))
-        .unwrap_or_else(|| keep_working(gate))
+        .unwrap_or_else(|| keep_working(gate));
+    if unreadable {
+        naming_damage(gate, answer, punch_file)
+    } else {
+        answer
+    }
+}
+
+/// A hold over a list that cannot be read opens with what is wrong with the list.
+fn naming_damage(gate: &Gate<'_>, answer: Answer, list: Option<&Path>) -> Answer {
+    match (answer, list.and_then(nightshift_infra::punch_file::unread)) {
+        (Answer::Hold(message), Some(damage)) => Answer::Hold(format!(
+            "The punch list ({}) cannot be read: {}. First {}. {message}",
+            gate.site.name("punch-list"),
+            damage.why,
+            damage.repair
+        )),
+        (answer, _) => answer,
+    }
 }
 
 /// Catches the usage marks up, from the transcript when the host keeps its usage there.

@@ -21,7 +21,7 @@ import { WHOLE_TITLE } from "@shared/ui/whole-title";
 import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 /**
@@ -39,7 +39,7 @@ const receiptOrder = (shift: ShiftDetail): readonly ReceiptLink[] => {
 };
 
 /** A receipt's evidence: the files in the folder named after it, which may have no receipt of its own. */
-export interface EvidenceGroup {
+interface EvidenceGroup {
   readonly folder: string;
   readonly receipt: ReceiptLink | null;
   readonly files: readonly EvidenceLink[];
@@ -146,6 +146,15 @@ export const ReceiptReader = ({ projectId, shift, receiptId, onOpen }: Readonly<
 export const LOG_RECORDS = { snags: "snags", shiftLog: "shift-log" } as const;
 export type LogRecord = (typeof LOG_RECORDS)[keyof typeof LOG_RECORDS];
 
+/** One snag as the log words it. A long night logs hundreds, and only one that changed is read and drawn again. */
+const SnagCard = memo(function SnagCard({ text, links }: Readonly<{ text: string; links: BlockContext }>) {
+  return (
+    <Paper withBorder radius="md" p="sm" data-testid="snag-card">
+      <Blocks blocks={parseBlocks(text)} context={links} />
+    </Paper>
+  );
+});
+
 /** The snags a shift logged, each on its own card. */
 export const Snags = ({ projectId, shift }: Readonly<{ projectId: string; shift: ShiftDetail }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
@@ -156,9 +165,7 @@ export const Snags = ({ projectId, shift }: Readonly<{ projectId: string; shift:
   return (
     <Stack gap="xs" data-testid="shift-snags">
       {withKeys(entries, (entry) => entry.text).map(({ key, item: entry }) => (
-        <Paper key={key} withBorder radius="md" p="sm" data-testid="snag-card">
-          <Blocks blocks={parseBlocks(entry.text)} context={links} />
-        </Paper>
+        <SnagCard key={key} text={entry.text} links={links} />
       ))}
     </Stack>
   );

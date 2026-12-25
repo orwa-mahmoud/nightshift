@@ -6,7 +6,7 @@ import { Group, Select, Stack, Text, TextInput } from "@mantine/core";
 import { ModelFlag } from "@shared/agents/ModelFlag";
 import { EffortGapWords, NoAgentWords } from "@shared/agents/SeatFields";
 import { useAgents, useAgentTitle, useModelChoices } from "@shared/agents/use-agents";
-import { EFFORT_GAPS, effortsOf } from "@shared/agents/use-efforts";
+import { EFFORT_GAPS, effortsOf } from "@shared/agents/efforts";
 import { useCharacters } from "@shared/characters/api";
 import { usePlainView } from "@shared/characters/characters";
 import { useClearButtons } from "@shared/ui/use-clear-button";

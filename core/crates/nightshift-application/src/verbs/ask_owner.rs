@@ -12,20 +12,19 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::ask::{Mode, OnTimeout};
 use nightshift_domain::owner_request::SET_RULE;
-use nightshift_infra::lock::PidLock;
+use nightshift_infra::lock::SHORT_WAIT;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::workspace::workspace_root;
-use nightshift_infra::{ask_owner, rules_loader};
+use nightshift_infra::{ask_owner, rule_change, rules_loader};
 use serde_json::{Map, Value};
 
 use super::set_rule;
 
 const USAGE: &str = include_str!("../../usage/ask-owner.txt");
 const BLOCK: &str = "askOwner";
-const KEYS: [&str; 3] = ["mode", "waitMinutes", "onTimeout"];
-const LOCK_TRIES: u32 = 20;
-
+/// The settings it shows, one to a line.
+pub const KEYS: [&str; 3] = ["mode", "waitMinutes", "onTimeout"];
 fn fail(message: &str) -> u8 {
     eprintln!("ask-owner: {message}");
     1
@@ -149,9 +148,8 @@ fn made_as_rules(a: &Args, workspace: &Path) -> Result<bool, String> {
 
 /// The `askOwner` block of a rules file; empty for a file that is missing or holds none.
 fn block(file: &Path) -> Map<String, Value> {
-    fs::read_to_string(file)
+    rule_change::document(file)
         .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
         .and_then(|doc| doc.get(BLOCK).and_then(Value::as_object).cloned())
         .unwrap_or_default()
 }
@@ -159,13 +157,12 @@ fn block(file: &Path) -> Map<String, Value> {
 /// Write the changes into `file`, keeping everything else it holds; a shift's file that is missing
 /// starts with the block alone.
 fn write(file: &Path, a: &Args, whole_file: bool) -> Result<(), String> {
-    let mut doc = match fs::read_to_string(file) {
-        Ok(text) => match serde_json::from_str::<Value>(&text) {
-            Ok(Value::Object(doc)) => doc,
-            _ => return Err(format!("{} could not be read", file.display())),
-        },
-        Err(_) if !whole_file => Map::new(),
-        Err(_) => return Err("no rules.json: run Setup first".to_owned()),
+    let mut doc = if file.is_file() {
+        rule_change::document(file)?
+    } else if whole_file {
+        return Err("no rules.json: run Setup first".to_owned());
+    } else {
+        Map::new()
     };
     let held = doc
         .entry(BLOCK)
@@ -259,8 +256,7 @@ fn work(a: &Args) -> Result<String, String> {
     let changing = !a.set.is_empty() || !a.unset.is_empty();
     if changing && !made_as_rules(a, &workspace)? {
         let _held = site
-            .path("lock")
-            .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))
+            .hold(SHORT_WAIT)
             .ok_or("the lock is busy: wait, then run ns ask-owner again")?;
         match &run {
             Some(file) => write(file, a, false)?,

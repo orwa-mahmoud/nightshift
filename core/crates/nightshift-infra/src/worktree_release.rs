@@ -59,6 +59,33 @@ fn belongs(workspace: &Path, path: &Path, checkout: &Path) -> bool {
             && workspace_root(checkout).is_ok_and(|named| resolved(&named) == own)
 }
 
+/// Why nothing is written for a worktree on record that is not in the project of `site`, and what to
+/// do: the project was moved with a shift in it, or it is a copy of another.
+fn elsewhere(site: &Site, w: &Worktree) -> (String, String) {
+    let checkout = w.checkout.display();
+    if out_of_reach(&w.checkout).is_some() {
+        return (
+            format!(
+                "project its records name the worktree {} of the repository {checkout}, which is not there now",
+                w.path.display()
+            ),
+            format!(
+                "when the project's folder was moved or renamed, put it back so that {checkout} is there again, end this shift, and move the folder after that"
+            ),
+        );
+    }
+    (
+        format!(
+            "project its records name the worktree {} of another place, as the records of a copied project do",
+            w.path.display()
+        ),
+        format!(
+            "run this in the project the records were written in; when the repository {checkout} is this project's own, link it with ns link-workspace --host-root \"{checkout}\" --workspace \"{}\"",
+            site.workspace().display()
+        ),
+    )
+}
+
 /// Whether every worktree on record, of the site's shift and its agents, belongs to its project. A
 /// command that writes asks first: in a copy of a project it would change the original.
 ///
@@ -72,25 +99,15 @@ pub fn ours(site: &Site) -> Result<(), (String, String)> {
         .flat_map(|one| checkouts::each(&one));
     for w in all.filter_map(|(_, read)| read.ok()) {
         if !belongs(site.workspace(), &w.path, &w.checkout) {
-            return Err((
-                format!(
-                    "project its records name the worktree {} of another place, as the records of a copied project do",
-                    w.path.display()
-                ),
-                format!(
-                    "run this in the project the records were written in; when the repository {} is this project's own, link it with ns link-workspace --host-root \"{}\" --workspace \"{}\"",
-                    w.checkout.display(),
-                    w.checkout.display(),
-                    site.workspace().display()
-                ),
-            ));
+            return Err(elsewhere(site, &w));
         }
     }
     Ok(())
 }
 
 /// Why the folder `at` cannot be reached; `None` when it can.
-fn out_of_reach(at: &Path) -> Option<String> {
+#[must_use]
+pub fn out_of_reach(at: &Path) -> Option<String> {
     match fs::symlink_metadata(at) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             Some(format!("{} is not there", at.display()))
@@ -400,6 +417,14 @@ pub(crate) fn listed(checkout: &Path) -> Result<Vec<Listed>, String> {
     Ok(all)
 }
 
+/// The reason the worktree at `path` is locked for, empty when it has none, by the file Git keeps for
+/// it: a Git older than 2.31 lists no lock.
+fn lock(path: &Path) -> Option<String> {
+    let own = git(path, &["rev-parse", "--absolute-git-dir"]).ok()?;
+    let why = fs::read_to_string(Path::new(own.trim_end()).join("locked")).ok()?;
+    Some(why.trim_end().to_owned())
+}
+
 /// What a read-only Git command printed.
 fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
     let mut all = vec!["--no-optional-locks"];
@@ -496,7 +521,7 @@ fn settled(
             found: found.branch,
         });
     }
-    if let Some(why) = found.locked {
+    if let Some(why) = found.locked.or_else(|| lock(at)) {
         return Err(Keep::Locked((!why.is_empty()).then_some(why)));
     }
     if !now.in_use_by.is_empty() {
@@ -557,6 +582,17 @@ pub fn decide(w: &BuilderWorktree, standing: &Standing) -> Decision {
         Ok(None) => Decision::AlreadyRemoved,
         Err(keep) => Decision::Keep(keep),
     }
+}
+
+/// The edits in the worktree that nobody committed, when it holds any: they are in no branch, so
+/// they go with it.
+#[must_use]
+pub fn uncommitted(w: &BuilderWorktree) -> Option<Keep> {
+    let r = Recorded::read(w.record)?;
+    let at = place(w.record, Path::new(&r.path));
+    worktree_contents::read(&at, Path::new(&r.repository), &known(w.record))
+        .err()
+        .filter(|why| matches!(why, Keep::Changed(_)))
 }
 
 fn take(w: &BuilderWorktree, r: &Recorded, standing: Asked, cleared: &mut Vec<String>) -> Outcome {

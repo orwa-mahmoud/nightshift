@@ -9,6 +9,7 @@ use nightshift_domain::decision;
 use nightshift_domain::record;
 
 use crate::clock::{epoch_now, local_time, Precision};
+use crate::rules_loader;
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 
@@ -16,17 +17,7 @@ pub use nightshift_domain::shift_choices::DEFAULT_WAIT_MINUTES;
 
 /// One `askOwner` value of the rules in force for the site's shift.
 fn rule(site: &Site, key: &str) -> Option<String> {
-    site.path("rules")
-        .filter(|r| r.is_file())
-        .and_then(|_| {
-            crate::rules_loader::load(
-                site,
-                crate::rules_loader::Strictness::Lenient,
-                &crate::decisions::ParkNotice,
-            )
-            .ok()
-        })
-        .and_then(|r| r.get_in("askOwner", key))
+    rules_loader::in_force(site)?.get_in("askOwner", key)
 }
 
 /// Whether a parked decision is put to the owner live. A word the rules do not know is `default`.
@@ -152,16 +143,7 @@ pub fn enabled(site: &Site) -> bool {
         Ok("0") => return false,
         _ => {}
     }
-    site.path("rules").is_some_and(|r| r.is_file())
-        && crate::rules_loader::load(
-            site,
-            crate::rules_loader::Strictness::Lenient,
-            &crate::decisions::ParkNotice,
-        )
-        .ok()
-        .and_then(|r| r.get_in("askOwner", "enabled"))
-        .as_deref()
-            == Some("true")
+    rule(site, "enabled").as_deref() == Some("true")
 }
 
 /// Whole minutes the shift waits for a reply, at least one.

@@ -1,4 +1,4 @@
-import { useSearchParams } from "react-router";
+import { useAddressParams } from "./use-address-params";
 
 /**
  * The view a page shows, kept in the address under `param` so a reload or a shared link opens the
@@ -6,7 +6,7 @@ import { useSearchParams } from "react-router";
  * parameter that says where in a view to open; it goes when the person shows another view.
  */
 export const useViewParam = <V extends string>(param: string, allowed: readonly V[], within?: string): readonly [V, (view: V) => void] => {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useAddressParams();
   const asked = params.get(param);
   const fallback = allowed[0];
   if (fallback === undefined) throw new Error(`the ${param} view has no views to choose from`);

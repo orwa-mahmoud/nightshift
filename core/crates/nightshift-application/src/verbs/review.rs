@@ -14,7 +14,7 @@ use nightshift_domain::review::{self, Comment, Kind, Reply, Verdict};
 use nightshift_domain::{done_criteria, plan};
 use nightshift_infra::clock::{local_now, Precision};
 use nightshift_infra::drafts;
-use nightshift_infra::lock::PidLock;
+use nightshift_infra::lock::SHORT_WAIT;
 use nightshift_infra::paths::relative;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::{check_writable, workspace_root};
@@ -22,8 +22,13 @@ use nightshift_infra::{ids, person, reviews, write};
 
 use super::review_findings;
 
+use super::stop::{refuse, tell, usage, Exits, Stop};
+
+const EXITS: Exits = Exits {
+    usage: 2,
+    refused: 1,
+};
 const USAGE: &str = include_str!("../../usage/review.txt");
-const LOCK_TRIES: u32 = 20;
 /// What can be done with an item's review.
 const ACTIONS: [&str; 8] = [
     "comment",
@@ -35,20 +40,6 @@ const ACTIONS: [&str; 8] = [
     review_findings::FINISH,
     review_findings::SET_ASIDE,
 ];
-
-/// Why a call did nothing: a usage error, or a refusal with what to do about it.
-enum Stop {
-    Usage(String),
-    Refuse(String, String),
-}
-
-fn usage(message: impl Into<String>) -> Stop {
-    Stop::Usage(message.into())
-}
-
-fn refuse(what: impl Into<String>, repair: impl Into<String>) -> Stop {
-    Stop::Refuse(what.into(), repair.into())
-}
 
 #[derive(Default)]
 struct Args {
@@ -305,6 +296,12 @@ fn draft(a: &Args, it: &Item, by: &Actor, folder: &Path) -> Result<(String, Stri
     Ok((kept.draft.id, "the next shift".to_owned()))
 }
 
+/// The refusal of a change to `file`, which is there and cannot be read.
+fn unreadable(file: &Path, e: &std::io::Error) -> Stop {
+    let (what, repair) = super::unreadable(file, e);
+    refuse(what, repair)
+}
+
 /// Open the revision of a finished item where the person chose, and return its id and place.
 fn revise(a: &Args, it: &Item, by: &Actor) -> Result<(String, String), Stop> {
     if matches!(a.to.as_str(), "" | "next") {
@@ -313,7 +310,7 @@ fn revise(a: &Args, it: &Item, by: &Actor) -> Result<(String, String), Stop> {
         }
     }
     let (file, place_name) = destination(a, it)?;
-    let text = fs::read_to_string(&file).unwrap_or_default();
+    let text = write::text_to_change(&file).map_err(|e| unreadable(&file, &e))?;
     let taken = punch::item_ids(&text);
     let id = ids::fresh(&it.site, &taken)
         .ok_or_else(|| refuse("id no free item id", "run this again"))?;
@@ -374,10 +371,9 @@ fn work(a: &Args) -> Result<String, Stop> {
     }
     let lock = it
         .site
-        .path("lock")
-        .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))
+        .hold(SHORT_WAIT)
         .ok_or_else(|| refuse("lock the lock is busy", "wait, then run ns review again"))?;
-    let mut record = reviews::load(&it.record);
+    let mut record = reviews::read(&it.record).map_err(|e| unreadable(&it.record, &e))?;
     let now = local_now(Precision::Minute);
     let said = match a.action.as_str() {
         "comment" => {
@@ -467,16 +463,6 @@ pub fn run(args: &[String]) -> u8 {
             print!("{out}");
             0
         }
-        Err(Stop::Usage(message)) => {
-            if !message.is_empty() {
-                eprintln!("review: {message}");
-            }
-            2
-        }
-        Err(Stop::Refuse(what, repair)) => {
-            println!("refuse {what}");
-            println!("repair {repair}");
-            1
-        }
+        Err(stop) => tell(&stop, "review", &EXITS),
     }
 }

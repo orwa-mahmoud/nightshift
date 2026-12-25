@@ -1,7 +1,10 @@
 import type { Catalog, CatalogEntry, CatalogGroup } from "@contracts/catalogs";
 import { CATALOG_SCOPES, CATALOG_SOURCES } from "@contracts/catalogs";
 import { describe, expect, it } from "vitest";
-import { buildTree, entriesUnder, NO_FILTER } from "./tree";
+import { buildTree, entriesUnder, type TreeFilter } from "./tree";
+
+/** A filter that leaves everything in. */
+const NO_FILTER: TreeFilter = { text: "", sources: [], showHidden: false };
 
 const entry = (key: string, over: Partial<CatalogEntry> = {}): CatalogEntry => ({
   key,

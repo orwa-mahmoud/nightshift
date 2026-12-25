@@ -1,12 +1,14 @@
-//! The evidence check: whether the files an item's `- Evidence:` line names, and the files its
+//! The evidence check: whether the files an item's `- Evidence:` lines name, and the files its
 //! catalog kinds ask for, are present beside its receipt and of the type they claim. The check only
 //! confirms presence; it never claims the work is right.
 
+use std::cell::LazyCell;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::catalog::evidence_block;
 use nightshift_domain::evidence as ev;
+use nightshift_domain::line_ends::without_mark;
 use nightshift_domain::punch;
 
 use crate::receipt_files::write_block;
@@ -45,7 +47,8 @@ fn typed(path: &Path, kind: &str) -> bool {
     match kind {
         "image" => fs::read(path).is_ok_and(|b| ev::is_image(&b)),
         "json" => {
-            fs::read(path).is_ok_and(|b| serde_json::from_slice::<serde_json::Value>(&b).is_ok())
+            let text = fs::read_to_string(path);
+            text.is_ok_and(|t| serde_json::from_str::<serde_json::Value>(without_mark(&t)).is_ok())
         }
         "text" | "any" => true,
         _ => false,
@@ -117,20 +120,37 @@ fn glob_chars(p: &[char], n: &[char]) -> bool {
     }
 }
 
+/// The files a kind asks for, as the agent that owes them reads it: `command.txt`, or
+/// `2 files matching *.png (image)`.
+fn wanted(files: &str, min: usize, kind_type: &str) -> String {
+    let named = match min {
+        1 if !files.contains(['*', '?', '[']) => files.to_owned(),
+        1 => format!("a file matching {files}"),
+        _ => format!("{min} files matching {files}"),
+    };
+    match kind_type {
+        "image" | "json" => format!("{named} ({kind_type})"),
+        _ => named,
+    }
+}
+
+/// Why a kind's files do not count: the kind is unknown, its entry cannot be checked, or the files it
+/// asks for are not there, each named.
 fn kind_problem(site: &Site, dir: &Path, kind: &str) -> Option<String> {
     let Some(file) = kind_file(site, kind) else {
         return Some(format!("missing kind {kind}"));
     };
     let (files, min, kind_type) = evidence_block(&fs::read_to_string(file).unwrap_or_default())?;
-    let pattern = || Some(format!("pattern {kind}"));
-    if files.is_empty() || files.contains('/') || files.contains("..") {
-        return pattern();
-    }
-    if min.is_empty() || !min.bytes().all(|b| b.is_ascii_digit()) || min == "0" {
-        return pattern();
-    }
-    if !matches!(kind_type.as_str(), "image" | "text" | "json" | "any") {
-        return pattern();
+    let min = min.parse::<usize>().unwrap_or(0);
+    if files.is_empty()
+        || files.contains('/')
+        || files.contains("..")
+        || min == 0
+        || !matches!(kind_type.as_str(), "image" | "text" | "json" | "any")
+    {
+        return Some(format!(
+            "{kind} has an evidence-check block that cannot be used: files: is one file name or pattern, min: is 1 or more, type: is image, text, json or any"
+        ));
     }
     let count = if is_plain_folder(dir) {
         fs::read_dir(dir).map_or(0, |e| {
@@ -150,7 +170,7 @@ fn kind_problem(site: &Site, dir: &Path, kind: &str) -> Option<String> {
     } else {
         0
     };
-    (count < min.parse::<usize>().unwrap_or(usize::MAX)).then(|| format!("pattern {kind}"))
+    (count < min).then(|| format!("{kind} needs {}", wanted(&files, min, &kind_type)))
 }
 
 /// What is missing or wrong in an item's evidence, one line each; nothing when the check is off or
@@ -273,9 +293,10 @@ pub struct Lacking {
 /// Each ticked item of `punch_text` whose blocking evidence is not there, in list order, looked for
 /// only as far as it is asked.
 fn lacking_in<'a>(site: &'a Site, punch_text: &'a str) -> impl Iterator<Item = Lacking> + 'a {
+    let of_shift = LazyCell::new(|| shift_value(site, "check"));
     ticked(punch_text).into_iter().filter_map(move |label| {
         let line = punch::item_evidence(punch_text, &label);
-        if effective(site, &line, "check") != "block" {
+        if ev::effective(&line, "check", &|_| of_shift.clone()) != "block" {
             return None;
         }
         let problems = problems(site, punch_text, &label)
@@ -453,4 +474,24 @@ fn log_tradeoff(site: &Site, label: &str, reason: &str) -> Option<()> {
         std::io::Write::write_all(&mut f, format!("{marker}\n").as_bytes()).ok()?;
     }
     Some(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn json_saved_with_a_byte_order_mark_counts_as_json() {
+        let scratch = crate::scratch::Scratch::new(&std::env::temp_dir()).expect("a folder");
+        let put = |name: &str, bytes: &[u8]| {
+            fs::write(scratch.path().join(name), bytes).expect("the evidence is written");
+        };
+        put("marked.json", b"\xef\xbb\xbf{\"passed\": 12}\r\n");
+        put("broken.json", b"\xef\xbb\xbf{\"passed\": ");
+        assert_eq!(file_problem(scratch.path(), "marked.json"), None);
+        assert_eq!(
+            file_problem(scratch.path(), "broken.json").as_deref(),
+            Some("type broken.json")
+        );
+    }
 }

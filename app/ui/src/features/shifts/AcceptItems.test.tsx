@@ -2,8 +2,9 @@ import { APPROVAL_POLICIES, RECEIPT_STATUSES } from "@contracts/catalog";
 import { CHECK_TIMES, type ShiftChecks } from "@contracts/plans";
 import { FINDING_KINDS, ITEM_STATES, REVIEW_STANDINGS, type ReviewStanding, type ShiftDetail, type ShiftItem } from "@contracts/shifts";
 import { ActionCatalog } from "@shared/catalog/catalog";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useEffect, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
@@ -46,6 +47,25 @@ describe("accepting finished items together", () => {
     await userEvent.click(within(dialog).getByRole("checkbox", { name: "2. Wire" }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Accept (1)" }));
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/shifts/night/receipts/r1/review", body: { action: "accept" } }]); });
+  });
+
+  it("leaves an item that finishes while the list is open for the person to tick", async () => {
+    const Running = () => {
+      const [shift, setShift] = useState(SHIFT);
+      useEffect(() => {
+        const finish = () => { setShift({ ...SHIFT, items: SHIFT.items.map((each) => ({ ...each, state: ITEM_STATES.ticked })) }); };
+        window.addEventListener("item-finished", finish);
+        return () => { window.removeEventListener("item-finished", finish); };
+      }, []);
+      return <AcceptItems projectId="p1" shift={shift} />;
+    };
+    renderWithProviders(<Running />);
+    await userEvent.click(await screen.findByRole("button", { name: "Accept all" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    act(() => { window.dispatchEvent(new Event("item-finished")); });
+    expect(dialog.getByRole("checkbox", { name: "4. Roof" })).not.toBeChecked();
+    expect(dialog.getByRole("checkbox", { name: "1. Paint" })).toBeChecked();
+    expect(dialog.getByRole("button", { name: "Accept (2)" })).toBeEnabled();
   });
 
   it("accepts nothing for an agent, even where agents work without asking", async () => {

@@ -7,7 +7,7 @@ export const CATALOG_NAMES = ["shifts", "evidence", "gates", "edge-cases", "rece
 export type CatalogName = (typeof CATALOG_NAMES)[number];
 export const isCatalogName = (value: string): value is CatalogName => (CATALOG_NAMES as readonly string[]).includes(value);
 
-export const FACT_NAMES = [
+const FACT_NAMES = [
   "ending",
   "match",
   "files",
@@ -18,7 +18,7 @@ export const FACT_NAMES = [
   ...PROFILE_PERMISSIONS,
 ] as const;
 export type FactName = (typeof FACT_NAMES)[number];
-export const isFactName = (value: string): value is FactName => (FACT_NAMES as readonly string[]).includes(value);
+const isFactName = (value: string): value is FactName => (FACT_NAMES as readonly string[]).includes(value);
 
 /** The fact that gives a label its colour. */
 export const COLOUR_FACT = "color";
@@ -32,7 +32,7 @@ export const isCheckFact = (name: string): boolean => CHECK_FACT_NAMES.includes(
 const PERMISSION_CHOICES = [PERMISSION_WORDS.allow, PERMISSION_WORDS.deny, PERMISSION_WORDS.project] as const;
 
 /** The values a fact can take, for the facts that take one of a few. */
-export const FACT_CHOICES = {
+const FACT_CHOICES = {
   ending: ["finite", "open-ended"],
   match: ["stack", "plugin", "fallback"],
   type: ["image", "text", "json", "any"],
@@ -42,7 +42,7 @@ export const FACT_CHOICES = {
   daemons: PERMISSION_CHOICES,
   "external-services": PERMISSION_CHOICES,
 } as const;
-export type FactChoice = (typeof FACT_CHOICES)[keyof typeof FACT_CHOICES][number];
+type FactChoice = (typeof FACT_CHOICES)[keyof typeof FACT_CHOICES][number];
 export const isFactChoice = (value: string): value is FactChoice => Object.values(FACT_CHOICES).some((choices) => (choices as readonly string[]).includes(value));
 export const choicesOf = (name: string): readonly FactChoice[] | null => (name in FACT_CHOICES ? FACT_CHOICES[name as keyof typeof FACT_CHOICES] : null);
 

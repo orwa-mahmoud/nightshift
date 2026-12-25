@@ -46,10 +46,10 @@ export interface CallOrigin {
 }
 
 /** Asks the delegations what they decide for one agent's call, now. */
-export type AuthorityCheck = (request: AuthorityRequest) => Promise<AuthorityAnswer>;
+type AuthorityCheck = (request: AuthorityRequest) => Promise<AuthorityAnswer>;
 
 /** With no delegations to consult, every agent's call is asked of the person as the approval policy says. */
-export const ASK_AS_POLICY: AuthorityCheck = (request) =>
+const ASK_AS_POLICY: AuthorityCheck = (request) =>
   Promise.resolve({ authority: AUTHORITY.ask, delegation: null, reason: `no delegation is consulted for ${request.action}` });
 
 export interface PendingApproval {
@@ -64,7 +64,7 @@ export interface PendingApproval {
 
 /** Where a call that someone acted on stands: waiting its turn, running, or answered. */
 export const CALL_STATES = { queued: "queued", running: "running", answered: "answered" } as const;
-export type CallState = (typeof CALL_STATES)[keyof typeof CALL_STATES];
+type CallState = (typeof CALL_STATES)[keyof typeof CALL_STATES];
 
 /** One call an agent made, or one only the person may make, as the history shows it. */
 export interface CallRecord {

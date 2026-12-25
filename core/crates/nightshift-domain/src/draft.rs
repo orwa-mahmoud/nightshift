@@ -117,7 +117,7 @@ impl Draft {
     pub fn read(name: &str, text: &str) -> Option<Self> {
         let id = decision::file_id(name)?;
         let get = |key: &str| record::get(text, key);
-        if !text.starts_with("---") || get("created").is_empty() && get("status").is_empty() {
+        if get("created").is_empty() && get("status").is_empty() {
             return None;
         }
         let body = record::body(text).replace("\r\n", "\n");

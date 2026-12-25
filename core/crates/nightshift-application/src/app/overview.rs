@@ -23,10 +23,10 @@ use super::computer_use;
 use super::contract::value;
 use super::drafts::{self, Waiting};
 use super::findings::{self, Listed};
-use super::look_up::{decisions_of, finding_link, plain, shift_json, shifts, unreadable};
+use super::look_up::{decisions_of, finding_link, newest_first, plain, shift_json, unreadable};
 use super::named_projects;
 use super::projects::Summary;
-use super::shifts::Shift;
+use super::shifts::{self, Shift};
 use super::{find, health, plans};
 
 /// How many things the answer says need the person.
@@ -60,8 +60,9 @@ impl<'a> Project<'a> {
         let mut open = decisions_of(summary)?;
         // One filed with its shift is a record of that shift; it waits for nobody.
         open.retain(|d| d.state == Standing::Open && !d.archived);
+        let all =
+            shifts::all_asking(folder, processes).map_err(|e| unreadable(summary, "shifts", e))?;
         Ok(Self {
-            shifts: shifts(summary, processes)?,
             open,
             plans: plans::plans(folder)
                 .map_err(|e| unreadable(summary, "plans", e))?
@@ -69,7 +70,7 @@ impl<'a> Project<'a> {
                 .map(|p| (p.name, p.key))
                 .collect(),
             staged: drafts::waiting(folder).map_err(|e| unreadable(summary, "drafts", e))?,
-            findings: findings::open_asking(folder, processes)
+            findings: findings::open_among(folder, &all)
                 .map_err(|e| unreadable(summary, "snag logs", e))?,
             priorities: drafts::labels(folder)
                 .map_err(|e| unreadable(summary, "labels", e))?
@@ -78,6 +79,7 @@ impl<'a> Project<'a> {
                 .map_err(|e| unreadable(summary, "settings", e))?,
             computer: computer_use::together(folder)
                 .map_err(|e| unreadable(summary, "shifts", e))?,
+            shifts: newest_first(all),
             summary,
         })
     }
@@ -382,12 +384,9 @@ fn sum(all: &[(Value, Health)], at: &[&str]) -> u64 {
         .sum()
 }
 
-/// What is going on in `summaries`, for the agent of a conversation: the counts, then what needs the
-/// person most and why, then each project, and the ones that could not be read.
-#[must_use]
-pub fn answer(summaries: &[Summary]) -> Value {
-    // Health runs Doctor for each project, so they are asked at the same time.
-    let healths: Vec<Health> = std::thread::scope(|scope| {
+/// The health of each project. It runs Doctor for each, so they are asked at the same time.
+fn healths(summaries: &[Summary]) -> Vec<Health> {
+    std::thread::scope(|scope| {
         let asked: Vec<_> = summaries
             .iter()
             .map(|p| scope.spawn(move || Health::of(p)))
@@ -401,13 +400,37 @@ pub fn answer(summaries: &[Summary]) -> Value {
                 })
             })
             .collect()
-    });
+    })
+}
+
+/// How much of each kind there is in all `projects` together, of which `each` could be read.
+fn counts(projects: usize, messages: usize, each: &[(Value, Health)]) -> Value {
+    let in_health = |state: &str| each.iter().map(|(_, h)| h.count(state)).sum::<usize>();
+    json!({
+        "projects": projects,
+        "running": sum(each, &["running"]),
+        "openDecisions": sum(each, &["openDecisions", "total"]),
+        "openFindings": sum(each, &["openFindings", "total"]),
+        "unansweredMessages": messages,
+        "drafts": sum(each, &["draftsWaiting", "drafts"]),
+        "ideas": sum(each, &["draftsWaiting", "ideas"]),
+        "timedOrders": sum(each, &["draftsWaiting", "orders"]),
+        "plansWaiting": sum(each, &["plansWaiting"]),
+        "broken": in_health("broken"),
+        "needsAttention": in_health("attention"),
+    })
+}
+
+/// What is going on in `summaries`, for the agent of a conversation: the counts, then what needs the
+/// person most and why, then each project, and the ones that could not be read.
+#[must_use]
+pub fn answer(summaries: &[Summary]) -> Value {
     let mut pressing: Vec<Pressing> = Vec::new();
     let mut each: Vec<(Value, Health)> = Vec::new();
     let mut missing: Vec<Value> = Vec::new();
     let mut messages = 0;
     let processes = Processes::listed_once();
-    for (p, health) in summaries.iter().zip(healths) {
+    for (p, health) in summaries.iter().zip(healths(summaries)) {
         let project = match Project::read(p, &processes) {
             Ok(project) => project,
             Err(why) => {
@@ -438,22 +461,7 @@ pub fn answer(summaries: &[Summary]) -> Value {
     let pressing = in_order(pressing);
     let more = pressing.len().saturating_sub(MOST_PRESSING);
     let mut out = Map::new();
-    out.insert(
-        "counts".into(),
-        json!({
-            "projects": summaries.len(),
-            "running": sum(&each, &["running"]),
-            "openDecisions": sum(&each, &["openDecisions", "total"]),
-            "openFindings": sum(&each, &["openFindings", "total"]),
-            "unansweredMessages": messages,
-            "drafts": sum(&each, &["draftsWaiting", "drafts"]),
-            "ideas": sum(&each, &["draftsWaiting", "ideas"]),
-            "timedOrders": sum(&each, &["draftsWaiting", "orders"]),
-            "plansWaiting": sum(&each, &["plansWaiting"]),
-            "broken": each.iter().map(|(_, h)| h.count("broken")).sum::<usize>(),
-            "needsAttention": each.iter().map(|(_, h)| h.count("attention")).sum::<usize>(),
-        }),
-    );
+    out.insert("counts".into(), counts(summaries.len(), messages, &each));
     out.insert(
         "needsThePersonMost".into(),
         pressing

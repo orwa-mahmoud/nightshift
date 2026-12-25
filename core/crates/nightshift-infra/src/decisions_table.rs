@@ -11,9 +11,10 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use nightshift_domain::decision::{
-    answered_in, is_notice_record, is_revival_title, shown_title, standing, PRIORITY,
+    answered_in, is_notice_record, is_revival_title, shown_title, standing, State, PRIORITY,
 };
 use nightshift_domain::layout::{LayoutTable, SHIFTS_FOLDER};
+use nightshift_domain::line_ends::without_mark;
 use nightshift_domain::old_list::{self, Shift, LIST};
 use nightshift_domain::person::{Actor, COMPUTER};
 use nightshift_domain::record;
@@ -316,21 +317,7 @@ impl Builder<'_> {
 
     fn decision(&mut self, Source { path, text }: &Source) {
         let root = ROOT_TAIL.replace(path, "");
-        let mut value: HashMap<String, String> = HashMap::new();
-        let mut fences = 0;
-        for line in text.split('\n') {
-            let line = line.strip_suffix('\r').unwrap_or(line);
-            if line == "---" && fences < 2 {
-                fences += 1;
-            } else if fences == 1 && line.contains(':') {
-                let at = line.find(':').unwrap_or(0);
-                let rest = line.get(at + 2..).unwrap_or_default();
-                value.insert(line[..at].to_owned(), rest.to_owned());
-            } else if fences == 2 && line.starts_with("# ") {
-                value.insert("title".into(), line[2..].to_owned());
-                break;
-            }
-        }
+        let value = fields_of(text);
         let get = |k: &str| value.get(k).cloned().unwrap_or_default();
         let or = |a: String, b: String| if a.is_empty() { b } else { a };
         if is_notice_record(&get("kind"), &get("title")) {
@@ -345,8 +332,12 @@ impl Builder<'_> {
         let item = get("item");
         // An answer written into the words of an open record counts, as everywhere else.
         let status = match get("status") {
-            status if status == "open" => standing(text).word().to_owned(),
-            status => status,
+            status if status.is_empty() => status,
+            status => match State::of(&status) {
+                State::Open => standing(text).word().to_owned(),
+                State::Answered => status,
+                known => known.word().to_owned(),
+            },
         };
         let by = or(get("by"), answered_in(text).0);
         let by = Actor::new(by, get(COMPUTER)).to_string();
@@ -372,13 +363,34 @@ impl Builder<'_> {
     }
 }
 
+/// The fields a record states between its `---` lines, by their names in small letters, and its
+/// heading as `title`.
+fn fields_of(text: &str) -> HashMap<String, String> {
+    let mut value: HashMap<String, String> = HashMap::new();
+    let mut fences = 0;
+    for line in without_mark(text).split('\n') {
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        if line == "---" && fences < 2 {
+            fences += 1;
+        } else if fences == 1 {
+            if let Some((key, rest)) = line.split_once(':') {
+                value.insert(key.trim().to_ascii_lowercase(), rest.trim().to_owned());
+            }
+        } else if fences == 2 && line.starts_with("# ") {
+            value.insert("title".into(), line[2..].to_owned());
+            break;
+        }
+    }
+    value
+}
+
 /// The records under `base` at `paths`, read: of a parking lot, each entry it still holds.
 #[must_use]
 pub fn sources(base: &Path, paths: &[String]) -> Vec<Source> {
     let layout = crate::layout_table().map_err(|e| format!("the layout table: {e}"));
     let mut out = Vec::new();
     for path in paths {
-        let text = fs::read_to_string(base.join(path)).unwrap_or_default();
+        let text = crate::record_files::shown(&base.join(path));
         if path.ends_with(LIST) {
             out.extend(listed(base, path, &text, layout.as_ref()));
         } else {

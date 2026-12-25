@@ -10,7 +10,13 @@ export const useCouncilChanges = (projectId: string, councilId: string) => {
   const queryClient = useQueryClient();
   const after = async <T,>(change: Promise<T>): Promise<T> => {
     const result = await change;
-    refreshCouncil(queryClient, projectId, councilId);
+    void refreshCouncil(queryClient, projectId, councilId);
+    return result;
+  };
+  /** A change that is done once the council is read again, for a field that shows it until then. */
+  const afterReading = async <T,>(change: Promise<T>): Promise<T> => {
+    const result = await change;
+    await refreshCouncil(queryClient, projectId, councilId);
     return result;
   };
   return {
@@ -19,12 +25,12 @@ export const useCouncilChanges = (projectId: string, councilId: string) => {
     messageTo: (text: string, action: CouncilAction, to: readonly string[] | undefined) => after(sendMessage(councilId, { text, action, ...(to === undefined ? {} : { to }) })),
     join: (request: ParticipantRequest) => after(addParticipant(councilId, request)),
     leave: (participantId: string) => after(removeParticipant(councilId, participantId)),
-    participant: (participantId: string, change: ParticipantChange) => after(changeParticipant(councilId, participantId, change)),
+    participant: (participantId: string, change: ParticipantChange) => afterReading(changeParticipant(councilId, participantId, change)),
     /** A character for one participant alone; null follows the project's or the person's choice again. */
     character: async (participantId: string, character: string | null) => {
       refreshCharacters(queryClient, await after(chooseCharacter({ scope: CHARACTER_SCOPES.participant, target: participantId, council: councilId, character })));
     },
-    settings: (change: CouncilSettingsChange) => after(changeSettings(councilId, change)),
+    settings: (change: CouncilSettingsChange) => afterReading(changeSettings(councilId, change)),
     decide: (question: number, text: string) => after(decide(councilId, { question, text })),
     stop: () => after(stopCouncil(councilId)),
   };

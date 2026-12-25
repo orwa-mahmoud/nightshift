@@ -1,6 +1,6 @@
 //! `ns continuity-handoff fence-check` reads the fence as the shell does: a dead holder fenced, a
 //! live holder, a live second worker, no lease, a malformed session, an unknown host, a missing
-//! state folder, the retired subcommands and the usage errors.
+//! state folder and the usage errors.
 
 use std::path::Path;
 
@@ -55,7 +55,7 @@ fn fence_check_reads_the_fence_as_the_shell_does() {
     case(
         "ch-unleased",
         &|f| site(f, "", "999999", "claude"),
-        args(&["--input", "x.json"]),
+        args(&[]),
     );
     case(
         "ch-bad-host",
@@ -86,7 +86,6 @@ fn fence_check_reads_the_fence_as_the_shell_does() {
     });
     case("ch-no-project", &bare, |_| vec!["fence-check".into()]);
     for (name, argv) in [
-        ("ch-retired", vec!["handoff-package", "--input", "x"]),
         ("ch-none", vec![]),
         ("ch-bogus", vec!["--bogus"]),
         ("ch-help", vec!["--help"]),

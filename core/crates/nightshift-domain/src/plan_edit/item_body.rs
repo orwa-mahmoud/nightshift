@@ -1,0 +1,398 @@
+//! The body of a plan's item as its parts: what it says, its fields and when it is done.
+
+use std::sync::LazyLock;
+
+use regex::Regex;
+
+use super::sections::section_text;
+use super::INDENT;
+use crate::competition;
+use crate::draft::Draft;
+use crate::punch::FENCES;
+
+/// A line of an item that says how it is checked, what shows it, or how it is committed, by its
+/// name and a colon.
+static FIELD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)^[-*] (?:\*\*)?(?:(Verify|Verification|How to verify)|(Evidence)|(Commit))(?:\*\*)?:(?:\*\*)?[ \t]*(.*)$",
+    )
+    .expect("compiles")
+});
+
+/// A line of an item that says how it is checked as a sentence: `Verify by running the tests`.
+static VERIFY_BY: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^[-*] (?:\*\*)?Verify(?:\*\*)? (by(?:\*\*)?(?::|[ \t]|$).*)$")
+        .expect("compiles")
+});
+
+/// What a check says when it opens with `by`, as `VERIFY_BY` reads it.
+static BY: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)^by(?:\*\*)?(?::|[ \t]+|$)[ \t]*").expect("compiles"));
+
+/// What a field can hold and still say nothing: a comment, or a template's `<placeholder>`.
+static SAYS_NOTHING: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?s)<!--.*?-->|<[^<>:]*>").expect("compiles"));
+
+/// The words a person leaves where the text is still to come.
+const TO_COME: [&str; 2] = ["tbd", "todo"];
+
+/// A line the screens show and change on its own.
+static KEPT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^- (?:Builder|Worker|Review|Fallback|Priority|Repositories):").expect("compiles")
+});
+
+/// A part a plan item template lists under its `Parts` heading, by its name in bold.
+static TEMPLATE_PART: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[-*] \*\*([^*]+?)\*\*").expect("compiles"));
+
+/// The heading a plan item template lists its parts under.
+const PARTS_HEADING: &str = "Parts";
+
+pub(super) static LIST_ONLY: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[ \t]*[-*] `[^`]+`[ \t]*$").expect("compiles"));
+
+/// The parts of an item a person writes: what to build, how it is checked, what shows it and how
+/// it is committed. As a change, a part left out stays and an empty one is taken off.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Parts {
+    pub what: Option<String>,
+    pub verify: Option<String>,
+    pub evidence: Option<String>,
+    pub commit: Option<String>,
+}
+
+impl Parts {
+    fn field(&self, name: Field) -> Option<&String> {
+        match name {
+            Field::Verify => self.verify.as_ref(),
+            Field::Evidence => self.evidence.as_ref(),
+            Field::Commit => self.commit.as_ref(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Field {
+    Verify,
+    Evidence,
+    Commit,
+}
+
+impl Field {
+    const ALL: [Self; 3] = [Self::Verify, Self::Evidence, Self::Commit];
+
+    fn word(self) -> &'static str {
+        match self {
+            Self::Verify => "Verify",
+            Self::Evidence => "Evidence",
+            Self::Commit => "Commit",
+        }
+    }
+
+    /// The field's name in the parts of an item the screens send and read.
+    fn key(self) -> &'static str {
+        match self {
+            Self::Verify => "verify",
+            Self::Evidence => "evidence",
+            Self::Commit => "commit",
+        }
+    }
+}
+
+/// What one top-level line of an item is, with the lines that continue it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Kind {
+    What,
+    Kept,
+    Field(Field),
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct Bullet {
+    kind: Kind,
+    pub(super) lines: Vec<String>,
+    /// The same lines as they stand in the plan; none for a bullet that is written now.
+    pub(super) written: Vec<String>,
+}
+
+impl Bullet {
+    /// The bullet as the plan holds it, a new one behind `lead`.
+    fn in_plan(&self, lead: &str) -> Vec<String> {
+        if !self.written.is_empty() {
+            return self.written.clone();
+        }
+        self.lines
+            .iter()
+            .map(|l| {
+                if l.trim().is_empty() {
+                    String::new()
+                } else {
+                    format!("{lead}{l}")
+                }
+            })
+            .collect()
+    }
+}
+
+/// The spaces an item's own lines open with.
+pub(super) fn lead_of(body: &[String]) -> &str {
+    body.iter()
+        .find(|l| !l.trim().is_empty())
+        .map_or(INDENT, |l| &l[..l.len() - l.trim_start().len()])
+}
+
+/// An item's lines without the indentation they share.
+fn dedented(body: &[String]) -> Vec<String> {
+    let shared = body
+        .iter()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| l.len() - l.trim_start().len())
+        .min()
+        .unwrap_or(0);
+    body.iter()
+        .map(|l| l.get(shared..).unwrap_or(l.trim_start()).to_owned())
+        .collect()
+}
+
+/// The field a bullet's first line opens and what that line says of it; `None` for any other line.
+fn field_on(line: &str) -> Option<(Field, String)> {
+    if let Some(c) = VERIFY_BY.captures(line) {
+        let rest = BY.replace(&c[1], "");
+        return Some((Field::Verify, format!("by {rest}").trim().to_owned()));
+    }
+    let c = FIELD.captures(line)?;
+    let field = Field::ALL
+        .into_iter()
+        .zip(1..)
+        .find_map(|(field, group)| c.get(group).map(|_| field))?;
+    Some((field, c[4].to_owned()))
+}
+
+/// The parts of an item a form writes on lines of their own that the plan item `template` lists
+/// under its `Parts` heading, in its order, by the keys of [`Parts`]: `verify`, `evidence`,
+/// `commit`. A part named as an item writes its line (`Verify`, `Verification`, `How to verify`,
+/// `Evidence`, `Commit`) counts; title, what to build and any other part do not.
+#[must_use]
+pub fn template_fields(template: &str) -> Vec<&'static str> {
+    let listed = section_text(template, PARTS_HEADING).unwrap_or_default();
+    let mut out = Vec::new();
+    for line in listed.lines() {
+        let Some(name) = TEMPLATE_PART.captures(line).map(|c| c[1].trim().to_owned()) else {
+            continue;
+        };
+        let field = field_on(&format!("- {name}:")).map(|(field, _)| field.key());
+        if let Some(key) = field.filter(|key| !out.contains(key)) {
+            out.push(key);
+        }
+    }
+    out
+}
+
+/// Whether what a field says tells a person anything: a comment, a placeholder, a lone `by` or a
+/// mark that the text is still to come does not.
+pub(super) fn tells(text: &str) -> bool {
+    let text = SAYS_NOTHING.replace_all(text, "");
+    let said = BY.replace(text.trim(), "");
+    let words = said.trim_matches(|c: char| !c.is_alphanumeric());
+    !words.is_empty() && !TO_COME.iter().any(|w| words.eq_ignore_ascii_case(w))
+}
+
+/// Whether a line, with or without its bullet, is an instruction that says how work is checked.
+#[must_use]
+pub fn names_a_check(line: &str) -> bool {
+    let text = line.trim_start();
+    let text = text
+        .strip_prefix("- ")
+        .or_else(|| text.strip_prefix("* "))
+        .unwrap_or(text);
+    field_on(&format!("- {}", text.trim_start()))
+        .is_some_and(|(field, says)| field == Field::Verify && tells(&says))
+}
+
+/// An item's lines as its bullets, each with the lines under it; a code block is never taken apart.
+fn bullets(body: &[String]) -> Vec<Bullet> {
+    let mut out: Vec<Bullet> = Vec::new();
+    let mut fence: Option<&str> = None;
+    let lines: Vec<&str> = body.iter().map(String::as_str).collect();
+    let competes = competition::in_body(&lines).is_some();
+    for (line, written) in dedented(body).into_iter().zip(body) {
+        let opens = (line.starts_with("- ") || line.starts_with("* ")) && fence.is_none();
+        let marks = FENCES
+            .into_iter()
+            .find(|f| line.trim_start().starts_with(f));
+        match fence {
+            None => fence = marks,
+            Some(_) if marks == fence => fence = None,
+            Some(_) => {}
+        }
+        if !opens {
+            match out.last_mut() {
+                Some(last) => {
+                    last.lines.push(line);
+                    last.written.push(written.clone());
+                }
+                None => out.push(Bullet {
+                    kind: Kind::What,
+                    lines: vec![line],
+                    written: vec![written.clone()],
+                }),
+            }
+            continue;
+        }
+        let kind = if KEPT.is_match(&line) || (competes && competition::is_line(&line)) {
+            Kind::Kept
+        } else {
+            field_on(&line).map_or(Kind::What, |(field, _)| Kind::Field(field))
+        };
+        out.push(Bullet {
+            kind,
+            lines: vec![line],
+            written: vec![written.clone()],
+        });
+    }
+    out
+}
+
+fn joined(bullets: &[&Bullet]) -> String {
+    bullets
+        .iter()
+        .flat_map(|b| b.lines.iter().map(String::as_str))
+        .collect::<Vec<_>>()
+        .join("\n")
+        .trim()
+        .to_owned()
+}
+
+/// What a field's bullet says, its first line without the field's name.
+pub(super) fn said(bullet: &Bullet) -> String {
+    let first = field_on(&bullet.lines[0]).map_or_default(|(_, says)| says);
+    std::iter::once(first.as_str())
+        .chain(
+            bullet.lines[1..]
+                .iter()
+                .map(|l| l.strip_prefix(INDENT).unwrap_or(l)),
+        )
+        .collect::<Vec<_>>()
+        .join("\n")
+        .trim()
+        .to_owned()
+}
+
+/// What every bullet of `field` says, in order: an item can name two checks on two lines.
+fn said_of(all: &[Bullet], field: Field) -> Option<String> {
+    let said: Vec<String> = all
+        .iter()
+        .filter(|b| b.kind == Kind::Field(field))
+        .map(said)
+        .filter(|s| !s.is_empty())
+        .collect();
+    (!said.is_empty()).then(|| said.join("\n"))
+}
+
+/// What an item says under its line, without the lines the screens show on their own.
+#[must_use]
+pub fn body_text(body: &[String]) -> String {
+    let all = bullets(body);
+    joined(
+        &all.iter()
+            .filter(|b| b.kind != Kind::Kept)
+            .collect::<Vec<_>>(),
+    )
+}
+
+/// The parts of an item, each `None` where the item has none.
+#[must_use]
+pub fn parts(body: &[String]) -> Parts {
+    let all = bullets(body);
+    let what = joined(
+        &all.iter()
+            .filter(|b| b.kind == Kind::What)
+            .collect::<Vec<_>>(),
+    );
+    Parts {
+        what: (!what.is_empty()).then_some(what),
+        verify: said_of(&all, Field::Verify),
+        evidence: said_of(&all, Field::Evidence),
+        commit: said_of(&all, Field::Commit),
+    }
+}
+
+/// A field as its bullet: the name, then what it says, its further lines under it. A check that
+/// opens with `by` is written as the sentence it is.
+fn field_bullet(field: Field, text: &str) -> Bullet {
+    let mut lines = text.trim().lines();
+    let first = lines.next().unwrap_or_default();
+    let mut all = vec![if field == Field::Verify && BY.is_match(first) {
+        format!("- {} by {}", field.word(), BY.replace(first, ""))
+            .trim_end()
+            .to_owned()
+    } else {
+        format!("- {}: {first}", field.word())
+    }];
+    all.extend(lines.map(|l| {
+        if l.trim().is_empty() {
+            String::new()
+        } else {
+            format!("{INDENT}{l}")
+        }
+    }));
+    Bullet {
+        kind: Kind::Field(field),
+        lines: all,
+        written: Vec::new(),
+    }
+}
+
+/// An item's lines with `to` written over them: a part that stays keeps its place and its words.
+pub(super) fn rewritten(body: &[String], to: &Parts) -> Vec<String> {
+    let mut all = bullets(body);
+    let now = parts(body).what.unwrap_or_default();
+    // The same words leave the lines as their author wrote them.
+    if let Some(what) = to.what.as_ref().filter(|what| what.trim() != now) {
+        let at = all
+            .iter()
+            .position(|b| b.kind == Kind::What)
+            .unwrap_or_default();
+        all.retain(|b| b.kind != Kind::What);
+        // The same rules as a draft's: a paragraph becomes a line of the item, so a box written in
+        // it never opens another item.
+        let lines = Draft::under_an_item(what);
+        if !lines.is_empty() {
+            all.insert(
+                at.min(all.len()),
+                Bullet {
+                    kind: Kind::What,
+                    lines: dedented(&lines),
+                    written: Vec::new(),
+                },
+            );
+        }
+    }
+    for field in Field::ALL {
+        let Some(text) = to.field(field) else {
+            continue;
+        };
+        // The same words leave the line as its author wrote it.
+        if said_of(&all, field).is_some_and(|now| now == text.trim()) {
+            continue;
+        }
+        let had = all.iter().position(|b| b.kind == Kind::Field(field));
+        all.retain(|b| b.kind != Kind::Field(field));
+        if text.trim().is_empty() {
+            continue;
+        }
+        // Where it was, or before the first field that comes after it, or after everything else.
+        let at = had.unwrap_or_else(|| {
+            all.iter()
+                .position(|b| matches!(b.kind, Kind::Field(f) if f > field))
+                .unwrap_or_else(|| {
+                    all.iter()
+                        .rposition(|b| b.kind != Kind::Kept)
+                        .map_or(0, |i| i + 1)
+                })
+        });
+        all.insert(at.min(all.len()), field_bullet(field, text));
+    }
+    let lead = lead_of(body);
+    all.iter().flat_map(|b| b.in_plan(lead)).collect()
+}

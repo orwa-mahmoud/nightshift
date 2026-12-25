@@ -175,8 +175,9 @@ impl Block {
     }
 }
 
-/// The items of the list `text`, in list order, each with every line up to the next one: code
-/// blocks and text that is not indented too. A heading right above the next item is that one's.
+/// The items of the list `text`, in list order, each with every line up to the next one or the next
+/// section: code blocks and text that is not indented too. A heading right above the next item is
+/// that one's. An item of a section after `## Items` counts, as it does for the clock-out gate.
 #[must_use]
 pub fn blocks(text: &str) -> Vec<Block> {
     let lines: Vec<&str> = text.split('\n').collect();
@@ -188,17 +189,14 @@ pub fn blocks(text: &str) -> Vec<Block> {
         return Vec::new();
     };
     let fences = Fences::of(&lines[first + 1..]);
-    let mut starts = Vec::new();
-    let mut end = lines.len();
+    let (mut starts, mut sections) = (Vec::new(), Vec::new());
     for (at, line) in lines.iter().enumerate().skip(first + 1) {
         if fences.covers(at - first - 1) {
             continue;
         }
         if line.starts_with("## ") {
-            end = at;
-            break;
-        }
-        if punch::box_state(line).is_some() {
+            sections.push(at);
+        } else if punch::box_state(line).is_some() {
             starts.push(at);
         }
     }
@@ -208,7 +206,14 @@ pub fn blocks(text: &str) -> Vec<Block> {
             && rest.starts_with(char::is_whitespace)
             && !fences.covers(at - first - 1)
     };
-    let ends = starts.iter().skip(1).copied().chain([end]);
+    let ends = starts.iter().map(|start| {
+        let next = |all: &[usize]| all.iter().copied().find(|at| at > start);
+        [next(&starts), next(&sections)]
+            .into_iter()
+            .flatten()
+            .min()
+            .unwrap_or(lines.len())
+    });
     starts
         .iter()
         .copied()
@@ -824,9 +829,10 @@ mod tests {
 
     #[test]
     fn an_item_is_unfinished_until_its_own_reference_is_under_it() {
-        let list = "# P\n\n## Items\n\n- [x] **1. A.** <!-- id: aa11 -->\n- [-] **2. B.** <!-- id: bb22 -->\n  - Do it.\n\n  - Verify: it.\n\n- [ ] **3. B.** <!-- id: cc33 -->\n\n## After\n\n- [ ] not an item\n";
+        let list = "# P\n\n## Items\n\n- [x] **1. A.** <!-- id: aa11 -->\n- [-] **2. B.** <!-- id: bb22 -->\n  - Do it.\n\n  - Verify: it.\n\n- [ ] **3. B.** <!-- id: cc33 -->\n\n## After\n\nWords.\n\n- [ ] **4. C.** <!-- id: dd44 -->\n";
         let all = blocks(list);
-        assert_eq!(all.len(), 3);
+        assert_eq!(all.len(), 4);
+        assert_eq!(all[2].text.lines().count(), 1);
         assert_eq!(all[1].text.lines().count(), 4);
         let target = format!("x.md#{}", anchor("one"));
         let now = with_note(
@@ -844,8 +850,8 @@ mod tests {
                 .map(|b| b.id)
                 .collect()
         };
-        assert_eq!(open("one"), ["cc33"]);
-        assert_eq!(open("two"), ["bb22", "cc33"]);
+        assert_eq!(open("one"), ["cc33", "dd44"]);
+        assert_eq!(open("two"), ["bb22", "cc33", "dd44"]);
     }
 
     #[test]

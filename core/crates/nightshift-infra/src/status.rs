@@ -15,7 +15,7 @@ use nightshift_domain::status::{
 };
 use nightshift_domain::watch_reason;
 
-use crate::clock::epoch_now;
+use crate::clock::{epoch_now, seconds_since};
 use crate::evidence::Lacking;
 use crate::policy_view::{settings, table_line};
 use crate::records::first_line;
@@ -28,7 +28,7 @@ use crate::work_mode::WorkMode;
 use crate::workspace::{choice, explained, in_use, Explained, WorkspaceError};
 use crate::{
     agents, closing, computer_use, evidence_compare, installs, lease, plugin, prefs, process,
-    receipts, recovery, rules_check, shift_history, shift_records, work_target, worker,
+    punch_file, receipts, recovery, rules_check, shift_history, shift_records, work_target, worker,
 };
 
 /// The text of a plain file.
@@ -82,7 +82,10 @@ pub fn missing(workspace: &Path) -> String {
 fn shift_summary(site: &Site, run: &str) -> String {
     let r = site.for_shift(run);
     let state = crate::shift_page::shift_state(&r);
-    let title = open_title(&plain_or_read(r.path("punch-list")));
+    let title = open_title(
+        &r.path("punch-list")
+            .map_or_default(|p| punch_file::shown(&p)),
+    );
     let deadline = deadline(&r).unwrap_or_else(|| "none (finite list)".to_owned());
     format!(
         "{state}, open item {}, deadline {deadline}",
@@ -239,14 +242,13 @@ pub fn removed_install(site: &Site, file: &Path, pid: &str) -> Option<Said> {
     if !crate::hosts::known(&host) {
         crate::hosts::legacy_default().clone_into(&mut host);
     }
-    let ws = site.workspace();
     let Some(current) = installs::current(&host) else {
         return Some(said!(
             "watchmanFromRemovedNone",
             "watchman running from a removed install (version {version}); current install is none. Replace it: kill {pid}; {command}",
             version = version,
             pid = pid,
-            command = installs::watchman_start_command(&host, ws, None)
+            command = installs::watchman_start_command(&host, site, None)
         ));
     };
     Some(said!(
@@ -256,7 +258,7 @@ pub fn removed_install(site: &Site, file: &Path, pid: &str) -> Option<Said> {
         installed = plugin::version(&current, Some(&host)),
         path = current.display(),
         pid = pid,
-        command = installs::watchman_start_command(&host, ws, Some(&current))
+        command = installs::watchman_start_command(&host, site, Some(&current))
     ))
 }
 
@@ -389,10 +391,26 @@ pub fn liveness(site: &Site) -> &'static str {
         0
     };
     match shift_records::pulse_epoch(site) {
-        Some(at) if epoch_now() - at < watch * 120 => "fresh",
+        Some(at) if seconds_since(at) < watch * 120 => "fresh",
         Some(_) => "stale",
         None => "absent",
     }
+}
+
+/// How many entries the tooling cache holds; `None` when there is no cache.
+#[must_use]
+pub fn tooling_items(site: &Site) -> Option<usize> {
+    let cache = site.path("capabilities").filter(|p| is_plain_file(p))?;
+    let items = fs::read_to_string(cache)
+        .ok()
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .and_then(|cache| cache.get("items").cloned());
+    Some(match items {
+        Some(serde_json::Value::Array(a)) => a.len(),
+        Some(serde_json::Value::Object(o)) => o.len(),
+        Some(serde_json::Value::String(s)) => s.chars().count(),
+        _ => 0,
+    })
 }
 
 /// The stall attempts the gate has counted; 0 without a usable record.
@@ -412,7 +430,7 @@ pub fn stall_attempts(site: &Site) -> String {
 pub fn report(site: &Site) -> String {
     let all = site.planned_shifts();
     let punch = site.path("punch-list");
-    let punch_text = plain_or_read(punch.clone());
+    let punch_text = punch.as_deref().map_or_default(punch_file::shown);
     let punch_there = punch.as_ref().is_some_and(|p| p.is_file());
     let (open, ticked, stopped) = if punch_there {
         (
@@ -449,6 +467,9 @@ pub fn report(site: &Site) -> String {
     } else {
         put!(out, "Items:       open={open} ticked={ticked}\n");
     }
+    if let Some(damage) = punch.as_deref().and_then(punch_file::unread) {
+        put!(out, "Punch list:  cannot be read: {}\n", damage.why);
+    }
     put!(out, "evidence:    {}\n", evidence_counts(site));
     if let Some(room) = site.path("plan-room").filter(|p| is_plain_file(p)) {
         let bound = first_line(&room).unwrap_or_default().replace('\r', "");
@@ -458,21 +479,24 @@ pub fn report(site: &Site) -> String {
             put!(out, "Plan room:   open, bound to conversation {bound}\n");
         }
     }
-    let pulse = shift_records::pulse_epoch(site);
     put!(out, "liveness:    {}\n", liveness(site));
     if let Some(idle) = idle_sentence(site) {
         put!(out, "{idle}\n");
     }
-    put!(
-        out,
-        "last activity: {}\n",
-        pulse.map_or_else(|| "none".to_owned(), |p| p.to_string())
-    );
+    put!(out, "last activity: {}\n", last_activity(site));
     let checkpoint = worker::checkpoint_token(site);
     put!(out, "last checkpoint: {checkpoint}\n");
     put!(out, "stall attempts: {}\n\nfacts\n", stall_attempts(site));
     facts(&mut out, site, &all, (armed, &lacking), open, &punch_text);
     out
+}
+
+/// When the shift last showed a sign of life, as local time; `none` before any.
+#[must_use]
+pub fn last_activity(site: &Site) -> String {
+    shift_records::pulse_epoch(site)
+        .and_then(|at| crate::clock::local_time(at, crate::clock::Precision::Second))
+        .unwrap_or_else(|| "none".to_owned())
 }
 
 /// Whether the shift in hand came with a pull from the clone that works it.
@@ -526,7 +550,12 @@ fn facts(
     fact(out, "open item", &open_title(punch_text));
     parked(out, site);
     staged(out, site, open);
-    for snag in entry_titles(&plain_text(site.path("snag-log")).unwrap_or_default(), 3) {
+    for snag in entry_titles(
+        &site
+            .path("snag-log")
+            .map_or_default(|log| crate::record_files::shown(&log)),
+        3,
+    ) {
         fact(out, "snag", &snag);
     }
     let map = plain_text(site.path("opportunity-map"));
@@ -543,7 +572,7 @@ fn facts(
     work(out, site);
     computer(out, site);
     receipt_facts(out, site);
-    for line in transitions(&plain_text(site.path("shift-log")).unwrap_or_default(), 3) {
+    for line in transitions(&crate::shift_log::text(site), 3) {
         fact(out, "transition", &line);
     }
     out.push_str("\nresolved policy\n");

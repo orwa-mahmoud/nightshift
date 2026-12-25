@@ -98,7 +98,7 @@ impl schedules::Launcher for ChatPrompts {
                 if let Err(e) = chat.stop_session(&id) {
                     eprintln!("ns ui: stopping the scheduled chat {id} failed: {e:?}");
                 }
-                chat.settle(&id, "stopped");
+                chat.settle(&id, None, "stopped");
             }),
             used: Box::new(move || asked.used_tokens(&of)),
         })

@@ -46,7 +46,7 @@ export const useCallHistory = (): readonly CallRecord[] => {
 
 let counter = 0;
 /** A replay id for a call a person's click makes. */
-export const clickCallId = (key: string): string => {
+const clickCallId = (key: string): string => {
   counter += 1;
   return `click-${key}-${String(Date.now())}-${String(counter)}`;
 };

@@ -27,7 +27,7 @@ static DAY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$").expect("compiles"));
 
 static COMMIT: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^`?[0-9a-f]{7,40}\b").expect("compiles"));
+    LazyLock::new(|| Regex::new(r"^`?[0-9a-f]{7,64}\b").expect("compiles"));
 
 /// A disposition as the log writes it, with why. A finding is fixed in a commit; words that name none
 /// follow the disposition as any other reason does.
@@ -99,18 +99,19 @@ fn finding(log: &str, entry: &str) -> Finding {
     }
 }
 
-/// Every entry below the log's rule with no disposition, in the order they stand.
-fn open_entries(text: &str) -> Vec<String> {
+/// Every entry below the log's rule with no disposition, with the line it starts on, in the order
+/// they stand.
+fn open_entries(text: &str) -> Vec<(usize, String)> {
     let read = inbox::read(text);
     let rule = read.rule.unwrap_or(0);
     let dispositions = DISPOSITIONS.join("|");
     read.pieces
         .into_iter()
         .filter_map(|piece| match piece {
-            Piece::Entry { start, text } if start > rule => Some(text),
+            Piece::Entry { start, text } if start > rule => Some((start, text)),
             _ => None,
         })
-        .filter(|entry| !inbox::handled(entry, &dispositions))
+        .filter(|(_, entry)| !inbox::handled(entry, &dispositions))
         .collect()
 }
 
@@ -119,7 +120,7 @@ fn open_entries(text: &str) -> Vec<String> {
 pub fn open(log: &str, text: &str) -> Vec<Finding> {
     open_entries(text)
         .iter()
-        .map(|entry| finding(log, entry))
+        .map(|(_, entry)| finding(log, entry))
         .collect()
 }
 
@@ -127,11 +128,20 @@ pub fn open(log: &str, text: &str) -> Vec<Finding> {
 /// open finding has that id.
 #[must_use]
 pub fn closed(log: &str, text: &str, id: &str, said: &str) -> Option<String> {
-    let entry = open_entries(text)
+    let (start, entry) = open_entries(text)
         .into_iter()
-        .find(|entry| id_of(log, entry) == id)?;
-    let words = entry.trim_end();
-    Some(text.replacen(words, &format!("{words}{SEPARATOR}{said}"), 1))
+        .find(|(_, entry)| id_of(log, entry) == id)?;
+    let above: usize = text
+        .split_inclusive('\n')
+        .take(start - 1)
+        .map(str::len)
+        .sum();
+    let mut next = text.to_owned();
+    next.insert_str(
+        above + entry.trim_end().len(),
+        &format!("{SEPARATOR}{said}"),
+    );
+    Some(next)
 }
 
 #[cfg(test)]
@@ -221,5 +231,15 @@ mod tests {
         assert_eq!(closed("night", &next, &lamp.id, "fixed"), None);
         // The same words in another log are another finding.
         assert_ne!(open("day", LOG)[0].id, lamp.id);
+    }
+
+    #[test]
+    fn a_finding_recorded_twice_is_closed_in_its_own_bullet() {
+        let log = "---\n\n- A door sticks · fixed in abc1234\n- A door sticks\n";
+        let id = &open("night", log)[0].id;
+        assert_eq!(
+            closed("night", log, id, "ignored: sold").as_deref(),
+            Some("---\n\n- A door sticks · fixed in abc1234\n- A door sticks · ignored: sold\n")
+        );
     }
 }

@@ -19,8 +19,11 @@ const ENTRIES: readonly RecordEntry[] = ["First", "Second", "Third"].map((title,
   ),
 }));
 
+const ADDED: RecordEntry = { key: "r0", title: "New", filePath: null, render: () => <p>New record</p> };
+
 const Page = ({ surface, first = "r1" }: Readonly<{ surface: ReaderSurface; first?: string | null }>) => {
   const [open, setOpen] = useState<string | null>(first);
+  const [entries, setEntries] = useState(ENTRIES);
   return (
     <>
       <p>The page it opened from</p>
@@ -28,7 +31,7 @@ const Page = ({ surface, first = "r1" }: Readonly<{ surface: ReaderSurface; firs
         Open the second
       </button>
       <p data-testid="open-key">{open ?? "closed"}</p>
-      <RecordReader projectId="p1" entries={ENTRIES} openKey={open} onOpen={setOpen} surface={surface} />
+      <RecordReader projectId="p1" entries={entries} openKey={open} onOpen={setOpen} surface={surface} above={<button type="button" onClick={() => { setEntries([ADDED, ...ENTRIES]); }}>Add one before it</button>} />
     </>
   );
 };
@@ -59,6 +62,17 @@ describe("the record reader", () => {
     await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
     expect(screen.getByTestId("open-key")).toHaveTextContent("closed");
     expect(screen.getByText("The page it opened from")).toBeInTheDocument();
+  });
+
+  it("leaves the person where they read when another record is added before the open one", async () => {
+    renderWithProviders(<Page surface={READER_SURFACES.full} />);
+    const page = await screen.findByTestId("record-full");
+    page.scrollTop = 400;
+    await userEvent.click(screen.getByRole("button", { name: "Add one before it" }));
+    expect(placeOf()).toBe("2 of 4");
+    expect(page.scrollTop).toBe(400);
+    await userEvent.click(screen.getByRole("button", { name: "Next record" }));
+    expect(page.scrollTop).toBe(0);
   });
 
   it("leaves the arrow keys to a field the person is typing in", async () => {

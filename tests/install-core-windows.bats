@@ -17,6 +17,7 @@ setup() {
   PLATFORM="$(ns_root="$PKG" && . "$PKG/runtime/core-release.sh" && ns_platform)"
   export HOME="$T/home"
   unset XDG_DATA_HOME
+  PLUGIN_VERSION="$(jq -r .version "$PKG/.claude-plugin/plugin.json")"
   STORE="$HOME/.local/share/nightshift/core"
 }
 
@@ -71,7 +72,7 @@ ps() { pwsh -NoProfile -NonInteractive -File "$PKG/runtime/windows/$1" "${@:2}";
   while read -r host words; do
     run ps ns.ps1 hook "$host" core-check </dev/null
     [ "$status" -eq 0 ]
-    [[ "$(printf '%s' "$output" | jq -er "$words")" == *"npx nightshift-agents@latest"* ]] || { echo "$host: $output"; return 1; }
+    [[ "$(printf '%s' "$output" | jq -er "$words")" == *"npx nightshift-agents@$PLUGIN_VERSION"* ]] || { echo "$host: $output"; return 1; }
   done <<'HOSTS'
 claude .systemMessage
 codex .systemMessage

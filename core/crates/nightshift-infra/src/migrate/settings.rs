@@ -1,14 +1,17 @@
 //! Migrating settings: fields renamed or retired in the rules and the shift policies.
 
+use std::fs;
 use std::path::Path;
 
-use nightshift_domain::migrate::carried;
+use nightshift_domain::layout::{Row, RowKind};
+use nightshift_domain::migrate::{carried, Record};
+use serde_json::Value;
 
+use super::documents::{at, cached_doc, drop_key, renamed_setting};
+use super::moves::{inside_of, Moves};
 use super::place::{is_shift_record, samples};
-use super::{
-    at, cached_doc, fs, inside_of, is_plain_file, renamed_setting, walk, Moves, Plan, Record,
-    RowKind, Value,
-};
+use super::{walk, Plan};
+use crate::state_dir::is_plain_file;
 
 /// The file names of the copies of the rules a shift keeps: its own rules, and the last copy the
 /// rules reader kept of each layer.
@@ -181,29 +184,55 @@ impl Plan<'_> {
         let Some(mut doc) = self.json_doc(rel) else {
             return;
         };
-        for fkey in self.kind_keys(RowKind::Field) {
-            let paths = self.paths(&fkey);
-            let Some((last, earlier)) = paths.split_last() else {
-                continue;
-            };
-            let Some(newv) = last.strip_prefix(&format!("{file}#")) else {
-                continue;
-            };
-            for old in earlier {
-                let oldv = old.split_once('#').map_or(old.as_str(), |(_, v)| v);
-                renamed_setting(&mut doc, (rel, now), oldv, newv, out);
-            }
-        }
-        for key in self.kind_keys(RowKind::Retired) {
-            for line in self.paths(&key) {
-                if let Some(p) = line.strip_prefix(&format!("{file}#")) {
-                    if at(&doc, p).is_some() {
-                        out.push(Record::Retire(now.to_owned(), p.to_owned()));
-                    }
-                }
-            }
+        current_names(&self.rows, file, &mut doc, (rel, now), out);
+    }
+}
+
+/// The settings of `doc`, a copy of the settings file `file` found at `rel` and moved to `now`, under
+/// their current names, and the retired ones it still holds named in `out`.
+fn current_names(
+    rows: &[Row],
+    file: &str,
+    doc: &mut Value,
+    (rel, now): (&str, &str),
+    out: &mut Vec<Record>,
+) {
+    let inside = |row: &Row| {
+        row.path
+            .strip_prefix(file)
+            .and_then(|rest| rest.strip_prefix('#'))
+            .map(str::to_owned)
+    };
+    let fields: Vec<&Row> = rows.iter().filter(|r| r.kind == RowKind::Field).collect();
+    for group in fields.chunk_by(|a, b| a.key == b.key) {
+        let names: Vec<String> = group.iter().filter_map(|r| inside(r)).collect();
+        let Some((newv, earlier)) = names.split_last() else {
+            continue;
+        };
+        for oldv in earlier {
+            renamed_setting(doc, (rel, now), oldv, newv, out);
         }
     }
+    for row in rows.iter().filter(|r| r.kind == RowKind::Retired) {
+        if let Some(p) = inside(row).filter(|p| at(doc, p).is_some()) {
+            out.push(Record::Retire(now.to_owned(), p));
+        }
+    }
+}
+
+/// The rules in `text`, written by an earlier version, as the migration would leave them; `None`
+/// when they are not JSON. Nothing is written: a shift under way when Nightshift was updated goes on
+/// by its own rules, since its project moves only once it has ended.
+pub(crate) fn current_rules(rows: &[Row], text: &str) -> Option<String> {
+    let mut doc = serde_json::from_str::<Value>(text).ok()?;
+    let mut changes = Vec::new();
+    current_names(rows, "rules", &mut doc, ("", ""), &mut changes);
+    for change in changes {
+        if let Record::Retire(_, key) = change {
+            drop_key(&mut doc, &key);
+        }
+    }
+    Some(nightshift_domain::json::pretty(&doc))
 }
 
 impl Plan<'_> {
@@ -220,7 +249,7 @@ impl Plan<'_> {
         else {
             return;
         };
-        let root = self.ns.to_string_lossy().replace('\\', "/");
+        let root = crate::paths::shown(&self.ns);
         let archive = self.archive_root();
         let still = samples(&self.ns);
         let mut found: Vec<(String, String)> = Vec::new();

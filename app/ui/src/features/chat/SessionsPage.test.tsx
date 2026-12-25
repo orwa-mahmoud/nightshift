@@ -1,13 +1,15 @@
 import type { ChatSessionSummary } from "@contracts/chat";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { ActionCatalog } from "@shared/catalog/catalog";
 import { useChatPanel } from "@shared/chat/panel";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { agentOf, connectionOf, modelOf, overviewOf } from "../../../test/agents";
-import { stubFetch } from "../../../test/fetch-stub";
+import { holdRequests, stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { SessionsPage } from "./SessionsPage";
+import { openSearch } from "../../../test/open-search";
 
 const SESSION: ChatSessionSummary = {
   id: "s1",
@@ -75,9 +77,37 @@ describe("the sessions list", () => {
     );
     expect(await screen.findByText("Question 0")).toBeInTheDocument();
     expect(screen.queryByText("Ask about the harbor")).toBeNull();
-    await userEvent.type(screen.getByRole("textbox", { name: "Search" }), "harbor");
+    await userEvent.type(await openSearch("Search"), "harbor");
     await userEvent.click(await screen.findByText("Ask about the harbor"));
     expect(screen.getByTestId("opened")).toHaveTextContent("s59");
+  });
+
+  it("keeps the name being typed for one when another's new name is saved late", async () => {
+    let title = SESSION.title;
+    stubFetch(({ url, method }) => {
+      if (method === "PATCH") title = "Models";
+      if (method === "PATCH") return Response.json({ ...SESSION, title });
+      if (url === "/api/chat/sessions") return Response.json({ hosts: ["cursor"], sessions: [{ ...SESSION, title }, { ...SESSION, id: "s2", title: "Harbor plan", state: "idle" }] });
+      return url === "/api/agents" ? Response.json(overviewOf(["cursor"])) : new Response(null, { status: 404 });
+    });
+    const answer = holdRequests("PATCH");
+    const catalog = new ActionCatalog();
+    const saving = vi.spyOn(catalog, "execute");
+    renderWithProviders(<MemoryRouter><SessionsPage /></MemoryRouter>, { catalog });
+    const rename = async (one: string, typed: string) => {
+      await userEvent.click(await screen.findByRole("button", { name: `More for ${one}` }));
+      await userEvent.click(await screen.findByRole("menuitem", { name: "Rename" }));
+      const name = await screen.findByRole("textbox", { name: "Name" });
+      await userEvent.clear(name);
+      await userEvent.type(name, typed);
+    };
+    await rename(SESSION.title, "Models");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await rename("Harbor plan", "Harbor, second try");
+    answer();
+    await act(async () => { await saving.mock.results[0]?.value; });
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Harbor, second try");
   });
 
   it("renames one, and deletes the ones chosen, never one still answering", async () => {

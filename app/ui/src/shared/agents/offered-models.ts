@@ -3,7 +3,7 @@ import { familiesOf, startingMember } from "./model-families";
 import { modelNamed } from "./model-named";
 
 /** One model an agent offers, as another agent is told it: once, with the efforts it can run at. */
-export interface OfferedModel {
+interface OfferedModel {
   readonly model: string;
   readonly efforts: readonly string[];
 }

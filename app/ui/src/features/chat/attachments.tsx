@@ -1,7 +1,9 @@
+import { ERROR_CODES } from "@contracts/api";
 import type { AttachmentDelivery, AttachmentKind, AttachmentRefusal, ChatAttachment, RecordAttachment } from "@contracts/chat";
 import { ATTACHMENT_DELIVERIES, ATTACHMENT_KINDS, ATTACHMENT_REFUSALS, CHAT_PATHS } from "@contracts/chat";
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Group, Image, Loader, Paper, Stack, Text } from "@mantine/core";
+import { errorCodeOf } from "@shared/api/client";
 import { withPass } from "@shared/api/session";
 import { refusedAttachments, removeAttachment } from "@shared/chat/api";
 import { useFormat } from "@shared/format";
@@ -108,7 +110,7 @@ export const AttachmentChip = ({ attachment, sessionId, status, problem = false,
 type Stage = "uploading" | "ready" | "removing" | "failed";
 
 /** One attachment of the message being written, before and after the server took it. */
-export interface DraftAttachment {
+interface DraftAttachment {
   readonly key: string;
   readonly stage: Stage;
   /** As the server last reported it; its id is empty when the server refused it and kept nothing. Null until it answers. */
@@ -127,7 +129,7 @@ export interface DraftAttachment {
 const kept = (draft: DraftAttachment): draft is DraftAttachment & { attachment: ChatAttachment } => draft.attachment !== null && draft.attachment.id !== "";
 
 /** What attaching one thing came to: the attachment as the server took it, or why it failed, in words. */
-export type Attaching = { readonly attachment: ChatAttachment } | { readonly error: string };
+type Attaching = { readonly attachment: ChatAttachment } | { readonly error: string };
 
 interface Started {
   readonly name: string;
@@ -182,10 +184,14 @@ export const useDraftAttachments = (session: () => Promise<string>, failure: (ca
       patch(draft.key, { stage: "removing", error: null });
       try {
         await removeAttachment(await session(), draft.attachment.id);
-        setItems((current) => current.filter((item) => item.key !== draft.key));
       } catch (cause) {
-        patch(draft.key, { stage: "ready", error: failure(cause) });
+        // One the server no longer keeps is off already, as after a first try whose answer was lost.
+        if (errorCodeOf(cause) !== ERROR_CODES.notFound) {
+          patch(draft.key, { stage: "ready", error: failure(cause) });
+          return;
+        }
       }
+      setItems((current) => current.filter((item) => item.key !== draft.key));
     },
     [session, failure, patch],
   );

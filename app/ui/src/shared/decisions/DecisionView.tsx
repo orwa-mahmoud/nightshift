@@ -1,10 +1,11 @@
+import { useOpenerFocus } from "@shared/hooks/use-return-focus";
 import { NAMESPACES } from "@core/constants";
 import { Anchor, Badge, Button, Group, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { Blocks } from "@shared/markdown/Blocks";
 import { InlineRuns, InlineText } from "@shared/markdown/InlineText";
 import type { Block, Inline } from "@shared/markdown/parse";
-import { parseBlocks, parseInline, plainText } from "@shared/markdown/parse";
+import { parseBlocks, parseInline, plainText, plainWords } from "@shared/markdown/parse";
 import { recordLinks } from "@shared/records/paths";
 import { Fact, RecordPart } from "@shared/records/RecordPart";
 import type { RecordEntry, ReaderSurface } from "@shared/records/RecordReader";
@@ -19,6 +20,7 @@ import classes from "./decision-view.module.css";
 import { type Answer, type AnswerFields, AnswerForm, type AnswerFormState, decisionKey, isListed, itemWords, type ProjectDecision, startFields, STATE_COLOURS } from "./answer";
 import { InOldList } from "./InOldList";
 import { wentTo } from "./went-to";
+import { useHeldWords } from "../ui/held-words";
 
 /** A line a decision writes as `**Label:** text`: its default, how to undo it, any other choice it names. */
 const OPTION = /^\*\*([^*:\n]+):\*\*(.*)$/;
@@ -40,6 +42,7 @@ const Answered = ({ decision, onAnswered, form }: Readonly<{ decision: ProjectDe
   const format = useFormat();
   const who = useWho();
   const [changing, setChanging] = useState(false);
+  const changeButton = useOpenerFocus(changing);
   const links = useMemo(() => recordLinks(decision.projectId, decision.path), [decision.projectId, decision.path]);
   const earlier = useMemo(() => earlierAnswersIn(decision.text), [decision.text]);
   const went = wentTo(decision);
@@ -59,7 +62,7 @@ const Answered = ({ decision, onAnswered, form }: Readonly<{ decision: ProjectDe
         )}
       </SimpleGrid>
       {!decision.notice && !isListed(decision) && !changing && (
-        <Button variant="default" size="xs" style={{ alignSelf: "flex-start" }} leftSection={<IconPencil size={14} />} onClick={() => { setChanging(true); }}>
+        <Button ref={changeButton} variant="default" size="xs" style={{ alignSelf: "flex-start" }} leftSection={<IconPencil size={14} />} onClick={() => { setChanging(true); }}>
           {t("change.label")}
         </Button>
       )}
@@ -87,12 +90,12 @@ const Answered = ({ decision, onAnswered, form }: Readonly<{ decision: ProjectDe
 };
 
 /** A decision's text taken apart: the question, and each option it names. */
-export interface DecisionParts {
+interface DecisionParts {
   readonly question: readonly Block[];
   readonly options: readonly { readonly label: string; readonly text: readonly Inline[] }[];
 }
 
-export const decisionParts = (text: string): DecisionParts => {
+const decisionParts = (text: string): DecisionParts => {
   const question: string[] = [];
   const options: { label: string; text: readonly Inline[] }[] = [];
   for (const line of text.split("\n")) {
@@ -172,7 +175,7 @@ export const DecisionView = ({ decision, onAnswered, form }: Readonly<{ decision
 };
 
 /** A decision's title as a person reads it: its Markdown marks taken out. */
-export const decisionTitle = (decision: ProjectDecision): string => plainText(parseInline(decision.title));
+export const decisionTitle = (decision: ProjectDecision): string => plainWords(decision.title);
 
 /** The item a decision belongs to, as its short name: the part of its item line before the dash that starts the title. */
 const itemNameOf = (line: string): string | undefined => {
@@ -235,7 +238,8 @@ const useUnsentAnswers = (openKey: string | null, startAnswer: Answer | undefine
     [unsent, openKey, startAnswer],
   );
   const sent = useCallback((key: string) => { setUnsent((all) => Object.fromEntries(Object.entries(all).filter(([of]) => of !== key))); }, []);
-  return { formOf, sent };
+  const isUnsent = (decision: ProjectDecision): boolean => (unsent[decisionKey(decision)]?.fields.note ?? "").trim() !== "";
+  return { formOf, sent, isUnsent };
 };
 
 /** Whether a decision still waits for an answer. */
@@ -263,7 +267,9 @@ export const DecisionReader = ({
   const opened = found ?? held.current;
   const shown = found === undefined && opened !== undefined ? [...decisions, opened] : decisions;
   const headingOf = useDecisionHeading();
-  const { formOf, sent } = useUnsentAnswers(openKey, startAnswer);
+  const { formOf, sent, isUnsent } = useUnsentAnswers(openKey, startAnswer);
+  // One answered elsewhere meanwhile has no use for the words any more, unless it is on screen.
+  useHeldWords(shown.some((decision) => isUnsent(decision) && (waits(decision) || decisionKey(decision) === openKey)));
   const openNow = useRef(openKey);
   useLayoutEffect(() => { openNow.current = openKey; });
   const answered = useCallback((decision: ProjectDecision, next: string | null) => {

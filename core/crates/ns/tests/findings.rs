@@ -192,3 +192,38 @@ fn a_finding_kept_twice_is_one_draft_linked_both_ways() {
     );
     assert_eq!(place.open().len(), 2);
 }
+
+#[test]
+fn a_log_with_a_damaged_byte_hides_no_finding() {
+    let place = Place::new("damaged");
+    let log = place.at("inbox/snag-log.md");
+    let mut bytes = std::fs::read(&log).unwrap();
+    bytes.extend(b"- Written half \xe2\x80 through \xc2\xb7 seen\n");
+    std::fs::write(&log, bytes).unwrap();
+    let titles: Vec<String> = place.open().into_iter().map(|c| c[4].clone()).collect();
+    assert_eq!(titles.len(), 4, "{titles:?}");
+    assert!(titles[3].starts_with("Written half"), "{titles:?}");
+}
+
+#[test]
+fn a_finding_whose_log_cannot_be_written_leaves_no_draft_behind() {
+    let place = Place::new("damaged-draft");
+    let log = place.at("inbox/snag-log.md");
+    let whole = std::fs::read(&log).unwrap();
+    let mut damaged = whole.clone();
+    damaged.extend(b"- Written half \xe2\x80 through\n");
+    std::fs::write(&log, &damaged).unwrap();
+    let id = place.open()[2][0].clone();
+    let drafts = || std::fs::read_dir(place.at("staging/drafts")).map_or(0, Iterator::count);
+    assert_ne!(place.ns(&["snag", "draft", &id]).0, 0);
+    assert_eq!(drafts(), 0);
+    assert_eq!(std::fs::read(&log).unwrap(), damaged);
+    std::fs::write(&log, &whole).unwrap();
+    assert_eq!(place.ns(&["snag", "draft", &id]).0, 0);
+    assert_eq!(drafts(), 1);
+    // The draft was written and the shift's computer went off before its bullet was.
+    std::fs::write(&log, &whole).unwrap();
+    assert_eq!(place.ns(&["snag", "draft", &id]).0, 0);
+    assert_eq!(drafts(), 1);
+    assert_eq!(place.open().len(), 2);
+}

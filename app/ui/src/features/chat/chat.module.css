@@ -109,6 +109,10 @@
   transition: transform 120ms ease;
 }
 
+:global([dir="rtl"]) .chevron {
+  transform: scaleX(-1);
+}
+
 .chevron[data-open="true"] {
   transform: rotate(90deg);
 }
@@ -160,4 +164,15 @@
 .runs {
   flex: 1;
   min-width: 0;
+}
+
+/* On paper a conversation is its messages. */
+@media print {
+  .page { height: auto; }
+
+  .column { max-width: none; }
+
+  .composer,
+  .actions,
+  .toEnd { display: none; }
 }

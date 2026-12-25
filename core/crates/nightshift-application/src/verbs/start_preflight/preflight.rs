@@ -51,6 +51,52 @@ fn exists_or_link(p: &std::path::Path) -> bool {
     fs::symlink_metadata(p).is_ok()
 }
 
+/// What a punch list has left to work.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Left {
+    Open,
+    /// Only items stopped at their budget.
+    Stopped,
+    Nothing,
+}
+
+/// Counts the boxes of `items`, and says what they leave to work.
+fn say_boxes(v: &mut Verdicts, items: &str) -> Left {
+    let (open, ticked, stopped) = (
+        count_boxes(items, ' '),
+        count_boxes(items, 'x'),
+        count_boxes(items, '-'),
+    );
+    if stopped > 0 {
+        v.ok(&format!(
+            "punch-list open={open} ticked={ticked} stopped={stopped}"
+        ));
+    } else {
+        v.ok(&format!("punch-list open={open} ticked={ticked}"));
+    }
+    if open > 0 {
+        Left::Open
+    } else if stopped > 0 {
+        Left::Stopped
+    } else {
+        Left::Nothing
+    }
+}
+
+/// Names what stands among `items` and is read as no item or no budget.
+fn say_unread(v: &mut Verdicts, items: &str) {
+    for line in nightshift_domain::punch::unread_items(items) {
+        v.warn(&format!(
+            "punch-list \"{line}\" is not read as an item, so the shift leaves it out - open its line with `- [ ]`"
+        ));
+    }
+    for (item, said) in nightshift_domain::budget::unread(items) {
+        v.warn(&format!(
+            "budget {item} sets no limit: \"{said}\" does not read as a budget - write it as `Budget: soft 30m / 1M tokens, hard 1h 30m`"
+        ));
+    }
+}
+
 impl Main<'_> {
     fn count(&self, key: &str, count: fn(&str) -> usize) -> usize {
         self.site
@@ -60,6 +106,22 @@ impl Main<'_> {
             .map_or(0, |t| count(&t))
     }
 
+    /// That the punch list can be read. One that cannot is not an empty one, so nothing starts on it
+    /// and nobody is asked for new items.
+    fn list_reads(&self, v: &mut Verdicts) -> Result<(), u8> {
+        let list = self.site.path("punch-list").unwrap_or_default();
+        let Some(damage) = nightshift_infra::punch_file::unread(&list) else {
+            return Ok(());
+        };
+        v.refuse(&format!(
+            "punch-list {} cannot be read: {}",
+            self.site.name("punch-list"),
+            damage.why
+        ));
+        v.repair(damage.repair);
+        Err(1)
+    }
+
     /// The work in hand and staged, and whether a revival could happen at all.
     fn work(&self, v: &mut Verdicts) {
         let text = self.punch_text().filter(|_| {
@@ -67,35 +129,41 @@ impl Main<'_> {
                 .path("punch-list")
                 .is_some_and(|p| state_dir::is_plain_file(&p))
         });
-        let (open, ticked, stopped) = text.as_deref().map_or((0, 0, 0), |t| {
-            (
-                count_boxes(t, ' '),
-                count_boxes(t, 'x'),
-                count_boxes(t, '-'),
-            )
-        });
-        if stopped > 0 {
-            v.ok(&format!(
-                "punch-list open={open} ticked={ticked} stopped={stopped}"
-            ));
-        } else {
-            v.ok(&format!("punch-list open={open} ticked={ticked}"));
+        let text = text.as_deref();
+        let items = text.unwrap_or_default();
+        let left = say_boxes(v, items);
+        say_unread(v, items);
+        self.staged(v, left);
+        self.revival(v);
+        if self
+            .site
+            .path("pending-filing")
+            .is_some_and(|p| state_dir::is_plain_file(&p))
+        {
+            v.warn(&format!("pending-filing the last shift asked for filing at clock-out and ended before it could - the next explicit Archive picks it up from {}", self.site.name("pending-filing")));
         }
+        self.deadline(v, text);
+    }
+
+    /// What waits to be started, and what to do when nothing is in hand.
+    fn staged(&self, v: &mut Verdicts, left: Left) {
         let orders = self.count("work-orders", nightshift_domain::punch::open_boxes_anywhere);
         let drafts = nightshift_infra::drafts::waiting(&self.site).drafts;
         let plans = nightshift_infra::plans::waiting(&self.site).len();
         v.ok(&format!(
             "staged orders={orders} drafts={drafts} plans={plans}"
         ));
-        if open == 0 && stopped > 0 {
+        if left == Left::Stopped {
             v.warn("punch-list every item left is stopped at its budget - to go on with one, raise its Budget line and change its box back to `- [ ]`");
-        } else if open == 0 {
-            if orders > 0 || drafts > 0 || plans > 0 {
-                v.warn("punch-list empty - offer the staged orders, drafts and plans, and cut the owner's choice");
-            } else {
-                v.warn("punch-list empty and nothing is staged - Setup, Hunt, or a hand-written item is the next step");
-            }
+        } else if left == Left::Nothing && orders + drafts + plans > 0 {
+            v.warn("punch-list empty - offer the staged orders, drafts and plans, and cut the owner's choice");
+        } else if left == Left::Nothing {
+            v.warn("punch-list empty and nothing is staged - Setup, Hunt, or a hand-written item is the next step");
         }
+    }
+
+    /// What a revival may do, or why one would refuse.
+    fn revival(&self, v: &mut Verdicts) {
         let scope = nightshift_infra::recovery::effective_scope(&self.site, &self.o.host);
         let rules = self.site.name("rules");
         if scope == "unavailable:unrecorded" {
@@ -108,14 +176,6 @@ impl Main<'_> {
         } else if !scope.is_empty() {
             v.ok(&format!("recovery revival scope {scope}"));
         }
-        if self
-            .site
-            .path("pending-filing")
-            .is_some_and(|p| state_dir::is_plain_file(&p))
-        {
-            v.warn(&format!("pending-filing the last shift asked for filing at clock-out and ended before it could - the next explicit Archive picks it up from {}", self.site.name("pending-filing")));
-        }
-        self.deadline(v, text.as_deref());
     }
 
     fn deadline(&self, v: &mut Verdicts, text: Option<&str>) {
@@ -197,7 +257,7 @@ impl Main<'_> {
         }
     }
 
-    /// The gate lines of the punch list, each a command alone, and those a repository has of its own.
+    /// The gates of the punch list: the lines that are one command alone, in list order, then the rest.
     fn gate_lines(&self, repositories: &[Repository]) -> Vec<(Option<String>, String)> {
         let text = self.punch_text().unwrap_or_default();
         let mut out: Vec<(Option<String>, String)> = nightshift_domain::punch::gates_block(&text)
@@ -207,15 +267,15 @@ impl Main<'_> {
                 let inner = rest.trim_end().strip_suffix('`')?;
                 Some((None, inner.to_owned()))
             })
-            .filter(|(_, c)| !c.is_empty())
+            .filter(|(_, c)| !c.is_empty() && !c.contains('`'))
             .collect();
         let names: Vec<&str> = repositories.iter().map(|r| r.name.as_str()).collect();
-        out.extend(
-            nightshift_domain::gates::of(&text, &names)
-                .into_iter()
-                .filter(|g| g.repository.is_some())
-                .map(|g| (g.repository, g.command)),
-        );
+        for gate in nightshift_domain::gates::of(&text, &names) {
+            let gate = (gate.repository, gate.command);
+            if !out.contains(&gate) {
+                out.push(gate);
+            }
+        }
         out
     }
 
@@ -317,6 +377,9 @@ pub fn run(site: Site, host_root: PathBuf, o: &Opts, v: &mut Verdicts) -> u8 {
     }
     m.plan_room(v);
     if let Err(code) = m.select_shift(v) {
+        return code;
+    }
+    if let Err(code) = m.list_reads(v) {
         return code;
     }
     m.work_mode(v);

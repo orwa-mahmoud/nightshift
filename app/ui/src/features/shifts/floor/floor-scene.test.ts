@@ -195,6 +195,23 @@ describe("the floor scene", () => {
     expect(placeOf("builder-b2").distanceTo(seat)).toBeLessThan(0.05);
   });
 
+  it("puts everyone in place while nobody sees the page, so no walk of the night waits for the person to come back", () => {
+    const { scene } = open();
+    build(scene);
+    scene.show(ALONE, false);
+    nextFrame();
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    for (const stage of [HELPED, ALONE, HELPED]) scene.show(stage, true);
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event("visibilitychange"));
+    nextFrame();
+    expect(scene.busy).toBe(false);
+    expect(bodyOf("builder-b2")).toBeDefined();
+    scene.show(ALONE, true);
+    expect(scene.busy).toBe(true);
+    scene.dispose();
+  });
+
   it("leaves a desk for whoever rolls it in, though the next moment comes before they do", () => {
     const { scene } = open();
     build(scene);

@@ -1,97 +1,21 @@
 import { ERROR_CODES } from "@contracts/api";
-import type { ArgumentField } from "@contracts/catalog";
-import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
-import type { KeptEvent, MessageQueue, QueueChange, QueuedMessage, QueueResponse, SessionDetail } from "@contracts/chat";
-import { CHAT_PATHS, QUEUE_MODES, QUEUED_STATES, SEND_NOW_RESULTS } from "@contracts/chat";
-import { NAMESPACES, QUERY_KEYS } from "@core/constants";
+import { type KeptEvent, type MessageQueue, QUEUE_MODES, type QueueChange, QUEUED_STATES, type QueuedMessage, SEND_NOW_RESULTS } from "@contracts/chat";
+import { NAMESPACES } from "@core/constants";
 import { leftToRight } from "@core/direction";
 import { ActionIcon, Alert, Button, Group, Paper, SegmentedControl, Stack, Text, Textarea, Tooltip } from "@mantine/core";
-import { errorCodeOf, getJson, sendJson } from "@shared/api/client";
+import { useFormat } from "@shared/format";
+import { errorCodeOf } from "@shared/api/client";
 import { useFailureText } from "@shared/api/failure";
-import type { ActionDefinition } from "@shared/catalog/catalog";
-import { enumOf, requiredTextArgument, textArgument, wholeNumberArgument } from "@shared/catalog/arguments";
-import { useAction } from "@shared/catalog/context";
-import { sendMessage } from "@shared/chat/api";
-import { useReturnFocus } from "@shared/hooks/use-return-focus";
+import { useOpenerFocus } from "@shared/hooks/use-return-focus";
 import { writeOn } from "@shared/ui/write-on";
 import { IconArrowDown, IconArrowUp, IconPencil, IconSend, IconTrash } from "@tabler/icons-react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, type Ref, useRef, useState } from "react";
+import { type ReactNode, type Ref, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AttachmentChip, useAttachmentStatus } from "./attachments";
-import { onSession } from "./on-session";
 import { useWaitingEdits, type WaitingEdit, wentOut } from "./waiting-edits";
+import { modeOf, useQueueChange, useSendNext } from "./queue-changes";
 
 const ICON = 14;
-
-/** How a line sends its messages: all together when that is asked for, else one a turn. */
-const modeOf = (value: unknown): MessageQueue["mode"] => (value === QUEUE_MODES.together ? QUEUE_MODES.together : QUEUE_MODES.each);
-
-const changeQueue = (sessionId: string, change: QueueChange) => sendJson<QueueResponse>(CHAT_PATHS.queue(sessionId), "POST", change);
-
-/** Sends one change to a session's line, and has every screen read the line again. A change made from an older view is refused. */
-const useQueueChange = (sessionId: string) => {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (change: QueueChange) => changeQueue(sessionId, change),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSession(sessionId) }),
-  });
-};
-
-/** Puts the message with this text, just added to the end of a session's line, at its front. */
-const moveToFront = async (sessionId: string, text: string): Promise<void> => {
-  const { queue } = await getJson<SessionDetail>(CHAT_PATHS.session(sessionId));
-  const added = queue.messages.findLast((message) => message.text === text);
-  if (added !== undefined && added.id !== queue.messages[0]?.id) await changeQueue(sessionId, { op: "move", id: added.id, to: 0, revision: queue.revision });
-};
-
-/** Sends words as a session's next message: at once while its agent is free, else at the front of its line. `onTaken` follows as soon as the words are in the conversation or its line. */
-const useSendNext = (sessionId: string) => {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ words, onTaken }: Readonly<{ words: string; onTaken: () => void }>) => {
-      const { queued } = await sendMessage(sessionId, words);
-      onTaken();
-      if (queued) await moveToFront(sessionId, words);
-    },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSession(sessionId) }),
-  });
-};
-
-/** Lets an agent work a session's line through the catalog, as the screen does. */
-export const useQueueActions = (sessionId: string | null, queue: MessageQueue | null): void => {
-  const queryClient = useQueryClient();
-  const ids = (queue?.messages ?? []).map((message) => message.id);
-  const revision = queue?.revision ?? 0;
-  const idOf: ArgumentField = { type: "string", enum: enumOf(ids), description: "The waiting message." };
-  const run = async (change: QueueChange) => {
-    if (sessionId === null) throw new Error("no conversation is open");
-    const result = await changeQueue(sessionId, change);
-    void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSession(sessionId) });
-    return result;
-  };
-  const define = (key: string, description: string, properties: Readonly<Record<string, ArgumentField>>, required: readonly string[], change: (args: Readonly<Record<string, unknown>>) => QueueChange, needsMessage: boolean): ActionDefinition => ({
-    descriptor: { key, kind: ACTION_KINDS.write, description, arguments: { type: "object", properties, required, additionalProperties: false }, ...onSession(sessionId) },
-    isAvailable: () => sessionId !== null && (!needsMessage || ids.length > 0),
-    run: (args: Readonly<Record<string, unknown>>) => run(change(args)),
-  });
-  const deps = [sessionId, ids.join("|"), revision];
-  useAction(
-    () => ({
-      descriptor: { key: "chat.queue.list", kind: ACTION_KINDS.read, description: "List the messages waiting in the open conversation's line, in the order they will be sent.", arguments: NO_ARGUMENTS, ...onSession(sessionId) },
-      isAvailable: () => sessionId !== null,
-      run: () => queue ?? { revision: 0, mode: QUEUE_MODES.each, messages: [] },
-    }),
-    deps,
-  );
-  useAction(() => define("chat.queue.add", "Add a message to the end of the open conversation's line; it is sent when its turn comes.", { text: { type: "string", description: "The message." } }, ["text"], (args) => ({ op: "add", text: requiredTextArgument(args, "text") }), false), deps);
-  useAction(() => define("chat.queue.edit", "Change the text of a waiting message.", { id: idOf, text: { type: "string", description: "The new text." } }, ["id", "text"], (args) => ({ op: "edit", id: requiredTextArgument(args, "id"), text: textArgument(args.text), revision }), true), deps);
-  useAction(() => define("chat.queue.remove", "Take a waiting message out of the line without sending it.", { id: idOf }, ["id"], (args) => ({ op: "remove", id: requiredTextArgument(args, "id"), revision }), true), deps);
-  useAction(() => define("chat.queue.reorder", "Move a waiting message to another place in the line.", { id: idOf, to: { type: "number", minimum: 0, description: "Its new place, counted from 0." } }, ["id", "to"], (args) => ({ op: "move", id: requiredTextArgument(args, "id"), to: wholeNumberArgument(args, "to"), revision }), true), deps);
-  useAction(() => define("chat.queue.sendNow", "Send a waiting message now: into the running turn where the agent can take it, otherwise next.", { id: idOf }, ["id"], (args) => ({ op: "send-now", id: requiredTextArgument(args, "id"), revision }), true), deps);
-  useAction(() => define("chat.queue.mode", "Choose how the waiting messages go: one at the end of each turn, or all of them together as one turn.", { mode: { type: "string", enum: Object.values(QUEUE_MODES), description: "How they go." } }, ["mode"], (args) => ({ op: "mode", mode: modeOf(args.mode), revision }), true), deps);
-  useAction(() => define("chat.queue.clear", "Remove every waiting message from the line without sending any.", {}, [], () => ({ op: "clear", revision }), true), deps);
-};
 
 /** Asks for one change to the line; what follows runs only once it went through. */
 type Change = (next: QueueChange, after?: { readonly onSuccess: () => void }) => void;
@@ -122,11 +46,12 @@ const Carried = ({ message, sessionId }: Readonly<{ message: QueuedMessage; sess
  */
 const Held = ({ message, revision, change, busy }: Readonly<{ message: QueuedMessage; revision: number; change: Change; busy: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
+  const format = useFormat();
   const missing = message.attachments.filter((attachment) => attachment.refusal !== null);
   return (
     <Alert color="orange" variant="light" p="xs" data-testid="queued-held">
       <Stack gap={4}>
-        <Text size="xs">{t("queue.held", { names: missing.map((attachment) => leftToRight(attachment.name)).join(", ") })}</Text>
+        <Text size="xs">{t("queue.held", { names: format.names(missing.map((attachment) => leftToRight(attachment.name))) })}</Text>
         <Group gap="xs">
           {missing.map((attachment) => (
             <Button
@@ -263,8 +188,7 @@ const Row = ({ sessionId, message, index, last, revision, change, busy, editing,
   // An edit opened by a click moves the person into its field; one kept from before leaves the focus where it is.
   const [clicked, setClicked] = useState(false);
   // Edit gives way to its form while that is open, so closing the form hands the focus to the Edit that comes back.
-  const editButton = useRef<HTMLButtonElement>(null);
-  useReturnFocus(editing !== null, () => editButton.current);
+  const editButton = useOpenerFocus(editing !== null);
   const open = () => {
     if (message === undefined) return;
     setClicked(true);
@@ -285,11 +209,11 @@ const LineHead = ({ queue, change, onCleared }: Readonly<{ queue: MessageQueue; 
   const [clearing, setClearing] = useState(false);
   const count = queue.messages.length;
   return (
-    <Group justify="space-between" gap="xs" wrap="nowrap">
+    <Group justify="space-between" gap="xs">
       <Text size="xs" fw={600}>
         {t("queue.title", { count })}
       </Text>
-      <Group gap="xs" wrap="nowrap">
+      <Group gap="xs">
         <SegmentedControl
           size="xs"
           aria-label={t("queue.mode.label")}

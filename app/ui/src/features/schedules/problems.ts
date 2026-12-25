@@ -1,4 +1,5 @@
 import type { Cadence } from "@contracts/schedules";
+import { characterCount } from "@core/cut-text";
 
 /** The limits a schedule's fields have, as the core that keeps them checks them. */
 export const NAME_MAX = 200;
@@ -49,7 +50,7 @@ const holdsHeading = (text: string): boolean => text.split(/\r?\n/).some((line) 
 const nameProblem = (name: string): ScheduleProblems => {
   const written = name.trim();
   if (written === "") return { name: "name" };
-  return Array.from(written).length > NAME_MAX ? { name: "nameLong" } : {};
+  return characterCount(written) > NAME_MAX ? { name: "nameLong" } : {};
 };
 
 /** `now` is the time in the schedule's zone as `YYYY-MM-DD HH:MM`; null leaves a day that has passed alone. */

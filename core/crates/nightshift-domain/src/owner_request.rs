@@ -524,15 +524,16 @@ pub fn in_shell(cmd: &str) -> Shell {
         .unwrap_or_else(|| cmd.split_whitespace().map(str::to_owned).collect());
     let words: Vec<&str> = tokens.iter().map(String::as_str).collect();
     // A shell handed the command as one quoted text runs it too.
-    let texts: Vec<Vec<&str>> = words
+    let texts: Vec<(&str, Vec<&str>)> = words
         .iter()
-        .map(|t| t.split_whitespace().collect::<Vec<_>>())
-        .filter(|parts| parts.len() > 1)
+        .map(|t| (*t, t.split_whitespace().collect::<Vec<_>>()))
+        .filter(|(_, parts)| parts.len() > 1)
         .collect();
-    if feeds_hook(&words) || texts.iter().any(|t| feeds_hook(t)) {
+    let forged = |cmd: &str, words: &[&str]| feeds_hook(words) || works_out_verb(cmd);
+    if forged(cmd, &words) || texts.iter().any(|(text, words)| forged(text, words)) {
         return Shell::Forged;
     }
-    let inner = texts.iter().any(|t| calls(t).is_some());
+    let inner = texts.iter().any(|(_, words)| calls(words).is_some());
     let Some(at) = calls(&words) else {
         return if inner { Shell::Mixed } else { Shell::Other };
     };
@@ -552,18 +553,20 @@ pub fn in_shell(cmd: &str) -> Shell {
 
 /// Whether `words` run the hook that records the owner's messages: `ns hook <host> <hook>`, the
 /// manifests' `run.sh <host> <hook>`, or the file a manifest names it by. A word the shell works out
-/// counts for any of them, and so does a launcher whose verb is one: it cannot be read here. What is
-/// put together in a script is told by the processes above the hook and by the host's own record.
+/// counts for any of them. What is put together in a script is told by the processes above the hook
+/// and by the host's own record.
 fn feeds_hook(words: &[&str]) -> bool {
     let worked_out = |w: &str| w.contains(['$', '`']);
     let hook = |w: &str| MESSAGE_HOOKS.iter().any(|h| w.trim_end_matches(';') == *h);
-    let by_name = words.windows(3).any(|w| {
-        let entry = w[0] == "hook" || w[0].ends_with("run.sh");
-        (entry && (hook(w[2]) || worked_out(w[2]))) || (worked_out(w[0]) && hook(w[2]))
+    // A project may have a `run.sh` of its own, and any command may be given the word `hook`.
+    let ours = |i: usize| {
+        words[i].ends_with("hooks/run.sh")
+            || (words[i] == "hook" && i > 0 && (launcher(words[i - 1]) || worked_out(words[i - 1])))
+    };
+    let by_name = words.windows(3).enumerate().any(|(i, w)| {
+        let entry = w[0] == "hook" || w[0].ends_with("run.sh") || worked_out(w[0]);
+        (entry && hook(w[2])) || (ours(i) && worked_out(w[2]))
     });
-    let by_verb = words
-        .windows(2)
-        .any(|w| launcher(w[0]) && w[1].contains('$'));
     // Reading the file is not running it: only a word that starts a command is.
     let by_file = words.iter().enumerate().any(|(i, w)| {
         MESSAGE_HOOKS
@@ -575,7 +578,81 @@ fn feeds_hook(words: &[&str]) -> bool {
                     "." | "source" | "exec" | "sh" | "bash" | "&" | "|" | ";" | "&&" | "-File"
                 ))
     });
-    by_name || by_verb || by_file
+    by_name || by_file
+}
+
+/// The shell words a command may stand after, as in `do rm x`.
+const BEFORE_A_COMMAND: [&str; 10] = [
+    "!", "{", "do", "elif", "else", "if", "then", "time", "until", "while",
+];
+/// The programs that run the command written after them.
+const RUNNERS: [&str; 34] = [
+    ".",
+    "bash",
+    "builtin",
+    "caffeinate",
+    "chroot",
+    "cmd",
+    "cmd.exe",
+    "command",
+    "dash",
+    "doas",
+    "env",
+    "eval",
+    "exec",
+    "find",
+    "fish",
+    "iex",
+    "ionice",
+    "ksh",
+    "nice",
+    "nohup",
+    "parallel",
+    "powershell",
+    "pwsh",
+    "script",
+    "setsid",
+    "sh",
+    "source",
+    "start",
+    "stdbuf",
+    "sudo",
+    "timeout",
+    "watch",
+    "xargs",
+    "zsh",
+];
+
+/// Whether a command of `cmd` runs the launcher with a verb the shell works out, which cannot be
+/// read here. Another program may be given the launcher's name as a word of its own, as in
+/// `kubectl get ns $NAME`.
+fn works_out_verb(cmd: &str) -> bool {
+    commands(cmd).iter().any(|command| {
+        let words = words_from_program(command);
+        let Some(program) = words.first() else {
+            return false;
+        };
+        let name = program.rsplit('/').next().unwrap_or(program);
+        let read = match name {
+            _ if launcher(program) => words.len().min(2),
+            _ if RUNNERS.contains(&name) => words.len(),
+            _ => return false,
+        };
+        words[..read]
+            .windows(2)
+            .any(|w| launcher(&w[0]) && w[1].contains('$') && !below_a_variable(&w[1]))
+    })
+}
+
+/// Whether `word` is a path below the folder a variable holds, as in `$DIR/file`. No verb holds a
+/// slash, so the launcher's name before one is a file that some other command is given.
+fn below_a_variable(word: &str) -> bool {
+    let Some(rest) = word.strip_prefix('$') else {
+        return false;
+    };
+    let rest = rest.strip_prefix('{').unwrap_or(rest);
+    let after = rest.trim_start_matches(|c: char| c.is_ascii_alphanumeric() || c == '_');
+    after.len() < rest.len() && after.strip_prefix('}').unwrap_or(after).starts_with('/')
 }
 
 /// Whether the command line of a process that runs a hook for its host is the launch of the hook
@@ -626,9 +703,33 @@ pub fn changes_records_folder(cmd: &str) -> bool {
 
 /// The arguments of each command of `cmd` that runs the launcher's `verb`.
 fn runs(cmd: &str, verb: &str) -> Vec<Vec<String>> {
+    let given = |command: &String| {
+        let mut words = words_from_program(command).into_iter();
+        (launcher(&words.next()?) && words.next()? == verb).then(|| words.collect())
+    };
+    commands(cmd).iter().filter_map(given).collect()
+}
+
+/// The words of one command from the program it runs on, without what stands before it: variables it
+/// sets, and shell words such as `do`. An unclosed quote cannot be read; blanks then part the words
+/// well enough.
+fn words_from_program(command: &str) -> Vec<String> {
+    let is_variable = |word: &String| {
+        word.split_once('=')
+            .is_some_and(|(name, _)| !name.is_empty() && !name.contains(['/', '-']))
+    };
+    crate::hardhat_text::split_tokens(command)
+        .unwrap_or_else(|| command.split_whitespace().map(str::to_owned).collect())
+        .into_iter()
+        .skip_while(|word| is_variable(word) || BEFORE_A_COMMAND.contains(&word.as_str()))
+        .collect()
+}
+
+/// The commands of `cmd`, parted where a shell ends one outside quotes.
+fn commands(cmd: &str) -> Vec<String> {
     let (mut commands, mut quote) = (vec![String::new()], None);
     for c in cmd.chars() {
-        if quote.is_none() && matches!(c, ';' | '&' | '|' | '(' | ')' | '\n' | '\r') {
+        if quote.is_none() && matches!(c, ';' | '&' | '|' | '(' | ')' | '`' | '\n' | '\r') {
             commands.push(String::new());
             continue;
         }
@@ -641,16 +742,7 @@ fn runs(cmd: &str, verb: &str) -> Vec<Vec<String>> {
             command.push(c);
         }
     }
-    let given = |command: &String| {
-        let words = crate::hardhat_text::split_tokens(command)?;
-        let is_variable = |word: &&String| {
-            word.split_once('=')
-                .is_some_and(|(name, _)| !name.is_empty() && !name.contains(['/', '-']))
-        };
-        let mut words = words.iter().skip_while(is_variable);
-        (launcher(words.next()?) && words.next()? == verb).then(|| words.cloned().collect())
-    };
-    commands.iter().filter_map(given).collect()
+    commands
 }
 
 /// Whether a shell would do more with `cmd` than run its words: an operator or a line break outside
@@ -744,6 +836,13 @@ mod tests {
             "C='ns hook claude prompt-submit'; $C < f",
             "A='hook claude x'; \"$ROOT/runtime/ns\" $A < f",
             ". \"$ROOT/hooks/dispatch/claude-prompt-submit.ps1\" < f",
+            "cd /w\nX=1 ns $A < f",
+            "sudo -E env X=1 /p/runtime/ns $A < f",
+            "for i in 1; do ns $A < f; done",
+            "echo \"$(ns $A < f)\"",
+            "ls | xargs -n1 ns $A",
+            "bash -c 'cd /w && ns $A < f'",
+            "{ $NS $A; } < f",
         ] {
             assert_eq!(in_shell(forged), Shell::Forged, "{forged}");
         }
@@ -760,6 +859,15 @@ mod tests {
             "cat > notes.md <<'E'\nns set-rule stallMax 9\nE",
             "ns set-rule --help",
             "ns extend -h",
+            "ls -l core/target/release/ns $M/core/target/debug/ns",
+            "cp target/release/ns ${OUT}/ns",
+            "./run.sh staging $VERSION",
+            "grep -rn hook src $FILE",
+            "kubectl get ns $NAME",
+            "for n in a b; do kubectl delete ns \"$n\"; done",
+            "dig +short ns $DOMAIN | sort",
+            "cp target/debug/ns $OUT",
+            "echo \"try kubectl get ns $NAME\"",
         ] {
             assert_eq!(in_shell(harmless), Shell::Other, "{harmless}");
         }

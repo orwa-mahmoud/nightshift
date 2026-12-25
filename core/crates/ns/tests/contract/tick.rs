@@ -467,3 +467,40 @@ fn an_item_is_ticked_only_once_its_closing_records_are_there() {
         assert_eq!(list(&f), ONE_OPEN, "{} leaves the item open", case.name);
     }
 }
+
+#[test]
+fn a_damaged_list_is_said_to_be_damaged_and_never_missing() {
+    let f = Fixture::new("tick-damaged-list");
+    site(&f);
+    let at = f.project.join(".nightshift/shifts/night/punch-list.md");
+    let mut bytes = LIST
+        .replace("why it matters", "why it matters @")
+        .into_bytes();
+    let mark = bytes.iter().position(|b| *b == b'@').expect("the mark");
+    bytes[mark] = 0xe2;
+    std::fs::write(&at, &bytes).expect("the damaged list");
+
+    let (out, err, code) = tick(&f, &["2"]);
+    assert_eq!(code, 2, "{out}{err}");
+    assert!(
+        out.contains("line 11 holds bytes that are not UTF-8"),
+        "{out}"
+    );
+    assert!(!out.contains("start a shift"), "{out}");
+
+    let mut next = Command::new(env!("CARGO_BIN_EXE_ns"));
+    next.args(["punch-list", "--shift", "night", "--project"])
+        .arg(&f.project)
+        .arg("next");
+    let (out, err, code) = execute(next, None);
+    assert_eq!((out.as_str(), code), ("", 2), "{err}");
+    assert!(
+        err.contains("line 11 holds bytes that are not UTF-8"),
+        "{err}"
+    );
+    assert_eq!(
+        std::fs::read(&at).expect("the list"),
+        bytes,
+        "left as it was"
+    );
+}

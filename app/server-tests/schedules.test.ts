@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -148,6 +148,8 @@ describe("schedules over HTTP, written through ns schedule", () => {
     const record = await readFile(schedule.file, "utf8");
     // Made a week ago and never run: the app was closed for every hourly time since.
     await writeFile(schedule.file, record.replace(/^created: .*$/m, "created: 2026-12-01 00:00 (UTC+00:00)"));
+    const madeAt = new Date("2026-12-01T00:00:00Z");
+    await utimes(schedule.file, madeAt, madeAt);
     await app.close();
     app = await startServer(env, ["--schedules"]);
     const target = { scope: "person" };

@@ -566,7 +566,7 @@ pub fn records_name(workspace: &Path) -> String {
 pub(crate) fn name_from(workspace: &Path, records: &Path) -> String {
     let below = |folder: &Path| {
         let rel = records.strip_prefix(folder).ok()?;
-        let rel = rel.to_string_lossy().replace('\\', "/");
+        let rel = crate::paths::shown(rel);
         (!rel.is_empty()).then_some(rel)
     };
     below(workspace)

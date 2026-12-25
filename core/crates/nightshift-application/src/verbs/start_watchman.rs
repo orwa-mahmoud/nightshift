@@ -13,7 +13,7 @@ use nightshift_infra::said::{Said, Value, Words};
 use nightshift_infra::site::Site;
 use nightshift_infra::watchman_start::{holder, live_for_project, penned, turned_off, unseen};
 use nightshift_infra::worker::{connection, CONNECTION_ENV};
-use nightshift_infra::{clock, control, hosts, process, worker_block, workspace};
+use nightshift_infra::{clock, control, hosts, process, record_files, worker_block, workspace};
 
 const USAGE: &str = include_str!("../../usage/start-watchman.txt");
 
@@ -135,11 +135,7 @@ fn plugin_root() -> PathBuf {
 /// What the watchman said since this launch, quoted in a refusal.
 fn did_not_arm(message: &str, output: &Path, from: usize) -> u8 {
     eprintln!("start-watchman: {message}");
-    for line in fs::read_to_string(output)
-        .unwrap_or_default()
-        .lines()
-        .skip(from)
-    {
+    for line in record_files::shown(output).lines().skip(from) {
         eprintln!("{line}");
     }
     eprintln!("start-watchman: the full output is in {}", output.display());
@@ -189,11 +185,7 @@ pub(crate) fn arm(site: &Site, host: &str) -> Result<String, String> {
         .stdin(Stdio::null())
         .output()
         .map_err(|e| format!("{SAYS}{e}"))?;
-    let said = format!(
-        "{}{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
+    let said = nightshift_infra::process::all_it_said(&out);
     if out.status.success() {
         Ok(said.lines().last().unwrap_or_default().to_owned())
     } else {
@@ -226,35 +218,58 @@ fn at_work(site: &Site, pidfile: &Path, run: &str) -> Option<String> {
     live_for_project(site.workspace(), run)
 }
 
-/// `ns start-watchman --project DIR --host HOST [--shift NAME] [-- WATCHMAN-ARGS...]`.
-pub fn run(args: &[String]) -> u8 {
-    let (mut project, mut host, mut extra) = (String::new(), String::new(), Vec::new());
-    let mut named = super::named_shift();
-    let mut i = 0;
-    while i < args.len() {
-        match args[i].as_str() {
-            a @ ("--project" | "--host" | "--shift") => {
-                let Some(v) = args.get(i + 1) else {
-                    return fail(&format!("{a} needs a value"), 1);
-                };
-                match a {
-                    "--project" => v.clone_into(&mut project),
-                    "--host" => v.clone_into(&mut host),
-                    _ => named = Some(v.clone()),
+/// What a call of `ns start-watchman` names.
+struct Call {
+    project: String,
+    host: String,
+    shift: Option<String>,
+    /// What the watchman itself is given.
+    extra: Vec<String>,
+}
+
+/// The call `args` make, or the usage already printed.
+fn parse(args: &[String]) -> Result<Call, u8> {
+    let mut call = Call {
+        project: String::new(),
+        host: String::new(),
+        shift: super::named_shift(),
+        extra: Vec::new(),
+    };
+    let mut rest = args.iter();
+    while let Some(arg) = rest.next() {
+        match arg.as_str() {
+            "--project" | "--host" | "--shift" => {
+                let value = rest
+                    .next()
+                    .ok_or_else(|| fail(&format!("{arg} needs a value"), 1))?;
+                match arg.as_str() {
+                    "--project" => value.clone_into(&mut call.project),
+                    "--host" => value.clone_into(&mut call.host),
+                    _ => call.shift = Some(value.clone()),
                 }
-                i += 2;
             }
-            "--" => {
-                extra = args[i + 1..].to_vec();
-                break;
-            }
+            "--" => call.extra = rest.by_ref().cloned().collect(),
             "-h" | "--help" => {
                 print!("{USAGE}");
-                return 1;
+                return Err(1);
             }
-            other => return fail(&format!("unknown argument: {other}"), 1),
+            other => return Err(fail(&format!("unknown argument: {other}"), 1)),
         }
     }
+    Ok(call)
+}
+
+/// `ns start-watchman --project DIR --host HOST [--shift NAME] [-- WATCHMAN-ARGS...]`.
+pub fn run(args: &[String]) -> u8 {
+    let Call {
+        project,
+        host,
+        shift: named,
+        extra,
+    } = match parse(args) {
+        Ok(call) => call,
+        Err(code) => return code,
+    };
     if project.is_empty() {
         return fail("--project is required", 1);
     }
@@ -283,22 +298,16 @@ pub fn run(args: &[String]) -> u8 {
     let Some(core) = nightshift_infra::plugin::core_exe(&root) else {
         return fail(&CORE_MISSING.says(&[&root.display()]), 1);
     };
-    let Ok(site) = Site::open(&ws, named) else {
+    let Ok(mut site) = Site::open(&ws, named) else {
         return no_records();
     };
     let mut run = String::new();
     if site.keeps_shifts() {
-        let Some(r) = site.selected_shift() else {
-            let runs = site
-                .planned_shifts()
-                .iter()
-                .fold(String::new(), |s, r| s + r + " ");
-            return fail(
-                &format!("there are several shifts - set NIGHTSHIFT_SHIFT to one of: {runs}"),
-                1,
-            );
+        site = match Site::choose(&ws, site.selected_shift()) {
+            Ok(chosen) => chosen,
+            Err(why) => return fail(&why, 1),
         };
-        run = r;
+        run = site.selected_shift().unwrap_or_default();
     }
     if turned_off(&site) && !extra.iter().any(|a| a == "--interval") {
         println!(
@@ -420,7 +429,7 @@ fn launch(site: &Site, program: &Path, host: &str, run: &str, extra: &[String]) 
     if let Err(e) = nightshift_infra::write::append(&output, &line) {
         return fail(&NOT_WRITTEN.says(&[&output.display(), &e]), 2);
     }
-    let output_from = fs::read_to_string(&output).map_or(0, |t| t.lines().count());
+    let output_from = record_files::shown(&output).lines().count();
     let mut argv = vec![
         program.display().to_string(),
         "watchman".to_owned(),

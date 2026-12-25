@@ -7,6 +7,7 @@ import { StateView } from "@shared/ui/StateView";
 import { useReading } from "@shared/ui/use-reading";
 import { type ReactNode, type SyntheticEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useHalfTyped } from "@shared/hooks/use-half-typed";
 import { isAhead, isoTimeOf, isPast } from "@shared/local-time";
 import { useKeyName } from "./key-names";
 import { sameFingerprint } from "./verification";
@@ -97,11 +98,12 @@ const RevokeForm = ({ rosterKey, onSend, ...form }: Readonly<FormProps & { roste
   const { t } = useTranslation(NAMESPACES.attestation);
   const nameOf = useKeyName();
   const [since, setSince] = useState("");
+  const sinceTime = useHalfTyped();
   const [now, setNow] = useState(() => new Date());
   const send = () => {
     const at = new Date();
     setNow(at);
-    if (isAhead(since, at)) return;
+    if (sinceTime.check() || isAhead(since, at)) return;
     const uncertainSince = isoTimeOf(since);
     onSend(uncertainSince === null ? { op: "revoke", keyId: rosterKey.keyId } : { op: "revoke", keyId: rosterKey.keyId, uncertainSince });
   };
@@ -109,13 +111,14 @@ const RevokeForm = ({ rosterKey, onSend, ...form }: Readonly<FormProps & { roste
     <Form op="revoke" danger label={t("forms.revokeSend")} onSubmit={send} {...form}>
       <Text size="sm">{t("forms.revokeBody", { name: nameOf(rosterKey) })}</Text>
       <TextInput
+        {...sinceTime.field}
         type="datetime-local"
         label={t("forms.uncertainSince")}
         description={t("forms.uncertainHint")}
         inputWrapperOrder={["label", "input", "description", "error"]}
         value={since}
         onChange={(event) => { setSince(event.currentTarget.value); }}
-        error={isAhead(since, now) && t("forms.uncertainAhead")}
+        error={sinceTime.problem ?? (isAhead(since, now) && t("forms.uncertainAhead"))}
       />
     </Form>
   );
@@ -165,6 +168,7 @@ const GrantForm = ({ projectId, onSend, ...form }: Readonly<FormProps & { projec
   const [picked, setPicked] = useState<string[]>([]);
   const [others, setOthers] = useState("");
   const [until, setUntil] = useState("");
+  const untilTime = useHalfTyped();
   const [now, setNow] = useState(() => new Date());
   const [tried, setTried] = useState(false);
   const namesOther = picked.includes(OTHER_ACTION);
@@ -174,7 +178,7 @@ const GrantForm = ({ projectId, onSend, ...form }: Readonly<FormProps & { projec
     const at = new Date();
     setNow(at);
     setTried(true);
-    if (session === null || picked.length === 0 || (namesOther && typed.length === 0) || isPast(until, at)) return;
+    if (untilTime.check() || session === null || picked.length === 0 || (namesOther && typed.length === 0) || isPast(until, at)) return;
     onSend({ op: "grant", agentSession: session, actions, until: isoTimeOf(until) });
   };
   return (
@@ -214,13 +218,14 @@ const GrantForm = ({ projectId, onSend, ...form }: Readonly<FormProps & { projec
         />
       )}
       <TextInput
+        {...untilTime.field}
         type="datetime-local"
         label={t("forms.until")}
         description={t("forms.untilHint")}
         inputWrapperOrder={["label", "input", "description", "error"]}
         value={until}
         onChange={(event) => { setUntil(event.currentTarget.value); }}
-        error={isPast(until, now) && t("forms.untilPast")}
+        error={untilTime.problem ?? (isPast(until, now) && t("forms.untilPast"))}
       />
     </Form>
   );

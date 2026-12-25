@@ -8,6 +8,7 @@ import { InlineText } from "@shared/markdown/InlineText";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FINDING_ACTIONS } from "./FindingActions";
+import { useWhileShown } from "@shared/hooks/use-while-shown";
 
 /** Closes one finding or several together: what became of them, each choice saying what it means, and the commit or the reason the log keeps. After a try that stopped halfway, only those of `findings` still in `open` are closed again. */
 export const CloseDialog = ({ projectId, findings, open, onClose, onDone }: Readonly<{ projectId: string; findings: readonly OpenFinding[]; open: readonly OpenFinding[]; onClose: () => void; onDone: (as: FindingDisposition) => void }>) => {
@@ -15,7 +16,12 @@ export const CloseDialog = ({ projectId, findings, open, onClose, onDone }: Read
   const { t: tCommon } = useTranslation();
   const [as, setAs] = useState<FindingDisposition>("fixed");
   const [note, setNote] = useState("");
-  const closing = useActionClick(FINDING_ACTIONS.closeMany, () => { onDone(as); });
+  const closeThis = useWhileShown(onClose);
+  const finish = () => {
+    onDone(as);
+    closeThis();
+  };
+  const closing = useActionClick(FINDING_ACTIONS.closeMany, finish);
   const [tried, setTried] = useState(false);
   const missing = as !== "ignored" && note.trim() === "";
   const left = findings.filter((finding) => open.some((each) => each.id === finding.id));
@@ -31,7 +37,7 @@ export const CloseDialog = ({ projectId, findings, open, onClose, onDone }: Read
           event.preventDefault();
           setTried(true);
           if (missing || closing.pending) return;
-          if (left.length === 0) onDone(as);
+          if (left.length === 0) finish();
           else closing.send({ projectId, findingIds: left.map((finding) => finding.id), as, note: note.trim() });
         }}
       >
@@ -50,7 +56,7 @@ export const CloseDialog = ({ projectId, findings, open, onClose, onDone }: Read
               ))}
             </Stack>
           </Radio.Group>
-          <TextInput label={as === "fixed" ? t("close.commit") : t("close.why")} description={hint()} required={as !== "ignored"} error={tried && missing && (as === "fixed" ? t("close.commitNeeded") : t("close.whyNeeded"))} value={note} onChange={(event) => { setNote(event.currentTarget.value); }} data-autofocus />
+          <TextInput label={as === "fixed" ? t("close.commit") : t("close.why")} description={hint()} required={as !== "ignored"} error={tried && missing && (as === "fixed" ? t("close.commitNeeded") : t("close.whyNeeded"))} value={note} onChange={(event) => { setNote(event.currentTarget.value); }} readOnly={closing.pending} data-autofocus />
           {closing.problem !== null && (
             <Alert color="red" variant="light" role="alert">
               {closing.problem}

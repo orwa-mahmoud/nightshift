@@ -6,8 +6,18 @@
 
 use std::path::{Path, PathBuf};
 
-/// The one command that installs the core, as the README's Install section gives it.
-pub const INSTALL_COMMAND: &str = "npx nightshift-agents@latest";
+/// The command that installs the core the copy at `root` runs. The npm package carries the plugin's
+/// own version, so a copy that is not the newest names the release it came with.
+#[must_use]
+pub fn install_command(root: &Path) -> String {
+    let version = crate::plugin::version(root, None);
+    let tag = if version == crate::plugin::UNKNOWN_VERSION {
+        "latest"
+    } else {
+        &version
+    };
+    format!("npx nightshift-agents@{tag}")
+}
 
 /// The release manifest, relative to the plugin folder.
 pub const RELEASE_FILE: &str = "runtime/core-release.tsv";

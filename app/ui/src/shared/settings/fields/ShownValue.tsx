@@ -2,6 +2,7 @@ import type { RuleSetting } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { type SeatParts, seatOfParts } from "@shared/agents/use-seat-offer";
 import { useSeatName } from "@shared/agents/use-seat-name";
+import { useFormat } from "@shared/format";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useRuleWords } from "../rule-words";
@@ -14,9 +15,9 @@ import { partsIn, seatsIn } from "./seat-parts";
 
 /** The items of a list in one line, or what a list without any means. */
 const useListed = (setting: RuleSetting) => {
-  const { i18n } = useTranslation();
+  const format = useFormat();
   const { emptyOf } = useRuleWords();
-  return (items: readonly string[]): string => (items.length === 0 ? emptyOf(setting) : new Intl.ListFormat(i18n.resolvedLanguage ?? i18n.language, { type: "unit" }).format(items));
+  return (items: readonly string[]): string => (items.length === 0 ? emptyOf(setting) : format.names(items));
 };
 
 /** The seats a value names, one for a setting that holds one. */

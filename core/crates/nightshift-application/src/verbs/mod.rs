@@ -5,6 +5,7 @@ mod agents;
 pub(crate) mod archive_final;
 pub(crate) mod archive_receipts;
 mod ask_owner;
+mod asked;
 mod attest;
 mod catalog;
 mod catalog_index;
@@ -75,6 +76,7 @@ pub(crate) mod start_preflight;
 pub(crate) mod start_shift;
 pub(crate) mod start_watchman;
 mod status;
+mod stop;
 mod stop_shift;
 mod templates;
 mod tick;
@@ -83,6 +85,8 @@ mod wait_agents;
 mod work_mode;
 mod work_target;
 mod worker_done;
+
+pub use ask_owner::KEYS as ASK_OWNER_KEYS;
 
 use nightshift_domain::layout::records_in;
 
@@ -131,6 +135,14 @@ pub(crate) fn unusable(error: &nightshift_infra::workspace::WorkspaceError) -> (
     (format!("workspace {}", told.wrong.text), told.fix.text)
 }
 
+/// What is refused, and what puts it right, when the record `file` is there and cannot be read.
+fn unreadable(file: &std::path::Path, e: &std::io::Error) -> (String, &'static str) {
+    (
+        format!("file {} cannot be read: {e}", file.display()),
+        "save it again as UTF-8 text, then run this again",
+    )
+}
+
 /// The repair of a refusal whose record in the project of `site` could not be written.
 fn write_again(site: &nightshift_infra::site::Site) -> String {
     format!(
@@ -147,7 +159,7 @@ fn shown(site: &nightshift_infra::site::Site, file: &std::path::Path) -> String 
             format!(
                 "{}/{}",
                 site.records_name(),
-                rel.to_string_lossy().replace('\\', "/")
+                nightshift_infra::paths::shown(rel)
             )
         },
     )
@@ -368,6 +380,12 @@ pub fn named_shift() -> Option<String> {
     std::env::var("NIGHTSHIFT_SHIFT").ok()
 }
 
+/// Prints what a verb did, and its exit status.
+fn printed(out: &str) -> u8 {
+    print!("{out}");
+    0
+}
+
 /// Checks the shift a command that reads one was given, in a workspace that keeps shifts.
 ///
 /// # Errors
@@ -409,6 +427,21 @@ fn host_ready(
     ))
 }
 
+/// One shell word, as bash's `%q` writes it; one of several lines in single quotes, since a
+/// backslash before the end of a line joins the lines.
+fn quoted(arg: &str) -> String {
+    if arg.is_empty() || arg.contains('\n') {
+        return format!("'{}'", arg.replace('\'', "'\\''"));
+    }
+    arg.chars().fold(String::new(), |mut out, c| {
+        if !(c.is_ascii_alphanumeric() || "_./:=@%+,-".contains(c)) {
+            out.push('\\');
+        }
+        out.push(c);
+        out
+    })
+}
+
 /// The repairs of an agent's program that ended as it was started. Each takes a command line, so
 /// the app leaves them out.
 pub(crate) const CLI_REPAIRS: [&str; 2] = [CLI_OPTION, CLI_TRUST];
@@ -434,6 +467,19 @@ fn refuse(verdict: &str, repair: Option<&str>) -> u8 {
         println!("repair {r}");
     }
     1
+}
+
+/// The records' lock, tried `tries` times, or the refusal already printed.
+fn hold_records(
+    site: &nightshift_infra::site::Site,
+    tries: u32,
+) -> Result<nightshift_infra::lock::PidLock, u8> {
+    site.hold(tries).ok_or_else(|| {
+        refuse(
+            "lock another change to the records holds the site lock",
+            Some("run this again in a moment"),
+        )
+    })
 }
 
 /// Who acts in the project of `site`: `by` when the call names somebody, else the person who runs

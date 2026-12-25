@@ -3,10 +3,11 @@
 //! linked task root, and the refusals.
 
 use std::path::Path;
+use std::process::Command;
 
 use regex::Regex;
 
-use crate::support::{compare_writes_env, Fixture};
+use crate::support::{compare_writes_env, execute, Fixture};
 
 const TEMPLATE: &str =
     include_str!("../../../../../plugins/nightshift/config/nightshift-rules-template.json");
@@ -116,4 +117,42 @@ fn export_support_answers_as_the_shell_does() {
             argv.iter().map(|s| (*s).to_owned()).collect()
         });
     }
+}
+
+/// Two shifts, only the first at work, asked about from a terminal that is on neither.
+#[test]
+fn a_bundle_made_outside_every_shift_tells_of_each() {
+    let f = Fixture::new("es-several");
+    full(&f);
+    f.file(
+        "shifts/other/punch-list.md",
+        "## Items\n\n- [ ] **1. One.**\n",
+    );
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+    command
+        .args(["export-support", "--project"])
+        .arg(&f.project)
+        .env("HOME", f.project.join(".home"))
+        .env_remove("NIGHTSHIFT_SHIFT")
+        .envs(plugin(&f.project));
+    let (out, err, code) = execute(command, None);
+    assert_eq!(code, 0, "{err}");
+    let file = out
+        .lines()
+        .find_map(|l| l.strip_prefix("Support bundle: "))
+        .expect("the bundle's path");
+    let text = std::fs::read_to_string(file).expect("the bundle");
+    let told: Vec<&str> = text
+        .lines()
+        .filter(|l| l.starts_with("armed: ") || l.starts_with("== shift "))
+        .collect();
+    assert_eq!(
+        told,
+        [
+            "== shift 1 of 2 ==",
+            "armed: yes",
+            "== shift 2 of 2 ==",
+            "armed: no"
+        ]
+    );
 }

@@ -6,7 +6,7 @@ import { useDialogEscape } from "@shared/hooks/use-dialog-escape";
 import { useReturnFocus } from "@shared/hooks/use-return-focus";
 import { classNames } from "@core/class-names";
 import { InlineText } from "@shared/markdown/InlineText";
-import { parseInline, plainText } from "@shared/markdown/parse";
+import { plainWords } from "@shared/markdown/parse";
 import { recordFileUrl } from "./paths";
 import classes from "./record-reader.module.css";
 
@@ -51,7 +51,7 @@ const isTyping = (target: EventTarget | null): boolean => target instanceof HTML
 
 /** The arrow at one side of a record, named by the record it leads to; the end of the list leaves it out of reach. */
 const StepButton = ({ to, label, className, onOpen, children }: Readonly<{ to: RecordEntry | undefined; label: string; className: string | undefined; onOpen: (key: string) => void; children: ReactNode }>) => (
-  <Tooltip label={to === undefined ? "" : plainText(parseInline(to.heading ?? to.title))} disabled={to === undefined} multiline maw={320}>
+  <Tooltip label={to === undefined ? "" : plainWords(to.heading ?? to.title)} disabled={to === undefined} multiline maw={320}>
     <ActionIcon variant="default" className={classNames(classes.step, className)} disabled={to === undefined} aria-label={label} onClick={() => { if (to !== undefined) onOpen(to.key); }}>
       {children}
     </ActionIcon>
@@ -83,17 +83,18 @@ export const RecordReader = ({ projectId, entries, openKey, onOpen, surface = RE
 
   // Which side the record now open was reached from, so it slides in from there; none for the first.
   const page = useRef<HTMLDivElement>(null);
-  const last = useRef(-1);
+  const last = useRef<{ readonly key: string; readonly index: number } | null>(null);
   const [from, setFrom] = useState<"start" | "end" | undefined>(undefined);
   useLayoutEffect(() => {
-    if (last.current !== index && index >= 0) {
-      if (last.current >= 0) setFrom(index > last.current ? "end" : "start");
-      // Each record is read from its top.
-      if (page.current !== null) page.current.scrollTop = 0;
-    }
-    if (!opened) setFrom(undefined);
-    last.current = opened ? index : -1;
-  }, [index, opened]);
+    const before = last.current;
+    last.current = openKey === null || index < 0 ? null : { key: openKey, index };
+    if (openKey === null) setFrom(undefined);
+    // The open record moves along the list when another one is added before it, and is read on where it was.
+    if (last.current === null || before?.key === openKey) return;
+    if (before !== null) setFrom(index > before.index ? "end" : "start");
+    // Each record is read from its top.
+    if (page.current !== null) page.current.scrollTop = 0;
+  }, [index, openKey]);
 
   const previousKey = previous?.key;
   const nextKey = next?.key;

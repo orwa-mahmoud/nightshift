@@ -1,3 +1,5 @@
+import { cutText } from "@core/cut-text";
+
 /**
  * Quotes and replies are part of a message's own text, as Markdown quote blocks at its start, so
  * the agent reads them as quotes on every host, a transcript keeps them, and a message waiting in
@@ -11,7 +13,7 @@ export interface ReplyTarget {
   readonly excerpt: string;
 }
 
-export interface MessageParts {
+interface MessageParts {
   readonly reply: ReplyTarget | null;
   readonly quotes: readonly string[];
   /** What the person wrote themselves. */
@@ -26,7 +28,7 @@ const REPLY_LINE = /^> In reply to message (\d+):$/;
 /** The opening of a message, on one line, cut where it runs long. */
 export const excerptOf = (text: string): string => {
   const line = text.replace(/\s+/g, " ").trim();
-  return line.length > EXCERPT_CHARS ? `${line.slice(0, EXCERPT_CHARS).trimEnd()}…` : line;
+  return line.length > EXCERPT_CHARS ? `${cutText(line, EXCERPT_CHARS).trimEnd()}…` : line;
 };
 
 const quoted = (text: string): string =>
@@ -47,6 +49,8 @@ export const parseMessage = (text: string): MessageParts => {
   const quotes: string[] = [];
   let reply: ReplyTarget | null = null;
   let taken = 0;
+  /** What is left of the text after the quotes, its own blank lines as they were written. */
+  let body = text;
   for (const block of blocks) {
     const lines = block.split("\n");
     if (!lines.every((line) => line.startsWith(">"))) break;
@@ -54,8 +58,9 @@ export const parseMessage = (text: string): MessageParts => {
     if (answered === null) quotes.push(unquoted(lines));
     else reply = { seq: Number(answered[1]), excerpt: unquoted(lines.slice(1)) };
     taken += 1;
+    body = body.slice(block.length).replace(/^\n+/, "");
   }
   // A message that is nothing but quotes keeps them as its words: nothing is hidden from the reader.
   if (taken === blocks.length) return { reply: null, quotes: [], body: text };
-  return { reply, quotes, body: blocks.slice(taken).join("\n\n") };
+  return { reply, quotes, body };
 };

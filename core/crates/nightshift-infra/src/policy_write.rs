@@ -73,7 +73,7 @@ fn bypass_in_ancestry() -> bool {
 /// What the policy records of the punch list a shift starts with.
 const LIST_DIGESTS: [&str; 2] = ["contractDigest", "itemsDigest"];
 
-/// Give every item without an id a new one; items that carry one keep it.
+/// Give every item without an id of its own a new one; every other item keeps the one it has.
 ///
 /// # Errors
 /// No new id could be found, or the list could not be written.

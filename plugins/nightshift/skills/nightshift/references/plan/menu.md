@@ -28,7 +28,8 @@ it only after the owner says yes, as a copy of that template named `<key>.md`, i
 ask once, for the whole plan rather than per item, which shift-wide settings to include: evidence
 every item should carry (`receipts.evidence.default`), a file map on every receipt
 (`receipts.evidence.fileMap`), an architecture diagram kept current
-(`receipts.evidence.architecture`). Each stays off unless the owner says yes. When evidence lines
+(`receipts.evidence.architecture`), a page of what ran beside each receipt
+(`receipts.evidence.commands`). Each stays off unless the owner says yes. When evidence lines
 were picked, also ask once for the whole plan, with the defaults shown: `receipts.evidence.check`
 (off), `receipts.evidence.review` (off), and `receipts.evidence.unavailable` (hold when check is
 block, otherwise note). The owner may set any of them on an item's `Evidence:` line, as

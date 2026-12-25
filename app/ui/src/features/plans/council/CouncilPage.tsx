@@ -1,7 +1,9 @@
-import type { CouncilAction, CouncilDetail, CouncilParticipant } from "@contracts/council";
+import { useOpenerFocus } from "@shared/hooks/use-return-focus";
+import type { CouncilAction, CouncilDetail, CouncilParticipant, ParticipantChange } from "@contracts/council";
 import { COUNCIL_ACTIONS, COUNCIL_CONTEXTS } from "@contracts/council";
 import { CHARACTER_SCOPES } from "@contracts/characters";
 import { NAMESPACES } from "@core/constants";
+import { leftToSend } from "@core/left-to-send";
 import { Alert, Badge, Button, Group, Paper, Select, Stack, Text, Textarea, TextInput } from "@mantine/core";
 import { seatFrom } from "@shared/agents/seat-from";
 import { useWaitingSessions, WAITS_COLOR } from "@shared/approval/asks";
@@ -9,9 +11,11 @@ import { useSeatName } from "@shared/agents/use-seat-name";
 import { CharacterPicker, EffectiveCharacterTag, usePlainView } from "@shared/characters/characters";
 import { useUnsent } from "@shared/chat/use-unsent";
 import { useFormat } from "@shared/format";
+import { isComposing } from "@shared/hooks/composing";
 import { useProjectTrail } from "@shared/projects/project-trail";
 import { ConfirmButton } from "@shared/ui/ConfirmButton";
 import { PageHeading } from "@shared/ui/PageActions";
+import { freshPage } from "@shared/ui/fresh-page";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
 import surfaces from "@shared/ui/surfaces.module.css";
@@ -23,6 +27,7 @@ import { useParams } from "react-router";
 import { planPagePath } from "../paths";
 import { useCouncil } from "./api";
 import { CouncilEntries } from "./CouncilEntries";
+import { CouncilGone } from "./CouncilGone";
 import { CouncilSettingsForm } from "./CouncilSettingsForm";
 import { GroupsField } from "./GroupsField";
 import { OpenConversation } from "./OpenConversation";
@@ -30,6 +35,8 @@ import { EMPTY_SEAT, groupsOf, isPresent, oneOf, participantRequestOf, reachesEd
 import { RecipientPicker } from "./RecipientPicker";
 import { SeatFields } from "./SeatFields";
 import { CouncilProblem } from "./CouncilProblem";
+import { isNotThere } from "@shared/api/client";
+import { useAskedChanges } from "@shared/hooks/use-asked-changes";
 import { usePendingCall } from "@shared/hooks/use-pending-call";
 import { type Changes, useCouncilChanges } from "./use-council-changes";
 import { useCouncilActions } from "./use-council-actions";
@@ -56,6 +63,7 @@ const ParticipantRow = ({ projectId, participant, groups, changes, changing, onC
   const waits = useWaitingSessions().includes(participant.sessionId);
   const format = useFormat();
   const call = usePendingCall("council.participant");
+  const own = useAskedChanges("council.participant", participant.sessionId, (change: ParticipantChange) => changes.participant(participant.id, change));
   const characterCall = usePendingCall("council.character");
   const plain = usePlainView();
   const [label, setLabel] = useState(participant.label);
@@ -64,13 +72,13 @@ const ParticipantRow = ({ projectId, participant, groups, changes, changing, onC
   const contextField = t("council.participants.contextOf", { label: participant.label });
   const clearContext = useClearButton({ "aria-label": contextField });
   const placed = [
-    ...(participant.groups.length === 0 ? [] : [t("council.participants.inGroups", { groups: participant.groups.join(", ") })]),
+    ...(participant.groups.length === 0 ? [] : [t("council.participants.inGroups", { groups: format.names(participant.groups) })]),
     ...(participant.context === null ? [] : [t("council.participants.told", { what: t(`council.settings.contexts.${participant.context}`) })]),
   ];
   const commitLabel = () => {
     const next = label.trim();
     if (next === "" || next === participant.label) return;
-    void call.run(() => changes.participant(participant.id, { label: next }));
+    void own.change({ label: next });
   };
   return (
     <Paper p="sm" radius="md" className={surfaces.solid} data-testid="council-participant" data-participant={participant.id} style={{ opacity: present ? 1 : 0.6 }}>
@@ -133,7 +141,7 @@ const ParticipantRow = ({ projectId, participant, groups, changes, changing, onC
               value={label}
               onChange={(event) => { setLabel(event.currentTarget.value); }}
               onBlur={commitLabel}
-              onKeyDown={(event) => { if (event.key === "Enter") commitLabel(); }}
+              onKeyDown={(event) => { if (event.key === "Enter" && !isComposing(event.nativeEvent)) commitLabel(); }}
               error={label.trim() === "" ? t("council.participants.labelNeeded") : undefined}
               dir="auto"
               autoFocus
@@ -142,8 +150,8 @@ const ParticipantRow = ({ projectId, participant, groups, changes, changing, onC
             <GroupsField
               aria-label={t("council.participants.groupsOf", { label: participant.label })}
               groups={groups}
-              value={participant.groups}
-              onChange={(next) => { void call.run(() => changes.participant(participant.id, { groups: next })); }}
+              value={own.asked.groups ?? participant.groups}
+              onChange={(next) => { void own.change({ groups: next }); }}
               style={{ flex: 1, minInlineSize: 140 }}
             />
             <Select
@@ -152,7 +160,7 @@ const ParticipantRow = ({ projectId, participant, groups, changes, changing, onC
               placeholder={t("council.followsCouncil")}
               data={Object.values(COUNCIL_CONTEXTS).map((value) => ({ value, label: t(`council.settings.contexts.${value}`) }))}
               value={participant.context}
-              onChange={(next) => { void call.run(() => changes.participant(participant.id, { context: oneOf(Object.values(COUNCIL_CONTEXTS), next) })); }}
+              onChange={(next) => { void own.change({ context: oneOf(Object.values(COUNCIL_CONTEXTS), next) }); }}
               clearable
               clearButtonProps={clearContext}
               style={{ flex: 1, minInlineSize: 140 }}
@@ -170,6 +178,7 @@ const ParticipantRow = ({ projectId, participant, groups, changes, changing, onC
           />
         )}
         <CouncilProblem error={characterCall.error} />
+        <CouncilProblem error={own.error} />
         <CouncilProblem error={call.error} />
       </Stack>
     </Paper>
@@ -181,12 +190,13 @@ const JoinForm = ({ projectId, groups, changes }: Readonly<{ projectId: string; 
   const { t } = useTranslation(NAMESPACES.plans);
   const { t: tCommon } = useTranslation();
   const [adding, setAdding] = useState(false);
+  const addButton = useOpenerFocus(adding);
   const [seat, setSeat] = useState<SeatDraft>(EMPTY_SEAT);
   const call = usePendingCall("council.join");
   const request = participantRequestOf(seat);
   if (!adding) {
     return (
-      <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} style={{ alignSelf: "flex-start" }} onClick={() => { setAdding(true); }}>
+      <Button ref={addButton} size="xs" variant="light" leftSection={<IconPlus size={14} />} style={{ alignSelf: "flex-start" }} onClick={() => { setAdding(true); }}>
         {t("council.start.addSeat")}
       </Button>
     );
@@ -248,7 +258,7 @@ const Composer = ({ detail, changes }: Readonly<{ detail: CouncilDetail; changes
   const send = (action: CouncilAction) => {
     setSending(action);
     void call.run(() => changes.message(text.trim(), action, to)).then((done) => {
-      if (done) setText("");
+      if (done) setText((now) => leftToSend(now, text));
     });
   };
   return (
@@ -289,19 +299,20 @@ const Composer = ({ detail, changes }: Readonly<{ detail: CouncilDetail; changes
 };
 
 /** One planning council: who sits in it, what was said and done, its settings, and what the owner says and decides. */
-export const CouncilPage = () => {
+const OneCouncil = () => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { projectId = "", planKey = "", councilId = "" } = useParams();
   const council = useCouncil(councilId);
   const projectTrail = useProjectTrail(projectId, "plans");
   const changes = useCouncilChanges(projectId, councilId);
-  const settingsCall = usePendingCall("council.settings");
+  const settings = useAskedChanges("council.settings", councilId, changes.settings);
   const [changing, setChanging] = useState<string | null>(null);
   useCouncilActions(council.data, changes);
   const detail = council.data;
   const groups = detail === undefined ? [] : groupsOf(detail.participants);
   // A plan that no longer waits has no page to go back to.
   const planWaits = detail !== undefined && detail.planRevision !== null;
+  if (isNotThere(council.error)) return <CouncilGone projectId={projectId} planKey={planKey} />;
   return (
     <QueryState isPending={council.isPending} error={council.error} hasData={detail !== undefined} onRetry={() => void council.refetch()}>
       {detail !== undefined && (
@@ -337,12 +348,12 @@ export const CouncilPage = () => {
           <Section title={t("council.settings.label")}>
             <Stack gap="xs">
               <CouncilSettingsForm
-                value={detail.settings}
+                value={{ ...detail.settings, ...settings.asked }}
                 participants={detail.participants}
                 capacity={detail.capacity}
-                onChange={(change) => { void settingsCall.run(() => changes.settings(change)); }}
+                onChange={(change) => { void settings.change(change); }}
               />
-              <CouncilProblem error={settingsCall.error} />
+              <CouncilProblem error={settings.error} />
             </Stack>
           </Section>
         </Stack>
@@ -350,3 +361,6 @@ export const CouncilPage = () => {
     </QueryState>
   );
 };
+
+/** The page of the council the address names. */
+export const CouncilPage = freshPage(OneCouncil);

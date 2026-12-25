@@ -12,7 +12,7 @@ first. Nothing here is loaded because it might come up.
   armed, and filing as it ends.
 - `setup/` — read by Setup: where the records are kept, sharing by category or path, and a site that
   already exists. Customize opens the first of these when the owner changes the storage location.
-- `history/` — read by Archive and History cleanup: the history index, records that moved, an
+- `history/` — read by Archive and History cleanup: the history index, records that moved, a
   filing that stopped part way, and what to keep or drop.
 - `plan/` — read by Plan and Hunt only after the owner picks a planning option: each option's
   method, and the edge-case catalog.
@@ -28,6 +28,5 @@ first. Nothing here is loaded because it might come up.
   per-host.
 - `templates/` — copied into `$NS/` by `ns scaffold`, never read into context. Copying a file does
   not require its text.
-- `nightshift-rules-template.json`, `nightshift-rules.schema.json`, `schemas/`, `profiles/` — the
-  published contract paths. An owner's `rules.json` carries a `$schema` pointer to them, so they
-  stay where they are.
+- The rules template, its schema and the other schemas are in the plugin's `config/` folder. An owner's
+  `rules.json` carries a `$schema` pointer to them, so they stay where they are.

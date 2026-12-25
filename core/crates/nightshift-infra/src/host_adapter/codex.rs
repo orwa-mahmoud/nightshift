@@ -1,0 +1,230 @@
+//! Codex at hook time: where its plugins and settings are, how it is started and what it says of itself.
+
+use std::path::{Path, PathBuf};
+use std::{fs, io};
+
+use nightshift_domain::allowance::{self as said, Reading};
+
+use super::{cli, codex_trust, record_line, HooksState, HostAdapter, Places, PLUGIN_KEY};
+use crate::hosts::Listing;
+use crate::site::Site;
+use crate::verdicts::Verdicts;
+use crate::worker::{Ask, Refused};
+use crate::{gate_usage, usage};
+
+/// Codex.
+pub struct Codex;
+
+impl HostAdapter for Codex {
+    fn project_folders(&self) -> Vec<String> {
+        crate::projects::codex_folders()
+    }
+
+    /// A Codex agent needs a sandbox grant to run headless.
+    fn schedule_check(&self, _project: &Path, _home: &Path, agent: &str) -> Vec<String> {
+        let recommended = crate::hosts::field("codex", "SCHEDULE_AGENT").unwrap_or_default();
+        let mut lines = vec![format!("OK   recommended agent: {recommended}")];
+        if agent.contains("codex") {
+            let full = agent.contains("danger-full-access") || agent.contains("bypass");
+            let project =
+                agent.contains("workspace-write") && agent.contains("approval_policy=never");
+            lines.push(if full || project {
+                "OK   --agent carries a headless sandbox grant".to_owned()
+            } else {
+                "WARN --agent names Codex without a headless grant; the session may stall on the first tool".to_owned()
+            });
+        }
+        lines
+    }
+
+    fn name(&self) -> &'static str {
+        "codex"
+    }
+
+    /// The newest version under `plugins/cache` of each marketplace `config.toml` enables, the
+    /// last enabled marketplace first.
+    fn install_places(&self, home: &Path) -> Places {
+        let root = codex_home(home);
+        let config = root.join("config.toml");
+        let mut candidates = Vec::new();
+        for market in crate::installs::codex_markets(&config).iter().rev() {
+            let parent = root.join("plugins/cache").join(market).join("nightshift");
+            candidates.extend(crate::installs::newest_first(crate::installs::children(
+                &parent,
+            )));
+        }
+        Places {
+            candidates,
+            inspected: config.is_file() || !root.exists(),
+            verify: "Open Codex and run /plugins, and look for nightshift.".to_owned(),
+        }
+    }
+
+    /// Codex records each hook a person trusted under `hooks.state` in `config.toml`, by plugin
+    /// and marketplace, with the fingerprint of the plugin folder it trusted. A copy whose
+    /// marketplace has no such record has hooks nobody allowed yet, and a copy whose folder no
+    /// longer has the fingerprint, an update, is asked about again.
+    fn hooks(&self, home: &Path, root: &Path) -> HooksState {
+        let Some(market) = root
+            .parent()
+            .and_then(Path::parent)
+            .and_then(Path::file_name)
+            .and_then(|m| m.to_str())
+        else {
+            return HooksState::Unknown;
+        };
+        let Ok(config) = fs::read_to_string(codex_home(home).join("config.toml")) else {
+            return HooksState::Unknown;
+        };
+        let opening = format!("[hooks.state.\"{PLUGIN_KEY}{market}:");
+        if !config.lines().any(|l| l.starts_with(&opening)) {
+            return HooksState::Unknown;
+        }
+        let fingerprints = codex_trust::trusted(&config, &format!("{PLUGIN_KEY}{market}"));
+        // A trust Codex recorded before it kept fingerprints is its own to carry over.
+        if fingerprints.is_empty() {
+            return HooksState::On;
+        }
+        match codex_trust::fingerprint(root) {
+            Ok(now) if fingerprints.contains(&now) => HooksState::On,
+            _ => HooksState::Unknown,
+        }
+    }
+
+    /// `codex debug models` prints the model catalog as JSON; the models its own picker lists are
+    /// the ones kept, in the catalog's order.
+    fn list_models(&self, cli: &Path, env: &[(String, String)]) -> Option<Listing> {
+        let text = crate::hosts::probe_with(&cli.display().to_string(), "debug models", false, env);
+        Some(Listing {
+            models: codex_models(&text),
+            provider: None,
+        })
+    }
+
+    fn worker_command(&self, site: &Site, ask: &Ask) -> Result<(Vec<String>, String), Refused> {
+        let recorded = ask.scope.strip_prefix("recorded:");
+        if ask.scope != "host-default" && recorded.is_none() {
+            return Err(Refused::NoCommand(String::new()));
+        }
+        let mut argv = vec![cli(self.name()), "exec".to_owned()];
+        if let Some(sandbox) = recorded {
+            argv.extend(["-s".to_owned(), sandbox.to_owned()]);
+        }
+        let work = crate::work_target::work_target(site).ok();
+        argv.extend(work.and_then(|dir| codex_outside_git(&dir)));
+        argv.extend([
+            "--add-dir".to_owned(),
+            ask.project.display().to_string(),
+            CODEX_READS_INPUT.to_owned(),
+        ]);
+        Ok((argv, String::new()))
+    }
+
+    fn limit_reset(&self, record: &Path) -> i64 {
+        crate::limits::codex_limit_reset(record)
+    }
+
+    /// Only a thread id is resumable; the watchman must not claim it resumed anything else.
+    fn identity_kind(&self, session: &str) -> Option<&'static str> {
+        Some(nightshift_domain::session_words::codex_identity_kind(
+            session,
+        ))
+    }
+
+    fn permissions(&self, _site: &Site, _target: &Path, v: &mut Verdicts) -> bool {
+        v.warn("permissions approvals are per launch - an unattended shift is started codex -a never -s danger-full-access; a scheduled one runs in the workspace-write sandbox with the project's .git writable and never asks, unless schedule.codexAccess is full");
+        true
+    }
+
+    fn allowance(&self, record: &Path, _limited: &[Reading]) -> Vec<Reading> {
+        said::codex(crate::allowance::tail(record).lines())
+    }
+
+    fn allowance_account(&self, _site: &Site, _session: &str) -> Option<String> {
+        if std::env::var_os("CODEX_API_KEY").is_some_and(|key| !key.is_empty()) {
+            return None;
+        }
+        let home = crate::paths::home().unwrap_or_default();
+        let text = fs::read_to_string(codex_home(&home).join("auth.json")).ok()?;
+        said::codex_account(&serde_json::from_str(&text).ok()?)
+    }
+
+    /// The rollout's last completed turn failed with the usage-limit error.
+    fn limit_turn_ended(&self, record: &Path, _override_too: bool) -> bool {
+        crate::limits::codex_turn_error(record) == "usage_limit_exceeded"
+    }
+
+    /// The rollout names the beginning and the end of each turn.
+    fn turn_over(&self, record: &Path) -> Option<bool> {
+        crate::limits::codex_turn_over(record)
+    }
+
+    /// The rollout's running total.
+    fn read_usage(&self, site: &Site, _session: &str, source: &str) -> io::Result<()> {
+        gate_usage::mark_arm(site, &[])?;
+        match usage::read_codex(Path::new(source)) {
+            Some(reading) => record_line(site, "codex", "rollout", source, &reading, true),
+            None => Ok(()),
+        }
+    }
+}
+
+/// What stands for the prompt of `codex exec` when it reads it from its standard input.
+pub const CODEX_READS_INPUT: &str = "-";
+
+/// The option Codex needs to start in the folder `dir` when that is in no Git repository, as the one
+/// that holds a workspace's worktrees is; `None` in a repository.
+#[must_use]
+pub fn codex_outside_git(dir: &Path) -> Option<String> {
+    crate::git::toplevel(dir)
+        .is_none()
+        .then(|| "--skip-git-repo-check".to_owned())
+}
+
+/// Where Codex keeps its configuration and plugins.
+fn codex_home(home: &Path) -> PathBuf {
+    std::env::var_os("CODEX_HOME")
+        .filter(|v| !v.is_empty())
+        .map_or_else(|| home.join(".codex"), PathBuf::from)
+}
+
+/// The models Codex's own picker lists, from its catalog.
+fn codex_models(text: &str) -> Vec<nightshift_domain::agent_identity::Model> {
+    use nightshift_domain::agent_identity::Model;
+    let Ok(doc) = serde_json::from_str::<serde_json::Value>(text) else {
+        return Vec::new();
+    };
+    let mut out: Vec<Model> = Vec::new();
+    for entry in doc
+        .get("models")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let field = |key: &str| entry.get(key).and_then(serde_json::Value::as_str);
+        let Some(id) = field("slug").filter(|id| crate::hosts::worker_name_ok(id)) else {
+            continue;
+        };
+        if field("visibility").is_some_and(|v| v != "list") || out.iter().any(|m| m.id == id) {
+            continue;
+        }
+        out.push(Model {
+            label: field("display_name").map(str::to_owned),
+            context_window: entry
+                .get("context_window")
+                .and_then(serde_json::Value::as_u64),
+            efforts: entry
+                .get("supported_reasoning_levels")
+                .and_then(serde_json::Value::as_array)
+                .map_or_default(|levels| {
+                    levels
+                        .iter()
+                        .filter_map(|l| l.get("effort").and_then(serde_json::Value::as_str))
+                        .map(str::to_owned)
+                        .collect()
+                }),
+            ..Model::discovered(id)
+        });
+    }
+    out
+}

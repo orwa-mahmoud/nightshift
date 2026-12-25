@@ -103,7 +103,7 @@ export const FloorGlance = ({
           {subagents > 0 && <Text size="xs">{t("atWork.subagents", { count: subagents })}</Text>}
         </Section>
       )}
-      {stations("blocked", (station) => t("floor.waitsOn", { items: station.waitingOn.map(itemName).join(", ") }))}
+      {stations("blocked", (station) => t("floor.waitsOn", { items: format.names(station.waitingOn.map(itemName)) }))}
       {stations("review")}
       {stations("returned", (station) => t("floor.returns", { count: station.returns }))}
       {glance.decisions.length > 0 && (

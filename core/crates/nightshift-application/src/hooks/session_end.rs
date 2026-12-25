@@ -5,7 +5,6 @@
 
 use std::path::Path;
 
-use nightshift_domain::state_kind::StateKind;
 use nightshift_infra::clock::plain_now;
 use nightshift_infra::lease::{self, Allows, Claimant};
 use nightshift_infra::open_calls::Over;
@@ -47,19 +46,7 @@ pub fn run(hook: &Hook) -> u8 {
         return 0;
     }
     let session = hook.input.session_id.as_str();
-    let Some(workspace) = hook.workspace() else {
-        return 0;
-    };
-    if !super::live_or_planning(&workspace) {
-        return 0;
-    }
-    if matches!(
-        state_dir::kind(&workspace),
-        StateKind::Malformed | StateKind::Future
-    ) {
-        return 0;
-    }
-    let Some(site) = hook.site(&workspace) else {
+    let Some(site) = hook.at_work() else {
         return 0;
     };
     super::note_copy(hook, &site);

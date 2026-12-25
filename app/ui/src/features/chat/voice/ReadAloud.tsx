@@ -2,6 +2,8 @@ import type { TranscriptEntry } from "@contracts/chat";
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Group, Text, Tooltip, VisuallyHidden } from "@mantine/core";
 import { useReader, useReaderState, useSpeechLanguage, useVoiceIdFor, useVoiceSettings } from "@shared/voice/context";
+import { reportError } from "@shared/api/report-error";
+import { isReadHere } from "@shared/voice/read-once";
 import { useLanguageName } from "@shared/voice/language-name";
 import { speakable } from "@shared/voice/speech-language";
 import { IconPlayerSkipForward, IconPlayerStop, IconVolume, IconVolumeOff, IconX } from "@tabler/icons-react";
@@ -52,6 +54,7 @@ export const ReadingBar = () => {
   const language = useSpeechLanguage();
   const languageName = useLanguageName();
   const reading = state.current !== null;
+  useEffect(() => reader?.withControls(), [reader]);
   return (
     <Group gap="xs" wrap="nowrap" justify="space-between" mb={reading || state.problem !== null ? "xs" : 0} data-testid="reading-bar">
       <div role="status" aria-live="polite" style={{ minWidth: 0 }}>
@@ -103,6 +106,7 @@ interface Seen {
 /**
  * Reads each answer aloud as it arrives, when the person has that switched on. A conversation
  * opened with its history starts after it; one begun on this screen starts from its first answer.
+ * Of several windows that show the conversation, one reads.
  */
 export const useAutoRead = (sessionId: string | null, entries: readonly { readonly key: string; readonly item: TranscriptEntry }[], loaded: boolean): void => {
   const { autoRead } = useVoiceSettings();
@@ -124,7 +128,11 @@ export const useAutoRead = (sessionId: string | null, entries: readonly { readon
     for (const { key, item } of entries.slice(from)) {
       if (item.kind !== "message" || item.role !== "agent") continue;
       const text = speakable(item.text);
-      if (text !== "") reader.readNext({ key: readKeyOf(sessionId, key), text, language, voiceId });
+      if (text === "") continue;
+      const reading = { key: readKeyOf(sessionId, key), text, language, voiceId };
+      isReadHere(reading.key)
+        .then((isHere) => { if (isHere) reader.readNext(reading); })
+        .catch((error: unknown) => { reportError(error, "voice:read"); });
     }
   }, [sessionId, entries, loaded, autoRead, reader, language, voiceId]);
 };

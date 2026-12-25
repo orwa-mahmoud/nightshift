@@ -32,6 +32,7 @@ import { byStanding, withAgents } from "./shift-insights";
 import { DATE_COLUMNS, ShiftCard, shiftColumns } from "./shift-list";
 import { isArchivable, isPaused, isUnended, LIVE_STANDINGS, placeInList, standingKey, STANDING_COLOURS, standingOf } from "@shared/shifts/standing";
 import { enumOf, projectIdField, textListArgument } from "@shared/catalog/arguments";
+import { plainWords } from "@shared/markdown/parse";
 
 /** The catalog action that archives shifts of the Shifts tab, one or several. */
 const ARCHIVE_MANY_KEY = "shifts.archive";
@@ -101,7 +102,7 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const pick = useCallback(
     (shift: ShiftSummary) =>
       isArchivable(shift) && (
-        <Checkbox size="sm" aria-label={t("archiving.one", { title: shift.title })} checked={chosen.includes(shift.id)} onClick={(event) => { event.stopPropagation(); }} onChange={(event) => { choose(shift.id, event.currentTarget.checked); }} />
+        <Checkbox size="sm" aria-label={t("archiving.one", { title: plainWords(shift.title) })} checked={chosen.includes(shift.id)} onClick={(event) => { event.stopPropagation(); }} onChange={(event) => { choose(shift.id, event.currentTarget.checked); }} />
       ),
     [choose, chosen, t],
   );

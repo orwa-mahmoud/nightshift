@@ -3,6 +3,7 @@ import { SKILL_PATHS } from "@contracts/skills";
 import { QUERY_KEYS } from "@core/constants";
 import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { getJson, sendJson } from "../api/client";
+import { takeAnswer } from "../api/take-answer";
 
 /** Every source, the skills each offers and the packages that cannot be offered, as they are on disk now. */
 export const useSkills = () => useQuery({ queryKey: QUERY_KEYS.skills, queryFn: ({ signal }) => getJson<SkillsResponse>(SKILL_PATHS.skills, signal) });
@@ -27,7 +28,7 @@ export const removeSkillLibrary = (id: string) => sendJson<SkillsResponse>(SKILL
 
 /** After a skill or a library changes: the listing is taken from the answer when it carries it, and every skill is read again. */
 export const refreshSkills = async (queryClient: QueryClient, after?: SkillsResponse): Promise<void> => {
-  if (after !== undefined) queryClient.setQueryData(QUERY_KEYS.skills, after);
+  if (after !== undefined) takeAnswer(queryClient, QUERY_KEYS.skills, after);
   await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.skills });
 };
 

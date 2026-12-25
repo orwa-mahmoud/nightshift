@@ -44,6 +44,11 @@ fn output(
         .join(".nightshift/shifts/night/runtime/worker-output.log")
 }
 
+/// A failed launch whose words are all of `output`.
+fn launch_failed(site: &Site, output: &std::path::Path) -> Option<Decision> {
+    coordinator::launch_failed(site, output, 0)
+}
+
 fn moved(decision: Option<Decision>) -> Option<(Dest, &'static str)> {
     match decision {
         Some(Decision::Switch { dest, why, .. }) => Some((dest, why)),
@@ -98,11 +103,16 @@ fn the_entry_in_use_is_kept_by_its_place_across_restarts() {
         coordinator::dest_words(&first),
         "claude (connection work, opus)"
     );
+    f.file("shifts/night/runtime/.shift-session", "s2\n\n\n\ncodex\n");
     coordinator::announce(&again, "claude", &third, "later", None);
     assert_eq!(coordinator::next(&again), None, "nothing after the last");
     // The session answering forgets the stall, never the entry in use.
     coordinator::clear(&again);
     assert_eq!(coordinator::entry_in_use(&again), Some(2));
+    // The owner takes the shift up again in a conversation of their own: the whole list is there.
+    f.file("shifts/night/runtime/.shift-session", "s3\n\n\n\nclaude\n");
+    assert_eq!(coordinator::entry_in_use(&again), None);
+    assert_eq!(coordinator::next(&again).map(|d| d.entry), Some(0));
 }
 
 #[test]
@@ -120,7 +130,7 @@ fn an_entry_that_only_repeats_the_owners_host_is_the_selection_itself() {
     let s = site(&none, r#"{"coordinator": {"fallback": []}}"#);
     assert_eq!(coordinator::next(&s), None);
     assert_eq!(
-        moved(coordinator::launch_failed(
+        moved(launch_failed(
             &s,
             &output(&none, "Please run /login\n", true, 0, Some(0), 900)
         )),
@@ -142,9 +152,27 @@ fn a_terminal_error_moves_at_once_with_or_without_token_figures() {
             tokens,
             90_000,
         );
-        let (dest, why) = moved(coordinator::launch_failed(&s, &out)).expect("it moves");
+        let (dest, why) = moved(launch_failed(&s, &out)).expect("it moves");
         assert_eq!((dest.entry, why), (0, "terminal"), "{name}");
     }
+}
+
+/// Every launch writes to the one file, so an error the owner put right hours ago is still in it.
+#[test]
+fn a_failed_launch_is_judged_by_its_own_words_alone() {
+    let f = Fixture::new("coord-old-words");
+    let s = site(&f, &with_fallback(""));
+    let old = "API Error: 401 authentication_error: Invalid API key\n";
+    let out = output(&f, old, true, 0, None, 900);
+    let from = std::fs::metadata(&out).expect("the output").len();
+    assert_eq!(moved(coordinator::launch_failed(&s, &out, from)), None);
+    let both = format!(
+        "{}network unreachable\n",
+        std::fs::read_to_string(&out).expect("it reads")
+    );
+    std::fs::write(&out, both).expect("the second launch's words");
+    assert_eq!(moved(coordinator::launch_failed(&s, &out, from)), None);
+    assert!(moved(coordinator::launch_failed(&s, &out, 0)).is_some());
 }
 
 #[test]
@@ -152,20 +180,19 @@ fn three_sterile_launches_move_it_and_a_productive_one_starts_the_count_again() 
     let f = Fixture::new("coord-sterile");
     let s = site(&f, &with_fallback(""));
     let sterile = |f: &Fixture| output(f, "", true, 0, Some(0), 1_200);
-    assert_eq!(moved(coordinator::launch_failed(&s, &sterile(&f))), None);
-    assert_eq!(moved(coordinator::launch_failed(&s, &sterile(&f))), None);
+    assert_eq!(moved(launch_failed(&s, &sterile(&f))), None);
+    assert_eq!(moved(launch_failed(&s, &sterile(&f))), None);
     // Two sterile, then one that did work: nothing moves, and the count starts over.
     assert_eq!(
-        moved(coordinator::launch_failed(
+        moved(launch_failed(
             &s,
             &output(&f, "", true, 6, Some(5_000), 240_000)
         )),
         None
     );
-    assert_eq!(moved(coordinator::launch_failed(&s, &sterile(&f))), None);
-    assert_eq!(moved(coordinator::launch_failed(&s, &sterile(&f))), None);
-    let (dest, why) =
-        moved(coordinator::launch_failed(&s, &sterile(&f))).expect("the third in a row moves it");
+    assert_eq!(moved(launch_failed(&s, &sterile(&f))), None);
+    assert_eq!(moved(launch_failed(&s, &sterile(&f))), None);
+    let (dest, why) = moved(launch_failed(&s, &sterile(&f))).expect("the third in a row moves it");
     assert_eq!((dest.entry, why), (0, "sterile"));
 
     // The destination it left is left alone for the cooldown, and the log says until when.
@@ -193,10 +220,7 @@ fn a_launch_with_no_token_figure_never_counts_as_sterile() {
     let s = site(&f, &with_fallback(""));
     for _ in 0..6 {
         assert_eq!(
-            moved(coordinator::launch_failed(
-                &s,
-                &output(&f, "", true, 0, None, 800)
-            )),
+            moved(launch_failed(&s, &output(&f, "", true, 0, None, 800))),
             None
         );
     }
@@ -209,7 +233,7 @@ fn a_launch_with_no_token_figure_never_counts_as_sterile() {
         .project
         .join(".nightshift/shifts/night/runtime/worker-output.log");
     for _ in 0..6 {
-        assert_eq!(moved(coordinator::launch_failed(&s, &plain)), None);
+        assert_eq!(moved(launch_failed(&s, &plain)), None);
     }
 }
 
@@ -227,26 +251,20 @@ fn the_owner_sets_the_count_or_turns_moving_for_failures_off() {
         ),
         (1, 5)
     );
-    let (dest, why) = moved(coordinator::launch_failed(
-        &s,
-        &output(&one, "", true, 0, Some(0), 500),
-    ))
-    .expect("the first moves it");
+    let (dest, why) = moved(launch_failed(&s, &output(&one, "", true, 0, Some(0), 500)))
+        .expect("the first moves it");
     assert_eq!((dest.entry, why), (0, "sterile"));
 
     let off = Fixture::new("coord-off");
     let s = site(&off, &with_fallback(", \"fallbackAfter\": 0"));
     for _ in 0..5 {
         assert_eq!(
-            moved(coordinator::launch_failed(
-                &s,
-                &output(&off, "", true, 0, Some(0), 500)
-            )),
+            moved(launch_failed(&s, &output(&off, "", true, 0, Some(0), 500))),
             None
         );
     }
     assert_eq!(
-        moved(coordinator::launch_failed(
+        moved(launch_failed(
             &s,
             &output(&off, "Credit balance is too low\n", true, 0, Some(0), 500)
         )),
@@ -260,17 +278,11 @@ fn a_destination_that_kept_failing_is_passed_over_until_its_time_comes() {
     let f = Fixture::new("coord-cooled");
     let s = site(&f, &with_fallback(", \"fallbackAfter\": 1"));
     // The owner's selection fails: on to the first entry, which then fails too.
-    let (first, why) = moved(coordinator::launch_failed(
-        &s,
-        &output(&f, "", true, 0, Some(0), 500),
-    ))
-    .expect("it moves");
+    let (first, why) =
+        moved(launch_failed(&s, &output(&f, "", true, 0, Some(0), 500))).expect("it moves");
     coordinator::announce(&s, "claude", &first, why, None);
-    let (second, why) = moved(coordinator::launch_failed(
-        &s,
-        &output(&f, "", true, 0, Some(0), 500),
-    ))
-    .expect("it moves again");
+    let (second, why) =
+        moved(launch_failed(&s, &output(&f, "", true, 0, Some(0), 500))).expect("it moves again");
     assert_eq!(second.entry, 1);
     coordinator::announce(&s, "claude", &second, why, None);
     let keys: Vec<String> = coordinator::cooled(&s)
@@ -329,6 +341,27 @@ fn a_fresh_session_starts_from_the_runs_records_and_nothing_of_the_conversation(
         &PUNCH.replace("- [ ] **2.", "- [x] **2."),
     );
     assert!(nightshift_infra::handoff::brief(&s).contains("- Item in hand: 3. Open three."));
+}
+
+#[test]
+fn a_fresh_session_leaves_the_item_a_builder_works_to_it() {
+    let f = Fixture::new("coord-brief-agents");
+    let s = site(&f, &with_fallback(""));
+    let mut builder = crate::support::agent_at_work(&f);
+    let brief = nightshift_infra::handoff::brief(&s);
+    assert!(brief.contains("- Item in hand: 3. Open three."), "{brief}");
+    assert!(
+        brief.contains("- At work already: the Builder of item bb22."),
+        "{brief}"
+    );
+    builder.kill().expect("it stops");
+    builder.wait().expect("it is reaped");
+    let brief = nightshift_infra::handoff::brief(&s);
+    assert!(brief.contains("- Item in hand: 2. Open two."), "{brief}");
+    assert!(
+        brief.contains("- No longer at work, with the item still open: the Builder of item bb22."),
+        "{brief}"
+    );
 }
 
 fn recall(f: &Fixture, find: &str) -> String {

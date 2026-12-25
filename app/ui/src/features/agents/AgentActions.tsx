@@ -6,6 +6,7 @@ import { seatArgument } from "@shared/agents/use-seat-asked";
 import { requiredTextArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useQueryClient } from "@tanstack/react-query";
+import { takeAnswer } from "@shared/api/take-answer";
 
 /** What a click and a conversation do with an agent, on every page. */
 export const AgentActions = () => {
@@ -21,7 +22,7 @@ export const AgentActions = () => {
       run: async (args) => {
         const seat = seatArgument(args, "seat");
         const agent = await tryAgent(seat);
-        client.setQueryData(QUERY_KEYS.agent(seat.host), agent);
+        takeAnswer(client, QUERY_KEYS.agent(seat.host), agent);
         return { agent: agent.title, ...agent.lastTry, ...(agent.signInCommand === null ? {} : { signInCommand: agent.signInCommand }) };
       },
     }),
@@ -39,7 +40,7 @@ export const AgentActions = () => {
       run: async (args) => {
         const host = requiredTextArgument(args, "host");
         const agent = await signInAgent(host);
-        client.setQueryData(QUERY_KEYS.agent(host), agent);
+        takeAnswer(client, QUERY_KEYS.agent(host), agent);
         return { started: true };
       },
     }),

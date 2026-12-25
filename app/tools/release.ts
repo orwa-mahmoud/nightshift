@@ -76,7 +76,11 @@ interface Remote {
   readonly name: string;
   /** How often a package just published is looked for, and the seconds between looks. */
   readonly settles: { readonly looks: number; readonly seconds: number };
+  /** Add a file to a release that is still a draft; a published one takes no more files. */
   uploadAsset(tag: string, file: string): void;
+  isPublished(tag: string): boolean;
+  /** Publish the draft release `tag` names, with the files it holds. */
+  publishRelease(tag: string): void;
   /** Fetch a release's asset to `to`; false when it is not there. */
   downloadAsset(tag: string, name: string, to: string): boolean;
   /** Fetch a published package's tarball to `to`; false when that version is not published. */
@@ -102,6 +106,8 @@ const attempt = (program: string, args: readonly string[], cwd?: string): string
 const folderRemote = (root: string): Remote => {
   const tagsFile = join(root, "npm", "dist-tags.json");
   const tags = (): Record<string, Record<string, string>> => (existsSync(tagsFile) ? (JSON.parse(readFileSync(tagsFile, "utf8")) as Record<string, Record<string, string>>) : {});
+  const publishedFile = join(root, "releases", "published.json");
+  const publishedTags = (): string[] => (existsSync(publishedFile) ? (JSON.parse(readFileSync(publishedFile, "utf8")) as string[]) : []);
   // A dry run of an interrupted release: the remote refuses every write after this many.
   let writesLeft = Number(process.env.NIGHTSHIFT_RELEASE_FOLDER_WRITES ?? Number.POSITIVE_INFINITY);
   const write = (what: string): void => {
@@ -115,9 +121,15 @@ const folderRemote = (root: string): Remote => {
     name: `folder ${root}`,
     settles: { looks: 3, seconds: 0 },
     uploadAsset: (tag, file) => {
+      if (publishedTags().includes(tag)) fail(`the release ${tag} is published and takes no ${basename(file)}`);
       write(`${tag}/${basename(file)}`);
       mkdirSync(join(root, "releases", tag), { recursive: true });
       cpSync(file, join(root, "releases", tag, basename(file)));
+    },
+    isPublished: (tag) => publishedTags().includes(tag),
+    publishRelease: (tag) => {
+      write(`the release ${tag}`);
+      writeFileSync(publishedFile, `${JSON.stringify([...publishedTags(), tag])}\n`);
     },
     downloadAsset: (tag, name, to) => {
       const file = join(root, "releases", tag, name);
@@ -169,6 +181,10 @@ const githubRemote = (): Remote => {
     settles: { looks: 40, seconds: 15 },
     uploadAsset: (tag, file) => {
       run("gh", ["release", "upload", tag, file], repoRoot);
+    },
+    isPublished: (tag) => run("gh", ["release", "view", tag, "--json", "isDraft", "--jq", ".isDraft"], repoRoot).trim() === "false",
+    publishRelease: (tag) => {
+      run("gh", ["release", "edit", tag, "--draft=false"], repoRoot);
     },
     downloadAsset: fetchAsset,
     downloadPackage: (name, version, to) => {
@@ -314,6 +330,22 @@ const assetStep = (remote: Remote, tag: string, file: string): Step => ({
   },
 });
 
+/**
+ * Publish the release once it holds every file as this build made it. GitHub locks a published
+ * release's files, so each is read again first: until then anyone who may write could change them.
+ */
+const closeRelease = (remote: Remote, tag: string, files: readonly string[]): void => {
+  if (remote.isPublished(tag)) {
+    say(`  kept      the release ${tag} (already published)`);
+    return;
+  }
+  for (const file of files) {
+    if (digestOf(heldAsset(remote, tag, basename(file))) !== contentDigest(file)) fail(`${basename(file)} on the release ${tag} is not the file this build made; the release stays a draft`);
+  }
+  remote.publishRelease(tag);
+  say(`  published the release ${tag}`);
+};
+
 const targetsOf = (named: string | undefined): string[] => {
   const all = [...new Set(platforms.map((p) => p.asset))];
   if (named === undefined) return all;
@@ -335,7 +367,8 @@ const releaseCore = (remote: Remote, binaries: string, targets: readonly string[
   const cores = targets.map((asset) => ({ asset, name: assetName(asset), sha256: sha256(join(out, "assets", assetName(asset))) }));
   say(`core ${version} to ${remote.name}`);
   const steps: Step[] = [];
-  for (const file of [...cores.map((c) => c.name), "SHA256SUMS", "contract.txt"]) steps.push(assetStep(remote, tag, join(out, "assets", file)));
+  const files = [...cores.map((c) => c.name), "SHA256SUMS", "contract.txt"].map((name) => join(out, "assets", name));
+  for (const file of files) steps.push(assetStep(remote, tag, file));
   const packages = platforms
     .filter((p) => targets.includes(p.asset))
     .map((platform) => ({
@@ -366,6 +399,7 @@ const releaseCore = (remote: Remote, binaries: string, targets: readonly string[
     if (held === undefined || memberDigest(held, p.member) !== p.core.sha256) fail(`${p.name}@${version} on npm does not read back with the ${p.core.asset} core; the pin stays where it is`);
   }
   say("  verified  every published file reads back with its digest");
+  closeRelease(remote, tag, files);
   if (readFileSync(pinFile, "utf8") === manifest) {
     say(`  kept      ${PIN_PATH} (already pins core ${version})`);
     return;
@@ -411,9 +445,11 @@ const releasePlugin = (remote: Remote, targets: readonly string[], pinPath: stri
   const out = stagingFolder();
   // Packaging checks each fetched core against the pin, digest for digest.
   packageRelease({ out, cores, pin: false, manifest, screens, only: ["plugin"] });
-  const steps = readdirSync(join(out, "native")).sort(byCodeUnit).map((name) => assetStep(remote, tag, join(out, "native", name)));
+  const files = readdirSync(join(out, "native")).sort(byCodeUnit).map((name) => join(out, "native", name));
+  const steps = files.map((file) => assetStep(remote, tag, file));
   steps.push(packageStep(remote, join(out, "npm", `${AGENTS_PACKAGE}-${version}.tgz`), AGENTS_PACKAGE, version, ["latest"]));
   carryOut(steps, publish);
+  if (publish) closeRelease(remote, tag, files);
 };
 
 /** The screens npm installs for `latest`; undefined when none are published. */
@@ -458,6 +494,7 @@ const releaseApp = (remote: Remote, publish: boolean): void => {
   if (!publish) return;
   const read = heldAsset(remote, tag, name);
   if (read === undefined || sha256(read) !== sha256(held)) fail(`${name} on the release ${tag} does not read back with its digest; the plugin keeps the screens it names`);
+  closeRelease(remote, tag, [held, checksum ?? `${held}.sha256`]);
   const current = readFileSync(screensPinFile, "utf8");
   const manifest = screensPinned(current, version, contract, sha256(held));
   if (current === manifest) {

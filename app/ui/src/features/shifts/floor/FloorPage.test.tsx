@@ -126,6 +126,28 @@ describe("the shift floor", () => {
     return catalog;
   };
 
+  it("starts afresh on the floor of another shift, without the moments or the place of the one before", async () => {
+    stubFetch(({ url }) => {
+      if (url.includes("/shifts/second/timeline")) return json({ ...TIMELINE, shiftId: "second", events: [moment("09:00", "start"), moment("09:10", "item-finished", "w1ex")] });
+      if (url.endsWith("/timeline")) return json(TIMELINE);
+      if (url.endsWith("/decisions")) return json({ decisions: [] });
+      if (url === "/api/projects") return json({ listPath: "/x", projects: [] });
+      return json(url.includes("/shifts/second") ? { ...SHIFT, id: "second", title: "The second shift" } : SHIFT);
+    });
+    const router = createMemoryRouter([{ path: "/projects/:projectId/shifts/:shiftId/floor", element: <FloorPage /> }], { initialEntries: [`/projects/p1/shifts/${SHIFT.id}/floor`] });
+    renderWithProviders(<RouterProvider router={router} />);
+    expect(await screen.findAllByTestId("floor-moment")).toHaveLength(5);
+    act(() => { heard.at(-1)?.({ type: "timeline", projectId: "p1", shiftId: SHIFT.id, event: moment("08:00", "item-finished", "w1ex") }); });
+    expect(screen.getAllByTestId("floor-moment")).toHaveLength(6);
+    const [first] = screen.getAllByTestId("floor-moment");
+    if (first !== undefined) await userEvent.click(first);
+    await act(() => router.navigate("/projects/p1/shifts/second/floor"));
+    expect(await screen.findByRole("heading", { name: "The second shift" })).toBeInTheDocument();
+    const second = await screen.findAllByTestId("floor-moment");
+    expect(second).toHaveLength(2);
+    expect(second.at(-1)).toHaveAttribute("aria-current", "step");
+  });
+
   describe("when an agent joins a running shift", () => {
     const seated = (stage: Stage | undefined) => stage?.actors.filter(({ seat }) => seat !== null) ?? [];
     /** Opens a running shift with one item begun, and has a Builder join it once `sitting` people are at a desk. */
@@ -159,6 +181,26 @@ describe("the shift floor", () => {
       expect([acted[first], seated(shown[first - 1]).length, scenes.mock.calls.length]).toEqual([true, 1, rooms]);
     });
 
+    it("keeps open what a person opened for an agent when that agent leaves", async () => {
+      await join(1);
+      await waitFor(() => { expect(seated(shown.at(-1))).toHaveLength(2); });
+      const row = within(screen.getByTestId("floor-glance-workers")).getAllByTestId("floor-glance-row").find((each) => each.textContent.startsWith("Builder"));
+      await userEvent.click(row ?? document.body);
+      await screen.findByRole("dialog", { name: "Builder on item 1" });
+      const left = { ...moment("06:40", "agent-ended", "w1ex"), role: "builder" };
+      act(() => { for (const listener of heard) listener({ type: "timeline", projectId: "p1", shiftId: SHIFT.id, event: left }); });
+      await waitFor(() => { expect(screen.queryByText(/^Builder · Item 1/)).toBeNull(); });
+      expect(screen.getByRole("dialog", { name: "Builder on item 1" })).toBeInTheDocument();
+    });
+
+    it("stops the replay when a person goes back to the newest moment", async () => {
+      await join(1);
+      await userEvent.click(screen.getByRole("button", { name: "Play" }));
+      expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Follow live" }));
+      expect(screen.getByRole("button", { name: "Play" })).toBeInTheDocument();
+    });
+
     it("leaves the desk of the shift's own agent empty when that one is gone", async () => {
       await join(0, { gone: "crashed" });
       expect(shown.flatMap(seated).filter(({ coordinates }) => coordinates)).toEqual([]);
@@ -175,6 +217,14 @@ describe("the shift floor", () => {
     await userEvent.click(button);
     expect(direct).toHaveBeenLastCalledWith(false);
     expect(shown.at(-1)).toEqual(before);
+  });
+
+  it("holds still for a person who chose less motion in the app", async () => {
+    const answer = globalThis.fetch;
+    vi.stubGlobal("fetch", (...asked: Parameters<typeof fetch>) => (asked[0] === "/api/settings" ? Promise.resolve(json({ settings: { motion: "reduced" }, hasOwnBackground: false })) : answer(...asked)));
+    start();
+    expect(await screen.findAllByTestId("floor-moment")).toHaveLength(5);
+    await waitFor(() => { expect(screen.queryByRole("button", { name: "Follow action" })).toBeNull(); });
   });
 
   it("lists the shift's moments, and shows the floor as it stood at the one clicked", async () => {
@@ -361,6 +411,13 @@ describe("the shift floor", () => {
       await userEvent.click(await row("workers", "Item 6"));
       const builder = await screen.findByRole("dialog", { name: "Builder on item 6" });
       expect(within(builder).getByText("The records hold no page for this agent yet.")).toBeInTheDocument();
+    });
+
+    it("says that a shift no longer at work took no messages, in its Coordinator's dialog", async () => {
+      start();
+      await userEvent.click(await row("workers", "Coordinator"));
+      const coordinator = await screen.findByRole("dialog", { name: "Coordinator" });
+      expect(within(coordinator).getByText(/No messages were sent to this shift/)).toBeInTheDocument();
     });
   });
 });

@@ -10,6 +10,7 @@ use chrono::{Datelike as _, TimeZone as _};
 use regex::Regex;
 use serde_json::Value;
 
+use crate::growing_file;
 use crate::state_dir::is_plain_file;
 
 fn re(pattern: &str) -> Regex {
@@ -29,6 +30,9 @@ static SYSTEM: LazyLock<Regex> =
 static TOOL_USE: LazyLock<Regex> = LazyLock::new(|| re(r#"[^\\]"tool_use_id""#));
 static API_ERROR: LazyLock<Regex> =
     LazyLock::new(|| re(r#"[^\\]"isApiErrorMessage"[[:space:]]*:[[:space:]]*true"#));
+/// A message Claude Code wrote itself in the assistant's place, not an answer of the model.
+static SYNTHETIC: LazyLock<Regex> =
+    LazyLock::new(|| re(r#"[^\\]"model"[[:space:]]*:[[:space:]]*"<synthetic>""#));
 static USAGE_LIMIT: LazyLock<Regex> = LazyLock::new(|| re("usage[ _-]?limit"));
 static RATE_LIMIT: LazyLock<Regex> =
     LazyLock::new(|| re(r#"[^\\]"error"[[:space:]]*:[[:space:]]*"rate_limit""#));
@@ -50,11 +54,10 @@ fn tail_lines(path: &Path, lines: usize) -> Option<Vec<String>> {
     if !is_plain_file(path) {
         return None;
     }
-    let text = fs::read(path).ok()?;
-    let text = String::from_utf8_lossy(&text);
-    let all: Vec<&str> = text.lines().collect();
-    let from = all.len().saturating_sub(lines);
-    Some(all[from..].iter().map(|l| (*l).to_owned()).collect())
+    let mut tail: Vec<String> =
+        growing_file::last_to_first(path, |all| all.take(lines).collect()).ok()?;
+    tail.reverse();
+    Some(tail)
 }
 
 fn tail_bytes(path: &Path, bytes: u64) -> Option<String> {
@@ -132,8 +135,13 @@ pub fn claude_last_api_error(transcript: &Path) -> Option<String> {
     (!text.trim().is_empty()).then_some(text)
 }
 
-/// Whether the last API error a Claude transcript records is a usage limit: it says so, or it is a
-/// refusal that names when it resets, whatever the limit is called.
+/// Whether a line of a Claude transcript is an answer of the model.
+fn is_answer(line: &str) -> bool {
+    ASSISTANT.is_match(line) && !API_ERROR.is_match(line) && !SYNTHETIC.is_match(line)
+}
+
+/// Whether a Claude transcript stands at a usage limit: its last API error says so, or is a refusal
+/// that names when it resets, whatever the limit is called, and the model has not answered since.
 #[must_use]
 pub fn claude_api_usage_limited(transcript: &Path) -> bool {
     let Some(lines) = tail_lines(transcript, CLAUDE_TAIL_LINES) else {
@@ -141,10 +149,11 @@ pub fn claude_api_usage_limited(transcript: &Path) -> bool {
     };
     lines
         .iter()
-        .rfind(|l| API_ERROR.is_match(l))
+        .rfind(|l| API_ERROR.is_match(l) || is_answer(l))
         .is_some_and(|l| {
-            USAGE_LIMIT.is_match(&l.to_lowercase())
-                || (RATE_LIMIT.is_match(l) && RESETS.is_match(l))
+            API_ERROR.is_match(l)
+                && (USAGE_LIMIT.is_match(&l.to_lowercase())
+                    || (RATE_LIMIT.is_match(l) && RESETS.is_match(l)))
         })
 }
 
@@ -187,12 +196,36 @@ fn claude_last_turn(transcript: &Path, lines: usize, test: &dyn Fn(&str) -> bool
         .is_some_and(|l| test(l))
 }
 
+/// What Claude Code writes as the person's message when they press Esc.
+const INTERRUPT: &str = "[Request interrupted by user";
+
+/// Whether a line of a Claude transcript is the note of an Esc: a message of its own that opens with
+/// it. A file the agent read or the summary of a compacted conversation may quote the same words.
+fn is_interrupt(line: &str) -> bool {
+    if !line.contains(INTERRUPT) {
+        return false;
+    }
+    let Ok(entry) = serde_json::from_str::<Value>(line) else {
+        return false;
+    };
+    if entry["type"] != "user" {
+        return false;
+    }
+    let content = &entry["message"]["content"];
+    let opens = |text: &Value| {
+        text.as_str()
+            .is_some_and(|t| t.trim_start().starts_with(INTERRUPT))
+    };
+    opens(content)
+        || content
+            .as_array()
+            .is_some_and(|parts| parts.iter().any(|part| opens(&part["text"])))
+}
+
 /// The owner pressed Esc: the last turn of a Claude transcript is the owner's interrupt.
 #[must_use]
 pub fn claude_owner_paused(transcript: &Path) -> bool {
-    claude_last_turn(transcript, 25, &|l| {
-        l.contains("Request interrupted by user")
-    })
+    claude_last_turn(transcript, 25, &is_interrupt)
 }
 
 /// The last turn of a Claude transcript is an API error.
@@ -247,8 +280,17 @@ pub fn tail(record: &Path, bytes: u64) -> Option<String> {
 /// The same without the line the cut went through, for a record whose lines are read one by one.
 #[must_use]
 pub fn tail_of_lines(record: &Path, bytes: u64) -> Option<String> {
-    let text = tail_bytes(record, bytes)?;
-    let cut = fs::metadata(record).is_ok_and(|m| m.len() > bytes);
+    tail_of_lines_from(record, 0, bytes)
+}
+
+/// The same of what was written past the first `from` bytes: what one launch printed into a file
+/// that several append to. A file shorter than that was started anew, and counts from its start.
+#[must_use]
+pub fn tail_of_lines_from(record: &Path, from: u64, bytes: u64) -> Option<String> {
+    let size = fs::metadata(record).ok()?.len();
+    let written = if from > size { size } else { size - from };
+    let text = tail_bytes(record, bytes.min(written))?;
+    let cut = written > bytes;
     Some(match text.split_once('\n') {
         Some((_, whole)) if cut => whole.to_owned(),
         _ => text,
@@ -318,12 +360,10 @@ pub fn claude_idle_action(transcript: &Path, project: &Path) -> &'static str {
     }
 }
 
-/// A local wall-clock time as an epoch, refusing a time that does not exist locally.
+/// A local wall-clock time as an epoch, refusing a day or an hour there is none of.
 fn local_epoch(year: i32, month: u32, day: u32, hour: u32, minute: u32) -> Option<i64> {
-    chrono::Local
-        .with_ymd_and_hms(year, month, day, hour, minute, 0)
-        .single()
-        .map(|d| d.timestamp())
+    let at = chrono::NaiveDate::from_ymd_opt(year, month, day)?.and_hms_opt(hour, minute, 0)?;
+    crate::clock::local_epoch(at)
 }
 
 fn hour24(hour: &str, half: &str) -> Option<u32> {
@@ -560,6 +600,63 @@ pub fn codex_turn_error_at(rollout: &Path) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What `test` says of a Claude transcript of `lines`.
+    fn of_transcript(name: &str, lines: &[&str], test: impl Fn(&Path) -> bool) -> bool {
+        let file = std::env::temp_dir().join(format!("ns-limits-{name}-{}", std::process::id()));
+        fs::write(&file, lines.join("\n") + "\n").expect("the transcript is written");
+        let said = test(&file);
+        fs::remove_file(&file).expect("the transcript is removed");
+        said
+    }
+
+    const LIMIT: &str = r#"{"type":"assistant","isApiErrorMessage":true,"error":"rate_limit","message":{"model":"<synthetic>","content":[{"type":"text","text":"You've hit your session limit"}]},"quotaLimits":{"resetsAt":1797724800}}"#;
+    const HOOK: &str =
+        r#"{"type":"user","isMeta":true,"message":{"content":"Stop hook feedback: DO NOT STOP"}}"#;
+    const ANSWER: &str = r#"{"type":"assistant","message":{"model":"claude-opus-5-6","stop_reason":"end_turn","content":[{"type":"text","text":"Done."}]}}"#;
+    const NO_ANSWER: &str = r#"{"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"No response requested."}]}}"#;
+
+    #[test]
+    fn a_usage_limit_is_over_once_the_model_answers_again() {
+        for (name, lines, limited) in [
+            ("at", &[ANSWER, LIMIT][..], true),
+            ("held", &[LIMIT, HOOK], true),
+            ("resumed", &[LIMIT, NO_ANSWER], true),
+            ("answered", &[LIMIT, HOOK, ANSWER], false),
+        ] {
+            let said = of_transcript(name, lines, claude_api_usage_limited);
+            assert_eq!(said, limited, "{name}");
+        }
+    }
+
+    #[test]
+    fn only_the_persons_own_interrupt_is_an_esc() {
+        for (name, last, paused) in [
+            (
+                "esc",
+                r#"{"type":"user","message":{"content":[{"type":"text","text":"[Request interrupted by user for tool use]"}]}}"#,
+                true,
+            ),
+            (
+                "file",
+                r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"l.contains(\"[Request interrupted by user]\")"}]}}"#,
+                false,
+            ),
+            (
+                "summary",
+                r#"{"type":"user","isCompactSummary":true,"message":{"content":"This session is being continued. Earlier: [Request interrupted by user]"}}"#,
+                false,
+            ),
+            (
+                "reply",
+                r#"{"type":"assistant","message":{"content":[{"type":"text","text":"[Request interrupted by user] is what Esc writes."}]}}"#,
+                false,
+            ),
+        ] {
+            let said = of_transcript(name, &[ANSWER, last], claude_owner_paused);
+            assert_eq!(said, paused, "{name}");
+        }
+    }
 
     #[test]
     fn a_codex_limit_message_names_its_reset() {

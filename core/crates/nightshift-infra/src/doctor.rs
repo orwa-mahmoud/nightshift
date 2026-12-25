@@ -4,6 +4,7 @@
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use nightshift_domain::inbox;
 use nightshift_domain::layout::LAYOUT_VERSION;
@@ -61,9 +62,26 @@ pub struct Origin {
     /// The core that answers: its version, and the app contract it speaks.
     pub core: &'static str,
     pub contract: String,
+    /// What a migration of the project would do, worked out once for the reports of all its shifts.
+    pub migration: OnceLock<Vec<Record>>,
 }
 
 impl Origin {
+    /// What `ns migrate-state` would do in the project of `site`; nothing where it refuses.
+    fn migration(&self, site: &Site) -> &[Record] {
+        self.migration.get_or_init(|| {
+            Site::open(site.workspace(), None)
+                .ok()
+                .and_then(|project| migrate::plan(&project).ok())
+                .map_or_default(|plan| plan.records)
+        })
+    }
+
+    /// The folder named, as a command takes it.
+    fn as_argument(&self) -> String {
+        crate::paths::as_argument(&self.host)
+    }
+
     /// How the link of the folder named stands.
     fn link(&self) -> &'static str {
         match &self.kept {
@@ -250,6 +268,12 @@ fn command(verb: &str) -> String {
     format!("{} {verb}", plugin::ns_command(plugin::root().as_deref()))
 }
 
+/// The command that stops the shift of `site` at once, before its project is named. It names the
+/// shift where the project has several, since it stops none without a name there.
+fn stop_command(site: &Site) -> String {
+    format!("{}{}", command("stop-shift"), site.shift_option())
+}
+
 /// The report of a host folder whose workspace has no records folder.
 #[must_use]
 pub fn missing(origin: &Origin) -> String {
@@ -430,7 +454,7 @@ pub fn examine(site: &Site, origin: &Origin) -> (String, Vec<Finding>) {
     damaged(&mut r, site, origin);
     r.area = "shifts";
     let marks = markers(&mut r, site, &mut seen);
-    state(&mut r, site, &seen, &marks);
+    state(&mut r, site, origin, &seen, &marks);
     r.area = "deadline";
     deadline(&mut r, site);
     r.area = "shifts";

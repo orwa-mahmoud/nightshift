@@ -158,7 +158,7 @@ remembered default holds a repository-tool policy, keep existing-tools.
 
 Under auto-add, capture the write surface before writing with
 `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" provision baseline --surface <rel> [<rel>...]` (one flag takes several paths, or repeat `--surface` per path), then install, smoke, `diff`, and
-`rollback` when smoke or the tooling commit fails.
+`rollback` when smoke or the tooling commit fails, or `keep` once it is committed.
 
 Then inspect, compose, cut, or arm. Under existing-tools, skip unavailable contracts even when
 Guided selected them.

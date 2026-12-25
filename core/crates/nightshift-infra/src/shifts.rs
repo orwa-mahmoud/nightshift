@@ -7,8 +7,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::decisions::ParkNotice;
-use crate::rules_loader::{load, Strictness};
+use crate::rules_loader::in_force;
 use crate::sharing::{self, Repo};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
@@ -120,10 +119,7 @@ pub const INSTEAD: &str =
 /// say.
 #[must_use]
 pub fn layout(site: &Site) -> String {
-    let v = site
-        .path("rules")
-        .filter(|r| r.is_file())
-        .and_then(|_| load(site, Strictness::Lenient, &ParkNotice).ok())
+    let v = in_force(site)
         .and_then(|r| r.get_in("shifts", "layout"))
         .unwrap_or_default();
     nightshift_domain::archive::folder_layout(&v).to_owned()

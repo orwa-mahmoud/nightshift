@@ -74,10 +74,21 @@ pub fn plain_now() -> String {
 #[must_use]
 pub fn parse_local(text: &str) -> Option<i64> {
     chrono::NaiveDateTime::parse_from_str(text, "%Y-%m-%dT%H:%M:%S")
-        .ok()?
-        .and_local_timezone(Local)
-        .single()
-        .map(|d| d.timestamp())
+        .ok()
+        .and_then(local_epoch)
+}
+
+/// The local wall-clock time `at` as a UNIX epoch. On a day the clock changes, the first of an hour
+/// it shows twice, and for a time it skips the moment as far past the change.
+#[must_use]
+pub fn local_epoch(at: chrono::NaiveDateTime) -> Option<i64> {
+    let on_the_clock = |at: chrono::NaiveDateTime| {
+        at.and_local_timezone(Local)
+            .earliest()
+            .map(|moment| moment.timestamp())
+    };
+    let hour = chrono::Duration::hours(1);
+    on_the_clock(at).or_else(|| Some(on_the_clock(at - hour)? + hour.num_seconds()))
 }
 
 /// A moment a person names, as a UNIX epoch: whole seconds, an ISO time with its offset or `Z`, or
@@ -134,6 +145,13 @@ pub fn moment_after(from: i64, at: i64) -> Option<nightshift_domain::owner_words
 #[must_use]
 pub fn epoch_now() -> i64 {
     Local::now().timestamp()
+}
+
+/// How many seconds ago `at` was. A moment ahead of the clock was written before the clock was set
+/// back, so it is as old as it is ahead, never new until the clock reaches it.
+#[must_use]
+pub fn seconds_since(at: i64) -> i64 {
+    epoch_now().saturating_sub(at).saturating_abs()
 }
 
 /// Now, in milliseconds since 1970.

@@ -7,17 +7,13 @@ use std::process::{Command, Stdio};
 use nightshift_domain::elevation;
 use nightshift_domain::rules::Kind;
 
-use crate::decisions::ParkNotice;
-use crate::rules_loader::{json_text, load, Strictness};
+use crate::rules_loader::{in_force, json_text};
 use crate::site::Site;
 
 /// Every category's pattern, in the fixed category order.
 #[must_use]
 pub fn patterns(site: &Site) -> Vec<(&'static str, String)> {
-    let rules = site
-        .path("rules")
-        .filter(|p| p.is_file())
-        .and_then(|_| load(site, Strictness::Lenient, &ParkNotice).ok());
+    let rules = in_force(site);
     elevation::all(|category| {
         rules.as_ref()?.rows.iter().find_map(|r| {
             (r.p1 == "elevation" && r.p2 == category && r.p3 == "pattern" && r.kind == Kind::String)
@@ -25,6 +21,10 @@ pub fn patterns(site: &Site) -> Vec<(&'static str, String)> {
         })
     })
 }
+
+/// How often `grep` is asked before it counts as one that cannot run: a busy computer refuses to
+/// start a program for a moment.
+const ASKED: usize = 3;
 
 /// Which of `lines` the extended regular expression matches; `None` when `grep -E` refuses the
 /// pattern or cannot run.
@@ -38,6 +38,20 @@ pub fn matches(pattern: &str, lines: &[String]) -> Option<Vec<bool>> {
 /// brackets included, and would match something else.
 #[must_use]
 pub fn matches_case(pattern: &str, lines: &[String], insensitive: bool) -> Option<Vec<bool>> {
+    let (code, out) = (0..ASKED).find_map(|_| grep(pattern, lines, insensitive))?;
+    if code > 1 {
+        return None;
+    }
+    let mut hit = vec![false; lines.len()];
+    for line in String::from_utf8_lossy(&out).lines() {
+        let n: usize = line.split_once(':')?.0.parse().ok()?;
+        *hit.get_mut(n.checked_sub(1)?)? = true;
+    }
+    Some(hit)
+}
+
+/// What one `grep` said and the code it ended with; `None` when it could not run to its end.
+fn grep(pattern: &str, lines: &[String], insensitive: bool) -> Option<(i32, Vec<u8>)> {
     let scratch = crate::scratch::Scratch::new(&std::env::temp_dir()).ok()?;
     let file = scratch.path().join("pattern");
     std::fs::write(&file, format!("{pattern}\n")).ok()?;
@@ -54,17 +68,11 @@ pub fn matches_case(pattern: &str, lines: &[String], insensitive: bool) -> Optio
     if !input.is_empty() {
         input.push('\n');
     }
-    child.stdin.take()?.write_all(input.as_bytes()).ok()?;
+    // One that refuses the pattern ends without reading, and its code says so.
+    let written = child.stdin.take()?.write_all(input.as_bytes());
     let out = child.wait_with_output().ok()?;
-    if out.status.code()? > 1 {
-        return None;
-    }
-    let mut hit = vec![false; lines.len()];
-    for line in String::from_utf8_lossy(&out.stdout).lines() {
-        let n: usize = line.split_once(':')?.0.parse().ok()?;
-        *hit.get_mut(n.checked_sub(1)?)? = true;
-    }
-    Some(hit)
+    let code = out.status.code()?;
+    (code > 1 || written.is_ok()).then_some((code, out.stdout))
 }
 
 /// Why a refused pattern is not at fault: this system can check none. `None` where it can.
@@ -132,7 +140,16 @@ mod tests {
             ("global-packages", "go install example.com/cmd@latest"),
             ("global-packages", "brew install shellcheck"),
             ("global-packages", "apt-get upgrade jq"),
+            (
+                "containers",
+                "docker compose -f dev.yml --profile web up -d",
+            ),
+            ("global-packages", "npm install pnpm -g"),
+            ("global-packages", "npm -g install pnpm"),
+            ("global-packages", "pnpm add --global tsx"),
             ("daemons", "systemctl start postgres"),
+            ("daemons", "systemctl --user restart web"),
+            ("daemons", "service nginx restart"),
             ("external-services", "gh auth login"),
         ];
         for (category, command) in elevated {
@@ -145,7 +162,12 @@ mod tests {
             ("containers", "docker ps"),
             ("containers", "docker logs web"),
             ("containers", "npm test"),
+            ("containers", "docker compose -f dev.yml ps"),
             ("global-packages", "brew list"),
+            ("global-packages", "npm install --save-dev vitest"),
+            ("global-packages", "npm install; git log -g"),
+            ("daemons", "systemctl --user status web"),
+            ("daemons", "service nginx status"),
             ("sudo", "psql -h localhost -c \"select 1\""),
             ("daemons", "pytest tests/"),
         ];

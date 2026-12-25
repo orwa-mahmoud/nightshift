@@ -11,7 +11,7 @@ use nightshift_infra::cast::{self, EFFORT_FIELD, HOST_FIELD, MODEL_FIELD, PLACE_
 use nightshift_infra::site::Site;
 use nightshift_infra::{agents, hosts, reading, shift_records};
 
-use super::Opts;
+use super::options::Opts;
 use crate::casting::{self, Casting};
 
 fn worded(v: &str) -> Option<String> {
@@ -176,18 +176,7 @@ pub(super) fn settle(site: &Site, o: &mut Opts) -> Result<Settled, u8> {
         Some(before) => Some(before.seat.clone()),
         None => casting::seat_of(&who),
     };
-    let wanted = match (seat, &base) {
-        (None, Some(base)) if !o.model.is_empty() || !o.effort.is_empty() => Some(HostSeat {
-            host: base.host.clone(),
-            model: worded(&o.model),
-            effort: worded(&o.effort),
-        }),
-        (seat, _) => seat,
-    };
-    let runs_on = match (wanted, base) {
-        (Some(asked), Some(base)) => Some(casting::over(&asked, &base)),
-        (asked, base) => asked.or(base),
-    };
+    let runs_on = runs_on(o, seat, base);
     if let Some(seat) = &runs_on {
         lines.insert(0, casting::says(seat.clone()));
         who = cast_now.effective(&lines, &project).map_err(unread)?;
@@ -220,6 +209,23 @@ pub(super) fn settle(site: &Site, o: &mut Opts) -> Result<Settled, u8> {
     })
 }
 
+/// What the agent runs on: `asked`, what the command names, over `base`, what it was given or its
+/// place says. A model or an effort named alone goes over the host of `base`.
+fn runs_on(o: &Opts, asked: Option<HostSeat>, base: Option<HostSeat>) -> Option<HostSeat> {
+    let names_a_part = !o.model.is_empty() || !o.effort.is_empty();
+    let asked = asked.or_else(|| {
+        base.as_ref().filter(|_| names_a_part).map(|base| HostSeat {
+            host: base.host.clone(),
+            model: worded(&o.model),
+            effort: worded(&o.effort),
+        })
+    });
+    match (asked, base) {
+        (Some(asked), Some(base)) => Some(casting::over(&asked, &base)),
+        (asked, base) => asked.or(base),
+    }
+}
+
 /// Put the agent `seat` names in `o`: a host, or a custom agent, which takes no model or effort.
 fn take(o: &mut Opts, seat: HostSeat) -> Result<(), u8> {
     if o.custom.is_empty() && (!o.host.is_empty() || hosts::known(&seat.host)) {
@@ -229,5 +235,5 @@ fn take(o: &mut Opts, seat: HostSeat) -> Result<(), u8> {
         return Ok(());
     }
     o.custom = seat.host;
-    super::check_custom(o)
+    super::options::check_custom(o)
 }

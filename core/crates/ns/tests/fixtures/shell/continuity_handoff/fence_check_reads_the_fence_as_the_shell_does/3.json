@@ -4,9 +4,7 @@
     "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/continuity-handoff.sh",
     "fence-check",
     "--project",
-    "<root0.c>",
-    "--input",
-    "x.json"
+    "<root0.c>"
   ],
   "stdout": {
     "text": "{\n  \"action\": \"proceed\",\n  \"duplicateWorkerRejected\": false,\n  \"kind\": \"handoff-fence\",\n  \"priorOwnerFenced\": true,\n  \"priorWorkerActive\": false,\n  \"schemaVersion\": 1,\n  \"takeoverAllowed\": true,\n  \"twoActiveWorkersAllowed\": false\n}\n"

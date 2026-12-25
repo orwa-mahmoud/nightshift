@@ -164,7 +164,7 @@ impl Waiting {
     pub fn folder(&self, site: &Site) -> String {
         self.dir
             .strip_prefix(site.state().root())
-            .map_or_default(|r| r.to_string_lossy().replace('\\', "/"))
+            .map_or_default(crate::paths::shown)
     }
 
     /// The plan's identity, when it has one.
@@ -491,10 +491,10 @@ impl Started {
     /// The line that reports it: `wrote` or `kept`, then the plan as a message names it.
     #[must_use]
     pub fn line(&self, site: &Site) -> String {
-        let shown = self.file().strip_prefix(site.state().root()).map_or_else(
-            |_| self.file().display().to_string(),
-            |r| r.to_string_lossy().replace('\\', "/"),
-        );
+        let shown = self
+            .file()
+            .strip_prefix(site.state().root())
+            .map_or_else(|_| self.file().display().to_string(), crate::paths::shown);
         let word = if matches!(self, Self::Wrote(_)) {
             "wrote"
         } else {

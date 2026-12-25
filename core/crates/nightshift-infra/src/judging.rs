@@ -16,7 +16,7 @@ use serde_json::{json, Map, Value};
 
 use crate::competition::{self, agents};
 use crate::site::Site;
-use crate::{checkouts, decisions, events, git, named_files};
+use crate::{checkouts, decisions, events, git, named_files, record_files};
 
 /// What the stream a competition's steps are written to opens with.
 pub const STREAM: &str = "competition";
@@ -432,7 +432,10 @@ fn asked(site: &Site, item: &str) -> Vec<(std::path::PathBuf, String)> {
         .path("parked")
         .map_or_default(|dir| named_files::files(&dir))
         .into_iter()
-        .filter_map(|f| Some((f.clone(), std::fs::read_to_string(f).ok()?)))
+        .map(|f| {
+            let text = record_files::shown(&f);
+            (f, text)
+        })
         .filter(|(_, text)| decision::title(text) == title)
         .collect();
     all.sort_by_key(|(_, text)| record::get(text, "created"));
@@ -443,11 +446,15 @@ fn asked(site: &Site, item: &str) -> Vec<(std::path::PathBuf, String)> {
 #[must_use]
 pub fn answered(site: &Site, item: &str) -> Option<(String, String)> {
     let (file, text) = asked(site, item).pop()?;
-    let status = record::get(&text, "status");
-    if matches!(State::of(&status), State::Open | State::Ignored) {
+    // An answer written into the words of the question counts, as everywhere else.
+    let state = decision::standing(&text);
+    if matches!(state, State::Open | State::Ignored) {
         return None;
     }
-    let said = decision::said_in(&text);
+    let status = state.word().to_owned();
+    let said = Some(decision::said_in(&text))
+        .filter(|said| !said.is_empty())
+        .unwrap_or_else(|| decision::answered_in(&text).1);
     let id = decision::file_id(&file.file_name()?.to_string_lossy()).unwrap_or_default();
     Some((
         id,
@@ -531,7 +538,7 @@ pub fn chose(site: &Site, item: &str, taken: usize) -> Result<(), String> {
 }
 
 fn close(site: &Site, item: &str, words: &str) -> Result<(), String> {
-    let open = |(_, text): &(_, String)| record::get(text, "status") == "open";
+    let open = |(_, text): &(_, String)| decision::standing(text).is_open();
     if !asked(site, item).iter().any(open) {
         return Ok(());
     }

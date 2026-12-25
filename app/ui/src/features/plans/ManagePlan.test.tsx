@@ -3,10 +3,10 @@ import { ITEM_STATES } from "@contracts/plans";
 import { RECEIPT_STATUSES } from "@contracts/catalog";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { clickCall } from "@shared/catalog/context";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { stubFetch } from "../../../test/fetch-stub";
+import { holdRequests, stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { PLAN_ACTIONS } from "./action-keys";
 import { ItemToPlan, ManagePlan } from "./ManagePlan";
@@ -55,6 +55,19 @@ describe("a waiting plan's own menu", () => {
     fireEvent.click(dialog.getByRole("button", { name: "Delete" }));
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/plans/later/manage", body: { op: "delete", keepItems: true } }]); });
     await waitFor(() => { expect(router.state.location.search).toBe("?tab=plans"); });
+  });
+
+  it("leaves a person who went to another page while the plan was deleted where they are", async () => {
+    const { router } = show();
+    fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+    const answer = holdRequests("POST");
+    fireEvent.click(within(await screen.findByTestId("delete-plan")).getByRole("button", { name: "Delete" }));
+    await act(() => router.navigate("/elsewhere"));
+    await act(async () => {
+      answer();
+      await new Promise((resolve) => { setTimeout(resolve, 50); });
+    });
+    expect(router.state.location.pathname).toBe("/elsewhere");
   });
 
   it("moves an item its writer gave no id by its place in the list", async () => {

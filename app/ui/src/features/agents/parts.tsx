@@ -4,12 +4,14 @@ import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Badge, Stack, Title } from "@mantine/core";
 import { ApiError } from "@shared/api/client";
 import { useFailureText } from "@shared/api/failure";
+import { takeAnswer } from "@shared/api/take-answer";
 import { StateView } from "@shared/ui/StateView";
 import { useUpdates } from "@shared/updates/use-updates";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
+import { useWhileShown } from "@shared/hooks/use-while-shown";
 
 export type AgentsT = TFunction<typeof NAMESPACES.agents>;
 
@@ -21,7 +23,7 @@ export const installedText = (t: AgentsT, agent: AgentInfo): string => {
 /** Keeps an agent's row current from an answer that already carries it. */
 export const useStoreAgent = () => {
   const queryClient = useQueryClient();
-  return (agent: AgentInfo) => queryClient.setQueryData(QUERY_KEYS.agent(agent.host), agent);
+  return (agent: AgentInfo) => { takeAnswer(queryClient, QUERY_KEYS.agent(agent.host), agent); };
 };
 
 export const Section = ({ title, children }: Readonly<{ title: string; children: ReactNode }>) => (
@@ -79,6 +81,7 @@ export const useAgentChange = () => {
   const store = useStoreAgent();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<unknown>(null);
+  const andThen = useWhileShown((then: (() => void) | undefined) => { then?.(); });
   const run = (work: () => Promise<AgentInfo>, then?: () => void) => {
     setFailed(null);
     setBusy(true);
@@ -86,7 +89,7 @@ export const useAgentChange = () => {
       .then(
         (agent) => {
           store(agent);
-          then?.();
+          andThen(then);
         },
         (cause: unknown) => { setFailed(cause); },
       )

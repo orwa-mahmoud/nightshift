@@ -2,9 +2,10 @@
 
 use std::fmt::Write as _;
 
+use super::start_commands::starts_in;
 use super::{
-    body, fs, header, id_ok, opt_line, plain, print_line, records, starts_in, utc_ok, whole,
-    write_atomic, BTreeMap, Flags, Out, Path, PathBuf,
+    body, fs, header, id_ok, opt_line, plain, print_line, records, utc_ok, whole, write_atomic,
+    BTreeMap, Flags, Out, Path, PathBuf,
 };
 
 /// A schedule's starts, oldest first: the id, how it ended, when it started and ended, and the shift or

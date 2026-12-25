@@ -103,6 +103,23 @@ fn the_launcher_runs_the_emergency_helpers_on_this_workspace() {
         "a second command after it"
     );
     assert!(
+        !refused(&f, &format!("\"{launcher}\" stop-shift --shift night")),
+        "Stop of the shift it names, where the project has several"
+    );
+    let windows = plugin_root().join("runtime/windows/ns.ps1");
+    let windows = windows.display();
+    assert!(
+        !refused(&f, &format!("& \"{windows}\" stop-shift")),
+        "Stop as PowerShell calls the launcher"
+    );
+    assert!(
+        refused(
+            &f,
+            &format!("& \"{windows}\" stop-shift --reason (Remove-Item notes)")
+        ),
+        "a command PowerShell runs first"
+    );
+    assert!(
         refused(&f, &format!("\"{launcher}\" status")),
         "another verb"
     );

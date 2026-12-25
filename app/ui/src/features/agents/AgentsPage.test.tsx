@@ -1,7 +1,7 @@
 import type { AgentInfo, AgentsOverview } from "@contracts/agents";
 import { APPROVAL_POLICIES } from "@contracts/catalog";
 import { ActionCatalog } from "@shared/catalog/catalog";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -130,6 +130,23 @@ describe("the agents screen", () => {
     expect(within(await rowOf("Cursor")).getByTestId("agent-connection")).toHaveTextContent("Not connected");
     expect(within(await rowOf("Antigravity")).getByTestId("agent-connection")).toHaveTextContent("Sign-in not checked");
     expect(within(await rowOf("Antigravity")).getByText("Not installed")).toBeInTheDocument();
+  });
+
+  it("shows an agent installed meanwhile once the person comes back to the page", async () => {
+    const install = (host: string) => { agents = agents.map((entry) => (entry.host === host ? { ...entry, installed: true, signedIn: "yes", connection: "subscription", version: "2.0.0" } : entry)); };
+    start();
+    expect(within(await rowOf("Antigravity")).getByText("Not installed")).toBeInTheDocument();
+    install("antigravity");
+    act(() => { window.dispatchEvent(new Event("visibilitychange")); });
+    await waitFor(async () => { expect(within(await rowOf("Antigravity")).queryByText("Not installed")).not.toBeInTheDocument(); });
+  });
+
+  it("looks again for an agent that is not installed when asked in its window", async () => {
+    start("/agents?agent=antigravity");
+    const again = await screen.findByRole("button", { name: "Check again" });
+    agents = agents.map((entry) => (entry.host === "antigravity" ? { ...entry, installed: true, connection: "subscription" } : entry));
+    await userEvent.click(again);
+    await waitFor(() => { expect(screen.queryByText("Antigravity is not installed on this computer.")).not.toBeInTheDocument(); });
   });
 
   it("shows each agent as soon as it answers, while a slow one is still loading", async () => {
@@ -335,8 +352,25 @@ describe("the agents screen", () => {
     expect(card.queryAllByTestId("agent-model")).toHaveLength(0);
     await userEvent.click(card.getByRole("button", { name: "30 models" }));
     expect(card.getAllByTestId("agent-model")).toHaveLength(30);
-    await userEvent.type(card.getByRole("textbox", { name: "Find a model" }), "17x");
+    await userEvent.type(card.getByRole("searchbox", { name: "Find a model" }), "17x");
     expect(card.getAllByTestId("agent-model")).toHaveLength(1);
+  });
+
+  it("keeps what narrows a list of models in sight once the list is short enough to show whole", async () => {
+    const listed = Array.from({ length: 8 }, (_, at) => model(`model-${String(at)}`));
+    const holding = (models: AgentInfo["connections"][number]["models"]) => agents.map((entry) => (entry.host === "claude" ? { ...entry, connections: [connection("sign-in", { models })] } : entry));
+    agents = holding([...listed, model("by-hand", { origin: "configured" })]);
+    start();
+    await userEvent.click(await screen.findByText("Claude Code"));
+    const card = within(await screen.findByTestId("agent-connection-card"));
+    await userEvent.click(card.getByRole("button", { name: "9 models" }));
+    await userEvent.type(card.getByRole("searchbox", { name: "Find a model" }), "by-hand");
+    agents = holding(listed);
+    await userEvent.click(card.getByRole("button", { name: "Forget your settings for by-hand" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Forget your settings" }));
+    await waitFor(() => { expect(card.queryAllByTestId("agent-model")).toHaveLength(0); });
+    await userEvent.clear(card.getByRole("searchbox", { name: "Find a model" }));
+    expect(card.getAllByTestId("agent-model")).toHaveLength(8);
   });
 
   it("adds a model by hand to a connection, and shows it once the server kept it", async () => {

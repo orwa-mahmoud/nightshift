@@ -232,6 +232,25 @@ describe("the projects screen", () => {
     expect(box).toHaveValue("/work/nope");
   });
 
+  it("reads the listed folder again on Open, so one made since is there to pick", async () => {
+    let entries: FolderListing["entries"] = FOLDERS.entries.slice(0, 1);
+    stubFetch(({ url }) => {
+      if (url.startsWith("/api/projects/folders")) return json({ ...FOLDERS, entries });
+      if (url === "/api/agents") return json(NO_PLUGIN);
+      if (url === "/api/plugin") return json({ installed: true, root: "/p", version: "0.53.0" });
+      if (url === PROJECT_PATHS.overview) return json(NOTHING_ON);
+      return json(listed);
+    });
+    start();
+    await userEvent.click(await screen.findByRole("button", { name: "Add a project" }));
+    expect(await screen.findAllByTestId("folder-row")).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "Open" }));
+    expect(await screen.findAllByTestId("folder-row")).toHaveLength(1);
+    entries = FOLDERS.entries;
+    await userEvent.click(screen.getByRole("button", { name: "Open" }));
+    await waitFor(() => { expect(screen.getAllByTestId("folder-row")).toHaveLength(2); });
+  });
+
   it("sends a person to the agents screen when no agent can set a project up", async () => {
     start();
     await userEvent.click(await screen.findByRole("button", { name: "Set up Nightshift in fresh" }));

@@ -15,6 +15,7 @@ use nightshift_domain::timeline::{timeline, Colours};
 
 use crate::receipt_files::{cell, private_evidence, rewrite_keeping_time};
 use crate::receipt_ledger::{refresh, session_data, usage_cells};
+use crate::record_files;
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
 use crate::write;
@@ -128,7 +129,7 @@ pub fn owner_shift(dir: &Path) -> String {
 }
 
 fn first_line(path: &Path) -> String {
-    let text = fs::read_to_string(path).unwrap_or_default();
+    let text = record_files::shown(path);
     let line = text.split('\n').next().unwrap_or("");
     let line = line.strip_suffix('\r').unwrap_or(line);
     line.strip_prefix("# ").unwrap_or(line).to_owned()
@@ -152,7 +153,7 @@ fn database_draw(dir: &Path, nav: &[PathBuf]) {
         } else {
             digits
         };
-        let rows = database::rows(&item, &fs::read_to_string(&facts).unwrap_or_default());
+        let rows = database::rows(&item, &record_files::shown(&facts));
         all.extend(rows.iter().cloned());
         put_svg(&base.join("database.svg"), database::diagram(&rows, false));
     }
@@ -188,7 +189,7 @@ fn database_lines(dir: &Path, nav: &[PathBuf]) -> String {
     let svg = is_plain_file(&dir.join("database.svg"));
     let mut listed = String::new();
     for receipt in nav.iter().filter(|p| is_plain_file(p)) {
-        let text = fs::read_to_string(receipt).unwrap_or_default();
+        let text = record_files::shown(receipt);
         if !text
             .lines()
             .any(|l| l.strip_suffix('\r').unwrap_or(l) == "## Database changes")
@@ -376,7 +377,7 @@ impl Gathered {
             "—" => {}
             _ => self.any_usage = true,
         }
-        let text = fs::read_to_string(receipt).unwrap_or_default();
+        let text = record_files::shown(receipt);
         for reading in nightshift_domain::receipt_cells::shared_readings(&text) {
             self.turns.push_str(&reading.join(" "));
             self.turns.push('\n');
@@ -479,13 +480,33 @@ pub fn stamp_nav(dir: &Path, nav: &[PathBuf], list: Option<&Path>) -> io::Result
             line.push_str(" · ");
             line.push_str(&link);
         }
-        let text = fs::read_to_string(receipt)?;
-        let updated = nightshift_domain::nav::set(&text, &line);
-        if updated != text {
-            rewrite_keeping_time(receipt, &updated)?;
-        }
+        unless_damaged(receipt, set_nav(receipt, &line))?;
     }
     Ok(())
+}
+
+fn set_nav(receipt: &Path, line: &str) -> io::Result<()> {
+    let text = fs::read_to_string(receipt)?;
+    let updated = nightshift_domain::nav::set(&text, line);
+    if updated == text {
+        return Ok(());
+    }
+    rewrite_keeping_time(receipt, &updated)
+}
+
+/// How a change of `receipt` went. One with a byte that is no text is left as it is and named, so
+/// the shift's other receipts and their index still get theirs.
+fn unless_damaged(receipt: &Path, done: io::Result<()>) -> io::Result<()> {
+    match done {
+        Err(e) if e.kind() == io::ErrorKind::InvalidData => {
+            eprintln!(
+                "nightshift: {} is not updated, since part of it is not text: {e}",
+                receipt.display()
+            );
+            Ok(())
+        }
+        done => done,
+    }
 }
 
 /// Rewrite a live receipts folder's index from the punch list and the receipts. With
@@ -567,7 +588,7 @@ fn gather(
             continue;
         }
         if refreshing {
-            refresh(&receipt)?;
+            unless_damaged(&receipt, refresh(&receipt))?;
         }
         let cells = usage_cells(&receipt);
         g.add(
@@ -646,7 +667,7 @@ fn filed_receipts(dir: &Path) -> Vec<(String, PathBuf)> {
                 && p.file_name().is_some_and(|n| !skip(&n.to_string_lossy()))
         })
         .filter_map(|p| {
-            let text = fs::read_to_string(&p).ok()?;
+            let text = record_files::shown(&p);
             let label = text
                 .lines()
                 .find_map(|l| l.strip_prefix("# "))?

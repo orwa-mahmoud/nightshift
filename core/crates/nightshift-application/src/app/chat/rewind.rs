@@ -1,6 +1,6 @@
 //! Starting a conversation again from one of its earlier messages, with what was said up to it.
 
-use super::{domain, Chat, ChatError, Event, Purpose, Seat, Summary, Value};
+use super::{domain, Applied, Chat, ChatError, Event, Purpose, Seat, Summary, Value};
 
 impl Chat {
     /// Carry the conversation on from one of the person's earlier messages, with `text` in its
@@ -21,10 +21,14 @@ impl Chat {
         if text.trim().is_empty() {
             return Err(ChatError::Invalid("a message needs some text".into()));
         }
-        let (from, host_session) = {
+        let (from, host_session, character) = {
             let s = self.lock();
             let l = s.get(id).ok_or_else(|| ChatError::Unknown(id.to_owned()))?;
-            (l.stored.summary.clone(), l.stored.host_session.clone())
+            (
+                l.stored.summary.clone(),
+                l.stored.host_session.clone(),
+                l.stored.character.clone(),
+            )
         };
         if from.purpose == Purpose::Shift {
             // A second conversation on a shift would be a second agent on the same shift.
@@ -42,27 +46,17 @@ impl Chat {
                 "message {seq} is not one of the person's messages in this conversation"
             )));
         }
-        let earlier: Vec<_> = events.into_iter().filter(|k| k.seq < seq).collect();
-        let before: Vec<Value> = earlier.iter().map(parsed).collect();
+        let earlier: Vec<_> = events.iter().filter(|k| k.seq < seq).collect();
+        let before: Vec<Value> = earlier.iter().copied().map(parsed).collect();
         let said_before = before.iter().filter(|v| is_person(v)).count();
-        // The host's own fork is used only when the whole conversation so far ran on this host.
-        let moved = before.iter().any(|v| {
+        // The host's own fork is used only when the whole conversation ran on this host: a move
+        // after that message too leaves its turns in a conversation the host no longer resumes.
+        let moved = events.iter().map(parsed).any(|v| {
             v["kind"] == "switch" && matches!(v["what"].as_str(), Some("host" | "connection"))
         });
-        let through = before
-            .iter()
-            .rev()
-            .find(|v| v["kind"] == "host-turn")
-            .and_then(|v| v["id"].as_str())
-            .map(str::to_owned);
-        let fork = match (host_session, through) {
-            (Some(session), Some(turn))
-                if !moved && crate::host_registry::chat_forks(&from.host) =>
-            {
-                Some((session, turn))
-            }
-            _ => None,
-        };
+        let fork = host_session
+            .filter(|_| !moved && crate::host_registry::chat_forks(&from.host))
+            .zip(last_host_turn(&before));
         let how = if fork.is_some() { "fork" } else { "history" };
         let seat = Seat {
             host: from.host.clone(),
@@ -83,6 +77,7 @@ impl Chat {
                 store.append_transcript(&new.id, &carried)
             }
         })?;
+        let book = self.book()?;
         let stored = {
             let mut s = self.lock();
             let l = s
@@ -91,9 +86,11 @@ impl Chat {
             l.thread.seq = earlier.last().map_or(0, |k| k.seq);
             l.thread.turn = earlier.last().map_or(0, |k| k.turn);
             l.stored.summary.ask_before = from.ask_before;
+            l.stored.character = character;
+            l.stored.summary.character = Applied::of(l.stored.character(&book));
             if let Some((session, turn)) = fork {
                 l.stored.host_session = Some(session);
-                l.fork = Some(turn);
+                l.stored.fork = Some(turn);
             }
             l.stored.clone()
         };
@@ -125,4 +122,10 @@ impl Chat {
         let site = nightshift_infra::site::Site::open(project, Some(name)).ok()?;
         Some(nightshift_infra::handoff::brief(&site))
     }
+}
+
+/// The host's own name for the last turn in `events`, which a fork is made through.
+fn last_host_turn(events: &[Value]) -> Option<String> {
+    let turn = events.iter().rfind(|v| v["kind"] == "host-turn")?;
+    turn["id"].as_str().map(str::to_owned)
 }

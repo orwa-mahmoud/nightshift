@@ -183,4 +183,15 @@ describe("files and records in a message", () => {
     expect(calls.at(-1)).toMatchObject({ method: "DELETE", url: CHAT_PATHS.attachment("s1", "at1") });
     expect(box).toHaveValue("Look");
   });
+
+  it("takes a file off that the server no longer keeps, so the message can go", async () => {
+    open();
+    const box = await screen.findByRole("textbox", { name: "Write a message" });
+    fireEvent.paste(box, { clipboardData: { files: [new File(["png"], "shot.png", { type: "image/png" })], getData: () => "" } });
+    await screen.findByText("Goes as an image");
+    const answer = globalThis.fetch;
+    vi.stubGlobal("fetch", (...asked: Parameters<typeof fetch>) => (asked[1]?.method === "DELETE" ? Promise.resolve(Response.json({ error: ERROR_CODES.notFound }, { status: HTTP_STATUS.notFound })) : answer(...asked)));
+    await userEvent.click(screen.getByRole("button", { name: "Remove shot.png" }));
+    await waitFor(() => { expect(screen.queryByTestId("attachment")).toBeNull(); });
+  });
 });

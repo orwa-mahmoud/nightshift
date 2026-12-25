@@ -9,7 +9,8 @@ import { agentOf, connectionOf, modelOf, overviewOf } from "../../../test/agents
 import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { ChatView } from "./ChatView";
-import { diffLines, filesFound, threadOf } from "./chat-thread";
+import { threadOf } from "./chat-thread";
+import { diffLines, filesFound } from "./tool-call";
 import { Thread } from "./Thread";
 
 const AT = "2026-12-13T02:00:00Z";
@@ -130,6 +131,28 @@ describe("a conversation as it happened", () => {
     expect(screen.getAllByTestId("tool-output")[0]).toHaveTextContent("1 failed");
     expect(screen.getByTestId("tool-query")).toHaveTextContent("Searched for Titel");
     expect(screen.getByTestId("tool-files")).toHaveTextContent("src/export.tssrc/import.ts");
+  });
+
+  it("names the files a list of changes edits, with the lines of each", async () => {
+    const changes = [
+      { path: "src/new.ts", kind: { type: "add" }, diff: "const a = 1;\n" },
+      { path: "src/export.ts", kind: { type: "update", move_path: null }, diff: "@@ -1,2 +1,2 @@\n const z = 9;\n-Titel\n+Title\n" },
+    ];
+    renderWithProviders(<Thread items={threadOf([kept(1, { kind: "tool-call", id: "t1", name: "file change", input: { changes } })])} host="codex" showTools />);
+    const line = await screen.findByTestId("tool-call");
+    expect(line).toHaveTextContent("File changesrc/new.ts, src/export.ts");
+    fireEvent.click(within(line).getByRole("button"));
+    const drawn = screen.getAllByTestId("tool-diff").map((diff) => [...diff.children].map((each) => each.textContent));
+    expect(drawn).toEqual([["+ const a = 1;"], ["  @@ -1,2 +1,2 @@", "  const z = 9;", "- Titel", "+ Title"]]);
+  });
+
+  it("says what a search looks for, and where, also when it names its folder first", async () => {
+    renderWithProviders(<Thread items={threadOf([kept(1, { kind: "tool-call", id: "t1", name: "Grep", input: { path: "src/chat", pattern: "Titel" } })])} host="claude" showTools />);
+    const line = await screen.findByTestId("tool-call");
+    expect(line).toHaveTextContent("GrepTitel");
+    fireEvent.click(within(line).getByRole("button"));
+    expect(screen.getByTestId("tool-query")).toHaveTextContent("Searched for Titel");
+    expect(screen.getByTestId("call-fields")).toHaveTextContent("path src/chat");
   });
 
   it("shows a running call with its time, and a turn cut short with the reply as far as it got", async () => {
@@ -253,7 +276,8 @@ describe("a conversation as it happened", () => {
   it("reads an edit's changed lines and a search's files", () => {
     expect(diffLines("", "new")).toEqual([{ sign: "+", text: "new" }]);
     expect(diffLines("a\nb", "a\nb")).toEqual([{ sign: " ", text: "a" }, { sign: " ", text: "b" }]);
-    expect(filesFound("src/a.ts:3:x\nno match here\nsrc/a.ts:9:y\ndocs/b.md")).toEqual(["src/a.ts", "docs/b.md"]);
+    expect(filesFound("src/a.ts:3:x\n\nsrc/a.ts:9:y\ndocs/b.md")).toEqual(["src/a.ts", "docs/b.md"]);
+    expect(filesFound("src/a.ts:3:x\nMakefile:9:y")).toEqual([]);
   });
 });
 
@@ -274,7 +298,57 @@ describe("a conversation that loses its connection", () => {
   const quiet = window.EventSource;
   afterEach(() => {
     window.EventSource = quiet;
+    SpokenEventSource.last = null;
     vi.unstubAllGlobals();
+  });
+
+  /** Opens a conversation `answer` tells of, and speaks through its live stream. */
+  const open = async (answer: () => SessionDetail | Promise<SessionDetail>) => {
+    window.EventSource = SpokenEventSource as unknown as typeof EventSource;
+    stubFetch(async ({ url }) => {
+      if (url === "/api/chat/sessions") return Response.json({ hosts: ["claude"], sessions: [SESSION] });
+      if (url === "/api/agents") return Response.json(overviewOf(["claude"], { titles: { claude: "Claude Code" } }));
+      if (url === "/api/settings") return Response.json({ settings: { voice: DEFAULT_VOICE, showToolCalls: true }, hasOwnBackground: false });
+      return url === "/api/chat/sessions/s1" ? Response.json(await answer()) : new Response(null, { status: 404 });
+    });
+    renderWithProviders(
+      <MemoryRouter>
+        <ChatView sessionId="s1" place="page" />
+      </MemoryRouter>,
+    );
+    await screen.findByText("Go on.");
+    // The app asks the other tabs whether one keeps the stream before it opens its own.
+    await waitFor(() => { expect(SpokenEventSource.last).not.toBeNull(); });
+    return (seq: number, event: ChatEvent) => {
+      act(() => { SpokenEventSource.last?.dispatchEvent(new MessageEvent("chat", { data: JSON.stringify({ type: "chat", sessionId: "s1", session: SESSION, turn: 1, at: AT, seq, event }) })); });
+    };
+  };
+  const SESSION: SessionDetail["session"] = { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "Go on", state: "working", askBefore: "writes", createdAt: AT, character: { character: null, from: null } };
+  const ASKED = kept(1, { kind: "message", role: "user", text: "Go on." });
+  const START: SessionDetail = { session: SESSION, entries: [], pending: [], events: [ASKED], lastSeq: 1, turn: 1, partial: "", thinking: "", queue: { revision: 0, mode: "each", messages: [] } };
+
+  it("catches up with a reply still being written after a break, however fast its pieces come", async () => {
+    const answers: ((detail: SessionDetail) => void)[] = [];
+    const say = await open(() => (screen.queryByText("Go on.") === null ? START : new Promise<SessionDetail>((resolve) => { answers.push(resolve); })));
+    say(4, { kind: "text-delta", text: "three " });
+    await waitFor(() => { expect(answers).toHaveLength(1); });
+    say(5, { kind: "text-delta", text: "four " });
+    say(6, { kind: "text-delta", text: "five" });
+    answers[0]?.({ ...START, lastSeq: 4, partial: "one two three " });
+    expect(await screen.findByText("one two three four five")).toBeInTheDocument();
+    expect(answers).toHaveLength(1);
+  });
+
+  it("shows what follows once the app stopped in the middle of a reply and counts on from what it had kept", async () => {
+    let detail = START;
+    const say = await open(() => detail);
+    for (let seq = 2; seq < 9; seq += 1) say(seq, { kind: "text-delta", text: "word " });
+    detail = { ...START, events: [ASKED, kept(2, { kind: "message", role: "assistant", text: "All of it is done." })], lastSeq: 2 };
+    act(() => { SpokenEventSource.last?.dispatchEvent(new Event("open")); });
+    act(() => { SpokenEventSource.last?.dispatchEvent(new Event("open")); });
+    expect(await screen.findByText("All of it is done.")).toBeInTheDocument();
+    say(3, { kind: "message", role: "assistant", text: "And one thing more." });
+    expect(await screen.findByText("And one thing more.")).toBeInTheDocument();
   });
 
   it("adds what follows on, drops what it has seen, and asks again after a gap or a break", async () => {

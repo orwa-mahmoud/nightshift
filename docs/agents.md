@@ -30,6 +30,9 @@ Under `## Shift` in a plan, for the whole shift:
 `none` means the Coordinator works alone. Reviewers, Judges and the Builders of a competition are outside
 that number.
 
+The Coordinator works too, beside its Builders, and merges each one's work as soon as it ends. With a line
+`- Coordinator: directs only` it builds nothing itself, and waits while as many Builders work as allowed.
+
 On one item, or for every item when the line stands in the contract:
 
 ```text

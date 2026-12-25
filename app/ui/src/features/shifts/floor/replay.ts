@@ -17,17 +17,17 @@ export const STATION_STATES = {
 export type StationState = (typeof STATION_STATES)[keyof typeof STATION_STATES];
 
 export const WORKER_STATES = { working: "working", paused: "paused", away: "away" } as const;
-export type WorkerState = (typeof WORKER_STATES)[keyof typeof WORKER_STATES];
+type WorkerState = (typeof WORKER_STATES)[keyof typeof WORKER_STATES];
 
 export const COORDINATOR = "coordinator";
 
 /** What an agent on the floor is there for, as its moments say. */
-export type HelperRole = NonNullable<TimelineEvent["role"]>;
+type HelperRole = NonNullable<TimelineEvent["role"]>;
 /** Who stands on the floor: the coordinator, or an agent in one of its roles. */
 export type WorkerRole = typeof COORDINATOR | HelperRole;
 
 /** Items each item comes after, by id. */
-export type ItemOrder = TimelineResponse["after"];
+type ItemOrder = TimelineResponse["after"];
 
 /** An agent that left an item before it was done, and why, as the records say it. */
 export interface Exit {
@@ -188,8 +188,9 @@ type Apply = (floor: Floor, event: TimelineEvent, station: MutableStation | unde
 
 /** What each kind of moment changes on the floor. */
 const APPLY: Readonly<Record<TimelineKind, Apply>> = {
-  // A shift that starts again after a clock-out is working again.
+  // A shift that starts again after a clock-out or a usage limit is working again.
   [TIMELINE_KINDS.start]: (floor) => {
+    floor.paused = false;
     floor.ended = false;
     floor.workers.set(COORDINATOR, coordinatorAt(null, WORKER_STATES.working));
   },

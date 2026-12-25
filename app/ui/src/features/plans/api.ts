@@ -1,3 +1,4 @@
+import { textArgument } from "@shared/catalog/arguments";
 import type { AgentDefaultsResponse, Assignment, ItemAssignment, NewPlan, PlanAgentsResponse, PlanEdit, PlanEditResponse, PlanManaged, PlanManageRequest, PlanResponse, PlanWorkChange, PlanWorkResponse, Seat, SeatRole, StartOptions, TemplatesResponse } from "@contracts/plans";
 import { type Seat as StartSeat, seatOf, seatText } from "@contracts/agents";
 import { PLAN_AGENTS_QUERY, PLAN_PATHS } from "@contracts/plans";
@@ -58,7 +59,7 @@ export const useBranchProblem = (projectId: string, name: string | null) =>
 export const leavePlanRoom = (projectId: string) => sendJson<{ left: boolean }>(fillPath(SHIFT_PATHS.leavePlanRoom, { projectId }), "POST", {});
 
 /** The choices a start is made with: the seat that coordinates (its agent, and the connection, model and effort chosen with it), and the branch and member settings when one is chosen. */
-export interface StartChoices {
+interface StartChoices {
   readonly seat: StartSeat;
   /** The branch to work on, as written; null or empty leaves its name to the Coordinator. */
   readonly branch: string | null;
@@ -94,6 +95,9 @@ export const seatOfChoice = (value: string): Seat => {
   const { host, model, effort } = startSeatOfChoice(value);
   return { host, ...(model === undefined ? {} : { model }), ...(effort === undefined ? {} : { effort }) };
 };
+
+/** A seat with the effort a call gives beside it. */
+export const withEffort = <T extends Seat>(seat: T, effort: unknown): T => (textArgument(effort) === "" ? seat : { ...seat, effort: textArgument(effort) });
 
 export const choiceOfSeat = (seat: Pick<Assignment, "host" | "model"> | null | undefined): string | null => {
   if (seat?.host === undefined || seat.host === "") return null;

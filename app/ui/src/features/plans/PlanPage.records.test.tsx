@@ -2,11 +2,11 @@ import { agentOf, overviewOf } from "../../../test/agents";
 import type { Plan, PlanItem, PlanRoles, AgentDefaults, PlanTeam } from "@contracts/plans";
 import { ITEM_STATES } from "@contracts/plans";
 import { HOOK_STATES, type HookState } from "@contracts/agents";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { NO_LABELS, stubFetch } from "../../../test/fetch-stub";
+import { holdRequests, NO_LABELS, stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { PlanActions } from "./PlanActions";
 import { PlanPage } from "./PlanPage";
@@ -108,8 +108,8 @@ describe("a plan's view", () => {
   it("shows every item of a staged draft before any has an id", async () => {
     items = UNTAGGED;
     start();
-    const cards = await screen.findAllByTestId("plan-item");
-    expect(cards).toHaveLength(26);
+    await waitFor(() => { expect(screen.getAllByTestId("plan-item")).toHaveLength(26); });
+    const cards = screen.getAllByTestId("plan-item");
     expect(cards.map((card) => card.getAttribute("data-number"))).toEqual(UNTAGGED.map((entry) => String(entry.number)));
     expect(cards[25]).toHaveTextContent("26. Staged item");
     // Reading the plan asks for nothing that writes.
@@ -197,6 +197,24 @@ describe("a plan's view", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Start in the background" }));
     await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/shifts", body: { plan: "draft", host: "claude", background: true, model: "opus", effort: "high", branch: "shift/retry-the-export", settings: "one-core" } }]); });
     await waitFor(() => { expect(router.state.location).toMatchObject({ pathname: "/projects/p1/shifts/draft" }); });
+  });
+
+  it("leaves a person who went to another page while the agent came up where they are", async () => {
+    items = MIXED;
+    const router = start();
+    await screen.findAllByTestId("plan-item");
+    await userEvent.click(screen.getByRole("button", { name: "Start this plan" }));
+    const go = within(await screen.findByTestId("start-dialog")).getByRole("button", { name: "Start in the background" });
+    await waitFor(() => { expect(go).toBeEnabled(); });
+    const answer = holdRequests("POST");
+    await userEvent.click(go);
+    await act(() => router.navigate("/projects/p1"));
+    // An action is answered once the screen had its half second to catch up with it.
+    await act(async () => {
+      answer();
+      await new Promise((resolve) => { setTimeout(resolve, 700); });
+    });
+    expect(router.state.location.pathname).toBe("/projects/p1");
   });
 
   it("says what is wrong with a branch name before the start, keeps both texts, and sends only the one chosen", async () => {

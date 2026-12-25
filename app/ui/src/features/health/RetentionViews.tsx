@@ -1,3 +1,4 @@
+import { OnwardArrow } from "@shared/ui/reading-arrows";
 import type { RetentionApplied, RetentionCandidate, RetentionExported, RetentionPolicy, RetentionPreview, RetentionRestored, RetentionSkipped } from "@contracts/health";
 import { NAMESPACES } from "@core/constants";
 import { leftToRight } from "@core/direction";
@@ -56,26 +57,28 @@ export const StorageView = ({ preview }: Readonly<{ preview: RetentionPreview }>
   if (held.length === 0) return null;
   return (
     <Part title={t("retention.storage")}>
-      <Table data-testid="retention-storage">
-        <Table.Thead>
-          <Table.Tr>
-            <Table.Th>{t("retention.category")}</Table.Th>
-            <Table.Th>{t("retention.items")}</Table.Th>
-            <Table.Th>{t("retention.files")}</Table.Th>
-            <Table.Th>{t("retention.size")}</Table.Th>
-          </Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>
-          {held.map((one) => (
-            <Table.Tr key={one.category} data-testid="retention-storage-row">
-              <Table.Td>{t(`retention.categories.${one.category}`)}</Table.Td>
-              <Table.Td>{format.number(one.items)}</Table.Td>
-              <Table.Td>{format.number(one.files)}</Table.Td>
-              <Table.Td>{format.bytes(one.bytes)}</Table.Td>
+      <Table.ScrollContainer minWidth={360}>
+        <Table data-testid="retention-storage">
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>{t("retention.category")}</Table.Th>
+              <Table.Th>{t("retention.items")}</Table.Th>
+              <Table.Th>{t("retention.files")}</Table.Th>
+              <Table.Th>{t("retention.size")}</Table.Th>
             </Table.Tr>
-          ))}
-        </Table.Tbody>
-      </Table>
+          </Table.Thead>
+          <Table.Tbody>
+            {held.map((one) => (
+              <Table.Tr key={one.category} data-testid="retention-storage-row">
+                <Table.Td>{t(`retention.categories.${one.category}`)}</Table.Td>
+                <Table.Td>{format.number(one.items)}</Table.Td>
+                <Table.Td>{format.number(one.files)}</Table.Td>
+                <Table.Td>{format.bytes(one.bytes)}</Table.Td>
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
+      </Table.ScrollContainer>
       <Text size="xs" c="dimmed">
         {t("retention.storageNote")}
       </Text>
@@ -255,9 +258,7 @@ export const KeptView = ({ preview, where }: Readonly<{ preview: RetentionPrevie
             <Row key={`${one.from} ${one.to}`} testId="retention-missing">
               <Group gap="xs" wrap="wrap">
                 <PathText path={where(one.from)} />
-                <Text size="sm" dir="ltr">
-                  →
-                </Text>
+                <OnwardArrow size={16} />
                 <PathText path={where(one.to)} />
               </Group>
               <Text size="sm" c={one.expiredOn === null ? "red" : "dimmed"}>
