@@ -1,7 +1,7 @@
 import { HTTP_STATUS } from "@contracts/api";
 import { sessionHeaders, withPass } from "@shared/api/session";
 import { PathText } from "@shared/ui/PathText";
-import { Button, Group, Image, Paper, Stack, Text } from "@mantine/core";
+import { Button, Group, Image, Paper, Stack, Text, UnstyledButton } from "@mantine/core";
 import { IconAlertTriangle, IconFileOff } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -42,9 +42,13 @@ interface Props {
   readonly optional?: boolean;
   /** For a picture that is drawn anew while its shift runs: each other number loads it again, and the last one stays until it is there. */
   readonly version?: number | undefined;
+  /** Opens the picture full screen; left out, a click on the picture does nothing. */
+  readonly onOpen?: (() => void) | undefined;
+  /** The name of the button that opens the picture; used only with `onOpen`. */
+  readonly openLabel?: string | undefined;
 }
 
-const Frame = ({ src, label, fileName = "", optional = false, version }: Readonly<Props>) => {
+const Frame = ({ src, label, fileName = "", optional = false, version, onOpen, openLabel }: Readonly<Props>) => {
   const { t } = useTranslation();
   const [state, setState] = useState<ImageState>(IMAGE_STATES.loading);
   const [attempt, setAttempt] = useState(0);
@@ -68,18 +72,35 @@ const Frame = ({ src, label, fileName = "", optional = false, version }: Readonl
       <Stack gap="xs">
         {!broken && (
           <Paper radius="sm" p="xs" bg="white" style={{ overflowX: "auto" }}>
-            <Image
-              key={attempt}
-              src={withPass(addressOf(src, attempt, version))}
-              alt={label === "" ? fileName : label}
-              fit="contain"
-              w="auto"
-              maw="100%"
-              onLoad={() => { setState(IMAGE_STATES.shown); }}
-              onError={() => {
-                void reasonOf(src).then(setState);
-              }}
-            />
+            {onOpen === undefined ? (
+              <Image
+                key={attempt}
+                src={withPass(addressOf(src, attempt, version))}
+                alt={label === "" ? fileName : label}
+                fit="contain"
+                w="auto"
+                maw="100%"
+                onLoad={() => { setState(IMAGE_STATES.shown); }}
+                onError={() => {
+                  void reasonOf(src).then(setState);
+                }}
+              />
+            ) : (
+              <UnstyledButton onClick={onOpen} aria-label={openLabel ?? (label === "" ? fileName : label)} data-testid="evidence-open" style={{ display: "block", width: "100%" }}>
+                <Image
+                  key={attempt}
+                  src={withPass(addressOf(src, attempt, version))}
+                  alt=""
+                  fit="contain"
+                  w="auto"
+                  maw="100%"
+                  onLoad={() => { setState(IMAGE_STATES.shown); }}
+                  onError={() => {
+                    void reasonOf(src).then(setState);
+                  }}
+                />
+              </UnstyledButton>
+            )}
           </Paper>
         )}
         {broken && (
@@ -94,9 +115,17 @@ const Frame = ({ src, label, fileName = "", optional = false, version }: Readonl
           </Group>
         )}
         <Group component="figcaption" gap="xs" justify="space-between" wrap="nowrap">
-          <Text size="sm" fw={500} truncate>
-            {label === "" ? fileName : label}
-          </Text>
+          {onOpen !== undefined && broken ? (
+            <UnstyledButton onClick={onOpen} aria-label={openLabel ?? (label === "" ? fileName : label)} data-testid="evidence-open">
+              <Text size="sm" fw={500} truncate>
+                {label === "" ? fileName : label}
+              </Text>
+            </UnstyledButton>
+          ) : (
+            <Text size="sm" fw={500} truncate>
+              {label === "" ? fileName : label}
+            </Text>
+          )}
           {fileName !== "" && <PathText path={fileName} size="xs" c="dimmed" />}
         </Group>
       </Stack>

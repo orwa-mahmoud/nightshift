@@ -365,7 +365,18 @@
       "after": "之后",
       "measure": "测量",
       "change": "变化",
-      "missing": "缺失"
+      "missing": "缺失",
+      "all": "全部证据",
+      "open": "打开{{name}}",
+      "previous": "上一件",
+      "next": "下一件",
+      "place": "{{position}} / {{total}}",
+      "pair": "之前和之后",
+      "zoomIn": "放大",
+      "zoomOut": "缩小",
+      "zoomReset": "重置缩放",
+      "empty": "这个班次没有可显示的图片或片段。",
+      "reading": "正在读取证据…"
     },
     "ran": {
       "show": "显示运行记录",

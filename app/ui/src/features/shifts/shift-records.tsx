@@ -1,15 +1,20 @@
-import type { EvidenceLink, ReceiptLink, ShiftDetail } from "@contracts/shifts";
+import type { EvidenceLink, ReceiptDocument, ReceiptLink, ShiftDetail } from "@contracts/shifts";
 import { DESTINATION_KINDS } from "@contracts/delegation";
-import { RECEIPT_KINDS } from "@contracts/shifts";
-import { NAMESPACES } from "@core/constants";
+import { RECEIPT_KINDS, SHIFT_PATHS } from "@contracts/shifts";
+import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Button, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
 import { GUIDE_TARGET_ATTRIBUTE, guideTarget } from "@shared/delegation/guidance";
+import { getJson } from "@shared/api/client";
+import { fillPath } from "@shared/api/paths";
 import type { BlockContext } from "@shared/markdown/Blocks";
 import { Blocks } from "@shared/markdown/Blocks";
 import { InlineText } from "@shared/markdown/InlineText";
-import { parseBlocks } from "@shared/markdown/parse";
+import { parseBlocks, sectionKey } from "@shared/markdown/parse";
 import { useReceipt } from "@shared/records/api";
+import { entriesOfBlocks, type EvidenceEntry } from "@shared/records/evidence-entries";
+import { EvidenceViewer } from "@shared/records/EvidenceViewer";
 import { useReceiptLabel } from "@shared/records/receipt-label";
+import { RECEIPT_SECTIONS, receiptParts } from "@shared/records/receipt-parts";
 import { linkedPath, MARKDOWN_FILE, recordFileUrl, recordLinks } from "@shared/records/paths";
 import { ReceiptView } from "@shared/records/ReceiptView";
 import type { RecordEntry } from "@shared/records/RecordReader";
@@ -21,7 +26,8 @@ import { WHOLE_TITLE } from "@shared/ui/whole-title";
 import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
-import { memo, useMemo } from "react";
+import { useQueries } from "@tanstack/react-query";
+import { memo, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 /**
@@ -58,8 +64,71 @@ export const evidenceGroups = (shift: ShiftDetail): readonly EvidenceGroup[] => 
   return [...byFolder.entries()].map(([folder, files]) => ({ folder, receipt: receiptOf(folder), files })).toSorted((a, b) => rank(a) - rank(b));
 };
 
+/** The evidence section of one receipt, or nothing when the receipt has none. */
+const evidenceBlocksOf = (markdown: string) => receiptParts(markdown).sections.find((section) => sectionKey(section.heading) === RECEIPT_SECTIONS.evidence)?.blocks ?? [];
+
+/** Every receipt's viewable evidence, in the receipts' reading order, each entry naming its item. */
+const entriesOfShift = (shift: ShiftDetail, documents: readonly ReceiptDocument[], labelOf: (shift: ShiftDetail, receipt: ReceiptLink) => string): EvidenceEntry[] => {
+  const byId = new Map(documents.map((document) => [document.id, document]));
+  return receiptOrder(shift).flatMap((receipt) => {
+    const document = byId.get(receipt.id);
+    if (document === undefined) return [];
+    return entriesOfBlocks(evidenceBlocksOf(document.markdown), { item: labelOf(shift, receipt), receiptId: receipt.id });
+  });
+};
+
+/** Loads every receipt only after the person asks, then opens the viewer over the shift's evidence. */
+const AllEvidence = ({ projectId, shift }: Readonly<{ projectId: string; shift: ShiftDetail }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const labelOf = useReceiptLabel();
+  const [asked, setAsked] = useState(false);
+  const [openIndex, setOpenIndex] = useState<number | null>(null);
+  const ordered = receiptOrder(shift);
+  const queries = useQueries({
+    queries: ordered.map((receipt) => ({
+      queryKey: QUERY_KEYS.receipt(projectId, shift.id, receipt.id),
+      queryFn: ({ signal }: { signal: AbortSignal }) => getJson<ReceiptDocument>(fillPath(SHIFT_PATHS.receipt, { projectId, shiftId: shift.id, receiptId: receipt.id }), signal),
+      enabled: asked,
+    })),
+  });
+  const pending = asked && queries.some((query) => query.isPending);
+  const documents = queries.flatMap((query) => (query.data === undefined ? [] : [query.data]));
+  const entries = asked && !pending ? entriesOfShift(shift, documents, labelOf) : [];
+  const open = () => {
+    setAsked(true);
+    setOpenIndex(0);
+  };
+  if (asked && !pending && entries.length === 0 && openIndex !== null) {
+    return (
+      <>
+        <Button variant="light" size="xs" onClick={open} data-testid="all-evidence">
+          {t("receipt.evidence.all")}
+        </Button>
+        <Text size="sm" c="dimmed" role="status">{t("receipt.evidence.empty")}</Text>
+      </>
+    );
+  }
+  return (
+    <>
+      <Button variant="light" size="xs" onClick={open} loading={pending} data-testid="all-evidence">
+        {pending ? t("receipt.evidence.reading") : t("receipt.evidence.all")}
+      </Button>
+      <EvidenceViewer
+        projectId={projectId}
+        shiftId={shift.id}
+        entries={entries}
+        openIndex={pending ? null : openIndex}
+        onOpen={(index) => {
+          setOpenIndex(index);
+          if (index === null) setAsked(true);
+        }}
+      />
+    </>
+  );
+};
+
 /** The shift's receipts in reading order, each opening in full view, beside the evidence kept for them; a shift with no evidence gives them the whole width. */
-export const ReceiptList = ({ shift, onOpen }: Readonly<{ shift: ShiftDetail; onOpen: (receiptId: string) => void }>) => {
+export const ReceiptList = ({ shift, projectId, onOpen }: Readonly<{ shift: ShiftDetail; projectId: string; onOpen: (receiptId: string) => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const labelOf = useReceiptLabel();
   const link = (receipt: ReceiptLink) => (
@@ -70,6 +139,7 @@ export const ReceiptList = ({ shift, onOpen }: Readonly<{ shift: ShiftDetail; on
   return (
     <SimpleGrid cols={{ base: 1, md: shift.evidence.length === 0 ? 1 : 2 }} spacing="md">
       <Section title={t("sections.receipts")}>
+        {shift.evidence.length > 0 && <AllEvidence projectId={projectId} shift={shift} />}
         {shift.receipts.length === 0 && <Text c="dimmed">{t("none")}</Text>}
         {receiptOrder(shift).map((receipt) => (
           <Stack key={receipt.id} gap={0} data-testid="receipt-row" {...{ [GUIDE_TARGET_ATTRIBUTE]: guideTarget(DESTINATION_KINDS.receipt, receipt.id) }}>

@@ -369,7 +369,18 @@
       "after": "After",
       "measure": "Measure",
       "change": "Change",
-      "missing": "Missing"
+      "missing": "Missing",
+      "all": "All evidence",
+      "open": "Open {{name}}",
+      "previous": "Previous",
+      "next": "Next",
+      "place": "{{position}} of {{total}}",
+      "pair": "Before and after",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "zoomReset": "Reset zoom",
+      "empty": "This shift has no picture or clip to show.",
+      "reading": "Reading the evidence…"
     },
     "ran": {
       "show": "Show what ran",
