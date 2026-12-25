@@ -16,6 +16,19 @@ describe("a record's Markdown as blocks", () => {
     expect(steps.ordered).toBe(true);
   });
 
+  it("keeps the underscores of a name in any script, and reads those around words as emphasis", () => {
+    const inlineOf = (markdown: string) => parseBlocks(markdown).flatMap((block) => (block.kind === "paragraph" ? block.inline : []));
+    for (const name of ["night_report_final.md", "отчёт_за_март.md", "تقرير_شهر_مارس.md", "報告_三月_最終.md"]) expect(inlineOf(name)).toEqual([{ kind: "text", text: name }]);
+    expect(inlineOf("Это _важно_.")[1]).toEqual({ kind: "emphasis", children: [{ kind: "text", text: "важно" }] });
+  });
+
+  it("ends an address at the punctuation of any script, where no space follows it", () => {
+    const linksIn = (markdown: string) => parseBlocks(markdown).flatMap((block) => (block.kind === "paragraph" ? block.inline.flatMap((run) => (run.kind === "link" ? [run.href] : [])) : []));
+    expect(linksIn("请看 https://example.com/docs。然后运行（https://example.com/a?b=1）、https://example.com/c，完成。")).toEqual(["https://example.com/docs", "https://example.com/a?b=1", "https://example.com/c"]);
+    expect(linksIn("انظر https://example.com/docs، ثم \"https://example.com/a\".")).toEqual(["https://example.com/docs", "https://example.com/a"]);
+    expect(linksIn("https://ar.wikipedia.org/wiki/مصباح")).toEqual(["https://ar.wikipedia.org/wiki/مصباح"]);
+  });
+
   it("reads a comment quoted as code as the record's own words, and loses none of the lines after it", () => {
     const [quoted, ran, code, last] = parseBlocks("The `<!-- id: a1 -->` mark and `ns plan`. <!-- id: b2 -->\n\n| Command | Said |\n| --- | --- |\n| `grep '<!--' a.md` | <!-- usage |\n| `cargo test` | passed |\n\n```html\n<!-- kept -->\n```\n\nShown <!-- for\ntools --> last.");
     expect(quoted?.kind === "paragraph" ? quoted.inline : null).toEqual([
