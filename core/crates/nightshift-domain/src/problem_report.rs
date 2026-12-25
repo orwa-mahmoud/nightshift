@@ -15,18 +15,23 @@ pub const URL_MAX: usize = 8_000;
 /// The issue form this report fills.
 pub const TEMPLATE: &str = "bug_report.yml";
 
-/// The dropdown options of the form, in the form's own words.
+/// What the form starts every title with.
+const TITLE_START: &str = "[bug]: ";
+
+/// The longest a title's sentence is.
+const TITLE_MAX: usize = 90;
+
+/// The agents, in the form's own words.
 pub const HARNESS_CLAUDE: &str = "Claude Code";
 pub const HARNESS_CODEX: &str = "OpenAI Codex";
 pub const HARNESS_CURSOR: &str = "Cursor";
 pub const HARNESS_ANTIGRAVITY: &str = "Google Antigravity";
-pub const HARNESS_OTHER: &str = "Other or multiple hosts (identify below)";
+pub const HARNESS_OTHER: &str = "Several agents or another (named below)";
 
 /// What the form is filled from. The first four are the computer's own facts; the rest is text
 /// somebody wrote, and is cleaned.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Facts {
-    /// The form's exact harness option.
     pub harness: String,
     pub version: String,
     pub host_version: String,
@@ -57,6 +62,7 @@ pub struct Report {
 /// Every field the form requires, by the form's own ids.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fields {
+    pub title: String,
     pub harness: String,
     pub version: String,
     pub host_version: String,
@@ -68,8 +74,9 @@ pub struct Fields {
 impl Fields {
     /// The fields in the order the form lists them.
     #[must_use]
-    pub fn pairs(&self) -> [(&'static str, &str); 6] {
+    pub fn pairs(&self) -> [(&'static str, &str); 7] {
         [
+            ("title", self.title.as_str()),
             ("harness", self.harness.as_str()),
             ("version", self.version.as_str()),
             ("host-version", self.host_version.as_str()),
@@ -80,8 +87,7 @@ impl Fields {
     }
 }
 
-/// The form's harness option for the agents a report is about: the last one for several, and for one
-/// the form does not list.
+/// What the form's harness field says for the agents a report is about.
 #[must_use]
 pub fn harness_of(hosts: &[&str]) -> &'static str {
     match hosts {
@@ -99,12 +105,14 @@ pub fn harness_of(hosts: &[&str]) -> &'static str {
 pub fn write(facts: &Facts, private: &Private, repository: &str) -> Report {
     let mut kinds = BTreeSet::new();
     let masks = Masks::new(private, repository);
+    let what_happened = clean(&facts.happened, &masks, &mut kinds);
     let mut fields = Fields {
+        title: title(&what_happened),
         harness: facts.harness.clone(),
         version: facts.version.clone(),
         host_version: facts.host_version.clone(),
         environment: facts.environment.clone(),
-        what_happened: clean(&facts.happened, &masks, &mut kinds),
+        what_happened,
         repro: clean(
             &format!("Steps:\n{}\n\nError:\n{}", facts.steps, facts.error),
             &masks,
@@ -121,6 +129,18 @@ pub fn write(facts: &Facts, private: &Private, repository: &str) -> Report {
         removed,
         url,
     }
+}
+
+/// The form's title for what happened: its first sentence, cut at a length a list shows whole.
+fn title(happened: &str) -> String {
+    let line = happened.lines().next().unwrap_or("");
+    let sentence = line.split_once(". ").map_or(line, |(first, _)| first);
+    let shown = sentence.trim_end_matches('.');
+    let mut cut: String = shown.chars().take(TITLE_MAX).collect();
+    if shown.chars().count() > TITLE_MAX {
+        cut.push('…');
+    }
+    format!("{TITLE_START}{cut}")
 }
 
 fn with_line(text: &str, line: &str) -> String {
@@ -568,6 +588,10 @@ mod tests {
             assert!(report.url.contains(&format!("{id}=")), "{id}");
         }
         assert_eq!(report.fields.harness, HARNESS_CURSOR);
+        assert_eq!(
+            report.fields.title,
+            "[bug]: The Health page stayed empty after a check"
+        );
         assert!(report.url.len() <= URL_MAX);
     }
 
@@ -747,7 +771,7 @@ mod tests {
         assert_eq!(harness_of(&["antigravity"]), "Google Antigravity");
         assert_eq!(
             harness_of(&["claude", "cursor"]),
-            "Other or multiple hosts (identify below)"
+            "Several agents or another (named below)"
         );
     }
 }

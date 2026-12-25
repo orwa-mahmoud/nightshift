@@ -88,6 +88,7 @@
   },
   "openForm": "GitHub पर फ़ॉर्म खोलें",
   "reportFields": {
+    "title": "शीर्षक",
     "harness": "होस्ट प्रोग्राम",
     "version": "प्लगइन संस्करण",
     "hostVersion": "होस्ट, संस्करण और इंटरफ़ेस",

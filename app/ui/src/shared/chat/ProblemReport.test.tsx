@@ -9,7 +9,7 @@ import { hideReport } from "./problem-report";
 
 const REPORT = {
   url: "https://github.com/orwa-mahmoud/nightshift/issues/new?template=bug_report.yml&harness=Cursor&version=1.0.0&host-version=Cursor&environment=macOS&what-happened=failed&repro=steps",
-  fields: { harness: "Cursor", version: "1.0.0", "host-version": "Cursor 1, the app", environment: "macOS with zsh", "what-happened": "The Health page stayed empty.", repro: "Steps:\nOpen Health.\n\nError:\nThe findings did not load." },
+  fields: { title: "[bug]: The Health page stayed empty", harness: "Cursor", version: "1.0.0", "host-version": "Cursor 1, the app", environment: "macOS with zsh", "what-happened": "The Health page stayed empty.", repro: "Steps:\nOpen Health.\n\nError:\nThe findings did not load." },
   removed: ["project", "folder"],
 };
 

@@ -87,6 +87,7 @@
   },
   "openForm": "GitHub でフォームを開く",
   "reportFields": {
+    "title": "タイトル",
     "harness": "ホスト",
     "version": "プラグインの版",
     "hostVersion": "ホスト、版、画面",

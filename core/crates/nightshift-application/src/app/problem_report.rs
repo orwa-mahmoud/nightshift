@@ -52,6 +52,7 @@ pub fn write(project_id: &str, body: &Value) -> Result<Value, ReportError> {
     Ok(json!({
         "url": report.url,
         "fields": {
+            "title": report.fields.title,
             "harness": report.fields.harness,
             "version": report.fields.version,
             "host-version": report.fields.host_version,

@@ -5,8 +5,9 @@ import { useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { hideReport, shownReport, subscribeReport } from "./problem-report";
 
-const FIELD_ORDER = ["harness", "version", "host-version", "environment", "what-happened", "repro"] as const;
+const FIELD_ORDER = ["title", "harness", "version", "host-version", "environment", "what-happened", "repro"] as const;
 const FIELD_LABEL = {
+  title: "reportFields.title",
   harness: "reportFields.harness",
   version: "reportFields.version",
   "host-version": "reportFields.hostVersion",

@@ -92,6 +92,7 @@
   },
   "openForm": "افتح النموذج على GitHub",
   "reportFields": {
+    "title": "العنوان",
     "harness": "البرنامج المضيف",
     "version": "إصدار الإضافة",
     "hostVersion": "المضيف والإصدار والواجهة",

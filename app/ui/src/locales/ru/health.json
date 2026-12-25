@@ -90,6 +90,7 @@
   },
   "openForm": "Открыть форму на GitHub",
   "reportFields": {
+    "title": "Заголовок",
     "harness": "Программа",
     "version": "Версия плагина",
     "hostVersion": "Программа, версия и интерфейс",

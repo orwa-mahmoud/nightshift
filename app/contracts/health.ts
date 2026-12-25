@@ -277,6 +277,7 @@ export interface ProblemReportRequest {
 export interface ProblemReportResponse {
   readonly url: string;
   readonly fields: {
+    readonly title: string;
     readonly harness: string;
     readonly version: string;
     readonly "host-version": string;

@@ -87,6 +87,7 @@
   },
   "openForm": "在 GitHub 上打开表单",
   "reportFields": {
+    "title": "标题",
     "harness": "宿主程序",
     "version": "插件版本",
     "hostVersion": "宿主、版本和界面",
