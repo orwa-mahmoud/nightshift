@@ -302,4 +302,22 @@ describe("a project's drafts", () => {
     expect(await screen.findByTestId("draft-view")).toHaveTextContent("Spring");
     expect(router.state.location.search).toBe("?tab=drafts&state=planned");
   });
+
+  it("says in the open draft why its priority could not change", async () => {
+    refusal = "the lock is busy";
+    show("/projects/p1?tab=drafts&highlight=draft%3Ala1p");
+    const view = within(await screen.findByTestId("draft-view"));
+    await userEvent.click(view.getByRole("button", { name: "Priority: High. Change it" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Critical" }));
+    expect(await view.findByRole("alert")).toHaveTextContent("the lock is busy");
+  });
+
+  it("closes the open draft once it is dropped, so the page says where it went", async () => {
+    show("/projects/p1?tab=drafts&highlight=draft%3Ala1p");
+    await userEvent.click(within(await screen.findByTestId("draft-view")).getByRole("button", { name: "More actions: Fix the lamp" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Drop" }));
+    await userEvent.click(within(await screen.findByRole("dialog", { name: /Drop/ })).getByRole("button", { name: "Drop" }));
+    await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
+    expect(screen.getByRole("status")).toBeInTheDocument();
+  });
 });
