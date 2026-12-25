@@ -124,7 +124,7 @@ const codeAt = (source: string, at: number): InlineMatch | null => {
 /** The runs other than code, in the order they are tried where a run could start. */
 const INLINE_RULES: readonly InlineRule[] = [
   { pattern: new RegExp(IMAGE, "y"), run: (match) => ({ kind: "image", alt: match[1] ?? "", src: targetOf(match[2]) }) },
-  { pattern: new RegExp(String.raw`\[((?:[^\]\\]|\\.)*)\]\(${TARGET}(?:\s+"[^"]*")?\)`, "y"), run: (match) => ({ kind: "link", href: targetOf(match[2]), children: parseInline(match[1] ?? "") }) },
+  { pattern: new RegExp(String.raw`\[((?:[^[\]\\]|\\.|\[[^[\]]*\])*)\]\(${TARGET}(?:\s+"[^"]*")?\)`, "y"), run: (match) => ({ kind: "link", href: targetOf(match[2]), children: parseInline(match[1] ?? "") }) },
   { pattern: /\*\*(?!\s)((?:(?!\n[ \t]*\n)[^])+?)(?<!\s)\*\*/y, run: (match) => ({ kind: "strong", children: parseInline(match[1] ?? "") }) },
   { pattern: /(?<![\w*])\*(?!\s)([^*]+?)(?<!\s)\*(?![\w*])/y, run: (match) => ({ kind: "emphasis", children: parseInline(match[1] ?? "") }) },
   { pattern: /(?<!\w)_(?!\s)([^_]+?)(?<!\s)_(?!\w)/y, run: (match) => ({ kind: "emphasis", children: parseInline(match[1] ?? "") }) },

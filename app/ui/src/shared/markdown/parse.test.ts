@@ -38,6 +38,13 @@ describe("a record's Markdown as blocks", () => {
     expect(code).toEqual({ kind: "code", language: "text", text: "line | not a table\n- not a list" });
   });
 
+  it("reads a link whose words hold brackets, and leaves a bracket before a link as text", () => {
+    const link = (text: string) => ({ kind: "link", href: "a.md", children: [{ kind: "text", text }] });
+    const inline = (markdown: string) => parseBlocks(markdown).flatMap((block) => (block.kind === "paragraph" ? block.inline : []));
+    expect(inline("[[notice] The shift stopped](a.md)")).toEqual([link("[notice] The shift stopped")]);
+    expect(inline("[see [the page](a.md)")).toEqual([{ kind: "text", text: "[see " }, link("the page")]);
+  });
+
   it("reads code and bold words that a wrapped line breaks, but none over a blank line", () => {
     const [paragraph, list] = parseBlocks("Run `npm run build --if\n  -present`, then **look at\nthe page**. It ends `here.\n\n- one `long\n  command` and more\n");
     expect(paragraph?.kind === "paragraph" ? paragraph.inline : null).toEqual([
