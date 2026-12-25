@@ -56,6 +56,14 @@ leaves your conversation free. Start checks everything before it moves the plan'
 start leaves the plan where it was. Running the same command again finishes a start that was cut short, and
 never makes a second shift.
 
+In a conversation above [`shift.freshSessionAboveTokens`](knobs.md#shift-handoff-and-archive), the first
+stops before the plan moves and offers a fresh session, as `ns start-shift --shift` does before a paused shift
+goes on. It prints what to add to the command for each answer: `--background` for the fresh session, or
+`--no-offer` to stay in this conversation.
+Where no worker of the agent can be started, or one would stop at its first prompt, as Codex's own worker may,
+the fresh session is a new chat, which adds nothing to the command: you run Start there. For an agent of
+another host that cannot be started there, the start is refused.
+
 A shift started from a plan works in a Git worktree of its own, so your checkout stays as it is, unless you
 name the branch you are on: then it works in the checkout itself. The branch is your choice:
 

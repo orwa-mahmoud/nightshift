@@ -43,8 +43,9 @@ brackets.
    `Verified:`.
 2. **Time and tokens** (`usage`) — the whole shift, from the arming mark to the end: the span, working time, paused time split by the reason each pause was recorded under (an owner stop
    or Esc, a usage-limit wait, a revived session), and wall time. The reasons add up to the paused
-   total. Below that, the host's token totals by kind in its own counting, with one sentence on
-   which kinds already contain which. A kind the host does not report reads `unavailable`; a
+   total. A shift worked in the conversation that started it also says how many tokens that
+   conversation already held. Below that, the host's token totals by kind in its own counting, with
+   one sentence on which kinds already contain which. A kind the host does not report reads `unavailable`; a
    measurement the owner turned off (`receipts.usage` or `receipts.duration`) reads `off`. Nothing
    is converted to a price.
 3. **Items** (`items`) — one line per punch-list item with its state, linked to its item receipt

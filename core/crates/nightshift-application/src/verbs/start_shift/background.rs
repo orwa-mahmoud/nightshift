@@ -4,11 +4,13 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
+use nightshift_domain::punch;
 use nightshift_infra::deadline::Ask;
 use nightshift_infra::host_adapter::{hooks_state, HooksState};
 use nightshift_infra::installs::Integration;
 use nightshift_infra::prompt::Prompt;
 use nightshift_infra::said::Said;
+use nightshift_infra::site::Site;
 use nightshift_infra::{
     cast, deadline, hosts, installs, resources, rules_check, shift_log, work_target, worker,
 };
@@ -28,12 +30,17 @@ fn hooks_unseen(host: &str) {
     }
 }
 
+/// The refusal of a start whose shift the Start preflight refuses.
+pub(super) fn not_started() -> u8 {
+    crate::verbs::refuse(
+        "preflight the shift was not started",
+        Some("fix what the preflight named, then run this again"),
+    )
+}
+
 pub(super) fn phases(r: &Run, until: Option<i64>) -> Result<(), u8> {
     let Some(preflight) = r.phase("preflight") else {
-        return Err(crate::verbs::refuse(
-            "preflight the shift was not started",
-            Some("fix what the preflight named, then run this again"),
-        ));
+        return Err(not_started());
     };
     if r.o.background
         && preflight
@@ -179,7 +186,7 @@ fn launch(
     Ok(pid)
 }
 
-/// Start the shift's headless worker and its watchman.
+/// Park the needs the shift denies, then start the shift's headless worker and its watchman.
 pub(super) fn background(r: &Run) -> Result<(), u8> {
     let o = r.o;
     let site = &r.site;
@@ -204,7 +211,10 @@ pub(super) fn background(r: &Run) -> Result<(), u8> {
             Some("run Setup again, then run this again"),
         ));
     }
-    let prompt = cast::told(site, worker::coordinator_prompt(site, &prompt));
+    let prompt = cast::told(
+        site,
+        with_opening(worker::coordinator_prompt(site, &prompt)),
+    );
     let (scope, program) = crate::verbs::host_ready(site, &o.host, "then run this again")?;
     let Ok(work) = work_target::work_target(site) else {
         return Err(crate::verbs::refuse(
@@ -212,6 +222,7 @@ pub(super) fn background(r: &Run) -> Result<(), u8> {
             Some("run ns doctor, then run this again"),
         ));
     };
+    park_the_needs(site)?;
     // The worker's own session names its host: an agent it starts may run on another one.
     std::env::remove_var(hosts::HOST_ENV);
     let pid = launch(r, &program, &project_env, &scope, &prompt, &work)?;
@@ -228,6 +239,50 @@ pub(super) fn background(r: &Run) -> Result<(), u8> {
     }
     r.record_start();
     watchman(r);
+    Ok(())
+}
+
+/// `prompt`, then how Start goes on in a conversation: with the nightshift skill, which a worker told
+/// only of its punch list may never open, then what runs before the first item, the project put on
+/// the list and the bind phase, after the probe the worker's first shell call is. The skill goes by
+/// the name a host lists it under. Claude Code then hands the worker all of it; Codex names the file
+/// for the worker to open. So the file is named too, for a host that lists none or only names the
+/// file, to be read in a call of its own, since a file read beside others can come back cut short.
+/// Only a worker this start launches is told them; a revival's prompt goes without. `prompt` alone
+/// when the plugin's folder is not known.
+fn with_opening(prompt: String) -> String {
+    let Some(root) = nightshift_infra::plugin::root() else {
+        return prompt;
+    };
+    let root = root.display();
+    let ns = format!("\"{root}/runtime/ns\"");
+    format!("{prompt} Load the nightshift:nightshift skill first and follow it. Where this host lists no skill of that name, or lists it as a file to open, read the whole of \"{root}/skills/nightshift/SKILL.md\" instead, in a call of its own. Before the first item, run {ns} projects add, then {ns} start-preflight --phase bind, each as a shell call of its own. When the bind refuses, stop there, and do not start the shift again. A warn line is no refusal: go on to the first item, whatever the explain line after it says.")
+}
+
+/// Park each need an open item's elevation is denied for, as `ns park-needs` does, and list the
+/// gapped items in the shift log, as Start does in a conversation before any item work.
+fn park_the_needs(site: &Site) -> Result<(), u8> {
+    let gaps = nightshift_infra::preflight_needs::assess(site).gaps();
+    if gaps.is_empty() {
+        return Ok(());
+    }
+    let added = crate::verbs::park_needs::park(site).map_err(|why| {
+        crate::verbs::refuse(
+            &format!("parking-lot {why}"),
+            Some("fix what it names, then run this again"),
+        )
+    })?;
+    for need in &added {
+        ok(&format!("parked {}: {}", need.category, need.item));
+    }
+    let gapped: Vec<String> = gaps
+        .iter()
+        .map(|(category, title)| format!("{} ({category})", punch::without_id(title)))
+        .collect();
+    let line = format!("parked for a denied elevation: {}", gapped.join("; "));
+    if let Err(e) = shift_log::append(site, &line) {
+        eprintln!("start-shift: the shift log was not written: {e}");
+    }
     Ok(())
 }
 

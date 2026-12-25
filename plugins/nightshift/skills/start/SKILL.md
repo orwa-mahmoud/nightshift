@@ -1,6 +1,6 @@
 ---
 name: start
-description: Begin or resume a shift from its punch list with no prompts, so scheduled and headless starts behave like interactive ones.
+description: Begin or resume a shift from its punch list, asking nothing but a big conversation's offer of a fresh session, so scheduled and headless starts behave like interactive ones.
 license: MIT
 metadata:
   internal: true
@@ -27,8 +27,8 @@ and no other. Not before a verdict names it.
 
 ## 1. Preflight — one command, one verdict per line
 
-**With work waiting, this asks nothing.** When the owner names a waiting plan, go straight to "Start a plan"
-below, whatever other shifts are doing: each shift has its own folder and worktree.
+**With work waiting, this asks nothing but a big conversation's offer.** When the owner names a waiting plan,
+go straight to "Start a plan" below, whatever other shifts are doing: each shift has its own folder and worktree.
 
 ```bash
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" start-preflight --host claude
@@ -38,8 +38,8 @@ Pass the host you are actually running on (`claude`, `codex`, or `cursor`). Ever
 one verdict, and it explains itself:
 
 - **`ok <topic> <detail>`** — a resolved fact. Report it if the owner asked; otherwise continue.
-- **`warn <topic> <detail>`** — say it once in plain English, then arm anyway. The choice stays the
-  owner's.
+- **`warn <topic> <detail>`** — say it once in plain English, as an update while you go on, then arm
+  anyway: a warning never ends this Start. The choice stays the owner's.
 - **`refuse <topic> <detail>`** — do not arm. Print the `explain` and `repair` lines that follow it
   verbatim and stop.
 
@@ -54,10 +54,46 @@ project, a command without it may mean none or the wrong one. On `refuse shift-s
 `ok shift` line and ask once which of those shifts to resume, then run the preflight again for it. If
 every listed shift is armed, report that and stop.
 
-**A paused shift goes on in place:** the same folder, worktree, branch, receipts and history. A deadline
-that passed while it was paused is named and dropped. Only when the owner gives a new length, run
+**A big conversation is offered a fresh session.** Every call of a shift worked here reads this whole
+conversation again. The `ok conversation-size` line says how many tokens it holds. When it says
+`before anything else`, ask what Start asks anyway first, which shift and, for a plan from teammates, the
+owner's yes (under "Start a plan"), then make the offer before anything else, in one message, as the line
+words it:
+
+- the conversation's size;
+- the one place the line offers, which begins with none of this conversation:
+  - `offer to start the shift in a fresh session in the background`: there, on the model and effort, or the
+    plan's `Main:` agent or the one that worked the shift, as the line names them;
+  - `offer to start the shift in a new chat instead of the background`, or for a Main agent on another host
+    `a new chat on that host instead of the background`, naming that agent: a chat the owner opens and starts
+    the shift in. Give the reason as the line prints it: why the background cannot, or may not, work the
+    shift. Do not offer the background then;
+- that the owner can stay here, unless the line offers no stay.
+
+When the line says to `ask the owner for` the model or the effort, ask before the launch, with the offer.
+The line `… works on another host than this conversation's and cannot be started there: … - …`
+is no offer: relay the reason and the repair as printed, ask nothing, and stop. `nothing is open to start here`
+is no offer either: ask which work to do, and the offer comes with that choice. For a Main agent on another
+host, `… and start the shift in a fresh session in the background` is no offer either: say so, ask nothing,
+and start it as "In the background" under "Start a plan" says.
+
+The owner answers once. A new chat ends this Start: run no `start-shift` for that work here, since
+`--no-offer` would start it in this conversation. Say that the shift has not started, and give the owner the
+line to type in the new chat: `/nightshift:start <name>` on Claude Code and Cursor, `$nightshift:start <name>`
+on Codex, then what else they asked of this start (a branch, a length, settings, an agent), since that chat
+holds none of this one.
+
+With any other answer, every `start-shift` this Start then runs for that work takes it: the answer
+goes in as `--background` or `--no-offer`, for a staged plan the owner picks and for a paused shift's
+`--shift <name> --hours <N>` alike. For the fresh session in the background, start it as "In the background"
+under "Start a plan" says; to stay, go on here.
+
+**A paused shift goes on in place:** the same folder, worktree, branch, receipts and history. One the owner
+wants on another host starts in the background, as "Who works" says. A deadline that passed while it was
+paused is named and dropped. Only when the owner gives a new length, run
 `ns start-shift --shift <name> --host <host> --hours <N>` (or `--until <time>`), which also goes on with
-it, then continue at "Create the marker" in step 4.
+it, then continue at "Create the marker" in step 4. For the background it takes `--host`, `--model` and
+`--effort` only as "In the background" under "Start a plan" says.
 
 Before relying on an approval the punch list or its plan carries, run
 `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" verify`. Relay each `enforced` line verbatim and do not arm
@@ -114,19 +150,59 @@ preflight's. Those steps are done, so set `NIGHTSHIFT_SHIFT` to that name and co
 marker" in step 4. Running it again for the same plan finishes a start that stopped part way and never
 makes a second shift.
 
+In a big conversation it may stop first, before anything moves, with exit 3, which is no refusal: its
+`ok conversation-size` line is the offer, made as step 1 says, and its `ok next` line says what to add to this
+same command for each answer; run it again with the owner's, unless that is a new chat, which ends this Start
+as step 1 says. A `warn plan …` or `warn worker …` line may come before the offer.
+Where it would have asked, it may refuse instead, with exit 1, for a start that no answer would carry on:
+an agent of another host that cannot be started there, or open-ended work whose end has passed or that has none,
+with a `warn passed-deadline` line first for a paused shift whose end passed. Relay each `warn`, `explain`,
+`refuse` and `repair` line of that refusal as printed, and ask nothing for them, then stop.
+
 - **A finished shift is not started again.** The same plan written anew starts as another shift.
 - **Who works.** Pass your own host, unless the plan has a `- Main:` line: then leave `--host` out, since it
-  would win over the plan's choice. When that line names another host than yours, say so and start it in the
-  background.
+  would win over the plan's choice. What the owner names wins over that line: pass the host, model and effort
+  they gave, with your own host beside a model given without one. Without another host, what that line
+  already names adds nothing. When the shift's agent is then on another host than yours, say so and start it
+  in the background.
 - **The branch.** Pass the name the owner gives as `--branch <name>`, used as written; it may be the current
   branch, an existing work branch or a new one, which starts from the remote's default branch. Pass how they
   want it named as `--branch-instruction "<their words>"`. With neither, do not ask: you name it yourself, as
   the `ok branch-name` line below says. Git refuses a branch another worktree holds; relay its message.
 - **A member's settings** ("with my settings", "use bob's settings"): add `--settings <name>`, which lays
   `settings/<name>.json` over the team's rules for that shift alone.
-- **In the background** ("start it in the background", "run it on its own"): add `--background` and stop
-  after relaying its lines. It arms the shift, starts a headless Coordinator and its watchman, and this
-  conversation stays free.
+- **In the background** ("start it in the background", "run it on its own"), or the fresh session in the
+  background the owner chose: one shell call, `ns verify` first when the plan carries an approval, then the
+  start with `--background`. Asked for up front, it needs no offer.
+
+For the background, that one call is:
+
+```bash
+"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" verify && "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" start-shift --plan "<name>" --background
+```
+
+On native Windows, in the PowerShell tool, it is:
+
+```powershell
+& "$NIGHTSHIFT_PLUGIN_ROOT\runtime\windows\ns.ps1" verify; if ($LASTEXITCODE -eq 0) { & "$NIGHTSHIFT_PLUGIN_ROOT\runtime\windows\ns.ps1" start-shift --plan "<name>" --background }
+```
+
+Leave out the `verify` part when the plan carries no approval: `verify &&` in bash, and in PowerShell all but
+the start inside the braces. For a shift with open items, pass `--shift <name>`, its folder's name, in place
+of `--plan "<name>"`.
+Asked for up front, with no offer first, add what "Who works" says, but for a paused shift leave `--host` out
+unless the owner names a host or a model, so that it goes on with the agent of its last background worker.
+When that start says `--host is required`, run it again with the host the owner named, or your own, and the
+model and effort they gave.
+After the owner's yes to the offer, with no `ok next` line, add `--host <host> --model <model> --effort <effort>`
+unless the size line says to `pass start-shift no --host, --model or --effort`: your host, and the model and
+effort the offer named or the owner gave, leaving out what neither named. After an `ok next` line, the start
+in that call is the `start-shift` command that printed it, with what the line names added, and nothing more.
+When the owner named another host, model or effort than the offer, theirs wins over either line: pass it in
+place of the line's, with `--host <host>` beside a model. On another host than the offer's, pass only the
+model and effort they gave with it.
+That call arms the shift, starts a headless Coordinator and its watchman, and says how each went. All that is
+left here is to relay its lines and stop, without looking at the watchman log again. This conversation stays free.
 
 When the plan came from teammates, show the owner what the shift will execute before starting it,
 and wait for their yes: the plan's gate commands, the effective `shift.prepare` and verification profile

@@ -9,6 +9,7 @@ use std::process::Command;
 use serde_json::{json, Value};
 
 use crate::app_start::{App, Person, CLAUDE_COPY};
+use crate::support::without_conversation_ids;
 
 fn git(dir: &Path, args: &[&str]) -> String {
     let out = Command::new("git")
@@ -34,7 +35,8 @@ fn person(name: &str) -> Person {
 }
 
 fn ns(p: &Person, args: &[&str]) -> (String, i32) {
-    let out = Command::new(env!("CARGO_BIN_EXE_ns"))
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+    command
         .args(args)
         .arg("--project")
         .arg(&p.f.project)
@@ -42,9 +44,9 @@ fn ns(p: &Person, args: &[&str]) -> (String, i32) {
         .env_remove("NIGHTSHIFT_SHIFT")
         .env_remove("CLAUDE_PROJECT_DIR")
         .env_remove("CODEX_PROJECT_DIR")
-        .current_dir(&p.f.project)
-        .output()
-        .expect("ns runs");
+        .current_dir(&p.f.project);
+    without_conversation_ids(&mut command);
+    let out = command.output().expect("ns runs");
     (
         String::from_utf8_lossy(&out.stdout).into_owned(),
         out.status.code().unwrap_or(-1),

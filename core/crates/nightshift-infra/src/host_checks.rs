@@ -9,7 +9,7 @@ use serde_json::Value;
 use crate::said::{said, Said};
 use crate::site::Site;
 use crate::verdicts::Verdicts;
-use crate::{prefs, records, work_target};
+use crate::{plan_choice, prefs, records, rules_loader, shifts, work_target};
 
 /// The text that grants a session its permissions in a Claude Code settings file.
 fn grants(text: &str) -> bool {
@@ -77,43 +77,63 @@ fn claude_setting(file: &Path, key: &str) -> Option<bool> {
     re.captures(&text).map(|c| &c[1] == "true")
 }
 
-/// Where a Claude Code worker of this shift reads its grant, and whether it has one.
-pub(crate) fn claude_permissions(site: &Site, target: &Path, v: &mut Verdicts) {
-    let user = claude_user_settings();
-    let mut reads = format!("{}/.claude", target.display());
-    let mut grant: Option<String> = None;
+/// Whether a worker of the shift of `site` starts in a worktree Start has yet to make from the
+/// commit `target` is on, so it reads only what is committed there: the shift works in a worktree
+/// of its own, none is on record yet, and `target` is not on the shift's own branch.
+pub(crate) fn in_new_worktree(site: &Site, target: &Path) -> bool {
     let chosen = site
         .path("shift-branch")
         .filter(|p| p.is_file())
         .and_then(|p| records::first_line(&p))
         .unwrap_or_default();
-    let new_worktree = prefs::pref(site, "shift", "isolation") == "worktree"
+    isolation(site) == "worktree"
         && work_target::shift_worktree_current(site).is_none()
         && crate::checkouts::folder(site).is_none()
         && (chosen.is_empty()
             || crate::git::said(target, &["symbolic-ref", "--quiet", "--short", "HEAD"])
                 .unwrap_or_default()
-                != chosen);
-    if new_worktree {
-        reads = format!(
-            "the new worktree's .claude (committed in {})",
-            target.display()
-        );
-        if crate::git::said(target, &["show", "HEAD:.claude/settings.json"])
-            .is_some_and(|t| grants(&t))
-        {
-            grant = Some(format!(
-                "{}/.claude/settings.json as committed",
-                target.display()
-            ));
-        }
-    } else {
-        grant = ["settings.local.json", "settings.json"]
-            .iter()
-            .map(|f| target.join(".claude").join(f))
-            .find(|f| f.is_file() && fs::read_to_string(f).is_ok_and(|t| grants(&t)))
-            .map(|f| f.display().to_string());
+                != chosen)
+}
+
+/// `shift.isolation` as the shift of `site` reads it. Read for a start, it is where that start's
+/// worker works: a start that writes the shift's own rules, as for a plan it moves or a shift in
+/// hand it starts for the first time, writes where it works into them unless they say already, and
+/// a policy for tonight that says stands over them while the start keeps it. One the start sets
+/// aside is read as absent.
+fn isolation(site: &Site) -> String {
+    let (Some(_), Some(name), Some(own)) = (
+        site.start(),
+        site.selected_shift(),
+        rules_loader::shift_file_path(site),
+    ) else {
+        return prefs::pref(site, "shift", "isolation");
+    };
+    let own_says = plan_choice::read_rules(&own).is_ok_and(|rules| {
+        rules
+            .get("shift")
+            .and_then(|s| s.get("isolation"))
+            .is_some()
+    });
+    let written = !own_says
+        && !shifts::keeps_its_rules(site, &name, &own)
+        && !prefs::shift_answers_at_start(site, "shift", "isolation");
+    match work_target::moved_plan_isolation(site) {
+        Some(moved) if written => moved,
+        _ => prefs::pref_at_start(site, "shift", "isolation"),
     }
+}
+
+/// The Claude Code settings committed in `target`, which a worktree made from its commit holds.
+fn committed_claude_settings(target: &Path) -> Option<String> {
+    crate::git::said(target, &["show", "HEAD:.claude/settings.json"])
+}
+
+/// Where a Claude Code worker from `target` finds its grant, when it has one: `in_repository`, the
+/// repository's settings that grant it, unless Claude Code has not trusted the repository, else the
+/// person's own settings. Beside it, the repository's grant that Claude Code ignores.
+fn claude_grant(target: &Path, in_repository: Option<String>) -> (Option<String>, Option<String>) {
+    let user = claude_user_settings();
+    let mut grant = in_repository;
     let mut ignored = None;
     if grant.is_some() && claude_trusts_repo(target) == Some(false) {
         ignored = grant.take();
@@ -121,6 +141,36 @@ pub(crate) fn claude_permissions(site: &Site, target: &Path, v: &mut Verdicts) {
     if grant.is_none() && user.is_file() && fs::read_to_string(&user).is_ok_and(|t| grants(&t)) {
         grant = Some(user.display().to_string());
     }
+    (grant, ignored)
+}
+
+/// [`claude_grant`] for a worker in a worktree Start has yet to make from `target`, whose
+/// repository's settings are those committed there.
+pub(crate) fn new_worktree_grant(target: &Path) -> (Option<String>, Option<String>) {
+    let committed = committed_claude_settings(target)
+        .is_some_and(|t| grants(&t))
+        .then(|| format!("{}/.claude/settings.json as committed", target.display()));
+    claude_grant(target, committed)
+}
+
+/// Where a Claude Code worker of this shift reads its grant, and whether it has one.
+pub(crate) fn claude_permissions(site: &Site, target: &Path, v: &mut Verdicts) {
+    let user = claude_user_settings();
+    let mut reads = format!("{}/.claude", target.display());
+    let (grant, ignored) = if in_new_worktree(site, target) {
+        reads = format!(
+            "the new worktree's .claude (committed in {})",
+            target.display()
+        );
+        new_worktree_grant(target)
+    } else {
+        let in_folder = ["settings.local.json", "settings.json"]
+            .iter()
+            .map(|f| target.join(".claude").join(f))
+            .find(|f| f.is_file() && fs::read_to_string(f).is_ok_and(|t| grants(&t)))
+            .map(|f| f.display().to_string());
+        claude_grant(target, in_folder)
+    };
     let user = user.display();
     if let Some(at) = grant {
         v.ok(&format!(

@@ -456,7 +456,8 @@ With `DISABLE_TELEMETRY` or `DO_NOT_TRACK` set, Claude Code ignores the startup 
 Three blocks group the settings that are not guards. They are all optional, and an absent key keeps
 the default in the table.
 
-`shift` holds the choices a composition step would otherwise ask for every time.
+`shift` holds the choices a composition step would otherwise ask for every time, except
+`freshSessionAboveTokens`, which Start reads each time it runs.
 
 | Key | Default | Values |
 |---|---|---|
@@ -476,6 +477,7 @@ the default in the table.
 | `autoRemoveMergedWorktrees` | `true` | `true` removes a Builder's worktree by itself once its item is ticked, its work is reviewed, merged in every repository and checked, and nobody uses it. `false` keeps every Builder's worktree, also at Archive. Branches, commits, receipts, reviews and votes stay either way, and `teardown` runs either way |
 | `recordComputerUse` | `true` | Records what the shift [uses of the computer](app.md#what-a-shift-uses-of-the-computer): its memory, processor, disk and agents at work. `false` records nothing, for the project or for one shift with `ns set-rule shift.recordComputerUse false --scope shift`. A change holds from the next sample |
 | `worktreeRoot` | `.nightshift/worktrees` | The folder that holds shift worktrees, relative to the workspace |
+| `freshSessionAboveTokens` | `150000` | How many tokens the conversation Start runs in may hold before Start offers, before anything else, to start the shift in a fresh session: in the background, or in a new chat when no worker can be started in the background or it would stop at its first prompt, as Codex's own worker may. Start reads the size from the host's own record of the conversation, on Claude Code and Codex. `0` never offers. Read each time Start runs, so a shift's policy keeps no copy |
 
 A new workspace verifies nothing, because the gates a new owner has not written yet should not fail
 a shift. Set a profile once you have commands worth running.

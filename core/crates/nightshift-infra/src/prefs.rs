@@ -1,12 +1,12 @@
 //! One owner preference as the shift reads it: tonight's snapshot when it froze the block, the
-//! ending marker for where an ended shift files, else the rules.
-
-use std::fs;
+//! ending marker for where an ended shift files, else the rules. A start reads a snapshot it sets
+//! aside as absent.
 
 use nightshift_domain::policy::ShiftPolicy;
 use nightshift_domain::resolve::frozen_field;
 
 use crate::decisions::ParkNotice;
+use crate::policy_view::{policy_at_start, shift_policy};
 use crate::records;
 use crate::rules_loader::{json_text, load, load_read_only, Strictness};
 use crate::site::Site;
@@ -14,13 +14,20 @@ use crate::site::Site;
 /// The preference `block.key` as text; empty when nothing states it.
 #[must_use]
 pub fn pref(site: &Site, block: &str, key: &str) -> String {
-    pref_as(site, block, key, load)
+    pref_as(site, block, key, &shift_policy(site), load)
 }
 
 /// [`pref`] without the rules read keeping a copy: for a preview that must change nothing.
 #[must_use]
 pub fn pref_read_only(site: &Site, block: &str, key: &str) -> String {
-    pref_as(site, block, key, load_read_only)
+    pref_as(site, block, key, &shift_policy(site), load_read_only)
+}
+
+/// [`pref`] as a start of the shift of `site` reads it before the shift arms: tonight's snapshot
+/// counts only when the start keeps it ([`policy_at_start`]).
+#[must_use]
+pub fn pref_at_start(site: &Site, block: &str, key: &str) -> String {
+    pref_as(site, block, key, &kept_at_start(site), load)
 }
 
 type Loader = fn(
@@ -29,23 +36,37 @@ type Loader = fn(
     &dyn crate::rules_loader::Notice,
 ) -> Result<crate::rules_loader::Rules, String>;
 
-fn pref_as(site: &Site, block: &str, key: &str, load: Loader) -> String {
-    let text = site
-        .path("shift-policy")
-        .and_then(|p| fs::read_to_string(p).ok());
-    match ShiftPolicy::read(text.as_deref()) {
-        ShiftPolicy::Ok(snapshot) => {
-            if let Some(frozen) = frozen_pref(&snapshot.document, block, key) {
-                return frozen;
-            }
-        }
-        ShiftPolicy::Malformed(_) => return String::new(),
-        ShiftPolicy::Absent => {
-            let ended = ended_pref(site, block, key);
-            if !ended.is_empty() {
-                return ended;
-            }
-        }
+/// Whether a start of the shift of `site` finds `block.key` answered by the shift itself, so its
+/// rules do not: tonight's snapshot that the start keeps froze it, or the end marker records it.
+#[must_use]
+pub fn shift_answers_at_start(site: &Site, block: &str, key: &str) -> bool {
+    answer_over_rules(site, block, key, &kept_at_start(site)).is_some()
+}
+
+/// Tonight's snapshot of the shift of `site` as a start reads it: absent when the start sets it
+/// aside.
+fn kept_at_start(site: &Site) -> ShiftPolicy {
+    if policy_at_start(site).is_set_aside() {
+        ShiftPolicy::Absent
+    } else {
+        shift_policy(site)
+    }
+}
+
+/// The preference `block.key` as the shift of `site` answers it over its rules, with `tonight` its
+/// snapshot: the snapshot when it froze the setting, empty when the snapshot cannot be read, else
+/// the end marker's archive setting. `None` when the rules answer.
+fn answer_over_rules(site: &Site, block: &str, key: &str, tonight: &ShiftPolicy) -> Option<String> {
+    match tonight {
+        ShiftPolicy::Ok(snapshot) => frozen_pref(&snapshot.document, block, key),
+        ShiftPolicy::Malformed(_) => Some(String::new()),
+        ShiftPolicy::Absent => Some(ended_pref(site, block, key)).filter(|ended| !ended.is_empty()),
+    }
+}
+
+fn pref_as(site: &Site, block: &str, key: &str, tonight: &ShiftPolicy, load: Loader) -> String {
+    if let Some(answer) = answer_over_rules(site, block, key, tonight) {
+        return answer;
     }
     if !site.path("rules").is_some_and(|r| r.is_file()) {
         return String::new();

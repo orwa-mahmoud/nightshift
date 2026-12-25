@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use nightshift_infra::branches::Branches;
+use nightshift_infra::site::Site;
 use nightshift_infra::{checkouts, git, shift_branch, work_target};
 
 use super::moving::worktree_ready;
@@ -52,34 +53,45 @@ pub(super) fn choices(r: &Run, live: Option<&str>) -> Result<(), u8> {
     Ok(())
 }
 
-/// Puts a shift that has a branch to work on onto the one asked for: it is that one, or it takes the
-/// name while nothing is built on it. False for a shift that has none yet, whose worktree is still to
-/// be made on it.
-fn kept_on(r: &Run) -> Result<bool, u8> {
+/// What the branch of the shift is beside the one asked for.
+pub(super) enum InPlace {
+    /// The shift's worktree is still to be made, on the one asked for.
+    None,
+    /// The one asked for, as the shift's record spells it.
+    TheSame(String),
+    /// Another, which can still take the name asked for.
+    Renamable(String),
+}
+
+fn branch_unkept(site: &Site, why: &str) -> u8 {
+    crate::verbs::refuse(
+        &format!("branch {why}"),
+        Some(&crate::verbs::write_again(site)),
+    )
+}
+
+/// The branch the shift works on, beside the one asked for. Refuses one the shift cannot take. It
+/// writes nothing of the shift's; for a shift with no worktree yet, it makes the empty folder
+/// worktrees go in.
+pub(super) fn branch_in_place(r: &Run) -> Result<InPlace, u8> {
     let (site, name) = (&r.site, &r.o.branch);
-    let unwritten = |why: String| {
-        crate::verbs::refuse(
-            &format!("branch {why}"),
-            Some(&crate::verbs::write_again(site)),
-        )
-    };
     let goes_on = |now: &str, why: &str| {
         crate::verbs::refuse(
             &format!("branch this shift goes on on {now}, not on {name}: {why}"),
             Some("run this again without --branch"),
         )
     };
-    let own = checkouts::recorded(site).map_err(unwritten)?;
+    let own = checkouts::recorded(site).map_err(|why| branch_unkept(site, &why))?;
     let Some(first) = own.first() else {
         if !r.goes_on() {
-            return worktree_ready(site, r.o, &r.snapshot).map(|()| false);
+            return worktree_ready(site, r.o, &r.snapshot).map(|()| InPlace::None);
         }
         let now = work_target::work_target(site)
             .ok()
             .and_then(|dir| git::branch(&dir))
             .unwrap_or_default();
         return if now == *name {
-            Ok(false)
+            Ok(InPlace::None)
         } else {
             Err(goes_on(&now, "it works in the checkout itself"))
         };
@@ -89,9 +101,7 @@ fn kept_on(r: &Run) -> Result<bool, u8> {
         .iter()
         .all(|c| Branches::of(&c.worktree.checkout).same(&c.worktree.branch, name))
     {
-        shift_branch::by_owner(site).map_err(|e| unwritten(e.to_string()))?;
-        ok(&format!("branch {now} already done"));
-        return Ok(true);
+        return Ok(InPlace::TheSame(now.clone()));
     }
     if let Some(why) = shift_branch::settled(site) {
         return Err(goes_on(now, &why));
@@ -99,8 +109,26 @@ fn kept_on(r: &Run) -> Result<bool, u8> {
     if let Some(why) = crate::verbs::name_branch::taken(&own, name) {
         return Err(goes_on(now, &why));
     }
-    shift_branch::rename(site, name, shift_branch::NamedBy::Person).map_err(unwritten)?;
-    ok(&format!("branch {name}, which was {now}"));
+    Ok(InPlace::Renamable(now.clone()))
+}
+
+/// Puts a shift that has a branch to work on onto the one asked for: it is that one, or it takes the
+/// name while nothing is built on it. False for a shift that has none yet, whose worktree is still to
+/// be made on it.
+fn kept_on(r: &Run) -> Result<bool, u8> {
+    let (site, name) = (&r.site, &r.o.branch);
+    match branch_in_place(r)? {
+        InPlace::None => return Ok(false),
+        InPlace::TheSame(now) => {
+            shift_branch::by_owner(site).map_err(|e| branch_unkept(site, &e.to_string()))?;
+            ok(&format!("branch {now} already done"));
+        }
+        InPlace::Renamable(now) => {
+            shift_branch::rename(site, name, shift_branch::NamedBy::Person)
+                .map_err(|why| branch_unkept(site, &why))?;
+            ok(&format!("branch {name}, which was {now}"));
+        }
+    }
     Ok(true)
 }
 
@@ -154,16 +182,12 @@ fn same_branch(r: &Run, branch_file: &Path, pid: &str) -> Result<(), u8> {
     ))
 }
 
-/// The member settings the shift uses: the ones it recorded, or the ones asked for, recorded now.
-/// Asking for others than the shift already uses is refused.
-fn member_settings(r: &Run) -> Result<String, u8> {
-    let o = r.o;
-    let selection = r.site.path("member-settings").unwrap_or_default();
-    let selected = first_line(&selection);
-    if o.settings.is_empty() {
-        return Ok(selected);
-    }
-    if !selected.is_empty() && selected != o.settings {
+/// The member settings the shift recorded, or none. Refuses a start that asks for others. It only
+/// reads.
+pub(super) fn settings_in_place(r: &Run) -> Result<String, u8> {
+    let selected = first_line(&r.site.path("member-settings").unwrap_or_default());
+    let names_others = !r.o.settings.is_empty() && r.o.settings != selected;
+    if names_others && !selected.is_empty() {
         return Err(crate::verbs::refuse(
             &format!(
                 "settings shift {} already uses settings/{selected}.json",
@@ -172,7 +196,18 @@ fn member_settings(r: &Run) -> Result<String, u8> {
             Some("start it again without --settings, or file that shift with Archive first"),
         ));
     }
-    if selected.is_empty() && write_line(&selection, &o.settings).is_err() {
+    Ok(selected)
+}
+
+/// The member settings the shift uses: the ones it recorded, or the ones asked for, recorded now.
+fn member_settings(r: &Run) -> Result<String, u8> {
+    let o = r.o;
+    let selected = settings_in_place(r)?;
+    if !selected.is_empty() || o.settings.is_empty() {
+        return Ok(selected);
+    }
+    let selection = r.site.path("member-settings").unwrap_or_default();
+    if write_line(&selection, &o.settings).is_err() {
         return Err(crate::verbs::refuse(
             &format!("settings could not write {}", selection.display()),
             Some(&crate::verbs::write_again(&r.site)),

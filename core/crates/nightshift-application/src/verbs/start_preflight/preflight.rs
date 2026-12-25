@@ -1,6 +1,7 @@
 //! The preflight phase: everything before `.shift-armed`. Each section prints its verdicts; a
 //! refusal ends the phase where the shell's does.
 
+mod conversation;
 mod ownership;
 mod policy;
 mod resume;
@@ -25,11 +26,38 @@ use nightshift_infra::verdicts::Verdicts;
 use nightshift_infra::work_mode::{propose, WorkMode};
 use nightshift_infra::work_target::{work_mode, work_target, TargetError};
 use nightshift_infra::{
-    archive, archive_journal, control, gate_usage, lease, migrate, prefs, receipts, records, setup,
+    archive_journal, control, gate_usage, lease, migrate, prefs, receipts, records, setup,
     shift_history, shift_page, shift_records, state_dir, usage, work_target as targets,
 };
 
 use super::Opts;
+
+pub(crate) use resume::{passed_deadline, picks_up};
+
+/// What is said of open-ended work that nothing gives an end: the refusal, and its repair.
+const NO_END: [&str; 2] = [
+    "deadline an open-ended item has no clock, and a walkthrough with no clock never ends",
+    "compose the shift through Hunt, which asks for hours; never invent a number",
+];
+
+/// The shift of `site` when its readings hold a mark: one that was worked.
+pub(crate) fn worked_shift(site: &Site) -> Option<String> {
+    site.selected_shift()
+        .filter(|_| usage::mark_count(site) > 0)
+}
+
+/// Refuses open-ended work that nothing gives an end, and says how its owner gives it one: through
+/// Hunt, or for `goes_on`, a shift that was worked, with a new length.
+pub(crate) fn no_end(v: &mut Verdicts, goes_on: Option<&str>) {
+    let [refusal, repair] = NO_END;
+    v.refuse(refusal);
+    v.repair(repair);
+    if let Some(shift) = goes_on {
+        v.repair(&format!(
+            "a shift that goes on takes a new length from its owner: ns start-shift --shift {shift} --hours N"
+        ));
+    }
+}
 
 /// What the sections read and what the earlier ones resolved.
 pub struct Main<'a> {
@@ -179,9 +207,7 @@ impl Main<'_> {
     }
 
     fn deadline(&self, v: &mut Verdicts, text: Option<&str>) {
-        let open_ended = text.is_some_and(|t| {
-            nightshift_domain::punch::items_section(t).any(|l| l.contains("Ending: open-ended"))
-        });
+        let open_ended = text.is_some_and(nightshift_domain::punch::is_open_ended);
         let deadline = self.site.path("deadline").unwrap_or_default();
         let from_file = state_dir::is_plain_file(&deadline)
             .then(|| fs::read_to_string(&deadline).ok())
@@ -210,14 +236,7 @@ impl Main<'_> {
                 "deadline {epoch} (file - keep it and adopt it as the policy deadlineEpoch)"
             ));
         } else if open_ended {
-            v.refuse("deadline an open-ended item has no clock, and a walkthrough with no clock never ends");
-            v.repair("compose the shift through Hunt, which asks for hours; never invent a number");
-            let worked = |_: &String| usage::mark_count(&self.site) > 0;
-            if let Some(shift) = self.site.selected_shift().filter(worked) {
-                v.repair(&format!(
-                    "a shift that goes on takes a new length from its owner: ns start-shift --shift {shift} --hours N"
-                ));
-            }
+            no_end(v, worked_shift(&self.site).as_deref());
         } else {
             v.ok("deadline none (finite list - the last tick is the natural end)");
         }
@@ -414,6 +433,7 @@ pub fn run(site: Site, host_root: PathBuf, o: &Opts, v: &mut Verdicts) -> u8 {
     m.host_notes(v);
     m.gates_named(v);
     m.gate_baseline(v);
+    m.conversation_size(v);
     if v.refused {
         return 1;
     }

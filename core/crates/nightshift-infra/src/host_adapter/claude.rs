@@ -4,12 +4,14 @@ use std::path::{Path, PathBuf};
 use std::{fs, io};
 
 use nightshift_domain::allowance::{self as said, Reading};
+use nightshift_domain::conversation_size::ConversationSize;
 
 use super::{cli, record_line, HooksState, HostAdapter, Places, PLUGIN_KEY};
 use crate::hosts::Listing;
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 use crate::verdicts::Verdicts;
+use crate::work_mode::WorkMode;
 use crate::worker::{Ask, Refused};
 use crate::{gate_usage, usage};
 
@@ -65,6 +67,34 @@ impl HostAdapter for Claude {
         let config = crate::host_checks::claude_config_dir();
         (!claude_grants(&[&project.join(".claude"), &config]))
             .then(crate::host_checks::claude_user_settings)
+    }
+
+    /// A worker in a worktree Start has yet to make from `project` reads only the settings committed
+    /// there, beside the person's own, and its grant is read there as the preflight's permissions
+    /// check reads it. In artifact mode the worker works in `project` itself, whatever
+    /// `shift.isolation` says.
+    fn asks_first_in_shift(&self, site: &Site, project: &Path) -> Option<PathBuf> {
+        let works_in_place = crate::work_target::work_mode(site) == Some(WorkMode::Artifact);
+        if works_in_place || !crate::host_checks::in_new_worktree(site, project) {
+            return self.asks_first(project);
+        }
+        let (grant, _) = crate::host_checks::new_worktree_grant(project);
+        grant
+            .is_none()
+            .then(crate::host_checks::claude_user_settings)
+    }
+
+    /// The session the descriptor's `SESSION_ENV` names.
+    fn conversation(&self) -> Option<String> {
+        crate::hosts::field(self.name(), "SESSION_ENV")?
+            .split_whitespace()
+            .find_map(|name| std::env::var(name).ok().filter(|v| !v.is_empty()))
+    }
+
+    /// The session's size, from its transcript.
+    fn conversation_size(&self) -> Option<ConversationSize> {
+        let config = crate::host_checks::claude_config_dir();
+        crate::conversation_size::claude(&config, &self.conversation()?)
     }
 
     fn name(&self) -> &'static str {

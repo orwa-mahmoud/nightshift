@@ -400,9 +400,11 @@ pub fn system_path(dir: &Path) -> String {
             root.clone(),
             root.join("System32/WindowsPowerShell/v1.0"),
         ]);
-        // Git, which the system's own folders hold elsewhere.
+        // Git, and the `grep` beside it that Start checks the rules' patterns with, which the
+        // system's own folders hold elsewhere.
         if let Some(programs) = std::env::var_os("ProgramFiles") {
-            dirs.push(PathBuf::from(programs).join("Git/cmd"));
+            let git = PathBuf::from(programs).join("Git");
+            dirs.extend([git.join("cmd"), git.join("usr/bin")]);
         }
     } else {
         dirs.extend([PathBuf::from("/usr/bin"), PathBuf::from("/bin")]);
@@ -612,9 +614,26 @@ pub fn without_worker_marks(command: &mut Command) {
     }
 }
 
+/// What names the conversation a command runs in to the host's own record of it. A test run from
+/// inside a conversation would hand them to every command it starts, which would then read that
+/// conversation's record and not the test's.
+const CONVERSATION_IDS: [&str; 2] = ["CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"];
+
+/// Leave the ids of the conversation a test may be running inside out of `command`, except those
+/// the test set for itself.
+pub fn without_conversation_ids(command: &mut Command) {
+    let own: Vec<std::ffi::OsString> = command.get_envs().map(|(k, _)| k.to_owned()).collect();
+    for id in CONVERSATION_IDS {
+        if !own.iter().any(|k| k == std::ffi::OsStr::new(id)) {
+            command.env_remove(id);
+        }
+    }
+}
+
 pub fn execute(mut command: Command, stdin: Option<&[u8]>) -> (String, String, i32) {
     git_identity();
     without_worker_marks(&mut command);
+    without_conversation_ids(&mut command);
     if cfg!(windows) {
         windows_fixture_folders(&mut command);
     }

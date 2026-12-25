@@ -9,7 +9,7 @@ use nightshift_domain::usage::{field as usage_field, DIMENSIONS};
 use super::{ended_field, local, some, Page, Section, MIDDOT, NONE};
 use crate::receipt_ledger::{overlap, session_data};
 use crate::state_dir::{is_plain_file, is_plain_folder};
-use crate::{shift_records, usage};
+use crate::{conversation_size, shift_records, usage};
 
 impl Page<'_> {
     pub(super) fn session_host(&self) -> String {
@@ -88,6 +88,12 @@ impl Page<'_> {
         if shift_records::receipts(self.site, "usage") == "off" {
             sec.push("- Tokens: off".to_owned());
         } else {
+            if let Some(tokens) = conversation_size::at_start(self.site) {
+                sec.push(format!(
+                    "- Started with: {} tokens already in the conversation",
+                    scale(&tokens.to_string())
+                ));
+            }
             self.token_lines(&mut sec);
         }
         some(sec)

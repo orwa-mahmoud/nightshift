@@ -14,8 +14,10 @@ use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::work_mode::WorkMode;
 use nightshift_infra::{clock, folder_move, shifts, starting, trail, work_target};
 
+use super::offer::may_move;
 use super::{ok, warn, Opts, Run};
 use crate::casting;
+use crate::verbs::fresh_session::ChosenAgent;
 
 /// The phase name that runs the preflight without writing anything, before the plan moves.
 pub(super) const DRY_RUN: &str = "dry-run";
@@ -146,7 +148,12 @@ pub(super) fn unread(why: &str) -> u8 {
 /// move then runs under the site lock, only while the plan still reads as it did, and is checked
 /// afterwards, so a concurrent edit is never lost. `None` when another Start moved it meanwhile: a
 /// second Start finds the shift instead.
-pub(super) fn begin(site: &Site, o: &Opts, w: &Waiting) -> Result<Option<Begun>, u8> {
+pub(super) fn begin(
+    site: &Site,
+    o: &Opts,
+    w: &Waiting,
+    agent: Option<&ChosenAgent>,
+) -> Result<Option<Begun>, u8> {
     let list = w.list(site);
     let read = || {
         fs::read_to_string(&list)
@@ -175,24 +182,20 @@ pub(super) fn begin(site: &Site, o: &Opts, w: &Waiting) -> Result<Option<Begun>,
         ));
     }
     worktree_ready(site, o, &snapshot)?;
-    agents_ready(&site.for_shift(""), o, w, &snapshot)?;
+    let unmoved = site.for_shift("");
+    agents_ready(&unmoved, o, w, &snapshot)?;
     let name = shift_name(&snapshot);
     let name = if name.is_empty() { w.key.clone() } else { name };
     let (_, shift) = free_folder(site, &name)?;
     let probe = Run {
         o,
-        site: site.for_shift(&shift),
+        site: site.for_waiting(&shift, &w.dir),
         name: shift,
         key: w.key.clone(),
         moved_from: None,
         snapshot: snapshot.clone(),
     };
-    if probe.phase(DRY_RUN).is_none() {
-        return Err(crate::verbs::refuse(
-            "preflight the plan was not started and stays where it waits",
-            Some("fix what the preflight named, then run this again"),
-        ));
-    }
+    may_move(&probe, &unmoved, agent)?;
     let _held = move_lock(site)?;
     if !w.dir.is_dir() {
         return Ok(None);

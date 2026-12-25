@@ -410,8 +410,12 @@ fn handover_dest(site: &Site, id: &str) -> Option<PathBuf> {
     Some(site.state().root().join(rel))
 }
 
+/// The usage folder of the shift of `site`, when it holds readings: the size Start keeps of the
+/// conversation, alone there, is none.
 fn live_readings(site: &Site) -> Option<PathBuf> {
-    dir(site).filter(|d| crate::state_dir::is_plain_folder(d))
+    dir(site).filter(|d| {
+        crate::state_dir::is_plain_folder(d) && !crate::conversation_size::is_alone_in(d)
+    })
 }
 
 /// Move the live readings aside as the ended shift `id`'s. `None` when there are none.

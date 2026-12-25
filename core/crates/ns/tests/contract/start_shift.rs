@@ -3,11 +3,11 @@
 //! shift's worktree rule, the Start phases, and every refusal.
 
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Output};
 
 use regex::Regex;
 
-use crate::support::{compare_writes_as, Fixture};
+use crate::support::{compare_writes_as, without_conversation_ids, Fixture};
 
 const TEMPLATE: &str =
     include_str!("../../../../../plugins/nightshift/config/nightshift-rules-template.json");
@@ -184,19 +184,25 @@ fn a_started_run_holds_the_plan_its_record_and_its_worktree() {
     );
 }
 
-/// `ns start-shift` of the Night Work plan, its output.
-fn start(f: &Fixture) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_ns"))
+/// `ns start-shift` with `args`, for no shift, no project and no conversation the test runs in.
+fn start_shift(f: &Fixture, args: &[String]) -> Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+    command
         .arg("start-shift")
-        .args(args(&["--plan", "Night Work"])(&f.project))
+        .args(args)
         // The person's own folder, where the name they set would be.
         .env("XDG_CONFIG_HOME", f.project.join(".config"))
         .env("APPDATA", f.project.join(".config"))
         .env_remove("NIGHTSHIFT_SHIFT")
         .env_remove("CLAUDE_PROJECT_DIR")
-        .env_remove("CODEX_PROJECT_DIR")
-        .output()
-        .expect("ns runs");
+        .env_remove("CODEX_PROJECT_DIR");
+    without_conversation_ids(&mut command);
+    command.output().expect("ns runs")
+}
+
+/// `ns start-shift` of the Night Work plan, its output.
+fn start(f: &Fixture) -> String {
+    let out = start_shift(f, &args(&["--plan", "Night Work"])(&f.project));
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
@@ -228,21 +234,9 @@ fn a_second_start_of_the_same_plan_finishes_its_shift_and_starts_no_other() {
     assert_eq!(identity(&ns.join("shifts/night-work")), id);
     let id = id.lines().next().unwrap_or_default();
     let id = id.trim_start_matches("id=").to_owned();
-    let by_id = Command::new(env!("CARGO_BIN_EXE_ns"))
-        .arg("start-shift")
-        .args([
-            "--project",
-            &f.project.display().to_string(),
-            "--host",
-            "claude",
-            "--plan",
-            &id,
-        ])
-        .env_remove("NIGHTSHIFT_SHIFT")
-        .env_remove("CLAUDE_PROJECT_DIR")
-        .env_remove("CODEX_PROJECT_DIR")
-        .output()
-        .expect("ns runs");
+    let project = f.project.display().to_string();
+    let named = ["--project", &project, "--host", "claude", "--plan", &id];
+    let by_id = start_shift(&f, &named.map(str::to_owned));
     let by_id = String::from_utf8_lossy(&by_id.stdout).into_owned();
     assert!(by_id.contains("ok shift night-work\n"), "{by_id}");
 }
@@ -285,14 +279,7 @@ fn a_plan_edited_while_start_reads_it_is_never_lost() {
     let lock = ns.join("runtime/.lock.d");
     std::fs::create_dir_all(&lock).expect("the lock folder");
     std::fs::write(lock.join("pid"), format!("{}\n", std::process::id())).expect("the holder");
-    let out = Command::new(env!("CARGO_BIN_EXE_ns"))
-        .arg("start-shift")
-        .args(args(&["--plan", "Night Work"])(&f.project))
-        .env_remove("NIGHTSHIFT_SHIFT")
-        .env_remove("CLAUDE_PROJECT_DIR")
-        .env_remove("CODEX_PROJECT_DIR")
-        .output()
-        .expect("ns runs");
+    let out = start_shift(&f, &args(&["--plan", "Night Work"])(&f.project));
     let text = String::from_utf8_lossy(&out.stdout).into_owned();
     assert_eq!(out.status.code(), Some(1), "{text}");
     assert!(text.contains("refuse lock "), "{text}");
@@ -342,14 +329,7 @@ fn a_project_on_layout_3_is_refused_with_the_migration_command() {
     let f = Fixture::new("sr-layout-3");
     site(&f);
     f.file("state-version", "3\n");
-    let out = Command::new(env!("CARGO_BIN_EXE_ns"))
-        .arg("start-shift")
-        .args(args(&["--plan", "Night Work"])(&f.project))
-        .env_remove("NIGHTSHIFT_SHIFT")
-        .env_remove("CLAUDE_PROJECT_DIR")
-        .env_remove("CODEX_PROJECT_DIR")
-        .output()
-        .expect("ns runs");
+    let out = start_shift(&f, &args(&["--plan", "Night Work"])(&f.project));
     let text = String::from_utf8_lossy(&out.stdout).into_owned();
     assert_eq!(out.status.code(), Some(1), "{text}");
     assert_eq!(text.lines().count(), 1, "{text}");
@@ -363,14 +343,11 @@ fn a_project_on_layout_3_is_refused_with_the_migration_command() {
 #[test]
 fn a_start_that_names_no_agent_runs_on_the_one_the_plan_names() {
     let bare = |f: &Fixture, plan: &str| {
-        let out = Command::new(env!("CARGO_BIN_EXE_ns"))
-            .args(["start-shift", "--plan", plan, "--project"])
-            .arg(&f.project)
-            .env_remove("NIGHTSHIFT_SHIFT")
-            .env_remove("CLAUDE_PROJECT_DIR")
-            .env_remove("CODEX_PROJECT_DIR")
-            .output()
-            .expect("ns runs");
+        let project = f.project.display().to_string();
+        let out = start_shift(
+            f,
+            &["--plan", plan, "--project", &project].map(str::to_owned),
+        );
         (
             out.status.code(),
             String::from_utf8_lossy(&out.stdout).into_owned(),
@@ -415,15 +392,16 @@ fn a_start_that_names_only_a_model_keeps_it_over_the_plans_own() {
             "## Run\n\n- Main: codex model gpt effort high\n\n## Items",
         ),
     );
-    let out = Command::new(env!("CARGO_BIN_EXE_ns"))
-        .args(["start-shift", "--plan", "Night Work", "--project"])
-        .arg(&f.project)
-        .args(["--model", "other"])
-        .env_remove("NIGHTSHIFT_SHIFT")
-        .env_remove("CLAUDE_PROJECT_DIR")
-        .env_remove("CODEX_PROJECT_DIR")
-        .output()
-        .expect("ns runs");
+    let project = f.project.display().to_string();
+    let named = [
+        "--plan",
+        "Night Work",
+        "--project",
+        &project,
+        "--model",
+        "other",
+    ];
+    let out = start_shift(&f, &named.map(str::to_owned));
     let text = String::from_utf8_lossy(&out.stdout);
     assert_eq!(out.status.code(), Some(0), "{text}");
     assert!(text.contains("ok main codex model other\n"), "{text}");

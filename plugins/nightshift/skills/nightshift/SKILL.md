@@ -8,7 +8,7 @@ metadata:
 
 # nightshift — the brain
 
-If no shift is armed, run Start first; it asks nothing. This skill is the work, not the door.
+If no shift is armed, run Start first. This skill is the work, not the door.
 A plain request that names work and a time budget — *"improve this project for 5 hours"*, or the
 same with no hours at all — is a Hunt request: follow the Hunt skill,
 which sets the project up first when it is new.
@@ -40,9 +40,9 @@ through Hunt).
 Never route an ordinary plan through Hunt, call later work "parked," or put a known task in the
 parking lot. Artifact mode completes an item with its receipt under `$SHIFT/receipts/`.
 
-Start works whatever is already in the punch list and asks nothing, so a scheduled start behaves like
-an interactive one. Hunt composes a shift from the ready catalog, and Quality does the same for the
-project's quality debt.
+Start works the punch list as it stands and asks nothing but a big conversation's offer, so
+scheduled starts behave like interactive ones. Hunt composes a shift from the ready catalog, and
+Quality does the same for the project's quality debt.
 
 Resolve `$NIGHTSHIFT_PLUGIN_ROOT` to the copy this host installed, as an absolute path:
 `${CLAUDE_PLUGIN_ROOT}` on Claude Code, `${CURSOR_PLUGIN_ROOT}` on Cursor, `$PLUGIN_ROOT` on Codex when

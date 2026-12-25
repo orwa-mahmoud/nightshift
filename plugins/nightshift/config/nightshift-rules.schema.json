@@ -321,7 +321,7 @@
     "shift": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Remembered composition choices. These decide what a shift is composed with when nothing overrides them for the night; the resolved snapshot for a running shift is .nightshift/shifts/<shift>/runtime/shift-policy.json, which is a record rather than a second settings file. Absent keys keep the documented default.",
+      "description": "Remembered composition choices, except freshSessionAboveTokens, which Start reads from this file each time it runs. These decide what a shift is composed with when nothing overrides them for the night; the resolved snapshot for a running shift is .nightshift/shifts/<shift>/runtime/shift-policy.json, which is a record rather than a second settings file. Absent keys keep the documented default.",
       "properties": {
         "verificationProfile": {
           "type": "string",
@@ -413,6 +413,11 @@
             "auto-add"
           ],
           "description": "What a shift does about development tooling the project does not have. existing-tools uses only what is installed, review-missing reports the gap, auto-add may add a tool the project itself selects. The default is auto-add; artifact mode is always existing-tools."
+        },
+        "freshSessionAboveTokens": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many tokens the conversation Start runs in may hold before Start offers, before anything else, to start the shift in a fresh session instead: in the background, or in a new chat when no worker can be started in the background or it would stop at its first prompt, as Codex's own worker may. Start reads the size from the host's own record of the conversation, on a host that keeps one it can read: Claude Code and Codex. Read from this file each time Start runs; a shift's policy keeps no copy. 0 never offers. Absent means 150000."
         }
       }
     },

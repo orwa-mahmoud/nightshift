@@ -101,6 +101,14 @@ pub fn started_shift(line: &str) -> Option<&str> {
         .filter(|name| !name.is_empty())
 }
 
+/// Whether the plan's record in the shift of `site` says the shift `name` was started.
+#[must_use]
+pub fn start_recorded(site: &Site, name: &str) -> bool {
+    site.path("shift-plan-record").is_some_and(|f| {
+        fs::read_to_string(f).is_ok_and(|t| t.lines().any(|l| started_shift(l) == Some(name)))
+    })
+}
+
 /// Who a line of the record names when it holds no name.
 pub const UNKNOWN: &str = "unknown";
 

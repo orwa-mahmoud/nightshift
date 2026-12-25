@@ -72,7 +72,8 @@
       "autoRemoveMergedWorktrees": true,
       "recordComputerUse": true,
       "copyIn": [],
-      "worktreeRoot": ".nightshift/worktrees"
+      "worktreeRoot": ".nightshift/worktrees",
+      "freshSessionAboveTokens": 150000
     },
     "handoff": {
       "enabled": true,

@@ -3,7 +3,9 @@
 use std::fs;
 use std::path::PathBuf;
 
+use nightshift_domain::assignment::Assignment;
 use nightshift_domain::assignment_places::{Misread, Place, Placed};
+use nightshift_domain::assignment_resolve::Origin;
 use nightshift_domain::plan_records::HostSeat;
 use nightshift_infra::site::Site;
 use nightshift_infra::{cast, hosts, plans, shift_records};
@@ -12,6 +14,7 @@ use super::find::{find, live_copies, live_shift};
 use super::moving::{asked, unread};
 use super::{ok, opening, usage_error, warn, Opts};
 use crate::casting::{over, Casting};
+use crate::verbs::fresh_session::{ChosenAgent, ChosenBy};
 use crate::verbs::start_agent::CHOICE_REPAIR;
 
 /// The punch list the start is about, and the site that keeps its characters: the waiting plan's,
@@ -35,6 +38,11 @@ fn named_list(site: &Site, o: &Opts) -> Option<(Site, String)> {
     Some((own, text))
 }
 
+/// The agent `o` came to, as `by` chose it, beside the conversation of the host `ns` runs under.
+fn chosen_agent(by: ChosenBy, o: &Opts) -> Option<ChosenAgent> {
+    ChosenAgent::on(asked(o), by, &hosts::env_host())
+}
+
 /// The agent a shift goes on with when nobody names another now: `said`, the one its list names, else
 /// `ran`, the one that worked it. A list that names a host alone leaves that host the model and the
 /// effort it worked on.
@@ -50,22 +58,23 @@ pub(crate) fn goes_on_with(said: Option<HostSeat>, ran: Option<HostSeat>) -> Opt
 }
 
 /// The start with the agent it runs on, the model and the effort the command names checked by what
-/// that agent's host listed. Without a background worker nothing takes them, which is said.
-pub(super) fn chosen(o: Opts) -> Result<Opts, u8> {
+/// that agent's host listed. Without a background worker nothing takes them, which is said. With it,
+/// that agent and what chose it.
+pub(super) fn chosen(o: Opts) -> Result<(Opts, Option<ChosenAgent>), u8> {
     let names_model = !o.model.is_empty() || !o.effort.is_empty();
-    let o = with_main(o)?;
+    let (o, agent) = with_main(o)?;
     if !o.background && (names_model || !o.extra.is_empty()) {
         warn("worker --model, --effort and what follows -- are for a worker in the background, and this start has none: the conversation that works the shift keeps its own; add --background to start one with them");
     } else if names_model {
         crate::verbs::check_model(&o.host, &o.model, &o.effort)
             .map_err(|why| crate::verbs::refuse(&format!("worker {why}"), Some(CHOICE_REPAIR)))?;
     }
-    Ok(o)
+    Ok((o, agent))
 }
 
 /// The start with the agent the plan's own `Main:` line comes to: the host, the model and the effort
-/// the command leaves out. What the command does say wins.
-fn with_main(mut o: Opts) -> Result<Opts, u8> {
+/// the command leaves out. What the command does say wins. With it, that agent and what chose it.
+fn with_main(mut o: Opts) -> Result<(Opts, Option<ChosenAgent>), u8> {
     let site = opening(&o)?;
     let named = named_list(&site, &o);
     // A shift that goes on goes on where it was worked.
@@ -74,6 +83,7 @@ fn with_main(mut o: Opts) -> Result<Opts, u8> {
         .and_then(|(own, _)| shift_records::coordinator_seat(own))
         .filter(|seat| hosts::known(&seat.host));
     let is_named = !o.host.is_empty();
+    let names_model = !o.model.is_empty() || !o.effort.is_empty();
     let is_found = named.is_some();
     let main = named.map(|(own, text)| {
         let (placed, misread) = cast::places_in(&own, &text);
@@ -93,7 +103,10 @@ fn with_main(mut o: Opts) -> Result<Opts, u8> {
             ),
         )),
         Some((own, placed, None)) if is_said(&placed) => (own, placed),
-        _ if is_named => return Ok(o),
+        _ if is_named => {
+            let agent = chosen_agent(ChosenBy::Command, &o);
+            return Ok((o, agent));
+        }
         _ => {
             let Some(ran) = ran else {
                 if !is_found {
@@ -105,8 +118,14 @@ fn with_main(mut o: Opts) -> Result<Opts, u8> {
                     crate::verbs::hosts_to_pass()
                 )));
             };
+            let by = if names_model {
+                ChosenBy::Command
+            } else {
+                ChosenBy::Record
+            };
             runs_on(&mut o, &ran);
-            return Ok(o);
+            let agent = chosen_agent(by, &o);
+            return Ok((o, agent));
         }
     };
     let casting = Casting::of(&own).map_err(|why| unread(&why))?;
@@ -143,7 +162,22 @@ fn with_main(mut o: Opts) -> Result<Opts, u8> {
         said.seat = Some(asked(&o));
         ok(&format!("main {said}"));
     }
-    Ok(o)
+    let is_commands = names_model || who.host.is_some_and(|host| host.from == Origin::Command);
+    // A line that names a host alone leaves the shift the model and the effort it worked on.
+    let seat = Some(asked(&o));
+    let agent = if is_commands {
+        // The line's character works the shift on the agent the command names too.
+        chosen_agent(ChosenBy::Command, &o).map(|agent| ChosenAgent {
+            said: Assignment { seat, ..said },
+            ..agent
+        })
+    } else {
+        Some(ChosenAgent {
+            by: ChosenBy::MainLine,
+            said: Assignment { seat, ..said },
+        })
+    };
+    Ok((o, agent))
 }
 
 /// The start on `seat`, with the model and the effort the command names over the seat's own.

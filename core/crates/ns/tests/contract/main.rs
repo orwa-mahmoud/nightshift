@@ -49,6 +49,7 @@ mod file_map;
 mod filed_drafts;
 #[cfg(unix)]
 mod floor;
+mod fresh_session;
 mod gate_inert;
 mod gate_usage;
 mod hardhat;

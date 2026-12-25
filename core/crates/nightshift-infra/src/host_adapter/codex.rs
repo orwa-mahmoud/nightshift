@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::{fs, io};
 
 use nightshift_domain::allowance::{self as said, Reading};
+use nightshift_domain::conversation_size::ConversationSize;
 
 use super::{cli, codex_trust, record_line, HooksState, HostAdapter, Places, PLUGIN_KEY};
 use crate::hosts::Listing;
@@ -39,6 +40,25 @@ impl HostAdapter for Codex {
 
     fn name(&self) -> &'static str {
         "codex"
+    }
+
+    /// A worker is started with no approval flag, so Codex's own settings decide whether it asks,
+    /// and at the shipped launch scope no sandbox flag, so they also decide what it may write.
+    fn asks_in_background(&self) -> Option<&'static str> {
+        Some("Nightshift starts Codex's worker with no approval flag, so Codex's own settings decide whether it asks, and at the shipped launch scope no sandbox flag, so they also decide what it may write")
+    }
+
+    /// A command an agent of Codex runs carries the conversation's thread id, which names its
+    /// rollout. The variable is named here and not in `codex.conf`'s `SESSION_ENV`, which would
+    /// also make it the session a command is bound to (`hosts::bound_session`) and a variable an
+    /// agent started for another conversation goes without (`hosts::conversation_bindings`).
+    fn conversation(&self) -> Option<String> {
+        std::env::var("CODEX_THREAD_ID").ok()
+    }
+
+    fn conversation_size(&self) -> Option<ConversationSize> {
+        let home = codex_home(&crate::paths::home()?);
+        crate::conversation_size::codex(&home, &self.conversation()?)
     }
 
     /// The newest version under `plugins/cache` of each marketplace `config.toml` enables, the

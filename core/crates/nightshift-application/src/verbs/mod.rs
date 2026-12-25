@@ -25,6 +25,7 @@ pub mod experience;
 mod export_support;
 mod extend;
 mod files;
+mod fresh_session;
 mod history_rules;
 mod hosts;
 mod integrate;
@@ -405,7 +406,6 @@ fn host_ready(
     host: &str,
     instead: &str,
 ) -> Result<(String, String), u8> {
-    use nightshift_domain::assignment_resolve::Unready;
     use nightshift_infra::{plugin, recovery, worker};
     let scope = recovery::effective_scope(site, host);
     let Some(why) = worker::unready(site, host, plugin::root().as_deref()) else {
@@ -414,17 +414,28 @@ fn host_ready(
             Err(why) => Err(refuse(&format!("worker {why}"), Some(instead))),
         };
     };
-    let repair = match &why {
+    Err(refuse(
+        &format!("worker {why}"),
+        Some(&format!("{}, {instead}", made_ready(site, host, &why))),
+    ))
+}
+
+/// What makes `host` able to run an agent of the shift of `site`, which it cannot for `why`.
+fn made_ready(
+    site: &nightshift_infra::site::Site,
+    host: &str,
+    why: &nightshift_domain::assignment_resolve::Unready,
+) -> String {
+    use nightshift_domain::assignment_resolve::Unready;
+    use nightshift_infra::recovery;
+    let repair = match why {
         Unready::NotInstalled(_) => format!("install and sign in to the {host} CLI"),
         Unready::NoPlugin(_) => {
             format!("install or update Nightshift in {host}, or choose another agent")
         }
-        Unready::NoLaunch(_) => recovery::repair(site, &scope),
+        Unready::NoLaunch(_) => recovery::repair(site, &recovery::effective_scope(site, host)),
     };
-    Err(refuse(
-        &format!("worker {why}"),
-        Some(&format!("{}, {instead}", repair.trim_end_matches('.'))),
-    ))
+    repair.trim_end_matches('.').to_owned()
 }
 
 /// One shell word, as bash's `%q` writes it; one of several lines in single quotes, since a

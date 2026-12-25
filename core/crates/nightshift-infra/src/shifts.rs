@@ -1,6 +1,7 @@
-//! The live shifts under `shifts/`: their names, how a shift's folder is named by `shifts.layout`
-//! from the date, the shift and its name, and the folder a plan's own folder moves into at Start,
-//! tagged on a site that shares its shifts so teammates' never meet.
+//! The live shifts under `shifts/`: their names, whether a start goes on with one and keeps its
+//! rules, how a shift's folder is named by `shifts.layout` from the date, the shift and its name,
+//! and the folder a plan's own folder moves into at Start, tagged on a site that shares its shifts
+//! so teammates' never meet.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -31,6 +32,22 @@ pub fn names(site: &Site) -> Vec<String> {
     });
     names.sort();
     names
+}
+
+/// Whether the shift `name` of `site` was worked before, so a start goes on with it: its plan's
+/// record says it was started, it was told to stop or has ended, or its usage holds marks.
+#[must_use]
+pub fn goes_on(site: &Site, name: &str) -> bool {
+    crate::plan_record::start_recorded(site, name)
+        || crate::fence::site_paused(site)
+        || crate::usage::mark_count(site) > 0
+}
+
+/// Whether a start keeps the rules of the shift `name` of `site` as they are: it goes on with a
+/// shift that has a rules file of its own at `own`.
+#[must_use]
+pub fn keeps_its_rules(site: &Site, name: &str, own: &Path) -> bool {
+    goes_on(site, name) && fs::symlink_metadata(own).is_ok()
 }
 
 /// Whether the folder of `shift` holds files in its runtime folder alone. That is no shift, but

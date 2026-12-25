@@ -34,6 +34,7 @@ pub mod competition;
 pub mod computer;
 pub mod computer_use;
 pub mod control;
+pub mod conversation_size;
 pub mod conversations;
 pub mod coordinator;
 pub mod core_release;
