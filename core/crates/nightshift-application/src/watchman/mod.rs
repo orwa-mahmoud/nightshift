@@ -9,6 +9,7 @@ mod blocked;
 mod claude;
 mod codex;
 mod cursor;
+mod deaths;
 mod ending;
 mod host;
 mod pace;
@@ -254,6 +255,7 @@ fn wake(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace) -> Wake {
         w.log("watchman: clean session end — the owner closed it; standing down (start re-arms)");
         return Wake::Exit(0);
     }
+    deaths::item_finished(w);
     revive_or_stand_by(w, h, pace)
 }
 

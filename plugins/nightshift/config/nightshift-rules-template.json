@@ -128,7 +128,8 @@
   },
   "recovery": {
     "launchScope": "host-default",
-    "cursorFlags": []
+    "cursorFlags": [],
+    "tellAfterDeaths": 3
   },
   "retention": {
     "runtimeLogDays": 0,

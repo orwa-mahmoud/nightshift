@@ -717,6 +717,11 @@
             ]
           },
           "description": "Overrides the Cursor permission flags recorded from the CLI process (--force, --trust; --yolo is the alias of --force). A non-empty list replaces those two flags. An empty list leaves the process's own. The model comes from that process's --model, not from the hook payload."
+        },
+        "tellAfterDeaths": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Deaths in a row of one cause, with no item finished in between, before the person is told once: a notice on the shift's page, and the notify command when one is set. A revival that takes does not clear the count; a finished item or another cause starts it again. 0 turns telling off. Missing or invalid is treated as 3."
         }
       }
     },

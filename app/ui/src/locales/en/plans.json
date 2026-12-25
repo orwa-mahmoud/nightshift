@@ -1129,6 +1129,10 @@
             "--trust": "Trust the folder (--trust)",
             "--yolo": "Another name for --force (--yolo)"
           }
+        },
+        "tellAfterDeaths": {
+          "name": "Tell after this many deaths",
+          "hint": "The session dies this many times in a row for the same reason, with no item finished. 0 never tells."
         }
       },
       "revivalPrompt": {

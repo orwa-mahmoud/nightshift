@@ -803,3 +803,257 @@ fn worker_done_ends_a_ticked_shift_only_once_its_closing_records_are_there() {
         );
     }
 }
+
+/// A project Git repository, so a revival can prove itself with a commit and leave the punch list
+/// as it is.
+fn as_repo(f: &Fixture) {
+    let git = |args: &[&str]| {
+        let status = Command::new("git")
+            .args(args)
+            .current_dir(&f.project)
+            .status()
+            .expect("git runs");
+        assert!(status.success(), "git {args:?}");
+    };
+    git(&["init", "-q"]);
+    std::fs::write(f.project.join("work.txt"), "start\n").expect("the work file is written");
+    git(&["add", "work.txt"]);
+    git(&["commit", "-q", "-m", "start"]);
+}
+
+fn rules_with_tell(after: Option<i64>, notify: Option<&str>) -> String {
+    let mut rules: serde_json::Value =
+        serde_json::from_str(&rules()).expect("the rules template is JSON");
+    if let Some(after) = after {
+        rules["recovery"]["tellAfterDeaths"] = after.into();
+    }
+    if let Some(notify) = notify {
+        rules["notifyCommand"] = notify.into();
+    }
+    rules.to_string()
+}
+
+/// Notices the watchman parked on the shift's page.
+fn notices(f: &Fixture) -> Vec<String> {
+    read(f, "parking-lot.md")
+        .lines()
+        .filter(|l| l.contains("[notice]"))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// An agent that logs its call, commits so the revival takes, and names `cause`.
+fn dies_of(cause: &str) -> (String, String) {
+    (
+        format!(
+            "#!/usr/bin/env bash\necho called >>.nightshift/agent-calls\nn=$(grep -c called .nightshift/agent-calls)\necho \"work $n\" > work.txt\ngit add work.txt\ngit commit -q -m \"work $n\"\necho \"{cause}\"\nexit 0\n"
+        ),
+        format!(
+            "[IO.File]::AppendAllText((Join-Path (Get-Location) '.nightshift/agent-calls'), \"called`n\")\n$n = [IO.File]::ReadAllLines((Join-Path (Get-Location) '.nightshift/agent-calls')).Length\nSet-Content -Path work.txt -Value \"work $n\"\ngit add work.txt\ngit commit -q -m \"work $n\"\n\"{cause}\"\nexit 0\n"
+        ),
+    )
+}
+
+fn write_agent(f: &Fixture, name: &str, body: &(String, String)) {
+    std::fs::write(f.project.join(format!("{name}.sh")), &body.0).expect("the agent is written");
+    std::fs::write(f.project.join(format!("{name}.ps1")), &body.1).expect("the agent is written");
+}
+
+const KEEP_TELLS: &str = if cfg!(windows) {
+    "[IO.File]::AppendAllText((Join-Path (Get-Location) '.nightshift/notify-runs'), $env:NIGHTSHIFT_SUMMARY + [Environment]::NewLine)"
+} else {
+    "printf '%s\\n' \"$NIGHTSHIFT_SUMMARY\" >>.nightshift/notify-runs"
+};
+
+#[test]
+fn three_deaths_of_one_cause_tell_once_and_the_watchman_goes_on() {
+    let f = Fixture::new("watch-tell-deaths");
+    site(&f, "claude", OPEN);
+    as_repo(&f);
+    f.file("rules.json", &rules_with_tell(None, Some(KEEP_TELLS)));
+    write_agent(&f, "dies", &dies_of("model not found"));
+    let args = ["--agent", "bash <project>/dies.sh", "--max-wakes", "3"];
+    let (_, err, _) = native_watchman(&f, &call("claude", &args));
+    let told = notices(&f);
+    assert_eq!(told.len(), 1, "told once at the third death: {told:?}{err}");
+    assert!(
+        told[0].contains("model not found") && told[0].contains("**1.**"),
+        "the notice names the cause and the open item: {told:?}"
+    );
+    let runs = read(&f, "notify-runs");
+    assert_eq!(
+        runs.lines().count(),
+        1,
+        "the notify command runs once: {runs}{err}"
+    );
+    let args = ["--agent", "bash <project>/dies.sh", "--max-wakes", "1"];
+    let (_, err, _) = native_watchman(&f, &call("claude", &args));
+    assert_eq!(
+        notices(&f).len(),
+        1,
+        "the fourth death does not tell again: {err}"
+    );
+    assert_eq!(
+        read(&f, "notify-runs").lines().count(),
+        1,
+        "the notify command does not run again: {err}"
+    );
+    assert!(
+        f.project.join(".nightshift/.shift-armed").exists(),
+        "the shift stays armed"
+    );
+    assert!(
+        read(&f, "agent-calls").lines().count() >= 4,
+        "the watchman kept trying"
+    );
+}
+
+#[test]
+fn a_tick_between_deaths_starts_the_count_again() {
+    let f = Fixture::new("watch-tell-tick");
+    site(&f, "claude", "## Items\n- [ ] **1.**\n- [ ] **2.**\n");
+    as_repo(&f);
+    const TICK_ON_SECOND: &str = r#"#!/usr/bin/env bash
+echo called >>.nightshift/agent-calls
+n=$(grep -c called .nightshift/agent-calls)
+echo "work $n" > work.txt
+git add work.txt
+git commit -q -m "work $n"
+if [ "$n" -eq 2 ]; then
+  awk 'BEGIN{d=0} !d && /^- \[ \]/{sub(/\[ \]/,"[x]");d=1} {print}' .nightshift/punch-list.md >.nightshift/pl.tmp
+  mv .nightshift/pl.tmp .nightshift/punch-list.md
+fi
+echo "model not found"
+exit 0
+"#;
+    const TICK_ON_SECOND_PS: &str = r#"[IO.File]::AppendAllText((Join-Path (Get-Location) '.nightshift/agent-calls'), "called`n")
+$n = [IO.File]::ReadAllLines((Join-Path (Get-Location) '.nightshift/agent-calls')).Length
+Set-Content -Path work.txt -Value "work $n"
+git add work.txt
+git commit -q -m "work $n"
+if ($n -eq 2) {
+  $list = Join-Path (Get-Location) '.nightshift/punch-list.md'
+  $text = [IO.File]::ReadAllText($list)
+  $open = [regex]'(?m)^- \[ \]'
+  [IO.File]::WriteAllText($list, $open.Replace($text, '- [x]', 1))
+}
+"model not found"
+exit 0
+"#;
+    write_agent(
+        &f,
+        "tick-second",
+        &(TICK_ON_SECOND.to_owned(), TICK_ON_SECOND_PS.to_owned()),
+    );
+    let args = [
+        "--agent",
+        "bash <project>/tick-second.sh",
+        "--max-wakes",
+        "4",
+    ];
+    let (_, err, _) = native_watchman(&f, &call("claude", &args));
+    assert!(
+        notices(&f).is_empty(),
+        "a tick after the second death starts the count again: {}{err}",
+        read(&f, "parking-lot.md")
+    );
+    let args = [
+        "--agent",
+        "bash <project>/tick-second.sh",
+        "--max-wakes",
+        "1",
+    ];
+    let (_, err, _) = native_watchman(&f, &call("claude", &args));
+    assert_eq!(
+        notices(&f).len(),
+        1,
+        "three deaths after the tick tell once: {err}"
+    );
+}
+
+#[test]
+fn another_cause_starts_the_death_count_again() {
+    let f = Fixture::new("watch-tell-cause");
+    site(&f, "claude", OPEN);
+    as_repo(&f);
+    const TWO_CAUSES: &str = r#"#!/usr/bin/env bash
+echo called >>.nightshift/agent-calls
+n=$(grep -c called .nightshift/agent-calls)
+echo "work $n" > work.txt
+git add work.txt
+git commit -q -m "work $n"
+if [ "$n" -le 2 ]; then
+  echo "model not found"
+else
+  echo "disk full"
+fi
+exit 0
+"#;
+    const TWO_CAUSES_PS: &str = r#"[IO.File]::AppendAllText((Join-Path (Get-Location) '.nightshift/agent-calls'), "called`n")
+$n = [IO.File]::ReadAllLines((Join-Path (Get-Location) '.nightshift/agent-calls')).Length
+Set-Content -Path work.txt -Value "work $n"
+git add work.txt
+git commit -q -m "work $n"
+if ($n -le 2) { "model not found" } else { "disk full" }
+exit 0
+"#;
+    write_agent(
+        &f,
+        "two-causes",
+        &(TWO_CAUSES.to_owned(), TWO_CAUSES_PS.to_owned()),
+    );
+    let args = [
+        "--agent",
+        "bash <project>/two-causes.sh",
+        "--max-wakes",
+        "4",
+    ];
+    let (_, err, _) = native_watchman(&f, &call("claude", &args));
+    assert!(
+        notices(&f).is_empty(),
+        "another cause starts the count again: {}{err}",
+        read(&f, "parking-lot.md")
+    );
+    let args = [
+        "--agent",
+        "bash <project>/two-causes.sh",
+        "--max-wakes",
+        "1",
+    ];
+    let (_, err, _) = native_watchman(&f, &call("claude", &args));
+    let told = notices(&f);
+    assert_eq!(
+        told.len(),
+        1,
+        "three deaths of the new cause tell once: {err}"
+    );
+    assert!(
+        told[0].contains("disk full"),
+        "the notice names the cause that counted: {told:?}"
+    );
+}
+
+#[test]
+fn tell_after_deaths_zero_tells_nothing() {
+    let f = Fixture::new("watch-tell-off");
+    site(&f, "claude", OPEN);
+    as_repo(&f);
+    f.file("rules.json", &rules_with_tell(Some(0), Some(KEEP_TELLS)));
+    write_agent(&f, "dies", &dies_of("model not found"));
+    let args = ["--agent", "bash <project>/dies.sh", "--max-wakes", "4"];
+    let (_, err, _) = native_watchman(&f, &call("claude", &args));
+    assert!(
+        notices(&f).is_empty(),
+        "0 tells nothing: {}{err}",
+        read(&f, "parking-lot.md")
+    );
+    assert_eq!(
+        read(&f, "notify-runs"),
+        "",
+        "the notify command stays quiet: {err}"
+    );
+    assert!(
+        read(&f, "agent-calls").lines().count() >= 4,
+        "the watchman kept trying"
+    );
+}

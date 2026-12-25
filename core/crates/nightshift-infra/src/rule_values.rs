@@ -95,6 +95,7 @@ fn of_its_reader(name: &str) -> Option<Value> {
         "agents.coordinator.waitMinutes" => coordinator::WAIT_DEFAULT.into(),
         "agents.custom" => json!({}),
         "agents.fallbackAfter" => launch::DEFAULT_FALLBACK_AFTER.into(),
+        "recovery.tellAfterDeaths" => nightshift_domain::outage::DEFAULT_TELL_AFTER_DEATHS.into(),
         "clockOutReminderLimit" => gate::DEFAULT_REMINDER_LIMIT.into(),
         "clockOutReminderMode" => "full".into(),
         "edgeCases.packsPaths"

@@ -447,6 +447,14 @@ finishes. The recovered session needs no owner monitoring: it continues against 
 optional inspection, `shift-log.md` says when an outage started and how it ended, and
 `runtime/watchman.log` has each try.
 
+A revival that takes ends that outage. When the session is brought back and then dies again for
+the same cause, with no item finished in between, `recovery.tellAfterDeaths` times (shipped 3),
+the person is told once: a notice on the shift's page, and `notifyCommand` when one is set. The
+notice names the shift, the cause and the open item. The watchman keeps trying. A finished item
+or another cause starts the count again. `0` turns telling off. A usage limit and a signed-out
+CLI are waits, not deaths. A network failure of a session that was brought back counts as a death
+of that cause. The project, a plan and a shift may each set the figure.
+
 The shift log stays on the computer that ran the shift. A record that Git shares, such as a notice or the
 morning report, says `ns conversation <label>` in place of the command and the links. Run that on the
 computer that ran the shift to get them, or press **How to open the conversation** on a notice in the app.

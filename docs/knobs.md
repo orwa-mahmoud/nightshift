@@ -823,6 +823,7 @@ host permission settings or adds bypass flags.
 | Key | Default | Values |
 |---|---|---|
 | `launchScope` | `host-default` | `inherit-recorded-scope` restores a recorded `read-only` or `workspace-write` Codex sandbox. Missing or unsupported scopes refuse recovery. `host-default` adds no permission arguments and uses the owner's independently configured host permissions. The legacy `host-grant` value refuses recovery |
+| `tellAfterDeaths` | `3` | Deaths in a row of one cause, with no item finished in between, before the person is told once on the shift's page and through `notifyCommand` when one is set. A revival that takes does not clear the count. A finished item or another cause starts it again. `0` turns telling off. The project, a plan and a shift may each set it |
 
 `host-default` does not promise the original session's permissions: the host applies its current
 configuration. Configure that directly in the host before unattended work. A permission prompt
