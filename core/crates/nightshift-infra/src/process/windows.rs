@@ -318,7 +318,7 @@ pub fn supervised(run: &[String], given: super::Given<'_>, then: &[String]) -> V
             literal(&format!("Env:{name}"))
         );
     }
-    let mut piped = "";
+    let mut piped = "@() | ";
     if let Some(input) = given.input {
         let file = literal(&input.display().to_string());
         nightshift_domain::put!(
@@ -328,12 +328,30 @@ pub fn supervised(run: &[String], given: super::Given<'_>, then: &[String]) -> V
         piped = "$said | ";
     }
     script.push_str("$rc = 127; ");
-    if !run.is_empty() {
+    if let Some((program, args)) = run.split_first() {
+        let program = literal(program);
+        let args: Vec<String> = args.iter().map(|a| native_arg(a)).collect();
+        // Windows PowerShell without a window hands its output on only to a program it also gives an
+        // input, so one that reads none is given an empty one. A command PowerShell runs itself
+        // would do nothing on an empty input, and is called without. Looking the name up loads no
+        // module.
+        let plain = if given.input.is_none() {
+            nightshift_domain::put!(
+                script,
+                "$PSModuleAutoLoadingPreference = 'None'; $kind = $ExecutionContext.InvokeCommand.GetCommand({program}, 'All').CommandType; $PSModuleAutoLoadingPreference = 'All'; "
+            );
+            "'Application', 'ExternalScript' -notcontains $kind"
+        } else {
+            "$false"
+        };
         nightshift_domain::put!(
             script,
-            // A command PowerShell runs itself sets no exit code; its success says it.
-            "{piped}& {}; $ok = $?; $rc = if ($null -ne $LASTEXITCODE) {{ $LASTEXITCODE }} elseif ($ok) {{ 0 }} else {{ 1 }}; ",
-            call(run.iter().map(String::as_str))
+            "$words = @({}); if ({plain}) {{ & {program} @words; $ok = $? }} else {{ {piped}& {program} @words; $ok = $? }}; ",
+            args.join(","),
+        );
+        // A command PowerShell runs itself sets no exit code; its success says it.
+        script.push_str(
+            "$rc = if ($null -ne $LASTEXITCODE) { $LASTEXITCODE } elseif ($ok) { 0 } else { 1 }; ",
         );
     }
     let after: Vec<String> = then
@@ -350,7 +368,7 @@ pub fn supervised(run: &[String], given: super::Given<'_>, then: &[String]) -> V
         })
         .collect();
     if !after.is_empty() {
-        nightshift_domain::put!(script, "& {}; ", after.join(" "));
+        nightshift_domain::put!(script, "@() | & {}; ", after.join(" "));
     }
     script.push_str("exit $rc");
     vec![
