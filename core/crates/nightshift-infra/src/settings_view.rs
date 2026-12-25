@@ -5,6 +5,8 @@
 //! file and holds for them alone. A plan's own file becomes its shift's when the plan starts. A shift
 //! that is done shows the values it worked by, and none changes.
 
+mod permissions;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -21,6 +23,8 @@ use crate::site::Site;
 use crate::{
     attestation, cast, filed_shift, plan_choice, plans, prefs, profile, rules_loader, work_target,
 };
+
+pub use permissions::{permissions, By, Choosing, Permission, Permissions};
 
 /// What the rules file records of the entries a plan took from the catalogs: records the app
 /// writes, not settings a person chooses.

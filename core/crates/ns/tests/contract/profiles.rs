@@ -79,10 +79,10 @@ fn a_profile_with_a_receipt_and_checks_changes_those_two_and_nothing_else() {
         BTreeMap::new(),
         "no setting of the project moved"
     );
-    let plan = new_plan(&f, "After", &[]);
+    let with_checks = new_plan(&f, "After", &[]);
     let differ: Vec<(&str, &str)> = plain
         .lines()
-        .zip(plan.lines())
+        .zip(with_checks.lines())
         .filter(|(a, b)| a != b)
         .collect();
     assert!(
@@ -92,7 +92,7 @@ fn a_profile_with_a_receipt_and_checks_changes_those_two_and_nothing_else() {
         "the plan takes the checks: {differ:?}"
     );
     assert_eq!(differ.len(), 2, "its title and its checks: {differ:?}");
-    assert_eq!(plain.lines().count(), plan.lines().count());
+    assert_eq!(plain.lines().count(), with_checks.lines().count());
 }
 
 #[test]
@@ -236,5 +236,80 @@ fn a_waiting_plan_takes_the_checks_of_the_profile_it_is_given_and_keeps_its_own(
         .expect("the plan's list");
         assert!(list.contains(wants), "{name}: {list}");
         assert_eq!(list.contains("cargo"), name == "bare", "{name}: {list}");
+    }
+}
+
+/// Start `plan` here and return the line that says what its shift may do.
+fn started(f: &Fixture, plan: &str) -> String {
+    let said = ran(
+        f,
+        "start-shift",
+        &["--plan", plan, "--host", "claude", "--no-offer"],
+    );
+    let lines: Vec<&str> = said
+        .lines()
+        .filter(|l| l.starts_with("ok may-do "))
+        .collect();
+    assert_eq!(lines.len(), 1, "once: {said}");
+    lines[0].to_owned()
+}
+
+#[test]
+fn a_start_says_what_the_shift_may_do_and_who_says_so_and_the_shift_runs_that_way() {
+    let denied = "not allowed: containers (the project)";
+    for (chosen, project_profile, wants, runs) in [
+        (None, None, denied, false),
+        (Some("recommended"), None, denied, false),
+        (Some("night"), None, "containers (the profile Night)", true),
+        (
+            Some("no-push"),
+            Some("night"),
+            "containers (the profile Night)",
+            true,
+        ),
+    ] {
+        let name = format!(
+            "may-do-{}-{}",
+            chosen.unwrap_or("none"),
+            project_profile.is_some()
+        );
+        let f = project(&name);
+        f.file(
+            "catalogs/profiles/night.md",
+            "# Night — unattended nights\n\nContainers: allow\n",
+        );
+        if let Some(key) = project_profile {
+            choose(&f, key);
+        }
+        f.file("runtime/work-mode", "artifact\n");
+        let list = new_plan(
+            &f,
+            "Import",
+            &chosen.map_or_else(Vec::new, |key| vec!["--profile", key]),
+        );
+        let list = list.replace("## Items\n", "## Items\n\n- [ ] **1. Import the file.**\n");
+        f.file("plans/import/punch-list.md", &list);
+        let line = started(&f, "Import");
+        assert!(line.contains(wants), "{name}: {line}");
+        assert_eq!(
+            line.contains("not allowed: nothing"),
+            runs,
+            "{name}: {line}"
+        );
+
+        let shift = std::fs::read_dir(f.project.join(".nightshift/shifts"))
+            .expect("the shifts")
+            .filter_map(Result::ok)
+            .find(|e| e.path().join("punch-list.md").is_file())
+            .expect("the shift")
+            .file_name();
+        let shift = shift.to_string_lossy();
+        f.file(&format!("shifts/{shift}/runtime/.shift-armed"), "");
+        f.file(
+            &format!("shifts/{shift}/runtime/.shift-session"),
+            "s1\n\n\n\nclaude\n",
+        );
+        let said = guard(&f, "docker run --rm alpine true");
+        assert_eq!(said.is_empty(), runs, "{name}: {said}");
     }
 }

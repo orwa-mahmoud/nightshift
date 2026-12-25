@@ -6,7 +6,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { holdRequests, NO_LABELS, stubFetch } from "../../../test/fetch-stub";
+import { NO_LABELS, NO_PERMISSIONS, holdRequests, stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { PlanActions } from "./PlanActions";
 import { PlanPage } from "./PlanPage";
@@ -75,6 +75,7 @@ describe("a plan's view", () => {
     branch = "shift/2026-12-06-a-local-ui";
     workers = { coordinator: { host: "claude", model: "opus", effort: "high" }, builder: SEAT, reviewer: SEAT };
     stubFetch(({ url, method, body }) => {
+      if (url.includes("/permissions?")) return json(NO_PERMISSIONS);
       if (url.endsWith("/labels")) return json(NO_LABELS);
       if (method === "POST") {
         posts.push({ url, body });

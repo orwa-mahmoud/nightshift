@@ -203,6 +203,10 @@ model and effort they gave with it.
 That call arms the shift, starts a headless Coordinator and its watchman, and says how each went. All that is
 left here is to relay its lines and stop, without looking at the watchman log again. This conversation stays free.
 
+An `ok may-do` line, from this command or the preflight, says which profile is in use, what the shift may
+do of sudo, containers, global packages, daemons and external services, and who says so. Tell the owner in
+one or two lines, in plain words, and go on: it asks nothing and holds nothing up.
+
 An `ok pulled` line names the rules and plans others changed since the owner's last start: relay it and go
 on, with nothing to accept. A project on an earlier layout is refused with the migration command; relay it
 and stop. `warn migration` says that records on the current layout have changes waiting: relay it and arm.

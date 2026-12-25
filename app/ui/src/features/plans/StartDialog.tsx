@@ -8,6 +8,7 @@ import { withSaved } from "@shared/ui/choices";
 import { Dialog } from "@shared/ui/Dialog";
 import { reportUnexplained, useFailureText } from "@shared/api/failure";
 import { useShiftLines } from "@shared/records/shift-lines";
+import { PermissionsNote } from "@shared/settings/PermissionsNote";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useState } from "react";
@@ -141,6 +142,7 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, onPick
                 </Stack>
               </Fold>
             )}
+            <PermissionsNote projectId={projectId} place={{ kind: "plan", planKey: plan.key }} asked={{ settings }} />
             {data.changed.length > 0 && (
               <Text size="sm" c="dimmed" data-testid="start-changed">
                 {t("start.changed")} <bdi>{data.changed.join(", ")}</bdi>

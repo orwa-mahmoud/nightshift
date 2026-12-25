@@ -1835,5 +1835,24 @@
     "title": "从计划中移出已指定的智能体？",
     "body": "改动之后，计划中不再有这些：{{who}}。",
     "go": "移出"
+  },
+  "permissions": {
+    "title": "允许做什么",
+    "profile": "使用中的配置方案：{{profile}}",
+    "unread": "无法读取班次允许做什么。",
+    "allowed": {
+      "own": "它自己的设置允许：{{names}}",
+      "settings": "成员设置允许：{{names}}",
+      "profile": "配置方案 {{profile}} 允许：{{names}}",
+      "project": "项目允许：{{names}}",
+      "built-in": "没有任何设置禁止，因此允许：{{names}}"
+    },
+    "denied": {
+      "own": "它自己的设置不允许：{{names}}",
+      "settings": "成员设置不允许：{{names}}",
+      "profile": "配置方案 {{profile}} 不允许：{{names}}",
+      "project": "项目不允许：{{names}}",
+      "built-in": "没有任何设置允许，因此不允许：{{names}}"
+    }
   }
 }

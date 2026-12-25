@@ -4,6 +4,8 @@ import { Alert, Button, Group, NumberInput, Paper, SegmentedControl, Select, Sta
 import { isRecord } from "@shared/catalog/arguments";
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { useNameTaken } from "@shared/plans/use-plans";
+import { PermissionsNote } from "@shared/settings/PermissionsNote";
+import { PROJECT_SETTINGS } from "@shared/settings/rules";
 import { Dialog } from "@shared/ui/Dialog";
 import { StateView } from "@shared/ui/StateView";
 import { IconMessages, IconSparkles } from "@tabler/icons-react";
@@ -134,7 +136,10 @@ export const NewPlanDialog = ({ projectId, onClose, contracts, items, profiles =
       <Stack gap="md" data-testid="new-plan-dialog">
         {onReadAgain !== undefined && <StateView state={{ kind: "failed", message: t("new.choose.unread"), onRetry: onReadAgain }} />}
         {profiles.length > 1 && (
-          <Select label={t("new.choose.profile")} data={choices(profiles)} value={profile} onChange={(value) => { if (value !== null) chooseProfile(value); }} allowDeselect={false} />
+          <>
+            <Select label={t("new.choose.profile")} data={choices(profiles)} value={profile} onChange={(value) => { if (value !== null) chooseProfile(value); }} allowDeselect={false} />
+            <PermissionsNote projectId={projectId} place={PROJECT_SETTINGS} asked={{ profile }} />
+          </>
         )}
         {contracts.length > 1 && (
           <Select label={t("new.choose.contract")} data={choices(contracts)} value={contract} onChange={(value) => { if (value !== null) setPicked({ ...picked, contract: value }); }} allowDeselect={false} />

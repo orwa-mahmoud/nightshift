@@ -1848,5 +1848,24 @@
     "title": "Take named agents out of the plan?",
     "body": "With this change the plan has no place for: {{who}}.",
     "go": "Take them out"
+  },
+  "permissions": {
+    "title": "What it may do",
+    "profile": "Profile in use: {{profile}}",
+    "unread": "What the shift may do could not be read.",
+    "allowed": {
+      "own": "Its own settings allow: {{names}}",
+      "settings": "The member settings allow: {{names}}",
+      "profile": "The profile {{profile}} allows: {{names}}",
+      "project": "The project allows: {{names}}",
+      "built-in": "Allowed, because nothing says otherwise: {{names}}"
+    },
+    "denied": {
+      "own": "Its own settings do not allow: {{names}}",
+      "settings": "The member settings do not allow: {{names}}",
+      "profile": "The profile {{profile}} does not allow: {{names}}",
+      "project": "The project does not allow: {{names}}",
+      "built-in": "Not allowed, because nothing says otherwise: {{names}}"
+    }
   }
 }

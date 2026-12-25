@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { overviewOf } from "../../../test/agents";
-import { stubFetch } from "../../../test/fetch-stub";
+import { NO_PERMISSIONS, stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { emptyShift } from "../../../test/shift";
 import { PausedShift } from "./PausedShift";
@@ -22,6 +22,7 @@ describe("a paused shift", () => {
   const open = (answer: (trusted: boolean) => Response) => {
     const sent: unknown[] = [];
     stubFetch(({ url, method, body }) => {
+      if (url.includes("/permissions?")) return Response.json(NO_PERMISSIONS);
       if (method === "POST" && url === "/api/projects/p1/shifts/night/resume") {
         sent.push(body);
         return answer((body as { trustFolder?: boolean }).trustFolder === true);

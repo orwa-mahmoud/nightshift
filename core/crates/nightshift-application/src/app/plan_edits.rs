@@ -585,7 +585,7 @@ fn shift_json(project: &Path, key: &str, text: &str) -> Value {
         let found = nightshift_infra::profile::in_force(site, Some(&folder.key));
         found
             .map_err(|why| {
-                eprintln!("ns ui: the profile of the plan {key} could not be read: {why}")
+                eprintln!("ns ui: the profile of the plan {key} could not be read: {why}");
             })
             .ok()??
             .1

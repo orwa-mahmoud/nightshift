@@ -82,7 +82,10 @@ still count one person. Both are yours for every project and are never written i
 **Profiles** are in **Settings**. A profile sets only the sections you pick: a plan item, a plan
 contract, a receipt, a morning report, permissions, when the checks run, the checks, and what is
 kept from the agent. A section it leaves out stays as the project has it. A project uses the
-profile chosen for it, and a plan can choose another.
+profile chosen for it, and a plan can choose another. Where a profile is chosen for a new plan, and
+where a shift is started or gone on with, the app shows the profile in use and what the shift may do
+(sudo, containers, global packages, daemons, external services), each with who says so. `ns start-shift`
+says the same in its `ok may-do` line.
 
 **Archive**, on a finished or paused shift's page, card or table row, moves it whole to the Archive. The
 window names each unfinished item and open decision, and nothing moves until each has a choice. An item moves

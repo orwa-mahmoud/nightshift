@@ -9,7 +9,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agentOf, connectionOf, modelOf, overviewOf } from "../../../../test/agents";
 import { characterOf, charactersOf } from "../../../../test/characters";
-import { NO_LABELS, stubFetch } from "../../../../test/fetch-stub";
+import { NO_LABELS, NO_PERMISSIONS, stubFetch } from "../../../../test/fetch-stub";
 import { NO_PARTS, NO_ROLES, NO_WORK, NOTHING_LACKS, planAgent } from "../../../../test/plans";
 import { renderWithProviders } from "../../../../test/render";
 import { PLAN_ACTIONS } from "../action-keys";
@@ -59,6 +59,7 @@ describe("who works on an item of a plan", () => {
     effortsOfClaude = [];
     plan = { key: "tides", name: "Tides", path: null, contract: "", gates: [], roles: NO_ROLES, record: null, ...NOTHING_LACKS, items: [item()] };
     stubFetch(({ url, method, body }) => {
+      if (url.includes("/permissions?")) return Response.json(NO_PERMISSIONS);
       if (method === "POST") {
         posts.push({ path: url.replace("/api/projects/p1/plans/tides/", ""), body });
         return Response.json({ plan, itemId: null });

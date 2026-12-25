@@ -26,7 +26,7 @@ pub use decisions::{all_decisions, answer, decisions, label};
 pub(super) use decisions::{ANSWERS, DECISIONS_DIR, FOLLOW_UP};
 pub use defaults::{agent_defaults, set_agent_defaults, templates, AgentDefaults};
 pub(crate) use project_settings::IN_THE_APP;
-pub use project_settings::{ask_owner, note_clicks, settings, worktrees, AskSetting};
+pub use project_settings::{ask_owner, note_clicks, permissions, settings, worktrees, AskSetting};
 pub use starting::{repositories, start_options, StartOptions};
 
 /// Why a plans operation did not answer.

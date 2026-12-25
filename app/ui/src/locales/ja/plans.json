@@ -1835,5 +1835,24 @@
     "title": "指定したエージェントを計画から外しますか?",
     "body": "この変更をすると、次の担当は計画からなくなります: {{who}}。",
     "go": "外す"
+  },
+  "permissions": {
+    "title": "許可されていること",
+    "profile": "使用中のプロファイル: {{profile}}",
+    "unread": "シフトに許可されていることを読み取れませんでした。",
+    "allowed": {
+      "own": "このシフト自身の設定が許可: {{names}}",
+      "settings": "メンバーの設定が許可: {{names}}",
+      "profile": "プロファイル {{profile}} が許可: {{names}}",
+      "project": "プロジェクトが許可: {{names}}",
+      "built-in": "禁じる設定がないため許可: {{names}}"
+    },
+    "denied": {
+      "own": "このシフト自身の設定が禁止: {{names}}",
+      "settings": "メンバーの設定が禁止: {{names}}",
+      "profile": "プロファイル {{profile}} が禁止: {{names}}",
+      "project": "プロジェクトが禁止: {{names}}",
+      "built-in": "許可する設定がないため禁止: {{names}}"
+    }
   }
 }

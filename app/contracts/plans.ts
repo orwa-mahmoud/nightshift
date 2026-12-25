@@ -613,6 +613,30 @@ export const ASK_OWNER_SHIFT = "shift";
 /** The query parameter that names the waiting plan whose settings are asked for. */
 export const SETTINGS_PLAN = "plan";
 
+/** The query parameters that name the profile, and the member settings, about to be chosen for a plan. */
+export const PERMISSIONS_PROFILE = "profile";
+export const PERMISSIONS_SETTINGS = "settings";
+
+/** Who says whether a shift may do something: the plan's or the shift's own rules, the member settings, a profile, the project, or nobody, so what Nightshift ships with answers. */
+export const PERMISSION_SAYERS = ["own", "settings", "profile", "project", "built-in"] as const;
+
+/** Whether a shift may do one thing. */
+export interface ShiftPermission {
+  /** One of the `PROFILE_PERMISSIONS` of the catalogs. */
+  readonly category: string;
+  readonly allowed: boolean;
+  readonly by: (typeof PERMISSION_SAYERS)[number];
+  /** The title of the profile that says so; null when another does. */
+  readonly profile: string | null;
+}
+
+/** What a shift may do, and who says so. */
+export interface PermissionsResponse {
+  /** The title of the profile in use, the recommended one where none is chosen. */
+  readonly profile: string;
+  readonly permissions: readonly ShiftPermission[];
+}
+
 /**
  * How a setting's value is given: a switch, a whole number, one of its `choices`, words; a list of the
  * person's own words, of words picked from `choices`, or of folders or files; an agent with its model
@@ -797,6 +821,8 @@ export const PLAN_PATHS = {
   worktrees: "/api/projects/:projectId/worktrees",
   /** GET a `RuleSettingsResponse` of every setting; POST a `RuleSettingChange`. `?plan=` names a waiting plan, `?shift=` a shift; without either, the project's. */
   settings: "/api/projects/:projectId/settings",
+  /** GET a `PermissionsResponse`. `?plan=` names a waiting plan, `?shift=` a shift; without either, a new plan. `?profile=` and `?settings=` name what is about to be chosen for it. */
+  permissions: "/api/projects/:projectId/permissions",
   /** The agent each role takes when nothing names one; POST a role with its seat to change it. */
   agentDefaults: "/api/projects/:projectId/agent-defaults",
   assignment: "/api/projects/:projectId/plans/:planKey/items/:itemId/assignment",

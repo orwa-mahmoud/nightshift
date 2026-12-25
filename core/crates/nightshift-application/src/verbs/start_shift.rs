@@ -247,7 +247,7 @@ impl Run<'_> {
                 || (name == "worktree" && line.starts_with("ok worktree "))
                 || (name == "snapshot" && line.starts_with("ok character "))
                 || (name == "preflight"
-                    && ["ok resume ", "ok pulled "]
+                    && ["ok resume ", "ok pulled ", "ok may-do "]
                         .iter()
                         .any(|p| line.starts_with(p)))
                 || (name == "worktree" && line.starts_with("ok record "));
