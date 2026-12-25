@@ -207,11 +207,11 @@ const LineHead = ({ queue, change, onCleared }: Readonly<{ queue: MessageQueue; 
   const [clearing, setClearing] = useState(false);
   const count = queue.messages.length;
   return (
-    <Group justify="space-between" gap="xs" wrap="nowrap">
+    <Group justify="space-between" gap="xs">
       <Text size="xs" fw={600}>
         {t("queue.title", { count })}
       </Text>
-      <Group gap="xs" wrap="nowrap">
+      <Group gap="xs">
         <SegmentedControl
           size="xs"
           aria-label={t("queue.mode.label")}
