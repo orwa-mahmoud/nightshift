@@ -388,22 +388,27 @@ pub fn system_name() -> String {
     quiet(cmd).map_or_default(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
 }
 
+/// Starts a session of its own, and closes every file its starter left open.
+const PERL_SESSION: &str =
+    "POSIX::setsid(); POSIX::close($_) for 3..1023; exec @ARGV or die \"exec: $!\\n\"";
+/// Closes the files a shell can name, where no `perl` is installed.
+const SHELL_CLOSES: &str = "exec 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&-; exec \"$@\"";
+
 /// A command that runs `program` in a session of its own: through `nohup`, and `perl`'s or
-/// `setsid`'s session start where one is installed, else in a process group of its own.
+/// `setsid`'s session start where one is installed, else in a process group of its own. It keeps no
+/// file its starter was given: whoever reads a pipe among them would wait for it to end.
 pub fn detached(program: &str, args: &[String]) -> Command {
     let mut cmd = Command::new("nohup");
     if crate::hosts::on_path("perl").is_some() {
-        cmd.args([
-            "perl",
-            "-MPOSIX",
-            "-e",
-            "POSIX::setsid(); exec @ARGV or die \"exec: $!\\n\"",
-        ]);
-    } else if crate::hosts::on_path("setsid").is_some() {
-        cmd.arg("setsid");
+        cmd.args(["perl", "-MPOSIX", "-e", PERL_SESSION]);
     } else {
-        use std::os::unix::process::CommandExt as _;
-        cmd.process_group(0);
+        if crate::hosts::on_path("setsid").is_some() {
+            cmd.arg("setsid");
+        } else {
+            use std::os::unix::process::CommandExt as _;
+            cmd.process_group(0);
+        }
+        cmd.args(["sh", "-c", SHELL_CLOSES, "ns-detached"]);
     }
     cmd.arg(program).args(args);
     cmd
