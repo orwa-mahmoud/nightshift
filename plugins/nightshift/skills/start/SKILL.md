@@ -56,8 +56,8 @@ every listed shift is armed, report that and stop.
 
 **A big conversation is offered a fresh session.** Every call of a shift worked here reads this whole
 conversation again. The `ok conversation-size` line says how many tokens it holds. When it says
-`before anything else`, ask what Start asks anyway first, which shift, then make the offer
-before anything else, in one message, as the line words it:
+`before anything else`, ask what Start asks anyway first, which shift,
+then make the offer before anything else, in one message, as the line words it:
 
 - the conversation's size;
 - the one place the line offers, which begins with none of this conversation:
@@ -205,7 +205,7 @@ left here is to relay its lines and stop, without looking at the watchman log ag
 
 An `ok may-do` line, from this command or the preflight, says which profile is in use, what the shift may
 do of sudo, containers, global packages, daemons and external services, and who says so. Tell the owner in
-one or two lines, in plain words, and go on: it asks nothing and holds nothing up.
+one or two plain lines and go on: it asks nothing.
 
 An `ok pulled` line names the rules and plans others changed since the owner's last start: relay it and go
 on, with nothing to accept. A project on an earlier layout is refused with the migration command; relay it
