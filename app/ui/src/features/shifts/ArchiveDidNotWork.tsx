@@ -5,6 +5,7 @@ import { ApiError } from "@shared/api/client";
 import { plainWords } from "@shared/markdown/parse";
 import { useTranslation } from "react-i18next";
 import { AskAgentToFix, CommandDetails } from "@shared/chat/AskAgentToFix";
+import { ReportProblem } from "@shared/chat/ReportProblem";
 
 /** How an archive from the app ended when it did not file every shift it was given. */
 export interface ArchiveStop {
@@ -50,7 +51,7 @@ const titleOf = (shifts: readonly ShiftSummary[], id: string): string => {
 
 /** The refusal, the command's lines, what is still in its old place, and the button that gives it to an agent. */
 export const ArchiveDidNotWork = ({ projectId, stop, shifts, fallback }: Readonly<{ projectId: string; stop: ArchiveStop; shifts: readonly ShiftSummary[]; fallback: string }>) => {
-  const { t } = useTranslation(NAMESPACES.shifts);
+  const { t, i18n } = useTranslation(NAMESPACES.shifts);
   const { t: tCommon } = useTranslation();
   const names = (ids: readonly string[]) => ids.map((id) => titleOf(shifts, id)).join(", ");
   const held = stop.heldBy === null ? null : stop.heldBy === "" ? tCommon("errors.shift-file-open") : tCommon("fileOpenIn", { program: stop.heldBy });
@@ -60,6 +61,8 @@ export const ArchiveDidNotWork = ({ projectId, stop, shifts, fallback }: Readonl
     said: stop.said === "" ? fallback : stop.said,
     left: names(stop.left),
   });
+  const english = i18n.getFixedT("en", NAMESPACES.shifts);
+  const said = stop.said === "" || stop.said === fallback ? english("archiving.reportFailed") : stop.said;
   return (
     <Alert color="red" variant="light" role="alert" data-testid="archive-did-not-work">
       <Stack gap="xs">
@@ -67,7 +70,18 @@ export const ArchiveDidNotWork = ({ projectId, stop, shifts, fallback }: Readonl
         {stop.filed.length > 0 && <Text size="sm">{t("archiving.partWay", { filed: names(stop.filed) })}</Text>}
         {stop.left.length > 0 && <Text size="sm">{t("archiving.stillThere", { left: names(stop.left) })}</Text>}
         {stop.said !== fallback && <CommandDetails said={stop.said} startsOpen />}
-        <AskAgentToFix projectId={projectId} message={message} />
+        <AskAgentToFix
+          projectId={projectId}
+          message={message}
+          beside={(
+            <ReportProblem
+              projectId={projectId}
+              happened={english("archiving.reportHappened", { shift: names([stop.shiftId]) })}
+              steps={english("archiving.reportSteps", { command: `ns archive-receipts --shift ${stop.shiftId}`, left: names(stop.left) })}
+              error={said}
+            />
+          )}
+        />
       </Stack>
     </Alert>
   );

@@ -16,12 +16,21 @@ const paused = emptyShift("night", { state: SHIFT_STATES.stopped, open: 1, stopp
 const finished = emptyShift("day", { state: SHIFT_STATES.ended, ticked: 2, leaves: { items: [], decisions: [], findings: 0 } });
 const running = emptyShift("dawn", { state: SHIFT_STATES.armed, open: 1 });
 
+const REPORT = {
+  url: "https://github.com/orwa-mahmoud/nightshift/issues/new?template=bug_report.yml&harness=Cursor&version=1.0.0&host-version=Cursor&environment=macOS&what-happened=failed&repro=steps",
+  fields: { harness: "Cursor", version: "1.0.0", "host-version": "Cursor 1, the app", environment: "macOS with zsh", "what-happened": "Archiving did not finish.", repro: "Steps:\nRetry." },
+  removed: [] as string[],
+};
+
+const REQUIRED = ["harness", "version", "host-version", "environment", "what-happened", "repro"] as const;
+
 /** Answers every archiving with `answer`, and keeps the addresses it was asked at. */
 const archiving = (answer: (url: string) => Response, listed?: ShiftsResponse) => {
   const sent: string[] = [];
   stubFetch(({ url, method }) => {
     if (method === "POST") {
       sent.push(url);
+      if (url.endsWith("/problem-reports")) return Response.json(REPORT);
       return answer(url);
     }
     if (url === "/api/agents") return Response.json(overviewOf(["claude"]));
@@ -41,6 +50,7 @@ describe("archiving a shift from its page", () => {
     const bodies: unknown[] = [];
     stubFetch(({ url, method, body }) => {
       if (method !== "POST") return new Response(null, { status: HTTP_STATUS.notFound });
+      if (url.endsWith("/problem-reports")) return Response.json(REPORT);
       bodies.push([url, body]);
       return refused("the Reviewer still works");
     });
@@ -68,8 +78,9 @@ describe("archiving a shift from its page", () => {
   });
 
   it("names the program that has a file open, then offers the archive to an agent", async () => {
-    stubFetch(({ method }) => {
+    stubFetch(({ url, method }) => {
       if (method !== "POST") return new Response(null, { status: HTTP_STATUS.notFound });
+      if (url.endsWith("/problem-reports")) return Response.json(REPORT);
       return Response.json({ error: SHIFT_ERROR_CODES.fileOpen, detail: "Word" }, { status: HTTP_STATUS.conflict });
     });
     renderWithProviders(<MemoryRouter><ArchiveShift projectId="p1" shift={finished} work={NOBODY} /></MemoryRouter>);
@@ -86,6 +97,7 @@ describe("archiving a shift from its page", () => {
       if (method === "POST") {
         posted.push({ url, body });
         if (url.endsWith("/file")) return refused("Left as it is: punch-list.md is still in the shift");
+        if (url.endsWith("/problem-reports")) return Response.json(REPORT);
         if (url === "/api/chat/sessions") return Response.json({ id: "s1" });
         if (url === "/api/chat/sessions/s1/messages") return Response.json({ accepted: true });
       }
@@ -100,15 +112,35 @@ describe("archiving a shift from its page", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Left as it is: punch-list.md is still in the shift");
     expect(alert).toHaveTextContent("Still in its old place: day");
+    await within(alert).findByRole("link", { name: "Report this problem" });
     await userEvent.click(within(alert).getByRole("button", { name: "Ask an agent to fix it" }));
     await vi.waitFor(() => {
-      expect(posted.map(({ url }) => url)).toEqual(["/api/projects/p1/shifts/day/file", "/api/chat/sessions", "/api/chat/sessions/s1/messages"]);
+      expect(posted.map(({ url }) => url)).toEqual(["/api/projects/p1/shifts/day/file", "/api/projects/p1/problem-reports", "/api/chat/sessions", "/api/chat/sessions/s1/messages"]);
     });
-    expect(posted[1]?.body).toEqual({ host: "claude", purpose: "assistant", projectId: "p1" });
-    const text = (posted[2]?.body as { text: string }).text;
+    expect(posted[2]?.body).toEqual({ host: "claude", purpose: "assistant", projectId: "p1" });
+    const text = (posted[3]?.body as { text: string }).text;
     expect(text).toContain("day");
     expect(text).toContain("ns archive-receipts --shift day");
     expect(text).toContain("Left as it is: punch-list.md is still in the shift");
+    expect(text).toContain("problem.report");
+  });
+
+  it("opens the bug form from a failed archive, with every required field in the link", async () => {
+    stubFetch(({ url, method }) => {
+      if (method !== "POST") return new Response(null, { status: HTTP_STATUS.notFound });
+      if (url.endsWith("/problem-reports")) return Response.json(REPORT);
+      return refused("the Reviewer still works");
+    });
+    renderWithProviders(<MemoryRouter><ArchiveShift projectId="p1" shift={finished} work={NOBODY} /></MemoryRouter>);
+    await userEvent.click(await screen.findByRole("button", { name: "Archive" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Archive" }));
+    const link = await screen.findByRole("link", { name: "Report this problem" });
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noreferrer");
+    const href = link.getAttribute("href") ?? "";
+    expect(href).toContain("/issues/new");
+    expect(href).toContain("template=bug_report.yml");
+    for (const id of REQUIRED) expect(href).toContain(`${id}=`);
   });
 
   it("archives a finished shift, saying in one line that nothing is left open", async () => {
@@ -205,8 +237,9 @@ describe("archiving shifts from the Shifts tab", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("the Reviewer still works");
     expect(within(alert).getByRole("button", { name: "Ask an agent to fix it" })).toBeInTheDocument();
+    await within(alert).findByRole("link", { name: "Report this problem" });
     // The second finished shift is not tried once the first was refused.
-    expect(sent).toHaveLength(1);
+    expect(sent.filter((url) => url.endsWith("/file"))).toHaveLength(1);
   });
 
   it("says which shifts reached the Archive and which are still in their old place when filing stops part way", async () => {
@@ -220,6 +253,7 @@ describe("archiving shifts from the Shifts tab", () => {
           const id = url.split("/").at(-2) ?? "";
           return filed === 1 ? Response.json({ outcome: "filed", shiftId: id }) : refused("the Reviewer still works");
         }
+        if (url.endsWith("/problem-reports")) return Response.json(REPORT);
         if (url === "/api/chat/sessions") return Response.json({ id: "s1" });
         if (url === "/api/chat/sessions/s1/messages") return Response.json({ accepted: true });
       }

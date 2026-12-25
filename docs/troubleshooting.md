@@ -411,6 +411,14 @@ plugin, has the skills without the runtime, or has a copy whose runtime cannot r
 conversation in the host afterwards so the hooks load. A plugin turned off in the host's own
 settings is turned back on there: Nightshift changes no host's settings.
 
+When a fix on the Health page, or an archive from the app, does not work, **Report this problem**
+opens the repository's bug form with the agent's program and version, the plugin version, the
+system, what happened, the steps and the error already filled. Names of projects, shifts and
+people, folder paths, addresses and keys are taken out first, and the text says what was taken
+out. You read the form on GitHub, change what you want and submit it; nothing is sent by itself.
+An agent that looked for the cause can write the same report. The form opens only after you
+choose **Open the form on GitHub**.
+
 ## 13. A Builder's worktree stays, or work is not merged
 
 `ns status` names each Builder's worktree that stays and each item whose work is not in the shift yet, with

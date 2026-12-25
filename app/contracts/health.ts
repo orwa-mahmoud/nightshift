@@ -12,6 +12,8 @@ export const HEALTH_PATHS = {
   project: "/api/projects/:projectId/health",
   /** POST a `RepairRequest`: run the fix one of the project's findings names. */
   repairs: "/api/projects/:projectId/repairs",
+  /** POST a `ProblemReportRequest`: the filled bug form. It writes nothing and sends nothing. */
+  problemReports: "/api/projects/:projectId/problem-reports",
   /** GET the worktrees the project's shifts left; POST `{ path }` to remove one whose work is merged. */
   worktrees: "/api/projects/:projectId/worktrees-left",
   /** POST: save a support file in the project; answers a `SupportFile`. It is sent nowhere. */
@@ -246,6 +248,32 @@ export interface RepairRequest {
 /** How a repair ended: it did what it does, it would not run, only the person can choose, something it was to move is still where it was, or it could not run. */
 export const REPAIR_OUTCOMES = { done: "done", refused: "refused", choose: "choose", incomplete: "incomplete", failed: "failed" } as const;
 export type RepairOutcome = (typeof REPAIR_OUTCOMES)[keyof typeof REPAIR_OUTCOMES];
+
+/** The longest happened, steps or error a problem report may carry. */
+export const PROBLEM_REPORT_FIELD_MAX = 20_000;
+
+/** What the person or the agent says happened, for the repository's bug form. */
+export interface ProblemReportRequest {
+  /** The agent the report is about; left out, the first installed one. */
+  readonly host?: string;
+  readonly happened: string;
+  readonly steps: string;
+  readonly error: string;
+}
+
+/** The form's address, every required field, and the kinds of private detail that were taken out. */
+export interface ProblemReportResponse {
+  readonly url: string;
+  readonly fields: {
+    readonly harness: string;
+    readonly version: string;
+    readonly "host-version": string;
+    readonly environment: string;
+    readonly "what-happened": string;
+    readonly repro: string;
+  };
+  readonly removed: readonly string[];
+}
 
 /** What the repair said, and the project's findings after it. */
 export interface RepairResponse {

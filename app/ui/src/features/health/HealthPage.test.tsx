@@ -48,6 +48,14 @@ const FIXED: ProjectHealth = { ...HARBOR, reports: HARBOR.reports.map((report) =
 const BARE: ProjectHealth = { projectId: "p2", name: "bare", state: HEALTH_STATES.notSetUp, reports: [], detail: null };
 const LOST: ProjectHealth = { projectId: "p3", name: "lost", state: HEALTH_STATES.failed, reports: [], detail: "the layout table cannot be read" };
 
+const REPORT = {
+  url: "https://github.com/orwa-mahmoud/nightshift/issues/new?template=bug_report.yml&harness=Cursor&version=1.0.0&host-version=Cursor&environment=macOS&what-happened=failed&repro=steps",
+  fields: { harness: "Cursor", version: "1.0.0", "host-version": "Cursor 1, the app", environment: "macOS with zsh", "what-happened": "A fix did not work.", repro: "Steps:\nRetry." },
+  removed: [] as string[],
+};
+
+const REQUIRED = ["harness", "version", "host-version", "environment", "what-happened", "repro"] as const;
+
 const serve = (repair: RepairResponse = { done: true, outcome: REPAIR_OUTCOMES.done, said: "ok hooks the plugin is installed for claude; its hooks read on", heldBy: null, health: FIXED }) => {
   const sent: { url: string; body: unknown }[] = [];
   // The project's health as the server holds it: what a repair leaves is what the next read finds.
@@ -55,6 +63,7 @@ const serve = (repair: RepairResponse = { done: true, outcome: REPAIR_OUTCOMES.d
   stubFetch(({ url, method, body }) => {
     if (method === "POST") {
       sent.push({ url, body });
+      if (url.endsWith("/problem-reports")) return Response.json(REPORT);
       harbor = repair.health;
       return Response.json(repair);
     }
@@ -170,6 +179,7 @@ describe("the Health page", () => {
     stubFetch(({ method, url, body }) => {
       if (method === "POST") {
         sent.push({ url, body });
+        if (url.endsWith("/problem-reports")) return Response.json(REPORT);
         return Response.json({ done: true, outcome: REPAIR_OUTCOMES.done, heldBy: null, said: "ok archive filed", health });
       }
       return url === "/api/projects/p1/health" ? Response.json(health) : new Response(null, { status: 404 });
@@ -203,6 +213,7 @@ describe("the Health page", () => {
     stubFetch(({ method, url, body }) => {
       if (method === "POST") {
         sent.push(body);
+        if (url.endsWith("/problem-reports")) return Response.json(REPORT);
         return Response.json({ done: true, outcome: REPAIR_OUTCOMES.done, heldBy: null, said: "current", health });
       }
       return url === "/api/projects/p1/health" ? Response.json(health) : new Response(null, { status: 404 });
@@ -256,6 +267,7 @@ describe("the Health page", () => {
       if (method === "POST") {
         posted.push({ url, body });
         if (url === "/api/projects/p1/repairs") return Response.json({ done: false, outcome: REPAIR_OUTCOMES.refused, heldBy: null, said: "refuse archive of night is not resumed: its shift is armed", health: HARBOR });
+        if (url === "/api/projects/p1/problem-reports") return Response.json(REPORT);
         if (url === "/api/chat/sessions") return Response.json({ id: "s1" });
         if (url === "/api/chat/sessions/s1/messages") return Response.json({ accepted: true });
       }
@@ -271,14 +283,33 @@ describe("the Health page", () => {
       </MemoryRouter>,
     );
     fireEvent.click(await (await computerFinding()).findByRole("button", { name: "Fix it" }));
+    await screen.findByRole("link", { name: "Report this problem" });
     fireEvent.click(await screen.findByRole("button", { name: "Ask an agent to fix it" }));
     await waitFor(() => {
-      expect(posted.map(({ url }) => url)).toEqual(["/api/projects/p1/repairs", "/api/chat/sessions", "/api/chat/sessions/s1/messages"]);
+      expect(posted.map(({ url }) => url)).toEqual(["/api/projects/p1/repairs", "/api/projects/p1/problem-reports", "/api/chat/sessions", "/api/chat/sessions/s1/messages"]);
     });
-    expect(posted[1]?.body).toEqual({ host: "claude", purpose: "assistant", projectId: "p1" });
-    const text = (posted[2]?.body as { text: string }).text;
+    expect(posted[2]?.body).toEqual({ host: "claude", purpose: "assistant", projectId: "p1" });
+    const text = (posted[3]?.body as { text: string }).text;
     expect(text).toContain("has no Nightshift plugin, so nothing guards");
     expect(text).toContain("ns repair hooks --host claude");
     expect(text).toContain("refuse archive of night is not resumed: its shift is armed");
+    expect(text).toContain("problem.report");
+  });
+
+  it("opens the bug form from a failed fix, with every required field in the link", async () => {
+    serve({ done: false, outcome: REPAIR_OUTCOMES.refused, heldBy: null, said: "refuse archive of night is not resumed: its shift is armed", health: HARBOR });
+    renderWithProviders(
+      <MemoryRouter>
+        <HealthPanel projectId="p1" />
+      </MemoryRouter>,
+    );
+    fireEvent.click(await (await computerFinding()).findByRole("button", { name: "Fix it" }));
+    const link = await screen.findByRole("link", { name: "Report this problem" });
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noreferrer");
+    const href = link.getAttribute("href") ?? "";
+    expect(href).toContain("/issues/new");
+    expect(href).toContain("template=bug_report.yml");
+    for (const id of REQUIRED) expect(href).toContain(`${id}=`);
   });
 });

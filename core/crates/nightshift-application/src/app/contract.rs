@@ -542,6 +542,18 @@ mod tests {
         assert_eq!(value("AUTH", "codeParam"), "code");
         assert_eq!(value("AUTH", "headerName"), "x-nightshift-key");
         assert_eq!(value("API_PATHS", "projects"), "/api/projects");
+        assert_eq!(
+            value("HEALTH_PATHS", "problemReports"),
+            "/api/projects/:projectId/problem-reports"
+        );
+        assert_eq!(
+            super::path_match(
+                value("HEALTH_PATHS", "problemReports"),
+                "/api/projects/p1/problem-reports"
+            ),
+            Some(vec!["p1".to_owned()])
+        );
+        assert_eq!(super::number("PROBLEM_REPORT_FIELD_MAX"), 20_000);
         assert_eq!(status("forbidden"), 403);
         assert_eq!(error("forbiddenOrigin"), "forbidden-origin");
         for key in ["add", "remove", "found", "folders"] {
