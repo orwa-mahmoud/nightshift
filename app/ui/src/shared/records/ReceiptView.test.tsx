@@ -407,6 +407,27 @@ describe("what an item promised, first in its receipt", () => {
     expect(within(rows[2] ?? document.body).queryByTestId("criterion-proof")).toBeNull();
   });
 
+  it("shows every line around the answers, and reads an answer written in bold", async () => {
+    stubFetch(() => new Response(null, { status: 404 }));
+    const section = "## Done criteria\n\nChecked on a copy.\n\n1. **Met.** The test passes.\n   - On Linux too.\n";
+    await show(shippedReceipt().replace("## What was delivered", `${section}\n## What was delivered`));
+    const criteria = screen.getByTestId("receipt-criteria");
+    expect(within(criteria).getByTestId("receipt-criterion")).toHaveAttribute("data-answer", "met");
+    expect(criteria).toHaveTextContent("Checked on a copy.");
+    expect(criteria).toHaveTextContent("On Linux too.");
+    cleanup();
+    await show(shippedReceipt().replace("## What was delivered", "## Done criteria\n\nNothing could be checked.\n\n## What was delivered"));
+    expect(screen.getByTestId("receipt-criteria")).toHaveTextContent("Nothing could be checked.");
+  });
+
+  it("numbers the steps and not the words before them, and keeps what stands under an output", async () => {
+    stubFetch(() => new Response(null, { status: 404 }));
+    await show("# 1. Item\n\n## Check it yourself\n\nIn a new project:\n\n- Open it.\n- Close it.\n\n## Outputs\n\n- The branch:\n  - `217ba9c` the fixture\n");
+    expect(within(screen.getByTestId("receipt-steps")).getAllByRole("listitem").map((step) => step.textContent)).toEqual(["Open it.", "Close it."]);
+    expect(screen.getByTestId("receipt-steps")).toHaveTextContent("In a new project:");
+    expect(screen.getByTestId("receipt-outputs")).toHaveTextContent("217ba9c the fixture");
+  });
+
   it("shows the criteria before any answer is written, and nothing for an item written as prose", async () => {
     stubFetch(() => new Response(null, { status: 404 }));
     await show(shippedReceipt(), withCriteria);
