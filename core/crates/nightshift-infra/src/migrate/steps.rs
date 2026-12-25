@@ -6,17 +6,18 @@
 //! and goes on, so an apply cut short anywhere is finished by taking the journal's steps again.
 
 use std::cell::Cell;
-use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
+use std::{fs, io};
 
 use nightshift_domain::migrate::{Record, OLD_RECORDS_GUIDE};
 use nightshift_domain::punch::digest_bytes;
 use serde_json::{json, Value};
 
+use super::documents::{at, drop_key, rename_key};
 use super::ignore::{held, holding, released, swapped, Swap};
-use super::{at, drop_key, entry, is_plain_file, is_plain_folder, ls, rename_key};
+use super::{entry, ls};
 use crate::open_files::patiently;
+use crate::state_dir::{is_plain_file, is_plain_folder};
 
 /// What the name of the file a write is prepared in ends with, beside the journal's own name.
 const PREPARED: &str = ".new";

@@ -1,9 +1,13 @@
 //! Migrating the catalogs and plan records: where each now belongs, and the links that follow it.
 
-use nightshift_domain::migrate::carried;
+use std::path::Path;
 
-use super::{carried_first, entry, is_plain_file, under, Moves, Path, Plan, Record};
+use nightshift_domain::migrate::{carried, Record};
+
+use super::moves::{carried_first, under, Moves};
+use super::{entry, Plan};
 use crate::older_records::{self, Older, Owner};
+use crate::state_dir::is_plain_file;
 
 impl Plan<'_> {
     /// The owner's top-level catalog entries, in the project and in the user folder, bound for the

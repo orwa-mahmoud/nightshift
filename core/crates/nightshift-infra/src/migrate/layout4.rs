@@ -6,18 +6,22 @@
 //! when its turn comes, so the moves are made one after another, in the order they are listed.
 //! A folder already at its place finds nothing to move.
 
+use std::fs;
+
 use nightshift_domain::competition::{CANDIDATES_HEAD, SECTION, TITLE};
 use nightshift_domain::layout::{
     is_per_shift, AGENTS_FOLDER, AGENT_RECORD, LAYOUT_3_AGENTS_FOLDER, LAYOUT_3_RUNTIME_FOLDER,
     LAYOUT_3_SHIFTS_FOLDER, LAYOUT_VERSION, RUNTIME_FOLDER, SHIFTS_FOLDER, UNNAMED_SHIFT,
 };
+use nightshift_domain::migrate::Record;
 use nightshift_domain::shift_records::AgentRole;
 
+use super::moves::{inside_of, under};
+use super::steps::same_file;
+use super::{entry, ls, Plan};
 use crate::competition::{CANDIDATE, FILE, FOLDER, TOLD};
 use crate::rules_loader::LAST_SHIFT;
-
-use super::steps::same_file;
-use super::{entry, fs, inside_of, is_plain_file, is_plain_folder, ls, under, Plan, Record};
+use crate::state_dir::{is_plain_file, is_plain_folder};
 
 /// The record that names a shift's identity, in a shift's folder and a filed one.
 pub(super) const SHIFT_ID_FILE: &str = ".shift-id";

@@ -3,14 +3,17 @@
 //! that leads to those files.
 
 use std::collections::BTreeSet;
+use std::fs;
 
 use nightshift_domain::decision::file_id;
 use nightshift_domain::layout::{shift_tail, LAYOUT_VERSION};
+use nightshift_domain::migrate::Record;
 use nightshift_domain::old_list::{self, shift_folder};
 use nightshift_domain::punch::{digest_bytes, item_ids};
 
+use super::moves::under;
 use super::steps::Step;
-use super::{fs, under, Plan, Record};
+use super::Plan;
 use crate::decision_pages::tables;
 use crate::decisions_table::{paths, sources, Page, Source};
 use crate::labels::{self, Labels, PRIORITIES};
