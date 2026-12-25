@@ -72,18 +72,27 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
     return NAMED.opened;
   });
 
-  const { send, pending, sent } = keeping;
+  /** Closes the reader once the finding it shows left the list, so the line that says where it went is in view. */
+  const closeReader = useCallback((ids: readonly string[]) => { setOpenKey((now) => (now !== null && ids.includes(now) ? null : now)); }, []);
+  const { send, pending, sent, problem } = keeping;
   const keep = useCallback(
     (ids: readonly string[]) => {
       setKept(0);
       setClosed(null);
-      send({ projectId, findingIds: ids }, { onSuccess: (receipt) => { if (receipt.status === "executed") setKept(ids.length); } });
+      send({ projectId, findingIds: ids }, {
+        onSuccess: (receipt) => {
+          if (receipt.status !== "executed") return;
+          setKept(ids.length);
+          closeReader(ids);
+        },
+      });
     },
-    [projectId, send],
+    [closeReader, projectId, send],
   );
-  /** The one whose own button is keeping it; null while several are kept together. */
-  const keepingIds = pending && Array.isArray(sent?.findingIds) ? (sent.findingIds as readonly string[]) : [];
-  const keepingOne = keepingIds.length === 1 ? keepingIds[0] : null;
+  /** The one whose own button was pressed last; null when several were kept together. */
+  const sentIds = Array.isArray(sent?.findingIds) ? (sent.findingIds as readonly string[]) : [];
+  const sentOne = sentIds.length === 1 ? sentIds[0] : null;
+  const keepingOne = pending ? sentOne : null;
   const pick = useCallback(
     (finding: OpenFinding) => (
       <Checkbox size="sm" aria-label={t("pick.one", { title: finding.title })} checked={chosen.includes(finding.id)} onClick={(event) => { event.stopPropagation(); }} onChange={(event) => { const on = event.currentTarget.checked; setChosen((now) => toggled(now, finding.id, on)); }} />
@@ -162,10 +171,11 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
             <Place projectId={projectId} finding={finding} />
             <Blocks blocks={parseBlocks(finding.evidence === "" ? finding.title : finding.evidence)} context={recordLinks(projectId, finding.path)} />
             {actions(finding)}
+            {finding.id === sentOne && problem !== null && <StateView state={{ kind: "failed", message: problem }} />}
           </Stack>
         ),
       })),
-    [actions, findings, projectId],
+    [actions, findings, problem, projectId, sentOne],
   );
 
   return (
@@ -203,9 +213,9 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
           {t(closed.number === 1 ? "closed" : "closedMany", { number: closed.number, as: t(`disposition.${closed.as}`) })}
         </Alert>
       )}
-      {keeping.problem !== null && (
+      {problem !== null && (
         <Alert color="red" variant="light" role="alert">
-          {keeping.problem}
+          {problem}
         </Alert>
       )}
       <QueryState isPending={query.isPending} error={query.error} hasData={query.data !== undefined} onRetry={() => void query.refetch()}>
@@ -225,6 +235,7 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
           onDone={(as) => {
             setKept(0);
             setClosed({ number: closing.length, as });
+            closeReader(closing.map((finding) => finding.id));
           }}
         />
       )}
