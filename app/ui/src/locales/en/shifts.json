@@ -779,7 +779,10 @@
     "pick": "Choose",
     "partWay": "Archiving stopped part way. Already in the Archive: {{filed}}.",
     "stillThere": "Still in its old place: {{left}}.",
-    "askMessage": "Archiving a shift from the app did not finish.\n\nShift: {{shift}}\nCommand: {{command}}\nWhat the archive command said:\n{{said}}\nStill in its old place: {{left}}\n\nFind the cause and repair it. Ask before a change, as my setting says."
+    "askMessage": "Archiving a shift from the app did not finish.\n\nShift: {{shift}}\nCommand: {{command}}\nWhat the archive command said:\n{{said}}\nStill in its old place: {{left}}\n\nFind the cause and repair it. Ask before a change, as my setting says. When it is a bug in Nightshift or cannot be fixed, write a report with problem.report.",
+    "reportHappened": "Archiving a shift from the app did not finish. Shift: {{shift}}",
+    "reportSteps": "The command was {{command}}. Still in its old place: {{left}}",
+    "reportFailed": "Archiving a shift from the app did not finish."
   },
   "acceptItems": {
     "label": "Accept all",

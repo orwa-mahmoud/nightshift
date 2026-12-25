@@ -3,6 +3,8 @@ import { BACKGROUND_CHOICES, DEFAULT_ASSISTANT_PLACE, DOCK_SIDES, DOCK_VISIBILIT
 import { LAYOUT } from "@core/constants";
 import { useMediaQuery } from "@mantine/hooks";
 import { clickCall, useCatalog } from "@shared/catalog/context";
+import { ProblemReportActions } from "@shared/chat/ProblemReportActions";
+import { ProblemReportDialog } from "@shared/chat/ProblemReportDialog";
 import { reportError } from "@shared/api/report-error";
 import { HistoryRulesActions } from "@shared/settings/HistoryRulesActions";
 import { useSettings } from "@shared/settings/use-settings";
@@ -100,6 +102,7 @@ export const Frame = () => {
       <ManageAgentActions />
       <DraftActions />
       <FindingActions />
+      <ProblemReportActions />
       <SettingsActions />
       <HistoryRulesActions />
       <UpdateActions />
@@ -110,6 +113,7 @@ export const Frame = () => {
       <Suspense fallback={null}>
         <ApprovalPrompt />
         <ApprovalNotice />
+        <ProblemReportDialog />
       </Suspense>
       <Tour />
       <LeaveQuestion />

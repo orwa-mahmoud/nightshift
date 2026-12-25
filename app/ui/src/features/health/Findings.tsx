@@ -7,7 +7,9 @@ import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRepair } from "./api";
+import { ApiError } from "@shared/api/client";
 import { AskAgentToFix, CommandDetails } from "@shared/chat/AskAgentToFix";
+import { ReportProblem } from "@shared/chat/ReportProblem";
 import type { PlacedFinding } from "./health";
 import { commandOf, computerFindings, countsOf, findingsOf, LEVEL_COLOURS, ownFindings } from "./health";
 import { OwnerChoice } from "./OwnerChoice";
@@ -122,6 +124,17 @@ export const Findings = ({ health }: Readonly<{ health: ProjectHealth }>) => {
   const findingSaid = ran === null ? "" : foundText(wording, ran.finding);
   const commandSaid = repair.variables === undefined ? "" : commandOf(repair.variables);
   const askFix = (said: string) => t("fixMessage", { finding: findingSaid, command: commandSaid, said });
+  const english = i18n.getFixedT("en", NAMESPACES.health);
+  const findingEnglish = ran === null ? "" : ran.finding.text;
+  const englishSaid = (cause: unknown): string => {
+    if (cause instanceof ApiError) return cause.detail ?? cause.message;
+    return cause instanceof Error ? cause.message : String(cause);
+  };
+  const reportFix = (said: string) => ({
+    happened: english("fixHappened", { finding: findingEnglish }),
+    steps: english("fixSteps", { command: commandSaid }),
+    error: said,
+  });
   return (
     <Stack gap="sm" data-testid="health-findings" data-project={health.projectId}>
       <Group gap="sm" wrap="wrap" justify="space-between">
@@ -139,7 +152,7 @@ export const Findings = ({ health }: Readonly<{ health: ProjectHealth }>) => {
           <Stack gap="xs">
             <Text size="sm">{t("failed")}</Text>
             <Text size="sm">{failure(repair.error)}</Text>
-            <AskAgentToFix projectId={health.projectId} message={askFix(failure(repair.error))} />
+            <AskAgentToFix projectId={health.projectId} message={askFix(failure(repair.error))} beside={<ReportProblem projectId={health.projectId} {...reportFix(englishSaid(repair.error))} />} />
           </Stack>
         </Alert>
       )}
@@ -148,7 +161,7 @@ export const Findings = ({ health }: Readonly<{ health: ProjectHealth }>) => {
           <Stack gap="xs">
             <Text size="sm">{repairText(repair.data, t)}</Text>
             <CommandDetails said={repair.data.said} startsOpen={repair.data.outcome !== REPAIR_OUTCOMES.done} />
-            {repair.data.outcome !== REPAIR_OUTCOMES.done && <AskAgentToFix projectId={health.projectId} message={askFix(repair.data.said)} />}
+            {repair.data.outcome !== REPAIR_OUTCOMES.done && <AskAgentToFix projectId={health.projectId} message={askFix(repair.data.said)} beside={<ReportProblem projectId={health.projectId} {...reportFix(repair.data.said === "" ? english("fixHappened", { finding: findingEnglish }) : repair.data.said)} />} />}
           </Stack>
         </Alert>
       )}
