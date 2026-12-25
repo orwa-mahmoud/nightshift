@@ -150,7 +150,7 @@ describe("a receipt laid out by its parts", () => {
     expect(evidence.getByTestId("evidence-unavailable")).toHaveTextContent("Lighthouse: unavailable — no browser on this computer");
     expect(evidence.getAllByTestId("measure-change").map((cell) => cell.textContent)).toEqual(["-25%", "+10%", "-20%", "—"]);
 
-    await userEvent.click(within(evidence).getByRole("button", { name: "Open The export" }));
+    await userEvent.click(evidence.getByRole("button", { name: "Open The export" }));
     const viewer = await screen.findByTestId("evidence-viewer");
     expect(within(viewer).getByTestId("evidence-viewer-item")).toHaveTextContent("2. Keep the column heading.");
     expect(within(viewer).getByTestId("evidence-place")).toHaveTextContent("2 of 3");

@@ -90,7 +90,7 @@ const Frame = ({ src, label, fileName = "", optional = false, version, onOpen, o
                 <Image
                   key={attempt}
                   src={withPass(addressOf(src, attempt, version))}
-                  alt=""
+                  alt={label === "" ? fileName : label}
                   fit="contain"
                   w="auto"
                   maw="100%"

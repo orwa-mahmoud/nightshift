@@ -733,7 +733,7 @@
   "archive": {
     "table": "Archived shifts",
     "empty": "No shift is archived yet. A finished shift comes here once it is archived, with everything it recorded.",
-    "summaryOnly": "Summary only",
+    "summaryOnly": "Records removed",
     "recordsGone": "The shift's own records are no longer here. This summary is what the history index kept.",
     "noDay": "Archiving day not recorded",
     "delivered": "See what it delivered in History"

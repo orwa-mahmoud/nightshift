@@ -112,15 +112,7 @@ export const EvidenceViewer = ({ projectId, shiftId, entries, openIndex, onOpen,
   const src = file === null ? "" : receiptImageUrl(projectId, shiftId, file.path);
   const shownSrc = src === "" ? "" : withPass(src);
 
-  useEffect(() => {
-    if (!opened || file === null) return undefined;
-    let gone = false;
-    setFileState(FILE_STATES.loading);
-    void reasonOf(src).then((found) => {
-      if (!gone && found !== FILE_STATES.loading) setFileState(found);
-    });
-    return () => { gone = true; };
-  }, [opened, src]);
+  useEffect(() => { setFileState(FILE_STATES.loading); }, [src]);
 
   const stepTo = (to: number | null) => {
     if (to === null) return;
@@ -156,7 +148,7 @@ export const EvidenceViewer = ({ projectId, shiftId, entries, openIndex, onOpen,
 
   useEffect(() => {
     const open = film.current?.querySelector<HTMLElement>('[data-open="true"]');
-    open?.scrollIntoView?.({ inline: "nearest", block: "nearest" });
+    open?.scrollIntoView({ inline: "nearest", block: "nearest" });
   }, [openIndex]);
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {

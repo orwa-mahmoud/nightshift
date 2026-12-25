@@ -19,7 +19,7 @@ export const HistoryPanel = ({ projectId }: Readonly<{ projectId: string }>) => 
   const { t: tCommon } = useTranslation();
   const history = useProjectHistory(projectId);
   const data = history.data;
-  const nothingCondensed = data !== undefined && data.summaries.length === 0 && data.condensed === null && data.subjects.length === 0;
+  const nothingCondensed = data?.summaries.length === 0 && data.condensed === null && data.subjects.length === 0;
   return (
     <QueryState isPending={history.isPending} error={history.error} hasData={data !== undefined} onRetry={() => void history.refetch()}>
       {data !== undefined && (

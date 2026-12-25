@@ -53,7 +53,7 @@ export const UsagePanel = ({ projectId, running = false }: Readonly<{ projectId:
   const view = views.includes(asked) ? asked : VIEWS.time;
   const data = history.data;
   const icons = { [VIEWS.time]: <IconListCheck size={16} />, [VIEWS.models]: <IconSparkles size={16} />, [VIEWS.computer]: <IconDeviceDesktopAnalytics size={16} /> };
-  const nothingUsed = data !== undefined && data.usage.byShift.length === 0;
+  const nothingUsed = data?.usage.byShift.length === 0;
   // A first shift that has only just begun can have figures of the computer before anything else.
   const undecided = nothingUsed && computer.isPending;
   const board = (title: string, nameHeader: string, unnamed: string, entries: readonly UsageEntry[]) =>

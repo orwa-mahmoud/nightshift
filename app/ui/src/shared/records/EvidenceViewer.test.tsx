@@ -103,6 +103,7 @@ describe("the evidence viewer", () => {
     stubFetch(({ url }) => new Response(null, { status: url.includes("gone.png") ? 404 : 200 }));
     renderWithProviders(<Page first={2} />);
     const viewer = await screen.findByTestId("evidence-viewer");
+    fireEvent.error(within(viewer).getByTestId("evidence-viewer-image"));
     expect(await within(viewer).findByTestId("evidence-viewer-problem")).toHaveTextContent("This file is not in the shift's records.");
     await userEvent.click(within(viewer).getByRole("button", { name: "Next" }));
     expect(await within(viewer).findByTestId("evidence-clip")).toHaveAttribute("src", "/api/projects/p1/shifts/export-notes/images/02-keep/run.mp4");
