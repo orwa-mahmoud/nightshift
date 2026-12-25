@@ -3,6 +3,26 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.65.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.64.0...v0.65.0) (2026-12-25)
+
+
+### Features
+
+* keep what ran out of receipts unless you ask for it ([d033af0](https://github.com/orwa-mahmoud/nightshift/commit/d033af03ce862b227855f6442df6007c00b77df0))
+* let a plan's Coordinator only direct its Builders ([ba8e59f](https://github.com/orwa-mahmoud/nightshift/commit/ba8e59f9bab6d15b59071573e3e32dc6b321fa79))
+* run core 0.6.0 ([#471](https://github.com/orwa-mahmoud/nightshift/issues/471)) ([86b79fe](https://github.com/orwa-mahmoud/nightshift/commit/86b79fe3e851db8ddf76a57a8ef368499cd561d2))
+
+
+### Bug Fixes
+
+* hold a forbidden command to what runs, however git is called ([1e448c5](https://github.com/orwa-mahmoud/nightshift/commit/1e448c58144d39c0378f5a5643ea962751c4d614))
+* install the core the agents look for when Node is translated on Apple silicon ([7a0b14f](https://github.com/orwa-mahmoud/nightshift/commit/7a0b14ffe33d707998f79b0e1fd00b9aaccd3cd7))
+* keep a records folder that ns work-target makes out of Git ([7222448](https://github.com/orwa-mahmoud/nightshift/commit/7222448fde3bc23231cd28e66f183b837247054a))
+* know a global install, a service and a compose file by how they are typed ([5d92113](https://github.com/orwa-mahmoud/nightshift/commit/5d92113db120ea4056fc877cd1f0f635797d8af5))
+* name the core's install command by the plugin's own version ([442f440](https://github.com/orwa-mahmoud/nightshift/commit/442f440129030de36eaf2c8151a77e10a3379212))
+* say when Git does not work in a project's repository ([75f36e0](https://github.com/orwa-mahmoud/nightshift/commit/75f36e0bef008f5a1c99cd6374a11506df4eb4fd))
+* settle a tool install that works, so the shift can start again ([70e6198](https://github.com/orwa-mahmoud/nightshift/commit/70e6198867c8b5b72ae9de066432510710622305))
+
 ## [0.64.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.63.0...v0.64.0) (2026-12-24)
 
 
