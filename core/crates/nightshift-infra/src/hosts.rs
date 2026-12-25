@@ -199,7 +199,7 @@ pub fn conversation_words() -> Vec<shared_text::Host> {
 /// none registered does.
 #[must_use]
 pub fn keeping(transcript: &Path) -> String {
-    let path = transcript.to_string_lossy().replace('\\', "/");
+    let path = crate::paths::shown(transcript);
     conversation_words()
         .into_iter()
         .find(|h| !h.folder.is_empty() && path.contains(&format!("/{}/", h.folder)))

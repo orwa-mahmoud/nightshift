@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use nightshift_domain::bytes::size;
 use nightshift_domain::retention::Category;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
-use nightshift_infra::lock::PidLock;
+use nightshift_infra::lock::{PidLock, SHORT_WAIT};
 use nightshift_infra::retention::{
     self, Applied, Basis, Exported, Judged, Left, Missing, Preview, Restored, Standing,
 };
@@ -23,8 +23,6 @@ use nightshift_infra::workspace::{no_records, workspace_root};
 use serde_json::{json, Value};
 
 const USAGE: &str = include_str!("../../usage/retain-history.txt");
-/// How many times a change tries the site lock.
-const LOCK_TRIES: u32 = 20;
 /// The field of a `--json` answer that says in English why nothing was done; `words` holds what a
 /// page words it from.
 pub(crate) const REFUSED: &str = "refused";
@@ -154,7 +152,7 @@ pub fn run(args: &[String]) -> u8 {
     let Some(lock) = site.path("lock") else {
         return fail("this workspace keeps no site lock", 2);
     };
-    let Some(held) = PidLock::acquire(&lock, LOCK_TRIES) else {
+    let Some(held) = PidLock::acquire(&lock, SHORT_WAIT) else {
         let why = said!(
             "historyBusy",
             "another writer holds the site lock; nothing was changed"

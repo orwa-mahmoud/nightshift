@@ -249,7 +249,7 @@ impl Plan<'_> {
         else {
             return;
         };
-        let root = self.ns.to_string_lossy().replace('\\', "/");
+        let root = crate::paths::shown(&self.ns);
         let archive = self.archive_root();
         let still = samples(&self.ns);
         let mut found: Vec<(String, String)> = Vec::new();

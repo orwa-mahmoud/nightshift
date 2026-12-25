@@ -1,5 +1,6 @@
 //! Who works a plan's items: the agent of one item or of a role, and the ids the items need for it.
 
+use nightshift_infra::lock::SHORT_WAIT;
 use std::path::Path;
 
 use nightshift_domain::assignment_places;
@@ -88,9 +89,6 @@ pub fn assign(project: &Path, key: &str, item: &str, body: &Value) -> Result<Pla
     plan(project, key).map_err(|_| PlansError::Refused(None))
 }
 
-/// How many times the site lock is tried before the write is refused.
-const LOCK_TRIES: u32 = 20;
-
 /// Give every item of the plan `key` that has none its id, with the plugin's own id assignment:
 /// a fresh id no list, archive or receipt of the project uses, written under the site lock.
 /// Items that carry an id keep it, and every other line stays as it was.
@@ -103,10 +101,7 @@ pub fn assign_ids(project: &Path, key: &str) -> Result<Plan, PlansError> {
         return Err(PlansError::NotFound);
     }
     let site = site(project)?;
-    let _held = site
-        .path("lock")
-        .and_then(|l| nightshift_infra::lock::PidLock::acquire(&l, LOCK_TRIES))
-        .ok_or(PlansError::Refused(None))?;
+    let _held = site.hold(SHORT_WAIT).ok_or(PlansError::Refused(None))?;
     // Read again under the lock: the list may have changed while the lock was awaited.
     let Some(markdown) = text(&file)? else {
         return Err(PlansError::NotFound);

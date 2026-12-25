@@ -5,8 +5,8 @@ use std::fmt::Write as _;
 
 use super::{
     armed, epoch_now, exists, fs, inbox, is_plain_file, parking_entries, plain, Path, PidLock,
-    Site, ASK_OWNER_WAITING, LOCK_TRIES, MESSAGE_AGENT, MESSAGE_EARLIER_AGENT, MESSAGE_OWNER,
-    REVIEW_DISPOSITIONS,
+    Site, ASK_OWNER_WAITING, MESSAGE_AGENT, MESSAGE_EARLIER_AGENT, MESSAGE_OWNER,
+    REVIEW_DISPOSITIONS, SHORT_WAIT,
 };
 
 /// The owner's messages this session has not been shown, from the messages file's unseen bytes:
@@ -102,9 +102,7 @@ pub(super) fn ask_owner_notice(site: &Site) -> String {
     }
     if live {
         // The cards carry their own time and state; the phone's waiting list is not kept twice.
-        let held = site
-            .path("lock")
-            .and_then(|l| PidLock::acquire(&l, LOCK_TRIES));
+        let held = site.hold(SHORT_WAIT);
         return held.map_or_default(|_held| crate::ask_owner::cards_tick(site));
     }
     let (Some(seen), Some(lot)) = (site.path("ask-owner-seen"), parking_entries(site)) else {
@@ -113,7 +111,7 @@ pub(super) fn ask_owner_notice(site: &Site) -> String {
     let Some(lock_path) = site.path("lock") else {
         return String::new();
     };
-    let Some(_held) = PidLock::acquire(&lock_path, LOCK_TRIES) else {
+    let Some(_held) = PidLock::acquire(&lock_path, SHORT_WAIT) else {
         return String::new();
     };
     ask_owner_tick(&seen, &lot, crate::ask_owner::wait(site))

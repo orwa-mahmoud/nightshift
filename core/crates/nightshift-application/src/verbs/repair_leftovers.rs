@@ -111,7 +111,7 @@ fn judge(site: &Site, dir: &Path) -> Result<Option<Kind>, String> {
 pub(super) fn shown(files: &[PathBuf]) -> Vec<String> {
     files
         .iter()
-        .map(|f| f.to_string_lossy().replace('\\', "/"))
+        .map(|f| nightshift_infra::paths::shown(f))
         .collect()
 }
 

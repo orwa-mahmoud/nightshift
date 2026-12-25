@@ -70,7 +70,7 @@ fn json(site: &Site, f: &Found) -> serde_json::Value {
         "id": f.finding.id, "shift": f.shift, "title": f.finding.title,
         "evidence": f.finding.evidence, "day": f.finding.day,
         "item": f.item.as_ref().map(|(id, title)| serde_json::json!({ "id": id, "title": title })),
-        "path": path.to_string_lossy().replace('\\', "/"),
+        "path": nightshift_infra::paths::shown(path),
     })
 }
 

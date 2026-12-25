@@ -261,7 +261,7 @@ fn reachable(site: &Site, dir: &str) -> Result<Vec<String>, String> {
                 .ok()
                 .map(Path::to_path_buf)
         })
-        .map(|root| root.to_string_lossy().replace('\\', "/"));
+        .map(|root| crate::paths::shown(&root));
     // An agent's folder is filed inside its shift's.
     let shift = dir
         .split(&format!("/{AGENTS_FOLDER}/"))

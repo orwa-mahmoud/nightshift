@@ -26,7 +26,7 @@ use nightshift_domain::{budget, inbox, usage as fields};
 use crate::clock::{epoch_now, today};
 use crate::host_adapter::cursor_worker_id;
 use crate::lease;
-use crate::lock::PidLock;
+use crate::lock::{PidLock, SHORT_WAIT};
 use crate::open_calls;
 use crate::shift_page::{parking_entries, REVIEW_DISPOSITIONS};
 use crate::shift_records::{receipts, receipts_enabled, session_line};
@@ -50,9 +50,6 @@ pub const ASK_OWNER_WAITING: &str = "waiting for owner";
 const PROGRESS_MINUTES_DEFAULT: i64 = 20;
 /// Tokens between progress notices when nothing sets it.
 const PROGRESS_TOKENS_DEFAULT: i64 = 100_000;
-/// How long the pulse waits for the site lock before leaving the marks to its holder.
-const LOCK_TRIES: u32 = 20;
-
 /// A record the pulse keeps for its next call; one that cannot be written is named on stderr and
 /// never fails the tool call.
 fn best<T>(result: std::io::Result<T>, what: &Path) {
@@ -239,7 +236,7 @@ pub fn marks(site: &Site, session: &str, transcript: Option<&Path>) -> std::io::
     let Some(lock_path) = site.path("lock") else {
         return Ok(());
     };
-    let Some(_held) = PidLock::acquire(&lock_path, LOCK_TRIES) else {
+    let Some(_held) = PidLock::acquire(&lock_path, SHORT_WAIT) else {
         return Ok(());
     };
     if exists(site.path("stop")) {
@@ -564,7 +561,7 @@ fn receipts_notice(site: &Site) -> Option<String> {
     let dir = site.path("usage")?;
     // An agent that makes several calls at once runs a pulse for each: one tells it of the change,
     // and the others read what that one saw. One that cannot wait leaves it to the next pulse.
-    let _one_at_a_time = PidLock::acquire(&site.path("lock")?, LOCK_TRIES)?;
+    let _one_at_a_time = PidLock::acquire(&site.path("lock")?, SHORT_WAIT)?;
     let prev_active = previous_get(&dir, "active").unwrap_or_default();
     let prev_ticked: usize = previous_get(&dir, "ticked")
         .filter(|t| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit()))

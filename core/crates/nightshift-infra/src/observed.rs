@@ -38,7 +38,7 @@ fn scope(site: &Site, cwd: &str) -> String {
                 .map(Path::to_path_buf)
         });
     match inside {
-        Some(below) => below.to_string_lossy().replace('\\', "/"),
+        Some(below) => crate::paths::shown(&below),
         None => cwd
             .file_name()
             .map_or_default(|n| n.to_string_lossy().into_owned()),

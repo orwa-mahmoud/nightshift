@@ -114,7 +114,7 @@ pub fn of(record: &Path) -> HashSet<String> {
         })
         .filter_map(|path| {
             let inside = path.strip_prefix(&home).ok()?;
-            Some(inside.to_string_lossy().replace('\\', "/"))
+            Some(crate::paths::shown(inside))
         })
         .collect()
 }

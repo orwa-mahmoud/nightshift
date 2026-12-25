@@ -16,7 +16,7 @@ use nightshift_domain::cleanup::{judge, Facts, Guard, Standing, Verdict};
 use nightshift_domain::lifecycle::{FileClass, Lifecycle as Kind, Release};
 use nightshift_domain::shift_records::ShiftState;
 use nightshift_infra::checkouts;
-use nightshift_infra::lock::PidLock;
+use nightshift_infra::lock::{PidLock, SHORT_WAIT};
 use nightshift_infra::process::may_run;
 use nightshift_infra::provision;
 use nightshift_infra::rules_loader::{ingest, json_text};
@@ -29,8 +29,6 @@ use crate::app::shifts::{self, Shift};
 use crate::ports::Lifecycle as _;
 
 const USAGE: &str = include_str!("../../usage/clean.txt");
-/// How many times an apply tries the site lock.
-const LOCK_TRIES: u32 = 20;
 const DAY_SECONDS: u64 = 86_400;
 /// The key of what a stopped command left half written, which no lifecycle row names: it may stand
 /// beside any record.
@@ -429,7 +427,7 @@ pub fn apply(workspace: &Path, named: Option<&str>, preview: &Pass) -> Result<Ap
     let lock = site
         .path("lock")
         .ok_or("this workspace keeps no site lock")?;
-    let _held = PidLock::acquire(&lock, LOCK_TRIES).ok_or("another writer holds the site lock")?;
+    let _held = PidLock::acquire(&lock, SHORT_WAIT).ok_or("another writer holds the site lock")?;
     let again = find(workspace, named)?;
     let mut done = Applied::default();
     let mut logs: BTreeSet<String> = BTreeSet::new();

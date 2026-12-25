@@ -21,7 +21,7 @@ use nightshift_domain::punch::{self, ItemState};
 use nightshift_domain::shift_records::AgentRole;
 use nightshift_infra::clock::{local_now, Precision};
 use nightshift_infra::competition::{self, AgentNow, AgentState, Left};
-use nightshift_infra::lock::PidLock;
+use nightshift_infra::lock::{PidLock, LONG_WAIT};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::{check_writable, workspace_root};
 use nightshift_infra::{agents, cast, hosts, judging, plans, write};
@@ -34,7 +34,6 @@ const EXITS: Exits = Exits {
     usage: 1,
     refused: 2,
 };
-const LOCK_TRIES: u32 = 50;
 /// What can be done with an item's competition.
 const ACTIONS: [&str; 7] = ["set", "start", "show", "account", "vote", "count", "judge"];
 
@@ -619,15 +618,12 @@ fn judge(a: &Args, it: &Item) -> Result<String, Stop> {
 }
 
 fn lock(it: &Item) -> Result<PidLock, Stop> {
-    it.site
-        .path("lock")
-        .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))
-        .ok_or_else(|| {
-            refuse(
-                "lock the lock is busy",
-                "wait, then run ns competition again",
-            )
-        })
+    it.site.hold(LONG_WAIT).ok_or_else(|| {
+        refuse(
+            "lock the lock is busy",
+            "wait, then run ns competition again",
+        )
+    })
 }
 
 /// The item's record, with its candidates as they stand now.
@@ -795,15 +791,12 @@ fn set(a: &Args) -> Result<String, Stop> {
     if let Some(words) = &judge {
         judge_words(&site, words)?;
     }
-    let _held = site
-        .path("lock")
-        .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))
-        .ok_or_else(|| {
-            refuse(
-                "lock the lock is busy",
-                "wait, then run ns competition again",
-            )
-        })?;
+    let _held = site.hold(LONG_WAIT).ok_or_else(|| {
+        refuse(
+            "lock the lock is busy",
+            "wait, then run ns competition again",
+        )
+    })?;
     let unread =
         |e: std::io::Error| refuse(format!("file {}: {e}", file.display()), "check the file");
     let text = fs::read_to_string(&file).map_err(unread)?;

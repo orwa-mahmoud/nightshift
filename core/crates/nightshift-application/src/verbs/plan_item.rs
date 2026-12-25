@@ -15,13 +15,12 @@ use std::path::{Path, PathBuf};
 use nightshift_domain::naming::{same_title, slug};
 use nightshift_domain::plan::{insert_items, split_items, Split};
 use nightshift_domain::punch::{item_ids, no_item, shift_name};
-use nightshift_infra::lock::PidLock;
+use nightshift_infra::lock::SHORT_WAIT;
 use nightshift_infra::plans::{find, no_plan, start, taking, was, Source};
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::workspace::{no_records, records_folder, workspace_root};
 
-const LOCK_TRIES: u32 = 20;
 const USAGE: &str = include_str!("../../usage/plan-item.txt");
 
 /// A refusal: its exit status, what failed, and what to do.
@@ -253,8 +252,7 @@ fn move_item(a: &Args) -> Result<String, Die> {
     let p = resolve(a)?;
     let _held = p
         .site
-        .path("lock")
-        .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))
+        .hold(SHORT_WAIT)
         .ok_or_else(|| die(1, "the lock is busy"))?;
     let (src_text, mut block) = source(&p, a)?;
     let (dst, dst_text) = target(&p, a)?;

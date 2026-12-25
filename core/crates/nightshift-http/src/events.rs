@@ -397,7 +397,7 @@ fn project_changes(
             watching.contains(*path) || path.parent().is_some_and(|d| watching.contains(d))
         })
         .filter_map(|path| path.strip_prefix(state).ok())
-        .map(|rel| rel.to_string_lossy().replace('\\', "/"))
+        .map(nightshift_infra::paths::shown)
         .filter(|rel| !is_silent(rel))
         .map(|rel| format!("{}/{rel}", p.records.name))
         .collect();

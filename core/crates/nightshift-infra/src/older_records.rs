@@ -379,7 +379,7 @@ fn plan_name(site: &Site, key: &str) -> String {
     plans::path_in(site, "plan-list", key)
         .and_then(|f| {
             let dir = f.parent()?.strip_prefix(site.state().root()).ok()?;
-            Some(dir.to_string_lossy().replace('\\', "/"))
+            Some(crate::paths::shown(dir))
         })
         .unwrap_or_else(|| key.to_owned())
 }

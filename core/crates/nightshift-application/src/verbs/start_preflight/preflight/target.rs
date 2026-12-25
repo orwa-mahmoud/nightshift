@@ -24,7 +24,7 @@ fn own_files(site: &Site, target: &Path) -> Vec<String> {
         .state()
         .root()
         .strip_prefix(&here)
-        .map(|rel| rel.to_string_lossy().replace('\\', "/"))
+        .map(nightshift_infra::paths::shown)
         .ok()
         .filter(|rel| !rel.is_empty() && rel != STATE_FOLDER);
     [STATE_FOLDER, LINK_FILE]

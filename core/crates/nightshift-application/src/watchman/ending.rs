@@ -1,14 +1,11 @@
 //! Ending a shift whose agent does not: Cursor's headless turn never meets the stop hook, and any
 //! agent's hooks may be off or held back. The checks are the clock-out gate's own.
 
-use nightshift_infra::lock::PidLock;
+use nightshift_infra::lock::SHORT_WAIT;
 use nightshift_infra::ownership::{self, Caller, Mode, Verdict};
 use nightshift_infra::process::{self, Alive};
 use nightshift_infra::site::Site;
 use nightshift_infra::{closing, evidence, lease, list_history, punch_file, shift_end, shift_log};
-
-/// The site lock's attempts before a clock-out gives up on it.
-const LOCK_TRIES: u32 = 20;
 
 /// The summary and detail of the ending `why`, after the deadline's own notes. A shift with no
 /// open box and no blocking evidence missing that quitting time ends without its closing records
@@ -110,10 +107,7 @@ pub(super) fn end_shift(site: &Site, host: &str, who: &str, why: &str, how: &str
             return false;
         }
     }
-    let Some(_held) = site
-        .path("lock")
-        .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))
-    else {
+    let Some(_held) = site.hold(SHORT_WAIT) else {
         log("clock-out refused: site lock stayed busy");
         return false;
     };
