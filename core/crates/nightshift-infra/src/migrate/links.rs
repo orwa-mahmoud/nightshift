@@ -1,16 +1,24 @@
 //! Keeping links whole across a migration: where each moved record lands, and every Markdown link,
 //! plain-text path and symbolic link that names a place the moves empty.
 
-use nightshift_domain::migrate::{carried, ordered_homes, relative, resolve, Whole};
-use nightshift_domain::punch::digest_bytes;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::Path;
 
+use nightshift_domain::layout::LAYOUT_3_SHIFTS_FOLDER;
+use nightshift_domain::migrate::{
+    carried, ordered_homes, relative, resolve, Change, Links, Record, Whole,
+};
+use nightshift_domain::punch::digest_bytes;
+use nightshift_domain::state_kind::StateKind;
+
+use super::documents::is_md;
+use super::moves::{before, inside_of, Moves};
 use super::old_lists::{List, NewFiles};
 use super::place::{is_evidence, samples};
 use super::steps::{Line, Step};
-use super::{
-    before, fs, inside_of, is_md, kind, walk, BTreeMap, BTreeSet, Change, Links, Moves, Path, Plan,
-    Record, StateKind, LAYOUT_3_SHIFTS_FOLDER,
-};
+use super::{walk, Plan};
+use crate::state_dir::kind;
 
 /// The keys of the records whose plain-text paths are carried too.
 const PROSE_KEYS: [&str; 3] = ["punch-list", "parking-lot", "snag-log"];

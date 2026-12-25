@@ -54,20 +54,9 @@ impl Chat {
         let moved = events.iter().map(parsed).any(|v| {
             v["kind"] == "switch" && matches!(v["what"].as_str(), Some("host" | "connection"))
         });
-        let through = before
-            .iter()
-            .rev()
-            .find(|v| v["kind"] == "host-turn")
-            .and_then(|v| v["id"].as_str())
-            .map(str::to_owned);
-        let fork = match (host_session, through) {
-            (Some(session), Some(turn))
-                if !moved && crate::host_registry::chat_forks(&from.host) =>
-            {
-                Some((session, turn))
-            }
-            _ => None,
-        };
+        let fork = host_session
+            .filter(|_| !moved && crate::host_registry::chat_forks(&from.host))
+            .zip(last_host_turn(&before));
         let how = if fork.is_some() { "fork" } else { "history" };
         let seat = Seat {
             host: from.host.clone(),
@@ -133,4 +122,10 @@ impl Chat {
         let site = nightshift_infra::site::Site::open(project, Some(name)).ok()?;
         Some(nightshift_infra::handoff::brief(&site))
     }
+}
+
+/// The host's own name for the last turn in `events`, which a fork is made through.
+fn last_host_turn(events: &[Value]) -> Option<String> {
+    let turn = events.iter().rfind(|v| v["kind"] == "host-turn")?;
+    turn["id"].as_str().map(str::to_owned)
 }

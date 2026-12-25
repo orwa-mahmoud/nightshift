@@ -2,17 +2,21 @@
 //! `<root>/<group>/runs/<name>/`, in an archive folder of its own.
 
 use std::collections::BTreeSet;
+use std::fs;
 
 use nightshift_domain::layout::{
     AGENTS_FOLDER, HISTORY_SUBJECTS_FOLDER, LAYOUT_3_AGENTS_FOLDER, LAYOUT_3_RUNTIME_FOLDER,
     LAYOUT_3_SHIFTS_FOLDER, RUNTIME_FOLDER,
 };
+use nightshift_domain::migrate::Record;
 use nightshift_domain::shift_records::archive_date;
 
 use super::halves::Home;
 use super::layout4::{is_litter, outside, Moves, Place, SHIFT_ID_FILE};
+use super::moves::under;
 use super::steps::same_file;
-use super::{entry, fs, is_plain_file, is_plain_folder, ls, under, Plan, Record};
+use super::{entry, ls, Plan};
+use crate::state_dir::{is_plain_file, is_plain_folder};
 
 /// The identity a shift filed before its id was known records.
 pub(super) const UNKNOWN_ID: &str = "unknown";

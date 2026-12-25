@@ -7,8 +7,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use super::{entry, is_plain_folder, journal_path, plan, take, Disk};
+use super::steps::Disk;
+
+use super::{entry, journal_path, plan, take};
 use crate::site::Site;
+use crate::state_dir::is_plain_folder;
 
 const TEMPLATE: &str =
     include_str!("../../../../../plugins/nightshift/config/nightshift-rules-template.json");

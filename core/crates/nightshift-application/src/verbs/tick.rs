@@ -4,7 +4,7 @@
 //! its records, is refused with the repair.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use nightshift_domain::punch::{self, Item, ItemState};
 use nightshift_infra::closing;
@@ -70,11 +70,31 @@ fn tick(site: &Site, want: &str) -> Attempt<u8> {
 /// or the exit status once it is said why there is none.
 fn open_item(site: &Site, want: &str) -> Result<(Item, PathBuf, String, usize), u8> {
     let file = site.path("punch-list").unwrap_or_default();
-    let text = is_plain_file(&file)
-        .then(|| fs::read_to_string(&file).ok())
+    let text = read_list(site, &file)?;
+    let (nth, item) = the_one_named(site, &text, want)?;
+    match item.state {
+        ItemState::Ticked => {
+            println!("already done: {} is already ticked", item.label);
+            Err(0)
+        }
+        ItemState::Stopped => Err(refuse(
+            &format!(
+                "stopped {} was closed as stopped at its hard budget",
+                item.label
+            ),
+            "leave it stopped: a spent hard budget closes an item as stopped, never as ticked",
+        )),
+        ItemState::Open => Ok((item, file, text, nth)),
+    }
+}
+
+/// The punch list at `file`, or the refusal already printed.
+fn read_list(site: &Site, file: &Path) -> Result<String, u8> {
+    let text = is_plain_file(file)
+        .then(|| fs::read_to_string(file).ok())
         .flatten();
     let Some(text) = text else {
-        if let Some(damage) = nightshift_infra::punch_file::unread(&file) {
+        if let Some(damage) = nightshift_infra::punch_file::unread(file) {
             let name = site.name("punch-list");
             return Err(refuse(
                 &format!("item {name} cannot be read: {}", damage.why),
@@ -86,7 +106,13 @@ fn open_item(site: &Site, want: &str) -> Result<(Item, PathBuf, String, usize), 
             "start a shift with Start, which writes the shift's punch list",
         ));
     };
-    let named = punch::items_named(&text, want);
+    Ok(text)
+}
+
+/// The one item `want` names, with its place in the list, or the refusal already printed: no item,
+/// or more than one, answers to it.
+fn the_one_named(site: &Site, text: &str, want: &str) -> Result<(usize, Item), u8> {
+    let named = punch::items_named(text, want);
     if named.len() > 1 {
         let each: Vec<String> = named
             .iter()
@@ -112,24 +138,11 @@ fn open_item(site: &Site, want: &str) -> Result<(Item, PathBuf, String, usize), 
             &format!("item no item {want} in {}", site.name("punch-list")),
             &format!(
                 "name an open item by its number, its id or its whole label: {}",
-                open_names(&text)
+                open_names(text)
             ),
         ));
     };
-    match item.state {
-        ItemState::Ticked => {
-            println!("already done: {} is already ticked", item.label);
-            Err(0)
-        }
-        ItemState::Stopped => Err(refuse(
-            &format!(
-                "stopped {} was closed as stopped at its hard budget",
-                item.label
-            ),
-            "leave it stopped: a spent hard budget closes an item as stopped, never as ticked",
-        )),
-        ItemState::Open => Ok((item, file, text, nth)),
-    }
+    Ok((nth, item))
 }
 
 /// What the command line names: the item, and the shift and project it is looked for in.

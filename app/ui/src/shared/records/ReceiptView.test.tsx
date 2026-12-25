@@ -270,8 +270,10 @@ describe("what ran, under a receipt", () => {
       if (call === null) return new Response(null, { status: 404 });
       const whole = outputs[call[1] ?? ""] ?? null;
       if (whole === null) return Response.json({ available: false, text: "", offset: 0, total: 0, cutByHost: false });
+      // The core counts an emoji as one character, a string as two.
+      const characters = Array.from(whole);
       const offset = Number(call[2]);
-      return Response.json({ available: true, text: whole.slice(offset, offset + Number(call[3])), offset, total: whole.length, cutByHost: false });
+      return Response.json({ available: true, text: characters.slice(offset, offset + Number(call[3])).join(""), offset, total: characters.length, cutByHost: false });
     });
     return asked;
   };
@@ -322,6 +324,18 @@ describe("what ran, under a receipt", () => {
     fireEvent.click(suite.getByRole("button", { name: "Show more" }));
     await waitFor(() => { expect(suite.getByTestId("command-output").textContent).toHaveLength(25000); });
     expect(suite.queryByRole("button", { name: "Show more" })).toBeNull();
+  });
+
+  it("leaves nothing out between two portions of an output with emoji", async () => {
+    const whole = `${"🚀".repeat(20)}${LONG}the end`;
+    answer({ "call-1794971600": whole });
+    await show(linking());
+    openCommands();
+    const suite = within((await screen.findAllByTestId("command-group"))[0] ?? document.body);
+    fireEvent.click(suite.getByRole("button", { name: "Show output" }));
+    expect(await suite.findByText("20,000 of 25,027 characters")).toBeInTheDocument();
+    fireEvent.click(suite.getByRole("button", { name: "Show more" }));
+    await waitFor(() => { expect(suite.getByTestId("command-output").textContent).toBe(whole); });
   });
 
   it("says so when the session that holds the output is gone", async () => {

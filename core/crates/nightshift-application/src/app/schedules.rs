@@ -5,42 +5,48 @@
 //! further than the command in its agent's hands, and the next start records it as stopped; a
 //! plan's shift goes on under its own watchman, and its run ends when the shift leaves its work.
 
+mod catching_up;
+mod firing;
 mod plan_runs;
 mod request;
+mod starts;
 mod wanted;
-
-pub use request::{field_flags, id_of, place_of, Place};
-
-use plan_runs::PlanRun;
-use wanted::check_before_saving;
-pub use wanted::{check, seat_of, Wanted};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+pub use firing::PromptSession;
+use firing::Stop;
+use nightshift_domain::scheduled;
+use nightshift_domain::scheduled::Schedule;
+use plan_runs::PlanRun;
+pub use request::{field_flags, id_of, place_of, Place};
 use serde_json::{Map, Value};
+pub use starts::{starts, starts_of};
+use wanted::check_before_saving;
+pub use wanted::{check, seat_of, Wanted};
 
-use nightshift_domain::agent_identity::Seat;
-use nightshift_domain::layout::LAYOUT_VERSION;
-use nightshift_domain::scheduled::{self, Schedule, Start};
-
-use super::contract::{list, value, values};
 use super::plugin::NoCopy;
-use super::projects::{self, State};
+use super::projects::State;
 use super::records::{file_names, has_extension, text, RecordError};
-use super::verbs::{self, VerbError};
+use super::verbs::VerbError;
+use super::{projects, verbs};
 
 /// How often the timer looks at what is due.
 const TICK: Duration = Duration::from_secs(1);
+
 /// How many seconds late a start is still on time: one that waited for another. A computer that slept
 /// is later.
 const ON_TIME: i64 = 10 * 60;
+
 /// The longest id a schedule has.
 const ID_MAX: usize = 16;
+
 /// What a schedule's launch needs of its agent, for the words that say so.
 const NEEDS_CHAT: &str = "hold a conversation with the app";
+
 const NEEDS_WORKER: &str = "work a plan unattended";
 
 /// Why a schedules operation did not do what was asked.
@@ -142,158 +148,6 @@ fn listing() -> (Vec<Schedule>, Vec<(String, String)>) {
     }
     (schedules, problems)
 }
-
-/// The starts recorded of the schedule `s`, newest first.
-///
-/// # Errors
-/// Their folder is there but cannot be read.
-pub fn starts_of(s: &Schedule) -> Result<Vec<Start>, ScheduleError> {
-    starts(&Place::of(s), &s.id)
-}
-
-/// The starts recorded of one schedule, newest first.
-///
-/// # Errors
-/// Their folder is there but cannot be read.
-pub fn starts(place: &Place, id: &str) -> Result<Vec<Start>, ScheduleError> {
-    let schedules = place.folder()?;
-    let dir = nightshift_infra::schedule_starts::folder(&schedules)
-        .map_err(|e| {
-            ScheduleError::Unreadable(format!("the runs in {}: {e}", schedules.display()))
-        })?
-        .join(id);
-    let outcomes = values("START_OUTCOMES");
-    let mut out = Vec::new();
-    for name in file_names(&dir, |n| has_extension(n, "md"))? {
-        if let Some(t) = text(&dir.join(name))? {
-            out.extend(scheduled::parse_start(&t, &outcomes));
-        }
-    }
-    out.sort_by(|a, b| b.started.cmp(&a.started));
-    Ok(out)
-}
-
-/// How a start ended.
-fn outcome(key: &str) -> String {
-    value("START_OUTCOMES", key).to_owned()
-}
-
-/// Record that every due time of `s` from `first` through `last` was missed while the app was closed.
-fn add_missed(s: &Schedule, first: i64, last: i64) -> Result<(), ScheduleError> {
-    let mut args = vec![
-        "add".to_owned(),
-        "--schedule".to_owned(),
-        s.id.clone(),
-        "--started".to_owned(),
-        nightshift_domain::calendar::utc_text(first),
-        "--outcome".to_owned(),
-        outcome("missed"),
-    ];
-    if last > first {
-        args.extend([
-            "--ended".to_owned(),
-            nightshift_domain::calendar::utc_text(last),
-        ]);
-    }
-    ns(&Place::of(s), &args).map(|_| ())
-}
-
-/// Record a start and answer its id: `session` is the conversation a prompt's start began, `shift`
-/// the shift a plan's did.
-fn add_start(
-    s: &Schedule,
-    started: i64,
-    outcome_key: Option<&str>,
-    session: Option<&str>,
-    shift: Option<&str>,
-) -> Result<String, ScheduleError> {
-    let mut args = vec![
-        "add".to_owned(),
-        "--schedule".to_owned(),
-        s.id.clone(),
-        "--started".to_owned(),
-        nightshift_domain::calendar::utc_text(started),
-    ];
-    for (flag, v) in [
-        ("--outcome", outcome_key.map(outcome)),
-        ("--session", session.map(str::to_owned)),
-        ("--shift", shift.map(str::to_owned)),
-    ] {
-        if let Some(v) = v {
-            args.extend([flag.to_owned(), v]);
-        }
-    }
-    let out = ns(&Place::of(s), &args)?;
-    out.lines()
-        .find_map(|l| {
-            // An installed plugin of an earlier version names it `added start <id>`.
-            l.strip_prefix("added run ")
-                .or_else(|| l.strip_prefix("added start "))
-                .and_then(|r| r.split_whitespace().next())
-                .map(str::to_owned)
-        })
-        .ok_or_else(|| {
-            ScheduleError::Refused(format!(
-                "ns schedule add did not name the new run of {}",
-                s.id
-            ))
-        })
-}
-
-/// How a run ended.
-struct Ending {
-    at: i64,
-    /// By key: `done`, `failed` or `stopped`.
-    outcome: &'static str,
-    /// What its agents used, when their records say.
-    tokens: Option<u64>,
-}
-
-fn finish_start(s: &Schedule, start: &str, ending: &Ending) -> Result<(), ScheduleError> {
-    let mut args = [
-        "change",
-        "--start",
-        start,
-        "--schedule",
-        &s.id,
-        "--ended",
-        &nightshift_domain::calendar::utc_text(ending.at),
-        "--outcome",
-        &outcome(ending.outcome),
-    ]
-    .map(str::to_owned)
-    .to_vec();
-    let place = Place::of(s);
-    let Some(tokens) = ending.tokens else {
-        return ns(&place, &args).map(drop);
-    };
-    let bare = args.clone();
-    args.extend(["--tokens".to_owned(), tokens.to_string()]);
-    match ns(&place, &args) {
-        // An installed plugin of an earlier version takes no figure this large. The run ended all
-        // the same.
-        Err(ScheduleError::Refused(why)) => {
-            eprintln!("ns ui: the tokens of the run {start} were not taken: {why}");
-            ns(&place, &bare).map(drop)
-        }
-        recorded => recorded.map(drop),
-    }
-}
-
-/// The conversation a prompt's start began.
-pub struct PromptSession {
-    pub session_id: String,
-    /// Says once how the prompt ended, by outcome key: `done`, `failed` or `stopped`.
-    pub finished: std::sync::mpsc::Receiver<&'static str>,
-    pub stop: Stop,
-    pub used: Used,
-}
-
-/// What stops a scheduled prompt.
-type Stop = Arc<dyn Fn() + Send + Sync>;
-
-/// The tokens a scheduled prompt has used, when its agent has said.
-type Used = Box<dyn Fn() -> Option<u64> + Send>;
 
 /// What starts a schedule's work.
 pub trait Launcher: Send + Sync {
@@ -450,105 +304,6 @@ impl Scheduler {
         });
     }
 
-    /// Read the schedules and settle what nobody ran while no app did.
-    fn settle(self: &Arc<Self>) {
-        let (schedules, problems) = listing();
-        for (file, reason) in &problems {
-            eprintln!("ns ui: a schedule record cannot be read and will not run: {file}: {reason}");
-        }
-        for s in &schedules {
-            self.take_up_left_open(s);
-            self.catch_up(s);
-        }
-        {
-            let mut inner = self.lock();
-            inner.problems = problems;
-            inner.schedules = schedules;
-        }
-        self.rearm_all();
-    }
-
-    /// The runs an earlier app left without an end: a prompt's ended with that app, and a plan's is
-    /// followed until its shift leaves its work.
-    fn take_up_left_open(&self, s: &Schedule) {
-        let runs = starts(&Place::of(s), &s.id).unwrap_or_else(|e| {
-            eprintln!("ns ui: reading the runs of {} failed: {e:?}", s.file);
-            Vec::new()
-        });
-        for run in runs.iter().filter(|r| r.is_open()) {
-            if run.shift.is_some() {
-                self.follow(s, PlanRun::left_open(s, run));
-                continue;
-            }
-            let start = &run.id;
-            let ending = Ending {
-                at: now(),
-                outcome: "stopped",
-                tokens: None,
-            };
-            match finish_start(s, start, &ending) {
-                Ok(()) => eprintln!("ns ui: the run {start} of {} was left open when the app last stopped; it is recorded as stopped", s.id),
-                Err(e) => eprintln!("ns ui: closing the run {start} of {} failed: {e:?}", s.id),
-            }
-        }
-    }
-
-    /// Follows the run of a plan until its shift leaves its work.
-    fn follow(&self, s: &Schedule, run: Result<Option<PlanRun>, RecordError>) {
-        match run {
-            Ok(Some(run)) => {
-                let mut inner = self.lock();
-                if !inner.plans.iter().any(|known| known.is(&run)) {
-                    inner.plans.push(run);
-                }
-            }
-            Ok(None) => {}
-            Err(e) => eprintln!(
-                "ns ui: the shift the schedule {} started cannot be followed: {e:?}",
-                s.id
-            ),
-        }
-    }
-
-    /// Records the end of each plan's run whose shift has left its work.
-    fn close_plans(&self) {
-        let runs = std::mem::take(&mut self.lock().plans);
-        let (at_work, over): (Vec<_>, Vec<_>) = runs.into_iter().partition(PlanRun::at_work);
-        self.lock().plans.extend(at_work);
-        for run in over {
-            run.close();
-        }
-    }
-
-    /// Settles the due times that passed while the app was closed or the computer slept: one start
-    /// for them all, or a record that they were missed, as the schedule says.
-    fn catch_up(self: &Arc<Self>, s: &Schedule) {
-        let Some(zone) = zone_of(s) else { return };
-        let runs = match starts(&Place::of(s), &s.id) {
-            Ok(runs) => runs,
-            Err(e) => {
-                eprintln!("ns ui: what {} missed is not known: {e:?}", s.file);
-                return;
-            }
-        };
-        // Every due time that was missed, none dropped, as one stretch from the first to the
-        // last: a long closure is one record, not one file per minute.
-        let missed = scheduled::missed(s, &runs, changed_at(s), now(), zone.as_ref());
-        let Some((first, last)) = missed else {
-            return;
-        };
-        if s.run_missed {
-            self.fire_due(s);
-            return;
-        }
-        if let Err(e) = add_missed(s, first, last) {
-            eprintln!(
-                "ns ui: recording the missed runs of {} from {first} to {last} failed: {e:?}",
-                s.id
-            );
-        }
-    }
-
     /// The next due time of `s` that no pause holds, from now.
     fn next_free(s: &Schedule) -> Option<i64> {
         scheduled::next_start(s, now(), zone_of(s)?.as_ref())
@@ -658,240 +413,6 @@ impl Scheduler {
     #[must_use]
     pub fn problems(&self) -> Vec<(String, String)> {
         self.lock().problems.clone()
-    }
-
-    /// Run a schedule now, as its own time would, overlap rule included.
-    ///
-    /// # Errors
-    /// No such schedule in that place.
-    pub fn run_now(self: &Arc<Self>, place: &Place, id: &str) -> Result<(), ScheduleError> {
-        let found = self
-            .lock()
-            .schedules
-            .iter()
-            .find(|s| s.id == id && Place::of(s) == *place)
-            .cloned();
-        let s = found.ok_or_else(|| {
-            ScheduleError::Invalid(format!(
-                "no schedule {id} in {}",
-                if place.person {
-                    "the person's schedules".to_owned()
-                } else {
-                    place
-                        .project
-                        .as_ref()
-                        .map_or_default(|p| p.display().to_string())
-                }
-            ))
-        })?;
-        self.fire(&s);
-        Ok(())
-    }
-
-    /// Runs a schedule that came due. A plan's start can take long, as its checks run first, and so
-    /// can a cleanup: each goes on beside the timer, so no other schedule waits for it.
-    fn fire_due(self: &Arc<Self>, s: &Schedule) {
-        if !s.starts_plan() && s.kind != scheduled::KIND_CLEAN {
-            self.fire(s);
-            return;
-        }
-        let k = key(s);
-        if !self.lock().starting.insert(k.clone()) {
-            eprintln!(
-                "ns ui: the schedule {} came due again while it was starting",
-                s.id
-            );
-            return;
-        }
-        let (me, s) = (Arc::clone(self), s.clone());
-        std::thread::spawn(move || {
-            me.fire(&s);
-            me.lock().starting.remove(&k);
-        });
-    }
-
-    fn fire(self: &Arc<Self>, s: &Schedule) {
-        let k = key(s);
-        let started = now();
-        if self.held_back(s, &k, started) {
-            return;
-        }
-        if s.starts_plan() {
-            self.fire_plan(s, started);
-            return;
-        }
-        if s.kind == scheduled::KIND_CLEAN {
-            Self::fire_clean(s, started);
-            return;
-        }
-        let Some((start_id, prompt)) = self.start_prompt(s, started) else {
-            return;
-        };
-        self.lock()
-            .running
-            .insert(k.clone(), Arc::clone(&prompt.stop));
-        let me = Arc::clone(self);
-        let s = s.clone();
-        std::thread::spawn(move || me.see_through(&s, &k, &start_id, &prompt));
-    }
-
-    /// Whether a schedule that comes due while its last prompt still works waits: queued when it
-    /// queues, otherwise recorded as skipped.
-    fn held_back(&self, s: &Schedule, k: &str, started: i64) -> bool {
-        let mut inner = self.lock();
-        if !inner.running.contains_key(k) {
-            return false;
-        }
-        if s.queue {
-            inner.queued.insert(k.to_owned());
-            return true;
-        }
-        drop(inner);
-        if let Err(e) = add_start(s, started, Some("skipped"), None, None) {
-            eprintln!("ns ui: recording a skipped run of {} failed: {e:?}", s.id);
-        }
-        true
-    }
-
-    /// Starts the schedule's prompt and records the start. A prompt that does not start is
-    /// recorded as failed; one whose start cannot be recorded is stopped.
-    fn start_prompt(&self, s: &Schedule, started: i64) -> Option<(String, PromptSession)> {
-        let prompt = match self.launcher.start_prompt(s) {
-            Ok(p) => p,
-            Err(e) => {
-                eprintln!("ns ui: the scheduled prompt {} did not start: {e}", s.id);
-                if let Err(e) = add_start(s, started, Some("failed"), None, None) {
-                    eprintln!("ns ui: recording the failed run of {} failed: {e:?}", s.id);
-                }
-                return None;
-            }
-        };
-        match add_start(s, started, None, Some(&prompt.session_id), None) {
-            Ok(id) => Some((id, prompt)),
-            Err(e) => {
-                eprintln!(
-                    "ns ui: recording the run of the prompt {} failed, so it is stopped: {e:?}",
-                    s.id
-                );
-                (prompt.stop)();
-                None
-            }
-        }
-    }
-
-    /// Waits for a scheduled prompt to end, within the schedule's limit when it has one, records the
-    /// end, and fires the schedule again when it came due meanwhile.
-    fn see_through(
-        self: &Arc<Self>,
-        s: &Schedule,
-        k: &str,
-        start_id: &str,
-        prompt: &PromptSession,
-    ) {
-        let finished = &prompt.finished;
-        let limit = s
-            .limit_minutes
-            .and_then(|m| u64::try_from(m).ok())
-            .map(|m| Duration::from_secs(m * 60));
-        let outcome = match limit {
-            Some(l) => finished.recv_timeout(l).unwrap_or_else(|_| {
-                // The stop runs after the lock is let go: it waits for the agent to exit.
-                let stop = self.lock().running.get(k).cloned();
-                if let Some(stop) = stop {
-                    stop();
-                }
-                "stopped"
-            }),
-            None => finished.recv().unwrap_or("stopped"),
-        };
-        self.lock().running.remove(k);
-        let ending = Ending {
-            at: now(),
-            outcome,
-            tokens: (prompt.used)(),
-        };
-        if let Err(e) = finish_start(s, start_id, &ending) {
-            eprintln!("ns ui: recording the end of {} failed: {e:?}", s.id);
-        }
-        if let Some(s) = self.next_queued(k) {
-            self.fire(&s);
-        }
-    }
-
-    /// The schedule under the key `k` as its record stands now, when a run of it waited for the last
-    /// one to end. One that was removed meanwhile runs no more.
-    fn next_queued(&self, k: &str) -> Option<Schedule> {
-        let mut inner = self.lock();
-        if !inner.queued.remove(k) {
-            return None;
-        }
-        inner.schedules.iter().find(|s| key(s) == k).cloned()
-    }
-
-    /// Run Cleaner on the schedule's project, previewing or applying as the schedule says: no
-    /// agent starts, and the start is recorded done or failed.
-    fn fire_clean(s: &Schedule, started: i64) {
-        let Some(project) = &s.project_path else {
-            eprintln!("ns ui: the cleanup schedule {} names no project", s.id);
-            if let Err(e) = add_start(s, started, Some("failed"), None, None) {
-                eprintln!("ns ui: recording the run of {} failed: {e:?}", s.id);
-            }
-            return;
-        };
-        let mut args = vec!["clean".to_owned(), "--project".to_owned(), project.clone()];
-        if s.clean.as_deref() == Some("apply") {
-            args.push("--apply".to_owned());
-        }
-        let outcome = match super::verbs::run_accepted(Path::new(project), &args, &[], |c| c == 0) {
-            Ok(_) => "done",
-            Err(e) => {
-                eprintln!("ns ui: the scheduled cleanup {} failed: {e:?}", s.id);
-                "failed"
-            }
-        };
-        let recorded = add_start(s, started, Some(outcome), None, None);
-        if let Err(e) = recorded {
-            eprintln!("ns ui: recording the run of {} failed: {e:?}", s.id);
-        }
-    }
-
-    fn fire_plan(&self, s: &Schedule, started: i64) {
-        let shift = match (&s.project_path, &s.plan) {
-            (Some(project), Some(plan)) => check(&Wanted::of(s)).and_then(|seat| {
-                let env =
-                    super::agents::worker_environment(&seat.host, seat.connection.as_deref())?;
-                let request = super::shift_actions::Start {
-                    target: super::shift_actions::Target::Plan(plan.clone()),
-                    host: seat.host,
-                    connection: seat.connection,
-                    background: true,
-                    model: seat.model,
-                    effort: seat.effort,
-                    settings: None,
-                    branch: None,
-                    branch_instruction: None,
-                    trust_folder: false,
-                };
-                super::shift_actions::start(Path::new(project), &request, &env)
-                    .map(|started| started.shift)
-                    .map_err(|e| format!("{e:?}"))
-            }),
-            _ => Err(format!(
-                "the schedule {} starts a plan but names no project or plan",
-                s.id
-            )),
-        };
-        let recorded = match shift {
-            Ok(shift) => add_start(s, started, None, None, Some(&shift))
-                .map(|run| self.follow(s, PlanRun::of(s, &run, &shift))),
-            Err(e) => {
-                eprintln!("ns ui: the scheduled plan {} did not start: {e}", s.id);
-                add_start(s, started, Some("failed"), None, None).map(drop)
-            }
-        };
-        if let Err(e) = recorded {
-            eprintln!("ns ui: recording the run of {} failed: {e:?}", s.id);
-        }
     }
 }
 

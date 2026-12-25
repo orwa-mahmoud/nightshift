@@ -2,17 +2,20 @@
 //! every record out of Git, and once they are made each record that was private still is.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
 
 use nightshift_domain::layout::{
     AGENTS_FOLDER, LAYOUT_3_AGENTS_FOLDER, LAYOUT_3_RUNTIME_FOLDER, LAYOUT_3_SHIFTS_FOLDER,
     LAYOUT_VERSION, RUNTIME_FOLDER, SHIFTS_FOLDER,
 };
-use nightshift_domain::migrate::carried;
+use nightshift_domain::migrate::{carried, Record};
 use nightshift_domain::sharing::{literal, BEGIN, END};
 
+use super::moves::Moves;
 use super::steps::Step;
-use super::{entry, fs, glob_match, is_plain_file, Moves, Plan, Record};
+use super::{entry, glob_match, Plan};
 use crate::sharing::{self, Repo};
+use crate::state_dir::is_plain_file;
 
 /// The lines that keep every record out of Git while an apply is under way.
 const HOLD: [&str; 3] = [

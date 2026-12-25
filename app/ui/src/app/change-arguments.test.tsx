@@ -13,8 +13,10 @@ import { SessionCharacter } from "@features/chat/SessionCharacter";
 import { SessionsPage } from "@features/chat/SessionsPage";
 import { BulkAnswerActions } from "@features/decisions/BulkAnswer";
 import { DecisionActions } from "@features/decisions/DecisionActions";
+import { WalkActions } from "@features/decisions/WalkActions";
 import { DelegationsPage } from "@features/delegations/DelegationsPage";
 import { DraftActions } from "@features/drafts/DraftActions";
+import { IssueActions } from "@features/drafts/IssueActions";
 import { FindingActions } from "@features/findings/FindingActions";
 import { LeftWorktrees } from "@features/health/LeftWorktrees";
 import { Maintenance } from "@features/health/Maintenance";
@@ -108,8 +110,10 @@ const PARTS: Readonly<Record<string, ReactNode>> = {
   "features/chat/use-session-actions.ts": <ChatView sessionId={null} place="page" />,
   "features/decisions/BulkAnswer.tsx": <BulkAnswerActions projectId="p1" decisions={[]} />,
   "features/decisions/DecisionActions.tsx": <DecisionActions beside={() => undefined} />,
+  "features/decisions/WalkActions.tsx": <WalkActions beside={() => undefined} />,
   "features/delegations/use-delegation-actions.ts": <DelegationsPage />,
   "features/drafts/DraftActions.tsx": <DraftActions />,
+  "features/drafts/IssueActions.tsx": <IssueActions />,
   "features/findings/FindingActions.tsx": <FindingActions />,
   "features/health/LeftWorktrees.tsx": <LeftWorktrees projectId="p1" where={asItIs} />,
   "features/health/Maintenance.tsx": <Maintenance projectId="p1" />,

@@ -8,10 +8,11 @@ use std::path::{Component, Path};
 use nightshift_domain::layout::{is_per_shift, LAYOUT_3_SHIFTS_FOLDER, SHIFTS_FOLDER};
 
 use super::layout4::outside;
+use super::moves::{inside_of, under, Moves};
 use super::old_lists::NewFiles;
 use super::steps::Steps;
-use super::{entry, inside_of, is_plain_folder, ls, steps_of, under, Migration, Moves};
-use super::{Plan, Record};
+use super::{entry, ls, steps_of, Migration, Plan, Record};
+use crate::state_dir::is_plain_folder;
 
 impl Plan<'_> {
     /// The steps that make the moves of `named` and nothing else of the migration, with their

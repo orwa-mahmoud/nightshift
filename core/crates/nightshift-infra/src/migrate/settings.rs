@@ -1,14 +1,17 @@
 //! Migrating settings: fields renamed or retired in the rules and the shift policies.
 
+use std::fs;
 use std::path::Path;
 
-use nightshift_domain::migrate::carried;
+use nightshift_domain::layout::{Row, RowKind};
+use nightshift_domain::migrate::{carried, Record};
+use serde_json::Value;
 
+use super::documents::{at, cached_doc, drop_key, renamed_setting};
+use super::moves::{inside_of, Moves};
 use super::place::{is_shift_record, samples};
-use super::{
-    at, cached_doc, drop_key, fs, inside_of, is_plain_file, renamed_setting, walk, Moves, Plan,
-    Record, Row, RowKind, Value,
-};
+use super::{walk, Plan};
+use crate::state_dir::is_plain_file;
 
 /// The file names of the copies of the rules a shift keeps: its own rules, and the last copy the
 /// rules reader kept of each layer.

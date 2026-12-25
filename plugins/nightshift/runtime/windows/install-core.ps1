@@ -6,6 +6,7 @@
   Same options and results as runtime/install-core:
     & install-core.ps1 --from <path>    install from the asset file, or a folder holding it
     & install-core.ps1 --check          say whether the core is installed; install nothing
+    & install-core.ps1 --platform       print the platform whose core this computer needs
   runtime/core-release.tsv names the version and each platform's asset with its SHA-256. The asset
   is checked against that digest before it ever runs, started once to confirm it reports the
   version, and only then moved into the per-user store at
@@ -24,7 +25,7 @@ $pluginRoot = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSComm
 . (Join-Path $PSScriptRoot 'core-release.ps1')
 
 function Stop-Usage {
-    [Console]::Error.WriteLine('usage: install-core.ps1 --from <asset file or folder> | --check')
+    [Console]::Error.WriteLine('usage: install-core.ps1 --from <asset file or folder> | --check | --platform')
     exit 2
 }
 
@@ -38,6 +39,7 @@ function Fail {
 
 $from = ''
 $check = $false
+$named = $false
 for ($i = 0; $i -lt $Rest.Count; $i++) {
     switch -CaseSensitive ($Rest[$i]) {
         '--from' {
@@ -46,6 +48,7 @@ for ($i = 0; $i -lt $Rest.Count; $i++) {
             $i++
         }
         '--check' { $check = $true }
+        '--platform' { $named = $true }
         default { Stop-Usage }
     }
 }
@@ -55,6 +58,10 @@ $version = Get-NSRelease 'version'
 if ($null -eq $version) { Fail "$pluginRoot/runtime/core-release.tsv names no version" }
 $platform = Get-NSPlatform
 if ($null -eq $platform) { Fail 'no Nightshift core is published for this operating system and processor' $buildHint }
+if ($named) {
+    Write-Output $platform
+    exit 0
+}
 $store = Get-NSStore
 if ($null -eq $store) { Fail 'no per-user folder is set (LOCALAPPDATA, XDG_DATA_HOME or HOME), so there is no store for the core' }
 $target = Get-NSStoreCore

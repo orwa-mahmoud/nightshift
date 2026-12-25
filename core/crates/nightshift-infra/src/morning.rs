@@ -3,30 +3,32 @@
 
 mod comparison;
 mod review;
+mod sections;
+mod shift;
+mod spent;
 
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::morning_read::{
-    building, collapse_repeats, gate_commands, log_lines, order_review, parked, review, scrub,
-    snags, LogLines, Owner, Parked, Signaled, SECTIONS,
-};
+use nightshift_domain::morning_read::{building, log_lines, scrub, LogLines};
 use nightshift_domain::policy::ShiftPolicy;
-use nightshift_domain::punch::{self, count_boxes, item_id_for, ItemState};
-use nightshift_domain::session_words::{decode, dim_label, duration, extra, scale};
-use nightshift_domain::usage::{field as usage_field, DIMENSIONS};
+use nightshift_domain::punch;
+use nightshift_domain::punch::{count_boxes, item_id_for, ItemState};
+use nightshift_domain::session_words::{decode, duration, extra};
 use serde_json::Value;
 
 use crate::clock::{local_time, Precision};
-use crate::receipt_ledger::{overlap, session_data};
-use crate::shift_page::REVIEW_DISPOSITIONS;
+use crate::receipt_ledger::session_data;
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
 use crate::{
-    architecture, archive, evidence, evidence_compare, policy_view, prefs, receipts, records,
-    shift_records, usage, work_target,
+    architecture, archive, evidence, evidence_compare, policy_view, receipts, records, usage,
+    work_target,
 };
+use sections::configured_view;
+
+pub use sections::VIEWS;
 
 const DASH: &str = "—";
 const MIDDOT: &str = "·";
@@ -35,9 +37,6 @@ const SOURCE_SEP: &str = ", ";
 const NO_POLICY: &str = "no shift policy was written";
 const POLICY_MALFORMED: &str = "the policy file is present but unreadable or fails the schema";
 const REVIEW_ARTIFACT: &str = "Does not apply: an artifact shift is reviewed through its receipts.";
-
-/// The documented readers of the page.
-pub const VIEWS: [&str; 4] = ["owner", "reviewer", "release", "artifact"];
 
 /// The ledger cells a record is read by.
 const FIELDS: [&str; 15] = [
@@ -407,16 +406,6 @@ fn ended_at(site: &Site) -> (String, Option<i64>) {
         .unwrap_or_default()
 }
 
-/// The reader the owner configured for the handoff, `owner` when it names none known.
-fn configured_view(site: &Site) -> String {
-    let v = prefs::pref(site, "handoff", "view");
-    if VIEWS.contains(&v.as_str()) {
-        v
-    } else {
-        "owner".to_owned()
-    }
-}
-
 /// A Markdown page's lines from the first that is neither its title nor blank, line ends
 /// dropped.
 fn page_body(page: &str) -> Vec<String> {
@@ -534,347 +523,6 @@ fn some(lines: Vec<String>) -> Section {
 }
 
 impl Page<'_> {
-    fn session_host(&self) -> String {
-        if self.site.path("session").is_some_and(|p| is_plain_file(&p)) {
-            let host: String = shift_records::session_line(self.site, 5)
-                .chars()
-                .filter(|c| !c.is_whitespace())
-                .collect();
-            if !host.is_empty() {
-                return host;
-            }
-        }
-        let host = ended_field(self.site, "host");
-        if !host.is_empty() {
-            return host;
-        }
-        self.recs
-            .iter()
-            .map(|r| r.f("host"))
-            .rfind(|h| !h.is_empty())
-            .unwrap_or("")
-            .to_owned()
-    }
-
-    fn ran_line(&self) -> String {
-        if !is_plain_folder(&self.receipts) {
-            return String::new();
-        }
-        let mut files: Vec<PathBuf> = fs::read_dir(&self.receipts)
-            .into_iter()
-            .flatten()
-            .filter_map(Result::ok)
-            .map(|e| e.path())
-            .filter(|p| is_plain_file(p) && p.extension().is_some_and(|x| x == "md"))
-            .filter(|p| {
-                let n = p
-                    .file_name()
-                    .map_or_default(|n| n.to_string_lossy().into_owned());
-                !(n == "README.md"
-                    || n.starts_with("morning-")
-                    || n.starts_with("x-")
-                    || n.ends_with(".original.md")
-                    || n == "shift-map.md"
-                    || n == "architecture.md")
-            })
-            .collect();
-        files.sort();
-        let mut seen: Vec<String> = Vec::new();
-        for f in files {
-            for line in session_data(&f).unwrap_or_default().split('\n') {
-                let host = extra(line, "host");
-                if line.is_empty() || host.is_empty() {
-                    continue;
-                }
-                let piece = nightshift_domain::session_words::ran_words(&format!(
-                    "{host}\t{}\n",
-                    extra(line, "effort")
-                ));
-                if !piece.is_empty() && !seen.contains(&piece) {
-                    seen.push(piece);
-                }
-            }
-        }
-        seen.join(", ")
-    }
-
-    fn worktree_lines(&self, sec: &mut Vec<String>) {
-        for c in crate::checkouts::recorded(self.site).unwrap_or_default() {
-            let w = c.worktree;
-            if !w.path.is_dir() || w.checkout.as_os_str().is_empty() {
-                continue;
-            }
-            let (branch, checkout) = (&w.branch, w.checkout.display());
-            let short_base: String = w.base.chars().take(7).collect();
-            let place = if c.repository.is_empty() {
-                String::new()
-            } else {
-                format!("{}: ", c.repository)
-            };
-            sec.push(format!(
-                "- Isolation: {place}worktree, branch {branch} from {short_base}"
-            ));
-            let stat = crate::git::said(&w.checkout, &["diff", "--shortstat", &w.base, branch])
-                .unwrap_or_default();
-            let stat = stat.trim_end_matches('\n').trim_start_matches(' ');
-            sec.push(format!(
-                "- Branch: {place}{}",
-                if stat.is_empty() { "no changes" } else { stat }
-            ));
-            sec.push(format!(
-                "- Merge: git -C \"{checkout}\" merge {}{branch}",
-                if has_diverged(&w.checkout, branch) {
-                    "--no-ff "
-                } else {
-                    "--ff-only "
-                }
-            ));
-        }
-    }
-
-    /// The checkouts the shift works in, one for each repository.
-    fn checkouts(&self) -> Vec<PathBuf> {
-        crate::checkouts::worked(self.site)
-            .unwrap_or_default()
-            .into_iter()
-            .map(|c| c.worktree.path)
-            .collect()
-    }
-
-    fn log(&self) -> String {
-        crate::shift_log::text(self.site)
-    }
-
-    fn shift(&self) -> Section {
-        let mut sec = Vec::new();
-        let field = |sec: &mut Vec<String>, k: &str, v: &str| {
-            if !v.is_empty() {
-                sec.push(format!("- {k}: {v}"));
-            }
-        };
-        field(&mut sec, "Shift", &self.policy.shift_id);
-        let ran = self.ran_line();
-        let host = if ran.is_empty() {
-            self.session_host()
-        } else {
-            ran
-        };
-        field(&mut sec, "Host", &host);
-        let target = self.target().map_or_default(|t| t.display().to_string());
-        field(&mut sec, "Work target", &target);
-        self.worktree_lines(&mut sec);
-        field(&mut sec, "Started", &self.started);
-        field(&mut sec, "Ended", &self.ended);
-        field(&mut sec, "Ending", self.ending);
-        if let Some(text) = &self.punch {
-            let (ticked, open, stopped) = (
-                count_boxes(text, 'x'),
-                count_boxes(text, ' '),
-                count_boxes(text, '-'),
-            );
-            sec.push(if stopped > 0 {
-                format!(
-                    "- Items: {ticked} ticked, {open} open, {stopped} stopped at their hard budget"
-                )
-            } else {
-                format!("- Items: {ticked} ticked, {open} open")
-            });
-        } else {
-            sec.push("- Items: 0 ticked, 0 open".to_owned());
-        }
-        for line in log_lines(&self.log(), LogLines::ListChanges) {
-            let shown = line
-                .find("punch list changed: ")
-                .map_or(line.as_str(), |i| &line[i + "punch list changed: ".len()..]);
-            sec.push(format!("- List changed: {shown}"));
-        }
-        if self.artifact() {
-            sec.push(format!("- Receipts: {}", self.receipt_count()));
-        } else if let Some(n) = self.commit_count() {
-            sec.push(format!("- Commits: {n}"));
-        }
-        if let Some(files) = read(self.site.path("shift-map"))
-            .and_then(|t| nightshift_domain::file_map::summary(&t))
-            .filter(|s| !s.is_empty())
-        {
-            sec.push(format!("- Files: {files} ([shift-map.md](./shift-map.md))"));
-        }
-        self.policy_lines(&mut sec);
-        some(sec)
-    }
-
-    fn receipt_count(&self) -> usize {
-        if !is_plain_folder(&self.receipts) {
-            return 0;
-        }
-        fs::read_dir(&self.receipts)
-            .into_iter()
-            .flatten()
-            .filter_map(Result::ok)
-            .filter(|e| {
-                e.file_type().is_ok_and(|t| t.is_file())
-                    && !e.file_name().to_string_lossy().starts_with('.')
-            })
-            .count()
-    }
-
-    fn commit_count(&self) -> Option<String> {
-        if self.since.is_empty() {
-            return None;
-        }
-        let targets = self.checkouts();
-        if targets.is_empty() {
-            return None;
-        }
-        let mut count = 0_u64;
-        for target in targets {
-            let n = crate::git::said(
-                &target,
-                &["rev-list", "--count", "--since", &self.since, "HEAD"],
-            )?;
-            count += n.trim().parse::<u64>().ok()?;
-        }
-        Some(count.to_string())
-    }
-
-    fn policy_lines(&self, sec: &mut Vec<String>) {
-        let (defaults, bad) = policy_view::defaults(self.site);
-        let profile = if bad || defaults.profile.is_empty() {
-            "fast".to_owned()
-        } else {
-            defaults.profile.trim_matches('"').to_owned()
-        };
-        let (level, chosen) = self.setting("verificationLevel");
-        let (tooling, _) = self.setting("toolingPolicy");
-        sec.push(format!(
-            "- Policy: profile {profile}, verification {level}, tooling {tooling}"
-        ));
-        let mut allow: Vec<String> = self
-            .policy
-            .allowances
-            .iter()
-            .enumerate()
-            .map(|(i, a)| format!("{a}\u{1f}{i}"))
-            .collect();
-        allow.sort_by(|a, b| a.as_bytes().cmp(b.as_bytes()));
-        for a in allow {
-            sec.push(format!(
-                "- Allowance: {}",
-                a.split('\u{1f}').next().unwrap_or("")
-            ));
-        }
-        let findings = || self.recs.iter().filter(|r| !r.lifecycle());
-        let verified = join_sorted(
-            findings()
-                .filter(|r| r.f("ladder") == "verified-after-change")
-                .map(|r| r.f("source").to_owned())
-                .collect(),
-        );
-        let gates = join_sorted(gate_commands(self.punch_text()));
-        let owner = chosen == "one-shift";
-        if !owner && !gates.is_empty() {
-            sec.push(format!("- Gates: {gates} (punch list)"));
-        }
-        sec.push(if !verified.is_empty() {
-            format!("- Verified: {verified}")
-        } else if owner {
-            format!("- Verified: none {DASH} verification level {level} (owner)")
-        } else if self.policy.kind == PolicyKind::Malformed {
-            format!("- Verified: none {DASH} {POLICY_MALFORMED}")
-        } else {
-            format!("- Verified: none {DASH} {NO_POLICY}")
-        });
-        sec.push(if level == "none" && owner && !gates.is_empty() {
-            format!("- Disabled by owner: {gates}")
-        } else {
-            format!("- Disabled by owner: {NONE}")
-        });
-        let unavailable = join_sorted(
-            findings()
-                .filter(|r| matches!(r.f("status"), "unavailable" | "unsupported" | "unmeasured"))
-                .map(|r| r.f("source").to_owned())
-                .collect(),
-        );
-        sec.push(format!(
-            "- Unavailable: {}",
-            if unavailable.is_empty() {
-                NONE
-            } else {
-                &unavailable
-            }
-        ));
-    }
-
-    fn usage(&self) -> Section {
-        let (start, last) = (self.marks.first()?.0, self.marks.last()?.0);
-        let end = self.ended_epoch.unwrap_or(last).max(start);
-        let mut sec = Vec::new();
-        if shift_records::receipts(self.site, "duration") == "off" {
-            sec.push("- Time: off".to_owned());
-        } else {
-            self.time_lines((start, end), &mut sec);
-        }
-        if shift_records::receipts(self.site, "usage") == "off" {
-            sec.push("- Tokens: off".to_owned());
-        } else {
-            self.token_lines(&mut sec);
-        }
-        some(sec)
-    }
-
-    /// The span, working, paused (by reason) and wall time from `start` to `end`.
-    fn time_lines(&self, (start, end): (i64, i64), sec: &mut Vec<String>) {
-        let wall = end - start;
-        let reasons: Vec<(String, i64)> = usage::pauses_by_reason(self.site, start, end)
-            .unwrap_or_default()
-            .split('\n')
-            .filter_map(|l| {
-                let (r, s) = l.split_once('\t')?;
-                (!s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
-                    .then(|| (r.to_owned(), s.parse().unwrap_or(0)))
-            })
-            .collect();
-        let paused: i64 = reasons.iter().map(|(_, s)| s).sum();
-        let work = (wall - paused).max(0);
-        sec.push(format!(
-            "- Span: {} → {}",
-            local(start).unwrap_or_default(),
-            local(end).unwrap_or_default()
-        ));
-        sec.push(format!("- Working: {}", duration(&work.to_string())));
-        if paused > 0 {
-            sec.push(format!("- Paused: {}", duration(&paused.to_string())));
-            for (reason, secs) in &reasons {
-                sec.push(format!("  - {reason}: {}", duration(&secs.to_string())));
-            }
-        } else {
-            sec.push(format!("- Paused: {NONE}"));
-        }
-        sec.push(format!("- Wall: {}", duration(&wall.to_string())));
-    }
-
-    /// The token table, then the hosts and segments the shift ran on.
-    fn token_lines(&self, sec: &mut Vec<String>) {
-        let fields = usage::total(self.site).unwrap_or_default();
-        let host = usage::hosts(self.site)
-            .filter(|h| !h.is_empty())
-            .unwrap_or_else(|| "unknown".to_owned());
-        let segs = usage::segments(self.site);
-        sec.push(String::new());
-        sec.push("| Tokens | Amount |".to_owned());
-        sec.push("| --- | ---: |".to_owned());
-        for dim in DIMENSIONS {
-            let v = usage_field(&fields, dim)
-                .filter(|v| !v.is_empty())
-                .map_or_else(|| "unavailable".to_owned(), scale);
-            sec.push(format!("| {} | {v} |", dim_label(dim)));
-        }
-        sec.push(String::new());
-        let word = if segs == 1 { "segment" } else { "segments" };
-        let first = host.split(' ').next().unwrap_or("");
-        sec.push(format!("{host} {MIDDOT} {segs} {word}. {}", overlap(first)));
-    }
-
     fn trouble(&self, label: &str) -> String {
         let s = self.signals(label);
         let mut parts = left_behind(&s);
@@ -980,77 +628,6 @@ impl Page<'_> {
                 .map(|s| ("## Unsupported / unmeasured", s)),
             "next" => self.next().map(|s| ("## Next step", s)),
             _ => None,
-        }
-    }
-
-    /// The sections the owner's settings ask for; `None` when they leave it to the profile.
-    fn owner_sections(&self) -> Option<Vec<String>> {
-        let chosen = prefs::pref(self.site, "handoff", "sections");
-        if chosen.is_empty() || chosen == "[]" {
-            return None;
-        }
-        Some(
-            chosen
-                .split(',')
-                .map(|s| {
-                    s.chars()
-                        .filter(|c| !"[]\" ".contains(*c))
-                        .collect::<String>()
-                })
-                .flat_map(|s| s.split('\n').map(str::to_owned).collect::<Vec<_>>())
-                .filter(|s| !s.is_empty())
-                .collect(),
-        )
-    }
-
-    /// The morning report the profile in force picks, its key and file, on the views that take
-    /// their sections from it; `None` when no profile is chosen.
-    fn profile_report(&self) -> Option<(String, Option<PathBuf>)> {
-        if !matches!(self.view.as_str(), "" | "artifact") {
-            return None;
-        }
-        crate::profile::project_entry(self.site, "morning-reports", "ns morning-receipt")
-    }
-
-    /// The sections the morning report `key` at `file` names, in its order; `None` when it cannot
-    /// be read, or names no section this page renders.
-    fn report_sections(key: &str, file: &Path) -> Option<Vec<String>> {
-        let text = fs::read_to_string(file)
-            .inspect_err(|e| {
-                eprintln!(
-                    "ns morning-receipt: the morning report {key} could not be read from {}: {e}",
-                    file.display()
-                );
-            })
-            .ok()?;
-        let named = nightshift_domain::morning_read::report_sections(&text);
-        (!named.is_empty()).then_some(named)
-    }
-
-    /// The sections this view shows when neither the owner nor a profile says.
-    fn usual_sections(&self) -> Vec<String> {
-        let names = match self.view.as_str() {
-            "reviewer" => "review baseline changed architecture",
-            "release" => "shift changed",
-            "artifact" => "shift usage items review interruptions parked snags unsupported next",
-            _ => return SECTIONS.iter().map(|s| (*s).to_owned()).collect(),
-        };
-        names.split(' ').map(str::to_owned).collect()
-    }
-
-    /// The sections to show, in order, and the morning report the profile names when its catalog
-    /// does not hold it.
-    fn sections(&self) -> (Vec<String>, Option<String>) {
-        if let Some(chosen) = self.owner_sections() {
-            return (chosen, None);
-        }
-        match self.profile_report() {
-            Some((key, Some(file))) => (
-                Self::report_sections(&key, &file).unwrap_or_else(|| self.usual_sections()),
-                None,
-            ),
-            Some((key, None)) => (self.usual_sections(), Some(key)),
-            None => (self.usual_sections(), None),
         }
     }
 

@@ -6,31 +6,31 @@
 //! can be scheduled, writing nothing. Exit 0 printed, 1 usage or a missing project, 3 already
 //! registered.
 
+mod checks;
+mod written;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use nightshift_domain::punch::{count_boxes, open_boxes_anywhere};
 use nightshift_domain::state_kind::{refuse_message, StateKind};
-use nightshift_infra::host_adapter;
-use nightshift_infra::hosts;
-use nightshift_infra::prefs;
-use nightshift_infra::rule_change;
-use nightshift_infra::shift_end::rule;
 use nightshift_infra::site::Site;
 use nightshift_infra::work_mode::WorkMode;
 use nightshift_infra::workspace::{records_folder, records_name, workspace_root};
+use nightshift_infra::{hosts, prefs, rule_change};
 
-use super::schedule_path::{agent_program, entry_path, EntryPath};
+use super::schedule_path::{entry_path, EntryPath};
+use checks::preflight;
+use written::{
+    cron_escape, cron_quote, cron_text, launchd_text, shell_quote, systemd_text, task_text,
+    CRON_COMMAND_MAX,
+};
 
 const USAGE: &str = include_str!("../../usage/schedule.txt");
 
 /// What every entry asks its agent: the skill that starts the shift.
 const START: &str = "/nightshift:start";
-
-/// How much of a command cron keeps on macOS and on the systems that share its source; the rest of
-/// the line is dropped without a word.
-const CRON_COMMAND_MAX: usize = 999;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
@@ -110,55 +110,6 @@ fn parse(args: &[String]) -> Result<Args, u8> {
         i += 1;
     }
     Ok(a)
-}
-
-/// `s` in single quotes, as a shell reads it back.
-fn shell_quote(s: &str) -> String {
-    format!("'{}'", s.replace('\'', r"'\''"))
-}
-
-fn xml_escape(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-}
-
-/// `s` as one quoted argument of a systemd command line, where `%` and `$` stand for something else
-/// even inside quotes.
-fn systemd_quote(s: &str) -> String {
-    let mut out = String::from("\"");
-    for c in s.chars() {
-        match c {
-            '\\' | '"' => out.extend(['\\', c]),
-            '%' | '$' => out.extend([c, c]),
-            '\n' => out.push_str("\\n"),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
-}
-
-/// `s` in single quotes for a command in a crontab. Some crons read a backslash before a `%` or
-/// another backslash as their own, so the quotes end and start again after each one.
-fn cron_quote(s: &str) -> String {
-    let parts: Vec<String> = s
-        .split('\\')
-        .map(|part| part.replace('\'', r"'\''"))
-        .collect();
-    format!("'{}'", parts.join(r"\''"))
-}
-
-/// A command as a crontab holds it: cron ends one at a `%` with no backslash before it.
-fn cron_escape(command: &str) -> String {
-    let mut out = String::new();
-    for c in command.chars() {
-        if c == '%' && !out.ends_with('\\') {
-            out.push('\\');
-        }
-        out.push(c);
-    }
-    out
 }
 
 /// One project's scheduled entry: where its config lives and what it runs.
@@ -610,265 +561,6 @@ fn scheduled_hosts() -> Vec<&'static str> {
         .collect()
 }
 
-fn on_path(program: &str) -> Option<PathBuf> {
-    std::env::var_os("PATH").and_then(|p| {
-        std::env::split_paths(&p)
-            .map(|d| d.join(program))
-            .find(|f| f.is_file())
-    })
-}
-
-fn shell_parses(line: &str) -> bool {
-    Command::new(nightshift_infra::process::posix_shell("bash"))
-        .args(["-n", "-c", line])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|s| s.success())
-}
-
-/// The rules lines of the preflight, and whether any failed.
-fn rules_lines(e: &Entry, out: &mut Vec<String>) -> bool {
-    let rules = e.site.path("rules").filter(|p| p.is_file());
-    let Some(rules) = rules else {
-        out.push("FAIL rules.json is missing".into());
-        return true;
-    };
-    if rule_change::document(&rules).is_err() {
-        out.push("FAIL rules.json is unreadable or not a JSON object".into());
-        return true;
-    }
-    let wm = rule(&e.site, "watchMinutes", "");
-    let Ok(minutes) = wm.parse::<u64>() else {
-        out.push("FAIL watchMinutes missing or not a whole number".into());
-        return true;
-    };
-    out.push(format!("OK   rules.json (watchMinutes {wm})"));
-    if minutes == 0 {
-        return false;
-    }
-    let mut failed = false;
-    for (key, env, label) in [
-        (
-            "watchRetrySeconds",
-            "NIGHTSHIFT_WATCH_RETRY",
-            "watchRetrySeconds",
-        ),
-        (
-            "revivalPrompt",
-            "NIGHTSHIFT_REVIVAL_PROMPT",
-            "revivalPrompt",
-        ),
-        (
-            "freshRevivalPrompt",
-            "NIGHTSHIFT_FRESH_PROMPT",
-            "freshRevivalPrompt",
-        ),
-    ] {
-        let value = rule(&e.site, key, env);
-        let value = if key == "watchRetrySeconds" {
-            value
-        } else {
-            e.site.expand(&value)
-        };
-        if value.is_empty() {
-            out.push(format!(
-                "FAIL {label} is empty — watchman will refuse to arm"
-            ));
-            failed = true;
-        }
-    }
-    failed
-}
-
-fn preflight(e: &Entry, agent: &str) -> u8 {
-    let mut out: Vec<String> = vec![
-        "Nightshift schedule preflight".into(),
-        format!("Host:      {}", e.host.display()),
-        format!("Workspace: {}", e.project.display()),
-        if e.host == e.project {
-            "Link:      none (task root is the workspace)".into()
-        } else {
-            "Link:      valid".into()
-        },
-    ];
-    let mut failed = false;
-    failed |= work_lines(e, &mut out);
-    if let Some(why) = receipts_refusal(&e.site) {
-        out.push(format!("FAIL {why}"));
-        failed = true;
-    }
-    failed |= rules_lines(e, &mut out);
-    let open = e.open_items();
-    if open == 0 {
-        out.push("FAIL punch list has no open items — a scheduled start promotes nothing".into());
-        failed = true;
-        out.extend(parked_work(
-            e,
-            &|n| format!("NOTE {n} parked Hunt work order(s) — start will not promote them"),
-            &|n| format!("NOTE {n} draft(s) — start will not promote them"),
-        ));
-    } else {
-        out.push(format!("OK   punch list has {open} open item(s)"));
-    }
-    let scheduled = scheduled_hosts();
-    failed |= if e.os == Os::TaskScheduler {
-        task_lines(e, &mut out)
-    } else {
-        posix_lines(e, &mut out)
-    };
-    host_lines(e, &scheduled, agent, &mut out);
-    if e.registered() {
-        out.push(String::new());
-        out.push("WARN an entry is already registered for this project — generate will refuse a second one".into());
-    }
-    out.push(String::new());
-    if e.os == Os::TaskScheduler {
-        out.push("Task uses the current interactive user token, makes up for a missed start when that user is next logged in, and never wakes a sleeping or powered-off machine.".into());
-    }
-    out.push("Preflight writes nothing and registers nothing.".into());
-    for line in out {
-        println!("{line}");
-    }
-    u8::from(failed)
-}
-
-/// The entry's own lines of the preflight on launchd, cron and systemd, and whether any failed.
-fn posix_lines(e: &Entry, out: &mut Vec<String>) -> bool {
-    let mut failed = false;
-    out.push(format!("OK   generated label {}", e.label));
-    out.push(format!("OK   output log {}", e.log));
-    if shell_parses(&e.line()) {
-        out.push("OK   shell entry parses".into());
-    } else {
-        out.push("FAIL shell entry is not valid shell".into());
-        failed = true;
-    }
-    let (agent, found) = agent_program(&e.agent, e.path.text.as_ref());
-    if !found {
-        out.push(format!(
-            "FAIL the agent {agent} is not on PATH - the entry would start nothing"
-        ));
-        failed = true;
-    }
-    if !e.path.note.is_empty() {
-        out.push(format!("WARN {}", e.path.note));
-    }
-    match e.os {
-        Os::Launchd => {
-            out.push(format!("OK   launchd plist path {}", e.plist.display()));
-            failed |= plist_lines(e, out);
-        }
-        Os::Systemd => out.push(format!("OK   systemd unit path {}", e.service.display())),
-        Os::Cron | Os::TaskScheduler => {
-            out.push(format!("OK   cron marker {}", e.marker));
-            match e.cron_command() {
-                Ok(command) => out.push(format!(
-                    "OK   cron command of {} characters, within the {CRON_COMMAND_MAX} cron keeps",
-                    command.len()
-                )),
-                Err(why) => {
-                    out.push(format!("FAIL {why}"));
-                    failed = true;
-                }
-            }
-        }
-    }
-    failed
-}
-
-/// The task's own lines of the preflight on Windows, and whether any failed.
-fn task_lines(e: &Entry, out: &mut Vec<String>) -> bool {
-    out.push(format!(
-        "OK   task path {}{}",
-        super::schedule_tasks::TASK_PATH,
-        e.task
-    ));
-    out.push(format!("OK   output log {}", e.log));
-    let bin = e.agent.split_whitespace().next().unwrap_or_default();
-    let bin = bin.trim_matches(['\'', '"']);
-    out.push(if on_path(bin).is_some() {
-        format!("OK   selected agent executable {bin}")
-    } else {
-        format!("WARN selected agent {bin} is not on PATH - a scheduled start cannot start it")
-    });
-    false
-}
-
-/// Each scheduled host's section of the preflight: its binary, and its own checks.
-fn host_lines(e: &Entry, scheduled: &[&str], agent: &str, out: &mut Vec<String>) {
-    for h in scheduled {
-        let title = hosts::field(h, "TITLE").unwrap_or_default();
-        let host_agent = hosts::field(h, "SCHEDULE_AGENT").unwrap_or_default();
-        let bin = host_agent.split(' ').next().unwrap_or_default();
-        out.push(String::new());
-        out.push(title.clone());
-        match on_path(bin) {
-            Some(path) => out.push(format!("OK   binary {}", path.display())),
-            None => out.push(format!(
-                "WARN {bin} is not on PATH — a scheduled start cannot start {}",
-                title.split(' ').next().unwrap_or_default()
-            )),
-        }
-        if let Some(adapter) = host_adapter::for_host(h) {
-            out.extend(adapter.schedule_check(&e.project, &e.host, agent));
-        }
-    }
-}
-
-/// The work target's lines of the preflight, and whether it failed.
-fn work_lines(e: &Entry, out: &mut Vec<String>) -> bool {
-    if let Ok(t) = nightshift_infra::work_target::work_target(&e.site) {
-        out.push(format!("Work:      {}", t.display()));
-        return false;
-    }
-    out.push("Work:      unresolved (workspace itself will be the cwd)".into());
-    out.push(
-        "FAIL work target could not be resolved - a scheduled start will refuse to arm".into(),
-    );
-    true
-}
-
-/// The entry's plist checked with `plutil` where macOS has it, else by its shape.
-fn plist_lines(e: &Entry, out: &mut Vec<String>) -> bool {
-    let sample = plist(e, "4", "5");
-    if on_path("plutil").is_some() {
-        let file =
-            std::env::temp_dir().join(format!("nightshift-preflight.{}", std::process::id()));
-        let linted = fs::write(&file, &sample).is_ok()
-            && Command::new("plutil")
-                .arg("-lint")
-                .arg(&file)
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status()
-                .is_ok_and(|s| s.success());
-        if let Err(err) = fs::remove_file(&file) {
-            eprintln!("schedule: {} was not removed: {err}", file.display());
-        }
-        out.push(
-            if linted {
-                "OK   launchd plist syntax"
-            } else {
-                "FAIL launchd plist syntax"
-            }
-            .into(),
-        );
-        return !linted;
-    }
-    let shaped = sample.contains("<key>Label</key>") && sample.contains("</plist>");
-    out.push(
-        if shaped {
-            "OK   launchd plist structure"
-        } else {
-            "FAIL launchd plist structure"
-        }
-        .into(),
-    );
-    !shaped
-}
-
 /// The hour and minute of a 24-hour `HH:MM`; `None` after a refusal when `at` is not one on the clock.
 fn hour_minute(at: &str) -> Option<(&str, &str)> {
     let b = at.as_bytes();
@@ -978,113 +670,4 @@ fn generate(e: &Entry, at: &str) -> u8 {
     );
     println!("Output of each start lands in {}", e.log);
     0
-}
-
-/// The task and the command that registers it; `None` when no such time is on the clock.
-fn task_text(e: &Entry, hh: &str, mm: &str) -> Option<String> {
-    let start = nightshift_infra::clock::next_local(hh.parse().ok()?, mm.parse().ok()?)?;
-    let task = e.windows_task();
-    let xml = task.xml(&start, &super::schedule_tasks::user());
-    Some(format!(
-        "Task: {}{}\n\nRun this PowerShell command to register it:\n\n  {}\n\nGenerated Task Scheduler XML:\n\n{xml}\n",
-        super::schedule_tasks::TASK_PATH,
-        e.task,
-        task.register_command(&xml)
-    ))
-}
-
-/// The launchd agent that starts the entry every day at the hour `h` and the minute `m`.
-fn plist(e: &Entry, h: &str, m: &str) -> String {
-    format!(
-        r#"<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key><string>{label}</string>
-  <key>ProgramArguments</key>
-  <array>
-    <string>/bin/sh</string>
-    <string>-c</string>
-    <string>{run}</string>
-  </array>
-  <key>StartCalendarInterval</key>
-  <dict>
-    <key>Hour</key><integer>{h}</integer>
-    <key>Minute</key><integer>{m}</integer>
-  </dict>
-  <key>RunAtLoad</key><false/>
-</dict>
-</plist>
-"#,
-        label = e.label,
-        run = xml_escape(&e.line()),
-    )
-}
-
-fn launchd_text(e: &Entry, h: &str, m: &str) -> String {
-    format!(
-        "Write this to {}:\n\n{}\nThen install it:\n\n  launchctl load -w {}\n\n",
-        e.plist.display(),
-        plist(e, h, m),
-        shell_quote(&e.plist.display().to_string())
-    )
-}
-
-fn systemd_text(e: &Entry, hh: &str, mm: &str) -> String {
-    let q = |p: &Path| shell_quote(&p.display().to_string());
-    format!(
-        r"Proposed unit files (Nightshift writes none of these):
-
-  {service}
-  {timer}
-
-# {unit}.service
-[Unit]
-Description=Nightshift scheduled start
-
-[Service]
-Type=oneshot
-# The watchman outlives the agent it brings back.
-KillMode=process
-ExecStart=/bin/sh -c {exec}
-
-# {unit}.timer
-[Unit]
-Description=Nightshift scheduled start
-
-[Timer]
-OnCalendar=*-*-* {hh}:{mm}:00
-Persistent=true
-
-[Install]
-WantedBy=timers.target
-
-Owner actions — Nightshift runs none of these:
-
-  mkdir -p {qdir}
-  # write the two unit files above to those paths
-  systemctl --user daemon-reload
-  systemctl --user enable --now {unit}.timer
-  systemctl --user list-timers {unit}.timer
-  systemctl --user disable --now {unit}.timer
-  rm -f {qservice} {qtimer}
-  systemctl --user daemon-reload
-
-",
-        service = e.service.display(),
-        timer = e.timer.display(),
-        exec = systemd_quote(&e.line()),
-        qdir = q(&e.systemd_dir),
-        unit = e.unit,
-        qservice = q(&e.service),
-        qtimer = q(&e.timer),
-    )
-}
-
-fn cron_text(command: &str, h: &str, m: &str) -> String {
-    let line = format!("{m} {h} * * * {command}");
-    format!(
-        "Add this line to your crontab (`crontab -e`):\n\n  {line}\n\nOr install it in one command:\n\n  ( crontab -l 2>/dev/null; printf '%s\\n' {} ) | crontab -\n\n",
-        shell_quote(&line)
-    )
 }

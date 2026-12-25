@@ -1,5 +1,7 @@
 import type { CommandAttempt, CommandGroup, CommandOutcome, ReceiptCommands } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
+import { characterCount } from "@core/cut-text";
+import { isoOfEpoch } from "@core/time";
 import { Alert, Badge, Box, Button, Code, Group, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { Folded } from "@shared/ui/Folded";
@@ -8,7 +10,6 @@ import { IconAlertTriangle } from "@tabler/icons-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCommandOutput, useReceiptCommands } from "./api";
-import { isoOfEpoch } from "@core/time";
 
 const OUTCOME_COLOURS: Readonly<Record<CommandOutcome, string>> = {
   passed: "teal",
@@ -70,7 +71,7 @@ const Output = ({ projectId, shiftId, call }: Readonly<{ projectId: string; shif
             {t("receipt.ran.more")}
           </Button>
           <Text size="xs" c="dimmed">
-            {t("receipt.ran.shown", { shown: format.number(text.length), total: format.number(first.total) })}
+            {t("receipt.ran.shown", { shown: format.number(characterCount(text)), total: format.number(first.total) })}
           </Text>
           {output.isFetchNextPageError && (
             <Text size="xs" c="red" role="alert">
