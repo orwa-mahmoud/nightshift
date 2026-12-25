@@ -192,28 +192,44 @@ fn named<'a>(schema: &'a Value, name: &str) -> Result<Rule<'a>, String> {
         .ok_or_else(|| format!("{}; {ALL_RULES}", rule_schema::no_rule(schema, name)))
 }
 
-/// What the project's rules file holds that a shift cannot use: a name that is no rule, and a value
-/// its rule does not take or the code that reads it cannot work with, one line each.
+/// What the rules files of `site` hold that its shift cannot use: a name that is no rule, and a value
+/// its rule does not take or the code that reads it cannot work with, one line each. A line of the
+/// member settings or of the shift's own rules opens with the file.
 ///
 /// # Errors
-/// The schema or the file cannot be read.
+/// The schema or a file cannot be read.
 pub fn unusable(site: &Site) -> Result<Vec<String>, String> {
     let schema = schema()?;
-    let doc = document(&target(site, Scope::Project)?)?;
+    let shared = site.path("rules");
     let mut lines = Vec::new();
-    unknown(&schema, &doc, "", &mut lines);
-    for leaf in rule_schema::leaves(&schema, &[]) {
-        let Some(rule) = rule_schema::find(&schema, &leaf.name) else {
+    for file in rules_loader::layers(site)? {
+        let found = unusable_in(site, &schema, &document(&file)?);
+        lines.extend(found.into_iter().map(|line| {
+            if shared.as_ref() == Some(&file) {
+                line
+            } else {
+                format!("{}: {line}", file.display())
+            }
+        }));
+    }
+    Ok(lines)
+}
+
+fn unusable_in(site: &Site, schema: &Value, doc: &Map<String, Value>) -> Vec<String> {
+    let mut lines = Vec::new();
+    unknown(schema, doc, "", &mut lines);
+    for leaf in rule_schema::leaves(schema, &[]) {
+        let Some(rule) = rule_schema::find(schema, &leaf.name) else {
             continue;
         };
-        if let Some(value) = rule.of(&doc) {
+        if let Some(value) = rule.of(doc) {
             let checked = rule
                 .held(&value)
                 .and_then(|()| rule_values::usable(site, &rule, &value));
             lines.extend(checked.err());
         }
     }
-    Ok(lines)
+    lines
 }
 
 /// Each name in `block`, the one `at` leads to, that is no rule, those of its own blocks included.
