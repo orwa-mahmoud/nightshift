@@ -25,7 +25,8 @@ const LIST: &str = "# Punch List — night\n\n## Items\n\n- [ ] **1. Fix it.** <
 
 /// Codex: a message queued for a chat begins a turn that uses a tool while `$HOME/answers` is there,
 /// and waits otherwise; the app server lists and deletes what waits; a chat with `$HOME/held` is
-/// refused to `exec resume`, and any other launch works off the first item in a session it names.
+/// refused to `exec resume`, a launch with `$HOME/limited` meets the usage limit, and any other works
+/// off the first item in a session it names.
 const CODEX: &str = r#"#!/bin/sh
 echo "$*" | cut -c1-200 | head -1 >> "$HOME/calls"
 worked() {
@@ -55,6 +56,11 @@ case "$1" in
     cat > /dev/null
     if [ "$2" = resume ] && [ -e "$HOME/held" ]; then
       echo "Error: thread/resume failed: the thread already has an active writer" >&2
+      exit 1
+    fi
+    if [ -e "$HOME/limited" ]; then
+      echo "ERROR: You’ve hit your usage limit. Try again at 9:45 PM." >&2
+      printf 'tokens used\n37,705\n' >&2
       exit 1
     fi
     new=0e6b6f0e-7777-4222-8333-444455556666
@@ -212,6 +218,21 @@ fn a_shift_whose_chat_is_closed_is_resumed_in_that_chat() {
         n.log()
     );
     assert_eq!(n.session()[0], CHAT);
+}
+
+#[test]
+fn a_usage_limit_is_told_as_the_reason_a_chat_could_not_be_resumed() {
+    let n = Night::new("codex-limited", false);
+    write(&n.home("limited"), "");
+    n.watch();
+    let log = n.log();
+    assert!(
+        log.contains(&format!(
+            "the chat {CHAT} could not be resumed: a usage limit"
+        )),
+        "{log}"
+    );
+    assert!(!log.contains("37,705"), "{log}");
 }
 
 /// A `codex` that works in the project with `command` as its command until it is stopped.
