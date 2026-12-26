@@ -3,8 +3,13 @@
 //! Coordinator, and with the setting off nothing goes at all.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+#[cfg(unix)]
+use std::path::Path;
+use std::path::PathBuf;
+#[cfg(unix)]
 use std::process::{Child, Command, Stdio};
+
+use nightshift_infra::paths::shown;
 
 use crate::competition::shift;
 use crate::reading::{agent, git, worktree};
@@ -34,6 +39,7 @@ fn hook(f: &Fixture, hook: &str) -> String {
 }
 
 /// A program at work in `folder`.
+#[cfg(unix)]
 fn at_work(folder: &Path) -> Child {
     Command::new("sleep")
         .arg("120")
@@ -64,7 +70,7 @@ fn every_ignored_file_goes_and_the_keep_folder_outlives_the_archive() {
     let own = keep(&f, "builder-aa11");
     assert!(
         told.contains("deleted whole once your work is merged")
-            && told.contains(&own.display().to_string()),
+            && told.replace('\\', "/").contains(&shown(&own)),
         "{told}"
     );
     for file in ["notes.local", ".env", "out/result.csv", "build/notes.md"] {
@@ -232,10 +238,10 @@ fn the_shifts_own_worktree_goes_whole_with_the_archive() {
     fs::write(keep(&f, "coordinator").join("plan.md"), "mine\n").expect("kept");
     let (said, code) = night(&f, &["start-preflight", "--phase", "worktree"]);
     assert_eq!(code, 0, "{said}");
-    let folder = keep(&f, "coordinator").display().to_string();
+    let folder = shown(&keep(&f, "coordinator"));
     assert!(
         said.contains("ok keep This worktree is deleted whole once the shift is archived")
-            && said.contains(&folder),
+            && said.replace('\\', "/").contains(&folder),
         "{said}"
     );
     archived(&f);
