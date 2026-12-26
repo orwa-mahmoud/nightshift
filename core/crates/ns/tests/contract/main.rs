@@ -155,3 +155,4 @@ mod worker_start;
 mod workspace;
 mod workspace_shift;
 mod worktree_cleanup;
+mod worktree_whole;

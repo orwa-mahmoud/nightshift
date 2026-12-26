@@ -700,6 +700,11 @@ fn notices(site: &Site) -> String {
     } else {
         String::new()
     };
+    let worktrees = if armed(site) && !agent && !exists(site.path("stop")) {
+        crate::worktree_choice::notice(site)
+    } else {
+        String::new()
+    };
     let messages = message_notice(site);
     let ask = ask_owner_notice(site);
     // A question or a request on a receipt, of this shift or an earlier one, reaches the shift.
@@ -716,6 +721,7 @@ fn notices(site: &Site) -> String {
     };
     [
         gone_part,
+        worktrees,
         messages,
         ask,
         comments,

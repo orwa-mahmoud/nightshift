@@ -4,13 +4,13 @@
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::shift_records::ShiftState;
-use nightshift_domain::worktree_keep::Keep;
+use nightshift_domain::worktree_keep::{Choice, Keep};
 use nightshift_infra::records::field;
 use nightshift_infra::site::Site;
 use nightshift_infra::worktree_build::Cleared;
 use nightshift_infra::worktree_cleanup::{self as cleanup, Fate, Swept, When};
 use nightshift_infra::worktree_release::{self, Loss, Released};
-use nightshift_infra::{checkouts, project_disk, worktree_aside};
+use nightshift_infra::{checkouts, project_disk, worktree_aside, worktree_choice};
 
 use crate::app::shifts::{self, Role, Shift};
 
@@ -159,9 +159,8 @@ pub fn all(project: &Path) -> Result<Vec<Left>, String> {
     Ok(out)
 }
 
-/// What the report says of the worktree at `path`, which an archived shift left and which stays: what
-/// would be lost with it, and the command that takes it away all the same.
-fn offer(project: &Path, record: &Path, path: &Path) -> String {
+/// What the report says of the worktree at `path`, which stays: what would be lost with it, and the command that takes it away all the same.
+fn offer(project: &Path, record: &Path, path: &Path, archived: bool) -> String {
     let loss = match worktree_release::loss(project, record) {
         Ok(loss) => loss,
         Err(why) => return format!("\nit cannot be taken away as it stands: {why}"),
@@ -174,8 +173,14 @@ fn offer(project: &Path, record: &Path, path: &Path) -> String {
             loss.files.join("\n  ")
         )
     };
+    // A shift that is not filed keeps in its log why its Coordinator discarded something.
+    let why = if archived {
+        ""
+    } else {
+        " --why \"<why it is not needed>\""
+    };
     format!(
-        "\n{files}\nto take it away all the same: ns release-worktrees --worktree \"{}\" --losing {}",
+        "\n{files}\nto take it away all the same: ns release-worktrees --worktree \"{}\" --losing {}{why}",
         path.display(),
         loss.approval
     )
@@ -204,24 +209,64 @@ fn take_settled(
     }
     match worktree_release::release(project, record, "shift") {
         Released::Removed(line) => (true, line),
-        Released::Kept(line) if archived => (false, line + &offer(project, record, path)),
+        Released::Kept(line) if archived => (false, line + &offer(project, record, path, true)),
         Released::Kept(line) => (false, line),
         Released::Untouched => (false, format!("{shown} is no worktree, so it stays")),
     }
 }
 
+/// Take away the worktree at `path` of a Builder of the `site`'s shift, which is not filed: what the
+/// report says of it, and whether it is gone. Changes nobody committed go by the approval in `losing`,
+/// with `why` for the shift log. `None` when no Builder of the shift has it.
+fn take_builders(
+    project: &Path,
+    site: &Site,
+    path: &Path,
+    losing: Option<&str>,
+    why: Option<&str>,
+) -> Result<Option<(bool, String)>, String> {
+    let Some((_, _, record)) = cleanup::at(site, path) else {
+        return Ok(None);
+    };
+    let taken = match (losing, why) {
+        (None, _) => cleanup::take_one(site, path)?,
+        (Some(approval), Some(why)) => worktree_choice::discard(site, path, approval, why)?,
+        (Some(_), None) => return Err(
+            "its shift is not archived, so say why with --why \"<reason>\"; the shift log keeps it"
+                .to_owned(),
+        ),
+    };
+    Ok(taken.map(|one| {
+        let gone = matches!(one.fate, Fate::Removed | Fate::Gone);
+        let decides =
+            matches!(&one.fate, Fate::Kept(kept) if kept.choice() == Some(Choice::Changes));
+        let more = if decides && cleanup::enabled(site) == Ok(true) {
+            offer(project, &record, path, false)
+        } else {
+            String::new()
+        };
+        (gone, one.to_string() + &more)
+    }))
+}
+
 /// Take away the worktree at `path`, which the owner chose: what the report says of it, and whether
-/// it is gone. Its branch stays. `losing` is the approval of what would be lost with one that an
-/// archived shift left, once the owner saw it.
+/// it is gone. Its branch stays. `losing` is the approval of what would be lost with it, once that was
+/// seen, and `why` the reason of a Coordinator whose shift is not archived.
 ///
 /// # Errors
 /// No shift of the project has it, or it could not be looked at.
-pub fn remove(project: &Path, path: &Path, losing: Option<&str>) -> Result<(bool, String), String> {
+pub fn remove(
+    project: &Path,
+    path: &Path,
+    losing: Option<&str>,
+    why: Option<&str>,
+) -> Result<(bool, String), String> {
     for shift in coordinators(project)? {
         if shift.archive.is_none() {
-            if let Some(one) = cleanup::take_one(&site_of(project, &shift)?, path)? {
-                let gone = matches!(one.fate, Fate::Removed | Fate::Gone);
-                return Ok((gone, one.to_string()));
+            if let Some(said) =
+                take_builders(project, &site_of(project, &shift)?, path, losing, why)?
+            {
+                return Ok(said);
             }
         }
         let record = settled_records(&shift)

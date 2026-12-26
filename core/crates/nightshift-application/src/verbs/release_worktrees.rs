@@ -20,6 +20,8 @@ struct Opts {
     build: bool,
     /// The approval of what would be lost with it.
     losing: Option<String>,
+    /// Why the Coordinator discards it, for the shift log.
+    why: Option<String>,
 }
 
 fn usage_error(message: &str) -> u8 {
@@ -35,6 +37,7 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
         worktree: None,
         build: false,
         losing: None,
+        why: None,
     };
     let mut rest = args.iter();
     while let Some(flag) = rest.next() {
@@ -45,7 +48,7 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
             }
             "--check" => o.when = When::Asked,
             "--build" => o.build = true,
-            "--project" | "--shift" | "--worktree" | "--losing" => {
+            "--project" | "--shift" | "--worktree" | "--losing" | "--why" => {
                 let value = rest
                     .next()
                     .cloned()
@@ -56,6 +59,8 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
                     o.worktree = Some(value.into());
                 } else if flag == "--losing" {
                     o.losing = Some(value);
+                } else if flag == "--why" {
+                    o.why = Some(value).filter(|why| !why.trim().is_empty());
                 } else {
                     o.project = value.into();
                 }
@@ -70,6 +75,9 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
         return Err(usage_error(
             "--losing needs --worktree PATH, without --build",
         ));
+    }
+    if o.why.is_some() && o.losing.is_none() {
+        return Err(usage_error("--why goes with --losing APPROVAL"));
     }
     Ok(o)
 }
@@ -103,7 +111,8 @@ fn release(o: Opts) -> Result<bool, String> {
         return clear_build(&workspace, path);
     }
     if let Some(path) = &o.worktree {
-        let (gone, line) = crate::left_worktrees::remove(&workspace, path, o.losing.as_deref())?;
+        let (gone, line) =
+            crate::left_worktrees::remove(&workspace, path, o.losing.as_deref(), o.why.as_deref())?;
         println!("{} {line}", if gone { "ok" } else { "warn" });
         return Ok(gone);
     }
@@ -134,8 +143,8 @@ fn release(o: Opts) -> Result<bool, String> {
     Ok(good)
 }
 
-/// `ns release-worktrees [--project DIR] [--shift NAME] [--check]`, or with `[--build | --losing APPROVAL]
-/// --worktree PATH`.
+/// `ns release-worktrees [--project DIR] [--shift NAME] [--check]`, or with `[--build | --losing APPROVAL
+/// [--why REASON]] --worktree PATH`.
 pub fn run(args: &[String]) -> u8 {
     let o = match parse(args) {
         Ok(o) => o,

@@ -217,7 +217,7 @@
     },
     "autoRemoveMergedWorktrees": {
       "label": "Remove folders whose work is finished",
-      "hint": "Each agent that works on an item uses a folder of its own. The folder goes once that work is merged and checked, unless something in it is not committed yet. The branch and the receipts stay."
+      "hint": "Each agent that works on an item uses a folder of its own. The whole folder is deleted once that work is merged and checked, with the files Git ignores in it. The agents know this and save elsewhere what must stay. The branch and the receipts stay."
     },
     "later": "Nightshift does not know this project's checks yet, such as the command that runs its tests. Add them later, or ask an agent in a chat to propose them.",
     "go": "Set up",

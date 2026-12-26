@@ -14,8 +14,8 @@ use nightshift_infra::verdicts::Verdicts;
 use nightshift_infra::work_mode::WorkMode;
 use nightshift_infra::workspace::check_writable;
 use nightshift_infra::{
-    checkouts, clock, prefs, records, resources, shared_shift, shift_branch, shift_log,
-    work_target, worktree_release,
+    checkouts, clock, keep_folder, prefs, records, resources, shared_shift, shift_branch,
+    shift_log, work_target, worktree_release,
 };
 
 use super::Opts;
@@ -675,6 +675,14 @@ fn checkout(site: &Site, v: &mut Verdicts) -> Result<PathBuf, u8> {
 pub fn run(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
     let code = prepared(site, o, v);
     if code == 0 && !o.dry_run {
+        match keep_folder::prepare(site) {
+            Ok(None) => {}
+            Ok(Some(_)) => v.ok(&format!("keep {}", keep_folder::said(site))),
+            // The worktree is not taken as one whose worker was told, so what is in it keeps it.
+            Err(e) => v.warn(&format!(
+                "keep the folder for what must outlast the worktree could not be made: {e}"
+            )),
+        }
         unnamed(site, v);
         match shared_shift::keep(site) {
             Ok(None) => {}

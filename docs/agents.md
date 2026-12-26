@@ -82,60 +82,50 @@ with `watchMinutes` at `0` waits in its own session.
 
 ## Worktrees leave by themselves
 
-A Builder's worktree is removed once nothing needs it: its item is ticked, its review and judging are done,
-its work is in the shift's branch in every repository, no check of it last failed, and no agent works in it
-or reads it. The branch, the commits, the receipt, the reviews and the votes stay.
+A Builder's worktree is deleted once its work is safe in the shift's branch: its item is ticked, its review
+and judging are done, its work is merged in every repository, and no check of it last failed. The folder goes
+whole, with every file Git ignores in it, such as an `.env`, build output or a report. The branch, the
+commits, the receipt, the reviews and the votes stay.
 
-A worktree stays, and `ns status` and the shift log say why, when it holds something that may exist nowhere
-else or that Git will not let go:
+Every agent is told so when it starts, the Coordinator about the shift's own worktree too, with the folder
+that keeps what must stay: `keep/<role>-<item>/` in the shift's folder, outside the worktree. The result of an
+experiment or a benchmark goes there. It is archived with the shift, and Git does not share it.
 
-- changes that are not committed, or a file Git ignores that may be somebody's, see below;
-- a commit that is not in the shift's branch;
-- a copied-in file that no longer reads as the one in your checkout;
-- a Git command that was not finished;
-- a lock, submodules, which Git removes only by force, or a folder that cannot be reached.
+The Coordinator decides about two things. It is told of each once, and the folder goes once it has decided:
 
-Put that right, then run `ns release-worktrees` to try again at once; `--check` only says what would happen.
+- **Changes nobody committed.** It commits and merges what still counts, or discards it. Later items build on
+  the merged work, so what was left out of it is usually worth nothing any more.
+- **A program at work in the folder**, such as a server or a terminal. It stops the program, or leaves it when
+  there is a reason to. Git's own file watcher is ended for that folder alone, without a question.
 
-Two kinds need nothing from you. A candidate its competition did not take stays for comparison until the
-shift is archived, and `ns status` says so. A worktree with a process in it, such as an open terminal or a server left running,
-goes by itself once nobody is in it.
+The shift log says what was chosen and why.
 
-### What the project makes again
+A worktree also stays, and `ns status` and the shift log say why, when it holds a commit that is not in the
+shift's branch or a Git command that was not finished, when it is locked, when its folder cannot be reached,
+and when its repository has submodules, which Git removes only by force. Put that right, then run
+`ns release-worktrees` to try again at once; `--check` only says what would happen. A candidate its
+competition did not take stays for comparison until the shift is archived.
 
-A report, a scan result or a cache that a command of the project writes keeps a worktree too, since Git
-ignores it and your checkout has no copy. List such files and folders in `rules.json`, by their paths from
-the repository's top, and they keep no worktree:
+### A worktree whose agent was not told
 
-```json
-"disk": { "madeAgain": ["reports/latest.json", ".scan/"] }
-```
+An agent started by an earlier version never heard that its folder goes. Its worktree keeps the files that may
+exist nowhere else: a copied-in file that was changed, and a file Git ignores that may be somebody's. `ns
+status` names them. Two kinds do not count:
 
-What is in a listed folder goes with the worktree without being read, so list only what a command makes
-again. An `.env`, a key, a database or a note outside the list still keeps the worktree. In a project of
-several repositories, a path that starts with a repository's name or folder is that repository's.
+- **What the project makes again.** List such files and folders in `rules.json`, by their paths from the
+  repository's top, and they are not read. In a project of several repositories, a path that starts with a
+  repository's name or folder is that repository's.
 
-### What counts as build output
+  ```json
+  "disk": { "madeAgain": ["reports/latest.json", ".scan/"] }
+  ```
 
-An ignored folder called `node_modules`, `dist`, `build`, `target`, `coverage` or the like is deleted with
-the worktree only when it is a tool's: it stands at the project's top or beside a build file such as
-`package.json`, `Cargo.toml` or `Makefile`, or the tool left its mark in it, such as `CACHEDIR.TAG` or
-`lcov.info`. The same name among the sources, such as `src/build`, keeps the worktree.
-
-A tool's folder is read first. It keeps the worktree when it holds a source file, a document, a script, an
-environment file, a key, a database, something named as a note or a backup, a file the agent wrote there with
-its editing tool, or a repository with work of its own. A file that is committed, is in your checkout too, or
-came with an installed package does not count.
-
-What this cannot tell:
-
-- A file with an ordinary name that a shell command wrote into a tool's folder, such as a data
-  file or a bundled script in `dist`, reads as the tool's and goes with the folder. So does one added to an installed package within a
-  minute of its installation, or an edit to a package's own `.js` or `.css`.
-- A build whose output folder stands among the sources with no mark of the tool keeps the worktree, and so does
-  one that writes documents or sources into its output. Copy what you need, then use the command it gives.
-- Folders that take longer than a minute to read keep the worktree.
-- Windows does not say which process is in a folder; it refuses to move one in use, which keeps the worktree.
+- **Build output.** An ignored folder called `node_modules`, `dist`, `build`, `target`, `coverage` or the like
+  counts as a tool's when it stands at the project's top or beside a build file such as `package.json`,
+  `Cargo.toml` or `Makefile`, or when the tool left its mark in it, such as `CACHEDIR.TAG` or `lcov.info`. It
+  is read first, and keeps the worktree when it holds a source file, a document, a script, an environment
+  file, a key, a database, something named as a note or a backup, a file the agent wrote there with its
+  editing tool, or a repository with work of its own.
 
 ### What archiving leaves
 
@@ -150,10 +140,10 @@ ends with the command that removes it. If anything in it changed since you were 
 One in use, locked, on another branch, with a commit that is on no branch or with a merge that is not
 finished stays in any case.
 
-Your own checkouts are never touched, and the shift's own worktree leaves at Archive, once its branch is
-merged into your checkout.
+Your own checkouts are never touched, and the shift's own worktree leaves at Archive, whole, once its branch
+is merged into your checkout.
 
-To keep every Builder's worktree, also at Archive, set `shift.autoRemoveMergedWorktrees` to `false` in
+To keep every worktree, the shift's own at Archive included, set `shift.autoRemoveMergedWorktrees` to `false` in
 `rules.json`, or turn off **Automatically remove merged Builder worktrees** in the app's settings.
 
 ## Competitions

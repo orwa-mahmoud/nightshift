@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use nightshift_domain::commit_policy::Commits;
 use nightshift_domain::shift_records::AgentRole;
 use nightshift_infra::clock::{local_now, Precision};
-use nightshift_infra::{receipts, review_record};
+use nightshift_infra::{keep_folder, receipts, review_record};
 
 use super::Agent;
 
@@ -92,6 +92,15 @@ impl Agent<'_> {
         out
     }
 
+    /// What a worker knows of the end of its worktree, after everything else it is told.
+    fn ends(&self) -> String {
+        let said = keep_folder::said(&self.site);
+        if said.is_empty() {
+            return said;
+        }
+        format!(" {said}")
+    }
+
     fn builder_prompt(&self) -> String {
         let (you, item) = (self.you(), &self.o.item);
         // The shift's own records are outside the agent's worktree, so it is told where they are.
@@ -99,7 +108,7 @@ impl Agent<'_> {
             "write the item's receipt in the file {}",
             receipts::path(&self.parent, &self.label, Some(item)).display()
         );
-        let (leaves, places) = (self.leaves(), self.repositories());
+        let (leaves, places) = (self.leaves(), self.repositories() + &self.ends());
         if self.resume {
             format!("{you}. You are resuming the item: continue from the work already in this worktree, commits and uncommitted files included, and do not start over.{places} As the Agents section of the nightshift skill says: read the item with ns punch-list item {item}, {leaves}, {receipt}, never tick it, then stop.{}", self.to_do())
         } else {
@@ -119,7 +128,7 @@ impl Agent<'_> {
         } else {
             String::new()
         };
-        format!("{you}. {begin}. As the Agents section of the nightshift skill says under Competitions: read the item with ns punch-list item {item}, work it fully in this worktree and {}.{} Do not write the item's receipt and never tick it: write your own account, what you built, the checks you ran with their results and what you did not verify, to the file ns competition account --item {item} --candidate {number} prints. Then stop.{more}", self.leaves(), self.repositories())
+        format!("{you}. {begin}. As the Agents section of the nightshift skill says under Competitions: read the item with ns punch-list item {item}, work it fully in this worktree and {}.{} Do not write the item's receipt and never tick it: write your own account, what you built, the checks you ran with their results and what you did not verify, to the file ns competition account --item {item} --candidate {number} prints. Then stop.{more}", self.leaves(), self.repositories() + &self.ends())
     }
 
     fn judge_prompt(&self, number: u32) -> String {

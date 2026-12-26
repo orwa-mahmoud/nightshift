@@ -10,7 +10,7 @@
     "Night Work"
   ],
   "stdout": {
-    "text": "ok plan night-work moved to .nightshift/shifts/night-work\nok shift night-work\nok punch-list the plan is active as .nightshift/shifts/night-work/punch-list.md\nwarn permissions no frictionless grant in the new worktree's .claude (committed in <root0.c>) or <root0.c>/.home/.claude/settings.json, the settings a headless worker or revival reads - a permission prompt mid-shift freezes the night and a headless revival is denied outright; Setup offers the fix\nexplain permissions A prompt mid-shift could freeze the night. Say the cost once and proceed: the choice stays the owner's.\nok may-do profile Recommended; allowed: sudo, containers, global-packages, daemons, external-services (the project); not allowed: nothing\nok worktree <root0.c>/.nightshift/worktrees/b591ebe36edb73ed branch shift/2026-12-12-night-work from 98e69d1 - work there; the owner's checkout stays untouched\nok record started by Runner\nok branch-name Before the first commit and before starting any agent, name this shift's branch, now shift/2026-12-12-night-work: choose a short name from the plan that follows how this repository names its branches, and run ns name-branch --name <name>. If it cannot be named, go on with shift/2026-12-12-night-work.\nok next run Start in this conversation with NIGHTSHIFT_SHIFT=night-work\n"
+    "text": "ok plan night-work moved to .nightshift/shifts/night-work\nok shift night-work\nok punch-list the plan is active as .nightshift/shifts/night-work/punch-list.md\nwarn permissions no frictionless grant in the new worktree's .claude (committed in <root0.c>) or <root0.c>/.home/.claude/settings.json, the settings a headless worker or revival reads - a permission prompt mid-shift freezes the night and a headless revival is denied outright; Setup offers the fix\nexplain permissions A prompt mid-shift could freeze the night. Say the cost once and proceed: the choice stays the owner's.\nok may-do profile Recommended; allowed: sudo, containers, global-packages, daemons, external-services (the project); not allowed: nothing\nok worktree <root0.c>/.nightshift/worktrees/b591ebe36edb73ed branch shift/2026-12-12-night-work from 98e69d1 - work there; the owner's checkout stays untouched\nok keep This worktree is deleted whole once the shift is archived and its branch is merged, with every file Git ignores in it; its branch and commits stay. Commit what belongs to the code, and put anything else that must stay, such as the result of an experiment, in <root0.c>/.nightshift/shifts/night-work/keep/coordinator, which is archived with the shift.\nok record started by Runner\nok branch-name Before the first commit and before starting any agent, name this shift's branch, now shift/2026-12-12-night-work: choose a short name from the plan that follows how this repository names its branches, and run ns name-branch --name <name>. If it cannot be named, go on with shift/2026-12-12-night-work.\nok next run Start in this conversation with NIGHTSHIFT_SHIFT=night-work\n"
   },
   "stderr": {
     "text": ""
@@ -44,6 +44,14 @@
     {
       "root": 0,
       "dir": ".nightshift/shifts/night-work/inbox"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/shifts/night-work/keep"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/shifts/night-work/keep/coordinator"
     },
     {
       "root": 0,
@@ -163,7 +171,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night-work/runtime/shift-worktree",
       "bytes": {
-        "text": "path=<root0.c>/.nightshift/worktrees/b591ebe36edb73ed\nbranch=shift/2026-12-12-night-work\nbase=98e69d11b9374020a440234e17d25ad88c1cd017\ncheckout=<root0.c>\nshift=b591ebe36edb73ed\n"
+        "text": "path=<root0.c>/.nightshift/worktrees/b591ebe36edb73ed\nbranch=shift/2026-12-12-night-work\nbase=98e69d11b9374020a440234e17d25ad88c1cd017\ncheckout=<root0.c>\nshift=b591ebe36edb73ed\nkeep=<root0.c>/.nightshift/shifts/night-work/keep/coordinator\n"
       }
     },
     {

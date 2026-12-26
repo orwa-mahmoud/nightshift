@@ -182,7 +182,7 @@ that turn; do not ask a second round.
 | Share through Git | no; with the site inside the repository, offer yes | the team sees the plans, decisions, rules, receipts and filed shifts through Git, under the shipped `.nightshift/.gitignore` the owner can edit; `ns share` changes it by category or path, with a preview first |
 | Receipts repo | no | a private backup: a local-only git repo inside `$NS/`, so every punch-list change has history; never pushed, never touches the project's history. Not offered when sharing |
 | Shift worktree | no | a shift composed in a conversation also works in its own git worktree and branch, as one started from a plan always does, so the owner's checkout and uncommitted edits stay untouched; show the proposed `shift.prepare` command beside it |
-| Remove merged Builder worktrees | yes | a Builder's worktree goes by itself once its item is ticked, its work reviewed, merged and checked, and nobody uses it; branches, commits, receipts and votes stay, and so does a worktree that holds anything not committed |
+| Remove merged worktrees | yes | a Builder's worktree is deleted whole once its item is ticked and its work reviewed, merged and checked, and the shift's own at Archive; agents are told so and keep what must stay in the shift's `keep/` folder. Branches, commits, receipts and votes stay, and changes nobody committed are put to the Coordinator first |
 | Site inspection | hourly | the heavier batch (coverage, dead code, Sonar) every N items or H hours; only when gates were accepted or edited |
 | Verification profile | `fast` | `fast`, `balanced`, `strict`, or `custom`: when the `## Gates` commands run |
 | Typical hours | none | the hours a composed shift gets when the owner names none |
@@ -231,7 +231,7 @@ has no repository toolchain to add, and repository-tool policies (`auto-add` and
  **Never add a remote to this private backup, never push it.**
 - **Shift worktree** — on yes set `shift.isolation` to `worktree`, `shift.prepare` to the proposed
  command (or the owner's), and `shift.copyIn` to question 4's answer, in `$NS/rules.json`.
-- **Remove merged Builder worktrees** — on no set `shift.autoRemoveMergedWorktrees` to `false` in
+- **Remove merged worktrees** — on no set `shift.autoRemoveMergedWorktrees` to `false` in
  `$NS/rules.json`.
 - **Gates** — each plan and Hunt fill their own `## Gates` block from the gates catalog, so commands
  accepted as proposed need no file. Save edited ones, or an interval other than hourly, as the

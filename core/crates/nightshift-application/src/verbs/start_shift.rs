@@ -250,7 +250,10 @@ impl Run<'_> {
                     && ["ok resume ", "ok pulled ", "ok may-do "]
                         .iter()
                         .any(|p| line.starts_with(p)))
-                || (name == "worktree" && line.starts_with("ok record "));
+                || (name == "worktree"
+                    && ["ok record ", "ok keep "]
+                        .iter()
+                        .any(|p| line.starts_with(p)));
             if relayed {
                 println!("{line}");
             }

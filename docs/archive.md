@@ -101,6 +101,7 @@ archive yourself is never replaced; the filing names it and keeps both.
 
 Builders' worktrees [leave during the shift](agents.md#worktrees-leave-by-themselves). Archive tries the rest
 again and removes the shift's own worktree once its branch is merged into your checkout. Branches always stay.
+What their agents wanted to keep is in the shift's `keep/` folder, which is filed with the shift.
 A worktree that stays is named with the reason. Archive does not come back to it: remove it with Git once you
 have what it holds.
 

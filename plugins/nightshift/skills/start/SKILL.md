@@ -269,11 +269,13 @@ its worktree:
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" start-preflight --phase worktree
 ```
 
-Three lines of these phases, which `start-shift` prints as well, are yours to act on:
+Four lines of these phases, which `start-shift` prints as well, are yours to act on:
 
 - `ok worktree <path> branch <branch>` names where the shift works: do every item there, with
   commands run inside that path and files edited under it, never in the owner's checkout. `none`, `host`
   or `not-applicable` means the shift works in the work target as usual.
+- `ok keep` says when that worktree is deleted, whole, and which folder keeps what must stay: put there,
+  and nowhere else in the worktree, what is no code and has to outlast it.
 - `ok branch-name` leaves the branch's name to you. Once the session is bound, and before the first commit or
   the first agent, choose a short one from what the plan builds, what the owner said about it, and the way
   this repository names its branches (`git branch -a`, the contributor guide), and run the command the line

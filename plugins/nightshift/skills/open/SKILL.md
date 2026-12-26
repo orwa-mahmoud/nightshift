@@ -31,4 +31,4 @@ log or a message. Say that the app is open and at which address, without what fo
 opened, tell the owner to run the same command in their own terminal, where the link is theirs to use.
 
 A refusal says what is in the way, such as an app of another version that is running, and how to go on:
-relay it. Never stop an app you did not start.
+relay it. Outside a shift, never stop an app you did not start.

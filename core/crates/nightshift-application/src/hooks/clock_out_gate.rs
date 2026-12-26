@@ -21,7 +21,7 @@ use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::waiting::{self, Agents};
 use nightshift_infra::{
     allowance, clock, closing, evidence, gate_usage, hook_io, hosts, list_history, progress, pulse,
-    shift_log, status, usage, worker_block, worktree_cleanup,
+    shift_log, status, usage, worker_block, worktree_choice, worktree_cleanup,
 };
 
 use super::Hook;
@@ -726,6 +726,14 @@ fn clock_out_done(gate: &Gate<'_>) -> Answer {
     }
     if let Some(answer) = closing_hold(gate) {
         return answer;
+    }
+    if !gate.deadline_passed() {
+        if let Some(hold) = worktree_choice::before_the_end(&gate.site) {
+            gate.log(
+                "a merged worktree waits for a decision — the done clock-out is held once for it",
+            );
+            return Answer::Hold(hold);
+        }
     }
     gate.end_and_stop(&format!("shift done: {}/{}", gate.ticked, gate.total()))
 }

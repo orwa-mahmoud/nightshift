@@ -41,8 +41,24 @@ pub(in crate::verbs) fn release_shift_worktree(site: &Site) {
     for (_, record) in checkouts::records(site) {
         let shift = records::field(&record, "shift").unwrap_or_default();
         if work_target::is_current(site, &shift) {
-            release_one(site.workspace(), &record, "shift");
+            release_chosen(site, &record, "shift");
         }
+    }
+}
+
+/// Releases the worktree `record` names as [`release_one`] does, unless the owner keeps them all.
+fn release_chosen(site: &Site, record: &Path, kind: &str) {
+    let path = || records::field(record, "path").unwrap_or_default();
+    match enabled(site) {
+        Ok(true) => release_one(site.workspace(), record, kind),
+        Ok(false) => eprintln!(
+            "{VERB}: kept the {kind} worktree {}: shift.{SETTING} is off",
+            path()
+        ),
+        Err(why) => eprintln!(
+            "{VERB}: the {kind} worktree {} was not looked at: {why}",
+            path()
+        ),
     }
 }
 
@@ -109,17 +125,7 @@ fn release_readers(site: &Site, run_dir: &Path) {
         };
         let runtime = dir.join(nightshift_domain::layout::RUNTIME_FOLDER);
         for record in checkouts::records_in(&runtime) {
-            match enabled(site) {
-                Ok(true) => release_one(site.workspace(), &record, reader),
-                Ok(false) => eprintln!(
-                    "{VERB}: kept the {reader} worktree {}: shift.{SETTING} is off",
-                    records::field(&record, "path").unwrap_or_default()
-                ),
-                Err(why) => eprintln!(
-                    "{VERB}: the {reader} worktree {} was not looked at: {why}",
-                    records::field(&record, "path").unwrap_or_default()
-                ),
-            }
+            release_chosen(site, &record, reader);
         }
     }
 }

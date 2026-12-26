@@ -39,7 +39,7 @@ finds nothing more. Never delete runtime files by hand.
 
 **Worktrees are not Cleaner's.** A Builder's merged worktree leaves by itself during the shift, and Archive
 tries the rest. For one that stays, `ns release-worktrees --shift <name> --check` says why, such as changes
-not committed or work not merged; once that is put right, the same command without `--check` removes it and
+not committed, a program at work in it, or work not merged; once that is put right, the same command without `--check` removes it and
 keeps its branch. Never remove one by hand.
 
 Automatic sweeps are the owner's setting: the rules file's `cleanup` block takes `after`

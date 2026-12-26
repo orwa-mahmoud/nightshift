@@ -106,6 +106,8 @@ pub struct Known {
     pub edits: HashSet<String>,
     /// Files and folders the project says it makes again, without a slash at the end.
     pub again: Vec<String>,
+    /// Its worker was told that the folder goes whole, so no ignored file keeps it.
+    pub whole: bool,
 }
 
 impl Known {

@@ -14,7 +14,7 @@ use nightshift_domain::worktree_keep::Keep;
 use crate::git::exchange;
 use crate::ignored::reads_same;
 use crate::records::{field, set};
-use crate::worktree_contents::{vacant, Held};
+use crate::worktree_contents::{end_watcher, vacant, Held, UNWATCHED};
 use crate::worktree_release::same;
 
 /// The fields of a worktree's record: where its folder was moved to, and since when its last look
@@ -95,7 +95,8 @@ fn written_since(dir: &Path, time: SystemTime) -> bool {
 
 impl Spot<'_> {
     fn git(&self, args: &[&str]) -> Result<(), String> {
-        exchange(self.repository, args, b"", |code| code == 0).map(drop)
+        let all = [&UNWATCHED, args].concat();
+        exchange(self.repository, &all, b"", |code| code == 0).map(drop)
     }
 
     fn note(&self, name: &str, value: &str) -> Result<(), String> {
@@ -195,6 +196,7 @@ impl Spot<'_> {
         cleared: &mut Vec<String>,
     ) -> Result<(), Refused> {
         let mut aside = place(self.record, self.home);
+        end_watcher(&aside).map_err(Refused::Keep)?;
         if aside == self.home {
             aside = self.set_aside().map_err(Refused::Failed)?;
         }
@@ -215,7 +217,10 @@ impl Spot<'_> {
         cleared: &mut Vec<String>,
     ) -> Result<(), Refused> {
         let held = look(aside)
-            .and_then(|held| vacant(aside).map(|()| held))
+            .and_then(|held| {
+                end_watcher(aside)?;
+                vacant(aside).map(|()| held)
+            })
             .map_err(Refused::Keep)?;
         let gone = |path: PathBuf, e: std::io::Error| {
             Refused::Failed(format!("{} was not removed: {e}", path.display()))
@@ -260,6 +265,7 @@ impl Spot<'_> {
     pub fn take_whole(&self, look: &dyn Fn(&Path) -> Result<(), String>) -> Result<(), String> {
         let mut aside = place(self.record, self.home);
         if aside == self.home {
+            end_watcher(&aside).map_err(|why| why.to_string())?;
             aside = self.set_aside()?;
         }
         let force = [

@@ -141,14 +141,39 @@ plan asks for cannot be made, `--without-review "<reason>"` goes on without it a
 With `- Commits: coordinator` under `## Shift`, Builders leave their edits uncommitted: once they are
 reviewed, commit exactly those edits on the Builder's branch, in its worktree, then integrate.
 
-**Worktrees leave by themselves.** Once an item is ticked, its work reviewed, merged and checked, and
-nobody uses its worktree, Nightshift removes it and keeps the branch. `ns status` and the shift log say
-why one stays, and give the command that moves it on: changes not committed, a commit that is not in the
-shift's branch, a file of somebody's that Git ignores, also inside build output, an unfinished merge or
-`am`, a lock, submodules. Put that right, then `ns release-worktrees` tries again at once. Leave alone a
-candidate that was not taken, which stays for comparison until the shift is archived, and a worktree with a process in it, such as the
-owner's terminal, which goes once that has left; never end a program you did not start. Look at what is in a worktree before you run a removal that is printed. Never remove a branch
-by hand. The owner keeps them all with `shift.autoRemoveMergedWorktrees: false`.
+**Worktrees leave by themselves, whole.** Once an item is ticked, its work reviewed, merged and checked,
+Nightshift deletes its worktree with every file Git ignores in it, and keeps the branch. Each agent is told
+so when it starts, with its own folder in `$SHIFT/keep/`, yours included: what must outlast the worktree and
+is no code goes there, and is archived with the shift. When you hand an agent an experiment, a benchmark or
+a report, say in its brief that the result belongs there.
+
+Two things you decide, and are told of once:
+
+- **Changes nobody committed**, in a worktree whose work is merged. Look at them with the `git status` and
+  `git diff` of that worktree. Later items build on top of the merged work, so what was left out of it
+  usually has no value any more: discard it with `ns release-worktrees --worktree <path>`, which names each
+  file and gives the command that takes them, with `--why "<reason>"` added. When something there still
+  counts, commit it there, check it, and merge it with `ns integrate`.
+- **A program still at work there.** The work is merged, so it soon runs an outdated version: stop it, or
+  leave it when there is a reason to. The folder goes by itself after that.
+
+There are exceptions to both, so look first, and write in the shift log what you chose and why.
+
+Anything else that keeps a worktree, `ns status` and the shift log name with the command that moves it on: a
+commit that is not in the shift's branch, an unfinished merge or `am`, a lock, submodules. Put that right,
+then `ns release-worktrees` tries again at once. A worktree whose agent was started before it was told keeps
+the files Git ignores that may be somebody's, and names them. Leave alone a candidate that was not taken,
+which stays for comparison until the shift is archived. Never remove a branch by hand. The owner keeps every
+worktree with `shift.autoRemoveMergedWorktrees: false`.
+
+## Programs on the computer
+
+You may stop any program, whoever started it, when the shift is better off without it: one that takes the
+processor or the memory the work needs, holds a port, a lock or a folder, or was left behind by work that is
+over. Look first: what it is, who uses it, and what would be lost by ending it, such as unsaved work, or a
+service another project or the owner is using at this moment. Ask it to end before you force it. Write in the
+shift log what you stopped and why. A process lease and the agents and watchman of another shift are the
+runtime's: end those only through Nightshift's own commands.
 
 ## Competitions
 
