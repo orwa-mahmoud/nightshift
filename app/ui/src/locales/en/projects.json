@@ -144,7 +144,8 @@
     "waiting": "Waiting for you",
     "plans": "Plans",
     "drafts": "Drafts",
-    "computer": "Computer use"
+    "computer": "Computer use",
+    "storage": "Storage"
   },
   "add": {
     "open": "Add a project",
@@ -308,6 +309,8 @@
   },
   "storage": {
     "warn": "{{size}}, over the warning limit",
-    "alert": "{{size}}, over the alert limit"
+    "alert": "{{size}}, over the alert limit",
+    "used": "{{size}} used",
+    "unread": "This project's Nightshift folder could not be read."
   }
 }

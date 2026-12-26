@@ -12,6 +12,9 @@ const COLOUR_OF = {
   [STORAGE_COLOURS.alert]: "red",
 } as const;
 
+/** The Health storage part a project's badge and size line both open. */
+export const storageHealthTo = (projectId: string): string => `${projectTabPath(projectId, "health")}&part=tidy#storage`;
+
 /** A project over a storage limit: its total and words for the colour, opening Health. Under both limits, nothing. */
 export const StorageBadge = ({ projectId }: Readonly<{ projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
@@ -23,7 +26,7 @@ export const StorageBadge = ({ projectId }: Readonly<{ projectId: string }>) => 
   return (
     <Badge
       component={Link}
-      to={`${projectTabPath(projectId, "health")}&part=tidy#storage`}
+      to={storageHealthTo(projectId)}
       color={COLOUR_OF[storage.colour]}
       variant="light"
       style={{ flex: "none", alignSelf: "flex-start", cursor: "pointer" }}

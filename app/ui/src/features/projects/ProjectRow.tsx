@@ -12,6 +12,7 @@ import { OlderProject } from "@shared/projects/OlderProject";
 import { RecordsTrouble } from "@shared/projects/RecordsTrouble";
 import { ProjectMenu } from "./ProjectMenu";
 import { ProjectComputer, ProjectDecisions, ProjectDrafts, ProjectFindings, ProjectNow, ProjectPlans, ProjectShifts, waitingDrafts } from "./ProjectNow";
+import { ProjectStorageLine } from "./ProjectStorageLine";
 import { StorageBadge } from "./StorageBadge";
 
 const STATE_COLORS: Readonly<Record<ProjectState, string>> = {
@@ -84,6 +85,7 @@ export const projectsColumnsOf = (t: TFunction<typeof NAMESPACES.projects>, next
   { key: "waiting", header: t("columns.waiting"), sortable: true, sortValue: (project) => nowOf(project.id)?.openDecisions.total ?? 0, accessor: (project) => <NowCell now={nowOf(project.id)}>{(now) => <><ProjectDecisions now={now} /><ProjectFindings now={now} /></>}</NowCell> },
   { key: "plans", header: t("columns.plans"), sortable: true, sortValue: (project) => nowOf(project.id)?.plansWaiting.length ?? 0, accessor: (project) => <NowCell now={nowOf(project.id)}>{(now) => <ProjectPlans now={now} />}</NowCell> },
   { key: "drafts", header: t("columns.drafts"), sortable: true, sortValue: (project) => waitingDrafts(nowOf(project.id)), accessor: (project) => <NowCell now={nowOf(project.id)}>{(now) => <ProjectDrafts now={now} />}</NowCell> },
+  { key: "storage", header: t("columns.storage"), accessor: (project) => (project.state === PROJECT_STATES.ready ? <ProjectStorageLine projectId={project.id} /> : null) },
   {
     key: "state",
     header: t("columns.state"),
