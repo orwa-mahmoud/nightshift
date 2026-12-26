@@ -1,6 +1,6 @@
 //! Starting a revival: take the lease for the next generation, carry the worker's recorded model
-//! and effort, run the host's command in the work target with the revival marks, attach its
-//! process to the lease, and hand the lease back once it returns cleanly.
+//! and effort and the tools its rules choose, run the host's command in the work target with the
+//! revival marks, attach its process to the lease, and hand the lease back once it returns cleanly.
 
 use std::fs;
 use std::path::Path;
@@ -15,6 +15,7 @@ use crate::prompt::{self, Prompt};
 use crate::shift_records::session_line;
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
+use crate::tool_selection;
 
 /// Whether `program` is a registered host's CLI, whose command line takes the worker's model and
 /// effort flags: the name its descriptor gives, or another name the descriptor lists for it.
@@ -60,6 +61,17 @@ fn revival_choice(site: &Site, host: &str, argv: &[String]) -> (Vec<String>, Str
         Ok(choice) => (choice.flags, choice.model, choice.effort),
         Err(_) => (Vec::new(), model, effort),
     }
+}
+
+/// The arguments that give a revived worker on `host` the tools its rules choose, those it cannot
+/// run without added, read again at every revival: those of a resumed launch when the command
+/// resumes a recorded conversation, and none when the command does not start the host's own CLI,
+/// when its selection is off, or when the command already sets what they would.
+fn tool_flags(site: &Site, host: &str, argv: &[String]) -> Vec<String> {
+    let Some((program, arguments)) = argv.split_first() else {
+        return Vec::new();
+    };
+    tool_selection::launch_flags(site, host, program, arguments)
 }
 
 fn cursor_model_recorded(site: &Site) -> bool {
@@ -132,6 +144,7 @@ pub fn run_child(site: &Site, r: &Revival<'_>, attend: &mut dyn FnMut(u32)) -> C
     let (flags, model, effort) = revival_choice(site, r.host, &r.argv);
     let mut argv = r.argv.clone();
     argv.extend(flags);
+    argv.extend(tool_flags(site, r.host, &r.argv));
     let whole = r.prompt.whole();
     if let Some(why) = prompt::refused(r.host, &whole) {
         return not_started(&format!("it cannot be given this prompt, which {why}"));

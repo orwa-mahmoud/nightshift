@@ -77,8 +77,8 @@ nothing.
 --model and --effort, with --background, are the common spelling. Each host puts them on its own
 command line. Anything after -- is passed to that background worker's CLI as written, just before
 its prompt, and wins over that spelling. With nothing after -- and neither flag, the command is
-unchanged. A worker that exits at once is reported with the
-CLI's own message and the command to retry with.
+unchanged but for the tool flags `agents.toolSelection` adds when it is on. A worker that exits
+at once is reported with the CLI's own message and the command to retry with.
 
 Prints one verdict per line, as the Start preflight does: `ok shift <name>` names the shift, then
 `ok`, `warn` or `refuse` lines for each step, each refusal followed by its `repair`.

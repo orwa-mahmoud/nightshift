@@ -749,6 +749,105 @@ fn the_preflight_resets_as_the_shell_does() {
     );
 }
 
+/// The preflight's exit code and lines for a shift whose project rules give the claude host the
+/// tool selection `claude`, once `more` has written what else the case needs.
+fn preflight_with(
+    name: &str,
+    claude: serde_json::Value,
+    more: impl Fn(&Fixture),
+) -> (Option<i32>, String) {
+    let f = Fixture::new(name);
+    repo(&f);
+    let mut shared: serde_json::Value =
+        serde_json::from_str(TEMPLATE).expect("the template parses");
+    shared["agents"]["toolSelection"]["claude"] = claude;
+    f.file("rules.json", &shared.to_string());
+    more(&f);
+    let out = Command::new(env!("CARGO_BIN_EXE_ns"))
+        .arg("start-preflight")
+        .args(args(&["--phase", "preflight"])(&f.project))
+        .env_remove("NIGHTSHIFT_SHIFT")
+        .env_remove("CLAUDE_PROJECT_DIR")
+        .env_remove("CODEX_PROJECT_DIR")
+        .output()
+        .expect("ns runs");
+    (
+        out.status.code(),
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+    )
+}
+
+#[test]
+fn a_tool_selection_that_is_on_is_refused_when_its_list_leaves_out_a_needed_tool() {
+    let (code, said) = preflight_with(
+        "pf-tools-short",
+        serde_json::json!({ "enabled": true, "tools": ["Bash", "Read"] }),
+        |_| {},
+    );
+    assert_eq!(code, Some(1), "{said}");
+    assert!(
+        said.lines().any(|l| l == "refuse rules agents.toolSelection.claude.tools leaves out Skill, PowerShell, which a worker on the claude host cannot run without"),
+        "{said}"
+    );
+    let repair = |said: &str| {
+        said.lines()
+            .find(|l| l.starts_with("repair add Skill, ") && l.contains(" to the list in "))
+            .map_or_else(|| panic!("no repair line\n{said}"), str::to_owned)
+    };
+    // A path on Windows mixes both separators, so it is read with one.
+    let in_shift = |line: String| line.replace('\\', "/").contains("shifts/night/");
+    assert!(
+        repair(&said).ends_with("rules.json, then run this again") && !in_shift(repair(&said)),
+        "{said}"
+    );
+    let (code, said) = preflight_with(
+        "pf-tools-off",
+        serde_json::json!({ "enabled": false, "tools": ["Bash"] }),
+        |_| {},
+    );
+    assert!(said.lines().any(|l| l == "ok rules readable"), "{said}");
+    assert!(!said.contains("agents.toolSelection"), "{said}");
+    assert_eq!(code, Some(0), "{said}");
+
+    // The repair names the file that states the list in force, which a list in a narrower file
+    // would replace whole; with no list stated, the narrowest file that states the host's entry.
+    for (name, project, own, tools, in_own) in [
+        (
+            "pf-tools-turned-on",
+            serde_json::json!({ "enabled": false, "tools": ["Bash"] }),
+            r#"{"agents": {"toolSelection": {"claude": {"enabled": true}}}}"#,
+            "Skill, PowerShell",
+            false,
+        ),
+        (
+            "pf-tools-own-list",
+            serde_json::json!({ "enabled": false, "tools": ["Skill", "Bash", "PowerShell"] }),
+            r#"{"agents": {"toolSelection": {"claude": {"enabled": true, "tools": ["Bash"]}}}}"#,
+            "Skill, PowerShell",
+            true,
+        ),
+        (
+            "pf-tools-unlisted",
+            serde_json::json!({ "enabled": false }),
+            r#"{"agents": {"toolSelection": {"claude": {"enabled": true}}}}"#,
+            "Skill, Bash, PowerShell",
+            true,
+        ),
+    ] {
+        let (code, said) = preflight_with(name, project, |f| {
+            f.file("shifts/night/rules.json", own);
+        });
+        assert_eq!(code, Some(1), "{name}\n{said}");
+        let line = repair(&said);
+        assert!(
+            line.starts_with(&format!("repair add {tools} to the list in "))
+                && in_shift(line.clone()) == in_own
+                && line.ends_with("rules.json, then run this again"),
+            "{name}\n{said}"
+        );
+    }
+}
+
 #[test]
 fn an_earlier_layout_is_refused_with_its_migration_and_nothing_else() {
     let f = Fixture::new("pf-older-rules");

@@ -168,8 +168,13 @@ fn work_beside_an_item_still_open_is_counted_with_it() {
     s.tick(&[TWO]);
     s.pulse();
     assert_eq!((s.input(ONE), s.input(TWO)), (100, 0));
-    let words = "counted with “1. One.”".to_owned();
-    assert_eq!(s.cells(TWO), (words.clone(), words));
+    // The clock may move on between the last work and the tick: that time is the item's own.
+    let words = "counted with “1. One.”";
+    let (tokens, time) = s.cells(TWO);
+    match s.seconds(TWO) {
+        0 => assert_eq!((tokens.as_str(), time.as_str()), (words, words)),
+        own => assert_eq!(time, format!("{own}s working · the rest {words}")),
+    }
     assert_eq!(s.all(), s.spent);
 }
 

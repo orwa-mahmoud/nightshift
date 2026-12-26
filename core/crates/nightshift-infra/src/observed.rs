@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::events::Kind;
 use nightshift_domain::gates::runs;
+use nightshift_domain::hardhat_heredoc::reduce_data_heredocs;
+use nightshift_domain::hardhat_powershell::without_here_strings;
 use nightshift_domain::hardhat_text::only_reads;
 use nightshift_domain::layout::WORKTREES_FOLDER;
 use nightshift_domain::morning_read::gate_commands;
@@ -77,15 +79,17 @@ pub fn record(site: &Site, host: &str, session: &str, payload: &str) {
     });
     // The whole command is known only here: what is kept to show is its first line.
     let listed = gate_commands(&crate::punch_file::text(site));
+    // The receipt a command writes names gates and runs none.
+    let typed = without_here_strings(&reduce_data_heredocs(&command));
     // A shared list names a gate's paths as shared records do.
     let placed = if listed.is_empty() {
         String::new()
     } else {
-        Shared::of(site).paths(&command)
+        Shared::of(site).paths(&typed)
     };
     let gates: Vec<Value> = listed
         .into_iter()
-        .filter(|gate| runs(&command, gate) || runs(&placed, gate))
+        .filter(|gate| runs(&typed, gate) || runs(&placed, gate))
         .map(Value::from)
         .collect();
     let call = of("IN_CALL");

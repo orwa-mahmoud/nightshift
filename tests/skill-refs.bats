@@ -845,9 +845,51 @@ LINES
   [ "$(grep -c 'From the table you already read' "$m")" -eq 2 ]
   [ "$(grep -c 'Read the resolved policy once' "$m")" -eq 1 ]
   ! grep -qF 'Read the `report.*` rows of the resolved policy once' "$m" || false
-  grep -qF 'Completing the item is step 5 above' "$m"
+  grep -qF 'Completing the item is step 4 above' "$m"
   ! grep -qF 'reachable with `git -C "$NS"` when Git is installed' "$m" || false
   ! grep -qF 'Reading it is step 1 of every item' "$m" || false
+}
+
+# Committing, the receipt, the tick and the next read are one shell call, chained so that a refusal
+# stops the rest: `ns tick` refuses an item whose records are missing, so the call cannot tick
+# without them, and the worker spends one call where it spent several.
+@test "the main skill closes an item in one shell call that commits, writes its receipt and ticks" {
+  local blocks close text want rest
+  # The section's numbered steps and paragraphs, each line led by its block's number.
+  blocks="$(awk '/^## / { on = ($0 == "## One item at a time"); next }
+    on && (/^[0-9]+\. / || /^$/) { n++ } on { print n "\t" $0 }' "$SKILLS/nightshift/SKILL.md")"
+  close="$(printf '%s\n' "$blocks" | awk -F '\t' '/`ns tick / { print $1; exit }')"
+  [ -n "$close" ] || { echo "One item at a time names no ns tick"; return 1; }
+  text="$(printf '%s\n' "$blocks" | awk -F '\t' -v n="$close" '$1 == n { sub(/^[^\t]*\t/, ""); print }')"
+  for want in 'one shell call' 'commit' '`$SHIFT/receipts/<NN>-<slug>-<id>.md`' \
+    '`ns punch-list next`' '`&&`' 'a refusal stops the rest'; do
+    printf '%s\n' "$text" | grep -qF -- "$want" || { echo "the step with ns tick never says $want"; return 1; }
+  done
+  ! printf '%s\n' "$blocks" | grep -qE $'\t''[56]\. ' || { echo "steps 5 and 6 are still apart"; return 1; }
+  # In the order that lets a refusal stop the tick.
+  rest="$(printf '%s' "$text" | tr -s '[:space:]' ' ')"
+  for want in 'chained with `&&`' 'commit,' '`$SHIFT/receipts/' '`ns tick <item>`' '`ns punch-list next`'; do
+    case "$rest" in *"$want"*) rest="${rest#*"$want"}" ;; *) echo "out of order: $want"; return 1 ;; esac
+  done
+}
+
+# A guard on commits can miss one that follows a script in the same command, when the script's text
+# leaves a quote open, and every guard on commands reads a receipt written in the shell. A review or a
+# merge is part of the work the tick vouches for.
+@test "the main skill says when the one shell call is taken apart" {
+  local text want
+  text="$(awk '/^4\. / { on = 1 } /^$/ { on = 0 } on' "$SKILLS/nightshift/SKILL.md" | tr -s '[:space:]' ' ')"
+  for want in 'With `neverCommitPatterns` or `protectedDirs` set, stage, then commit, each alone.' \
+    "When a guard refuses the receipt's words, write it with the file tool." \
+    'A review or merge comes before the tick.' \
+    "never commit the owner's pre-existing edits."; do
+    case "$text" in *"$want"*) ;; *) echo "step 4 never says: $want"; return 1 ;; esac
+  done
+  text="$(tr -s '[:space:]' ' ' < "$SKILLS/nightshift/SKILL.md")"
+  case "$text" in *'names the architecture diagram, the call owes one more part between commit and tick:'*) ;; *) echo "SKILL.md never says where the diagram goes"; return 1 ;; esac
+  text="$(tr -s '[:space:]' ' ' < "$SKILLS/nightshift/references/shift/agents.md")"
+  case "$text" in *'Commit an item you built yourself before its review, without ticking it,'*) ;; *) echo "agents.md ticks before the review"; return 1 ;; esac
+  grep -qF '`; if ($?) { … }`' "$SKILLS/nightshift/references/hosts/windows.md"
 }
 
 @test "baseline and checkpoint evidence pages are tracked and reachable" {

@@ -12,7 +12,8 @@ use super::{is_link, Act, Listed, Origin, Report, Said};
 use crate::rules_loader::{ingest, Rules};
 use crate::site::Site;
 use crate::state_dir::kind;
-use crate::{ask_owner, catalog, host_checks, hosts, rules_check, shift_records};
+use crate::tool_selection::Flaw;
+use crate::{ask_owner, catalog, host_checks, hosts, rules_check, shift_records, tool_selection};
 
 /// A group setting as the rules facts print it: its JSON text, a string array, or `null`.
 fn group_value(rows: &[Row], c: &str, rest: &str) -> Option<String> {
@@ -38,7 +39,7 @@ fn group_value(rows: &[Row], c: &str, rest: &str) -> Option<String> {
 }
 
 /// The rules file: whether it reads, the watchman's settings, the ask tools, the evidence and
-/// catalog settings, and settings an earlier version kept elsewhere.
+/// catalog settings, the tool selection, and settings an earlier version kept elsewhere.
 pub(super) fn rules(r: &mut Report, site: &Site, origin: &Origin) {
     let file = site.path("rules").unwrap_or_default();
     let Some(rows) = readable(r, site, &file) else {
@@ -67,6 +68,7 @@ pub(super) fn rules(r: &mut Report, site: &Site, origin: &Origin) {
     watch_settings(r, site);
     question_tools(r, &file);
     evidence_settings(r, &rows, &file);
+    tool_selection_lines(r, &rows, &file);
     legacy_catalogs(r, site, &rows, &file);
 }
 
@@ -366,6 +368,77 @@ fn evidence_settings(r: &mut Report, rows: &[Row], file: &Path) {
                     path = file.display()
                 ),
             );
+        }
+    }
+}
+
+/// What the tool selection holds that a worker's launch cannot follow, and what to write instead:
+/// the hosts that can choose tools and the families a list can name come from their descriptors.
+fn tool_selection_lines(r: &mut Report, rows: &[Row], file: &Path) {
+    let rules = Rules {
+        rows: rows.to_vec(),
+    };
+    for flaw in tool_selection::flaws(&rules) {
+        let setting = flaw.key();
+        match flaw {
+            Flaw::NotSelecting { .. } => {
+                r.warn(said!(
+                    "toolHostNotSelecting",
+                    "rules.json {setting} names no host whose tools can be chosen",
+                    setting = setting
+                ));
+                let hosts = tool_selection::selecting_hosts()
+                    .iter()
+                    .map(|host| said!("settingWord", "{word}", word = host))
+                    .collect();
+                r.act(
+                    Act::Confirm,
+                    said!(
+                        "toolHostNotSelecting",
+                        "rename it to {hosts}, or take it out, in {path}",
+                        hosts = Listed::or(hosts),
+                        path = file.display()
+                    ),
+                );
+            }
+            Flaw::UnknownFamily { host, name } => {
+                r.warn(said!(
+                    "toolFamilyUnknown",
+                    "rules.json {setting} names {name}, which is not a tool family of the {host} host",
+                    setting = setting,
+                    name = name,
+                    host = host
+                ));
+                r.act(
+                    Act::Confirm,
+                    said!(
+                        "toolFamilyUnknown",
+                        "use one of {families} in {path}",
+                        families = tool_selection::families(&host).join(", "),
+                        path = file.display()
+                    ),
+                );
+            }
+            Flaw::Short(short) => {
+                let tools = short.missing.join(", ");
+                r.warn(said!(
+                    "toolListShort",
+                    "rules.json {setting} leaves out {tools}, which a worker on the {host} host cannot run without",
+                    setting = setting,
+                    tools = tools,
+                    host = short.host
+                ));
+                r.act(
+                    Act::Confirm,
+                    said!(
+                        "toolListShort",
+                        "add {tools} to {setting} in {path}",
+                        tools = tools,
+                        setting = setting,
+                        path = file.display()
+                    ),
+                );
+            }
         }
     }
 }

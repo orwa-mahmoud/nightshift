@@ -115,6 +115,8 @@ export interface AgentCapabilities {
   readonly shiftEffort: EffortSupport;
   /** Whether a conversation with the app can be compacted on request. */
   readonly chatCompact: boolean;
+  /** Whether the rules can choose which of its host's own tools a worker starts with. Tools from the owner's MCP servers stay, and so does any tool its host never switches off. */
+  readonly toolSelection: boolean;
 }
 
 export interface AgentInfo {

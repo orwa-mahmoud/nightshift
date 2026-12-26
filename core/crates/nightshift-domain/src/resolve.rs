@@ -205,7 +205,7 @@ const fn json_bool(on: bool) -> &'static str {
     }
 }
 
-/// A setting's value when nobody states it, as JSON; `None` for a name the view does not carry.
+/// A setting's value when nobody states it, as JSON; `None` for a name with no built-in value.
 #[must_use]
 pub fn builtin(name: &str) -> Option<&'static str> {
     let block_field = |suffix: &str| {
@@ -264,6 +264,8 @@ pub fn builtin(name: &str) -> Option<&'static str> {
             "\"\""
         }
         n if n.starts_with("agents.") && block_field("fallback") => "[]",
+        n if n.starts_with("agents.toolSelection.") && block_field("enabled") => "false",
+        n if n.starts_with("agents.toolSelection.") && block_field("tools") => "[]",
         "archive.historyTemplatePath"
         | "archive.templatePath"
         | "handoff.templatePath"
@@ -620,4 +622,25 @@ pub fn resolve(rules: Option<&[Row]>, snapshot: Option<&Snapshot>) -> Vec<Settin
         .iter()
         .filter_map(|name| setting(name, rules, snapshot))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tool_selection_nobody_states_is_off_with_no_tools_named() {
+        for host in ["claude", "codex"] {
+            assert_eq!(
+                builtin(&format!("agents.toolSelection.{host}.enabled")),
+                Some("false"),
+                "{host}"
+            );
+            assert_eq!(
+                builtin(&format!("agents.toolSelection.{host}.tools")),
+                Some("[]"),
+                "{host}"
+            );
+        }
+    }
 }

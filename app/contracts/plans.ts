@@ -721,6 +721,8 @@ export interface RuleSettingsResponse {
   readonly first: readonly string[];
   /** The shift has ended: these are the values that were in force, and none can change. */
   readonly ended: boolean;
+  /** The agents whose workers keep every tool, by the names a person reads: their tools cannot be chosen. */
+  readonly hostsWithoutToolSelection: readonly string[];
 }
 
 /** A change to one setting: its new value, JSON null included where it takes one, or `reset`, which takes the place's own value off so the project's, or for the project the built-in one, answers. */

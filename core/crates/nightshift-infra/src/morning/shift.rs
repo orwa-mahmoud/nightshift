@@ -13,6 +13,20 @@ use super::{
 use crate::policy_view;
 use crate::state_dir::is_plain_folder;
 
+/// What a shift-log line of tools added to a worker's list says on the page: the tools, then the
+/// host whose worker got them; the line's own words after its opening when it says them otherwise.
+fn tools_added(line: &str) -> String {
+    let opening = "tools added for a worker on the ";
+    let said = line
+        .find(opening)
+        .map_or(line, |i| &line[i + opening.len()..]);
+    let named = said.split_once(" host: ").and_then(|(host, rest)| {
+        let (tools, _) = rest.split_once(", which it cannot run without")?;
+        Some(format!("{tools} for the {host} host"))
+    });
+    named.unwrap_or_else(|| said.to_owned())
+}
+
 impl Page<'_> {
     fn worktree_lines(&self, sec: &mut Vec<String>) {
         for c in crate::checkouts::recorded(self.site).unwrap_or_default() {
@@ -103,6 +117,9 @@ impl Page<'_> {
                 .find("punch list changed: ")
                 .map_or(line.as_str(), |i| &line[i + "punch list changed: ".len()..]);
             sec.push(format!("- List changed: {shown}"));
+        }
+        for line in log_lines(&self.log(), LogLines::ToolsAdded) {
+            sec.push(format!("- Tools added: {}", tools_added(&line)));
         }
         if self.artifact() {
             sec.push(format!("- Receipts: {}", self.receipt_count()));

@@ -14,6 +14,7 @@ use nightshift_domain::policy::ShiftPolicy;
 use nightshift_domain::profile::{kept_with, Profile};
 use nightshift_domain::rule_effect::{self, At, Need};
 use nightshift_domain::rule_schema::{self, Kind, Leaf, Rule};
+use nightshift_domain::rules;
 use serde_json::{Map, Value};
 
 use crate::profile::Says;
@@ -21,7 +22,8 @@ use crate::rule_change::{self, Changed, Scope};
 use crate::rule_values::{built_in, path_base, shipped};
 use crate::site::Site;
 use crate::{
-    attestation, cast, filed_shift, plan_choice, plans, prefs, profile, rules_loader, work_target,
+    attestation, cast, filed_shift, plan_choice, plans, prefs, profile, rules_loader,
+    tool_selection, work_target,
 };
 
 pub use permissions::{permissions, By, Choosing, Permission, Permissions};
@@ -437,8 +439,9 @@ pub fn change(
 /// the project. `said` is how the person asked, for the log of each running shift the change reaches.
 ///
 /// # Errors
-/// The setting is no setting or has no effect there, the value is not one it takes, or the rules
-/// cannot be written; in words a person reads.
+/// The setting is no setting or has no effect there, the value is not one it takes, it would leave a
+/// worker's tool list without a tool the worker cannot run without, or the rules cannot be written; in
+/// words a person reads.
 pub fn set(
     site: &Site,
     place: &Place,
@@ -484,9 +487,18 @@ fn plan_change(site: &Site, key: &str, name: &str, text: Option<&str>) -> Result
     rule.put(&mut rules, value.as_ref())?;
     let same = rules == before;
     if !same {
-        let next = nightshift_domain::json::pretty(&Value::Object(rules.clone())) + "\n";
-        nightshift_domain::rules::scan(&next)
-            .map_err(|e| format!("the rules would not load: {e}"))?;
+        let own = rules_loader::Rules {
+            rows: plan_rows(rules.clone())?,
+        };
+        if !tool_selection::stated_alike(&before, &rules) {
+            // Rules that do not load count as stating nothing, as they do for the project and a shift.
+            let was = plan_rows(before.clone()).unwrap_or_default();
+            rule_change::refuse_short_tool_lists(
+                &plan_rules(site, &was)?,
+                &plan_rules(site, &own.rows)?,
+                &own,
+            )?;
+        }
         plan_choice::write_rules(&file, &rules)
             .map_err(|e| format!("{} was not written: {e}", file.display()))?;
     }
@@ -509,5 +521,22 @@ fn plan_change(site: &Site, key: &str, name: &str, text: Option<&str>) -> Result
             .into_iter()
             .chain(unlisted)
             .collect(),
+    })
+}
+
+/// The rows of a plan's rules file that holds `doc`.
+fn plan_rows(doc: Map<String, Value>) -> Result<Vec<rules::Row>, String> {
+    rules::scan(&rule_change::text_of(doc)).map_err(|e| format!("the rules would not load: {e}"))
+}
+
+/// The rules in force for a plan whose own rules file would hold the rows `own`: they answer before
+/// the project's.
+fn plan_rules(site: &Site, own: &[rules::Row]) -> Result<rules_loader::Rules, String> {
+    let project = match site.path("rules").filter(|f| f.is_file()) {
+        Some(file) => rule_change::rows_of(&file)?,
+        None => Vec::new(),
+    };
+    Ok(rules_loader::Rules {
+        rows: rules::overlay(own, &project),
     })
 }

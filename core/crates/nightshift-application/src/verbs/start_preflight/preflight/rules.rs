@@ -1,4 +1,5 @@
-//! The rules a shift reads: the rules file, member settings, and the watch settings and prompts.
+//! The rules a shift reads: the rules file, the tool selection, member settings, and the watch
+//! settings and prompts.
 
 use nightshift_infra::scaffold::RULES_TEMPLATE;
 use nightshift_infra::shift_log;
@@ -72,6 +73,43 @@ impl Main<'_> {
                     false
                 }
             }
+        }
+    }
+
+    /// Refuses a tool selection that is on when its list leaves out a tool a worker on its host
+    /// cannot run without, naming the rules file that states the list in force, so the tools go
+    /// onto that list and not onto a list in a narrower file, which would replace it whole; with
+    /// no list stated, the narrowest file that states the host's entry, else the team's file.
+    pub(super) fn tool_lists(&self, v: &mut Verdicts) {
+        use nightshift_infra::rules_loader::{load_read_only, NoNotice, Strictness};
+        use nightshift_infra::tool_selection::{self, Flaw};
+        // `rules_readable` has just read them strictly, and refused them if they did not read.
+        let Ok(rules) = load_read_only(&self.site, Strictness::Strict, &NoNotice) else {
+            return;
+        };
+        for flaw in tool_selection::flaws(&rules) {
+            let Flaw::Short(short) = flaw else {
+                continue;
+            };
+            let tools = short.missing.join(", ");
+            v.refuse(&format!(
+                "rules {} leaves out {tools}, which a worker on the {} host cannot run without",
+                short.key(),
+                short.host
+            ));
+            let stating = |name: &str| {
+                nightshift_infra::rule_change::stating(&self.site, name)
+                    .ok()
+                    .flatten()
+            };
+            let file = stating(&short.key())
+                .or_else(|| stating(&short.entry()))
+                .or_else(|| self.site.path("rules"))
+                .unwrap_or_default();
+            v.repair(&format!(
+                "add {tools} to the list in {}, then run this again",
+                file.display()
+            ));
         }
     }
 
@@ -184,6 +222,7 @@ impl Main<'_> {
     pub(super) fn rules(&mut self, v: &mut Verdicts) {
         self.rules_ok = self.rules_readable(v);
         if self.rules_ok {
+            self.tool_lists(v);
             self.member_settings(v);
             self.unusable_settings(v);
             self.watch_settings(v);

@@ -111,9 +111,9 @@ review of each finished item. `Review: none` means you review it yourself.
 ```
 
 It reads the work where it is, in the Builder's worktree or in your checkout for what you built, so no
-Builder writes there while it reads. Commit an item you built yourself before its review, then keep
-working another one meanwhile: later commits that leave the reviewed files alone do not undo the review.
-One that changes them asks for a new review, or, when it belongs to another item, for
+Builder writes there while it reads. Commit an item you built yourself before its review, without ticking
+it, then keep working another one meanwhile: later commits that leave the reviewed files alone do not
+undo the review. One that changes them asks for a new review, or, when it belongs to another item, for
 `ns integrate --item <id> --commits-of <other id>`. Its findings and verdict are in
 `reviews/review-<n>.md` beside the item's receipt. For each finding:
 

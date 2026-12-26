@@ -24,6 +24,8 @@ interface PlaceProps {
   readonly tree: SettingsTree;
   /** Whether the shift has ended, so nothing can change any more. */
   readonly ended: boolean;
+  /** The agents whose workers keep every tool, by the names a person reads. */
+  readonly hostsWithoutToolSelection: readonly string[];
 }
 
 /** Settings one under the other, each followed by the ones its choice makes count. */
@@ -44,6 +46,21 @@ const Branches = ({ branches, ...at }: PlaceProps & Readonly<{ branches: readonl
 
 /** Whether a setting, or one that counts because of it, differs from the project's. */
 const hasDiffering = ({ setting, under }: Branch): boolean => setting.differs || under.some(hasDiffering);
+
+/** Whether a setting chooses a worker's tools. */
+const isToolSelection = ({ setting }: Branch): boolean => setting.name.startsWith("agents.toolSelection.");
+
+/** The line that names the agents whose workers keep every tool, because their tools cannot be chosen; nothing when there are none. */
+const KeepsEveryTool = ({ hosts }: Readonly<{ hosts: readonly string[] }>) => {
+  const { t, i18n } = useTranslation(NAMESPACES.plans);
+  if (hosts.length === 0) return null;
+  const named = new Intl.ListFormat(i18n.resolvedLanguage ?? i18n.language, { type: "disjunction" }).format(hosts);
+  return (
+    <Text size="xs" c="dimmed" py={6} data-testid="keeps-every-tool">
+      {t("rules.keepsEveryTool", { hosts: named })}
+    </Text>
+  );
+};
 
 /** Settings in their groups, each said in a line. They stand open while somebody looks for some of them. */
 const Groups = ({ branches, isOpen, ...at }: PlaceProps & Readonly<{ branches: readonly Branch[]; isOpen: boolean }>) => {
@@ -72,6 +89,7 @@ const Groups = ({ branches, isOpen, ...at }: PlaceProps & Readonly<{ branches: r
           </Accordion.Control>
           <Accordion.Panel>
             <Branches branches={held} {...at} />
+            {held.some(isToolSelection) && <KeepsEveryTool hosts={at.hostsWithoutToolSelection} />}
           </Accordion.Panel>
         </Accordion.Item>
       ))}
@@ -113,7 +131,7 @@ const FirstThenMore = ({ first, ...at }: PlaceProps & Readonly<{ first: readonly
   );
 };
 
-interface ListProps extends Omit<PlaceProps, "tree" | "ended"> {
+interface ListProps extends Omit<PlaceProps, "tree" | "ended" | "hostsWithoutToolSelection"> {
   readonly settings: RuleSettingsResponse;
   /** The words to look for; empty shows the first settings and the rest on demand. */
   readonly search: string;
@@ -127,7 +145,7 @@ const SettingsList = memo(function SettingsList({ settings, search, onlyDifferin
   const { t } = useTranslation(NAMESPACES.plans);
   const { words: wordsOf } = useRuleWords();
   const tree = useMemo(() => settingsTree(settings.settings.filter((setting) => !isUnusedOlderName(setting))), [settings]);
-  const at = { ...where, tree, ended: settings.ended };
+  const at = { ...where, tree, ended: settings.ended, hostsWithoutToolSelection: settings.hostsWithoutToolSelection };
   const words = folded(search.trim());
   if (words === "" && !onlyDiffering) return <FirstThenMore {...at} first={settings.first} />;
   const isFound = (setting: RuleSetting): boolean => {

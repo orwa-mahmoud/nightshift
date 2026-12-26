@@ -86,6 +86,8 @@ pub enum LogLines {
     Handover,
     /// Every change the clock-out gate recorded to the punch list.
     ListChanges,
+    /// Every time the runtime added tools a worker cannot run without to the list its rules give.
+    ToolsAdded,
 }
 
 static INTERRUPTION: LazyLock<Regex> = LazyLock::new(|| {
@@ -114,6 +116,9 @@ pub fn log_lines(log: &str, which: LogLines) -> Vec<String> {
         match which {
             LogLines::Handover if l.contains("handover") => last = Some(t.to_owned()),
             LogLines::ListChanges if l.contains("punch list changed:") => out.push(t.to_owned()),
+            LogLines::ToolsAdded if l.contains("tools added for a worker on the ") => {
+                out.push(t.to_owned());
+            }
             LogLines::Interruptions if INTERRUPTION.is_match(&l) => out.push(t.to_owned()),
             _ => {}
         }
@@ -732,5 +737,22 @@ mod report_tests {
     fn a_morning_report_lists_the_sections_it_names_in_its_order() {
         let text = "# Short\n\n## Sections\n\n- **Next step** (`next`) — open items.\n- **Items** (`items`) — one line each.\n- **Mine** (`mine`) — unknown.\n\n## Example\n\n- **Usage** (`usage`)\n";
         assert_eq!(report_sections(text), vec!["next", "items"]);
+    }
+}
+
+#[cfg(test)]
+mod log_tests {
+    use super::*;
+
+    #[test]
+    fn the_tools_added_since_the_shift_started_are_read() {
+        let log = "- 01:00 · shift started\n\
+- 01:05 · tools added for a worker on the claude host: Bash, which it cannot run without; rules.json still leaves it out\n\
+- 02:00 · shift started\n- 02:04 · revived the session\n\
+- 02:05 · tools added for a worker on the claude host: Skill, which it cannot run without; rules.json still leaves it out\n";
+        assert_eq!(
+            log_lines(log, LogLines::ToolsAdded),
+            ["- 02:05 · tools added for a worker on the claude host: Skill, which it cannot run without; rules.json still leaves it out"]
+        );
     }
 }

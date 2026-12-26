@@ -1,7 +1,7 @@
 //! One shift's moments in the order they happened, read from its records: the shift log, the
 //! usage marks, pauses and resumes, the receipts' and ledgers' sessions, the decisions, the
-//! agents' results, the morning pages and the end marker. Two files that record one fact in the
-//! same minute give one moment, at the earliest time either names. An agent's moments name what
+//! agents' results, the morning pages and the end marker. Two files that record one fact within a
+//! minute of each other give one moment, at the earliest time either names. An agent's moments name what
 //! it is there for (to build, review or judge), and an item names the items it comes after.
 
 mod seats;
@@ -77,10 +77,17 @@ impl Kind {
 
     /// A log line carries seconds and a notice's `created` line often does not, so two copies of
     /// one fact can disagree by up to a minute; a decision's file is the only copy of its fact.
-    fn minute_wide(self) -> bool {
-        !self.about_decision()
+    fn apart(self) -> i64 {
+        if self.about_decision() {
+            0
+        } else {
+            MINUTE
+        }
     }
 }
+
+/// How far apart, in seconds, two records of one fact can be.
+const MINUTE: i64 = 60;
 
 /// The files one shift's timeline is read from; a missing file is `None`.
 #[derive(Debug, Clone, Default)]
@@ -242,24 +249,22 @@ fn own_line<'a>(kept: &'a mut [Draft], d: &Draft) -> Option<&'a mut Draft> {
         // One that has left is gone until it, or another, takes the item up again, however late
         // something else says so.
         return mine
-            .filter(|k| k.epoch <= d.epoch || (k.kind == d.kind && k.epoch <= d.epoch + 60))
+            .filter(|k| k.epoch <= d.epoch || (k.kind == d.kind && k.epoch <= d.epoch + MINUTE))
             .max_by_key(|k| k.epoch)
             .filter(|k| k.kind == Kind::AgentEnded);
     }
     mine.filter(|k| k.kind == d.kind)
         .min_by_key(|k| (k.epoch - d.epoch).abs())
-        .filter(|k| (k.epoch - d.epoch).abs() <= 60)
+        .filter(|k| (k.epoch - d.epoch).abs() <= MINUTE)
 }
 
 /// One fact recorded in more than one file becomes one draft, at the earliest time.
 fn collapse(drafts: Vec<Draft>) -> Vec<Draft> {
-    let mut order: Vec<(Kind, String, i64)> = Vec::new();
     let mut kept: Vec<Draft> = Vec::new();
     for d in drafts {
         // The shift log's own lines about an agent each stand; what other files say of it joins the
         // nearest of them.
         if d.own {
-            order.push((d.kind, d.subject(), i64::MIN));
             kept.push(d);
             continue;
         }
@@ -270,17 +275,14 @@ fn collapse(drafts: Vec<Draft>) -> Vec<Draft> {
                 continue;
             }
         }
-        let bucket = if d.kind.minute_wide() {
-            d.epoch.div_euclid(60)
-        } else {
-            d.epoch
-        };
-        let key = (d.kind, d.subject(), bucket);
-        if let Some(at) = order.iter().position(|k| *k == key) {
-            kept[at].join(d);
-        } else {
-            order.push(key);
-            kept.push(d);
+        let nearest = kept
+            .iter_mut()
+            .filter(|k| !k.own && k.kind == d.kind && k.subject() == d.subject())
+            .min_by_key(|k| (k.epoch - d.epoch).abs())
+            .filter(|k| (k.epoch - d.epoch).abs() <= d.kind.apart());
+        match nearest {
+            Some(same) => same.join(d),
+            None => kept.push(d),
         }
     }
     kept
@@ -554,6 +556,40 @@ mod tests {
             ]
         );
         assert_eq!(moments[1].title.as_deref(), Some("One"));
+    }
+
+    #[test]
+    fn one_fact_in_two_files_is_one_moment_when_the_minute_ends_between_them() {
+        let at = |t: &str| stamp(&format!("2026-11-18 {t} +0400")).unwrap().0;
+        let records = Records {
+            punch_list: Some("## Items\n- [x] 1. One <!-- id: w1ex -->\n".into()),
+            shift_log: Some("2026-11-18 06:01:00 (UTC+04:00) · shift started\n2026-11-18 06:11:00 (UTC+04:00) · Builder of item w1ex clocked out: its subagent finished\n2026-11-18 06:21:00 (UTC+04:00) · item 1 ticked\n2026-11-18 06:23:00 (UTC+04:00) · item 1 ticked\n".into()),
+            marks: Some(format!("{}\tarm\t\t\n", at("06:00:59"))),
+            ledgers: vec![(
+                "01-one-w1ex.tsv".into(),
+                format!("aa {} {} 60 10 10 ticked run=night\n", at("06:15:00"), at("06:20:59")),
+            )],
+            workers: vec![(
+                "builder-w1ex".into(),
+                "host=claude\nended=2026-11-18 06:10:59 (UTC+04:00)\n".into(),
+            )],
+            ..Records::default()
+        };
+        let told: Vec<_> = build(&records, |k| k.key().to_owned())
+            .into_iter()
+            .map(|m| (m.kind, m.at[11..19].to_owned()))
+            .collect();
+        let told: Vec<_> = told.iter().map(|(kind, at)| (*kind, at.as_str())).collect();
+        assert_eq!(
+            told,
+            [
+                (Kind::Start, "06:00:59"),
+                (Kind::AgentEnded, "06:10:59"),
+                (Kind::ItemStarted, "06:15:00"),
+                (Kind::ItemFinished, "06:20:59"),
+                (Kind::ItemFinished, "06:23:00"),
+            ]
+        );
     }
 
     const LIST: &str = "## Items\n- [x] **1. One.** <!-- id: w1ex -->\n- [-] **2. Two.** <!-- id: n2co -->\n  - After item 1.\n- [ ] **3. Three.** <!-- id: t3re -->\n  - After items 1 and 2.\n  - After item 9.\n";

@@ -247,6 +247,62 @@ fn doctor_at(f: &Fixture, home: &std::path::Path) -> String {
     format!("{out}{err}")
 }
 
+/// Doctor names, with what to write instead, a key of the tool selection that names no host whose
+/// tools can be chosen and a name that is none of its host's families, whether the selection is on
+/// or not, and a list that leaves out a needed tool while its selection is on.
+#[test]
+fn doctor_names_a_tool_selection_a_launch_cannot_follow() {
+    let f = Fixture::new("dr-tool-selection");
+    f.file("state-version", "4\n");
+    f.file("runtime/.keep", "");
+    let home = f.project.join("home");
+    let with = |selection: serde_json::Value| {
+        let mut rules: serde_json::Value =
+            serde_json::from_str(TEMPLATE).expect("the template parses");
+        rules["agents"]["toolSelection"] = selection;
+        f.file("rules.json", &rules.to_string());
+        doctor_at(&f, &home)
+    };
+    let said = with(serde_json::json!({
+        "claude": { "enabled": true, "tools": ["Bash", "Read"] },
+        "codex": { "enabled": false, "tools": ["websearch"] },
+        "claud": { "enabled": true },
+    }));
+    for warned in [
+        "rules.json agents.toolSelection.claude.tools leaves out Skill, PowerShell, which a worker on the claude host cannot run without",
+        "rules.json agents.toolSelection.codex.tools names websearch, which is not a tool family of the codex host",
+        "rules.json agents.toolSelection.claud names no host whose tools can be chosen",
+    ] {
+        assert!(said.contains(warned), "{warned}\n{said}");
+    }
+    for act in [
+        "[confirm] add Skill, PowerShell to agents.toolSelection.claude.tools in ",
+        "[confirm] use one of web_search, view_image, subagents, update_plan, request_user_input, apps, image_generation, goals, sleep_tool, tool_suggest in ",
+        "[confirm] rename it to claude or codex, or take it out, in ",
+    ] {
+        assert!(
+            said.lines()
+                .any(|l| l.contains(act) && l.ends_with("rules.json")),
+            "{act}\n{said}"
+        );
+    }
+    let said = with(serde_json::json!({
+        "codex": { "enabled": true, "tools": ["websearch"] },
+        "claud": { "enabled": false },
+    }));
+    for warned in [
+        "rules.json agents.toolSelection.codex.tools names websearch, which is not a tool family of the codex host",
+        "rules.json agents.toolSelection.claud names no host whose tools can be chosen",
+    ] {
+        assert!(said.contains(warned), "{warned}\n{said}");
+    }
+    let said = with(serde_json::json!({
+        "claude": { "enabled": false, "tools": ["Bash"] },
+    }));
+    assert!(said.contains("rules.json is a JSON object"), "{said}");
+    assert!(!said.contains("agents.toolSelection"), "{said}");
+}
+
 #[test]
 fn doctor_stops_the_shift_it_speaks_of_where_two_are_at_work() {
     let f = Fixture::new("dr-two-shifts");

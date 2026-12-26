@@ -6,8 +6,8 @@ use std::path::Path;
 
 use nightshift_infra::site::Site;
 use nightshift_infra::{
-    agent_edits, allowance, computer_use, hook_io, hosts, open_calls, plan_room, process, pulse,
-    state_dir, subagent_work, usage, worktree_cleanup,
+    agent_edits, allowance, computer_use, gate_usage, hook_io, hosts, open_calls, plan_room,
+    process, pulse, state_dir, subagent_work, usage, worktree_cleanup,
 };
 
 use super::Hook;
@@ -194,8 +194,17 @@ fn subagent(hook: &Hook, site: &Site) -> Caller {
 fn tick(hook: &Hook, site: &Site, draws: &str, ran: bool) {
     let session = hook.input.session_id.as_str();
     report(pulse::emit(site, session, ran), "liveness pulse");
+    // The command that closed the item in hand is charged to it, so it is recorded before the marks
+    // go on to the next. Any other is recorded after them, for the item they start or take up.
+    let is_item_closed =
+        usage::active(site).is_some_and(|label| !gate_usage::item_is_open(site, &label));
+    if is_item_closed {
+        record_command(hook, site, session);
+    }
     record_usage(hook, site, draws);
-    // After the marks, so a command is charged to the item its own pulse just started.
+    if !is_item_closed {
+        record_command(hook, site, session);
+    }
     let repeated = observe(hook, site, session);
     if site.is_live() && pulse::owner_ok(site, session) {
         agent_edits::note(site, hook.host, &hook.input);
@@ -298,12 +307,18 @@ fn record_usage(hook: &Hook, site: &Site, draws: &str) {
     report(pulse::marks(site, session, transcript), "item marks");
 }
 
-/// Records what the shift's own conversation did and its launch record; answers the warning
+/// Records the command the shift's own conversation ran, for the item in hand.
+fn record_command(hook: &Hook, site: &Site, session: &str) {
+    if pulse::owner_ok(site, session) {
+        nightshift_infra::observed::record(site, hook.host, session, &hook.input.raw);
+    }
+}
+
+/// Remembers the shift's own conversation and its launch record; answers the warning
 /// about a repeated call, when there is one.
 fn observe(hook: &Hook, site: &Site, session: &str) -> String {
     let mut repeated = String::new();
     if pulse::owner_ok(site, session) {
-        nightshift_infra::observed::record(site, hook.host, session, &hook.input.raw);
         nightshift_infra::observed::remember_transcript(session, &hook.input.transcript);
         repeated = nightshift_infra::loop_guard::observe(site, hook.host, session, &hook.input.raw);
     }

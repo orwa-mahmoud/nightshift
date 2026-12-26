@@ -127,21 +127,20 @@ Top to bottom, one item:
   run them once before clock-out instead. At `none`, run nothing and record that nothing ran.
   Whenever a gate does run, it must be green, and no suppression goes in without a written reason
   beside it.
-4. **Record it** — when the Commit setting in force commits, repository mode leaves conventional
-  commits in the work target: as many as the item calls for, which is yours to judge unless the
-  contract above `## Items` says. Stage only the paths this item changed, by name, and never commit
-  the owner's pre-existing edits. A shift with its own worktree commits there, on its shift branch.
-  When the Commit setting leaves changes uncommitted, finish the item and leave the work in the
-  tree, and say so in the receipt and the handoff. Artifact mode writes the item's receipt at
-  `$SHIFT/receipts/<NN>-<slug>-<id>.md`, with links to what it produced. Push when the Push setting
-  in force says to, or where an item says to, and never with force.
-5. **Write the item's receipt** at `$SHIFT/receipts/<NN>-<slug>-<id>.md` before the tick, however long or
-  short the item was.
-6. **Tick** the box to `- [x]`. Never fake a tick: the box means the work behind it is complete —
-  that claim is about the work, not about how it was recorded or how often a gate ran.
+4. **Close it in one shell call**, chained with `&&` so a refusal stops the rest: commit, write the
+  item's receipt at `$SHIFT/receipts/<NN>-<slug>-<id>.md` however short the item was, run
+  `ns tick <item>`, then `ns punch-list next`. With `neverCommitPatterns` or `protectedDirs` set, stage,
+  then commit, each alone. When a guard refuses the receipt's words, write it with the file tool. A
+  review or merge comes before the tick. When the Commit setting commits, repository mode leaves
+  conventional commits in the work target: as many as the item calls for, yours to judge unless the
+  contract above `## Items` says. Stage only the paths this item changed, by name; never commit the
+  owner's pre-existing edits. A shift with its own worktree commits there, on its branch. When that
+  setting leaves changes uncommitted, the receipt and handoff say so. In artifact mode the receipt links
+  to what it produced. Push when the Push setting or an item says to, never with force. Never fake a
+  tick: the box says the work is complete, not how it was recorded or how often a gate ran.
 
-When the item-start notice names the architecture diagram, the item owes one more step after its
-commit and before its tick: write a missing or empty diagram, else only if the structure changed.
+When the item-start notice names the architecture diagram, the call owes one more part between
+commit and tick: write a missing or empty diagram, else only if the structure changed.
 
 Then the next item. Item anatomy: `references/plan/item-shape.md`. Promoting a draft into `## Items`
 happens only when the punch list has no open item, and only through Start; on shift, drafts stay
@@ -217,7 +216,7 @@ edit a usage or duration figure, and leave those sections as the runtime wrote t
 short paragraph on where it has got to and what is left. Update that paragraph rather than
 appending another status snapshot under it, and never write it as though the item were finished.
 When the runtime says a progress update is due, refresh that paragraph; otherwise keep working.
-Completing the item is step 5 above: the result replaces the paragraph. If a later item
+Completing the item is step 4 above: the result replaces the paragraph. If a later item
 changes an earlier result, correct that receipt and leave one line saying what changed.
 
 On resume or after compaction, reload the active receipt and the current policy rather than the

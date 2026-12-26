@@ -39,6 +39,28 @@ pub fn as_shell(cmd: &str) -> String {
     told.out
 }
 
+/// `cmd` without the texts of its here-strings, whose lines are what a command writes or passes on. One
+/// that does not close is left as it is.
+#[must_use]
+pub fn without_here_strings(cmd: &str) -> String {
+    let mut kept = Vec::new();
+    let mut lines = cmd.lines();
+    while let Some(line) = lines.next() {
+        kept.push(line);
+        let end = match line.trim_end() {
+            opens if opens.ends_with("@'") => "'@",
+            opens if opens.ends_with("@\"") => "\"@",
+            _ => continue,
+        };
+        let mut after = lines.clone();
+        if let Some(closes) = after.find(|line| line.starts_with(end)) {
+            kept.push(closes);
+            lines = after;
+        }
+    }
+    kept.join("\n")
+}
+
 struct Told<'a> {
     text: &'a [char],
     at: usize,
@@ -244,6 +266,19 @@ mod tests {
             ("a <# b #> c", "a  c"),
         ] {
             assert_eq!(as_shell(typed), told, "{typed}");
+        }
+    }
+
+    #[test]
+    fn the_text_of_a_here_string_is_left_out() {
+        for (typed, left) in [
+            ("@'\r\nnpm test\r\n'@ | sc a.md; ls", "@'\n'@ | sc a.md; ls"),
+            ("$a = @\"\nnpm test\n\"@\nls", "$a = @\"\n\"@\nls"),
+            ("@'\n\"@\n'@\n@'\nb\n'@", "@'\n'@\n@'\n'@"),
+            ("$a = @' \nb '@\n '@\nc\n'@", "$a = @' \n'@"),
+            ("git show 'HEAD@'\nnpm test", "git show 'HEAD@'\nnpm test"),
+        ] {
+            assert_eq!(without_here_strings(typed), left, "{typed}");
         }
     }
 }

@@ -335,11 +335,14 @@ pub fn needs_git(name: &str) -> bool {
 }
 
 /// The shape the words of `name`, or the names it holds, are to have, as a refusal says it; `None`
-/// where the schema asks for none.
+/// where the schema asks for none. An entry of a list, `entry 2 of` its name, has its list's.
 #[must_use]
 pub fn shape(name: &str) -> Option<&'static str> {
-    match name {
+    match name.rsplit(' ').next().unwrap_or(name) {
         "agents.custom" => Some("lowercase letters, digits and hyphens, such as my-agent"),
+        "agents.toolSelection.claude.tools" => {
+            Some("one tool's name, with no comma or space in it, such as Read")
+        }
         "shift.verificationEvery" => {
             Some("a number and what it counts, such as 3 items, 45 minutes or 2 hours")
         }

@@ -74,8 +74,8 @@ impl Row {
 }
 
 /// Settings blocks read one level deep.
-/// The settings block that names who works a shift: each role's seat and fallback, and the
-/// owner's custom agents.
+/// The settings block that names who works a shift: each role's seat and fallback, the owner's
+/// custom agents, and the tools each host's workers start with.
 pub const AGENTS_BLOCK: &str = "agents";
 
 const SETTINGS_BLOCKS: &[&str] = &[
@@ -578,9 +578,42 @@ impl Scanner<'_> {
             ));
             if role == "custom" {
                 s.custom_workers()
+            } else if role == "toolSelection" {
+                s.tool_selection()
             } else {
                 s.worker_role(&role)
             }
+        })
+    }
+
+    /// Each host's tool selection: whether it is on, and the tools its workers are started with.
+    fn tool_selection(&mut self) -> Read<()> {
+        self.object(no_tab_newline_or_dot, |s, host| {
+            if s.peek() != Some(b'{') {
+                return Err("unexpected nesting");
+            }
+            let at = format!("toolSelection.{host}");
+            s.rows
+                .push(Row::new(AGENTS_BLOCK, &at, "", Kind::Object, String::new()));
+            s.object(no_tab_newline_or_dot, |s, key| {
+                let name = format!("{at}.{key}");
+                match (key.as_str(), s.peek()) {
+                    ("enabled", Some(b't' | b'f')) => {
+                        let word = s.boolean()?;
+                        s.rows.push(Row::new(
+                            AGENTS_BLOCK,
+                            &name,
+                            "",
+                            Kind::Bool,
+                            word.to_owned(),
+                        ));
+                    }
+                    ("tools", Some(b'[')) => s.string_array(AGENTS_BLOCK, &name, false)?,
+                    ("enabled" | "tools", _) => return Err("unknown type"),
+                    _ => return Err("unexpected nesting"),
+                }
+                Ok(())
+            })
         })
     }
 
@@ -953,6 +986,72 @@ mod tests {
                 "list\t\t\ta\t",
                 "list\t0\t\ts\t\"z\"",
                 "b\t\t\tn\t2"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_tool_selection_reads_into_rows_beside_the_roles() {
+        let rows = scan(
+            r#"{"agents": {"toolSelection": {"claude": {"enabled": true, "tools": ["Bash", "Skill"]}, "codex": {}}}}"#,
+        )
+        .expect("the document reads");
+        let lines: Vec<String> = rows.iter().map(Row::line).collect();
+        assert_eq!(
+            lines,
+            vec![
+                "agents\t\t\to\t",
+                "agents\ttoolSelection\t\to\t",
+                "agents\ttoolSelection.claude\t\to\t",
+                "agents\ttoolSelection.claude.enabled\t\tb\ttrue",
+                "agents\ttoolSelection.claude.tools\t\ta\t",
+                "agents\ttoolSelection.claude.tools\t0\ts\t\"Bash\"",
+                "agents\ttoolSelection.claude.tools\t1\ts\t\"Skill\"",
+                "agents\ttoolSelection.codex\t\to\t",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_tool_selection_of_any_other_shape_fails_closed_with_its_reason() {
+        let selection =
+            |inner: &str| reason(&format!(r#"{{"agents": {{"toolSelection": {inner}}}}}"#));
+        assert_eq!(
+            selection(r#"{"claude": {"enabled": "yes"}}"#),
+            "unknown type"
+        );
+        assert_eq!(
+            selection(r#"{"claude": {"tools": "Bash"}}"#),
+            "unknown type"
+        );
+        assert_eq!(selection(r#"{"claude": {"tools": [1]}}"#), "unknown type");
+        assert_eq!(
+            selection(r#"{"claude": {"model": "opus"}}"#),
+            "unexpected nesting"
+        );
+        assert_eq!(selection(r#"{"claude": true}"#), "unexpected nesting");
+        assert_eq!(selection(r#"["claude"]"#), "unexpected nesting");
+    }
+
+    #[test]
+    fn the_run_replaces_a_hosts_whole_tool_list() {
+        let shared = scan(
+            r#"{"agents": {"toolSelection": {"claude": {"enabled": false, "tools": ["Bash", "Read"]}}}}"#,
+        )
+        .expect("reads");
+        let run = scan(r#"{"agents": {"toolSelection": {"claude": {"tools": ["Skill"]}}}}"#)
+            .expect("reads");
+        let lines: Vec<String> = overlay(&run, &shared)
+            .iter()
+            .filter(|r| r.p2.starts_with("toolSelection.claude."))
+            .map(Row::line)
+            .collect();
+        assert_eq!(
+            lines,
+            vec![
+                "agents\ttoolSelection.claude.tools\t\ta\t",
+                "agents\ttoolSelection.claude.tools\t0\ts\t\"Skill\"",
+                "agents\ttoolSelection.claude.enabled\t\tb\tfalse",
             ]
         );
     }

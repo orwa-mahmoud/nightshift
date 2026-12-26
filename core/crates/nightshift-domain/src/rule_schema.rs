@@ -693,6 +693,53 @@ mod tests {
     }
 
     #[test]
+    fn a_tool_selection_is_a_switch_and_a_list_of_tool_names_for_a_host_that_can_select() {
+        let schema = schema();
+        let read = |name: &str, text: &str| {
+            find(&schema, name)
+                .unwrap_or_else(|| panic!("{name} is a rule"))
+                .read(text)
+        };
+        assert_eq!(
+            read("agents.toolSelection.claude.enabled", "true"),
+            Ok(Value::Bool(true))
+        );
+        assert_eq!(
+            read("agents.toolSelection.codex.tools", r#"["view_image"]"#),
+            Ok(serde_json::json!(["view_image"]))
+        );
+        let features = r#"["image_generation","goals","sleep_tool","tool_suggest"]"#;
+        assert_eq!(
+            read("agents.toolSelection.codex.tools", features),
+            Ok(serde_json::from_str::<Value>(features).expect("JSON"))
+        );
+        assert!(read("agents.toolSelection.claude.enabled", "yes").is_err());
+        assert_eq!(
+            read("agents.toolSelection.claude.tools", r#"["Bash", "Read,Edit"]"#),
+            Err("entry 2 of agents.toolSelection.claude.tools is one tool's name, with no comma or space in it, such as Read".to_owned())
+        );
+        assert!(read("agents.toolSelection.claude.tools", r#"[""]"#).is_err());
+        assert!(read("agents.toolSelection.codex.enabled", "yes").is_err());
+        assert!(read("agents.toolSelection.codex.tools", r#"["web_search,apps"]"#).is_err());
+        let families = "web_search, view_image, subagents, update_plan, request_user_input, apps, \
+                        image_generation, goals, sleep_tool, tool_suggest";
+        assert!(read("agents.toolSelection.codex.tools", r#"["websearch"]"#)
+            .is_err_and(|e| e.contains(families)));
+        assert!(find(&schema, "agents.toolSelection.cursor.enabled").is_none());
+    }
+
+    #[test]
+    fn the_template_ships_tool_selection_off_and_an_empty_codex_list() {
+        let template: Value = serde_json::from_str(TEMPLATE).expect("the template is JSON");
+        let selection = &template["agents"]["toolSelection"];
+        assert_eq!(selection["claude"]["enabled"], Value::Bool(false));
+        assert_eq!(
+            selection["codex"],
+            serde_json::json!({ "enabled": false, "tools": [] })
+        );
+    }
+
+    #[test]
     fn a_rule_is_set_and_taken_out_beside_the_others() {
         let schema = schema();
         let rule = find(&schema, "elevation.daemons.policy").expect("a rule");

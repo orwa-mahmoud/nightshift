@@ -951,6 +951,7 @@
     "empty": "空",
     "on": "开",
     "off": "关",
+    "keepsEveryTool": "在 {{hosts}} 上，班次启动的智能体保留所有工具：无法选择它的工具。",
     "set": {
       "shift": {
         "execution": {
@@ -1073,7 +1074,7 @@
       },
       "watchAgent": {
         "name": "你自己的重启命令",
-        "hint": "按原样运行，代替智能体自己的继续方式。"
+        "hint": "代替智能体自己的继续方式运行。仅当它启动智能体自身程序时，工具选择才会生效。"
       },
       "watchAfterUsageLimit": {
         "name": "用量限制后继续",
@@ -1476,6 +1477,28 @@
             "name": "审阅者：由谁接手",
             "hint": "前一个无法继续时按顺序尝试。",
             "empty": "无人接手。"
+          }
+        },
+        "toolSelection": {
+          "claude": {
+            "enabled": {
+              "name": "Claude Code：选择智能体的工具",
+              "hint": "开：班次启动的智能体只获得列出的工具。关：保留所有工具。"
+            },
+            "tools": {
+              "name": "Claude Code：智能体启动时的工具",
+              "hint": "内置工具，按名称填写，例如 Bash、Read 和 Skill。Claude Code 会忽略它不认识的工具名称，且不发出警告。请在列表中保留 Skill、Bash 和 PowerShell：智能体缺了它们就无法运行。你自己的 MCP 服务器的工具会保留。"
+            }
+          },
+          "codex": {
+            "enabled": {
+              "name": "Codex：选择智能体的工具",
+              "hint": "开：为班次启动的智能体关闭列表中没有的每个工具类别。关：智能体保留所有工具。"
+            },
+            "tools": {
+              "name": "Codex：智能体保留的工具类别",
+              "hint": "可选 web_search、view_image、subagents、update_plan、request_user_input、apps、image_generation、goals、sleep_tool 和 tool_suggest。命令行、文件编辑和你自己的 MCP 服务器的工具始终保留；Codex 提供的其他内容保持 Codex 的设置。"
+            }
           }
         }
       },
