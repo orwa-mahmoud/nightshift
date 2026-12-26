@@ -62,6 +62,10 @@ pub const REASONS: &[(&str, &str)] = &[
         "plugin install missing — confirming on the next wake",
     ),
     (
+        "core-missing",
+        "the updated plugin's core could not be installed - trying again",
+    ),
+    (
         "install-removed",
         "watchman stood down — no current plugin install",
     ),

@@ -261,6 +261,9 @@ pub enum HooksState {
     On,
     /// The host's record says the copy is disabled.
     Off,
+    /// The host allowed the hooks of the copy as it was before an update, and holds them until a
+    /// person allows them again.
+    Held,
     /// The host keeps no record this can read.
     Unknown,
 }
@@ -288,7 +291,7 @@ impl HooksState {
         match self {
             Self::On => "on",
             Self::Off => "off",
-            Self::Unknown => "unknown",
+            Self::Held | Self::Unknown => "unknown",
         }
     }
 }

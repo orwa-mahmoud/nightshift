@@ -83,6 +83,17 @@ impl Watch {
         shift_log::note(&self.site, line);
     }
 
+    /// Tell the owner `message`: a notice in the shift, and their own notify command.
+    pub fn tell_owner(&self, message: &str) {
+        nightshift_infra::watch::park_minute(&self.site, message);
+        if self.notify.is_empty() {
+            return;
+        }
+        if let Some(wrong) = nightshift_infra::notify::ring(&self.notify, message) {
+            self.log(&format!("watchman: {wrong}"));
+        }
+    }
+
     /// Say that the revival came back after the session `how`, and how a person opens the
     /// conversation it works in, where the host has a command for it.
     pub fn revived(&self, how: &str) {

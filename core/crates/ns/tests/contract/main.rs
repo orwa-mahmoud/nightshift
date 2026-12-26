@@ -82,6 +82,7 @@ mod persons_app;
 mod plan_item;
 mod plan_new;
 mod plan_room;
+mod plugin_update;
 mod preflight_needs;
 mod profiles;
 mod progress;

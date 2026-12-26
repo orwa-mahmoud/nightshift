@@ -41,6 +41,13 @@ Once another session has the shift, the shift log and a notice say which, why, w
 and the command that opens it. A message in the first chat is then told the same, and that chat does no
 work of the shift. To bring the shift back there, the owner stops it and starts it again in that chat.
 
+## When Codex updates the plugin
+
+Codex can replace the plugin while a shift runs. The watchman brings the core the new copy names and goes
+on from it. Codex then holds the plugin's hooks until the owner trusts them again, in `/hooks` or the
+app's **Review hooks**: a session started before that works without the gate, the guards and live receipts,
+and the watchman tells the owner so. Trusting them is the owner's alone.
+
 ## The sandbox
 
 The watchman that Start launches runs inside Codex's sandbox, where Codex cannot be started again,

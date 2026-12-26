@@ -10,7 +10,10 @@ use std::path::PathBuf;
 
 use nightshift_infra::clock::epoch_now;
 
-use crate::support::{native_hook, native_watchman, set_modified, Fixture, HookCall, WatchCall};
+use crate::support::{
+    copy_tree, native_hook, native_watchman, plugin_root, set_modified, Fixture, HookCall,
+    WatchCall,
+};
 
 const CHAT: &str = "0e6b6f0e-1111-4222-8333-444455556666";
 const OTHER: &str = "0e6b6f0e-7777-4222-8333-444455556666";
@@ -280,4 +283,29 @@ fn an_agent_that_ends_wakes_the_chat_that_waited_for_it() {
     fs::remove_file(n.home("said")).expect("what was said");
     n.watch();
     assert!(!n.home("said").exists(), "{}", n.calls());
+}
+
+/// Codex runs a plugin's hooks only while its files are the ones the owner trusted, so a session the
+/// watchman starts after an update works without them until the owner trusts them again.
+#[test]
+fn the_owner_is_told_that_codex_holds_the_hooks_of_an_updated_plugin() {
+    let n = Night::new("codex-held", false);
+    let copy = n.home(".codex/plugins/cache/nightshift/nightshift/new");
+    copy_tree(&plugin_root(), &copy, &|_| false);
+    write(
+        &copy.join("runtime/core-locations"),
+        concat!(env!("CARGO_BIN_EXE_ns"), "\n"),
+    );
+    write(
+        &n.home(".codex/config.toml"),
+        "[plugins.\"nightshift@nightshift\"]\nenabled = true\n[hooks.state.\"nightshift@nightshift:hooks/codex/hooks.json:stop:0:0\"]\ntrusted_content_hash = \"sha256:before\"\n",
+    );
+    n.watch();
+    n.watch();
+    let notices = fs::read_dir(n.f.project.join(".nightshift/shifts/night/inbox/decisions"))
+        .expect("the notices")
+        .filter_map(|e| fs::read_to_string(e.ok()?.path()).ok())
+        .filter(|t| t.contains("The plugin changed since its hooks were last allowed"))
+        .count();
+    assert_eq!(notices, 1, "{}", n.log());
 }

@@ -319,12 +319,7 @@ impl Codex {
         ));
         let shift = w.site.selected_shift().unwrap_or_default();
         let message = format!("The shift {shift} goes on in another Codex session, {session}, and no longer in its own chat. Why: {why}. Once that session has stopped, this opens it: `{open}`");
-        watch::park_minute(&w.site, &message);
-        if !w.notify.is_empty() {
-            if let Some(wrong) = nightshift_infra::notify::ring(&w.notify, &message) {
-                w.log(&format!("watchman: {wrong}"));
-            }
-        }
+        w.tell_owner(&message);
         self.told_of = session;
     }
 

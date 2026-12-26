@@ -107,7 +107,8 @@ impl HostAdapter for Codex {
         }
         match codex_trust::fingerprint(root) {
             Ok(now) if fingerprints.contains(&now) => HooksState::On,
-            _ => HooksState::Unknown,
+            Ok(_) => HooksState::Held,
+            Err(_) => HooksState::Unknown,
         }
     }
 
