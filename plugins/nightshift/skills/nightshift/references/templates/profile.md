@@ -22,7 +22,7 @@ Checks: languages/rust
 Checks run: after each item
 Commands it may not run: `git push`
 Text it may not commit: `(api[_-]?key|secret|password)`
-Folders Git never touches: `.env .aws`
+Folders Git never touches: `.aws .env`
 ```
 
 Plan item, Plan contract, Receipt, Morning report and Checks name the key of one entry in its
