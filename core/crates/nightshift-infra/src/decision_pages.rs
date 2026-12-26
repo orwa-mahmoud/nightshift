@@ -62,6 +62,16 @@ pub fn filed(text: &str) -> String {
     })
 }
 
+/// Warn about each decision file in `dir` that is not among the `known` ones yet.
+fn warn_new(dir: &Path, known: &mut HashSet<PathBuf>) {
+    for file in crate::named_files::files(dir) {
+        if !known.contains(&file) {
+            warn_shape(&file);
+            known.insert(file);
+        }
+    }
+}
+
 /// Write every bullet below the parking lot's rule as its own decision file. The caller holds the
 /// site lock.
 ///
@@ -85,12 +95,7 @@ pub fn import(site: &Site) -> Result<Import, String> {
         match store(site, &bullet) {
             Ok(()) => {
                 if let Some(dir) = &parked {
-                    for file in crate::named_files::files(dir) {
-                        if !known.contains(&file) {
-                            warn_shape(&file);
-                            known.insert(file);
-                        }
-                    }
+                    warn_new(dir, &mut known);
                 }
             }
             Err(StoreError::Kept) => kept.push(bullet),

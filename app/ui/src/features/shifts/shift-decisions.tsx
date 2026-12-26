@@ -22,7 +22,7 @@ import { StateView } from "@shared/ui/StateView";
 import { useWho } from "@shared/who";
 import { IconGavel } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import type { ListView } from "./list-view";
 import { movedDecisions, movedPath } from "./moved-work";
@@ -126,6 +126,21 @@ const MissingDecision = ({ title }: Readonly<{ title: string | null }>) => {
   );
 };
 
+/** A decision's state in the table. */
+const stateCell = (missing: string) => (row: DecisionRow): ReactNode => (row.kind === "decision" ? <DecisionStateBadge decision={row.decision} /> : missing);
+
+/** A decision's labels in the table. */
+const labelsCell = (labels: ReturnType<typeof useLabels>) => (row: DecisionRow): ReactNode => (row.kind === "decision" ? <DecisionLabels decision={row.decision} labels={labels} /> : null);
+
+/** What a person can do with a decision, in the table. */
+const actionsCell = ({ onOpen, onFull }: Readonly<Pick<Props, "onOpen" | "onFull">>) => (row: DecisionRow): ReactNode =>
+  row.kind === "decision" ? (
+    <Group gap={4} wrap="nowrap">
+      <QuickAnswers decision={row.decision} onOpen={onOpen} oneLine />
+      <FullView decision={row.decision} onFull={onFull} />
+    </Group>
+  ) : null;
+
 /** A shift's decisions on the project's own decision cards, or as a table; one whose record is missing says so. */
 export const ShiftDecisionCards = ({ projectId, found, only, empty, onOpen, onFull, layout }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
@@ -158,9 +173,9 @@ export const ShiftDecisionCards = ({ projectId, found, only, empty, onOpen, onFu
         header: tDecisions("columns.status"),
         sortable: true,
         sortValue: (row) => (row.kind === "decision" ? row.decision.state : ""),
-        accessor: (row) => (row.kind === "decision" ? <DecisionStateBadge decision={row.decision} /> : t("decisionMissing")),
+        accessor: stateCell(t("decisionMissing")),
       },
-      { key: "labels", header: tDecisions("columns.labels"), accessor: (row) => (row.kind === "decision" ? <DecisionLabels decision={row.decision} labels={labels} /> : null) },
+      { key: "labels", header: tDecisions("columns.labels"), accessor: labelsCell(labels) },
       {
         key: "item",
         header: tDecisions("columns.item"),
@@ -191,13 +206,7 @@ export const ShiftDecisionCards = ({ projectId, found, only, empty, onOpen, onFu
       {
         key: "actions",
         header: tCommon("columns.actions"),
-        accessor: (row) =>
-          row.kind === "decision" ? (
-            <Group gap={4} wrap="nowrap">
-              <QuickAnswers decision={row.decision} onOpen={onOpen} oneLine />
-              <FullView decision={row.decision} onFull={onFull} />
-            </Group>
-          ) : null,
+        accessor: actionsCell({ onOpen, onFull }),
       },
     ],
     [format, labels, onFull, onOpen, t, tCommon, tDecisions, who],
@@ -208,39 +217,39 @@ export const ShiftDecisionCards = ({ projectId, found, only, empty, onOpen, onFu
     ) : (
       <MissingDecision title={row.title} />
     );
+  const list =
+    layout === undefined ? (
+      <CardGrid wide>
+        {rows.map((row) =>
+          row.kind === "decision" ? (
+            <ListCard key={row.key} onOpen={() => { onOpen(row.decision); }}>
+              {card(row)}
+            </ListCard>
+          ) : (
+            <ListCard key={row.key}>
+              {card(row)}
+            </ListCard>
+          ),
+        )}
+      </CardGrid>
+    ) : (
+      <CatalogTable<DecisionRow>
+        tableId={`shift-decisions-${projectId}`}
+        label={t("tabs.decisions")}
+        rows={rows}
+        rowKey={(row) => row.key}
+        onRowClick={(row) => {
+          if (row.kind === "decision") onOpen(row.decision);
+        }}
+        columns={columns}
+        card={card}
+        toolsIn="list"
+        layout={layout}
+      />
+    );
   return (
     <QueryState isPending={found.isPending} error={found.error} hasData={found.hasData} onRetry={found.refetch}>
-      {rows.length === 0 ? (
-        <StateView state={{ kind: "empty", message: empty }} />
-      ) : layout === undefined ? (
-        <CardGrid wide>
-          {rows.map((row) =>
-            row.kind === "decision" ? (
-              <ListCard key={row.key} onOpen={() => { onOpen(row.decision); }}>
-                {card(row)}
-              </ListCard>
-            ) : (
-              <ListCard key={row.key}>
-                {card(row)}
-              </ListCard>
-            ),
-          )}
-        </CardGrid>
-      ) : (
-        <CatalogTable<DecisionRow>
-          tableId={`shift-decisions-${projectId}`}
-          label={t("tabs.decisions")}
-          rows={rows}
-          rowKey={(row) => row.key}
-          onRowClick={(row) => {
-            if (row.kind === "decision") onOpen(row.decision);
-          }}
-          columns={columns}
-          card={card}
-          toolsIn="list"
-          layout={layout}
-        />
-      )}
+      {rows.length === 0 ? <StateView state={{ kind: "empty", message: empty }} /> : list}
     </QueryState>
   );
 };

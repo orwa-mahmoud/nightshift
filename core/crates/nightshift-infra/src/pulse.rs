@@ -682,43 +682,28 @@ fn remember_pulse(
 /// Every notice for the session that owns the shift: an agent that is gone, messages, unanswered phone questions, the
 /// receipt lines, then a budget just spent.
 fn notices(site: &Site) -> String {
+    let when = |holds: bool, notice: &dyn Fn(&Site) -> String| {
+        if holds {
+            notice(site)
+        } else {
+            String::new()
+        }
+    };
     let receipts_part = receipts_notice(site).unwrap_or_default();
     let budget_part = budget_check(site).unwrap_or_default();
     let agent = agents::is_agent(site);
-    let checks_part = if armed(site) && !agent && !exists(site.path("stop")) {
-        checks::notice(site)
-    } else {
-        String::new()
-    };
-    let settings_part = if armed(site) && !exists(site.path("stop")) {
-        settings::notice(site, agent)
-    } else {
-        String::new()
-    };
-    let gone_part = if armed(site) && !agent && !exists(site.path("stop")) {
-        gone::notice(site)
-    } else {
-        String::new()
-    };
-    let worktrees = if armed(site) && !agent && !exists(site.path("stop")) {
-        crate::worktree_choice::notice(site)
-    } else {
-        String::new()
-    };
+    let works = armed(site) && !exists(site.path("stop"));
+    let coordinates = works && !agent;
+    let checks_part = when(coordinates, &checks::notice);
+    let settings_part = when(works, &|site| settings::notice(site, agent));
+    let gone_part = when(coordinates, &gone::notice);
+    let worktrees = when(coordinates, &crate::worktree_choice::notice);
     let messages = message_notice(site);
     let ask = ask_owner_notice(site);
     // A question or a request on a receipt, of this shift or an earlier one, reaches the shift.
-    let comments = if armed(site) && !exists(site.path("stop")) {
-        crate::reviews::notice(site)
-    } else {
-        String::new()
-    };
+    let comments = when(works, &crate::reviews::notice);
     // A person's choice among an item's candidates reaches the shift that merges it.
-    let verdicts = if armed(site) && !exists(site.path("stop")) {
-        crate::competition::notice(site)
-    } else {
-        String::new()
-    };
+    let verdicts = when(works, &crate::competition::notice);
     [
         gone_part,
         worktrees,

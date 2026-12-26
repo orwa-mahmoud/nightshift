@@ -299,27 +299,44 @@ impl Gathered {
         self.prev_note = decode(extra(line.raw, "note"));
     }
 
+    /// Show the figures nobody measured as such: a nought of a session that measured nothing is a
+    /// dash, and one `counted` with another item is empty.
+    fn leave_out_unmeasured(line: &mut Line<'_>, owner: &(bool, String), counted: bool) {
+        let run = shift_of(line.raw);
+        let blank = owner.0 && line.ended == "ticked" && (run.is_empty() || run == owner.1);
+        if blank && blank_zero(&line.tokens.iter().map(String::as_str).collect::<Vec<_>>()) {
+            for figure in line.tokens.iter_mut().filter(|f| *f == "0") {
+                "-".clone_into(figure);
+            }
+        }
+        if counted {
+            for figure in line.tokens.iter_mut().filter(|f| *f == "-") {
+                figure.clear();
+            }
+        }
+    }
+
+    /// The cell that says what ran the session, whose host is kept among those seen.
+    fn ran(&mut self, host: &str, effort: &str) -> String {
+        if host.is_empty() {
+            return "—".to_owned();
+        }
+        let pair = format!("{host}\t{effort}");
+        let words = ran_words(&format!("{pair}\n"));
+        if !self.hosts_seen.contains(&pair) {
+            self.hosts_seen.push(pair);
+        }
+        words
+    }
+
     fn session(&mut self, raw: &str, owner: &(bool, String), lt: &dyn Fn(&str) -> String) {
         let mut line = Line::read(raw);
         self.n += 1;
         self.budget(&line, lt);
         self.person(&decode(extra(raw, BY_FIELD)));
-        let run = shift_of(raw);
-        let blank = owner.0 && line.ended == "ticked" && (run.is_empty() || run == owner.1);
-        if blank && blank_zero(&line.tokens.iter().map(String::as_str).collect::<Vec<_>>()) {
-            for v in &mut line.tokens {
-                if v == "0" {
-                    "-".clone_into(v);
-                }
-            }
-        }
         let turns = read_turns(raw, &mut self.shared_list);
         let counted = stretch::counted_with(raw);
-        if counted.is_some() {
-            for figure in line.tokens.iter_mut().filter(|f| *f == "-") {
-                figure.clear();
-            }
-        }
+        Self::leave_out_unmeasured(&mut line, owner, counted.is_some());
         let cells = self.tokens(&line.tokens, &turns);
         let working = if counted.is_some() && !is_count(&line.work) {
             "—".to_owned()
@@ -331,20 +348,12 @@ impl Gathered {
         if counted.is_some() {
             self.counted = counted;
         }
-        let (host, effort) = (extra(raw, "host"), extra(raw, "effort"));
-        let pair = format!("{host}\t{effort}");
-        if !host.is_empty() && !self.hosts_seen.contains(&pair) {
-            self.hosts_seen.push(pair.clone());
-        }
+        let host = extra(raw, "host");
+        let ran = self.ran(host, extra(raw, "effort"));
         let sid: String = if line.sid == "-" {
             "—".to_owned()
         } else {
             line.sid.chars().take(8).collect()
-        };
-        let ran = if host.is_empty() {
-            "—".to_owned()
-        } else {
-            ran_words(&format!("{pair}\n"))
         };
         let lead = format!(
             "| {} | {sid} | {ran} | {} | {} | {working} | {pcell}",
@@ -432,6 +441,26 @@ pub fn section(data: &str, ctx: &Context<'_>) -> String {
     out
 }
 
+/// The hosts the item's sessions ran on, in words.
+fn hosts_line(g: &Gathered) -> String {
+    let hosts = g
+        .hosts_seen
+        .iter()
+        .filter(|l| !l.trim().is_empty())
+        .filter_map(|l| {
+            let base = l.split('\t').next().unwrap_or("").replacen('/', " ", 1);
+            let base = base.strip_suffix(" -").map_or(base.clone(), str::to_owned);
+            (!base.is_empty()).then_some(base)
+        })
+        .collect::<Vec<_>>()
+        .join("; ");
+    if hosts.is_empty() {
+        "unknown".to_owned()
+    } else {
+        hosts
+    }
+}
+
 /// The Tokens part, and whether the item has no figure at all.
 fn tokens_block(g: &Gathered, ctx: &Context<'_>, word: &str) -> (String, bool) {
     let t = &g.totals;
@@ -483,22 +512,7 @@ fn tokens_block(g: &Gathered, ctx: &Context<'_>, word: &str) -> (String, bool) {
             .collect();
         put!(out, "<!-- shared {} {} -->\n", enc(key), cells.join(" "));
     }
-    let hostline = g
-        .hosts_seen
-        .iter()
-        .filter(|l| !l.trim().is_empty())
-        .filter_map(|l| {
-            let base = l.split('\t').next().unwrap_or("").replacen('/', " ", 1);
-            let base = base.strip_suffix(" -").map_or(base.clone(), str::to_owned);
-            (!base.is_empty()).then_some(base)
-        })
-        .collect::<Vec<_>>()
-        .join("; ");
-    let hostline = if hostline.is_empty() {
-        "unknown".to_owned()
-    } else {
-        hostline
-    };
+    let hostline = hosts_line(g);
     let first_host = hostline.split(' ').next().unwrap_or("");
     put!(
         out,

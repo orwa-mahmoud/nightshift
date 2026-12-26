@@ -314,6 +314,30 @@ fn verdict_after_limits(w: &Watch, verdict: String) -> String {
     verdict
 }
 
+/// The verdict once a usage limit that resets too far away to wait for is counted.
+fn held_by_far_limit(
+    w: &Watch,
+    pace: &mut Pace,
+    verdict: String,
+    reset: Option<i64>,
+    record: &Path,
+) -> String {
+    match verdict.as_str() {
+        "alive" => pace.limit_far_reset = None,
+        "wait" | "auto-continue" | "idle" | "limited" => {
+            if pace.limit_far_reset.is_none() {
+                let far = reset.unwrap_or_else(|| coordinator::limit_reset(w.host, record));
+                pace.limit_far_reset = coordinator::reset_too_far(&w.site, far).then_some(far);
+            }
+            if pace.limit_far_reset.is_some() {
+                return "limit-far".into();
+            }
+        }
+        _ => {}
+    }
+    verdict
+}
+
 fn revive_or_stand_by(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace) -> Wake {
     if waits_for_agents(w, h, pace) {
         return Wake::Next;
@@ -339,21 +363,7 @@ fn revive_or_stand_by(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace) -> 
         }
         coordinator::Decision::Stay => {}
     }
-    match verdict.as_str() {
-        "alive" => pace.limit_far_reset = None,
-        "wait" | "auto-continue" | "idle" | "limited" => {
-            if pace.limit_far_reset.is_none() {
-                let far = reset.unwrap_or_else(|| coordinator::limit_reset(w.host, &record));
-                if coordinator::reset_too_far(&w.site, far) {
-                    pace.limit_far_reset = Some(far);
-                }
-            }
-            if pace.limit_far_reset.is_some() {
-                verdict = "limit-far".into();
-            }
-        }
-        _ => {}
-    }
+    verdict = held_by_far_limit(w, pace, verdict, reset, &record);
     let detail = reset.take().map_or_default(|r| r.to_string());
     if matches!(verdict.as_str(), "wedge" | "limited" | "dead" | "idle") {
         if let Some(message) = watch::hooks_held(&w.site, w.host) {

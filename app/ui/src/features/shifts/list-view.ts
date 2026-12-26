@@ -7,7 +7,7 @@ export type ListView = (typeof LIST_VIEWS)[number];
 /** Where this browser keeps the choice, for the lists of every shift. */
 const KEPT = "nightshift.shift.lists";
 
-const isListView = (value: unknown): value is ListView => LIST_VIEWS.some((view) => view === value);
+const isListView = (value: unknown): value is ListView => (LIST_VIEWS as readonly unknown[]).includes(value);
 
 /** Cards or a table for a shift's lists, as the person last chose in this browser. */
 export const useListView = (): readonly [ListView, (view: ListView) => void] => {

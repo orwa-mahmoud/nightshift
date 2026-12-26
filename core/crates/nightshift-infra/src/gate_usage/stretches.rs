@@ -65,30 +65,24 @@ fn worked_by_another(site: &Site, receipt: &Path) -> bool {
         .any(|by| !by.is_empty() && by != own)
 }
 
-/// Remember each item whose receipt was written for the first time since the last look, with the
-/// stretch it was written in, and each of `closed`, ticked with no receipt at all. What was there
-/// when the record begins is known, and says nothing.
-///
-/// # Errors
-/// A record could not be read or written.
-pub(super) fn note(site: &Site, closed: &[String]) -> io::Result<()> {
-    let before = kept(site)?;
-    let watched = before.is_some();
-    let mut all = before.unwrap_or_default();
+/// Add to `all` each item whose receipt is there for the first time, and each of `closed`, and give
+/// the places of those that ask for a stretch of their own, which only a record already `watched`
+/// can say.
+fn add_new(site: &Site, all: &mut Vec<First>, closed: &[String], watched: bool) -> Vec<usize> {
     let held = crate::agents::held_items(site, &site.selected_shift().unwrap_or_default());
     let mut fresh = Vec::new();
-    let known = all.len();
     for item in punch::items(&crate::punch_file::text(site)) {
         if all.iter().any(|one| one.label == item.label) || held.contains(&item.id) {
             continue;
         }
         let receipt = receipts::path(site, &item.label, Some(item.id.as_str()));
         let says = words(&receipt);
-        let new = closed.contains(&item.label) || item.state == ItemState::Open;
-        if says.is_empty() && !closed.contains(&item.label) {
+        let is_closed = closed.contains(&item.label);
+        if says.is_empty() && !is_closed {
             continue;
         }
-        let asks = watched && new && !worked_by_another(site, &receipt);
+        let is_new = is_closed || item.state == ItemState::Open;
+        let asks = watched && is_new && !worked_by_another(site, &receipt);
         if asks {
             fresh.push(all.len());
         }
@@ -100,6 +94,21 @@ pub(super) fn note(site: &Site, closed: &[String]) -> io::Result<()> {
             later: None,
         });
     }
+    fresh
+}
+
+/// Remember each item whose receipt was written for the first time since the last look, with the
+/// stretch it was written in, and each of `closed`, ticked with no receipt at all. What was there
+/// when the record begins is known, and says nothing.
+///
+/// # Errors
+/// A record could not be read or written.
+pub(super) fn note(site: &Site, closed: &[String]) -> io::Result<()> {
+    let before = kept(site)?;
+    let watched = before.is_some();
+    let mut all = before.unwrap_or_default();
+    let known = all.len();
+    let fresh = add_new(site, &mut all, closed, watched);
     if !fresh.is_empty() {
         split_at_last_writing(site, &mut all)?;
         let next = usage::mark_count(site) + 1;

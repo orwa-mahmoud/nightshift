@@ -719,6 +719,57 @@ impl HostNote {
     }
 }
 
+impl Connection {
+    /// A connection of a person's own that says nothing yet.
+    fn written_by_person(id: &str) -> Self {
+        Self {
+            id: id.to_owned(),
+            kind: Kind::Custom,
+            provider: None,
+            label: None,
+            key_variable: None,
+            environment: Vec::new(),
+            models: Vec::new(),
+            origin: Origin::Configured,
+        }
+    }
+
+    /// Lay what a person wrote over it. `host_key` is the variable the host reads its API key from
+    /// and the provider it goes to.
+    fn lay_over(
+        &mut self,
+        written: &ConnectionNote,
+        host_key: Option<&(Option<String>, Option<String>)>,
+    ) {
+        if written.provider.is_some() {
+            self.provider.clone_from(&written.provider);
+        }
+        if written.label.is_some() {
+            self.label.clone_from(&written.label);
+        }
+        if self.kind == Kind::Custom {
+            self.key_variable.clone_from(&written.key_variable);
+            let own_key = host_key.filter(|(variable, _)| {
+                self.key_variable == *variable && written.environment.is_empty()
+            });
+            if let Some((_, provider)) = own_key {
+                self.kind = Kind::ApiKey;
+                self.provider = self.provider.take().or_else(|| provider.clone());
+            }
+        }
+        self.environment.clone_from(&written.environment);
+        self.models
+            .extend(written.models.iter().map(|(model, m)| Model {
+                alias: m.alias.clone(),
+                context_window: m.context_window,
+                capabilities: m.capabilities.clone().unwrap_or_default(),
+                efforts: m.efforts.clone().unwrap_or_default(),
+                origin: Origin::Configured,
+                ..Model::discovered(model)
+            }));
+    }
+}
+
 /// A host's connections as a person uses them: the ones the host has, with what was written about
 /// them laid over, then the person's own, each with the models written for it. One of their own that
 /// is only a key in the variable the host reads its API key from is another API key of the host.
@@ -734,45 +785,10 @@ pub fn merged(built_in: Vec<Connection>, note: Option<&HostNote>) -> Vec<Connect
         .map(|c| (c.key_variable.clone(), c.provider.clone()));
     for (id, written) in &note.connections {
         let at = out.iter().position(|c| &c.id == id).unwrap_or_else(|| {
-            out.push(Connection {
-                id: id.clone(),
-                kind: Kind::Custom,
-                provider: None,
-                label: None,
-                key_variable: None,
-                environment: Vec::new(),
-                models: Vec::new(),
-                origin: Origin::Configured,
-            });
+            out.push(Connection::written_by_person(id));
             out.len() - 1
         });
-        let c = &mut out[at];
-        if written.provider.is_some() {
-            c.provider.clone_from(&written.provider);
-        }
-        if written.label.is_some() {
-            c.label.clone_from(&written.label);
-        }
-        if c.kind == Kind::Custom {
-            c.key_variable.clone_from(&written.key_variable);
-            if let Some((variable, provider)) = &host_key {
-                if c.key_variable == *variable && written.environment.is_empty() {
-                    c.kind = Kind::ApiKey;
-                    c.provider = c.provider.take().or_else(|| provider.clone());
-                }
-            }
-        }
-        c.environment.clone_from(&written.environment);
-        for (model, m) in &written.models {
-            c.models.push(Model {
-                alias: m.alias.clone(),
-                context_window: m.context_window,
-                capabilities: m.capabilities.clone().unwrap_or_default(),
-                efforts: m.efforts.clone().unwrap_or_default(),
-                origin: Origin::Configured,
-                ..Model::discovered(model)
-            });
-        }
+        out[at].lay_over(written, host_key.as_ref());
     }
     out
 }

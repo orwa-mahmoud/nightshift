@@ -268,6 +268,27 @@ impl Codex {
         self.refused.push(format!("it could not be {how} ({why})"));
     }
 
+    /// Wake `chat`, which is open in Codex, to go on with the shift; `None` when it stays silent.
+    fn wake_to_go_on(&mut self, w: &Watch, chat: &str) -> Option<Spawned> {
+        let woken = if self.stays_silent(chat) {
+            Woken::Silent(self.silent.as_ref().map_or_default(|s| s.why.clone()))
+        } else {
+            let words = w.prompt_resume.shown();
+            self.wake(w, chat, &words)
+        };
+        match woken {
+            Woken::GoesOn => {
+                self.woke = true;
+                Some(Spawned::Revived)
+            }
+            Woken::Cut => Some(Spawned::Aborted),
+            Woken::Silent(why) => {
+                self.refuse(w, "woken", chat, &why);
+                None
+            }
+        }
+    }
+
     /// Bring the shift back in a conversation it has already: the owner's own first, then the one that
     /// took it on. Each is woken where it is open in Codex, and resumed when it is not or stays
     /// silent.
@@ -284,19 +305,8 @@ impl Codex {
                 continue;
             }
             if codex_chat::is_open(chat) {
-                if self.stays_silent(chat) {
-                    let why = self.silent.as_ref().map_or_default(|s| s.why.clone());
-                    self.refuse(w, "woken", chat, &why);
-                } else {
-                    let words = w.prompt_resume.shown();
-                    match self.wake(w, chat, &words) {
-                        Woken::GoesOn => {
-                            self.woke = true;
-                            return Spawned::Revived;
-                        }
-                        Woken::Cut => return Spawned::Aborted,
-                        Woken::Silent(why) => self.refuse(w, "woken", chat, &why),
-                    }
+                if let Some(ended) = self.wake_to_go_on(w, chat) {
+                    return ended;
                 }
             }
             if is_limited(w) {

@@ -99,8 +99,22 @@ interface DecisionParts {
 /** The default a question ships with, as its record writes it: a `**Default:**` line of its own, or `· Default:` after the question. */
 const DEFAULT_APPLIED = /(?:^|\n|·)[ \t]*(?:\*\*)?default(?: applied)?(?:\*\*)?:(?:\*\*)?[ \t]*(\S[^\n]*)/i;
 
-/** The next ` · Label:` on the same line, which ends the default and stays with the question. */
-const NEXT_LABEL = /[ \t]+·[ \t]+(?:\*\*)?[^*\n:]+?(?:\*\*)?:/;
+const SEPARATOR = "·";
+
+/** A `Label:` or `**Label:**` at the start of a text. */
+const LABEL = /^(?:\*\*)?[^*\n:]+(?:\*\*)?:/;
+
+/** Where the next ` · Label:` on the line begins, which ends the default and stays with the question; -1 when there is none. */
+const nextLabelIn = (line: string): number => {
+  let at = line.indexOf(SEPARATOR);
+  while (at !== -1) {
+    const after = line.slice(at + SEPARATOR.length);
+    const label = after.trimStart();
+    if (at !== line.slice(0, at).trimEnd().length && label !== after && LABEL.test(label)) return at;
+    at = line.indexOf(SEPARATOR, at + SEPARATOR.length);
+  }
+  return -1;
+};
 
 /** Where a default sits in what was asked: its words, and the question with that clause and its separator taken out. */
 interface AppliedDefault {
@@ -113,17 +127,18 @@ const appliedIn = (asked: string): AppliedDefault | null => {
   const match = DEFAULT_APPLIED.exec(asked);
   const captured = match?.[1];
   if (match === null || captured === undefined) return null;
-  const next = NEXT_LABEL.exec(captured);
-  const words = (next === null ? captured : captured.slice(0, next.index)).trim();
+  const next = nextLabelIn(captured);
+  const words = (next === -1 ? captured : captured.slice(0, next)).trim();
   if (words === "") return null;
   const end = match.index + match[0].length;
   let from = match.index;
   // The `·` that introduces the default, and the spaces before it, leave with the default.
-  if (asked[from] === "·") {
+  if (asked[from] === SEPARATOR) {
     while (from > 0 && (asked[from - 1] === " " || asked[from - 1] === "\t")) from -= 1;
   }
-  const rest = next === null ? "" : captured.slice(next.index);
-  const question = `${asked.slice(0, from)}${rest}${asked.slice(end)}`.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  const rest = next === -1 ? "" : ` ${captured.slice(next)}`;
+  const lines = `${asked.slice(0, from)}${rest}${asked.slice(end)}`.split("\n").map((line) => line.trimEnd());
+  const question = lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
   return { words, question };
 };
 

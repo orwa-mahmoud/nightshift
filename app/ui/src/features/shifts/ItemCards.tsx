@@ -10,7 +10,7 @@ import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardTitle } from "@shared/table/CardTitle";
 import { lineCell, wordsCell } from "@shared/table/cells";
 import { StateView } from "@shared/ui/StateView";
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentsAtWork } from "./AgentsAtWork";
 import type { AtWork } from "./at-work";
@@ -121,6 +121,14 @@ const ItemCard = ({ projectId, row }: Readonly<{ projectId: string; row: ItemRow
   );
 };
 
+/** An item of the list as a card. */
+const itemCard = (projectId: string) => (row: ItemRow): ReactNode => <ItemCard projectId={projectId} row={row} />;
+
+/** An item's state in the table. */
+const standingCell = (projectId: string) => ({ item, draft, since }: ItemRow): ReactNode => (
+  <ItemStanding projectId={projectId} item={item} draft={draft} working={item.state === ITEM_STATES.open && since !== undefined} />
+);
+
 /** A shift's items in the order of its list, as cards or as a table. */
 export const ItemCards = ({ projectId, shift, work, cast, timeline, pace, layout, onOpen }: Readonly<{ projectId: string; shift: ShiftDetail; work: AtWork; cast: Cast; timeline: TimelineResponse | undefined; pace: ShiftPace; layout: ListView; onOpen: (receiptId: string) => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
@@ -159,7 +167,7 @@ export const ItemCards = ({ projectId, shift, work, cast, timeline, pace, layout
         header: t("columns.state"),
         sortable: true,
         sortValue: (row) => row.item.state,
-        accessor: (row) => <ItemStanding projectId={projectId} item={row.item} draft={row.draft} working={row.item.state === ITEM_STATES.open && row.since !== undefined} />,
+        accessor: standingCell(projectId),
       },
       { key: "who", header: t("listColumns.who"), sortable: true, sortValue: (row) => row.chips.map((chip) => chip.label).join(", "), accessor: lineCell((row: ItemRow) => row.chips.map((chip) => chip.label).join(", ")) },
       {
@@ -183,7 +191,7 @@ export const ItemCards = ({ projectId, shift, work, cast, timeline, pace, layout
         if (row.item.receiptId !== null) onOpen(row.item.receiptId);
       }}
       columns={columns}
-      card={(row) => <ItemCard projectId={projectId} row={row} />}
+      card={itemCard(projectId)}
       toolsIn="list"
       layout={layout}
     />

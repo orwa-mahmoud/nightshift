@@ -39,7 +39,11 @@ const settingsOf = (text: string): Record<string, string> =>
 /** `base`, or with the first number from 2 on that makes it a word nothing has yet. */
 const freeOf = (base: string, separator: string, isTaken: (word: string) => boolean): string => {
   let word = base;
-  for (let count = 2; isTaken(word); count += 1) word = `${base}${separator}${String(count)}`;
+  let count = 1;
+  while (isTaken(word)) {
+    count += 1;
+    word = `${base}${separator}${String(count)}`;
+  }
   return word;
 };
 
@@ -77,8 +81,8 @@ export const ConnectionForm = ({ agent, connection, keychainAvailable, onDone }:
   const change = useAgentChange();
   const nameOf = useConnectionName();
   const [start] = useState(() => {
-    const names = agent.connections.filter(isAdded).map(nameOf);
-    return writtenOf(agent, connection, freeOf(t("connections.kind.api-key"), " ", (name) => names.includes(name)));
+    const names = new Set(agent.connections.filter(isAdded).map(nameOf));
+    return writtenOf(agent, connection, freeOf(t("connections.kind.api-key"), " ", (name) => names.has(name)));
   });
   const [more, setMore] = useState(false);
   const [written, setWritten] = useState(start);

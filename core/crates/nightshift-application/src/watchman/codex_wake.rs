@@ -5,6 +5,7 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use nightshift_domain::progress::Snapshot;
 use nightshift_infra::limits::{self, CodexTurn};
 use nightshift_infra::{clock, codex_chat, idle, owner_request, progress, shift_records, watch};
 
@@ -61,6 +62,28 @@ fn give_up(chat: &str, message: &str) -> Option<String> {
     }
 }
 
+/// Whether the shift moved since `before`, or since the message was `asked` for.
+fn has_moved(w: &Watch, before: &Snapshot, asked: i64) -> bool {
+    w.plain("ended")
+        || w.all_done()
+        || shift_records::pulse_epoch(&w.site).is_some_and(|at| at > asked)
+        || watch::moved_itself(&w.site, before)
+}
+
+/// What a turn that began says of the conversation; `None` while it says nothing yet.
+fn answer_of(w: &Watch, turn: &CodexTurn, rollout: &Path) -> Option<Woken> {
+    let silent = match turn {
+        CodexTurn::Works => return Some(Woken::GoesOn),
+        CodexTurn::Ended(error) if error.is_empty() => {
+            "its turn ended without going on with the shift".to_owned()
+        }
+        CodexTurn::Ended(error) => format!("its turn ended on an error ({error})"),
+        CodexTurn::Began if is_stuck(w, rollout) => "its turn stands still".to_owned(),
+        CodexTurn::Began | CodexTurn::Waited => return None,
+    };
+    Some(Woken::Silent(silent))
+}
+
 /// Put `words` in the queue of `chat`, which is open in Codex, and wait until it works on the shift
 /// or is known not to.
 pub(super) fn wake(w: &Watch, chat: &str, words: &str) -> Woken {
@@ -87,36 +110,22 @@ pub(super) fn wake(w: &Watch, chat: &str, words: &str) -> Woken {
             }
             return Woken::Cut;
         }
-        let moved = w.plain("ended")
-            || w.all_done()
-            || shift_records::pulse_epoch(&w.site).is_some_and(|at| at > asked)
-            || watch::moved_itself(&w.site, &before);
-        if moved {
+        if has_moved(w, &before, asked) {
             return Woken::GoesOn;
         }
-        match turn {
-            CodexTurn::Works => return Woken::GoesOn,
-            CodexTurn::Ended(error) if error.is_empty() => {
-                return Woken::Silent("its turn ended without going on with the shift".to_owned());
-            }
-            CodexTurn::Ended(error) => {
-                return Woken::Silent(format!("its turn ended on an error ({error})"));
-            }
-            CodexTurn::Began if is_stuck(w, &rollout) => {
-                return Woken::Silent("its turn stands still".to_owned());
-            }
-            CodexTurn::Began => {}
-            CodexTurn::Waited if Instant::now() < until => {}
-            CodexTurn::Waited if is_taken => {
-                return Woken::Silent("Codex took the message and began no turn".to_owned());
-            }
-            CodexTurn::Waited => {
-                if let Some(why) = give_up(chat, &message) {
-                    return Woken::Silent(why);
-                }
-                is_taken = true;
-                until = Instant::now() + begins_within();
-            }
+        if let Some(answer) = answer_of(w, &turn, &rollout) {
+            return answer;
         }
+        if turn != CodexTurn::Waited || Instant::now() < until {
+            continue;
+        }
+        if is_taken {
+            return Woken::Silent("Codex took the message and began no turn".to_owned());
+        }
+        if let Some(why) = give_up(chat, &message) {
+            return Woken::Silent(why);
+        }
+        is_taken = true;
+        until = Instant::now() + begins_within();
     }
 }

@@ -24,6 +24,35 @@ struct Opts {
     why: Option<String>,
 }
 
+impl Opts {
+    /// Take the value of the option `flag`; one that is not named here is the project's.
+    fn set(&mut self, flag: &str, value: String) {
+        match flag {
+            "--shift" => self.shift = Some(value),
+            "--worktree" => self.worktree = Some(value.into()),
+            "--losing" => self.losing = Some(value),
+            "--why" => self.why = Some(value).filter(|why| !why.trim().is_empty()),
+            _ => self.project = value.into(),
+        }
+    }
+
+    /// The options, once they go together.
+    fn checked(self) -> Result<Self, u8> {
+        if self.build && self.worktree.is_none() {
+            return Err(usage_error("--build needs --worktree PATH"));
+        }
+        if self.losing.is_some() && (self.worktree.is_none() || self.build) {
+            return Err(usage_error(
+                "--losing needs --worktree PATH, without --build",
+            ));
+        }
+        if self.why.is_some() && self.losing.is_none() {
+            return Err(usage_error("--why goes with --losing APPROVAL"));
+        }
+        Ok(self)
+    }
+}
+
 fn usage_error(message: &str) -> u8 {
     eprintln!("{VERB}: {message}");
     2
@@ -53,33 +82,12 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
                     .next()
                     .cloned()
                     .ok_or_else(|| usage_error(&format!("{flag} needs a value")))?;
-                if flag == "--shift" {
-                    o.shift = Some(value);
-                } else if flag == "--worktree" {
-                    o.worktree = Some(value.into());
-                } else if flag == "--losing" {
-                    o.losing = Some(value);
-                } else if flag == "--why" {
-                    o.why = Some(value).filter(|why| !why.trim().is_empty());
-                } else {
-                    o.project = value.into();
-                }
+                o.set(flag, value);
             }
             _ => return Err(usage_error(&format!("unknown argument: {flag}"))),
         }
     }
-    if o.build && o.worktree.is_none() {
-        return Err(usage_error("--build needs --worktree PATH"));
-    }
-    if o.losing.is_some() && (o.worktree.is_none() || o.build) {
-        return Err(usage_error(
-            "--losing needs --worktree PATH, without --build",
-        ));
-    }
-    if o.why.is_some() && o.losing.is_none() {
-        return Err(usage_error("--why goes with --losing APPROVAL"));
-    }
-    Ok(o)
+    o.checked()
 }
 
 /// Clear the build output of the worktree at `path`, and say what that did.

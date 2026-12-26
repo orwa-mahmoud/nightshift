@@ -25,7 +25,11 @@ export const installedText = (t: AgentsT, agent: AgentInfo): string => {
 export const useEntryName = (): ((host: string, id: string, connection: AgentConnection | undefined) => string) => {
   const title = useAgentTitle();
   const connectionName = useConnectionName();
-  return (host, id, connection) => (id === CONNECTION_IDS.signIn ? title(host) : `${title(host)} · ${connection === undefined ? id : connectionName(connection)}`);
+  return (host, id, connection) => {
+    if (id === CONNECTION_IDS.signIn) return title(host);
+    const name = connection === undefined ? id : connectionName(connection);
+    return `${title(host)} · ${name}`;
+  };
 };
 
 /** Keeps an agent's row current from an answer that already carries it. */

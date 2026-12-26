@@ -32,7 +32,7 @@ import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
 import { useQueries } from "@tanstack/react-query";
-import { memo, useMemo, useState } from "react";
+import { memo, type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AtWork } from "./at-work";
 import type { Cast } from "./floor/cast";
@@ -205,6 +205,9 @@ const ReceiptCard = ({ projectId, shift, receipt }: Readonly<{ projectId: string
   );
 };
 
+/** A receipt of the list as a card. */
+const receiptCard = (projectId: string, shift: ShiftDetail) => (receipt: ReceiptLink): ReactNode => <ReceiptCard projectId={projectId} shift={shift} receipt={receipt} />;
+
 /** The shift's receipts in reading order, each opening in full view, beside the evidence kept for them; a shift with no evidence gives them the whole width. */
 export const ReceiptList = ({ shift, projectId, work, cast, pace, layout, onOpen }: Readonly<{ shift: ShiftDetail; projectId: string; work: AtWork; cast: Cast; pace: ShiftPace; layout: ListView; onOpen: (receiptId: string) => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
@@ -283,7 +286,7 @@ export const ReceiptList = ({ shift, projectId, work, cast, pace, layout, onOpen
             rowKey={(receipt) => receipt.id}
             onRowClick={(receipt) => { onOpen(receipt.id); }}
             columns={columns}
-            card={(receipt) => <ReceiptCard projectId={projectId} shift={shift} receipt={receipt} />}
+            card={receiptCard(projectId, shift)}
             toolsIn="list"
             layout={layout}
           />
@@ -375,6 +378,17 @@ const SnagCard = memo(function SnagCard({ entry, links }: Readonly<{ entry: Snag
   );
 });
 
+/** A finding of the list as a card. */
+const snagCard = (links: BlockContext) => (entry: SnagEntry): ReactNode => <SnagCard entry={entry} links={links} />;
+
+/** A finding's evidence in the table. */
+const evidenceCell = (links: BlockContext) => ({ evidence }: SnagEntry): ReactNode =>
+  evidence === "" ? "" : (
+    <Box miw={320}>
+      <Blocks blocks={parseBlocks(evidence)} context={links} />
+    </Box>
+  );
+
 /** The snags a shift logged, as cards or as a table. */
 export const Snags = ({ projectId, shift, layout }: Readonly<{ projectId: string; shift: ShiftDetail; layout?: ListView }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
@@ -385,7 +399,7 @@ export const Snags = ({ projectId, shift, layout }: Readonly<{ projectId: string
   const columns = useMemo<ColumnInput<SnagEntry>[]>(
     () => [
       { key: "finding", header: t("listColumns.finding"), sortable: true, sortValue: (entry) => entry.title, accessor: wordsCell((entry: SnagEntry) => entry.title, 220) },
-      { key: "evidence", header: t("listColumns.evidence"), accessor: (entry) => (entry.evidence === "" ? "" : <Box miw={320}><Blocks blocks={parseBlocks(entry.evidence)} context={links} /></Box>) },
+      { key: "evidence", header: t("listColumns.evidence"), accessor: evidenceCell(links) },
       { key: "settled", header: t("listColumns.settled"), sortable: true, sortValue: (entry) => entry.disposition ?? "", accessor: wordsCell((entry: SnagEntry) => entry.disposition ?? t("findingCard.open"), 160) },
       { key: "day", header: t("listColumns.day"), sortable: true, sortValue: (entry) => entry.day, accessor: lineCell((entry: SnagEntry) => (entry.day === "" ? "" : format.calendarDate(entry.day))) },
     ],
@@ -413,7 +427,7 @@ export const Snags = ({ projectId, shift, layout }: Readonly<{ projectId: string
         rows={entries}
         rowKey={(entry) => keys.get(entry) ?? entry.text}
         columns={columns}
-        card={(entry) => <SnagCard entry={entry} links={links} />}
+        card={snagCard(links)}
         toolsIn="list"
         layout={layout}
       />
