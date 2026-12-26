@@ -64,7 +64,9 @@ Reading and answering changes nothing. Do what the feature does only when the ow
 ## Decide what to build
 
 - **plans** — Work waits as named plans, any number at once, each with its own rules, checks, settings, agents and
-  items. Rename, duplicate or delete one, or start one as a shift. → `ns plan --help`, `ns plan-new --help`,
+  items. Rename, duplicate or delete one, or start one as a shift. The plan of a review is named
+  `Follow up - <the reviewed shift's name>` and takes what the same review adds later; going through the open
+  decisions and snags of no one shift makes `Cleanup <date>`; a name the owner gives is used as given. → `ns plan --help`, `ns plan-new --help`,
   `ns plan-settings --help`, app: a project's Plans
 - **plan-room** — Designs the work in a conversation where nothing can be built: options, edge cases, risks, order,
   and a discussion that survives closing the chat. → skill plan, docs plan-room.md
