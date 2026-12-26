@@ -3,7 +3,7 @@ import { CONNECTION_IDS, CONNECTION_KINDS, CONNECTIONS, RUNTIME_STATES } from "@
 import { ACTION_KINDS } from "@contracts/catalog";
 import { modelConnectionKey } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
-import { Alert, Badge, Group, Skeleton, Stack, Text } from "@mantine/core";
+import { Alert, Badge, Group, Loader, Skeleton, Stack, Text } from "@mantine/core";
 import { HostMark } from "@shared/agents/HostMark";
 import { agentNamed, connectionsSaid } from "@shared/agents/named-agent";
 import { AGENT_STANDINGS, type AgentEntry, connectionStanding, isAdded, useAgents } from "@shared/agents/use-agents";
@@ -299,6 +299,8 @@ export const AgentsPage = () => {
   const remembered = overview.data?.remembered;
   const entries = agentEntries.flatMap((agent) => entriesOf(agent, remembered ?? {}));
   const isAsking = agentEntries.some(({ query }) => query.isPending);
+  /** An agent that may be on this computer too: it has not answered, and nothing of it is remembered to show meanwhile. */
+  const isLooking = agentEntries.some(({ host, query }) => query.isPending && (remembered?.[host] ?? []).length === 0);
   /** An agent that cannot be read and of which nothing is remembered has no entry to say so on. */
   const silent = agentEntries.filter(({ host, query }) => query.isError && query.data === undefined && (remembered?.[host] ?? []).length === 0);
   const columns = useMemo(() => entryColumns(t, nameOf), [t, overview.data]);
@@ -323,6 +325,12 @@ export const AgentsPage = () => {
             columns={columns}
             card={entryCard}
           />
+        )}
+        {entries.length > 0 && isLooking && (
+          <Group gap="xs" role="status">
+            <Loader size="xs" aria-hidden />
+            <Text size="sm" c="dimmed">{t("looking")}</Text>
+          </Group>
         )}
         {silent.map(({ host, query }) => (
           <StateView key={host} state={{ kind: "failed", message: t("unread", { agent: nameOf(host, CONNECTION_IDS.signIn, undefined) }), onRetry: () => { void query.refetch(); } }} />

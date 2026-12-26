@@ -187,6 +187,19 @@ describe("the agents screen", () => {
     expect(await within(await rowOf("Cursor")).findByTestId("agent-connection")).toHaveTextContent("Signed out");
   });
 
+  it("says that it is still looking while an agent seen for the first time has not answered", async () => {
+    let release: (() => void) | undefined;
+    held.set("cursor", new Promise<void>((resolve) => {
+      release = resolve;
+    }));
+    start();
+    await rowOf("Codex · API key");
+    expect(screen.getByRole("status")).toBeInTheDocument();
+    release?.();
+    await rowOf("Cursor");
+    await waitFor(() => { expect(screen.queryByRole("status")).toBeNull(); });
+  });
+
   it("gives a missing agent its install step where it is added, and a signed-out one its sign-in step", async () => {
     start();
     await rowOf("Cursor");

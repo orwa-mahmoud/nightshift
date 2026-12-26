@@ -254,6 +254,7 @@
     }
   },
   "noneYet": "No agent is connected yet. Add one to start.",
+  "looking": "Looking for more agents on this computer…",
   "unread": "{{agent}} could not be read.",
   "standing": {
     "missing": "Not installed",
