@@ -90,7 +90,6 @@
   },
   "filters": {
     "any": "Any",
-    "state": "State",
     "more": "Filters",
     "project": "Project",
     "shift": "Shift",
@@ -103,7 +102,6 @@
     "sort": "Sort by",
     "group": "Group by",
     "view": "Layout",
-    "clear": "Clear",
     "none": "No decision here names one.",
     "daysReversed": "This is before the first day.",
     "clearAll": "Clear the filters",

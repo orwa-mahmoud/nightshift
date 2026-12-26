@@ -18,6 +18,12 @@ export interface TreeFilter {
   readonly showHidden: boolean;
 }
 
+/** The filter that leaves nothing out. */
+export const EVERY_ENTRY: TreeFilter = { text: "", sources: [], showHidden: true };
+
+/** Whether a catalog holds an entry or a folder that is hidden for the team or for the person. */
+export const holdsHidden = ({ entries, groups }: Catalog): boolean => [...entries, ...groups].some((each) => each.hiddenFor.length > 0);
+
 /** The key of the folder above `key`; empty at the top level. */
 export const parentOf = (key: string): string => (key.includes("/") ? key.slice(0, key.lastIndexOf("/")) : "");
 

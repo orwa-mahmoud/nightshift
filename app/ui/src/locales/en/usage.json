@@ -53,7 +53,6 @@
     "model": "Model",
     "allModels": "All models",
     "noModel": "No model by that name",
-    "clear": "Clear filters",
     "empty": "No usage recorded for this filter.",
     "reversed": "Pick a first day on or before the last day.",
     "project": "Project",

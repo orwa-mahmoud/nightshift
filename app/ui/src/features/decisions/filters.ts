@@ -86,6 +86,16 @@ export const DEFAULT_FILTERS: DecisionFilters = {
   view: "cards",
 };
 
+/** A shift belongs to a project and an item to a shift, so letting go of one, or choosing another, lets go of the narrower ones. */
+export const WIDER = {
+  project: { project: "", shift: "", item: "" },
+  shift: { shift: "", item: "" },
+  item: { item: "" },
+} as const satisfies Record<string, Partial<DecisionFilters>>;
+
+/** The choices that shape the list and leave nothing out of it, which Clear keeps. */
+const SHAPES: readonly string[] = [FILTER_PARAMS.sort, FILTER_PARAMS.order, FILTER_PARAMS.group, FILTER_PARAMS.view];
+
 const oneOf = <T extends string>(choices: readonly T[], value: string | null, fallback: T): T => (choices as readonly string[]).includes(value ?? "") ? (value as T) : fallback;
 
 const read = (params: URLSearchParams): DecisionFilters => {
@@ -112,7 +122,8 @@ const read = (params: URLSearchParams): DecisionFilters => {
 
 /**
  * The page's filters, read from its address and written back to it, so a link opens the same view
- * and Back undoes a choice. A choice equal to the default leaves the address.
+ * and Back undoes a choice. A choice equal to the default leaves the address. Clear lets go of every
+ * filter and of the words, the state the page starts with among them, so every decision shows.
  */
 export const useDecisionFilters = (): { readonly filters: DecisionFilters; readonly set: (change: Partial<DecisionFilters>) => void; readonly clear: () => void } => {
   const [params, setParams] = useAddressParams();
@@ -139,19 +150,17 @@ export const useDecisionFilters = (): { readonly filters: DecisionFilters; reado
   const clear = useCallback(() => {
     setParams((current) => {
       const next = new URLSearchParams(current);
-      for (const name of [...Object.values(FILTER_PARAMS), FORMER_SHIFT_PARAM]) next.delete(name);
+      for (const name of [...Object.values(FILTER_PARAMS), FORMER_SHIFT_PARAM]) if (!SHAPES.includes(name)) next.delete(name);
+      next.set(FILTER_PARAMS.state, ALL_STATES);
       return next;
     });
   }, [setParams]);
   return { filters, set, clear };
 };
 
-/** The filters other than the state, the words and how the list is laid out: how many a person has set. */
-export const narrowedBy = (filters: DecisionFilters): number =>
-  [filters.project, filters.shift, filters.item, filters.by, filters.priorities, filters.tags, filters.parkedFrom, filters.parkedTo, filters.answeredFrom, filters.answeredTo].filter((value) => value !== "").length;
-
-/** Whether words or a narrowing filter leave decisions out of the state shown. */
-export const leavesSomeOut = (filters: DecisionFilters): boolean => filters.words !== "" || narrowedBy(filters) > 0;
+/** Whether words, or a filter other than the state, leave decisions out of the state shown. */
+export const leavesSomeOut = (filters: DecisionFilters): boolean =>
+  [filters.words, filters.project, filters.shift, filters.item, filters.by, filters.priorities, filters.tags, filters.parkedFrom, filters.parkedTo, filters.answeredFrom, filters.answeredTo].some((value) => value !== "");
 
 /** The decisions request the filters ask one project for: real decisions only, notices are read apart. */
 export const decisionQuery = (filters: DecisionFilters): string => {

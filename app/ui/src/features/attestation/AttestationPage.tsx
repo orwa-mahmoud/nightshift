@@ -6,6 +6,7 @@ import { useSettingsTrail } from "@shared/more-pages";
 import { projectChoices, useProjectNames } from "@shared/project-names";
 import { PROJECTS_LIST_PATH } from "@shared/project-tabs";
 import { readyProjects, useProjects } from "@shared/projects/use-projects";
+import type { ListFilters } from "@shared/table/active-filters";
 import { FilterPopover, ShapeTools } from "@shared/table/TableTools";
 import { IN_POPOVER } from "@shared/ui/in-popover";
 import { InPageBar, PageAction, PageHeading } from "@shared/ui/PageActions";
@@ -171,6 +172,13 @@ export const AttestationPage = () => {
       return next;
     }, { replace: true });
   };
+  const projectName = projectId === undefined ? "" : (names.get(projectId) ?? ready.find((project) => project.id === projectId)?.name ?? "");
+  const first = ready[0]?.id;
+  // The page always shows one project, so the choice has no way off; Clear goes back to the one it starts with.
+  const filters: ListFilters = {
+    active: [{ id: PROJECT_PARAM, name: t("project"), value: projectName }],
+    clear: first === undefined || projectId === first ? undefined : () => { choose(first); },
+  };
   return (
     <Stack gap="lg">
       <PageHeading name={t("title")} trail={trail} />
@@ -183,7 +191,7 @@ export const AttestationPage = () => {
             {ready.length > 1 && (
               <InPageBar slot="tools">
                 <ShapeTools>
-                  <FilterPopover active={projectId !== ready[0]?.id}>
+                  <FilterPopover filters={filters}>
                     <Select label={t("project")} data={projectChoices(ready, names)} value={projectId} onChange={choose} allowDeselect={false} w={260} comboboxProps={IN_POPOVER} />
                   </FilterPopover>
                 </ShapeTools>
@@ -191,7 +199,7 @@ export const AttestationPage = () => {
             )}
             {/* Which project it is stays in sight while its choice is put away. */}
             <Title order={2} size="h4" dir="auto">
-              {names.get(projectId) ?? ready.find((project) => project.id === projectId)?.name}
+              {projectName}
             </Title>
             <ProjectAttestation key={projectId} projectId={projectId} />
           </Stack>

@@ -90,7 +90,6 @@
   },
   "filters": {
     "any": "不限",
-    "state": "状态",
     "more": "筛选",
     "project": "项目",
     "shift": "班次",
@@ -103,7 +102,6 @@
     "sort": "排序方式",
     "group": "分组方式",
     "view": "布局",
-    "clear": "清除",
     "none": "这里没有决定提到这一项。",
     "daysReversed": "这一天早于起始日期。",
     "clearAll": "清除所有筛选",

@@ -178,10 +178,10 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   /** Why the list shows none: the filter hides them, nothing waits yet, or none is in that state. */
   const nothing = (): ViewState => {
     if (filter.isLabelled && every.some(filter.holds)) {
-      return { kind: "empty", message: t("emptyHidden"), action: { label: t("showAll"), onClick: () => { filter.narrow({ priorities: [], tags: [] }); } } };
+      return { kind: "empty", message: t("emptyHidden"), action: { label: t("showAll"), onClick: filter.clear } };
     }
     if (every.length === 0 || filter.state === DRAFT_STATES.open) return { kind: "empty", message: t("empty"), action: { label: t("new"), onClick: write } };
-    return { kind: "empty", message: t("emptyFound"), action: { label: t("showAll"), onClick: () => { filter.show(DRAFT_STATES.open); } } };
+    return { kind: "empty", message: t("emptyFound"), action: { label: t("showAll"), onClick: filter.clear } };
   };
 
   return (

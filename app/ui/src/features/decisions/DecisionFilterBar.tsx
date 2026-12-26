@@ -1,4 +1,4 @@
-import { ClearFilters, FilterPopover, SearchField, ShapeTools, SortMenu } from "@shared/table/TableTools";
+import { FilterPopover, SearchField, ShapeTools, SortMenu } from "@shared/table/TableTools";
 import { IN_POPOVER } from "@shared/ui/in-popover";
 import { InPageBar } from "@shared/ui/PageActions";
 import { DECISION_STATES } from "@contracts/plans";
@@ -14,7 +14,8 @@ import { IconLayoutGrid, IconTable } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import styles from "./decisions.module.css";
-import { DEFAULT_FILTERS, type DecisionFilters, GROUPS, narrowedBy, SORTS, STATE_CHOICES, type StateChoice, VIEWS } from "./filters";
+import { useActiveDecisionFilters } from "./active-filters";
+import { DEFAULT_FILTERS, type DecisionFilters, GROUPS, SORTS, STATE_CHOICES, type StateChoice, VIEWS, WIDER } from "./filters";
 
 /** What each narrowing filter can be set to, from the decisions there are. */
 export interface FilterOptions {
@@ -38,10 +39,11 @@ const NO_ANSWER = { by: "", answeredFrom: "", answeredTo: "" } as const;
 /** Which decisions show by how they stand, one state at a time or every one. */
 const StateFilter = ({ value, onChange }: Readonly<{ value: StateChoice; onChange: (state: StateChoice) => void }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
+  const { t: tCommon } = useTranslation();
   return (
-    <Input.Wrapper label={t("filters.state")} labelElement="div">
+    <Input.Wrapper label={tCommon("tableTools.state")} labelElement="div">
       <Chip.Group value={value} onChange={onChange}>
-        <Group gap={6} role="group" aria-label={t("filters.state")}>
+        <Group gap={6} role="group" aria-label={tCommon("tableTools.state")}>
           {STATE_CHOICES.map((state) => (
             <Chip key={state} value={state} size="sm" variant="light">
               {t(`state.${state}`)}
@@ -87,7 +89,7 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
     }, SEARCH_PAUSE_MS);
     return () => { clearTimeout(waiting); };
   }, [words, filters.words, onChange]);
-  const changed = (Object.keys(DEFAULT_FILTERS) as (keyof DecisionFilters)[]).some((name) => name !== "view" && filters[name] !== DEFAULT_FILTERS[name]);
+  const active = useActiveDecisionFilters({ filters, options, set: onChange, clear: onClear });
   const pick = (name: "shift" | "item" | "by" | "project", choices: readonly Choice[]) => (
     <Select
       label={t(`filters.${name}`)}
@@ -96,8 +98,7 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
       nothingFoundMessage={choices.length === 0 ? t("filters.none") : tCommon("states.noMatch")}
       value={filters[name] === "" ? null : filters[name]}
       onChange={(value) => {
-        // A shift belongs to a project and an item to a shift, so a wider choice lets go of the narrower ones.
-        onChange({ [name]: value ?? "", ...(name === "project" ? { shift: "", item: "" } : {}), ...(name === "shift" ? { item: "" } : {}) });
+        onChange({ ...(name === "by" ? {} : WIDER[name]), [name]: value ?? "" });
       }}
       clearable
       clearButtonProps={clearButton(t(`filters.${name}`))}
@@ -123,7 +124,7 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
               onChange: (group) => { onChange({ group: GROUPS.find((each) => each === group) ?? DEFAULT_FILTERS.group }); },
             }}
           />
-          <FilterPopover active={narrowedBy(filters) > 0 || filters.state !== DEFAULT_FILTERS.state}>
+          <FilterPopover filters={active}>
             <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm" w={{ base: 260, sm: 460 }}>
               <div className={styles.wide}>
                 <StateFilter value={filters.state} onChange={(state) => { onChange({ state, ...(state === DECISION_STATES.open ? NO_ANSWER : {}) }); }} />
@@ -148,7 +149,6 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
                 </>
               )}
             </SimpleGrid>
-            <ClearFilters label={t("filters.clear")} active={changed} onClear={onClear} />
           </FilterPopover>
         </ShapeTools>
         <ViewSwitch

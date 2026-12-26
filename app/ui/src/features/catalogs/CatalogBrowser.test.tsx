@@ -198,6 +198,17 @@ describe("the catalogs page", () => {
     await waitFor(() => { expect(screen.getAllByTestId("catalog-folder").map((folder) => folder.getAttribute("data-key"))).toEqual(["house"]); });
   });
 
+  it("shows every entry once the filters are cleared, the hidden ones among them", async () => {
+    serve(undefined, { catalogs: [{ ...GATES, entries: [...GATES.entries, entry("house/old", { title: "Old", source: CATALOG_SOURCES.team, hiddenFor: [CATALOG_SCOPES.team] })] }] });
+    await show();
+    expect(cards()).not.toContain("house/old");
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Yours" }));
+    await waitFor(() => { expect(cards()).not.toContain("languages/go"); });
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    await waitFor(() => { expect(cards()).toEqual(expect.arrayContaining(["languages/go", "house/old"])); });
+  });
+
   it("shows a broken entry's problem with its line, and opens it to be fixed", async () => {
     serve();
     await show();

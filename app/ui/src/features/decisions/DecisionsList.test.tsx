@@ -566,7 +566,16 @@ describe("the decisions list", () => {
     open("/decisions?q=nothing-like-it", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
     expect(await screen.findByText("No decision matches what you chose.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Clear the filters" }));
-    await waitFor(() => { expect(titles()).toHaveLength(2); });
+    await waitFor(() => { expect(titles()).toHaveLength(4); });
+  });
+
+  it("clears the state it opens on too, so every decision shows, and keeps the order, the grouping and the layout", async () => {
+    const router = open("/decisions?sort=title&order=asc&group=state&view=table", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
+    await waitFor(() => { expect(screen.getAllByTestId("decision-group")).toHaveLength(1); });
+    await userEvent.click(screen.getByRole("button", { name: "Filter" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Clear" }));
+    await waitFor(() => { expect(screen.getAllByTestId("decision-group").map((group) => group.getAttribute("data-group"))).toEqual(["Approved", "Ignored", "Open"]); });
+    expect(Object.fromEntries(new URLSearchParams(router.state.location.search))).toEqual({ state: "all", sort: "title", order: "asc", group: "state", view: "table" });
   });
 
   it("takes no words into an answer while it is on its way", async () => {

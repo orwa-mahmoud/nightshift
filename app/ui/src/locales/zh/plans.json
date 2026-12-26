@@ -1823,7 +1823,8 @@
         "file": "选择文件"
       },
       "pickPath": "从磁盘中选择：{{name}}"
-    }
+    },
+    "shown": "设置"
   },
   "historyRules": {
     "title": "正在使用的规则",

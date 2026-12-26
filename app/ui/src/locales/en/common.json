@@ -54,7 +54,9 @@
     "filter": "Filter",
     "all": "All",
     "layout": "Layout",
-    "group": "Group by"
+    "group": "Group by",
+    "clear": "Clear",
+    "state": "State"
   },
   "moreActions": "More actions",
   "pageInfo": "About this page",
