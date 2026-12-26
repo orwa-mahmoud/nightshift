@@ -91,6 +91,47 @@ describe("a decision sent to a plan as a follow-up", () => {
   });
 });
 
+describe("a decision's default", () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  const show = (text: string) => {
+    stubFetch(({ url }) => (url.endsWith("/labels") ? Response.json({ priorities: [], tags: [] }) : Response.json({ plans: [] })));
+    renderWithProviders(<MemoryRouter><DecisionView decision={{ ...DECISION, text }} onAnswered={() => undefined} /></MemoryRouter>);
+  };
+
+  it("takes `· Default:` out of the question and shows it in a box under the question", () => {
+    show("The form could not fill it. · Default: a text field that names the agents as its hint.");
+    expect(screen.getByTestId("decision-text").textContent).toBe("The form could not fill it.");
+    const box = screen.getByTestId("decision-applied");
+    expect(box).toHaveTextContent("Default:");
+    expect(box).toHaveTextContent("a text field that names the agents as its hint.");
+    expect(screen.getByTestId("decision-text").compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(box.compareDocumentPosition(screen.getByTestId("decision-status")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("shows a `**Default:**` line in the same box, and leaves the question whole", () => {
+    show("Renaming it would break the one reader.\n\n**Default:** keep the heading.");
+    expect(screen.getByTestId("decision-text").textContent).toBe("Renaming it would break the one reader.");
+    expect(screen.getByTestId("decision-applied")).toHaveTextContent("keep the heading.");
+    expect(screen.queryByTestId("decision-option")).toBeNull();
+  });
+
+  it("shows no box when the record names no default", () => {
+    show("Renaming it would break the one reader.");
+    expect(screen.getByTestId("decision-text").textContent).toBe("Renaming it would break the one reader.");
+    expect(screen.queryByTestId("decision-applied")).toBeNull();
+  });
+
+  it("keeps another option where it was, and keeps links in the question and in the default", () => {
+    show("See [the form](https://example.com/form).\n\n**Default:** keep [the list](https://example.com/list).\n**Rollback:** put the list back.");
+    expect(screen.getByTestId("decision-text").textContent).toBe("See the form.");
+    expect(screen.getByRole("link", { name: "the form" })).toHaveAttribute("href", "https://example.com/form");
+    expect(screen.getByTestId("decision-applied")).toHaveTextContent("keep the list.");
+    expect(screen.getByRole("link", { name: "the list" })).toHaveAttribute("href", "https://example.com/list");
+    expect(screen.getByTestId("decision-option")).toHaveTextContent("put the list back.");
+  });
+});
+
 describe("rejecting a decision", () => {
   afterEach(() => { vi.unstubAllGlobals(); });
 

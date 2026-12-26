@@ -22,7 +22,7 @@ import { InOldList } from "./InOldList";
 import { wentTo } from "./went-to";
 import { useHeldWords } from "../ui/held-words";
 
-/** A line a decision writes as `**Label:** text`: its default, how to undo it, any other choice it names. */
+/** A line a decision writes as `**Label:** text`: how to undo it, or any other choice it names. */
 const OPTION = /^\*\*([^*:\n]+):\*\*(.*)$/;
 
 const ANSWER_HEADING = "\n## Answer\n";
@@ -89,39 +89,71 @@ const Answered = ({ decision, onAnswered, form }: Readonly<{ decision: ProjectDe
   );
 };
 
-/** A decision's text taken apart: the question, and each option it names. */
+/** A decision's text taken apart: the question, the default it applies, and each other option it names. */
 interface DecisionParts {
   readonly question: readonly Block[];
+  readonly applied: readonly Inline[] | null;
   readonly options: readonly { readonly label: string; readonly text: readonly Inline[] }[];
 }
-
-const decisionParts = (text: string): DecisionParts => {
-  const question: string[] = [];
-  const options: { label: string; text: readonly Inline[] }[] = [];
-  for (const line of text.split("\n")) {
-    const option = OPTION.exec(line.trim());
-    if (option === null) question.push(line);
-    else options.push({ label: (option[1] ?? "").trim(), text: parseInline((option[2] ?? "").trimStart()) });
-  }
-  return { question: parseBlocks(question.join("\n")), options };
-};
 
 /** The default a question ships with, as its record writes it: a `**Default:**` line of its own, or `· Default:` after the question. */
 const DEFAULT_APPLIED = /(?:^|\n|·)[ \t]*(?:\*\*)?default(?: applied)?(?:\*\*)?:(?:\*\*)?[ \t]*(\S[^\n]*)/i;
 
+/** The next ` · Label:` on the same line, which ends the default and stays with the question. */
+const NEXT_LABEL = /[ \t]+·[ \t]+(?:\*\*)?[^*\n:]+?(?:\*\*)?:/;
+
+/** Where a default sits in what was asked: its words, and the question with that clause and its separator taken out. */
+interface AppliedDefault {
+  readonly words: string;
+  readonly question: string;
+}
+
+/** The default in what was asked, and the question without it; null when the record names none. */
+const appliedIn = (asked: string): AppliedDefault | null => {
+  const match = DEFAULT_APPLIED.exec(asked);
+  const captured = match?.[1];
+  if (match === null || captured === undefined) return null;
+  const next = NEXT_LABEL.exec(captured);
+  const words = (next === null ? captured : captured.slice(0, next.index)).trim();
+  if (words === "") return null;
+  const end = match.index + match[0].length;
+  let from = match.index;
+  // The `·` that introduces the default, and the spaces before it, leave with the default.
+  if (asked[from] === "·") {
+    while (from > 0 && (asked[from - 1] === " " || asked[from - 1] === "\t")) from -= 1;
+  }
+  const rest = next === null ? "" : captured.slice(next.index);
+  const question = `${asked.slice(0, from)}${rest}${asked.slice(end)}`.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  return { words, question };
+};
+
+const decisionParts = (text: string): DecisionParts => {
+  const found = appliedIn(text);
+  const asked = found === null ? text : found.question;
+  const question: string[] = [];
+  const options: { label: string; text: readonly Inline[] }[] = [];
+  for (const line of asked.split("\n")) {
+    const option = OPTION.exec(line.trim());
+    if (option === null) question.push(line);
+    else options.push({ label: (option[1] ?? "").trim(), text: parseInline((option[2] ?? "").trimStart()) });
+  }
+  return { question: parseBlocks(question.join("\n")), applied: found === null ? null : parseInline(found.words), options };
+};
+
 /** The default a decision applies until it is answered; null when its record names none. */
 export const defaultOf = (text: string): readonly Inline[] | null => {
-  const written = DEFAULT_APPLIED.exec(askedIn(text))?.[1];
-  return written === undefined ? null : parseInline(written.trim());
+  const found = appliedIn(askedIn(text));
+  return found === null ? null : parseInline(found.words);
 };
 
 /** The start of what was asked, in one run of plain words; empty when the record holds only its title. */
 export const askedStart = (text: string): string => parseBlocks(askedIn(text)).flatMap((block) => (block.kind === "paragraph" ? [plainText(block.inline)] : [])).join(" ");
 
 /**
- * One decision as a card: where it was parked and when, its question, each option it names, and
- * its answer. Its title is the question, so it leads the card; the reader's heading stays short. An open one carries the controls that answer it,
- * or without a file of its own, the way to one.
+ * One decision as a card: where it was parked and when, its question, the default it applies, each
+ * other option it names, and its answer. Its title is the question, so it leads the card; the reader's
+ * heading stays short. An open one carries the controls that answer it, or without a file of its own,
+ * the way to one.
  */
 export const DecisionView = ({ decision, onAnswered, form }: Readonly<{ decision: ProjectDecision; onAnswered: () => void; form?: AnswerFormState | undefined }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
@@ -143,6 +175,14 @@ export const DecisionView = ({ decision, onAnswered, form }: Readonly<{ decision
         {parts.question.length > 0 && (
           <div data-testid="decision-text" className={classes.question}>
             <Blocks blocks={parts.question} context={links} />
+          </div>
+        )}
+        {parts.applied !== null && (
+          <div className={classes.applied} data-testid="decision-applied" data-part="default">
+            <Text className={classes.appliedLabel}>{t("card.default")}</Text>
+            <div className={classes.appliedText}>
+              <InlineRuns inline={parts.applied} context={links} />
+            </div>
           </div>
         )}
       </section>
