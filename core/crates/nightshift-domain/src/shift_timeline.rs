@@ -1,8 +1,9 @@
 //! One shift's moments in the order they happened, read from its records: the shift log, the
 //! usage marks, pauses and resumes, the receipts' and ledgers' sessions, the decisions, the
 //! agents' results, the morning pages and the end marker. Two files that record one fact in the
-//! same minute give one moment, at the earliest time either names. An agent's moments name what
-//! it is there for (to build, review or judge), and an item names the items it comes after.
+//! same minute, or at most half a minute apart, give one moment, at the earliest time either names.
+//! An agent's moments name what it is there for (to build, review or judge), and an item names the
+//! items it comes after.
 
 mod seats;
 mod sources;
@@ -139,6 +140,8 @@ struct Draft {
     /// An agent taking an item up or leaving it, as the shift log tells it: each line is one of its
     /// own, however soon after the last.
     own: bool,
+    /// The files that tell it, a bit for each kind of file.
+    files: u32,
 }
 
 impl Draft {
@@ -151,6 +154,7 @@ impl Draft {
         self.title = self.title.take().or(d.title);
         self.role = self.role.or(d.role);
         self.failed |= d.failed;
+        self.files |= d.files;
     }
 
     fn at(kind: Kind, epoch: i64, offset: Option<i64>) -> Self {
@@ -166,6 +170,7 @@ impl Draft {
             left: None,
             said: None,
             own: false,
+            files: 0,
         }
     }
 
@@ -251,6 +256,21 @@ fn own_line<'a>(kept: &'a mut [Draft], d: &Draft) -> Option<&'a mut Draft> {
         .filter(|k| (k.epoch - d.epoch).abs() <= 60)
 }
 
+/// The most seconds between two files' records of one fact: a shift's log says that it started some
+/// seconds after its marks do, 19 at the most seen.
+const RECORDS_APART: i64 = 30;
+
+/// The place of the draft of the same fact as `d` that other files tell, at most half a minute away.
+fn across_a_minute(kept: &[Draft], d: &Draft) -> Option<usize> {
+    kept.iter().position(|k| {
+        !k.own
+            && k.kind == d.kind
+            && k.subject() == d.subject()
+            && k.files & d.files == 0
+            && (k.epoch - d.epoch).abs() <= RECORDS_APART
+    })
+}
+
 /// One fact recorded in more than one file becomes one draft, at the earliest time.
 fn collapse(drafts: Vec<Draft>) -> Vec<Draft> {
     let mut order: Vec<(Kind, String, i64)> = Vec::new();
@@ -276,7 +296,8 @@ fn collapse(drafts: Vec<Draft>) -> Vec<Draft> {
             d.epoch
         };
         let key = (d.kind, d.subject(), bucket);
-        if let Some(at) = order.iter().position(|k| *k == key) {
+        let told = order.iter().position(|k| *k == key);
+        if let Some(at) = told.or_else(|| across_a_minute(&kept, &d)) {
             kept[at].join(d);
         } else {
             order.push(key);
@@ -290,6 +311,16 @@ fn event_id(d: &Draft, kind_word: &str) -> String {
     format!("{kind_word}:{}:{}", d.subject(), d.epoch)
 }
 
+/// Adds the drafts that `read` takes from the next kind of file, each marked as told by it.
+fn from_file(drafts: &mut Vec<Draft>, read: impl FnOnce(&mut Vec<Draft>)) {
+    let file = drafts.last().map_or(1, |d| d.files << 1);
+    let known = drafts.len();
+    read(drafts);
+    for d in &mut drafts[known..] {
+        d.files = file;
+    }
+}
+
 /// The shift's moments in the order they happened; `kind_word` names each kind as the contract
 /// does.
 #[must_use]
@@ -299,20 +330,36 @@ pub fn build(records: &Records, kind_word: impl Fn(Kind) -> String) -> Vec<Momen
     };
     let taken = TakenUp::of(records, &idx);
     let mut drafts = Vec::new();
-    from_shift_log(records.shift_log.as_deref(), &idx, &taken, &mut drafts);
-    from_marks(records.marks.as_deref(), &idx, &mut drafts);
-    from_pauses(records.pauses.as_deref(), &mut drafts);
-    from_resumes(records, &mut drafts);
-    for (name, text) in &records.receipts {
-        from_sessions(name, text, true, &idx, &taken, &mut drafts);
-    }
-    for (name, text) in &records.ledgers {
-        from_sessions(name, text, false, &idx, &taken, &mut drafts);
-    }
-    from_decisions(&records.decisions, &idx, &mut drafts);
-    from_workers(&records.workers, &idx, &mut drafts);
-    from_mornings(&records.mornings, &mut drafts);
-    from_ended(records.ended.as_deref(), &mut drafts);
+    from_file(&mut drafts, |into| {
+        from_shift_log(records.shift_log.as_deref(), &idx, &taken, into);
+    });
+    from_file(&mut drafts, |into| {
+        from_marks(records.marks.as_deref(), &idx, into);
+    });
+    from_file(&mut drafts, |into| {
+        from_pauses(records.pauses.as_deref(), into);
+    });
+    from_file(&mut drafts, |into| from_resumes(records, into));
+    from_file(&mut drafts, |into| {
+        for (name, text) in &records.receipts {
+            from_sessions(name, text, true, &idx, &taken, into);
+        }
+    });
+    from_file(&mut drafts, |into| {
+        for (name, text) in &records.ledgers {
+            from_sessions(name, text, false, &idx, &taken, into);
+        }
+    });
+    from_file(&mut drafts, |into| {
+        from_decisions(&records.decisions, &idx, into);
+    });
+    from_file(&mut drafts, |into| {
+        from_workers(&records.workers, &idx, into);
+    });
+    from_file(&mut drafts, |into| from_mornings(&records.mornings, into));
+    from_file(&mut drafts, |into| {
+        from_ended(records.ended.as_deref(), into);
+    });
     let mut drafts = collapse(drafts);
     from_in_hand(records, &idx, &taken, &mut drafts);
     let offset = drafts.iter().find_map(|d| d.offset).unwrap_or(0);
@@ -554,6 +601,158 @@ mod tests {
             ]
         );
         assert_eq!(moments[1].title.as_deref(), Some("One"));
+    }
+
+    #[test]
+    fn one_fact_is_one_moment_when_the_minute_ends_between_its_two_files() {
+        let at = |text: &str| stamp(&format!("2026-11-18 {text} +0400")).unwrap().0;
+        let records = Records {
+            punch_list: Some("## Items\n- [x] 1. One <!-- id: w1ex -->\n".into()),
+            shift_log: Some("2026-11-18 06:01:14 (UTC+04:00) · shift started\n2026-11-18 06:02:10 (UTC+04:00) · Builder of item w1ex started (subagent a1, worktree /w) · claude\n2026-11-18 06:10:00 (UTC+04:00) · Builder of item w1ex clocked out: its subagent finished\n2026-11-18 06:11:03 (UTC+04:00) · item 1 ticked\n".into()),
+            marks: Some(format!(
+                "{}\tarm\t\t\n{}\t1. One\t\ttick\n",
+                at("06:00:55"),
+                at("06:10:58")
+            )),
+            workers: vec![(
+                "builder-w1ex".into(),
+                "host=claude\nstarted=2026-11-18 06:02:10 +0400\nexit=0\nended=2026-11-18 06:09:59 +0400\n".into(),
+            )],
+            ..Records::default()
+        };
+        let moments = build(&records, |k| k.key().to_owned());
+        assert_eq!(
+            moments
+                .iter()
+                .map(|m| (m.kind, m.at.as_str()))
+                .collect::<Vec<_>>(),
+            [
+                (Kind::Start, "2026-11-18T06:00:55+04:00"),
+                (Kind::AgentJoined, "2026-11-18T06:02:10+04:00"),
+                (Kind::AgentEnded, "2026-11-18T06:09:59+04:00"),
+                (Kind::ItemFinished, "2026-11-18T06:10:58+04:00"),
+            ]
+        );
+    }
+
+    /// The moments, by the minute and second they are told at, of a shift with these lines in its log
+    /// and these times in the result of the agent that builds its first item.
+    fn told(log: &[(&str, &str)], result: &[(&str, &str)]) -> Vec<(Kind, String)> {
+        let records = Records {
+            punch_list: Some(
+                "## Items\n- [ ] 1. One <!-- id: w1ex -->\n- [ ] 2. Two <!-- id: n2co -->\n".into(),
+            ),
+            shift_log: Some(
+                log.iter()
+                    .map(|(at, words)| format!("2026-11-18 06:{at} (UTC+04:00) · {words}\n"))
+                    .collect::<Vec<_>>()
+                    .concat(),
+            ),
+            workers: vec![(
+                "builder-w1ex".into(),
+                result
+                    .iter()
+                    .map(|(field, at)| format!("{field}=2026-11-18 06:{at} +0400\n"))
+                    .collect::<Vec<_>>()
+                    .concat(),
+            )],
+            ..Records::default()
+        };
+        build(&records, |k| k.key().to_owned())
+            .into_iter()
+            .map(|m| (m.kind, m.at[14..19].to_owned()))
+            .collect()
+    }
+
+    fn is(kind: Kind, at: &str) -> (Kind, String) {
+        (kind, at.to_owned())
+    }
+
+    const STARTED: &str = "Builder of item w1ex started (subagent a1, worktree /w) · claude";
+    const RESUMED: &str = "Builder of item w1ex resumed (subagent a1, worktree /w) · claude";
+    const CLOCKED_OUT: &str = "Builder of item w1ex clocked out: its subagent finished";
+
+    #[test]
+    fn two_files_tell_one_fact_at_most_half_a_minute_apart() {
+        let ends = |line: &str, result: &str| told(&[(line, CLOCKED_OUT)], &[("ended", result)]);
+        let end = |at: &str| is(Kind::AgentEnded, at);
+        assert_eq!(ends("11:25", "10:55"), [end("10:55")]);
+        assert_eq!(ends("11:25", "10:54"), [end("10:54"), end("11:25")]);
+        assert_eq!(ends("10:59", "11:01"), [end("10:59")]);
+    }
+
+    #[test]
+    fn what_one_file_tells_twice_happened_twice() {
+        let went_on = [
+            ("02:10", STARTED),
+            ("10:55", CLOCKED_OUT),
+            ("10:58", RESUMED),
+            ("11:03", CLOCKED_OUT),
+        ];
+        assert_eq!(
+            told(&went_on, &[("started", "10:58"), ("ended", "11:02")]),
+            [
+                is(Kind::AgentJoined, "02:10"),
+                is(Kind::AgentEnded, "10:55"),
+                is(Kind::AgentJoined, "10:58"),
+                is(Kind::AgentEnded, "11:02"),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_end_of_the_next_agent_is_not_the_leaving_of_the_one_before() {
+        let log = [
+            ("10:55", "Builder of item w1ex left: crashed"),
+            ("10:58", STARTED),
+        ];
+        assert_eq!(
+            told(&log, &[("started", "10:58"), ("ended", "11:03")]),
+            [
+                is(Kind::AgentEnded, "10:55"),
+                is(Kind::AgentJoined, "10:58"),
+                is(Kind::AgentEnded, "11:03"),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_item_ticked_again_is_finished_twice() {
+        let tick = |at| format!("{}\t1. One\t\ttick\n", epoch(at));
+        let records = Records {
+            punch_list: Some("## Items\n- [x] 1. One <!-- id: w1ex -->\n".into()),
+            shift_log: Some("2026-11-18 06:10:50 (UTC+04:00) · item 1 ticked\n".into()),
+            marks: Some(tick("2026-11-18 06:10:52 +0400") + &tick("2026-11-18 06:11:10 +0400")),
+            ..Records::default()
+        };
+        let at: Vec<String> = build(&records, |k| k.key().to_owned())
+            .into_iter()
+            .map(|m| m.at)
+            .collect();
+        assert_eq!(
+            at,
+            ["2026-11-18T06:10:50+04:00", "2026-11-18T06:11:10+04:00"]
+        );
+    }
+
+    #[test]
+    fn two_agents_that_end_together_are_two() {
+        let other = "Builder of item n2co clocked out: its subagent finished";
+        assert_eq!(
+            told(&[("10:55", other)], &[("ended", "11:03")]),
+            [is(Kind::AgentEnded, "10:55"), is(Kind::AgentEnded, "11:03")]
+        );
+    }
+
+    #[test]
+    fn an_agent_that_ends_soon_after_its_start_has_both() {
+        assert_eq!(
+            told(&[("11:03", CLOCKED_OUT)], &[("started", "10:57")]),
+            [
+                is(Kind::AgentJoined, "10:57"),
+                is(Kind::AgentEnded, "11:03")
+            ]
+        );
     }
 
     const LIST: &str = "## Items\n- [x] **1. One.** <!-- id: w1ex -->\n- [-] **2. Two.** <!-- id: n2co -->\n  - After item 1.\n- [ ] **3. Three.** <!-- id: t3re -->\n  - After items 1 and 2.\n  - After item 9.\n";
