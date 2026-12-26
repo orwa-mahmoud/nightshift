@@ -78,7 +78,7 @@ if (installed.status !== 0) {
   if (install.status !== 0) process.exit(install.status ?? 1);
 }
 
-const env = { ...process.env, NIGHTSHIFT_PLUGIN_ROOT: pluginRoot };
+const env = { ...process.env, NIGHTSHIFT_PLUGIN_ROOT: pluginRoot, NIGHTSHIFT_APP_START_COMMAND: `npx ${own.name}` };
 const screens = packageFolder("nightshift-ui");
 if (screens !== undefined) env.NIGHTSHIFT_APP_UI_ROOT = join(screens, "dist");
 

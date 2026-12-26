@@ -9,6 +9,7 @@ pub mod guard;
 mod instance;
 mod routes;
 mod sign_in;
+mod start_command;
 mod ui;
 
 pub use routes::timeline::timeline_json;
@@ -42,6 +43,8 @@ const DEFAULT_PORT: u16 = 4100;
 /// What the running server shares with every request.
 pub struct Shared {
     pub port: u16,
+    /// What a person types to start this app again.
+    pub start_command: String,
     pub key: String,
     /// The browsers signed in to this server.
     pub sign_ins: sign_in::SignIns,
@@ -379,6 +382,7 @@ fn start(options: &Options) -> Result<(), u8> {
     }
     let shared = Arc::new(Shared {
         port,
+        start_command: start_command::again(options.server, port),
         key,
         sign_ins: sign_in::SignIns::default(),
         screens: RwLock::new(screens),

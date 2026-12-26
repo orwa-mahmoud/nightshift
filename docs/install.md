@@ -194,7 +194,9 @@ that was serving the removed version.
 place of the version (for example `https://mirror.example/app-v{version}`), and `NIGHTSHIFT_CORE_MIRROR` does the same
 for the core the watchman downloads. All three accept `file://`
 addresses. `NIGHTSHIFT_APP_UI_ROOT` names a folder of screens to serve over every
-installed version; the npm package sets it to its own screens.
+installed version; the npm package sets it to its own screens. `NIGHTSHIFT_APP_START_COMMAND` is the command
+an open page shows for starting the app again once it has stopped; the npm package sets it to its own, and
+without it the page shows `ns ui` as the app was started.
 
 ## Versions
 
