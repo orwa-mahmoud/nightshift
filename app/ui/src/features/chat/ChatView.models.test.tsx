@@ -1,3 +1,5 @@
+import { APPROVAL_POLICIES } from "@contracts/catalog";
+import { ActionCatalog } from "@shared/catalog/catalog";
 import type { SessionDetail } from "@contracts/chat";
 import type { ModelPreferences } from "@contracts/settings";
 import { DEFAULT_VOICE } from "@contracts/settings";
@@ -49,12 +51,15 @@ const options = async (label: string): Promise<string[]> => {
 };
 
 const open = async (sessionId: string | null) => {
+  const catalog = new ActionCatalog(APPROVAL_POLICIES.never);
   renderWithProviders(
     <MemoryRouter>
       <ChatView sessionId={sessionId} place="page" />
     </MemoryRouter>,
+    { catalog },
   );
   if (sessionId !== null) await screen.findByText("Ready.");
+  return catalog;
 };
 
 describe("the models a conversation's picker lists", () => {
@@ -95,7 +100,15 @@ describe("the models a conversation's picker lists", () => {
     if (picker === undefined) throw new Error("the agent picker is missing");
     await userEvent.click(picker);
     await userEvent.click(await screen.findByRole("option", { name: "Claude Code · Work" }));
-    await waitFor(() => { expect(changes).toEqual([{ connection: "work" }]); });
+    await waitFor(() => { expect(changes).toEqual([{ connection: "work", model: null, effort: null }]); });
+  });
+
+  it("moves the conversation to the connection an agent names", async () => {
+    detail = detailOf("opus");
+    const catalog = await open("s1");
+    await waitFor(async () => { expect(await options("Agent")).toHaveLength(2); });
+    await catalog.execute({ key: "chat.seat", args: { connection: "work" }, idempotencyKey: "to-work" });
+    await waitFor(() => { expect(changes).toEqual([{ connection: "work", model: null }]); });
   });
 
   it("gives a role its own order when it has one", async () => {

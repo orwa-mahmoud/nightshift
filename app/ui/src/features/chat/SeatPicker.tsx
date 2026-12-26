@@ -99,7 +99,8 @@ export const SeatPicker = ({ seat, projectId, onChange }: Readonly<{ seat: ChatS
   const usable = hosts.flatMap((host) => (isAnswered(host) ? reaches.filter(({ value }) => hostOf(value) === host) : [{ value: host, label: title(host) }]));
   const runOn = (value: string) => {
     const { host, connection } = seatOf(value) ?? { host: value };
-    if (host === seat.host) onChange({ connection: connection ?? null });
+    // Each connection has models of its own, so the one chosen on the last is left behind.
+    if (host === seat.host) onChange({ connection: connection ?? null, model: null, effort: null });
     else onChange({ host, ...(connection === undefined ? {} : { connection }) });
   };
   const takesOwnEffort = (offer.agent?.capabilities.chatEffort ?? EFFORT_SUPPORT.native) === EFFORT_SUPPORT.native;
