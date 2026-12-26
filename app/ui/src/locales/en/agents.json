@@ -1,6 +1,6 @@
 {
   "table": "Agents",
-  "about": "The AI agents on this computer that Nightshift can put to work. Open one to sign in, give it a key, choose its models, or install Nightshift in it.",
+  "about": "How your AI agents are connected: each subscription and each API key is an entry of its own. What is found on this computer is added by itself, and the button adds the rest.",
   "hosts": {
     "claude": "Claude Code",
     "codex": "Codex",
@@ -22,8 +22,6 @@
   "connection": {
     "subscription": "Subscription",
     "api-key": "API key",
-    "none": "Not connected",
-    "unknown": "Sign-in not checked",
     "custom": "Own connection"
   },
   "plugin": {
@@ -54,13 +52,8 @@
     "guide": "Open {{agent}}'s steps"
   },
   "key": {
-    "saved": "An API key is saved for {{agent}}. It is used instead of the sign-in.",
-    "label": "API key for {{agent}}",
     "hint": "One line, 8 to 512 characters, no spaces. It is kept in this computer's keychain and given only to {{agent}}.",
-    "save": "Save the key",
-    "remove": "Remove the key",
-    "removeBody": "{{agent}} goes back to its own sign-in. To use a key again, enter it again.",
-    "removeOwnBody": "{{connection}} cannot be used until you save a key for it again.",
+    "needed": "Enter the key.",
     "noKeychain": "This computer has no keychain the app can use, so it cannot keep an API key."
   },
   "models": {
@@ -126,12 +119,12 @@
     }
   },
   "connections": {
-    "title": "Connections and models",
+    "title": "Connection and models",
     "default": "Default connection",
     "defaultHint": "A conversation, a plan or a schedule that names no connection runs on this one.",
     "isDefault": "Default",
     "kind": {
-      "sign-in": "Its own sign-in",
+      "sign-in": "Subscription",
       "api-key": "API key",
       "custom": "Own connection"
     },
@@ -139,8 +132,6 @@
     "providerUnknown": "Provider not stated",
     "keyVariable": "Its key travels in {{variable}}",
     "settings": "Settings: {{names}}",
-    "add": "Add a connection",
-    "addTitle": "A connection of your own",
     "editOne": "Edit {{connection}}",
     "id": "Short name",
     "idHint": "Lower-case letters, digits and hyphens.",
@@ -157,11 +148,12 @@
     "settingsLabel": "Settings",
     "settingsHint": "One NAME=value a line. A key or a token never goes here: save it as the connection's key, which is kept in the keychain.",
     "settingsLine": "Write each line as NAME=value, such as AWS_REGION=eu-west-1.",
-    "save": "Save the connection",
-    "remove": "Remove the connection",
+    "save": "Save",
+    "remove": "Remove",
     "removeBody": "{{connection}} goes, with its saved key and the models added to it. A conversation, a plan or a schedule set to it cannot run until you pick another.",
-    "keySaved": "A key is saved for this connection.",
-    "keyLabel": "Key for {{connection}}"
+    "addThis": "Add",
+    "more": "Another provider, account or address",
+    "removeSignInBody": "The subscription of {{agent}} leaves this page and is offered nowhere until you add it again. {{agent}} stays signed in on this computer, and what is set to run on the subscription goes on."
   },
   "runtime": {
     "missing": "The app found no Nightshift runtime, so it can read no record and steer no shift. Each agent's command line, sign-in and models are still shown.",
@@ -199,7 +191,12 @@
       "silent": "{{agent}} did not answer in time.",
       "failed": "{{agent}} could not answer.",
       "signed-out": "{{agent}} is signed out.",
-      "out-of-usage": "{{agent}} is out of usage."
+      "out-of-usage": "{{agent}} is out of usage.",
+      "no-key": "No key is saved for this connection, so nothing can run on it. Edit it below to enter one."
+    },
+    "key": {
+      "ready": "A key is saved.",
+      "signed-out": "The provider did not accept this key."
     }
   },
   "fix": {
@@ -255,5 +252,28 @@
       "unlisted": "{{agent}} does not say which efforts it takes. Add them to a model by hand.",
       "gone": "This model does not list the effort {{effort}}. Pick another, or clear it."
     }
+  },
+  "noneYet": "No agent is connected yet. Add one to start.",
+  "looking": "Looking for more agents on this computer…",
+  "unread": "{{agent}} could not be read.",
+  "standing": {
+    "missing": "Not installed",
+    "unknown": "Sign-in not checked",
+    "signed-out": "Signed out",
+    "no-key": "No key saved",
+    "out-of-usage": "Out of usage",
+    "silent": "No answer",
+    "failed": "Last try failed",
+    "key-refused": "Key not accepted"
+  },
+  "add": {
+    "title": "Add a connection",
+    "pick": "Choose an agent",
+    "way": "How it connects",
+    "about": {
+      "subscription": "The account you sign in to {{agent}} with. An agent has one.",
+      "api-key": "A key from the provider. Add as many as you want."
+    },
+    "nothingLeft": "{{agent}} is connected already, and it takes no API key."
   }
 }

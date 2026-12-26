@@ -6,8 +6,7 @@ metadata:
   internal: true
 ---
 
-Plan with the owner in the plan room. Here the conversation explores, weighs options and draws the
-plan; nothing is implemented until the owner leaves the room. While the room binds this
+Plan with the owner in the plan room: explore, weigh options and draw the plan; nothing is implemented until the owner leaves the room. While the room binds this
 conversation, each owner message carries a reminder that it is planning, the edit tools write only
 the plan's own files, and the commands and tools on the owner's `planRoom` lists in `rules.json` are
 blocked (by default `git commit`, `git push` and `git tag`). Everything else runs, so research is
@@ -85,6 +84,10 @@ through them, one at a time, in this order:
   to plan the rest anew. For a new plan, `ns plan-new --from-shift <name>` starts one with the shift's
   contract, gates and open items, and takes them out of the shift, which Archive can then file. It refuses a
   shift that is armed. The shift's own punch list is the owner's to edit; the room cannot write it.
+
+**The plan of a review is named after what it follows:** `Follow up - <the shift's name>` for what the owner
+adds while reviewing that shift, and the same plan for what the review adds later; `Cleanup <date>` for
+going through the open decisions and snags of no one shift. A name the owner gives is used as given.
 
 Nothing is written without the owner's answer to that entry. The decision files, the snag log, the
 drafts and the plan folders are the only files the room writes. What a filed shift left open reads the
@@ -179,8 +182,7 @@ Take one answer and do not follow up. Record it in the plan's discussion as
 none>`. Skip each part whose line the discussion of an open plan already holds (an older one may say
 `Decided: workers`).
 
-With none, never raise these options again for that plan; the owner may still ask for any of them
-at any time. With some picked, read
+With none, never raise these options again for that plan; the owner may still ask for any. With some picked, read
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/plan/menu.md` and apply only those, as the work
 takes shape: evidence and edge-case lines on each item as it is drafted, research when an open
 question needs it, the ordering and risk check once there are several items, and the pre-mortem when
@@ -190,8 +192,7 @@ evidence, before ticking it".
 
 ## 4. Think with the owner
 
-This is a conversation, not a procedure. Follow the owner's direction and pace; do not impose phases,
-templates or a checklist while discussing.
+This is a conversation, not a procedure: follow the owner's direction and pace.
 
 - **Read before you ask or propose.** Open the files, tests and history the question touches
   (`git log`, `git show`, `git blame` and every read-only tool are free here). Name paths and lines.
@@ -289,7 +290,7 @@ decides; one left out keeps the project's:
   --questions "ask, wait 10 minutes, then use the default" --length "5 hours"
 ```
 
-The shift's agent is told them with each item. Who works the shift goes under a `## Shift` heading above
+Who works the shift goes under a `## Shift` heading above
 `## Plan`, only the lines the owner decides:
 
 ```text
@@ -328,8 +329,7 @@ item's receipt should take a shape other than the shift's.
   suggested deadline. Show them as an estimate from the owner's own receipts, never a limit, and
   keep a missing reading missing. Set a deadline only if the owner takes it. When it reports too few
   readings, say there is no history to estimate from yet.
-- **Offer a budget only where an item could get stuck.** Most items need none, and a limit on every
-  item is a burden for the owner. Offer a `Budget:` line only for an item with a high chance of
+- **Offer a budget only where an item could get stuck.** Offer a `Budget:` line only for an item with a high chance of
   getting stuck: open-ended investigation, a flaky or unreproduced failure, an unfamiliar dependency,
   or an approach the plan could not settle. Say why that item is at risk, propose limits from the
   estimate, and write the line only if the owner takes it.
@@ -353,8 +353,7 @@ project. When the owner wants to read or edit the plan on a screen, the Open ski
 
 **The plan's record.** When the owner says the plan is complete, record `proposed` under their name, and
 `approved` too for a solo owner, as
-`$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/plan/approvals.md` says. That page also covers a
-team's approval and what a signature proves.
+`$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/plan/approvals.md` says.
 
 ## 7. Leaving is the owner's
 

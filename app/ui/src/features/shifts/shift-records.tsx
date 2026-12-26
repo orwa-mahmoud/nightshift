@@ -1,11 +1,13 @@
-import type { EvidenceLink, ReceiptDocument, ReceiptLink, ShiftDetail } from "@contracts/shifts";
+import type { ColumnInput } from "@adapttable/mantine";
+import type { EvidenceLink, ReceiptDocument, ReceiptLink, ShiftDetail, SnagEntry, TokenCount } from "@contracts/shifts";
 import { DESTINATION_KINDS } from "@contracts/delegation";
-import { RECEIPT_KINDS, SHIFT_PATHS } from "@contracts/shifts";
+import { ITEM_STATES, RECEIPT_KINDS, SHIFT_PATHS, SHIFT_STATES } from "@contracts/shifts";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Button, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
+import { Box, Button, Group, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
 import { GUIDE_TARGET_ATTRIBUTE, guideTarget } from "@shared/delegation/guidance";
 import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
+import { useFormat } from "@shared/format";
 import type { BlockContext } from "@shared/markdown/Blocks";
 import { Blocks } from "@shared/markdown/Blocks";
 import { InlineText } from "@shared/markdown/InlineText";
@@ -21,14 +23,23 @@ import type { RecordEntry } from "@shared/records/RecordReader";
 import { RecordReader } from "@shared/records/RecordReader";
 import { ShiftLogView } from "@shared/records/ShiftLogView";
 import { SummaryCards } from "@shared/records/SummaryCards";
+import { CatalogTable } from "@shared/table/CatalogTable";
+import { CardTitle } from "@shared/table/CardTitle";
+import { lineCell, wordsCell } from "@shared/table/cells";
 import { withKeys } from "@shared/ui/keys";
 import { WHOLE_TITLE } from "@shared/ui/whole-title";
 import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
 import { useQueries } from "@tanstack/react-query";
-import { memo, useMemo, useState } from "react";
+import { memo, type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { AtWork } from "./at-work";
+import type { Cast } from "./floor/cast";
+import { useChips, workedSince, workOn } from "./ItemCards";
+import { ItemStanding } from "./ItemStanding";
+import type { ListView } from "./list-view";
+import type { ShiftPace } from "./shift-insights";
 
 /**
  * A shift's receipts in the order a person reads them: each item's receipt in item order, then
@@ -131,10 +142,132 @@ const AllEvidence = ({ projectId, shift }: Readonly<{ projectId: string; shift: 
   );
 };
 
-/** The shift's receipts in reading order, each opening in full view, beside the evidence kept for them; a shift with no evidence gives them the whole width. */
-export const ReceiptList = ({ shift, projectId, onOpen }: Readonly<{ shift: ShiftDetail; projectId: string; onOpen: (receiptId: string) => void }>) => {
+/** The tokens a receipt recorded, as one count; none when usage was not recorded. */
+const tokensOf = (tokens: TokenCount | undefined): number | undefined =>
+  tokens === undefined ? undefined : tokens.input + tokens.cacheWrite + tokens.cacheRead + tokens.output + tokens.reasoning;
+
+/** Whether the item this receipt is about still has work ahead: its record has no end yet. */
+const unfinished = (shift: ShiftDetail, receipt: ReceiptLink): boolean => {
+  const item = shift.items.find((one) => one.id === receipt.itemId);
+  return item?.state === ITEM_STATES.open && item.closing === null;
+};
+
+/** Whether that item is being worked: nobody works on one whose shift does not run. */
+const atWork = (shift: ShiftDetail, receipt: ReceiptLink): boolean => shift.state === SHIFT_STATES.armed && unfinished(shift, receipt);
+
+/** A receipt's time and usage in words. Without a figure: the item its work is counted with, nothing while its first stretch goes on, or that nothing was recorded. */
+const useFigures = (shift: ShiftDetail) => {
   const { t } = useTranslation(NAMESPACES.shifts);
+  const format = useFormat();
+  const without = (receipt: ReceiptLink): string => {
+    if (receipt.countedWith !== undefined) return t("countedWith", { item: receipt.countedWith });
+    return atWork(shift, receipt) && receipt.workingSeconds === undefined ? "" : t("notRecorded");
+  };
+  return {
+    time: (receipt: ReceiptLink): string => {
+      if (receipt.workingSeconds === undefined) return without(receipt);
+      const time = format.duration(receipt.workingSeconds);
+      if (receipt.countedWith !== undefined) return t("restCountedWith", { time, item: receipt.countedWith });
+      return unfinished(shift, receipt) ? t("receiptCard.soFar", { time }) : time;
+    },
+    usage: (receipt: ReceiptLink): string => {
+      const tokens = tokensOf(receipt.tokens);
+      return tokens === undefined ? without(receipt) : t("receiptCard.usage", { tokens: format.compact(tokens) });
+    },
+  };
+};
+
+/** One receipt as a card: its item, its state, who worked it, when, how long, and its usage. */
+const ReceiptCard = ({ projectId, shift, receipt }: Readonly<{ projectId: string; shift: ShiftDetail; receipt: ReceiptLink }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const format = useFormat();
   const labelOf = useReceiptLabel();
+  const item = shift.items.find((one) => one.id === receipt.itemId);
+  const working = atWork(shift, receipt);
+  const missing = t("notRecorded");
+  const figures = useFigures(shift);
+  const said = [...new Set([figures.time(receipt), figures.usage(receipt)])].filter((words) => words !== "").join(" · ");
+  return (
+    <Stack gap={6} data-testid="receipt-row" {...{ [GUIDE_TARGET_ATTRIBUTE]: guideTarget(DESTINATION_KINDS.receipt, receipt.id) }}>
+      <Group justify="space-between" wrap="nowrap" align="flex-start">
+        <CardTitle size="sm" fw={500} lineClamp={2}>
+          <InlineText text={labelOf(shift, receipt)} />
+        </CardTitle>
+        {item !== undefined && <ItemStanding projectId={projectId} item={item} draft={undefined} working={working} />}
+      </Group>
+      <Text size="xs" c="dimmed">{receipt.agent ?? missing}</Text>
+      <Text size="xs" c="dimmed">
+        {receipt.startedAt === undefined ? missing : t("receiptCard.started", { when: format.dateTime(receipt.startedAt) })}
+        {!unfinished(shift, receipt) && ` · ${receipt.endedAt === undefined ? missing : t("receiptCard.ended", { when: format.dateTime(receipt.endedAt) })}`}
+      </Text>
+      {said !== "" && <Text size="xs" c="dimmed">{said}</Text>}
+    </Stack>
+  );
+};
+
+/** A receipt of the list as a card. */
+const receiptCard = (projectId: string, shift: ShiftDetail) => (receipt: ReceiptLink): ReactNode => <ReceiptCard projectId={projectId} shift={shift} receipt={receipt} />;
+
+/** The shift's receipts in reading order, each opening in full view, beside the evidence kept for them; a shift with no evidence gives them the whole width. */
+export const ReceiptList = ({ shift, projectId, work, cast, pace, layout, onOpen }: Readonly<{ shift: ShiftDetail; projectId: string; work: AtWork; cast: Cast; pace: ShiftPace; layout: ListView; onOpen: (receiptId: string) => void }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const format = useFormat();
+  const labelOf = useReceiptLabel();
+  const chipsOf = useChips(shift, cast);
+  // The file of an item being worked names nobody until a stretch of it ends; the shift knows who is on it.
+  const rows = useMemo(
+    () =>
+      receiptOrder(shift).map((receipt) => {
+        const item = shift.items.find((one) => one.id === receipt.itemId);
+        const since = item === undefined ? undefined : workedSince(shift, work, pace, item.id);
+        if (item === undefined || since === undefined || !atWork(shift, receipt)) return receipt;
+        const own = workOn(work, item);
+        const who = own.agents.length === 0 ? "" : chipsOf(item, own).map((chip) => chip.label).join(", ");
+        return { ...receipt, startedAt: receipt.startedAt ?? since, ...(who === "" || receipt.agent !== undefined ? {} : { agent: who }) };
+      }),
+    [shift, work, pace, chipsOf],
+  );
+  const missing = t("notRecorded");
+  const figures = useFigures(shift);
+  const stateOf = (receipt: ReceiptLink): string => {
+    const item = shift.items.find((one) => one.id === receipt.itemId);
+    if (item === undefined) return receipt.kind === RECEIPT_KINDS.morning ? t("receipt.morning") : t("receiptCard.page");
+    if (item.closing !== null) return t(`closings.${item.closing}`);
+    return atWork(shift, receipt) ? t("item.working") : t(`item.${item.state}`);
+  };
+  const columns = useMemo<ColumnInput<ReceiptLink>[]>(
+    () => [
+      { key: "item", header: t("listColumns.item"), sortable: true, sortValue: (receipt) => labelOf(shift, receipt), accessor: wordsCell((receipt: ReceiptLink) => labelOf(shift, receipt), 220) },
+      { key: "state", header: t("listColumns.state"), sortable: true, sortValue: stateOf, accessor: lineCell(stateOf) },
+      { key: "agent", header: t("listColumns.agent"), sortable: true, sortValue: (receipt) => receipt.agent ?? "", accessor: lineCell((receipt: ReceiptLink) => receipt.agent ?? missing) },
+      { key: "started", header: t("listColumns.started"), sortable: true, sortValue: (receipt) => receipt.startedAt ?? "", accessor: lineCell((receipt: ReceiptLink) => (receipt.startedAt === undefined ? missing : format.dateTime(receipt.startedAt))) },
+      {
+        key: "ended",
+        header: t("listColumns.ended"),
+        sortable: true,
+        sortValue: (receipt) => (unfinished(shift, receipt) ? "" : (receipt.endedAt ?? "")),
+        accessor: lineCell((receipt: ReceiptLink) => {
+          if (unfinished(shift, receipt)) return "";
+          return receipt.endedAt === undefined ? missing : format.dateTime(receipt.endedAt);
+        }),
+      },
+      {
+        key: "time",
+        header: t("listColumns.time"),
+        sortable: true,
+        sortValue: (receipt) => receipt.workingSeconds ?? -1,
+        accessor: lineCell(figures.time),
+      },
+      {
+        key: "usage",
+        header: t("listColumns.usage"),
+        sortable: true,
+        sortValue: (receipt) => tokensOf(receipt.tokens) ?? -1,
+        accessor: lineCell(figures.usage),
+      },
+    ],
+    [format, labelOf, missing, shift, t, figures],
+  );
   const link = (receipt: ReceiptLink) => (
     <Button variant="subtle" size="xs" justify="flex-start" styles={WHOLE_TITLE} onClick={() => { onOpen(receipt.id); }}>
       <InlineText text={labelOf(shift, receipt)} />
@@ -145,11 +278,19 @@ export const ReceiptList = ({ shift, projectId, onOpen }: Readonly<{ shift: Shif
       <Section title={t("sections.receipts")}>
         {shift.evidence.length > 0 && <AllEvidence projectId={projectId} shift={shift} />}
         {shift.receipts.length === 0 && <Text c="dimmed">{t("none")}</Text>}
-        {receiptOrder(shift).map((receipt) => (
-          <Stack key={receipt.id} gap={0} data-testid="receipt-row" {...{ [GUIDE_TARGET_ATTRIBUTE]: guideTarget(DESTINATION_KINDS.receipt, receipt.id) }}>
-            {link(receipt)}
-          </Stack>
-        ))}
+        {shift.receipts.length > 0 && (
+          <CatalogTable<ReceiptLink>
+            tableId={`shift-receipts-${shift.id}`}
+            label={t("sections.receipts")}
+            rows={rows}
+            rowKey={(receipt) => receipt.id}
+            onRowClick={(receipt) => { onOpen(receipt.id); }}
+            columns={columns}
+            card={receiptCard(projectId, shift)}
+            toolsIn="list"
+            layout={layout}
+          />
+        )}
       </Section>
       {shift.evidence.length > 0 && (
         <Section title={t("sections.evidence")}>
@@ -220,28 +361,77 @@ export const ReceiptReader = ({ projectId, shift, receiptId, onOpen }: Readonly<
 export const LOG_RECORDS = { snags: "snags", shiftLog: "shift-log" } as const;
 export type LogRecord = (typeof LOG_RECORDS)[keyof typeof LOG_RECORDS];
 
-/** One snag as the log words it. A long night logs hundreds, and only one that changed is read and drawn again. */
-const SnagCard = memo(function SnagCard({ text, links }: Readonly<{ text: string; links: BlockContext }>) {
+/** One finding as a card: what was found, the evidence, how it was settled or that it is open, and its date. A long night logs hundreds, and only one that changed is read and drawn again. */
+const SnagCard = memo(function SnagCard({ entry, links }: Readonly<{ entry: SnagEntry; links: BlockContext }>) {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const format = useFormat();
+  const { title, evidence, disposition, day } = entry;
   return (
-    <Paper withBorder radius="md" p="sm" data-testid="snag-card">
-      <Blocks blocks={parseBlocks(text)} context={links} />
-    </Paper>
+    <Stack gap="xs" data-testid="snag-card">
+      <CardTitle fw={600} lineClamp={4} opens={false}>
+        <InlineText text={title} />
+      </CardTitle>
+      {evidence !== "" && <Blocks blocks={parseBlocks(evidence)} context={links} />}
+      <Text size="xs" c="dimmed">{disposition ?? t("findingCard.open")}</Text>
+      {day !== "" && <Text size="xs" c="dimmed">{t("findingCard.found", { when: format.calendarDate(day) })}</Text>}
+    </Stack>
   );
 });
 
-/** The snags a shift logged, each on its own card. */
-export const Snags = ({ projectId, shift }: Readonly<{ projectId: string; shift: ShiftDetail }>) => {
+/** A finding of the list as a card. */
+const snagCard = (links: BlockContext) => (entry: SnagEntry): ReactNode => <SnagCard entry={entry} links={links} />;
+
+/** A finding's evidence in the table. */
+const evidenceCell = (links: BlockContext) => ({ evidence }: SnagEntry): ReactNode =>
+  evidence === "" ? "" : (
+    <Box miw={320}>
+      <Blocks blocks={parseBlocks(evidence)} context={links} />
+    </Box>
+  );
+
+/** The snags a shift logged, as cards or as a table. */
+export const Snags = ({ projectId, shift, layout }: Readonly<{ projectId: string; shift: ShiftDetail; layout?: ListView }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
+  const format = useFormat();
   const entries = shift.snags?.entries ?? [];
   const path = shift.snags?.path ?? null;
   const links = useMemo(() => recordLinks(projectId, path), [projectId, path]);
+  const columns = useMemo<ColumnInput<SnagEntry>[]>(
+    () => [
+      { key: "finding", header: t("listColumns.finding"), sortable: true, sortValue: (entry) => entry.title, accessor: wordsCell((entry: SnagEntry) => entry.title, 220) },
+      { key: "evidence", header: t("listColumns.evidence"), accessor: evidenceCell(links) },
+      { key: "settled", header: t("listColumns.settled"), sortable: true, sortValue: (entry) => entry.disposition ?? "", accessor: wordsCell((entry: SnagEntry) => entry.disposition ?? t("findingCard.open"), 160) },
+      { key: "day", header: t("listColumns.day"), sortable: true, sortValue: (entry) => entry.day, accessor: lineCell((entry: SnagEntry) => (entry.day === "" ? "" : format.calendarDate(entry.day))) },
+    ],
+    [format, links, t],
+  );
+  // Two entries can read the same, so a row's key is not its text alone.
+  const keys = useMemo(() => new Map(withKeys(entries, (entry) => entry.text).map(({ key, item }) => [item, key])), [entries]);
   if (entries.length === 0) return <Text c="dimmed">{t("none")}</Text>;
+  if (layout === undefined) {
+    return (
+      <Stack gap="xs" data-testid="shift-snags">
+        {withKeys(entries, (entry) => entry.text).map(({ key, item: entry }) => (
+          <Paper key={key} withBorder radius="md" p="sm">
+            <SnagCard entry={entry} links={links} />
+          </Paper>
+        ))}
+      </Stack>
+    );
+  }
   return (
-    <Stack gap="xs" data-testid="shift-snags">
-      {withKeys(entries, (entry) => entry.text).map(({ key, item: entry }) => (
-        <SnagCard key={key} text={entry.text} links={links} />
-      ))}
-    </Stack>
+    <div data-testid="shift-snags">
+      <CatalogTable<SnagEntry>
+        tableId={`shift-findings-${shift.id}`}
+        label={t("sections.snags")}
+        rows={entries}
+        rowKey={(entry) => keys.get(entry) ?? entry.text}
+        columns={columns}
+        card={snagCard(links)}
+        toolsIn="list"
+        layout={layout}
+      />
+    </div>
   );
 };
 

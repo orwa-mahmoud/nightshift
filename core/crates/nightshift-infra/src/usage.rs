@@ -27,7 +27,7 @@ pub use transcripts::{
     last_epoch, limit_intervals, read_claude, read_codex, read_cursor, read_kind, transcript_id,
     transcript_spent,
 };
-pub use turns::{cursor_turn, turn_covered, turn_note, turn_resolve, turns_for};
+pub use turns::{cursor_turn, turn_covered, turn_note, turn_resolve, turns_for, turns_give};
 
 const SEGMENTS: &str = nightshift_domain::layout::SEGMENTS_FILE;
 const MARKS: &str = nightshift_domain::layout::MARKS_FILE;

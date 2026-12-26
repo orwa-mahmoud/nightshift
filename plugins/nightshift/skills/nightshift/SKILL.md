@@ -40,10 +40,6 @@ through Hunt).
 Never route an ordinary plan through Hunt, call later work "parked," or put a known task in the
 parking lot. Artifact mode completes an item with its receipt under `$SHIFT/receipts/`.
 
-Start works the punch list as it stands and asks nothing but a big conversation's offer, so
-scheduled starts behave like interactive ones. Hunt composes a shift from the ready catalog, and
-Quality does the same for the project's quality debt.
-
 Resolve `$NIGHTSHIFT_PLUGIN_ROOT` to the copy this host installed, as an absolute path:
 `${CLAUDE_PLUGIN_ROOT}` on Claude Code, `${CURSOR_PLUGIN_ROOT}` on Cursor, `$PLUGIN_ROOT` on Codex when
 set, otherwise the plugin folder this skill was loaded from, which holds `skills/nightshift/SKILL.md`. A copy
@@ -94,8 +90,6 @@ that row is empty. On a cadence a `checks: due` notice says when; the gates run 
 clock-out whatever it was. `toolingPolicy` says what to do about tooling the project does not have. The
 rest of the table is guards and the owner's preference blocks — `receipts.*`, `handoff.*`,
 `archive.*`, `recovery.*` and `shift.*` — and they apply whatever this skill says.
-
-Every preference this skill names is a row in it, so nothing here needs the rules file opened.
 
 **The settings in force** are never in the punch list: what happens to a question only the owner can
 answer, when the checks run, when the shift ends, and whether you commit and push. `ns punch-list
@@ -167,14 +161,18 @@ finished work, and a **Judge** compares the candidates of a competition. Read
 contract allows or asks for one, when an item has a `Builder:`, `Review:` or `Candidates:` line, and
 when your own prompt says you are one of them.
 
-Three things hold whoever works. You work too, beside the agents the plan allows: hand out first, then
+You work too, beside the agents the plan allows: hand out first, then
 take an item yourself, unless `## Shift` says `- Coordinator: directs only`. An agent commits on its own
-branch, and only the Coordinator merges, with `ns integrate`, and ticks. And waiting for agents never holds the turn, so the owner's messages
-are answered: work another item, or let `ns wait-agents` wait as that page says.
+branch, and only the Coordinator merges, with `ns integrate`, and ticks. Waiting for agents never holds
+the turn, so the owner's messages are answered: work another item, or let `ns wait-agents` wait as that page says.
 
 **Your character.** When a line of the plan gives you one, `ns character` prints who you act as and
 what each of your skills is for. Read a skill with `ns character skill <source>/<key>` when the work
 calls for it, not before. Your role keeps its limits whoever you act as.
+
+**Other programs.** You may stop any program that harms the shift, whoever started it. Look first at who
+uses it and what would be lost, and write in the shift log what you stopped
+and why.
 
 **Several repositories.** A shift of a workspace has one worktree in each repository it works in. An
 item's `Repositories:` line says which it touches; without one it may touch them all. Commit in each
@@ -186,8 +184,7 @@ in that repository, when the item changed it.
 `$SHIFT/receipts/<NN>-<slug>-<id>.md` is the narrative of each item, written as you go rather than
 reconstructed at the end. It says what was delivered and why; the shift log stays the execution
 journal, the snag log the findings, the parking lot the decisions. Link to those rather than
-copying them, and keep it out of public commit messages — a commit says what the change does, not
-how the night went.
+copying them, and keep it out of commit messages: a commit says what the change does.
 
 From the table you already read, the `receipts.*` rows decide the receipts. `receipts.enabled=false`
 means write no receipt files; every other record stays exactly as honest.
@@ -361,6 +358,11 @@ close each as "Asking by phone" in
 
 A shift that ends with an item open, or stopped at its budget, is paused, not finished. Its folder and
 worktrees stay whole, and Start goes on with it in place. Never tick an item to finish a shift.
+
+**When the owner reviews a shift** and wants something planned, it goes into the plan
+`Follow up - <that shift's name>`, which `ns plan-new --name` starts or keeps; what the same review adds
+later joins it. Going through the open decisions and snags of no one shift, the plan is `Cleanup <date>`.
+A name the owner gives is used as given.
 
 If `archive.automatic=true` in the resolved policy, the gate ends a finished shift and then holds the
 session once, telling you filing is due. Read

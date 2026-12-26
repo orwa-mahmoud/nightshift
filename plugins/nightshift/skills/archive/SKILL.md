@@ -76,16 +76,18 @@ shift of the same name takes `-shift-2`.
 ## Worktrees
 
 Builders' worktrees leave during the shift, once merged. Filing tries the rest again, and removes the
-shift's own worktree once its branch is merged into the owner's checkout. Branches always stay. A `kept`
-line names a worktree that stays and why: work that is not merged, changes not committed, a private
-ignored file, or `shift.autoRemoveMergedWorktrees` turned off. It ends with the room it takes. The worktree of
-a candidate its competition did not take goes here too, unless `disk.keepNotTaken` is `true`. Tell the owner
-what stayed, why and its size, with the merge command from the morning page where the work is not merged.
+shift's own worktree once its branch is merged into the owner's checkout. A worktree goes whole, with the
+files Git ignores in it; what its agents wanted to keep is in the shift's `keep/` folder, which is filed with
+the shift. Branches always stay. A `kept` line names a worktree that stays and why: work that is not merged,
+changes not committed, a program at work in it, one whose agent was started before it was told that the folder
+goes, or `shift.autoRemoveMergedWorktrees` turned off, which keeps the shift's own worktree too. It ends with
+the room it takes. The worktree of a candidate its competition did not take goes here too, unless
+`disk.keepNotTaken` is `true`. Tell the owner what stayed, why and its size, with the merge command from the
+morning page where the work is not merged.
 
 Never remove a worktree or a branch by hand. When the owner wants one that stayed gone,
 `ns release-worktrees --worktree <path>` lists each file that would be lost and the command that agrees to
-it. Show them those files, and run that command only on their yes to exactly them. When a file it stayed for
-is one that a command of the project makes again, say that `disk.madeAgain` in the rules can list it.
+it. Show them those files, and run that command only on their yes to exactly them.
 
 ## A filing that was cut short, and older records
 

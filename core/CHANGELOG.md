@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.8.0](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.7.0...core-v0.8.0) (2026-12-26)
+
+
+### Features
+
+* **app:** show a shift's receipts and findings as cards or a table ([d13af5c](https://github.com/orwa-mahmoud/nightshift/commit/d13af5c17ea4d41f3e869b85860a6fd2b780919a))
+* list each agent connection on its own and add the rest with a button ([1b49324](https://github.com/orwa-mahmoud/nightshift/commit/1b49324e07bed0c68ee018a3fb2c98964468b019))
+* name a plan made from a review after what it follows ([585cf62](https://github.com/orwa-mahmoud/nightshift/commit/585cf6233cbc94620719fe114b455dda6cfb9dcc))
+* wake a Codex shift in the chat it is open in ([d4fc840](https://github.com/orwa-mahmoud/nightshift/commit/d4fc840dca710405d7e36079a8e049d3d3aa8a30))
+* warn when a parked decision has no priority or default ([22d85ab](https://github.com/orwa-mahmoud/nightshift/commit/22d85abe09fecd194d595576edf2faa8aab3e87f))
+* **worktrees:** delete a merged worktree whole and keep what must stay beside the shift ([41bde4f](https://github.com/orwa-mahmoud/nightshift/commit/41bde4f020a93c2dc8b252c7a2919eccb8bc4f00))
+
+
+### Bug Fixes
+
+* bring a Codex shift back while Codex's own services run ([1b695f2](https://github.com/orwa-mahmoud/nightshift/commit/1b695f270c06305ee6cd15defb6460f08f5d22f0))
+* **core:** charge each item for its own work ([8ec6bdf](https://github.com/orwa-mahmoud/nightshift/commit/8ec6bdfd5d6b6ce8a983e251e242e9142f6c2184))
+* **core:** keep measured noughts and read headings of any level in receipts ([2a9ad66](https://github.com/orwa-mahmoud/nightshift/commit/2a9ad6642e77ebfb75e1c625c7b474e58e8db241))
+* keep the watchman through a plugin update ([8bca123](https://github.com/orwa-mahmoud/nightshift/commit/8bca12349734566b469bd74281ff51727b21b972))
+* name the real reason a Codex session ended ([a0e99c0](https://github.com/orwa-mahmoud/nightshift/commit/a0e99c02ee9732859a830088349e737639f5aa58))
+* run Claude Code on the chosen key when the app starts from its desktop app ([d9b24c3](https://github.com/orwa-mahmoud/nightshift/commit/d9b24c3ef4fd9c49fa9e322389c746e5a0e5237f))
+
 ## [0.7.0](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.6.0...core-v0.7.0) (2026-12-26)
 
 

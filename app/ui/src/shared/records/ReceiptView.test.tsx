@@ -183,6 +183,15 @@ describe("a receipt laid out by its parts", () => {
     expect([...signatures.querySelectorAll("[data-verification]")].map((badge) => badge.getAttribute("data-verification"))).toEqual(["verified", "disputed"]);
   });
 
+  it("names the item its work is counted with, beside the time it does have", async () => {
+    stubFetch(() => new Response(null, { status: 404 }));
+    const line = "c33ef003 1794975300 1794975300 - - - ticked cw=- cr=- rea=- paused=- host=claude/claude-opus-5 shift=export-notes counted=1.%20Write%20the%20export.";
+    await show(shippedReceipt().replace("\n-->\n<!-- /usage -->", `\n${line}\n-->\n<!-- /usage -->`));
+    const header = within(screen.getByTestId("receipt-view").querySelector<HTMLElement>('[data-part="header"]') ?? document.body);
+    expect(header.getByText("counted with “1. Write the export.”")).toBeInTheDocument();
+    expect(header.getByText(/45 min working/)).toBeInTheDocument();
+  });
+
   it("reads a paragraph wrapped in the file as one flowing paragraph", async () => {
     stubFetch(() => new Response(null, { status: 404 }));
     await show("# 2. Keep the heading.\n\n## Why\n\nRenaming the column would break\nthe one reader that names it.\n");

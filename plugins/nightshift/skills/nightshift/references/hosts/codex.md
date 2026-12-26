@@ -15,6 +15,41 @@ A live conversation is handed back with `codex resume <id>`. Codex SessionEnd (r
 pause-recovery: closing, archiving, or an idle unload stands the watchman down and Start re-arms;
 the punch list stays. A crash that never fires SessionEnd still revives.
 
+## When an agent ends
+
+Codex begins no turn when a command left running in the background ends. The watchman looks at the
+agents every 15 seconds instead. When one ends while the Coordinator's turn is over, it wakes the
+Coordinator's own chat with `codex queue`, and the message it puts there opens with
+`[Nightshift watchman]`: it is the watchman's, never the owner's word. So run no `ns wait-agents`
+there: end the turn, and the shift goes on in the same chat.
+
+This needs the chat open in Codex and the watchman running. Before you end that turn, check the
+watchman with `ns status`. When it is not running, or its state cannot be read and no hook said that it
+runs outside the sandbox, tell the owner in one line that Codex will not wake this chat, and that a
+message here goes on with the shift once the agents have ended.
+
+## How a stopped shift comes back
+
+The watchman takes these steps in order, and goes to the next only when the shift does not move:
+
+1. The owner's own chat, where it is open in Codex: it is woken there. A chat that stays silent has
+   the message taken back, so that nothing starts in it later.
+2. The same chat, resumed in the background with `codex exec resume`.
+3. A new session, which goes on from the shift's records.
+
+Once another session has the shift, the shift log and a notice say which, why, with Codex's own answer,
+and the command that opens it. A message in the first chat is then told the same, and that chat does no
+work of the shift. To bring the shift back there, the owner stops it and starts it again in that chat.
+
+## When Codex updates the plugin
+
+Codex can replace the plugin while a shift runs. The watchman brings the core the new copy names and goes
+on from it. Codex then holds the plugin's hooks until the owner trusts them again, in `/hooks` or the
+app's **Review hooks**: a session started before that works without the gate, the guards and live receipts,
+and the watchman tells the owner so. Trusting them is the owner's alone.
+
+## The sandbox
+
 The watchman that Start launches runs inside Codex's sandbox, where Codex cannot be started again,
 and `start-watchman` warns of it. Codex runs hooks outside the sandbox, so the hook of that same
 command starts a watchman there in its place and says so in the conversation. When it does not say

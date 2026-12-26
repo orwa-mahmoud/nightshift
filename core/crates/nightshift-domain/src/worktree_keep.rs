@@ -55,6 +55,33 @@ impl fmt::Display for Pending {
     }
 }
 
+/// What the Coordinator decides about a worktree whose work is merged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Choice {
+    /// What becomes of changes that are not committed.
+    Changes,
+    /// Whether a program that is still at work there is stopped.
+    Program,
+}
+
+impl Choice {
+    /// Its word in the worktree's record.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Changes => "changes",
+            Self::Program => "program",
+        }
+    }
+
+    #[must_use]
+    pub fn from_word(word: &str) -> Option<Self> {
+        [Self::Changes, Self::Program]
+            .into_iter()
+            .find(|one| one.word() == word)
+    }
+}
+
 /// Why a worktree stays.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Keep {
@@ -132,6 +159,18 @@ impl Keep {
         }
     }
 
+    /// What the Coordinator decides about it; `None` when nothing there is its to decide.
+    #[must_use]
+    pub fn choice(&self) -> Option<Choice> {
+        match self {
+            Self::Changed(_) | Self::Unchecked(_) | Self::CopyChanged(_) | Self::Unfinished(_) => {
+                Some(Choice::Changes)
+            }
+            Self::Occupied(_) => Some(Choice::Program),
+            _ => None,
+        }
+    }
+
     /// The files it stays for, relative to it; none when it stays for something else.
     #[must_use]
     pub fn files(&self) -> &[String] {
@@ -151,7 +190,6 @@ impl Keep {
         matches!(
             self,
             Self::InUse(_)
-                | Self::Occupied(_)
                 | Self::Waiting(
                     Pending::Review
                         | Pending::Decision
@@ -205,6 +243,19 @@ impl Place<'_> {
 
     fn of_item(&self, verb: &str) -> String {
         self.ns(verb, &format!(" --item {}", self.item))
+    }
+
+    /// What settles changes that are not committed.
+    fn changed(&self) -> String {
+        let list = self.git("status");
+        if self.filed {
+            return format!("{list} lists them; commit or take away each one");
+        }
+        format!(
+            "{list} lists them; commit them there and merge them with {}, or discard them with `ns release-worktrees --worktree {}`, which names what goes",
+            self.of_item("integrate"),
+            quoted(self.path)
+        )
     }
 
     fn again(&self) -> String {
@@ -295,9 +346,10 @@ impl Keep {
                 at.git(&finish(command)),
                 at.git(&give_up(command))
             ),
-            Self::Occupied(_) => {
-                "nothing has to be done; it goes by itself once nobody is in it".to_owned()
-            }
+            Self::Occupied(_) => format!(
+                "it goes once nothing works there any more, and {} looks at once",
+                at.again()
+            ),
             Self::OtherBranch { recorded, .. } => format!(
                 "go back with {}",
                 at.git(&format!("checkout {recorded}"))
@@ -313,10 +365,7 @@ impl Keep {
                 at.of_item("integrate"),
                 at.remove(false)
             ),
-            Self::Changed(_) => format!(
-                "{} lists them; commit or take away each one",
-                at.git("status")
-            ),
+            Self::Changed(_) => at.changed(),
             Self::Unchecked(files) => {
                 let file = quoted(files.first().map_or("", String::as_str));
                 format!(
@@ -361,6 +410,9 @@ fn give_up(command: &str) -> String {
     }
 }
 
+/// How the reason opens that names the programs in a worktree.
+pub const OCCUPIED: &str = "still the working folder of";
+
 /// How many files a sentence names before it counts the rest.
 const NAMED: usize = 5;
 
@@ -392,7 +444,7 @@ impl fmt::Display for Keep {
             }
             Self::Unreachable(why) => write!(f, "its folder cannot be reached: {why}"),
             Self::Unfinished(command) => write!(f, "git {command} is not finished there"),
-            Self::Occupied(by) => write!(f, "still the working folder of {}", named(by)),
+            Self::Occupied(by) => write!(f, "{OCCUPIED} {}", named(by)),
             Self::OtherBranch {
                 recorded,
                 found: Some(found),

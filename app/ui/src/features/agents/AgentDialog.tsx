@@ -1,5 +1,6 @@
-import type { AgentInfo } from "@contracts/agents";
-import { HOOK_STATES, PLUGIN_COMPATIBLE_FROM, PLUGIN_STATES, SIGN_IN_STATES } from "@contracts/agents";
+import type { AgentConnection, AgentInfo } from "@contracts/agents";
+import { CONNECTION_IDS, CONNECTION_KINDS, HOOK_STATES, PLUGIN_COMPATIBLE_FROM, PLUGIN_STATES, SIGN_IN_STATES } from "@contracts/agents";
+import { modelConnectionKey } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
 import { DAY_MS } from "@core/time";
 import { Anchor, Badge, Button, Group, Stack, Text } from "@mantine/core";
@@ -7,7 +8,7 @@ import { FixSteps, FIXES, hasSteps } from "@shared/agents/FixSteps";
 import { Dialog } from "@shared/ui/Dialog";
 import { SignInAgent } from "@shared/agents/SignInAgent";
 import { TryAgent } from "@shared/agents/TryAgent";
-import { type AgentEntry, useAgentTitle } from "@shared/agents/use-agents";
+import { type AgentEntry, connectionOf } from "@shared/agents/use-agents";
 import { useClick } from "@shared/catalog/use-click";
 import { UPDATE_ACTIONS, useUpdates } from "@shared/updates/use-updates";
 import { useFormat } from "@shared/format";
@@ -17,8 +18,8 @@ import { StateView } from "@shared/ui/StateView";
 import { useUnsaved } from "@shared/ui/use-unsaved";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { type AgentsT, installedText, PluginState, Section, shiftsWaitOnCopy } from "./parts";
-import { ConnectionsSection } from "./ConnectionsSection";
+import { type AgentsT, installedText, PluginState, Section, shiftsWaitOnCopy, useEntryName } from "./parts";
+import { ConnectionSection } from "./ConnectionSection";
 import { TypedForms, useTypedForms } from "./typed-forms";
 
 /** Whether this agent has Nightshift, whether that copy can run, and whether it is new enough. */
@@ -135,11 +136,11 @@ const ENDS_SOON_DAYS = 5;
 
 const endsSoon = (until: string): boolean => Date.parse(until) - Date.now() < ENDS_SOON_DAYS * DAY_MS;
 
-/** The agent's command line and its sign-in: is it there, and can it be given work. */
-const StatusSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
+/** The agent's command line and the connection's sign-in or key: is it there, and can it be given work. */
+const StatusSection = ({ agent, connection }: Readonly<{ agent: AgentInfo; connection: AgentConnection }>) => {
   const { t } = useTranslation(NAMESPACES.agents);
   const format = useFormat();
-  const until = agent.signedIn === SIGN_IN_STATES.yes ? agent.signedInUntil : null;
+  const until = connection.kind === CONNECTION_KINDS.signIn && agent.signedIn === SIGN_IN_STATES.yes ? agent.signedInUntil : null;
   return (
     <Stack gap={6} data-testid="agent-status">
       <Fact label={t("status.cli")}>
@@ -151,7 +152,7 @@ const StatusSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
           <Text size="sm" {...(endsSoon(until) ? { c: "orange" } : {})} data-testid="sign-in-until">{format.dateTime(until)}</Text>
         </Fact>
       )}
-      {agent.installed && <TryAgent agent={agent} />}
+      {agent.installed && <TryAgent agent={agent} connection={connection} />}
       {until !== null && endsSoon(until) && (
         <>
           <Text size="sm">{t("status.endsSoon")}</Text>
@@ -191,35 +192,48 @@ const OffersSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
   );
 };
 
-/** What the page asks of the dialog as it opens: the key's field, or the form of a connection, empty for a new one. */
+/** What the page asks of the window as it opens. */
 interface Asked {
   readonly keychainAvailable: boolean;
-  readonly focusKey: boolean;
-  readonly askedConnection: string | null;
+  /** The connection's form is asked for. */
+  readonly isEditAsked: boolean;
   /** The form asked for is open. */
-  readonly onConnectionOpen: () => void;
+  readonly onEditOpen: () => void;
+  readonly onRemoved: () => void;
 }
 
-const AgentDetails = ({ agent, looking, onLook, ...asked }: Readonly<{ agent: AgentInfo; /** The agent is being asked how it stands. */ looking: boolean; onLook: () => void } & Asked>) => {
+/** The way to an agent that is not on the computer, and a second look for it once the person has followed it. */
+export const InstallSteps = ({ agent, looking, onLook }: Readonly<{ agent: AgentInfo; /** The agent is being asked how it stands. */ looking: boolean; onLook: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.agents);
-  const name = agent.title;
+  return (
+    <Section title={t("steps.title")}>
+      <Text size="sm">{t("steps.install", { agent: agent.title })}</Text>
+      <Group gap="md">
+        <Anchor href={agent.guideUrl} target="_blank" rel="noreferrer" size="sm">
+          {t("steps.guide", { agent: agent.title })}
+        </Anchor>
+        <Button size="compact-xs" variant="light" loading={looking} onClick={onLook}>
+          {t("try.again")}
+        </Button>
+      </Group>
+    </Section>
+  );
+};
+
+interface DetailsProps extends Asked {
+  readonly agent: AgentInfo;
+  readonly connection: AgentConnection;
+  readonly looking: boolean;
+  readonly onLook: () => void;
+}
+
+const AgentDetails = ({ agent, connection, looking, onLook, ...asked }: Readonly<DetailsProps>) => {
+  const { t } = useTranslation(NAMESPACES.agents);
   return (
     <Stack gap="lg">
-      {!agent.installed && (
-        <Section title={t("steps.title")}>
-          <Text size="sm">{t("steps.install", { agent: name })}</Text>
-          <Group gap="md">
-            <Anchor href={agent.guideUrl} target="_blank" rel="noreferrer" size="sm">
-              {t("steps.guide", { agent: name })}
-            </Anchor>
-            <Button size="compact-xs" variant="light" loading={looking} onClick={onLook}>
-              {t("try.again")}
-            </Button>
-          </Group>
-        </Section>
-      )}
+      {!agent.installed && <InstallSteps agent={agent} looking={looking} onLook={onLook} />}
       <Section title={t("status.title")}>
-        <StatusSection agent={agent} />
+        <StatusSection agent={agent} connection={connection} />
       </Section>
       <Section title={t("columns.plugin")}>
         <PluginSection agent={agent} />
@@ -228,28 +242,38 @@ const AgentDetails = ({ agent, looking, onLook, ...asked }: Readonly<{ agent: Ag
         <OffersSection agent={agent} />
       </Section>
       <Section title={t("connections.title")}>
-        <ConnectionsSection agent={agent} {...asked} />
+        <ConnectionSection agent={agent} connection={connection} {...asked} />
       </Section>
     </Stack>
   );
 };
 
+/** The entry a window is about: an agent and one of its connections, or null for the one it runs on by default. */
+export interface Opened {
+  readonly entry: AgentEntry;
+  readonly connection: string | null;
+}
+
 /**
- * One agent: what it needs next, Nightshift in it, what it can do, then its connections with their
- * keys and models. It asks before it closes over a form that holds something unsaved.
+ * One connection of an agent: what it needs next, Nightshift in the agent, what the agent can do, then
+ * the connection's name, key and models. It asks before it closes over a form that holds something unsaved.
  */
-export const AgentDialog = ({ entry, onClose, ...asked }: Readonly<{ entry: AgentEntry | null; onClose: () => void } & Asked>) => {
-  const title = useAgentTitle();
+export const AgentDialog = ({ opened, onClose, ...asked }: Readonly<{ opened: Opened | null; onClose: () => void } & Asked>) => {
+  const { t } = useTranslation(NAMESPACES.agents);
+  const nameOf = useEntryName();
   const { setTyped, close, question } = useUnsaved(onClose);
   const tell = useTypedForms(setTyped);
-  if (entry === null) return <Dialog opened={false} onClose={onClose} />;
-  const { query } = entry;
+  if (opened === null) return <Dialog opened={false} onClose={onClose} />;
+  const { host, query } = opened.entry;
+  const agent = query.data;
+  const connection = agent === undefined ? undefined : connectionOf(agent, opened.connection);
   return (
     <>
-      <Dialog opened onClose={close} size="lg" title={title(entry.host)}>
+      <Dialog opened onClose={close} size="lg" title={nameOf(host, connection?.id ?? opened.connection ?? CONNECTION_IDS.signIn, connection)}>
         <TypedForms.Provider value={tell}>
-          <QueryState isPending={query.isPending} error={query.error} hasData={query.data !== undefined} onRetry={() => void query.refetch()}>
-            {query.data !== undefined && <AgentDetails key={entry.host} agent={query.data} looking={query.isFetching} onLook={() => void query.refetch()} {...asked} />}
+          <QueryState isPending={query.isPending} error={query.error} hasData={agent !== undefined} onRetry={() => void query.refetch()}>
+            {agent !== undefined && connection === undefined && <StateView state={{ kind: "empty", message: t("refused.unknown-connection") }} />}
+            {agent !== undefined && connection !== undefined && <AgentDetails key={modelConnectionKey(host, connection.id)} agent={agent} connection={connection} looking={query.isFetching} onLook={() => void query.refetch()} {...asked} />}
           </QueryState>
         </TypedForms.Provider>
       </Dialog>

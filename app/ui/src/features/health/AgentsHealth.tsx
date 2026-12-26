@@ -4,7 +4,7 @@ import { Anchor, Badge, Button, Group, Skeleton, Stack, Text } from "@mantine/co
 import { FIXES, FixSteps } from "@shared/agents/FixSteps";
 import { AGENTS_PAGE_PATHS } from "@shared/agents/paths";
 import { SignInAgent } from "@shared/agents/SignInAgent";
-import { AGENT_STANDINGS, type AgentEntry, standingOf } from "@shared/agents/use-agents";
+import { AGENT_STANDINGS, type AgentEntry, isAgentOffered, standingOf } from "@shared/agents/use-agents";
 import { useFormat } from "@shared/format";
 import { StateView } from "@shared/ui/StateView";
 import { Fragment, type ReactNode } from "react";
@@ -73,7 +73,7 @@ export const AgentsHealth = ({ entries, titleOf }: Readonly<{ entries: readonly 
         if (query.data === undefined) {
           return query.error === null ? <Skeleton key={host} height={22} radius="sm" /> : <StateView key={host} state={{ kind: "failed", message: t("agents.unread", { agent: titleOf(host) }), onRetry: () => void query.refetch() }} />;
         }
-        return query.data.installed ? <AgentRow key={host} agent={query.data} /> : null;
+        return query.data.installed && isAgentOffered(query.data) ? <AgentRow key={host} agent={query.data} /> : null;
       })}
       {missing.length > 0 && <Text size="xs" c="dimmed">{t("agents.missing", { names: format.list(missing.map(({ host }) => titleOf(host))) })}</Text>}
     </Stack>

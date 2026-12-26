@@ -140,6 +140,9 @@ resources	4	shifts/*/runtime/resources	dir
 worktree-cleanup	4	shifts/*/runtime/.worktree-cleanup.d	dir
 filed-copies	4	shifts/*/runtime/filed-copies	file
 follow-ups	4	shifts/*/runtime/follow-ups.md	file
+# What must outlast the worktrees of a shift and is no code: a folder for each worker, and one for the
+# Coordinator.
+keep	4	shifts/*/keep	dir	parent
 # The characters of the shift's agents as they stood when it first needed them, with a copy of each
 # skill they use. The runner's own: what a shift shares names a character and holds no more of it.
 characters	4	shifts/*/runtime/characters	dir	parent

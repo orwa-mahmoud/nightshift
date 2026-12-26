@@ -315,7 +315,7 @@ pub fn release(workspace: &Path, record: &Path, kind: &str) -> Released {
 pub struct Loss {
     /// The files only it holds, by their path in it. Its branch and commits stay.
     pub files: Vec<String>,
-    /// Stands for exactly those files as they are now: [`discard`] asks for it.
+    /// Stands for exactly those files as they are now: [`lose`] asks for it.
     pub approval: String,
 }
 
@@ -396,11 +396,11 @@ pub fn loss(workspace: &Path, record: &Path) -> Result<Loss, Keep> {
 
 /// Take the worktree away that `record` names, with the files `approval` stands for: the person saw
 /// them named and chose to lose them. Its branch stays. When anything in it changed since, nothing
-/// goes.
+/// goes. Its record stays, as a live shift needs it.
 ///
 /// # Errors
 /// Why it is still there.
-pub fn discard(workspace: &Path, record: &Path, approval: &str) -> Result<(), String> {
+pub fn lose(workspace: &Path, record: &Path, approval: &str) -> Result<(), String> {
     let same_as_seen = |now: &Loss| {
         if now.approval == approval {
             Ok(())
@@ -420,7 +420,15 @@ pub fn discard(workspace: &Path, record: &Path, approval: &str) -> Result<(), St
         let now = loss_in(record, spot.repository, folder).map_err(|why| why.to_string())?;
         worktree_contents::vacant(folder).map_err(|why| why.to_string())?;
         same_as_seen(&now)
-    })?;
+    })
+}
+
+/// As [`lose`], for a shift that is filed: the record goes with the worktree.
+///
+/// # Errors
+/// Why it is still there.
+pub fn discard(workspace: &Path, record: &Path, approval: &str) -> Result<(), String> {
+    lose(workspace, record, approval)?;
     clear(record);
     Ok(())
 }

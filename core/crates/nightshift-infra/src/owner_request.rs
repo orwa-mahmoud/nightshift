@@ -50,6 +50,9 @@ pub use in_app::{answered_in_app, put_in_app, wait_in_app, waiting_in_app, InApp
 /// keeps the person's messages of such a conversation itself.
 pub const CHAT_ENV: &str = "NIGHTSHIFT_CHAT";
 
+/// What a message opens with that the watchman, and no person, put into the owner's conversation.
+pub const WATCHMAN: &str = "[Nightshift watchman]";
+
 /// How long a pass waits for its command, in seconds: a host may ask the person before it runs one.
 const PASS_FOR: i64 = 10 * 60;
 
@@ -225,7 +228,7 @@ pub fn hear(
     (session, transcript): (&str, &str),
     prompt: &str,
 ) -> io::Result<()> {
-    if unattended() || set(CHAT_ENV) {
+    if unattended() || set(CHAT_ENV) || prompt.trim_start().starts_with(WATCHMAN) {
         return Ok(());
     }
     let above = parents();

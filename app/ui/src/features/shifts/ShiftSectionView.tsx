@@ -25,6 +25,7 @@ import { ShiftLogView } from "@shared/records/ShiftLogView";
 import { Section } from "@shared/ui/Section";
 import { RuleSettings } from "@shared/settings/RuleSettings";
 import { ShiftChanges } from "./ShiftChanges";
+import type { ListView } from "./list-view";
 import { SECTIONS, type ShiftSection } from "./shift-sections";
 import type { useShiftNight } from "./use-shift-night";
 
@@ -33,6 +34,7 @@ const TIMELINE_IMAGE = "timeline.svg";
 
 interface Props {
   readonly section: ShiftSection;
+  readonly listView: ListView;
   readonly projectId: string;
   readonly shift: ShiftDetail;
   readonly night: ReturnType<typeof useShiftNight>;
@@ -46,7 +48,7 @@ interface Props {
 }
 
 /** The section of a shift's page the person chose. */
-export const ShiftSectionView = ({ section, projectId, shift, night, timeline, computer, decisions, onOpenReceipt, onOpenLog, onOpenDecision, onFullDecision }: Props) => {
+export const ShiftSectionView = ({ section, listView, projectId, shift, night, timeline, computer, decisions, onOpenReceipt, onOpenLog, onOpenDecision, onFullDecision }: Props) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const { t: tCommon } = useTranslation();
   const [params] = useSearchParams();
@@ -56,7 +58,7 @@ export const ShiftSectionView = ({ section, projectId, shift, night, timeline, c
   );
   return (
     <>
-      {section === SECTIONS.items && <ItemCards projectId={projectId} shift={shift} work={work} cast={cast} timeline={timeline.data} pace={pace} onOpen={onOpenReceipt} />}
+      {section === SECTIONS.items && <ItemCards projectId={projectId} shift={shift} work={work} cast={cast} timeline={timeline.data} pace={pace} layout={listView} onOpen={onOpenReceipt} />}
       {section === SECTIONS.items && <Competitions projectId={projectId} shift={shift} />}
       {section === SECTIONS.timeline && (
         <Stack gap="md">
@@ -69,12 +71,12 @@ export const ShiftSectionView = ({ section, projectId, shift, night, timeline, c
       {section === SECTIONS.decisions && (
         <QueryState isPending={timeline.isPending} error={timeline.error} hasData={timeline.data !== undefined} onRetry={() => void timeline.refetch()}>
           <Stack gap="lg">
-            <ShiftDecisionCards projectId={projectId} found={decisions} empty={t("noDecisions")} onOpen={onOpenDecision} onFull={onFullDecision} />
+            <ShiftDecisionCards projectId={projectId} found={decisions} empty={t("noDecisions")} layout={listView} onOpen={onOpenDecision} onFull={onFullDecision} />
             <ShiftNotices projectId={projectId} shift={shift} />
           </Stack>
         </QueryState>
       )}
-      {section === SECTIONS.receipts && <ReceiptList shift={shift} projectId={projectId} onOpen={onOpenReceipt} />}
+      {section === SECTIONS.receipts && <ReceiptList shift={shift} projectId={projectId} work={work} cast={cast} pace={pace} layout={listView} onOpen={onOpenReceipt} />}
       {section === SECTIONS.gates && (
         <Section title={t("sections.gates")}>
           {shift.checking && <CheckingLine checking={shift.checking} live={shift.state === SHIFT_STATES.armed && shift.open > 0} />}
@@ -104,7 +106,7 @@ export const ShiftSectionView = ({ section, projectId, shift, night, timeline, c
               {fullView(t("sections.snags"), () => { onOpenLog(LOG_RECORDS.snags); })}
             </Group>
           )}
-          <Snags projectId={projectId} shift={shift} />
+          <Snags projectId={projectId} shift={shift} layout={listView} />
         </Section>
       )}
       {section === SECTIONS.log && (

@@ -1,11 +1,12 @@
-import type { AgentInfo, AgentRefusal } from "@contracts/agents";
-import { AGENT_REFUSALS, PLUGIN_STATES } from "@contracts/agents";
+import type { AgentConnection, AgentInfo, AgentRefusal } from "@contracts/agents";
+import { AGENT_REFUSALS, CONNECTION_IDS, PLUGIN_STATES } from "@contracts/agents";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Badge, Stack, Title } from "@mantine/core";
 import { ApiError } from "@shared/api/client";
 import { useFailureText } from "@shared/api/failure";
 import { takeAnswer } from "@shared/api/take-answer";
 import { StateView } from "@shared/ui/StateView";
+import { useAgentTitle, useConnectionName } from "@shared/agents/use-agents";
 import { useUpdates } from "@shared/updates/use-updates";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
@@ -18,6 +19,17 @@ export type AgentsT = TFunction<typeof NAMESPACES.agents>;
 export const installedText = (t: AgentsT, agent: AgentInfo): string => {
   if (!agent.installed) return t("installed.no");
   return agent.version === null ? t("installed.noVersion") : t("installed.version", { version: agent.version });
+};
+
+/** An entry's name: the agent's alone for its subscription, and with the connection's name for every other. */
+export const useEntryName = (): ((host: string, id: string, connection: AgentConnection | undefined) => string) => {
+  const title = useAgentTitle();
+  const connectionName = useConnectionName();
+  return (host, id, connection) => {
+    if (id === CONNECTION_IDS.signIn) return title(host);
+    const name = connection === undefined ? id : connectionName(connection);
+    return `${title(host)} · ${name}`;
+  };
 };
 
 /** Keeps an agent's row current from an answer that already carries it. */

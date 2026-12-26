@@ -363,6 +363,9 @@ installed`, or `install-core:` followed by a reason.
 **Check:** `"<plugin folder>/runtime/ns" install-core --check` (native Windows:
 `ns.ps1 install-core --check`) names the version, the platform and where the core belongs.
 
+A notice in a shift that the core `could not be installed, so the watchman tries again` is the same
+state, after the agent updated its plugin while the shift ran. The watchman goes on trying, and says why it failed.
+
 **Repair:** run the `npx nightshift-agents@<version>` command the message names. With no Node.js or
 no network, download the asset with a browser and run `ns install-core --from <file>`, as
 [The core](install.md#the-core) says. Each refusal names its own repair:

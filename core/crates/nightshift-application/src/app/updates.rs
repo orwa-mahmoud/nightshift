@@ -198,7 +198,7 @@ impl Release {
         std::fs::create_dir_all(&incoming)
             .map_err(|e| format!("cannot create {}: {e}", incoming.display()))?;
         let scratch = Scratch::new(&incoming)?;
-        let archive = screens_fetch::download(&root, &version, pinned.as_deref(), scratch.path())?;
+        let archive = screens_fetch::archive(&root, &version, pinned.as_deref(), scratch.path())?;
         let archive = archive.display().to_string();
         let args = [
             crate::INSTALL_UI_VERB,

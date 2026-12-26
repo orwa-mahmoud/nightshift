@@ -41,40 +41,6 @@
   flex: none;
 }
 
-.cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: var(--mantine-spacing-sm);
-  /* A card many agents work on is tall; its neighbours keep their own height. */
-  align-items: start;
-}
-
-/* An item with a receipt is a button: it takes the card's type and colour, not the browser's button look. */
-.card {
-  border-radius: var(--mantine-radius-md);
-  padding: 10px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  width: 100%;
-  font: inherit;
-  color: inherit;
-  text-align: start;
-  border-inline-start: 3px solid var(--state-colour);
-  cursor: pointer;
-}
-
-.card:focus-visible {
-  outline: 2px solid var(--mantine-primary-color-filled);
-  outline-offset: 2px;
-}
-
-.card[data-receipt="none"] { cursor: default; }
-
-/* The press area inside covers the whole card, so the space around the words belongs to it. */
-.opensByTitle { padding: 0; }
-.opensByTitle > div { padding: 10px 14px; }
-
 .chip {
   display: inline-flex;
   align-items: center;

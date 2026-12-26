@@ -76,11 +76,25 @@ impl Role {
     }
 }
 
+/// One finding of a shift's snag log.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SnagEntry {
+    /// The bullet as one line, without its mark.
+    pub text: String,
+    pub title: String,
+    /// What the log says after the title, as written.
+    pub evidence: String,
+    /// How it was settled, as the log writes it; none while it is open.
+    pub disposition: Option<String>,
+    /// The day it was found, as `YYYY-MM-DD`; empty when the log gives none.
+    pub day: String,
+}
+
 /// A shift's snag log.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Snags {
     pub path: String,
-    pub entries: Vec<String>,
+    pub entries: Vec<SnagEntry>,
     pub filed: Option<(String, String)>,
 }
 
@@ -233,7 +247,7 @@ fn load(
 
     let punch = text(&at("punch-list")?)?;
     let mut items = records::items(punch.as_deref());
-    let receipt_links = receipt_links(table, &receipts, &mut items)?;
+    let receipt_links = receipt_links(table, dir, &who.live_name, &receipts, &mut items)?;
 
     let segments = text(&at("usage")?.join(SEGMENTS_FILE))?;
     let (tokens, mut models) = records::segments(segments.as_deref());
@@ -245,7 +259,17 @@ fn load(
         Ok(text(&file)?.map(|t| (t, relative(project, &file))))
     };
     let snags = read_with_path("snag-log")?.map(|(t, path)| {
-        let (entries, filed) = records::snags(&t);
+        let (_, filed) = records::snags(&t);
+        let entries = nightshift_domain::finding::logged(&who.live_name, &t)
+            .into_iter()
+            .map(|one| SnagEntry {
+                text: one.text,
+                title: one.finding.title,
+                evidence: one.finding.evidence,
+                disposition: one.disposition,
+                day: one.finding.day,
+            })
+            .collect();
         Snags {
             path,
             entries,

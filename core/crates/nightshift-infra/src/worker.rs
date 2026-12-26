@@ -272,8 +272,14 @@ fn workplace(site: &Site) -> String {
         .iter()
         .map(|c| c.worktree.path.display().to_string())
         .collect();
+    let ends = crate::keep_folder::said(site);
+    let ends = if ends.is_empty() {
+        ends
+    } else {
+        format!("{ends} ")
+    };
     format!(
-        "Your copy of the project is {}, on this shift's own branch: read and change the project's files, run commands and commit only there. {} itself is the owner's folder: change nothing there but this shift's records, under {}. ",
+        "Your copy of the project is {}, on this shift's own branch: read and change the project's files, run commands and commit only there. {} itself is the owner's folder: change nothing there but this shift's records, under {}. {ends}",
         places.join(" and "),
         site.workspace().display(),
         site.records_name()

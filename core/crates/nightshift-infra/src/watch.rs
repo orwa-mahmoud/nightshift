@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use nightshift_domain::progress::Snapshot;
 
 use crate::fence::lease_pid_live;
+use crate::host_adapter::{hooks_state, HooksState};
 use crate::shift_records::{record_reason, session_host, session_line};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
@@ -15,6 +16,8 @@ use crate::{closing, decisions, installs, lease, plugin, progress, shift_log};
 
 /// What a parked notice says when a worker ran without the plugin's hooks.
 pub const HOOKS_SILENT_MARK: &str = "ran without Nightshift hooks";
+/// The words a notice about a core that could not be brought always carries.
+const CORE_MARK: &str = "could not be installed, so the watchman tries again";
 /// How long a worker may be active with no hook before the owner is told, in seconds.
 const HOOKS_SILENT_AFTER: i64 = 600;
 
@@ -271,7 +274,7 @@ pub fn hooks_observe(site: &Site, host: &str, transcript: &str, growth: &mut Gro
 fn hooks_notice(site: &Site, host: &str, since: i64, span: i64, now: i64) {
     let last = hook_last(site, host);
     if last >= now - HOOKS_SILENT_AFTER {
-        clear_hooks_notice(site);
+        clear(site, HOOKS_SILENT_MARK);
         return;
     }
     let silent =
@@ -279,30 +282,65 @@ fn hooks_notice(site: &Site, host: &str, since: i64, span: i64, now: i64) {
     if !silent {
         return;
     }
-    if hooks_notice_stands(site) {
+    if stands(site, HOOKS_SILENT_MARK) {
         return;
     }
-    let trust = crate::hosts::field(host, "HOOKS_TRUST")
-        .filter(|t| !t.is_empty())
-        .unwrap_or_else(|| {
-            "Trust Nightshift hooks on this host and start the conversation again.".into()
-        });
+    let trust = hooks_trust(host);
     shift_log::note(site, &format!("watchman: the worker has been active for 10 minutes and no Nightshift hook ran — {trust}"));
     park(site, &format!("The worker {HOOKS_SILENT_MARK}, so the gate, the guards and live receipts were off for that stretch. {trust}"));
 }
 
-/// Whether the silent-hooks notice `text` still says how things are: one is taken back by the
-/// status hooks give it once they run again.
-fn notice_stands(text: &str) -> bool {
-    nightshift_domain::record::body(text).contains(HOOKS_SILENT_MARK)
+/// How a person has `host` run Nightshift's hooks.
+fn hooks_trust(host: &str) -> String {
+    crate::hosts::field(host, "HOOKS_TRUST")
+        .filter(|t| !t.is_empty())
+        .unwrap_or_else(|| {
+            "Trust Nightshift hooks on this host and start the conversation again.".into()
+        })
+}
+
+/// What the owner is told when `host` holds the hooks of its copy since an update, so a session
+/// started now runs without them; `None` when it does not, or the notice stands already.
+#[must_use]
+pub fn hooks_held(site: &Site, host: &str) -> Option<String> {
+    let root = installs::current(host)?;
+    if hooks_state(host, &root) != HooksState::Held || stands(site, HOOKS_SILENT_MARK) {
+        return None;
+    }
+    Some(format!("The plugin changed since its hooks were last allowed, so a session started since then {HOOKS_SILENT_MARK}: the gate, the guards and live receipts are off in it. {}", hooks_trust(host)))
+}
+
+/// What the owner is told when the core of the copy at `root` could not be brought, for `why`;
+/// `None` when that notice stands already.
+#[must_use]
+pub fn core_missing(site: &Site, root: &Path, why: &str) -> Option<String> {
+    if stands(site, CORE_MARK) {
+        return None;
+    }
+    Some(format!(
+        "The plugin was updated to {} while the shift runs, and the core it needs {CORE_MARK} at every look. Why: {why}. To install it yourself: `{}`",
+        plugin::version(root, None),
+        crate::core_release::install_command(root)
+    ))
+}
+
+/// The core that was missing is there, so the notice about it says nothing any more.
+pub fn core_there(site: &Site) {
+    clear(site, CORE_MARK);
+}
+
+/// Whether the notice `text` with the words `mark` still says how things are: one is taken back by
+/// the status it is given once they changed.
+fn notice_stands(text: &str, mark: &str) -> bool {
+    nightshift_domain::record::body(text).contains(mark)
         && matches!(
             nightshift_domain::record::get(text, "status").as_str(),
             "" | "open"
         )
 }
 
-/// Whether the owner has been told that no hook runs, and none has run since.
-fn hooks_notice_stands(site: &Site) -> bool {
+/// Whether the owner has been told what the words `mark` say, and it is so since.
+fn stands(site: &Site, mark: &str) -> bool {
     let Some(dir) = site.path("parked") else {
         // A layout with no decision files keeps the notice as a bullet of its parking lot.
         return site
@@ -312,16 +350,16 @@ fn hooks_notice_stands(site: &Site) -> bool {
                 nightshift_domain::inbox::read(&t)
                     .open(crate::shift_page::REVIEW_DISPOSITIONS)
                     .iter()
-                    .any(|(_, first)| first.contains(HOOKS_SILENT_MARK))
+                    .any(|(_, first)| first.contains(mark))
             });
     };
     crate::named_files::files(&dir)
         .iter()
-        .any(|f| fs::read_to_string(f).is_ok_and(|text| notice_stands(&text)))
+        .any(|f| fs::read_to_string(f).is_ok_and(|text| notice_stands(&text, mark)))
 }
 
-/// Mark the silent-hooks notice ignored, now that hooks run.
-fn clear_hooks_notice(site: &Site) {
+/// Mark the notice with the words `mark` ignored, now that it is no longer so.
+fn clear(site: &Site, mark: &str) {
     let Some(dir) = site
         .path("parked")
         .filter(|d| d.is_dir() && !d.is_symlink())
@@ -344,7 +382,7 @@ fn clear_hooks_notice(site: &Site) {
         let Ok(text) = fs::read_to_string(&f) else {
             continue;
         };
-        if !notice_stands(&text) {
+        if !notice_stands(&text, mark) {
             continue;
         }
         if let Some(next) = nightshift_domain::record::set(&text, "status", "ignored") {

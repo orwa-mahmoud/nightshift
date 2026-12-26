@@ -1,6 +1,6 @@
 {
   "table": "智能体",
-  "about": "这台电脑上可以由 Nightshift 安排工作的 AI 智能体。打开其中一个，可以登录、添加密钥、选择模型，或在其中安装 Nightshift。",
+  "about": "你的 AI 智能体如何连接：每个订阅和每个 API 密钥各占一项。在这台电脑上找到的会自动添加，其余的用按钮添加。",
   "hosts": {
     "claude": "Claude Code",
     "codex": "Codex",
@@ -22,8 +22,6 @@
   "connection": {
     "subscription": "订阅",
     "api-key": "API 密钥",
-    "none": "未连接",
-    "unknown": "登录状态未确认",
     "custom": "自有连接"
   },
   "plugin": {
@@ -54,13 +52,8 @@
     "guide": "打开 {{agent}} 的步骤"
   },
   "key": {
-    "saved": "已保存 {{agent}} 的 API 密钥，会用它代替登录。",
-    "label": "{{agent}} 的 API 密钥",
     "hint": "一行，8 到 512 个字符，不能有空格。它保存在这台电脑的钥匙串里，并且只交给 {{agent}}。",
-    "save": "保存密钥",
-    "remove": "移除密钥",
-    "removeBody": "{{agent}} 会恢复使用自己的登录。要再次使用密钥，需要重新输入。",
-    "removeOwnBody": "在你重新保存密钥之前，无法使用 {{connection}}。",
+    "needed": "请输入密钥。",
     "noKeychain": "这台电脑没有应用能使用的钥匙串，所以无法保存 API 密钥。"
   },
   "models": {
@@ -130,7 +123,7 @@
     "defaultHint": "没有指定连接的对话、计划或定时任务使用这个连接。",
     "isDefault": "默认",
     "kind": {
-      "sign-in": "自带登录",
+      "sign-in": "订阅",
       "api-key": "API 密钥",
       "custom": "自有连接"
     },
@@ -138,8 +131,6 @@
     "providerUnknown": "未说明提供方",
     "keyVariable": "它的密钥通过 {{variable}} 传递",
     "settings": "设置：{{names}}",
-    "add": "添加连接",
-    "addTitle": "你自己的连接",
     "editOne": "编辑 {{connection}}",
     "id": "短名称",
     "idHint": "小写英文字母、数字和连字符。",
@@ -156,11 +147,12 @@
     "settingsLabel": "设置",
     "settingsHint": "每行一个 NAME=value。不要在这里填写密钥或令牌：请将它保存为连接的密钥，密钥会存放在钥匙串中。",
     "settingsLine": "每行请写成 NAME=value，例如 AWS_REGION=eu-west-1。",
-    "save": "保存连接",
-    "remove": "移除连接",
+    "save": "保存",
+    "remove": "移除",
     "removeBody": "{{connection}} 会连同已保存的密钥和添加到其中的模型一起移除。使用它的对话、计划或定时任务，要等你另选一个连接后才能运行。",
-    "keySaved": "已为这个连接保存了密钥。",
-    "keyLabel": "{{connection}} 的密钥"
+    "addThis": "添加",
+    "more": "其他提供商、账号或地址",
+    "removeSignInBody": "{{agent}} 的订阅会从这个页面移除，在你重新添加之前不会在任何地方提供。{{agent}} 在这台电脑上仍保持登录，已设置为使用该订阅的内容会继续运行。"
   },
   "runtime": {
     "missing": "应用没有找到 Nightshift 运行时，因此无法读取记录，也无法控制班次。仍会显示每个智能体的命令行、登录和模型。",
@@ -198,7 +190,12 @@
       "silent": "{{agent}} 未在时限内回应。",
       "failed": "{{agent}} 无法回应。",
       "signed-out": "{{agent}} 已退出登录。",
-      "out-of-usage": "{{agent}} 的用量已用完。"
+      "out-of-usage": "{{agent}} 的用量已用完。",
+      "no-key": "这个连接没有保存密钥，因此无法在它上面运行任何内容。请在下方点“编辑”输入密钥。"
+    },
+    "key": {
+      "ready": "密钥已保存。",
+      "signed-out": "提供商没有接受这个密钥。"
     }
   },
   "fix": {
@@ -254,5 +251,28 @@
       "unlisted": "{{agent}} 没有说明它接受哪些推理强度。请手动为模型添加。",
       "gone": "这个模型没有列出推理强度 {{effort}}。请选择其他强度，或清除它。"
     }
+  },
+  "noneYet": "还没有连接任何智能体。添加一个即可开始。",
+  "looking": "正在这台电脑上查找其他智能体…",
+  "unread": "无法读取 {{agent}}。",
+  "standing": {
+    "missing": "未安装",
+    "unknown": "登录状态未确认",
+    "signed-out": "已退出登录",
+    "no-key": "未保存密钥",
+    "out-of-usage": "用量已用完",
+    "silent": "没有回应",
+    "failed": "上次尝试失败",
+    "key-refused": "密钥未被接受"
+  },
+  "add": {
+    "title": "添加连接",
+    "pick": "选择智能体",
+    "way": "连接方式",
+    "about": {
+      "subscription": "你用来登录 {{agent}} 的账号。每个智能体只有一个订阅。",
+      "api-key": "由提供商发放的密钥，数量不限。"
+    },
+    "nothingLeft": "{{agent}} 已经连接，并且不接受 API 密钥。"
   }
 }

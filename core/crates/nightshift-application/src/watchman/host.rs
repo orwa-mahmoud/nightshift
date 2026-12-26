@@ -1,5 +1,6 @@
 //! What the watchman asks of the agent it watches, and what came of starting or ending it.
 
+use nightshift_infra::agent_news::News;
 use nightshift_infra::process::Alive;
 use nightshift_infra::{hosts, idle, lease, process, shift_records};
 
@@ -64,6 +65,15 @@ pub(crate) trait WatchHost {
     fn resume_command(&self, w: &Watch) -> String {
         hosts::resume_command(w.host, &w.session(), &w.project)
     }
+    /// What the shift's agents did that its session cannot have heard, on a host where the end of a
+    /// command left running does not bring the session back; empty for nothing.
+    fn unheard(&self, _w: &Watch) -> Vec<News> {
+        Vec::new()
+    }
+    /// Bring the session back for what it has not heard. Whether it goes on.
+    fn call_back(&mut self, _w: &mut Watch) -> bool {
+        false
+    }
     /// Whether this wake holds without a verdict.
     fn hold(&mut self, _w: &mut Watch) -> bool {
         false
@@ -95,46 +105,50 @@ impl Baseline {
     }
 }
 
-/// Whether a process named one of `programs` works in the project; `None` when the processes
-/// cannot be read.
-fn program_in_project(w: &Watch, programs: &[&str]) -> Option<bool> {
+/// The processes of a host's sessions that run as one of `names` and work in the project; `None`
+/// when the processes cannot be read.
+fn sessions_in_project(w: &Watch, programs: &Programs, names: &[&str]) -> Option<Vec<u32>> {
     let project = w.project.display().to_string();
-    let mut any = false;
-    for name in programs {
-        any |= process::named(name)?
-            .iter()
-            .any(|p| process::cwd(p).as_deref() == Some(project.as_str()));
+    let mut found = Vec::new();
+    for name in names {
+        let here = process::named(name)?.into_iter().filter(|pid| {
+            process::cwd(pid).as_deref() == Some(project.as_str())
+                && !process::command_line(pid).is_some_and(|line| (programs.is_service)(&line))
+        });
+        found.extend(here.filter_map(|pid| pid.parse::<u32>().ok()));
     }
-    Some(any)
+    Some(found)
 }
 
-/// How a host shows up among processes: the programs its sessions run as, and the one whose
-/// process tree marks the recorded session's own.
+/// How a host shows up among processes: the programs its sessions run as, the one whose process tree
+/// marks the recorded session's own, and which command lines are a service that outlives every
+/// session.
 pub struct Programs {
     pub names: &'static [&'static str],
     pub tree: &'static str,
+    pub is_service: fn(&str) -> bool,
 }
 
-/// The verdict of a host known by its process alone: activity first, then the recorded
+/// The verdict of a host known by its process alone: whether it `moved` first, then the recorded
 /// process (idle-checked unless `peek`), then a live session of the host elsewhere in the
 /// project.
 pub fn process_verdict(
     w: &Watch,
     programs: &Programs,
     record: &str,
-    grew: bool,
+    moved: bool,
     peek: bool,
 ) -> (String, Option<i64>) {
-    if grew || w.pulse_alive() {
+    if moved {
         return ("alive".into(), None);
     }
     let (pid, _) = w.recorded_pid();
     let rec = w.recorded_alive();
-    let in_project = program_in_project(w, programs.names);
+    let in_project = sessions_in_project(w, programs, programs.names);
     if rec == Alive::Yes {
         let roots: Vec<u32> = pid.parse().into_iter().collect();
-        if in_project == Some(true)
-            && idle::host_outside_tree(programs.tree, &w.project.display().to_string(), &roots)
+        if sessions_in_project(w, programs, &[programs.tree])
+            .is_some_and(|sessions| idle::any_outside_tree(&sessions, &roots))
         {
             return ("tabs".into(), None);
         }
@@ -146,7 +160,7 @@ pub fn process_verdict(
             None,
         );
     }
-    if in_project == Some(true) {
+    if in_project.as_ref().is_some_and(|s| !s.is_empty()) {
         return ("tabs".into(), None);
     }
     if rec == Alive::Unknown || (in_project.is_none() && rec != Alive::No) {

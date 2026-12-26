@@ -126,6 +126,11 @@ const Header = ({ parts, projectId, receipt, shift }: Readonly<{ parts: ReceiptP
               {paused > 0 && ` · ${t("receipt.paused", { time: format.duration(paused) })}`}
             </Fact>
           )}
+          {parts.countedWith !== null && (
+            <Fact label={t("receipt.timeAndUsage")}>
+              {t("countedWith", { item: parts.countedWith })}
+            </Fact>
+          )}
           {workers.length > 0 && (
             <Fact label={t("receipt.agents")}>
               {format.names(workers.map(worker))}

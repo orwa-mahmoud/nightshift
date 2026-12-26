@@ -1,3 +1,5 @@
+import { APPROVAL_POLICIES } from "@contracts/catalog";
+import { ActionCatalog } from "@shared/catalog/catalog";
 import type { SessionDetail } from "@contracts/chat";
 import type { ModelPreferences } from "@contracts/settings";
 import { DEFAULT_VOICE } from "@contracts/settings";
@@ -36,6 +38,7 @@ const detailOf = (model: string | null, connection: string | null = null): Sessi
 
 let detail: SessionDetail;
 let models: ModelPreferences;
+let changes: unknown[];
 
 const options = async (label: string): Promise<string[]> => {
   if (screen.queryAllByLabelText(label).length === 0) await userEvent.click(await screen.findByTestId("chat-seat"));
@@ -48,18 +51,23 @@ const options = async (label: string): Promise<string[]> => {
 };
 
 const open = async (sessionId: string | null) => {
+  const catalog = new ActionCatalog(APPROVAL_POLICIES.never);
   renderWithProviders(
     <MemoryRouter>
       <ChatView sessionId={sessionId} place="page" />
     </MemoryRouter>,
+    { catalog },
   );
   if (sessionId !== null) await screen.findByText("Ready.");
+  return catalog;
 };
 
 describe("the models a conversation's picker lists", () => {
   beforeEach(() => {
     models = CHOICES;
-    stubFetch(({ url, method }) => {
+    changes = [];
+    stubFetch(({ url, method, body }) => {
+      if (method === "PATCH") changes.push(body);
       if (method !== "GET") return new Response(null, { status: 204 });
       if (url === "/api/chat/sessions") return Response.json({ hosts: ["claude"], sessions: [] });
       if (url === "/api/agents") return Response.json(overviewOf(["claude"], { titles: { claude: "Claude Code" } }));
@@ -81,6 +89,26 @@ describe("the models a conversation's picker lists", () => {
     await open("s1");
     // Sonnet is hidden on the sign-in connection only.
     await waitFor(async () => { expect(await options("Model")).toEqual(["opus", "sonnet"]); });
+  });
+
+  it("lists an agent once for each connection, and moves the conversation to the one picked", async () => {
+    detail = detailOf(null);
+    await open("s1");
+    await waitFor(async () => { expect(await options("Agent")).toEqual(["Claude Code", "Claude Code · Work"]); });
+    if (screen.queryAllByLabelText("Agent").length === 0) await userEvent.click(screen.getByTestId("chat-seat"));
+    const [picker] = await screen.findAllByLabelText("Agent");
+    if (picker === undefined) throw new Error("the agent picker is missing");
+    await userEvent.click(picker);
+    await userEvent.click(await screen.findByRole("option", { name: "Claude Code · Work" }));
+    await waitFor(() => { expect(changes).toEqual([{ connection: "work", model: null, effort: null }]); });
+  });
+
+  it("moves the conversation to the connection an agent names", async () => {
+    detail = detailOf("opus");
+    const catalog = await open("s1");
+    await waitFor(async () => { expect(await options("Agent")).toHaveLength(2); });
+    await catalog.execute({ key: "chat.seat", args: { connection: "work" }, idempotencyKey: "to-work" });
+    await waitFor(() => { expect(changes).toEqual([{ connection: "work", model: null }]); });
   });
 
   it("gives a role its own order when it has one", async () => {

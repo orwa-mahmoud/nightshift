@@ -9,10 +9,10 @@ use std::io;
 use crate::fence::lease_pid_live;
 use crate::lease::{self, Allows, Claimant};
 use crate::process::{self, Alive};
-use crate::shift_records::session_line;
+use crate::shift_records::{owners_chat, session_host, session_line};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
-use crate::{control, hosts, shift_log};
+use crate::{control, handover, hosts, shift_log};
 
 /// Which hook asks: the guard refuses with a message, the gate lets the turn end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,16 +107,22 @@ pub fn session_claim(site: &Site, c: &Caller, host: &str) -> io::Result<()> {
     linked
 }
 
-/// Replace the conversation record after a revival or an interactive reclaim.
+/// Replace the conversation record after a revival or an interactive reclaim. A session of the same
+/// host that takes over from the owner's chat keeps on record which chat that is.
 ///
 /// # Errors
 /// The record is not valid or could not be written.
-fn session_replace(site: &Site, c: &Caller, session: &str, transcript: &str) -> io::Result<()> {
+pub fn session_replace(site: &Site, c: &Caller, session: &str, transcript: &str) -> io::Result<()> {
     let record = site
         .path("session")
         .ok_or_else(|| io::Error::other("this layout keeps no session record"))?;
-    let text = session_text(c, session, transcript)
+    let mut text = session_text(c, session, transcript)
         .ok_or_else(|| io::Error::other("the conversation record is not valid"))?;
+    let first = owners_chat(site);
+    if !first.is_empty() && first != session && c.host == session_host(site) {
+        text.push_str(&first);
+        text.push('\n');
+    }
     crate::write::replace_private(&record, &text)
 }
 
@@ -425,7 +431,9 @@ fn another_conversation(site: &Site, c: &Caller, record: &str) -> bool {
     } else {
         String::new()
     };
-    c.session != lease_scope && c.session != worker
+    // The chat the shift left stays one of the shift's own while another session works it.
+    let left = c.session == owners_chat(site) && handover::in_background(site).is_some();
+    c.session != lease_scope && c.session != worker && !left
 }
 
 /// The answer to a caller the lease does not allow: the gate passes, the guard refuses and says

@@ -333,6 +333,41 @@
     "timeline": "タイムライン",
     "decisions": "判断"
   },
+  "view": {
+    "layout": "レイアウト",
+    "cards": "カード",
+    "table": "表"
+  },
+  "notRecorded": "記録なし",
+  "countedWith": "「{{item}}」に含めて計上",
+  "restCountedWith": "{{time}} · 残りは「{{item}}」に含めて計上",
+  "receiptCard": {
+    "started": "開始 {{when}}",
+    "ended": "終了 {{when}}",
+    "soFar": "これまでの {{time}}",
+    "usage": "{{tokens}} トークン",
+    "page": "ページ"
+  },
+  "findingCard": {
+    "open": "未対応",
+    "found": "{{when}} に発見"
+  },
+  "listColumns": {
+    "number": "番号",
+    "title": "題名",
+    "item": "項目",
+    "state": "状態",
+    "who": "担当",
+    "agent": "エージェント",
+    "started": "開始",
+    "ended": "終了",
+    "time": "時間",
+    "usage": "使用量",
+    "finding": "指摘",
+    "evidence": "根拠",
+    "settled": "結果",
+    "day": "日付"
+  },
   "noDecisions": "このシフトで保留された判断はありません。",
   "decisionMissing": "この判断の記録が見つかりません。移動または削除された可能性があります。",
   "noMoments": "記録された出来事はまだありません。",
@@ -341,6 +376,7 @@
   "receipt": {
     "when": "日時",
     "time": "時間",
+    "timeAndUsage": "時間と使用量",
     "agents": "担当",
     "worked": "作業 {{time}}",
     "paused": "一時停止 {{time}}",

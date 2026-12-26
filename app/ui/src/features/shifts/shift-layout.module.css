@@ -9,6 +9,21 @@
   min-width: 0;
 }
 
+/* The section tabs and, on the four lists, the cards and table switch, on one level: with little room the tabs give way, never the switch. */
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+}
+
+.tabs > :first-child {
+  min-width: 0;
+}
+
+.tabs > :last-child:not(:first-child) {
+  flex: none;
+}
+
 .needs,
 .aside {
   display: flex;

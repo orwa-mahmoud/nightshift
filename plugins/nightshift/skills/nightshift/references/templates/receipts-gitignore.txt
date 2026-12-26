@@ -7,6 +7,8 @@ STOP
 /shifts/*/runtime/
 /shifts/*/agents/*/runtime/
 /shifts/*/receipts/*/
+/shifts/*/keep/
 /archive/*/runtime/
 /archive/*/agents/*/runtime/
 /archive/*/receipts/*/
+/archive/*/keep/

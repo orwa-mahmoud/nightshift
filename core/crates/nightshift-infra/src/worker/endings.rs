@@ -115,7 +115,26 @@ pub(super) fn parent_log(site: &Site, parent: &str, line: &str) {
     }
 }
 
-/// The last non-blank line of the shift's worker output past its first `from` bytes, cut to 200
+/// The line Codex prints at its end, above how many tokens the session used.
+const CODEX_USED: &str = "tokens used";
+
+/// The last non-blank line of `text` that says something: Codex's count of its tokens is no word on
+/// how it ended.
+fn last_said(text: &str) -> &str {
+    let mut lines = text
+        .lines()
+        .map(|l| l.trim_end_matches('\r'))
+        .filter(|l| !l.trim().is_empty())
+        .rev();
+    let last = lines.next().unwrap_or_default();
+    let is_count = last.trim().bytes().all(|b| b.is_ascii_digit() || b == b',');
+    if is_count && lines.next().is_some_and(|l| l.trim() == CODEX_USED) {
+        return lines.next().unwrap_or_default();
+    }
+    last
+}
+
+/// The last thing the shift's worker output says past its first `from` bytes, cut to 200
 /// characters: what a revival child said before it returned; of a stream, the last line of its result.
 #[must_use]
 pub fn last_words(site: &Site, from: u64) -> String {
@@ -129,11 +148,7 @@ pub fn last_words(site: &Site, from: u64) -> String {
     let text = fs::read(&log).map_or_default(|b| {
         String::from_utf8_lossy(b.get(from..).unwrap_or_default()).into_owned()
     });
-    let last = text
-        .lines()
-        .map(|l| l.trim_end_matches('\r'))
-        .rfind(|l| !l.trim().is_empty())
-        .unwrap_or_default();
+    let last = last_said(&text);
     let said = serde_json::from_str::<serde_json::Value>(last)
         .ok()
         .and_then(|v| Some(v["result"].as_str()?.lines().next_back()?.to_owned()));

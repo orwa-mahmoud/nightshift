@@ -62,6 +62,7 @@ gitignore	personal	owner	the owner's own file	-	kept
 hook-copies	temporary	core	the next session starts	-	shift-ended
 idle-watch	temporary	core	the worker is busy again or the shift ends	-	shift-ended
 item-sessions	historical	core	filed with the shift by Archive	-	kept
+keep	historical	model	filed with the shift by Archive	-	kept
 lease	operational	core	removed when the shift ends	session	kept
 lease-lock	temporary	core	released when its holder exits	-	holder-exited
 list-seen	temporary	core	the shift ends	punch-list	shift-ended

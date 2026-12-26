@@ -262,6 +262,19 @@ pub fn current(host: &str) -> Option<PathBuf> {
     }
 }
 
+/// The copy `host` runs its plugin from when that copy has its launcher and not the core it names, as
+/// an update that brought the plugin alone leaves it; `None` when its core is there.
+#[must_use]
+pub fn lacks_core(host: &str) -> Option<PathBuf> {
+    let home = crate::paths::home()?;
+    let places = hosts::adapter(host)?.install_places(&home);
+    let root = canonical(places.candidates.iter().find(|p| p.is_dir())?);
+    let names_one =
+        root.join("runtime/install-core").is_file() && crate::core_release::read(&root).is_ok();
+    (names_one && root.join("runtime/ns").is_file() && crate::plugin::core_exe(&root).is_none())
+        .then_some(root)
+}
+
 /// The command that starts `host`'s watchman on the shift of `site`, through `root`'s `ns` when
 /// given.
 #[must_use]

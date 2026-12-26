@@ -2,7 +2,7 @@ import type { AgentInfo } from "@contracts/agents";
 import type { CharacterSeat } from "@contracts/characters";
 import type { ChangeSessionRequest, ChatSessionSummary } from "@contracts/chat";
 import type { ShiftSummary } from "@contracts/shifts";
-import { chatHost, readAgents, readyHost } from "@shared/agents/use-agents";
+import { chatHost, isOffered, readAgents, readyHost } from "@shared/agents/use-agents";
 import type { SessionsResponse } from "@shared/chat/api";
 import { latestOf } from "@shared/chat/use-project-session";
 import type { QueryClient } from "@tanstack/react-query";
@@ -27,10 +27,15 @@ export const shiftFor = (shiftId: string | undefined, going: readonly ShiftSumma
   return going.length === 1 ? (going[0]?.id ?? null) : null;
 };
 
-/** What a new conversation starts on when the person has picked nothing: the agent and model they spoke with last, while that agent can be spoken with. */
+/** What a new conversation starts on when the person has picked nothing: the agent and model they spoke with last, while that agent can be spoken with. One whose connection is no longer theirs starts on the agent's own defaults. */
 export const startingChoice = (sessions: readonly ChatSessionSummary[], agents: readonly AgentInfo[]): Chosen => {
   const latest = latestOf(sessions);
-  return latest !== null && chatHost(agents, latest.host) === latest.host ? { host: latest.host, connection: latest.connection, model: latest.model, effort: latest.effort } : NOTHING_CHOSEN;
+  if (latest === null) return NOTHING_CHOSEN;
+  const { host, connection, model, effort } = latest;
+  if (chatHost(agents, host) !== host) return NOTHING_CHOSEN;
+  const agent = agents.find((each) => each.host === host);
+  const isGone = connection !== null && agent !== undefined && !agent.connections.some((each) => each.id === connection && isOffered(each));
+  return isGone ? { ...NOTHING_CHOSEN, host } : { host, connection, model, effort };
 };
 
 /** What a new conversation starts on when it is sent before the agents have answered: each is waited for, so it is never one that cannot be spoken with. */
@@ -41,11 +46,12 @@ export const seatOnceAsked = async (client: QueryClient, listed: SessionsRespons
 };
 
 /**
- * What a conversation not started yet starts on after `update`. Another agent starts on its own
- * default connection, model and effort; another connection on its own models.
+ * What a conversation not started yet starts on after `update`. Another agent starts on the
+ * connection named with it, else its default one, with its own model and effort; another connection
+ * on its own models.
  */
 export const nextChosen = (chosen: Chosen, update: ChangeSessionRequest): Chosen => {
-  if (update.host !== undefined) return { ...NOTHING_CHOSEN, host: update.host };
+  if (update.host !== undefined) return { ...NOTHING_CHOSEN, host: update.host, connection: update.connection ?? null };
   if (update.connection !== undefined) return { ...chosen, connection: update.connection, model: null, effort: null };
   return { ...chosen, ...(update.model === undefined ? {} : { model: update.model }), ...(update.effort === undefined ? {} : { effort: update.effort }) };
 };

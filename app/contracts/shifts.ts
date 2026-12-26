@@ -363,6 +363,18 @@ export interface ReceiptLink {
   readonly itemId: string | null;
   readonly path: string;
   readonly kind: ReceiptKind;
+  /** Who worked it, as the receipts index names them. Only when the file records someone. */
+  readonly agent?: string;
+  /** When its first session began, as an ISO time. Only when the file records a start. */
+  readonly startedAt?: string;
+  /** When its last session ended, as an ISO time. Only when the item is not at work and the file records an end. */
+  readonly endedAt?: string;
+  /** The seconds it was worked. Only when the file records working time. */
+  readonly workingSeconds?: number;
+  /** The item, as the list names it, that its work is counted with. Only when the records cannot tell the two apart. */
+  readonly countedWith?: string;
+  /** The tokens its file records. Only when usage was recorded. */
+  readonly tokens?: TokenCount;
 }
 
 /** One recorded time a check ran. */
@@ -411,6 +423,13 @@ export interface EvidenceLink {
 
 export interface SnagEntry {
   readonly text: string;
+  readonly title: string;
+  /** What the log says after the title, as Markdown. */
+  readonly evidence: string;
+  /** How it was settled, as the log writes it; null while it is open. */
+  readonly disposition: string | null;
+  /** The day it was found, as `YYYY-MM-DD`; empty when the log gives none. */
+  readonly day: string;
 }
 
 export interface SnagFilePointer {

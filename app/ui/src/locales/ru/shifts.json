@@ -345,6 +345,41 @@
     "timeline": "Хронология",
     "decisions": "Решения"
   },
+  "view": {
+    "layout": "Вид",
+    "cards": "Карточки",
+    "table": "Таблица"
+  },
+  "notRecorded": "не записано",
+  "countedWith": "учтено вместе с «{{item}}»",
+  "restCountedWith": "{{time}} · остальное учтено вместе с «{{item}}»",
+  "receiptCard": {
+    "started": "Начато {{when}}",
+    "ended": "Закончено {{when}}",
+    "soFar": "{{time}} к этому моменту",
+    "usage": "{{tokens}} токенов",
+    "page": "Страница"
+  },
+  "findingCard": {
+    "open": "Открыто",
+    "found": "Найдено {{when}}"
+  },
+  "listColumns": {
+    "number": "№",
+    "title": "Название",
+    "item": "Пункт",
+    "state": "Статус",
+    "who": "Кто",
+    "agent": "Агент",
+    "started": "Начато",
+    "ended": "Закончено",
+    "time": "Время",
+    "usage": "Расход",
+    "finding": "Замечание",
+    "evidence": "Что видно",
+    "settled": "Чем закрыто",
+    "day": "Дата"
+  },
   "noDecisions": "В этой смене решения не откладывались.",
   "decisionMissing": "Запись этого решения не найдена. Возможно, её переместили или удалили.",
   "noMoments": "Моментов пока не записано.",
@@ -353,6 +388,7 @@
   "receipt": {
     "when": "Когда",
     "time": "Время",
+    "timeAndUsage": "Время и расход",
     "agents": "Кто работал",
     "worked": "работа {{time}}",
     "paused": "пауза {{time}}",

@@ -302,9 +302,41 @@ pub struct ConnectionNote {
     pub models: Vec<(String, ModelNote)>,
 }
 
+/// Where a host's own sign-in stands among the person's connections. A host nobody has seen signed
+/// in has none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignInEntry {
+    /// It is one of them, also while the host is signed out.
+    Added,
+    /// The person took it off; only they add it again.
+    Removed,
+}
+
+impl SignInEntry {
+    #[must_use]
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Added => "added",
+            Self::Removed => "removed",
+        }
+    }
+
+    fn from_json(host: &str, v: Option<&Value>) -> Result<Option<Self>, String> {
+        match v {
+            None | Some(Value::Null) => Ok(None),
+            Some(word) => [Self::Added, Self::Removed]
+                .into_iter()
+                .find(|e| word == e.key())
+                .map(Some)
+                .ok_or_else(|| format!("the sign-in of {host} is `added` or `removed`")),
+        }
+    }
+}
+
 /// What a person wrote about one host.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct HostNote {
+    pub sign_in: Option<SignInEntry>,
     /// The connection a seat that names none runs on.
     pub default_connection: Option<String>,
     /// By connection id, in the order written.
@@ -572,6 +604,7 @@ impl HostNote {
             }
         }
         Ok(Self {
+            sign_in: SignInEntry::from_json(host, o.get("signIn"))?,
             default_connection,
             connections,
         })
@@ -623,6 +656,9 @@ impl Config {
             .iter()
             .map(|(host, note)| {
                 let mut o = Map::new();
+                if let Some(entry) = note.sign_in {
+                    o.insert("signIn".into(), json!(entry.key()));
+                }
                 if let Some(c) = &note.default_connection {
                     o.insert("defaultConnection".into(), json!(c));
                 }
@@ -683,49 +719,76 @@ impl HostNote {
     }
 }
 
-/// A host's connections as a person uses them: the ones the host has, with what was written about
-/// them laid over, then the person's own, each with the models written for it.
-#[must_use]
-pub fn merged(built_in: Vec<Connection>, note: Option<&HostNote>) -> Vec<Connection> {
-    let mut out = built_in;
-    let Some(note) = note else {
-        return out;
-    };
-    for (id, written) in &note.connections {
-        let at = out.iter().position(|c| &c.id == id).unwrap_or_else(|| {
-            out.push(Connection {
-                id: id.clone(),
-                kind: Kind::Custom,
-                provider: None,
-                label: None,
-                key_variable: None,
-                environment: Vec::new(),
-                models: Vec::new(),
-                origin: Origin::Configured,
-            });
-            out.len() - 1
-        });
-        let c = &mut out[at];
+impl Connection {
+    /// A connection of a person's own that says nothing yet.
+    fn written_by_person(id: &str) -> Self {
+        Self {
+            id: id.to_owned(),
+            kind: Kind::Custom,
+            provider: None,
+            label: None,
+            key_variable: None,
+            environment: Vec::new(),
+            models: Vec::new(),
+            origin: Origin::Configured,
+        }
+    }
+
+    /// Lay what a person wrote over it. `host_key` is the variable the host reads its API key from
+    /// and the provider it goes to.
+    fn lay_over(
+        &mut self,
+        written: &ConnectionNote,
+        host_key: Option<&(Option<String>, Option<String>)>,
+    ) {
         if written.provider.is_some() {
-            c.provider.clone_from(&written.provider);
+            self.provider.clone_from(&written.provider);
         }
         if written.label.is_some() {
-            c.label.clone_from(&written.label);
+            self.label.clone_from(&written.label);
         }
-        if c.kind == Kind::Custom {
-            c.key_variable.clone_from(&written.key_variable);
+        if self.kind == Kind::Custom {
+            self.key_variable.clone_from(&written.key_variable);
+            let own_key = host_key.filter(|(variable, _)| {
+                self.key_variable == *variable && written.environment.is_empty()
+            });
+            if let Some((_, provider)) = own_key {
+                self.kind = Kind::ApiKey;
+                self.provider = self.provider.take().or_else(|| provider.clone());
+            }
         }
-        c.environment.clone_from(&written.environment);
-        for (model, m) in &written.models {
-            c.models.push(Model {
+        self.environment.clone_from(&written.environment);
+        self.models
+            .extend(written.models.iter().map(|(model, m)| Model {
                 alias: m.alias.clone(),
                 context_window: m.context_window,
                 capabilities: m.capabilities.clone().unwrap_or_default(),
                 efforts: m.efforts.clone().unwrap_or_default(),
                 origin: Origin::Configured,
                 ..Model::discovered(model)
-            });
-        }
+            }));
+    }
+}
+
+/// A host's connections as a person uses them: the ones the host has, with what was written about
+/// them laid over, then the person's own, each with the models written for it. One of their own that
+/// is only a key in the variable the host reads its API key from is another API key of the host.
+#[must_use]
+pub fn merged(built_in: Vec<Connection>, note: Option<&HostNote>) -> Vec<Connection> {
+    let mut out = built_in;
+    let Some(note) = note else {
+        return out;
+    };
+    let host_key = out
+        .iter()
+        .find(|c| c.kind == Kind::ApiKey)
+        .map(|c| (c.key_variable.clone(), c.provider.clone()));
+    for (id, written) in &note.connections {
+        let at = out.iter().position(|c| &c.id == id).unwrap_or_else(|| {
+            out.push(Connection::written_by_person(id));
+            out.len() - 1
+        });
+        out[at].lay_over(written, host_key.as_ref());
     }
     out
 }

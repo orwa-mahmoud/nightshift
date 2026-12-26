@@ -630,6 +630,18 @@ fn standing(host: &str, title: &str) -> Standing {
                     )),
                     false,
                 ),
+                HooksState::Held => (
+                    Level::Attention,
+                    said!(
+                        "hooksHeld",
+                        "{agent} holds Nightshift's hooks until you allow them again, because the plugin changed since you last did, so nothing guards or records a shift there",
+                        agent = title
+                    ),
+                    hosts::field(host, "HOOKS_TRUST")
+                        .filter(|h| !h.is_empty())
+                        .map(|h| host_said("hooksTrust", host, h)),
+                    false,
+                ),
                 HooksState::Unknown => (
                     Level::Attention,
                     said!(

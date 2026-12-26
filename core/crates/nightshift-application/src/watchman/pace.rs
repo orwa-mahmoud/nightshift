@@ -166,6 +166,7 @@ pub(super) fn sleep_for(w: &Watch, h: &dyn WatchHost, pace: &Pace) {
         slept(w, nap, from, nightshift_infra::clock::epoch_now());
         if is_over(w, h, was_armed)
             || (pace.standby_prev == WAITS && w.live_pids().is_empty() && waits(w).is_none())
+            || !h.unheard(w).is_empty()
         {
             return;
         }

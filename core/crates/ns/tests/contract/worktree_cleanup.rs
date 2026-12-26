@@ -18,28 +18,28 @@ use crate::reading::{agent, ended, git, worktree};
 use crate::support::{dated, native_hook, Fixture, HookCall};
 use crate::workspace_shift::{commit, databases, hand_out, ns, place, runtime, started, worktrees};
 
-const ONE: &str = "- [ ] **1. One.** <!-- id: aa11 -->\n";
+pub const ONE: &str = "- [ ] **1. One.** <!-- id: aa11 -->\n";
 const TWO: &str =
     "- [ ] **1. One.** <!-- id: aa11 -->\n- [ ] **2. Two.** <!-- id: bb22 -->\n  - Repositories: web\n";
 const BRANCH: &str = "feat/later-builder-aa11";
 
-fn night(f: &Fixture, args: &[&str]) -> (String, i32) {
+pub fn night(f: &Fixture, args: &[&str]) -> (String, i32) {
     let (out, err, code) = ns_with(f, args, &[]);
     (format!("{out}{err}"), code)
 }
 
-fn site(f: &Fixture, shift: &str) -> Site {
+pub fn site(f: &Fixture, shift: &str) -> Site {
     Site::open(&f.project, Some(shift.to_owned())).expect("the site opens")
 }
 
-fn edit(file: &Path, from: &str, to: &str) {
+pub fn edit(file: &Path, from: &str, to: &str) {
     let text = fs::read_to_string(file).expect("the file");
     assert!(text.contains(from), "{from} in {}", file.display());
     fs::write(file, text.replace(from, to)).expect("the change");
 }
 
 /// Tick the item `id` in the list of `shift`.
-fn tick(f: &Fixture, shift: &str, id: &str) {
+pub fn tick(f: &Fixture, shift: &str, id: &str) {
     let list = f
         .project
         .join(format!(".nightshift/shifts/{shift}/punch-list.md"));
@@ -64,7 +64,7 @@ fn reopen(f: &Fixture) {
 }
 
 /// Build item aa11 of the shift `night` with a commit of its own: the Builder's worktree.
-fn built(f: &Fixture) -> PathBuf {
+pub fn built(f: &Fixture) -> PathBuf {
     let (said, code) = night(f, &["start-agent", "--item", "aa11", "--custom", "quick"]);
     assert_eq!(code, 0, "{said}");
     ended(&agent(f, "builder-aa11"));
@@ -73,13 +73,22 @@ fn built(f: &Fixture) -> PathBuf {
     wt
 }
 
-fn merged(f: &Fixture) {
+pub fn merged(f: &Fixture) {
     let (said, code) = night(f, &["integrate", "--item", "aa11"]);
     assert_eq!(code, 0, "{said}");
 }
 
+/// The Builder of item aa11 was started before workers were told that their worktree goes whole.
+fn never_told(f: &Fixture) {
+    let record = agent(f, "builder-aa11").join("shift-worktree");
+    let text = fs::read_to_string(&record).expect("its record");
+    let (had, rest): (Vec<&str>, Vec<&str>) = text.lines().partition(|l| l.starts_with("keep="));
+    assert_eq!(had.len(), 1, "{text}");
+    fs::write(&record, rest.join("\n") + "\n").expect("the older record");
+}
+
 /// What a cleanup of the shift `night` says, the Builder's worktree staying in place.
-fn kept(f: &Fixture, wt: &Path) -> String {
+pub fn kept(f: &Fixture, wt: &Path) -> String {
     let (said, code) = night(f, &["release-worktrees"]);
     assert_eq!(code, 0, "{said}");
     assert!(wt.join("b.txt").is_file(), "{said}");
@@ -90,7 +99,7 @@ fn kept(f: &Fixture, wt: &Path) -> String {
     said
 }
 
-fn log(f: &Fixture, shift: &str) -> String {
+pub fn log(f: &Fixture, shift: &str) -> String {
     let file = format!(".nightshift/shifts/{shift}/runtime/shift-log.md");
     fs::read_to_string(f.project.join(file)).unwrap_or_default()
 }
@@ -637,6 +646,7 @@ fn files_copied_in_go_unless_they_were_changed_there() {
         "\"copyIn\": [\".env\", \"local.txt\"]",
     );
     let wt = built(&f);
+    never_told(&f);
     assert_eq!(
         fs::read_to_string(wt.join(".env")).expect("the copy"),
         "KEY=1\n"
@@ -708,6 +718,7 @@ fn the_commands_a_kept_worktree_prints_move_it_on() {
         .join(".nightshift/shifts/night/runtime/shift-policy.json");
     edit(&policy, "\"copyIn\": []", "\"copyIn\": [\".env\"]");
     let wt = built(&f);
+    never_told(&f);
     merged(&f);
     tick(&f, "night", "aa11");
     let path = wt.display().to_string();
@@ -776,6 +787,7 @@ fn a_file_kept_in_build_output_is_named_and_the_last_command_removes_the_rest() 
     assert!(wt.join("build/notes.md").is_file());
 
     commit(&wt, "b.txt", "a change");
+    never_told(&f);
     let (said, code) = night(&f, &["integrate", "--item", "aa11"]);
     assert_eq!(code, 0, "{said}");
     assert!(
@@ -794,7 +806,7 @@ fn a_file_kept_in_build_output_is_named_and_the_last_command_removes_the_rest() 
 }
 
 /// Keep `patterns` out of what Git sees in the project's repository.
-fn ignore(f: &Fixture, patterns: &str) {
+pub fn ignore(f: &Fixture, patterns: &str) {
     fs::write(f.project.join(".git/info/exclude"), patterns).expect("ignored");
 }
 
@@ -803,6 +815,7 @@ fn sources_in_an_ignored_folder_are_named_before_the_merge_and_never_go_with_the
     let f = shift("cleanup-sources", ONE);
     ignore(&f, "build/\ncoverage/\n");
     let wt = built(&f);
+    never_told(&f);
     for file in [
         "src/build/plan.ts",
         "src/build/theme.scss",
@@ -862,6 +875,7 @@ fn a_file_the_agent_wrote_into_build_output_is_its_own_and_no_secret_is_offered_
     let f = shift("cleanup-wrote", ONE);
     ignore(&f, "build/\n.env\ndata.json\n");
     let wt = built(&f);
+    never_told(&f);
     f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\nclaude\n");
     fs::create_dir_all(wt.join("build")).expect("made");
     for file in ["build/plan.js", "build/app.js"] {
@@ -1075,6 +1089,7 @@ fn a_private_ignored_file_keeps_it_and_nightshifts_own_link_does_not() {
     )
     .expect("ignored");
     let wt = built(&f);
+    never_told(&f);
     merged(&f);
     tick(&f, "night", "aa11");
     let home = f.project.display().to_string();
@@ -1239,7 +1254,7 @@ fn disk(f: &Fixture, name: &str, from: &str, to: &str) {
 }
 
 /// Archive the shift `night`, which nobody works on any more.
-fn archived(f: &Fixture) -> String {
+pub fn archived(f: &Fixture) -> String {
     f.file("shifts/night/STOP", "");
     let (said, code) = night(f, &["archive-receipts", "--carry-forward"]);
     assert_eq!(code, 0, "{said}");
@@ -1247,7 +1262,7 @@ fn archived(f: &Fixture) -> String {
 }
 
 /// What `ns release-worktrees --worktree` says of `path`, with `more`, and how it ends.
-fn chosen(f: &Fixture, path: &Path, more: &[&str]) -> (String, i32) {
+pub fn chosen(f: &Fixture, path: &Path, more: &[&str]) -> (String, i32) {
     let path = path.display().to_string();
     let mut args = vec!["release-worktrees", "--worktree", &path];
     args.extend(more);
@@ -1256,7 +1271,7 @@ fn chosen(f: &Fixture, path: &Path, more: &[&str]) -> (String, i32) {
 }
 
 /// The approval the answer `said` gives for what would be lost.
-fn approval(said: &str) -> String {
+pub fn approval(said: &str) -> String {
     let (_, rest) = said.split_once("--losing ").expect("an approval");
     rest.split_whitespace().next().expect("a word").to_owned()
 }
@@ -1272,6 +1287,7 @@ fn what_the_project_makes_again_keeps_no_worktree_and_anything_else_does() {
         "[\"reports/latest.json\", \".scan/\", \"out/observed\"]",
     );
     let wt = built(&f);
+    never_told(&f);
     for file in [
         "reports/latest.json",
         ".scan/report.txt",

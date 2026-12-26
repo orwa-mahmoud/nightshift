@@ -28,6 +28,7 @@ use crate::worker::{Ask, Refused};
 pub use antigravity::Antigravity;
 pub(crate) use claude::read_transcript;
 pub use claude::{Claude, CLAUDE_STREAM_ARGS};
+pub(crate) use codex::codex_home;
 pub use codex::{codex_outside_git, Codex, CODEX_READS_INPUT};
 
 /// Hook-time behaviour that differs between hosts. Every method has the behaviour most hosts
@@ -260,6 +261,9 @@ pub enum HooksState {
     On,
     /// The host's record says the copy is disabled.
     Off,
+    /// The host allowed the hooks of the copy as it was before an update, and holds them until a
+    /// person allows them again.
+    Held,
     /// The host keeps no record this can read.
     Unknown,
 }
@@ -287,7 +291,7 @@ impl HooksState {
         match self {
             Self::On => "on",
             Self::Off => "off",
-            Self::Unknown => "unknown",
+            Self::Held | Self::Unknown => "unknown",
         }
     }
 }

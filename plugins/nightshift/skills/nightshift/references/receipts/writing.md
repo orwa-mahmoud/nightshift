@@ -41,6 +41,12 @@ The item being charged is the open item whose receipt you wrote last. Setting an
 another is therefore just writing the other item's receipt when you start on it, and writing this
 one's again when you come back; nothing else to announce.
 
+An item whose receipt you write only when its work is over keeps that work too: a receipt finished
+from its first writing takes the stretch it was written in, once the item is ticked. The stretch
+stays with an item still open, or one that was worked in it as well, when the records cannot tell the
+two apart. The other item's receipt then says which item it is counted with, in place of a figure. So
+finish an item's receipt, and tick it, before you start on the next one, and each keeps its own.
+
 ## Other kinds, baselines and cited research
 
 Receipt shapes live one per kind in

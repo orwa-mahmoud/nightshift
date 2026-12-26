@@ -27,7 +27,7 @@ pub(super) struct Try {
     /// Where in the worker's output its own words begin.
     pub(super) output_from: u64,
     /// How its session's program exited; `None` when none ran to its end.
-    exit: Option<i32>,
+    pub(super) exit: Option<i32>,
 }
 
 /// The watchman's state across wakes.
@@ -83,6 +83,17 @@ impl Watch {
         shift_log::note(&self.site, line);
     }
 
+    /// Tell the owner `message`: a notice in the shift, and their own notify command.
+    pub fn tell_owner(&self, message: &str) {
+        nightshift_infra::watch::park_minute(&self.site, message);
+        if self.notify.is_empty() {
+            return;
+        }
+        if let Some(wrong) = nightshift_infra::notify::ring(&self.notify, message) {
+            self.log(&format!("watchman: {wrong}"));
+        }
+    }
+
     /// Say that the revival came back after the session `how`, and how a person opens the
     /// conversation it works in, where the host has a command for it.
     pub fn revived(&self, how: &str) {
@@ -132,6 +143,11 @@ impl Watch {
     /// Run the session of a revival to its end, and look after it meanwhile: the time the computer
     /// sleeps is recorded, and a session that hangs is stopped.
     pub fn run_child(&self, r: &Revival<'_>) -> Child {
+        self.run_child_seen(r, &mut || {})
+    }
+
+    /// [`Watch::run_child`], with `seen` called at each look at the session while it runs.
+    pub fn run_child_seen(&self, r: &Revival<'_>, seen: &mut dyn FnMut()) -> Child {
         let output = self
             .path("worker-output")
             .map_or_default(|p| p.display().to_string());
@@ -141,6 +157,7 @@ impl Watch {
         nightshift_infra::revival::run_child(&self.site, r, &mut |pid| {
             let now = nightshift_infra::clock::epoch_now();
             let before = std::mem::replace(&mut looked, now);
+            seen();
             slept(self, look, before, now);
             // Neither a sleep nor a wait for agents is idleness.
             if idle::computer_slept(look, before, now) || waits(self).is_some() {
@@ -159,6 +176,14 @@ impl Watch {
             output_from: output.map_or(0, |m| m.len()),
             exit: None,
         };
+    }
+
+    /// The try brought the session back where it was open, and no program of its own ran. `error` is
+    /// what its last turn had failed on, empty when it had come to its end.
+    pub fn woken(&self, error: &str) {
+        let mut last = self.last_try.borrow_mut();
+        error.clone_into(&mut last.unstarted);
+        last.exit = error.is_empty().then_some(0);
     }
 
     /// Whether the session of the last try ended as a finished turn does, not by failing.

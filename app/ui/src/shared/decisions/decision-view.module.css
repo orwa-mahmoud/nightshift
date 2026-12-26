@@ -20,3 +20,27 @@
   font-size: var(--mantine-font-size-md);
   line-height: 1.65;
 }
+
+/* The default sits under the question, quieter than the question itself. */
+.applied {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-block: var(--mantine-spacing-xs);
+  padding-inline: var(--mantine-spacing-sm);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-body);
+}
+
+.appliedLabel {
+  font-size: var(--mantine-font-size-xs);
+  color: var(--mantine-color-dimmed);
+  line-height: 1.4;
+}
+
+.appliedText {
+  font-size: var(--mantine-font-size-sm);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}

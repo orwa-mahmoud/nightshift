@@ -17,6 +17,7 @@ or [archive finished shifts](archive.md#archive-and-continue). The commands belo
 | `/nightshift:quality` | Surveys quality debt; you choose review first or run directly. |
 | **While it runs** | |
 | `/nightshift:status` | What got done, what got parked, and what got stuck. |
+| `/nightshift:features` | The short list of everything Nightshift can do, which your agent reads first when you ask whether or how Nightshift can do something. |
 | `/nightshift:doctor` | Diagnoses the workspace: facts, warnings and next actions. Never repairs. Can export a local support bundle, never uploaded. |
 | `/nightshift:stop` | Pauses the shift: issues a stop-work order and stands down recovery. Its folder, open boxes and deadline are kept. |
 | `/nightshift:open` | Opens [the app](app.md#the-app) at this project, or at a plan you name. Starts no shift. |

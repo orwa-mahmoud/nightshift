@@ -3,12 +3,14 @@
 //! dimensions were measured. The runtime section is read when there is one; an older receipt's
 //! stacked blocks are summed; older wordings still read.
 
+use std::fmt::Write as _;
 use std::sync::LazyLock;
 
 use regex::Regex;
 
 use crate::receipt_sessions::legacy_blocks;
 use crate::session_words::{duration, is_count, parse_seconds, scale};
+use crate::stretch;
 
 static COMMENT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^<!--[ \t]*tokens[ \t]+(.*)-->").expect("compiles"));
@@ -31,6 +33,8 @@ pub struct Cells {
     pub usage: String,
     pub time: String,
     pub measured: String,
+    /// The item its work is counted with, when the two could not be told apart.
+    pub counted_with: Option<String>,
 }
 
 impl Cells {
@@ -251,6 +255,18 @@ pub fn usage_cells(text: Option<&str>, exact: Option<(i128, i128)>) -> Cells {
     tokens(&f, &mut c);
     time(&f, &mut c);
     settle(&f, exact, &mut c);
+    c.counted_with = stretch::counted_with(&crate::receipt_sessions::session_data(full));
+    if let Some(item) = &c.counted_with {
+        let words = stretch::counted_words(item);
+        if c.measured == "00000" && c.usage != "off" {
+            c.usage.clone_from(&words);
+        }
+        if c.time == "—" {
+            c.time = words;
+        } else if c.time != "off" {
+            put!(c.time, " · the rest {words}");
+        }
+    }
     c
 }
 

@@ -1,5 +1,5 @@
 import type { AgentConnection, AgentInfo, AgentModel, AgentsOverview, Seat } from "@contracts/agents";
-import { AGENT_PATHS, CONNECTION_KINDS, CONNECTIONS, HOOK_STATES, SIGN_IN_RUNS, SIGN_IN_STATES, seatOf, seatText, TRY_ANSWERS } from "@contracts/agents";
+import { AGENT_PATHS, CONNECTION_ENTRIES, CONNECTION_KINDS, CONNECTIONS, HOOK_STATES, SIGN_IN_RUNS, SIGN_IN_STATES, seatOf, seatText, TRY_ANSWERS } from "@contracts/agents";
 import type { ModelRole } from "@contracts/settings";
 import { modelConnectionKey } from "@contracts/settings";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
@@ -83,7 +83,7 @@ export const useAgents = (how: AgentReading = {}) => {
 };
 
 /** How an agent stands for work: `unknown` when nothing reads its sign-in and it was never tried. */
-export const AGENT_STANDINGS = { ready: "ready", unknown: "unknown", missing: "missing", signedOut: TRY_ANSWERS.signedOut, outOfUsage: TRY_ANSWERS.outOfUsage, silent: TRY_ANSWERS.silent, failed: TRY_ANSWERS.failed } as const;
+export const AGENT_STANDINGS = { ready: "ready", unknown: "unknown", missing: "missing", signedOut: TRY_ANSWERS.signedOut, outOfUsage: TRY_ANSWERS.outOfUsage, silent: TRY_ANSWERS.silent, failed: TRY_ANSWERS.failed, noKey: "no-key" } as const;
 type AgentStanding = (typeof AGENT_STANDINGS)[keyof typeof AGENT_STANDINGS];
 
 /** An agent's standing, from what came back when it was last tried, else from what its CLI says of its sign-in. */
@@ -91,6 +91,15 @@ export const standingOf = (agent: Pick<AgentInfo, "installed" | "connection" | "
   if (!agent.installed) return AGENT_STANDINGS.missing;
   if (agent.lastTry !== null) return agent.lastTry.answer;
   if (agent.connection !== CONNECTIONS.none) return AGENT_STANDINGS.ready;
+  return agent.signedIn === SIGN_IN_STATES.unknown ? AGENT_STANDINGS.unknown : AGENT_STANDINGS.signedOut;
+};
+
+/** One connection's standing: whether it has the sign-in or the key it runs on, and what came back when it was last tried. */
+export const connectionStanding = (agent: Pick<AgentInfo, "installed" | "signedIn">, connection: AgentConnection): AgentStanding => {
+  if (!agent.installed) return AGENT_STANDINGS.missing;
+  if (connection.keyVariable !== null && connection.hasKey === false) return AGENT_STANDINGS.noKey;
+  if (connection.lastTry !== null) return connection.lastTry.answer;
+  if (connection.kind !== CONNECTION_KINDS.signIn || agent.signedIn === SIGN_IN_STATES.yes) return AGENT_STANDINGS.ready;
   return agent.signedIn === SIGN_IN_STATES.unknown ? AGENT_STANDINGS.unknown : AGENT_STANDINGS.signedOut;
 };
 
@@ -104,8 +113,12 @@ export const useCanWork = (): ((host: string) => boolean) => {
  * The agent a new conversation starts with when the person has chosen none: the first of `hosts`
  * that is installed and connected, then the first installed, then the first listed.
  */
-export const readyHost = (hosts: readonly string[], agents: readonly Pick<AgentInfo, "host" | "installed" | "connection">[]): string | null => {
+export const readyHost = (listed: readonly string[], agents: readonly Pick<AgentInfo, "host" | "installed" | "connection" | "connections" | "defaultConnection">[]): string | null => {
   const of = (host: string) => agents.find((agent) => agent.host === host);
+  const hosts = listed.filter((host) => {
+    const agent = of(host);
+    return agent === undefined || isAgentOffered(agent);
+  });
   return hosts.find((host) => of(host)?.installed === true && of(host)?.connection !== CONNECTIONS.none) ?? hosts.find((host) => of(host)?.installed === true) ?? hosts[0] ?? null;
 };
 
@@ -142,12 +155,23 @@ export const useConnectionName = (): ((connection: AgentConnection) => string) =
 /** True when a connection can be used now: any but a key connection whose key was never saved. */
 export const isSetUp = (connection: AgentConnection): boolean => connection.kind !== CONNECTION_KINDS.apiKey || connection.hasKey !== false;
 
-type Runnable = Pick<AgentInfo, "host" | "installed" | "plugin" | "connection" | "signedIn" | "lastTry">;
+/** True for one of the person's connections, whether it works now or not. */
+export const isAdded = (connection: AgentConnection): boolean => connection.entry === CONNECTION_ENTRIES.added;
+
+/** True when a picker offers a connection: it can be used now, and the person has not taken it off. */
+export const isOffered = (connection: AgentConnection): boolean => connection.entry !== CONNECTION_ENTRIES.removed && isSetUp(connection);
+
+/** False when what an agent runs on by default is a connection the person took off, so there is nothing to offer it with. */
+export const isAgentOffered = (agent: Pick<AgentInfo, "connections" | "defaultConnection">): boolean =>
+  agent.connections.find((connection) => connection.id === agent.defaultConnection)?.entry !== CONNECTION_ENTRIES.removed;
+
+type Runnable = Pick<AgentInfo, "host" | "installed" | "plugin" | "connection" | "connections" | "defaultConnection" | "signedIn" | "lastTry">;
 
 /** The agent a conversation about a project runs on: `last`, the one the person spoke with last, when it can, else the first that is signed in, else the first; null when there is none. */
 const hostAmong = (able: readonly Runnable[], last: string | null): string | null => {
-  const ready = able.filter((agent) => standingOf(agent) === AGENT_STANDINGS.ready);
-  return (ready.find((agent) => agent.host === last) ?? ready[0] ?? able[0])?.host ?? null;
+  const offered = able.filter(isAgentOffered);
+  const ready = offered.filter((agent) => standingOf(agent) === AGENT_STANDINGS.ready);
+  return (ready.find((agent) => agent.host === last) ?? ready[0] ?? offered[0])?.host ?? null;
 };
 
 /** The agent that can run a skill of the plugin; null when none has Nightshift. */
@@ -198,9 +222,9 @@ const useReaches = (options: ChoiceOptions): Reach[] => {
     .flatMap((agent) =>
       agent.connections
         .filter((connection) => {
-          if (connection.id === agent.defaultConnection) return true;
-          const isKept = kept.some((seat) => seat.host === agent.host && seat.connection === connection.id);
-          return options.connections === true && (isSetUp(connection) || isKept);
+          const isKept = kept.some((seat) => seat.host === agent.host && (seat.connection ?? agent.defaultConnection) === connection.id);
+          if (connection.id === agent.defaultConnection) return isAgentOffered(agent) || isKept;
+          return options.connections === true && (isOffered(connection) || isKept);
         })
         .map((connection) =>
           connection.id === agent.defaultConnection

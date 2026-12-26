@@ -12,6 +12,7 @@ import { IconAlertTriangle, IconClipboardList, IconDeviceDesktopAnalytics, IconN
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { ProjectStorageLine } from "./ProjectStorageLine";
 
 /** How many drafts, ideas and timed orders wait in a project. */
 export const waitingDrafts = (now: ProjectOverview | undefined): number => (now === undefined ? 0 : now.draftsWaiting.drafts + now.draftsWaiting.ideas + now.draftsWaiting.orders);
@@ -94,15 +95,24 @@ export const ProjectNow = ({ projectId }: Readonly<{ projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
   const projects = useProjectsNow();
   const now = projects.of(projectId);
+  const storage = <ProjectStorageLine projectId={projectId} />;
   if (now === undefined) {
     if (projects.unreadable(projectId)) {
-      return <NeedsRepair projectId={projectId}>{t("now.unreadable")}</NeedsRepair>;
+      return (
+        <Stack gap={4}>
+          <NeedsRepair projectId={projectId}>{t("now.unreadable")}</NeedsRepair>
+          {storage}
+        </Stack>
+      );
     }
-    if (!projects.pending) return null;
+    if (!projects.pending) return storage;
     return (
-      <Stack gap={6} aria-hidden>
-        <Skeleton h={12} w="80%" />
-        <Skeleton h={12} w="55%" />
+      <Stack gap={4}>
+        <Stack gap={6} aria-hidden>
+          <Skeleton h={12} w="80%" />
+          <Skeleton h={12} w="55%" />
+        </Stack>
+        {storage}
       </Stack>
     );
   }
@@ -121,6 +131,7 @@ export const ProjectNow = ({ projectId }: Readonly<{ projectId: string }>) => {
           {t(now.lastShift === null ? "now.nothing" : "now.idle")}
         </Text>
       )}
+      {storage}
     </Stack>
   );
 };

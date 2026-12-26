@@ -4,7 +4,7 @@ import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { modelConnectionKey } from "@contracts/settings";
 import { agentNamed, checkListed, checkSetUp, connectionNamed, connectionsSaid } from "@shared/agents/named-agent";
 import { AGENTS_PAGE_PATHS } from "@shared/agents/paths";
-import { modelLabel, useAgents } from "@shared/agents/use-agents";
+import { isAdded, modelLabel, useAgents } from "@shared/agents/use-agents";
 import { enumOf, noneNamed, requiredTextArgument, textListArgument, titled, wholeNumberArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useEffect, useRef } from "react";
@@ -187,10 +187,10 @@ export const ManageAgentActions = () => {
         key: "agent.connection.ask",
         kind: ACTION_KINDS.navigate,
         description:
-          "Open the form where the person adds a connection to an agent, another account, provider or address, or changes or removes one of their own. Only the person does that, since a connection holds a key: tell them so and open the form for them. Never ask for a key, and never take one in a conversation.",
+          "Open the form where the person adds a connection to an agent, its subscription or another API key, account, provider or address, or changes the name or the key of one they have. Only the person does that, since a connection holds a key: tell them so and open the form for them. Never ask for a key, and never take one in a conversation.",
         arguments: {
           type: "object",
-          properties: { host, connection: { type: "string", description: "The connection of the person's own to change or remove, by its id; left out, the form is for a new one." } },
+          properties: { host, connection: { type: "string", description: "The API key or own connection to change, by its id; left out, the form is for a new one." } },
           required: ["host"],
           additionalProperties: false,
         },
@@ -200,10 +200,10 @@ export const ManageAgentActions = () => {
         const named = args.connection === undefined ? null : requiredTextArgument(args, "connection");
         const at = requiredTextArgument(args, "host");
         if (named !== null) {
-          const own = agentNamed(latest.current, at).connections.filter((each) => each.kind === CONNECTION_KINDS.custom);
+          const own = agentNamed(latest.current, at).connections.filter((each) => isAdded(each) && each.kind !== CONNECTION_KINDS.signIn);
           if (!own.some((each) => each.id === named)) throw noneNamed(`connection of the person's own on ${at}`, named, connectionsSaid(own));
         }
-        await navigate(AGENTS_PAGE_PATHS.connection(at, named));
+        await navigate(named === null ? AGENTS_PAGE_PATHS.add(at) : AGENTS_PAGE_PATHS.edit(at, named));
         return { opened: named === null ? "the form for a new connection" : `the form of the connection ${named}`, left: "the person fills it in and saves it" };
       },
     }),

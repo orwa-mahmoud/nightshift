@@ -8,6 +8,7 @@ mod antigravity;
 mod blocked;
 mod claude;
 mod codex;
+mod codex_wake;
 mod cursor;
 mod deaths;
 mod ending;
@@ -24,7 +25,7 @@ pub(crate) use cursor::session_ended;
 pub(crate) use ending::worker_ended;
 use nightshift_infra::shift_end::rule;
 use nightshift_infra::watch::Install;
-use nightshift_infra::{coordinator, idle, watch};
+use nightshift_infra::{coordinator, idle, installs, watch};
 use revival::{pause, revive, switch_coordinator};
 pub use start::run;
 pub(crate) use start::shipped;
@@ -145,8 +146,37 @@ fn reexec(w: &Watch, root: &Path) -> Option<u8> {
     }
 }
 
+/// Bring the core of the copy the host updated to, which the update leaves out. Whether that copy
+/// has it, so a session started now has its hooks and the watch can go over to it.
+fn bring_core(w: &Watch) -> bool {
+    let Some(root) = installs::lacks_core(w.host) else {
+        return true;
+    };
+    let version = nightshift_infra::plugin::version(&root, Some(w.host));
+    match nightshift_infra::core_fetch::install(&root) {
+        Ok(()) => {
+            w.log(&format!(
+                "watchman: the plugin was updated to {version}, and the core it needs is installed"
+            ));
+            watch::core_there(&w.site);
+            true
+        }
+        Err(why) => {
+            // An installer's reason and its repair are two lines; a log line and a notice are one.
+            let why = why.lines().collect::<Vec<_>>().join(" ");
+            w.note("core-missing", &version);
+            w.tell(&format!("watchman: the plugin was updated to {version}, and the core it needs could not be installed: {why} — trying again at every look"));
+            if let Some(message) = watch::core_missing(&w.site, &root, &why) {
+                w.tell_owner(&message);
+            }
+            false
+        }
+    }
+}
+
 /// Which copy runs this watch: `Some` ends this process's watch.
 fn settle(w: &Watch, pace: &mut Pace) -> Result<(), Option<u8>> {
+    let has_core = bring_core(w);
     match watch::install_plan(&w.site, w.host, &w.root) {
         Install::Stay => Ok(()),
         Install::Reexec { root, message } => {
@@ -154,6 +184,8 @@ fn settle(w: &Watch, pace: &mut Pace) -> Result<(), Option<u8>> {
             pace.outage_over(w, "another watchman took over");
             reexec(w, &root).map_or(Ok(()), |code| Err(Some(code)))
         }
+        // The copy to go over to is there, and only its core is missing.
+        Install::Pending { .. } | Install::StandDown { .. } if !has_core => Err(None),
         Install::Pending { reason, message } => {
             w.note("install-pending", reason);
             w.log(&format!("{message} — checking once more on the next wake"));
@@ -256,6 +288,12 @@ fn wake(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace) -> Wake {
         return Wake::Exit(0);
     }
     deaths::item_finished(w);
+    if h.call_back(w) {
+        idle::note_busy(&w.site);
+        pace.standby_prev.clear();
+        pace.moved(w, "the shift moves again");
+        return Wake::Next;
+    }
     revive_or_stand_by(w, h, pace)
 }
 
@@ -272,6 +310,30 @@ fn verdict_after_limits(w: &Watch, verdict: String) -> String {
         if verdict == "usage-limited" {
             return "limited".into();
         }
+    }
+    verdict
+}
+
+/// The verdict once a usage limit that resets too far away to wait for is counted.
+fn held_by_far_limit(
+    w: &Watch,
+    pace: &mut Pace,
+    verdict: String,
+    reset: Option<i64>,
+    record: &Path,
+) -> String {
+    match verdict.as_str() {
+        "alive" => pace.limit_far_reset = None,
+        "wait" | "auto-continue" | "idle" | "limited" => {
+            if pace.limit_far_reset.is_none() {
+                let far = reset.unwrap_or_else(|| coordinator::limit_reset(w.host, record));
+                pace.limit_far_reset = coordinator::reset_too_far(&w.site, far).then_some(far);
+            }
+            if pace.limit_far_reset.is_some() {
+                return "limit-far".into();
+            }
+        }
+        _ => {}
     }
     verdict
 }
@@ -301,23 +363,13 @@ fn revive_or_stand_by(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace) -> 
         }
         coordinator::Decision::Stay => {}
     }
-    match verdict.as_str() {
-        "alive" => pace.limit_far_reset = None,
-        "wait" | "auto-continue" | "idle" | "limited" => {
-            if pace.limit_far_reset.is_none() {
-                let far = reset.unwrap_or_else(|| coordinator::limit_reset(w.host, &record));
-                if coordinator::reset_too_far(&w.site, far) {
-                    pace.limit_far_reset = Some(far);
-                }
-            }
-            if pace.limit_far_reset.is_some() {
-                verdict = "limit-far".into();
-            }
-        }
-        _ => {}
-    }
+    verdict = held_by_far_limit(w, pace, verdict, reset, &record);
     let detail = reset.take().map_or_default(|r| r.to_string());
     if matches!(verdict.as_str(), "wedge" | "limited" | "dead" | "idle") {
+        if let Some(message) = watch::hooks_held(&w.site, w.host) {
+            w.log(&format!("watchman: {message}"));
+            w.tell_owner(&message);
+        }
         return revive(w, h, pace, &verdict);
     }
     stand_by(w, pace, &verdict, detail)

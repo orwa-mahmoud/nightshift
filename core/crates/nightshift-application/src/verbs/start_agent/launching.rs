@@ -254,6 +254,10 @@ pub(super) fn declare(h: &Agent, work: &Path) -> Result<(), u8> {
             h.name
         ));
     }
+    let ends = nightshift_infra::keep_folder::said(&h.site);
+    if !ends.is_empty() {
+        ok(&format!("tell subagent {}: {ends}", o.subagent));
+    }
     if let AgentRole::Judge(number) = h.role {
         // It was started before it was declared, so whoever started it passes its orders on.
         ok(&format!(

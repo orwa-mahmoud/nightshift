@@ -1,8 +1,9 @@
 import type { AgentConnection, AgentInfo } from "@contracts/agents";
+import { CONNECTION_ENTRIES } from "@contracts/agents";
 import { modelConnectionKey } from "@contracts/settings";
 import { noneNamed, titled } from "../catalog/arguments";
 import { nearestTo } from "./offered-models";
-import { connectionOf, isSetUp } from "./use-agents";
+import { connectionOf, isOffered } from "./use-agents";
 
 /** The agent an action's `host` names; `agents` holds those that have answered so far. */
 export const agentNamed = (agents: readonly AgentInfo[], host: string): AgentInfo => {
@@ -22,10 +23,11 @@ export const connectionNamed = (agent: AgentInfo, named: string | undefined): Ag
   return connection;
 };
 
-/** Refuses a connection nothing can run on yet, with those of its agent that something can. */
+/** Refuses a connection nothing can run on yet or that the person took off, with those of its agent that something can. */
 export const checkSetUp = (agent: AgentInfo, connection: AgentConnection): void => {
-  if (isSetUp(connection)) return;
-  throw new Error(`the connection ${connection.id} of ${agent.host} has no key saved, so nothing can run on it; those that are ready are ${connectionsSaid(agent.connections.filter(isSetUp)).join(", ")}`);
+  if (isOffered(connection)) return;
+  const why = connection.entry === CONNECTION_ENTRIES.removed ? "was taken off by the person" : "has no key saved, so nothing can run on it";
+  throw new Error(`the connection ${connection.id} of ${agent.host} ${why}; those that are ready are ${connectionsSaid(agent.connections.filter(isOffered)).join(", ")}`);
 };
 
 /** Refuses a model the connection does not list, with those listed nearest to it. */

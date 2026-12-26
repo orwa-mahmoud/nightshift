@@ -41,14 +41,14 @@ const SEEDED: readonly AgentInfo[] = [
     ],
     models: ["opus", "fable[1m]", "by-hand"],
   }),
-  agent({ host: "codex", connection: "api-key", plugin: plugin({ state: "skills-only", installed: false, compatible: false, hooks: "off" }) }),
+  agent({ host: "codex", connection: "api-key", signedIn: "no", defaultConnection: "api-key", connections: [connection("sign-in", { entry: "absent" }), connection("api-key", { keyVariable: "CODEX_API_KEY", hasKey: true, models: [] })], plugin: plugin({ state: "skills-only", installed: false, compatible: false, hooks: "off" }) }),
   agent({
     host: "cursor",
     signedIn: "no",
     connection: "none",
     plugin: plugin({ state: "unknown", installed: false, version: null, compatible: false, installable: false, root: null, hooks: "unknown", verify: "Open Cursor, then Settings and Plugins, and look for Nightshift." }),
   }),
-  agent({ host: "antigravity", installed: false, path: null, version: null, signedIn: "unknown", connection: "none" }),
+  agent({ host: "antigravity", installed: false, path: null, version: null, signedIn: "unknown", connection: "none", connections: [connection("sign-in", { entry: "absent" }), connection("api-key", { keyVariable: "GEMINI_API_KEY", hasKey: false })] }),
   agent({ host: "chatty", capabilities: { chat: true, shift: false, schedule: false, signInProbe: true, apiKey: false, pluginInstall: false, chatEffort: "none", shiftEffort: "none", chatCompact: false }, plugin: NO_PLUGIN }),
 ];
 
@@ -73,6 +73,20 @@ let calls: { method: string; url: string; body: unknown }[];
 let refusal: { error: string; reason?: string; detail?: string } | null;
 let held: Map<string, Promise<void>>;
 
+/** The window that adds a connection, with an agent picked in it. */
+const adding = async (name: string) => {
+  await userEvent.click(screen.getByRole("button", { name: "Add a connection" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Add a connection" }));
+  await userEvent.click(dialog.getByRole("combobox", { name: "Agent" }));
+  await userEvent.click(await screen.findByRole("option", { name }));
+  return dialog;
+};
+
+const Address = () => {
+  const { pathname, search } = useLocation();
+  return <p data-testid="address">{`${pathname}${search}`}</p>;
+};
+
 const start = (at = "/agents") => {
   const catalog = new ActionCatalog();
   renderWithProviders(
@@ -80,6 +94,7 @@ const start = (at = "/agents") => {
       <UpdateActions />
       <AgentActions />
       <ManageAgentActions />
+      <Address />
       <AgentsPage />
     </MemoryRouter>,
     { catalog },
@@ -116,29 +131,39 @@ describe("the agents screen", () => {
     agents = agents.map((entry) => (entry.host === "claude" ? { ...entry, plugin: plugin({ version: "0.55.0" }) } : entry));
     report = { ...UP_TO_DATE, plugin: { newest: "0.99.0", old: [{ host: "claude", title: "Claude Code", version: "0.55.0", updatable: true }] } };
     start();
-    expect(await screen.findByText("Nightshift update ready")).toBeInTheDocument();
+    expect(await within(await rowOf("Claude Code")).findByText("Nightshift update ready")).toBeInTheDocument();
     await userEvent.click(screen.getByText("Claude Code"));
     expect(await screen.findByText(/Version 0.99.0 is out/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Update Nightshift" }));
     await waitFor(() => { expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual(["POST /api/agents/claude/plugin"]); });
   });
 
-  it("shows each agent as it is connected", async () => {
+  it("shows each connection as an entry of its own, and no agent that is not connected", async () => {
     start();
-    expect(within(await rowOf("Claude Code")).getByTestId("agent-connection")).toHaveTextContent("Subscription");
-    expect(within(await rowOf("Codex")).getByTestId("agent-connection")).toHaveTextContent("API key");
-    expect(within(await rowOf("Cursor")).getByTestId("agent-connection")).toHaveTextContent("Not connected");
-    expect(within(await rowOf("Antigravity")).getByTestId("agent-connection")).toHaveTextContent("Sign-in not checked");
-    expect(within(await rowOf("Antigravity")).getByText("Not installed")).toBeInTheDocument();
+    const claude = within(await rowOf("Claude Code"));
+    await waitFor(() => { expect(claude.getByTestId("agent-connection")).toHaveTextContent("Subscription"); });
+    expect(within(await rowOf("Claude Code · Work Bedrock")).getByTestId("agent-connection")).toHaveTextContent("Own connectionNo key saved");
+    expect(within(await rowOf("Codex · API key")).getByTestId("agent-connection")).toHaveTextContent("API key");
+    // It was signed in once, so it stays and says how it stands.
+    expect(within(await rowOf("Cursor")).getByTestId("agent-connection")).toHaveTextContent("SubscriptionSigned out");
+    expect(screen.queryByText("Codex")).toBeNull();
+    expect(screen.queryByText("Claude Code · API key")).toBeNull();
+    expect(screen.queryByText("Antigravity")).toBeNull();
+  });
+
+  it("offers the button when nothing is connected", async () => {
+    agents = agents.filter((entry) => entry.host === "antigravity");
+    overview = overviewOf(["antigravity"], { titles: TITLES });
+    start();
+    expect(await screen.findByText("No agent is connected yet. Add one to start.")).toBeInTheDocument();
   });
 
   it("shows an agent installed meanwhile once the person comes back to the page", async () => {
-    const install = (host: string) => { agents = agents.map((entry) => (entry.host === host ? { ...entry, installed: true, signedIn: "yes", connection: "subscription", version: "2.0.0" } : entry)); };
     start();
-    expect(within(await rowOf("Antigravity")).getByText("Not installed")).toBeInTheDocument();
-    install("antigravity");
+    await rowOf("Cursor");
+    agents = agents.map((entry) => (entry.host === "antigravity" ? { ...entry, installed: true, signedIn: "yes", connection: "subscription", version: "2.0.0", connections: [connection("sign-in")] } : entry));
     act(() => { window.dispatchEvent(new Event("visibilitychange")); });
-    await waitFor(async () => { expect(within(await rowOf("Antigravity")).queryByText("Not installed")).not.toBeInTheDocument(); });
+    expect(await rowOf("Antigravity")).toHaveTextContent("Version 2.0.0");
   });
 
   it("looks again for an agent that is not installed when asked in its window", async () => {
@@ -149,35 +174,64 @@ describe("the agents screen", () => {
     await waitFor(() => { expect(screen.queryByText("Antigravity is not installed on this computer.")).not.toBeInTheDocument(); });
   });
 
-  it("shows each agent as soon as it answers, while a slow one is still loading", async () => {
+  it("shows each agent as soon as it answers, and one that was there before while it is still asked", async () => {
+    overview = { ...overview, remembered: { cursor: ["sign-in"] } };
     let release: (() => void) | undefined;
     held.set("cursor", new Promise<void>((resolve) => {
       release = resolve;
     }));
     start();
-    expect(within(await rowOf("Codex")).getByTestId("agent-connection")).toHaveTextContent("API key");
+    expect(await within(await rowOf("Codex · API key")).findByTestId("agent-connection")).toHaveTextContent("API key");
     expect(within(await rowOf("Cursor")).getAllByTestId("agent-loading").length).toBeGreaterThan(0);
     release?.();
-    expect(await within(await rowOf("Cursor")).findByTestId("agent-connection")).toHaveTextContent("Not connected");
+    expect(await within(await rowOf("Cursor")).findByTestId("agent-connection")).toHaveTextContent("Signed out");
   });
 
-  it("gives a missing agent its install step and a signed-out one its sign-in step", async () => {
+  it("says that it is still looking while an agent seen for the first time has not answered", async () => {
+    let release: (() => void) | undefined;
+    held.set("cursor", new Promise<void>((resolve) => {
+      release = resolve;
+    }));
     start();
-    await userEvent.click(await screen.findByText("Antigravity"));
-    expect(await screen.findByText("Antigravity is not installed on this computer.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open Antigravity's steps" })).toHaveAttribute("href", "https://example.test/antigravity");
+    await rowOf("Codex · API key");
+    expect(screen.getByRole("status")).toBeInTheDocument();
+    release?.();
+    await rowOf("Cursor");
+    await waitFor(() => { expect(screen.queryByRole("status")).toBeNull(); });
+  });
+
+  it("gives a missing agent its install step where it is added, and a signed-out one its sign-in step", async () => {
+    start();
+    await rowOf("Cursor");
+    const dialog = await adding("Antigravity · Not installed");
+    expect(await dialog.findByText("Antigravity is not installed on this computer.")).toBeInTheDocument();
+    expect(dialog.getByRole("link", { name: "Open Antigravity's steps" })).toHaveAttribute("href", "https://example.test/antigravity");
     await userEvent.keyboard("{Escape}");
     await userEvent.click(await screen.findByText("Cursor"));
     await userEvent.click(await screen.findByRole("button", { name: "Sign in to Cursor" }));
     await waitFor(() => { expect(calls).toEqual([{ method: "POST", url: "/api/agents/cursor/sign-in", body: {} }]); });
   });
 
-  it("saves a typed key straight to the server, never through an action", async () => {
+  it("adds a typed key straight to the server under its own name, never through an action, and opens it", async () => {
     const catalog = start();
-    await userEvent.click(await screen.findByText("Cursor"));
-    await userEvent.type(await screen.findByLabelText("API key for Cursor"), "  typed by hand  ");
-    await userEvent.click(screen.getByRole("button", { name: "Save the key" }));
-    await waitFor(() => { expect(calls).toEqual([{ method: "PUT", url: "/api/agents/cursor/key", body: { key: "typed by hand" } }]); });
+    await rowOf("Cursor");
+    const dialog = await adding("Cursor");
+    // Its subscription is there already, so a key is all that is left to add.
+    expect(dialog.queryByRole("radio")).toBeNull();
+    const name = await dialog.findByLabelText("Name");
+    expect(name).toHaveValue("API key");
+    await userEvent.clear(name);
+    await userEvent.type(name, "Work");
+    await userEvent.click(dialog.getByRole("button", { name: "Add" }));
+    expect(dialog.getByText("Enter the key.")).toBeInTheDocument();
+    expect(calls).toEqual([]);
+    await userEvent.type(dialog.getByLabelText("API key"), "  typed by hand  ");
+    agents = agents.map((entry) => (entry.host === "cursor" ? { ...entry, connections: [...entry.connections, connection("work", { kind: "api-key", label: "Work", keyVariable: "AGENT_API_KEY", hasKey: true })] } : entry));
+    await userEvent.click(dialog.getByRole("button", { name: "Add" }));
+    await waitFor(() => { expect(calls).toEqual([{ method: "PUT", url: "/api/agents/cursor/connections/work", body: { label: "Work", keyVariable: "AGENT_API_KEY", environment: {}, key: "typed by hand" } }]); });
+    const added = within(await screen.findByRole("dialog", { name: "Cursor · Work" }));
+    expect(added.getByText("A key is saved.")).toBeInTheDocument();
+    expect(added.queryByRole("button", { name: "Sign in to Cursor" })).toBeNull();
     // Every action about an agent names it, its seat, its connection or what a model of it can do, and none has a place for a key.
     for (const entry of catalog.list().filter((candidate) => candidate.key.startsWith("agent."))) {
       const described = catalog.describe(entry.key);
@@ -186,45 +240,66 @@ describe("the agents screen", () => {
     }
   });
 
+  it("offers a subscription only while the agent's is not there, and adds it again after it was removed", async () => {
+    const taken = agents.map((entry) => (entry.host === "cursor" ? { ...entry, connections: entry.connections.map((each) => (each.id === "sign-in" ? { ...each, entry: "removed" as const } : each)) } : entry));
+    start();
+    await userEvent.click(await screen.findByText("Cursor"));
+    const open = within(await screen.findByRole("dialog", { name: "Cursor" }));
+    await userEvent.click(open.getByRole("button", { name: "Remove" }));
+    expect(calls).toEqual([]);
+    const before = agents;
+    agents = taken;
+    await userEvent.click(within(await screen.findByRole("dialog", { name: "Remove?" })).getByRole("button", { name: "Remove" }));
+    await waitFor(() => { expect(calls).toEqual([{ method: "DELETE", url: "/api/agents/cursor/connections/sign-in", body: undefined }]); });
+    await waitFor(() => { expect(screen.queryByText("Cursor")).toBeNull(); });
+    const dialog = await adding("Cursor");
+    await userEvent.click(await dialog.findByRole("radio", { name: "Subscription" }));
+    agents = before;
+    await userEvent.click(dialog.getByRole("button", { name: "Add" }));
+    await waitFor(() => { expect(calls.slice(1)).toEqual([{ method: "POST", url: "/api/agents/cursor/connections/sign-in", body: undefined }]); });
+    expect(await screen.findByRole("dialog", { name: "Cursor" })).toBeInTheDocument();
+  });
+
   it("says in its own words why a change was refused, and never shows the server's English", async () => {
     refusal = { error: "invalid-request", reason: "key-shape", detail: "an API key is one line of 8 to 512 characters with no spaces" };
     start();
-    await userEvent.click(await screen.findByText("Cursor"));
-    await userEvent.type(await screen.findByLabelText("API key for Cursor"), "x");
-    await userEvent.click(screen.getByRole("button", { name: "Save the key" }));
+    await rowOf("Cursor");
+    const dialog = await adding("Cursor");
+    await userEvent.type(await dialog.findByLabelText("API key"), "x");
+    await userEvent.click(dialog.getByRole("button", { name: "Add" }));
     expect(await screen.findByText("An API key is one line of 8 to 512 characters with no spaces.")).toBeInTheDocument();
     expect(screen.queryByText(/an API key is one line/)).toBeNull();
     // A reason the page has no words for falls back to what went wrong, still without the English.
     refusal = { error: "invalid-request", reason: "something-new", detail: "a brand new refusal" };
-    await userEvent.click(screen.getByRole("button", { name: "Save the key" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Add" }));
     expect(await screen.findByText("That request is missing something or has a value the app does not accept.")).toBeInTheDocument();
     expect(screen.queryByText(/a brand new refusal/)).toBeNull();
   });
 
   it("removes a key once the person confirms, and holds an agent's removal for approval", async () => {
     const catalog = start();
-    await userEvent.click(await screen.findByText("Codex"));
-    await userEvent.click(await screen.findByRole("button", { name: "Remove the key" }));
+    await userEvent.click(await screen.findByText("Codex · API key"));
+    await userEvent.click(await screen.findByRole("button", { name: "Remove" }));
     expect(calls).toEqual([]);
-    await userEvent.click(within(await screen.findByRole("dialog", { name: "Remove the key?" })).getByRole("button", { name: "Remove the key" }));
-    await waitFor(() => { expect(calls).toEqual([{ method: "DELETE", url: "/api/agents/codex/key", body: undefined }]); });
+    await userEvent.click(within(await screen.findByRole("dialog", { name: "Remove?" })).getByRole("button", { name: "Remove" }));
+    await waitFor(() => { expect(calls).toEqual([{ method: "DELETE", url: "/api/agents/codex/connections/api-key", body: undefined }]); });
     const receipt = await catalog.execute({ key: "agent.key.remove", args: { host: "codex" }, idempotencyKey: "agent-remove" });
     expect(receipt.status).toBe("awaiting-approval");
     expect(calls).toHaveLength(1);
   });
 
-  it("takes Escape back from the question to the agent, and asks before the agent closes over what was typed", async () => {
+  it("takes Escape back from the question to the entry, and asks before it closes over what was typed", async () => {
     start();
-    await userEvent.click(await screen.findByText("Codex"));
-    const agent = await screen.findByRole("dialog", { name: "Codex" });
-    await userEvent.click(within(agent).getByRole("button", { name: "Add a connection" }));
-    const name = within(agent).getByLabelText("Name");
+    await userEvent.click(await screen.findByText("Codex · API key"));
+    const entry = await screen.findByRole("dialog", { name: "Codex · API key" });
+    await userEvent.click(within(entry).getByRole("button", { name: "Edit API key" }));
+    const name = within(entry).getByLabelText("Name");
     await userEvent.type(name, "mine");
-    await userEvent.click(within(agent).getByRole("button", { name: "Remove the key" }));
-    await screen.findByRole("dialog", { name: "Remove the key?" });
+    await userEvent.click(within(entry).getByRole("button", { name: "Remove" }));
+    await screen.findByRole("dialog", { name: "Remove?" });
     await userEvent.keyboard("{Escape}");
-    await waitFor(() => { expect(screen.queryByRole("dialog", { name: "Remove the key?" })).toBeNull(); });
-    expect(agent).toBeInTheDocument();
+    await waitFor(() => { expect(screen.queryByRole("dialog", { name: "Remove?" })).toBeNull(); });
+    expect(entry).toBeInTheDocument();
     expect(name).toHaveValue("mine");
     await userEvent.keyboard("{Escape}");
     await screen.findByRole("dialog", { name: "Close without saving?" });
@@ -237,30 +312,39 @@ describe("the agents screen", () => {
     expect(calls).toEqual([]);
   });
 
-  it("closes an agent on one Escape while nothing is typed in the forms open in it", async () => {
+  it("closes the window that adds on one Escape while nothing is typed in it", async () => {
     start();
-    await userEvent.click(await screen.findByText("Codex"));
-    const agent = await screen.findByRole("dialog", { name: "Codex" });
-    await userEvent.click(within(agent).getByRole("button", { name: "Add a connection" }));
-    await userEvent.type(within(agent).getByLabelText("Name"), "m{Backspace}");
+    await rowOf("Cursor");
+    const dialog = await adding("Cursor");
+    await userEvent.type(await dialog.findByLabelText("API key"), "m{Backspace}");
     await userEvent.keyboard("{Escape}");
     await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
   });
 
-  it("names a new connection from what the person calls it, and never writes over one that is there", async () => {
+  it("gives a new connection a short name of its own from what the person calls it, and never writes over one that is there", async () => {
     start();
-    await userEvent.click(await screen.findByText("Claude Code"));
-    const agent = await screen.findByRole("dialog", { name: "Claude Code" });
-    await userEvent.click(within(agent).getByRole("button", { name: "Add a connection" }));
-    const name = within(agent).getByLabelText("Name");
-    expect(name).toHaveFocus();
-    const save = within(agent).getByRole("button", { name: "Save the connection" });
+    await rowOf("Claude Code");
+    const dialog = await adding("Claude Code");
+    const name = await dialog.findByLabelText("Name");
+    await userEvent.clear(name);
     await userEvent.type(name, "Work");
-    expect(save).toBeDisabled();
-    expect(within(agent).getByText("This agent already has a connection with this short name.")).toBeInTheDocument();
-    await userEvent.type(name, " in Zürich");
-    await userEvent.click(save);
-    await waitFor(() => { expect(calls).toEqual([{ method: "PUT", url: "/api/agents/claude/connections/work-in-zurich", body: { label: "Work in Zürich", environment: {} } }]); });
+    await userEvent.type(dialog.getByLabelText("API key"), "another-key");
+    await userEvent.click(dialog.getByRole("button", { name: "Add" }));
+    await waitFor(() => { expect(calls.map(({ method, url }) => `${method} ${url}`)).toEqual(["PUT /api/agents/claude/connections/work-2"]); });
+  });
+
+  it("refuses a short name the person writes that another connection has", async () => {
+    start();
+    await rowOf("Claude Code");
+    const dialog = await adding("Claude Code");
+    await userEvent.type(await dialog.findByLabelText("API key"), "another-key");
+    await userEvent.click(dialog.getByRole("button", { name: "Another provider, account or address" }));
+    const short = dialog.getByLabelText("Short name");
+    await userEvent.clear(short);
+    await userEvent.type(short, "work");
+    expect(dialog.getByRole("button", { name: "Add" })).toBeDisabled();
+    expect(dialog.getByText("This agent already has a connection with this short name.")).toBeInTheDocument();
+    expect(calls).toEqual([]);
   });
 
   describe("a connection of the person's own", () => {
@@ -268,9 +352,10 @@ describe("the agents screen", () => {
     const openWork = async () => {
       agents = agents.map((entry) => (entry.host === "claude" ? { ...entry, connections: [connection("sign-in"), work] } : entry));
       start();
-      await userEvent.click(await screen.findByText("Claude Code"));
-      const agent = within(await screen.findByRole("dialog", { name: "Claude Code" }));
+      await userEvent.click(await screen.findByText("Claude Code · Work Bedrock"));
+      const agent = within(await screen.findByRole("dialog", { name: "Claude Code · Work Bedrock" }));
       await userEvent.click(agent.getByRole("button", { name: "Edit Work Bedrock" }));
+      await userEvent.click(agent.getByRole("button", { name: "Another provider, account or address" }));
       return agent;
     };
 
@@ -282,16 +367,16 @@ describe("the agents screen", () => {
       await userEvent.clear(name);
       await userEvent.type(name, "Work EU");
       await userEvent.clear(agent.getByLabelText("Provider"));
-      await userEvent.click(agent.getByRole("button", { name: "Save the connection" }));
+      await userEvent.click(agent.getByRole("button", { name: "Save" }));
       await waitFor(() => { expect(calls).toEqual([{ method: "PUT", url: "/api/agents/claude/connections/work", body: { label: "Work EU", keyVariable: "WORK_TOKEN", environment: { AWS_REGION: "eu-west-1" } } }]); });
       await waitFor(() => { expect(agent.queryByLabelText("Short name")).toBeNull(); });
     });
 
-    it("takes a new key in place of the saved one, sent on its own and never with the settings", async () => {
+    it("takes a new key in place of the saved one, with what it held kept", async () => {
       const agent = await openWork();
       await userEvent.type(agent.getByLabelText("New key"), "replacement-value");
-      await userEvent.click(agent.getByRole("button", { name: "Save the connection" }));
-      await waitFor(() => { expect(calls.slice(1)).toEqual([{ method: "PUT", url: "/api/agents/claude/connections/work/key", body: { key: "replacement-value" } }]); });
+      await userEvent.click(agent.getByRole("button", { name: "Save" }));
+      await waitFor(() => { expect(calls).toEqual([{ method: "PUT", url: "/api/agents/claude/connections/work", body: { label: "Work Bedrock", provider: "Amazon", keyVariable: "WORK_TOKEN", environment: { AWS_REGION: "eu-west-1" }, key: "replacement-value" } }]); });
     });
   });
 
@@ -308,9 +393,7 @@ describe("the agents screen", () => {
     start();
     expect(await within(await rowOf("Claude Code")).findByText(/3 models/)).toBeInTheDocument();
     await userEvent.click(await screen.findByText("Claude Code"));
-    const cards = await screen.findAllByTestId("agent-connection-card");
-    const [signIn, , work] = cards;
-    if (signIn === undefined || work === undefined) throw new Error("the connections are missing");
+    const signIn = await screen.findByTestId("agent-connection-card");
     const listed = within(signIn).getAllByTestId("agent-model");
     expect(listed.map((row) => row.querySelector(".mantine-Badge-label")?.textContent)).toEqual(["opus", "fable[1m]", "by-hand"]);
     expect(within(signIn).getByText("Provider: Anthropic")).toBeInTheDocument();
@@ -320,7 +403,10 @@ describe("the agents screen", () => {
     expect(within(byHand).getByText("Added by hand")).toBeInTheDocument();
     expect(within(byHand).getByText("200,000 tokens")).toBeInTheDocument();
     // The same model under another connection keeps that connection's own facts, and an unstated provider is said so.
-    expect(within(work).getByText("Work Bedrock")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(await screen.findByText("Claude Code · Work Bedrock"));
+    await screen.findByRole("dialog", { name: "Claude Code · Work Bedrock" });
+    const work = await screen.findByTestId("agent-connection-card");
     expect(within(work).getByText("1,000,000 tokens")).toBeInTheDocument();
     expect(within(work).getByText(/Provider not stated/)).toBeInTheDocument();
   });
@@ -340,7 +426,7 @@ describe("the agents screen", () => {
 
   it("opens the agent a link names", async () => {
     start("/agents?agent=codex");
-    expect(await screen.findByRole("dialog", { name: "Codex" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Codex · API key" })).toBeInTheDocument();
   });
 
   it("opens a long list of models on asking, and finds one in it", async () => {
@@ -375,7 +461,7 @@ describe("the agents screen", () => {
 
   it("adds a model by hand to a connection, and shows it once the server kept it", async () => {
     start();
-    await userEvent.click(await screen.findByText("Codex"));
+    await userEvent.click(await screen.findByText("Codex · API key"));
     const [signIn] = await screen.findAllByTestId("agent-connection-card");
     if (signIn === undefined) throw new Error("the connection is missing");
     expect(within(signIn).getByText("No models listed")).toBeInTheDocument();
@@ -383,10 +469,10 @@ describe("the agents screen", () => {
     await userEvent.type(within(signIn).getByLabelText("Model id"), "gpt-private");
     await userEvent.type(within(signIn).getByLabelText("Your name for it"), "Private");
     agents = agents.map((entry) =>
-      entry.host === "codex" ? { ...entry, connections: [connection("sign-in", { models: [model("gpt-private", { alias: "Private", origin: "configured" })] }), ...entry.connections.slice(1)] } : entry,
+      entry.host === "codex" ? { ...entry, connections: [entry.connections[0] ?? connection("sign-in"), connection("api-key", { keyVariable: "CODEX_API_KEY", hasKey: true, models: [model("gpt-private", { alias: "Private", origin: "configured" })] })] } : entry,
     );
     await userEvent.click(within(signIn).getByRole("button", { name: "Save the model" }));
-    await waitFor(() => { expect(calls).toEqual([{ method: "PUT", url: "/api/agents/codex/connections/sign-in/models/gpt-private", body: { alias: "Private" } }]); });
+    await waitFor(() => { expect(calls).toEqual([{ method: "PUT", url: "/api/agents/codex/connections/api-key/models/gpt-private", body: { alias: "Private" } }]); });
     expect(await screen.findByText("Private")).toBeInTheDocument();
   });
 
@@ -421,19 +507,19 @@ describe("the agents screen", () => {
   it("keeps a connection's line that is no setting, and says why a setting was refused beside it", async () => {
     refusal = { error: "invalid-request", reason: "setting-credential", detail: "WORK_TOKEN looks like a credential" };
     start();
-    await userEvent.click(await screen.findByText("Claude Code"));
-    const agent = await screen.findByRole("dialog", { name: "Claude Code" });
-    await userEvent.click(within(agent).getByRole("button", { name: "Add a connection" }));
-    await userEvent.type(within(agent).getByLabelText("Name"), "Lab");
-    const settings = within(agent).getByRole("textbox", { name: "Settings" });
+    await rowOf("Claude Code");
+    const dialog = await adding("Claude Code");
+    await userEvent.type(await dialog.findByLabelText("API key"), "another-key");
+    await userEvent.click(dialog.getByRole("button", { name: "Another provider, account or address" }));
+    const settings = dialog.getByRole("textbox", { name: "Settings" });
     await userEvent.type(settings, "REGION eu");
-    await userEvent.click(within(agent).getByRole("button", { name: "Save the connection" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Add" }));
     expect(settings).toBeInvalid();
     expect(settings).toHaveValue("REGION eu");
     expect(calls).toEqual([]);
     await userEvent.clear(settings);
     await userEvent.type(settings, "WORK_TOKEN=abc");
-    await userEvent.click(within(agent).getByRole("button", { name: "Save the connection" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Add" }));
     await waitFor(() => { expect(calls).toHaveLength(1); });
     await waitFor(() => { expect(settings).toBeInvalid(); });
   });
@@ -441,7 +527,7 @@ describe("the agents screen", () => {
   it("tells a copy it cannot inspect, skills alone and no copy apart, and says how to check", async () => {
     start();
     expect(await within(await rowOf("Cursor")).findByText("Nightshift not visible")).toBeInTheDocument();
-    expect(await within(await rowOf("Codex")).findByText("Nightshift's skills only")).toBeInTheDocument();
+    expect(await within(await rowOf("Codex · API key")).findByText("Nightshift's skills only")).toBeInTheDocument();
     expect(await within(await rowOf("Claude Code")).findByText("No Nightshift")).toBeInTheDocument();
     await userEvent.click(await screen.findByText("Cursor"));
     expect(await screen.findByText("The app cannot see whether Nightshift is installed in Cursor.")).toBeInTheDocument();
@@ -467,12 +553,12 @@ describe("the agents screen", () => {
     expect(within(offers).getAllByText("Not offered")).toHaveLength(2);
     expect(within(offers).getByText(/Nothing supervises or revives a shift on Chatty/)).toBeInTheDocument();
     expect(within(offers).getByText("Yes")).toBeInTheDocument();
-    expect(screen.getAllByTestId("agent-connection-card")).toHaveLength(2);
+    expect(screen.getByTestId("agent-connection-card")).toBeInTheDocument();
   });
 
   it("says unattended shifts wait on an agent's Nightshift copy until that copy can run them", async () => {
     start();
-    await userEvent.click(await screen.findByText("Codex"));
+    await userEvent.click(await screen.findByText("Codex · API key"));
     const offers = await screen.findByTestId("agent-offers");
     expect(within(offers).getByText("Needs Nightshift")).toBeInTheDocument();
     expect(within(offers).getByText(/Codex works a shift with its own Nightshift copy/)).toBeInTheDocument();
@@ -483,11 +569,6 @@ describe("the agents screen", () => {
   });
 
   describe("what an agent changes of the agents", () => {
-    const Address = () => {
-      const { pathname, search } = useLocation();
-      return <p data-testid="address">{`${pathname}${search}`}</p>;
-    };
-
     /** The actions as an agent calls them, each run at once, with every agent read. */
     const open = async () => {
       const catalog = new ActionCatalog(APPROVAL_POLICIES.never);
@@ -555,7 +636,7 @@ describe("the agents screen", () => {
       expect(signIn.detail).toContain("work (Work Bedrock)");
       expect(screen.getByTestId("address")).toHaveTextContent(/^\/agents$/);
       await call("agent.connection.ask", { connection: "work" });
-      const dialog = await screen.findByRole("dialog", { name: "Claude Code" });
+      const dialog = await screen.findByRole("dialog", { name: "Claude Code · Work Bedrock" });
       expect(await within(dialog).findByLabelText("Name")).toHaveValue("Work Bedrock");
       await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
       expect(within(dialog).queryByLabelText("Name")).toBeNull();

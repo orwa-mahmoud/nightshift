@@ -10,7 +10,7 @@
     "worktree"
   ],
   "stdout": {
-    "text": "ok host claude\nok workspace <root0.c>\nwarn worktree shift/2026-12-12-night-work-ünïcode-more or <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63 already exists - using <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63-2 on shift/2026-12-12-night-work-ünïcode-more-2 and leaving the old work in place\nwarn worktree copyIn entry ../escape leaves the work target - not copied\nwarn worktree copyIn entry missing.txt is not a regular file in <root0.c> - not copied\nok worktree <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63-2 branch shift/2026-12-12-night-work-ünïcode-more-2 from 98e69d1 - work there; the owner's checkout stays untouched\nok branch-name Before the first commit and before starting any agent, name this shift's branch, now shift/2026-12-12-night-work-ünïcode-more-2: choose a short name from the plan that follows how this repository names its branches, and run ns name-branch --name <name>. If it cannot be named, go on with shift/2026-12-12-night-work-ünïcode-more-2.\n"
+    "text": "ok host claude\nok workspace <root0.c>\nwarn worktree shift/2026-12-12-night-work-ünïcode-more or <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63 already exists - using <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63-2 on shift/2026-12-12-night-work-ünïcode-more-2 and leaving the old work in place\nwarn worktree copyIn entry ../escape leaves the work target - not copied\nwarn worktree copyIn entry missing.txt is not a regular file in <root0.c> - not copied\nok worktree <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63-2 branch shift/2026-12-12-night-work-ünïcode-more-2 from 98e69d1 - work there; the owner's checkout stays untouched\nok keep This worktree is deleted whole once the shift is archived and its branch is merged, with every file Git ignores in it; its branch and commits stay. Commit what belongs to the code, and put anything else that must stay, such as the result of an experiment, in <root0.c>/.nightshift/shifts/night/keep/coordinator, which is archived with the shift.\nok branch-name Before the first commit and before starting any agent, name this shift's branch, now shift/2026-12-12-night-work-ünïcode-more-2: choose a short name from the plan that follows how this repository names its branches, and run ns name-branch --name <name>. If it cannot be named, go on with shift/2026-12-12-night-work-ünïcode-more-2.\n"
   },
   "stderr": {
     "text": ""
@@ -27,6 +27,14 @@
     },
     {
       "root": 0,
+      "dir": ".nightshift/shifts/night/keep"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/shifts/night/keep/coordinator"
+    },
+    {
+      "root": 0,
       "dir": ".nightshift/shifts/night/runtime/resources"
     },
     {
@@ -37,7 +45,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/.shift-log-own",
       "bytes": {
-        "text": "99722efe3aeba94c\n"
+        "text": "6014a082db38ce12\n"
       }
     },
     {
@@ -58,14 +66,14 @@
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/shift-log.md",
       "bytes": {
-        "text": "2026-12-12 08:54:18 (UTC+04:00) · worktree: shift/2026-12-12-night-work-ünïcode-more or <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63 already exists - using <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63-2 on shift/2026-12-12-night-work-ünïcode-more-2 and leaving the old work in place\n"
+        "text": "2026-12-12 14:02:53 (UTC+04:00) · worktree: shift/2026-12-12-night-work-ünïcode-more or <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63 already exists - using <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63-2 on shift/2026-12-12-night-work-ünïcode-more-2 and leaving the old work in place\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/shift-worktree",
       "bytes": {
-        "text": "path=<root0.c>/.nightshift/worktrees/9f2c40ab77e51d63-2\nbranch=shift/2026-12-12-night-work-ünïcode-more-2\nbase=98e69d11b9374020a440234e17d25ad88c1cd017\ncheckout=<root0.c>\nshift=9f2c40ab77e51d63\ncopied=[\"env.local\"]\n"
+        "text": "path=<root0.c>/.nightshift/worktrees/9f2c40ab77e51d63-2\nbranch=shift/2026-12-12-night-work-ünïcode-more-2\nbase=98e69d11b9374020a440234e17d25ad88c1cd017\ncheckout=<root0.c>\nshift=9f2c40ab77e51d63\ncopied=[\"env.local\"]\nkeep=<root0.c>/.nightshift/shifts/night/keep/coordinator\n"
       }
     },
     {

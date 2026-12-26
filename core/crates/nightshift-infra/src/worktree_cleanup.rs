@@ -10,7 +10,7 @@ use nightshift_domain::agent_line;
 use nightshift_domain::policy::ShiftPolicy;
 use nightshift_domain::punch::{self, ItemState};
 use nightshift_domain::shift_records::agent_name_parts;
-use nightshift_domain::worktree_keep::{Keep, Pending, Place};
+use nightshift_domain::worktree_keep::{Choice, Keep, Pending, Place};
 
 use crate::decisions::ParkNotice;
 use crate::integration::{self, Release};
@@ -37,6 +37,10 @@ const NEXT: &str = "next";
 /// Why it stays, by the contract's word.
 const WHY: &str = "why";
 const LOOKED: &str = "looked";
+/// What the Coordinator decides about it, by its word.
+const CHOICE: &str = "choice";
+/// The reason to stay the Coordinator was last told of.
+const TOLD: &str = "told";
 
 /// How long a worktree that stayed is left before the shift looks at it again.
 const AGAIN_AFTER: i64 = 300;
@@ -259,7 +263,7 @@ impl std::fmt::Display for Looked {
 }
 
 /// The Builders of the site's shift, candidates' included, each with whether its item is ticked.
-fn builders(site: &Site) -> Vec<(String, bool)> {
+pub(crate) fn builders(site: &Site) -> Vec<(String, bool)> {
     let shift = site.selected_shift().unwrap_or_default();
     let all = agents::of(site, &shift);
     if all.is_empty() {
@@ -278,7 +282,7 @@ fn builders(site: &Site) -> Vec<(String, bool)> {
 }
 
 /// The worktree records of `agent` whose worktree is not known to be removed.
-fn standing(site: &Site, agent: &str) -> Vec<(String, PathBuf)> {
+pub(crate) fn standing(site: &Site, agent: &str) -> Vec<(String, PathBuf)> {
     checkouts::records(&site.for_shift(agent))
         .into_iter()
         .filter(|(_, record)| {
@@ -310,7 +314,13 @@ fn stands(site: &Site, agent: &str, record: &Path, when: When) -> Result<Release
 }
 
 /// Look at one worktree, and take it away when nothing needs it and `when` allows a change.
-fn look(site: &Site, agent: &str, repository: &str, record: &Path, when: When) -> Looked {
+pub(crate) fn look(
+    site: &Site,
+    agent: &str,
+    repository: &str,
+    record: &Path,
+    when: When,
+) -> Looked {
     let field = |name| records::field(record, name).unwrap_or_default();
     let mut looked = Looked {
         agent: agent.to_owned(),
@@ -372,13 +382,14 @@ fn look(site: &Site, agent: &str, repository: &str, record: &Path, when: When) -
 /// Write what came of `looked` into its worktree's record; `why` says why it stays, and is empty for
 /// one that went.
 fn keep(record: &Path, looked: &Looked, why: &str) -> std::io::Result<()> {
-    let key = match &looked.fate {
-        Fate::Kept(why) => why.key(),
-        _ => "",
+    let (key, choice) = match &looked.fate {
+        Fate::Kept(why) => (why.key(), why.choice()),
+        _ => ("", None),
     };
     records::set(record, KEPT, why)?;
     records::set(record, NEXT, &looked.next().unwrap_or_default())?;
     records::set(record, WHY, key)?;
+    records::set(record, CHOICE, choice.map_or("", Choice::word))?;
     records::set(record, LOOKED, &clock::epoch_now().to_string())?;
     if why.is_empty() {
         let now = clock::local_now(clock::Precision::Second);
@@ -387,9 +398,30 @@ fn keep(record: &Path, looked: &Looked, why: &str) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Whether two reasons to stay are one: a program that was started again has another number.
+fn alike(one: &str, other: &str) -> bool {
+    let words = |text: &str| text.replace(|c: char| c.is_ascii_digit(), "");
+    one == other
+        || one.starts_with(nightshift_domain::worktree_keep::OCCUPIED) && words(one) == words(other)
+}
+
+/// The worktree the Coordinator has to decide about, as its `record` tells it; `None` when there is
+/// nothing to decide, or it was told already.
+pub(crate) fn untold(record: &Path) -> Option<(Choice, String)> {
+    let choice = Choice::from_word(&records::field(record, CHOICE)?)?;
+    let why = records::field(record, KEPT)?;
+    let told = records::field(record, TOLD).unwrap_or_default();
+    (!alike(&told, &why)).then_some((choice, why))
+}
+
+/// Note that the Coordinator was told `why` the worktree of `record` stays.
+pub(crate) fn told(record: &Path, why: &str) -> std::io::Result<()> {
+    records::set(record, TOLD, why)
+}
+
 /// Keep what came of `looked` in its worktree's record, and say it in the shift log when it is
 /// news: a worktree that went, or one that stays for a reason that does not pass by itself.
-fn note(site: &Site, record: &Path, looked: &Looked) {
+pub(crate) fn note(site: &Site, record: &Path, looked: &Looked) {
     if matches!(looked.fate, Fate::Unread(_)) {
         // Nothing is known of the worktree, so its record says no more than that it was looked at.
         if let Err(e) = records::set(record, LOOKED, &clock::epoch_now().to_string()) {
@@ -402,7 +434,7 @@ fn note(site: &Site, record: &Path, looked: &Looked) {
         Fate::Kept(why) => why.to_string().replace('\n', " "),
         Fate::Failed(why) | Fate::Unread(why) => why.replace('\n', " "),
     };
-    let news = records::field(record, KEPT).unwrap_or_default() != why;
+    let news = !alike(&records::field(record, KEPT).unwrap_or_default(), &why);
     if let Err(e) = keep(record, looked, &why) {
         eprintln!("ns: {} was not written: {e}", record.display());
     }
@@ -446,12 +478,26 @@ pub fn sweep(site: &Site, when: When) -> Result<Swept, String> {
 }
 
 /// The cleanup's own lock; `None` while another one holds it.
-fn lock(site: &Site, when: When) -> Result<Option<PidLock>, String> {
+pub(crate) fn lock(site: &Site, when: When) -> Result<Option<PidLock>, String> {
     let tries = if when == When::Working { ONCE } else { PATIENT };
     let lock = site
         .path("worktree-cleanup")
         .ok_or("this layout has no place for the cleanup's lock")?;
     Ok(PidLock::acquire(&lock, tries))
+}
+
+/// The Builder of the site's shift whose worktree is at `path`, the repository it is of and its
+/// record.
+#[must_use]
+pub fn at(site: &Site, path: &Path) -> Option<(String, String, PathBuf)> {
+    let held =
+        |record: &PathBuf| records::field(record, "path").is_some_and(|p| Path::new(&p) == path);
+    builders(site).into_iter().find_map(|(agent, _)| {
+        standing(site, &agent)
+            .into_iter()
+            .find(|(_, record)| held(record))
+            .map(|(repository, record)| (agent, repository, record))
+    })
 }
 
 /// Take away the worktree at `path` of the site's shift, which the owner chose; `None` when no
@@ -460,15 +506,7 @@ fn lock(site: &Site, when: When) -> Result<Option<PidLock>, String> {
 /// # Errors
 /// Another cleanup of the shift holds its lock too long.
 pub fn take_one(site: &Site, path: &Path) -> Result<Option<Looked>, String> {
-    let held =
-        |record: &PathBuf| records::field(record, "path").is_some_and(|p| Path::new(&p) == path);
-    let found = builders(site).into_iter().find_map(|(agent, _)| {
-        standing(site, &agent)
-            .into_iter()
-            .find(|(_, record)| held(record))
-            .map(|(repository, record)| (agent, repository, record))
-    });
-    let Some((agent, repository, record)) = found else {
+    let Some((agent, repository, record)) = at(site, path) else {
         return Ok(None);
     };
     let _held = lock(site, When::Chosen)?.ok_or(BUSY)?;

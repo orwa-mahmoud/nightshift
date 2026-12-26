@@ -2,6 +2,7 @@
 //! each span becomes in the item's receipt, and following the item being worked.
 
 mod row;
+mod stretches;
 mod unhooked;
 
 use std::fmt::Write as _;
@@ -110,8 +111,9 @@ pub fn accounting(site: &Site) -> bool {
         })
 }
 
-/// The marks the tick of `label` writes, its session row and the records that tell of this item.
-fn usage_tick(site: &Site, label: &str) {
+/// The marks the tick of `label` at `now` writes, its session row and the records that tell of this
+/// item.
+fn usage_tick(site: &Site, label: &str, now: i64) {
     if !site.state().root().is_dir() || !records::receipts_enabled(site) {
         return;
     }
@@ -123,6 +125,7 @@ fn usage_tick(site: &Site, label: &str) {
         .and_then(|e| e.parse().ok())
         .unwrap_or(0);
     let (at, total, hosts) = late_tick(site, label, since);
+    let at = Some(at.unwrap_or(now).max(since));
     if usage::mark(site, label, "tick", at, total.as_deref(), hosts.as_deref()).is_err() {
         return;
     }
@@ -131,6 +134,11 @@ fn usage_tick(site: &Site, label: &str) {
         .iter()
         .any(|i| i.state.as_str() == "stopped" && i.label == label);
     session_row(site, label, if stopped { "stopped" } else { "ticked" });
+    let settled =
+        stretches::settle(site, label).and_then(|()| stretches::never_nought(site, label));
+    if let Err(e) = settled {
+        eprintln!("ns: whose the work before {label} was is not settled: {e}");
+    }
     let day = crate::clock::today();
     let steps: [(&str, std::io::Result<()>); 7] = [
         ("budget", records::budget_forget(site, label)),
@@ -203,7 +211,7 @@ pub fn switch(site: &Site, active: &str) {
     if owner == active || !accounting(site) {
         return;
     }
-    if !owner.is_empty() && item_is_open(site, &owner) {
+    if !owner.is_empty() && item_is_open(site, &owner) && stretches::taken_up(site, &owner) {
         if usage::mark(site, &owner, "switch", None, None, None).is_err() {
             return;
         }
@@ -354,6 +362,7 @@ pub fn sync(site: &Site, transcripts: &[&Path]) -> std::io::Result<()> {
         return Ok(());
     }
     let mut labels = uncharged_labels(site, true)?;
+    stretches::note(site, &labels)?;
     if labels.is_empty() {
         return Ok(());
     }
@@ -361,8 +370,10 @@ pub fn sync(site: &Site, transcripts: &[&Path]) -> std::io::Result<()> {
     if !owner.is_empty() {
         owner_first(site, &owner, &mut labels);
     }
+    // Items ticked in one step end at one moment: what recording them takes is nobody's work.
+    let now = crate::clock::epoch_now();
     for label in labels {
-        usage_tick(site, &label);
+        usage_tick(site, &label, now);
     }
     after_ticks(site);
     set_active(site, None);
@@ -377,6 +388,7 @@ fn owner_first(site: &Site, owner: &str, labels: &mut Vec<String>) {
         labels.retain(|l| l != owner || std::mem::replace(&mut seen, true));
         labels.insert(0, owner.to_owned());
     } else if item_is_open(site, owner)
+        && stretches::taken_up(site, owner)
         && usage::mark(site, owner, "switch", None, None, None).is_ok()
     {
         session_row(site, owner, session_end(site, owner));

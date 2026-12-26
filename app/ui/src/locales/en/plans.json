@@ -1024,7 +1024,7 @@
         },
         "autoRemoveMergedWorktrees": {
           "name": "Remove merged folders",
-          "hint": "Removes a Builder's folder once its work is merged and checked. Its branch stays."
+          "hint": "Deletes a Builder's whole folder once its work is merged and checked, and the shift's own folder when it is archived. The branches stay."
         },
         "recordComputerUse": {
           "name": "Record use of the computer",
@@ -1128,7 +1128,7 @@
         },
         "madeAgain": {
           "name": "Files the project makes again",
-          "hint": "Files and folders Git ignores that a command makes again, by their paths from the repository's top. They keep no worktree after its work is merged."
+          "hint": "Files and folders Git ignores that a command makes again, by their paths from the repository's top. They matter only for folders of agents started by an earlier version; every other folder is deleted whole."
         },
         "keepNotTaken": {
           "name": "Keep the worktrees of work not taken",

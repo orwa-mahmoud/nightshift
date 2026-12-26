@@ -302,6 +302,15 @@ fn context_extras(
     }
 }
 
+/// What the checkpoints of the shift's sessions open with.
+pub(super) fn generation(site: &Site) -> String {
+    let sid = crate::work_target::policy_shift_id(site).unwrap_or_default();
+    usage::generation(
+        site,
+        Some(&sid).filter(|s| !s.is_empty()).map(String::as_str),
+    )
+}
+
 /// The span the last mark just closed, recorded as one session in the item's receipt.
 pub fn session_row(site: &Site, label: &str, ended: &str) {
     let Some(mut sp) = span(site) else { return };
@@ -313,10 +322,7 @@ pub fn session_row(site: &Site, label: &str, ended: &str) {
         .and_then(|d| d.lines().last().map(str::to_owned))
         .unwrap_or_default();
     let sid = crate::work_target::policy_shift_id(site).unwrap_or_default();
-    let generation = usage::generation(
-        site,
-        Some(&sid).filter(|s| !s.is_empty()).map(String::as_str),
-    );
+    let generation = generation(site);
     put!(extras, " checkpoint={generation}:{}", sp.nr);
     if records::receipts(site, "usage") != "off" {
         if let Err(e) = usage::turn_resolve(site, label, &sp.nr.to_string()) {

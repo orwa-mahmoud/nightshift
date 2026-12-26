@@ -150,6 +150,7 @@ pub mod skill;
 pub mod spans;
 pub mod state_kind;
 pub mod status;
+pub mod stretch;
 pub mod subagent;
 pub mod support_bundle;
 pub mod table_cells;
