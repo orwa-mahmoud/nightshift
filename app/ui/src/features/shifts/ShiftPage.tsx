@@ -8,7 +8,7 @@ import { Stack } from "@mantine/core";
 import { isNotThere } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { PageHeading } from "@shared/ui/PageActions";
-import { useProjectTrail } from "@shared/projects/project-trail";
+import { useShiftTrail } from "./shift-trail";
 import { IconAdjustments, IconBug, IconChecklist, IconDeviceDesktopAnalytics, IconFileText, IconGavel, IconGitCompare, IconLayoutGrid, IconReceipt, IconTimelineEvent } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -76,11 +76,11 @@ const SECTION_ICONS: Readonly<Record<ShiftSection, ReactNode>> = {
 export const ShiftPage = () => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const { projectId = "", shiftId = "" } = useParams();
-  const trail = useProjectTrail(projectId);
   const navigate = useNavigate();
   const { search } = useLocation();
   const floorPath = fillPath(SHIFTS_PAGE_PATHS.floor, { projectId, shiftId });
   const shift = useShift(projectId, shiftId);
+  const trail = useShiftTrail(projectId, shift.data?.place);
   const timeline = useTimeline(projectId, shiftId);
   // An agent has the one item its shift gave it, and no list of its own.
   const ofAgent = shift.data !== undefined && shift.data.parentId !== null;
