@@ -1,7 +1,7 @@
 import type { ShiftDetail } from "@contracts/shifts";
 import { ITEM_STATES, RECEIPT_KINDS, SHIFT_PLACES, SHIFT_STATES } from "@contracts/shifts";
 import { TIMELINE_KINDS } from "@contracts/timeline";
-import { screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -92,7 +92,10 @@ describe("a shift's lists as cards and as a table", () => {
     });
   });
 
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    localStorage.clear();
+    vi.unstubAllGlobals();
+  });
 
   it.each([
     ["a finished shift", "/projects/p1/shifts/export-notes"],
@@ -155,18 +158,18 @@ describe("a shift's lists as cards and as a table", () => {
     expect(table).toHaveTextContent("fixed in abc1234");
   });
 
-  it("keeps the cards and table choice after a reload, and shows the switch only on the four lists", async () => {
-    const router = start("/projects/p1/shifts/export-notes?section=receipts");
+  it("keeps the cards and table choice after a reload and on another shift, and shows the switch only on the four lists", async () => {
+    start("/projects/p1/shifts/export-notes?section=receipts");
     const page = await screen.findByTestId("shift-page");
     expect(within(page).getByRole("radio", { name: "Cards" })).toBeChecked();
     await userEvent.click(within(page).getByRole("radio", { name: "Table" }));
-    await waitFor(() => { expect(router.state.location.search).toContain("view=table"); });
     expect(await within(page).findByRole("table")).toBeInTheDocument();
 
     await userEvent.click(within(page).getByRole("radio", { name: "Shift log" }));
     await waitFor(() => { expect(within(page).queryByRole("radio", { name: "Table" })).toBeNull(); });
 
-    start("/projects/p1/shifts/export-notes?section=receipts&view=table");
+    cleanup();
+    start("/projects/p1/shifts/bare?section=receipts");
     expect(await screen.findByRole("table")).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "Table" })).toBeChecked();
   });
@@ -185,7 +188,8 @@ describe("a shift's lists as cards and as a table", () => {
   });
 
   it("opens a receipt from its table row, as its card does", async () => {
-    start("/projects/p1/shifts/export-notes?section=receipts&view=table");
+    start("/projects/p1/shifts/export-notes?section=receipts");
+    await userEvent.click(await screen.findByRole("radio", { name: "Table" }));
     const table = await screen.findByRole("table");
     await userEvent.click(within(table).getByText("1. Write it for Harbor export."));
     expect(await screen.findByTestId("record-full")).toBeInTheDocument();

@@ -48,7 +48,7 @@ import type { OpensDecision } from "@shared/decisions/DecisionCard";
 import { DecisionReader } from "@shared/decisions/DecisionView";
 import { useOpenedDecision } from "@shared/decisions/use-opened-decision";
 import { Unwatched } from "@shared/shifts/Unwatched";
-import { LIST_VIEW_PARAM, LIST_VIEWS, type ListView } from "./list-view";
+import { useListView } from "./list-view";
 import { SECTIONS, type ShiftSection } from "./shift-sections";
 import { useShiftPageActions } from "./use-shift-page-actions";
 import { ShiftSectionView } from "./ShiftSectionView";
@@ -96,7 +96,7 @@ export const ShiftPage = () => {
     [ofAgent, over, hasComputer],
   );
   const [section, show] = useViewParam<ShiftSection>(SHIFT_SECTION_PARAM, sections, SETTING_PARAM);
-  const [listView, showListView] = useViewParam<ListView>(LIST_VIEW_PARAM, LIST_VIEWS);
+  const [listView, showListView] = useListView();
   const listsWithView = section === SECTIONS.items || section === SECTIONS.decisions || section === SECTIONS.receipts || section === SECTIONS.findings;
   // What is open belongs to the shift it was opened in: another shift starts with nothing open.
   const [opened, setOpened] = useState<{ readonly shiftId: string; readonly receiptId: string | null; readonly log: LogRecord | null }>({ shiftId, receiptId: null, log: null });

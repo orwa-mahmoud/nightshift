@@ -3,7 +3,7 @@ import type { EvidenceLink, ReceiptDocument, ReceiptLink, ShiftDetail, SnagEntry
 import { DESTINATION_KINDS } from "@contracts/delegation";
 import { ITEM_STATES, RECEIPT_KINDS, SHIFT_PATHS } from "@contracts/shifts";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Button, Group, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
+import { Box, Button, Group, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
 import { GUIDE_TARGET_ATTRIBUTE, guideTarget } from "@shared/delegation/guidance";
 import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
@@ -352,8 +352,8 @@ export const Snags = ({ projectId, shift, layout }: Readonly<{ projectId: string
   const columns = useMemo<ColumnInput<SnagEntry>[]>(
     () => [
       { key: "finding", header: t("listColumns.finding"), sortable: true, sortValue: (entry) => entry.title, accessor: wordsCell((entry: SnagEntry) => entry.title, 220) },
-      { key: "evidence", header: t("listColumns.evidence"), accessor: (entry) => (entry.evidence === "" ? "" : <Blocks blocks={parseBlocks(entry.evidence)} context={links} />) },
-      { key: "settled", header: t("listColumns.settled"), sortable: true, sortValue: (entry) => entry.disposition ?? "", accessor: lineCell((entry: SnagEntry) => entry.disposition ?? t("findingCard.open")) },
+      { key: "evidence", header: t("listColumns.evidence"), accessor: (entry) => (entry.evidence === "" ? "" : <Box miw={320}><Blocks blocks={parseBlocks(entry.evidence)} context={links} /></Box>) },
+      { key: "settled", header: t("listColumns.settled"), sortable: true, sortValue: (entry) => entry.disposition ?? "", accessor: wordsCell((entry: SnagEntry) => entry.disposition ?? t("findingCard.open"), 160) },
       { key: "day", header: t("listColumns.day"), sortable: true, sortValue: (entry) => entry.day, accessor: lineCell((entry: SnagEntry) => (entry.day === "" ? "" : format.calendarDate(entry.day))) },
     ],
     [format, links, t],

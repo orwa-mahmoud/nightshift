@@ -9,17 +9,19 @@
   min-width: 0;
 }
 
-/* The section tabs and, on the four lists, the cards and table switch, on one level. */
+/* The section tabs and, on the four lists, the cards and table switch, on one level: with little room the tabs give way, never the switch. */
 .tabs {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--mantine-spacing-sm);
 }
 
 .tabs > :first-child {
   min-width: 0;
-  max-width: 100%;
+}
+
+.tabs > :last-child:not(:first-child) {
+  flex: none;
 }
 
 .needs,
