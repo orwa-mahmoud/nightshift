@@ -107,7 +107,8 @@ impl HostAdapter for Codex {
         }
         match codex_trust::fingerprint(root) {
             Ok(now) if fingerprints.contains(&now) => HooksState::On,
-            _ => HooksState::Unknown,
+            Ok(_) => HooksState::Held,
+            Err(_) => HooksState::Unknown,
         }
     }
 
@@ -202,7 +203,7 @@ pub fn codex_outside_git(dir: &Path) -> Option<String> {
 }
 
 /// Where Codex keeps its configuration and plugins.
-fn codex_home(home: &Path) -> PathBuf {
+pub(crate) fn codex_home(home: &Path) -> PathBuf {
     std::env::var_os("CODEX_HOME")
         .filter(|v| !v.is_empty())
         .map_or_else(|| home.join(".codex"), PathBuf::from)

@@ -14,3 +14,7 @@ as unavailable.
 
 A headless revival answers no permission prompt. Allow the commands the shift needs in Antigravity's
 own settings before the night; Nightshift never adds a bypass flag.
+
+Antigravity's sandbox hides the folder that holds the Nightshift core from the commands it runs, so an `ns`
+command there says the core cannot be read. Run the same command again with `BypassSandbox`; there is nothing
+to install.

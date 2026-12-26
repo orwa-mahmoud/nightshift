@@ -25,6 +25,8 @@ export interface ReceiptParts {
   readonly title: string;
   readonly tokens: TokenCount | null;
   readonly sessions: readonly ReceiptSession[];
+  /** The item its work is counted with, when the records cannot tell the two apart. */
+  readonly countedWith: string | null;
   /** What the receipt says before its first section. */
   readonly lead: readonly Block[];
   readonly sections: readonly RecordSection[];
@@ -44,6 +46,7 @@ const NAV_BLOCK = /^<!-- nightshift:nav -->[\s\S]*?^<!-- \/nightshift:nav -->/m;
 const TIME_STATES_BLOCK = /^<!-- nightshift:time-states -->([\s\S]*?)^<!-- \/nightshift:time-states -->/m;
 const TOKENS = /<!-- tokens (\d+) (\d+) (\d+) (\d+) (\d+) -->/;
 const SESSION_DATA = /<!-- session-data\n([\s\S]*?)-->/;
+const COUNTED_WITH = / counted=(\S+)/;
 /** The number a title opens with: digits, a dot and a space. */
 const NUMBER_MARK = /^(\d+)\.\s/;
 /** The fields a session line carries before its `key=value` extras. */
@@ -86,7 +89,9 @@ const sessionOf = (line: string): ReceiptSession | null => {
 export const receiptParts = (markdown: string): ReceiptParts => {
   const usage = USAGE_BLOCK.exec(markdown)?.[0] ?? "";
   const tokens = TOKENS.exec(usage);
-  const sessions = (SESSION_DATA.exec(usage)?.[1] ?? "")
+  const lines = SESSION_DATA.exec(usage)?.[1] ?? "";
+  const counted = COUNTED_WITH.exec(lines)?.[1];
+  const sessions = lines
     .split("\n")
     .map(sessionOf)
     .filter((session) => session !== null);
@@ -99,6 +104,7 @@ export const receiptParts = (markdown: string): ReceiptParts => {
     title: numbered?.title ?? parts.title ?? "",
     tokens: tokens === null ? null : { input: Number(tokens[1]), cacheWrite: Number(tokens[2]), cacheRead: Number(tokens[3]), output: Number(tokens[4]), reasoning: Number(tokens[5]) },
     sessions,
+    countedWith: counted === undefined ? null : decodeURIComponent(counted),
     lead: parts.lead,
     sections: parts.sections,
     ran: ranParts && (ranParts.sections[0]?.blocks ?? ranParts.lead),

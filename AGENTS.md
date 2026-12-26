@@ -79,5 +79,9 @@ version on an update. [The app's README](app/README.md#screens-released-on-their
   on, or what protects the shift's own records.
 - **Nothing is published by default.** Nightshift commits locally. It pushes, opens a pull request
   or posts only when the owner's punch list says so.
+- **The feature list stays true.** `plugins/nightshift/skills/features/SKILL.md` lists everything Nightshift
+  can do, and an agent reads it first when someone asks whether Nightshift can do something. A change that
+  adds, changes or removes a feature updates its entry in the same change: what it does, what it can be
+  used for, and where its details are, in two or three lines.
 - **Already done is not a failure.** A step that finds its work already done skips it, says so
   in its output, and goes on. It fails only when it cannot do what is still needed.

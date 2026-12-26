@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use nightshift_domain::outage::{self, DEFAULT_TELL_AFTER_DEATHS};
 use nightshift_domain::punch::{self, ItemState};
 use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::{punch_file, rules_loader, watch};
+use nightshift_infra::{punch_file, rules_loader};
 
 use super::watched::Watch;
 
@@ -110,12 +110,7 @@ fn tell(w: &Watch, c: &Count) {
         "the session of {shift} ended {} times in a row for the same reason: {}. No item was finished in between. Open item: {item}. The watchman keeps trying.",
         c.n, c.cause
     );
-    watch::park_minute(&w.site, &message);
-    if !w.notify.is_empty() {
-        if let Some(wrong) = nightshift_infra::notify::ring(&w.notify, &message) {
-            w.log(&format!("watchman: {wrong}"));
-        }
-    }
+    w.tell_owner(&message);
 }
 
 fn open_item(w: &Watch) -> String {

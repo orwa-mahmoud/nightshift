@@ -120,6 +120,41 @@ fn choose_candidate(project_id: &str, shift_id: &str, item: &str, body: &[u8]) -
     }
 }
 
+/// A receipt as the shift's answer tells it: its figures only when the file recorded them.
+fn receipt_json(receipt: &nightshift_application::app::shifts::ReceiptLink) -> Value {
+    let mut told = json!({
+        "id": receipt.id,
+        "itemId": receipt.item_id,
+        "path": receipt.path,
+        "kind": receipt.kind.word(),
+    });
+    if let Some(agent) = &receipt.figures.agent {
+        told["agent"] = json!(agent);
+    }
+    if let Some(at) = receipt.figures.started_at {
+        told["startedAt"] = json!(utc_text(at));
+    }
+    if let Some(at) = receipt.figures.ended_at {
+        told["endedAt"] = json!(utc_text(at));
+    }
+    if let Some(seconds) = receipt.figures.working_seconds {
+        told["workingSeconds"] = json!(seconds);
+    }
+    if let Some(item) = &receipt.figures.counted_with {
+        told["countedWith"] = json!(item);
+    }
+    if let Some(tokens) = &receipt.figures.tokens {
+        told["tokens"] = json!({
+            "input": tokens.input,
+            "cacheWrite": tokens.cache_write,
+            "cacheRead": tokens.cache_read,
+            "output": tokens.output,
+            "reasoning": tokens.reasoning,
+        });
+    }
+    told
+}
+
 fn detail(
     project: &Path,
     shift: &Shift,
@@ -141,7 +176,7 @@ fn detail(
             "closing": i.closing.map(shift_actions::closing_word),
             "criteria": i.criteria, "builder": i.worker.as_ref().map(super::plans::seat_json),
         })).collect::<Vec<_>>(),
-        "receipts": shift.receipts.iter().map(|r| json!({ "id": r.id, "itemId": r.item_id, "path": r.path, "kind": r.kind.word() })).collect::<Vec<_>>(),
+        "receipts": shift.receipts.iter().map(receipt_json).collect::<Vec<_>>(),
         // A record that cannot be read leaves the shift readable: its items then show no review.
         "reviews": shifts::reviews(shift).unwrap_or_default().iter().map(item_review_json).collect::<Vec<_>>(),
         "competitions": attempts.iter().map(item_competition_json).collect::<Vec<_>>(),
@@ -150,7 +185,13 @@ fn detail(
         })).collect::<Vec<_>>(),
         "snags": shift.snags.as_ref().map(|s| json!({
             "path": s.path,
-            "entries": s.entries.iter().map(|t| json!({ "text": t })).collect::<Vec<_>>(),
+            "entries": s.entries.iter().map(|e| json!({
+                "text": e.text,
+                "title": e.title,
+                "evidence": e.evidence,
+                "disposition": e.disposition,
+                "day": e.day,
+            })).collect::<Vec<_>>(),
             "filed": s.filed.as_ref().map(|(label, path)| json!({ "label": label, "path": path })),
         })),
         "messages": shift.messages.as_ref().map(|t| json!({

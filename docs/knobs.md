@@ -366,8 +366,9 @@ Both `0` turns the warning off. A missing block uses 500 and 2000. The Projects 
 that is over a limit.
 
 `madeAgain` lists the files and folders Git ignores that a command
-[makes again](agents.md#what-the-project-makes-again), by their paths from the repository's top. They keep
-no worktree once its work is merged. `keepNotTaken` set to `true` keeps the worktrees of the candidates a
+[makes again](agents.md#a-worktree-whose-agent-was-not-told), by their paths from the repository's top. It
+matters only for worktrees whose agent was started by a version that did not say that the folder goes whole;
+every other one goes with all its ignored files. `keepNotTaken` set to `true` keeps the worktrees of the candidates a
 competition did not take [after the shift is archived](agents.md#what-archiving-leaves).
 
 The whole block is the project's alone: a plan or a shift does not set it.
@@ -485,7 +486,7 @@ the default in the table.
 | `copyIn` | `[]` | Ignored files, relative to the work target, copied into a new shift worktree, such as `.env.test`. Nothing else ignored is copied. Where a shift works in several repositories, a path that starts with a repository's name or folder is that repository's file, and any other is copied in each repository that has it |
 | `commit` | `true` | `true`: the agent commits its work, as many commits as it judges unless the contract says. `false` leaves every change uncommitted in the work tree for you to review |
 | `push` | `false` | `false` keeps every commit local; the agent pushes only where an item says to. `true` pushes the shift's commits to the branch's remote as they are made, never with force |
-| `autoRemoveMergedWorktrees` | `true` | `true` removes a Builder's worktree by itself once its item is ticked, its work is reviewed, merged in every repository and checked, and nobody uses it. `false` keeps every Builder's worktree, also at Archive. Branches, commits, receipts, reviews and votes stay either way, and `teardown` runs either way |
+| `autoRemoveMergedWorktrees` | `true` | `true` deletes a Builder's worktree [whole](agents.md#worktrees-leave-by-themselves) once its item is ticked and its work is reviewed, merged in every repository and checked, and the shift's own at Archive once its branch is merged. `false` keeps them all. Branches, commits, receipts, reviews and votes stay either way, and `teardown` runs either way |
 | `recordComputerUse` | `true` | Records what the shift [uses of the computer](app.md#what-a-shift-uses-of-the-computer): its memory, processor, disk and agents at work. `false` records nothing, for the project or for one shift with `ns set-rule shift.recordComputerUse false --scope shift`. A change holds from the next sample |
 | `worktreeRoot` | `.nightshift/worktrees` | The folder that holds shift worktrees, relative to the workspace |
 | `freshSessionAboveTokens` | `150000` | How many tokens the conversation Start runs in may hold before Start offers, before anything else, to start the shift in a fresh session: in the background, or in a new chat when no worker can be started in the background or it would stop at its first prompt, as Codex's own worker may. Start reads the size from the host's own record of the conversation, on Claude Code and Codex. `0` never offers. Read each time Start runs, so a shift's policy keeps no copy |
@@ -615,7 +616,7 @@ With `isolation` set to `worktree`, and for every plan that does not set it to `
 `prepare` there, and records the worktree as the shift's work target, so hooks, gates, receipts,
 Status and a revived session all follow it. A session that already runs in a linked worktree of the
 work target, as a host-made worktree does, is used as it is. The morning page names the branch, what
-it changed, and the command that merges it; merging stays yours. Archive removes the shift's worktree
+it changed, and the command that merges it; merging stays yours. Archive deletes the shift's worktree
 once its branch is merged and never deletes the branch. Builders' worktrees
 [leave by themselves](agents.md#worktrees-leave-by-themselves) during the shift, unless
 `autoRemoveMergedWorktrees` is `false`. In a workspace of

@@ -47,6 +47,7 @@ The core reads these as text, never runs them, so a field is one `NS_HOST_<FIELD
 | `NS_HOST_CHAT_EFFORT` | How a conversation with the app takes an effort: `native` when the host's connector passes the level on its own, `model` when the level is part of the model id. Empty means a conversation has no separate effort. |
 | `NS_HOST_PROJECT_ENV` | Variables, in order, that name the project. Then the payload `cwd`, then the working directory. The first is the one a worker the runtime starts is given. |
 | `NS_HOST_SESSION_ENV` | Variables that name the conversation a command runs in. |
+| `NS_HOST_KEEPS_SIGN_IN_ENV` | Variables that make the host keep its own sign-in over an API key. A launch on a key starts with them empty. |
 | `NS_HOST_LEGACY_DEFAULT` | `1` on the one host that records written before hosts were named belong to. |
 | `NS_HOST_DETECT_ENV` | Variables whose presence says a command runs under this host. |
 | `NS_HOST_AGENT_SHELL_ENV` | Variables set in a command an agent of this host runs. A command that carries one is never taken for one a person typed in a terminal. |

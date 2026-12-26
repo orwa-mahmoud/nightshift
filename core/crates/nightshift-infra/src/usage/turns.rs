@@ -65,6 +65,20 @@ pub fn turn_resolve(site: &Site, label: &str, mark: &str) -> io::Result<()> {
     }
 }
 
+/// Make the session of `from` that closed at mark `mark` one of `to`.
+///
+/// # Errors
+/// The ledger could not be rewritten.
+pub fn turns_give(site: &Site, mark: usize, from: &str, to: &str) -> io::Result<()> {
+    match ledger(site) {
+        Some((file, text)) => write::replace(
+            &file,
+            &nightshift_domain::stretch::turns_given(&text, mark, from, to),
+        ),
+        None => Ok(()),
+    }
+}
+
 /// The turns covering the session of `label` that closed at mark `mark`.
 #[must_use]
 pub fn turns_for(site: &Site, label: &str, mark: &str) -> String {

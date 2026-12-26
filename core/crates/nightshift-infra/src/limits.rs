@@ -185,6 +185,60 @@ pub fn codex_turn_over(rollout: &Path) -> Option<bool> {
     Some(&last[1] != "task_started")
 }
 
+/// When the last turn of a Codex rollout ended, in epoch seconds, when it came to its end without an
+/// error; `None` while one runs, and for one that failed or was cut off.
+#[must_use]
+pub fn codex_turn_ended(rollout: &Path) -> Option<i64> {
+    let text = tail_bytes(rollout, CODEX_TAIL_BYTES)?;
+    let last = text.lines().rfind(|l| TURN_EDGE.is_match(l))?;
+    let line: Value = serde_json::from_str(last).ok()?;
+    let turn = &line["payload"];
+    if turn["type"] != "task_complete" || !turn["error"].is_null() {
+        return None;
+    }
+    turn["completed_at"].as_i64()
+}
+
+/// The turn that began in a Codex rollout past a place in it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CodexTurn {
+    /// None began.
+    Waited,
+    /// One began, and its model has used no tool yet.
+    Began,
+    /// It used a tool.
+    Works,
+    /// It ended before it used one, with this error or an empty one.
+    Ended(String),
+}
+
+/// What became of the turn that began past the first `from` bytes of a Codex rollout.
+#[must_use]
+pub fn codex_turn_since(rollout: &Path, from: u64) -> CodexTurn {
+    static USED: LazyLock<Regex> =
+        LazyLock::new(|| re(r#""payload":\{"type":"(function|custom_tool)_call_output""#));
+    let text = tail_of_lines_from(rollout, from, u64::MAX).unwrap_or_default();
+    let began = |l: &&str| {
+        TURN_EDGE
+            .captures(l)
+            .is_some_and(|c| &c[1] == "task_started")
+    };
+    let turn: Vec<&str> = text.lines().skip_while(|l| !began(l)).collect();
+    if turn.is_empty() {
+        CodexTurn::Waited
+    } else if turn.iter().any(|l| USED.is_match(l)) {
+        CodexTurn::Works
+    } else if turn
+        .iter()
+        .rfind(|l| TURN_EDGE.is_match(l))
+        .is_some_and(began)
+    {
+        CodexTurn::Began
+    } else {
+        CodexTurn::Ended(codex_turn_error(rollout))
+    }
+}
+
 static TURN: LazyLock<Regex> =
     LazyLock::new(|| re(r#"[^\\]"type"[[:space:]]*:[[:space:]]*"(user|assistant)""#));
 /// Whether the last user or assistant line of a Claude transcript's tail passes `test`.

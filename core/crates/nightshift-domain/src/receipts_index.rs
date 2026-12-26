@@ -1,9 +1,8 @@
 //! The receipts index: item order, each receipt's navigation line, the rows with their Worker,
-//! Usage and Time cells, coordination time, and the totals row.
+//! Usage and Time cells, and the totals row.
 
 use std::fmt::Write as _;
 
-use crate::receipt_cells::time_cell;
 use crate::session_words::{is_count, scale, shift_of, EARLIER_SHIFT_FIELD, SHIFT_FIELD};
 use crate::shift_records::{agent_name_parts, AgentRole};
 use crate::usage_turns::same_turn;
@@ -120,7 +119,7 @@ fn fold_dim(cur: &str, dim: &str, fields: &str) -> String {
     }
 }
 
-/// One interval per session of an item, for the coordination total and the timeline. A Cursor
+/// One interval per session of an item, for the timeline. A Cursor
 /// turn that covered only this item belongs on its bar.
 #[must_use]
 pub fn intervals(label: &str, owner: &str, data: &str) -> Vec<Interval> {
@@ -182,42 +181,6 @@ pub fn intervals(label: &str, owner: &str, data: &str) -> Vec<Interval> {
             })
         })
         .collect()
-}
-
-/// Time the coordinator spent on each item while an agent or reviewer worked a different one:
-/// overlapping agents count once, never more than the session's own working time.
-#[must_use]
-pub fn coordination(rows: &[Interval]) -> Vec<(String, i128)> {
-    let num = |s: &str| s.parse::<i128>().unwrap_or(0);
-    let valid: Vec<&Interval> = rows
-        .iter()
-        .filter(|r| is_count(&r.start) && is_count(&r.end) && is_count(&r.work))
-        .collect();
-    let mut out: Vec<(String, i128)> = Vec::new();
-    for me in &valid {
-        let (s, e, w) = (num(&me.start), num(&me.end), num(&me.work));
-        if me.role != "owner" || w <= 0 || e <= s {
-            continue;
-        }
-        let spans: Vec<(i128, i128)> = valid
-            .iter()
-            .filter(|o| o.role == "other" && o.label != me.label)
-            .map(|o| (num(&o.start).max(s), num(&o.end).min(e)))
-            .filter(|(a, b)| b > a)
-            .collect();
-        if spans.is_empty() {
-            continue;
-        }
-        let got = crate::spans::covered(&spans).min(w);
-        if got <= 0 {
-            continue;
-        }
-        match out.iter_mut().find(|(l, _)| *l == me.label) {
-            Some((_, sum)) => *sum += got,
-            None => out.push((me.label.clone(), got)),
-        }
-    }
-    out
 }
 
 /// One session line's facts that name who worked it.
@@ -369,60 +332,31 @@ pub fn workers_cell(facts: &[String; 4]) -> String {
     }
 }
 
-/// One index row's facts before coordination time is taken out.
+/// One index row's facts.
 #[derive(Debug, Clone, Default)]
 pub struct Row {
     pub label: String,
     pub state: String,
     pub worker: String,
     pub usage: String,
-    pub work: String,
-    pub pause: String,
-    pub link: String,
     pub time: String,
+    pub link: String,
 }
 
-/// The table rows, with a Coordination row for time the coordinator spent while agents worked.
+/// The table rows. An item's time is the time it was worked, whoever worked another one meanwhile.
 #[must_use]
-pub fn rows(rows: &[Row], coord: &[(String, i128)]) -> String {
+pub fn rows(rows: &[Row]) -> String {
     let mut out = String::new();
-    let mut total = 0;
     for r in rows.iter().filter(|r| !r.label.is_empty()) {
-        let mut time = r.time.clone();
-        if time != "off" {
-            let work = if is_count(&r.work) {
-                r.work.parse::<i128>().unwrap_or(0)
-            } else {
-                0
-            };
-            let pause = if is_count(&r.pause) {
-                r.pause.parse::<i128>().unwrap_or(0)
-            } else {
-                0
-            };
-            let c = coord
-                .iter()
-                .find(|(l, _)| *l == r.label)
-                .map_or(0, |(_, c)| *c)
-                .min(work);
-            total += c;
-            time = time_cell(work - c, pause);
-        }
         put!(
             out,
-            "| {} | {} | {} | **{}** | **{time}** | {} |\n",
+            "| {} | {} | {} | **{}** | **{}** | {} |\n",
             crate::table_cells::cell(&r.label),
             r.state,
             r.worker,
-            r.usage,
+            crate::table_cells::cell(&r.usage),
+            crate::table_cells::cell(&r.time),
             r.link
-        );
-    }
-    if total > 0 {
-        put!(
-            out,
-            "| Coordination |  |  | **—** | **{}** |  |\n",
-            time_cell(total, 0)
         );
     }
     out

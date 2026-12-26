@@ -366,9 +366,14 @@ ends the hold. `0` waits for any reset.
 
 With the shipped rules, each Claude watchman wake makes up to three attempts when it has a session
 ID: `claude --resume <id>`, then `claude --continue`, then a fresh `claude -p`. Without a recorded
-ID, the first attempt is `--continue`. Codex also makes up to three timed attempts, but its rungs
-are `codex exec resume` when the identity is resumable, then fresh `codex exec` fallbacks. The
-pauses come from `watchRetrySeconds` in `rules.json`.
+ID, the first attempt is `--continue`. Codex also makes up to three timed attempts. The first brings
+your own chat back: it is woken where it is open in Codex, and resumed with `codex exec resume` when it
+is closed or stays silent. The others are fresh `codex exec` sessions. A chat counts as woken only when
+it works on the shift, and a message that starts nothing is taken back. The pauses come from
+`watchRetrySeconds` in `rules.json`.
+
+Codex begins no turn when a command left running in the background ends, so a Coordinator there does not
+hear that an agent ended. The watchman, which looks every 15 seconds, wakes its open chat then.
 
 Every attempt re-runs the host's liveness ladder first, so an owner action or returning session
 cancels the remaining retries. An exhausted wake waits for the next one rather than declaring the
@@ -440,7 +445,8 @@ Codex same-conversation revival uses `codex exec resume` only for a resumable id
 `.shift-session`. A missing identity, and a recorded one that cannot be resumed (a ChatGPT thread
 handle, a rollout path, or any other non-resumable shape), starts a fresh session. The punch list
 is the handover, and the shift log says the session is new. A conversation that is still live is
-not joined by that fresh session.
+not joined by that fresh session. When the shift goes on in another session than your own chat, the shift
+log and a notice name it, with why, in Codex's own words, and the command that opens it.
 
 ### Reopening a revived thread
 
@@ -468,7 +474,9 @@ computer that ran the shift to get them, or press **How to open the conversation
 Writing in the unchanged panel takes the shift back: the message hands the shift to that conversation,
 the background session ends, and the agent starts by saying so and reading what that session left. The
 shift's page in the app says while a background session is at work, and since when. The panel still shows
-the old transcript until it is reopened, because the hand-over cannot refresh the host's UI. Claude live refresh is tracked in
+the old transcript until it is reopened, because the hand-over cannot refresh the host's UI. A shift that
+went on in a new session is not handed over this way: the agent in the first chat says which session has
+it, and works on none of it. Stop the shift, then start it in that chat, to bring it back. Claude live refresh is tracked in
 [anthropics/claude-code#82655](https://github.com/anthropics/claude-code/issues/82655).
 
 Codex has the same stale-window boundary: `codex exec resume` can append to the durable session

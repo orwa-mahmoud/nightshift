@@ -61,8 +61,8 @@ line of meaning. Nothing is asked line by line.
 - **Asking live in the app** — `askOwner.mode` (`default`, `ask`), `askOwner.onTimeout` (`default`,
   `defer`, `wait`); `ns ask-owner` shows and sets them, for the project or with `--shift` for one shift.
 - **Shift defaults** — the `shift` block: verification profile, typical hours, execution, tooling
-  policy, worktree isolation, `autoRemoveMergedWorktrees` (a merged Builder's worktree leaves by itself;
-  its branch and commits stay), `recordComputerUse` (the memory, processor, disk and agents of a shift,
+  policy, worktree isolation, `autoRemoveMergedWorktrees` (a merged worktree is deleted whole by
+  itself; its branch and commits stay), `recordComputerUse` (the memory, processor, disk and agents of a shift,
   recorded while it works and shown on its page and by `ns computer-use`), the `prepare`,
   `prepareBuilder` and `teardown` commands, copy-in files, item budget, `baselineGates` (run the gates once
   before arming), and `freshSessionAboveTokens` (how big the conversation Start runs in may grow before

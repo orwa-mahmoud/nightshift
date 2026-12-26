@@ -12,6 +12,7 @@ use super::watched::{detail, Watch};
 const PROGRAMS: Programs = Programs {
     names: &["agy", "antigravity"],
     tree: "antigravity",
+    is_service: |_| false,
 };
 
 #[derive(Default)]
@@ -80,7 +81,7 @@ impl WatchHost for Antigravity {
             w,
             &PROGRAMS,
             &transcript(w),
-            self.transcript_seen.grew(&transcript(w)),
+            self.transcript_seen.grew(&transcript(w)) || w.pulse_alive(),
             peek,
         )
     }

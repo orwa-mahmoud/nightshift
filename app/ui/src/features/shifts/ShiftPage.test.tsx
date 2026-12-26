@@ -107,6 +107,19 @@ describe("the shift page", () => {
     expect(screen.queryByText("Allow this change?")).toBeNull();
   });
 
+  it.each([
+    { place: SHIFT_PLACES.live, tab: "shifts" },
+    { place: SHIFT_PLACES.filed, tab: "archive" },
+  ])("leads from the project's name to the $tab tab for a $place shift", async ({ place, tab }) => {
+    stubFetch(({ url }) => {
+      if (url === "/api/projects") return json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
+      if (url.endsWith("/shifts/tidy-logs")) return json({ ...SHIFT, place });
+      return new Response(null, { status: 204 });
+    });
+    start();
+    expect(await screen.findByRole("link", { name: "harbor" })).toHaveAttribute("href", `/projects/p1?tab=${tab}`);
+  });
+
   it("leads on to the shifts and the archive from a link to a shift that is gone", async () => {
     stubFetch(() => json({ error: ERROR_CODES.notFound }, HTTP_STATUS.notFound));
     start("/projects/p1/shifts/long-gone");

@@ -1,6 +1,7 @@
 import type { AgentsOverview } from "@contracts/agents";
 import { RECEIPT_STATUSES } from "@contracts/catalog";
 import type { ComputerFigures } from "@contracts/computer-use";
+import type { ProjectStorage } from "@contracts/health";
 import { type AddProjectRequest, type AddProjectResponse, type FolderListing, PROJECT_PATHS, type ProjectRecords, type ProjectsOverview, type ProjectsResponse, type ProjectState, type ProjectSummary, type RecordsResponse } from "@contracts/projects";
 import { PERSON_CLICK_HEADER } from "@contracts/delegation";
 import { type ProjectRemoval, REMOVAL_PATHS } from "@contracts/removal";
@@ -446,6 +447,87 @@ describe("the projects screen", () => {
     const now = await screen.findByTestId("project-now");
     const links = within(now).getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")]);
     expect(links).toEqual([...(line === null ? [] : [[line, projectComputerPath("p1")]]), ["1 draft waiting", "/projects/p1?tab=drafts"]]);
+  });
+
+  describe("how much room a project's Nightshift folder takes", () => {
+    const measured = (over: Partial<ProjectStorage> = {}): ProjectStorage => ({
+      state: "measured",
+      bytes: 320_000_000,
+      at: 1_700_000_000_000,
+      due: false,
+      colour: "none",
+      warnAt: 500,
+      alertAt: 2000,
+      parts: { worktrees: 0, build: 0, logs: 0, records: 320_000_000 },
+      trees: [],
+      ...over,
+    });
+    const urlOf = (input: RequestInfo | URL): string => (typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+    const answerStorage = (read: () => ProjectStorage | Promise<Response>) => {
+      const fetched = globalThis.fetch;
+      vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+        if (!urlOf(input).endsWith("/storage")) return fetched(input, init);
+        const answer = read();
+        return answer instanceof Promise ? answer : Promise.resolve(Response.json(answer));
+      });
+    };
+    const cardOf = async () => {
+      start();
+      const card = (await screen.findByRole("button", { name: "More for harbor" })).closest("[data-testid='project-card']");
+      if (!(card instanceof HTMLElement)) throw new Error("harbor has no card");
+      return card;
+    };
+
+    it("shows a small project's size as a quiet line, with no badge", async () => {
+      answerStorage(() => measured());
+      const card = await cardOf();
+      expect(await within(card).findByRole("link", { name: "320 MB used" })).toHaveAttribute("href", "/projects/p1?tab=health&part=tidy#storage");
+      expect(within(card).queryByTestId("storage-badge")).toBeNull();
+    });
+
+    it("keeps the warning badge and still shows the size line", async () => {
+      answerStorage(() => measured({ bytes: 600_000_000, colour: "warn", parts: { worktrees: 0, build: 0, logs: 0, records: 600_000_000 } }));
+      const card = await cardOf();
+      expect(await within(card).findByTestId("storage-badge")).toHaveTextContent("600 MB, over the warning limit");
+      expect(within(card).getByRole("link", { name: "600 MB used" })).toBeInTheDocument();
+    });
+
+    it("keeps the alert badge and still shows the size line", async () => {
+      answerStorage(() => measured({ bytes: 2_000_000_000, colour: "alert", parts: { worktrees: 0, build: 0, logs: 0, records: 2_000_000_000 } }));
+      const card = await cardOf();
+      expect(await within(card).findByTestId("storage-badge")).toHaveTextContent("2 GB, over the alert limit");
+      expect(within(card).getByRole("link", { name: "2 GB used" })).toBeInTheDocument();
+    });
+
+    it("shows a skeleton while the size is being measured, never a 0, then the figure", async () => {
+      let arrive: (answer: Response) => void = () => undefined;
+      const late = new Promise<Response>((resolve) => { arrive = resolve; });
+      answerStorage(() => late);
+      const card = await cardOf();
+      expect(await within(card).findByTestId("storage-size-pending")).toBeInTheDocument();
+      expect(within(card).queryByText("0 bytes used")).toBeNull();
+      expect(within(card).queryByRole("link", { name: /used/ })).toBeNull();
+      arrive(Response.json(measured()));
+      expect(await within(card).findByRole("link", { name: "320 MB used" })).toBeInTheDocument();
+      expect(within(card).queryByTestId("storage-size-pending")).toBeNull();
+    });
+
+    it("still shows the size line when the warning is off", async () => {
+      answerStorage(() => measured({ warnAt: 0, alertAt: 0, colour: "none" }));
+      const card = await cardOf();
+      expect(await within(card).findByRole("link", { name: "320 MB used" })).toBeInTheDocument();
+      expect(within(card).queryByTestId("storage-badge")).toBeNull();
+    });
+
+    it("shows the same size in the table as on the card", async () => {
+      answerStorage(() => measured());
+      start();
+      expect(await screen.findByRole("link", { name: "320 MB used" })).toBeInTheDocument();
+      await userEvent.click(await screen.findByRole("radio", { name: "Table" }));
+      expect(await screen.findByRole("columnheader", { name: "Storage" })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "320 MB used" })).toBeInTheDocument();
+      expect(screen.queryByTestId("project-card")).toBeNull();
+    });
   });
 
   it("says which project could not be read, and where to look, while the others answer", async () => {

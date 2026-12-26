@@ -343,10 +343,11 @@ pub fn covers(pattern: &str, path: &str) -> bool {
 }
 
 /// What stays with the person in a filed shift's folder, whatever else of the archive is shared: its
-/// runtime folder and its agents', and what earlier layouts filed beside its receipts, which is raw
+/// runtime folder and its agents', what its workers kept beside the code, and what earlier layouts filed beside its receipts, which is raw
 /// usage, logs and private messages. `*` stands for any part of one name; a folder ends in `/`.
-const FILED_PRIVATE: [&str; 7] = [
+const FILED_PRIVATE: [&str; 8] = [
     "runtime/",
+    "keep/",
     "agents/*/runtime/",
     "run/",
     "usage-*/",
@@ -585,13 +586,15 @@ pub const PRIVATE: &str = "\
 !/.gitattributes
 !/state-version
 
-# Raw evidence beside a receipt and private messages stay with the person who ran the shift, and the
+# Raw evidence beside a receipt, what a worker put in its keep folder and private messages stay with the person who ran the shift, and the
 # history index and the condensed history are each clone's own.
 /shifts/*/receipts/*/
+/shifts/*/keep/
 /shifts/*/inbox/messages.md
 /archive/history-index.md
 /archive/history/
 /archive/*/receipts/*/
+/archive/*/keep/
 ";
 
 /// The link targets a Markdown record holds, as written: inline links and images, without their

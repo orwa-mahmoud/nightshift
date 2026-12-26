@@ -254,7 +254,11 @@ pub fn redraw(receipt: &Path, label: &str, data: &str) -> io::Result<()> {
         fs::write(receipt, format!("# {label}\n"))?;
     }
     let text = fs::read_to_string(receipt)?;
-    let section = usage_section(data);
+    let section = if data.trim().is_empty() {
+        String::new()
+    } else {
+        usage_section(data)
+    };
     let section = match site_of(receipt) {
         Some(site) => kept(&site, receipt, &section),
         None => section,
@@ -353,6 +357,25 @@ pub fn add_session(receipt: &Path, label: &str, row: &str, run: Option<&str>) ->
         .filter(|l| !l.is_empty())
         .collect();
     commit(receipt, label, &joined.join("\n"))
+}
+
+/// Put `data` in place of a receipt's session lines and draw its section again. A receipt left with
+/// no session and no words of anybody goes.
+///
+/// # Errors
+/// The ledger or the receipt could not be written, or the receipt not removed.
+pub fn replace_sessions(receipt: &Path, label: &str, data: &str) -> io::Result<()> {
+    if is_link(receipt) {
+        return Err(refused(receipt));
+    }
+    if data.is_empty() && !crate::receipts::is_written(receipt) {
+        forget_sessions(receipt)?;
+        return match fs::remove_file(receipt) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        };
+    }
+    commit(receipt, label, data)
 }
 
 /// Give the session that closed at `checkpoint` the Cursor turns that cover it, replacing any it

@@ -1,6 +1,7 @@
 //! The native core against the shell runtime: every verb and library unit gives the same output
 //! and leaves the same files on the same workspace.
 
+mod codex_chat;
 mod competition;
 mod support;
 
@@ -81,6 +82,7 @@ mod persons_app;
 mod plan_item;
 mod plan_new;
 mod plan_room;
+mod plugin_update;
 mod preflight_needs;
 mod profiles;
 mod progress;
@@ -144,6 +146,7 @@ mod usage_pauses;
 mod usage_read;
 mod usage_scan;
 mod usage_section;
+mod usage_stretch;
 mod usage_turns;
 mod usage_window;
 mod voting;
@@ -155,3 +158,4 @@ mod worker_start;
 mod workspace;
 mod workspace_shift;
 mod worktree_cleanup;
+mod worktree_whole;

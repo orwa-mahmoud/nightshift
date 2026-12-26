@@ -216,6 +216,7 @@ impl Computer {
             "NIGHTSHIFT_PLUGIN_ROOT",
             "CLAUDE_CONFIG_DIR",
             "CLAUDE_CODE_PLUGIN_CACHE_DIR",
+            "CLAUDE_CODE_ENTRYPOINT",
             "CODEX_HOME",
         ] {
             std::env::remove_var(name);
@@ -6852,4 +6853,176 @@ fn an_item_its_writer_gave_no_id_goes_to_another_plan_by_its_place() {
     assert_eq!(moved, plans::Managed::Item("harbour".into()));
     assert_eq!(plans::plan(&project, "harbour").unwrap().items.len(), 1);
     std::env::remove_var("NIGHTSHIFT_PLUGIN_ROOT");
+}
+
+/// Where `connection` of `agent` stands among the person's.
+fn entry_in(agent: &Value, connection: &str) -> Option<String> {
+    agent["connections"]
+        .as_array()?
+        .iter()
+        .find(|c| c["id"] == json!(connection))
+        .and_then(|c| c["entry"].as_str().map(str::to_owned))
+}
+
+const SIGNED_OUT: &[(&str, &str)] = &[
+    ("--version", "echo '2.1.3 (Claude Code)'"),
+    ("auth", r#"echo '{"loggedIn": false}'; exit 1"#),
+];
+
+#[test]
+fn a_sign_in_found_once_stays_until_the_person_removes_it_and_comes_back_only_when_added() {
+    let computer = Computer::new("entries-sign-in");
+    computer.install_all();
+    let found = agents::agent("claude").expect("read");
+    assert_eq!(entry_in(&found, "sign-in").as_deref(), Some("added"));
+    assert_eq!(entry_in(&found, "api-key").as_deref(), Some("absent"));
+
+    computer.cli("claude", SIGNED_OUT);
+    let out = agents::agent("claude").expect("read");
+    assert_eq!(out["signedIn"], json!("no"));
+    assert_eq!(entry_in(&out, "sign-in").as_deref(), Some("added"));
+
+    let removed = agents::remove_connection("claude", "sign-in").expect("removed");
+    assert_eq!(entry_in(&removed, "sign-in").as_deref(), Some("removed"));
+    computer.install_all();
+    let again = agents::agent("claude").expect("read");
+    assert_eq!(again["signedIn"], json!("yes"));
+    assert_eq!(entry_in(&again, "sign-in").as_deref(), Some("removed"));
+    // A record that names it still runs on it.
+    assert_eq!(
+        agents::environment_for("claude", Some("sign-in")).expect("it runs"),
+        []
+    );
+    let added = agents::add_sign_in("claude", "sign-in").expect("added");
+    assert_eq!(entry_in(&added, "sign-in").as_deref(), Some("added"));
+    assert!(agents::add_sign_in("claude", "api-key").is_err());
+}
+
+#[test]
+fn an_agent_nobody_signed_in_to_has_no_entry_until_one_is_added() {
+    let computer = Computer::new("entries-none");
+    computer.cli("claude", SIGNED_OUT);
+    for host in ["claude", "codex"] {
+        let agent = agents::agent(host).expect("read");
+        assert_eq!(entry_in(&agent, "sign-in").as_deref(), Some("absent"));
+    }
+    // Its first key is what it runs on, since nothing else can.
+    let key = "sk-ant-work-secret";
+    let agent = agents::put_connection(
+        "claude",
+        "work",
+        &json!({ "label": "Work", "keyVariable": "ANTHROPIC_API_KEY", "key": key }),
+    )
+    .expect("added with its key");
+    assert_eq!(agent["defaultConnection"], json!("work"));
+    assert_eq!(agent["connection"], json!("api-key"));
+    let kept = std::fs::read_to_string(computer.home().join(".config/nightshift/agents.json"))
+        .expect("kept");
+    assert!(!kept.contains(key) && !agent.to_string().contains(key));
+}
+
+#[test]
+fn an_agent_takes_several_api_keys_beside_its_sign_in_each_with_its_own_name() {
+    let computer = Computer::new("entries-keys");
+    computer.install_all();
+    let (first, second) = ("sk-ant-first-secret", "sk-ant-second-secret");
+    let settings = |label: &str| json!({ "label": label, "keyVariable": "ANTHROPIC_API_KEY", "environment": {} });
+    let with_key = |label: &str, key: &str| {
+        let mut body = settings(label);
+        body["key"] = json!(key);
+        body
+    };
+    // A key that is none is refused, and leaves no entry behind.
+    assert!(agents::put_connection("claude", "work", &with_key("Work", "short")).is_err());
+    let before = agents::agent("claude").expect("read");
+    assert_eq!(entry_in(&before, "work"), None);
+
+    agents::put_connection("claude", "api-key", &with_key("One", first)).expect("the first");
+    agents::set_default_connection("claude", Some("sign-in")).expect("chosen");
+    let both = agents::put_connection("claude", "work", &with_key("Two", second)).expect("another");
+    assert_eq!(both["defaultConnection"], json!("sign-in"));
+    let named = agents::put_connection("claude", "work", &settings("Client")).expect("renamed");
+    let work = named["connections"]
+        .as_array()
+        .and_then(|all| all.iter().find(|c| c["id"] == json!("work")))
+        .expect("it is there");
+    assert_eq!(
+        (&work["label"], &work["kind"], &work["hasKey"]),
+        (&json!("Client"), &json!("api-key"), &json!(true))
+    );
+    let runs_on = |id| agents::environment_for("claude", Some(id)).expect("it runs");
+    let variable = || "ANTHROPIC_API_KEY".to_owned();
+    assert_eq!(runs_on("api-key"), [(variable(), first.to_owned())]);
+    assert_eq!(runs_on("work"), [(variable(), second.to_owned())]);
+
+    // An app started from a conversation of Claude's desktop app carries what makes Claude Code keep
+    // its own sign-in: a launch on a key starts without it, and one on the sign-in as before.
+    std::env::set_var("CLAUDE_CODE_ENTRYPOINT", "claude-desktop");
+    assert_eq!(
+        runs_on("work"),
+        [
+            (variable(), second.to_owned()),
+            ("CLAUDE_CODE_ENTRYPOINT".to_owned(), String::new())
+        ]
+    );
+    assert_eq!(runs_on("sign-in"), []);
+    std::env::remove_var("CLAUDE_CODE_ENTRYPOINT");
+
+    // One goes with its key; the other stays.
+    let left = agents::remove_connection("claude", "work").expect("removed");
+    assert_eq!(entry_in(&left, "work"), None);
+    assert_eq!(entry_in(&left, "api-key").as_deref(), Some("added"));
+    let back = agents::put_connection("claude", "work", &settings("Client")).expect("added again");
+    assert!(agents::environment_for("claude", Some("work")).is_err());
+    assert_eq!(entry_in(&back, "work").as_deref(), Some("added"));
+}
+
+#[test]
+fn what_a_try_said_of_a_key_stands_until_the_connection_changes() {
+    let computer = Computer::new("entries-tried");
+    computer.install_all();
+    let settings = |label: &str, environment: Value| json!({ "label": label, "keyVariable": "ANTHROPIC_API_KEY", "environment": environment });
+    let mut body = settings("Work", json!({}));
+    body["key"] = json!("sk-ant-some-secret");
+    agents::put_connection("claude", "work", &body).expect("added");
+    computer.cli(
+        "claude",
+        &[
+            ("--version", "echo '2.1.3 (Claude Code)'"),
+            ("auth", r#"echo '{"loggedIn": true}'"#),
+            ("-p", "echo 'Invalid API key'; exit 1"),
+        ],
+    );
+    let answer = |agent: &Value, id: &str| {
+        agent["connections"]
+            .as_array()
+            .and_then(|all| all.iter().find(|c| c["id"] == json!(id)))
+            .map(|c| c["lastTry"]["answer"].clone())
+            .expect("it is there")
+    };
+    let tried = agents::try_agent("claude", &json!({ "connection": "work" })).expect("tried");
+    assert_eq!(answer(&tried, "work"), json!("signed-out"));
+    assert_eq!(answer(&tried, "sign-in"), Value::Null);
+    let renamed = agents::put_connection("claude", "work", &settings("Client", json!({})));
+    assert_eq!(
+        answer(&renamed.expect("renamed"), "work"),
+        json!("signed-out")
+    );
+    let elsewhere = json!({ "ANTHROPIC_BASE_URL": "https://example.test" });
+    let moved = agents::put_connection("claude", "work", &settings("Client", elsewhere));
+    assert_eq!(answer(&moved.expect("moved"), "work"), Value::Null);
+}
+
+#[test]
+fn a_key_saved_before_entries_were_kept_is_one_and_stays_when_the_key_goes() {
+    let computer = Computer::new("entries-earlier-key");
+    computer.install_all();
+    nightshift_infra::keychain::save("claude", "sk-ant-earlier-secret").expect("saved");
+    let found = agents::agent("claude").expect("read");
+    assert_eq!(entry_in(&found, "api-key").as_deref(), Some("added"));
+    assert_eq!(found["defaultConnection"], json!("api-key"));
+    let without = agents::remove_key("claude", "api-key").expect("the key goes");
+    assert_eq!(entry_in(&without, "api-key").as_deref(), Some("added"));
+    let gone = agents::remove_connection("claude", "api-key").expect("removed");
+    assert_eq!(entry_in(&gone, "api-key").as_deref(), Some("absent"));
 }

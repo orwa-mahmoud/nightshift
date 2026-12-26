@@ -145,7 +145,7 @@ Hunt to compose a shift, or Plan to design one.
 It runs the preflight on the plan first, writing nothing. Then it moves the plan's whole folder into
 `$NS/shifts/`, gives the shift a git worktree of its own (one in each repository, in a workspace of
 several), records its snapshot, and prints `ok shift <name>`. Relay its `warn` and `refuse` lines as the
-preflight's. Those steps are done, so set `NIGHTSHIFT_SHIFT` to that name and continue at "Create the
+preflight's. Set `NIGHTSHIFT_SHIFT` to that name and continue at "Create the
 marker" in step 4. Running it again for the same plan finishes a start that stopped part way and never
 makes a second shift.
 
@@ -262,18 +262,18 @@ contract and items the shift starts with; the gate records every later change to
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" start-preflight --phase snapshot
 ```
 
-Relay a `warn` line once and arm anyway. A composed or paused shift keeps the policy it has. Then prepare
-its worktree:
+Relay a `warn` line once and arm anyway. A composed or paused shift keeps its policy. Prepare its worktree:
 
 ```bash
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" start-preflight --phase worktree
 ```
 
-Three lines of these phases, which `start-shift` prints as well, are yours to act on:
+Four lines of these phases, printed by `start-shift` too, are yours to act on:
 
 - `ok worktree <path> branch <branch>` names where the shift works: do every item there, with
   commands run inside that path and files edited under it, never in the owner's checkout. `none`, `host`
   or `not-applicable` means the shift works in the work target as usual.
+- `ok keep` names the folder for what must outlast that worktree, deleted whole later.
 - `ok branch-name` leaves the branch's name to you. Once the session is bound, and before the first commit or
   the first agent, choose a short one from what the plan builds, what the owner said about it, and the way
   this repository names its branches (`git branch -a`, the contributor guide), and run the command the line
@@ -333,7 +333,7 @@ repair; do not begin item work or arm a watchman on an assumed claim.
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" start-preflight --phase bind
 ```
 
-The first records this workspace on the person's project list; a second time changes nothing. The second
+The first records this workspace on the person's project list. The second
 checks that only one Nightshift copy answers this session and that the recorded identity can be resumed. A
 refused bind takes this start back itself and prints `ok disarmed`: stop there. One that passes writes
 `shift started` into the shift log.

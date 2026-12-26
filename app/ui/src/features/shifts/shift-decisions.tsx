@@ -1,23 +1,30 @@
+import type { ColumnInput } from "@adapttable/mantine";
 import { DECISION_STATES } from "@contracts/plans";
 import { FINDING_KINDS, type ShiftDetail } from "@contracts/shifts";
 import type { TimelineEvent } from "@contracts/timeline";
 import { NAMESPACES } from "@core/constants";
 import { Group, Stack, Text } from "@mantine/core";
 import type { ProjectDecision } from "@shared/decisions/answer";
-import { decisionKey, itemName } from "@shared/decisions/answer";
-import { DecisionCard, type OpensDecision } from "@shared/decisions/DecisionCard";
+import { decisionKey, itemName, itemWords } from "@shared/decisions/answer";
+import { DecisionCard, DecisionStateBadge, FullView, type OpensDecision, QuickAnswers } from "@shared/decisions/DecisionCard";
+import { DecisionLabels } from "@shared/decisions/DecisionLabels";
 import { NoticeLine } from "@shared/decisions/NoticeLine";
 import { decisionsQuery, useProjectQuestions, useShiftNotices } from "@shared/decisions/use-open-decisions";
+import { useFormat } from "@shared/format";
 import { useLabels } from "@shared/labels/use-labels";
 import { InlineText } from "@shared/markdown/InlineText";
+import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardGrid, ListCard } from "@shared/table/CardTitle";
+import { lineCell, wordsCell } from "@shared/table/cells";
 import { Section } from "@shared/ui/Section";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
+import { useWho } from "@shared/who";
 import { IconGavel } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import type { ListView } from "./list-view";
 import { movedDecisions, movedPath } from "./moved-work";
 
 /** A decision the shift's own records name whose own record is not there to read. */
@@ -94,41 +101,155 @@ interface Props {
   readonly empty: string;
   readonly onOpen: OpensDecision;
   readonly onFull: (decision: ProjectDecision) => void;
+  /** Cards or a table, when the page chooses; left out, the list stays cards. */
+  readonly layout?: ListView | undefined;
 }
 
-/** A shift's decisions on the project's own decision cards; one whose record is missing says so. */
-export const ShiftDecisionCards = ({ projectId, found, only, empty, onOpen, onFull }: Readonly<Props>) => {
+/** One row of a shift's decisions: a record that is there, or one the shift names whose record is not. */
+type DecisionRow =
+  | { readonly key: string; readonly kind: "decision"; readonly decision: ProjectDecision }
+  | { readonly key: string; readonly kind: "missing"; readonly id: string; readonly title: string | null };
+
+/** A decision whose record is not there to read. */
+const MissingDecision = ({ title }: Readonly<{ title: string | null }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
+  return (
+    <Stack gap="xs" data-testid="decision-missing">
+      <Group gap={8} wrap="nowrap" align="flex-start">
+        <IconGavel size={18} color="var(--mantine-color-dimmed)" style={{ flex: "none", marginTop: 2 }} />
+        <Text fw={600} style={{ overflowWrap: "anywhere" }}>
+          {title === null ? t("floor.decision") : <InlineText text={title} />}
+        </Text>
+      </Group>
+      <Text size="sm" c="dimmed">{t("decisionMissing")}</Text>
+    </Stack>
+  );
+};
+
+/** A decision's state in the table. */
+const stateCell = (missing: string) => (row: DecisionRow): ReactNode => (row.kind === "decision" ? <DecisionStateBadge decision={row.decision} /> : missing);
+
+/** A decision's labels in the table. */
+const labelsCell = (labels: ReturnType<typeof useLabels>) => (row: DecisionRow): ReactNode => (row.kind === "decision" ? <DecisionLabels decision={row.decision} labels={labels} /> : null);
+
+/** What a person can do with a decision, in the table. */
+const actionsCell = ({ onOpen, onFull }: Readonly<Pick<Props, "onOpen" | "onFull">>) => (row: DecisionRow): ReactNode =>
+  row.kind === "decision" ? (
+    <Group gap={4} wrap="nowrap">
+      <QuickAnswers decision={row.decision} onOpen={onOpen} oneLine />
+      <FullView decision={row.decision} onFull={onFull} />
+    </Group>
+  ) : null;
+
+/** A shift's decisions on the project's own decision cards, or as a table; one whose record is missing says so. */
+export const ShiftDecisionCards = ({ projectId, found, only, empty, onOpen, onFull, layout }: Readonly<Props>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const { t: tDecisions } = useTranslation(NAMESPACES.decisions);
+  const { t: tCommon } = useTranslation();
+  const format = useFormat();
+  const who = useWho();
   const labels = useLabels(projectId);
   const shown = ({ id }: { readonly id: string }): boolean => only?.has(id) ?? true;
   const decisions = found.decisions.filter(shown);
   const missing = found.missing.filter(shown);
+  const rows = useMemo<DecisionRow[]>(
+    () => [
+      ...decisions.map((decision) => ({ key: decisionKey(decision), kind: "decision" as const, decision })),
+      ...missing.map(({ id, title }) => ({ key: id, kind: "missing" as const, id, title })),
+    ],
+    [decisions, missing],
+  );
+  const columns = useMemo<ColumnInput<DecisionRow>[]>(
+    () => [
+      {
+        key: "title",
+        header: tDecisions("columns.title"),
+        sortable: true,
+        sortValue: (row) => (row.kind === "decision" ? row.decision.title : (row.title ?? "")),
+        accessor: (row) => (row.kind === "decision" ? wordsCell((one: DecisionRow) => (one.kind === "decision" ? one.decision.title : (one.title ?? "")), 220)(row) : (row.title ?? t("floor.decision"))),
+      },
+      {
+        key: "state",
+        header: tDecisions("columns.status"),
+        sortable: true,
+        sortValue: (row) => (row.kind === "decision" ? row.decision.state : ""),
+        accessor: stateCell(t("decisionMissing")),
+      },
+      { key: "labels", header: tDecisions("columns.labels"), accessor: labelsCell(labels) },
+      {
+        key: "item",
+        header: tDecisions("columns.item"),
+        sortable: true,
+        sortValue: (row) => (row.kind === "decision" ? itemWords(row.decision) : ""),
+        accessor: wordsCell((row: DecisionRow) => (row.kind === "decision" ? itemWords(row.decision) : "")),
+      },
+      {
+        key: "created",
+        header: tDecisions("columns.created"),
+        sortable: true,
+        sortValue: (row) => (row.kind === "decision" ? row.decision.created : ""),
+        accessor: lineCell((row: DecisionRow) => (row.kind === "decision" && row.decision.created !== "" ? format.dateTime(row.decision.created) : "")),
+      },
+      {
+        key: "answer",
+        header: tDecisions("card.answer"),
+        accessor: wordsCell((row: DecisionRow) => (row.kind === "decision" ? row.decision.answer : "")),
+      },
+      { key: "by", header: tDecisions("card.by"), accessor: (row) => (row.kind === "decision" ? who(row.decision) : "") },
+      {
+        key: "answeredAt",
+        header: tDecisions("card.answered"),
+        sortable: true,
+        sortValue: (row) => (row.kind === "decision" ? row.decision.answeredAt : ""),
+        accessor: lineCell((row: DecisionRow) => (row.kind === "decision" && row.decision.answeredAt !== "" ? format.dateTime(row.decision.answeredAt) : "")),
+      },
+      {
+        key: "actions",
+        header: tCommon("columns.actions"),
+        accessor: actionsCell({ onOpen, onFull }),
+      },
+    ],
+    [format, labels, onFull, onOpen, t, tCommon, tDecisions, who],
+  );
+  const card = (row: DecisionRow) =>
+    row.kind === "decision" ? (
+      <DecisionCard decision={row.decision} labels={labels} showProject={false} about={itemName(row.decision)} movedTo={found.moved.get(row.decision.id)} onFull={onFull} onOpen={onOpen} />
+    ) : (
+      <MissingDecision title={row.title} />
+    );
+  const list =
+    layout === undefined ? (
+      <CardGrid wide>
+        {rows.map((row) =>
+          row.kind === "decision" ? (
+            <ListCard key={row.key} onOpen={() => { onOpen(row.decision); }}>
+              {card(row)}
+            </ListCard>
+          ) : (
+            <ListCard key={row.key}>
+              {card(row)}
+            </ListCard>
+          ),
+        )}
+      </CardGrid>
+    ) : (
+      <CatalogTable<DecisionRow>
+        tableId={`shift-decisions-${projectId}`}
+        label={t("tabs.decisions")}
+        rows={rows}
+        rowKey={(row) => row.key}
+        onRowClick={(row) => {
+          if (row.kind === "decision") onOpen(row.decision);
+        }}
+        columns={columns}
+        card={card}
+        toolsIn="list"
+        layout={layout}
+      />
+    );
   return (
     <QueryState isPending={found.isPending} error={found.error} hasData={found.hasData} onRetry={found.refetch}>
-      {decisions.length + missing.length === 0 ? (
-        <StateView state={{ kind: "empty", message: empty }} />
-      ) : (
-        <CardGrid wide>
-          {decisions.map((decision) => (
-            <ListCard key={decisionKey(decision)} onOpen={() => { onOpen(decision); }}>
-              <DecisionCard decision={decision} labels={labels} showProject={false} about={itemName(decision)} movedTo={found.moved.get(decision.id)} onFull={onFull} onOpen={onOpen} />
-            </ListCard>
-          ))}
-          {missing.map(({ id, title }) => (
-            <ListCard key={id} data-testid="decision-missing">
-              <Stack gap="xs">
-                <Group gap={8} wrap="nowrap" align="flex-start">
-                  <IconGavel size={18} color="var(--mantine-color-dimmed)" style={{ flex: "none", marginTop: 2 }} />
-                  <Text fw={600} style={{ overflowWrap: "anywhere" }}>
-                    {title === null ? t("floor.decision") : <InlineText text={title} />}
-                  </Text>
-                </Group>
-                <Text size="sm" c="dimmed">{t("decisionMissing")}</Text>
-              </Stack>
-            </ListCard>
-          ))}
-        </CardGrid>
-      )}
+      {rows.length === 0 ? <StateView state={{ kind: "empty", message: empty }} /> : list}
     </QueryState>
   );
 };

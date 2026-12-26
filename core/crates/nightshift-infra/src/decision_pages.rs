@@ -1,11 +1,14 @@
 //! The pages built from decisions: a shift's parking lot, where a bullet typed below the rule becomes
 //! a decision file first, and the project's index of every decision of every shift.
 
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::decision::{applied_default, file_id, is_notice, title, PRIORITY};
 use nightshift_domain::inbox::{closed_up, read_lot, PAGE_HEAD};
 use nightshift_domain::old_list;
+use nightshift_domain::record;
 
 use crate::archive;
 use crate::decisions::{store, StoreError};
@@ -59,6 +62,16 @@ pub fn filed(text: &str) -> String {
     })
 }
 
+/// Warn about each decision file in `dir` that is not among the `known` ones yet.
+fn warn_new(dir: &Path, known: &mut HashSet<PathBuf>) {
+    for file in crate::named_files::files(dir) {
+        if !known.contains(&file) {
+            warn_shape(&file);
+            known.insert(file);
+        }
+    }
+}
+
 /// Write every bullet below the parking lot's rule as its own decision file. The caller holds the
 /// site lock.
 ///
@@ -74,9 +87,17 @@ pub fn import(site: &Site) -> Result<Import, String> {
     let text = fs::read_to_string(&lot).map_err(|e| e.to_string())?;
     let (bullets, left) = entries(&text);
     let mut kept: Vec<String> = Vec::new();
+    let parked = site.path("parked");
+    let mut known: HashSet<PathBuf> = parked
+        .as_ref()
+        .map_or_default(|dir| crate::named_files::files(dir).into_iter().collect());
     for bullet in bullets {
         match store(site, &bullet) {
-            Ok(()) => {}
+            Ok(()) => {
+                if let Some(dir) = &parked {
+                    warn_new(dir, &mut known);
+                }
+            }
             Err(StoreError::Kept) => kept.push(bullet),
             Err(StoreError::Failed(why)) => return Err(why),
         }
@@ -97,6 +118,58 @@ pub fn import(site: &Site) -> Result<Import, String> {
         left: out.trim_end_matches('\n').to_owned(),
         kept: kept.len(),
     })
+}
+
+/// Warn when a stored decision has no priority or no default. A notice asks nothing, so it warns
+/// about neither. The decision stays as written.
+fn warn_shape(file: &Path) {
+    let Ok(text) = fs::read_to_string(file) else {
+        return;
+    };
+    if let Some(line) = shape_warning(file, &text) {
+        eprintln!("{line}");
+    }
+}
+
+/// The warning a stored decision gets when it has no priority or no default; none for a notice or
+/// a complete one.
+fn shape_warning(file: &Path, text: &str) -> Option<String> {
+    if is_notice(text) {
+        return None;
+    }
+    let missing_priority = record::get(text, PRIORITY).is_empty();
+    let missing_default = applied_default(text).is_empty();
+    if !missing_priority && !missing_default {
+        return None;
+    }
+    let heading = title(text);
+    let id = {
+        let recorded = record::get(text, "id");
+        if recorded.is_empty() {
+            file.file_name()
+                .and_then(|name| file_id(&name.to_string_lossy()))
+                .unwrap_or_default()
+        } else {
+            recorded
+        }
+    };
+    let named = if id.is_empty() {
+        heading
+    } else {
+        format!("{heading} ({id})")
+    };
+    let one = if id.is_empty() { "<id>" } else { &id };
+    let priority = format!("ns decide {one} label --priority <name>");
+    let default = format!(
+        "add `· Default: <what the shift does meanwhile, and why>` to the question in {}",
+        file.display()
+    );
+    let missing = match (missing_priority, missing_default) {
+        (true, true) => format!("priority and no default: {priority}; {default}"),
+        (true, false) => format!("priority: {priority}"),
+        (false, _) => format!("default: {default}"),
+    };
+    Some(format!("ns: {named} has no {missing}"))
 }
 
 /// The page `text` with the project's other pages under its heading.
@@ -328,4 +401,105 @@ pub fn index_page(site: &Site) -> Result<(), String> {
         table(&["Decision", "Shift", "Status", "Item", "By", "Date"], &all)
     );
     put(&index, &kept(site, &index, &opened(site, &index, &page)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{import, shape_warning};
+    use crate::named_files;
+    use crate::scratch::Scratch;
+    use crate::site::Site;
+    use std::fs;
+
+    fn site_with_lot(lot: &str) -> (Scratch, Site) {
+        let scratch = Scratch::new(&std::env::temp_dir()).expect("a folder");
+        let state = scratch.path().join(".nightshift");
+        fs::create_dir_all(state.join("shifts/night/inbox")).expect("the shift");
+        fs::write(state.join("state-version"), "4\n").expect("the version");
+        fs::write(
+            state.join("shifts/night/inbox/parking-lot.md"),
+            format!("# Parking lot\n\n---\n\n{lot}"),
+        )
+        .expect("the parking lot");
+        let site = Site::open(scratch.path(), Some("night".to_owned())).expect("the site opens");
+        (scratch, site)
+    }
+
+    fn stored(site: &Site) -> Vec<(std::path::PathBuf, String)> {
+        let dir = site.path("parked").expect("the decisions folder");
+        named_files::files(&dir)
+            .into_iter()
+            .map(|file| {
+                let text = fs::read_to_string(&file).expect("a record reads");
+                (file, text)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_wrong_shaped_entry_warns_and_is_stored_with_its_words() {
+        let (_scratch, site) = site_with_lot(
+            "- Keep the column name\n  Low\n  Question: Should the column keep its name?\n  Default taken: keep it\n",
+        );
+        import(&site).expect("the pages import");
+        let records = stored(&site);
+        assert_eq!(records.len(), 1, "{records:?}");
+        let (file, text) = &records[0];
+        assert!(text.contains("Keep the column name"), "{text}");
+        assert!(text.contains("Low"), "{text}");
+        assert!(
+            text.contains("Question: Should the column keep its name?"),
+            "{text}"
+        );
+        assert!(text.contains("Default taken: keep it"), "{text}");
+        let warning = shape_warning(file, text).expect("the wrong shape warns");
+        assert!(
+            warning.contains("has no priority and no default"),
+            "{warning}"
+        );
+        assert!(warning.contains("ns decide "), "{warning}");
+        assert!(warning.contains("label --priority <name>"), "{warning}");
+        assert!(
+            warning.contains("· Default: <what the shift does meanwhile, and why>"),
+            "{warning}"
+        );
+        assert!(warning.contains(&file.display().to_string()), "{warning}");
+    }
+
+    #[test]
+    fn a_right_shaped_entry_is_silent() {
+        let (_scratch, site) = site_with_lot(
+            "- Keep the column name · priority: low · Should the column keep its name? · Default: keep it, because the screens already use it\n",
+        );
+        import(&site).expect("the pages import");
+        let records = stored(&site);
+        assert_eq!(records.len(), 1, "{records:?}");
+        let (file, text) = &records[0];
+        assert!(text.contains("priority:"), "{text}");
+        assert_eq!(shape_warning(file, text), None, "{text}");
+    }
+
+    #[test]
+    fn a_notice_warns_about_nothing() {
+        let (_scratch, site) =
+            site_with_lot("- [notice] 2026-12-12 revived the shift after a crash\n");
+        import(&site).expect("the pages import");
+        let records = stored(&site);
+        assert_eq!(records.len(), 1, "{records:?}");
+        let (file, text) = &records[0];
+        assert_eq!(shape_warning(file, text), None, "{text}");
+    }
+
+    #[test]
+    fn a_priority_the_catalog_does_not_hold_is_left_as_written() {
+        let (_scratch, site) = site_with_lot(
+            "- Keep the column name · priority: someday · Should the column keep its name? · Default: keep it\n",
+        );
+        import(&site).expect("the pages import");
+        let records = stored(&site);
+        assert_eq!(records.len(), 1, "{records:?}");
+        let (file, text) = &records[0];
+        assert!(text.contains("priority: someday"), "{text}");
+        assert_eq!(shape_warning(file, text), None, "{text}");
+    }
 }

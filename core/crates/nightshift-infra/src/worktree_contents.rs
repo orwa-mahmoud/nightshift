@@ -5,16 +5,17 @@
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use nightshift_domain::made_again::is_named_so;
 use nightshift_domain::worktree_keep::Keep;
 
 use crate::ignored::{self, is_a_tools, reads_same, Ignored, Known};
+use crate::process::Inside;
 use crate::records::{field, set};
 use crate::work_target::Worktree;
 use crate::workspace::LINK_FILE;
-use crate::{agent_edits, git, made_again, process};
+use crate::{agent_edits, git, keep_folder, made_again, process};
 
 /// The field of a worktree's record that lists the files Nightshift copied in, as JSON.
 const COPIED: &str = "copied";
@@ -46,6 +47,7 @@ pub fn known(record: &Path) -> Known {
         copies: copied(record),
         edits: agent_edits::of(record),
         again: made_again::of(record),
+        whole: keep_folder::is_told(record),
     }
 }
 
@@ -135,6 +137,9 @@ fn made_by_a_build(folder: &Path, entry: &str) -> bool {
 /// A changed file: whether it is new to Git, and its path.
 type Changed = (bool, String);
 
+/// Has a Git command read the files itself, so that it starts no watcher in a folder that may go.
+pub const UNWATCHED: [&str; 2] = ["-c", "core.fsmonitor=false"];
+
 /// What Git says when it leaves out a folder it may not read, and still ends well.
 const UNREAD: &str = "could not open directory";
 
@@ -143,6 +148,7 @@ fn status(folder: &Path) -> Result<(Vec<Changed>, Vec<String>), String> {
     let out = Command::new("git")
         .arg("-C")
         .arg(folder)
+        .args(UNWATCHED)
         .args([
             "--no-optional-locks",
             "status",
@@ -288,10 +294,18 @@ fn kept_in(
 pub fn read(folder: &Path, repository: &Path, known: &Known) -> Result<Held, Keep> {
     let copies = &known.copies;
     let (changed, ignored) = status(folder).map_err(Keep::Unreadable)?;
-    let (mut held, mut own) = sorted(folder, known, ignored);
-    own.extend(
-        kept_in(folder, repository, known, &held.build, ignored::TIME).map_err(Keep::Unreadable)?,
-    );
+    let (mut held, own) = if known.whole {
+        let all = Held {
+            build: ignored,
+            ..Held::default()
+        };
+        (all, Vec::new())
+    } else {
+        let (held, mut own) = sorted(folder, known, ignored);
+        let inside = kept_in(folder, repository, known, &held.build, ignored::TIME);
+        own.extend(inside.map_err(Keep::Unreadable)?);
+        (held, own)
+    };
     let mut edited = Vec::new();
     for (new, path) in changed {
         if new && copies.contains(&path) {
@@ -360,12 +374,51 @@ pub fn lost(folder: &Path, repository: &Path, known: &Known) -> Result<Vec<Strin
     Ok(out)
 }
 
-/// Whether no process works inside `folder`.
+/// How Git's own file watcher shows on its command line. It runs for one worktree until that is told
+/// to end, and nobody works in it.
+const WATCHER: &str = "fsmonitor--daemon";
+/// How long Git's file watcher is given to end.
+const WATCHER_ENDS: Duration = Duration::from_secs(3);
+
+/// The processes inside `folder`, Git's own file watcher apart from the others.
+fn inside(folder: &Path) -> Result<(Vec<Inside>, Vec<Inside>), Keep> {
+    let all = process::inside(folder).map_err(Keep::Unreadable)?;
+    if !all.iter().any(|one| one.name == "git") {
+        return Ok((Vec::new(), all));
+    }
+    let commands = process::commands().unwrap_or_default();
+    let watches = |one: &Inside| {
+        commands
+            .iter()
+            .any(|(pid, command)| *pid == one.pid && command.contains(WATCHER))
+    };
+    Ok(all.into_iter().partition(watches))
+}
+
+/// End the file watcher Git runs for `folder`, and no other one, so that the folder can go.
+///
+/// # Errors
+/// The system cannot say what is in the folder.
+pub fn end_watcher(folder: &Path) -> Result<(), Keep> {
+    // Windows does not tell what is in a folder, so Git is asked in any case.
+    if !cfg!(windows) && inside(folder)?.0.is_empty() {
+        return Ok(());
+    }
+    // Git refuses where none runs. One that stays all the same is found by the look that follows.
+    git::attempt(folder, &[WATCHER, "stop"]);
+    let end = Instant::now() + WATCHER_ENDS;
+    while !inside(folder)?.0.is_empty() && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    Ok(())
+}
+
+/// Whether no process works inside `folder`, Git's own file watcher left out.
 ///
 /// # Errors
 /// The ones that do, or that the system cannot say.
 pub fn vacant(folder: &Path) -> Result<(), Keep> {
-    let inside = process::inside(folder).map_err(Keep::Unreadable)?;
+    let (_, inside) = inside(folder)?;
     if inside.is_empty() {
         return Ok(());
     }

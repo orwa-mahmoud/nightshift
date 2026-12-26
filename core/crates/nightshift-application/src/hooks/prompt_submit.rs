@@ -41,6 +41,26 @@ fn handed_over(site: &nightshift_infra::site::Site, over: &HandedOver) -> String
     )
 }
 
+/// What the owner's own chat is told when they write in it and the shift goes on in the session `now`.
+fn moved_on(hook: &Hook, site: &nightshift_infra::site::Site, now: &str) -> String {
+    let project = site.workspace();
+    let open = hosts::resume_command(hook.host, now, project);
+    let open = if open.is_empty() {
+        String::new()
+    } else {
+        format!(" `{open}` opens it once it has stopped.")
+    };
+    let state = if handover::in_background(site).is_some() {
+        "is at work on it now"
+    } else {
+        "has it, and stands still at the moment"
+    };
+    format!(
+        "nightshift: this shift no longer runs in this conversation. It went on in another session, {now}, which {state}.{open} Begin your answer by telling the owner so in one line, in their language. Do no work of the shift here, so that no two sessions work it at once: change none of its files or records. When the owner wants the shift back in this conversation, it is stopped first, on its page in the app or with `ns stop-shift` in a terminal, and then started here. {} says why it moved.",
+        site.name("shift-log")
+    )
+}
+
 pub fn run(hook: &Hook) -> u8 {
     let session = &hook.input.session_id;
     let Some(workspace) = hook.workspace() else {
@@ -65,6 +85,14 @@ pub fn run(hook: &Hook) -> u8 {
     // A done shift that lacks what the clock-out gate holds it for is still worked, as open work
     // is.
     if punch_file::count(&punch, ' ').unwrap_or(1) == 0 && !closing::done_shift_held(&site) {
+        return 0;
+    }
+    if let Some(now) = handover::left_for(&site, session) {
+        Hook::say(&hook_io::context(
+            hook.host,
+            "UserPromptSubmit",
+            &moved_on(hook, &site, &now),
+        ));
         return 0;
     }
     if let Some(over) = handover::to_person(&site, &super::caller(hook, &site)) {

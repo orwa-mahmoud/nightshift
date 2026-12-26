@@ -22,8 +22,9 @@ codex plugin add nightshift@nightshift
 Add the marketplace once per Codex installation. Then review and trust the plugin's hooks,
 with `/hooks` in the CLI or, in the Codex app, the **Review hooks** button (the hook icon in the
 message box) or **Settings → Hooks**. Codex holds a plugin's hooks again whenever an update
-changes their definition, so review and trust them once more after such an update; until then
-the guards, the clock-out gate and the pulse do not run.
+changes any file of the plugin, so review and trust them once more after every update; until then
+the guards, the clock-out gate and the pulse do not run, in a running shift as well. The watchman
+tells you before it starts a session there without them.
 
 Open the project you want Nightshift to change, or connect Codex to its GitHub repository.
 
@@ -82,7 +83,7 @@ Antigravity.
 
 ## The core
 
-The plugin runs one native program, the Nightshift core, and downloads nothing itself. Install the
+The plugin runs one native program, the Nightshift core, and brings none of it along. Install the
 core once, and again when an update names a newer one:
 
 ```bash
@@ -120,6 +121,10 @@ over: [Migrate an existing project](migrate.md#migrate-an-existing-project).
 Update the plugin, then the core. Each plugin version names the core it runs and the screens that
 fit it: when the core it names is missing, each new session and Nightshift's commands say so, with the
 command that installs it, `npx nightshift-agents@<the plugin's version>`, and `ns ui` fetches the named screens as it starts.
+
+An agent may update the plugin by itself while a shift runs. The shift's watchman then downloads the core
+the new copy names, has that copy's installer check it against its SHA-256, and goes on from the new copy.
+While that fails, without a network for example, it tries again at every look and tells you once why.
 
 - **The plugin** is updated in each agent. In Claude Code, `/plugin` → **Marketplaces** → the
   Nightshift marketplace turns auto-update on; it is off until you do. The app and Doctor name every
@@ -186,7 +191,8 @@ that was serving the removed version.
 
 `NIGHTSHIFT_UPDATES_INDEX` replaces the address the app asks for published versions, with
 `{package}` in place of the package name. `NIGHTSHIFT_UI_MIRROR` points the download at a mirror of the release assets, with `{version}` in
-place of the version (for example `https://mirror.example/app-v{version}`). Both accept `file://`
+place of the version (for example `https://mirror.example/app-v{version}`), and `NIGHTSHIFT_CORE_MIRROR` does the same
+for the core the watchman downloads. All three accept `file://`
 addresses. `NIGHTSHIFT_APP_UI_ROOT` names a folder of screens to serve over every
 installed version; the npm package sets it to its own screens.
 

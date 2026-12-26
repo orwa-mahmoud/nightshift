@@ -13,6 +13,13 @@ export const CONNECTION_IDS = { signIn: "sign-in", apiKey: "api-key" } as const;
 export const CONNECTION_KINDS = { signIn: "sign-in", apiKey: "api-key", custom: "custom" } as const;
 export type ConnectionKind = (typeof CONNECTION_KINDS)[keyof typeof CONNECTION_KINDS];
 
+/**
+ * Where a connection stands among the person's: one of them, whether it works now or not; one the
+ * agent could have; or a sign-in they took off, which only they add again.
+ */
+export const CONNECTION_ENTRIES = { added: "added", absent: "absent", removed: "removed" } as const;
+export type ConnectionEntry = (typeof CONNECTION_ENTRIES)[keyof typeof CONNECTION_ENTRIES];
+
 /** Where a fact came from: the agent's own report, or what the person wrote. */
 export const ORIGINS = { discovered: "discovered", configured: "configured" } as const;
 export type Origin = (typeof ORIGINS)[keyof typeof ORIGINS];
@@ -88,6 +95,9 @@ export interface AgentConnection {
   readonly environment: Readonly<Record<string, string>>;
   readonly models: readonly AgentModel[];
   readonly origin: Origin;
+  readonly entry: ConnectionEntry;
+  /** What came back when this connection was last tried; null when it was not. */
+  readonly lastTry: AgentTry | null;
 }
 
 /** What an agent offers, each capability on its own. */
@@ -182,6 +192,8 @@ export interface AgentsOverview {
   readonly hosts: readonly string[];
   /** Each agent's name as a person reads it, by host. */
   readonly titles: Readonly<Record<string, string>>;
+  /** The ids of each agent's connections that were added before, by host: known before the agent answers. */
+  readonly remembered: Readonly<Record<string, readonly string[]>>;
   /** False when the operating system has no keychain the app can use; keys are then refused. */
   readonly keychainAvailable: boolean;
   readonly runtime: AppRuntime;
@@ -197,6 +209,8 @@ export interface ConnectionSettings {
   readonly label?: string | null;
   readonly keyVariable?: string | null;
   readonly environment?: Readonly<Record<string, string>>;
+  /** The connection's key, which goes into the keychain and comes back in no answer. */
+  readonly key?: string;
 }
 
 /** What a person writes about a model. A field left out stays as it is; null goes back to what the agent says. */
@@ -249,6 +263,7 @@ export const AGENT_PATHS = {
   signIn: (host: string) => `/api/agents/${encodeURIComponent(host)}/sign-in`,
   plugin: (host: string) => `/api/agents/${encodeURIComponent(host)}/plugin`,
   defaultConnection: (host: string) => `/api/agents/${encodeURIComponent(host)}/default-connection`,
+  /** PUT writes one, DELETE takes it off, and POST adds the agent's own sign-in. */
   connection: (host: string, connection: string) => `/api/agents/${encodeURIComponent(host)}/connections/${encodeURIComponent(connection)}`,
   connectionKey: (host: string, connection: string) => `/api/agents/${encodeURIComponent(host)}/connections/${encodeURIComponent(connection)}/key`,
   model: (host: string, connection: string, model: string) => `/api/agents/${encodeURIComponent(host)}/connections/${encodeURIComponent(connection)}/models/${encodeURIComponent(model)}`,

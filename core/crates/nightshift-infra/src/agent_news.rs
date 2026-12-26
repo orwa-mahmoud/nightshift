@@ -24,6 +24,8 @@ pub struct News {
     agent: String,
     /// What was told once this is.
     key: String,
+    /// When it was, in epoch seconds; `None` for a process that went without a word.
+    at: Option<i64>,
     /// It in words, the agent named by its role and item.
     pub line: String,
 }
@@ -65,19 +67,32 @@ fn end(site: &Site, agent: &str) -> Option<String> {
     }
 }
 
-/// What `agent` did that was not told yet.
+/// When `agent`, which ended, did so by its record; `None` when it left none.
+fn ended_at(site: &Site, agent: &str) -> Option<i64> {
+    let own = site.for_shift(agent);
+    let record = if plain(&own, "ended") {
+        own.path("ended")
+    } else {
+        agents::worker_result(site, agent, "exit").and_then(|_| own.path("worker-result"))
+    };
+    let written = record?.metadata().ok()?.modified().ok()?;
+    let at = written.duration_since(UNIX_EPOCH).ok()?.as_secs();
+    i64::try_from(at).ok()
+}
+
+/// The last thing `agent` did that its Coordinator is to hear of.
 fn of(site: &Site, agent: &str) -> Option<News> {
     agents::worker_result(site, agent, "started")?;
-    let told = agents::worker_result(site, agent, TOLD);
-    let news = |key: String, what: &str| {
-        (told.as_deref() != Some(key.as_str())).then(|| News {
+    let news = |key: String, at: Option<i64>, what: &str| {
+        Some(News {
             agent: agent.to_owned(),
             key,
+            at,
             line: format!("{} {what}", agent_line::words(agent)),
         })
     };
     if let Some(how) = end(site, agent) {
-        return news(ENDED.to_owned(), &how);
+        return news(ENDED.to_owned(), ended_at(site, agent), &how);
     }
     if !agents::running(site, agent) {
         return None;
@@ -87,13 +102,20 @@ fn of(site: &Site, agent: &str) -> Option<News> {
         .duration_since(UNIX_EPOCH)
         .ok()?
         .as_secs();
+    let quiet = i64::try_from(wrote).ok()? + crate::idle::window(site) * 60;
     news(
         format!("quiet:{wrote}"),
+        Some(quiet),
         &format!(
             "still runs and has written nothing for {} minutes: read its output, then wait again or stop it",
             crate::idle::window(site)
         ),
     )
+}
+
+/// Whether `news` was told, to whoever asked.
+fn is_told(site: &Site, news: &News) -> bool {
+    agents::worker_result(site, &news.agent, TOLD).as_deref() == Some(news.key.as_str())
 }
 
 /// The agents of the site's shift that run as their own processes.
@@ -111,6 +133,22 @@ pub fn untold(site: &Site) -> Vec<News> {
     processes(site)
         .iter()
         .filter_map(|agent| of(site, agent))
+        .filter(|news| !is_told(site, news))
+        .collect()
+}
+
+/// What the agents did that a conversation silent since `at`, in epoch seconds, cannot have heard,
+/// though `ns wait-agents` may have told it: a host that does not go on when a command of its ends
+/// leaves the answer unread.
+#[must_use]
+pub fn unheard_since(site: &Site, at: i64) -> Vec<News> {
+    processes(site)
+        .iter()
+        .filter_map(|agent| of(site, agent))
+        .filter(|news| match news.at {
+            Some(then) => then >= at,
+            None => !is_told(site, news),
+        })
         .collect()
 }
 

@@ -123,6 +123,19 @@ HOSTS
   [ ! -e "$STORE" ]
 }
 
+@test "a core that a sandbox hides is said to be there, not missing" {
+  [ "$(id -u)" -ne 0 ] || skip "root reads every folder"
+  publish "$VERSION" "$CORE"
+  "$PKG/runtime/install-core" --from "$T/mirror/v$VERSION" >/dev/null
+  chmod 000 "$STORE"
+  run "$PKG/runtime/ns" status
+  chmod 755 "$STORE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"cannot be read at $STORE/$VERSION/$PLATFORM/ns"* ]] || false
+  [[ "$output" == *"outside the sandbox"* ]] || false
+  [[ "$output" != *"install it"* ]] || false
+}
+
 @test "a core that does not match its pinned digest is never run or installed" {
   publish "$VERSION" "$CORE"
   printf 'tampered' >>"$T/mirror/v$VERSION/ns-$PLATFORM"

@@ -1,65 +1,21 @@
 import { useOpenerFocus } from "@shared/hooks/use-return-focus";
 import { ConfirmButton } from "@shared/ui/ConfirmButton";
 import type { AgentConnection, AgentInfo, AgentModel } from "@contracts/agents";
-import { CONNECTION_IDS, CONNECTION_KINDS, ORIGINS } from "@contracts/agents";
+import { CONNECTION_KINDS, ORIGINS } from "@contracts/agents";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Button, Group, Paper, PasswordInput, Select, Stack, Text, UnstyledButton } from "@mantine/core";
+import { Badge, Button, Group, Select, Stack, Text, UnstyledButton } from "@mantine/core";
 import { familiesOf, type ModelFamily } from "@shared/agents/model-families";
-import { isSetUp, modelLabel, useConnectionName } from "@shared/agents/use-agents";
+import { isAdded, isOffered, modelLabel, useConnectionName } from "@shared/agents/use-agents";
 import { useFormat } from "@shared/format";
 import { FindField, isFound } from "@shared/ui/FindField";
 import { OpenArrow } from "@shared/ui/reading-arrows";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { removeConnection, removeKey, removeModel, saveKey, setDefaultConnection } from "./api";
+import { removeConnection, removeModel, setDefaultConnection } from "./api";
 import { ConnectionForm } from "./ConnectionForm";
 import { ModelForm } from "./ModelForm";
 import { isWritten } from "./model-rules";
-import { Failure, Section, useAgentChange } from "./parts";
-import { useTypedForm } from "./typed-forms";
-
-/** A connection's key: saved in the keychain from this form, never shown again. */
-const KeyField = ({ agent, connection, keychainAvailable, focusKey }: Readonly<{ agent: AgentInfo; connection: AgentConnection; keychainAvailable: boolean; focusKey: boolean }>) => {
-  const { t } = useTranslation(NAMESPACES.agents);
-  const change = useAgentChange();
-  const connectionName = useConnectionName();
-  const [key, setKey] = useState("");
-  useTypedForm(key !== "");
-  if (connection.keyVariable === null) return null;
-  if (!keychainAvailable) return <Text size="sm" c="dimmed">{t("key.noKeychain")}</Text>;
-  const name = connectionName(connection);
-  const isAgentKey = connection.id === CONNECTION_IDS.apiKey;
-  const save = () => { change.run(() => saveKey(agent.host, connection.id, key.trim()), () => { setKey(""); }); };
-  return (
-    <Stack gap="xs">
-      {connection.hasKey === true ? (
-        <Group justify="space-between" align="center">
-          <Text size="sm">{isAgentKey ? t("key.saved", { agent: agent.title }) : t("connections.keySaved")}</Text>
-          <ConfirmButton size="xs" variant="light" loading={change.busy} label={t("key.remove")} body={isAgentKey ? t("key.removeBody", { agent: agent.title }) : t("key.removeOwnBody", { connection: name })} onConfirm={() => { change.run(() => removeKey(agent.host, connection.id)); }} />
-        </Group>
-      ) : (
-        <form onSubmit={(event) => { event.preventDefault(); if (key.trim() !== "") save(); }}>
-          <Group align="flex-end" gap="xs">
-            <PasswordInput
-              style={{ flex: 1 }}
-              label={isAgentKey ? t("key.label", { agent: agent.title }) : t("connections.keyLabel", { connection: name })}
-              description={t("key.hint", { agent: agent.title })}
-              value={key}
-              onChange={(event) => { setKey(event.currentTarget.value); }}
-              autoComplete="off"
-              data-autofocus={focusKey ? true : undefined}
-              dir="ltr"
-            />
-            <Button size="sm" type="submit" loading={change.busy} disabled={key.trim() === ""}>
-              {t("key.save")}
-            </Button>
-          </Group>
-        </form>
-      )}
-      {change.failed !== null && <Failure cause={change.failed} />}
-    </Stack>
-  );
-};
+import { Failure, useAgentChange } from "./parts";
 
 /** Whether a form is open. One the page's address asks for opens once: `onOpen` then takes it out of the address, so the same request opens it again later. */
 const useAskedForm = (isAsked: boolean, onOpen: () => void) => {
@@ -201,126 +157,79 @@ const ModelList = ({ agent, connection }: Readonly<{ agent: AgentInfo; connectio
   );
 };
 
-interface CardProps {
+interface Props {
   readonly agent: AgentInfo;
   readonly connection: AgentConnection;
-  readonly isDefault: boolean;
   readonly keychainAvailable: boolean;
-  readonly focusKey: boolean;
   /** The page's address asks for this connection's form. */
-  readonly isAsked: boolean;
-  readonly onOpen: () => void;
+  readonly isEditAsked: boolean;
+  readonly onEditOpen: () => void;
+  /** The connection was taken off, so its window has nothing left to show. */
+  readonly onRemoved: () => void;
 }
 
-/** One connection: how it reaches its provider, its key, and its models. */
-const ConnectionCard = ({ agent, connection, isDefault, keychainAvailable, focusKey, isAsked, onOpen }: Readonly<CardProps>) => {
+/** One connection: what its agent runs on by default, how it reaches its provider, its name and key, and its models. */
+export const ConnectionSection = ({ agent, connection, keychainAvailable, isEditAsked, onEditOpen, onRemoved }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.agents);
   const format = useFormat();
   const change = useAgentChange();
   const connectionName = useConnectionName();
   const [adding, setAdding] = useState(false);
-  const [editing, setEditing] = useAskedForm(isAsked, onOpen);
+  const isSubscription = connection.kind === CONNECTION_KINDS.signIn;
+  const [editing, setEditing] = useAskedForm(isEditAsked && !isSubscription, onEditOpen);
   const addButton = useOpenerFocus(adding);
   const editButton = useOpenerFocus(editing);
   const name = connectionName(connection);
   const settings = Object.keys(connection.environment);
+  const usable = agent.connections.filter((each) => (isAdded(each) && isOffered(each)) || each.id === agent.defaultConnection);
   return (
-    <Paper withBorder p="sm" radius="md" data-testid="agent-connection-card">
-      <Stack gap="xs">
-        <Group justify="space-between" wrap="nowrap">
-          <Group gap={6} wrap="wrap" style={{ minWidth: 0 }}>
-            <Text fw={600} size="sm">
-              {name}
-            </Text>
-            {(connection.label !== null || connection.kind === CONNECTION_KINDS.custom) && <Badge size="xs" variant="light" color="gray">{t(`connections.kind.${connection.kind}`)}</Badge>}
-            {isDefault && <Badge size="xs" variant="light">{t("connections.isDefault")}</Badge>}
-          </Group>
-          {connection.kind === CONNECTION_KINDS.custom && (
-            <Group gap={4} wrap="nowrap" style={{ flex: "none" }}>
-              <Button ref={editButton} size="compact-xs" variant="subtle" aria-label={t("connections.editOne", { connection: name })} aria-expanded={editing} onClick={() => { setEditing((open) => !open); }}>
-                {t("models.edit")}
-              </Button>
-              <ConfirmButton size="compact-xs" variant="subtle" loading={change.busy} label={t("connections.remove")} body={t("connections.removeBody", { connection: name })} onConfirm={() => { change.run(() => removeConnection(agent.host, connection.id)); }} />
-            </Group>
-          )}
-        </Group>
-        <Text size="xs" c="dimmed">
-          {connection.provider === null ? t("connections.providerUnknown") : t("connections.provider", { provider: connection.provider })}
-          {connection.keyVariable !== null && ` · ${t("connections.keyVariable", { variable: connection.keyVariable })}`}
-          {settings.length > 0 && ` · ${t("connections.settings", { names: format.names(settings) })}`}
-        </Text>
-        {editing && <ConnectionForm agent={agent} connection={connection} onDone={() => { setEditing(false); }} />}
-        {agent.installed && <KeyField agent={agent} connection={connection} keychainAvailable={keychainAvailable} focusKey={focusKey && connection.id === CONNECTION_IDS.apiKey} />}
-        <ModelList agent={agent} connection={connection} />
-        {adding ? (
-          <ModelForm agent={agent} connection={connection} model={null} onDone={() => { setAdding(false); }} />
-        ) : (
-          <Group>
-            <Button ref={addButton} size="compact-xs" variant="light" onClick={() => { setAdding(true); }}>
-              {t("models.add")}
-            </Button>
-          </Group>
-        )}
-        {change.failed !== null && <Failure cause={change.failed} />}
-      </Stack>
-    </Paper>
-  );
-};
-
-interface SectionProps {
-  readonly agent: AgentInfo;
-  readonly keychainAvailable: boolean;
-  readonly focusKey: boolean;
-  /** The connection of the person's own whose form the page's address asks for, empty for a new one; null asks for none. */
-  readonly askedConnection: string | null;
-  readonly onConnectionOpen: () => void;
-}
-
-/** The agent's connections, the one a launch that names none runs on, and a form for another. */
-export const ConnectionsSection = ({ agent, keychainAvailable, focusKey, askedConnection, onConnectionOpen }: Readonly<SectionProps>) => {
-  const { t } = useTranslation(NAMESPACES.agents);
-  const change = useAgentChange();
-  const connectionName = useConnectionName();
-  const [adding, setAdding] = useAskedForm(askedConnection === "", onConnectionOpen);
-  const addButton = useOpenerFocus(adding);
-  const usable = agent.connections.filter((connection) => isSetUp(connection) || connection.id === agent.defaultConnection);
-  /** With one connection there is nothing to choose between, so none is called the default. */
-  const several = usable.length > 1;
-  return (
-    <Stack gap="sm">
-      {several && <Select
+    <Stack gap="xs" data-testid="agent-connection-card">
+      {/* With one connection there is nothing to choose between. */}
+      {usable.length > 1 && <Select
         label={t("connections.default")}
         description={t("connections.defaultHint")}
-        data={usable.map((connection) => ({ value: connection.id, label: connectionName(connection) }))}
+        data={usable.map((each) => ({ value: each.id, label: connectionName(each) }))}
         value={agent.defaultConnection}
         onChange={(value) => { if (value !== null && value !== agent.defaultConnection) change.run(() => setDefaultConnection(agent.host, value)); }}
         allowDeselect={false}
         disabled={change.busy}
       />}
-      {change.failed !== null && <Failure cause={change.failed} />}
-      {agent.connections.map((connection) => (
-        <ConnectionCard
-          key={connection.id}
-          agent={agent}
-          connection={connection}
-          isDefault={several && connection.id === agent.defaultConnection}
-          keychainAvailable={keychainAvailable}
-          focusKey={focusKey}
-          isAsked={connection.kind === CONNECTION_KINDS.custom && connection.id === askedConnection}
-          onOpen={onConnectionOpen}
-        />
-      ))}
+      <Group justify="space-between" wrap="nowrap" align="flex-start">
+        <Text size="xs" c="dimmed">
+          {connection.provider === null ? t("connections.providerUnknown") : t("connections.provider", { provider: connection.provider })}
+          {connection.keyVariable !== null && ` · ${t("connections.keyVariable", { variable: connection.keyVariable })}`}
+          {settings.length > 0 && ` · ${t("connections.settings", { names: format.names(settings) })}`}
+        </Text>
+        {isAdded(connection) && (
+          <Group gap={4} wrap="nowrap" style={{ flex: "none" }}>
+            {!isSubscription && (
+              <Button ref={editButton} size="compact-xs" variant="subtle" aria-label={t("connections.editOne", { connection: name })} aria-expanded={editing} onClick={() => { setEditing((open) => !open); }}>
+                {t("models.edit")}
+              </Button>
+            )}
+            <ConfirmButton
+              size="compact-xs"
+              variant="subtle"
+              loading={change.busy}
+              label={t("connections.remove")}
+              body={t(isSubscription ? "connections.removeSignInBody" : "connections.removeBody", { connection: name, agent: agent.title })}
+              onConfirm={() => { change.run(() => removeConnection(agent.host, connection.id), onRemoved); }}
+            />
+          </Group>
+        )}
+      </Group>
+      {editing && <ConnectionForm agent={agent} connection={connection} keychainAvailable={keychainAvailable} onDone={() => { setEditing(false); }} />}
+      <ModelList agent={agent} connection={connection} />
       {adding ? (
-        <Section title={t("connections.addTitle")}>
-          <ConnectionForm agent={agent} connection={null} onDone={() => { setAdding(false); }} />
-        </Section>
+        <ModelForm agent={agent} connection={connection} model={null} onDone={() => { setAdding(false); }} />
       ) : (
         <Group>
-          <Button ref={addButton} size="xs" variant="light" onClick={() => { setAdding(true); }}>
-            {t("connections.add")}
+          <Button ref={addButton} size="compact-xs" variant="light" onClick={() => { setAdding(true); }}>
+            {t("models.add")}
           </Button>
         </Group>
       )}
+      {change.failed !== null && <Failure cause={change.failed} />}
     </Stack>
   );
 };

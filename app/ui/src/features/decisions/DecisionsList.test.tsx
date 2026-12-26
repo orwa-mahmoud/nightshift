@@ -443,7 +443,7 @@ describe("the decisions list", () => {
     await userEvent.click(await screen.findByText("Keep the column name"));
     const view = await screen.findByTestId("decision-view");
     expect(within(view).getByTestId("decision-text").textContent).toBe("Renaming it would break the one reader.");
-    const option = within(view).getByTestId("decision-option");
+    const option = within(view).getByTestId("decision-applied");
     expect(option.textContent).toContain("Default");
     expect(option.textContent).toContain("keep the heading.");
     expect(view.textContent).not.toContain("kept for tools");
@@ -465,7 +465,8 @@ describe("the decisions list", () => {
 
     // The next decision follows, with its own options and a fresh answer form.
     await decisionDialog(SECOND.title);
-    expect(screen.getAllByTestId("decision-option").map((option) => option.textContent)).toEqual(["Defaultkeep the schedule.", "Rollbackturn the schedule off."]);
+    expect(screen.getByTestId("decision-applied")).toHaveTextContent("keep the schedule.");
+    expect(screen.getAllByTestId("decision-option").map((option) => option.textContent)).toEqual(["Rollbackturn the schedule off."]);
     await userEvent.click(within(await decisionDialog(SECOND.title)).getByRole("button", { name: "Approve" }));
     await waitFor(() => { expect(sent.map((call) => call.url)).toEqual(["/api/projects/p1/decisions/k7qm", "/api/projects/p1/decisions/k2aa"]); });
   });
