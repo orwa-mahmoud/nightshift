@@ -93,7 +93,7 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
     () => [
       { key: "pick", header: t("columns.pick"), accessor: pick },
       { key: "title", header: t("columns.finding"), sortable: true, accessor: titleCell },
-      { key: "evidence", header: t("columns.evidence"), accessor: evidenceCell },
+      { key: "evidence", header: t("columns.evidence"), sortable: true, sortValue: (finding) => finding.evidence || null, accessor: evidenceCell },
       { key: "shift", header: t("columns.shift"), sortable: true, accessor: placeCell(projectId) },
       { key: "day", header: t("columns.day"), sortable: true, accessor: lineCell(day) },
       { key: "actions", header: tCommon("columns.actions"), accessor: actions },

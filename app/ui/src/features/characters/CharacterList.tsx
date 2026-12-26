@@ -96,8 +96,8 @@ const CharacterCard = ({ character, acts }: Readonly<{ character: Character; act
 
 const characterColumns = (t: TFunction<typeof NAMESPACES.characters>, actions: string, acts: CharacterActs): ColumnInput<Character>[] => [
   { key: "name", header: t("list.columns.name"), sortable: true, sortValue: (character) => character.name, accessor: (character) => <CharacterName character={character} /> },
-  { key: "instructions", header: t("list.columns.instructions"), accessor: (character) => <Text size="sm" lineClamp={2} dir="auto">{character.instructions}</Text> },
-  { key: "skills", header: t("list.columns.skills"), accessor: skillKeysOf },
+  { key: "instructions", header: t("list.columns.instructions"), sortable: true, sortValue: (character) => character.instructions || null, accessor: (character) => <Text size="sm" lineClamp={2} dir="auto">{character.instructions}</Text> },
+  { key: "skills", header: t("list.columns.skills"), sortable: true, sortValue: (character) => skillKeysOf(character) || null, accessor: skillKeysOf },
   {
     key: "state",
     header: t("list.columns.state"),

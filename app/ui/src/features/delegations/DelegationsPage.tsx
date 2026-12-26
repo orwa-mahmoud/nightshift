@@ -179,10 +179,10 @@ const DelegationCard = ({ delegation, words, onEdit }: Readonly<{ delegation: De
 const delegationColumns = (t: TFunction<typeof NAMESPACES.delegation>, actions: string, words: Words, onEdit: (delegation: Delegation) => void): ColumnInput<Delegation>[] => [
   { key: "who", header: t("list.columns.who"), sortable: true, sortValue: words.who, accessor: words.who },
   { key: "level", header: t("list.columns.level"), sortable: true, sortValue: (delegation) => delegation.level, accessor: (delegation) => <Badge>{words.level(delegation)}</Badge> },
-  { key: "projects", header: t("list.columns.projects"), accessor: words.projects },
-  { key: "covers", header: t("list.columns.actions"), accessor: words.actions },
-  { key: "sessions", header: t("list.columns.sessions"), accessor: words.sessions },
-  { key: "until", header: t("list.columns.until"), sortable: true, sortValue: (delegation) => delegation.until ?? "9999", accessor: words.until },
+  { key: "projects", header: t("list.columns.projects"), sortable: true, sortValue: words.projects, accessor: words.projects },
+  { key: "covers", header: t("list.columns.actions"), sortable: true, sortValue: words.actions, accessor: words.actions },
+  { key: "sessions", header: t("list.columns.sessions"), sortable: true, sortValue: words.sessions, accessor: words.sessions },
+  { key: "until", header: t("list.columns.until"), sortable: true, sortValue: (delegation) => delegation.until ?? null, accessor: words.until },
   {
     key: "standing",
     header: t("list.columns.standing"),

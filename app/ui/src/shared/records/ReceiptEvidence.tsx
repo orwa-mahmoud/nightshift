@@ -1,6 +1,8 @@
 import { NAMESPACES } from "@core/constants";
 import { Alert, Badge, Code, Group, SimpleGrid, Stack, Table, Text, UnstyledButton } from "@mantine/core";
 import { useFormat } from "@shared/format";
+import { SortHead } from "@shared/table/SortHead";
+import { useRowOrder } from "@shared/table/use-row-order";
 import type { BlockContext } from "@shared/markdown/Blocks";
 import { Blocks } from "@shared/markdown/Blocks";
 import { InlineRuns } from "@shared/markdown/InlineText";
@@ -60,6 +62,8 @@ export const ReceiptEvidence = ({ blocks, context, projectId, shiftId, receiptId
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   const evidence = evidenceParts(blocks);
+  // The figures before and after are each in a unit of their own, so only the change compares one row with another.
+  const measures = useRowOrder(evidence.measures, { measure: ({ name }) => name, change: ({ change }) => change });
   const entries = entriesOfBlocks(blocks, { item, receiptId });
   const [openIndex, setOpenIndex] = useState<number | null>(null);
   const [startSide, setStartSide] = useState<PairSide>(PAIR_SIDES.before);
@@ -94,14 +98,14 @@ export const ReceiptEvidence = ({ blocks, context, projectId, shiftId, receiptId
           <Table fz="sm" data-testid="evidence-measures">
             <Table.Thead>
               <Table.Tr>
-                <Table.Th>{t("receipt.evidence.measure")}</Table.Th>
+                <SortHead head={measures.head("measure")}>{t("receipt.evidence.measure")}</SortHead>
                 <Table.Th ta="end">{t("receipt.evidence.before")}</Table.Th>
                 <Table.Th ta="end">{t("receipt.evidence.after")}</Table.Th>
-                <Table.Th ta="end">{t("receipt.evidence.change")}</Table.Th>
+                <SortHead head={measures.head("change")} atEnd>{t("receipt.evidence.change")}</SortHead>
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
-              {evidence.measures.map((measure) => (
+              {measures.rows.map((measure) => (
                 <Table.Tr key={measure.name}>
                   <Table.Td>{measure.name}</Table.Td>
                   <Table.Td ta="end">{measure.before}</Table.Td>

@@ -9,11 +9,14 @@ import { useOpenedDecision } from "@shared/decisions/use-opened-decision";
 import { NamedRecordGone } from "@shared/delegation/NamedRecordGone";
 import { NAMED, useNamedRecord } from "@shared/delegation/use-named-record";
 import { useFormat } from "@shared/format";
-import { keysOf, matchesLabels, priorityRank, useLabelsOf } from "@shared/labels/use-labels";
+import { keysOf, matchesLabels, useLabelsOf } from "@shared/labels/use-labels";
 import { projectChoices, useProjectNames } from "@shared/project-names";
 import { CatalogTable } from "@shared/table/CatalogTable";
+import { sortedBy } from "@shared/table/row-order";
+import type { PageOrder } from "@shared/table/use-table-address";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
+import { useWho } from "@shared/who";
 import { IconPencil } from "@tabler/icons-react";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -25,8 +28,9 @@ import { Saved } from "./Saved";
 import { useAnsweredHere } from "./answered-here";
 import { useDecisionColumns } from "./decision-columns";
 import styles from "./decisions.module.css";
+import { SORT_COLUMNS, sortValuesOf } from "./decision-order";
 import { byName, itemsOf, named } from "./filter-options";
-import { ALL_STATES, FILTER_PARAMS, type Group as Grouping, leavesSomeOut, useDecisionFilters } from "./filters";
+import { ALL_STATES, FILTER_PARAMS, type Group as Grouping, leavesSomeOut, type Order, type Sort, SORTS, useDecisionFilters } from "./filters";
 import { EVERY_DECISION_QUERY, NOTICES_QUERY, useDecisionsOf, useProjectDecisions } from "./queries";
 import { useListActions } from "./use-list-actions";
 
@@ -73,14 +77,25 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
   const { opened, openCard, openFull, onOpen } = useOpenedDecision();
 
   const labels = useLabelsOf(found.projects.map((project) => project.id));
+  const who = useWho();
+  const sortValues = useMemo(() => sortValuesOf(labels.of, who), [labels.of, who]);
   const shown = useMemo(() => {
     const wanted = { priorities: keysOf(filters.priorities), tags: keysOf(filters.tags) };
     const all = found.decisions.filter((decision) => (filters.project === "" || decision.projectId === filters.project) && matchesLabels(decision, wanted));
-    if (filters.sort !== "priority") return all;
-    // Each project ranks its own labels; the sort keeps the order they came in within a rank.
-    const rank = (decision: ProjectDecision) => priorityRank(labels.of(decision.projectId).priorities, decision.priority);
-    return all.toSorted((left, right) => (filters.order === "asc" ? rank(right) - rank(left) : rank(left) - rank(right)));
-  }, [found.decisions, filters.project, filters.priorities, filters.tags, filters.sort, filters.order, labels]);
+    return sortedBy(all, sortValues[filters.sort], filters.order);
+  }, [found.decisions, filters.project, filters.priorities, filters.tags, filters.sort, filters.order, sortValues]);
+  const sortBy = useCallback((sort: Sort, order: Order) => { set(sort === filters.sort ? { order } : { sort }); }, [set, filters.sort]);
+  const order = useMemo<PageOrder>(
+    () => ({
+      column: SORT_COLUMNS[filters.sort],
+      direction: filters.order,
+      onChange: (column, direction) => {
+        const sort = SORTS.find((one) => SORT_COLUMNS[one] === column);
+        if (sort !== undefined) sortBy(sort, direction);
+      },
+    }),
+    [filters.sort, filters.order, sortBy],
+  );
   const letGo = useNamedRecord((kind, id, params) => {
     if (kind !== DESTINATION_KINDS.decision) return NAMED.unread;
     const decision = every.decisions.find((candidate) => candidate.id === id);
@@ -112,7 +127,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
     (decision: ProjectDecision) => <DecisionCard decision={decision} labels={labels.of(decision.projectId)} showProject={showProject} onFull={openFull} onOpen={openCard} />,
     [showProject, openFull, openCard, labels],
   );
-  const columns = useDecisionColumns({ shown, state: filters.state, labelsOf: labels.of, showProject, onOpen: openCard, onFull: openFull });
+  const columns = useDecisionColumns({ shown, state: filters.state, sortValues, labelsOf: labels.of, showProject, onOpen: openCard, onFull: openFull });
   const stateName = useCallback((decision: Decision) => t(`state.${decision.state}`), [t]);
   const groups = useMemo(() => grouped(shown, filters.group, stateName), [shown, filters.group, stateName]);
 
@@ -121,7 +136,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
   return (
     <Stack gap="md">
       <NamedRecordGone letGo={letGo} />
-      <DecisionFilterBar filters={filters} onChange={set} onClear={clear} options={options} showProject={showProject} />
+      <DecisionFilterBar filters={filters} onChange={set} onSort={sortBy} onClear={clear} options={options} showProject={showProject} />
       <BulkAnswerActions projectId={projectId ?? ""} decisions={answerable} />
       {filters.state === DECISION_STATES.open && lastAnswered !== undefined && (
         <div aria-live="polite">
@@ -159,6 +174,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
               onRowClick={(decision) => { openCard(decision); }}
               toolsIn="none"
               layout={filters.view}
+              order={order}
               columns={columns}
               card={decisionCard}
             />

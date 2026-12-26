@@ -113,7 +113,11 @@
     "shift": "シフト",
     "title": "タイトル",
     "state": "状態",
-    "priority": "優先度"
+    "priority": "優先度",
+    "project": "プロジェクト",
+    "item": "項目",
+    "answer": "回答",
+    "by": "回答者"
   },
   "group": {
     "none": "1 つの一覧",

@@ -17,6 +17,7 @@ import { useTranslation } from "react-i18next";
 import { SET_UP_PARAM } from "@shared/project-tabs";
 import { useNavigate } from "react-router";
 import { useAddressParams } from "@shared/hooks/use-address-params";
+import { useStorageOf } from "@shared/projects/use-project-storage";
 import { isToSetUp, projectById, readyProjects, useHome, useProjects } from "@shared/projects/use-projects";
 import { usePathInWords } from "@shared/projects/use-shown-path";
 import { addProject } from "./api";
@@ -102,11 +103,12 @@ const ProjectsList = () => {
     if (left.length > 0) setNotice({ kind: "notAdded", name: format.list(left) });
   };
   const now = useProjectsNow({ live: true });
+  const bytesOf = useStorageOf(ready.map((project) => project.id));
   const tools = useMemo<ProjectTools>(() => ({ setUp: setSettingUp, remove: setRemoving }), []);
   const home = useHome();
   const written = usePathInWords();
   const apart = useMemo(() => foldersApart(projects.data?.projects ?? [], home), [projects.data, home]);
-  const projectsColumns = useMemo(() => projectsColumnsOf(t, tCommon("columns.actions"), tools, now.of, apart), [t, tCommon, tools, now.of, apart]);
+  const projectsColumns = useMemo(() => projectsColumnsOf(t, tCommon("columns.actions"), tools, now.of, bytesOf, apart), [t, tCommon, tools, now.of, bytesOf, apart]);
   const projectCard = useCallback((project: ProjectSummary) => <ProjectCard project={project} above={apart.get(project.id)} tools={tools} />, [tools, apart]);
   const openReady = useCallback((project: ProjectSummary) => { if (project.state === PROJECT_STATES.ready) void open(project.id); }, [open]);
 

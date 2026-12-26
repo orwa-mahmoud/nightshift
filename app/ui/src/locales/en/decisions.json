@@ -113,7 +113,11 @@
     "shift": "Shift",
     "title": "Title",
     "state": "State",
-    "priority": "Priority"
+    "priority": "Priority",
+    "project": "Project",
+    "item": "Item",
+    "answer": "Answer",
+    "by": "Answered by"
   },
   "group": {
     "none": "One list",

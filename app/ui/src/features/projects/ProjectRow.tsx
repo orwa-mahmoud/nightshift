@@ -71,21 +71,21 @@ const NowCell = ({ now, children }: Readonly<{ now: ProjectOverview | undefined;
 export const COMPUTER_COLUMN = "computer";
 
 /** The projects table's columns. */
-export const projectsColumnsOf = (t: TFunction<typeof NAMESPACES.projects>, nextHeader: string, tools: ProjectTools, nowOf: (projectId: string) => ProjectOverview | undefined, apart: ReadonlyMap<string, string>): ColumnInput<ProjectSummary>[] => [
+export const projectsColumnsOf = (t: TFunction<typeof NAMESPACES.projects>, nextHeader: string, tools: ProjectTools, nowOf: (projectId: string) => ProjectOverview | undefined, bytesOf: (projectId: string) => number | null, apart: ReadonlyMap<string, string>): ColumnInput<ProjectSummary>[] => [
   { key: "name", header: t("columns.name"), sortable: true, sortValue: (project) => project.name, accessor: (project) => <Group gap="xs" wrap="nowrap"><Text size="sm" fw={500} style={{ whiteSpace: "nowrap" }}><ProjectName name={project.name} above={apart.get(project.id)} /></Text>{project.state === PROJECT_STATES.ready && <StorageBadge projectId={project.id} />}</Group> },
-  { key: "path", header: t("columns.path"), accessor: (project) => <PathText path={project.path} size="xs" c="dimmed" maw={220} /> },
+  { key: "path", header: t("columns.path"), sortable: true, sortValue: (project) => project.path, accessor: (project) => <PathText path={project.path} size="xs" c="dimmed" maw={220} /> },
   {
     key: "shifts",
     header: t("columns.shifts"),
     sortable: true,
-    sortValue: (project) => nowOf(project.id)?.running[0]?.lastActivityAt ?? nowOf(project.id)?.lastShift?.lastActivityAt ?? "",
+    sortValue: (project) => nowOf(project.id)?.running[0]?.lastActivityAt ?? nowOf(project.id)?.lastShift?.lastActivityAt ?? null,
     accessor: (project) => <NowCell now={nowOf(project.id)}>{(now) => <ProjectShifts now={now} />}</NowCell>,
   },
   { key: COMPUTER_COLUMN, header: t("columns.computer"), sortable: true, sortValue: (project) => nowOf(project.id)?.computer?.memory ?? null, accessor: (project) => <NowCell now={nowOf(project.id)}>{(now) => <ProjectComputer now={now} />}</NowCell> },
   { key: "waiting", header: t("columns.waiting"), sortable: true, sortValue: (project) => nowOf(project.id)?.openDecisions.total ?? 0, accessor: (project) => <NowCell now={nowOf(project.id)}>{(now) => <><ProjectDecisions now={now} /><ProjectFindings now={now} /></>}</NowCell> },
   { key: "plans", header: t("columns.plans"), sortable: true, sortValue: (project) => nowOf(project.id)?.plansWaiting.length ?? 0, accessor: (project) => <NowCell now={nowOf(project.id)}>{(now) => <ProjectPlans now={now} />}</NowCell> },
   { key: "drafts", header: t("columns.drafts"), sortable: true, sortValue: (project) => waitingDrafts(nowOf(project.id)), accessor: (project) => <NowCell now={nowOf(project.id)}>{(now) => <ProjectDrafts now={now} />}</NowCell> },
-  { key: "storage", header: t("columns.storage"), accessor: (project) => (project.state === PROJECT_STATES.ready ? <ProjectStorageLine projectId={project.id} /> : null) },
+  { key: "storage", header: t("columns.storage"), sortable: true, sortValue: (project) => bytesOf(project.id), accessor: (project) => (project.state === PROJECT_STATES.ready ? <ProjectStorageLine projectId={project.id} /> : null) },
   {
     key: "state",
     header: t("columns.state"),

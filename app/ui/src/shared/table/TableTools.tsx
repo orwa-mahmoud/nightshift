@@ -6,12 +6,11 @@ import { useTranslation } from "react-i18next";
 import { isComposing } from "@shared/hooks/composing";
 import bar from "../ui/page-bar.module.css";
 import { RELEASES_FOCUS } from "@shared/ui/releases-focus";
+import { SORT_ASCENDING, SORT_DESCENDING } from "./row-order";
 import type { ListFilters } from "./active-filters";
 
 const ICON = 18;
 const SEARCH_WIDTH = 220;
-const SORT_ASCENDING: SortDirection = "asc";
-const SORT_DESCENDING: SortDirection = "desc";
 
 /** A tool's look: quiet while it changes nothing, lit in the primary colour while it shapes the list. */
 const toolLook = (on: boolean) => (on ? { variant: "light" as const } : { variant: "subtle" as const, color: "gray" });

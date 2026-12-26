@@ -1,4 +1,4 @@
-import { DECISION_QUERY, DECISION_SORTS, DECISION_STATES, type DecisionSort, type DecisionState } from "@contracts/plans";
+import { DECISION_QUERY, DECISION_SORTS, DECISION_STATES, type DecisionState } from "@contracts/plans";
 import { useCallback, useMemo } from "react";
 import { useAddressParams } from "@shared/hooks/use-address-params";
 
@@ -15,9 +15,13 @@ export type Group = (typeof GROUPS)[number];
 export const ORDERS = ["asc", "desc"] as const;
 export type Order = (typeof ORDERS)[number];
 
-/** What the list can be sorted by: what the server sorts by, and the priority, whose order the catalog gives. */
-export const SORTS = [...DECISION_SORTS, "priority"] as const;
-export type Sort = DecisionSort | "priority";
+/** What the list can be sorted by. The page sorts the decisions of every project together. */
+export const SORTS = [...DECISION_SORTS, "priority", "project", "item", "answer", "by"] as const;
+export type Sort = (typeof SORTS)[number];
+
+/** What starts with its newest; everything else starts with its first, the most urgent for the priority. */
+const NEWEST_FIRST: readonly Sort[] = ["parked", "answered"];
+const firstOrder = (sort: Sort): Order => (NEWEST_FIRST.includes(sort) ? "desc" : "asc");
 
 /** How the list is drawn. */
 export const VIEWS = ["cards", "table"] as const;
@@ -98,8 +102,11 @@ const SHAPES: readonly string[] = [FILTER_PARAMS.sort, FILTER_PARAMS.order, FILT
 
 const oneOf = <T extends string>(choices: readonly T[], value: string | null, fallback: T): T => (choices as readonly string[]).includes(value ?? "") ? (value as T) : fallback;
 
+const sortIn = (params: URLSearchParams): Sort => oneOf(SORTS, params.get(FILTER_PARAMS.sort), DEFAULT_FILTERS.sort);
+
 const read = (params: URLSearchParams): DecisionFilters => {
   const text = (name: keyof typeof FILTER_PARAMS): string => params.get(FILTER_PARAMS[name]) ?? "";
+  const sort = sortIn(params);
   return {
     state: oneOf(STATE_CHOICES, params.get(FILTER_PARAMS.state), DEFAULT_FILTERS.state),
     words: text("words"),
@@ -113,8 +120,8 @@ const read = (params: URLSearchParams): DecisionFilters => {
     parkedTo: text("parkedTo"),
     answeredFrom: text("answeredFrom"),
     answeredTo: text("answeredTo"),
-    sort: oneOf(SORTS, params.get(FILTER_PARAMS.sort), DEFAULT_FILTERS.sort),
-    order: oneOf(ORDERS, params.get(FILTER_PARAMS.order), DEFAULT_FILTERS.order),
+    sort,
+    order: oneOf(ORDERS, params.get(FILTER_PARAMS.order), firstOrder(sort)),
     group: oneOf(GROUPS, params.get(FILTER_PARAMS.group), DEFAULT_FILTERS.group),
     view: oneOf(VIEWS, params.get(FILTER_PARAMS.view), DEFAULT_FILTERS.view),
   };
@@ -122,7 +129,8 @@ const read = (params: URLSearchParams): DecisionFilters => {
 
 /**
  * The page's filters, read from its address and written back to it, so a link opens the same view
- * and Back undoes a choice. A choice equal to the default leaves the address. Clear lets go of every
+ * and Back undoes a choice. A choice equal to the default leaves the address, and something new to sort
+ * by starts in its own order unless one comes with it. Clear lets go of every
  * filter and of the words, the state the page starts with among them, so every decision shows.
  */
 export const useDecisionFilters = (): { readonly filters: DecisionFilters; readonly set: (change: Partial<DecisionFilters>) => void; readonly clear: () => void } => {
@@ -139,9 +147,11 @@ export const useDecisionFilters = (): { readonly filters: DecisionFilters; reado
           next.set(FILTER_PARAMS.shift, former);
         }
         for (const [name, value] of Object.entries(change) as [keyof DecisionFilters, string][]) {
-          if (value === DEFAULT_FILTERS[name]) next.delete(FILTER_PARAMS[name]);
+          if (name !== "order" && value === DEFAULT_FILTERS[name]) next.delete(FILTER_PARAMS[name]);
           else next.set(FILTER_PARAMS[name], value);
         }
+        if (change.sort !== undefined && change.order === undefined) next.delete(FILTER_PARAMS.order);
+        if (next.get(FILTER_PARAMS.order) === firstOrder(sortIn(next))) next.delete(FILTER_PARAMS.order);
         return next;
       });
     },
@@ -162,9 +172,9 @@ export const useDecisionFilters = (): { readonly filters: DecisionFilters; reado
 export const leavesSomeOut = (filters: DecisionFilters): boolean =>
   [filters.words, filters.project, filters.shift, filters.item, filters.by, filters.priorities, filters.tags, filters.parkedFrom, filters.parkedTo, filters.answeredFrom, filters.answeredTo].some((value) => value !== "");
 
-/** The decisions request the filters ask one project for: real decisions only, notices are read apart. */
+/** The decisions request the filters ask one project for: real decisions only, notices are read apart. The page sorts the answers. */
 export const decisionQuery = (filters: DecisionFilters): string => {
-  const query = new URLSearchParams({ [DECISION_QUERY.kind]: "decision", [DECISION_QUERY.sort]: filters.sort === "priority" ? DEFAULT_FILTERS.sort : filters.sort, [DECISION_QUERY.order]: filters.order });
+  const query = new URLSearchParams({ [DECISION_QUERY.kind]: "decision" });
   if (filters.state !== ALL_STATES) query.set(DECISION_QUERY.state, filters.state);
   for (const name of ["shift", "item", "by", "parkedFrom", "parkedTo", "answeredFrom", "answeredTo", "words"] as const) {
     if (filters[name] !== "") query.set(DECISION_QUERY[name], filters[name]);

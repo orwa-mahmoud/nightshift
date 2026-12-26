@@ -114,7 +114,7 @@ const ShiftList = ({ projectId, shifts }: Readonly<{ projectId: string; shifts: 
   const columns = useMemo<ColumnInput<ShiftComputerUse>[]>(
     () => [
       { key: "title", header: t("board.shift"), sortable: true, sortValue: (shift) => shift.title, accessor: titleCell },
-      { key: "now", header: t("computer.nowColumn"), accessor: nowCell },
+      { key: "now", header: t("computer.nowColumn"), sortable: true, sortValue: ({ now }) => now?.memory, accessor: nowCell },
       ...MEASURES.map((measure) => ({
         key: measure,
         header: name(measure),

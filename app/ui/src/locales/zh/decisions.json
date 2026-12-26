@@ -113,7 +113,11 @@
     "shift": "班次",
     "title": "标题",
     "state": "状态",
-    "priority": "优先级"
+    "priority": "优先级",
+    "project": "项目",
+    "item": "条目",
+    "answer": "回答",
+    "by": "回答者"
   },
   "group": {
     "none": "一个列表",

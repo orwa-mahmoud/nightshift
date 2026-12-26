@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../test/render";
 import { DecisionFilterBar, type FilterOptions } from "./DecisionFilterBar";
 import { DEFAULT_FILTERS, type DecisionFilters } from "./filters";
@@ -18,7 +18,7 @@ it("keeps what is typed while a long list is still drawn for the words before", 
       asked.push(change);
       draw = () => { setFilters((now) => ({ ...now, ...change })); };
     };
-    return <DecisionFilterBar filters={filters} onChange={onChange} onClear={() => { setFilters(DEFAULT_FILTERS); }} options={OPTIONS} showProject={false} />;
+    return <DecisionFilterBar filters={filters} onChange={onChange} onSort={vi.fn()} onClear={() => { setFilters(DEFAULT_FILTERS); }} options={OPTIONS} showProject={false} />;
   };
   renderWithProviders(<Page />);
   await userEvent.click(screen.getByRole("button", { name: "Search" }));

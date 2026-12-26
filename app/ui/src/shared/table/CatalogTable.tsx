@@ -1,7 +1,7 @@
 import type { AgentSession } from "@adapttable/ai";
 import { tableAgent } from "@adapttable/ai-react";
 import { loadLabels } from "@adapttable/i18n";
-import { type ColumnInput, createMemoryAdapter, DataTable, PaginationFooter, type TableLabels } from "@adapttable/mantine";
+import { type ColumnInput, DataTable, PaginationFooter, type TableLabels } from "@adapttable/mantine";
 import { filters, type TableLink, usePagination, useTableLink, useViews, views } from "@adapttable/react/features";
 import { IconLayoutGrid, IconTable } from "@tabler/icons-react";
 import classes from "./catalog-table.module.css";
@@ -12,7 +12,7 @@ import { ActiveFilters } from "./ActiveFilters";
 import type { ListFilters } from "./active-filters";
 import { OpenableCard } from "./CardTitle";
 import { useColumnFilters } from "./column-filters";
-import { useTableAddress } from "./use-table-address";
+import { type PageOrder, useOrderedAddress, useTableAddress } from "./use-table-address";
 import type { ActionKind } from "@contracts/catalog";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { Group, Paper, Stack, useDirection } from "@mantine/core";
@@ -148,6 +148,8 @@ interface Props<TRow> {
    * its address); the list's own layout switch is then left out.
    */
   readonly layout?: string;
+  /** The order the page keeps itself, for a list whose page brings its own tools: the heads show it and set it. */
+  readonly order?: PageOrder;
   /** The list is long and looked through by name: it opens as the table and its rows come in pages. */
   readonly paged?: boolean;
   /** The columns the sort menu starts with the highest of, such as how much a shift used. */
@@ -170,7 +172,7 @@ const Pager = ({ pages: { defaultLimit, total, ...pages }, labels }: Readonly<{ 
  * filter is marked `external` gets a place in the filter menu. The page's own list keeps its sorting and filters in
  * the address as they are; a list that is one part of the page keeps them under its own name, apart from the page's.
  */
-export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick, label, card, toolsIn = "bar", layout, paged = false, highestFirst = NO_COLUMNS }: Readonly<Props<TRow>>) => {
+export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick, label, card, toolsIn = "bar", layout, order, paged = false, highestFirst = NO_COLUMNS }: Readonly<Props<TRow>>) => {
   const { i18n } = useTranslation();
   const { dir } = useDirection();
   const [session, setSession] = useState<AgentSession | null>(null);
@@ -181,8 +183,8 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
   const filterKeys = useMemo(() => filterKeysOf(columns), [columns]);
   const narrowed = useColumnFilters(link, filterKeys);
   const address = useTableAddress();
-  // A page that brings its own tools keeps their choices in its address itself.
-  const [apart] = useState(() => createMemoryAdapter());
+  // A page that brings its own tools keeps their choices in its address itself, the order among them.
+  const apart = useOrderedAddress(order);
   const features = useMemo(
     () => [
       tableAgent({ tableId, writePolicy: "deny", bridge: { attach: setSession } }),
@@ -237,7 +239,7 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
       classNames={TABLE_CLASSES}
       {...(renderCard === undefined ? {} : { renderCard })}
       {...(labels === undefined ? {} : { labels })}
-      {...(toolsIn === "bar" ? {} : { urlKey: tableId })}
+      {...(toolsIn === "list" ? { urlKey: tableId } : {})}
       {...rowPress}
       />
       {paged && pages.ready && <Pager pages={pages} labels={labels} />}

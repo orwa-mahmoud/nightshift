@@ -4,6 +4,8 @@ import { Anchor, Badge, Code, Group, Paper, Stack, Table, Text, VisuallyHidden }
 import { useFormat } from "@shared/format";
 import { InlineText } from "@shared/markdown/InlineText";
 import { recordFileUrl } from "@shared/records/paths";
+import { SortHead } from "@shared/table/SortHead";
+import { useRowOrder } from "@shared/table/use-row-order";
 import { withKeys } from "@shared/ui/keys";
 import { STRATEGIES, type Strategy } from "@contracts/timeline";
 import classes from "./competitions.module.css";
@@ -130,10 +132,23 @@ const Votes = ({ strategy, result, count }: Readonly<{ strategy: Strategy } & No
 /** Whether a candidate is there to be taken: its Builder ended, whatever it left. */
 const isMade = ({ state }: CompetitionAgent): boolean => state === CANDIDATE_STATES.ended || state === CANDIDATE_STATES.stopped;
 
+/** The columns of a competition's candidates. */
+const CANDIDATE_COLUMNS = ["candidate", "by", "state", "branch", "commits", "account"] as const;
+/** The one that only leads to a file. */
+const ACCOUNT_COLUMN = "account";
+
 /** One item's competition: what it asked for, each candidate, the judges, the verdict in force and the ones before it. */
 const ItemCompetitionCard = ({ projectId, shift, competition }: Readonly<{ projectId: string; shift: ShiftDetail; competition: ItemCompetition }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const judgeWords = useJudgeWords(projectId);
+  const seatWords = useSeatWords(projectId);
+  const { rows: candidates, head } = useRowOrder(competition.candidates, {
+    candidate: ({ number }) => number,
+    by: ({ seat }) => (seat === "" ? t("competition.ownBuilder") : seatWords(seat)),
+    state: ({ state }) => t(`competition.states.${state}`),
+    branch: ({ branch }) => branch || null,
+    commits: ({ commits }) => (commits === "" ? null : Number(commits)),
+  });
   const item = shift.items.find((each) => each.id === competition.itemId);
   const chosen = competition.verdicts.findLast((verdict) => verdict.standing === VERDICT_STANDINGS.chosen);
   const shown = chosen ?? competition.verdicts.at(-1);
@@ -163,13 +178,13 @@ const ItemCompetitionCard = ({ projectId, shift, competition }: Readonly<{ proje
         <Table verticalSpacing={4} withRowBorders={false} className={classes.candidates}>
           <Table.Thead>
             <Table.Tr>
-              {(["candidate", "by", "state", "branch", "commits", "account"] as const).map((column) => (
-                <Table.Th key={column}>{t(`competition.columns.${column}`)}</Table.Th>
-              ))}
+              {CANDIDATE_COLUMNS.map((column) =>
+                column === ACCOUNT_COLUMN ? <Table.Th key={column}>{t(`competition.columns.${column}`)}</Table.Th> : <SortHead key={column} head={head(column)}>{t(`competition.columns.${column}`)}</SortHead>,
+              )}
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {competition.candidates.map((candidate) => (
+            {candidates.map((candidate) => (
               <CandidateRow key={candidate.number} projectId={projectId} candidate={candidate} taken={chosen?.take === candidate.number} />
             ))}
           </Table.Tbody>

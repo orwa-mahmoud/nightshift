@@ -16,7 +16,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import styles from "./decisions.module.css";
 import { useActiveDecisionFilters } from "./active-filters";
-import { DEFAULT_FILTERS, type DecisionFilters, GROUPS, SORTS, STATE_CHOICES, type StateChoice, VIEWS, WIDER } from "./filters";
+import { DEFAULT_FILTERS, type DecisionFilters, GROUPS, type Order, type Sort, SORTS, STATE_CHOICES, type StateChoice, VIEWS, WIDER } from "./filters";
 
 /** What each narrowing filter can be set to, from the decisions there are. */
 export interface FilterOptions {
@@ -61,6 +61,8 @@ const StateFilter = ({ value, onChange }: Readonly<{ value: StateChoice; onChang
 interface Props {
   readonly filters: DecisionFilters;
   readonly onChange: (change: Partial<DecisionFilters>) => void;
+  /** Sorts by something else, in the order that starts with, or by the same the other way round. */
+  readonly onSort: (sort: Sort, order: Order) => void;
   readonly onClear: () => void;
   readonly options: FilterOptions;
   /** Whether the list spans projects, so a project can be chosen and grouped by. */
@@ -71,7 +73,7 @@ interface Props {
  * The Decisions page's controls, in the page's bar as on every list: the order and the grouping, the
  * filters with the state first among them, the layout and the search. Every choice goes to the page's address.
  */
-export const DecisionFilterBar = ({ filters, onChange, onClear, options, showProject }: Readonly<Props>) => {
+export const DecisionFilterBar = ({ filters, onChange, onSort, onClear, options, showProject }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
   const { t: tCommon } = useTranslation();
   const clearButton = useClearButtons();
@@ -117,10 +119,10 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
       <InPageBar slot="tools">
         <ShapeTools>
           <SortMenu
-            options={SORTS.map((sort) => ({ value: sort, label: t(`sort.${sort}`) }))}
+            options={SORTS.filter((sort) => showProject || sort !== "project").map((sort) => ({ value: sort, label: t(`sort.${sort}`) }))}
             value={filters.sort}
             direction={filters.order}
-            onChange={(sort, order) => { onChange({ sort: SORTS.find((each) => each === sort) ?? DEFAULT_FILTERS.sort, order }); }}
+            onChange={(sort, order) => { onSort(SORTS.find((each) => each === sort) ?? DEFAULT_FILTERS.sort, order); }}
             group={{
               options: GROUPS.filter((group) => showProject || group !== "project").map((group) => ({ value: group, label: t(`group.${group}`) })),
               value: filters.group,

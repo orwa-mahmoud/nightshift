@@ -1,9 +1,14 @@
 import type { UrlStateAdapter } from "@adapttable/mantine";
+import type { SortDirection } from "@adapttable/react/features";
 import { useAddressParams } from "@shared/hooks/use-address-params";
 import { useLayoutEffect, useState } from "react";
+import { reversed, SORT_ASCENDING, SORT_DESCENDING } from "./row-order";
 
 /** The name a page's own table keeps the words searched for under. */
 export const SEARCH_PARAM = "q";
+/** The names a table keeps the column it is sorted by, and which way, under. */
+const COLUMN_PARAM = "sortBy";
+const DIRECTION_PARAM = "sortDir";
 
 /** The search of an address as a table reads and writes it, and the way a new one reaches the table. */
 const tableAddress = (first: string) => {
@@ -60,6 +65,46 @@ export const useTableAddress = (): UrlStateAdapter => {
     address.sendWith((next, isStep) => { change(() => new URLSearchParams(next), { replace: !isStep }); });
     return () => { address.sendWith(null); };
   }, [address, change]);
+  useLayoutEffect(() => { address.arrive(search); }, [address, search]);
+  return address.adapter;
+};
+
+/** The order of a list a page sorts itself: the column that shows it, which way, and what a press on a head asks for. */
+export interface PageOrder {
+  readonly column: string;
+  readonly direction: SortDirection;
+  readonly onChange: (column: string, direction: SortDirection) => void;
+}
+
+/**
+ * Where a table keeps its choices when the page keeps the order: each stays with the table, but its
+ * heads show the page's order and a press on one changes that. Several tables of one page, such as
+ * its groups, are then always in one order. The page's list has one at all times, so where a table
+ * would let go of the order it turns round.
+ */
+export const useOrderedAddress = (order: PageOrder | undefined): UrlStateAdapter => {
+  const [own, setOwn] = useState("");
+  const params = new URLSearchParams(own);
+  if (order !== undefined) {
+    params.set(COLUMN_PARAM, order.column);
+    params.set(DIRECTION_PARAM, order.direction);
+  }
+  const search = params.toString();
+  const [address] = useState(() => tableAddress(search));
+  useLayoutEffect(() => {
+    address.sendWith((next) => {
+      const chosen = new URLSearchParams(next);
+      const column = chosen.get(COLUMN_PARAM);
+      const direction = chosen.get(DIRECTION_PARAM) === SORT_DESCENDING ? SORT_DESCENDING : SORT_ASCENDING;
+      chosen.delete(COLUMN_PARAM);
+      chosen.delete(DIRECTION_PARAM);
+      setOwn(chosen.toString());
+      if (order === undefined) return;
+      if (column === null) order.onChange(order.column, reversed(order.direction));
+      else if (column !== order.column || direction !== order.direction) order.onChange(column, direction);
+    });
+    return () => { address.sendWith(null); };
+  }, [address, order]);
   useLayoutEffect(() => { address.arrive(search); }, [address, search]);
   return address.adapter;
 };

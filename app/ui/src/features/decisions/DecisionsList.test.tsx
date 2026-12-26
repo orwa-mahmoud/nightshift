@@ -597,6 +597,38 @@ describe("the decisions list", () => {
     expect(Object.fromEntries(new URLSearchParams(router.state.location.search))).toEqual({ state: "all", sort: "title", order: "asc", group: "state", view: "table" });
   });
 
+  it("sorts every group from one group's header, turns the order round on another press, and shows it in the sort menu", async () => {
+    const rows = [
+      { ...DECISION, id: "lo1w", title: "Low one", priority: "low", shift: "alpha", state: "open" as const },
+      { ...DECISION, id: "hi1h", title: "High one", priority: "high", shift: "alpha", state: "open" as const },
+      { ...DECISION, id: "lo2w", title: "Low two", priority: "low", shift: "beta", state: "open" as const },
+      { ...DECISION, id: "hi2h", title: "High two", priority: "high", shift: "beta", state: "open" as const },
+    ];
+    stubFetch(serve(rows));
+    const router = open("/decisions?group=shift&view=table", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
+    const listed = () => screen.getAllByTestId("decision-group").map((group) => within(group).getAllByRole("row").slice(1).map((row) => rows.find(({ title }) => row.textContent.includes(title))?.title));
+    await waitFor(() => { expect(screen.getAllByRole("table")).toHaveLength(2); });
+    const press = async () => {
+      const [first] = screen.getAllByRole("table");
+      if (first === undefined) throw new Error("the first group's table is missing");
+      await userEvent.click(within(first).getByRole("button", { name: /Priority and tags/ }));
+    };
+    await press();
+    await waitFor(() => { expect(listed()).toEqual([["High one", "Low one"], ["High two", "Low two"]]); });
+    expect(screen.getAllByRole("columnheader", { name: /Priority and tags/ }).map((head) => head.getAttribute("aria-sort"))).toEqual(["ascending", "ascending"]);
+    await press();
+    await waitFor(() => { expect(listed()).toEqual([["Low one", "High one"], ["Low two", "High two"]]); });
+    expect(Object.fromEntries(new URLSearchParams(router.state.location.search))).toMatchObject({ sort: "priority", order: "desc" });
+    // A table on its own lets go of the order at a third press; the page always has one, so it turns round again.
+    await press();
+    await waitFor(() => { expect(listed()).toEqual([["High one", "Low one"], ["High two", "Low two"]]); });
+
+    await userEvent.click(screen.getByRole("button", { name: "Sort" }));
+    expect(await screen.findByRole("menuitem", { name: "Priority" })).toHaveAttribute("aria-current", "true");
+    await userEvent.click(screen.getByRole("menuitem", { name: "Title" }));
+    await waitFor(() => { expect(screen.getAllByRole("columnheader", { name: /^Decision/ }).map((head) => head.getAttribute("aria-sort"))).toEqual(["ascending", "ascending"]); });
+  });
+
   it("takes no words into an answer while it is on its way", async () => {
     stubFetch(serve([DECISION, SECOND]));
     open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);

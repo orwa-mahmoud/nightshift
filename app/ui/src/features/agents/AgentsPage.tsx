@@ -135,13 +135,15 @@ const entryColumns = (t: AgentsT, nameOf: ReturnType<typeof useEntryName>): Colu
     {
       key: "version",
       header: t("columns.installed"),
+      sortable: true,
+      sortValue: ({ agent }) => agent.query.data?.version,
       accessor: (entry) => (hasFailed(entry) ? <AgentFailure entry={entry} /> : <EntryCell entry={entry}>{(agent) => installedText(t, agent)}</EntryCell>),
     },
     {
       key: "connection",
       header: t("columns.connection"),
       sortable: true,
-      sortValue: (entry) => kindOf(entry) ?? "",
+      sortValue: (entry) => kindOf(entry) ?? null,
       filter: {
         type: "select",
         external: true,
@@ -151,7 +153,7 @@ const entryColumns = (t: AgentsT, nameOf: ReturnType<typeof useEntryName>): Colu
       accessor: (entry) => <EntryCell entry={entry}>{(agent, connection) => <ConnectionBadges agent={agent} connection={connection} />}</EntryCell>,
     },
     { key: "models", header: t("columns.models"), sortable: true, sortValue: ({ connection }) => connection?.models.length ?? 0, accessor: (entry) => <EntryCell entry={entry}>{(agent, connection) => modelsText(t, agent, connection)}</EntryCell> },
-    { key: "plugin", header: t("columns.plugin"), accessor: (entry) => <EntryCell entry={entry}>{(agent) => <PluginState agent={agent} />}</EntryCell> },
+    { key: "plugin", header: t("columns.plugin"), sortable: true, sortValue: ({ agent }) => agent.query.data?.plugin.version, accessor: (entry) => <EntryCell entry={entry}>{(agent) => <PluginState agent={agent} />}</EntryCell> },
   ];
 };
 

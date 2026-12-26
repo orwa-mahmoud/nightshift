@@ -2,6 +2,9 @@ import { classNames } from "@core/class-names";
 import { NAMESPACES } from "@core/constants";
 import { Anchor, Group, Paper, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
+import { SORT_DESCENDING } from "@shared/table/row-order";
+import { SortHead } from "@shared/table/SortHead";
+import { type RowOrder, useRowOrder } from "@shared/table/use-row-order";
 import page from "@shared/ui/page.module.css";
 import surfaces from "@shared/ui/surfaces.module.css";
 import { IconChartBar } from "@tabler/icons-react";
@@ -23,35 +26,50 @@ const Figure = ({ label, dimmed = false, children }: Readonly<{ label: string; d
   </td>
 );
 
-/** One ranked view of usage: each row's working time as a bar against the longest, then its figures. */
+/** The columns after the bar, each a figure. */
+const FIGURES = ["working", "paused", "input", "output"] as const;
+type Column = "name" | (typeof FIGURES)[number];
+/** The order the rows come in. */
+const LONGEST_FIRST: RowOrder<Column> = { column: "working", direction: SORT_DESCENDING };
+
+/** One ranked view of usage: each row's working time as a bar against the longest, then its figures. The longest comes first until a head is pressed. */
 export const UsageBoard = ({ title, nameHeader, unnamed, entries, footer }: Readonly<{ title: string; nameHeader: string; unnamed: string; entries: readonly UsageEntry[]; footer?: ReactNode }>) => {
   const { t } = useTranslation(NAMESPACES.usage);
   const { t: tAgents } = useTranslation(NAMESPACES.agents);
   const format = useFormat();
   const longest = Math.max(1, ...entries.map((entry) => entry.totals.workingSeconds ?? 0));
+  const { rows, order, head } = useRowOrder<UsageEntry, Column>(entries, {
+    name: (entry) => entry.name ?? unnamed,
+    working: ({ totals }) => totals.workingSeconds,
+    paused: ({ totals }) => totals.pausedSeconds,
+    input: ({ totals }) => totals.input,
+    output: ({ totals }) => totals.output,
+  }, LONGEST_FIRST);
+  const isLongestFirst = order?.column === LONGEST_FIRST.column && order.direction === LONGEST_FIRST.direction;
   const figure = (value: number | null) => (value === null ? <Text span c="dimmed">{t("notRecorded")}</Text> : format.number(value));
   return (
     <Paper className={classNames(page.board, surfaces.solid)}>
       <Group gap="xs" mb="md">
         <IconChartBar size={18} color="var(--mantine-primary-color-filled)" />
         <Text fw={600}>{title}</Text>
-        <Text size="sm" c="dimmed">
-          {t("board.order")}
-        </Text>
+        {isLongestFirst && (
+          <Text size="sm" c="dimmed">
+            {t("board.order")}
+          </Text>
+        )}
       </Group>
       <table className={classes.table} aria-label={title}>
         <thead>
           <tr className={classes.head}>
-            <th scope="col">{nameHeader}</th>
-            <th scope="col">{t("board.share")}</th>
-            <th scope="col" className={classes.figure}>{t("columns.working")}</th>
-            <th scope="col" className={classes.figure}>{t("columns.paused")}</th>
-            <th scope="col" className={classes.figure}>{t("columns.input")}</th>
-            <th scope="col" className={classes.figure}>{t("columns.output")}</th>
+            <SortHead plain head={head("name")}>{nameHeader}</SortHead>
+            <th scope="col" className={classes.share}>{t("board.share")}</th>
+            {FIGURES.map((column) => (
+              <SortHead key={column} plain className={classes.figure} head={head(column)}>{t(`columns.${column}`)}</SortHead>
+            ))}
           </tr>
         </thead>
         <tbody>
-          {entries.map((entry) => (
+          {rows.map((entry) => (
             <tr key={entry.key} className={classes.row} data-testid="usage-row">
               <th scope="row" className={classes.name}>
                 <Group gap={8} wrap="nowrap">
