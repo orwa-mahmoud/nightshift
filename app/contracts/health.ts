@@ -536,7 +536,7 @@ export interface StorageTree {
   readonly standing: StorageStanding;
 }
 
-/** How much room a project's Nightshift folder takes, as the Health page and the Projects badge read it. */
+/** How much room a project's Nightshift folder takes, as the Health page, the Projects badge and the size line read it. */
 export interface ProjectStorage {
   readonly state: StorageState;
   readonly bytes: number | null;

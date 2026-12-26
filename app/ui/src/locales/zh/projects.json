@@ -144,7 +144,8 @@
     "waiting": "等待你处理",
     "plans": "计划",
     "drafts": "草稿",
-    "computer": "电脑占用"
+    "computer": "电脑占用",
+    "storage": "存储"
   },
   "add": {
     "open": "添加项目",
@@ -304,6 +305,8 @@
   },
   "storage": {
     "warn": "{{size}}，超过提醒限度",
-    "alert": "{{size}}，超过警告限度"
+    "alert": "{{size}}，超过警告限度",
+    "used": "已用 {{size}}",
+    "unread": "无法读取这个项目的 Nightshift 文件夹。"
   }
 }
