@@ -39,6 +39,15 @@ const TIME: &str = r"(?:[ T](?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?(?: ?
 /// The header field that holds a record's priority, and the one that holds its tags.
 pub const PRIORITY: &str = "priority";
 
+/// The default a question ships with: a `**Default:**` line of its own, or `· Default:` after the
+/// question, as the app reads it.
+static DEFAULT_APPLIED: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)(?:^|\n|·)[ \t]*(?:\*\*)?default(?: applied)?(?:\*\*)?:(?:\*\*)?[ \t]*(\S[^\n]*)",
+    )
+    .expect("compiles")
+});
+
 /// Whether a record with this `kind` and title is a notice, in either form it has been written:
 /// `kind: notice`, or the older `[notice]` title, whatever kind and status that record carries.
 /// A notice is information: it is never a question, open or answered.
@@ -64,6 +73,19 @@ pub struct Bullet {
 #[must_use]
 pub fn is_marker(line: &str) -> bool {
     MARKER.is_match(line)
+}
+
+/// The default the decision file `text` applies until it is answered; empty when it names none.
+/// Answers under `## Answer` are left out, as the app leaves them out.
+#[must_use]
+pub fn applied_default(text: &str) -> String {
+    let text = text.replace("\r\n", "\n");
+    let asked = text.split(ANSWER_HEADING).next().unwrap_or_default();
+    DEFAULT_APPLIED
+        .captures(asked)
+        .and_then(|found| found.get(1))
+        .map(|written| written.as_str().trim().to_owned())
+        .unwrap_or_default()
 }
 
 /// Read a bullet, or an entry under a heading of its own, which titles it. A line break and the
@@ -418,6 +440,27 @@ mod tests {
                 text.to_owned()
             )
         );
+    }
+
+    #[test]
+    fn a_default_is_read_after_the_question_or_on_a_line_of_its_own() {
+        let read =
+            |said: &str| applied_default(&format!("---\nstatus: open\n---\n# Which?\n\n{said}\n"));
+        assert_eq!(
+            read("Keep it? · Default: the first one, because it is shorter"),
+            "the first one, because it is shorter"
+        );
+        assert_eq!(read("**Default:** keep them."), "keep them.");
+        assert_eq!(read("Default: left as it is"), "left as it is");
+        assert_eq!(
+            read("It stops. · default applied: only from Git"),
+            "only from Git"
+        );
+        assert_eq!(read("Nothing is named here."), "");
+        assert_eq!(read("Default taken: keep it"), "");
+        let answered =
+            "---\nstatus: approved\n---\n# Which?\n\nKeep it?\n\n## Answer\n\nDefault: too late\n";
+        assert_eq!(applied_default(answered), "");
     }
 
     #[test]
