@@ -165,11 +165,19 @@ fn work_beside_an_item_still_open_is_counted_with_it() {
     s.work(100);
     s.finish(TWO);
     s.pulse();
+    sleep(Duration::from_millis(1100));
     s.tick(&[TWO]);
     s.pulse();
     assert_eq!((s.input(ONE), s.input(TWO)), (100, 0));
-    let words = "counted with “1. One.”".to_owned();
-    assert_eq!(s.cells(TWO), (words.clone(), words));
+    // The time from the second's receipt to its tick is its own.
+    let own = s.seconds(TWO);
+    assert!(own >= 1);
+    let (tokens, time) = s.cells(TWO);
+    assert!(tokens.starts_with("input 0 · "), "{tokens}");
+    assert_eq!(
+        time,
+        format!("{own}s working · the rest counted with “1. One.”")
+    );
     assert_eq!(s.all(), s.spent);
 }
 
