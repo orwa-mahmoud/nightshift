@@ -70,8 +70,13 @@ it. The command is [`ns purge-workspace`](commands.md#terminal-controls).
 
 The **More actions** button at the top of a page holds what you can do on that page, or on the tab of a
 project you are on: **Plans** starts a conversation that plans work or runs a plan, **Shifts** one that
-reviews a shift. The filter button beside the search narrows the list, and carries a dot while it does. Tick
-cards in a list, and the buttons for the ones you chose appear above it.
+reviews a shift. Tick cards in a list, and the buttons for the ones you chose appear above it.
+
+The filter button beside the search narrows the list, and carries a dot while it does. Every active filter is
+named above the list, the ones a page opens with included, each with a button that removes it; **Clear all** removes
+them all and shows everything. In a table, press a column's header to sort by it, and again to turn the order
+round. The sort button holds the same choice. On **Decisions** it also groups the list, and a press on a group's
+heading closes or opens the group.
 
 **Your name** is in **Settings**, under **The app**: the name on every decision you answer, receipt you
 review, plan you record and shift you start. While it is empty, Git's name is used and shown there. Name your
