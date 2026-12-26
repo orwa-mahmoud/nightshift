@@ -11,7 +11,7 @@ import { LABEL_ACTION } from "@shared/decisions/DecisionLabels";
 import { refreshDecisions } from "@shared/decisions/refresh";
 import { labelKeyOf } from "@shared/labels/use-labels";
 import { NEW_PLAN_ARGUMENT, planMeant } from "@shared/plans/plan-argument";
-import { useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { decisionOf, readDecisions } from "./queries";
 import { answeredIn, keepWalk, walkNow } from "./walk";
 import { DECISION, FIELDS, labelsOf } from "./action-fields";
@@ -22,6 +22,28 @@ export const NOTICE_DISMISS = "notice.dismiss";
 
 /** How long a conversation's answer stays filled in on the page before it is saved, so the person sees what is sent. */
 const SEEN_MS = 700;
+
+type Arguments = Readonly<Record<string, unknown>>;
+
+/** Where a call sends the correction of a reject: the drafts, the plan it names, or nowhere yet. */
+const correctionOf = (args: Arguments): AnswerFields["correction"] => {
+  if (args.answer !== "reject") return "";
+  if (args.draft === true) return "draft";
+  return textArgument(args.plan) === "" ? "" : "plan";
+};
+
+/** The answer a call gives, with its plan and its priority looked up; what it still has to say is an error. */
+const answerOf = async (client: QueryClient, projectId: string, decisionId: string, args: Arguments): Promise<AnswerFields> => {
+  const note = textArgument(args.note);
+  if (args.answer === "answer" && note.trim() === "") throw new Error("an answer in words needs them in note");
+  // Read only where the answer depends on the record: a priority it has, or a finished shift.
+  const current = args.priority !== undefined || args.answer === "reject" ? await decisionOf(client, projectId, decisionId) : undefined;
+  const priority = args.priority === undefined ? null : labelKeyOf((await labelsOf(client, projectId)).priorities, textArgument(args.priority), "priority", [current?.priority ?? null]);
+  const correction = correctionOf(args);
+  const plan = args.answer === "follow-up" || correction === "plan" ? await planMeant(client, projectId, textArgument(args.plan), args.newPlan) : "";
+  if (args.answer === "reject" && correction === "" && current?.shiftFinished === true) throw new Error("say where the correction goes: a plan, or the drafts");
+  return { answer: args.answer as Answer, note, plan, priority, correction };
+};
 
 /**
  * What a click and a conversation do with decisions, on every page: answer one, rank it, and go
@@ -46,18 +68,8 @@ export const DecisionActions = ({ beside }: Readonly<{ beside: (onBehalf: OnBeha
       run: async (args, signal, onBehalf) => {
         const projectId = requiredTextArgument(args, "projectId");
         const decisionId = requiredTextArgument(args, "decisionId");
-        if (args.answer === "answer" && textArgument(args.note).trim() === "") throw new Error("an answer in words needs them in note");
         const key = `${projectId}-${decisionId}`;
-        // Read only where the answer depends on the record: a priority it has, or a finished shift.
-        const current = args.priority !== undefined || args.answer === "reject" ? await decisionOf(client, projectId, decisionId) : undefined;
-        const priority = args.priority === undefined ? null : labelKeyOf((await labelsOf(client, projectId)).priorities, textArgument(args.priority), "priority", [current?.priority ?? null]);
-        const toDraft = args.answer === "reject" && args.draft === true;
-        const wantsPlan = args.answer === "follow-up" || (args.answer === "reject" && !toDraft && textArgument(args.plan) !== "");
-        const plan = wantsPlan ? await planMeant(client, projectId, textArgument(args.plan), args.newPlan) : "";
-        if (args.answer === "reject" && current?.shiftFinished === true && !toDraft && plan === "") {
-          throw new Error("say where the correction goes: a plan, or the drafts");
-        }
-        const fields: AnswerFields = { answer: args.answer as Answer, note: textArgument(args.note), plan, priority, correction: toDraft ? "draft" : plan !== "" && args.answer === "reject" ? "plan" : "" };
+        const fields = await answerOf(client, projectId, decisionId, args);
         const before = walkNow();
         if (onBehalf.agent !== null && before?.at === key) {
           keepWalk({ ...before, forms: { ...before.forms, [key]: fields } });
@@ -65,8 +77,8 @@ export const DecisionActions = ({ beside }: Readonly<{ beside: (onBehalf: OnBeha
           signal.throwIfAborted();
         }
         try {
-          if (priority !== null) await setLabels(projectId, decisionId, { priority });
-          const result = await answerDecision(projectId, decisionId, fields.answer, fields.note, fields.plan, args.change === true, toDraft);
+          if (fields.priority !== null) await setLabels(projectId, decisionId, { priority: fields.priority });
+          const result = await answerDecision(projectId, decisionId, fields.answer, fields.note, fields.plan, args.change === true, fields.correction === "draft");
           const walk = walkNow();
           if (walk?.order.includes(key) !== true) return result;
           const decisions = await readDecisions(client, walk.projectId);

@@ -369,6 +369,24 @@ fn look(site: &Site, agent: &str, repository: &str, record: &Path, when: When) -
     looked
 }
 
+/// Write what came of `looked` into its worktree's record; `why` says why it stays, and is empty for
+/// one that went.
+fn keep(record: &Path, looked: &Looked, why: &str) -> std::io::Result<()> {
+    let key = match &looked.fate {
+        Fate::Kept(why) => why.key(),
+        _ => "",
+    };
+    records::set(record, KEPT, why)?;
+    records::set(record, NEXT, &looked.next().unwrap_or_default())?;
+    records::set(record, WHY, key)?;
+    records::set(record, LOOKED, &clock::epoch_now().to_string())?;
+    if why.is_empty() {
+        let now = clock::local_now(clock::Precision::Second);
+        records::set(record, REMOVED, &now)?;
+    }
+    Ok(())
+}
+
 /// Keep what came of `looked` in its worktree's record, and say it in the shift log when it is
 /// news: a worktree that went, or one that stays for a reason that does not pass by itself.
 fn note(site: &Site, record: &Path, looked: &Looked) {
@@ -384,24 +402,8 @@ fn note(site: &Site, record: &Path, looked: &Looked) {
         Fate::Kept(why) => why.to_string().replace('\n', " "),
         Fate::Failed(why) | Fate::Unread(why) => why.replace('\n', " "),
     };
-    let key = match &looked.fate {
-        Fate::Kept(why) => why.key(),
-        _ => "",
-    };
     let news = records::field(record, KEPT).unwrap_or_default() != why;
-    let now = clock::local_now(clock::Precision::Second);
-    let written = records::set(record, KEPT, &why)
-        .and_then(|()| records::set(record, NEXT, &looked.next().unwrap_or_default()))
-        .and_then(|()| records::set(record, WHY, key))
-        .and_then(|()| records::set(record, LOOKED, &clock::epoch_now().to_string()))
-        .and_then(|()| {
-            if why.is_empty() {
-                records::set(record, REMOVED, &now)
-            } else {
-                Ok(())
-            }
-        });
-    if let Err(e) = written {
+    if let Err(e) = keep(record, looked, &why) {
         eprintln!("ns: {} was not written: {e}", record.display());
     }
     if why.is_empty() || news && looked.needs_attention() {

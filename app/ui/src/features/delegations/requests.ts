@@ -6,6 +6,22 @@ import { nullableTextArgument, textListArgument } from "@shared/catalog/argument
 
 const isLevel = (value: unknown): value is DelegationLevel => Object.values<unknown>(DELEGATION_LEVELS).includes(value);
 
+const flagArgument = (value: unknown, name: string): boolean => {
+  if (typeof value !== "boolean") throw new Error(`${name} must be true or false`);
+  return value;
+};
+
+const levelArgument = (value: unknown): DelegationLevel => {
+  if (!isLevel(value)) throw new Error(`level must be one of ${Object.values(DELEGATION_LEVELS).join(", ")}`);
+  return value;
+};
+
+const untilArgument = (value: unknown): string | null => {
+  const until = nullableTextArgument(value, "until");
+  if (until !== null && Number.isNaN(new Date(until).getTime())) throw new Error("until must be an ISO time or null");
+  return until;
+};
+
 /** A new delegation or a change to one from a call: only the fields it names. */
 export const delegationChangeArgument = (args: Readonly<Record<string, unknown>>): DelegationChange => {
   const change: { -readonly [K in keyof DelegationChange]: DelegationChange[K] } = {};
@@ -16,18 +32,10 @@ export const delegationChangeArgument = (args: Readonly<Record<string, unknown>>
   for (const name of ["decisions", "irreversible"] as const) {
     const value = args[name];
     if (value === undefined) continue;
-    if (typeof value !== "boolean") throw new Error(`${name} must be true or false`);
-    change[name] = value;
+    change[name] = flagArgument(value, name);
   }
-  if (args.level !== undefined) {
-    if (!isLevel(args.level)) throw new Error(`level must be one of ${Object.values(DELEGATION_LEVELS).join(", ")}`);
-    change.level = args.level;
-  }
-  if (args.until !== undefined) {
-    const until = nullableTextArgument(args.until, "until");
-    if (until !== null && Number.isNaN(new Date(until).getTime())) throw new Error("until must be an ISO time or null");
-    change.until = until;
-  }
+  if (args.level !== undefined) change.level = levelArgument(args.level);
+  if (args.until !== undefined) change.until = untilArgument(args.until);
   return change;
 };
 

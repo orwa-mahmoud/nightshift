@@ -231,7 +231,7 @@ export const EvidenceViewer = ({ projectId, shiftId, entries, openIndex, onOpen,
       );
     }
     if (entry.kind === EVIDENCE_VIEWS.clip) {
-      return <video key={shownSrc} className={classes.clip} src={shownSrc} controls data-testid="evidence-clip" onLoadedData={markShown} onError={markBroken} />;
+      return <video key={shownSrc} className={classes.clip} src={shownSrc} controls muted data-testid="evidence-clip" onLoadedData={markShown} onError={markBroken} />;
     }
     return (
       <img

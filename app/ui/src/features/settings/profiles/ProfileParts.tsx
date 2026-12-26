@@ -23,6 +23,7 @@ const PERMISSIONS = "permissions";
 type Kept = (typeof PROFILE_KEPT)[number];
 type Pick = (typeof PROFILE_PICKS)[number]["fact"];
 type Part = Pick | typeof PROFILE_CHECKS | Kept | typeof PERMISSIONS;
+const KEPT: readonly Part[] = PROFILE_KEPT;
 const PARTS: readonly Part[] = [...PROFILE_PICKS.map((pick) => pick.fact), PROFILE_CHECKS, ...PROFILE_KEPT, PERMISSIONS];
 const isPick = (part: Part): part is Pick => PROFILE_PICKS.some((pick) => pick.fact === part);
 
@@ -201,7 +202,7 @@ export const PartsEdit = ({ entry, catalogs, busy, onSave }: Readonly<EditProps>
             </ActionIcon>
           </Group>
           <Box>{field(part)}</Box>
-          {PROFILE_KEPT.some((kept) => kept === part) && (
+          {KEPT.includes(part) && (
             <Text size="xs" c="dimmed">
               {t(part === "protectedDirs" ? "profiles.keptFolders" : "profiles.keptPattern")}
             </Text>

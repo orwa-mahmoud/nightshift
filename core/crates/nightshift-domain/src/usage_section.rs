@@ -559,6 +559,22 @@ fn sessions_block(g: &Gathered, word: &str, no_figure: bool) -> String {
     out
 }
 
+/// The line of one turn that covers several items.
+fn shared_turn(key: &str, fields_: &str, items: &str) -> String {
+    let turn = turn_words(fields_);
+    if !key.starts_with("legacy:") {
+        let words = items_words(items);
+        return format!("- {turn} across items {words}, not split by item.\n");
+    }
+    let words = items_words(items.strip_prefix(';').unwrap_or(items));
+    let with = if words.is_empty() {
+        String::new()
+    } else {
+        format!(" and {words}")
+    };
+    format!("- {turn} across this item{with}, not split by item.\n")
+}
+
 fn notes_block(g: &Gathered) -> String {
     let mut out = String::new();
     if !g.people.is_empty() {
@@ -575,26 +591,7 @@ fn notes_block(g: &Gathered) -> String {
     if !g.shared_list.is_empty() {
         out.push_str("\n**Shared turn**\n\nCursor reports usage once per agent turn. A turn that covers several items is one reading: it is shown on each of their receipts, not split between them, and counted once in the receipts index.\n\n");
         for (key, fields_, items) in g.shared_list.iter().filter(|(k, _, _)| !k.is_empty()) {
-            if key.starts_with("legacy:") {
-                let words = items_words(items.strip_prefix(';').unwrap_or(items));
-                let with = if words.is_empty() {
-                    String::new()
-                } else {
-                    format!(" and {words}")
-                };
-                put!(
-                    out,
-                    "- {} across this item{with}, not split by item.\n",
-                    turn_words(fields_)
-                );
-            } else {
-                put!(
-                    out,
-                    "- {} across items {}, not split by item.\n",
-                    turn_words(fields_),
-                    items_words(items)
-                );
-            }
+            out.push_str(&shared_turn(key, fields_, items));
         }
     }
     if !g.handoffs.is_empty() {

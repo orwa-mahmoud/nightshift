@@ -54,7 +54,8 @@ export const ArchiveDidNotWork = ({ projectId, stop, shifts, fallback }: Readonl
   const { t, i18n } = useTranslation(NAMESPACES.shifts);
   const { t: tCommon } = useTranslation();
   const names = (ids: readonly string[]) => ids.map((id) => titleOf(shifts, id)).join(", ");
-  const held = stop.heldBy === null ? null : stop.heldBy === "" ? tCommon("errors.shift-file-open") : tCommon("fileOpenIn", { program: stop.heldBy });
+  const holder = stop.heldBy === "" ? tCommon("errors.shift-file-open") : tCommon("fileOpenIn", { program: stop.heldBy });
+  const held = stop.heldBy === null ? null : holder;
   const message = t("archiving.askMessage", {
     shift: names([stop.shiftId]),
     command: `ns archive-receipts --shift ${stop.shiftId}`,

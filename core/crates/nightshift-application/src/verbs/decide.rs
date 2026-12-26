@@ -168,27 +168,7 @@ fn give(c: &Call) -> Result<(), u8> {
     let note = kept(&site, &file, &c.note);
     if status == ask::PUT_OFF {
         if let Some(draft) = put_off(&site, &text, &c.id) {
-            // The same answer from a second window: the draft is there, and there is one of it.
-            // A later note is added to that draft.
-            if add_note_to_draft(&site, draft, &note).is_err() {
-                return Err(refuse(
-                    "draft no draft was written: the note was not added",
-                    &super::write_again(&site),
-                ));
-            }
-            drop(lock);
-            if !listed(&pages_site(site, &ns, &file), &file, true) {
-                return Err(refuse(
-                    "pages the answer is saved, but the pages that list it were not rewritten",
-                    "run ns pages",
-                ));
-            }
-            println!(
-                "ok answer {status} {} by {}",
-                c.id,
-                decision::answerer(&text)
-            );
-            return Ok(());
+            return put_off_again((site, &ns, &file), &text, c, (draft, &note), lock);
         }
     }
     let card = Card::of(&text);
@@ -196,12 +176,8 @@ fn give(c: &Call) -> Result<(), u8> {
     let late = status != ask::PUT_OFF && card.is_some_and(|card| card.default_shipped(epoch_now()));
     let title = title_of(&text, &c.id);
     let finished = asks_where(&site, &ns, &file);
-    if c.answer == "reject" && !finished && (c.draft || !c.plan.trim().is_empty()) {
-        return Err(refuse(
-            "reject its shift has not finished, so the reject goes to that shift and not to a plan or a draft",
-            "answer again without --plan and --draft",
-        ));
-    }
+    let placed = c.draft || !c.plan.trim().is_empty();
+    check_place(c, finished, placed)?;
     let link = taken_up(c, &site, &file, &text, &note, finished)?;
     let given = Given {
         status,
@@ -219,34 +195,75 @@ fn give(c: &Call) -> Result<(), u8> {
     }
     drop(lock);
     let pages_site = pages_site(site, &ns, &file);
-    // An agent that read the first answer hears of the one that takes its place.
-    let changed = !decision::State::of(&record::get(&text, "status")).is_open()
-        && pages_site
-            .path("armed")
-            .is_some_and(|marker| marker.is_file());
     // A finished shift has nobody to send the reject to; a running or paused one still hears it.
     let reaches_shift =
         !(c.answer == "reject" && finished) && filed_home(&pages_site, &file).is_none();
-    let news = changed || card.is_some() && !relayed(&pages_site, c);
-    if reaches_shift && news {
+    if reaches_shift && is_news(&pages_site, &text, card.is_some(), c) {
         let message = ask::answer_message(&title, &c.id, status, &c.note, late);
         tell_shift(&pages_site, &message);
     }
     let drafted = status == ask::PUT_OFF || (c.answer == "reject" && c.draft && finished);
-    if !listed(&pages_site, &file, drafted) {
-        return Err(refuse(
-            "pages the answer is saved, but the pages that list it were not rewritten",
-            "run ns pages",
-        ));
-    }
+    list_again(&pages_site, &file, drafted)?;
     println!("ok answer {status} {} by {by}", c.id);
-    if c.answer == "reject" && finished && c.plan.trim().is_empty() && !c.draft {
+    if c.answer == "reject" && finished && !placed {
         println!(
             "ask where the correction goes: ns decide {} reject --plan <name>, or ns decide {} reject --draft",
             c.id, c.id
         );
     }
     Ok(())
+}
+
+/// The same answer from a second window, `later` once more: the draft is there, and there is one of
+/// it. A later note is added to that draft.
+fn put_off_again(
+    (site, ns, file): (Site, &Path, &Path),
+    text: &str,
+    c: &Call,
+    (draft, note): (drafts::Kept, &str),
+    lock: PidLock,
+) -> Result<(), u8> {
+    if add_note_to_draft(&site, draft, note).is_err() {
+        return Err(refuse(
+            "draft no draft was written: the note was not added",
+            &super::write_again(&site),
+        ));
+    }
+    drop(lock);
+    list_again(&pages_site(site, ns, file), file, true)?;
+    let by = decision::answerer(text);
+    println!("ok answer {} {} by {by}", ask::PUT_OFF, c.id);
+    Ok(())
+}
+
+/// Refuses a reject that is `placed` in a plan or a draft while its shift can still rework it.
+fn check_place(c: &Call, finished: bool, placed: bool) -> Result<(), u8> {
+    if c.answer == "reject" && !finished && placed {
+        return Err(refuse(
+            "reject its shift has not finished, so the reject goes to that shift and not to a plan or a draft",
+            "answer again without --plan and --draft",
+        ));
+    }
+    Ok(())
+}
+
+/// Whether the shift has not heard this answer: to a live `card` it did not relay itself, or one
+/// that takes the place of an answer its agents may have read.
+fn is_news(site: &Site, text: &str, card: bool, c: &Call) -> bool {
+    let answered = !decision::State::of(&record::get(text, "status")).is_open();
+    let armed = || site.path("armed").is_some_and(|marker| marker.is_file());
+    answered && armed() || card && !relayed(site, c)
+}
+
+/// Writes the pages that list the decision at `file` again, or prints that they were not.
+fn list_again(site: &Site, file: &Path, drafted: bool) -> Result<(), u8> {
+    if listed(site, file, drafted) {
+        return Ok(());
+    }
+    Err(refuse(
+        "pages the answer is saved, but the pages that list it were not rewritten",
+        "run ns pages",
+    ))
 }
 
 /// Writes the pages that list the decision at `file` again, and the drafts' page when one was

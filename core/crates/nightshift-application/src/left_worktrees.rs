@@ -181,6 +181,35 @@ fn offer(project: &Path, record: &Path, path: &Path) -> String {
     )
 }
 
+/// Take away the worktree at `path` of a shift that is done: what the report says of it, and whether
+/// it is gone. One that an `archived` shift left also goes with what only it holds, by the approval in
+/// `losing`.
+fn take_settled(
+    project: &Path,
+    record: &Path,
+    path: &Path,
+    archived: bool,
+    losing: Option<&str>,
+) -> (bool, String) {
+    let shown = path.display();
+    if let Some(approval) = losing.filter(|_| archived) {
+        let branch = field(record, "branch").unwrap_or_default();
+        return match worktree_release::discard(project, record, approval) {
+            Ok(()) => (
+                true,
+                format!("removed the worktree {shown}; branch {branch} is kept"),
+            ),
+            Err(why) => (false, format!("kept the worktree {shown}: {why}")),
+        };
+    }
+    match worktree_release::release(project, record, "shift") {
+        Released::Removed(line) => (true, line),
+        Released::Kept(line) if archived => (false, line + &offer(project, record, path)),
+        Released::Kept(line) => (false, line),
+        Released::Untouched => (false, format!("{shown} is no worktree, so it stays")),
+    }
+}
+
 /// Take away the worktree at `path`, which the owner chose: what the report says of it, and whether
 /// it is gone. Its branch stays. `losing` is the approval of what would be lost with one that an
 /// archived shift left, once the owner saw it.
@@ -199,29 +228,13 @@ pub fn remove(project: &Path, path: &Path, losing: Option<&str>) -> Result<(bool
             .into_iter()
             .find(|r| field(r, "path").is_some_and(|p| Path::new(&p) == path));
         if let Some(record) = record {
-            let archived = shift.archive.is_some();
-            if let Some(approval) = losing.filter(|_| archived) {
-                let branch = field(&record, "branch").unwrap_or_default();
-                let shown = path.display();
-                return Ok(
-                    match worktree_release::discard(project, &record, approval) {
-                        Ok(()) => (
-                            true,
-                            format!("removed the worktree {shown}; branch {branch} is kept"),
-                        ),
-                        Err(why) => (false, format!("kept the worktree {shown}: {why}")),
-                    },
-                );
-            }
-            return Ok(match worktree_release::release(project, &record, "shift") {
-                Released::Removed(line) => (true, line),
-                Released::Kept(line) if archived => (false, line + &offer(project, &record, path)),
-                Released::Kept(line) => (false, line),
-                Released::Untouched => (
-                    false,
-                    format!("{} is no worktree, so it stays", path.display()),
-                ),
-            });
+            return Ok(take_settled(
+                project,
+                &record,
+                path,
+                shift.archive.is_some(),
+                losing,
+            ));
         }
     }
     Err(format!(

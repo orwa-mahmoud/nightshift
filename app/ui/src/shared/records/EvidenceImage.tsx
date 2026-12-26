@@ -3,7 +3,7 @@ import { sessionHeaders, withPass } from "@shared/api/session";
 import { PathText } from "@shared/ui/PathText";
 import { Button, Group, Image, Paper, Stack, Text, UnstyledButton } from "@mantine/core";
 import { IconAlertTriangle, IconFileOff } from "@tabler/icons-react";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 /** How an image a record names stands: still loading, shown, not on disk, or on disk and not shown. */
@@ -48,8 +48,31 @@ interface Props {
   readonly openLabel?: string | undefined;
 }
 
-const Frame = ({ src, label, fileName = "", optional = false, version, onOpen, openLabel }: Readonly<Props>) => {
+/** What it holds, as a button that opens the picture where there is something to open. */
+const Opener = ({ onOpen, label, isWide = false, children }: Readonly<{ onOpen: (() => void) | undefined; label: string; isWide?: boolean; children: ReactNode }>) =>
+  onOpen === undefined ? children : (
+    <UnstyledButton onClick={onOpen} aria-label={label} data-testid="evidence-open" style={isWide ? { display: "block", width: "100%" } : undefined}>
+      {children}
+    </UnstyledButton>
+  );
+
+/** Why there is no picture to see, and another try. */
+const Problem = ({ isMissing, onRetry }: Readonly<{ isMissing: boolean; onRetry: () => void }>) => {
   const { t } = useTranslation();
+  return (
+    <Group gap="xs" wrap="nowrap" align="flex-start" role="alert">
+      {isMissing ? <IconFileOff size={18} color="var(--mantine-color-orange-6)" /> : <IconAlertTriangle size={18} color="var(--mantine-color-red-6)" />}
+      <Stack gap={4} align="flex-start">
+        <Text size="sm">{t(isMissing ? "record.image.missing" : "record.image.failed")}</Text>
+        <Button size="compact-xs" variant="light" onClick={onRetry}>
+          {t("actions.retry")}
+        </Button>
+      </Stack>
+    </Group>
+  );
+};
+
+const Frame = ({ src, label, fileName = "", optional = false, version, onOpen, openLabel }: Readonly<Props>) => {
   const [state, setState] = useState<ImageState>(IMAGE_STATES.loading);
   const [attempt, setAttempt] = useState(0);
   // A picture that was not made yet may be there once its shift has moved on.
@@ -65,18 +88,19 @@ const Frame = ({ src, label, fileName = "", optional = false, version, onOpen, o
     setAttempt((count) => count + 1);
   };
   // An optional image that was never made is not a problem, so nothing is said about it.
-  if (state === IMAGE_STATES.missing && optional) return null;
-  const broken = state === IMAGE_STATES.missing || state === IMAGE_STATES.failed;
+  if (isMissing && optional) return null;
+  const name = label === "" ? fileName : label;
+  const broken = isMissing || state === IMAGE_STATES.failed;
   return (
     <Paper withBorder radius="md" p="sm" component="figure" m={0} data-testid="evidence-image" data-state={state}>
       <Stack gap="xs">
         {!broken && (
           <Paper radius="sm" p="xs" bg="white" style={{ overflowX: "auto" }}>
-            {onOpen === undefined ? (
+            <Opener onOpen={onOpen} label={openLabel ?? name} isWide>
               <Image
                 key={attempt}
                 src={withPass(addressOf(src, attempt, version))}
-                alt={label === "" ? fileName : label}
+                alt={name}
                 fit="contain"
                 w="auto"
                 maw="100%"
@@ -85,47 +109,16 @@ const Frame = ({ src, label, fileName = "", optional = false, version, onOpen, o
                   void reasonOf(src).then(setState);
                 }}
               />
-            ) : (
-              <UnstyledButton onClick={onOpen} aria-label={openLabel ?? (label === "" ? fileName : label)} data-testid="evidence-open" style={{ display: "block", width: "100%" }}>
-                <Image
-                  key={attempt}
-                  src={withPass(addressOf(src, attempt, version))}
-                  alt={label === "" ? fileName : label}
-                  fit="contain"
-                  w="auto"
-                  maw="100%"
-                  onLoad={() => { setState(IMAGE_STATES.shown); }}
-                  onError={() => {
-                    void reasonOf(src).then(setState);
-                  }}
-                />
-              </UnstyledButton>
-            )}
+            </Opener>
           </Paper>
         )}
-        {broken && (
-          <Group gap="xs" wrap="nowrap" align="flex-start" role="alert">
-            {state === IMAGE_STATES.missing ? <IconFileOff size={18} color="var(--mantine-color-orange-6)" /> : <IconAlertTriangle size={18} color="var(--mantine-color-red-6)" />}
-            <Stack gap={4} align="flex-start">
-              <Text size="sm">{t(state === IMAGE_STATES.missing ? "record.image.missing" : "record.image.failed")}</Text>
-              <Button size="compact-xs" variant="light" onClick={retry}>
-                {t("actions.retry")}
-              </Button>
-            </Stack>
-          </Group>
-        )}
+        {broken && <Problem isMissing={isMissing} onRetry={retry} />}
         <Group component="figcaption" gap="xs" justify="space-between" wrap="nowrap">
-          {onOpen !== undefined && broken ? (
-            <UnstyledButton onClick={onOpen} aria-label={openLabel ?? (label === "" ? fileName : label)} data-testid="evidence-open">
-              <Text size="sm" fw={500} truncate>
-                {label === "" ? fileName : label}
-              </Text>
-            </UnstyledButton>
-          ) : (
+          <Opener onOpen={broken ? onOpen : undefined} label={openLabel ?? name}>
             <Text size="sm" fw={500} truncate>
-              {label === "" ? fileName : label}
+              {name}
             </Text>
-          )}
+          </Opener>
           {fileName !== "" && <PathText path={fileName} size="xs" c="dimmed" />}
         </Group>
       </Stack>

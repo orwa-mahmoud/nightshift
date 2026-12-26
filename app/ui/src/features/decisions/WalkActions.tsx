@@ -17,6 +17,13 @@ import { told, walkOpen, wantedOf } from "./walk-records";
 
 export const WALK_ACTIONS = { start: "decision.one-by-one", step: "decision.step", fill: "decision.fill", restLater: "decision.rest-later" } as const;
 
+/** Where filling in the form sends the correction of a reject; nothing when the call does not say. */
+const correctionIn = (args: Readonly<Record<string, unknown>>, held: AnswerFields, plan: string | undefined): Partial<Pick<AnswerFields, "correction">> => {
+  if (args.draft === true) return { correction: "draft" };
+  const rejects = args.answer === "reject" || held.answer === "reject";
+  return rejects && plan !== undefined && plan !== "" ? { correction: "plan" } : {};
+};
+
 /** Going through the open decisions one by one, on a page that keeps up with what is said. */
 export const WalkActions = ({ beside }: Readonly<{ beside: (onBehalf: OnBehalf) => void }>) => {
   const client = useQueryClient();
@@ -102,7 +109,7 @@ export const WalkActions = ({ beside }: Readonly<{ beside: (onBehalf: OnBehalf) 
           ...(args.note === undefined ? {} : { note: textArgument(args.note) }),
           ...(plan === undefined ? {} : { plan }),
           ...(priority === undefined ? {} : { priority }),
-          ...(args.draft === true ? { correction: "draft" as const } : plan !== undefined && plan !== "" && (args.answer === "reject" || held.answer === "reject") ? { correction: "plan" as const } : {}),
+          ...correctionIn(args, held, plan),
         };
         keepWalk({ ...walk, forms: { ...walk.forms, [key]: form } });
         return { decisionId: shown.id, form };

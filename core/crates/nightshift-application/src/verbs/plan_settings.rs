@@ -164,6 +164,28 @@ fn report(kept: &Choices, profile: Option<&str>) {
     println!("Profile: {}", profile.unwrap_or("the project's"));
 }
 
+/// Keeps what was asked for the plan: the settings it `set`, the ones it leaves to the project, and
+/// its profile.
+fn keep(
+    site: &Site,
+    plan: &plans::Waiting,
+    asked: &Asked,
+    (set, off): (&Choices, &[Setting]),
+) -> Result<(), String> {
+    let list = plan.list(site);
+    if !asked.said.is_empty() {
+        let text = std::fs::read_to_string(&list).unwrap_or_default();
+        plan_choice::keep_settings(site, &plan.key, &text, set, off)?;
+        lines_off(site, &list)?;
+    }
+    if let Some(profile) = &asked.profile {
+        let chosen = (!profile.eq_ignore_ascii_case(PROJECT)).then_some(profile.as_str());
+        plan_choice::choose_profile(site, &plan.key, chosen)?;
+        take_gates(site, plan)?;
+    }
+    Ok(())
+}
+
 pub fn run(args: &[String]) -> u8 {
     let asked = match parse(args) {
         Ok(asked) => asked,
@@ -190,25 +212,9 @@ pub fn run(args: &[String]) -> u8 {
         Ok(found) => found,
         Err(why) => return fail(&why, 1),
     };
-    if !asked.said.is_empty() {
-        let text = std::fs::read_to_string(plan.list(&site)).unwrap_or_default();
-        if let Err(why) = plan_choice::keep_settings(&site, &plan.key, &text, &set, &off) {
-            return fail(&why, 2);
-        }
-        if let Err(why) = lines_off(&site, &plan.list(&site)) {
-            return fail(&why, 2);
-        }
-    }
-    if let Some(profile) = &asked.profile {
-        let chosen = (!profile.eq_ignore_ascii_case(PROJECT)).then_some(profile.as_str());
-        if let Err(why) = plan_choice::choose_profile(&site, &plan.key, chosen) {
-            return fail(&why, 2);
-        }
-        if let Err(why) = take_gates(&site, &plan) {
-            return fail(&why, 2);
-        }
-    }
-    match plan_choice::settings(&site, &plan.key) {
+    let kept = keep(&site, &plan, &asked, (&set, &off))
+        .and_then(|()| plan_choice::settings(&site, &plan.key));
+    match kept {
         Ok(kept) => {
             report(&kept, plan_choice::profile(&site, &plan.key).as_deref());
             0

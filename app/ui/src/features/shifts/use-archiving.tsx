@@ -1,5 +1,5 @@
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
-import type { ShiftSummary } from "@contracts/shifts";
+import type { ShiftActionReceipt, ShiftSummary } from "@contracts/shifts";
 import { enumOf, projectIdField, textListArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
@@ -26,6 +26,7 @@ export const useArchiving = (projectId: string, archivable: readonly ShiftSummar
   const [asking, setAsking] = useState(false);
   /** The shifts the last archiving filed, by the ids they have in the Archive. */
   const [filed, setFiled] = useState<readonly string[]>([]);
+  const addFiled = useCallback(({ shiftId }: ShiftActionReceipt) => { setFiled((now) => [...now, shiftId]); }, []);
   const ask = useCallback((some: readonly ShiftSummary[]) => { setAsked(some); setAsking(true); }, []);
   const archivableIds = archivable.map((shift) => shift.id);
 
@@ -66,7 +67,7 @@ export const useArchiving = (projectId: string, archivable: readonly ShiftSummar
         // What was archived before a refusal stays archived, so every list is read again either way.
         setStop(null);
         setFiled([]);
-        return archiveShifts(projectId, wanted, requestsArgument(args.choices), ({ shiftId }) => { setFiled((now) => [...now, shiftId]); })
+        return archiveShifts(projectId, wanted, requestsArgument(args.choices), addFiled)
           .catch((cause: unknown) => {
             setStop(stopOf(cause, wanted[0] ?? "", wanted, []));
             throw cause instanceof ArchiveStopped ? (cause.cause ?? cause) : cause;
@@ -80,7 +81,8 @@ export const useArchiving = (projectId: string, archivable: readonly ShiftSummar
     [projectId, archivableIds.join("|"), archivable, queryClient],
   );
 
-  const trouble: ReactNode = error === null ? null : stop === null ? <StateView state={{ kind: "failed", message: error }} /> : <ArchiveDidNotWork projectId={projectId} stop={stop} shifts={asked} fallback={error} />;
+  const troubleOf = (message: string): ReactNode => (stop === null ? <StateView state={{ kind: "failed", message }} /> : <ArchiveDidNotWork projectId={projectId} stop={stop} shifts={asked} fallback={message} />);
+  const trouble = error === null ? null : troubleOf(error);
   const dialog = (
     <ArchiveDialog projectId={projectId} opened={asking} shifts={asked} onClose={() => { setAsking(false); }} onConfirm={(requests) => { call(ARCHIVE_MANY_KEY, { projectId, shiftIds: asked.map((shift) => shift.id), choices: Object.entries(requests).map(([shiftId, request]) => ({ shiftId, ...request })) }); }} />
   );

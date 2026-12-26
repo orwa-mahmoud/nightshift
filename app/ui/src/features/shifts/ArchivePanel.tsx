@@ -234,7 +234,7 @@ const ArchiveCard = ({ row, look }: Readonly<{ row: ArchiveRow; look: CardLook }
       </Group>
       <FiledDay day={row.archivedOn} />
       <EntryFacts entry={row.entry} />
-      {look.summary !== null ? (
+      {look.summary !== null && (
         <Text size="sm">
           {t("archive.recordsDeleted")}{" "}
           {folder !== null && (
@@ -251,11 +251,12 @@ const ArchiveCard = ({ row, look }: Readonly<{ row: ArchiveRow; look: CardLook }
             </Anchor>
           )}
         </Text>
-      ) : row.entry?.outcome === null || row.entry?.outcome === undefined ? (
+      )}
+      {look.summary === null && (row.entry?.outcome ?? null) === null && (
         <Text size="sm" lineClamp={3}>
           {t("archive.recordsGone")}
         </Text>
-      ) : null}
+      )}
       {actions}
     </Stack>
   );

@@ -63,86 +63,99 @@ struct Asked {
     bases: u8,
 }
 
-fn parse(args: &[String]) -> Result<Asked, u8> {
-    let mut asked = Asked {
-        project: super::default_project(),
-        ..Asked::default()
-    };
-    let mut i = 0;
-    while i < args.len() {
-        let flag = args[i].as_str();
-        if matches!(
-            flag,
-            "--project" | "--approve" | "--export" | "--restore" | "--shift"
-        ) {
-            let Some(v) = args.get(i + 1) else {
-                return Err(fail(&format!("{flag} needs a value"), 1));
-            };
-            match flag {
-                "--project" => asked.project = v.into(),
-                "--export" => asked.export = Some(v.into()),
-                "--restore" => asked.restore = Some(v.into()),
-                "--shift" => {
-                    if v.is_empty() || v.contains('/') || v.contains('\\') {
-                        return Err(fail(
-                            "--shift takes one filed shift's archive folder name, not a path",
-                            1,
-                        ));
-                    }
-                    asked.shift = Some(v.clone());
-                }
-                _ => {
-                    let Some((fingerprint, path)) = v.split_once(':') else {
-                        return Err(fail(
-                            &format!("--approve takes FINGERPRINT:PATH as the preview prints it, not {v}"),
-                            1,
-                        ));
-                    };
-                    asked
-                        .approved
-                        .push((path.to_owned(), fingerprint.to_owned()));
-                }
-            }
-            i += 2;
-            continue;
-        }
+/// The flags that take a value.
+const VALUED: [&str; 5] = ["--project", "--approve", "--export", "--restore", "--shift"];
+
+impl Asked {
+    /// Takes `v`, the value given to `flag`, one of [`VALUED`].
+    fn value(&mut self, flag: &str, v: &str) -> Result<(), u8> {
         match flag {
-            "--apply" => asked.apply = true,
-            "--json" => asked.json = true,
-            "--condensed" => {
-                asked.basis = Basis::Condensed;
-                asked.bases += 1;
+            "--project" => self.project = v.into(),
+            "--export" => self.export = Some(v.into()),
+            "--restore" => self.restore = Some(v.into()),
+            "--shift" => {
+                if v.is_empty() || v.contains(['/', '\\']) {
+                    return Err(fail(
+                        "--shift takes one filed shift's archive folder name, not a path",
+                        1,
+                    ));
+                }
+                self.shift = Some(v.to_owned());
             }
-            "--raw" => {
-                asked.basis = Basis::Raw;
-                asked.bases += 1;
+            _ => {
+                let Some((fingerprint, path)) = v.split_once(':') else {
+                    return Err(fail(
+                        &format!(
+                            "--approve takes FINGERPRINT:PATH as the preview prints it, not {v}"
+                        ),
+                        1,
+                    ));
+                };
+                self.approved
+                    .push((path.to_owned(), fingerprint.to_owned()));
             }
-            "--logs" => {
-                asked.basis = Basis::Logs;
-                asked.bases += 1;
-            }
-            "--links" => asked.links = true,
+        }
+        Ok(())
+    }
+
+    /// Takes `flag`, which stands alone.
+    fn switch(&mut self, flag: &str) -> Result<(), u8> {
+        match flag {
+            "--apply" => self.apply = true,
+            "--json" => self.json = true,
+            "--condensed" => self.base(Basis::Condensed),
+            "--raw" => self.base(Basis::Raw),
+            "--logs" => self.base(Basis::Logs),
+            "--links" => self.links = true,
             "-h" | "--help" => {
                 print!("{USAGE}");
                 return Err(1);
             }
             other => return Err(fail(&format!("unknown argument: {other}"), 1)),
         }
-        i += 1;
+        Ok(())
     }
-    if asked.apply && asked.approved.is_empty() {
-        return Err(fail(
-            "--apply removes only what you approved: name each candidate with --approve as the preview prints it",
-            1,
-        ));
+
+    fn base(&mut self, basis: Basis) {
+        self.basis = basis;
+        self.bases += 1;
     }
-    if asked.restore.is_some() && (asked.apply || asked.export.is_some()) {
-        return Err(fail("--restore stands alone", 1));
+
+    /// Whether what was asked goes together.
+    fn checked(self) -> Result<Self, u8> {
+        if self.apply && self.approved.is_empty() {
+            return Err(fail(
+                "--apply removes only what you approved: name each candidate with --approve as the preview prints it",
+                1,
+            ));
+        }
+        if self.restore.is_some() && (self.apply || self.export.is_some()) {
+            return Err(fail("--restore stands alone", 1));
+        }
+        if self.bases > 1 {
+            return Err(fail("use only one of --condensed, --raw and --logs", 1));
+        }
+        Ok(self)
     }
-    if asked.bases > 1 {
-        return Err(fail("use only one of --condensed, --raw and --logs", 1));
+}
+
+fn parse(args: &[String]) -> Result<Asked, u8> {
+    let mut asked = Asked {
+        project: super::default_project(),
+        ..Asked::default()
+    };
+    let mut args = args.iter();
+    while let Some(flag) = args.next() {
+        if VALUED.contains(&flag.as_str()) {
+            let Some(v) = args.next() else {
+                return Err(fail(&format!("{flag} needs a value"), 1));
+            };
+            asked.value(flag, v)?;
+        } else {
+            asked.switch(flag)?;
+        }
     }
-    Ok(asked)
+    asked.checked()
 }
 
 fn open_site(project: &Path) -> Result<Site, u8> {
@@ -362,9 +375,28 @@ fn print_settings(site: &Site, p: &Preview) {
     }
 }
 
+/// Why nothing can go.
+fn print_why_none(p: &Preview, basis: Basis) {
+    match basis {
+        Basis::Raw => {
+            println!("No filed shift holds raw data that can go; the written records stay.");
+        }
+        Basis::Logs => println!(
+            "No filed shift holds logs that can go; the written records and the evidence stay."
+        ),
+        Basis::Policies | Basis::Condensed => {
+            let mut limits = p.settings.policies.iter();
+            if limits.all(|p| p.max_age_days == 0 && p.max_bytes == 0 && p.max_count == 0) {
+                println!(
+                    "Every limit is 0 (keep forever). Nothing is eligible until the owner sets one."
+                );
+            }
+        }
+    }
+}
+
 fn print_preview(site: &Site, p: &Preview, asked: &Asked) {
     let basis = asked.basis;
-    let s = &p.settings;
     print_settings(site, p);
     if basis == Basis::Raw {
         println!("\nWhat takes room in the filed shifts, the biggest first");
@@ -387,21 +419,7 @@ fn print_preview(site: &Site, p: &Preview, asked: &Asked) {
     println!();
     if candidates.is_empty() {
         println!("Eligible: none");
-        if basis == Basis::Raw {
-            println!("No filed shift holds raw data that can go; the written records stay.");
-        } else if basis == Basis::Logs {
-            println!(
-                "No filed shift holds logs that can go; the written records and the evidence stay."
-            );
-        } else if s
-            .policies
-            .iter()
-            .all(|p| p.max_age_days == 0 && p.max_bytes == 0 && p.max_count == 0)
-        {
-            println!(
-                "Every limit is 0 (keep forever). Nothing is eligible until the owner sets one."
-            );
-        }
+        print_why_none(p, basis);
     } else {
         println!("Eligible");
         for j in &candidates {
@@ -411,32 +429,37 @@ fn print_preview(site: &Site, p: &Preview, asked: &Asked) {
     print_kept(p);
     print_gone(&p.missing, asked.links);
     if !candidates.is_empty() {
-        println!(
-            "\nPreview only. After explicit confirmation, remove exactly the approved candidates with:"
-        );
-        let approvals: Vec<String> = candidates
-            .iter()
-            .map(|j| {
-                let approved = format!("{}:{}", j.unit.fingerprint, j.unit.rel);
-                format!("--approve {}", super::quoted(&approved))
-            })
-            .collect();
-        let flag = match basis {
-            Basis::Policies => "",
-            Basis::Condensed => "--condensed ",
-            Basis::Raw => "--raw ",
-            Basis::Logs => "--logs ",
-        };
-        let shift = asked
-            .shift
-            .as_ref()
-            .map_or_default(|folder| format!("--shift {} ", super::quoted(folder)));
-        println!(
-            "  ns retain-history {flag}{shift}--apply {}",
-            approvals.join(" ")
-        );
-        println!("Add --export DIR, a folder outside the workspace, to keep a copy: it is written and checked first, and nothing is removed unless the copy is whole.");
+        print_how_to_apply(asked, &candidates);
     }
+}
+
+/// The command that removes exactly the `candidates`, and how to keep a copy.
+fn print_how_to_apply(asked: &Asked, candidates: &[&Judged]) {
+    println!(
+        "\nPreview only. After explicit confirmation, remove exactly the approved candidates with:"
+    );
+    let approvals: Vec<String> = candidates
+        .iter()
+        .map(|j| {
+            let approved = format!("{}:{}", j.unit.fingerprint, j.unit.rel);
+            format!("--approve {}", super::quoted(&approved))
+        })
+        .collect();
+    let flag = match asked.basis {
+        Basis::Policies => "",
+        Basis::Condensed => "--condensed ",
+        Basis::Raw => "--raw ",
+        Basis::Logs => "--logs ",
+    };
+    let shift = asked
+        .shift
+        .as_ref()
+        .map_or_default(|folder| format!("--shift {} ", super::quoted(folder)));
+    println!(
+        "  ns retain-history {flag}{shift}--apply {}",
+        approvals.join(" ")
+    );
+    println!("Add --export DIR, a folder outside the workspace, to keep a copy: it is written and checked first, and nothing is removed unless the copy is whole.");
 }
 
 fn print_candidate(p: &Preview, j: &Judged) {

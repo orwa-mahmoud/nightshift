@@ -14,6 +14,11 @@ export const REMOVE_WORKTREE_KEY = "health.remove-worktree";
 /** What removing `worktree` is asked with: its folder, and every file that would be lost. */
 export const removalOf = (projectId: string, { path, loss }: LeftWorktree) => ({ projectId, path, losing: loss?.files ?? [] });
 
+const isSameSet = (one: readonly string[], other: readonly string[]): boolean => {
+  const [named, wanted] = [new Set(one), new Set(other)];
+  return named.size === wanted.size && [...named].every((name) => wanted.has(name));
+};
+
 /** How the last removal ended: the worktree that went, or what was said of the one that stayed. */
 export type Ended = Readonly<{ gone: LeftWorktree }> | Readonly<{ kept: WorktreeRemoval }>;
 
@@ -48,7 +53,7 @@ export const useRemoveWorktree = (projectId: string, worktrees: readonly LeftWor
         if (worktree === undefined) throw new Error(`path must name a worktree that can be removed, not ${path}`);
         const { loss } = worktree;
         const losing = args.losing === undefined ? [] : textListArgument(args.losing, "losing");
-        if (loss !== null && [...losing].sort().join("\n") !== [...loss.files].sort().join("\n")) throw new Error(`losing must name every file that would be lost with ${path}: ${loss.files.join(", ")}`);
+        if (loss !== null && !isSameSet(losing, loss.files)) throw new Error(`losing must name every file that would be lost with ${path}: ${loss.files.join(", ")}`);
         setEnded(null);
         const done = await removeWorktree(projectId, loss === null ? { path } : { path, approval: loss.approval });
         takeAnswer(queryClient, QUERY_KEYS.leftWorktrees(projectId), { worktrees: done.worktrees });

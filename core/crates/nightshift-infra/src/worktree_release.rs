@@ -663,15 +663,7 @@ fn settled(
         return Err(Keep::Unfinished(command.to_owned()));
     }
     let found = all.swap_remove(position);
-    if r.branch == w.shift_branch || found.branch.as_deref() == Some(w.shift_branch) {
-        return Err(Keep::ShiftBranch(w.shift_branch.to_owned()));
-    }
-    if found.branch.as_ref() != Some(&r.branch) {
-        return Err(Keep::OtherBranch {
-            recorded: r.branch.clone(),
-            found: found.branch,
-        });
-    }
+    on_its_branch(w, r, &found)?;
     if let Some(why) = found.locked.or_else(|| lock(at)) {
         return Err(Keep::Locked((!why.is_empty()).then_some(why)));
     }
@@ -687,6 +679,20 @@ fn settled(
         in_shift(w, checkout, &found.head)?;
     }
     Ok(Some(()))
+}
+
+/// The worktree Git `found` is on the branch its record names, and that is not the shift's own.
+fn on_its_branch(w: &BuilderWorktree, r: &Recorded, found: &Listed) -> Result<(), Keep> {
+    if r.branch == w.shift_branch || found.branch.as_deref() == Some(w.shift_branch) {
+        return Err(Keep::ShiftBranch(w.shift_branch.to_owned()));
+    }
+    if found.branch.as_ref() != Some(&r.branch) {
+        return Err(Keep::OtherBranch {
+            recorded: r.branch.clone(),
+            found: found.branch.clone(),
+        });
+    }
+    Ok(())
 }
 
 /// Both the recorded commit and the branch's `head` have to be in the shift's branch.

@@ -737,6 +737,17 @@ fn brought(site: &Site, v: &mut Verdicts, checkout: &Path) -> Result<(), u8> {
     Ok(())
 }
 
+/// The records of the shift's branch as they stand now, and the branch itself where another clone
+/// worked on it.
+fn caught_up(site: &Site, v: &mut Verdicts, checkout: &Path) -> Result<(), u8> {
+    if let Err(why) = shift_branch::keep_up(site) {
+        v.refuse(&format!("worktree {why}"));
+        v.repair(&crate::verbs::write_again(site));
+        return Err(1);
+    }
+    brought(site, v, checkout)
+}
+
 /// Everything of the phase but the branch's name.
 fn prepared(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
     let checkout = match checkout(site, v) {
@@ -756,14 +767,7 @@ fn prepared(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
         return code;
     }
     if !o.dry_run {
-        if let Err(why) = shift_branch::keep_up(site) {
-            v.refuse(&format!("worktree {why}"));
-            v.repair(&crate::verbs::write_again(site));
-            return 1;
-        }
-    }
-    if !o.dry_run {
-        if let Err(code) = brought(site, v, &checkout) {
+        if let Err(code) = caught_up(site, v, &checkout) {
             return code;
         }
     }

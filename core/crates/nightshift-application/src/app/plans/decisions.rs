@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use nightshift_domain::fits;
+use nightshift_domain::layout::LayoutTable;
 use nightshift_domain::old_list::shift_folder;
 use nightshift_domain::plan_records::{self as records, Decision, ShiftStands};
 use nightshift_domain::punch::{is_item_id, items, Item};
@@ -102,18 +103,7 @@ fn link_shifts(
             continue;
         }
         for folder in records::shift_folders(d, &filed) {
-            let items = match lists.entry(folder) {
-                Entry::Occupied(read) => read.into_mut(),
-                Entry::Vacant(new) => {
-                    let list = in_folder(&table, &root.join(new.key()), "punch-list")?;
-                    // A list that cannot be read leaves its decisions without their item's title.
-                    let read = text(&list).unwrap_or_else(|e| {
-                        eprintln!("ns ui: the items of {}: {e:?}", list.display());
-                        None
-                    });
-                    new.insert(read.map_or_default(|list| items(&list)))
-                }
-            };
+            let items = items_in(&table, &root, &mut lists, folder)?;
             if let Some(item) = items.iter().find(|i| i.id == d.item) {
                 d.item_title = Some(item.label.clone());
                 break;
@@ -129,6 +119,26 @@ fn link_shifts(
         };
     }
     Ok(())
+}
+
+/// The items of the shift in `folder`, read the first time they are asked for. A list that cannot be
+/// read leaves its decisions without their item's title.
+fn items_in<'a>(
+    table: &LayoutTable,
+    root: &Path,
+    lists: &'a mut HashMap<String, Vec<Item>>,
+    folder: String,
+) -> Result<&'a [Item], PlansError> {
+    let new = match lists.entry(folder) {
+        Entry::Occupied(read) => return Ok(read.into_mut()),
+        Entry::Vacant(new) => new,
+    };
+    let list = in_folder(table, &root.join(new.key()), "punch-list")?;
+    let read = text(&list).unwrap_or_else(|e| {
+        eprintln!("ns ui: the items of {}: {e:?}", list.display());
+        None
+    });
+    Ok(new.insert(read.map_or_default(|list| items(&list))))
 }
 
 /// Whether the shift of this decision has finished: filed, ended, or held by the project after
@@ -303,83 +313,125 @@ fn check_open_id(project: &Path, id: &str, notices: bool) -> Result<(), PlansErr
     Err(PlansError::Refused(Some(kind.refusal(id, open))))
 }
 
+/// An answer as a page or a conversation sent it.
+struct Reply {
+    answer: String,
+    by: Option<String>,
+    /// The person may write it on several lines; the verb keeps them as one.
+    note: Option<String>,
+    plan: Option<String>,
+    draft: bool,
+    /// The id a window gives one press of its button, so the same press sent twice counts once.
+    submission: Option<String>,
+}
+
+impl Reply {
+    fn read(body: &Value) -> Result<Self, PlansError> {
+        let f = object(
+            body,
+            &["answer", "by", "note", "plan", "draft", "submission"],
+        )?;
+        let said = |field: &str| f.get(field).map(line).transpose();
+        let trimmed = |field: &str| said(field).map(|v| v.map(|v| v.trim().to_owned()));
+        let read = Self {
+            answer: said("answer")?.ok_or(PlansError::Invalid)?,
+            by: trimmed("by")?,
+            note: f
+                .get("note")
+                .map(|n| n.as_str().map(str::to_owned).ok_or(PlansError::Invalid))
+                .transpose()?,
+            plan: trimmed("plan")?,
+            draft: match f.get("draft") {
+                None => false,
+                Some(v) => v.as_bool().ok_or(PlansError::Invalid)?,
+            },
+            submission: said("submission")?,
+        };
+        if read.is_whole() {
+            Ok(read)
+        } else {
+            Err(PlansError::Invalid)
+        }
+    }
+
+    /// Whether it is one of the answers, with everything that answer needs and nothing it does not
+    /// take.
+    fn is_whole(&self) -> bool {
+        let blank = |v: &Option<String>| v.as_deref() == Some("");
+        let is_known = self.answer == DISMISS || ANSWERS.contains(&self.answer.as_str());
+        let has_words = self.note.as_deref().is_some_and(|n| !n.trim().is_empty());
+        let has_what_it_needs = match self.answer.as_str() {
+            FOLLOW_UP => self.plan.is_some(),
+            "answer" => has_words,
+            _ => true,
+        };
+        let is_place_right = !self.draft || (self.answer == "reject" && self.plan.is_none());
+        let is_press = self.submission.as_deref().is_none_or(|s| {
+            !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        });
+        is_known
+            && has_what_it_needs
+            && is_place_right
+            && is_press
+            && !blank(&self.by)
+            && !blank(&self.plan)
+    }
+
+    /// A reject of a finished shift says where the correction goes, since that shift takes none.
+    fn check_place(&self, project: &Path, id: &str) -> Result<(), PlansError> {
+        if self.answer != "reject" || self.plan.is_some() || self.draft {
+            return Ok(());
+        }
+        if one(project, id)?.shift_stands != ShiftStands::Finished {
+            return Ok(());
+        }
+        Err(PlansError::Refused(Some(
+            "say where the correction goes: a plan, or the drafts".to_owned(),
+        )))
+    }
+
+    /// The verb's arguments for giving this answer to the decision `id`.
+    fn args(self, project: &Path, id: &str) -> Result<Vec<String>, PlansError> {
+        let plan = self
+            .plan
+            .map(|name| destination(project, &name))
+            .transpose()?;
+        let mut args = base("decide", project);
+        args.extend([id.to_owned(), self.answer]);
+        for (flag, v) in [
+            ("--by", self.by),
+            ("--note", self.note),
+            ("--plan", plan),
+            ("--submission", self.submission),
+        ] {
+            if let Some(v) = v {
+                args.extend([flag.to_owned(), v]);
+            }
+        }
+        if self.draft {
+            args.push("--draft".to_owned());
+        }
+        Ok(args)
+    }
+}
+
+/// The decision `id` as its record stands now.
+fn one(project: &Path, id: &str) -> Result<Decision, PlansError> {
+    all_decisions(project)?
+        .into_iter()
+        .find(|d| d.id == id)
+        .ok_or(PlansError::Refused(None))
+}
+
 /// Answer the decision `id`.
 ///
 /// # Errors
 /// The request is not one, no plugin, or the verb refused.
 pub fn answer(project: &Path, id: &str, body: &Value) -> Result<Decision, PlansError> {
-    let f = object(
-        body,
-        &["answer", "by", "note", "plan", "draft", "submission"],
-    )?;
-    let answer = line(f.get("answer").ok_or(PlansError::Invalid)?)?;
-    if answer != DISMISS && !ANSWERS.contains(&answer.as_str()) {
-        return Err(PlansError::Invalid);
-    }
-    check_open_id(project, id, answer == DISMISS)?;
-    let by = f
-        .get("by")
-        .map(line)
-        .transpose()?
-        .map(|b| b.trim().to_owned());
-    // The person may write it on several lines; the verb keeps them as one.
-    let note = f
-        .get("note")
-        .map(|n| n.as_str().map(str::to_owned).ok_or(PlansError::Invalid))
-        .transpose()?;
-    let plan_name = f
-        .get("plan")
-        .map(line)
-        .transpose()?
-        .map(|p| p.trim().to_owned());
-    let draft = match f.get("draft") {
-        None => false,
-        Some(Value::Bool(v)) => *v,
-        Some(_) => return Err(PlansError::Invalid),
-    };
-    // The id a window gives one press of its button, so the same press sent twice counts once.
-    let submission = f.get("submission").map(line).transpose()?;
-    if by.as_deref() == Some("")
-        || plan_name.as_deref() == Some("")
-        || (answer == FOLLOW_UP && plan_name.is_none())
-        || (answer == "answer" && note.as_deref().is_none_or(|n| n.trim().is_empty()))
-        || (draft && answer != "reject")
-        || (draft && plan_name.is_some())
-        || submission.as_deref().is_some_and(|s| {
-            s.is_empty() || !s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-        })
-    {
-        return Err(PlansError::Invalid);
-    }
-    if answer == "reject" {
-        let current = all_decisions(project)?
-            .into_iter()
-            .find(|d| d.id == id)
-            .ok_or(PlansError::Refused(None))?;
-        if current.shift_stands == ShiftStands::Finished && plan_name.is_none() && !draft {
-            return Err(PlansError::Refused(Some(
-                "say where the correction goes: a plan, or the drafts".to_owned(),
-            )));
-        }
-    }
-    let plan_name = plan_name
-        .map(|name| destination(project, &name))
-        .transpose()?;
-    let mut args = base("decide", project);
-    args.extend([id.to_owned(), answer.clone()]);
-    for (flag, v) in [
-        ("--by", by),
-        ("--note", note),
-        ("--plan", plan_name),
-        ("--submission", submission),
-    ] {
-        if let Some(v) = v {
-            args.extend([flag.to_owned(), v]);
-        }
-    }
-    if draft {
-        args.push("--draft".to_owned());
-    }
+    let asked = Reply::read(body)?;
+    check_open_id(project, id, asked.answer == DISMISS)?;
+    asked.check_place(project, id)?;
+    let args = asked.args(project, id)?;
     let lost = match verbs::run_accepted(project, &args, &[], |c| c == 0) {
         Ok(_) => false,
         Err(VerbError::Refused {
@@ -388,10 +440,7 @@ pub fn answer(project: &Path, id: &str, body: &Value) -> Result<Decision, PlansE
         }) => true,
         Err(e) => return Err(e.into()),
     };
-    let decision = all_decisions(project)?
-        .into_iter()
-        .find(|d| d.id == id)
-        .ok_or(PlansError::Refused(None))?;
+    let decision = one(project, id)?;
     if lost {
         return Err(PlansError::Answered(Box::new(decision)));
     }
