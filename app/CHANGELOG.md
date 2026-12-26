@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.9.0](https://github.com/orwa-mahmoud/nightshift/compare/app-v0.8.0...app-v0.9.0) (2026-12-26)
+
+
+### Features
+
+* **app:** close and open the groups of a decisions list ([fe7e363](https://github.com/orwa-mahmoud/nightshift/commit/fe7e363cd3b27a54e7ca0a64bca95039029f2167))
+* **app:** name the active filters above every list ([a056b26](https://github.com/orwa-mahmoud/nightshift/commit/a056b2621c0d62488dd1acca87401254d1691649))
+* **app:** show a worker's tool selection on the settings screen ([cc77861](https://github.com/orwa-mahmoud/nightshift/commit/cc77861af2c7cf0a47a80454bcd3d3dd76826038))
+* **app:** show everything when the filters are cleared ([6bc59aa](https://github.com/orwa-mahmoud/nightshift/commit/6bc59aab80157c8aad966782a243b089a8c276f2))
+* **app:** sort every table from its column headers ([3331304](https://github.com/orwa-mahmoud/nightshift/commit/3331304b5b6ee3b6598e39fcf0faf34287e2b695))
+* import a skill and choose the skills of one conversation ([6e029a0](https://github.com/orwa-mahmoud/nightshift/commit/6e029a033075ea0f8bf0a1e28aa105f77929d26a))
+* let the owner choose the tools a background worker starts with ([b2bdfd6](https://github.com/orwa-mahmoud/nightshift/commit/b2bdfd62d11788284aa5c797a1cde733e49bf722))
+* show the command that starts the app again once it has stopped ([d37a263](https://github.com/orwa-mahmoud/nightshift/commit/d37a263768770ddc1b6b02206b6ea41684660537))
+
 ## [0.8.0](https://github.com/orwa-mahmoud/nightshift/compare/app-v0.7.0...app-v0.8.0) (2026-12-26)
 
 

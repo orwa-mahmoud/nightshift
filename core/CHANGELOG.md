@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.9.0](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.8.0...core-v0.9.0) (2026-12-26)
+
+
+### Features
+
+* close an item in one shell call ([2845c87](https://github.com/orwa-mahmoud/nightshift/commit/2845c870a69d2647ff0ad703b139f2c0c7db0124))
+* import a skill and choose the skills of one conversation ([6e029a0](https://github.com/orwa-mahmoud/nightshift/commit/6e029a033075ea0f8bf0a1e28aa105f77929d26a))
+* let the owner choose the tools a background worker starts with ([b2bdfd6](https://github.com/orwa-mahmoud/nightshift/commit/b2bdfd62d11788284aa5c797a1cde733e49bf722))
+* show the command that starts the app again once it has stopped ([d37a263](https://github.com/orwa-mahmoud/nightshift/commit/d37a263768770ddc1b6b02206b6ea41684660537))
+
+
+### Bug Fixes
+
+* **core:** tell a moment once when the minute ends between two records of it ([d621251](https://github.com/orwa-mahmoud/nightshift/commit/d6212514009132057b860f1031edbfee4a367f42))
+
+
+### Performance Improvements
+
+* **core:** save a record without starting Git where nothing is shared ([333bdee](https://github.com/orwa-mahmoud/nightshift/commit/333bdeedaa0cc18bb29192090dca6bbe60e07639))
+
 ## [0.8.0](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.7.0...core-v0.8.0) (2026-12-26)
 
 
