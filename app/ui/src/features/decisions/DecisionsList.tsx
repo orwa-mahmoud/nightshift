@@ -1,7 +1,7 @@
 import { DESTINATION_KINDS } from "@contracts/delegation";
 import { type Decision, DECISION_STATES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
-import { Button, Group, Stack, Text, Title } from "@mantine/core";
+import { Button, Group, Stack } from "@mantine/core";
 import { DecisionCard } from "@shared/decisions/DecisionCard";
 import { DecisionReader } from "@shared/decisions/DecisionView";
 import { decisionKey, isListed, type ProjectDecision } from "@shared/decisions/answer";
@@ -22,12 +22,12 @@ import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { BulkAnswerActions } from "./BulkAnswer";
 import { DecisionFilterBar, type FilterOptions } from "./DecisionFilterBar";
+import { DecisionGroup } from "./DecisionGroup";
 import { Notices } from "./Notices";
 import { OneByOne } from "./OneByOne";
 import { Saved } from "./Saved";
 import { useAnsweredHere } from "./answered-here";
 import { useDecisionColumns } from "./decision-columns";
-import styles from "./decisions.module.css";
 import { SORT_COLUMNS, sortValuesOf } from "./decision-order";
 import { byName, itemsOf, named } from "./filter-options";
 import { ALL_STATES, FILTER_PARAMS, type Group as Grouping, leavesSomeOut, type Order, type Sort, SORTS, useDecisionFilters } from "./filters";
@@ -35,14 +35,14 @@ import { EVERY_DECISION_QUERY, NOTICES_QUERY, useDecisionsOf, useProjectDecision
 import { useListActions } from "./use-list-actions";
 
 /** Decisions under one heading; the title is null when the list is not grouped, and empty for the decisions that have none. */
-interface DecisionGroup {
+interface GroupRows {
   readonly key: string;
   readonly title: string | null;
   readonly rows: readonly ProjectDecision[];
 }
 
 /** The decisions in the order they came, under the heading each belongs to. Shifts of one name in two projects are two, each named with its project. */
-const grouped = (decisions: readonly ProjectDecision[], by: Grouping, stateName: (decision: ProjectDecision) => string): readonly DecisionGroup[] => {
+const grouped = (decisions: readonly ProjectDecision[], by: Grouping, stateName: (decision: ProjectDecision) => string): readonly GroupRows[] => {
   if (by === "none") return [{ key: "all", title: null, rows: decisions }];
   const projectOf = new Map(decisions.map((decision) => [decision.shift, decision.projectId]));
   const shared = new Set(decisions.filter((decision) => decision.shift !== "" && projectOf.get(decision.shift) !== decision.projectId).map((decision) => decision.shift));
@@ -160,12 +160,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
         <StateView state={(filters.state === DECISION_STATES.open || filters.state === ALL_STATES) && !leavesSomeOut(filters) ? { kind: "empty", message: t("empty") } : { kind: "empty", message: t("emptyFound"), action: { label: t("filters.clearAll"), onClick: clear } }} />
       ) : (
         groups.map((group) => (
-          <Stack key={group.key} gap="xs" className={styles.cards} data-testid="decision-group" data-group={group.title ?? ""}>
-            {group.title !== null && (
-              <Title order={3} size="h5">
-                {group.title === "" ? t("group.unnamed") : <bdi>{group.title}</bdi>} <Text span c="dimmed" size="sm">{group.rows.length}</Text>
-              </Title>
-            )}
+          <DecisionGroup key={`${filters.group}-${group.key}`} title={group.title} count={group.rows.length}>
             <CatalogTable<ProjectDecision>
               tableId={group.title === null ? tableId : `${tableId}-${group.key}`}
               label={group.title ?? t("table")}
@@ -178,7 +173,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
               columns={columns}
               card={decisionCard}
             />
-          </Stack>
+          </DecisionGroup>
         ))
       )}
       </QueryState>

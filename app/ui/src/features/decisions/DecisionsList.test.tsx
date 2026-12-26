@@ -629,6 +629,23 @@ describe("the decisions list", () => {
     await waitFor(() => { expect(screen.getAllByRole("columnheader", { name: /^Decision/ }).map((head) => head.getAttribute("aria-sort"))).toEqual(["ascending", "ascending"]); });
   });
 
+  it.each(["cards", "table"])("closes a group from its heading, which keeps its count, and opens it again, in %s", async (view) => {
+    const settled: Decision = { ...DECISION, id: "ap1v", title: "Already settled", state: "approved" };
+    stubFetch(serve([DECISION, SECOND, settled]));
+    open(`/decisions?state=all&group=state&view=${view}`, <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
+    const heading = await screen.findByRole("button", { name: /^Open\s*2$/ });
+    expect(heading).toHaveAttribute("aria-expanded", "true");
+    expect(await screen.findByText(DECISION.title)).toBeInTheDocument();
+    heading.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(heading).toHaveAttribute("aria-expanded", "false");
+    expect(heading).toHaveTextContent("2");
+    expect(screen.queryByText(DECISION.title)).toBeNull();
+    expect(screen.getByText(settled.title)).toBeInTheDocument();
+    await userEvent.click(heading);
+    expect(await screen.findByText(DECISION.title)).toBeInTheDocument();
+  });
+
   it("takes no words into an answer while it is on its way", async () => {
     stubFetch(serve([DECISION, SECOND]));
     open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
