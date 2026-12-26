@@ -133,6 +133,40 @@ fn hosts_matches_the_shell_runtime() {
     crate::support::clean(&root);
 }
 
+#[test]
+fn each_host_says_whether_a_workers_tools_can_be_selected() {
+    let root = std::env::temp_dir().join(format!("ns-hosts-tools-{}", std::process::id()));
+    let bin = root.join("bin");
+    std::fs::create_dir_all(&bin).expect("the folder is created");
+    std::fs::create_dir_all(root.join("project")).expect("the project is created");
+    let mut native = Command::new(env!("CARGO_BIN_EXE_ns"));
+    native.args(["hosts", "--json"]);
+    let (out, err, code) = run(native, &system_path(&bin), &root.join("project"));
+    assert_eq!((code, err.as_str()), (0, ""), "{out}");
+    let hosts: serde_json::Value = serde_json::from_str(&out).expect("the hosts as JSON");
+    let selects: Vec<(&str, Option<bool>)> = hosts
+        .as_array()
+        .expect("one entry per host")
+        .iter()
+        .map(|h| {
+            (
+                h["host"].as_str().unwrap_or_default(),
+                h["capabilities"]["toolSelection"].as_bool(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        selects,
+        [
+            ("antigravity", Some(false)),
+            ("claude", Some(true)),
+            ("codex", Some(true)),
+            ("cursor", Some(false)),
+        ]
+    );
+    crate::support::clean(&root);
+}
+
 /// A project, a `codex` that lists gpt-5 at low and at high and a smaller model without efforts, and
 /// a `claude` that lists `opus` at low and at high and names the model behind it.
 struct Listing {

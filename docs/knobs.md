@@ -245,7 +245,7 @@ and the next shift tool call reads the change.
 | `NIGHTSHIFT_PROTECTED_DIRS` | (rules file: `protectedDirs`) during a shift, space/pipe-separated dir names never to `git add/commit/tag/remote`. Matching uses the paths Git would write, with `/`; native Windows also normalizes `\` in those Git paths before comparing |
 | `NIGHTSHIFT_NEVER_COMMIT_PATTERNS` | (rules file: `neverCommitPatterns`) during a shift, deny a commit whose diff matches this pattern — POSIX `grep -E`; native Windows .NET regular expressions, case-insensitive like POSIX `grep -qiE`. The index is widened to the working tree when the command stages implicitly (`git commit -a`). An invalid pattern fails closed and names this env var; fix it in session settings |
 | `NIGHTSHIFT_WATCH` | minutes between night-watchman wakes; `0` disarms it. Unset, the interval is the rules file's `watchMinutes` — shipped as **10** — and an unreadable rules file refuses to arm the watchman rather than guessing. The revival resumes **the shift's own conversation by id** (`claude --resume <recorded session> -p`) — the same recorded conversation id in terminal and IDE history. Before each spawn the watchman advances a process lease, so the recovered process owns observable shift tools and older generations are fenced. An IDE panel already open on that thread cannot auto-refresh while the headless revival appends to it; [reopen the thread instead](how-it-works.md#reopening-a-revived-thread). The watchman degrades per attempt to `claude --continue -p` and last to a fresh `claude -p` in case the conversation itself is what broke. On a codex-owned shift the codex watchman revives with `codex exec resume <recorded session>` and falls back to a fresh `codex exec`. Cursor keeps two conversation stores: the IDE Agent tab records a `conversation_id` under `~/.cursor/projects/.../agent-transcripts`, and `agent --resume` talks only to the CLI store under `~/.cursor/chats`. Never pass the IDE id to `agent --resume` — that is a different chat. The Cursor watchman mints a CLI session on the first IDE death, records it in `.shift-worker`, and `--resume`s that same id on later wakes. The origin IDE tab is pointed at `agent --resume="<cli_id>" --workspace "<abs>"` |
-| `NIGHTSHIFT_WATCH_AGENT` | session override for the rules file's `watchAgent`. Empty (shipped) keeps each host's default resume ladder. A non-empty value is the spawn command used verbatim on every revival attempt — for example `claude -p` forces a fresh Claude session and skips resume/`--continue`. Codex uses the same key for a verbatim `codex exec …` override |
+| `NIGHTSHIFT_WATCH_AGENT` | session override for the rules file's `watchAgent`. Empty (shipped) keeps each host's default resume ladder. A non-empty value is the spawn command used on every revival attempt — for example `claude -p` forces a fresh Claude session and skips resume/`--continue`. When `agents.toolSelection` is on for the host and the command starts the host's own CLI or one of its other names, the selection's tool flags are added to it, and a tool setting the command makes itself wins (a `features` or `tools` table is not read: see `agents.toolSelection` under Agents). Codex uses the same key for a `codex exec …` override |
 | `NIGHTSHIFT_RECEIPTS_AUTO_COMMIT` | session override for `receiptsAutoCommit`. Shipped **false**: even when Setup created a local receipts git under `.nightshift/`, clock-out and Archive do not commit it — the owner does. Set `true` only if you want the headless `nightshift@localhost` snapshot on every shift end / Archive |
 | `NIGHTSHIFT_STALL_MAX` | (rules file: `stallMax`) by default a stuck agent is held and red-flagged in the shift log, never clocked out; set `=N` to clock the shift out after N stuck attempts. |
 | `NIGHTSHIFT_NOTIFY_CMD` | (rules file: `notifyCommand`) shift-end ping; runs as unrestricted owner-provided shell with `$NIGHTSHIFT_SUMMARY` set. POSIX uses `sh -c` (e.g. `say "$NIGHTSHIFT_SUMMARY"`); native Windows runs it with `-Command` in a child PowerShell (e.g. `Write-Host $env:NIGHTSHIFT_SUMMARY`). It can access the network if your command does. The watchman rings it too — once per outage — when a dead session could not be revived: the one night event that needs you. A successful Claude revival never pages; after the headless subprocess exits, it lands as a decision on the parking lot, with the thread's resume command and deep links when a session id was recorded. Successful Codex revivals log to `shift-log.md` only. A command that exits non-zero is recorded in `shift-log.md` with its exit status; its output is never kept. The shift waits 20 seconds for it at most, and a command that takes longer goes on by itself |
@@ -754,6 +754,49 @@ A custom agent runs as a Builder, a Reviewer or a Judge. It is started with `ns 
 --custom <name>`, plus `--review` when it should review. It gets no Nightshift hooks, no lease, no
 gate and no revival, and a custom Builder works in a worktree of its own. `ns hosts` lists each one after the built-in
 hosts, with the command's first word and whether that program is on `PATH`.
+
+`agents.toolSelection` names the tools a background worker starts with, for the hosts that can
+select them: `claude` and `codex`. An entry that `ns schedule --at` prints starts
+a session of the host's own, which keeps every tool; a worker the watchman revives in its place, or
+one that a plan's schedule record starts, gets the ones named here. Each host has
+`enabled`, shipped `false`, and `tools`. While
+`enabled` is `false`, the worker keeps every tool its host gives it. For `claude`, `tools` names
+built-in tools, such as `Bash`, `PowerShell`, `Read` and `Skill`. Claude Code ignores a tool name it
+doesn't know, without a warning (`--tools=Bash,Skill,NoSuchTool` gives a session with `Bash` and
+`Skill`). Nightshift compares no name with the tools Claude Code has, and checks that `Skill`,
+`Bash` and `PowerShell` are on the list, since a `claude` worker cannot run without them. Keep `Write`
+and `Edit` on it as well when an item has a hard budget: once that is spent, a worker can write the
+item's receipt and its box with those two alone.
+`ns set-rule` and the settings screen refuse a change that leaves `Skill`, `Bash` or `PowerShell`
+off the `claude` list, or that turns the `claude` selection on while its list leaves one of them
+out; a change that leaves the list as it was, such as a change of another rule, is not held up by
+it, nor is taking a shift's or a plan's own list off while the selection is off, which goes back to the
+list below it. A change of the project's rules is checked in every armed shift as well: one that would
+leave a shift's selection on with a list that leaves one out is refused, and the refusal names the
+shift. While the selection is on and its list leaves one out, `ns start-shift` refuses to start.
+`ns doctor` names the list in the team's `rules.json` when that file turns the selection on and
+states no list, or a list that leaves one out. A rules file edited by hand during a shift can still leave
+one out at a launch where nobody can be asked (`ns start-agent`, the watchman's move to a fallback
+host, a revival): the worker is then started with it added, the shift log says so once, and the
+morning receipt names it. For `codex`, `tools` names the tool families the worker keeps:
+`web_search`, `view_image`, `subagents`, `update_plan`, `request_user_input`, `apps`,
+`image_generation`, `goals`, `sleep_tool` and `tool_suggest`, each turned off when it is not
+listed. An empty `codex` list turns all ten off. The shell is never
+turned off and file edits have no switch, so they stay, and anything else Codex offers stays as
+Codex sets it: with all ten off, Codex 0.179.0 still lets a worker on some models read what MCP servers
+share, read the time or send the user a message. The tools of your own MCP servers stay on both. In the team's `rules.json`,
+`ns doctor` also names any word on a `codex` list that is none of the ten, and a block under `agents.toolSelection`
+whose key is neither `claude` nor `codex`, such as a misspelt `claud`. The shift's own `rules.json` is
+read first, then a member file, then the team's, and a list replaces the one below it whole. The
+setting is read at every launch, so a change reaches the next worker started, during a shift too.
+A Codex conversation that the watchman wakes where it is open keeps the tools it has there.
+Arguments you pass after `--` win at the launch they are passed to: your own `--tools` replaces the
+`claude` list, and a `codex` setting that turns a family on, such as `--enable apps` or
+`-c features.apps=true`, keeps that family on. A revival gets no words after `--`, so it is handed the
+rules' choice. A feature table, such as `-c 'features={apps=true}'`, is not read this way: Codex takes
+it in place of its whole feature table, and Nightshift still turns off the families it names. A
+`tools` or an `agents` table, such as `-c 'tools={update_plan={enabled=true}}'` or
+`-c 'agents={enabled=true}'`, is not read either.
 
 ## Catalogs
 

@@ -1,6 +1,7 @@
 //! What the owner changes while a shift is armed: a later deadline and a rule, asked for in a
 //! conversation, recorded, and in force for the shift's conversation and the agents of its items;
-//! and what is refused when no owner asked.
+//! and what is refused when no owner asked, and, armed or not, a tool list a worker cannot run
+//! with.
 
 use std::fs;
 use std::process::Command;
@@ -12,7 +13,7 @@ use nightshift_infra::site::Site;
 use nightshift_infra::{deadline, owner_request};
 use serde_json::{json, Value};
 
-use crate::support::{execute, plugin_root, Fixture, RECORDED_DATE};
+use crate::support::{execute, fixture_path, plugin_root, Fixture, RECORDED_DATE};
 
 const PUNCH: &str = "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n";
 const HOUR: i64 = 3_600;
@@ -1347,6 +1348,514 @@ fn how_the_owner_is_asked_is_changed_for_an_armed_shift_by_the_owner_alone() {
     disarm(&f);
     let out = run(&f, &["ask-owner", "--mode", "ask"]).expect("written");
     assert!(out.contains("mode ask rules"), "{out}");
+}
+
+/// The list a claude worker starts with, while its selection is on.
+const CLAUDE_TOOLS: &str = "agents.toolSelection.claude.tools";
+const CLAUDE_ON: &str = "agents.toolSelection.claude.enabled";
+/// A claude list that holds every tool a worker on that host cannot run without.
+const EVERY_NEEDED_TOOL: &str = r#"["Skill","Bash","PowerShell","Read"]"#;
+
+/// The project with no shift armed, so a rule is written directly.
+fn disarmed() -> Fixture {
+    let (f, _) = project();
+    for shift in ["night", "other"] {
+        fs::remove_file(path(&f, &format!("shifts/{shift}/runtime/.shift-armed")))
+            .expect("disarmed");
+    }
+    f
+}
+
+/// `ns set-rule` with `args`.
+fn set_rule(f: &Fixture, args: &[&str]) -> Result<String, String> {
+    let mut all = vec!["set-rule"];
+    all.extend(args);
+    run(f, &all)
+}
+
+fn shared_rules(f: &Fixture) -> String {
+    fs::read_to_string(path(f, "rules.json")).expect("the rules read")
+}
+
+#[test]
+fn a_tool_list_that_leaves_out_a_tool_its_worker_cannot_run_without_is_refused() {
+    let f = disarmed();
+    f.file(
+        "plans/delta/punch-list.md",
+        "# Punch List — delta\n\n## Items\n\n- [ ] **1. One.**\n",
+    );
+    let before = shared_rules(&f);
+    for (list, refused) in [
+        (
+            r#"["Bash","PowerShell","Read"]"#,
+            "set-rule: agents.toolSelection.claude.tools leaves out Skill, which a worker on the claude host cannot run without; add it to the list",
+        ),
+        (
+            r#"["Bash","Read"]"#,
+            "set-rule: agents.toolSelection.claude.tools leaves out Skill, PowerShell, which a worker on the claude host cannot run without; add them to the list",
+        ),
+        (
+            "[]",
+            "set-rule: agents.toolSelection.claude.tools leaves out Skill, Bash, PowerShell, which a worker on the claude host cannot run without; add them to the list",
+        ),
+    ] {
+        for scope in [
+            &["--scope", "project"][..],
+            &["--scope", "shift", "--shift", "night"],
+            &["--scope", "plan", "--plan", "delta"],
+        ] {
+            let mut args = vec![CLAUDE_TOOLS, list];
+            args.extend(scope);
+            let why = set_rule(&f, &args).expect_err("a needed tool is left out");
+            assert!(why.contains(refused), "{args:?}: {why}");
+        }
+    }
+    assert_eq!(shared_rules(&f), before);
+    assert!(!path(&f, "shifts/night/rules.json").exists());
+    assert!(!path(&f, "plans/delta/rules.json").exists());
+}
+
+#[test]
+fn a_tool_list_changed_while_a_shift_is_armed_is_refused_before_the_owner_is_asked() {
+    let (f, _) = project();
+    let before = shared_rules(&f);
+    let refused = agent_runs(
+        &f,
+        COORDINATOR,
+        &["set-rule", CLAUDE_TOOLS, "[]", "--scope", "project"],
+    )
+    .expect_err("a needed tool is left out");
+    assert!(
+        refused.contains("agents.toolSelection.claude.tools leaves out Skill, Bash, PowerShell"),
+        "{refused}"
+    );
+    assert!(!refused.contains("the last thing you write"), "{refused}");
+    assert_eq!(shared_rules(&f), before);
+}
+
+#[test]
+fn a_tool_list_that_holds_every_needed_tool_is_written_and_a_codex_list_needs_none() {
+    let f = disarmed();
+    set_rule(&f, &[CLAUDE_TOOLS, EVERY_NEEDED_TOOL, "--scope", "project"]).expect("written");
+    set_rule(
+        &f,
+        &[
+            "agents.toolSelection.codex.tools",
+            "[]",
+            "--scope",
+            "project",
+        ],
+    )
+    .expect("written");
+    let shared: Value = serde_json::from_str(&shared_rules(&f)).expect("the rules parse");
+    assert_eq!(
+        shared["agents"]["toolSelection"],
+        json!({
+            "claude": { "tools": ["Skill", "Bash", "PowerShell", "Read"] },
+            "codex": { "tools": [] },
+        })
+    );
+}
+
+#[test]
+fn a_tool_selection_is_turned_on_only_with_a_list_that_holds_every_needed_tool() {
+    let f = disarmed();
+    let short = "agents.toolSelection.claude.tools leaves out Skill, Bash, PowerShell, which a worker on the claude host cannot run without";
+    // With no list stated, a selection that is on names no tool, so it leaves out every needed one.
+    let why = set_rule(&f, &[CLAUDE_ON, "true", "--scope", "project"]).expect_err("no list");
+    assert!(why.contains(short), "{why}");
+    set_rule(&f, &[CLAUDE_TOOLS, EVERY_NEEDED_TOOL, "--scope", "project"]).expect("written");
+    set_rule(&f, &[CLAUDE_ON, "true", "--scope", "project"]).expect("turned on");
+    // Taking the list off while the selection is on leaves the built-in list, which names none.
+    let why = set_rule(&f, &[CLAUDE_TOOLS, "--unset", "--scope", "project"])
+        .expect_err("the list in force would name none");
+    assert!(why.contains(short), "{why}");
+
+    // A shift that turns the selection on for itself is checked against the list in force for it.
+    f.file(
+        "rules.json",
+        r#"{"agents": {"toolSelection": {"claude": {"enabled": false, "tools": ["Bash"]}}}}"#,
+    );
+    let why = set_rule(
+        &f,
+        &[CLAUDE_ON, "true", "--scope", "shift", "--shift", "night"],
+    )
+    .expect_err("the project's list leaves two out");
+    assert!(
+        why.contains("agents.toolSelection.claude.tools leaves out Skill, PowerShell"),
+        "{why}"
+    );
+    assert!(!path(&f, "shifts/night/rules.json").exists());
+}
+
+#[test]
+fn a_change_that_leaves_a_hand_written_tool_list_as_it_is_is_made() {
+    let f = disarmed();
+    f.file(
+        "rules.json",
+        r#"{"agents": {"toolSelection": {"claude": {"enabled": true, "tools": ["Bash"]}}}}"#,
+    );
+    set_rule(&f, &["stallMax", "4", "--scope", "project"]).expect("written");
+    set_rule(&f, &[CLAUDE_ON, "false", "--scope", "project"]).expect("turned off");
+    let shared: Value = serde_json::from_str(&shared_rules(&f)).expect("the rules parse");
+    assert_eq!(shared["stallMax"], json!(4));
+    assert_eq!(
+        shared["agents"]["toolSelection"]["claude"],
+        json!({ "enabled": false, "tools": ["Bash"] })
+    );
+}
+
+/// Taking a shift's or a plan's own list off sets none, so with the selection off the project's
+/// answers again whatever it holds. With the selection on, the worker would start with it.
+#[test]
+fn a_shift_or_a_plan_goes_back_to_the_projects_tool_list_while_its_selection_is_off() {
+    use nightshift_application::app::plans::{settings, PlansError};
+    use nightshift_infra::settings_view::{Place, Source};
+
+    let (f, _) = project();
+    f.file(
+        "rules.json",
+        r#"{"agents": {"toolSelection": {"claude": {"enabled": false, "tools": ["Bash"]}}}}"#,
+    );
+    f.file(
+        "plans/delta/punch-list.md",
+        "# Punch List — delta\n\n## Items\n\n- [ ] **1. One.**\n",
+    );
+    let refused = "agents.toolSelection.claude.tools leaves out Skill, PowerShell, which a worker on the claude host cannot run without; add them to the list";
+    for place in [
+        Place::Shift("night".to_owned()),
+        Place::Plan("delta".to_owned()),
+    ] {
+        let change = |body: &Value| settings(&f.project, &place, Some(body));
+        // The list in force at the place, and whose it is.
+        let list = || {
+            let view = settings(&f.project, &place, None).expect("the settings read");
+            let row = view.rows.into_iter().find(|r| r.leaf.name == CLAUDE_TOOLS);
+            row.map(|r| (r.source, r.value)).expect("the list is shown")
+        };
+        let every = json!(["Skill", "Bash", "PowerShell"]);
+        change(&json!({ "name": CLAUDE_TOOLS, "value": every })).expect("written");
+        change(&json!({ "name": CLAUDE_ON, "value": true })).expect("turned on");
+        let back = json!({ "name": CLAUDE_TOOLS, "reset": true });
+        match change(&back) {
+            Err(PlansError::Refused(Some(why))) => assert_eq!(why, refused, "{place:?}"),
+            other => panic!("{place:?}: {other:?}"),
+        }
+        assert_eq!(list(), (Source::Own, Some(every)), "{place:?}");
+
+        change(&json!({ "name": CLAUDE_ON, "reset": true })).expect("turned off");
+        if let Err(why) = change(&back) {
+            panic!("{place:?}: {why:?}");
+        }
+        assert_eq!(
+            list(),
+            (Source::Project, Some(json!(["Bash"]))),
+            "{place:?}"
+        );
+    }
+}
+
+/// A shift or a plan whose own switch, all it states, keeps the project's short list out cannot drop
+/// that switch: its workers would start with the list.
+#[test]
+fn a_shift_or_a_plan_keeps_the_switch_that_holds_off_the_projects_short_tool_list() {
+    use nightshift_application::app::plans::{settings, PlansError};
+    use nightshift_infra::settings_view::Place;
+
+    let (f, _) = project();
+    f.file(
+        "rules.json",
+        r#"{"agents": {"toolSelection": {"claude": {"enabled": true, "tools": ["Bash"]}}}}"#,
+    );
+    f.file(
+        "plans/delta/punch-list.md",
+        "# Punch List — delta\n\n## Items\n\n- [ ] **1. One.**\n",
+    );
+    for place in [
+        Place::Shift("night".to_owned()),
+        Place::Plan("delta".to_owned()),
+    ] {
+        let change = |body: &Value| settings(&f.project, &place, Some(body));
+        change(&json!({ "name": CLAUDE_ON, "value": false })).expect("turned off here");
+        match change(&json!({ "name": CLAUDE_ON, "reset": true })) {
+            Err(PlansError::Refused(Some(why))) => assert_eq!(
+                why,
+                "agents.toolSelection.claude.tools leaves out Skill, PowerShell, which a worker on the claude host cannot run without; add them to the list",
+                "{place:?}"
+            ),
+            other => panic!("{place:?}: {other:?}"),
+        }
+    }
+}
+
+/// A project's list also starts the workers of an armed shift that has none of its own, so a change
+/// that would leave that shift's selection on over a short list is refused, and names the shift.
+#[test]
+fn a_project_change_that_leaves_an_armed_shifts_tool_list_short_is_refused() {
+    use nightshift_application::app::plans::{settings, PlansError};
+    use nightshift_infra::settings_view::Place;
+
+    let project_rules = |on: bool, tools: &str| {
+        format!(
+            r#"{{"agents": {{"toolSelection": {{"claude": {{"enabled": {on}, "tools": {tools}}}}}}}}}"#
+        )
+    };
+    let turned_on = r#"{"agents": {"toolSelection": {"claude": {"enabled": true}}}}"#;
+    let short_list = r#"{"agents": {"toolSelection": {"claude": {"tools": ["Bash", "Read"]}}}}"#;
+    let whole_list = r#"{"agents": {"toolSelection": {"claude": {"enabled": true, "tools": ["Skill", "Bash", "PowerShell"]}}}}"#;
+    let list_off = json!({ "name": CLAUDE_TOOLS, "reset": true });
+    let turn_on = json!({ "name": CLAUDE_ON, "value": true });
+    let (f, _) = project();
+    let change = |body: &Value| settings(&f.project, &Place::Project, Some(body));
+
+    for (shift, own, body, args, refused) in [
+        (
+            "night",
+            turned_on,
+            &list_off,
+            vec!["set-rule", CLAUDE_TOOLS, "--unset", "--scope", "project"],
+            "in the armed shift night, agents.toolSelection.claude.tools would leave out Skill, Bash, PowerShell, which a worker on the claude host cannot run without; first give that shift a list of its own that holds them, or turn its selection off",
+        ),
+        (
+            "other",
+            short_list,
+            &turn_on,
+            vec!["set-rule", CLAUDE_ON, "true", "--scope", "project"],
+            "in the armed shift other, agents.toolSelection.claude.tools would leave out Skill, PowerShell, which a worker on the claude host cannot run without; first give that shift a list of its own that holds them, or turn its selection off",
+        ),
+    ] {
+        let armed = format!("shifts/{shift}/runtime/.shift-armed");
+        f.file("rules.json", &project_rules(false, EVERY_NEEDED_TOOL));
+        f.file("shifts/night/rules.json", "{}");
+        f.file(&format!("shifts/{shift}/rules.json"), own);
+        let before = shared_rules(&f);
+        match change(body) {
+            Err(PlansError::Refused(Some(why))) => assert_eq!(why, refused),
+            other => panic!("{shift}: {other:?}"),
+        }
+        let why = agent_runs(&f, COORDINATOR, &args).expect_err("the shift's list would be short");
+        assert!(why.contains(refused), "{why}");
+        assert!(!why.contains("the last thing you write"), "{why}");
+        assert_eq!(shared_rules(&f), before);
+
+        // A change of another rule is not held up, nor is this one once the shift is over.
+        change(&json!({ "name": "stallMax", "value": 3 })).expect("another rule is written");
+        fs::remove_file(path(&f, &armed)).expect("disarmed");
+        change(body).expect("written once the shift is over");
+        f.file(&armed, "");
+    }
+
+    // A shift whose own list holds every needed tool keeps it whatever the project does.
+    f.file("rules.json", &project_rules(false, EVERY_NEEDED_TOOL));
+    f.file("shifts/other/rules.json", whole_list);
+    change(&list_off).expect("written");
+}
+
+/// What an armed shift works by has the member settings it selected in it too: they answer before the
+/// project's rules, and after the shift's own.
+#[test]
+fn a_project_change_is_checked_against_the_member_settings_of_an_armed_shift() {
+    use nightshift_application::app::plans::{settings, PlansError};
+    use nightshift_infra::settings_view::Place;
+
+    let whole = format!(
+        r#"{{"agents": {{"toolSelection": {{"claude": {{"tools": {EVERY_NEEDED_TOOL}}}}}}}}}"#
+    );
+    let (f, _) = project();
+    let change = |body: &Value| settings(&f.project, &Place::Project, Some(body));
+    f.file("shifts/night/runtime/member-settings", "lina\n");
+
+    f.file("rules.json", &whole);
+    f.file(
+        "settings/lina.json",
+        r#"{"agents": {"toolSelection": {"claude": {"enabled": true}}}}"#,
+    );
+    match change(&json!({ "name": CLAUDE_TOOLS, "reset": true })) {
+        Err(PlansError::Refused(Some(why))) => {
+            assert!(why.starts_with("in the armed shift night, "), "{why}");
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(shared_rules(&f), whole);
+
+    f.file(
+        "settings/lina.json",
+        r#"{"agents": {"toolSelection": {"claude": {"tools": ["Bash"]}}}}"#,
+    );
+    f.file("shifts/night/rules.json", &whole);
+    change(&json!({ "name": CLAUDE_ON, "value": true })).expect("the shift's own list answers");
+}
+
+/// The tool lists are checked, and the files that answer with them read, only for a change of the tool
+/// selection, in whatever order the file written holds its keys. Beside a file that does not read, the
+/// check holds up no other change, nor the app's reading of a rule. A change an armed shift has to
+/// follow is still refused when that shift's file does not read, and each refusal names the file.
+#[test]
+fn the_tool_lists_are_checked_only_for_a_change_of_the_tool_selection() {
+    use nightshift_application::app::plans::{settings, worktrees, PlansError};
+    use nightshift_infra::rule_change::StatedBy;
+    use nightshift_infra::settings_view::Place;
+
+    let broken = r#"{"stallMax": 1,}"#;
+    let refusal =
+        |f: &Fixture, body: &Value| match settings(&f.project, &Place::Project, Some(body)) {
+            Err(PlansError::Refused(Some(why))) => why,
+            other => panic!("{body}: {other:?}"),
+        };
+    let (f, _) = project();
+    let before = shared_rules(&f);
+    f.file("shifts/other/rules.json", broken);
+    for project in [
+        before.as_str(),
+        r#"{"agents": {"toolSelection": {"claude": {"tools": [], "enabled": false}}}}"#,
+    ] {
+        f.file("rules.json", project);
+        match worktrees(&f.project, None, None) {
+            Ok(read) => assert_eq!(read, (true, StatedBy::Nobody), "{project}"),
+            Err(why) => panic!("{project}: {why:?}"),
+        }
+    }
+    f.file("rules.json", &before);
+    for body in [
+        json!({ "name": "stallMax", "value": 3 }),
+        json!({ "name": CLAUDE_TOOLS, "value": ["Skill", "Bash", "PowerShell"] }),
+    ] {
+        // The app says a path as the system writes it.
+        let why = fixture_path(std::path::Path::new(&refusal(&f, &body)));
+        assert!(
+            why.contains("shifts/other/rules.json") && why.contains("trailing comma"),
+            "{why}"
+        );
+    }
+    assert_eq!(shared_rules(&f), before);
+
+    let f = disarmed();
+    f.file("rules.json", broken);
+    f.file(
+        "plans/delta/punch-list.md",
+        "# Punch List — delta\n\n## Items\n\n- [ ] **1. One.**\n",
+    );
+    let plan = ["--scope", "plan", "--plan", "delta"];
+    set_rule(&f, &[&["shift.hours", "5"][..], &plan].concat()).expect("the plan's own length");
+    let why = set_rule(
+        &f,
+        &[&[CLAUDE_TOOLS, EVERY_NEEDED_TOOL][..], &plan].concat(),
+    )
+    .expect_err("the project's list does not read");
+    assert!(
+        why.contains("/rules.json cannot be read: trailing comma"),
+        "{why}"
+    );
+    let own: Value = serde_json::from_str(
+        &fs::read_to_string(path(&f, "plans/delta/rules.json")).expect("the plan's rules read"),
+    )
+    .expect("the plan's rules parse");
+    assert_eq!(own, json!({ "shift": { "hours": 5 } }));
+}
+
+/// A value the rules would not load with is put right by the command that sets it, for the project and
+/// for a plan, and until then the app goes on reading the file's other rules.
+#[test]
+fn a_value_the_rules_would_not_load_with_can_be_set_right() {
+    use nightshift_application::app::plans::worktrees;
+    use nightshift_infra::rule_change::StatedBy;
+
+    let f = disarmed();
+    f.file(
+        "plans/delta/punch-list.md",
+        "# Punch List — delta\n\n## Items\n\n- [ ] **1. One.**\n",
+    );
+    let project = ("rules.json", &["--scope", "project"][..]);
+    let plan = (
+        "plans/delta/rules.json",
+        &["--scope", "plan", "--plan", "delta"][..],
+    );
+    let selection = |tools: Value| json!({ "agents": { "toolSelection": { "claude": { "enabled": true, "tools": tools } } } });
+    let word_for_a_list = selection(json!("Bash"));
+    for (file, scope) in [plan, project] {
+        for (unloadable, name, value, right) in [
+            (
+                json!({ "stallMax": -1 }),
+                "stallMax",
+                "3",
+                json!({ "stallMax": 3 }),
+            ),
+            (
+                word_for_a_list.clone(),
+                CLAUDE_TOOLS,
+                EVERY_NEEDED_TOOL,
+                selection(json!(["Skill", "Bash", "PowerShell", "Read"])),
+            ),
+        ] {
+            f.file(file, &unloadable.to_string());
+            match worktrees(&f.project, None, None) {
+                Ok(read) => assert_eq!(read, (true, StatedBy::Nobody), "{file}"),
+                Err(why) => panic!("{file}: {why:?}"),
+            }
+            if let Err(why) = set_rule(&f, &[&[name, value], scope].concat()) {
+                panic!("{file}: {name}: {why}");
+            }
+            let text = fs::read_to_string(path(&f, file)).expect("the rules read");
+            let rules: Value = serde_json::from_str(&text).expect("the rules parse");
+            assert_eq!(rules, right, "{file}");
+        }
+
+        f.file(file, &word_for_a_list.to_string());
+        let why = set_rule(&f, &[&[CLAUDE_TOOLS, r#"["Bash"]"#], scope].concat())
+            .expect_err("a list too short to work with");
+        assert!(
+            why.contains("leaves out Skill, PowerShell"),
+            "{file}: {why}"
+        );
+        f.file(file, "{}");
+    }
+}
+
+/// The settings screen says what `ns set-rule` says, for the project and for a plan's own rules.
+#[test]
+fn the_settings_screen_refuses_a_tool_list_as_set_rule_does() {
+    use nightshift_application::app::plans::{settings, PlansError};
+    use nightshift_infra::settings_view::Place;
+
+    let f = disarmed();
+    f.file(
+        "plans/delta/punch-list.md",
+        "# Punch List — delta\n\n## Items\n\n- [ ] **1. One.**\n",
+    );
+    let before = shared_rules(&f);
+    let refused = "agents.toolSelection.claude.tools leaves out Skill, PowerShell, which a worker on the claude host cannot run without; add them to the list";
+    for place in [Place::Project, Place::Plan("delta".to_owned())] {
+        let body = json!({ "name": CLAUDE_TOOLS, "value": ["Bash", "Read"] });
+        match settings(&f.project, &place, Some(&body)) {
+            Err(PlansError::Refused(Some(why))) => assert_eq!(why, refused, "{place:?}"),
+            other => panic!("{place:?}: {other:?}"),
+        }
+    }
+    assert_eq!(shared_rules(&f), before);
+    assert!(!path(&f, "plans/delta/rules.json").exists());
+    let body = json!({ "name": CLAUDE_ON, "value": true });
+    match settings(&f.project, &Place::Plan("delta".to_owned()), Some(&body)) {
+        Err(PlansError::Refused(Some(why))) => {
+            assert!(why.contains("leaves out Skill, Bash, PowerShell"), "{why}");
+        }
+        other => panic!("{other:?}"),
+    }
+    let body = json!({ "name": CLAUDE_TOOLS, "value": ["Skill", "Bash", "PowerShell"] });
+    settings(&f.project, &Place::Plan("delta".to_owned()), Some(&body)).expect("written");
+    let full = fs::read_to_string(path(&f, "plans/delta/rules.json")).expect("the rules read");
+
+    // The plan's own list answers before the project's, which holds every needed tool.
+    let body = json!({ "name": CLAUDE_TOOLS, "value": ["Skill", "Bash", "PowerShell", "Read"] });
+    settings(&f.project, &Place::Project, Some(&body)).expect("written");
+    let body = json!({ "name": CLAUDE_TOOLS, "value": ["Bash", "Read"] });
+    match settings(&f.project, &Place::Plan("delta".to_owned()), Some(&body)) {
+        Err(PlansError::Refused(Some(why))) => assert_eq!(why, refused),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(
+        fs::read_to_string(path(&f, "plans/delta/rules.json")).expect("the rules read"),
+        full
+    );
 }
 
 #[test]

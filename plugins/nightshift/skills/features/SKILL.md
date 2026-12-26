@@ -146,6 +146,9 @@ Reading and answering changes nothing. Do what the feature does only when the ow
   `ns start-agent --help`
 - **who-does-what** — Sets the agent, model and effort of the Coordinator, Builder and Reviewer for a project, a
   plan or one item, and what takes over when one fails or runs out of usage. → `ns agents --help`, docs agents.md
+- **tool-selection** — Starts the background agents of a shift on Claude Code or Codex with only the tools the owner
+  lists, so that they carry less at every turn. Off unless turned on; the owner's MCP tools stay, and it is no guard.
+  → setting `agents.toolSelection`, docs knobs.md, app: Settings
 - **builders** — Several agents build items side by side, each in its own worktree; the Coordinator checks and merges.
   → ref shift/agents.md, docs agents.md
 - **reviews** — Another agent or model reviews an item's work before it is merged, and its findings are followed

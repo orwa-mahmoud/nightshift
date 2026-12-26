@@ -27,10 +27,12 @@ use nightshift_infra::host_adapter::{HostAdapter, Places};
 use nightshift_infra::hosts::{self, Registration};
 use nightshift_infra::installs::{self, Integration};
 use nightshift_infra::site::Site;
-use nightshift_infra::worker;
+use nightshift_infra::{tool_selection, worker};
 
 /// The host registered by these tests alone. It holds conversations; it has no watchman, no
-/// headless launch, no scheduled entry and no plugin commands.
+/// headless launch, no scheduled entry and no plugin commands. Its CLI switches two tool
+/// families off; a list for it cannot leave out one of them, and it also needs a terminal that no
+/// list names. It shows that it can select tools though it starts no worker.
 const PROBE: &str = "probe-host";
 const PROBE_DESCRIPTOR: &str = "NS_HOST=probe-host
 NS_HOST_TITLE='Probe Host'
@@ -49,6 +51,10 @@ NS_HOST_CHAT_IMAGE_BY='path'
 NS_HOST_CHAT_FILES='path'
 NS_HOST_PLUGIN_DIR='.probe/plugins'
 NS_HOST_MANIFEST_DIR='.probe-plugin'
+NS_HOST_TOOLS_NEEDED='terminal draw'
+NS_HOST_TOOL_FAMILIES='browse draw'
+NS_HOST_TOOL_OFF_browse='--no-browse'
+NS_HOST_TOOL_OFF_draw='--no-draw'
 ";
 
 struct ProbeAdapter;
@@ -72,6 +78,9 @@ fn probe_places(home: &Path, name: &str) -> Places {
 }
 
 /// A second host of these tests alone, so a conversation can sit on another host than the probe.
+/// Its CLI takes no list of tools, yet its descriptor names a needed terminal. That breaks, on
+/// purpose, the rule in `hosts/README.md` that such a host names none, so a test shows that the
+/// code reports no missing tool for such a host, rather than leaning on empty data.
 const PROBE_TWO: &str = "probe-two";
 const PROBE_TWO_DESCRIPTOR: &str = "NS_HOST=probe-two
 NS_HOST_TITLE='Probe Two'
@@ -86,6 +95,7 @@ NS_HOST_CHAT_FILES='path'
 NS_HOST_CHAT_SKILLS=1
 NS_HOST_PLUGIN_DIR='.probe-two/plugins'
 NS_HOST_MANIFEST_DIR='.probe-two-plugin'
+NS_HOST_TOOLS_NEEDED='terminal'
 ";
 
 struct ProbeTwoAdapter;
@@ -511,6 +521,11 @@ fn every_registered_host_does_what_it_offers_and_refuses_the_rest() {
     for host in all {
         let offers = host_registry::offers(host).expect("a registered host has offers");
         let agent = agents::agent(host).expect("every host answers");
+        assert_eq!(
+            agent["capabilities"]["toolSelection"],
+            json!(tool_selection::selects(host)),
+            "{host}"
+        );
         assert_eq!(agent["installed"], json!(true), "{host}");
         assert!(agent["version"].is_string(), "{host}: {agent}");
         assert!(
@@ -566,6 +581,14 @@ fn every_registered_host_does_what_it_offers_and_refuses_the_rest() {
             assert!(why.contains("unattended"), "{host}: {why}");
         }
     }
+    assert!(
+        tool_selection::selects(PROBE),
+        "the probe host names tool families"
+    );
+    assert!(
+        !tool_selection::selects(PROBE_TWO),
+        "the second probe host names none"
+    );
 }
 
 #[test]
@@ -662,6 +685,217 @@ fn a_host_registered_alone_works_for_what_it_registered_and_nothing_else_breaks(
     assert!(claude.chat && claude.worker && claude.schedule);
     assert_eq!(claude.chat_effort, EffortSupport::Native);
     assert!(agents::agent("nobody").is_err());
+}
+
+/// The tool names a worker's list holds.
+fn listed(names: &[&str]) -> Vec<String> {
+    names.iter().map(|n| (*n).to_owned()).collect()
+}
+
+/// A descriptor's tool families, in the order it names them.
+fn families(host: &str) -> Vec<String> {
+    hosts::field(host, "TOOL_FAMILIES")
+        .unwrap_or_default()
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The tool families a codex list names, in the order the descriptor and the schema give them.
+const CODEX_FAMILIES: [&str; 10] = [
+    "web_search",
+    "view_image",
+    "subagents",
+    "update_plan",
+    "request_user_input",
+    "apps",
+    "image_generation",
+    "goals",
+    "sleep_tool",
+    "tool_suggest",
+];
+
+#[test]
+fn the_claude_host_selects_tools_and_needs_skill_and_its_shells() {
+    assert!(tool_selection::selects("claude"));
+    assert_eq!(
+        tool_selection::needed("claude"),
+        ["Skill", "Bash", "PowerShell"]
+    );
+    assert_eq!(
+        tool_selection::missing("claude", &listed(&["Read", "Bash"])),
+        ["Skill", "PowerShell"]
+    );
+    let whole = listed(&["Bash", "Read", "Edit", "Write", "Skill", "PowerShell"]);
+    assert_eq!(tool_selection::missing("claude", &whole), [] as [String; 0]);
+}
+
+#[test]
+fn the_codex_host_selects_tool_families_and_needs_its_shell() {
+    assert!(tool_selection::selects("codex"));
+    assert_eq!(tool_selection::needed("codex"), ["shell_tool"]);
+    let all = families("codex");
+    assert_eq!(all, CODEX_FAMILIES);
+    for family in &all {
+        let off = hosts::field("codex", &format!("TOOL_OFF_{family}")).unwrap_or_default();
+        assert!(!off.is_empty(), "nothing switches the {family} family off");
+    }
+    // These four are features of the CLI, switched off by name, and the same on a resumed launch.
+    for family in ["image_generation", "goals", "sleep_tool", "tool_suggest"] {
+        assert_eq!(
+            hosts::field("codex", &format!("TOOL_OFF_{family}")),
+            Some(format!("--disable {family}"))
+        );
+        assert_eq!(
+            hosts::field("codex", &format!("TOOL_OFF_ON_RESUME_{family}")),
+            Some(String::new()),
+            "{family}"
+        );
+    }
+}
+
+#[test]
+fn no_codex_descriptor_field_switches_its_shell_off() {
+    let all = families("codex");
+    assert!(!all.iter().any(|f| f == "shell_tool"), "{all:?}");
+    // Every field the descriptor sets, its commands among them, but the one that needs the shell.
+    let names: Vec<&str> = include_str!("../../../../plugins/nightshift/hosts/codex.conf")
+        .lines()
+        .filter_map(|line| line.strip_prefix("NS_HOST_")?.split_once('='))
+        .map(|(name, _)| name)
+        .filter(|name| *name != "TOOLS_NEEDED")
+        .collect();
+    for family in &all {
+        let off = format!("TOOL_OFF_{family}");
+        assert!(names.contains(&off.as_str()), "{off} is not set: {names:?}");
+    }
+    assert!(names.contains(&"SCHEDULE_AGENT"), "{names:?}");
+    for name in &names {
+        let value = hosts::field("codex", name).expect("codex is registered");
+        assert!(
+            !value.contains("shell_tool"),
+            "NS_HOST_{name} names the shell: {value}"
+        );
+    }
+    assert_eq!(tool_selection::missing("codex", &[]), [] as [String; 0]);
+}
+
+#[test]
+fn a_needed_tool_is_missing_only_when_the_list_can_name_it() {
+    register_probe();
+    assert_eq!(tool_selection::needed(PROBE), ["terminal", "draw"]);
+    assert_eq!(tool_selection::missing(PROBE, &[]), ["draw"]);
+    assert_eq!(
+        tool_selection::missing(PROBE, &listed(&["browse"])),
+        ["draw"]
+    );
+    assert_eq!(
+        tool_selection::missing(PROBE, &listed(&["draw"])),
+        [] as [String; 0]
+    );
+}
+
+/// The rules `text` holds, read as the only rules file.
+fn rules_of(text: &str) -> nightshift_infra::rules_loader::Rules {
+    nightshift_infra::rules_loader::Rules {
+        rows: nightshift_domain::rules::scan(text).expect("the rules read"),
+    }
+}
+
+#[test]
+fn a_selection_is_checked_by_its_hosts_descriptor_whatever_the_host() {
+    register_probe();
+    let on = rules_of(&format!(
+        r#"{{"agents": {{"toolSelection": {{"{PROBE}": {{"enabled": true, "tools": ["browse", "paint"]}}, "{PROBE_TWO}": {{"enabled": true}}}}}}}}"#
+    ));
+    let short = tool_selection::Shortfall {
+        host: PROBE.to_owned(),
+        missing: listed(&["draw"]),
+    };
+    assert_eq!(
+        tool_selection::flaws(&on),
+        [
+            tool_selection::Flaw::UnknownFamily {
+                host: PROBE.to_owned(),
+                name: "paint".to_owned()
+            },
+            tool_selection::Flaw::Short(short.clone()),
+            tool_selection::Flaw::NotSelecting {
+                host: PROBE_TWO.to_owned()
+            },
+        ]
+    );
+    assert_eq!(
+        tool_selection::shortened(&rules_of("{}"), &on, &on),
+        [short]
+    );
+    assert_eq!(
+        tool_selection::shortened(&on, &on, &on),
+        [] as [tool_selection::Shortfall; 0]
+    );
+}
+
+#[test]
+fn a_launch_keeps_a_needed_family_its_list_leaves_out_and_switches_the_other_off() {
+    let computer = Computer::new("tools-added");
+    let state = computer.root.join(".nightshift");
+    std::fs::create_dir_all(&state).expect("the state folder");
+    std::fs::write(state.join("state-version"), "4\n").expect("the state version");
+    let rules = format!(
+        r#"{{"agents": {{"toolSelection": {{"{PROBE}": {{"enabled": true, "tools": []}}}}}}}}"#
+    );
+    std::fs::write(state.join("rules.json"), rules).expect("the rules");
+    let site = Site::open(&computer.root, None).expect("a site");
+    let handed = tool_selection::launch_flags(&site, PROBE, "probe-cli", &[]);
+    assert_eq!(handed, ["--no-browse"]);
+}
+
+#[test]
+fn a_host_that_cannot_select_never_reports_a_missing_tool() {
+    register_probe();
+    assert!(!tool_selection::selects(PROBE_TWO));
+    assert_eq!(tool_selection::needed(PROBE_TWO), ["terminal"]);
+    assert_eq!(tool_selection::missing(PROBE_TWO, &[]), [] as [String; 0]);
+    assert_eq!(
+        tool_selection::missing(PROBE_TWO, &listed(&["browse"])),
+        [] as [String; 0]
+    );
+}
+
+/// A shipped host whose CLI takes no list of tools: its descriptor names no needed tool, as
+/// `hosts/README.md` asks, and it offers no selection.
+fn cannot_select(host: &str) {
+    assert!(!tool_selection::selects(host), "{host}");
+    assert!(tool_selection::needed(host).is_empty(), "{host}");
+    assert!(tool_selection::missing(host, &[]).is_empty(), "{host}");
+}
+
+#[test]
+fn the_cursor_host_cannot_select_tools() {
+    cannot_select("cursor");
+}
+
+#[test]
+fn the_antigravity_host_cannot_select_tools() {
+    cannot_select("antigravity");
+}
+
+#[test]
+fn the_codex_families_are_the_ones_the_schema_takes() {
+    let schema: Value = serde_json::from_str(include_str!(
+        "../../../../plugins/nightshift/config/nightshift-rules.schema.json"
+    ))
+    .expect("the schema is JSON");
+    let codex =
+        &schema["properties"]["agents"]["properties"]["toolSelection"]["properties"]["codex"];
+    let taken: Vec<&str> = codex["properties"]["tools"]["items"]["enum"]
+        .as_array()
+        .expect("the codex list takes named families")
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    assert_eq!(taken, CODEX_FAMILIES);
+    assert_eq!(families("codex"), taken);
 }
 
 #[test]

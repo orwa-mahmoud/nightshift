@@ -5,7 +5,11 @@
 //! records are missing is not done: the watchman keeps it as it keeps a shift with an open box
 //! instead of clocking it out, and a Cursor worker's ending leaves it armed. Past quitting time
 //! Cursor's own clock-out ends that shift, naming the missing records unless its blocking evidence
-//! is missing too.
+//! is missing too. A worker it revives, resumed or fresh, is handed the tools its rules choose for
+//! its host, read again at the revival, with any tool it cannot run without that the list leaves
+//! out added, which the shift log says once, and a Codex one keeps its shell. An owner's watch agent
+//! keeps a list it sets itself, is handed the words of the launch its own command makes, and is
+//! handed none when it is not the host's CLI.
 
 use std::path::Path;
 use std::process::Command;
@@ -15,6 +19,10 @@ use regex::Regex;
 
 use crate::support::{
     compare_watchman, execute, native_watchman, set_modified, Fixture, WatchCall,
+};
+#[cfg(unix)]
+use crate::worker_start::{
+    keeps_its_shell, selection_words, CLAUDE_TOOLS, EVERY_CODEX_FAMILY_OFF, SKILL_ADDED,
 };
 
 fn normal(t: &str) -> String {
@@ -803,6 +811,340 @@ fn worker_done_ends_a_ticked_shift_only_once_its_closing_records_are_there() {
             !written,
             "the refusal names what is missing: {log}"
         );
+    }
+}
+
+/// The words that turn all ten of Codex's tool families off on `codex exec resume`, in its
+/// descriptor's order: those of `codex exec`, with the key `--no-subagents` sets in place of that
+/// flag, which `codex exec resume` does not take.
+#[cfg(unix)]
+const EVERY_CODEX_FAMILY_OFF_ON_RESUME: [&str; 24] = [
+    "-c",
+    "web_search=\"disabled\"",
+    "--disable",
+    "view_image",
+    "--disable",
+    "multi_agent_v2",
+    "--disable",
+    "multi_agent",
+    "-c",
+    "agents.enabled=false",
+    "-c",
+    "tools.update_plan.enabled=false",
+    "-c",
+    "tools.experimental_request_user_input.enabled=false",
+    "--disable",
+    "apps",
+    "--disable",
+    "image_generation",
+    "--disable",
+    "goals",
+    "--disable",
+    "sleep_tool",
+    "--disable",
+    "tool_suggest",
+];
+
+/// The Codex thread a revival resumes.
+#[cfg(unix)]
+const THREAD: &str = "0e6b6f0e-1111-4222-8333-444455556666";
+
+/// A stand-in host CLI: it answers the registry probe, and as a revived worker records the command
+/// line it is handed, one word to a line and ended by `===`, then fails, so the watchman goes on to
+/// its next revival.
+#[cfg(unix)]
+const RECORDS_EACH_REVIVAL: &str = r#"case "$*" in
+  agents*) echo '[]' ;;
+  *' -p'*|exec*|*' exec '*)
+    printf '%s\n' "$@" === >> "$HOME/revivals"
+    cat > /dev/null
+    exit 1 ;;
+esac
+"#;
+
+/// The shift `night`, whose worker on `host` died long ago with the conversation `session`
+/// recorded, its last pulse long stale, and a stand-in for the host's CLI first on the path. With
+/// `on`, the rules turn on the template's tool selection for both hosts that can select.
+#[cfg(unix)]
+fn died_on(name: &str, host: &str, session: &str, on: bool) -> Fixture {
+    let f = crate::competition::shift(name, "- [ ] **1. One.** <!-- id: aa11 -->\n");
+    let bin = f.project.join(".home/bin");
+    std::fs::create_dir_all(&bin).expect("a folder");
+    crate::agents_gone::stand_in(&f, &bin.join(host), RECORDS_EACH_REVIVAL);
+    f.file(
+        "shifts/night/runtime/.shift-session",
+        &format!("{session}\n\n\n\n{host}\n"),
+    );
+    f.file(
+        "shifts/night/runtime/.shift-pulse",
+        &format!("1000000000 {session}\n"),
+    );
+    if on {
+        crate::worker_start::turn_tool_selection_on(&f);
+    }
+    f
+}
+
+/// Wakes the watchman of `f`'s shift on `host` once, retrying at once, with `more` after its own
+/// arguments, and gives back, word by word, the command line of each revival in turn: at least two.
+#[cfg(unix)]
+fn revivals(f: &Fixture, host: &str, more: &[&str]) -> Vec<Vec<String>> {
+    let home = f.project.join(".home");
+    let path = std::env::var("PATH").unwrap_or_default();
+    let mut args = vec![
+        "watchman",
+        "--host",
+        host,
+        "--interval",
+        "20",
+        "--max-wakes",
+        "1",
+    ];
+    args.extend(more);
+    let (out, err, _) = crate::competition::ns_with(
+        f,
+        &args,
+        &[
+            ("PATH", format!("{}:{path}", home.join("bin").display())),
+            ("NIGHTSHIFT_WATCH_SLEEP", "0".to_owned()),
+            ("NIGHTSHIFT_WATCH_RETRY", "0 0".to_owned()),
+            (
+                "CLAUDE_CONFIG_DIR",
+                home.join(".claude").display().to_string(),
+            ),
+            ("CODEX_HOME", home.join(".codex").display().to_string()),
+        ],
+    );
+    let recorded = std::fs::read_to_string(home.join("revivals")).unwrap_or_default();
+    let words: Vec<String> = recorded.lines().map(str::to_owned).collect();
+    let lines: Vec<Vec<String>> = words
+        .split(|word| word == "===")
+        .filter(|line| !line.is_empty())
+        .map(<[String]>::to_vec)
+        .collect();
+    let log = read(f, "shifts/night/runtime/shift-log.md");
+    assert!(lines.len() >= 2, "two revivals: {lines:?} {out}{err}{log}");
+    lines
+}
+
+/// The command line, word by word, of the first revival the watchman of `f`'s shift on `host`
+/// makes on one wake, which resumes the recorded conversation, and of its last, which starts a
+/// fresh one.
+#[cfg(unix)]
+fn revived(f: &Fixture, host: &str) -> [Vec<String>; 2] {
+    let lines = revivals(f, host, &[]);
+    let [resumed, .., fresh] = lines.as_slice() else {
+        unreachable!("revivals gives two or more");
+    };
+    let continues = |line: &[String]| {
+        line.iter()
+            .any(|w| ["--resume", "--continue", "resume"].contains(&w.as_str()))
+    };
+    assert!(
+        continues(resumed) && !continues(fresh),
+        "{resumed:?} {fresh:?}"
+    );
+    [resumed.clone(), fresh.clone()]
+}
+
+/// A Claude Code worker the watchman revives, resumed or fresh, is handed the list its rules choose,
+/// read again at the revival.
+#[cfg(unix)]
+#[test]
+fn a_revived_claude_worker_is_handed_its_tools_resumed_or_fresh() {
+    let f = died_on("revived-tools-claude", "claude", "s1", true);
+    let [resumed, fresh] = revived(&f, "claude");
+    assert!(
+        resumed.windows(2).any(|w| w == ["--resume", "s1"]),
+        "{resumed:?}"
+    );
+    for line in [&resumed, &fresh] {
+        assert_eq!(selection_words(line), [CLAUDE_TOOLS], "{line:?}");
+    }
+}
+
+/// A Codex worker the watchman revives is handed the words that turn each family its list leaves out
+/// off for the launch it gets: those of `codex exec resume` when it resumes the recorded thread,
+/// those of `codex exec` when it starts afresh. Neither command line, the words the watchman builds
+/// and those the revival adds, names the shell.
+#[cfg(unix)]
+#[test]
+fn a_revived_codex_worker_is_handed_the_switches_of_its_launch_and_keeps_its_shell() {
+    let f = died_on("revived-tools-codex", "codex", THREAD, true);
+    let [resumed, fresh] = revived(&f, "codex");
+    assert_eq!(resumed[..2], ["exec", "resume"], "{resumed:?}");
+    assert!(resumed.iter().any(|w| w == THREAD), "{resumed:?}");
+    assert!(
+        resumed
+            .windows(EVERY_CODEX_FAMILY_OFF_ON_RESUME.len())
+            .any(|w| w == EVERY_CODEX_FAMILY_OFF_ON_RESUME),
+        "{resumed:?}"
+    );
+    assert!(
+        !resumed.iter().any(|w| w == "--no-subagents"),
+        "{resumed:?}"
+    );
+    assert_eq!(fresh[0], "exec", "{fresh:?}");
+    assert!(
+        fresh
+            .windows(EVERY_CODEX_FAMILY_OFF.len())
+            .any(|w| w == EVERY_CODEX_FAMILY_OFF),
+        "{fresh:?}"
+    );
+    keeps_its_shell(&resumed);
+    keeps_its_shell(&fresh);
+}
+
+/// Takes `tool` out of the claude list of `f`'s rules, the template's.
+#[cfg(unix)]
+fn leave_out_of_the_claude_list(f: &Fixture, tool: &str) {
+    let rules = f.project.join(".nightshift/rules.json");
+    let text = std::fs::read_to_string(&rules).expect("the rules");
+    let listed = format!("\"{tool}\",");
+    assert_eq!(
+        text.matches(&listed).count(),
+        1,
+        "the template lists {tool}"
+    );
+    std::fs::write(&rules, text.replace(&listed, "")).expect("left out");
+}
+
+/// A Claude Code worker the watchman revives under a list that leaves out a tool it cannot run
+/// without is handed the list with that tool added, resumed and fresh, and the shift log says so
+/// once.
+#[cfg(unix)]
+#[test]
+fn a_revived_claude_worker_gets_a_tool_its_list_leaves_out_and_the_log_says_so_once() {
+    let f = died_on("revived-tools-added", "claude", "s1", true);
+    leave_out_of_the_claude_list(&f, "Skill");
+    let completed = "--tools=Bash,Read,Edit,Write,ToolSearch,PowerShell,Monitor,Skill";
+    for line in revived(&f, "claude") {
+        assert_eq!(selection_words(&line), [completed], "{line:?}");
+    }
+    let log = read(&f, "shifts/night/runtime/shift-log.md");
+    assert_eq!(log.matches(SKILL_ADDED).count(), 1, "{log}");
+}
+
+/// A Codex worker the watchman revives under a list that names no family gets nothing added, and
+/// the shift log says nothing of it.
+#[cfg(unix)]
+#[test]
+fn a_revived_codex_worker_gets_nothing_added() {
+    let f = died_on("revived-tools-added-codex", "codex", THREAD, true);
+    let [_, fresh] = revived(&f, "codex");
+    assert!(
+        fresh
+            .windows(EVERY_CODEX_FAMILY_OFF.len())
+            .any(|w| w == EVERY_CODEX_FAMILY_OFF),
+        "{fresh:?}"
+    );
+    let log = read(&f, "shifts/night/runtime/shift-log.md");
+    assert!(!log.contains("tools added"), "{log}");
+}
+
+/// With tool selection off, no worker the watchman revives, resumed or fresh, is handed a list or a
+/// switch, and a Codex one keeps its shell.
+#[cfg(unix)]
+#[test]
+fn with_tool_selection_off_no_revived_worker_is_handed_a_tool_flag() {
+    for (host, session) in [("claude", "s1"), ("codex", THREAD)] {
+        let f = died_on(&format!("revived-tools-off-{host}"), host, session, false);
+        for line in revived(&f, host) {
+            assert_eq!(
+                selection_words(&line),
+                [] as [&String; 0],
+                "{host}: {line:?}"
+            );
+            keeps_its_shell(&line);
+        }
+    }
+}
+
+/// The owner's own watch agent, a Claude Code command that sets its own list, keeps that list at
+/// every revival: the rules' list is not added beside it.
+#[cfg(unix)]
+#[test]
+fn an_owners_own_list_wins_over_the_rules_at_every_revival() {
+    let f = died_on("revived-tools-owners-list", "claude", "s1", true);
+    let agent = ["--agent", "claude --tools=Read -p"];
+    for line in revivals(&f, "claude", &agent) {
+        assert_eq!(selection_words(&line), ["--tools=Read"], "{line:?}");
+    }
+}
+
+/// The owner's own watch agent, a program other than the host's CLI, is handed no list: its command
+/// line is the owner's to make.
+#[cfg(unix)]
+#[test]
+fn an_owners_watch_agent_that_is_not_the_hosts_cli_is_handed_no_list() {
+    let f = died_on("revived-tools-owners-script", "claude", "s1", true);
+    let script = f.project.join(".home/bin/claude");
+    let agent = format!("sh {} --verbose -p", script.display());
+    for line in revivals(&f, "claude", &["--agent", &agent]) {
+        assert_eq!(line[..2], ["--verbose", "-p"], "{line:?}");
+        assert_eq!(selection_words(&line), [] as [&String; 0], "{line:?}");
+    }
+}
+
+/// The owner's own watch agent, the CLI of a host other than its shift's, is handed none of either
+/// host's tool flags at any revival: a claude shift's that starts Codex gets no list, and a codex
+/// shift's that starts Claude Code no switches.
+#[cfg(unix)]
+#[test]
+fn an_owners_watch_agent_that_starts_another_hosts_cli_is_handed_no_tools_at_any_revival() {
+    for (host, session, other, agent) in [
+        ("claude", "s1", "codex", "codex exec"),
+        ("codex", THREAD, "claude", "claude --verbose -p"),
+    ] {
+        let f = died_on(
+            &format!("revived-tools-other-cli-{host}"),
+            host,
+            session,
+            true,
+        );
+        let other_cli = f.project.join(".home/bin").join(other);
+        crate::agents_gone::stand_in(&f, &other_cli, RECORDS_EACH_REVIVAL);
+        let its_words: Vec<&str> = agent.split_whitespace().skip(1).collect();
+        for line in revivals(&f, host, &["--agent", agent]) {
+            assert_eq!(line[..its_words.len()], its_words[..], "{host}: {line:?}");
+            assert_eq!(
+                selection_words(&line),
+                [] as [&String; 0],
+                "{host}: {line:?}"
+            );
+        }
+    }
+}
+
+/// The owner's own watch agent, a Codex command that resumes a thread, is handed the words of
+/// `codex exec resume` at every revival, the later ones too: the command it runs, not the revival's
+/// turn, says it resumes, an option before `resume` or before `exec` too.
+#[cfg(unix)]
+#[test]
+fn an_owners_codex_command_that_resumes_is_handed_the_resume_switches_at_every_revival() {
+    for (name, agent) in [
+        ("revived-tools-owners-resume", "codex exec resume --last"),
+        (
+            "revived-tools-owners-resume-config-first",
+            "codex -c model=o3 exec resume --last",
+        ),
+        (
+            "revived-tools-owners-resume-option-between",
+            "codex exec --skip-git-repo-check resume --last",
+        ),
+    ] {
+        let f = died_on(name, "codex", THREAD, true);
+        let its_words: Vec<&str> = agent.split_whitespace().skip(1).collect();
+        for line in revivals(&f, "codex", &["--agent", agent]) {
+            assert_eq!(line[..its_words.len()], its_words[..], "{line:?}");
+            assert!(
+                line.windows(EVERY_CODEX_FAMILY_OFF_ON_RESUME.len())
+                    .any(|w| w == EVERY_CODEX_FAMILY_OFF_ON_RESUME),
+                "{line:?}"
+            );
+            assert!(!line.iter().any(|w| w == "--no-subagents"), "{line:?}");
+            keeps_its_shell(&line);
+        }
     }
 }
 

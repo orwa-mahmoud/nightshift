@@ -14,7 +14,7 @@ use nightshift_domain::agent_identity::{
 use nightshift_domain::attachment::{ImageBy, Reach, Takes};
 use nightshift_infra::host_adapter::HostAdapter;
 use nightshift_infra::hosts::{self, Listing, Registration};
-use nightshift_infra::{agents_config, keychain, offered_models};
+use nightshift_infra::{agents_config, keychain, offered_models, tool_selection};
 
 use crate::app::connectors::{self, Agent, Hooks, Launch, Spawner};
 use crate::watchman::WatchHost;
@@ -278,6 +278,17 @@ pub fn title(host: &str) -> String {
         .unwrap_or_else(|| host.to_owned())
 }
 
+/// The hosts whose workers keep every tool, by the names a person reads, in name order: their
+/// CLIs take no choice of the tools a worker starts with.
+#[must_use]
+pub fn without_tool_selection() -> Vec<String> {
+    hosts::names()
+        .into_iter()
+        .filter(|host| !tool_selection::selects(host))
+        .map(title)
+        .collect()
+}
+
 /// Why `host` cannot hold a conversation, in words a person reads; `None` when it can.
 #[must_use]
 pub fn chat_unavailable(host: &str) -> Option<String> {
@@ -420,6 +431,7 @@ fn offers_json(host: &str) -> Value {
             "pluginInstall": set("PLUGIN_INSTALL"),
             "chatEffort": o.chat_effort.key(), "shiftEffort": o.worker_effort.key(),
             "chatCompact": o.chat && chat_compact(host).is_some(),
+            "toolSelection": tool_selection::selects(host),
         })
     })
 }

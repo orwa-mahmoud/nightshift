@@ -8,6 +8,7 @@ use nightshift_application::app::contract::{error, path_match, status, text, val
 use nightshift_application::app::plans::{self, Managed, PlansError};
 use nightshift_application::app::{plan_agents, plan_edits};
 use nightshift_application::app::{projects, shifts, who_works};
+use nightshift_application::host_registry;
 use nightshift_domain::assignment_places::{self, Assigned, Written};
 use nightshift_domain::competition::{Pace, Plan as Competition};
 use nightshift_domain::plan_edit;
@@ -452,7 +453,8 @@ fn permissions(call: &Call, p: &Path) -> Answer {
     )
 }
 
-/// The settings that have an effect at the place asked for: read with GET, one changed with POST.
+/// The settings that have an effect at the place asked for: read with GET, one changed with POST. The
+/// answer also names the hosts whose workers keep every tool.
 fn settings(call: &Call, p: &Path) -> Answer {
     let place = match place_asked(call, p) {
         Ok(place) => place,
@@ -469,6 +471,7 @@ fn settings(call: &Call, p: &Path) -> Answer {
                 "settings": view.rows.iter().map(setting_json).collect::<Vec<_>>(),
                 "first": view.first,
                 "ended": view.ended,
+                "hostsWithoutToolSelection": host_registry::without_tool_selection(),
             }))
         },
     )

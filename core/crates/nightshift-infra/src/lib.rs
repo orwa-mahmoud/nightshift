@@ -186,6 +186,7 @@ pub mod stuck_state;
 pub mod subagent_work;
 pub mod templates;
 pub mod time_states;
+pub mod tool_selection;
 pub mod trail;
 pub mod turn;
 pub mod unfinished;

@@ -213,7 +213,7 @@
     },
     "watchAgent": {
       "type": "string",
-      "description": "Optional owner revival command. Empty keeps the host default resume ladder. A non-empty value is used verbatim on every revival attempt (no resume/--continue/fresh ladder)."
+      "description": "Optional owner revival command. Empty keeps the host default resume ladder. A non-empty value is used on every revival attempt (no resume/--continue/fresh ladder). When agents.toolSelection is on for the host and the command starts the host's own CLI or one of its other names, the selection's tool flags are added, and a tool setting the command makes itself wins (a features or tools table given with -c is not read)."
     },
     "watchAfterUsageLimit": {
       "type": "boolean",
@@ -1256,6 +1256,63 @@
           "type": "integer",
           "minimum": 0,
           "description": "Minutes a destination the coordinator left because it kept failing is not tried again. Missing or invalid is treated as 30."
+        },
+        "toolSelection": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The tools a background worker starts with, for each host that can select them. A worker on any other host keeps all of its tools.",
+          "properties": {
+            "claude": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "The tools of a worker on the claude host.",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Whether a worker on this host starts with only the tools listed. Missing means false."
+                },
+                "tools": {
+                  "type": "array",
+                  "description": "The built-in tools a worker on this host starts with, by name. MCP tools stay. Missing means none.",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "^[^,\\s]+$"
+                  }
+                }
+              }
+            },
+            "codex": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "The tools of a worker on the codex host.",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Whether a worker on this host keeps only the tool families listed. Missing means false."
+                },
+                "tools": {
+                  "type": "array",
+                  "description": "The tool families a worker on this host keeps, by name; each family left out is turned off. The shell, file edits and the tools of the owner's own MCP servers are always kept. Missing means none.",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "web_search",
+                      "view_image",
+                      "subagents",
+                      "update_plan",
+                      "request_user_input",
+                      "apps",
+                      "image_generation",
+                      "goals",
+                      "sleep_tool",
+                      "tool_suggest"
+                    ]
+                  }
+                }
+              }
+            }
+          }
         }
       }
     },

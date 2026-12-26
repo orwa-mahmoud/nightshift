@@ -165,6 +165,25 @@
       "effort": "",
       "fallback": []
     },
-    "custom": {}
+    "custom": {},
+    "toolSelection": {
+      "claude": {
+        "enabled": false,
+        "tools": [
+          "Bash",
+          "Read",
+          "Edit",
+          "Write",
+          "Skill",
+          "ToolSearch",
+          "PowerShell",
+          "Monitor"
+        ]
+      },
+      "codex": {
+        "enabled": false,
+        "tools": []
+      }
+    }
   }
 }

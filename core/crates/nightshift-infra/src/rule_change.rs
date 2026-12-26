@@ -5,6 +5,10 @@
 //! shared one for that shift and its agents alone. Every guard reads the rules at each call, so a
 //! change holds from the next call on. What an armed shift froze into its policy is brought in
 //! step in the same change; when that fails, the rules file goes back to what it was.
+//!
+//! A change that would leave a worker's tool list without a tool it cannot run without, in an armed
+//! shift the change reaches too, is refused before anything is written, in words the settings screen
+//! says too.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -14,6 +18,7 @@ use nightshift_domain::line_ends::without_mark;
 use nightshift_domain::owner_request::BUILT_IN;
 use nightshift_domain::rule_effect::{self, At};
 use nightshift_domain::rule_schema::{self, Rule};
+use nightshift_domain::rules::{overlay, scan, Row};
 use serde_json::{Map, Value};
 
 use crate::decisions::ParkNotice;
@@ -21,8 +26,9 @@ use crate::lock::{PidLock, LONG_WAIT};
 use crate::offered_models::{self, Standing};
 use crate::profile::{self, Says};
 use crate::rule_values::{self, built_in};
-use crate::rules_loader::{self, load, Strictness};
+use crate::rules_loader::{self, load, Rules, Strictness};
 use crate::site::Site;
+use crate::tool_selection::{self, Shortfall};
 use crate::{catalog, policy_write, shift_log, work_target, write};
 
 /// The schema the plugin ships for the rules file.
@@ -146,19 +152,28 @@ pub enum StatedBy {
 /// # Errors
 /// It is no rule, or a rules file cannot be read.
 pub fn stated_by(site: &Site, name: &str) -> Result<StatedBy, String> {
+    let own = rules_loader::shift_file_path(site);
+    Ok(match stating(site, name)? {
+        Some(file) if own.as_ref() == Some(&file) => StatedBy::Shift,
+        Some(_) => StatedBy::Project,
+        None => StatedBy::Nobody,
+    })
+}
+
+/// The narrowest rules file that states the rule `name` for the site's shift; `None` when none
+/// does.
+///
+/// # Errors
+/// It is no rule, or a rules file cannot be read.
+pub fn stating(site: &Site, name: &str) -> Result<Option<PathBuf>, String> {
     let schema = schema()?;
     let rule = named(&schema, name)?;
-    let own = rules_loader::shift_file_path(site);
     for file in rules_loader::layers(site)? {
         if rule.of(&document(&file)?).is_some() {
-            return Ok(if own.as_ref() == Some(&file) {
-                StatedBy::Shift
-            } else {
-                StatedBy::Project
-            });
+            return Ok(Some(file));
         }
     }
-    Ok(StatedBy::Nobody)
+    Ok(None)
 }
 
 /// The rules file a change of `scope` is written to.
@@ -172,6 +187,127 @@ fn target(site: &Site, scope: Scope) -> Result<PathBuf, String> {
             .filter(|f| f.is_file())
             .ok_or_else(|| "this project has no rules file; run Setup first".to_owned()),
     }
+}
+
+/// The word a refusal calls `short`'s tools by once it has named them.
+fn it_or_them(short: &Shortfall) -> &'static str {
+    if short.missing.len() == 1 {
+        "it"
+    } else {
+        "them"
+    }
+}
+
+/// What a change that leaves `short`'s tools off its list is refused with, by `ns set-rule` and the
+/// settings screen alike.
+fn refusal(short: &Shortfall) -> String {
+    format!(
+        "{} leaves out {}, which a worker on the {} host cannot run without; add {} to the list",
+        short.key(),
+        short.missing.join(", "),
+        short.host,
+        it_or_them(short)
+    )
+}
+
+/// What a change of the project's rules that leaves `short`'s tools off the list the armed shift of
+/// `shift` works by is refused with.
+fn refusal_for_shift(shift: &Site, short: &Shortfall) -> String {
+    format!(
+        "in the armed shift {}, {} would leave out {}, which a worker on the {} host cannot run without; first give that shift a list of its own that holds {}, or turn its selection off",
+        shift.selected_shift().unwrap_or_default(),
+        short.key(),
+        short.missing.join(", "),
+        short.host,
+        it_or_them(short)
+    )
+}
+
+/// Refuses a change of the rules in force from `before` to `after` that leaves a tool list it
+/// decides without a tool a worker on its host cannot run without; `own` is what the file it writes
+/// then holds.
+///
+/// # Errors
+/// The first such list, and what to add to it.
+pub fn refuse_short_tool_lists(before: &Rules, after: &Rules, own: &Rules) -> Result<(), String> {
+    match tool_selection::shortened(before, after, own).first() {
+        Some(short) => Err(refusal(short)),
+        None => Ok(()),
+    }
+}
+
+/// The rows of the rules file `file`.
+///
+/// # Errors
+/// It does not read; its name, and why.
+pub(crate) fn rows_of(file: &Path) -> Result<Vec<Row>, String> {
+    rules_loader::ingest(file).map_err(|why| format!("{} cannot be read: {why}", file.display()))
+}
+
+/// The rules in force at the place of the rules file `file` for `site`, with `own` as that file's
+/// rows: they answer before the files that answer after it.
+fn in_force_at(site: &Site, file: &Path, own: Vec<Row>) -> Result<Rules, String> {
+    let layers = rules_loader::layers(site)?;
+    // A shift's own file that is not written yet answers first, before every file there is.
+    let broader = layers.iter().position(|f| f == file).map_or(0, |at| at + 1);
+    let mut rows = own;
+    for layer in &layers[broader..] {
+        rows = overlay(&rows, &rows_of(layer)?);
+    }
+    Ok(Rules { rows })
+}
+
+/// The rules in force for the shift of `shift` were the rules file `file` to hold `rows`.
+fn in_force_with(shift: &Site, file: &Path, rows: &[Row]) -> Result<Rules, String> {
+    let mut answering = Vec::new();
+    for layer in rules_loader::layers(shift)? {
+        answering = if layer == file {
+            overlay(&answering, rows)
+        } else {
+            overlay(&answering, &rows_of(&layer)?)
+        };
+    }
+    Ok(Rules { rows: answering })
+}
+
+/// Refuses a change of the rules file `file`, from `before` to `next`, when it leaves a tool list in
+/// force at that file's place, or in one of the shifts in `reached`, without a tool a worker on its
+/// host cannot run without. The rules files are read only when the change is one of the tool
+/// selection.
+fn tools_kept(
+    site: &Site,
+    file: &Path,
+    before: &Map<String, Value>,
+    next: &Map<String, Value>,
+    reached: &[Site],
+) -> Result<(), String> {
+    if tool_selection::stated_alike(before, next) {
+        return Ok(());
+    }
+    // A file that does not load counts as stating nothing: a change can put it right, and is checked
+    // as a change of a file that states no selection.
+    let was = rows_of(file).unwrap_or_default();
+    let now = Rules {
+        rows: scan(&text_of(next.clone())).map_err(|e| format!("the rules would not load: {e}"))?,
+    };
+    refuse_short_tool_lists(
+        &in_force_at(site, file, was.clone())?,
+        &in_force_at(site, file, now.rows.clone())?,
+        &now,
+    )?;
+    for shift in reached {
+        let before = in_force_with(shift, file, &was)?;
+        let after = in_force_with(shift, file, &now.rows)?;
+        if let Some(short) = tool_selection::shortened(&before, &after, &now).first() {
+            return Err(refusal_for_shift(shift, short));
+        }
+    }
+    Ok(())
+}
+
+/// The text of a rules file that holds `doc`.
+pub(crate) fn text_of(doc: Map<String, Value>) -> String {
+    nightshift_domain::json::pretty(&Value::Object(doc)) + "\n"
 }
 
 /// The rules schema the plugin ships.
@@ -324,6 +460,8 @@ pub fn preview(
     let mut next = doc.clone();
     rule.put(&mut next, new.as_ref())?;
     let same = next == doc;
+    let reached = reached(site, scope);
+    tools_kept(site, &file, &doc, &next, &reached)?;
     let old = match scope {
         Scope::Shift => stated(site, &rule)?,
         Scope::Project => rule.among(&[&doc]),
@@ -334,8 +472,8 @@ pub fn preview(
     }
     .or_else(|| built_in(&rule));
     let mut holds = then.is_some() && then == old.clone().or_else(|| built_in(&rule));
-    for shift in reached(site, scope) {
-        holds = holds && policy_write::follows(&shift, &rule)?;
+    for shift in &reached {
+        holds = holds && policy_write::follows(shift, &rule)?;
     }
     Ok(Preview {
         old,
@@ -404,9 +542,10 @@ pub fn change(
     rule.put(&mut doc, new.as_ref())?;
     let same = doc == held;
     let set = rule.among(&[&doc]);
-    let next = nightshift_domain::json::pretty(&Value::Object(doc)) + "\n";
+    let next = text_of(doc.clone());
     nightshift_domain::rules::scan(&next).map_err(|e| format!("the rules would not load: {e}"))?;
     let reached = reached(site, scope);
+    tools_kept(site, &file, &held, &doc, &reached)?;
     if !same {
         if let Some(dir) = file.parent() {
             fs::create_dir_all(dir).map_err(|e| format!("{} was not made: {e}", dir.display()))?;

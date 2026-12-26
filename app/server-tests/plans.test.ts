@@ -447,6 +447,22 @@ describe("plans and decisions", () => {
     expect(JSON.parse(await readFile(join(project, ".nightshift/plans/alpha/rules.json"), "utf8"))).toEqual({ shift: { verificationProfile: "fast", verificationEvery: "", hours: 4 } });
   });
 
+  it("shows a worker's tools for the agents that can choose them, and names the agents that cannot", async () => {
+    const answer = (await (await call("GET", `/api/projects/${projectId}/settings`)).json()) as RuleSettingsResponse;
+    const setting = (name: string) => answer.settings.find((candidate) => candidate.name === name);
+    for (const host of ["claude", "codex"]) {
+      expect(setting(`agents.toolSelection.${host}.enabled`)).toMatchObject({ kind: "switch", value: false, builtIn: false });
+      expect(setting(`agents.toolSelection.${host}.tools`)).toMatchObject({ builtIn: [], needs: [], counts: true });
+    }
+    expect(setting("agents.toolSelection.claude.tools")).toMatchObject({ kind: "words" });
+    expect(setting("agents.toolSelection.codex.tools")).toMatchObject({
+      kind: "picks",
+      choices: ["web_search", "view_image", "subagents", "update_plan", "request_user_input", "apps", "image_generation", "goals", "sleep_tool", "tool_suggest"],
+    });
+    expect(setting("agents.toolSelection.cursor.enabled")).toBeUndefined();
+    expect(answer.hostsWithoutToolSelection).toEqual(["Antigravity", "Cursor"]);
+  });
+
   it("names the folder each setting's paths start from", async () => {
     // The project's one repository sits in a folder of it.
     await removeFolder(join(project, ".git"));

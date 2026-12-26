@@ -70,7 +70,8 @@ line of meaning. Nothing is asked line by line.
 - **Agents** — `agents.coordinator`, `agents.builder` and `agents.reviewer`: the host, model, effort and
   ordered fallback of that role, used when a plan's lines do not say. Empty leaves the choice to the launch.
   `agents.coordinator.waitMinutes` (default 20) is how long a usage limit is waited out before the
-  Coordinator moves to the next fallback host. `agents.custom` holds the owner's own agent CLIs. A shift's
+  Coordinator moves to the next fallback host. `agents.custom` holds the owner's own agent CLIs.
+  `agents.toolSelection` names the tools a background worker starts with, on Claude Code and Codex. A shift's
   own rules file overrides a member settings file, which overrides the team file.
 - **The owner's name** — `ns person`: the name their records carry, the name they give the computer, and
   the Git name used while none is set. It is theirs for every project and in no project file.

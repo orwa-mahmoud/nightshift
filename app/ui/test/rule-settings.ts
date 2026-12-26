@@ -26,4 +26,4 @@ export const ruleSetting = (name: string, over: Partial<RuleSetting> = {}): Rule
 });
 
 /** What the server answers for a place with these settings; every one is among the first unless `over` names others. */
-export const settingsAnswer = (settings: readonly RuleSetting[], over: Partial<RuleSettingsResponse> = {}): RuleSettingsResponse => ({ settings, first: settings.map(({ name }) => name), ended: false, ...over });
+export const settingsAnswer = (settings: readonly RuleSetting[], over: Partial<RuleSettingsResponse> = {}): RuleSettingsResponse => ({ settings, first: settings.map(({ name }) => name), ended: false, hostsWithoutToolSelection: [], ...over });

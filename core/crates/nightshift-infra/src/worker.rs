@@ -16,7 +16,7 @@ use nightshift_domain::worker_choice::{extra_value, launch_choice, Choice, Kind}
 
 use crate::prompt::Prompt;
 use crate::site::Site;
-use crate::{clock, ids, lease, process, prompt, recovery, rules_check};
+use crate::{clock, ids, lease, process, prompt, recovery, rules_check, tool_selection};
 use endings::{has_ended, recorded_end};
 
 pub use custom::{
@@ -419,8 +419,10 @@ pub fn owner_agent(site: &Site) -> String {
     agent.trim().to_owned()
 }
 
-/// The command line for the worker: the owner's watch agent word-split, or the host's own, then
-/// the passthrough arguments.
+/// The command line for the worker: the owner's watch agent word-split, or the host's own, the
+/// tools its rules choose with those it cannot run without added when it starts the host's own
+/// CLI, then the passthrough arguments. The watch agent's words after its program, then the
+/// passthrough arguments, are read as the owner's, which win over the tools.
 fn line(site: &Site, spec: &Spec) -> Result<Line, Refused> {
     let spelling = crate::hosts::spelling(spec.host);
     let pass = |kind: Kind, v: &str| {
@@ -444,6 +446,7 @@ fn line(site: &Site, spec: &Spec) -> Result<Line, Refused> {
         return Err(Refused::Prompt(why));
     }
     let agent = owner_agent(site);
+    let agent_words: Vec<String> = agent.split_whitespace().map(str::to_owned).collect();
     let (mut argv, session, choice) = if agent.is_empty() {
         let l = command(
             site,
@@ -459,7 +462,7 @@ fn line(site: &Site, spec: &Spec) -> Result<Line, Refused> {
         (l.argv, l.session, l.choice)
     } else {
         let choice = launch_choice(&spelling, &model, &effort, &[]).map_err(Refused::NoCommand)?;
-        let mut argv: Vec<String> = agent.split_whitespace().map(str::to_owned).collect();
+        let mut argv = agent_words.clone();
         argv.extend(choice.flags.iter().cloned());
         (argv, String::new(), choice)
     };
@@ -468,6 +471,19 @@ fn line(site: &Site, spec: &Spec) -> Result<Line, Refused> {
     } else {
         noted(spec.host, spec.extra, choice)
     };
+    let owner_args: Vec<String> = agent_words
+        .iter()
+        .skip(1)
+        .chain(spec.extra)
+        .cloned()
+        .collect();
+    let tools = tool_selection::launch_flags(
+        site,
+        spec.host,
+        argv.first().map_or("", String::as_str),
+        &owner_args,
+    );
+    argv.extend(tools);
     argv.extend(spec.extra.iter().cloned());
     let input = if agent.is_empty() {
         Some(whole)

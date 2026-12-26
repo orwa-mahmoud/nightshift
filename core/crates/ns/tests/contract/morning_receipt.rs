@@ -1,6 +1,7 @@
 //! `ns morning-receipt` writes the page the shell writes, for every view and the owner's own
 //! section list: how the shift ended, time and tokens, items, where review starts, interruptions,
-//! decisions, snags, the baseline and what changed, unsupported findings and the next step.
+//! decisions, snags, the baseline and what changed, unsupported findings and the next step. How
+//! the shift ended names the tools added to a worker's list in this shift.
 
 use std::path::Path;
 use std::process::Command;
@@ -175,6 +176,40 @@ fn the_owners_settings_and_the_out_file_match_the_shell() {
         "mr-bare",
         |f| f.file("state-version", "4\n"),
         project_args(&["--view", "owner"]),
+    );
+}
+
+#[test]
+fn the_shift_section_names_the_tools_added_to_a_workers_list_in_this_shift() {
+    let f = Fixture::new("mr-tools-added");
+    site(&f);
+    f.file(
+        "shifts/night/runtime/shift-log.md",
+        "# Shift Log\n2026-12-11 23:00 · shift started\n\
+2026-12-11 23:05 · tools added for a worker on the claude host: Bash, which it cannot run without; rules.json still leaves it out\n\
+2026-12-12 00:00 · shift started\n\
+2026-12-12 00:05 · tools added for a worker on the claude host: Skill, which it cannot run without; rules.json still leaves it out\n\
+2026-12-12 00:06 · tools added for a worker on the claude host: Skill, PowerShell, which it cannot run without; rules.json still leaves them out\n",
+    );
+    let (out, err, code) =
+        crate::competition::ns_with(&f, &["morning-receipt", "--view", "owner"], &[]);
+    assert_eq!(code, 0, "{out}{err}");
+    let ended = out
+        .split("## How it ended\n")
+        .nth(1)
+        .and_then(|rest| rest.split("\n## ").next())
+        .unwrap_or_default();
+    let added: Vec<&str> = ended
+        .lines()
+        .filter(|l| l.starts_with("- Tools added: "))
+        .collect();
+    assert_eq!(
+        added,
+        [
+            "- Tools added: Skill for the claude host",
+            "- Tools added: Skill, PowerShell for the claude host"
+        ],
+        "{out}"
     );
 }
 
