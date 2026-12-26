@@ -951,6 +951,7 @@
     "empty": "空",
     "on": "オン",
     "off": "オフ",
+    "keepsEveryTool": "{{hosts}} では、シフトが起動するエージェントはすべてのツールを持ったままです。ツールは選べません。",
     "set": {
       "shift": {
         "execution": {
@@ -1073,7 +1074,7 @@
       },
       "watchAgent": {
         "name": "自分の再起動コマンド",
-        "hint": "エージェント本来の続け方の代わりに、書いたとおりに実行します。"
+        "hint": "エージェント本来の続け方の代わりに実行します。ツールの選択は、エージェント自身のプログラムを起動する場合にのみ適用されます。"
       },
       "watchAfterUsageLimit": {
         "name": "使用制限の後も続ける",
@@ -1476,6 +1477,28 @@
             "name": "レビュー担当: 引き継ぐ相手",
             "hint": "最初の相手が続けられないとき、順に試します。",
             "empty": "引き継ぐ相手はいません。"
+          }
+        },
+        "toolSelection": {
+          "claude": {
+            "enabled": {
+              "name": "Claude Code: エージェントのツールを選ぶ",
+              "hint": "オン: シフトが起動するエージェントは、一覧のツールだけを持ちます。オフ: すべてのツールを持ったままです。"
+            },
+            "tools": {
+              "name": "Claude Code: エージェントが起動時に持つツール",
+              "hint": "組み込みツールの名前。例: Bash、Read、Skill。Claude Code は知らないツール名を警告なしで無視します。Skill、Bash、PowerShell は一覧に残してください。エージェントはこれらがないと動けません。自分の MCP サーバーのツールは残ります。"
+            }
+          },
+          "codex": {
+            "enabled": {
+              "name": "Codex: エージェントのツールを選ぶ",
+              "hint": "オン: シフトが起動するエージェントでは、一覧にないツール群はオフになります。オフ: エージェントはすべてのツールを持ったままです。"
+            },
+            "tools": {
+              "name": "Codex: エージェントに残すツール群",
+              "hint": "web_search、view_image、subagents、update_plan、request_user_input、apps、image_generation、goals、sleep_tool、tool_suggest のいずれか。シェル、ファイル編集、自分の MCP サーバーのツールは常に残り、それ以外に Codex が提供するものは Codex の設定どおりです。"
+            }
           }
         }
       },

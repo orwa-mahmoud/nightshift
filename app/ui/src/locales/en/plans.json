@@ -963,6 +963,7 @@
     "empty": "empty",
     "on": "on",
     "off": "off",
+    "keepsEveryTool": "On {{hosts}}, an agent the shift starts keeps every tool: its tools cannot be chosen.",
     "set": {
       "shift": {
         "execution": {
@@ -1085,7 +1086,7 @@
       },
       "watchAgent": {
         "name": "Your own restart command",
-        "hint": "Runs as written instead of the agent's own way to continue."
+        "hint": "Runs instead of the agent's own way to continue. Tool choices apply only if it starts the agent's own program."
       },
       "watchAfterUsageLimit": {
         "name": "Go on after a usage limit",
@@ -1488,6 +1489,28 @@
             "name": "Reviewer: who takes over",
             "hint": "Tried in order when the first cannot go on.",
             "empty": "Nobody takes over."
+          }
+        },
+        "toolSelection": {
+          "claude": {
+            "enabled": {
+              "name": "Claude Code: choose an agent's tools",
+              "hint": "On: an agent the shift starts gets only the tools listed. Off: it keeps every tool."
+            },
+            "tools": {
+              "name": "Claude Code: the tools an agent starts with",
+              "hint": "Built-in tools, by name, such as Bash, Read and Skill. Claude Code ignores a tool name it doesn't know, without a warning. Keep Skill, Bash and PowerShell on the list: an agent cannot run without them. The tools of your own MCP servers stay."
+            }
+          },
+          "codex": {
+            "enabled": {
+              "name": "Codex: choose an agent's tools",
+              "hint": "On: each tool family left off the list is turned off for an agent the shift starts. Off: the agent keeps every tool."
+            },
+            "tools": {
+              "name": "Codex: the tool families an agent keeps",
+              "hint": "Any of web_search, view_image, subagents, update_plan, request_user_input, apps, image_generation, goals, sleep_tool and tool_suggest. The shell, file edits and the tools of your own MCP servers always stay; anything else Codex offers stays as Codex sets it."
+            }
           }
         }
       },

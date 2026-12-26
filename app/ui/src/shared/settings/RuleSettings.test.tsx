@@ -124,6 +124,72 @@ describe("the settings of one place", () => {
   });
 });
 
+const CLAUDE_TOOLS = "agents.toolSelection.claude.tools";
+const CODEX_FAMILIES = "agents.toolSelection.codex.tools";
+const TOOL_SELECTION: readonly RuleSetting[] = [
+  ruleSetting("agents.toolSelection.claude.enabled", { value: false, builtIn: false }),
+  ruleSetting(CLAUDE_TOOLS, { kind: "words", value: ["Bash", "Read", "Skill"], builtIn: [], source: "project" }),
+  ruleSetting("agents.toolSelection.codex.enabled", { value: false, builtIn: false }),
+  ruleSetting(CODEX_FAMILIES, { kind: "picks", choices: ["web_search", "goals"], value: [], builtIn: [] }),
+];
+
+describe("a worker's tools in the settings", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** The project's settings with their Agents group open, for an answer that names `hosts` as unable to choose tools; the changes sent are given back. */
+  const agentsGroupFor = async (hosts: readonly string[]) => {
+    const sent = serveChanges(() => settingsAnswer(TOOL_SELECTION, { first: [], hostsWithoutToolSelection: hosts }));
+    renderWithProviders(<RuleSettings projectId="p1" place={PROJECT_SETTINGS} />);
+    fireEvent.click(await screen.findByRole("button", { name: "More settings" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Agents and schedules/ }));
+    await waitFor(() => { expect(names()).toEqual(TOOL_SELECTION.map(({ name }) => name)); });
+    return sent;
+  };
+
+  it("names each tool setting in the reader's words, and offers a list while its switch is off", async () => {
+    const sent = await agentsGroupFor([]);
+    for (const name of ["Claude Code: choose an agent's tools", "Claude Code: the tools an agent starts with", "Codex: choose an agent's tools", "Codex: the tool families an agent keeps"]) {
+      expect(screen.getByText(name)).toBeInTheDocument();
+    }
+    const tools = within(screen.getByRole("group", { name: "Claude Code: the tools an agent starts with" }));
+    fireEvent.change(tools.getByRole("textbox", { name: /^New entry/ }), { target: { value: "PowerShell" } });
+    fireEvent.click(tools.getByRole("button", { name: "Add" }));
+    await waitFor(() => { expect(sent).toEqual([{ name: CLAUDE_TOOLS, value: ["Bash", "Read", "Skill", "PowerShell"] }]); });
+  });
+
+  it("offers Codex's tool families by the names Codex gives them", async () => {
+    const sent = await agentsGroupFor([]);
+    const families = within(screen.getByRole("group", { name: "Codex: the tool families an agent keeps" }));
+    fireEvent.click(families.getByRole("combobox"));
+    fireEvent.click(await screen.findByRole("option", { name: "web_search" }));
+    await waitFor(() => { expect(sent).toEqual([{ name: CODEX_FAMILIES, value: ["web_search"] }]); });
+  });
+
+  it("says which agents' workers keep every tool", async () => {
+    await agentsGroupFor(["Antigravity", "Cursor"]);
+    expect(screen.getByTestId("keeps-every-tool")).toHaveTextContent("On Antigravity or Cursor, an agent the shift starts keeps every tool: its tools cannot be chosen.");
+  });
+
+  it("says it in a search only beside a tool setting it finds", async () => {
+    serveChanges(() => settingsAnswer([...TOOL_SELECTION, ruleSetting("agents.coordinator.waitMinutes")], { first: [], hostsWithoutToolSelection: ["Cursor"] }));
+    renderWithProviders(<RuleSettings projectId="p1" place={PROJECT_SETTINGS} />);
+    const search = await openSearch("Find a setting");
+    fireEvent.change(search, { target: { value: "waitMinutes" } });
+    await waitFor(() => { expect(names()).toEqual(["agents.coordinator.waitMinutes"]); });
+    expect(screen.queryByTestId("keeps-every-tool")).not.toBeInTheDocument();
+    fireEvent.change(search, { target: { value: "toolSelection" } });
+    await waitFor(() => { expect(names()).toEqual(TOOL_SELECTION.map(({ name }) => name)); });
+    expect(screen.getByTestId("keeps-every-tool")).toBeInTheDocument();
+  });
+
+  it("says nothing of the kind when every agent can choose its tools", async () => {
+    await agentsGroupFor([]);
+    expect(screen.queryByTestId("keeps-every-tool")).not.toBeInTheDocument();
+  });
+});
+
 describe("a setting whose hint names the records folder", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
