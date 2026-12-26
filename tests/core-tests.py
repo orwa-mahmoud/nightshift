@@ -35,6 +35,21 @@ JOBS_PER_PROCESSOR = 2
 QUICK_SECONDS = 0.5
 # A test that takes this long hangs.
 LIMIT_SECONDS = 600
+# The variables a shift gives the agent that works it, and the starts of the ones an agent's program sets.
+SHIFT_NAMES = {
+    "NIGHTSHIFT_APP_UI_ROOT",
+    "NIGHTSHIFT_BUILDER_INDEX",
+    "NIGHTSHIFT_HOST",
+    "NIGHTSHIFT_LEASE_GENERATION",
+    "NIGHTSHIFT_LEASE_NONCE",
+    "NIGHTSHIFT_PLUGIN_ROOT",
+    "NIGHTSHIFT_PROJECT_DIR",
+    "NIGHTSHIFT_REVIVAL",
+    "NIGHTSHIFT_SHIFT",
+    "NIGHTSHIFT_WORKER_EFFORT",
+    "NIGHTSHIFT_WORKER_MODEL",
+}
+AGENT_NAMES = ("CLAUDE", "CODEX_", "CURSOR_")
 SLOWEST_SHOWN = 10
 
 
@@ -84,6 +99,12 @@ def dealt(tests, share, shares):
     return mine
 
 
+def surroundings():
+    """The environment without what names a shift or a conversation this was started from: a test
+    that inherited it would read the owner's own project in place of the folder it made."""
+    return {name: value for name, value in os.environ.items() if name not in SHIFT_NAMES and not name.startswith(AGENT_NAMES)}
+
+
 def ran(test):
     """Run one test: its name, its seconds, and what it said when it failed."""
     whole, file, folder, name = test
@@ -96,6 +117,7 @@ def ran(test):
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             timeout=LIMIT_SECONDS,
+            env=surroundings(),
         )
         failed = done.stdout.decode("utf-8", "replace") if done.returncode != 0 else None
     except subprocess.TimeoutExpired as late:
