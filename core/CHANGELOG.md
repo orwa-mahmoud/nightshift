@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.7.0](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.6.0...core-v0.7.0) (2026-12-26)
+
+
+### Features
+
+* ask once at Start, in a big conversation, whether to start the shift in a fresh session ([944563a](https://github.com/orwa-mahmoud/nightshift/commit/944563a0ada6873af897da15d0d13fd23e41ebf6))
+* ask where a rejected finished-shift decision goes ([e61aa09](https://github.com/orwa-mahmoud/nightshift/commit/e61aa092662a55e9b75dcf7ef7ebd7c4199aa1f7))
+* drop the architecture diagram line from receipts ([987a2bf](https://github.com/orwa-mahmoud/nightshift/commit/987a2bf428fc738b5dd35af523b5cb43357fc06a))
+* go on with a shift a teammate started ([577c8e0](https://github.com/orwa-mahmoud/nightshift/commit/577c8e0f8dffe2a5d55b954356a803747937a82f))
+* have a background worker load the skill, record its project and check the plugin copies ([2e61027](https://github.com/orwa-mahmoud/nightshift/commit/2e61027a237b237ae5703e33bf03389342a289dc))
+* leave no worktree behind that nobody needs ([08d5ba3](https://github.com/orwa-mahmoud/nightshift/commit/08d5ba3c8f5f2daa4afc56708fc0eef6cdd82132))
+* let a delegation cover changes that cannot be undone ([041a750](https://github.com/orwa-mahmoud/nightshift/commit/041a7504a1e7168114f5700df0c59a48b0f0008b))
+* measure the conversation Start runs in against a threshold the owner sets ([8f32a31](https://github.com/orwa-mahmoud/nightshift/commit/8f32a31ff29d0834694595812fef8201d4ac6fe8))
+* name the plan's Main agent in the fresh-session offer, with no stay on another host ([057d27b](https://github.com/orwa-mahmoud/nightshift/commit/057d27b60640258be1365484d4cb31aeafb3bbf1))
+* offer a fresh session before start-shift moves a plan ([41c1e57](https://github.com/orwa-mahmoud/nightshift/commit/41c1e576342ba30271b7de3d329fe93fb3560460))
+* offer a fresh session only for work the owner's answer can start ([b7e3ead](https://github.com/orwa-mahmoud/nightshift/commit/b7e3ead5ec7f8d675630c8ecb04569a9205eab40))
+* offer a fresh session when Start runs in a big conversation ([#474](https://github.com/orwa-mahmoud/nightshift/issues/474)) ([896f2d1](https://github.com/orwa-mahmoud/nightshift/commit/896f2d1224767cbbdad0221cca90f7bd70f5abb2))
+* offer a new chat when a worker in the background would stop at its first prompt ([2ce8846](https://github.com/orwa-mahmoud/nightshift/commit/2ce8846f4720ee267d51200ed3756653d7c1089c))
+* offer to copy your own profile to a shared project ([fb14d8c](https://github.com/orwa-mahmoud/nightshift/commit/fb14d8c22db8acab48c1f97ffe7d73ea9511822d))
+* park the needs a shift denies before a background start ([a2b1081](https://github.com/orwa-mahmoud/nightshift/commit/a2b1081283ef1d908f6ea26c3ddd129fd60c6109))
+* play a receipt's recording in the full-screen view ([d432775](https://github.com/orwa-mahmoud/nightshift/commit/d43277564fc3b36b2084fe1b3e651b1c6da11690))
+* report a Nightshift problem from the app ([47f0ef8](https://github.com/orwa-mahmoud/nightshift/commit/47f0ef8bad4445c3887c68d091fdb98130a5cdf0))
+* say on the morning page what the conversation held at Start ([2b70801](https://github.com/orwa-mahmoud/nightshift/commit/2b70801936d955e53c2df69898ac479a94aa1985))
+* set how many failed tries move the coordinator with one rule ([8686935](https://github.com/orwa-mahmoud/nightshift/commit/8686935c1971636fd907db6f207cb2963cc1d6ea))
+* set only the parts you pick in a profile ([1d49593](https://github.com/orwa-mahmoud/nightshift/commit/1d49593d819d52e306fcc9caf280f450783a55fe))
+* show how much room a project's Nightshift folder takes ([a2f54ee](https://github.com/orwa-mahmoud/nightshift/commit/a2f54eeaa742092360e589bff67bc65d432de5f5))
+* show on each archived shift what its summary covers and what can go ([983a6af](https://github.com/orwa-mahmoud/nightshift/commit/983a6af2e89d4606c4d4ec7ebecd7f866156935a))
+* show what a shift may do before it starts ([5e76923](https://github.com/orwa-mahmoud/nightshift/commit/5e76923a6e0b15f68795f62c4dee536b8150c848))
+* tell the person when a shift keeps dying the same way ([f9dd6c7](https://github.com/orwa-mahmoud/nightshift/commit/f9dd6c7a68e45e88ec9e296b2a903e7ce65e7bc3))
+* write the history-index entry when a shift is filed ([a08483d](https://github.com/orwa-mahmoud/nightshift/commit/a08483d1b318affa692f08e57fd50fb8d78c674d))
+
+
+### Bug Fixes
+
+* keep the coordinator on a network error ([5cf3029](https://github.com/orwa-mahmoud/nightshift/commit/5cf3029092f0b038e894222eb5320e42f9d655bc))
+* send a page opened at localhost to 127.0.0.1 ([4097c88](https://github.com/orwa-mahmoud/nightshift/commit/4097c883f15f9df6dbb5ac0e7b850423ccd14b9c))
+
 ## [0.6.0](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.5.0...core-v0.6.0) (2026-12-25)
 
 

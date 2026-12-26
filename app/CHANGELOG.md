@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.7.0](https://github.com/orwa-mahmoud/nightshift/compare/app-v0.6.0...app-v0.7.0) (2026-12-26)
+
+
+### Features
+
+* ask where a rejected finished-shift decision goes ([e61aa09](https://github.com/orwa-mahmoud/nightshift/commit/e61aa092662a55e9b75dcf7ef7ebd7c4199aa1f7))
+* give Archive, History and Usage each their own content ([98dcb38](https://github.com/orwa-mahmoud/nightshift/commit/98dcb38bcfc7655a6041386512d2af8f6133ac46))
+* go on with a shift a teammate started ([577c8e0](https://github.com/orwa-mahmoud/nightshift/commit/577c8e0f8dffe2a5d55b954356a803747937a82f))
+* leave no worktree behind that nobody needs ([08d5ba3](https://github.com/orwa-mahmoud/nightshift/commit/08d5ba3c8f5f2daa4afc56708fc0eef6cdd82132))
+* let a delegation cover changes that cannot be undone ([041a750](https://github.com/orwa-mahmoud/nightshift/commit/041a7504a1e7168114f5700df0c59a48b0f0008b))
+* offer a failed Health fix or archive to an agent ([0e94881](https://github.com/orwa-mahmoud/nightshift/commit/0e9488141197155edf0c0951e776ab5db579f3eb))
+* offer to copy your own profile to a shared project ([fb14d8c](https://github.com/orwa-mahmoud/nightshift/commit/fb14d8c22db8acab48c1f97ffe7d73ea9511822d))
+* open receipt evidence full screen and step through it ([a139b23](https://github.com/orwa-mahmoud/nightshift/commit/a139b23adc983145a91db1c7b0ef5613f70a1490))
+* play a receipt's recording in the full-screen view ([d432775](https://github.com/orwa-mahmoud/nightshift/commit/d43277564fc3b36b2084fe1b3e651b1c6da11690))
+* report a Nightshift problem from the app ([47f0ef8](https://github.com/orwa-mahmoud/nightshift/commit/47f0ef8bad4445c3887c68d091fdb98130a5cdf0))
+* set only the parts you pick in a profile ([1d49593](https://github.com/orwa-mahmoud/nightshift/commit/1d49593d819d52e306fcc9caf280f450783a55fe))
+* show how much room a project's Nightshift folder takes ([a2f54ee](https://github.com/orwa-mahmoud/nightshift/commit/a2f54eeaa742092360e589bff67bc65d432de5f5))
+* show on each archived shift what its summary covers and what can go ([983a6af](https://github.com/orwa-mahmoud/nightshift/commit/983a6af2e89d4606c4d4ec7ebecd7f866156935a))
+* show what a shift may do before it starts ([5e76923](https://github.com/orwa-mahmoud/nightshift/commit/5e76923a6e0b15f68795f62c4dee536b8150c848))
+* start with rules and plans a pull changed, with nothing to accept ([bb1a7f2](https://github.com/orwa-mahmoud/nightshift/commit/bb1a7f21748922ed42d9a4844fa911726e875e2d))
+* tell the person when a shift keeps dying the same way ([f9dd6c7](https://github.com/orwa-mahmoud/nightshift/commit/f9dd6c7a68e45e88ec9e296b2a903e7ce65e7bc3))
+
 ## [0.6.0](https://github.com/orwa-mahmoud/nightshift/compare/app-v0.5.0...app-v0.6.0) (2026-12-25)
 
 
