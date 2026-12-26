@@ -163,6 +163,10 @@ still open or stopped at its hard limit. What a filed shift left open is there t
 decision gets your answer, a snag gets its disposition, and work to redo is drafted for the next
 shift. The punch list stays yours to edit.
 
+A plan made from that review is named `Follow up - <the shift's name>`, and what the same review adds
+later goes into it too. Going through all open decisions and snags, of no one shift, makes a plan named
+`Cleanup <date>`. A name you give is used as you gave it.
+
 ## Leave the room
 
 Only you close the room. Type `/nightshift:plan-exit` to leave, or `/nightshift:start` to leave and

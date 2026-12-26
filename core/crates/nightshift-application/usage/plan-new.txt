@@ -32,5 +32,9 @@ is written. Pass one of `--name` or `--from-shift`.
 A plan that already has the name is kept exactly as it is, and the shift's list is left as it is. A
 name with no letter or digit in it is refused.
 
+Name a plan made from the owner's review of a shift `Follow up - <that shift's name>`, one plan for
+the whole review, and one made from the open decisions and snags of no one shift `Cleanup <date>`,
+unless the owner gives a name.
+
 Prints `wrote <path>` or `kept <path>`, relative to the workspace.
 Exit: 0 done · 1 usage/resolve · 2 refused

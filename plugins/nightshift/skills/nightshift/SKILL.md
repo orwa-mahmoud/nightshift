@@ -40,10 +40,6 @@ through Hunt).
 Never route an ordinary plan through Hunt, call later work "parked," or put a known task in the
 parking lot. Artifact mode completes an item with its receipt under `$SHIFT/receipts/`.
 
-Start works the punch list as it stands and asks nothing but a big conversation's offer, so
-scheduled starts behave like interactive ones. Hunt composes a shift from the ready catalog, and
-Quality does the same for the project's quality debt.
-
 Resolve `$NIGHTSHIFT_PLUGIN_ROOT` to the copy this host installed, as an absolute path:
 `${CLAUDE_PLUGIN_ROOT}` on Claude Code, `${CURSOR_PLUGIN_ROOT}` on Cursor, `$PLUGIN_ROOT` on Codex when
 set, otherwise the plugin folder this skill was loaded from, which holds `skills/nightshift/SKILL.md`. A copy
@@ -94,8 +90,6 @@ that row is empty. On a cadence a `checks: due` notice says when; the gates run 
 clock-out whatever it was. `toolingPolicy` says what to do about tooling the project does not have. The
 rest of the table is guards and the owner's preference blocks — `receipts.*`, `handoff.*`,
 `archive.*`, `recovery.*` and `shift.*` — and they apply whatever this skill says.
-
-Every preference this skill names is a row in it, so nothing here needs the rules file opened.
 
 **The settings in force** are never in the punch list: what happens to a question only the owner can
 answer, when the checks run, when the shift ends, and whether you commit and push. `ns punch-list
@@ -364,6 +358,11 @@ close each as "Asking by phone" in
 
 A shift that ends with an item open, or stopped at its budget, is paused, not finished. Its folder and
 worktrees stay whole, and Start goes on with it in place. Never tick an item to finish a shift.
+
+**When the owner reviews a shift** and wants something planned, it goes into the plan
+`Follow up - <that shift's name>`, which `ns plan-new --name` starts or keeps; what the same review adds
+later joins it. Going through the open decisions and snags of no one shift, the plan is `Cleanup <date>`.
+A name the owner gives is used as given.
 
 If `archive.automatic=true` in the resolved policy, the gate ends a finished shift and then holds the
 session once, telling you filing is due. Read
