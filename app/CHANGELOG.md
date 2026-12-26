@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.8.0](https://github.com/orwa-mahmoud/nightshift/compare/app-v0.7.0...app-v0.8.0) (2026-12-26)
+
+
+### Features
+
+* **app:** always show how much room a project's Nightshift folder takes ([b3dd38d](https://github.com/orwa-mahmoud/nightshift/commit/b3dd38da06d23c4290104b0d77050d0ee718dc8e))
+* **app:** remember how a shift's lists are shown ([4ffa085](https://github.com/orwa-mahmoud/nightshift/commit/4ffa085276d53147b616c17aade5042e7bb8bf98))
+* **app:** show a shift's receipts and findings as cards or a table ([d13af5c](https://github.com/orwa-mahmoud/nightshift/commit/d13af5c17ea4d41f3e869b85860a6fd2b780919a))
+* let a conversation be moved to one of an agent's connections ([c261027](https://github.com/orwa-mahmoud/nightshift/commit/c2610273efe8d02c93f17e56785d216203e1ab5d))
+* list each agent connection on its own and add the rest with a button ([1b49324](https://github.com/orwa-mahmoud/nightshift/commit/1b49324e07bed0c68ee018a3fb2c98964468b019))
+* say that the Agents page is still looking for agents ([bea2059](https://github.com/orwa-mahmoud/nightshift/commit/bea20592272a63660ae71a3a622188dadf6f4438))
+* **worktrees:** delete a merged worktree whole and keep what must stay beside the shift ([41bde4f](https://github.com/orwa-mahmoud/nightshift/commit/41bde4f020a93c2dc8b252c7a2919eccb8bc4f00))
+
+
+### Bug Fixes
+
+* **app:** lead back from an archived shift to the Archive ([6f88fd4](https://github.com/orwa-mahmoud/nightshift/commit/6f88fd4848acd4956b4b6d1ff711ea13b653789e))
+* **app:** say who works an item and since when before its receipt has figures ([2d960a6](https://github.com/orwa-mahmoud/nightshift/commit/2d960a6d3042a7139a210238151a43807dfe7a53))
+* **app:** show a decision's default in a box under the question ([3536cbe](https://github.com/orwa-mahmoud/nightshift/commit/3536cbe0997554235db74e7842a34e95caff1813))
+* **core:** charge each item for its own work ([8ec6bdf](https://github.com/orwa-mahmoud/nightshift/commit/8ec6bdfd5d6b6ce8a983e251e242e9142f6c2184))
+* keep the watchman through a plugin update ([8bca123](https://github.com/orwa-mahmoud/nightshift/commit/8bca12349734566b469bd74281ff51727b21b972))
+
 ## [0.7.0](https://github.com/orwa-mahmoud/nightshift/compare/app-v0.6.0...app-v0.7.0) (2026-12-26)
 
 
