@@ -236,9 +236,12 @@ pub fn shares(site: &Site, path: &Path) -> bool {
     let Ok(rel) = path.strip_prefix(state) else {
         return false;
     };
+    // Asked of the folders first: Git starts only for records that a repository could share.
+    if !Repo::of(site.workspace()).shared() {
+        return false;
+    }
     let rel = crate::paths::shown(rel);
-    let hidden = crate::git::ignored(state, &[], &[rel]).is_ok_and(|found| !found.is_empty());
-    !hidden && Repo::of(site.workspace()).shared()
+    !crate::git::ignored(state, &[], &[rel]).is_ok_and(|found| !found.is_empty())
 }
 
 /// Whether Git shares this kind of record of the site, by one record of it that may not be there.
