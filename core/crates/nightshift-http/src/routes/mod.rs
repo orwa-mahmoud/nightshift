@@ -469,6 +469,9 @@ fn answered(shared: &Shared, call: &Call) -> Answer {
         ("GET", p) if p == value("API_PATHS", "plugin") => {
             Answer::json(status("ok"), &plugin_status())
         }
+        ("GET", p) if p == value("START_PATHS", "command") => {
+            Answer::json(status("ok"), &json!({ "command": shared.start_command }))
+        }
         ("GET", p) if p == value("API_PATHS", "projects") => projects_list(),
         ("GET", p) if p == value("PROJECT_PATHS", "found") => found_projects(),
         ("GET", p) if p == value("PROJECT_PATHS", "overview") => projects_overview(),

@@ -225,8 +225,12 @@
   "personAt": "{{name}} ({{computer}})",
   "connection": {
     "down": {
-      "title": "Nightshift 已停止",
-      "body": "用打开它时的方式重新启动即可。这个页面会等待，并自动继续。"
+      "title": "Nightshift 没有在运行",
+      "run": "要重新启动它，请在终端里运行：",
+      "orAsk": "也可以让智能体打开 Nightshift。这个页面会自动重新连接。",
+      "body": "要重新启动它，请让智能体打开 Nightshift。这个页面会自动重新连接。",
+      "copy": "复制",
+      "copied": "已复制"
     },
     "signed-out": {
       "title": "这个浏览器还没有登录",
