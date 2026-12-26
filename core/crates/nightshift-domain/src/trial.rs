@@ -42,14 +42,27 @@ impl Answer {
     }
 }
 
+/// The mark a notice opens with: a remark beside the answer, whose words are no reason for it.
+const NOTICE: char = '\u{26a0}';
+
+/// The lines that answer: all but the notices.
+fn answering(printed: &str) -> String {
+    printed
+        .lines()
+        .filter(|line| !line.trim_start().starts_with(NOTICE))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// What an agent's CLI left: what it printed, and its exit code, `None` when it was ended for
 /// taking too long.
 #[must_use]
 pub fn read(printed: &str, exit: Option<i32>) -> Answer {
+    let printed = answering(printed);
     match exit {
         Some(0) if !printed.trim().is_empty() => Answer::Ready,
-        _ if SPENT.is_match(printed) => Answer::OutOfUsage,
-        _ if SIGNED_OUT.is_match(printed) => Answer::SignedOut,
+        _ if SPENT.is_match(&printed) => Answer::OutOfUsage,
+        _ if SIGNED_OUT.is_match(&printed) => Answer::SignedOut,
         None => Answer::Silent,
         _ => Answer::Failed,
     }
@@ -64,6 +77,7 @@ pub fn said(printed: &str, answer: Answer) -> Option<String> {
         Answer::SignedOut => Some(&*SIGNED_OUT),
         Answer::Silent | Answer::Failed => None,
     };
+    let printed = answering(printed);
     let lines = || {
         printed
             .lines()
@@ -123,12 +137,21 @@ mod tests {
             ("", None, Answer::Silent),
             ("", Some(0), Answer::Failed),
             ("panic: no such model", Some(2), Answer::Failed),
+            (
+                "⚠ claude.ai connectors are disabled because ANTHROPIC_API_KEY is set and takes precedence over your login\nAPI Error: 500",
+                Some(1),
+                Answer::Failed,
+            ),
         ] {
             assert_eq!(read(printed, exit), want, "{printed}");
         }
         assert_eq!(
             said("starting\nNot logged in\nbye", Answer::SignedOut).as_deref(),
             Some("Not logged in")
+        );
+        assert_eq!(
+            said("⚠ connectors are off: ANTHROPIC_API_KEY takes precedence over your login\nInvalid API key", Answer::SignedOut).as_deref(),
+            Some("Invalid API key")
         );
         assert_eq!(
             said("a\npanic: no such model\n\n", Answer::Failed).as_deref(),

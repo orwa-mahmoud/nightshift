@@ -216,6 +216,7 @@ impl Computer {
             "NIGHTSHIFT_PLUGIN_ROOT",
             "CLAUDE_CONFIG_DIR",
             "CLAUDE_CODE_PLUGIN_CACHE_DIR",
+            "CLAUDE_CODE_ENTRYPOINT",
             "CODEX_HOME",
         ] {
             std::env::remove_var(name);
@@ -6953,6 +6954,19 @@ fn an_agent_takes_several_api_keys_beside_its_sign_in_each_with_its_own_name() {
     let variable = || "ANTHROPIC_API_KEY".to_owned();
     assert_eq!(runs_on("api-key"), [(variable(), first.to_owned())]);
     assert_eq!(runs_on("work"), [(variable(), second.to_owned())]);
+
+    // An app started from a conversation of Claude's desktop app carries what makes Claude Code keep
+    // its own sign-in: a launch on a key starts without it, and one on the sign-in as before.
+    std::env::set_var("CLAUDE_CODE_ENTRYPOINT", "claude-desktop");
+    assert_eq!(
+        runs_on("work"),
+        [
+            (variable(), second.to_owned()),
+            ("CLAUDE_CODE_ENTRYPOINT".to_owned(), String::new())
+        ]
+    );
+    assert_eq!(runs_on("sign-in"), []);
+    std::env::remove_var("CLAUDE_CODE_ENTRYPOINT");
 
     // One goes with its key; the other stays.
     let left = agents::remove_connection("claude", "work").expect("removed");

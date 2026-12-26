@@ -140,7 +140,21 @@ pub fn environment_for(
             None => return Err(missing()),
         }
     }
+    if found.kind != Kind::SignIn {
+        env.extend(sign_in_kept(host));
+    }
     Ok(env)
+}
+
+/// The variables this process carries that would make `host` run on its own sign-in although it is
+/// given a key, each emptied.
+fn sign_in_kept(host: &str) -> Vec<(String, String)> {
+    hosts::field(host, "KEEPS_SIGN_IN_ENV")
+        .unwrap_or_default()
+        .split_whitespace()
+        .filter(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()))
+        .map(|name| (name.to_owned(), String::new()))
+        .collect()
 }
 
 /// [`environment_for`] for a launch that becomes a shift's worker, with the connection named, so
