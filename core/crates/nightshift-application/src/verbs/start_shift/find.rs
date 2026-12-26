@@ -8,7 +8,7 @@ use nightshift_domain::punch::shift_name;
 use nightshift_infra::plans::Waiting;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::{folder_move, plans, shift_history, shifts};
+use nightshift_infra::{folder_move, plans, shift_history};
 
 use super::moving::move_lock;
 use super::{ok, Opts};
@@ -74,7 +74,7 @@ fn locate(site: &Site, o: &Opts) -> Result<Located, u8> {
         return Ok(Located::Waiting(w));
     }
     if let Some(shift) = plans::started(site, &o.plan) {
-        return started_here(site, shift);
+        return Ok(Located::Started(shift));
     }
     match live_copies(site, &o.plan).as_slice() {
         [] => Err(crate::verbs::refuse(
@@ -94,18 +94,7 @@ fn locate(site: &Site, o: &Opts) -> Result<Located, u8> {
     }
 }
 
-/// The live shift `shift`, to go on with; one that another clone started is refused.
-fn started_here(site: &Site, shift: String) -> Result<Located, u8> {
-    if shifts::from_another_clone(site, &shift) {
-        return Err(crate::verbs::refuse(
-            &format!("shift {}", shifts::started_elsewhere(&shift)),
-            Some(shifts::INSTEAD),
-        ));
-    }
-    Ok(Located::Started(shift))
-}
-
-/// The live shifts of this clone started from the plan `name`, else those that may be: those with
+/// The live shifts started from the plan `name`, else those that may be: those with
 /// work left, else the finished ones.
 pub(super) fn live_copies(site: &Site, name: &str) -> Vec<String> {
     let ns = site.state().root();
@@ -115,7 +104,7 @@ pub(super) fn live_copies(site: &Site, name: &str) -> Vec<String> {
             continue;
         };
         let f = ns.join(&rel).join("punch-list.md");
-        if !is_plain_file(&f) || shifts::from_another_clone(site, &r) {
+        if !is_plain_file(&f) {
             continue;
         }
         let title = shift_name(&fs::read_to_string(&f).unwrap_or_default());
@@ -148,7 +137,7 @@ fn named(site: &Site, o: &Opts) -> Result<Located, u8> {
     recover_moves(site)?;
     let is_shift = |s: &String| site.layout().agent_field(s, "parent").is_none();
     if let Some(shift) = live_shift(site, &o.shift).filter(is_shift) {
-        return started_here(site, shift);
+        return Ok(Located::Started(shift));
     }
     let live = nightshift_domain::layout::shifts(site.state());
     Err(crate::verbs::refuse(

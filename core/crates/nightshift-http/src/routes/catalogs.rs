@@ -105,6 +105,21 @@ pub fn route(call: &Call) -> Option<Answer> {
     if path_match(value("CATALOGS_PATHS", "profileUses"), path).is_some() {
         return get.then(|| answer("reading which profile each project uses", profiles::uses()));
     }
+    if let Some(h) = path_match(value("CATALOGS_PATHS", "profileReach"), path) {
+        if get {
+            let key = query_value(call.url, text("CATALOG_KEY_PARAM")).unwrap_or_default();
+            return Some(within(project(&h[0]), |folder| {
+                answer("reading who has a profile", profiles::reach(&folder, &key))
+            }));
+        }
+        return post.then(|| {
+            within(project(&h[0]), |folder| {
+                changed(call, "copying a profile to a project", "the copy", |body| {
+                    profiles::give(&folder, body)
+                })
+            })
+        });
+    }
     if let Some(h) = path_match(value("CATALOGS_PATHS", "projectProfile"), path) {
         return post.then(|| {
             within(project(&h[0]), |folder| {

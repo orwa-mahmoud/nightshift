@@ -1,4 +1,4 @@
-import { PERMISSION_WORDS, PROFILE_PERMISSIONS, PROFILE_PICKS } from "@contracts/catalogs";
+import { PERMISSION_WORDS, PROFILE_CHECKS, PROFILE_KEPT, PROFILE_PERMISSIONS, PROFILE_PICKS } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
 import { useTranslation } from "react-i18next";
 
@@ -15,6 +15,8 @@ const FACT_NAMES = [
   "type",
   "color",
   ...PROFILE_PICKS.map((pick) => pick.fact),
+  PROFILE_CHECKS,
+  ...PROFILE_KEPT,
   ...PROFILE_PERMISSIONS,
 ] as const;
 export type FactName = (typeof FACT_NAMES)[number];

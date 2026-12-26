@@ -6,7 +6,7 @@
     "<root0.c>"
   ],
   "stdout": {
-    "text": "plan room open since 1797000000\nplan goes in .nightshift/plans/\nplan folder .nightshift/plans/<name>/ from the first planning session: start it with ns plan-new --name <working title>, keep the discussion in its discussion.md and its decision threads in its decisions/, one file each\nopen plan: none\nplan file: none\nplan contract: recommended · Recommended · in use\nplan item template: recommended · Recommended · in use\nreview none\n"
+    "text": "plan room open since 1798240090\nplan goes in .nightshift/plans/\nplan folder .nightshift/plans/<name>/ from the first planning session: start it with ns plan-new --name <working title>, keep the discussion in its discussion.md and its decision threads in its decisions/, one file each\nopen plan: none\nplan file: none\nplan contract: recommended · Recommended · in use\nplan item template: recommended · Recommended · in use\nprofile: checks-at-the-end · Checks at the end\nprofile: checks-on-every-item · Checks on every item\nprofile: no-checks · No checks\nprofile: no-push · No push\nprofile: no-secrets-in-commits · No secrets in commits\nprofile: own-branch-only · Own branch only\nprofile: recommended · Recommended · in use\nreview none\n"
   },
   "stderr": {
     "text": ""
@@ -33,21 +33,21 @@
       "root": 0,
       "path": ".nightshift/runtime/plan-room",
       "bytes": {
-        "text": "\nclaude\n1797879243\n"
+        "text": "\nclaude\n1798240090\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/.shift-log-own",
       "bytes": {
-        "text": "d73dcebc81341ac7\n"
+        "text": "f04e8506efcfca03\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/shift-log.md",
       "bytes": {
-        "text": "2026-12-12 22:54:03 (UTC+04:00) · plan room opened (claude)\n"
+        "text": "2026-12-12 03:08:10 (UTC+04:00) · plan room opened (claude)\n"
       }
     }
   ]

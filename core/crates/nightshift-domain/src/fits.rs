@@ -245,12 +245,6 @@ pub const RECORDED_ACTION: Kind = Kind::new(
 );
 /// A setting that names a template, by its full name.
 pub const TEMPLATE_SETTING: Kind = Kind::fixed("template setting", "template settings");
-/// A rule, a plan or a catalog entry others wrote, which binds a shift once the person accepts it.
-pub const INSTRUCTION: Kind = Kind::new(
-    "shared rule, plan or catalog entry",
-    "shared ones",
-    "Git tracks none in this project",
-);
 pub const ZONE: Kind = Kind::new(
     "time zone",
     "time zones like it",

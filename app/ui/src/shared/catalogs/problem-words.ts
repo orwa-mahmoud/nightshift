@@ -1,4 +1,4 @@
-import { PROFILE_PERMISSIONS, PROFILE_PICKS } from "@contracts/catalogs";
+import { PROFILE_CHECKS, PROFILE_KEPT, PROFILE_PERMISSIONS, PROFILE_PICKS } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
 import { useTranslation } from "react-i18next";
 import { type FactName, useFactWords } from "./words";
@@ -24,24 +24,29 @@ const KNOWN = {
 const isKnown = (words: string): words is keyof typeof KNOWN => Object.hasOwn(KNOWN, words);
 
 /** The words that open each line of a profile, by the fact the line holds. */
-const PROFILE_LINES: Readonly<Record<(typeof PROFILE_PICKS)[number]["fact"] | (typeof PROFILE_PERMISSIONS)[number], string>> = {
+const PROFILE_LINES: Readonly<Record<(typeof PROFILE_PICKS)[number]["fact"] | typeof PROFILE_CHECKS | (typeof PROFILE_KEPT)[number] | (typeof PROFILE_PERMISSIONS)[number], string>> = {
   planItem: "Plan item",
   planContract: "Plan contract",
   receipt: "Receipt",
   morningReport: "Morning report",
+  gates: "Checks",
+  checks: "Checks run",
+  forbiddenCommands: "Commands it may not run",
+  neverCommitPatterns: "Text it may not commit",
+  protectedDirs: "Folders Git never touches",
   sudo: "Sudo",
   containers: "Containers",
   "global-packages": "Global packages",
   daemons: "Daemons",
   "external-services": "External services",
 };
-const PROFILE_FACTS: readonly (keyof typeof PROFILE_LINES)[] = [...PROFILE_PICKS.map((pick) => pick.fact), ...PROFILE_PERMISSIONS];
+const PROFILE_FACTS: readonly (keyof typeof PROFILE_LINES)[] = [...PROFILE_PICKS.map((pick) => pick.fact), PROFILE_CHECKS, ...PROFILE_KEPT, ...PROFILE_PERMISSIONS];
 
 /** What the check of a profile says about one of its lines. */
 const PROFILE_PROBLEMS = [
-  { of: "lineMissing", said: /^missing (.+) line$/ },
   { of: "lineTwice", said: /^duplicate (.+) line$/ },
-  { of: "lineEmpty", said: /^(.+) names no entry$/ },
+  { of: "lineEmpty", said: /^(.+) (?:names no entry|names nothing)$/ },
+  { of: "cadence", said: /^(.+) must be never, / },
   { of: "permission", said: /^(.+) must be allow, deny or project$/ },
 ] as const;
 

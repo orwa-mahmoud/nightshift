@@ -580,7 +580,22 @@ fn shift_json(project: &Path, key: &str, text: &str) -> Value {
     };
     let profile = said("shift", "verificationProfile");
     let every = said("shift", "verificationEvery").unwrap_or_default();
-    let checks = mine.checks.or_else(|| {
+    let of_profile = site.as_ref().and_then(|site| {
+        let folder = nightshift_infra::plans::find(site, key)?;
+        let found = nightshift_infra::profile::in_force(site, Some(&folder.key));
+        found
+            .map_err(|why| {
+                eprintln!("ns ui: the profile of the plan {key} could not be read: {why}");
+            })
+            .ok()??
+            .1
+            .checks
+    });
+    let checks_from = match of_profile {
+        Some(_) if mine.checks.is_none() => "profile",
+        _ => from(mine.checks.is_some(), profile.is_some()),
+    };
+    let checks = mine.checks.or(of_profile).or_else(|| {
         profile
             .as_ref()
             .map_or(Some(Checks::Never), |p| Checks::of_rules(p, &every))
@@ -594,7 +609,7 @@ fn shift_json(project: &Path, key: &str, text: &str) -> Value {
         )
     });
     json!({
-        "checks": { "value": checks.map(Checks::to_json), "source": from(mine.checks.is_some(), profile.is_some()) },
+        "checks": { "value": checks.map(Checks::to_json), "source": checks_from },
         "questions": { "value": questions.to_json(), "source": from(mine.questions.is_some(), mode.is_some()) },
         "hours": { "value": mine.hours.unwrap_or(0), "source": from(mine.hours.is_some(), false) },
         "commit": switch_json(mine.commit, said("shift", COMMIT_RULE).as_deref(), DEFAULT_COMMIT),

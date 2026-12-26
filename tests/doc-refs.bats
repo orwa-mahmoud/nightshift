@@ -104,7 +104,8 @@ resolves() {
   # process substitutions inside a test are killed by macOS's bash.
   links="$BATS_TEST_TMPDIR/links.tsv"
   linked_docs | while read -r f; do
-    grep -o ']([^)]*)' "$f" | sed -e 's/^](//' -e 's/)$//' -e "s|^|$f	|"
+    # What stands between backticks is code, never a link.
+    sed 's/`[^`]*`//g' "$f" | grep -o ']([^)]*)' | sed -e 's/^](//' -e 's/)$//' -e "s|^|$f	|"
   done >"$links"
   while IFS='	' read -r f target; do
     case "$target" in

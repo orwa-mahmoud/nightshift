@@ -159,6 +159,50 @@ pub fn wrong(punch: &str, known: &[&str]) -> Vec<String> {
     out
 }
 
+/// What the line of a plan that leaves its commands to an entry of the gates catalog opens with.
+const OF_ENTRY: &str = "- Run the checks this project has of the gates catalog's entry `";
+
+/// Whether the gates of `punch` are left to an entry of the gates catalog.
+#[must_use]
+pub fn names_entry(punch: &str) -> bool {
+    crate::punch::gates_block(punch)
+        .lines()
+        .any(|line| line.starts_with(OF_ENTRY))
+}
+
+/// `plan` with the checks of the gates catalog's entry `key`, whose text is `entry`, where its gates
+/// say that none are configured: the entry's item gate when it is commands alone, else a line that
+/// names the entry, whose words say which commands fit the project. `None` when the plan has gates of
+/// its own, or the entry has none.
+#[must_use]
+pub fn filled(plan: &str, key: &str, entry: &str) -> Option<String> {
+    let gate: Vec<&str> = entry
+        .lines()
+        .skip_while(|l| l.trim_end() != "## Item gate")
+        .skip(1)
+        .take_while(|l| !l.starts_with("## "))
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    if gate.is_empty() || gate == ["\u{2014}"] {
+        return None;
+    }
+    let line = format!("- Item gate: {}", gate.join(" "));
+    let commands = crate::morning_read::only_commands(&line).is_some_and(|c| !c.is_empty());
+    let line = if commands {
+        line
+    } else {
+        format!("{OF_ENTRY}{key}`.")
+    };
+    let block = crate::punch::gates_block(plan);
+    let mut lines: Vec<&str> = block.split_terminator('\n').collect();
+    let none = lines
+        .iter()
+        .position(|l| l.trim() == crate::plan_edit::NO_GATES)?;
+    lines[none] = &line;
+    Some(plan.replacen(&block, &(lines.join("\n") + "\n"), 1))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -243,5 +287,26 @@ mod tests {
         }
         let right = "Run them all: `x` too.\n- **Item gate:** `npm test`\n- `make: all`\n- api, web-app: `x y`\n- Note: nothing to run\n";
         assert!(said(right).is_empty(), "{:?}", said(right));
+    }
+
+    #[test]
+    fn a_plan_without_gates_takes_an_entrys_commands_and_never_guesses_them_from_words() {
+        let plan = "# P\n\n## Gates\n\n<!-- About. -->\n\n_None configured._\n\n## Items\n";
+        let rust = "# Rust\n\n## Item gate\n\n`cargo clippy` + `cargo test`\n\n## Notes\n\nx\n";
+        let with = filled(plan, "languages/rust", rust).expect("it has none");
+        assert_eq!(gate_commands(&with), ["cargo clippy", "cargo test"]);
+        assert_eq!(
+            filled(&with, "languages/go", rust),
+            None,
+            "its own gates stay"
+        );
+
+        let script = "# JS\n\n## Item gate\n\nThe project's own scripts:\n`npm run lint` or `pnpm run lint`.\n";
+        let named = filled(plan, "languages/javascript", script).expect("it has none");
+        assert_eq!(gate_commands(&named), Vec::<String>::new());
+        assert!(names_entry(&named));
+
+        let none = "# None\n\n## Item gate\n\n\u{2014}\n";
+        assert_eq!(filled(plan, "none", none), None);
     }
 }

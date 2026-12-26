@@ -14,7 +14,7 @@ import { withSaved } from "@shared/ui/choices";
 import { useReading } from "@shared/ui/use-reading";
 import { type SyntheticEvent, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { type DelegationDraft, endsInThePast, makesChanges } from "./draft";
+import { actsAlone, type DelegationDraft, endsInThePast, makesChanges } from "./draft";
 
 /** The value the representative choice holds for the assistant with no character. */
 const NO_CHARACTER = "";
@@ -54,6 +54,7 @@ const ChangeFields = ({ draft, set }: Readonly<{ draft: DelegationDraft; set: Se
       />
       {/* Changes picked one by one say it themselves: answering a decision is one of them. */}
       {draft.actions.length === 0 && <Switch label={t("form.decisions")} description={t("form.decisionsHint")} checked={draft.decisions} onChange={(event) => { set("decisions", event.currentTarget.checked); }} />}
+      {actsAlone(draft.level) && <Switch label={t("form.irreversible")} description={t("form.irreversibleHint")} checked={draft.irreversible} onChange={(event) => { set("irreversible", event.currentTarget.checked); }} />}
       <MultiSelect
         label={t("form.sessions")}
         description={t("form.sessionsHint")}

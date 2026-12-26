@@ -81,7 +81,7 @@ pub(super) fn started_by(table: &LayoutTable, dir: &Path) -> Option<String> {
     plan_record::lines(&record)
         .into_iter()
         .rev()
-        .find(|line| line.action == "started" && line.who.person != plan_record::UNKNOWN)
+        .find(|line| line.action == plan_record::STARTED && line.who.person != plan_record::UNKNOWN)
         .map(|line| line.who.person)
 }
 

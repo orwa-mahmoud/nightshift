@@ -34,6 +34,7 @@ const serve = (profiles: Partial<Catalog> & { readonly entries: readonly Catalog
       else choices.push({ url, body });
       return Response.json(url.endsWith("/changes") ? { said: "wrote it" } : body);
     }
+    if (url.includes("/profile/reach")) return Response.json({ teammatesLack: [] });
     if (url.includes("/entry?")) {
       const key = new URL(url, "http://app").searchParams.get("key") ?? "";
       const found = profiles.entries.find((each) => each.key === key) ?? profile(key, key, { receipt: "gone" });
@@ -99,6 +100,45 @@ describe("the profiles, in Settings", () => {
     await userEvent.click(form.getByRole("button", { name: "Save" }));
     await waitFor(() => { expect(changes).toHaveLength(1); });
     expect(changes[0]).toMatchObject({ facts: {}, text: "# Night work — for long nights\nReceipt: short" });
+  });
+
+  it("starts a new profile with nothing in it", async () => {
+    const { changes } = serve({ entries: [SHIPPED] });
+    show();
+    await userEvent.type(await screen.findByRole("textbox", { name: "New profile" }), "Quiet nights");
+    await userEvent.click(screen.getByRole("button", { name: "Make it" }));
+    await waitFor(() => { expect(changes).toEqual([expect.objectContaining({ action: "save", key: "quiet-nights", title: "Quiet nights", facts: {} })]); });
+  });
+
+  it("adds a part a person picks, and saves nothing until it is filled in", async () => {
+    const { changes } = serve({ entries: [SHIPPED, entry("quiet", "Quiet")] });
+    show();
+    const quiet = await card("quiet");
+    expect(quiet.queryAllByTestId("profile-part")).toHaveLength(0);
+    await userEvent.click(quiet.getByRole("button", { name: "Add a part" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Commands it may not run" }));
+    expect(quiet.getAllByTestId("profile-part")).toHaveLength(1);
+    expect(changes).toHaveLength(0);
+    await userEvent.type(quiet.getByRole("textbox", { name: "Commands it may not run" }), "git push{Enter}");
+    await waitFor(() => { expect(changes).toEqual([expect.objectContaining({ action: "save", key: "quiet", facts: { forbiddenCommands: "git push" } })]); });
+  });
+
+  it("takes a part out of a profile, all the permissions together", async () => {
+    const { changes } = serve({ entries: [SHIPPED, entry("quiet", "Quiet", { facts: [{ name: "containers", value: "allow" }, { name: "checks", value: "after every 3 items" }] })] });
+    show();
+    const quiet = await card("quiet");
+    expect(quiet.getByRole("textbox", { name: "How many" })).toHaveValue("3");
+    await userEvent.click(quiet.getByRole("button", { name: "Take out: Permissions" }));
+    await waitFor(() => { expect(changes).toHaveLength(1); });
+    expect(changes[0]?.facts).toEqual({ sudo: "", containers: "", "global-packages": "", daemons: "", "external-services": "" });
+  });
+
+  it("says when the checks run in the words the profile file takes", async () => {
+    const { changes } = serve({ entries: [SHIPPED, entry("quiet", "Quiet", { facts: [{ name: "checks", value: "never" }] })] });
+    show();
+    await userEvent.click((await card("quiet")).getByRole("combobox", { name: "When the checks run" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Every so many minutes" }));
+    await waitFor(() => { expect(changes[0]?.facts).toEqual({ checks: "every 30 minutes" }); });
   });
 
   it("makes a copy of the profile a person asks to copy", async () => {

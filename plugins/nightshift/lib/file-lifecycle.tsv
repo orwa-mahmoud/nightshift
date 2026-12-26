@@ -20,6 +20,7 @@ archive	historical	core	the archive folder is the kept copy	-	kept
 armed	operational	model	removed when the shift ends	-	kept
 ask-owner-seen	temporary	core	the shift ends	messages	shift-ended
 branch-choice	operational	core	the shift is filed	-	kept
+done-before	operational	core	the shift is filed	-	kept
 budget	operational	core	filed with the shift by Archive	punch-list	kept
 capabilities	derived	model	rebuilt from the work target's manifests	work-target	kept
 catalog-edge-cases	personal	owner	the owner's own folder	-	kept
@@ -39,6 +40,7 @@ computer-use	historical	core	filed with the shift by Archive	-	kept
 context-reset	temporary	core	the next session starts	-	shift-ended
 conversations	operational	core	kept while the records name its labels	-	kept
 coordinator-stall	temporary	core	the coordinator works again	-	shift-ended
+session-deaths	temporary	core	the shift ends	-	shift-ended
 cursor-launch	operational	core	the shift ends	-	kept
 deadline	operational	owner	the shift ends	shift-policy	kept
 deadline-change	operational	core	removed once the deadline file and the shift policy both hold it	deadline shift-policy	kept

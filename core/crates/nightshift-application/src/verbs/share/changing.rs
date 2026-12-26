@@ -9,7 +9,7 @@ use nightshift_infra::shared_records::Holding;
 use nightshift_infra::sharing as git_sharing;
 use serde_json::{json, Value};
 
-use super::instructions::{keep_accepted, own_instructions};
+use super::instructions::{keep_known, own_instructions};
 use super::state::{hidden, naming, Project};
 
 /// The first rules of a records folder, over what its ignore file says already: everything is private
@@ -154,9 +154,9 @@ pub(in crate::verbs) fn clean(p: &Project, asked: &[String], apply: bool) -> Res
         .partition(|f| f.fixed.is_some() && !alone.contains(&f.path));
     shared_records::check(&cleaning)?;
     if apply {
-        let accepted = own_instructions(p)?;
+        let known = own_instructions(p)?;
         shared_records::clean(&p.site, &cleaning)?;
-        keep_accepted(p, accepted)?;
+        keep_known(p, known)?;
     }
     Ok(json!({ "cleaning": naming(&cleaning), "left": naming(&left), "applied": apply }))
 }

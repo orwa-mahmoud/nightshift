@@ -1,7 +1,7 @@
 import type { DecisionsResponse } from "@contracts/plans";
 import { DECISION_STATES } from "@contracts/plans";
 import type { ReceiptLink, ShiftDetail } from "@contracts/shifts";
-import { CARRIED_KINDS, CHECK_RESULTS, FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS, SHIFT_PLACES, SHIFT_STATES } from "@contracts/shifts";
+import { CARRIED_KINDS, CHECK_RESULTS, EVIDENCE_KINDS, FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS, SHIFT_PLACES, SHIFT_STATES } from "@contracts/shifts";
 import { TIMELINE_KINDS } from "@contracts/timeline";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -69,7 +69,14 @@ const shiftOf = (projectId: string, id: string, title: string, over: Partial<Shi
 /** Six shifts across two projects: two at once in one project, the same names in the other, and the same name filed twice. */
 const SHIFTS: Readonly<Record<string, Readonly<Record<string, ShiftDetail>>>> = {
   p1: {
-    "export-notes": shiftOf("p1", "export-notes", "Harbor export", { state: SHIFT_STATES.armed, review: { ...shiftOf("p1", "export-notes", "Harbor export").review, recordedOrder: false } }),
+    "export-notes": shiftOf("p1", "export-notes", "Harbor export", {
+      state: SHIFT_STATES.armed,
+      review: { ...shiftOf("p1", "export-notes", "Harbor export").review, recordedOrder: false },
+      evidence: [
+        { id: "e1", path: ".nightshift/shifts/export-notes/receipts/01-write-it-a1aa/works.png", kind: EVIDENCE_KINDS.file },
+        { id: "e2", path: ".nightshift/shifts/export-notes/receipts/02-check-it-b2bb/works.png", kind: EVIDENCE_KINDS.file },
+      ],
+    }),
     "tidy-logs": shiftOf("p1", "tidy-logs", "Harbor tidy", { state: SHIFT_STATES.armed }),
     "2026-11-18~export-notes": shiftOf("p1", "2026-11-18~export-notes", "Harbor export, filed by date"),
     "2026-11-28-export-notes-shift-2~export-notes": shiftOf("p1", "2026-11-28-export-notes-shift-2~export-notes", "Harbor export, filed again"),
@@ -223,6 +230,40 @@ describe("a shift's records, opened organised", () => {
     await userEvent.keyboard("{Escape}");
     await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
     expect(within(await pageOf("export-notes")).getAllByTestId("receipt-row")).toHaveLength(3);
+  });
+
+  it("opens every receipt's evidence from the receipts section, and loads the receipts only when asked", async () => {
+    open("/projects/p1/shifts/export-notes?section=receipts");
+    const page = await pageOf("export-notes");
+    expect(asked.filter((url) => url.includes("/receipts/"))).toEqual([]);
+    await userEvent.click(within(page).getByTestId("all-evidence"));
+    const viewer = await screen.findByTestId("evidence-viewer");
+    expect(asked.filter((url) => url.includes("/receipts/") && !url.endsWith("/commands")).toSorted()).toEqual([
+      "/api/projects/p1/shifts/export-notes/receipts/01-write-it-a1aa",
+      "/api/projects/p1/shifts/export-notes/receipts/02-check-it-b2bb",
+      "/api/projects/p1/shifts/export-notes/receipts/morning-2026-11-18-a11ce001",
+    ]);
+    expect(within(viewer).getByTestId("evidence-viewer-item")).toHaveTextContent("1. Write it for Harbor export.");
+    expect(within(viewer).getByTestId("evidence-place")).toHaveTextContent("1 of 6");
+    await userEvent.click(within(viewer).getByRole("button", { name: "Next" }));
+    expect(within(viewer).getByTestId("evidence-place")).toHaveTextContent("2 of 6");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => { expect(screen.queryByTestId("evidence-viewer")).toBeNull(); });
+    expect(within(await pageOf("export-notes")).getByTestId("all-evidence")).toBeInTheDocument();
+  });
+
+  it("closes the evidence viewer on Escape and leaves the receipt it opened from", async () => {
+    open("/projects/p1/shifts/export-notes?section=receipts");
+    const page = await pageOf("export-notes");
+    await userEvent.click(within(within(page).getAllByTestId("receipt-row")[0] ?? page).getByRole("button", { name: "1. Write it for Harbor export." }));
+    const receipt = await screen.findByTestId("record-full");
+    await userEvent.click(await within(receipt).findByRole("button", { name: "Open It works" }));
+    expect(await screen.findByTestId("evidence-viewer")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => { expect(screen.queryByTestId("evidence-viewer")).toBeNull(); });
+    expect(screen.getByTestId("record-full")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
   });
 
   it("opens the receipt a link names", async () => {

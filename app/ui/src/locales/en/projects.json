@@ -305,5 +305,9 @@
     },
     "removed": "{{name}} is off your list. Its files stay where they are.",
     "purged": "{{name}} is off your list, and its Nightshift files in {{folder}} are deleted."
+  },
+  "storage": {
+    "warn": "{{size}}, over the warning limit",
+    "alert": "{{size}}, over the alert limit"
   }
 }

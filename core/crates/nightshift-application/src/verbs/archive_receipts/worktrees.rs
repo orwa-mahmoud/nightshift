@@ -7,17 +7,17 @@ use nightshift_domain::shift_records::{agent_dir_parts, AgentRole};
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_folder;
 use nightshift_infra::worktree_cleanup::{
-    enabled, sweep, Fate, Looked, Swept, When, BUSY, SETTING,
+    enabled, room, sweep, Fate, Looked, Swept, When, BUSY, SETTING,
 };
 use nightshift_infra::worktree_release::{release, Released};
 use nightshift_infra::{checkouts, records, work_target};
 
 use super::VERB;
 
-fn report_release(r: Released) {
+fn report_release(r: Released, path: Option<&Path>) {
     match r {
         Released::Removed(line) => println!("{VERB}: {line}"),
-        Released::Kept(line) => eprintln!("{VERB}: {line}"),
+        Released::Kept(line) => eprintln!("{VERB}: {line}{}", path.map_or_default(room)),
         Released::Untouched => {}
     }
 }
@@ -25,10 +25,11 @@ fn report_release(r: Released) {
 /// Releases the worktree `record` names, and the folder it stood in once none of a workspace's
 /// worktrees is left there.
 fn release_one(workspace: &Path, record: &Path, kind: &str) {
+    let path = records::field(record, "path").map(PathBuf::from);
     let folder = records::field(record, "repository")
-        .and_then(|_| records::field(record, "path"))
-        .and_then(|path| Path::new(&path).parent().map(Path::to_path_buf));
-    report_release(release(workspace, record, kind));
+        .and_then(|_| path.as_deref()?.parent().map(Path::to_path_buf));
+    let there = path.as_deref().filter(|path| path.is_dir());
+    report_release(release(workspace, record, kind), there);
     if let Some(folder) = folder.filter(|dir| dir.is_dir()) {
         checkouts::clear_folder(&folder);
     }
@@ -77,7 +78,7 @@ fn say_looked(looked: &[Looked]) {
         } else if matches!(one.fate, Fate::Removed | Fate::Gone) {
             println!("{VERB}: {one}");
         } else {
-            eprintln!("{VERB}: {one}");
+            eprintln!("{VERB}: {one}{}", room(&one.path));
         }
     }
     for (why, times) in unread {

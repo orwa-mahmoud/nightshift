@@ -1,4 +1,4 @@
-import { SHIFT_STATES, SHIFT_WATCH } from "@contracts/shifts";
+import { SHIFT_PLACES, SHIFT_STATES, SHIFT_WATCH } from "@contracts/shifts";
 import { DESTINATION_KINDS } from "@contracts/delegation";
 import { GUIDE_TARGET_ATTRIBUTE, guideTarget } from "@shared/delegation/guidance";
 import { NamedRecordGone } from "@shared/delegation/NamedRecordGone";
@@ -17,6 +17,7 @@ import { useLocation, useNavigate, useParams } from "react-router";
 import { useViewParam } from "@shared/hooks/use-view-param";
 import { FormsGoWith, GONE_WITH } from "@shared/ui/held-words";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
+import { StayedWorktrees } from "@shared/worktrees/StayedWorktrees";
 import { projectShiftPath, SETTING_PARAM, SHIFT_SECTION_PARAM } from "@shared/project-tabs";
 import { SHIFTS_PAGE_PATHS } from "./paths";
 import { useComputerUse, useShift, useTimeline } from "./api";
@@ -30,7 +31,6 @@ import { EvidenceMissing } from "./EvidenceMissing";
 import type { FindingGroup } from "./findings";
 import { FloorButton } from "./FloorButton";
 import { ArchiveShift } from "./ArchiveShift";
-import { ElsewhereShift } from "./ElsewhereShift";
 import { PausedShift } from "./PausedShift";
 import { PauseHistory } from "./PauseHistory";
 import { AgentLine } from "./AgentLine";
@@ -84,8 +84,8 @@ export const ShiftPage = () => {
   const timeline = useTimeline(projectId, shiftId);
   // An agent has the one item its shift gave it, and no list of its own.
   const ofAgent = shift.data !== undefined && shift.data.parentId !== null;
-  // An agent works under its shift's settings, and a shift that is over, or goes on in another clone, has no next step here for a change to reach.
-  const over = shift.data !== undefined && (isOver(shift.data) || shift.data.elsewhere !== undefined);
+  // An agent works under its shift's settings, and a shift that is over has no next step here for a change to reach.
+  const over = shift.data !== undefined && isOver(shift.data);
   // What a shift uses of the computer is counted for all its agents together, once one has worked.
   const worked = shift.data !== undefined && !ofAgent && !neverWorked(shift.data);
   const computer = useComputerUse(projectId, shiftId, { enabled: worked, live: shift.data?.state === SHIFT_STATES.armed });
@@ -172,7 +172,6 @@ export const ShiftPage = () => {
               <DamagedShift projectId={projectId} shift={data} />
               <DesertedShift shift={data} />
               {data.watch === SHIFT_WATCH.unwatched && data.gone === undefined && <Unwatched projectId={projectId} shiftId={data.id} />}
-              <ElsewhereShift shift={data} />
               <PausedShift projectId={projectId} shift={data} />
               <EvidenceMissing shift={data} />
               <WaitingChanges shift={data} projectId={projectId} />
@@ -203,6 +202,7 @@ export const ShiftPage = () => {
                 {(data.review.findings.length > 0 || data.review.first.length > 0 || listedHere !== null) && <ShiftReviewCard projectId={projectId} shift={data} onOpenReceipt={setReceiptId} onList={(kind) => { setListed({ shiftId, kind }); }} />}
                 {over && <ShiftActions shift={data} projectId={projectId} work={work} />}
                 <CarriedWork projectId={projectId} carried={data.carried} />
+                {data.place === SHIFT_PLACES.filed && <StayedWorktrees projectId={projectId} shiftIds={[data.id]} />}
                 <ArchiveShift projectId={projectId} shift={data} work={work} />
                 <PauseHistory history={data.history} />
               </aside>

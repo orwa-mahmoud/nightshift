@@ -401,6 +401,41 @@ fn the_owner_takes_one_away_though_the_setting_is_off_and_never_one_not_merged()
 }
 
 #[test]
+fn the_owner_clears_build_output_of_a_shift_at_rest_and_evidence_beside_it_stays() {
+    let f = shift("cleanup-build", ONE);
+    let wt = built(&f);
+    ignore(&f, "target/\n");
+    let put = |path: &str| {
+        let file = wt.join(path);
+        fs::create_dir_all(file.parent().expect("a folder")).expect("made");
+        fs::write(&file, "x").expect("written");
+        file
+    };
+    let own = put("unsaved.rs");
+    let object = put("target/debug/app.o");
+    let shot = put("target/evidence/login.png");
+    let result = put("target/run-results.json");
+    let path = wt.display().to_string();
+    let clear = ["release-worktrees", "--worktree", &path, "--build"];
+
+    let (said, code) = night(&f, &clear);
+    assert_eq!(code, 1, "{said}");
+    assert!(said.contains("which is at work"), "{said}");
+    assert!(object.exists(), "a shift at work lost its build: {said}");
+
+    let (said, code) = night(&f, &["stop-shift", "--shift", "night"]);
+    assert_eq!(code, 0, "{said}");
+    let (said, code) = night(&f, &clear);
+    assert_eq!(code, 0, "{said}");
+    assert!(said.contains("ok cleared "), "{said}");
+    assert!(said.contains("ok kept target/evidence/login.png"), "{said}");
+    assert!(!wt.join("target/debug").exists(), "{said}");
+    for file in [own, shot, result] {
+        assert!(file.exists(), "{} went: {said}", file.display());
+    }
+}
+
+#[test]
 fn a_review_to_come_and_a_check_that_failed_keep_it() {
     let f = shift(
         "cleanup-checks",
@@ -1192,4 +1227,189 @@ fn a_judges_reading_frees_no_candidate_and_a_verdict_on_the_merged_work_does() {
     tick(&f, "night", "aa11");
     let (said, _) = night(&f, &["release-worktrees"]);
     assert!(!both[0].exists() && both[1].is_dir(), "{said}");
+}
+
+/// Set `disk.<name>` in the project's rules.
+fn disk(f: &Fixture, name: &str, from: &str, to: &str) {
+    edit(
+        &f.project.join(".nightshift/rules.json"),
+        &format!("\"{name}\": {from}"),
+        &format!("\"{name}\": {to}"),
+    );
+}
+
+/// Archive the shift `night`, which nobody works on any more.
+fn archived(f: &Fixture) -> String {
+    f.file("shifts/night/STOP", "");
+    let (said, code) = night(f, &["archive-receipts", "--carry-forward"]);
+    assert_eq!(code, 0, "{said}");
+    said
+}
+
+/// What `ns release-worktrees --worktree` says of `path`, with `more`, and how it ends.
+fn chosen(f: &Fixture, path: &Path, more: &[&str]) -> (String, i32) {
+    let path = path.display().to_string();
+    let mut args = vec!["release-worktrees", "--worktree", &path];
+    args.extend(more);
+    let (out, err, code) = ns_with(f, &args, &[("NIGHTSHIFT_SHIFT", String::new())]);
+    (format!("{out}{err}"), code)
+}
+
+/// The approval the answer `said` gives for what would be lost.
+fn approval(said: &str) -> String {
+    let (_, rest) = said.split_once("--losing ").expect("an approval");
+    rest.split_whitespace().next().expect("a word").to_owned()
+}
+
+#[test]
+fn what_the_project_makes_again_keeps_no_worktree_and_anything_else_does() {
+    let f = shift("cleanup-again", ONE);
+    ignore(&f, ".env\nreports/latest.json\n.scan/\nout/observed/\n");
+    disk(
+        &f,
+        "madeAgain",
+        "[]",
+        "[\"reports/latest.json\", \".scan/\", \"out/observed\"]",
+    );
+    let wt = built(&f);
+    for file in [
+        "reports/latest.json",
+        ".scan/report.txt",
+        "out/observed/1.md",
+    ] {
+        let at = wt.join(file);
+        fs::create_dir_all(at.parent().expect("a folder")).expect("made");
+        fs::write(at, "made again\n").expect("written");
+    }
+    fs::write(wt.join(".env"), "KEY=1\n").expect("written");
+    merged(&f);
+    tick(&f, "night", "aa11");
+    let said = kept(&f, &wt);
+    assert!(
+        said.contains(".env") && !said.contains("latest.json"),
+        "{said}"
+    );
+    assert!(wt.join("reports/latest.json").is_file(), "it stays whole");
+
+    fs::remove_file(wt.join(".env")).expect("moved away");
+    let (said, code) = night(&f, &["release-worktrees"]);
+    assert_eq!(code, 0, "{said}");
+    assert!(!wt.exists(), "{said}");
+}
+
+#[test]
+fn the_owner_takes_away_what_an_archived_shift_left_once_the_loss_is_named() {
+    let f = shift("cleanup-loss", ONE);
+    ignore(&f, ".env\n");
+    let wt = built(&f);
+    fs::write(wt.join(".env"), "KEY=1\n").expect("written");
+    fs::write(wt.join("half.txt"), "half\n").expect("an edit");
+    let branch = git(&wt, &["branch", "--show-current"]);
+    let commit = git(&wt, &["rev-parse", "HEAD"]);
+
+    let said = archived(&f);
+    assert!(
+        said.contains("kept the worktree of the Builder of item aa11")
+            && said.contains("; it takes "),
+        "{said}"
+    );
+    let (said, code) = chosen(&f, &wt, &[]);
+    assert_eq!(code, 1, "{said}");
+    assert!(said.contains("\n  .env\n  half.txt\n"), "{said}");
+    let seen = approval(&said);
+
+    // Something was written since it was shown, so the answer no longer covers what would go.
+    fs::write(wt.join("half.txt"), "half and more\n").expect("an edit");
+    let (said, code) = chosen(&f, &wt, &["--losing", &seen]);
+    assert_eq!(code, 1, "{said}");
+    assert!(said.contains("changed since it was shown"), "{said}");
+    assert!(
+        wt.join(".env").is_file() && wt.join("half.txt").is_file(),
+        "{said}"
+    );
+
+    let (said, _) = chosen(&f, &wt, &[]);
+    let (said, code) = chosen(&f, &wt, &["--losing", &approval(&said)]);
+    assert_eq!(code, 0, "{said}");
+    assert!(!wt.exists(), "{said}");
+    assert_eq!(
+        git(&f.project, &["rev-parse", &branch]),
+        commit,
+        "its branch stays"
+    );
+}
+
+/// Two candidates of item aa11 with a commit each, the second one's work merged and taken.
+fn compared(name: &str) -> (Fixture, [PathBuf; 2]) {
+    let f = shift(
+        name,
+        "- [ ] **1. One.** <!-- id: aa11 -->\n  - Candidates: 2\n    - quick\n    - quick\n",
+    );
+    let (said, code) = night(&f, &["competition", "start", "--item", "aa11"]);
+    assert_eq!(code, 0, "{said}");
+    let both = ["builder1-aa11", "builder2-aa11"].map(|name| {
+        ended(&agent(&f, name));
+        let wt = worktree(&agent(&f, name).join("shift-worktree"));
+        commit(&wt, "b.txt", name);
+        wt
+    });
+    let judge = [
+        "competition",
+        "judge",
+        "--item",
+        "aa11",
+        "--candidate",
+        "2",
+        "--why",
+        "Best.",
+    ];
+    let (said, code) = night(&f, &judge);
+    assert_eq!(code, 0, "{said}");
+    (f, both)
+}
+
+#[test]
+fn a_candidate_not_taken_goes_with_the_archive_and_its_branch_stays() {
+    let (f, both) = compared("cleanup-not-taken");
+    merged_by_hand(&f, &both[1]);
+    tick(&f, "night", "aa11");
+    let (said, _) = night(&f, &["release-worktrees"]);
+    assert!(both[0].is_dir() && !both[1].exists(), "{said}");
+    let branch = git(&both[0], &["branch", "--show-current"]);
+    let commit = git(&both[0], &["rev-parse", "HEAD"]);
+    let said = archived(&f);
+    assert!(!both[0].exists(), "{said}");
+    assert!(
+        said.contains("removed the worktree of Builder 1 of item aa11")
+            && said.contains("its competition took another one's work"),
+        "{said}"
+    );
+    assert_eq!(git(&f.project, &["rev-parse", &branch]), commit);
+}
+
+#[test]
+fn a_candidate_not_taken_stays_while_there_is_a_reason() {
+    // The work that was taken is not merged yet.
+    let (f, both) = compared("cleanup-compare-unmerged");
+    let said = archived(&f);
+    assert!(both[0].is_dir() && both[1].is_dir(), "{said}");
+
+    let (f, both) = compared("cleanup-compare-edits");
+    merged_by_hand(&f, &both[1]);
+    fs::write(both[0].join("half.txt"), "half\n").expect("an edit");
+    let said = archived(&f);
+    assert!(both[0].join("half.txt").is_file(), "{said}");
+    assert!(said.contains("half.txt"), "{said}");
+
+    let (f, both) = compared("cleanup-compare-kept");
+    disk(&f, "keepNotTaken", "false", "true");
+    merged_by_hand(&f, &both[1]);
+    let said = archived(&f);
+    assert!(both[0].is_dir(), "{said}");
+    let (said, code) = chosen(&f, &both[0], &[]);
+    assert_eq!(code, 1, "{said}");
+    assert!(said.contains("no file would be lost with it"), "{said}");
+    let (said, code) = chosen(&f, &both[0], &["--losing", &approval(&said)]);
+    assert_eq!(code, 0, "{said}");
+    assert!(!both[0].exists(), "{said}");
 }

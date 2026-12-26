@@ -1,70 +1,5 @@
 {
-  "columns": {
-    "working": "工作时长",
-    "paused": "暂停时长",
-    "input": "输入",
-    "output": "输出"
-  },
-  "unnamed": "未记录",
   "title": "历史",
-  "views": {
-    "projects": "项目",
-    "models": "模型",
-    "teammates": "团队成员",
-    "time": "按班次",
-    "summaries": "摘要",
-    "computer": "电脑占用"
-  },
-  "tiles": {
-    "working": "工作时长",
-    "paused": "暂停时长",
-    "input": "输入词元",
-    "output": "输出词元",
-    "workingNote": "智能体工作所用的时间",
-    "pausedNote": "班次暂停的时间",
-    "inputNote": "新读取的内容，不含缓存",
-    "outputNote": "由智能体写出"
-  },
-  "board": {
-    "projects": "按项目的工作时长",
-    "models": "按模型的工作时长",
-    "teammates": "按团队成员的工作时长",
-    "order": "最长在前",
-    "share": "与最长的相比",
-    "project": "项目",
-    "model": "模型",
-    "teammate": "团队成员",
-    "shifts": "按班次的工作时长",
-    "shift": "班次"
-  },
-  "notRecorded": "未记录",
-  "modelNotRecorded": "未记录模型",
-  "teammatesLater": "第二位成员开始班次后，这里会按团队成员显示",
-  "filters": {
-    "period": "时间段",
-    "periods": {
-      "all": "全部时间",
-      "today": "今天",
-      "week": "最近 7 天",
-      "month": "最近 30 天",
-      "custom": "自定义范围"
-    },
-    "from": "开始日期",
-    "to": "结束日期",
-    "model": "模型",
-    "allModels": "所有模型",
-    "noModel": "没有这个名称的模型",
-    "clear": "清除筛选条件",
-    "empty": "此筛选条件下没有记录的用量。",
-    "reversed": "请选择不晚于结束日期的开始日期。",
-    "project": "项目",
-    "allProjects": "所有项目",
-    "noProject": "没有这个名称的项目",
-    "teammate": "团队成员",
-    "allTeammates": "所有团队成员",
-    "noTeammate": "没有这个名字的人",
-    "pickDays": "请选择开始日期和结束日期。"
-  },
   "entry": {
     "version": "版本 {{version}}",
     "groups": {
@@ -95,7 +30,7 @@
       "recordGaps": "记录缺失"
     }
   },
-  "nothingCondensed": "还没有任何摘要。班次归档后，智能体可以为它交付的内容写一份简短摘要，并显示在这里。",
+  "nothingCondensed": "还没有任何摘要。在{{archive}}中打开 ⋯（{{more}}），然后选择“{{summarize}}”。",
   "openArchive": "打开归档",
   "delivery": {
     "coverage": "已完成的条目中，{{completed}} 个里有 {{covered}} 个写入了摘要",
@@ -156,23 +91,12 @@
     "removed": "已删除：",
     "skipped": "保持原样：",
     "armed": "班次“{{shift}}”正在进行。在它结束之前不能删除任何内容。",
-    "armedUnnamed": "有班次正在进行。在它结束之前不能删除任何内容。"
+    "armedUnnamed": "有班次正在进行。在它结束之前不能删除任何内容。",
+    "aboutOne": "可以删除 {{shift}} 的原始记录。它的摘要会保留。"
   },
-  "nothingYet": "还没有任何记录。班次运行后，此页面会显示其智能体工作了多长时间、用了多少词元，以及班次交付了什么。",
-  "noUsage": "此项目还没有记录工作时长或词元。",
-  "computer": {
-    "list": "每个班次占用的电脑资源",
-    "highest": "每个班次的最高数据",
-    "now": "现在：{{figures}}",
-    "nowColumn": "现在",
-    "last": "上次测量",
-    "lastAt": "上次测量：{{when}}",
-    "disk": "所有班次的记录和工作树，测量于 {{when}}",
-    "noDisk": "正在测量，或无法读取。请稍后再看。",
-    "idle": "没有班次在运行",
-    "noFigures": "暂无数据",
-    "off": "这个项目的记录已关闭。",
-    "nothing": "这个项目还没有班次记录过电脑占用。",
-    "none": "这个班次没有数据。"
+  "logs": {
+    "title": "删除日志",
+    "about": "可以删除 {{shift}} 的日志：代理程序打印的内容。回执、决定和其他书面记录都会保留。",
+    "confirmAbout": "只会删除以下这些文件。回执、决定和其他书面记录都会保留。"
   }
 }

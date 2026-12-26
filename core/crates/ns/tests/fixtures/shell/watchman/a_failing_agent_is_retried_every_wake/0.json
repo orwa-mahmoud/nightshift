@@ -21,6 +21,14 @@
   "changes": [
     {
       "root": 0,
+      "path": ".nightshift/.session-deaths",
+      "bytes": {
+        "text": "count=1\ncause=the session started for it did no work\ntold=0\nopen=1\nticked=0\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
       "path": ".nightshift/.shift-lease",
       "bytes": {
         "text": "s1\nclaude\n8\n\n\n\n"

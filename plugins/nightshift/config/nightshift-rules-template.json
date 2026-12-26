@@ -128,11 +128,18 @@
   },
   "recovery": {
     "launchScope": "host-default",
-    "cursorFlags": []
+    "cursorFlags": [],
+    "tellAfterDeaths": 3
   },
   "retention": {
     "runtimeLogDays": 0,
     "archiveDays": 0
+  },
+  "disk": {
+    "warnAt": 500,
+    "alertAt": 2000,
+    "madeAgain": [],
+    "keepNotTaken": false
   },
   "planRoom": {
     "blockedTools": [],

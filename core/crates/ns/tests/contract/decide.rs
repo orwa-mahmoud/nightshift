@@ -309,3 +309,215 @@ fn an_old_decision_takes_an_answer_once_it_has_a_file() {
     let page = std::fs::read_to_string(&list).expect("the page reads");
     assert!(page.contains("| Ana |"), "the page has the answer: {page}");
 }
+
+fn decision_file(f: &Fixture, name: &str) -> String {
+    std::fs::read_to_string(
+        f.project
+            .join(".nightshift/shifts/night/inbox/decisions")
+            .join(name),
+    )
+    .unwrap_or_default()
+}
+
+fn drafts_of(f: &Fixture) -> Vec<(String, String)> {
+    let dir = f.project.join(".nightshift/staging/drafts");
+    std::fs::read_dir(&dir).map_or_else(
+        |_| Vec::new(),
+        |entries| {
+            entries
+                .filter_map(Result::ok)
+                .filter(|e| e.path().extension().is_some_and(|ext| ext == "md"))
+                .map(|e| {
+                    (
+                        e.file_name().to_string_lossy().into_owned(),
+                        std::fs::read_to_string(e.path()).unwrap_or_default(),
+                    )
+                })
+                .collect()
+        },
+    )
+}
+
+/// Later and a follow-up put the person's note into the draft or the plan item.
+#[test]
+fn later_and_a_follow_up_carry_the_note() {
+    let f = Fixture::new("decide-notes");
+    site(&f);
+    let (out, err, code) = native(
+        &f,
+        "decide",
+        &[
+            "tt44",
+            "later",
+            "--by",
+            "Ana",
+            "--note",
+            "Keep the old flag.",
+        ],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let drafts = drafts_of(&f);
+    assert_eq!(drafts.len(), 1, "{drafts:?}");
+    assert!(
+        drafts[0].1.contains("**Note:** Keep the old flag."),
+        "{}",
+        drafts[0].1
+    );
+    let (out, err, code) = native(
+        &f,
+        "decide",
+        &[
+            "tt44",
+            "later",
+            "--by",
+            "Ana",
+            "--note",
+            "And the export first.",
+        ],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let drafts = drafts_of(&f);
+    assert_eq!(drafts.len(), 1, "{drafts:?}");
+    assert!(
+        drafts[0].1.contains("**Note:** Keep the old flag.")
+            && drafts[0].1.contains("**Note:** And the export first."),
+        "{}",
+        drafts[0].1
+    );
+
+    let (out, err, code) = native(
+        &f,
+        "decide",
+        &[
+            "uu55",
+            "follow-up",
+            "--by",
+            "Ana",
+            "--plan",
+            "Later work",
+            "--note",
+            "Same plan.",
+        ],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let plan =
+        std::fs::read_to_string(f.project.join(".nightshift/plans/later-work/punch-list.md"))
+            .unwrap_or_default();
+    assert!(plan.contains("**Note:** Same plan."), "{plan}");
+    assert!(plan.contains("Decision: [uu55]"), "{plan}");
+}
+
+/// Ends the shift of [`site`]: its one item ticked, its session clocked out.
+fn end(f: &Fixture) {
+    f.file(
+        "shifts/night/punch-list.md",
+        "# Punch List — night\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n",
+    );
+    f.file("shifts/night/runtime/.ended", "done\n");
+}
+
+/// Rejecting a decision of a finished shift without a destination records the reject and asks
+/// where the correction goes. With a destination, the plan or the draft holds the note and the
+/// two link to each other.
+#[test]
+fn reject_of_a_finished_shift_asks_where_the_correction_goes() {
+    let f = Fixture::new("decide-reject-finished");
+    site(&f);
+    end(&f);
+    let (out, err, code) = native(
+        &f,
+        "decide",
+        &["rr22", "reject", "--by", "Ana", "--note", "Not this week."],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(
+        out.contains("ask where the correction goes")
+            && out.contains("ns decide rr22 reject --plan")
+            && out.contains("ns decide rr22 reject --draft"),
+        "{out}"
+    );
+    let answered = decision_file(&f, "ship-it-rr22.md");
+    assert_eq!(standing(&answered), State::Rejected, "{answered}");
+    assert_eq!(drafts_of(&f).len(), 0);
+
+    let (out, err, code) = native(
+        &f,
+        "decide",
+        &[
+            "rr22",
+            "reject",
+            "--by",
+            "Ana",
+            "--plan",
+            "Later work",
+            "--note",
+            "Not this week.",
+        ],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(!out.contains("ask where the correction goes"), "{out}");
+    let plan =
+        std::fs::read_to_string(f.project.join(".nightshift/plans/later-work/punch-list.md"))
+            .unwrap_or_default();
+    assert!(plan.contains("The default was rejected."), "{plan}");
+    assert!(plan.contains("**Note:** Not this week."), "{plan}");
+    assert!(plan.contains("Decision: [rr22]"), "{plan}");
+    let answered = decision_file(&f, "ship-it-rr22.md");
+    assert!(answered.contains("later-work"), "{answered}");
+
+    let g = Fixture::new("decide-reject-draft");
+    site(&g);
+    end(&g);
+    let (out, err, code) = native(
+        &g,
+        "decide",
+        &[
+            "ss33",
+            "reject",
+            "--by",
+            "Bo",
+            "--draft",
+            "--note",
+            "Leave the flag.",
+        ],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let drafts = drafts_of(&g);
+    assert_eq!(drafts.len(), 1, "{drafts:?}");
+    assert!(
+        drafts[0].1.contains("The default was rejected.")
+            && drafts[0].1.contains("**Note:** Leave the flag.")
+            && drafts[0].1.contains("rename-ss33.md"),
+        "{}",
+        drafts[0].1
+    );
+    let answered = decision_file(&g, "rename-ss33.md");
+    assert_eq!(standing(&answered), State::Rejected, "{answered}");
+    assert!(answered.contains(&drafts[0].0), "{answered}");
+}
+
+/// Rejecting a decision of a running shift asks nothing and reaches the shift.
+#[test]
+fn reject_of_a_running_shift_asks_nothing() {
+    let f = Fixture::new("decide-reject-running");
+    site(&f);
+    f.file("shifts/night/runtime/.shift-armed", "1\n");
+    f.file(
+        "shifts/night/inbox/decisions/ship-it-rr22.md",
+        "---\nkind: decision\nrun: night\nstatus: open\ncreated: 2026-12-10 09:00 (UTC+04:00)\nask-until: 9999999999\non-timeout: default\nask-state: shown\n---\n# Ship it?\n\nSome context.\n",
+    );
+    let (out, err, code) = native(
+        &f,
+        "decide",
+        &["rr22", "reject", "--by", "Ana", "--note", "Not this week."],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(!out.contains("ask where the correction goes"), "{out}");
+    let told =
+        std::fs::read_to_string(f.project.join(".nightshift/shifts/night/inbox/messages.md"))
+            .unwrap_or_default();
+    assert!(told.contains("rr22") && told.contains("rejected"), "{told}");
+    assert_eq!(drafts_of(&f).len(), 0);
+    let answered = decision_file(&f, "ship-it-rr22.md");
+    assert_eq!(standing(&answered), State::Rejected, "{answered}");
+}

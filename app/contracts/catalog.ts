@@ -80,6 +80,13 @@ export interface ActionCall {
 export const projectNamedBy = (call: Pick<ActionCall, "args">, descriptor: Pick<ActionDescriptor, "projectArgument" | "on">): string | null =>
   [descriptor.on?.projectId, call.args[descriptor.projectArgument ?? "projectId"]].find((id): id is string => typeof id === "string" && id !== "") ?? null;
 
+/** The conversations a call changes, by id: the open one its action is on, and each one its arguments name. */
+export const conversationsNamedBy = (call: Pick<ActionCall, "args">, descriptor: Pick<ActionDescriptor, "on">): readonly string[] => {
+  const { sessionId, sessionIds } = call.args;
+  const several: readonly unknown[] = Array.isArray(sessionIds) ? sessionIds : [];
+  return [descriptor.on?.sessionId, sessionId, ...several].filter((id): id is string => typeof id === "string" && id !== "");
+};
+
 export const RECEIPT_STATUSES = {
   executed: "executed",
   awaitingApproval: "awaiting-approval",

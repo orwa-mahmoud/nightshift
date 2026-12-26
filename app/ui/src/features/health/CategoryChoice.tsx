@@ -2,7 +2,8 @@ import { FOLLOW_CATEGORY, type SharingCategoryState, type SharingSetChoice, type
 import { NAMESPACES } from "@core/constants";
 import { Group, NativeSelect, Stack, Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
-import { Fold, PathText, Row, type Where } from "./parts";
+import { ListRow, WrappedPath } from "@shared/ui/listed";
+import { Fold, type Where } from "./parts";
 import { CHOICES, PATH_CHOICES, type SharingSetting, shownChoice } from "./sharing-choices";
 
 /** One category's choice, and, folded until a path has a choice of its own, each path it covers with Git's state and its choice. */
@@ -26,7 +27,7 @@ export const CategoryChoice = ({ category, state, draft, where, disabled, onChoo
     />
   );
   return (
-    <Row testId="sharing-category">
+    <ListRow testId="sharing-category">
       <Group justify="space-between" wrap="nowrap">
         <Text size="sm" fw={500}>
           {name}
@@ -39,7 +40,7 @@ export const CategoryChoice = ({ category, state, draft, where, disabled, onChoo
             {category.paths.map((path) => (
               <Group key={path.path} justify="space-between" gap="xs" wrap="nowrap" data-testid="sharing-path">
                 <Group gap="xs" wrap="wrap" miw={0}>
-                  <PathText path={where(path.path)} />
+                  <WrappedPath path={where(path.path)} />
                   <Text size="xs" c="dimmed" data-testid="sharing-git">
                     {t(`sharing.git.${path.git}`)}
                   </Text>
@@ -50,6 +51,6 @@ export const CategoryChoice = ({ category, state, draft, where, disabled, onChoo
           </Stack>
         </Fold>
       )}
-    </Row>
+    </ListRow>
   );
 };

@@ -18,6 +18,7 @@ import { useProjectHealth } from "./api";
 import { Findings } from "./Findings";
 import { Maintenance } from "./Maintenance";
 import { Sharing } from "./Sharing";
+import { Storage, type WithArchiving } from "./Storage";
 import { SupportFile } from "./SupportFile";
 
 /** The parts of a project's health: what needs a look, what can be tidied away, and what it shares through Git. */
@@ -48,7 +49,7 @@ const TwoFolders = ({ projectId }: Readonly<{ projectId: string }>) => {
 };
 
 /** One project's health, from its own page: what needs a look first, then its tidying and what it shares, each a press away. */
-export const HealthPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
+export const HealthPanel = ({ projectId, withArchiving: WithArchiving }: Readonly<{ projectId: string; /** Archives a finished shift whose worktrees take much room. */ withArchiving: WithArchiving }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const health = useProjectHealth(projectId);
   const navigate = useNavigate();
@@ -86,6 +87,7 @@ export const HealthPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
         <>
           <div hidden={view !== VIEWS.tidy}>
             <Stack gap="md">
+              <WithArchiving projectId={projectId}>{(archiving) => <Storage projectId={projectId} archiving={archiving} />}</WithArchiving>
               <Maintenance projectId={projectId} />
             </Stack>
           </div>

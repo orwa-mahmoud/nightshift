@@ -1,5 +1,6 @@
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import type { RetentionApplied, RetentionCandidate, RetentionExported, RetentionRestored } from "@contracts/health";
+import { QUERY_KEYS } from "@core/constants";
 import { projectIdField, requiredTextArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useRecordsName } from "@shared/projects/use-projects";
@@ -44,7 +45,7 @@ export const useRetentionActions = ({ projectId, candidates, armed, onApplied }:
   const paths = candidates.map((candidate) => candidate.path);
   /** The candidates as they are now: one that changes keeps its path, and is approved by what it holds. */
   const standing = candidates.map(({ path, fingerprint }) => `${path} ${fingerprint}`).join("|");
-  const refresh = () => queryClient.invalidateQueries({ queryKey: retentionKey(projectId) });
+  const refresh = () => Promise.all([retentionKey(projectId), QUERY_KEYS.projectStorage(projectId)].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 
   const project = projectIdField(projectId);
   const candidatePaths = (description: string) => ({ type: "array", minItems: 1, items: { type: "string", enum: paths }, description });

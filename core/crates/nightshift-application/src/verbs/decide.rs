@@ -22,8 +22,8 @@ use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::workspace::{no_records, records_folder, workspace_root};
 use nightshift_infra::{
-    archive, decision_pages, drafts, filed_shift, hosts, ids, record_files, shift_records, trail,
-    write,
+    archive, decision_pages, drafts, filed_shift, hosts, ids, record_files, shift_history,
+    shift_records, trail, write,
 };
 
 const USAGE: &str = include_str!("../../usage/decide.txt");
@@ -64,6 +64,7 @@ struct Call {
     by: String,
     note: String,
     plan: String,
+    draft: bool,
     submission: String,
     seconds: u64,
     priority: Option<String>,
@@ -99,6 +100,11 @@ fn parse(args: &[String]) -> Result<Call, u8> {
                     _ => value.clone_into(&mut c.plan),
                 }
                 i += 2;
+                continue;
+            }
+            "--draft" => {
+                c.draft = true;
+                i += 1;
                 continue;
             }
             "-h" | "--help" => {
@@ -151,7 +157,7 @@ pub fn run(args: &[String]) -> u8 {
 fn give(c: &Call) -> Result<(), u8> {
     let status = asked(c)?;
     let (site, ns, by) = answering(c)?;
-    let held = hold(&site)?;
+    let lock = hold(&site)?;
     let Some(file) = find(&site, &ns, &c.id) else {
         return Err(no_file(&site, &ns, &c.id));
     };
@@ -159,24 +165,24 @@ fn give(c: &Call) -> Result<(), u8> {
     if let Some(code) = settled(&text, c) {
         return Err(code);
     }
-    if status == ask::PUT_OFF && put_off(&site, &text, &c.id).is_some() {
-        // The same answer from a second window: the draft is there, and there is one of it.
-        println!(
-            "ok answer {status} {} by {}",
-            c.id,
-            decision::answerer(&text)
-        );
-        return Ok(());
+    let note = kept(&site, &file, &c.note);
+    if status == ask::PUT_OFF {
+        if let Some(draft) = put_off(&site, &text, &c.id) {
+            return put_off_again((site, &ns, &file), &text, c, (draft, &note), lock);
+        }
     }
     let card = Card::of(&text);
     // Put off, the default simply stands: there is nothing for the shift to rework.
     let late = status != ask::PUT_OFF && card.is_some_and(|card| card.default_shipped(epoch_now()));
     let title = title_of(&text, &c.id);
-    let link = taken_up(c, &site, &file, &text)?;
+    let finished = asks_where(&site, &ns, &file);
+    let placed = c.draft || !c.plan.trim().is_empty();
+    check_place(c, finished, placed)?;
+    let link = taken_up(c, &site, &file, &text, &note, finished)?;
     let given = Given {
         status,
         by: &by,
-        note: &kept(&site, &file, &c.note),
+        note: &note,
         link: &link,
         submission: &c.submission,
         late,
@@ -187,27 +193,77 @@ fn give(c: &Call) -> Result<(), u8> {
             &super::write_again(&site),
         ));
     }
-    drop(held);
+    drop(lock);
     let pages_site = pages_site(site, &ns, &file);
-    // An agent that read the first answer hears of the one that takes its place.
-    let changed = !decision::State::of(&record::get(&text, "status")).is_open()
-        && pages_site
-            .path("armed")
-            .is_some_and(|marker| marker.is_file());
-    let is_live = filed_home(&pages_site, &file).is_none();
-    let news = changed || card.is_some() && !relayed(&pages_site, c);
-    if is_live && news {
+    // A finished shift has nobody to send the reject to; a running or paused one still hears it.
+    let reaches_shift =
+        !(c.answer == "reject" && finished) && filed_home(&pages_site, &file).is_none();
+    if reaches_shift && is_news(&pages_site, &text, card.is_some(), c) {
         let message = ask::answer_message(&title, &c.id, status, &c.note, late);
         tell_shift(&pages_site, &message);
     }
-    if !listed(&pages_site, &file, status == ask::PUT_OFF) {
+    let drafted = status == ask::PUT_OFF || (c.answer == "reject" && c.draft && finished);
+    list_again(&pages_site, &file, drafted)?;
+    println!("ok answer {status} {} by {by}", c.id);
+    if c.answer == "reject" && finished && !placed {
+        println!(
+            "ask where the correction goes: ns decide {} reject --plan <name>, or ns decide {} reject --draft",
+            c.id, c.id
+        );
+    }
+    Ok(())
+}
+
+/// The same answer from a second window, `later` once more: the draft is there, and there is one of
+/// it. A later note is added to that draft.
+fn put_off_again(
+    (site, ns, file): (Site, &Path, &Path),
+    text: &str,
+    c: &Call,
+    (draft, note): (drafts::Kept, &str),
+    lock: PidLock,
+) -> Result<(), u8> {
+    if add_note_to_draft(&site, draft, note).is_err() {
         return Err(refuse(
-            "pages the answer is saved, but the pages that list it were not rewritten",
-            "run ns pages",
+            "draft no draft was written: the note was not added",
+            &super::write_again(&site),
         ));
     }
-    println!("ok answer {status} {} by {by}", c.id);
+    drop(lock);
+    list_again(&pages_site(site, ns, file), file, true)?;
+    let by = decision::answerer(text);
+    println!("ok answer {} {} by {by}", ask::PUT_OFF, c.id);
     Ok(())
+}
+
+/// Refuses a reject that is `placed` in a plan or a draft while its shift can still rework it.
+fn check_place(c: &Call, finished: bool, placed: bool) -> Result<(), u8> {
+    if c.answer == "reject" && !finished && placed {
+        return Err(refuse(
+            "reject its shift has not finished, so the reject goes to that shift and not to a plan or a draft",
+            "answer again without --plan and --draft",
+        ));
+    }
+    Ok(())
+}
+
+/// Whether the shift has not heard this answer: to a live `card` it did not relay itself, or one
+/// that takes the place of an answer its agents may have read.
+fn is_news(site: &Site, text: &str, card: bool, c: &Call) -> bool {
+    let answered = !decision::State::of(&record::get(text, "status")).is_open();
+    let armed = || site.path("armed").is_some_and(|marker| marker.is_file());
+    answered && armed() || card && !relayed(site, c)
+}
+
+/// Writes the pages that list the decision at `file` again, or prints that they were not.
+fn list_again(site: &Site, file: &Path, drafted: bool) -> Result<(), u8> {
+    if listed(site, file, drafted) {
+        return Ok(());
+    }
+    Err(refuse(
+        "pages the answer is saved, but the pages that list it were not rewritten",
+        "run ns pages",
+    ))
 }
 
 /// Writes the pages that list the decision at `file` again, and the drafts' page when one was
@@ -346,22 +402,44 @@ fn label(c: &Call) -> u8 {
 }
 
 /// What takes the question up after an answer that leaves it for later, as the answer's own words:
-/// a follow-up's plan item, or the draft of one put off. Nothing for any other answer; a plan or a
-/// draft that could not be written is refused.
-fn taken_up(c: &Call, site: &Site, file: &Path, text: &str) -> Result<String, u8> {
+/// a follow-up's plan item, the draft of one put off, or the plan or draft a reject of a finished
+/// shift names. Nothing for any other answer; a plan or a draft that could not be written is refused.
+fn taken_up(
+    c: &Call,
+    site: &Site,
+    file: &Path,
+    text: &str,
+    note: &str,
+    finished: bool,
+) -> Result<String, u8> {
     match c.answer.as_str() {
-        "follow-up" => follow(site, file, text, &c.id, &c.plan).map_err(|why| {
+        "follow-up" => follow(site, file, text, &c.id, &c.plan, note, false).map_err(|why| {
             refuse(
                 &format!("plan {} did not take the item: {why}", c.plan),
                 "answer again with another plan",
             )
         }),
-        "later" => hold_for_later(site, file, text).map_err(|why| {
+        "later" => hold_for_later(site, file, text, &c.id, note, false).map_err(|why| {
             refuse(
                 &format!("draft no draft was written: {why}"),
                 &super::write_again(site),
             )
         }),
+        "reject" if finished && !c.plan.trim().is_empty() => {
+            follow(site, file, text, &c.id, &c.plan, note, true).map_err(|why| {
+                refuse(
+                    &format!("plan {} did not take the item: {why}", c.plan),
+                    "answer again with another plan",
+                )
+            })
+        }
+        "reject" if finished && c.draft => hold_for_later(site, file, text, &c.id, note, true)
+            .map_err(|why| {
+                refuse(
+                    &format!("draft no draft was written: {why}"),
+                    &super::write_again(site),
+                )
+            }),
         _ => Ok(String::new()),
     }
 }
@@ -378,38 +456,145 @@ fn put_off(site: &Site, text: &str, id: &str) -> Option<drafts::Kept> {
     })
 }
 
-/// Writes the decision's question, options and default into a draft, with its priority and tags.
-/// The answer's words say the default stays and link the draft.
-fn hold_for_later(site: &Site, file: &Path, text: &str) -> Result<String, String> {
+/// The person's note, as their own words under one label. Empty when they wrote none.
+fn owner_note(note: &str) -> String {
+    let note = note.trim();
+    if note.is_empty() {
+        String::new()
+    } else {
+        format!("**Note:** {note}")
+    }
+}
+
+/// `body` with the person's note under it, when there is one.
+fn with_owner_note(mut body: String, note: &str) -> String {
+    let said = owner_note(note);
+    if said.is_empty() {
+        return body;
+    }
+    if !body.is_empty() {
+        body.push_str("\n\n");
+    }
+    body.push_str(&said);
+    body
+}
+
+/// The draft a later answer or a reject makes: the question, and for a reject that the default
+/// was rejected, with the person's note.
+fn draft_of_answer(text: &str, note: &str, rejected: bool) -> nightshift_domain::draft::Draft {
+    let mut held = draft::of_decision(text);
+    if rejected {
+        let default = draft::default_of(text);
+        let said = if default.is_empty() {
+            "The default was rejected.".to_owned()
+        } else {
+            format!("The default was rejected: {default}.")
+        };
+        if !held.body.is_empty() {
+            held.body.push_str("\n\n");
+        }
+        held.body.push_str(&said);
+    }
+    held.body = with_owner_note(held.body, note);
+    held
+}
+
+/// Adds the person's note to a draft that already holds this decision.
+fn add_note_to_draft(site: &Site, mut kept: drafts::Kept, note: &str) -> Result<(), String> {
+    let said = owner_note(note);
+    if said.is_empty() || kept.draft.body.contains(&said) {
+        return Ok(());
+    }
+    kept.draft.body = with_owner_note(kept.draft.body, note);
+    kept.draft.body = drafts::told(site, &kept.draft.body);
+    drafts::save(&kept)
+}
+
+/// The draft this decision already made, when one still stands.
+fn draft_of(site: &Site, id: &str) -> Option<drafts::Kept> {
+    drafts::all(site).into_iter().find(|k| {
+        trail::records_in(&k.draft.from)
+            .iter()
+            .any(|from| from == id)
+    })
+}
+
+/// Whether a reject of this decision asks where the correction goes: its shift is filed or ended.
+/// A running or paused shift still takes the reject itself.
+fn asks_where(site: &Site, ns: &Path, file: &Path) -> bool {
+    if filed_home(site, file).is_some() {
+        return true;
+    }
+    match shift_folder_of(ns, file) {
+        Some(_) => shift_history::finished(&pages_site(site.clone(), ns, file)),
+        None => true,
+    }
+}
+
+/// The live shift whose folder holds `file`; `None` for a decision the project holds.
+fn shift_folder_of(ns: &Path, file: &Path) -> Option<String> {
+    [
+        nightshift_domain::layout::SHIFTS_FOLDER,
+        nightshift_domain::layout::LAYOUT_3_SHIFTS_FOLDER,
+    ]
+    .into_iter()
+    .find_map(|folder| {
+        file.strip_prefix(ns.join(folder))
+            .ok()
+            .and_then(|rest| rest.components().next())
+            .map(|name| name.as_os_str().to_string_lossy().into_owned())
+    })
+}
+
+/// Writes the decision's question, options and default into a draft, with its priority and tags
+/// and the person's note. A reject says the default was rejected. The answer's words link the draft.
+fn hold_for_later(
+    site: &Site,
+    file: &Path,
+    text: &str,
+    id: &str,
+    note: &str,
+    rejected: bool,
+) -> Result<String, String> {
     let folder = drafts::folder(site).ok_or("this workspace keeps no drafts")?;
     let dir = |p: &Path| p.display().to_string();
     let here = file.parent().unwrap_or_else(|| Path::new(""));
-    let mut held = draft::of_decision(text);
+    if let Some(kept) = draft_of(site, id) {
+        add_note_to_draft(site, kept.clone(), note)?;
+        return Ok(draft_answer_link(here, &kept, text, rejected));
+    }
+    let mut held = draft_of_answer(text, note, rejected);
     held.body = trail::moved(site, &held.body, here, &folder);
     held.from = format!("[{}]({})", held.title, relative(&dir(&folder), &dir(file)));
     let kept = drafts::add(site, &held)?;
-    let default = draft::default_of(text);
-    let stays = if default.is_empty() {
-        "What the shift did stays in force.".to_owned()
-    } else {
-        format!("The default stays in force: {default}.")
-    };
-    Ok(format!(
-        "{stays}\n\nPut off into the draft [{}]({}).",
+    Ok(draft_answer_link(here, &kept, text, rejected))
+}
+
+/// The answer's words that link the draft, and for later that the default stays.
+fn draft_answer_link(here: &Path, kept: &drafts::Kept, text: &str, rejected: bool) -> String {
+    let dir = |p: &Path| p.display().to_string();
+    let link = format!(
+        "[{}]({})",
         kept.draft.title,
         relative(&dir(here), &dir(&kept.file))
-    ))
+    );
+    if rejected {
+        format!("Put into the draft {link}.")
+    } else {
+        let default = draft::default_of(text);
+        let stays = if default.is_empty() {
+            "What the shift did stays in force.".to_owned()
+        } else {
+            format!("The default stays in force: {default}.")
+        };
+        format!("{stays}\n\nPut off into the draft {link}.")
+    }
 }
 
 /// The site whose pages show the decision at `file`: its shift's, or the project's for a decision
 /// of the project inbox, which is not under a shift and would name the wrong folder.
 fn pages_site(site: Site, ns: &Path, file: &Path) -> Site {
-    let run = file
-        .strip_prefix(ns.join(nightshift_domain::layout::SHIFTS_FOLDER))
-        .ok()
-        .and_then(|r| r.components().next())
-        .map(|r| r.as_os_str().to_string_lossy().into_owned());
-    match run {
+    match shift_folder_of(ns, file) {
         Some(run) => site.for_shift(&run),
         None => site,
     }
@@ -430,6 +615,12 @@ fn asked(c: &Call) -> Result<&'static str, u8> {
     }
     if c.answer == "follow-up" && c.plan.trim().is_empty() {
         return Err(usage_error("follow-up needs --plan"));
+    }
+    if c.draft && c.answer != "reject" {
+        return Err(usage_error("--draft is for reject"));
+    }
+    if c.draft && !c.plan.trim().is_empty() {
+        return Err(usage_error("reject takes --plan or --draft, not both"));
     }
     Ok(status)
 }
@@ -702,14 +893,17 @@ fn answer(file: &Path, given: &Given<'_>) -> Result<(), ()> {
     write::replace(file, &text).map_err(|_| ())
 }
 
-/// One open item on the named plan, with the question and its default, linked both ways; the
-/// answer's link to the plan. The caller holds the lock.
+/// One open item on the named plan, with the question and its default, the person's note, linked
+/// both ways; the answer's link to the plan. A reject says the default was rejected. The caller
+/// holds the lock.
 fn follow(
     site: &Site,
     file: &Path,
     decision: &str,
     id: &str,
     name: &str,
+    note: &str,
+    rejected: bool,
 ) -> Result<String, String> {
     super::note_new_plan(site, name);
     let started = start_named(site, name)?;
@@ -720,7 +914,7 @@ fn follow(
     let dir = |p: &Path| p.parent().map_or_default(|d| d.display().to_string());
     let href = relative(&dir(plan_file), &file.display().to_string());
     let back = relative(&dir(file), &plan_file.display().to_string());
-    let mut asked = draft::of_decision(decision);
+    let mut asked = draft_of_answer(decision, note, rejected);
     if let (Some(from), Some(to)) = (file.parent(), plan_file.parent()) {
         asked.body = trail::moved(site, &asked.body, from, to);
     }

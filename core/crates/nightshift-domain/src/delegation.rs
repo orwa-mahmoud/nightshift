@@ -17,7 +17,7 @@ pub enum Level {
     Draft,
     /// Each change waits for the person's approval.
     Approve,
-    /// Changes run, except one that cannot be undone.
+    /// Changes run; one that cannot be undone runs only where the delegation covers those too.
     Execute,
 }
 
@@ -168,12 +168,15 @@ pub struct Delegation {
     pub projects: Vec<String>,
     /// The catalog actions it covers; empty is every action its level allows.
     pub actions: Vec<String>,
-    /// The sessions it covers; empty is every session in its projects.
+    /// The conversations it may change, such as by writing into them; empty is every one in its
+    /// projects. A call that touches no conversation is not limited by them.
     pub sessions: Vec<String>,
     /// The conversation whose agent it is for, and with which it ends; `None` is any.
     pub conversation: Option<String>,
     /// Whether it may answer the owner's decisions.
     pub decisions: bool,
+    /// Whether at the level that runs changes it also runs one that cannot be undone.
+    pub irreversible: bool,
     pub level: Level,
     /// When it ends, a UTC moment; `None` lasts until revoked.
     pub until: Option<String>,
@@ -204,10 +207,15 @@ fn optional_text(field: &str, v: &Value) -> Result<Option<String>, String> {
     }
 }
 
+fn switch(field: &str, v: &Value) -> Result<bool, String> {
+    v.as_bool()
+        .ok_or_else(|| refused(field, "must be true or false"))
+}
+
 impl Delegation {
     /// A delegation granted from `change` under `id` at `at`, `now` being UNIX seconds. Its
     /// level is required; every other field defaults to the narrowest reading: no character,
-    /// every project, action and session, no decisions, no end.
+    /// every project, action and session, no decisions, nothing that cannot be undone, no end.
     ///
     /// # Errors
     /// No level, a field that is not one or cannot take its value, or an end already past.
@@ -225,6 +233,7 @@ impl Delegation {
             sessions: Vec::new(),
             conversation: None,
             decisions: false,
+            irreversible: false,
             level,
             until: None,
             created_at: at.to_owned(),
@@ -258,11 +267,8 @@ impl Delegation {
                 "actions" => self.actions = texts(key, v)?,
                 "sessions" => self.sessions = texts(key, v)?,
                 "conversation" => self.conversation = optional_text(key, v)?,
-                "decisions" => {
-                    self.decisions = v
-                        .as_bool()
-                        .ok_or_else(|| refused(key, "must be true or false"))?;
-                }
+                "decisions" => self.decisions = switch(key, v)?,
+                "irreversible" => self.irreversible = switch(key, v)?,
                 "level" => {
                     self.level = v
                         .as_str()
@@ -315,10 +321,15 @@ impl Delegation {
         let within = |list: &[String], id: Option<&str>| {
             list.is_empty() || id.is_some_and(|i| list.iter().any(|l| l == i))
         };
+        let conversations = self.sessions.is_empty()
+            || request
+                .session_ids
+                .iter()
+                .all(|id| self.sessions.contains(id));
         self.in_force(now)
             && self.representative == request.representative
             && within(&self.projects, request.project_id.as_deref())
-            && within(&self.sessions, request.session_id.as_deref())
+            && conversations
             && within(&self.actions, Some(&request.action))
             && (self.conversation.is_none() || self.conversation == request.conversation)
             && (!decision || self.decisions)
@@ -340,6 +351,7 @@ impl Delegation {
         json!({
             "id": self.id, "representative": self.representative, "projects": self.projects,
             "actions": self.actions, "sessions": self.sessions, "conversation": self.conversation, "decisions": self.decisions,
+            "irreversible": self.irreversible,
             "level": self.level.key(), "until": self.until, "createdAt": self.created_at,
             "revokedAt": self.revoked_at,
         })
@@ -379,8 +391,8 @@ pub struct Request {
     pub representative: Option<String>,
     pub action: String,
     pub project_id: Option<String>,
-    /// The session the call names, when it relays to one.
-    pub session_id: Option<String>,
+    /// The conversations the call changes: the open one its action is on, and each one it names.
+    pub session_ids: Vec<String>,
     /// The conversation whose agent makes the call.
     pub conversation: Option<String>,
 }
@@ -396,7 +408,9 @@ impl Request {
             representative: field("representative")?,
             action: field("action")?.ok_or_else(|| refused("action", "is required"))?,
             project_id: field("projectId")?,
-            session_id: field("sessionId")?,
+            session_ids: v
+                .get("sessionIds")
+                .map_or_else(|| Ok(Vec::new()), |ids| texts("sessionIds", ids))?,
             conversation: field("conversation")?,
         })
     }
@@ -459,8 +473,9 @@ fn undelegated(request: &Request, kind: Option<ActionKind>) -> Answer {
 ///
 /// The covering delegation scoped most narrowly decides, and of those equally narrow, the one with
 /// the narrower level. A read or a move of the screen runs at every level; a change is refused at
-/// `read`, drafted at `draft`, asked at `approve` and run at `execute`, except a change that
-/// cannot be undone, which is asked.
+/// `read`, drafted at `draft`, asked at `approve` and run at `execute`. A change that cannot be undone
+/// is asked at `execute` too, unless the delegation covers those; one of a kind not known is always
+/// asked.
 #[must_use]
 pub fn decide(
     delegations: &[Delegation],
@@ -486,14 +501,17 @@ pub fn decide(
             ..undelegated(request, kind)
         };
     }
-    let destructive = kind != Some(ActionKind::Write);
+    let runs = match kind {
+        Some(ActionKind::Destructive) => d.irreversible,
+        other => other.is_some(),
+    };
     let (authority, why) = match d.level {
         Level::Read => (Authority::Refuse, "allows guidance only"),
         Level::Draft => (Authority::Draft, "drafts changes for the person to send"),
         Level::Approve => (Authority::Ask, "asks the person before each change"),
-        Level::Execute if destructive => (
+        Level::Execute if !runs => (
             Authority::Ask,
-            "never runs a change that cannot be undone without the person",
+            "asks the person before a change that cannot be undone",
         ),
         Level::Execute => (Authority::Run, "runs this change for the person"),
     };
@@ -519,7 +537,7 @@ mod tests {
             representative: Some("ada".into()),
             action: action.into(),
             project_id: Some("p1".into()),
-            session_id: Some("s1".into()),
+            session_ids: vec!["s1".into()],
             conversation: Some("c1".into()),
         }
     }
@@ -677,13 +695,100 @@ mod tests {
                 ..request("runs.stop")
             },
             Request {
-                session_id: Some("s2".into()),
+                session_ids: vec!["s2".into()],
                 ..request("runs.stop")
             },
             request("plan.start"),
         ] {
             assert_eq!(run(&other), Authority::Ask, "{other:?}");
         }
+    }
+
+    #[test]
+    fn the_conversations_picked_limit_only_what_changes_a_conversation() {
+        let d = granted(
+            "d1",
+            &json!({ "representative": "ada", "projects": ["p1"], "sessions": ["s1"], "level": "execute" }),
+        );
+        let all = [d];
+        let run = |ids: &[&str], project: &str| {
+            let r = Request {
+                session_ids: ids.iter().map(|&id| id.to_owned()).collect(),
+                project_id: Some(project.into()),
+                ..request("plan.change-item")
+            };
+            decided(&all, &r, ActionKind::Write).0
+        };
+        assert_eq!(
+            run(&[], "p1"),
+            Authority::Run,
+            "a plan is in no conversation"
+        );
+        assert_eq!(run(&[], "p2"), Authority::Ask, "another project");
+        assert_eq!(run(&["s1"], "p1"), Authority::Run);
+        assert_eq!(run(&["s2"], "p1"), Authority::Ask);
+        assert_eq!(
+            run(&["s1", "s2"], "p1"),
+            Authority::Ask,
+            "one is not picked"
+        );
+    }
+
+    #[test]
+    fn what_cannot_be_undone_runs_only_where_the_person_said_so() {
+        let change = |on: bool, level: Level| {
+            granted(
+                "d1",
+                &json!({ "representative": "ada", "projects": ["p1"], "actions": ["drafts.drop"], "irreversible": on, "level": level.key() }),
+            )
+        };
+        let r = request("drafts.drop");
+        let asked = |d: Delegation, r: &Request, kind: Option<ActionKind>| {
+            decide(&[d], r, kind, false, NOW).authority
+        };
+        let lasting = Some(ActionKind::Destructive);
+        assert_eq!(
+            asked(change(false, Level::Execute), &r, lasting),
+            Authority::Ask
+        );
+        assert_eq!(
+            asked(change(true, Level::Execute), &r, lasting),
+            Authority::Run
+        );
+        assert_eq!(
+            asked(change(true, Level::Approve), &r, lasting),
+            Authority::Ask
+        );
+        assert_eq!(
+            asked(change(true, Level::Execute), &r, None),
+            Authority::Ask
+        );
+        let elsewhere = Request {
+            project_id: Some("p2".into()),
+            ..r.clone()
+        };
+        assert_eq!(
+            asked(change(true, Level::Execute), &elsewhere, lasting),
+            Authority::Ask
+        );
+        assert_eq!(
+            asked(
+                change(true, Level::Execute),
+                &request("plan.delete"),
+                lasting
+            ),
+            Authority::Ask
+        );
+        let mut before = change(false, Level::Execute).to_json();
+        before
+            .as_object_mut()
+            .expect("an object")
+            .remove("irreversible");
+        assert!(
+            !Delegation::from_json(&before)
+                .expect("a kept record")
+                .irreversible
+        );
     }
 
     #[test]
@@ -786,6 +891,7 @@ mod tests {
             json!({ "projects": "p1" }),
             json!({ "projects": [""] }),
             json!({ "decisions": "yes" }),
+            json!({ "irreversible": "yes" }),
             json!({ "until": "tomorrow" }),
             json!({ "role": "admin" }),
         ] {

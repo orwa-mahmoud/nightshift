@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { overviewOf } from "../../../test/agents";
-import { stubFetch } from "../../../test/fetch-stub";
+import { NO_PERMISSIONS, stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { emptyShift } from "../../../test/shift";
 import { PausedShift } from "./PausedShift";
@@ -22,6 +22,7 @@ describe("a paused shift", () => {
   const open = (answer: (trusted: boolean) => Response) => {
     const sent: unknown[] = [];
     stubFetch(({ url, method, body }) => {
+      if (url.includes("/permissions?")) return Response.json(NO_PERMISSIONS);
       if (method === "POST" && url === "/api/projects/p1/shifts/night/resume") {
         sent.push(body);
         return answer((body as { trustFolder?: boolean }).trustFolder === true);
@@ -70,8 +71,6 @@ describe("a paused shift", () => {
     ["a running shift", { state: SHIFT_STATES.armed, pause: null }],
     ["a filed shift that kept open work", { place: SHIFT_PLACES.filed, archive: "night", pause: null }],
     ["one agent that was stopped", { role: "reviewer", parentId: "day", pause: null }],
-    ["a shift a teammate started", { state: SHIFT_STATES.notArmed, elsewhere: { by: "Alice Reed" }, pause: null }],
-    ["one a teammate worked on", { state: SHIFT_STATES.notArmed, elsewhere: { by: null }, pause: null, ticked: 1 }],
   ])("offers neither Start nor Resume on %s", (_, over) => {
     open(() => new Response(null, { status: HTTP_STATUS.notFound }));
     renderPaused(<PausedShift projectId="p1" shift={{ ...paused, ...over }} />);

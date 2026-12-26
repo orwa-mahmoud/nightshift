@@ -5,20 +5,26 @@
 //! file and holds for them alone. A plan's own file becomes its shift's when the plan starts. A shift
 //! that is done shows the values it worked by, and none changes.
 
+mod permissions;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::policy::ShiftPolicy;
+use nightshift_domain::profile::{kept_with, Profile};
 use nightshift_domain::rule_effect::{self, At, Need};
 use nightshift_domain::rule_schema::{self, Kind, Leaf, Rule};
 use serde_json::{Map, Value};
 
+use crate::profile::Says;
 use crate::rule_change::{self, Changed, Scope};
 use crate::rule_values::{built_in, path_base, shipped};
 use crate::site::Site;
 use crate::{
     attestation, cast, filed_shift, plan_choice, plans, prefs, profile, rules_loader, work_target,
 };
+
+pub use permissions::{permissions, By, Choosing, Permission, Permissions};
 
 /// What the rules file records of the entries a plan took from the catalogs: records the app
 /// writes, not settings a person chooses.
@@ -58,7 +64,7 @@ impl Place {
 pub enum Source {
     /// The plan's or the shift's own.
     Own,
-    /// The permission the profile in force sets.
+    /// What the profile in force says.
     Profile,
     /// The project's rules.
     Project,
@@ -93,6 +99,8 @@ pub struct Row {
     pub project: Option<Value>,
     /// The value Nightshift ships with, also one that is only written into the project's rules.
     pub built_in: Option<Value>,
+    /// What the project's profile adds to the project's own value, which a shift follows with it.
+    pub adds: Option<String>,
     /// It can be changed at this place.
     pub changeable: bool,
     /// The choices it counts together with, each a setting of the same view.
@@ -212,20 +220,33 @@ fn site_of(site: &Site, place: &Place) -> Site {
 type Said = (Value, Source);
 
 impl Held {
-    /// The profile in force.
-    fn profile(&self, schema: &Value) -> Option<String> {
+    /// The profile in force; what a plan's leaves out is as the project's has it.
+    fn profile(&self, site: &Site, schema: &Value) -> Option<Profile> {
         let mut docs = vec![&self.own];
         docs.extend(&self.between);
         docs.push(&self.project);
-        let named = rule_schema::find(schema, profile::RULE)?.among(&docs)?;
-        Some(named.as_str()?.trim().to_owned()).filter(|key| !key.is_empty())
+        let rule = rule_schema::find(schema, profile::RULE)?;
+        let named = |docs: &[&Map<String, Value>]| {
+            let key = rule.among(docs)?.as_str()?.trim().to_owned();
+            (!key.is_empty()).then_some(key)
+        };
+        let project = named(&[&self.project]);
+        profile::of_rules_named(site, named(&docs).as_deref(), project.as_deref())
     }
 
-    /// What answers for `rule` when the place says nothing of it: `permission` is what the profile in
+    /// What answers for `rule` when the place says nothing of it: `says` is what the profile in
     /// force says, which answers before the project's rules.
-    fn follows(&self, rule: &Rule, permission: Option<&str>) -> Option<Said> {
+    fn follows(&self, rule: &Rule, says: Option<&Says>) -> Option<Said> {
         let mut docs: Vec<&Map<String, Value>> = self.between.iter().collect();
-        if let Some(word) = permission {
+        if let Some(says) = says {
+            let word = match says {
+                Says::Is(word) => word.clone(),
+                Says::Adds(added) => {
+                    let own = rule.among(&[&self.project]);
+                    let own = own.as_ref().and_then(Value::as_str).unwrap_or_default();
+                    kept_with(&rule.name(), own, added)
+                }
+            };
             return Some(
                 rule.among(&docs)
                     .map_or((word.into(), Source::Profile), |v| (v, Source::Project)),
@@ -275,14 +296,14 @@ fn known_choices(site: &Site, mut leaf: Leaf) -> Leaf {
 }
 
 /// The setting `leaf` as `place` has it; `None` for one of a shift that is done whose value is not
-/// known any more.
-fn row(
-    place: &Place,
-    held: &Held,
-    leaf: Leaf,
-    rule: &Rule,
-    permission: Option<&str>,
-) -> Option<Row> {
+/// known any more. `says` is what the profile in force says of it.
+fn row(place: &Place, held: &Held, leaf: Leaf, rule: &Rule, says: Option<&Says>) -> Option<Row> {
+    // What the project keeps itself stays its own to change, beside what its profile adds.
+    let adds = match says {
+        Some(Says::Adds(added)) if *place == Place::Project => Some(added.clone()),
+        _ => None,
+    };
+    let says = says.filter(|_| adds.is_none());
     // A shift started from a plan takes some values from the plan alone.
     let of_its_plan = match place {
         Place::Plan(_) => rule_effect::of_a_plan(&leaf.name),
@@ -293,7 +314,7 @@ fn row(
     let built_in = of_its_plan
         .or_else(|| built_in(rule))
         .filter(|v| !v.is_null());
-    let follows = held.follows(rule, permission).filter(|_| !alone);
+    let follows = held.follows(rule, says).filter(|_| !alone);
     let owned = held.owns(rule);
     let frozen = held.frozen(&leaf, rule).filter(|_| !alone);
     if held.partly && !alone && owned.is_none() && frozen.is_none() && follows.is_none() {
@@ -324,6 +345,7 @@ fn row(
         source,
         project,
         built_in: built_in.or_else(|| shipped(rule)),
+        adds,
         changeable,
         needs: Vec::new(),
         counts: true,
@@ -338,17 +360,19 @@ pub fn view(site: &Site, place: &Place) -> Result<View, String> {
     let site = site_of(site, place);
     let schema = rule_change::schema()?;
     let held = held(&site, place)?;
-    let chosen = held.profile(&schema);
-    let permission = |name: &str| {
-        let category = profile::category_of(name)?;
-        profile::permission(&site, chosen.as_deref()?, category)
-    };
+    let chosen = held.profile(&site, &schema);
     let every: Vec<Row> = rule_schema::leaves(&schema, &RECORDS)
         .into_iter()
         .filter_map(|leaf| {
             let rule = rule_schema::find(&schema, &leaf.name)?;
-            let says = permission(&leaf.name);
-            row(place, &held, known_choices(&site, leaf), &rule, says)
+            let says = chosen.as_ref().and_then(|p| profile::says(p, &leaf.name));
+            row(
+                place,
+                &held,
+                known_choices(&site, leaf),
+                &rule,
+                says.as_ref(),
+            )
         })
         .collect();
     let value = |name: &str| {
@@ -429,7 +453,8 @@ pub fn set(
     }
     match place {
         Place::Project => {
-            if let Some((profile, word)) = text.and_then(|_| profile::decides(site, name)) {
+            let decided = text.and_then(|_| profile::of_project_says(site, name));
+            if let Some((profile, Says::Is(word))) = decided {
                 return Err(format!(
                     "the project's profile {profile} says {word} for {name}; change it in the profile, or choose another profile"
                 ));

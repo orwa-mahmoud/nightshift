@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
 use nightshift_domain::made_again::{
-    filled, is_hashed, is_marked, is_named_so, is_secret, keeps_all, may_be_kept,
+    filled, is_a_result, is_hashed, is_marked, is_named_so, is_secret, keeps_all, may_be_kept,
     stands_as_a_tools, Filled,
 };
 
@@ -104,6 +104,20 @@ pub struct Known {
     pub copies: Vec<String>,
     /// Files in folders with the name of build output that its agent wrote with a tool for files.
     pub edits: HashSet<String>,
+    /// Files and folders the project says it makes again, without a slash at the end.
+    pub again: Vec<String>,
+}
+
+impl Known {
+    /// Whether the project makes `path` again: it is one of those it lists, or inside one.
+    #[must_use]
+    pub fn makes_again(&self, path: &str) -> bool {
+        let path = path.trim_end_matches('/');
+        self.again.iter().any(|listed| {
+            path.strip_prefix(listed.as_str())
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        })
+    }
 }
 
 /// The names in the folder `dir`; none when it cannot be read.
@@ -133,6 +147,8 @@ pub struct Ignored<'a> {
     checkout: &'a Path,
     known: &'a Known,
     until: Instant,
+    /// Reports and results in a build's output are kept too.
+    results: bool,
     committed: OnceCell<HashMap<String, Vec<PathBuf>>>,
 }
 
@@ -206,8 +222,16 @@ impl<'a> Ignored<'a> {
             checkout,
             known,
             until: Instant::now() + time,
+            results: false,
             committed: OnceCell::new(),
         }
+    }
+
+    /// Keeps the reports and the results in a build's output as well.
+    #[must_use]
+    pub const fn with_results(mut self) -> Self {
+        self.results = true;
+        self
     }
 
     /// The files in the ignored folder `entry` that may be somebody's, and the repositories in it
@@ -339,7 +363,11 @@ impl<'a> Ignored<'a> {
         } else {
             here.filled
         };
-        if !here.kept && !may_be_kept(name, within, &here.up) {
+        let result = self.results && within == Filled::Output && here.installed.is_none();
+        let kept = here.kept
+            || may_be_kept(name, within, &here.up)
+            || result && is_a_result(name, &here.up);
+        if !kept {
             return false;
         }
         if let Some(installed) = here.installed {

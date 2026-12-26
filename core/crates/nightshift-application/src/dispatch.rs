@@ -365,12 +365,11 @@ fn select_shift(ws: &Path) {
         return;
     };
     let own = site.for_session(&session);
-    // The project's only shift may have come with a pull, or be what one left behind when it was
-    // filed, and nobody here is on either.
+    // The project's only shift folder may be what one left behind when a pull filed it.
     let told = own.layout().named_shift.is_some();
-    let shift = own.selected_shift().filter(|s| {
-        told || !(shifts::left_behind(&site, s) || shifts::from_another_clone(&site, s))
-    });
+    let shift = own
+        .selected_shift()
+        .filter(|s| told || !shifts::left_behind(&site, s));
     if let Some(shift) = shift {
         std::env::set_var("NIGHTSHIFT_SHIFT", shift);
     }

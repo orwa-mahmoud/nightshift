@@ -1,15 +1,19 @@
 import type { ColumnInput } from "@adapttable/mantine";
-import type { FiledShift } from "@contracts/history";
+import type { DeliverySummary, FiledShift } from "@contracts/history";
 import type { ShiftSummary } from "@contracts/shifts";
 import { AGENT_ROLES, SHIFT_PLACES } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
-import { Anchor, Badge, Group, Stack, Text } from "@mantine/core";
+import { Anchor, Badge, Button, Group, Stack, Text } from "@mantine/core";
 import { fillPath } from "@shared/api/paths";
 import { useFormat } from "@shared/format";
+import { DELETE_KINDS, DeleteFiled, type DeleteKind } from "@shared/history/DeleteFiled";
+import { DeliverySummaryView } from "@shared/history/DeliverySummaries";
+import { bytesOfFolder, useLogs, useOriginals } from "@shared/history/retention";
 import { InlineText } from "@shared/markdown/InlineText";
 import { projectTabPath } from "@shared/project-tabs";
 import { useProjectHistory } from "@shared/records/api";
 import { READER_SURFACES, type RecordEntry, RecordReader } from "@shared/records/RecordReader";
+import { Fact } from "@shared/records/RecordPart";
 import { HistoryEntryCards } from "@shared/records/SummaryCards";
 import { CardTitle } from "@shared/table/CardTitle";
 import { CatalogTable } from "@shared/table/CatalogTable";
@@ -27,6 +31,10 @@ import { DATE_COLUMNS, dateColumns, doneShare, itemsOf, ShiftCard, ShiftModels, 
 
 const NO_SHIFTS: readonly ShiftSummary[] = [];
 const NO_ENTRIES: readonly FiledShift[] = [];
+const NO_SUMMARIES: readonly DeliverySummary[] = [];
+
+/** The archive folder a row belongs to. */
+const folderOf = (row: ArchiveRow): string | null => row.shift?.archive ?? row.entry?.folder ?? null;
 
 /** The day a shift was archived, or that it is not on record. */
 const FiledDay = ({ day }: Readonly<{ day: string | null }>) => {
@@ -40,9 +48,27 @@ const FiledDay = ({ day }: Readonly<{ day: string | null }>) => {
 };
 
 /** What is left of a filed shift: all of its records, or its summary alone. */
-const Details = ({ row }: Readonly<{ row: ArchiveRow }>) => {
+const Details = ({ row, summary }: Readonly<{ row: ArchiveRow; summary: DeliverySummary | null }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
-  if (row.shift !== null) return <StandingBadge shift={row.shift} />;
+  if (row.shift !== null) {
+    return (
+      <Group gap={8} wrap="nowrap" style={{ flex: "none" }}>
+        {summary !== null && (
+          <Badge variant="light" color={summary.missing.length === 0 ? "teal" : "orange"} tt="none" data-testid="summarized">
+            {t("archive.summarized")}
+          </Badge>
+        )}
+        <StandingBadge shift={row.shift} />
+      </Group>
+    );
+  }
+  if (summary !== null) {
+    return (
+      <Badge variant="default" tt="none" style={{ flex: "none" }} data-testid="records-deleted">
+        {t("archive.recordsDeleted")}
+      </Badge>
+    );
+  }
   return (
     <Badge variant="default" tt="none" style={{ flex: "none" }} data-testid="summary-only">
       {t("archive.summaryOnly")}
@@ -52,6 +78,26 @@ const Details = ({ row }: Readonly<{ row: ArchiveRow }>) => {
 
 /** The title of a filed shift, as the table shows it. */
 const ArchiveTitle = ({ title }: Readonly<{ title: string }>) => <InlineText text={title} />;
+
+/** The goal and the outcome the history index kept of a filed shift, when it has them. */
+const EntryFacts = ({ entry }: Readonly<{ entry: FiledShift | null }>) => {
+  const { t } = useTranslation(NAMESPACES.history);
+  if (entry === null || (entry.objective === null && entry.outcome === null)) return null;
+  return (
+    <Stack gap={4}>
+      {entry.objective !== null && (
+        <Fact label={t("entry.fields.objective")}>
+          <InlineText text={entry.objective} />
+        </Fact>
+      )}
+      {entry.outcome !== null && (
+        <Fact label={t("entry.fields.outcome")}>
+          <InlineText text={entry.outcome} />
+        </Fact>
+      )}
+    </Stack>
+  );
+};
 
 /** The day a filed shift was archived; a dash when it is not on record. */
 const ArchiveWhen = ({ day }: Readonly<{ day: string | null }>) => {
@@ -81,10 +127,10 @@ const ArchiveWorking = ({ shift }: Readonly<{ shift: ShiftSummary | null }>) => 
 const ArchiveModels = ({ shift }: Readonly<{ shift: ShiftSummary | null }>) => (shift === null ? "—" : <ShiftModels shift={shift} />);
 
 /** The table's columns for filed shifts. */
-const archiveColumns = (t: TFunction<typeof NAMESPACES.shifts>): ColumnInput<ArchiveRow>[] => [
+const archiveColumns = (t: TFunction<typeof NAMESPACES.shifts>, summaryOf: (row: ArchiveRow) => DeliverySummary | null): ColumnInput<ArchiveRow>[] => [
   { key: "title", header: t("columns.title"), sortable: true, sortValue: (row) => row.title, accessor: (row) => <ArchiveTitle title={row.title} /> },
   { key: "day", header: t("columns.when"), sortable: true, sortValue: (row) => row.orderedOn ?? "", accessor: (row) => <ArchiveWhen day={row.archivedOn} /> },
-  { key: "details", header: t("columns.state"), accessor: (row) => <Details row={row} /> },
+  { key: "details", header: t("columns.state"), accessor: (row) => <Details row={row} summary={summaryOf(row)} /> },
   {
     key: "done",
     header: t("columns.items"),
@@ -97,21 +143,121 @@ const archiveColumns = (t: TFunction<typeof NAMESPACES.shifts>): ColumnInput<Arc
   { key: "models", header: t("columns.models"), accessor: ({ shift }) => <ArchiveModels shift={shift} /> },
 ];
 
-const ArchiveCard = ({ row }: Readonly<{ row: ArchiveRow }>) => {
+interface CardLook {
+  readonly summary: DeliverySummary | null;
+  readonly recordsBytes: number | null;
+  readonly logsBytes: number | null;
+  readonly recordsReady: boolean;
+  readonly logsReady: boolean;
+  readonly onOpenSummary: (folder: string) => void;
+  readonly onDelete: (folder: string, kind: DeleteKind) => void;
+}
+
+/** What a summarized card says, and what can be deleted of it. */
+const CardActions = ({ folder, look }: Readonly<{ folder: string; look: CardLook }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
-  if (row.shift !== null) return <ShiftCard shift={row.shift}><FiledDay day={row.archivedOn} /></ShiftCard>;
+  const format = useFormat();
+  const { summary, recordsBytes, logsBytes, recordsReady, logsReady } = look;
+  const whole = summary !== null && summary.missing.length === 0 && summary.records !== null;
+  const missing = summary !== null && summary.missing.length > 0;
+  return (
+    <Stack gap="xs" onClick={(event) => { event.stopPropagation(); }}>
+      {(summary?.records ?? null) !== null && (
+        <Group gap="xs">
+          <Badge
+            component="button"
+            type="button"
+            variant="light"
+            color={whole ? "teal" : "orange"}
+            tt="none"
+            style={{ cursor: "pointer" }}
+            data-testid="summarized"
+            onClick={() => { look.onOpenSummary(folder); }}
+          >
+            {t("archive.summarized")}
+          </Badge>
+        </Group>
+      )}
+      {missing && (
+        <Stack gap={2} data-testid="summary-missing">
+          <Text size="sm" c="orange">{t("archive.missing")}</Text>
+          {summary.missing.map((item) => (
+            <Text key={item} size="sm" c="dimmed"><InlineText text={item} /></Text>
+          ))}
+        </Stack>
+      )}
+      {whole && recordsReady && recordsBytes !== null && recordsBytes > 0 && (
+        <Text size="sm" data-testid="records-tip">
+          {t("archive.canDelete", { size: format.bytes(recordsBytes) })}
+        </Text>
+      )}
+      {logsReady && logsBytes !== null && logsBytes > 0 && (
+        <Text size="sm" data-testid="logs-tip">
+          {t("archive.logsFree", { size: format.bytes(logsBytes) })}
+        </Text>
+      )}
+      <Group gap="xs">
+        {whole && recordsReady && (
+          <Button size="xs" color="red" variant="light" onClick={() => { look.onDelete(folder, DELETE_KINDS.records); }}>
+            {t("archive.deleteRecords")}
+          </Button>
+        )}
+        {logsReady && logsBytes !== null && logsBytes > 0 && (
+          <Button size="xs" variant="default" onClick={() => { look.onDelete(folder, DELETE_KINDS.logs); }}>
+            {t("archive.deleteLogs")}
+          </Button>
+        )}
+      </Group>
+    </Stack>
+  );
+};
+
+const ArchiveCard = ({ row, look }: Readonly<{ row: ArchiveRow; look: CardLook }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const folder = folderOf(row);
+  const actions = folder === null ? null : <CardActions folder={folder} look={look} />;
+  if (row.shift !== null) {
+    return (
+      <ShiftCard shift={row.shift} actions={actions}>
+        <FiledDay day={row.archivedOn} />
+        <EntryFacts entry={row.entry} />
+      </ShiftCard>
+    );
+  }
   return (
     <Stack gap="xs" data-testid="archive-entry">
       <Group justify="space-between" wrap="nowrap" align="flex-start">
         <CardTitle fw={600} lineClamp={2}>
           <InlineText text={row.title} />
         </CardTitle>
-        <Details row={row} />
+        <Details row={row} summary={look.summary} />
       </Group>
       <FiledDay day={row.archivedOn} />
-      <Text size="sm" lineClamp={3}>
-        <InlineText text={row.entry?.outcome ?? t("archive.recordsGone")} />
-      </Text>
+      <EntryFacts entry={row.entry} />
+      {look.summary !== null && (
+        <Text size="sm">
+          {t("archive.recordsDeleted")}{" "}
+          {folder !== null && (
+            <Anchor
+              component="button"
+              type="button"
+              size="sm"
+              onClick={(event) => {
+                event.stopPropagation();
+                look.onOpenSummary(folder);
+              }}
+            >
+              {t("archive.openSummary")}
+            </Anchor>
+          )}
+        </Text>
+      )}
+      {look.summary === null && (row.entry?.outcome ?? null) === null && (
+        <Text size="sm" lineClamp={3}>
+          {t("archive.recordsGone")}
+        </Text>
+      )}
+      {actions}
     </Stack>
   );
 };
@@ -125,13 +271,25 @@ export const ArchivePanel = ({ projectId }: Readonly<{ projectId: string }>) => 
   const navigate = useNavigate();
   const shifts = useShifts(projectId);
   const history = useProjectHistory(projectId);
+  const originals = useOriginals(projectId, history.data !== undefined);
+  const logs = useLogs(projectId, history.data !== undefined);
   const all = shifts.data?.shifts ?? NO_SHIFTS;
   const entries = history.data?.entries ?? NO_ENTRIES;
+  const summaries = history.data?.summaries ?? NO_SUMMARIES;
   const rows = useMemo(() => {
     const filed = all.filter((shift) => shift.role === AGENT_ROLES.coordinator && shift.place === SHIFT_PLACES.filed);
     return archiveRows(filed.map((shift) => withAgents(shift, all)), entries);
   }, [all, entries]);
+  const summaryOf = useCallback(
+    (row: ArchiveRow) => {
+      const folder = folderOf(row);
+      return folder === null ? null : (summaries.find((one) => one.folder === folder) ?? null);
+    },
+    [summaries],
+  );
   const [openEntry, setOpenEntry] = useState<string | null>(null);
+  const [openSummary, setOpenSummary] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<{ folder: string; kind: DeleteKind } | null>(null);
   const open = useCallback(
     (row: ArchiveRow) => {
       if (row.shift === null) setOpenEntry(row.key);
@@ -139,14 +297,33 @@ export const ArchivePanel = ({ projectId }: Readonly<{ projectId: string }>) => 
     },
     [navigate, projectId],
   );
-  const columns = useMemo(() => archiveColumns(t), [t]);
-  const card = useCallback((row: ArchiveRow) => <ArchiveCard row={row} />, []);
+  const columns = useMemo(() => archiveColumns(t, summaryOf), [t, summaryOf]);
+  const lookOf = useCallback(
+    (row: ArchiveRow): CardLook => {
+      const folder = folderOf(row);
+      const recordsReady = originals.data !== undefined;
+      const logsReady = logs.data !== undefined;
+      return {
+        summary: summaryOf(row),
+        recordsBytes: folder === null || originals.data === undefined ? null : bytesOfFolder(originals.data.candidates, folder),
+        logsBytes: folder === null || logs.data === undefined ? null : bytesOfFolder(logs.data.candidates, folder),
+        recordsReady,
+        logsReady,
+        onOpenSummary: setOpenSummary,
+        onDelete: (one, kind) => { setDeleting({ folder: one, kind }); },
+      };
+    },
+    [summaryOf, originals.data, logs.data],
+  );
+  const card = useCallback((row: ArchiveRow) => <ArchiveCard row={row} look={lookOf(row)} />, [lookOf]);
   const indexPath = history.data?.indexPath ?? null;
-  const delivered = useMemo(() => new Set((history.data?.summaries ?? []).map((summary) => summary.folder)), [history.data]);
-  const summaries = useMemo<readonly RecordEntry[]>(
+  const delivered = useMemo(() => new Set(summaries.map((summary) => summary.folder)), [summaries]);
+  const gone = useMemo<readonly RecordEntry[]>(
     () => rows.flatMap(({ key, title, shift, entry }) => (shift !== null || entry === null ? [] : [{ key, title, filePath: indexPath, render: () => <SummaryLeft projectId={projectId} entry={entry} delivered={delivered.has(entry.folder)} /> }])),
     [projectId, rows, indexPath, delivered],
   );
+  const opened = summaries.find((one) => one.folder === openSummary) ?? null;
+  const deletingRow = deleting === null ? null : rows.find((row) => folderOf(row) === deleting.folder) ?? null;
   return (
     <QueryState
       isPending={shifts.isPending || history.isPending}
@@ -159,7 +336,27 @@ export const ArchivePanel = ({ projectId }: Readonly<{ projectId: string }>) => 
       ) : (
         <CatalogTable<ArchiveRow> tableId={`archive-${projectId}`} label={t("archive.table")} rows={rows} rowKey={(row) => row.key} onRowClick={open} columns={columns} card={card} highestFirst={DATE_COLUMNS} />
       )}
-      <RecordReader projectId={projectId} entries={summaries} openKey={openEntry} onOpen={setOpenEntry} surface={READER_SURFACES.dialog} />
+      <RecordReader projectId={projectId} entries={gone} openKey={openEntry} onOpen={setOpenEntry} surface={READER_SURFACES.dialog} />
+      {opened !== null && (
+        <RecordReader
+          projectId={projectId}
+          entries={[{ key: opened.folder, title: opened.title === "" ? opened.folder : opened.title, filePath: opened.path, render: () => <DeliverySummaryView projectId={projectId} summary={opened} /> }]}
+          openKey={opened.folder}
+          onOpen={(key) => { setOpenSummary(key); }}
+          surface={READER_SURFACES.dialog}
+        />
+      )}
+      {deleting !== null && deletingRow !== null && folderOf(deletingRow) !== null && (
+        <DeleteFiled
+          projectId={projectId}
+          folder={deleting.folder}
+          title={deletingRow.title}
+          kind={deleting.kind}
+          summary={summaryOf(deletingRow)}
+          opened
+          onClose={() => { setDeleting(null); }}
+        />
+      )}
     </QueryState>
   );
 };

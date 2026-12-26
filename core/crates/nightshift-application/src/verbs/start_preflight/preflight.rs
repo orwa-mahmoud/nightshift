@@ -276,6 +276,20 @@ impl Main<'_> {
         }
     }
 
+    /// What the shift may do and who says so, for the person who starts it.
+    fn may_do(&self, v: &mut Verdicts) {
+        use nightshift_infra::settings_view::{permissions, Choosing, Place};
+        let Some(shift) = self.site.selected_shift().filter(|_| self.rules_ok) else {
+            return;
+        };
+        match permissions(&self.site, &Place::Shift(shift), Choosing::default()) {
+            Ok(found) => v.ok(&format!("may-do {}", found.line())),
+            Err(why) => v.warn(&format!(
+                "may-do what the shift may do cannot be said: {why}"
+            )),
+        }
+    }
+
     /// The gates of the punch list: the lines that are one command alone, in list order, then the rest.
     fn gate_lines(&self, repositories: &[Repository]) -> Vec<(Option<String>, String)> {
         let text = self.punch_text().unwrap_or_default();
@@ -425,12 +439,13 @@ pub fn run(site: Site, host_root: PathBuf, o: &Opts, v: &mut Verdicts) -> u8 {
         return code;
     }
     m.rules(v);
-    m.pulled(v);
+    m.pulled(o.dry_run, v);
     m.provisioning(v);
     m.policy(v);
     m.work(v);
     super::characters::check(&m.site, v);
     m.host_notes(v);
+    m.may_do(v);
     m.gates_named(v);
     m.gate_baseline(v);
     m.conversation_size(v);

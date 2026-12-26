@@ -173,7 +173,7 @@ impl ProjectUse {
     #[must_use]
     pub fn json(&self) -> Value {
         let disk = match self.disk {
-            Known::Measured { bytes, at } => json!({ "bytes": bytes, "at": at }),
+            Known::Measured { bytes, at, .. } => json!({ "bytes": bytes, "at": at }),
             Known::Unmeasured | Known::Failed(_) => Value::Null,
         };
         json!({

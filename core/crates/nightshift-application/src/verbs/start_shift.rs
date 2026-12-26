@@ -246,7 +246,11 @@ impl Run<'_> {
             let relayed = kinds.iter().any(|p| line.starts_with(p))
                 || (name == "worktree" && line.starts_with("ok worktree "))
                 || (name == "snapshot" && line.starts_with("ok character "))
-                || (name == "preflight" && line.starts_with("ok resume "));
+                || (name == "preflight"
+                    && ["ok resume ", "ok pulled ", "ok may-do "]
+                        .iter()
+                        .any(|p| line.starts_with(p)))
+                || (name == "worktree" && line.starts_with("ok record "));
             if relayed {
                 println!("{line}");
             }
@@ -326,7 +330,8 @@ impl Run<'_> {
             }
         };
         let extras = [plan_record::shift_field(&self.name)];
-        if plan_record::append(&record, &self.snapshot, "started", &who, &extras).is_ok() {
+        if plan_record::append(&record, &self.snapshot, plan_record::STARTED, &who, &extras).is_ok()
+        {
             ok(&format!("record started by {who}"));
         } else {
             warn(&format!(

@@ -1,7 +1,7 @@
-import type { CleanHistoryEntry, CleanPass, CleanRequest, ProjectHealth, LeftWorktreesResponse, RepairResponse, SupportFile as SavedSupportFile, WorktreeRemoval } from "@contracts/health";
+import type { BuildCleared, BuildClearing, CleanHistoryEntry, CleanPass, CleanRequest, ProjectHealth, RepairResponse, SupportFile as SavedSupportFile } from "@contracts/health";
 import { HEALTH_PATHS, HEALTH_STATES } from "@contracts/health";
 import { PROJECT_STATES, type ProjectSummary } from "@contracts/projects";
-import type { Cleaning, CleaningAnswer, PromoteAnswer, PromoteRequest, PulledAcceptance, Room, SharingChange, SharingChangeAnswer, SharingState } from "@contracts/sharing";
+import type { Cleaning, CleaningAnswer, PromoteAnswer, PromoteRequest, Room, SharingChange, SharingChangeAnswer, SharingState } from "@contracts/sharing";
 import { SHARING_PATHS } from "@contracts/sharing";
 import { PERSON_CLICK } from "@shared/delegation/api";
 import { QUERY_KEYS } from "@core/constants";
@@ -43,13 +43,11 @@ export const useHealth = () => {
 export const useProjectHealth = (projectId: string) =>
   useQuery(projectHealthQuery(projectId));
 
+/** Clears what a build makes again in one worktree; the worktree itself stays. */
+export const clearBuild = (projectId: string, path: string) =>
+  sendJson<BuildCleared>(fillPath(HEALTH_PATHS.storage, { projectId }), "POST", { path } satisfies BuildClearing);
+
 const runRepair = (projectId: string, fix: readonly string[]) => sendJson<RepairResponse>(fillPath(HEALTH_PATHS.repairs, { projectId }), "POST", { fix });
-
-/** The worktrees the project's shifts left. */
-export const useLeftWorktrees = (projectId: string) =>
-  useQuery({ queryKey: QUERY_KEYS.leftWorktrees(projectId), queryFn: ({ signal }) => getJson<LeftWorktreesResponse>(fillPath(HEALTH_PATHS.worktrees, { projectId }), signal) });
-
-export const removeWorktree = (projectId: string, path: string) => sendJson<WorktreeRemoval>(fillPath(HEALTH_PATHS.worktrees, { projectId }), "POST", { path });
 
 /** Saves a support file in the project. It is sent nowhere. */
 export const saveSupportFile = (projectId: string) => sendJson<SavedSupportFile>(fillPath(HEALTH_PATHS.support, { projectId }), "POST", {});
@@ -91,9 +89,6 @@ export const useSharing = (projectId: string) => useQuery({ queryKey: QUERY_KEYS
 /** A change of sharing: its preview, or with `apply` the managed ignore block rewritten. Nothing is staged either way. */
 export const changeSharing = (projectId: string, change: SharingChange) =>
   sendJson<SharingChangeAnswer>(fillPath(SHARING_PATHS.change, { projectId }), "POST", change, undefined, change.apply ? PERSON_CLICK : {});
-
-/** Accepts pulled rules, plans or catalogs, so they bind from now on: the person's own click only. */
-export const acceptPulled = (projectId: string, acceptance: PulledAcceptance) => sendJson<SharingState>(fillPath(SHARING_PATHS.accept, { projectId }), "POST", acceptance, undefined, PERSON_CLICK);
 
 /** Writes the records chosen without what names the person's computer: the person's own click only. */
 export const cleanRecords = (projectId: string, cleaning: Cleaning) => sendJson<CleaningAnswer>(fillPath(SHARING_PATHS.clean, { projectId }), "POST", cleaning, undefined, PERSON_CLICK);

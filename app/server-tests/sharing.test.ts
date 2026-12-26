@@ -107,14 +107,10 @@ describe("sharing and the room from the app", () => {
     await git("pull", "-q", "--ff-only", theirs, "HEAD");
   };
 
-  it("accepts pulled instructions into the room, gives the room its history and previews a promotion", async () => {
+  it("lists the instructions a pull changed, gives the room its history and previews a promotion", async () => {
     await pullFromTeammate();
     const pulled = (await (await send(SHARING_PATHS.sharing, "GET")).json()) as SharingState;
-    expect(pulled.pulled.length).toBeGreaterThan(0);
-    expect((await send(SHARING_PATHS.accept, "POST", { paths: [] })).status).toBe(HTTP_STATUS.forbidden);
-    const accepted = await send(SHARING_PATHS.accept, "POST", { paths: [] }, byPerson);
-    expect(accepted.status, app.log()).toBe(HTTP_STATUS.ok);
-    expect(((await accepted.json()) as SharingState).pulled).toEqual([]);
+    expect(pulled.pulled.map((one) => one.path)).toContain("rules.json");
 
     const room = (await (await send(SHARING_PATHS.room, "GET")).json()) as Room;
     expect(room.path.startsWith(project)).toBe(false);

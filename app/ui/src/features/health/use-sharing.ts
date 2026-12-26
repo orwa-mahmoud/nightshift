@@ -5,8 +5,8 @@ import { useAction } from "@shared/catalog/context";
 import { projectById, useProjects, useRecordsName } from "@shared/projects/use-projects";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { acceptPulled, changeSharing, cleanRecords, readSharing, useSharing } from "./api";
-import { pathInProject } from "./clean";
+import { changeSharing, cleanRecords, readSharing, useSharing } from "./api";
+import { pathInProject } from "@shared/projects/path-in-project";
 import { cleanable } from "./NamingList";
 import { type Where } from "./parts";
 import { PATH_CHOICES, pathsArgument, sharingSetArgument, type SharingSetting, targetsOf, withChoice } from "./sharing-choices";
@@ -17,25 +17,22 @@ import { projectIdField } from "@shared/catalog/arguments";
 const READ_KEY = "sharing.read";
 const PREVIEW_KEY = "sharing.preview";
 const APPLY_KEY = "sharing.apply";
-const ACCEPT_KEY = "sharing.accept";
 const CLEAN_KEY = "sharing.clean";
 
 /**
  * The project's sharing and every change of it a person can make: choices drafted, previewed and
- * applied, records cleaned of what names the computer, and pulled instructions accepted.
+ * applied, and records cleaned of what names the computer.
  */
 export const useSharingChanges = (projectId: string) => {
   const queryClient = useQueryClient();
   const projects = useProjects();
   const sharing = useSharing(projectId);
   const { click, busy, error } = useClick();
-  // Each says beside its own list why it did not run.
+  // It says beside its own list why it did not run.
   const cleaning = useClick();
-  const accepting = useClick();
   const [draft, setDraft] = useState<readonly SharingSetting[]>([]);
   const [preview, setPreview] = useState<{ set: readonly SharingSetting[]; answer: SharingChangeAnswer } | null>(null);
   const [applied, setApplied] = useState<SharingChangeAnswer | null>(null);
-  const [accepted, setAccepted] = useState(false);
   const [cleaned, setCleaned] = useState(false);
   const listed = projectById(projects.data, projectId);
   const projectPath = listed?.path ?? null;
@@ -44,7 +41,6 @@ export const useSharingChanges = (projectId: string) => {
   const where: Where = (path) => pathInProject(projectPath, path);
   const state = sharing.data;
   const targets = state === undefined ? [] : targetsOf(state);
-  const pulledPaths = (state?.pulled ?? []).map((one) => one.path);
   // A previewed change also says which of the records it would share name the computer, so they can be cleaned first.
   const naming = preview?.answer.naming ?? state?.naming ?? [];
   const cleanPaths = cleanable(naming);
@@ -68,7 +64,7 @@ export const useSharingChanges = (projectId: string) => {
       descriptor: {
         key: READ_KEY,
         kind: ACTION_KINDS.read,
-        description: "Read the project's sharing: each category and path, shared or personal, what Git holds for it, links others cannot follow, sensitive paths that would be shared, shared records that name this computer by a path or a conversation's id, and pulled changes awaiting acceptance.",
+        description: "Read the project's sharing: each category and path, shared or personal, what Git holds for it, links others cannot follow, sensitive paths that would be shared, shared records that name this computer by a path or a conversation's id, and what others wrote or changed since the last start here.",
         projectArgument: "projectId",
         arguments: projectArguments(projectId),
       },
@@ -126,33 +122,6 @@ export const useSharingChanges = (projectId: string) => {
   useAction(
     () => ({
       descriptor: {
-        key: ACCEPT_KEY,
-        kind: ACTION_KINDS.write,
-        description: "Accept pulled shared rules, plans or catalogs that changed since the person last accepted them, so they bind from now on.",
-        projectArgument: "projectId",
-        arguments: NO_ARGUMENTS,
-        jsonSchema: {
-          type: "object",
-          properties: { projectId: project, paths: { type: "array", minItems: 1, items: { type: "string", enum: pulledPaths } } },
-          required: ["projectId", "paths"],
-          additionalProperties: false,
-        },
-      },
-      personOnly: true,
-      isAvailable: () => pulledPaths.length > 0,
-      run: async (args) => {
-        const answer = await acceptPulled(projectId, { paths: pathsArgument(args.paths, pulledPaths) });
-        setAccepted(true);
-        await refresh();
-        return answer;
-      },
-    }),
-    [projectId, pulledPaths.join("|"), queryClient],
-  );
-
-  useAction(
-    () => ({
-      descriptor: {
         key: CLEAN_KEY,
         kind: ACTION_KINDS.write,
         description: "Write the records named without what names this computer: its paths from the project or from ~, and each conversation by a label that still opens it for the person. Only a record the sharing or its preview lists can be named.",
@@ -195,15 +164,12 @@ export const useSharingChanges = (projectId: string) => {
     discard,
     preview,
     applied,
-    accepted,
     cleaned,
     /** What the change of sharing is doing, and why it did not run. */
     change: { previewing: busy === PREVIEW_KEY, applying: busy === APPLY_KEY, isBusy: busy !== null, error },
     cleaning: { isBusy: cleaning.busy !== null, error: cleaning.error },
-    accepting: { isBusy: accepting.busy !== null, error: accepting.error },
     showChange: () => void click(PREVIEW_KEY, { projectId, set: draft }),
     applyChange: (set: readonly SharingSetting[]) => void click(APPLY_KEY, { projectId, set }),
     clean: (paths: readonly string[]) => { setCleaned(false); void cleaning.click(CLEAN_KEY, { projectId, paths }); },
-    accept: (paths: readonly string[]) => { setAccepted(false); void accepting.click(ACCEPT_KEY, { projectId, paths }); },
   };
 };

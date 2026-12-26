@@ -76,6 +76,11 @@
     "planContract": "Plan contract",
     "receipt": "Receipt template",
     "morningReport": "Morning report",
+    "gates": "Checks",
+    "checks": "When the checks run",
+    "forbiddenCommands": "Commands it may not run",
+    "neverCommitPatterns": "Text it may not commit",
+    "protectedDirs": "Folders Git never touches",
     "sudo": "Administrator commands (sudo)",
     "containers": "Containers",
     "global-packages": "Global packages",
@@ -119,10 +124,10 @@
       "type": "The kind of file must be image, text, json or any. Choose one.",
       "fence": "A block that opens with ``` is never closed. Add ``` on a line of its own below it.",
       "body": "It holds only its title and settings. Write what it is about in a section.",
-      "lineMissing": "{{fact}} is not chosen. Choose one.",
       "lineEmpty": "{{fact}} is empty. Choose one.",
       "lineTwice": "{{fact}} is there more than once. Keep one line.",
-      "permission": "{{fact}} must be allowed, denied or the project's own. Choose one."
+      "permission": "{{fact}} must be allowed, denied or the project's own. Choose one.",
+      "cadence": "{{fact}} must be never, at the end, after each item, or after a number of items or minutes. Choose one."
     }
   },
   "add": {
@@ -280,5 +285,14 @@
     "templateSays": "The file a new entry of this project starts from.",
     "templateBuiltIn": "The built-in template is used.",
     "templateMissing": "This file is not there. Choose it where it is now, or go back to the built-in one."
+  },
+  "reach": {
+    "lack": "Your teammates do not have the profile {{profile}}.",
+    "lackOn": "Your teammates on {{project}} do not have the profile {{profile}}.",
+    "why": "It is only in your own folder. Copy it to the project and it is the same for everyone. The project then uses its own copy.",
+    "along": "The copy takes along what the profile names and only you have: {{names}}.",
+    "copy": "Copy it to the project",
+    "copied": "The project has its own copy now. Your teammates get it once it is committed and pushed.",
+    "unread": "Whether your teammates have this profile could not be read."
   }
 }

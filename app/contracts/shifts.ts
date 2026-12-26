@@ -44,7 +44,7 @@ export const SHIFT_PATHS = {
   recordFile: "/api/projects/:projectId/record-files/*",
 } as const;
 
-/** The images a shift serves from its receipts folder, by file extension. Nothing else is served as a file. */
+/** The images a shift serves from its receipts folder, by file extension. Beside them only its recordings are served as a file. */
 export const RECEIPT_IMAGE_TYPES = {
   svg: "image/svg+xml",
   png: "image/png",
@@ -56,6 +56,17 @@ export const RECEIPT_IMAGE_TYPES = {
 
 /** The largest receipt image the server sends. */
 export const RECEIPT_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
+
+/** The recordings a shift serves from its receipts folder, by file extension, at the images' address. */
+export const RECEIPT_CLIP_TYPES = {
+  mp4: "video/mp4",
+  webm: "video/webm",
+  mov: "video/quicktime",
+  m4v: "video/x-m4v",
+} as const;
+
+/** The longest part of a recording one answer carries; a player asks for the next one. */
+export const RECEIPT_CLIP_PART_BYTES = 4 * 1024 * 1024;
 
 export const SHIFT_PLACES = {
   live: "live",
@@ -452,8 +463,6 @@ export interface ShiftSummary {
   readonly parentId: string | null;
   readonly itemId: string | null;
   readonly state: ShiftState;
-  /** Another clone of the project started it, and only that one goes on with it: who started it there, null when its record names nobody. Only then is it there. */
-  readonly elsewhere?: { readonly by: string | null };
   /** Why nobody works it although its state is armed: the agent that did is gone. Only then is it there; a shift's own is about its Coordinator. */
   readonly gone?: LeaveReason;
   /** When its work stopped, as an ISO time: only while it is armed and nobody works on it, as in a usage limit. */

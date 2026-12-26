@@ -32,6 +32,7 @@
     "trustTitle": "Do you trust this folder?",
     "trust": "The agent asks before it works in a new folder: once you trust it, it can run code and change files there.",
     "trustAndStart": "Trust the folder and start",
+    "changed": "Others changed what this start follows since your last one:",
     "planRoomTitle": "The plan room is open",
     "planRoom": "A planning conversation is still shaping this project's work, and a shift never starts over it. Leave the room once the plan is ready.",
     "leavePlanRoom": "Leave the plan room",
@@ -562,7 +563,8 @@
     "source": {
       "plan": "Set on this plan.",
       "project": "The project's setting.",
-      "built-in": "The built-in value."
+      "built-in": "The built-in value.",
+      "profile": "From the profile."
     },
     "units": {
       "items": "items",
@@ -1115,6 +1117,24 @@
           "hint": "The same failure this many times in a row. 0 never refuses."
         }
       },
+      "disk": {
+        "warnAt": {
+          "name": "Warn when the Nightshift folder reaches",
+          "hint": "Megabytes. The figure turns yellow at this size. 0 never warns at this limit."
+        },
+        "alertAt": {
+          "name": "Alert when the Nightshift folder reaches",
+          "hint": "Megabytes. The figure turns red at this size. 0 never alerts. Both 0 turns the warning off."
+        },
+        "madeAgain": {
+          "name": "Files the project makes again",
+          "hint": "Files and folders Git ignores that a command makes again, by their paths from the repository's top. They keep no worktree after its work is merged."
+        },
+        "keepNotTaken": {
+          "name": "Keep the worktrees of work not taken",
+          "hint": "After archiving, the worktrees of a competition's other candidates stay. Off removes them once the chosen work is merged. Branches always stay."
+        }
+      },
       "recovery": {
         "launchScope": {
           "name": "Permissions after a restart",
@@ -1129,6 +1149,10 @@
             "--trust": "Trust the folder (--trust)",
             "--yolo": "Another name for --force (--yolo)"
           }
+        },
+        "tellAfterDeaths": {
+          "name": "Tell after this many deaths",
+          "hint": "The session dies this many times in a row for the same reason, with no item finished. 0 never tells."
         }
       },
       "revivalPrompt": {
@@ -1730,6 +1754,7 @@
     "more": "More settings",
     "ended": "This shift has ended. These settings were in force, and they no longer change.",
     "profileDecides": "The project's profile decides this. Pick another profile to change it.",
+    "profileAdds": "The project's profile adds {{value}}. A shift follows both.",
     "countsWhen": "Counts while “{{name}}” is “{{value}}”.",
     "countsUnless": "Counts unless “{{name}}” is “{{value}}”.",
     "needsNumber": "Enter a whole number, {{min}} or more.",
@@ -1831,5 +1856,24 @@
     "title": "Take named agents out of the plan?",
     "body": "With this change the plan has no place for: {{who}}.",
     "go": "Take them out"
+  },
+  "permissions": {
+    "title": "What it may do",
+    "profile": "Profile in use: {{profile}}",
+    "unread": "What the shift may do could not be read.",
+    "allowed": {
+      "own": "Its own settings allow: {{names}}",
+      "settings": "The member settings allow: {{names}}",
+      "profile": "The profile {{profile}} allows: {{names}}",
+      "project": "The project allows: {{names}}",
+      "built-in": "Allowed, because nothing says otherwise: {{names}}"
+    },
+    "denied": {
+      "own": "Its own settings do not allow: {{names}}",
+      "settings": "The member settings do not allow: {{names}}",
+      "profile": "The profile {{profile}} does not allow: {{names}}",
+      "project": "The project does not allow: {{names}}",
+      "built-in": "Not allowed, because nothing says otherwise: {{names}}"
+    }
   }
 }

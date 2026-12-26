@@ -16,5 +16,14 @@
     "text": ""
   },
   "code": 1,
-  "changes": []
+  "changes": [
+    {
+      "root": 0,
+      "dir": ".nightshift/runtime"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/runtime/starting"
+    }
+  ]
 }

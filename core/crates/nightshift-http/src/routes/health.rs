@@ -1,9 +1,10 @@
-//! The projects' health, and the repairs their findings name.
+//! The projects' health, the repairs their findings name, and the bug form a problem fills.
 
 use serde_json::Value;
 
 use nightshift_application::app::contract::{error, path_match, status, value};
 use nightshift_application::app::health::{self, HealthError};
+use nightshift_application::app::problem_report::{self, ReportError};
 
 use super::{internal, no_copy, Call};
 use crate::Answer;
@@ -27,6 +28,19 @@ pub(super) fn answer(what: &str, done: Result<Value, HealthError>) -> Answer {
             )
         }
         Err(HealthError::Unreadable(why)) => internal(what, &why),
+    }
+}
+
+fn report_answer(done: Result<Value, ReportError>) -> Answer {
+    match done {
+        Ok(v) => Answer::json(status("ok"), &v),
+        Err(ReportError::NotFound) => {
+            Answer::error(status("notFound"), error("unknownProject"), None)
+        }
+        Err(ReportError::Invalid(why)) => {
+            Answer::error(status("badRequest"), error("invalidRequest"), Some(&why))
+        }
+        Err(ReportError::Unreadable(why)) => internal("writing a problem report", &why),
     }
 }
 
@@ -58,6 +72,22 @@ pub fn route(call: &Call) -> Option<Answer> {
     if let Some(h) = path_match(value("HEALTH_PATHS", "project"), path) {
         return (call.method == "GET")
             .then(|| answer("reading a project's health", health::one(&h[0])));
+    }
+    if let Some(h) = path_match(value("HEALTH_PATHS", "storage"), path) {
+        return match call.method {
+            "GET" => Some(answer(
+                "reading a project's storage",
+                health::storage(&h[0]),
+            )),
+            "POST" => {
+                let body = serde_json::from_slice::<Value>(call.body).unwrap_or(Value::Null);
+                Some(answer(
+                    "clearing build output",
+                    health::clear_build(&h[0], &body),
+                ))
+            }
+            _ => None,
+        };
     }
     if let Some(h) = path_match(value("HEALTH_PATHS", "clean"), path) {
         let shift = nightshift_domain::url_text::query_value(call.url, "shift");
@@ -104,6 +134,12 @@ pub fn route(call: &Call) -> Option<Answer> {
     if let Some(h) = path_match(value("HEALTH_PATHS", "support"), path) {
         return (call.method == "POST")
             .then(|| answer("saving a support file", health::support_file(&h[0])));
+    }
+    if let Some(h) = path_match(value("HEALTH_PATHS", "problemReports"), path) {
+        return (call.method == "POST").then(|| {
+            let body = serde_json::from_slice::<Value>(call.body).unwrap_or(Value::Null);
+            report_answer(problem_report::write(&h[0], &body))
+        });
     }
     let h = path_match(value("HEALTH_PATHS", "repairs"), path)?;
     (call.method == "POST").then(|| {

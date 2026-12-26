@@ -49,11 +49,19 @@ export const QUERY_KEYS = {
   history: (projectId: string) => ["history", projectId] as const,
   /** The records the project's condensed history stands for, checked against its summaries. */
   originals: (projectId: string) => ["history", projectId, "originals"] as const,
+  /** The same, for one filed shift's archive folder. */
+  originalsOf: (projectId: string, folder: string) => ["history", projectId, "originals", folder] as const,
+  /** The runtime logs of the project's filed shifts. */
+  logs: (projectId: string) => ["history", projectId, "logs"] as const,
+  /** The same, for one filed shift's archive folder. */
+  logsOf: (projectId: string, folder: string) => ["history", projectId, "logs", folder] as const,
   /** What the project's shifts use of the computer, together and each. */
   projectComputerUse: (projectId: string) => ["history", projectId, "computer-use"] as const,
   health: ["health"],
   leftWorktrees: (projectId: string) => ["health", "worktrees", projectId] as const,
   projectHealth: (projectId: string) => ["health", projectId] as const,
+  projectStorage: (projectId: string) => ["health", projectId, "storage"] as const,
+  problemReport: (projectId: string, problem: object) => ["problem-report", projectId, problem] as const,
   cleanPreview: (projectId: string, shift: string | null) => ["health", projectId, "clean", shift ?? ""] as const,
   cleanHistory: (projectId: string) => ["health", projectId, "clean-history"] as const,
   sharing: (projectId: string) => ["health", projectId, "sharing"] as const,
@@ -65,6 +73,8 @@ export const QUERY_KEYS = {
   catalogFolders: (projectId: string, catalog: string) => ["catalogs", "folders", projectId, catalog] as const,
   /** Under the catalogs, so a change to any catalog reads again which profile each project uses. */
   profileUses: ["catalogs", "profile-uses"] as const,
+  /** Under the catalogs, so a copy or a deletion reads it again. */
+  profileReach: (projectId: string, profile: string) => ["catalogs", "profile-reach", projectId, profile] as const,
   usage: ["usage"],
   schedules: ["schedules"],
   shiftDiff: (projectId: string, shiftId: string) => ["shifts", projectId, shiftId, "diff"] as const,
@@ -109,6 +119,7 @@ export const NAMESPACES = {
   drafts: "drafts",
   findings: "findings",
   history: "history",
+  usage: "usage",
   catalogs: "catalogs",
   health: "health",
   agents: "agents",

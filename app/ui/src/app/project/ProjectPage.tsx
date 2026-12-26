@@ -4,9 +4,11 @@ import { DraftsPanel } from "@features/drafts/DraftsPanel";
 import { CATALOGS_PAGE_PATHS } from "@features/catalogs/paths";
 import { FindingsPanel } from "@features/findings/FindingsPanel";
 import { HealthPanel } from "@features/health/HealthPanel";
-import { readProjectComputerUse } from "@features/history/api";
+import { WithArchiving } from "@features/shifts/use-archiving";
 import { HistoryCleanup } from "@features/history/HistoryCleanup";
 import { HistoryPanel } from "@features/history/HistoryPanel";
+import { readProjectComputerUse } from "@features/usage/api";
+import { UsagePanel } from "@features/usage/UsagePanel";
 import { PlansPanel } from "@features/plans/PlansPanel";
 import { useProjectsNow } from "@features/projects/ProjectNow";
 import { ArchivePanel } from "@features/shifts/ArchivePanel";
@@ -18,8 +20,8 @@ import { useChatPanel } from "@shared/chat/panel";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { reportError } from "@shared/api/report-error";
 import { InPageBar, PageAction, PageHeading } from "@shared/ui/PageActions";
-import { FORMER_CATALOGS_TAB, isProjectTab, PROJECT_TAB_PARAM, PROJECT_TABS, projectComputerPath, projectSetUpPath, projectTabPath, PROJECTS_LIST_PATH, SETTING_PARAM, type ProjectTab } from "@shared/project-tabs";
-import { IconAdjustments, IconArchive, IconBug, IconStethoscope, IconClipboardList, IconGavel, IconHistory, IconListCheck, IconMessagePlus, IconNotes } from "@tabler/icons-react";
+import { FORMER_CATALOGS_TAB, HISTORY_VIEW_PARAM, isHistoryUsageView, isProjectTab, PROJECT_TAB_PARAM, PROJECT_TABS, projectComputerPath, projectSetUpPath, projectTabPath, PROJECTS_LIST_PATH, SETTING_PARAM, type ProjectTab } from "@shared/project-tabs";
+import { IconAdjustments, IconArchive, IconBug, IconChartBar, IconStethoscope, IconClipboardList, IconGavel, IconHistory, IconListCheck, IconMessagePlus, IconNotes } from "@tabler/icons-react";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { Section } from "@shared/ui/Section";
 import { RuleSettings } from "@shared/settings/RuleSettings";
@@ -47,6 +49,7 @@ const TAB_ICONS: Readonly<Record<ProjectTab, ReactNode>> = {
   findings: <IconBug size={16} />,
   archive: <IconArchive size={16} />,
   history: <IconHistory size={16} />,
+  usage: <IconChartBar size={16} />,
   health: <IconStethoscope size={16} />,
   settings: <IconAdjustments size={16} />,
 };
@@ -92,13 +95,13 @@ const SettingsDamaged = ({ projectId }: Readonly<{ projectId: string }>) => {
   );
 };
 
-/** A project's history, which follows what its shifts use of the computer for as long as one is running. */
-const ProjectHistory = ({ projectId }: Readonly<{ projectId: string }>) => {
+/** A project's usage, which follows what its shifts use of the computer for as long as one is running. */
+const ProjectUsage = ({ projectId }: Readonly<{ projectId: string }>) => {
   const now = useProjectsNow().of(projectId);
-  return <HistoryPanel projectId={projectId} running={now !== undefined && now.running.length > 0} />;
+  return <UsagePanel projectId={projectId} running={now !== undefined && now.running.length > 0} />;
 };
 
-/** One project: its shifts, plans, drafts, decisions, open findings, archive, history, health and settings, one view at a time; its catalogs have a page of their own. */
+/** One project: its shifts, plans, drafts, decisions, open findings, archive, history, usage, health and settings, one view at a time; its catalogs have a page of their own. */
 const OpenProject = () => {
   const { t } = useTranslation();
   const { projectId = "" } = useParams();
@@ -151,7 +154,7 @@ const OpenProject = () => {
       descriptor: {
         key: "project.tab",
         kind: ACTION_KINDS.navigate,
-        description: "Show one part of the open project: its shifts (those not filed yet), plans, drafts, decisions, open findings, archive of filed shifts, history, health or settings. Its catalogs open on the catalogs page.",
+        description: "Show one part of the open project: its shifts (those not filed yet), plans, drafts, decisions, open findings, archive of filed shifts, history (summaries and the decisions still in force), usage (time, tokens, models and computer use), health or settings. Its catalogs open on the catalogs page.",
         arguments: {
           type: "object",
           properties: { tab: { type: "string", enum: [...PROJECT_TABS], description: "The part to show." } },
@@ -235,6 +238,12 @@ const OpenProject = () => {
   }
   // A saved link to the project's old catalogs tab opens the catalogs page.
   if (requested === FORMER_CATALOGS_TAB) return <Navigate to={CATALOGS_PAGE_PATHS.all} replace />;
+  // A saved link that opened a usage view on History opens that view on Usage.
+  if (requested === "history" && isHistoryUsageView(search.get(HISTORY_VIEW_PARAM))) {
+    const next = new URLSearchParams(search);
+    next.set(PROJECT_TAB_PARAM, "usage");
+    return <Navigate to={{ search: `?${next.toString()}` }} replace />;
+  }
   return (
     <QueryState isPending={projects.isPending || isLookedFor} error={projects.error} hasData={projects.data !== undefined && !isLookedFor} onRetry={() => void projects.refetch()}>
       {project === undefined ? (
@@ -258,8 +267,9 @@ const OpenProject = () => {
               <HistoryCleanup projectId={projectId} />
             </>
           )}
-          {tab === "history" && <ProjectHistory projectId={projectId} />}
-          {tab === "health" && <HealthPanel projectId={projectId} />}
+          {tab === "history" && <HistoryPanel projectId={projectId} />}
+          {tab === "usage" && <ProjectUsage projectId={projectId} />}
+          {tab === "health" && <HealthPanel projectId={projectId} withArchiving={WithArchiving} />}
           {tab === "settings" && (
             <Section title={t("project.tabs.settings")}>
               <RuleSettings projectId={projectId} place={PROJECT_SETTINGS} opensAt={search.get(SETTING_PARAM)} />

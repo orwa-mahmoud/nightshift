@@ -9,7 +9,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { keepRoomHistory, promoteRecord, useRoom } from "./api";
-import { Part, PathText, SensitiveList } from "./parts";
+import { WrappedPath } from "@shared/ui/listed";
+import { Part, SensitiveList } from "./parts";
 import { useClick } from "@shared/catalog/use-click";
 import { projectIdField, requiredTextArgument } from "@shared/catalog/arguments";
 import { projectArguments } from "./health";
@@ -24,10 +25,10 @@ const PromoteView = ({ answer, where }: Readonly<{ answer: PromoteAnswer; where:
   return (
     <Stack gap="xs" data-testid="room-promote-preview">
       <Text size="sm">
-        {t("room.from")}: <PathText path={where(answer.from)} />
+        {t("room.from")}: <WrappedPath path={where(answer.from)} />
       </Text>
       <Text size="sm">
-        {t("room.to")}: <PathText path={where(answer.to)} />
+        {t("room.to")}: <WrappedPath path={where(answer.to)} />
       </Text>
       {answer.dependencies.length === 0 ? (
         <Text size="sm" c="dimmed">
@@ -37,7 +38,7 @@ const PromoteView = ({ answer, where }: Readonly<{ answer: PromoteAnswer; where:
         <Part title={t("room.dependencies")}>
           {answer.dependencies.map((path) => (
             <Group key={path} data-testid="room-dependency">
-              <PathText path={where(path)} />
+              <WrappedPath path={where(path)} />
             </Group>
           ))}
         </Part>
@@ -147,7 +148,7 @@ export const RoomPanel = ({ projectId, where }: Readonly<{ projectId: string; wh
           {room.data !== undefined && (
             <Stack gap="xs">
               <Text size="sm" data-testid="room-location">
-                {t("room.location")}: <PathText path={room.data.path} />
+                {t("room.location")}: <WrappedPath path={room.data.path} />
               </Text>
               <Group gap="sm">
                 <Text size="sm" data-testid="room-history">
@@ -166,7 +167,7 @@ export const RoomPanel = ({ projectId, where }: Readonly<{ projectId: string; wh
                       <Badge size="sm" variant="default" tt="none" dir="ltr">
                         {override.key}
                       </Badge>
-                      <PathText path={override.path} />
+                      <WrappedPath path={override.path} />
                       {override.refused !== null && (
                         <Text size="xs" c="orange" data-testid="room-override-refused">
                           {t("room.overrideRefused", { reason: override.refused })}

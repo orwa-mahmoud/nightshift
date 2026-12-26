@@ -26,6 +26,9 @@ pub enum Basis {
     /// What programs wrote while a filed shift was worked, whatever the policies say: it is nearly
     /// all of an archive's size, and no written record is among it.
     Raw,
+    /// The runtime logs of filed shifts: what the agents' programs printed, the event logs and the
+    /// watchman's logs. Evidence and every written record stay.
+    Logs,
 }
 
 /// What the rule that makes a condensed shift a candidate is called.
@@ -35,10 +38,10 @@ const CONDENSED: &str = "condensed";
 const RAW: &str = "raw";
 
 /// A log by its key in the layout, and what it is to a person.
-type RawLog = (&'static str, fn() -> Said);
+pub type RawLog = (&'static str, fn() -> Said);
 
 /// The logs programs wrote inside a filed shift, by the key of each, and what each is to a person.
-pub(super) const RAW_LOGS: [RawLog; 3] = [
+pub const RAW_LOGS: [RawLog; 3] = [
     ("worker-output", || {
         said!(
             "rawAgentLog",

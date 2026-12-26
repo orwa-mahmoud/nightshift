@@ -12,6 +12,7 @@ import { OlderProject } from "@shared/projects/OlderProject";
 import { RecordsTrouble } from "@shared/projects/RecordsTrouble";
 import { ProjectMenu } from "./ProjectMenu";
 import { ProjectComputer, ProjectDecisions, ProjectDrafts, ProjectFindings, ProjectNow, ProjectPlans, ProjectShifts, waitingDrafts } from "./ProjectNow";
+import { StorageBadge } from "./StorageBadge";
 
 const STATE_COLORS: Readonly<Record<ProjectState, string>> = {
   [PROJECT_STATES.ready]: "teal",
@@ -70,7 +71,7 @@ export const COMPUTER_COLUMN = "computer";
 
 /** The projects table's columns. */
 export const projectsColumnsOf = (t: TFunction<typeof NAMESPACES.projects>, nextHeader: string, tools: ProjectTools, nowOf: (projectId: string) => ProjectOverview | undefined, apart: ReadonlyMap<string, string>): ColumnInput<ProjectSummary>[] => [
-  { key: "name", header: t("columns.name"), sortable: true, sortValue: (project) => project.name, accessor: (project) => <Text size="sm" fw={500} style={{ whiteSpace: "nowrap" }}><ProjectName name={project.name} above={apart.get(project.id)} /></Text> },
+  { key: "name", header: t("columns.name"), sortable: true, sortValue: (project) => project.name, accessor: (project) => <Group gap="xs" wrap="nowrap"><Text size="sm" fw={500} style={{ whiteSpace: "nowrap" }}><ProjectName name={project.name} above={apart.get(project.id)} /></Text>{project.state === PROJECT_STATES.ready && <StorageBadge projectId={project.id} />}</Group> },
   { key: "path", header: t("columns.path"), accessor: (project) => <PathText path={project.path} size="xs" c="dimmed" maw={220} /> },
   {
     key: "shifts",
@@ -119,6 +120,7 @@ export const ProjectCard = ({ project, above, tools }: Readonly<{ project: Proje
         {project.state !== PROJECT_STATES.missing && <ProjectMenu project={project} onRemove={tools.remove} />}
       </Group>
       <PathText path={project.path} size="xs" c="dimmed" />
+      {ready && <StorageBadge projectId={project.id} />}
       {ready ? (
         <ProjectNow projectId={project.id} />
       ) : (

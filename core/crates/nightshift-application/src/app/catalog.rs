@@ -76,7 +76,7 @@ pub struct Caller {
 impl Caller {
     /// The call `key` this caller makes with `args`, as the delegations are asked about it: in the
     /// project of the open record its action is `on`, whatever the call says, or the one the call
-    /// names, or else the session's own, and for the session it names, when it relays to one.
+    /// names, or else the session's own, and for each conversation it is on or names.
     #[must_use]
     pub fn request(&self, key: &str, args: &Value, on: &Value) -> Request {
         let named = |said: &Value, field: &str| {
@@ -91,7 +91,18 @@ impl Caller {
             project_id: named(on, "projectId")
                 .or_else(|| named(args, "projectId"))
                 .or_else(|| self.project_id.clone()),
-            session_id: named(args, "sessionId"),
+            session_ids: named(on, "sessionId")
+                .into_iter()
+                .chain(named(args, "sessionId"))
+                .chain(
+                    args["sessionIds"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned),
+                )
+                .collect(),
             conversation: Some(self.session_id.clone()),
         }
     }

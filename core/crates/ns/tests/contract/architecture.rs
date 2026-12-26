@@ -1,5 +1,4 @@
-//! The architecture diagram's history at each tick, the list of items that changed it and the
-//! reminder line, as the shell keeps them.
+//! The architecture diagram's history at each tick and the reminder line, as the shell keeps them.
 
 use std::path::Path;
 use std::process::Command;
@@ -98,13 +97,6 @@ fn architecture_history_matches_the_shell() {
         architecture::tick(&native, label).expect("the tick is recorded");
         assert_eq!(tree(&ours), tree(&theirs), "after {label}");
     }
-    let changes: String = architecture::changes(&native)
-        .iter()
-        .fold(String::new(), |out, (l, w)| out + l + "\t" + w + "\n");
-    assert_eq!(
-        changes,
-        shell(&theirs, "ns_architecture_changes \"$2\"", &[])
-    );
     assert_eq!(
         architecture::notice(&native),
         shell(&theirs, "ns_architecture_notice \"$2\"", &[])

@@ -14,7 +14,7 @@ use crate::ignored::{self, is_a_tools, reads_same, Ignored, Known};
 use crate::records::{field, set};
 use crate::work_target::Worktree;
 use crate::workspace::LINK_FILE;
-use crate::{agent_edits, git, process};
+use crate::{agent_edits, git, made_again, process};
 
 /// The field of a worktree's record that lists the files Nightshift copied in, as JSON.
 const COPIED: &str = "copied";
@@ -45,6 +45,7 @@ pub fn known(record: &Path) -> Known {
     Known {
         copies: copied(record),
         edits: agent_edits::of(record),
+        again: made_again::of(record),
     }
 }
 
@@ -91,7 +92,7 @@ pub enum Into {
 pub fn private_files(w: &Worktree, into: Into) -> Result<Vec<String>, String> {
     let known = known(w.record());
     let (_, ignored) = status(&w.path)?;
-    let (held, mut own) = sorted(&w.path, &known.copies, ignored);
+    let (held, mut own) = sorted(&w.path, &known, ignored);
     if into == Into::Files {
         own.extend(kept_in(
             &w.path,
@@ -186,25 +187,33 @@ fn status(folder: &Path) -> Result<(Vec<Changed>, Vec<String>), String> {
 /// What a worktree that may go holds beside its commits.
 #[derive(Debug, Default)]
 pub struct Held {
+    /// Ignored entries the project lists as made again.
+    pub again: Vec<String>,
     /// Ignored entries a tool makes again.
     pub build: Vec<String>,
     /// Files Nightshift copied in that read as they do in the owner's checkout.
     pub copies: Vec<String>,
 }
 
-/// The files below the ignored folder `entry` of `folder`, when every one is in `copies`.
-fn all_copies(folder: &Path, entry: &str, copies: &[String]) -> Option<Vec<String>> {
-    if !copies.iter().any(|file| file.starts_with(entry)) {
+/// What the ignored folder `entry` of `folder` holds, when every file in it was copied in or is made
+/// again.
+fn all_known(folder: &Path, entry: &str, known: &Known) -> Option<Held> {
+    let named = |all: &[String]| all.iter().any(|file| file.starts_with(entry));
+    if !named(&known.copies) && !named(&known.again) {
         return None;
     }
-    let mut found = Vec::new();
+    let mut found = Held::default();
     for item in fs::read_dir(folder.join(entry)).ok()? {
         let item = item.ok()?;
         let path = format!("{entry}{}", item.file_name().to_string_lossy());
-        if item.file_type().ok()?.is_dir() {
-            found.extend(all_copies(folder, &format!("{path}/"), copies)?);
-        } else if copies.contains(&path) {
-            found.push(path);
+        if known.makes_again(&path) {
+            found.again.push(path);
+        } else if item.file_type().ok()?.is_dir() {
+            let inner = all_known(folder, &format!("{path}/"), known)?;
+            found.again.extend(inner.again);
+            found.copies.extend(inner.copies);
+        } else if known.copies.contains(&path) {
+            found.copies.push(path);
         } else {
             return None;
         }
@@ -215,25 +224,44 @@ fn all_copies(folder: &Path, entry: &str, copies: &[String]) -> Option<Vec<Strin
 /// The `ignored` entries of `folder`: those that may go with it as far as their names tell, and
 /// those nobody makes again.
 /// Nightshift writes its link to the workspace anew, as a build does its output.
-fn sorted(folder: &Path, copies: &[String], ignored: Vec<String>) -> (Held, Vec<String>) {
+fn sorted(folder: &Path, known: &Known, ignored: Vec<String>) -> (Held, Vec<String>) {
     let mut held = Held::default();
     let mut own = Vec::new();
     for entry in ignored {
-        if entry == LINK_FILE || made_by_a_build(folder, &entry) {
+        if known.makes_again(&entry) {
+            held.again.push(entry);
+        } else if entry == LINK_FILE || made_by_a_build(folder, &entry) {
             held.build.push(entry);
-        } else if copies.contains(&entry) {
+        } else if known.copies.contains(&entry) {
             held.copies.push(entry);
         } else if let Some(all) = entry
             .ends_with('/')
-            .then(|| all_copies(folder, &entry, copies))
+            .then(|| all_known(folder, &entry, known))
             .flatten()
         {
-            held.copies.extend(all);
+            held.again.extend(all.again);
+            held.copies.extend(all.copies);
         } else {
             own.push(entry);
         }
     }
     (held, own)
+}
+
+/// The ignored folders of the worktree `folder` that a tool fills. A link to one elsewhere is not one.
+///
+/// # Errors
+/// Git cannot answer.
+pub fn tools_folders(folder: &Path, known: &Known) -> Result<Vec<String>, String> {
+    let (_, ignored) = status(folder)?;
+    let (held, _) = sorted(folder, known, ignored);
+    Ok(held
+        .build
+        .iter()
+        .filter_map(|entry| entry.strip_suffix('/'))
+        .filter(|entry| !is_link(&folder.join(entry)) && is_a_tools(folder, entry))
+        .map(str::to_owned)
+        .collect())
 }
 
 /// What somebody may keep in the folders `build` of the worktree `folder`.
@@ -249,6 +277,7 @@ fn kept_in(
     for entry in build.iter().filter(|e| e.ends_with('/')) {
         out.extend(within.kept_in(entry)?);
     }
+    out.retain(|path| !known.makes_again(path));
     Ok(out)
 }
 
@@ -259,7 +288,7 @@ fn kept_in(
 pub fn read(folder: &Path, repository: &Path, known: &Known) -> Result<Held, Keep> {
     let copies = &known.copies;
     let (changed, ignored) = status(folder).map_err(Keep::Unreadable)?;
-    let (mut held, mut own) = sorted(folder, copies, ignored);
+    let (mut held, mut own) = sorted(folder, known, ignored);
     own.extend(
         kept_in(folder, repository, known, &held.build, ignored::TIME).map_err(Keep::Unreadable)?,
     );
@@ -295,6 +324,40 @@ pub fn read(folder: &Path, repository: &Path, known: &Known) -> Result<Held, Kee
         return Err(Keep::Submodules(submodules));
     }
     Ok(held)
+}
+
+/// Every file that would be lost with `folder`, a worktree of `repository`: what is not committed,
+/// what Git was told not to check, what only it holds, and copies that were changed there.
+///
+/// # Errors
+/// It cannot be said in full.
+pub fn lost(folder: &Path, repository: &Path, known: &Known) -> Result<Vec<String>, Keep> {
+    let (changed, ignored) = status(folder).map_err(Keep::Unreadable)?;
+    let (held, mut out) = sorted(folder, known, ignored);
+    out.extend(
+        kept_in(folder, repository, known, &held.build, ignored::TIME).map_err(Keep::Unreadable)?,
+    );
+    let mut copies = held.copies;
+    for (new, path) in changed {
+        if new && known.copies.contains(&path) {
+            copies.push(path);
+        } else {
+            out.push(path);
+        }
+    }
+    out.extend(
+        copies
+            .into_iter()
+            .filter(|file| !reads_same(&folder.join(file), &repository.join(file))),
+    );
+    out.extend(unchecked(folder).map_err(Keep::Unreadable)?);
+    let submodules = submodules(folder).map_err(Keep::Unreadable)?;
+    if !submodules.is_empty() {
+        return Err(Keep::Submodules(submodules));
+    }
+    out.sort();
+    out.dedup();
+    Ok(out)
 }
 
 /// Whether no process works inside `folder`.

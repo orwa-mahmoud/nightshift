@@ -1154,3 +1154,77 @@ fn what_a_removal_can_bring_back_is_said_of_the_files_as_they_are_now() {
     f.file(&output, &"n".repeat(5_000));
     assert!(said(&f).starts_with("no:"), "changed since the commit");
 }
+
+#[test]
+fn logs_are_offered_without_evidence_or_a_written_record() {
+    let f = Fixture::new("rh-logs");
+    with_raw_data(&f);
+    let output = format!("{FILED}/agents/builder-aa11/runtime/worker-output.log");
+    let (out, err, code) = ns(&f, &["--logs", "--json"], &[]);
+    assert_eq!(code, 0, "{err}");
+    let p: Value = serde_json::from_str(&out).unwrap_or_else(|e| panic!("{e}: {out}"));
+    assert_eq!(
+        named(&f, &p["candidates"]),
+        [output.clone(), format!("{FILED}/runtime/events")]
+    );
+    let token = approve(&f, &p, &output);
+    let (_, err, code) = ns(&f, &["--logs", "--apply", "--approve", &token], &[]);
+    assert_eq!(code, 0, "{err}");
+    assert!(!at(&f, &output).exists());
+    for kept in [
+        "punch-list.md",
+        "runtime/shift-log.md",
+        "runtime/events",
+        "receipts/01-done-aa11.md",
+        "receipts/01-done-aa11/screen.png",
+        "receipts/02-notes-bb22/notes.md",
+    ] {
+        assert!(at(&f, &format!("{FILED}/{kept}")).exists(), "{kept}");
+    }
+}
+
+#[test]
+fn a_shift_filter_limits_the_preview_and_leaves_every_other_shift() {
+    let f = Fixture::new("rh-shift");
+    let covered = "# Night\nItems: 1\n\n## 1. Done. <!-- id: aa11 -->\nOutcome: It is in.\nVerification: `make test` passed\n";
+    for name in ["2024-01-01", "2024-02-01"] {
+        shift(&f, name, false);
+        f.file(&format!("archive/history/shifts/{name}.md"), covered);
+        f.file(
+            &format!("archive/{name}/runtime/events/session-a.jsonl"),
+            "e\n",
+        );
+    }
+    rules(&f, "{}");
+    let (out, err, _) = ns(&f, &["--condensed", "--shift", "2024-01-01", "--json"], &[]);
+    let p: Value = serde_json::from_str(&out).unwrap_or_else(|e| panic!("{e}: {out}{err}"));
+    assert_eq!(named(&f, &p["candidates"]), ["archive/2024-01-01"]);
+    let other = {
+        let (out, err, _) = ns(&f, &["--condensed", "--json"], &[]);
+        let all: Value = serde_json::from_str(&out).unwrap_or_else(|e| panic!("{e}: {out}{err}"));
+        approve(&f, &all, "archive/2024-02-01")
+    };
+    let (_, err, code) = ns(
+        &f,
+        &[
+            "--condensed",
+            "--shift",
+            "2024-01-01",
+            "--apply",
+            "--approve",
+            &other,
+        ],
+        &[],
+    );
+    assert_eq!(code, 0, "{err}");
+    assert!(at(&f, "archive/2024-01-01").is_dir());
+    assert!(at(&f, "archive/2024-02-01").is_dir());
+    let (out, err, _) = ns(&f, &["--logs", "--shift", "2024-01-01", "--json"], &[]);
+    let logs: Value = serde_json::from_str(&out).unwrap_or_else(|e| panic!("{e}: {out}{err}"));
+    assert_eq!(
+        named(&f, &logs["candidates"]),
+        ["archive/2024-01-01/runtime/events"]
+    );
+    let (_, err, code) = ns(&f, &["--logs", "--shift", "a/path", "--json"], &[]);
+    assert_eq!(code, 1, "{err}");
+}

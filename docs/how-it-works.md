@@ -140,11 +140,17 @@ Status and Doctor render **one resolved policy block**: every effective setting,
 and each elevation category with whether it is allowed permanently, for one shift, or denied.
 Preflight compares punch-list needs against that view before arming.
 
-**Verification profiles** (`fast`, `balanced`, `strict`, `custom`) live in
-`config/profiles/`. They decide when the punch list's `## Gates`
-run: `fast` never (items and receipts only), `balanced` once before clock-out, `strict` before every
-tick and once at the end, and `custom` on the cadence the punch list names. Profiles propose defaults during Setup; owner rules remain
-authoritative.
+**Verification profiles** (`fast`, `balanced`, `strict`, `custom`) decide when the punch list's
+`## Gates` run: `fast` never (items and receipts only), `balanced` once before clock-out, `strict`
+before every tick and once at the end, and `custom` on the cadence the punch list names. Owner
+rules remain authoritative.
+
+**Profiles.** A profile is an entry of the profiles catalog. Every section is optional: plan item,
+plan contract, receipt, morning report, permissions, when the checks run, the checks, and what is
+kept from the agent. A section it leaves out stays as the project has it. A plan's profile answers
+first, then the project's profile, then the project's own rules. A plan's or a shift's own setting
+answers over every profile. The shipped profiles are Recommended, No checks, Checks at the end,
+Checks on every item, No push, Own branch only, and No secrets in commits.
 
 **Tooling policies** are `existing-tools` (scan with what is already installed),
 `review-missing` (hold the clock until the owner approves a plan for what is missing), and
@@ -390,27 +396,31 @@ the same few lines however long that conversation was. If the records leave one 
 computer that ran it still keeps it; a shift never needs it to carry on.
 
 The watchman consults the list before it stands by or resumes, for a usage limit, an idle session
-whose turn ended on a limit, a wedge, or a revival the host did not accept. Three cases start the
-next host:
+whose turn ended on a limit, a wedge, or a revival the host did not accept. A network error — no
+connection, DNS, or the API cannot be reached — never starts the next host: another model cannot
+clear it, the shift stays on the same agent, and the watchman keeps trying until the connection
+is back. An answer the API did give, such as 500, overloaded or authentication, is not a network
+error. Three cases start the next host:
 
 - The host reports an error that trying again cannot fix: a lost sign-in, no credit, an endpoint
   that is gone. This moves at once.
 - Launches keep failing at once: the CLI reports an error, at most one turn, no tokens, and ended
-  within seconds, `agents.fallbackAfter` times in a row (shipped 3). A figure the CLI does not
+  within seconds, `agents.fallbackAfter` times in a row (shipped 2). A figure the CLI does not
   report is unknown and never counts as nothing done, and a launch that did work starts the count
-  again. `1` moves on the first; `0` turns moving for failed launches off, terminal errors
-  included. The destination left is not tried again for `agents.cooldownMinutes` (shipped 30),
-  and the shift log, one notice and Doctor say so with the time.
+  again. A network failure is left out of that count and does not reset it. `1` moves on the
+  first; `0` turns moving for failed launches off, terminal errors included. The destination
+  left is not tried again for `agents.cooldownMinutes` (shipped 30), and the shift log, one
+  notice and Doctor say so with the time.
 - The host's record names a reset further away than `agents.coordinator.waitMinutes`. The
   shipped value is 20. A missing value means 20. `0` moves as soon as the limit is seen. A reset
   inside the wait stays here when the watchman was going to wait it out. A session it was about
   to revive stands by for this wake instead, because the limit will clear inside the wait.
 - The record names no reset. The watchman waits the same number of minutes, standing by and not
   resuming, then moves.
-- A revival attempt fails for a reason other than meeting the same usage limit again, and the
-  following attempt fails too. The first failure stays on this host. The second starts the next
+- A revival attempt fails for a reason other than meeting the same usage limit again or a
+  network error, `agents.fallbackAfter` times in a row. Each failure before that stays on this
   host. A revival that meets the limit again is retried after the reset, as the Claude Code and
-  Codex paragraphs above describe.
+  Codex paragraphs above describe. A revival that fails on the network is left out of the count.
 
 The next host is a fresh session on the punch list (`freshRevivalPrompt`), carrying that entry's
 model and effort when they are set. The watchman takes the lease, records the shift as that host,
@@ -442,6 +452,14 @@ watchman writes `claude --resume <session-id>` plus Cursor and VS Code deep link
 finishes. The recovered session needs no owner monitoring: it continues against the punch list. For
 optional inspection, `shift-log.md` says when an outage started and how it ended, and
 `runtime/watchman.log` has each try.
+
+A revival that takes ends that outage. When the session is brought back and then dies again for
+the same cause, with no item finished in between, `recovery.tellAfterDeaths` times (shipped 3),
+the person is told once: a notice on the shift's page, and `notifyCommand` when one is set. The
+notice names the shift, the cause and the open item. The watchman keeps trying. A finished item
+or another cause starts the count again. `0` turns telling off. A usage limit and a signed-out
+CLI are waits, not deaths. A network failure of a session that was brought back counts as a death
+of that cause. The project, a plan and a shift may each set the figure.
 
 The shift log stays on the computer that ran the shift. A record that Git shares, such as a notice or the
 morning report, says `ns conversation <label>` in place of the command and the links. Run that on the
@@ -504,9 +522,10 @@ stall a headless snapshot.
 
 A team can share the records instead, from either of two places: the project's repository, or a repository
 of the records' own inside `.nightshift/`. The second is shared once it has a remote, which you add and push
-to yourself. Both behave the same: rules and plans a pull changed wait for your yes, a shift a teammate
-started stays theirs, each shift's folder ends in a code of its own, Doctor names tracked files that should
-stay private, and `ns share` works in the repository that holds the records.
+to yourself. Both behave the same: a start names the rules and plans a pull changed and goes on, a shift a
+teammate started [goes on in any clone](shift-lifecycle.md#go-on-with-a-teammates-shift), each shift's folder
+ends in a code of its own, Doctor names tracked files that should stay private, and `ns share` works in the
+repository that holds the records.
 
 A shared record names nobody's computer. A path in the workspace is written from the workspace root, any
 other path in the home folder from `~`, and a conversation as `ns conversation <label>`; its real id stays in

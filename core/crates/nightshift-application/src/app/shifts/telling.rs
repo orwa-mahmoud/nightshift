@@ -1,16 +1,14 @@
-//! What only this computer and this moment can say of a shift: who works it, since when, and whether another clone has it.
+//! What only this computer and this moment can say of a shift: who works it, and since when.
 
 use std::path::Path;
 
 use nightshift_domain::leaving::Why;
 use nightshift_domain::shift_records::ShiftState;
 use nightshift_infra::process::Processes;
-use nightshift_infra::shifts::Brought;
 use nightshift_infra::site::Site;
 use nightshift_infra::{active, agents, computer_use, gate_usage, shift_history, turn, usage};
 
-use super::{Elsewhere, Role, Shift};
-use crate::app::records::layout;
+use super::{Role, Shift};
 
 /// Says of each armed shift and agent whether the one that works it is gone, and of a shift what is
 /// in hand and which subagents work besides its agents, as `ns status` tells it; and of a finished
@@ -73,39 +71,4 @@ pub(super) fn idle_since(site: &Site, gone: bool) -> Option<i64> {
         .into_iter()
         .flatten()
         .min()
-}
-
-/// Says of each live shift nobody works here whether another clone started it, and who did.
-pub(super) fn tell_elsewhere(project: &Path, shifts: &mut [Shift]) {
-    let mut asked = shifts
-        .iter_mut()
-        .filter(|s| s.archive.is_none() && s.role == Role::Shift)
-        .filter(|s| s.state == ShiftState::NotArmed)
-        .peekable();
-    if asked.peek().is_none() {
-        return;
-    }
-    let read = || {
-        let site = Site::open(project, None).map_err(|e| e.to_string())?;
-        let brought = Brought::to(&site)?;
-        let table = layout().map_err(|e| format!("{e:?}"))?;
-        Ok::<_, String>((site, brought, table))
-    };
-    let (site, brought, table) = match read() {
-        Ok(all) => all,
-        Err(why) => {
-            eprintln!(
-                "ns ui: which shifts of {} another clone started could not be read: {why}",
-                project.display()
-            );
-            return;
-        }
-    };
-    for shift in asked.filter(|s| brought.has(&site, &s.live_name)) {
-        // What it owes stays with whoever works it: raw evidence is never shared by itself.
-        shift.evidence_missing.clear();
-        shift.elsewhere = Some(Elsewhere {
-            by: crate::app::history::started_by(&table, &shift.dir),
-        });
-    }
 }

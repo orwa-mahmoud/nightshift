@@ -92,7 +92,7 @@ where it belongs.
 
 | It counts for | Settings |
 |---|---|
-| The project alone | `archive.historyTemplatePath`, `archive.root`, `catalogs`, `edgeCases`, `gates`, `planRoom`, `receipts.evidence.kindTemplatePath`, `receipts.evidence.kindsPaths`, `retention`, `schedule`, `shift.execution`, `shifts`, `signing`, and the `host`, `model` and `effort` of `agents.coordinator` |
+| The project alone | `archive.historyTemplatePath`, `archive.root`, `catalogs`, `disk`, `edgeCases`, `gates`, `planRoom`, `receipts.evidence.kindTemplatePath`, `receipts.evidence.kindsPaths`, `retention`, `schedule`, `shift.execution`, `shifts`, `signing`, and the `host`, `model` and `effort` of `agents.coordinator` |
 | The project, and a plan that waits | `baselineGates`, `shift.hours`, `shift.isolation`, `shift.prepare` |
 | The project, a plan and a running shift | Every other setting of this page |
 
@@ -252,13 +252,6 @@ and the next shift tool call reads the change.
 | `NIGHTSHIFT_ASK_OWNER` | (rules file: `askOwner.enabled`) exactly `1` turns asking by phone on for the session, `0` turns it off; anything else defers to the file. Shipped **false** |
 | `NIGHTSHIFT_ASK_OWNER_WAIT` | (rules file: `askOwner.waitMinutes`) whole minutes above `0` a shift waits for a phone reply before its default stands. Shipped **10** |
 
-**Local profiles.** Customize applies any JSON profile in
-`plugins/nightshift/config/profiles/`; the shipped `balanced`, `fast`, and `strict` profiles also
-carry shift defaults and a Gates block. That is a one-time local write, not a policy subscription.
-Fill sets only the keys you have not set; replace sets every key the profile names. Customize shows
-the resulting changes first, writes them only on your yes and never while a shift is armed, keeps a
-copy of the rules file, and confirms `ns shift-policy resolve` still reads it.
-
 **Idle window.** `idleWindowMinutes` (shipped **30**, `NIGHTSHIFT_IDLE_WINDOW` for one session) is how long a live session must stay quiet before the watchman stops its process tree and revives the shift. Quiet means a stale pulse, an unchanged transcript or rollout, under a second of CPU across that tree, and no build, test, or browser child. Any of those signals resets the window. Missing or unreadable is 30. Two failed revivals of that session write one parking-lot notice and stop retrying until it is busy again or the next Start.
 
 **Two cadences have no env override.** `watchRetrySeconds` is the space-separated pause list
@@ -360,6 +353,24 @@ own files, and the planning conversation cannot change `rules.json`.
   "blockedCommands": "git (commit|push|tag)|npm publish"
 }
 ```
+
+### How much room the Nightshift folder takes
+
+```json
+"disk": { "warnAt": 500, "alertAt": 2000, "madeAgain": [], "keepNotTaken": false }
+```
+
+The project's Health page shows how much room its Nightshift folder takes, worktrees included.
+The figure turns yellow at `warnAt` megabytes and red at `alertAt`. `0` turns that one limit off.
+Both `0` turns the warning off. A missing block uses 500 and 2000. The Projects page marks a project
+that is over a limit.
+
+`madeAgain` lists the files and folders Git ignores that a command
+[makes again](agents.md#what-the-project-makes-again), by their paths from the repository's top. They keep
+no worktree once its work is merged. `keepNotTaken` set to `true` keeps the worktrees of the candidates a
+competition did not take [after the shift is archived](agents.md#what-archiving-leaves).
+
+The whole block is the project's alone: a plan or a shift does not set it.
 
 ### Repeated identical failures
 
@@ -524,9 +535,9 @@ the settings at the start and each change, with its time.
 
 ### Profiles
 
-A profile is an entry of the `profiles` catalog that names one entry of four other catalogs and
-the permissions a shift runs with. It holds no text of its own, so a change to an entry it names
-reaches every profile that names it:
+A profile is an entry of the `profiles` catalog. Every line is optional. A line it leaves out
+stays as the project has it. A profile can hold one section or several. It holds no text of its
+own for a catalog entry it names, so a change to that entry reaches every profile that names it:
 
 ```text
 # Careful — our own receipt, no containers
@@ -535,6 +546,11 @@ Plan item: recommended
 Plan contract: recommended
 Receipt: careful
 Morning report: recommended
+Checks: languages/rust
+Checks run: after each item
+Commands it may not run: `git push`
+Text it may not commit: `(api[_-]?key|secret|password)`
+Folders Git never touches: `.aws .env`
 Sudo: deny
 Containers: deny
 Global packages: project
@@ -544,23 +560,29 @@ External services: project
 
 | Line | Values |
 |---|---|
-| `Plan item:`, `Plan contract:`, `Receipt:`, `Morning report:` | The key of an entry of `plan-items`, `plan-contracts`, `receipts` and `morning-reports`. Each is required |
-| `Sudo:`, `Containers:`, `Global packages:`, `Daemons:`, `External services:` | `allow`, `deny`, or `project` to leave the elevation category to the rules. A line left out is `project` |
+| `Plan item:`, `Plan contract:`, `Receipt:`, `Morning report:` | The key of an entry of `plan-items`, `plan-contracts`, `receipts` and `morning-reports`. A line left out stays as the project has it |
+| `Checks:` | The key of an entry of the gates catalog, such as `languages/rust`. A plan whose `## Gates` names none takes that entry's item gate when it is made or takes the profile: its commands, or a line that names the entry when its words depend on the project. A plan that names its own checks keeps them |
+| `Checks run:` | `never`, `once, at the end`, `after each item`, `after every <n> items`, or `every <n> minutes` |
+| `Commands it may not run:`, `Text it may not commit:`, `Folders Git never touches:` | Patterns and folder names in backticks. These add to what the project already keeps. A profile never takes away something the project keeps |
+| `Sudo:`, `Containers:`, `Global packages:`, `Daemons:`, `External services:` | `allow`, `deny`, or `project` to leave the elevation category to the rules. A line left out stays as the project has it |
 
 A project chooses one with `plan.profile` in its rules file (`ns set-rule plan.profile <key>
 --scope project`); a plan chooses its own with `ns plan-new --profile` or `ns plan-settings
---profile`, kept beside its contract and item template. The profile in force picks the plan
-contract and plan item template a new plan is offered first, the receipt template an item follows
-when it names none and `receipts.templatePath` is empty, and the sections of the morning report
-when `handoff.sections` is empty. Its permissions answer over the project's `elevation` policies,
-and a policy the shift's own rules or member settings state still answers over them. With no
-profile chosen, each catalog's `recommended` entry is in use and the rules alone give the
-permissions. The shipped `recommended` profile picks the shipped entries and leaves every
-permission to the project; the app's Settings page makes, renames, hides and deletes profiles,
-changes what each picks, and chooses which projects use each one. When a profile names an entry its
-catalog does not hold, the recommended one is used and the person is told: on the profile in
-Settings, on standard error when a plan starts, in the item's start notice for a receipt template,
-and at the top of the morning report for its sections.
+--profile`, kept beside its contract and item template. A plan's profile answers first, then the
+project's profile, then the project's own rules. A plan's or a shift's own setting answers over
+every profile. The profile in force picks the plan contract and plan item template a new plan is
+offered first, the receipt template an item follows when it names none and `receipts.templatePath`
+is empty, and the sections of the morning report when `handoff.sections` is empty. Its permissions
+answer over the project's `elevation` policies, and a policy the shift's own rules or member
+settings state still answers over them. With no profile chosen, each catalog's `recommended` entry
+is in use and the rules alone give the permissions. The shipped `recommended` profile picks the
+shipped entries and leaves every permission to the project. The other shipped profiles each hold
+only their own sections: No checks, Checks at the end, Checks on every item, No push, Own branch
+only, and No secrets in commits. The app's Settings page makes, renames, hides and deletes
+profiles, changes what each picks, and chooses which projects use each one. When a profile names
+an entry its catalog does not hold, the recommended one is used and the person is told: on the
+profile in Settings, on standard error when a plan starts, in the item's start notice for a
+receipt template, and at the top of the morning report for its sections.
 
 Who works the shift is the plan's own text, under a `## Shift` heading above its items:
 
@@ -695,11 +717,13 @@ first remaining entry is next. When that host is the last remaining entry, reviv
 [Moving the coordinator](how-it-works.md#moving-the-coordinator) is the wait, the two failed
 revivals, and the notice the move leaves.
 
-`agents.fallbackAfter` is how many launches in a row may fail at once before the coordinator
-moves along its fallback: shipped `3`, `1` moves on the first, `0` turns it off, including for an
-error the host reports as final. `agents.cooldownMinutes`, shipped `30`, is how long the
-destination left is not tried again. Each fallback entry may also name a `connection`, a provider
-connection of its host, which runs with that connection's own settings.
+`agents.fallbackAfter` is how many tries in a row may fail before the coordinator moves along its
+fallback, a launch that fails at once and a revival the host refuses alike: shipped `2`, `1` moves on the first, `0` turns it off, including for an
+error the host reports as final. A network error is left out of that count. The project, a plan
+and a shift may each set it, as they set the other `agents` fields. `agents.cooldownMinutes`,
+shipped `30`, is how long the destination left is not tried again. Each fallback entry may also
+name a `connection`, a provider connection of its host, which runs with that connection's own
+settings.
 
 `agents.coordinator.waitMinutes` is how long that wait is. The shipped value is `20`. A missing
 value means 20. `0` moves as soon as the limit is seen. The watchman reads it live, so a shift's file
@@ -821,6 +845,7 @@ host permission settings or adds bypass flags.
 | Key | Default | Values |
 |---|---|---|
 | `launchScope` | `host-default` | `inherit-recorded-scope` restores a recorded `read-only` or `workspace-write` Codex sandbox. Missing or unsupported scopes refuse recovery. `host-default` adds no permission arguments and uses the owner's independently configured host permissions. The legacy `host-grant` value refuses recovery |
+| `tellAfterDeaths` | `3` | Deaths in a row of one cause, with no item finished in between, before the person is told once on the shift's page and through `notifyCommand` when one is set. A revival that takes does not clear the count. A finished item or another cause starts it again. `0` turns telling off. The project, a plan and a shift may each set it |
 
 `host-default` does not promise the original session's permissions: the host applies its current
 configuration. Configure that directly in the host before unattended work. A permission prompt

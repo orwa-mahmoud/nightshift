@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { emptyShift } from "../../../test/shift";
-import { pathInProject } from "./clean";
+import { pathInProject } from "@shared/projects/path-in-project";
 import { Maintenance } from "./Maintenance";
 
 const ROOT = "/work/harbor";
@@ -36,8 +36,8 @@ const APPLIED: CleanPass = {
 };
 
 const WORKTREES: LeftWorktree[] = [
-  { path: `${ROOT}/.nightshift/worktrees/ab12`, branch: "night/item-3", shift: "Night", stays: null, files: [] },
-  { path: `${ROOT}/.nightshift/worktrees/cd34`, branch: "night/item-4", shift: "Night", stays: "changes", files: ["src/a.ts"] },
+  { path: `${ROOT}/.nightshift/worktrees/ab12`, branch: "night/item-3", shift: "Night", shiftId: "night", archived: false, bytes: 2 * KB, stays: null, files: [], loss: null },
+  { path: `${ROOT}/.nightshift/worktrees/cd34`, branch: "night/item-4", shift: "Night", shiftId: "night", archived: false, bytes: null, stays: "changes", files: ["src/a.ts"], loss: null },
 ];
 
 const HISTORY: CleanHistoryEntry[] = [

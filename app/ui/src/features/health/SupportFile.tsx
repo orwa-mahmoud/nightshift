@@ -9,7 +9,7 @@ import { IconFileDownload } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { saveSupportFile } from "./api";
-import { PathText } from "./parts";
+import { WrappedPath } from "@shared/ui/listed";
 
 const SAVE_KEY = "health.support-file";
 const HOLDS = ["versions", "state", "settings"] as const;
@@ -49,7 +49,7 @@ export const SupportFile = ({ projectId }: Readonly<{ projectId: string }>) => {
         {saved !== null && (
           <Alert color="teal" variant="light" role="status">
             <Text size="sm">{t("support.saved")}</Text>
-            <PathText path={saved} />
+            <WrappedPath path={saved} />
           </Alert>
         )}
       </Stack>

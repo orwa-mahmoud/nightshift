@@ -89,7 +89,7 @@
     "projects": "प्रोजेक्ट",
     "settings": "सेटिंग",
     "decisions": "निर्णय",
-    "history": "इतिहास",
+    "usage": "उपयोग",
     "agents": "एजेंट",
     "characters": "किरदार",
     "delegations": "प्रतिनिधि अधिकार",
@@ -106,6 +106,7 @@
       "decisions": "निर्णय",
       "findings": "समस्याएँ",
       "history": "इतिहास",
+      "usage": "उपयोग",
       "health": "स्वास्थ्य",
       "archive": "आर्काइव",
       "settings": "सेटिंग"

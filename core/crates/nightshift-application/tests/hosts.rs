@@ -6482,7 +6482,7 @@ fn a_call_the_person_is_asked_about_comes_back_with_their_answer_and_a_yes_ends_
         representative: None,
         action: "draft.save".into(),
         project_id: None,
-        session_id: None,
+        session_ids: Vec::new(),
         conversation: Some(conversation.to_owned()),
     };
     let decided = |delegations: &Delegations, conversation: &str| {
@@ -6623,7 +6623,7 @@ fn a_conversation_asks_as_its_own_mode_says_and_an_open_ask_it_no_longer_makes_g
                 representative: None,
                 action: action.into(),
                 project_id: None,
-                session_id: None,
+                session_ids: Vec::new(),
                 conversation: Some(conversation.to_owned()),
             })
             .expect("it is decided")

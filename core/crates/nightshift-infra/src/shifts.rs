@@ -3,15 +3,12 @@
 //! and the folder a plan's own folder moves into at Start, tagged on a site that shares its shifts
 //! so teammates' never meet.
 
-use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::rules_loader::in_force;
-use crate::sharing::{self, Repo};
 use crate::site::Site;
-use crate::state_dir::is_plain_file;
 
 /// The folder the live shifts are kept in.
 fn root(site: &Site) -> PathBuf {
@@ -64,73 +61,6 @@ pub fn left_behind(site: &Site, shift: &str) -> bool {
         !files.is_empty() && files.iter().all(|file| own.join(file).starts_with(runtime))
     })
 }
-
-/// What a Start writes into a shift's runtime folder before anybody works the shift, and Git's
-/// rules keep in the clone it was started in.
-const WRITTEN_BY_START: [&str; 2] = ["shift-log", "shift-policy"];
-
-/// Whether the live shift `shift` was started in another clone and came with a pull. One that
-/// cannot be told is taken to be: a shift of this clone left waiting loses nothing, and one another
-/// clone works on must not be worked twice.
-#[must_use]
-pub fn from_another_clone(site: &Site, shift: &str) -> bool {
-    pulled(site, shift).unwrap_or_else(|why| {
-        eprintln!("nightshift: where the shift {shift} was started could not be told: {why}");
-        true
-    })
-}
-
-fn pulled(site: &Site, shift: &str) -> Result<bool, String> {
-    Ok(Brought::to(site)?.has(site, shift))
-}
-
-/// What the repository that shares the records holds of them, which tells the live shifts another
-/// clone started; nothing where no repository shares any.
-pub struct Brought(BTreeSet<String>);
-
-impl Brought {
-    /// The files the repository that shares the records of `site` tracks.
-    ///
-    /// # Errors
-    /// Git cannot list them.
-    pub fn to(site: &Site) -> Result<Self, String> {
-        if !site.keeps_shifts() || !crate::archive::may_share(site) {
-            return Ok(Self(BTreeSet::new()));
-        }
-        let repo = Repo::of(site.workspace());
-        if !repo.shared() {
-            return Ok(Self(BTreeSet::new()));
-        }
-        sharing::tracked(&repo).map(Self)
-    }
-
-    /// Whether it brought `shift`: it tracks the punch list, and nothing a Start writes stands
-    /// beside it but what the repository brought too. Any other file of the runtime folder proves
-    /// nothing: a command that only looks at a shift may leave one there.
-    #[must_use]
-    pub fn has(&self, site: &Site, shift: &str) -> bool {
-        let own = site.for_shift(shift);
-        let brought = |key: &str| {
-            own.layout()
-                .relative(key, "")
-                .is_some_and(|rel| self.0.contains(&rel))
-        };
-        let started = WRITTEN_BY_START
-            .iter()
-            .any(|key| own.path(key).is_some_and(|file| is_plain_file(&file)) && !brought(key));
-        brought("punch-list") && !started
-    }
-}
-
-/// Why the shift `shift`, started in another clone, is not gone on with.
-#[must_use]
-pub fn started_elsewhere(shift: &str) -> String {
-    format!("{shift} was started in another clone of this project and came with a pull, so it goes on only there")
-}
-
-/// What a person does instead of going on with a shift another clone started.
-pub const INSTEAD: &str =
-    "to work on what it leaves open, write a plan of your own for it and start that plan";
 
 /// How shift folders are named: `date`, `shift`, `name` or `date-name`; `name` unless the rules
 /// say.

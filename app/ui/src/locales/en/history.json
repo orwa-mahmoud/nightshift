@@ -1,70 +1,5 @@
 {
-  "columns": {
-    "working": "Working",
-    "paused": "Paused",
-    "input": "Input",
-    "output": "Output"
-  },
-  "unnamed": "Not recorded",
   "title": "History",
-  "views": {
-    "projects": "Projects",
-    "models": "Models",
-    "teammates": "Teammates",
-    "time": "By shift",
-    "summaries": "Summaries",
-    "computer": "Computer use"
-  },
-  "tiles": {
-    "working": "Working",
-    "paused": "Paused",
-    "input": "Input tokens",
-    "output": "Output tokens",
-    "workingNote": "time the agents spent working",
-    "pausedNote": "time the shifts stood paused",
-    "inputNote": "read fresh, not from cache",
-    "outputNote": "written by the agents"
-  },
-  "board": {
-    "projects": "Working time by project",
-    "models": "Working time by model",
-    "teammates": "Working time by teammate",
-    "order": "longest first",
-    "share": "Against the longest",
-    "project": "Project",
-    "model": "Model",
-    "teammate": "Teammate",
-    "shifts": "Working time by shift",
-    "shift": "Shift"
-  },
-  "notRecorded": "not recorded",
-  "modelNotRecorded": "Model not recorded",
-  "teammatesLater": "By teammate appears once a second person starts a shift",
-  "filters": {
-    "period": "Period",
-    "periods": {
-      "all": "All time",
-      "today": "Today",
-      "week": "Last 7 days",
-      "month": "Last 30 days",
-      "custom": "Custom range"
-    },
-    "from": "First day",
-    "to": "Last day",
-    "model": "Model",
-    "allModels": "All models",
-    "noModel": "No model by that name",
-    "clear": "Clear filters",
-    "empty": "No usage recorded for this filter.",
-    "reversed": "Pick a first day on or before the last day.",
-    "project": "Project",
-    "allProjects": "All projects",
-    "noProject": "No project by that name",
-    "teammate": "Teammate",
-    "allTeammates": "All teammates",
-    "noTeammate": "Nobody by that name",
-    "pickDays": "Pick the first and the last day."
-  },
   "entry": {
     "version": "Version {{version}}",
     "groups": {
@@ -95,7 +30,7 @@
       "recordGaps": "Record gaps"
     }
   },
-  "nothingCondensed": "Nothing is summarized yet. Once a shift is in the Archive, an agent can write a short summary of what it delivered, and it shows here.",
+  "nothingCondensed": "Nothing is summarized yet. In the {{archive}}, open ⋯ ({{more}}) and choose \"{{summarize}}\".",
   "openArchive": "Open the Archive",
   "delivery": {
     "coverage": "{{covered}} of {{completed}} completed items covered",
@@ -156,23 +91,12 @@
     "removed": "Deleted:",
     "skipped": "Left as they were:",
     "armed": "The shift \"{{shift}}\" is running. Nothing can be deleted until it ends.",
-    "armedUnnamed": "A shift is running. Nothing can be deleted until it ends."
+    "armedUnnamed": "A shift is running. Nothing can be deleted until it ends.",
+    "aboutOne": "The original records of {{shift}} can go. Its summary stays."
   },
-  "nothingYet": "Nothing is recorded yet. Once a shift has run, this page shows how long its agents worked, how many tokens they used and what the shift delivered.",
-  "noUsage": "No working time or tokens are recorded for this project yet.",
-  "computer": {
-    "list": "What each shift used of the computer",
-    "highest": "The highest figures of each shift",
-    "now": "Now: {{figures}}",
-    "nowColumn": "Now",
-    "last": "Last measured",
-    "lastAt": "Last measured {{when}}",
-    "disk": "All shifts' records and worktrees, measured {{when}}",
-    "noDisk": "Being measured, or it could not be read. Look again in a moment.",
-    "idle": "No shift is running",
-    "noFigures": "No figures yet",
-    "off": "Recording is turned off for this project.",
-    "nothing": "No shift of this project has recorded what it uses of the computer yet.",
-    "none": "There are no figures of this shift."
+  "logs": {
+    "title": "Delete logs",
+    "about": "The logs of {{shift}} can go: what the agents' programs printed. Receipts, decisions and every other written record stay.",
+    "confirmAbout": "Exactly these files are deleted. Receipts, decisions and every other written record stay."
   }
 }

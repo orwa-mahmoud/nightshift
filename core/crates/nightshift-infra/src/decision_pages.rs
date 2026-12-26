@@ -100,8 +100,16 @@ pub fn import(site: &Site) -> Result<Import, String> {
 }
 
 /// The page `text` with the project's other pages under its heading.
+///
+/// Which of them are shared may differ between clones, so a shift that was last worked in another one
+/// keeps the links it was given there.
 fn opened(site: &Site, page: &Path, text: &str) -> String {
-    let line = crate::trail::elsewhere(site, page);
+    let line = if crate::shared_shift::comes_from_others(site) {
+        let now = fs::read_to_string(page).unwrap_or_default();
+        nightshift_domain::nav::line(&now).unwrap_or_default()
+    } else {
+        crate::trail::elsewhere(site, page)
+    };
     if line.is_empty() {
         text.to_owned()
     } else {
@@ -156,24 +164,18 @@ pub(crate) fn tables(sources: &[Source], page: Page, priorities: &Labels) -> Str
 }
 
 /// The selected shift's parking lot as a table of its decisions and notices, after importing any
-/// bullet typed below the rule. Nothing when no shift is selected or there is nothing to show, or
-/// for a shift another clone started, whose pages are drawn there.
+/// bullet typed below the rule. Nothing when no shift is selected or there is nothing to show.
 ///
 /// # Errors
 /// The import or the page write failed.
 pub fn shift_page(site: &Site) -> Result<(), String> {
-    let (Some(run), Some(lot), Some(dir)) = (
-        site.selected_shift(),
-        site.path("parking-lot"),
-        site.path("parked"),
-    ) else {
+    let is_selected = site.selected_shift().is_some();
+    let (true, Some(lot), Some(dir)) = (is_selected, site.path("parking-lot"), site.path("parked"))
+    else {
         return Ok(());
     };
     let is_link = fs::symlink_metadata(&lot).is_ok_and(|m| m.file_type().is_symlink());
     if is_link || !(lot.is_file() || dir.is_dir()) {
-        return Ok(());
-    }
-    if crate::shifts::from_another_clone(site, &run) {
         return Ok(());
     }
     let lock = site.path("lock").ok_or("no lock path")?;

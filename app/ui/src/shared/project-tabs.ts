@@ -13,7 +13,7 @@ export const PROJECT_SHIFT_PATH = "/projects/:projectId/shifts/:shiftId";
 /** The address a shift's page had before, with whatever follows it; a saved link to it goes to the shift's page. */
 export const FORMER_SHIFT_PATH = "/projects/:projectId/runs/:shiftId/*";
 export const PROJECT_PLAN_PATH = "/projects/:projectId/plans/:planKey";
-export const PROJECT_TABS = ["shifts", "plans", "drafts", "decisions", "findings", "archive", "history", "health", "settings"] as const;
+export const PROJECT_TABS = ["shifts", "plans", "drafts", "decisions", "findings", "archive", "history", "usage", "health", "settings"] as const;
 export type ProjectTab = (typeof PROJECT_TABS)[number];
 export const PROJECT_TAB_PARAM = "tab";
 
@@ -44,12 +44,17 @@ export const SHIFT_SECTIONS = { settings: "settings", computer: "computer" } as 
 /** The link to what one shift uses of the computer. */
 export const shiftComputerPath = (projectId: string, shiftId: string): string => `${projectShiftPath(projectId, shiftId)}?${query({ [SHIFT_SECTION_PARAM]: SHIFT_SECTIONS.computer })}`;
 
-/** Names the part of its history a project shows. */
+/** Names the part of its usage a project shows. */
 export const HISTORY_VIEW_PARAM = "by";
-/** The part of a project's history that holds what its shifts use of the computer. */
+/** The views of usage that a project's History tab used to hold; a link that still names one of them on History opens Usage. */
+export const HISTORY_USAGE_VIEWS = ["time", "models", "computer"] as const;
+/** The part of a project's usage that holds what its shifts use of the computer. */
 export const HISTORY_COMPUTER_VIEW = "computer";
+/** Whether a History address still names a usage view that now lives on the Usage tab. */
+export const isHistoryUsageView = (value: string | null): value is (typeof HISTORY_USAGE_VIEWS)[number] =>
+  value !== null && (HISTORY_USAGE_VIEWS as readonly string[]).includes(value);
 /** The link to what a project's shifts use of the computer. */
-export const projectComputerPath = (projectId: string): string => `${projectTabPath(projectId, "history")}&${query({ [HISTORY_VIEW_PARAM]: HISTORY_COMPUTER_VIEW })}`;
+export const projectComputerPath = (projectId: string): string => `${projectTabPath(projectId, "usage")}&${query({ [HISTORY_VIEW_PARAM]: HISTORY_COMPUTER_VIEW })}`;
 
 /** Names the setting that a list of settings opens at. */
 export const SETTING_PARAM = "setting";

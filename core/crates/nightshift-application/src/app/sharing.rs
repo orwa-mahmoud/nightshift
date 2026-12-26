@@ -119,17 +119,6 @@ pub fn change(id: &str, body: &Value) -> Result<Value, SharingError> {
     ask(id, "share", &args)
 }
 
-/// Accept the pulled instructions a `PulledAcceptance` names, every one when it names none, and
-/// answer the `SharingState` after.
-///
-/// # Errors
-/// No such project, a path that is not a pulled instruction, or the room cannot be written.
-pub fn accept(id: &str, body: &Value) -> Result<Value, SharingError> {
-    let mut args = vec!["--accept".to_owned()];
-    args.extend(text_list(body, "paths")?);
-    ask(id, "share", &args)
-}
-
 /// Write the records a `Cleaning` names without what names this computer: a `CleaningAnswer`.
 ///
 /// # Errors

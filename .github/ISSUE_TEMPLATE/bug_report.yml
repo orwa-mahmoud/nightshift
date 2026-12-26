@@ -3,16 +3,11 @@ description: Something in the plugin misbehaves — a hook, a skill, or the stop
 title: "[bug]: "
 labels: [bug]
 body:
-  - type: dropdown
+  - type: input
     id: harness
     attributes:
       label: Harness
-      options:
-        - Claude Code
-        - OpenAI Codex
-        - Cursor
-        - Google Antigravity
-        - Other or multiple hosts (identify below)
+      placeholder: Claude Code, OpenAI Codex, Cursor, Google Antigravity, another or several
     validations:
       required: true
   - type: input

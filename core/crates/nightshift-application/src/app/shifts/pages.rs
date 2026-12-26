@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::byte_range::{self, Asked, Part};
 use nightshift_infra::receipts_index::TIMELINE_FILE;
 use nightshift_infra::site::Site;
 use nightshift_infra::{receipts_index, record_files};
@@ -42,6 +43,17 @@ pub fn receipt_file(dir: &Path, receipt_id: &str) -> Result<PathBuf, RecordError
 /// folder or names a type the app does not serve.
 #[must_use]
 pub fn image_type(path: &str) -> Option<&'static str> {
+    type_in("RECEIPT_IMAGE_TYPES", path)
+}
+
+/// The type a receipts-relative recording is served as; `None` as for [`image_type`].
+#[must_use]
+pub fn clip_type(path: &str) -> Option<&'static str> {
+    type_in("RECEIPT_CLIP_TYPES", path)
+}
+
+/// The type the contract's `table` gives a receipts-relative path by its extension.
+fn type_in(table: &str, path: &str) -> Option<&'static str> {
     if path.is_empty() || path.contains('\\') || path.contains('\0') || path.starts_with('/') {
         return None;
     }
@@ -52,7 +64,7 @@ pub fn image_type(path: &str) -> Option<&'static str> {
         return None;
     }
     let extension = path.rsplit('.').next()?.to_ascii_lowercase();
-    crate::app::contract::entries("RECEIPT_IMAGE_TYPES")
+    crate::app::contract::entries(table)
         .iter()
         .find(|(k, _)| *k == extension)
         .map(|(_, v)| *v)
@@ -66,6 +78,57 @@ fn timeline_now(project: &Path, shift_id: &str, file: &Path) -> Option<String> {
     is_its_own
         .then(|| receipts_index::timeline_now(&site))
         .flatten()
+}
+
+/// A recording of the shift's receipts folder, or the part of it a player asked for.
+pub struct Clip {
+    pub kind: &'static str,
+    /// How many bytes the whole recording holds.
+    pub length: u64,
+    pub sent: ClipSent,
+}
+
+/// What of a recording goes out.
+pub enum ClipSent {
+    Whole(Vec<u8>),
+    Part(Part, Vec<u8>),
+    /// The part asked for starts past its end.
+    Outside,
+}
+
+/// A recording of the shift's receipts folder, as `range`, the request's `Range` header, asks.
+///
+/// # Errors
+/// No such shift or recording, a path the app does not serve, or a recording asked for whole that
+/// is too large to send at once.
+pub fn clip(
+    project: &Path,
+    shift_id: &str,
+    path: &str,
+    range: Option<&str>,
+) -> Result<Clip, RecordError> {
+    let kind = clip_type(path).ok_or(RecordError::NotFound)?;
+    let dir = folder_of(project, shift_id)?.ok_or(RecordError::NotFound)?;
+    let file = in_folder(&layout()?, &dir, "receipts")?.join(path);
+    let failed = |e: std::io::Error| unreadable(&file, &e);
+    let length = record_files::length(&file)
+        .map_err(failed)?
+        .ok_or(RecordError::NotFound)?;
+    let sent = match byte_range::asked(range, length, number("RECEIPT_CLIP_PART_BYTES")) {
+        Asked::Outside => ClipSent::Outside,
+        Asked::Whole => ClipSent::Whole(
+            record_files::bytes(&file, number("RECEIPT_IMAGE_MAX_BYTES"))
+                .map_err(failed)?
+                .ok_or(RecordError::NotFound)?,
+        ),
+        Asked::Part(part) => ClipSent::Part(
+            part,
+            record_files::part(&file, part.first, part.last)
+                .map_err(failed)?
+                .ok_or(RecordError::NotFound)?,
+        ),
+    };
+    Ok(Clip { kind, length, sent })
 }
 
 /// An image from the shift's receipts folder and its type.

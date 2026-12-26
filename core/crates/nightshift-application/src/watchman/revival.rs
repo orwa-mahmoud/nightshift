@@ -297,7 +297,7 @@ pub(super) fn after_failed_rung(
         }
     }
     if let Some(coordinator::Decision::Switch { dest, why, reset }) =
-        coordinator::refuse(&w.site, &w.limit_record(h))
+        coordinator::refuse(&w.site, &w.limit_record(h), &output, from)
     {
         if let Some(code) = switch_coordinator(w, &dest, why, reset) {
             return Err(code);
@@ -346,6 +346,7 @@ pub(super) fn revive(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace, verd
         return Wake::Next;
     }
     pace.standby_prev.clear();
+    let continuing = super::deaths::continuing(w);
     // Either prompt says how the shift stands at this moment.
     w.prompt_resume = resume_prompt(w);
     w.prompt_fresh = fresh_prompt(w);
@@ -398,6 +399,9 @@ pub(super) fn revive(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace, verd
         pace.failed(w, &w.cause(), l.attempt, None);
     } else if l.end != End::Aborted {
         failed_revival(w, h, pace, verdict, l.attempt, l.end == End::LimitHeld);
+    }
+    if l.attempt > 0 && !matches!(l.end, End::Aborted | End::LimitHeld | End::SignedOut) {
+        super::deaths::after_revival(w, verdict, l.end == End::Revived, continuing);
     }
     Wake::Next
 }

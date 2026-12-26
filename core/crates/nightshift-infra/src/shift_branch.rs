@@ -223,6 +223,14 @@ pub fn rename(site: &Site, name: &str, by: NamedBy) -> Result<(), String> {
     keep_name(site, name, by)
 }
 
+/// Keep here the branch `name` that a shift from another clone works on, which has its name.
+///
+/// # Errors
+/// A record cannot be written.
+pub fn take(site: &Site, name: &str) -> Result<(), String> {
+    keep_name(site, name, NamedBy::Coordinator)
+}
+
 /// Keep with the shift that its branch is `name`, and who gave it.
 fn keep_name(site: &Site, name: &str, by: NamedBy) -> Result<(), String> {
     let kept = |e: std::io::Error| format!("the name could not be kept with the shift: {e}");
@@ -234,7 +242,11 @@ fn keep_name(site: &Site, name: &str, by: NamedBy) -> Result<(), String> {
     let branch = site
         .path("shift-branch")
         .ok_or("this layout keeps no branch record")?;
+    if let Some(dir) = branch.parent() {
+        std::fs::create_dir_all(dir).map_err(kept)?;
+    }
     crate::write::replace(&branch, &format!("{name}\n")).map_err(kept)?;
+    crate::shared_shift::keep_branch(site).map_err(kept)?;
     if by == NamedBy::Person {
         return by_owner(site).map_err(kept);
     }

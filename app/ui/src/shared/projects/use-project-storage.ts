@@ -1,0 +1,31 @@
+import { HEALTH_PATHS, STORAGE_COLOURS, STORAGE_STATES, type ProjectStorage } from "@contracts/health";
+import { QUERY_KEYS } from "@core/constants";
+import { getJson } from "@shared/api/client";
+import { fillPath } from "@shared/api/paths";
+import { COMPUTER_USE_EVERY_MS } from "@shared/computer-use/figures";
+import { useQuery } from "@tanstack/react-query";
+
+const STORAGE_STATE_WORDS: ReadonlySet<string> = new Set(Object.values(STORAGE_STATES));
+const STORAGE_COLOUR_WORDS: ReadonlySet<string> = new Set(Object.values(STORAGE_COLOURS));
+
+/** Whether an answer is a project's storage, and not another call's body. */
+export const isProjectStorage = (value: unknown): value is ProjectStorage => {
+  if (typeof value !== "object" || value === null) return false;
+  const answer = value as { state?: unknown; colour?: unknown };
+  return typeof answer.state === "string" && STORAGE_STATE_WORDS.has(answer.state) && typeof answer.colour === "string" && STORAGE_COLOUR_WORDS.has(answer.colour);
+};
+
+const waitingForStorage = (data: ProjectStorage | undefined): boolean =>
+  data !== undefined && (data.state === STORAGE_STATES.unmeasured || (data.state === STORAGE_STATES.measured && (data.due || data.parts === null)));
+
+/** How much room a project's Nightshift folder takes. The last figure shows at once; a first look asks again until it is there. */
+export const useProjectStorage = (projectId: string) =>
+  useQuery({
+    queryKey: QUERY_KEYS.projectStorage(projectId),
+    queryFn: async ({ signal }) => {
+      const answer = await getJson<unknown>(fillPath(HEALTH_PATHS.storage, { projectId }), signal);
+      if (!isProjectStorage(answer)) throw new Error("the storage answer is not a project's storage");
+      return answer;
+    },
+    refetchInterval: ({ state }) => (waitingForStorage(state.data) ? COMPUTER_USE_EVERY_MS : false),
+  });

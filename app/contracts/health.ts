@@ -12,7 +12,9 @@ export const HEALTH_PATHS = {
   project: "/api/projects/:projectId/health",
   /** POST a `RepairRequest`: run the fix one of the project's findings names. */
   repairs: "/api/projects/:projectId/repairs",
-  /** GET the worktrees the project's shifts left; POST `{ path }` to remove one whose work is merged. */
+  /** POST a `ProblemReportRequest`: the filled bug form. It writes nothing and sends nothing. */
+  problemReports: "/api/projects/:projectId/problem-reports",
+  /** GET the worktrees the project's shifts left; POST a `WorktreeRemovalRequest` to remove one. */
   worktrees: "/api/projects/:projectId/worktrees-left",
   /** POST: save a support file in the project; answers a `SupportFile`. It is sent nowhere. */
   support: "/api/projects/:projectId/support-file",
@@ -20,16 +22,30 @@ export const HEALTH_PATHS = {
   clean: "/api/projects/:projectId/maintenance/clean",
   /** GET: every Cleaner pass the project's shifts recorded, newest first. */
   cleanHistory: "/api/projects/:projectId/maintenance/history",
-  /** GET: what `ns retain-history` would expire, keep and protect, and with `?condensed` the filed shifts the condensed history stands for instead; POST a `RetentionApplyRequest`: remove the approved candidates. */
+  /** GET: what `ns retain-history` would expire, keep and protect; `?condensed` the filed shifts the condensed history stands for, `?logs` their runtime logs, `?shift` one archive folder; POST a `RetentionApplyRequest`: remove the approved candidates. */
   retention: "/api/projects/:projectId/maintenance/retention",
   /** POST a `RetentionExportRequest`: write candidates to a verified compressed archive; removes nothing. */
   retentionExport: "/api/projects/:projectId/maintenance/retention/export",
   /** POST a `RetentionRestoreRequest`: put an exported archive back, verified against its manifest. */
   retentionRestore: "/api/projects/:projectId/maintenance/retention/restore",
+  /** GET: how much room the project's Nightshift folder takes, its parts, and the colour against the limits. POST a `BuildClearing`: clear one worktree's build output. */
+  storage: "/api/projects/:projectId/storage",
 } as const;
 
-/** The query parameter of the retention preview: `condensed`, with any value. */
-export const RETENTION_QUERY = { condensed: "condensed" } as const;
+/** The query parameters of the retention preview: `condensed` or `logs`, with any value, and `shift` naming one archive folder. */
+export const RETENTION_QUERY = { condensed: "condensed", logs: "logs", shift: "shift" } as const;
+
+/** How a project's storage figure stands. */
+export const STORAGE_STATES = { unmeasured: "unmeasured", measured: "measured", failed: "failed", notSetUp: "notSetUp" } as const;
+export type StorageState = (typeof STORAGE_STATES)[keyof typeof STORAGE_STATES];
+
+/** The colour a measured figure takes against the project's limits. */
+export const STORAGE_COLOURS = { none: "none", warn: "warn", alert: "alert" } as const;
+export type StorageColour = (typeof STORAGE_COLOURS)[keyof typeof STORAGE_COLOURS];
+
+/** Where the shift of a worktree stands, for the tip that names what clears it. */
+export const STORAGE_STANDING = { atWork: "atWork", open: "open", finished: "finished", archived: "archived" } as const;
+export type StorageStanding = (typeof STORAGE_STANDING)[keyof typeof STORAGE_STANDING];
 
 /** Why Cleaner may take a leftover, or leaves it. */
 export const CLEAN_WHYS = ["shiftFinished", "shiftFiled", "holderExited", "noInstall", "noWatchman", "shiftResumable", "shiftWorking", "linked", "excluded", "notCleaners", "holderRuns", "holderUnknown", "installOpen", "watchmanRuns", "young"] as const;
@@ -216,10 +232,32 @@ export interface LeftWorktree {
   readonly branch: string;
   /** The title of the shift it was made for. */
   readonly shift: string;
+  /** That shift's id, when it is known. */
+  readonly shiftId: string | null;
+  /** That shift is archived. */
+  readonly archived: boolean;
+  /** The room it takes; null when it cannot be read. */
+  readonly bytes: number | null;
   /** Null when its work is merged and nothing in it would be lost, so it can be removed. */
   readonly stays: WorktreeStays | null;
   /** The files it stays for, relative to it. */
   readonly files: readonly string[];
+  /** What would be lost if the person took it away although it stays; null when it cannot be, or when nothing keeps it. */
+  readonly loss: WorktreeLoss | null;
+}
+
+/** What only a worktree holds. Its branch and commits stay whatever becomes of it. */
+export interface WorktreeLoss {
+  /** The files, relative to it. */
+  readonly files: readonly string[];
+  /** Stands for exactly those files as they are now, and is sent back to say that they may go. */
+  readonly approval: string;
+}
+
+/** Remove the worktree at `path`: one that nothing keeps, or, with its loss's `approval`, one that an archived shift left. */
+export interface WorktreeRemovalRequest {
+  readonly path: string;
+  readonly approval?: string;
 }
 
 export interface LeftWorktreesResponse {
@@ -246,6 +284,45 @@ export interface RepairRequest {
 /** How a repair ended: it did what it does, it would not run, only the person can choose, something it was to move is still where it was, or it could not run. */
 export const REPAIR_OUTCOMES = { done: "done", refused: "refused", choose: "choose", incomplete: "incomplete", failed: "failed" } as const;
 export type RepairOutcome = (typeof REPAIR_OUTCOMES)[keyof typeof REPAIR_OUTCOMES];
+
+/** The longest happened, steps or error a problem report may carry. */
+export const PROBLEM_REPORT_FIELD_MAX = 20_000;
+
+/** The kinds of private detail a problem report takes out, as its text names them. */
+export const PROBLEM_REPORT_KINDS = {
+  project: "project",
+  folder: "folder",
+  shift: "shift",
+  person: "person",
+  email: "email",
+  address: "address",
+  key: "key",
+} as const;
+export type ProblemReportKind = (typeof PROBLEM_REPORT_KINDS)[keyof typeof PROBLEM_REPORT_KINDS];
+
+/** What the person or the agent says happened, for the repository's bug form. */
+export interface ProblemReportRequest {
+  /** The agent the report is about; left out, every installed one. */
+  readonly host?: string;
+  readonly happened: string;
+  readonly steps: string;
+  readonly error: string;
+}
+
+/** The form's address, every required field, and the kinds of private detail that were taken out. */
+export interface ProblemReportResponse {
+  readonly url: string;
+  readonly fields: {
+    readonly title: string;
+    readonly harness: string;
+    readonly version: string;
+    readonly "host-version": string;
+    readonly environment: string;
+    readonly "what-happened": string;
+    readonly repro: string;
+  };
+  readonly removed: readonly ProblemReportKind[];
+}
 
 /** What the repair said, and the project's findings after it. */
 export interface RepairResponse {
@@ -306,6 +383,8 @@ export interface RetentionStorage {
 export interface RetentionCandidate {
   /** Its absolute path. */
   readonly path: string;
+  /** The archive folder of the filed shift it is, or is a part of; null for anything else. */
+  readonly folder: string | null;
   readonly category: RetentionCategory;
   /** Each limit that expires it, as `archiveDays=30` or `policies[0].maxCount=3`. */
   readonly rule: string;
@@ -339,6 +418,8 @@ export interface RetentionCandidate {
 /** An item a policy would expire that retention keeps, and why. */
 export interface RetentionProtected {
   readonly path: string;
+  /** The archive folder of the filed shift it is, or is a part of; null for anything else. */
+  readonly folder: string | null;
   readonly category: RetentionCategory;
   readonly why: RetentionProtection;
   /** What keeps it, in the core's English. */
@@ -392,6 +473,10 @@ export interface RetentionPreview {
 export interface RetentionApplyRequest {
   /** The candidates are those of the `?condensed` preview. */
   readonly condensed?: true;
+  /** The candidates are those of the `?logs` preview. */
+  readonly logs?: true;
+  /** One filed shift's archive folder; every other shift is left out. */
+  readonly shift?: string;
   readonly approved: readonly Pick<RetentionCandidate, "path" | "fingerprint">[];
 }
 
@@ -430,4 +515,54 @@ export interface RetentionRestored {
   readonly restored: readonly string[];
   /** Files left as they were: already there unchanged, or a different file is there and restore never overwrites. */
   readonly skipped: readonly RetentionSkipped[];
+}
+
+/** The four parts a project's Nightshift folder is made of. They add up to the total. */
+export interface StorageParts {
+  readonly worktrees: number;
+  readonly build: number;
+  readonly logs: number;
+  readonly records: number;
+}
+
+/** One worktree's own figures, with the shift it belongs to. */
+export interface StorageTree {
+  readonly path: string;
+  readonly bytes: number;
+  readonly build: number;
+  readonly shift: string;
+  /** The shift's id, when it is known. */
+  readonly shiftId: string | null;
+  readonly standing: StorageStanding;
+}
+
+/** How much room a project's Nightshift folder takes, as the Health page and the Projects badge read it. */
+export interface ProjectStorage {
+  readonly state: StorageState;
+  readonly bytes: number | null;
+  readonly at: number | null;
+  /** Something changed since or the figure is old, so a new one is being measured. */
+  readonly due: boolean;
+  readonly colour: StorageColour;
+  readonly warnAt: number;
+  readonly alertAt: number;
+  readonly parts: StorageParts | null;
+  readonly trees: readonly StorageTree[];
+}
+
+/** Clear the build output of the worktree at `path`; the worktree itself stays. */
+export interface BuildClearing {
+  readonly path: string;
+}
+
+/** What clearing build output did. */
+export interface BuildCleared {
+  /** Why nothing was removed; null when the clear ran. */
+  readonly stays: WorktreeStays | null;
+  /** The room it gave back. */
+  readonly bytes: number;
+  /** What stayed in the same folders, relative to the worktree. */
+  readonly kept: readonly string[];
+  /** What could not be removed, with why. */
+  readonly failed: readonly string[];
 }

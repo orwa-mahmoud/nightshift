@@ -78,8 +78,14 @@ shift of the same name takes `-shift-2`.
 Builders' worktrees leave during the shift, once merged. Filing tries the rest again, and removes the
 shift's own worktree once its branch is merged into the owner's checkout. Branches always stay. A `kept`
 line names a worktree that stays and why: work that is not merged, changes not committed, a private
-ignored file, or `shift.autoRemoveMergedWorktrees` turned off. Tell the owner, with the merge command from
-the morning page where the work is not merged. Never remove a worktree or a branch by hand.
+ignored file, or `shift.autoRemoveMergedWorktrees` turned off. It ends with the room it takes. The worktree of
+a candidate its competition did not take goes here too, unless `disk.keepNotTaken` is `true`. Tell the owner
+what stayed, why and its size, with the merge command from the morning page where the work is not merged.
+
+Never remove a worktree or a branch by hand. When the owner wants one that stayed gone,
+`ns release-worktrees --worktree <path>` lists each file that would be lost and the command that agrees to
+it. Show them those files, and run that command only on their yes to exactly them. When a file it stayed for
+is one that a command of the project makes again, say that `disk.madeAgain` in the rules can list it.
 
 ## A filing that was cut short, and older records
 
@@ -163,10 +169,14 @@ shared page carries a broken link or a path from the owner's computer. Keep the 
 
 ## Index
 
-After filing, add an entry for the folder you just filed to the private history index,
-`history-index.md` at the top of the archive root, then run `ns pages`. Read
+`ns archive-receipts` writes the filed folder's entry in `history-index.md` at the top of the
+archive root, from the shift's records, and brings the table at the top up to date. Read
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/history/history-index.md` first: it gives the
-entry's shape and what to leave alone. A figure nobody recorded reads unavailable, never a guess.
+entry's shape and what to leave alone. Add only what the records do not hold, such as the pull
+request and the release, to that same entry. Never add a second entry for a folder that already
+has one, and never change an entry's existing words except to add those missing facts. When a
+filed folder has no entry, run `ns archive-receipts --index-missing`. Then run `ns pages`. A
+figure nobody recorded reads unavailable, never a guess.
 
 ## Bring old records up to date
 

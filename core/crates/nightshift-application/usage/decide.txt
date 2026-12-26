@@ -1,6 +1,6 @@
 ns decide — answer one parked decision.
 
-  ns decide [--project DIR] <id> approve|reject|answer|follow-up|later|ignore [--by NAME] [--note TEXT] [--plan PLAN] [--submission ID]
+  ns decide [--project DIR] <id> approve|reject|answer|follow-up|later|ignore [--by NAME] [--note TEXT] [--plan PLAN] [--draft] [--submission ID]
   ns decide [--project DIR] <id> wait [--seconds N]
   ns decide [--project DIR] <id> dismiss
   ns decide [--project DIR] <id> label [--priority NAME] [--tags NAME,NAME]
@@ -12,11 +12,19 @@ ids still open. Answering again appends another answer, leaves the earlier one i
 the file, and tells a shift at work. answer gives an answer in words and needs
 --note. follow-up adds one open item to the plan named with
 --plan, creating that plan when it is missing, with a note on stderr that names the
-plans there are; the item carries the question and
-its default and links to the decision, and the answer links to the plan. later
-puts the question, its options and its default into a draft (see ns draft) and
-leaves the default in force; answered twice, there is still one draft. The pages
-that list decisions are rebuilt after the file is written.
+plans there are; the item carries the question, its default and the person's note,
+and links to the decision, and the answer links to the plan. later
+puts the question, its options, its default and the person's note into a draft
+(see ns draft) and leaves the default in force; answered twice, there is still one
+draft, and the later note is added to it. The pages that list decisions are
+rebuilt after the file is written.
+
+reject of a decision whose shift has finished (filed, or ended) takes --plan or
+--draft: the decision stays rejected, the plan's item or the draft says the
+default was rejected and holds the note, and the two link to each other. Without
+either, the reject is recorded and one line asks where the correction goes, with
+those two commands. While the shift still runs or is paused, reject is sent to it
+and asks nothing.
 
 A decision filed with its shift takes an answer too, and that shift's list is
 drawn again. One that an old list still holds as an entry has no file to answer

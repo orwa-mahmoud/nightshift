@@ -56,9 +56,8 @@ every listed shift is armed, report that and stop.
 
 **A big conversation is offered a fresh session.** Every call of a shift worked here reads this whole
 conversation again. The `ok conversation-size` line says how many tokens it holds. When it says
-`before anything else`, ask what Start asks anyway first, which shift and, for a plan from teammates, the
-owner's yes (under "Start a plan"), then make the offer before anything else, in one message, as the line
-words it:
+`before anything else`, ask what Start asks anyway first, which shift,
+then make the offer before anything else, in one message, as the line words it:
 
 - the conversation's size;
 - the one place the line offers, which begins with none of this conversation:
@@ -204,16 +203,19 @@ model and effort they gave with it.
 That call arms the shift, starts a headless Coordinator and its watchman, and says how each went. All that is
 left here is to relay its lines and stop, without looking at the watchman log again. This conversation stays free.
 
-When the plan came from teammates, show the owner what the shift will execute before starting it,
-and wait for their yes: the plan's gate commands, the effective `shift.prepare` and verification profile
-(`ns shift-policy resolve --table`), and whether `baselineGates` runs the gates before arming. A project on
-an earlier layout is refused with the migration command; relay it and stop. `warn migration` says that
-records on the current layout have changes waiting: relay it and arm. Never run the migration from Start.
+An `ok may-do` line, from this command or the preflight, says which profile is in use, what the shift may
+do of sudo, containers, global packages, daemons and external services, and who says so. Tell the owner in
+one or two plain lines and go on: it asks nothing.
 
-A shift a teammate started and Git brought is never gone on with, whatever names it: its worktree and its
-progress are in their clone. The preflight leaves it alone with an `ok other-clone` line, or refuses with
-`refuse shift` when it is the only one with open work. Relay that line, and never make a `runtime/` folder in
-that shift to get past it: what it leaves open starts here as a plan of the owner's own.
+An `ok pulled` line names the rules and plans others changed since the owner's last start: relay it and go
+on, with nothing to accept. A project on an earlier layout is refused with the migration command; relay it
+and stop. `warn migration` says that records on the current layout have changes waiting: relay it and arm.
+Never run the migration from Start.
+
+A shift a teammate started and Git brought goes on like the owner's own: the same commands, and the same
+question when several shifts have open work. `ok record` says who it goes on after. Finished items stay
+finished; begin with the first open one, from its receipt and the code on the branch. A `warn worktree` line
+says which of their commits did not come: relay it, and go on.
 
 ### Start drafts or an order
 

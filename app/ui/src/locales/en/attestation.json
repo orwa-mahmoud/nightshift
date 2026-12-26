@@ -78,6 +78,7 @@
     "planProposed": "Propose a plan",
     "planApproved": "Approve a plan",
     "planStarted": "Start a plan",
+    "planContinued": "Go on with a shift",
     "planReviewed": "Review a plan",
     "dispute": "Dispute an action"
   },

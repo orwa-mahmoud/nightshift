@@ -19,7 +19,7 @@ use nightshift_domain::worker_choice::name_ok;
 use nightshift_infra::cast;
 use nightshift_infra::record_index::{Query, Sort};
 use nightshift_infra::rule_change::StatedBy;
-use nightshift_infra::settings_view::{Place, Row};
+use nightshift_infra::settings_view::{By, Choosing, Place, Row};
 
 use super::{internal, item_state, no_copy, Call};
 use crate::Answer;
@@ -190,6 +190,7 @@ fn decision_json(d: &Decision) -> Value {
         "text": d.text, "path": d.path, "receipt": d.receipt,
         "ask": d.card.map(|c| json!({ "until": c.until, "onTimeout": c.on_timeout.word(), "state": c.state.word() })),
         "followUp": d.follow_up,
+        "shiftFinished": d.shift_stands == nightshift_domain::plan_records::ShiftStands::Finished,
         "priority": (!d.priority.is_empty()).then_some(&d.priority),
         "tags": d.tags,
     })
@@ -262,6 +263,7 @@ fn start_options_json(o: &plans::StartOptions) -> Value {
         "settings": o.settings,
         "coordinator": role_seat_json(&o.coordinator),
         "planRoomOpen": o.plan_room_open,
+        "changed": o.changed,
     })
 }
 
@@ -389,30 +391,72 @@ fn setting_json(r: &Row) -> Value {
         "project": r.project,
         "builtIn": r.built_in,
         "differs": r.differs(),
+        "adds": r.adds,
         "changeable": r.changeable,
         "needs": r.needs.iter().map(need_json).collect::<Vec<_>>(),
         "counts": r.counts,
     })
 }
 
-/// The settings that have an effect for the project, for the waiting plan `?plan=` names, or for the
-/// shift `?shift=` names, a filed one included: read with GET, one changed with POST.
-fn settings(call: &Call, p: &Path) -> Answer {
+/// Where the settings asked for are: the project's, the waiting plan's `?plan=` names, or the
+/// shift's `?shift=` names, a filed one included.
+fn place_asked(call: &Call, p: &Path) -> Result<Place, Answer> {
     let plan = nightshift_domain::url_text::query_value(call.url, text("SETTINGS_PLAN"));
-    let place = match (shift_asked(call), plan) {
-        (Some(id), None) => match shifts::settings_place(p, &id) {
-            Ok(place) => place,
-            Err(_) => return Answer::not_found(),
+    match (shift_asked(call), plan) {
+        (Some(id), None) => shifts::settings_place(p, &id).map_err(|_| Answer::not_found()),
+        (None, Some(plan)) => Ok(Place::Plan(plan)),
+        (None, None) => Ok(Place::Project),
+        (Some(_), Some(_)) => Err(Answer::error(
+            status("badRequest"),
+            error("invalidRequest"),
+            Some("name a plan or a shift, not both"),
+        )),
+    }
+}
+
+/// What a shift may do there, and who says so, with the profile or the member settings the query
+/// names in force.
+fn permissions(call: &Call, p: &Path) -> Answer {
+    let place = match place_asked(call, p) {
+        Ok(place) => place,
+        Err(a) => return a,
+    };
+    let asked = |key: &str| {
+        nightshift_domain::url_text::query_value(call.url, text(key)).filter(|v| !v.is_empty())
+    };
+    let (profile, settings) = (asked("PERMISSIONS_PROFILE"), asked("PERMISSIONS_SETTINGS"));
+    let choosing = Choosing {
+        profile: profile.as_deref(),
+        settings: settings.as_deref(),
+    };
+    plans::permissions(p, &place, choosing).map_or_else(
+        |e| failed("reading what a shift may do", e),
+        |found| {
+            let each: Vec<Value> = found
+                .each
+                .iter()
+                .map(|permission| {
+                    json!({
+                        "category": permission.category,
+                        "allowed": permission.allowed,
+                        "by": permission.by.key(),
+                        "profile": match &permission.by {
+                            By::Profile(title) => Some(title),
+                            _ => None,
+                        },
+                    })
+                })
+                .collect();
+            ok(&json!({ "profile": found.profile, "permissions": each }))
         },
-        (None, Some(plan)) => Place::Plan(plan),
-        (None, None) => Place::Project,
-        (Some(_), Some(_)) => {
-            return Answer::error(
-                status("badRequest"),
-                error("invalidRequest"),
-                Some("name a plan or a shift, not both"),
-            )
-        }
+    )
+}
+
+/// The settings that have an effect at the place asked for: read with GET, one changed with POST.
+fn settings(call: &Call, p: &Path) -> Answer {
+    let place = match place_asked(call, p) {
+        Ok(place) => place,
+        Err(a) => return a,
     };
     let change = match change_asked(call) {
         Ok(change) => change,
@@ -486,6 +530,9 @@ fn answer_for(call: &Call, path: &str) -> Option<Answer> {
     }
     if let Some(h) = at("settings") {
         return Some(with(&h[0], &|p| settings(call, &p)));
+    }
+    if let (true, Some(h)) = (get, at("permissions")) {
+        return Some(with(&h[0], &|p| permissions(call, &p)));
     }
     if let Some(h) = at("agentDefaults") {
         return Some(with(&h[0], &|p| agent_defaults_answer(call, &p)));

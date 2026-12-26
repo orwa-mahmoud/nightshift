@@ -221,7 +221,7 @@ impl Spot<'_> {
             Refused::Failed(format!("{} was not removed: {e}", path.display()))
         };
         // Git deletes ignored files without a word. Once these are gone it finds only its own.
-        for entry in held.build {
+        for entry in held.build.into_iter().chain(held.again) {
             delete(aside, &entry).map_err(|e| gone(aside.join(&entry), e))?;
             cleared.push(entry);
         }
@@ -252,6 +252,38 @@ impl Spot<'_> {
         done
     }
 
+    /// Take the whole folder away with everything in it, which a person saw and chose to lose. `look`
+    /// says once more, where nothing else reaches the folder, whether it is still what they saw.
+    ///
+    /// # Errors
+    /// Why the folder is still there, in its own place unless the words say otherwise.
+    pub fn take_whole(&self, look: &dyn Fn(&Path) -> Result<(), String>) -> Result<(), String> {
+        let mut aside = place(self.record, self.home);
+        if aside == self.home {
+            aside = self.set_aside()?;
+        }
+        let force = [
+            "worktree",
+            "remove",
+            "--force",
+            &aside.display().to_string(),
+        ];
+        look(&aside)
+            .and_then(|()| self.sweep_out(&force))
+            .map_err(|why| match self.put_back() {
+                Ok(()) => why,
+                Err(back) => format!("{why}; {back}"),
+            })
+    }
+
+    /// Run Git's removal `command`, with the moment it began on record until it is over.
+    fn sweep_out(&self, command: &[&str]) -> Result<(), String> {
+        self.note(GOING, &crate::clock::epoch_now().to_string())?;
+        let removed = self.git(command);
+        let noted = self.note(GOING, "");
+        removed.and(noted).and_then(|()| self.note(ASIDE, ""))
+    }
+
     /// Have Git remove the folder, without force, after a last look at it found only Git's own
     /// files.
     fn remove(
@@ -260,20 +292,14 @@ impl Spot<'_> {
         look: &dyn Fn(&Path) -> Result<Held, Keep>,
     ) -> Result<(), Refused> {
         let held = look(aside).map_err(Refused::Keep)?;
-        let more = [held.build, held.copies].concat();
+        let more = [held.build, held.again, held.copies].concat();
         if !more.is_empty() {
             return Err(Refused::Failed(format!(
                 "something is still writing {}",
                 more.join(", ")
             )));
         }
-        let now = crate::clock::epoch_now().to_string();
-        self.note(GOING, &now).map_err(Refused::Failed)?;
-        let removed = self.git(&["worktree", "remove", &aside.display().to_string()]);
-        let noted = self.note(GOING, "");
-        removed
-            .and(noted)
-            .and_then(|()| self.note(ASIDE, ""))
+        self.sweep_out(&["worktree", "remove", &aside.display().to_string()])
             .map_err(Refused::Failed)
     }
 }

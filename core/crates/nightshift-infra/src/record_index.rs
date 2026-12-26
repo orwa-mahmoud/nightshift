@@ -368,6 +368,7 @@ fn decision_of(r: &rusqlite::Row) -> rusqlite::Result<Decision> {
         archived: r.get(14)?,
         text: r.get(15)?,
         receipt: None,
+        shift_stands: nightshift_domain::plan_records::ShiftStands::Open,
     })
 }
 

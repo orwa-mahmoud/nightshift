@@ -1,8 +1,9 @@
 //! `ns release-worktrees`: remove the Builders' worktrees a shift needs no more. The hooks start it
 //! beside the work; a person runs it to try again at once.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+use nightshift_domain::bytes::size;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
 use nightshift_infra::worktree_cleanup::{sweep, Fate, Swept, When, BUSY, VERB};
@@ -15,6 +16,10 @@ struct Opts {
     when: When,
     /// The one worktree the owner chose.
     worktree: Option<PathBuf>,
+    /// Only its build output goes, and the worktree stays.
+    build: bool,
+    /// The approval of what would be lost with it.
+    losing: Option<String>,
 }
 
 fn usage_error(message: &str) -> u8 {
@@ -28,6 +33,8 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
         shift: None,
         when: When::Working,
         worktree: None,
+        build: false,
+        losing: None,
     };
     let mut rest = args.iter();
     while let Some(flag) = rest.next() {
@@ -37,7 +44,8 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
                 return Err(2);
             }
             "--check" => o.when = When::Asked,
-            "--project" | "--shift" | "--worktree" => {
+            "--build" => o.build = true,
+            "--project" | "--shift" | "--worktree" | "--losing" => {
                 let value = rest
                     .next()
                     .cloned()
@@ -46,6 +54,8 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
                     o.shift = Some(value);
                 } else if flag == "--worktree" {
                     o.worktree = Some(value.into());
+                } else if flag == "--losing" {
+                    o.losing = Some(value);
                 } else {
                     o.project = value.into();
                 }
@@ -53,13 +63,47 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
             _ => return Err(usage_error(&format!("unknown argument: {flag}"))),
         }
     }
+    if o.build && o.worktree.is_none() {
+        return Err(usage_error("--build needs --worktree PATH"));
+    }
+    if o.losing.is_some() && (o.worktree.is_none() || o.build) {
+        return Err(usage_error(
+            "--losing needs --worktree PATH, without --build",
+        ));
+    }
     Ok(o)
+}
+
+/// Clear the build output of the worktree at `path`, and say what that did.
+fn clear_build(workspace: &Path, path: &Path) -> Result<bool, String> {
+    let done = match crate::left_worktrees::clear_build(workspace, path)? {
+        Ok(done) => done,
+        Err(why) => {
+            println!("warn nothing was cleared in {}: {why}", path.display());
+            return Ok(false);
+        }
+    };
+    println!(
+        "ok cleared {} of build output in {}",
+        size(done.bytes),
+        path.display()
+    );
+    for kept in &done.kept {
+        println!("ok kept {kept}");
+    }
+    for failed in &done.failed {
+        println!("warn not removed: {failed}");
+    }
+    Ok(done.failed.is_empty())
 }
 
 fn release(o: Opts) -> Result<bool, String> {
     let workspace = workspace_root(&o.project).map_err(|e| e.to_string())?;
+    if let (Some(path), true) = (&o.worktree, o.build) {
+        return clear_build(&workspace, path);
+    }
     if let Some(path) = &o.worktree {
-        let (gone, line) = crate::left_worktrees::remove(&workspace, path)?;
+        let (gone, line) = crate::left_worktrees::remove(&workspace, path, o.losing.as_deref())?;
         println!("{} {line}", if gone { "ok" } else { "warn" });
         return Ok(gone);
     }
@@ -90,7 +134,8 @@ fn release(o: Opts) -> Result<bool, String> {
     Ok(good)
 }
 
-/// `ns release-worktrees [--project DIR] [--shift NAME] [--check]`.
+/// `ns release-worktrees [--project DIR] [--shift NAME] [--check]`, or with `[--build | --losing APPROVAL]
+/// --worktree PATH`.
 pub fn run(args: &[String]) -> u8 {
     let o = match parse(args) {
         Ok(o) => o,

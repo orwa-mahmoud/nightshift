@@ -9,7 +9,7 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agentOf, overviewOf } from "../../../test/agents";
-import { holdRequests, stubFetch } from "../../../test/fetch-stub";
+import { NO_PERMISSIONS, holdRequests, stubFetch } from "../../../test/fetch-stub";
 import { NOTHING_LACKS, NO_PARTS, NO_ROLES, NO_WORK, planAgent } from "../../../test/plans";
 import { renderWithProviders } from "../../../test/render";
 import { ruleSetting, settingsAnswer } from "../../../test/rule-settings";
@@ -59,12 +59,13 @@ describe("writing a plan on its page", () => {
       lacks: [{ kind: "missing", items: [2], waitsFor: 9 }, { kind: "evidence", items: [1, 2] }, { kind: "gates", items: [] }],
     };
     stubFetch(({ url, method, body }) => {
+      if (url.includes("/permissions?")) return json(NO_PERMISSIONS);
       if (method === "POST" && url.endsWith("/edits")) return edited(body as PlanEdit);
       if (url.includes("/settings?")) {
         if (method === "POST") changes.push({ plan: new URL(url, "http://app").searchParams.get(SETTINGS_PLAN), change: body });
         return json(settingsAnswer([ruleSetting("shift.commit")]));
       }
-      if (url.endsWith("/start-options")) return json({ branch: null, branches: [], settings: [], coordinator: { host: "claude", model: "", effort: "" }, planRoomOpen: false });
+      if (url.endsWith("/start-options")) return json({ branch: null, branches: [], settings: [], coordinator: { host: "claude", model: "", effort: "" }, planRoomOpen: false, changed: [] });
       if (url.startsWith("/api/councils")) return json({ councils: [] });
       if (url === "/api/projects") return json({ listPath: "", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
       if (url === "/api/agents") return json(overviewOf(["claude", "codex"]));

@@ -30,7 +30,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CallHistory } from "./CallHistory";
 import { DelegationForm } from "./DelegationForm";
-import { changeOf, DELEGATION_STANDINGS, type DelegationDraft, draftOf, EMPTY_DRAFT, grantOf, makesChanges, standingOf } from "./draft";
+import { actsAlone, changeOf, DELEGATION_STANDINGS, type DelegationDraft, draftOf, EMPTY_DRAFT, grantOf, makesChanges, standingOf } from "./draft";
 import { useDelegationActions } from "./use-delegation-actions";
 
 /** Every change the page makes, each followed by reading the delegations again. */
@@ -99,6 +99,7 @@ const useDelegationWords = () => {
       const allowed = delegation.actions.filter((key) => delegation.decisions || !answersDecisions([key]));
       return listed(allowed, (key) => says(key, t("form.otherChange", { name: key })), t("list.noChange"));
     },
+    level: (delegation: Delegation) => (delegation.irreversible && actsAlone(delegation.level) ? t("list.alsoIrreversible", { level: t(`levels.${delegation.level}.name`) }) : t(`levels.${delegation.level}.name`)),
     sessions: (delegation: Delegation) => !makesChanges(delegation.level) ? t("list.noChange") : listed(delegation.sessions, (id) => names.sessionTitle(id), t("form.everySession")),
     until: (delegation: Delegation) => {
       if (delegation.conversation !== null) return t("list.withConversation", { title: names.sessionTitle(delegation.conversation) });
@@ -162,7 +163,7 @@ const DelegationCard = ({ delegation, words, onEdit }: Readonly<{ delegation: De
         <DelegationStanding delegation={delegation} words={words} />
       </Group>
       <Group>
-        <Badge>{t(`levels.${delegation.level}.name`)}</Badge>
+        <Badge>{words.level(delegation)}</Badge>
       </Group>
       <Text size="xs">{t("list.projects", { list: words.projects(delegation) })}</Text>
       <Text size="xs">{t("list.actions", { list: words.actions(delegation) })}</Text>
@@ -177,7 +178,7 @@ const DelegationCard = ({ delegation, words, onEdit }: Readonly<{ delegation: De
 
 const delegationColumns = (t: TFunction<typeof NAMESPACES.delegation>, actions: string, words: Words, onEdit: (delegation: Delegation) => void): ColumnInput<Delegation>[] => [
   { key: "who", header: t("list.columns.who"), sortable: true, sortValue: words.who, accessor: words.who },
-  { key: "level", header: t("list.columns.level"), sortable: true, sortValue: (delegation) => delegation.level, accessor: (delegation) => <Badge>{t(`levels.${delegation.level}.name`)}</Badge> },
+  { key: "level", header: t("list.columns.level"), sortable: true, sortValue: (delegation) => delegation.level, accessor: (delegation) => <Badge>{words.level(delegation)}</Badge> },
   { key: "projects", header: t("list.columns.projects"), accessor: words.projects },
   { key: "covers", header: t("list.columns.actions"), accessor: words.actions },
   { key: "sessions", header: t("list.columns.sessions"), accessor: words.sessions },

@@ -500,7 +500,7 @@ pub const ANSWER_HEADING: &str = "\n## Answer\n";
 /// What the runtime itself writes under an answer, beside the person's words: where the question
 /// went, and that its default stays.
 static ADDED: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^(?:\[(?:[^\]\\]|\\.)+\]\([^)]*\)|Put off into the draft \[.*|The default stays in force: .*|What the shift did stays in force\.|Nothing changes now\.|This answer came after the default was applied: a follow-up\.)$")
+    Regex::new(r"^(?:\[(?:[^\]\\]|\\.)+\]\([^)]*\)|Put off into the draft \[.*|Put into the draft \[.*|The default stays in force: .*|The default was rejected\.|The default was rejected: .*|What the shift did stays in force\.|Nothing changes now\.|This answer came after the default was applied: a follow-up\.)$")
         .expect("compiles")
 });
 

@@ -7,6 +7,9 @@ import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRepair } from "./api";
+import { ApiError } from "@shared/api/client";
+import { AskAgentToFix, CommandDetails } from "@shared/chat/AskAgentToFix";
+import { ReportProblem } from "@shared/chat/ReportProblem";
 import type { PlacedFinding } from "./health";
 import { commandOf, computerFindings, countsOf, findingsOf, LEVEL_COLOURS, ownFindings } from "./health";
 import { OwnerChoice } from "./OwnerChoice";
@@ -100,18 +103,38 @@ const repairText = ({ heldBy, outcome }: RepairResponse, t: TFunction<typeof NAM
  * are then shown as they stand after it.
  */
 export const Findings = ({ health }: Readonly<{ health: ProjectHealth }>) => {
-  const { t } = useTranslation(NAMESPACES.health);
+  const { t, i18n } = useTranslation(NAMESPACES.health);
   const repair = useRepair(health.projectId);
   const failure = useFailureText();
   const [showWorks, setShowWorks] = useState(false);
+  const [ran, setRan] = useState<PlacedFinding | null>(null);
   const own = ownFindings(health);
   const counts = countsOf(own);
   const shown = findingsOf(own).filter(({ finding }) => showWorks || finding.level !== HEALTH_LEVELS.works);
   const ofComputer = findingsOf(computerFindings(health)).filter(({ finding }) => showWorks || finding.level !== HEALTH_LEVELS.works);
+  const wording = { i18n, ns: NAMESPACES.health };
+  const runFix = (placed: PlacedFinding, fix: readonly string[]) => {
+    setRan(placed);
+    repair.mutate(fix);
+  };
   const row = (placed: PlacedFinding, index: number) => (
-    <FindingRow key={`${placed.shift ?? ""}-${String(index)}-${placed.finding.text}`} projectId={health.projectId} placed={placed} onFix={(fix) => { repair.mutate(fix); }} fixing={repair.isPending && (repair.variables === placed.finding.fix || placed.finding.choices.some(({ fix }) => fix === repair.variables))} />
+    <FindingRow key={`${placed.shift ?? ""}-${String(index)}-${placed.finding.text}`} projectId={health.projectId} placed={placed} onFix={(fix) => { runFix(placed, fix); }} fixing={repair.isPending && (repair.variables === placed.finding.fix || placed.finding.choices.some(({ fix }) => fix === repair.variables))} />
   );
   const calm = counts.broken === 0 && counts.attention === 0;
+  const findingSaid = ran === null ? "" : foundText(wording, ran.finding);
+  const commandSaid = repair.variables === undefined ? "" : commandOf(repair.variables);
+  const askFix = (said: string) => t("fixMessage", { finding: findingSaid, command: commandSaid, said });
+  const english = i18n.getFixedT("en", NAMESPACES.health);
+  const findingEnglish = ran === null ? "" : ran.finding.text;
+  const englishSaid = (cause: unknown): string => {
+    if (cause instanceof ApiError) return cause.detail ?? cause.message;
+    return cause instanceof Error ? cause.message : String(cause);
+  };
+  const reportFix = (said: string) => ({
+    happened: english("fixHappened", { finding: findingEnglish }),
+    steps: english("fixSteps", { command: commandSaid }),
+    error: said,
+  });
   return (
     <Stack gap="sm" data-testid="health-findings" data-project={health.projectId}>
       <Group gap="sm" wrap="wrap" justify="space-between">
@@ -126,18 +149,20 @@ export const Findings = ({ health }: Readonly<{ health: ProjectHealth }>) => {
       </Group>
       {repair.isError && (
         <Alert color="red" variant="light" role="alert">
-          <Text size="sm">{t("failed")}</Text>
-          <Text size="sm">{failure(repair.error)}</Text>
+          <Stack gap="xs">
+            <Text size="sm">{t("failed")}</Text>
+            <Text size="sm">{failure(repair.error)}</Text>
+            <AskAgentToFix projectId={health.projectId} message={askFix(failure(repair.error))} beside={<ReportProblem projectId={health.projectId} {...reportFix(englishSaid(repair.error))} />} />
+          </Stack>
         </Alert>
       )}
       {repair.data !== undefined && (
         <Alert color={repair.data.outcome === REPAIR_OUTCOMES.done ? "teal" : "orange"} variant="light" role="status" data-testid="health-repair" data-done={repair.data.done} data-outcome={repair.data.outcome}>
-          <Text size="sm">{repairText(repair.data, t)}</Text>
-          {repair.data.heldBy === null && repair.data.said !== "" && (
-            <Code block dir="ltr" mt="xs" aria-label={t("said")}>
-              {repair.data.said}
-            </Code>
-          )}
+          <Stack gap="xs">
+            <Text size="sm">{repairText(repair.data, t)}</Text>
+            <CommandDetails said={repair.data.said} startsOpen={repair.data.outcome !== REPAIR_OUTCOMES.done} />
+            {repair.data.outcome !== REPAIR_OUTCOMES.done && <AskAgentToFix projectId={health.projectId} message={askFix(repair.data.said)} beside={<ReportProblem projectId={health.projectId} {...reportFix(repair.data.said === "" ? english("fixHappened", { finding: findingEnglish }) : repair.data.said)} />} />}
+          </Stack>
         </Alert>
       )}
       {shown.map((placed, index) => row(placed, index))}

@@ -20,8 +20,7 @@
     "ended": "Finished",
     "not-armed": "Not started",
     "unfinished": "Unfinished",
-    "gone": "Nobody at work",
-    "elsewhere": "Started elsewhere"
+    "gone": "Nobody at work"
   },
   "item": {
     "open": "Open",
@@ -369,7 +368,19 @@
       "after": "After",
       "measure": "Measure",
       "change": "Change",
-      "missing": "Missing"
+      "missing": "Missing",
+      "all": "All evidence",
+      "open": "Open {{name}}",
+      "previous": "Previous",
+      "next": "Next",
+      "place": "{{position}} of {{total}}",
+      "pair": "Before and after",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "zoomReset": "Reset zoom",
+      "empty": "This shift has no picture or clip to show.",
+      "reading": "Reading the evidence…",
+      "unread": "Some receipts could not be read, so their evidence is missing here."
     },
     "ran": {
       "show": "Show what ran",
@@ -659,11 +670,6 @@
     "subagents_other": "{{count}} other subagents",
     "itemUnknown": "Which item each subagent works on is not recorded yet."
   },
-  "elsewhereCard": {
-    "by": "{{who}} started this shift in another copy of this project. It goes on only there. This page shows what was shared of it at your last pull.",
-    "unnamed": "This shift was started in another copy of this project. It goes on only there. This page shows what was shared of it at your last pull.",
-    "instead": "To work on what it leaves open, write a plan of your own for it."
-  },
   "pause": {
     "why": {
       "owner": "You stopped it.",
@@ -722,10 +728,18 @@
   "archive": {
     "table": "Archived shifts",
     "empty": "No shift is archived yet. A finished shift comes here once it is archived, with everything it recorded.",
-    "summaryOnly": "Summary only",
+    "summaryOnly": "Records removed",
     "recordsGone": "The shift's own records are no longer here. This summary is what the history index kept.",
     "noDay": "Archiving day not recorded",
-    "delivered": "See what it delivered in History"
+    "delivered": "See what it delivered in History",
+    "summarized": "Summarized",
+    "missing": "The summary does not cover:",
+    "canDelete": "The original records can be deleted. The summary stays. This frees {{size}}.",
+    "logsFree": "Deleting the logs frees {{size}}.",
+    "deleteRecords": "Delete records",
+    "deleteLogs": "Delete logs",
+    "recordsDeleted": "Records deleted, summary kept",
+    "openSummary": "Open the summary"
   },
   "watch": {
     "title": "Nothing watches this shift",
@@ -764,7 +778,13 @@
     "clear": "Clear",
     "chosen": "Archive chosen",
     "allFinished": "Archive all finished",
-    "pick": "Choose"
+    "pick": "Choose",
+    "partWay": "Archiving stopped part way. Already in the Archive: {{filed}}.",
+    "stillThere": "Still in its old place: {{left}}.",
+    "askMessage": "Archiving a shift from the app did not finish.\n\nShift: {{shift}}\nCommand: {{command}}\nWhat the archive command said:\n{{said}}\nStill in its old place: {{left}}\n\nFind the cause and repair it. Ask before a change, as my setting says. When it is a bug in Nightshift or cannot be fixed, write a report with problem.report.",
+    "reportHappened": "Archiving a shift from the app did not finish. Shift: {{shift}}",
+    "reportSteps": "The command was {{command}}. Still in its old place: {{left}}",
+    "reportFailed": "Archiving a shift from the app did not finish."
   },
   "acceptItems": {
     "label": "Accept all",

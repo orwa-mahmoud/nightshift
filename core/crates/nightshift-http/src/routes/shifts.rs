@@ -24,7 +24,7 @@ use crate::Answer;
 use changes::{
     answer_change, branch_name, change, file, message, resume, start, stop, waiting_json, watch,
 };
-use files::{diff, image, record_file};
+use files::{clip, diff, image, record_file};
 use json::{
     carried_json, check_json, history_json, item_competition_json, item_review_json, listed,
     observation_json, open_work, review_json, summary,
@@ -429,7 +429,11 @@ fn read_route(call: &Call, path: &str) -> Option<Answer> {
         return Some(receipt(&h[0], &h[1], &h[2]));
     }
     if let Some(h) = at("image") {
-        return Some(image(&h[0], &h[1], &h[2]));
+        return Some(if shifts::clip_type(&h[2]).is_some() {
+            clip(&h[0], &h[1], &h[2], call.range)
+        } else {
+            image(&h[0], &h[1], &h[2])
+        });
     }
     let h = at("recordFile")?;
     Some(record_file(&h[0], &h[1]))

@@ -1,8 +1,8 @@
-//! Profiles: entries of the `profiles` catalog, each naming one plan item, plan contract, receipt
-//! and morning report by key, and the permissions a shift runs with. A project chooses one at
-//! `plan.profile` in its rules file, and a plan at the same place in its own rules file, which Start
-//! moves into the shift. With none chosen, nothing changes: each catalog's entry at `recommended`
-//! is the one in use, and the rules alone give the permissions.
+//! Profiles: entries of the `profiles` catalog, each holding the sections its person picked. A project
+//! chooses one at `plan.profile` in its rules file, and a plan at the same place in its own rules
+//! file, which Start moves into the shift. What the plan's profile leaves out is as the project's
+//! profile has it, then as the project's rules do; with none chosen, each catalog's entry at
+//! `recommended` is the one in use and the rules alone answer.
 
 use std::cell::Cell;
 use std::fs;
@@ -23,6 +23,11 @@ pub const RECOMMENDED: &str = "recommended";
 /// plan's in its own.
 pub const BLOCK: &str = "plan";
 pub const FIELD: &str = "profile";
+/// The catalog of the checks a stack runs.
+const GATES: &str = "gates";
+/// The settings that say when the checks run.
+const LEVEL: &str = "shift.verificationProfile";
+const EVERY: &str = "shift.verificationEvery";
 /// The rule a person sets to choose a project's profile.
 pub const RULE: &str = "plan.profile";
 
@@ -96,8 +101,41 @@ pub fn chosen(site: &Site, plan: Option<&str>) -> Result<Option<String>, String>
     Ok(of_project(site))
 }
 
+/// The profile `key` as it works in the project whose rules choose the profile `project`: what it
+/// leaves out is as that one has it.
+///
+/// # Errors
+/// As [`read`], of `key`. The project's own that cannot be read is said on stderr and adds nothing.
+fn merged(site: &Site, key: &str, project: Option<&str>) -> Result<Profile, String> {
+    let (_, own) = read(site, key)?;
+    let Some(under) = project.filter(|under| *under != key) else {
+        return Ok(own);
+    };
+    match read(site, under) {
+        Ok((_, project)) => Ok(own.over(&project)),
+        Err(why) => {
+            eprintln!("ns: {why}");
+            Ok(own)
+        }
+    }
+}
+
+/// The profile the project's own rules choose, whatever a shift of it chose for itself.
+fn of_rules(site: &Site) -> Option<String> {
+    named_in(&crate::settings_view::project_rules(site).ok()?)
+}
+
+/// The profile `key` as a plan that chooses it works: what it leaves out is as the project's profile
+/// has it.
+///
+/// # Errors
+/// As [`read`].
+pub fn as_chosen(site: &Site, key: &str) -> Result<Profile, String> {
+    merged(site, key, of_rules(site).as_deref())
+}
+
 /// The profile in force for the plan `plan`, else for the project, with its key; `None` when
-/// neither chooses one.
+/// neither chooses one. What a plan's leaves out is as the project's has it.
 ///
 /// # Errors
 /// The profile chosen is not in the catalog, or a rules file or the profile cannot be read.
@@ -105,7 +143,7 @@ pub fn in_force(site: &Site, plan: Option<&str>) -> Result<Option<(String, Profi
     let Some(key) = chosen(site, plan)? else {
         return Ok(None);
     };
-    let (_, found) = read(site, &key)?;
+    let found = as_chosen(site, &key)?;
     Ok(Some((key, found)))
 }
 
@@ -145,75 +183,157 @@ pub fn project_entry(
     Some((key, file))
 }
 
-/// What the profile `key` says of the permission `category`: `allow` or `deny`; `None` when it leaves
-/// it to the project's rules or cannot be read.
-#[must_use]
-pub fn permission(site: &Site, key: &str, category: &str) -> Option<&'static str> {
-    let (_, profile) = read(site, key).ok()?;
-    profile
-        .permissions
-        .iter()
-        .find(|(named, _)| *named == category)
-        .map(|(_, permission)| permission.word())
+/// What a profile says of a setting.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Says {
+    /// The value it has, whatever the project's rules say.
+    Is(String),
+    /// What it adds to the project's own value.
+    Adds(String),
 }
 
-/// The category whose policy the setting `rule` is.
+/// What `profile` says of the setting `rule`; `None` when it leaves it to the project's rules.
 #[must_use]
-pub fn category_of(rule: &str) -> Option<&str> {
-    rule.strip_prefix("elevation.")?.strip_suffix(".policy")
+pub fn says(profile: &Profile, rule: &str) -> Option<Says> {
+    if let Some(added) = profile.keeps(rule) {
+        return Some(Says::Adds(added.to_owned()));
+    }
+    if let Some(checks) = profile.checks {
+        let (level, every) = checks.rules();
+        match rule {
+            LEVEL => return Some(Says::Is(level.to_owned())),
+            EVERY => return Some(Says::Is(every)),
+            _ => {}
+        }
+    }
+    let category = rule.strip_prefix("elevation.")?.strip_suffix(".policy")?;
+    Some(Says::Is(profile.policy(category)?.to_owned()))
 }
 
-/// The project's profile and what it says of the setting `rule`, when that is a permission it
-/// decides, so the project's own value of it does not answer.
+/// The profile `chosen` over the project's, `project`, both as rules name them; `None` when nothing
+/// is chosen or it cannot be read, which is said on stderr.
 #[must_use]
-pub fn decides(site: &Site, rule: &str) -> Option<(String, &'static str)> {
-    let category = category_of(rule)?;
-    let key = named_in(&crate::settings_view::project_rules(site).ok()?)?;
-    let word = permission(site, &key, category)?;
-    Some((key, word))
+pub fn of_rules_named(site: &Site, chosen: Option<&str>, project: Option<&str>) -> Option<Profile> {
+    merged(site, chosen?, project)
+        .map_err(|why| eprintln!("ns: {why}"))
+        .ok()
 }
 
-/// The rows the permissions of the profile `rows` choose add to the rules, as one `elevation`
-/// block of policies; `None` when the rows choose no profile, it sets no permission, or it cannot
-/// be read, which the next read of the profile reports. A lookup that reads the rules on its way
-/// reads them without a profile.
+/// The project's profile and what it says of the setting `rule`.
 #[must_use]
-pub fn permission_rows(site: &Site, rows: &[Row]) -> Option<Vec<Row>> {
+pub fn of_project_says(site: &Site, rule: &str) -> Option<(String, Says)> {
+    let key = of_rules(site)?;
+    let (_, profile) = read(site, &key).ok()?;
+    let said = says(&profile, rule)?;
+    Some((key, said))
+}
+
+/// The value the rules document whose rows are `rows` gives the setting `path`.
+fn stated(rows: &[Row], path: &[&str]) -> Option<String> {
+    let at = |n: usize| path.get(n).copied().unwrap_or_default();
+    rows.iter()
+        .find(|r| r.p1 == at(0) && r.p2 == at(1) && r.p3 == at(2))
+        .map(|r| crate::rules_loader::json_text(&r.value))
+        .filter(|v| !v.trim().is_empty())
+}
+
+/// The rows the profile `rows` choose adds to `project`, the project's own rules; `None` when the
+/// rows choose no profile, it sets no rule, or it cannot be read, which the next read of the profile
+/// reports. A lookup that reads the rules on its way reads them without a profile.
+#[must_use]
+pub fn rule_rows(site: &Site, rows: &[Row], project: &[Row]) -> Option<Vec<Row>> {
     if LOOKING_UP.with(Cell::get) {
         return None;
     }
-    let key = rows
-        .iter()
-        .find(|r| r.p1 == BLOCK && r.p2 == FIELD && r.p3.is_empty())
-        .map(|r| crate::rules_loader::json_text(&r.value))
-        .filter(|k| !k.trim().is_empty())?;
+    let named = |rows: &[Row]| stated(rows, &[BLOCK, FIELD]).map(|k| k.trim().to_owned());
+    let key = named(rows)?;
     LOOKING_UP.with(|l| l.set(true));
-    let found = read(site, key.trim());
+    let found = merged(site, &key, named(project).as_deref());
     LOOKING_UP.with(|l| l.set(false));
-    let (_, chosen) = found.ok()?;
-    permission_layer(&chosen)
+    rule_layer(&found.ok()?, project)
 }
 
-/// The rules rows the permissions of `profile` stand for: an `elevation` block with the policy of
-/// each category it sets; `None` when it sets none.
+/// The rules rows `profile` stands for over `project`, the project's own; `None` when it sets none.
 #[must_use]
-pub fn permission_layer(profile: &Profile) -> Option<Vec<Row>> {
-    if profile.permissions.is_empty() {
-        return None;
-    }
-    let block: Map<String, Value> = profile
+pub fn rule_layer(profile: &Profile, project: &[Row]) -> Option<Vec<Row>> {
+    let mut rules = Map::new();
+    let policies: Map<String, Value> = profile
         .permissions
         .iter()
-        .map(|(category, p)| ((*category).to_owned(), json!({ "policy": p.word() })))
+        .filter_map(|(category, _)| {
+            let policy = profile.policy(category)?;
+            Some(((*category).to_owned(), json!({ "policy": policy })))
+        })
         .collect();
-    scan(&json!({ "elevation": block }).to_string()).ok()
+    if !policies.is_empty() {
+        rules.insert("elevation".to_owned(), policies.into());
+    }
+    if let Some(checks) = profile.checks {
+        let (level, every) = checks.rules();
+        rules.insert(
+            "shift".to_owned(),
+            json!({ "verificationProfile": level, "verificationEvery": every }),
+        );
+    }
+    for (rule, added) in &profile.kept {
+        let own = stated(project, &[rule]).unwrap_or_default();
+        rules.insert(
+            (*rule).to_owned(),
+            profile::kept_with(rule, &own, added).into(),
+        );
+    }
+    if rules.is_empty() {
+        return None;
+    }
+    scan(&Value::Object(rules).to_string()).ok()
+}
+
+/// Whether every pattern of the profile in `text` is one the guards take.
+///
+/// # Errors
+/// Which one is not, in words a person reads.
+pub fn patterns_work(text: &str) -> Result<(), String> {
+    rule_layer(&profile::read(text), &[])
+        .and_then(|rows| crate::rules_loader::pattern_problem(&rows))
+        .map_or(Ok(()), |why| {
+            // The person wrote the profile's line, not the rule it stands for.
+            let line = profile::LINES.iter().find_map(|line| {
+                let rest = why.strip_prefix(line.fact)?;
+                Some(format!("{}{rest}", line.opens.trim_end_matches(':')))
+            });
+            Err(line.unwrap_or(why))
+        })
+}
+
+/// `text`, a plan of `site`, with the checks `profile` picks where the plan has none; as it is when
+/// the profile picks none, or picks an entry the catalog does not hold, which is said on stderr.
+#[must_use]
+pub fn with_gates(site: &Site, profile: Option<&Profile>, text: &str) -> String {
+    let Some(key) = profile.and_then(|p| p.pick(GATES)) else {
+        return text.to_owned();
+    };
+    let entry = catalog::entry_in_force(site, GATES, key)
+        .ok_or_else(|| catalog::none_named(GATES, key, []))
+        .and_then(|file| {
+            fs::read_to_string(&file)
+                .map_err(|e| format!("{} could not be read: {e}", file.display()))
+        });
+    match entry {
+        Ok(entry) => {
+            nightshift_domain::gates::filled(text, key, &entry).unwrap_or_else(|| text.to_owned())
+        }
+        Err(why) => {
+            eprintln!("ns: the plan took no checks from its profile: {why}");
+            text.to_owned()
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use nightshift_domain::rules::{overlay, scan, Row};
 
-    use super::permission_layer;
+    use super::rule_layer;
 
     fn policy(rows: &[Row], category: &str) -> Option<String> {
         rows.iter()
@@ -226,11 +346,11 @@ mod tests {
         let profile = nightshift_domain::profile::read(
             "# P\n\nPlan item: a\nPlan contract: a\nReceipt: a\nMorning report: a\nSudo: deny\nDaemons: project\n",
         );
-        let layer = permission_layer(&profile).expect("it sets sudo");
         let project = scan(
             r#"{"elevation": {"sudo": {"policy": "allow", "pattern": "sudo"}, "daemons": {"policy": "deny"}}}"#,
         )
         .expect("rules");
+        let layer = rule_layer(&profile, &project).expect("it sets sudo");
         let with = overlay(&layer, &project);
         assert_eq!(policy(&with, "sudo").as_deref(), Some("deny"));
         assert_eq!(
@@ -252,6 +372,29 @@ mod tests {
     #[test]
     fn a_profile_that_leaves_every_permission_to_the_project_adds_nothing() {
         let profile = nightshift_domain::profile::read("# P\n\nSudo: project\n");
-        assert_eq!(permission_layer(&profile), None);
+        assert_eq!(rule_layer(&profile, &[]), None);
+    }
+
+    #[test]
+    fn what_a_profile_keeps_from_the_agent_joins_what_the_project_keeps() {
+        let profile = nightshift_domain::profile::read(
+            "# P\n\nChecks run: once, at the end\nCommands it may not run: `git push`\nFolders Git never touches: `.env`\n",
+        );
+        let project = scan(
+            r#"{"forbiddenCommands": "rm -rf", "shift": {"verificationProfile": "custom", "verificationEvery": "3 items"}}"#,
+        )
+        .expect("rules");
+        let with = overlay(&rule_layer(&profile, &project).expect("rows"), &project);
+        let said = |path: &[&str]| super::stated(&with, path);
+        assert_eq!(
+            said(&["forbiddenCommands"]).as_deref(),
+            Some("rm -rf|git push")
+        );
+        assert_eq!(said(&["protectedDirs"]).as_deref(), Some(".env"));
+        assert_eq!(
+            said(&["shift", "verificationProfile"]).as_deref(),
+            Some("balanced")
+        );
+        assert_eq!(said(&["shift", "verificationEvery"]), None);
     }
 }

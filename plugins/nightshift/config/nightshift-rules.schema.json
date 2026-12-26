@@ -717,6 +717,11 @@
             ]
           },
           "description": "Overrides the Cursor permission flags recorded from the CLI process (--force, --trust; --yolo is the alias of --force). A non-empty list replaces those two flags. An empty list leaves the process's own. The model comes from that process's --model, not from the hook payload."
+        },
+        "tellAfterDeaths": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Deaths in a row of one cause, with no item finished in between, before the person is told once: a notice on the shift's page, and the notify command when one is set. A revival that takes does not clear the count; a finished item or another cause starts it again. 0 turns telling off. Missing or invalid is treated as 3."
         }
       }
     },
@@ -1245,12 +1250,38 @@
         "fallbackAfter": {
           "type": "integer",
           "minimum": 0,
-          "description": "Launches in a row that may fail at once (an error, at most one turn, no tokens, ended within seconds) before the coordinator moves along its fallback. 1 moves on the first; 0 turns moving for failed launches off, including for an error the host reports as final. Missing or invalid is treated as 3."
+          "description": "Tries in a row that may fail before the coordinator moves along its fallback: launches that fail at once (an error, at most one turn, no tokens, ended within seconds) and revivals the host refuses. A network error or a usage limit is not counted. 1 moves on the first; 0 turns moving for failed tries off, including for an error the host reports as final. Missing or invalid is treated as 2."
         },
         "cooldownMinutes": {
           "type": "integer",
           "minimum": 0,
           "description": "Minutes a destination the coordinator left because it kept failing is not tried again. Missing or invalid is treated as 30."
+        }
+      }
+    },
+    "disk": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional. How much room the project's Nightshift folder may take before the app warns, and which worktrees are not kept. A missing block warns at 500 megabytes and alerts at 2000. A project's own, never a plan's or a shift's.",
+      "properties": {
+        "warnAt": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Megabytes at which the figure turns yellow. 0 never warns at this limit. Missing or invalid is treated as 500."
+        },
+        "alertAt": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Megabytes at which the figure turns red. 0 never alerts. Missing or invalid is treated as 2000. Both 0 turns the warning off."
+        },
+        "madeAgain": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Files and folders Git ignores that a command of the project makes again, each by its path from the repository's top, such as reports/latest.json or .scan/. A worktree is not kept for them, and what is in a listed folder goes with the worktree unread. Where a project has several repositories, a path that starts with a repository's name or folder is that repository's. Any other ignored file, such as .env, still keeps the worktree. Patterns are not taken. Missing is the empty list."
+        },
+        "keepNotTaken": {
+          "type": "boolean",
+          "description": "Whether the worktree of a candidate its competition did not take stays after the shift is archived too. false, the default, removes it then, once the work that was taken is merged; its branch and commits stay. One that holds changes that are not committed always stays."
         }
       }
     },

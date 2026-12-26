@@ -17,6 +17,7 @@ import { useRoleCounts } from "./AgentsAtWork";
 import { fileShift } from "./api";
 import { requestArgument, requestFields } from "./archive-choices";
 import { ArchiveDialog } from "./ArchiveDialog";
+import { ArchiveDidNotWork, ArchiveStopped, type ArchiveStop, stopOf } from "./ArchiveDidNotWork";
 import { type AtWork, headcount } from "./at-work";
 import { isArchivable, isPaused, isUnended } from "@shared/shifts/standing";
 import { StopShift } from "./StopShift";
@@ -26,13 +27,23 @@ const ARCHIVE_KEY = "shift.archive";
 
 /** What an archived shift's open work was carried to, and the lists that show it, read again after any archiving. */
 export const refreshAfterArchiving = (queryClient: QueryClient, projectId: string) => {
-  for (const queryKey of [QUERY_KEYS.shifts(projectId), QUERY_KEYS.history(projectId), QUERY_KEYS.drafts(projectId), QUERY_KEYS.decisions(projectId), QUERY_KEYS.findings(projectId)]) void queryClient.invalidateQueries({ queryKey });
+  for (const queryKey of [QUERY_KEYS.shifts(projectId), QUERY_KEYS.history(projectId), QUERY_KEYS.drafts(projectId), QUERY_KEYS.decisions(projectId), QUERY_KEYS.findings(projectId), QUERY_KEYS.leftWorktrees(projectId), QUERY_KEYS.projectStorage(projectId)]) void queryClient.invalidateQueries({ queryKey });
 };
 
-/** Archives shifts one after another, each with what `requests` holds for it by its id, as the filing takes the project's lock for each; the first refusal stops the rest and is what the caller hears. */
-export const archiveShifts = async (projectId: string, shiftIds: readonly string[], requests: ReadonlyMap<string, ArchiveRequest>): Promise<ShiftActionReceipt[]> => {
+/** Archives shifts one after another, each with what `requests` holds for it by its id, as the filing takes the project's lock for each; `onFiled` hears of each one filed, and the first refusal stops the rest and is what the caller hears. */
+export const archiveShifts = async (projectId: string, shiftIds: readonly string[], requests: ReadonlyMap<string, ArchiveRequest>, onFiled: (receipt: ShiftActionReceipt) => void): Promise<ShiftActionReceipt[]> => {
   const receipts: ShiftActionReceipt[] = [];
-  for (const shiftId of shiftIds) receipts.push(await fileShift(projectId, shiftId, requests.get(shiftId) ?? {}));
+  const filed: string[] = [];
+  for (const [index, shiftId] of shiftIds.entries()) {
+    try {
+      const receipt = await fileShift(projectId, shiftId, requests.get(shiftId) ?? {});
+      receipts.push(receipt);
+      onFiled(receipt);
+      filed.push(shiftId);
+    } catch (cause) {
+      throw new ArchiveStopped(stopOf(cause, shiftId, shiftIds.slice(index), filed), cause);
+    }
+  }
   return receipts;
 };
 
@@ -81,6 +92,7 @@ export const ArchiveShift = ({ projectId, shift, work }: Readonly<{ projectId: s
   const isShown = useShown();
   const { call, busy, error } = useClick();
   const [asking, setAsking] = useState(false);
+  const [stop, setStop] = useState<ArchiveStop | null>(null);
   const archivable = isArchivable(shift);
   useAction(
     () => ({
@@ -94,14 +106,20 @@ export const ArchiveShift = ({ projectId, shift, work }: Readonly<{ projectId: s
       },
       isAvailable: () => archivable,
       // What was carried stays carried when the rest could not be archived, so every list is read again either way.
-      run: async (args) =>
-        fileShift(projectId, shift.id, requestArgument(args))
-          .then(async (receipt) => {
-            // The page follows the shift to the address it has in the Archive.
-            if (isShown()) await navigate(projectShiftPath(projectId, receipt.shiftId), { replace: true });
-            return receipt;
-          })
-          .finally(() => { refreshAfterArchiving(queryClient, projectId); }),
+      run: async (args) => {
+        setStop(null);
+        try {
+          const receipt = await fileShift(projectId, shift.id, requestArgument(args));
+          // The page follows the shift to the address it has in the Archive.
+          if (isShown()) await navigate(projectShiftPath(projectId, receipt.shiftId), { replace: true });
+          return receipt;
+        } catch (cause) {
+          setStop(stopOf(cause, shift.id, [shift.id], []));
+          throw cause;
+        } finally {
+          refreshAfterArchiving(queryClient, projectId);
+        }
+      },
     }),
     [projectId, shift.id, shift.leaves, archivable, queryClient, navigate],
   );
@@ -114,7 +132,8 @@ export const ArchiveShift = ({ projectId, shift, work }: Readonly<{ projectId: s
           {t(isPaused(shift) ? "archiving.aboutPaused" : "archiving.aboutFinished")}
         </Text>
         <ArchiveButton shift={shift} loading={busy !== null} onArchive={() => { setAsking(true); }} />
-        {error !== null && <StateView state={{ kind: "failed", message: error }} />}
+        {stop !== null && error !== null && <ArchiveDidNotWork projectId={projectId} stop={stop} shifts={[shift]} fallback={error} />}
+        {stop === null && error !== null && <StateView state={{ kind: "failed", message: error }} />}
       </Stack>
       <ArchiveDialog projectId={projectId} opened={asking} shifts={[shift]} onClose={() => { setAsking(false); }} onConfirm={(requests) => { call(ARCHIVE_KEY, { ...requests[shift.id] }); }} />
     </Section>

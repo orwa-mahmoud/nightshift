@@ -16,9 +16,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { applyClean, previewClean, useCleanHistory, useCleanPreview } from "./api";
-import { bytesOf, pathInProject } from "./clean";
+import { pathInProject } from "@shared/projects/path-in-project";
+import { bytesOf } from "./clean";
 import { LeftWorktrees } from "./LeftWorktrees";
-import { Part, PathText, Row } from "./parts";
+import { ListRow, WrappedPath } from "@shared/ui/listed";
+import { Part } from "./parts";
 import { Retention } from "./Retention";
 import { useClick } from "@shared/catalog/use-click";
 import { projectIdField } from "@shared/catalog/arguments";
@@ -63,9 +65,9 @@ const PassView = ({ pass, projectPath }: Readonly<{ pass: CleanPass; projectPath
       {pass.candidates.length > 0 && (
         <Part title={t("maintenance.candidates")}>
           {pass.candidates.map((candidate) => (
-            <Row key={candidate.path} testId="clean-candidate">
+            <ListRow key={candidate.path} testId="clean-candidate">
               <Group gap="xs" wrap="wrap">
-                <PathText path={where(candidate.path)} />
+                <WrappedPath path={where(candidate.path)} />
                 <Tooltip label={t("maintenance.keyHint")}>
                   <Badge size="sm" variant="default" tt="none" dir="ltr">
                     {candidate.key}
@@ -83,7 +85,7 @@ const PassView = ({ pass, projectPath }: Readonly<{ pass: CleanPass; projectPath
                   {t("maintenance.madeFrom", { keys: format.names(candidate.depends) })}
                 </Text>
               )}
-            </Row>
+            </ListRow>
           ))}
         </Part>
       )}
@@ -91,7 +93,7 @@ const PassView = ({ pass, projectPath }: Readonly<{ pass: CleanPass; projectPath
         <Part title={t("maintenance.skipped")}>
           {/* One row per reason: the files that share it are listed under it, folded when there are many. */}
           {[...byReason(pass.skipped, reasonText)].map(([reason, skips]) => (
-            <Row key={reason} testId="clean-skip">
+            <ListRow key={reason} testId="clean-skip">
               <Group gap="xs" wrap="nowrap" justify="space-between">
                 <Text size="sm" style={{ overflowWrap: "anywhere" }}>
                   {reason}
@@ -103,11 +105,11 @@ const PassView = ({ pass, projectPath }: Readonly<{ pass: CleanPass; projectPath
               <Spoiler maxHeight={SKIPPED_FOLD} showLabel={tCommon("longText.more")} hideLabel={tCommon("longText.less")}>
                 <Stack gap={4}>
                   {skips.map((skip) => (
-                    <PathText key={skip.path} path={where(skip.path)} />
+                    <WrappedPath key={skip.path} path={where(skip.path)} />
                   ))}
                 </Stack>
               </Spoiler>
-            </Row>
+            </ListRow>
           ))}
         </Part>
       )}
@@ -131,7 +133,7 @@ const AppliedView = ({ pass, projectPath }: Readonly<{ pass: CleanPass; projectP
         <Text size="sm">{t("maintenance.removed", { count: removed.length, size: format.bytes(bytesOf(removed)) })}</Text>
         {removed.map((file) => (
           <Group key={file.path} gap="xs" wrap="wrap" data-testid="clean-removed">
-            <PathText path={pathInProject(projectPath, file.path)} />
+            <WrappedPath path={pathInProject(projectPath, file.path)} />
             <Text size="xs" c="dimmed">
               {format.bytes(file.bytes)}
             </Text>
@@ -140,7 +142,7 @@ const AppliedView = ({ pass, projectPath }: Readonly<{ pass: CleanPass; projectP
         {failed.length > 0 && <Text size="sm">{t("maintenance.failed", { count: failed.length })}</Text>}
         {failed.map((file) => (
           <Stack key={file.path} gap={2} data-testid="clean-failed">
-            <PathText path={pathInProject(projectPath, file.path)} />
+            <WrappedPath path={pathInProject(projectPath, file.path)} />
             <Text size="xs" c="red" style={{ overflowWrap: "anywhere" }}>
               {file.error}
             </Text>
@@ -319,7 +321,7 @@ export const Maintenance = ({ projectId }: Readonly<{ projectId: string }>) => {
         </Stack>
         <ConfirmDialog opened={confirming} title={t("maintenance.confirmTitle", { count: candidates.length, size: format.bytes(bytesOf(candidates)) })} body={t("maintenance.confirmBody")} action={t("maintenance.confirm")} onClose={() => { setConfirming(false); }} onConfirm={apply} />
       </Section>
-      <LeftWorktrees projectId={projectId} where={(path) => pathInProject(projectPath, path)} />
+      <LeftWorktrees projectId={projectId} />
       <Retention projectId={projectId} where={(path) => pathInProject(projectPath, path)} />
     </>
   );

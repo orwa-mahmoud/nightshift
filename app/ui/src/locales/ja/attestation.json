@@ -78,6 +78,7 @@
     "planProposed": "計画を提案する",
     "planApproved": "計画を承認する",
     "planStarted": "計画を開始する",
+    "planContinued": "シフトを続行する",
     "planReviewed": "計画をレビューする",
     "dispute": "操作に異議を出す"
   },

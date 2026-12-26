@@ -1,9 +1,12 @@
+import { execFile } from "node:child_process";
 import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ERROR_CODES } from "../contracts/api.js";
 import { CATALOG_ACTIONS, CATALOG_FOLDER_STANDINGS, CATALOG_REFUSALS, CATALOG_SCOPES, CATALOG_SOURCES, CATALOGS_PATHS } from "../contracts/catalogs.js";
-import type { Catalog, CatalogChange, CatalogChangeResult, CatalogEntryDetail, CatalogFoldersResponse, CatalogRefusedBody, CatalogsResponse, ProfileUsesResponse } from "../contracts/catalogs.js";
+import type { Catalog, CatalogChange, CatalogChangeResult, CatalogEntryDetail, CatalogFoldersResponse, CatalogRefusedBody, CatalogsResponse, ProfileReach, ProfileUsesResponse } from "../contracts/catalogs.js";
+import type { PermissionsResponse } from "../contracts/plans.js";
 import { call, pluginRoot, projectIdOf, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 const GATE = "\n## Detect\n\nA lint config at the top level.\n\nMatch: stack\n";
@@ -52,6 +55,58 @@ describe("the catalogs page", () => {
   afterEach(async () => {
     await app.close();
     await removeFolder(root);
+  });
+
+  describe("a profile only the person has", () => {
+    const git = (folder: string, ...args: string[]) => promisify(execFile)("git", ["-c", "user.name=mina", "-c", "user.email=mina@example.com", ...args], { cwd: folder });
+    const reach = (id: string, key: string) => `${CATALOGS_PATHS.profileReach.replace(":projectId", id)}?key=${key}`;
+    const lacking = async (key: string) => ((await (await send(reach(projectId, key))).json()) as ProfileReach).teammatesLack.map((entry) => `${entry.catalog}/${entry.key}`);
+    const share = async () => {
+      await git(project, "init", "-q");
+      await writeFile(join(project, ".nightshift/.gitignore"), "/runtime/\n");
+    };
+
+    beforeEach(async () => {
+      const mine = join(root, "config/nightshift/catalogs");
+      await mkdir(join(mine, "profiles"), { recursive: true });
+      await mkdir(join(mine, "receipts"), { recursive: true });
+      await writeFile(join(mine, "receipts/brief.md"), "# Brief — a few lines\n\n## What was delivered\n\nTwo lines at most.\n");
+      await writeFile(join(mine, "profiles/night.md"), "# Night\n\nReceipt: brief\nPlan item: recommended\nContainers: deny\n");
+    });
+
+    it("is said to be missing for teammates, and once copied works in a second clone with the template it names", async () => {
+      await share();
+      expect(await lacking("night")).toEqual(["receipts/brief", "profiles/night"]);
+      expect(await lacking("no-push")).toEqual([]);
+      const copied = await send(CATALOGS_PATHS.profileReach.replace(":projectId", projectId), { profile: "night" });
+      expect(copied.status).toBe(200);
+      expect(await copied.json()).toEqual({ teammatesLack: [] });
+      await git(project, "add", "-A");
+      await git(project, "commit", "-qm", "share the profile");
+      const second = join(root, "second");
+      await git(root, "clone", "-q", project, second);
+      const theirs = join(root, "theirs");
+      await mkdir(join(theirs, "nightshift"), { recursive: true });
+      await writeFile(join(theirs, "nightshift/projects.md"), `${second}\n`);
+      const teammate = await startServer({ HOME: theirs, XDG_CONFIG_HOME: theirs, NIGHTSHIFT_PLUGIN_ROOT: pluginRoot });
+      try {
+        const id = projectIdOf(second);
+        expect((await call(teammate, `/api/projects/${id}/profile`, { profile: "night" })).status).toBe(200);
+        const allowed = (await (await call(teammate, `/api/projects/${id}/permissions`)).json()) as PermissionsResponse;
+        expect(allowed.permissions.find((each) => each.category === "containers")).toEqual({ category: "containers", allowed: false, by: "profile", profile: "Night" });
+        const all = (await (await call(teammate, `/api/projects/${id}/catalogs`)).json()) as CatalogsResponse;
+        expect(all.catalogs.find((catalog) => catalog.name === "receipts")?.entries.find((entry) => entry.key === "brief")?.source).toBe(CATALOG_SOURCES.team);
+      } finally {
+        await teammate.close();
+      }
+    });
+
+    it("says nothing where the project shares no records, or keeps its catalogs personal", async () => {
+      expect(await lacking("night")).toEqual([]);
+      await share();
+      await writeFile(join(project, ".nightshift/.gitignore"), "/runtime/\n/catalogs/\n");
+      expect(await lacking("night")).toEqual([]);
+    });
   });
 
   it("shows each catalog as a tree from its three sources, with a broken entry's problem and line", async () => {

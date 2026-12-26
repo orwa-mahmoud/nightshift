@@ -22,6 +22,15 @@ pub enum RecordError {
     Unreadable(String),
 }
 
+impl std::fmt::Display for RecordError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotFound => f.write_str("the records are not there"),
+            Self::Unreadable(why) => f.write_str(why),
+        }
+    }
+}
+
 impl From<std::io::Error> for RecordError {
     fn from(e: std::io::Error) -> Self {
         Self::Unreadable(e.to_string())

@@ -70,34 +70,6 @@ pub fn tick(site: &Site, label: &str) -> std::io::Result<()> {
     write_block(&receipt, "architecture", &body)
 }
 
-/// Every ticked item whose receipt says it updated the diagram, with what changed.
-#[must_use]
-pub fn changes(site: &Site) -> Vec<(String, String)> {
-    let Some(punch) = site
-        .path("punch-list")
-        .and_then(|p| fs::read_to_string(p).ok())
-    else {
-        return Vec::new();
-    };
-    let dir = crate::receipts::dir(site);
-    nightshift_domain::punch::items(&punch)
-        .into_iter()
-        .filter(|i| i.state.as_str() == "ticked")
-        .filter_map(|i| {
-            let id = (!i.id.is_empty()).then_some(i.id.as_str());
-            let f = dir.join(format!("{}.md", crate::receipts::base(site, &i.label, id)));
-            let text = fs::read_to_string(f).ok()?;
-            let what = text.lines().find_map(|l| {
-                let l = l.strip_suffix('\r').unwrap_or(l);
-                l.trim_start_matches(|c: char| c == '-' || c == '*' || c.is_whitespace())
-                    .strip_prefix("Diagram: updated — ")
-                    .map(str::to_owned)
-            })?;
-            Some((i.label, what))
-        })
-        .collect()
-}
-
 /// The line the gate adds to its reminder when the diagram is on.
 #[must_use]
 pub fn notice(site: &Site) -> String {
@@ -105,7 +77,7 @@ pub fn notice(site: &Site) -> String {
         return String::new();
     }
     format!(
-        "after the commit and before the tick, write {}/architecture.md if it is not there or is empty, otherwise update it only if this item changed the structure, then write `Diagram: updated — <what changed>` or `Diagram: unchanged — <why>` in the receipt",
+        "after the commit and before the tick, write {}/architecture.md if it is not there or is empty, otherwise update it only if this item changed the structure",
         site.name("receipts")
     )
 }

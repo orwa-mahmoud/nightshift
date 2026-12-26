@@ -12,6 +12,7 @@ import { enumOf } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { useFormat } from "@shared/format";
+import { PermissionsNote } from "@shared/settings/PermissionsNote";
 import { withSaved } from "@shared/ui/choices";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
@@ -132,6 +133,7 @@ export const PausedShift = ({ projectId, shift }: Readonly<{ projectId: string; 
           </Text>
         )}
         <AgentPick projectId={projectId} unstarted={unstarted} choices={choices} seat={seat} onChange={setSeat} />
+        <PermissionsNote projectId={projectId} place={{ kind: "shift", shiftId: shift.id }} />
         <Button leftSection={<IconPlayerPlay size={16} />} loading={busy !== null} onClick={() => { resume(false); }}>
           {t(unstarted ? "pause.start" : "pause.resume")}
         </Button>

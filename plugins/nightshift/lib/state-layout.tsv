@@ -306,6 +306,8 @@ member-settings	4	shifts/*/runtime/member-settings	file
 shift-branch	3	runs/*/run/branch	file
 shift-branch	4	shifts/*/runtime/branch	file
 branch-choice	4	shifts/*/runtime/branch-choice	file
+# The items that were done when the shift last came from another computer.
+done-before	4	shifts/*/runtime/done-before	file
 agent	3	runs/*/run/helper	file
 agent	4	shifts/*/runtime/agent	file
 worker-output	0	worker-output.log	file
@@ -351,6 +353,10 @@ coordinator-stall	0	.coordinator-stall	file
 coordinator-stall	2	run/.coordinator-stall	file
 coordinator-stall	3	runs/*/run/.coordinator-stall	file
 coordinator-stall	4	shifts/*/runtime/.coordinator-stall	file
+session-deaths	0	.session-deaths	file
+session-deaths	2	run/.session-deaths	file
+session-deaths	3	runs/*/run/.session-deaths	file
+session-deaths	4	shifts/*/runtime/.session-deaths	file
 mint-failed	0	.mint-failed	file
 mint-failed	2	run/.mint-failed	file
 mint-failed	3	runs/*/run/.mint-failed	file

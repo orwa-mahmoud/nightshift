@@ -55,7 +55,7 @@ line of meaning. Nothing is asked line by line.
 
 - **Guards** — `forbiddenCommands`, `protectedDirs`, `neverCommitPatterns`, `expectedEmail`,
   `toolDeny`, and the five `elevation` categories (all allowed when shipped).
-- **Recovery and watching** — `recovery.launchScope`, `recovery.cursorFlags`, `watchMinutes`,
+- **Recovery and watching** — `recovery.launchScope`, `recovery.cursorFlags`, `recovery.tellAfterDeaths`, `watchMinutes`,
   `idleWindowMinutes`, `stallMax`, `notifyCommand`.
 - **Asking by phone** — `askOwner.enabled`, `askOwner.waitMinutes`.
 - **Asking live in the app** — `askOwner.mode` (`default`, `ask`), `askOwner.onTimeout` (`default`,
@@ -84,6 +84,7 @@ line of meaning. Nothing is asked line by line.
 - **Storage location** — the folder the project keeps its records in and what chose it, as `ns records-folder`
   prints it. Change it as `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/setup/records-folder.md` says.
 - **Retention** — `retention.runtimeLogDays`, `retention.archiveDays`, `retention.policies`, `retention.exclude`, `retention.pin`.
+- **Storage** — `disk.warnAt` and `disk.alertAt`, in megabytes: when the project's Health page turns the Nightshift folder's size yellow and red. Shipped 500 and 2000. `0` turns that one off; both `0` turns the warning off. `disk.madeAgain` lists ignored files and folders a command makes again, by path from the repository's top: they keep no merged worktree. `disk.keepNotTaken: true` keeps the worktrees of candidates a competition did not take after Archive too.
 - **Sharing** — what the project shares through Git and what stays in the person's room, as
   `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" share` shows it: each category and path, its Git state,
   links others cannot follow, sensitive paths, and pulled changes waiting for acceptance; and the
@@ -104,9 +105,8 @@ line of meaning. Nothing is asked line by line.
   whether its CLI is installed, its version, whether it is signed in where the CLI can say so,
   and the models it offers. A host with no model list shows `default` only. Show the table as
   printed. It is not a setting.
-- **Profiles** — the shipped examples in
-  `$NIGHTSHIFT_PLUGIN_ROOT/config/profiles/`, any one of which can fill in
-  or replace the shift defaults.
+- **Profiles** — the profiles catalog (`ns catalog-index --catalog profiles`): each entry's
+  title, the sections it sets, and which project or plan uses it.
 
 The owner names what to change ("deny sudo, 6 hours, my own receipt template") or asks what a line
 does. Answer a question from the schema description; never invent a meaning.
@@ -126,21 +126,20 @@ With no shift armed, write through the existing commands, and nothing else:
 
 - **Shift defaults** — `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" shift-policy defaults-set` with only
   the fields the owner named.
-- **A profile** — read the shipped profile in `$NIGHTSHIFT_PLUGIN_ROOT/config/profiles/<name>.json`. Its
-  `rules` keys go into `$NS/rules.json` (fill mode: only keys the owner has not set; replace mode:
-  every key it names), its `shiftDefaults` fields through
-  `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" shift-policy defaults-set`, and its `gates.itemGate`
-  commands into the punch list's `## Gates` block (an empty list writes the template's placeholder);
-  a `null` part leaves that file alone. Show the owner the resulting changes first, write them only
-  after a yes and never while a shift is armed, keep a copy of the rules file and every other value
-  byte for byte, and confirm `ns shift-policy resolve` still reads it.
-- **The profile a project uses** — an entry of the profiles catalog names the plan item, plan
-  contract, receipt template and morning report the project takes, and its permissions (`allow`,
-  `deny`, or `project` for the rules' own). Choose one for the project with
-  `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" set-rule plan.profile <key> --scope project`, or `--unset`
-  to go back to the recommended entries and the rules' permissions; a waiting plan takes its own
-  with `ns plan-settings --plan <name> --profile <key>`. Make or change one as any catalog entry,
-  below; in the app the owner does it in Settings, under Profiles.
+- **The profile a project uses** — an entry of the profiles catalog. Every line is optional: plan
+  item, plan contract, receipt, morning report, permissions (`allow`, `deny`, or `project`), when the
+  checks run, the checks (a gates catalog key), and what is kept from the agent (commands it may not
+  run, text it may not commit, folders Git never touches). A line it leaves out stays as the project
+  has it. A plan's profile answers first, then the project's profile, then the project's own rules. A
+  plan's or a shift's own setting answers over every profile. The three lines on what is kept from the
+  agent add to what the project keeps already; a profile never takes away something the project keeps.
+  `Checks:` names the checks to run: a plan whose `## Gates` names none takes the entry's item gate
+  when it is made or takes the profile, as commands, or as a line naming the entry when its words
+  depend on the project. A plan that names its own checks keeps them. Choose one for the project with
+  `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" set-rule plan.profile <key> --scope project`, or `--unset` to
+  go back to the project's own rules; a waiting plan takes its own with `ns plan-settings --plan
+  <name> --profile <key>`. Make or change one as any catalog entry, below; in the app the owner does
+  it in Settings, under Profiles.
 - **A new catalog entry or template** — `ns catalog new --catalog <catalog> --key <key>` starts
   the entry from the template in force in the project's folder (`ns path catalog-<catalog>`), and
   with `--for me` in the user folder for every project. The key is the entry's path below that

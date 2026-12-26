@@ -6,7 +6,8 @@ use nightshift_infra::decision_pages;
 use nightshift_infra::drafts;
 use nightshift_infra::history::history_table;
 use nightshift_infra::receipts_index::write_index;
-use nightshift_infra::shifts::{self, Brought};
+use nightshift_infra::shared_shift;
+use nightshift_infra::shifts;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
 
@@ -48,18 +49,18 @@ pub fn run(args: &[String]) -> u8 {
         return fail(&format!("pages: {}", archive::root_outside(&site)), 2);
     };
     let mut ok = report(history_table(&root).map_err(|e| e.to_string()));
-    let brought = match Brought::to(&site) {
-        Ok(brought) => brought,
-        Err(why) => return fail(&format!("pages: {why}"), 2),
-    };
     let own = shifts::names(&site)
         .into_iter()
-        .filter(|name| !shifts::left_behind(&site, name) && !brought.has(&site, name));
+        .filter(|name| !shifts::left_behind(&site, name));
     for run in own {
         let one = site.for_shift(&run);
-        let built = write_index(&one, false)
-            .map_err(|e| e.to_string())
-            .and_then(|()| decision_pages::shift_page(&one));
+        // The clone that worked a shift last draws its receipts index, from what only it has.
+        let index = if shared_shift::comes_from_others(&one) {
+            Ok(())
+        } else {
+            write_index(&one, false).map_err(|e| e.to_string())
+        };
+        let built = index.and_then(|()| decision_pages::shift_page(&one));
         ok &= report(built);
     }
     ok &= report(decision_pages::pages(&site));

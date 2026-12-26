@@ -18,13 +18,12 @@ import { DelegationsPage } from "@features/delegations/DelegationsPage";
 import { DraftActions } from "@features/drafts/DraftActions";
 import { IssueActions } from "@features/drafts/IssueActions";
 import { FindingActions } from "@features/findings/FindingActions";
-import { LeftWorktrees } from "@features/health/LeftWorktrees";
 import { Maintenance } from "@features/health/Maintenance";
 import { Retention } from "@features/health/Retention";
 import { RoomPanel } from "@features/health/Room";
 import { Sharing } from "@features/health/Sharing";
+import { Storage } from "@features/health/Storage";
 import { SupportFile } from "@features/health/SupportFile";
-import { DeleteOriginals } from "@features/history/DeleteOriginals";
 import { HistoryCleanup } from "@features/history/HistoryCleanup";
 import { useBoardChange } from "@features/plans/board/use-board";
 import { useBoardActions } from "@features/plans/board/use-board-actions";
@@ -50,10 +49,12 @@ import { ActionCatalog, type ActionDefinition } from "@shared/catalog/catalog";
 import { useCatalogActions } from "@shared/catalogs/use-catalog-actions";
 import { MigrateRecords } from "@shared/projects/MigrateRecords";
 import { RecordsFolder } from "@shared/projects/RecordsFolder";
+import { DELETE_KINDS, DeleteFiled } from "@shared/history/DeleteFiled";
 import { HistoryRulesActions } from "@shared/settings/HistoryRulesActions";
 import { ResetShift } from "@shared/shifts/ResetShift";
 import { Unwatched } from "@shared/shifts/Unwatched";
 import { UpdateActions } from "@shared/updates/UpdateActions";
+import { useRemoveWorktree } from "@shared/worktrees/use-remove-worktree";
 import { waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -116,14 +117,19 @@ const PARTS: Readonly<Record<string, ReactNode>> = {
   "features/drafts/DraftActions.tsx": <DraftActions />,
   "features/drafts/IssueActions.tsx": <IssueActions />,
   "features/findings/FindingActions.tsx": <FindingActions />,
-  "features/health/LeftWorktrees.tsx": <LeftWorktrees projectId="p1" where={asItIs} />,
   "features/health/Maintenance.tsx": <Maintenance projectId="p1" />,
   "features/health/use-retention-actions.ts": <Retention projectId="p1" where={asItIs} />,
   "features/health/Room.tsx": <RoomPanel projectId="p1" where={asItIs} />,
   "features/health/use-sharing.ts": <Sharing projectId="p1" />,
+  "features/health/Storage.tsx": <Storage projectId="p1" archiving={{ can: () => true, ask: () => undefined }} />,
   "features/health/SupportFile.tsx": <SupportFile projectId="p1" />,
-  "features/history/DeleteOriginals.tsx": <DeleteOriginals projectId="p1" summaries={[]} />,
   "features/history/HistoryCleanup.tsx": <HistoryCleanup projectId="p1" />,
+  "shared/history/DeleteFiled.tsx": (
+    <>
+      <DeleteFiled projectId="p1" folder="night" title="night" kind={DELETE_KINDS.records} summary={null} opened onClose={() => undefined} />
+      <DeleteFiled projectId="p1" folder="night" title="night" kind={DELETE_KINDS.logs} summary={null} opened onClose={() => undefined} />
+    </>
+  ),
   "features/plans/ManagePlanActions.tsx": <ManagePlanActions />,
   "features/plans/use-default-seat.ts": <PlanPage />,
   "features/plans/use-plan-start.ts": <PlanPage />,
@@ -141,7 +147,7 @@ const PARTS: Readonly<Record<string, ReactNode>> = {
   "features/shifts/AcceptItems.tsx": <AcceptItems projectId="p1" shift={NIGHT} />,
   "features/shifts/ArchiveShift.tsx": <ArchiveShift projectId="p1" shift={NIGHT} work={NOBODY} />,
   "features/shifts/PausedShift.tsx": <PausedShift projectId="p1" shift={NIGHT} />,
-  "features/shifts/ShiftsPanel.tsx": <ShiftsPanel projectId="p1" />,
+  "features/shifts/use-archiving.tsx": <ShiftsPanel projectId="p1" />,
   "features/shifts/WaitingChanges.tsx": <WaitingChanges projectId="p1" shift={NIGHT} />,
   "features/shifts/shift-panels.tsx": <ShiftActions projectId="p1" shift={NIGHT} work={NOBODY} />,
   "shared/catalogs/use-catalog-actions.ts": <Offers useChanges={() => { useCatalogActions(null, [], () => true); }} />,
@@ -151,6 +157,7 @@ const PARTS: Readonly<Record<string, ReactNode>> = {
   "shared/shifts/ResetShift.tsx": <ResetShift projectId="p1" shift="night" />,
   "shared/shifts/Unwatched.tsx": <Unwatched projectId="p1" shiftId="night" />,
   "shared/updates/UpdateActions.tsx": <UpdateActions />,
+  "shared/worktrees/use-remove-worktree.ts": <Offers useChanges={() => { useRemoveWorktree("p1", []); }} />,
 };
 
 const SOURCES = import.meta.glob<string>(["../**/*.{ts,tsx}", "!../**/*.test.{ts,tsx}"], { query: "?raw", import: "default", eager: true });

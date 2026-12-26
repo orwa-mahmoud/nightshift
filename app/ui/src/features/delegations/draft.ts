@@ -13,13 +13,15 @@ export interface DelegationDraft {
   readonly sessions: readonly string[];
   /** Whether every change takes in answering the person's decisions; the changes named say it for themselves. */
   readonly decisions: boolean;
+  /** Whether it also makes a change that cannot be undone, where it acts without asking. */
+  readonly irreversible: boolean;
   readonly level: DelegationLevel;
   /** A local date and time as the field holds it; empty lasts until revoked. */
   readonly until: string;
 }
 
 /** Nothing is delegated beyond guidance until the person says so. */
-export const EMPTY_DRAFT: DelegationDraft = { representative: null, projects: [], actions: [], sessions: [], decisions: false, level: DELEGATION_LEVELS.read, until: "" };
+export const EMPTY_DRAFT: DelegationDraft = { representative: null, projects: [], actions: [], sessions: [], decisions: false, irreversible: false, level: DELEGATION_LEVELS.read, until: "" };
 
 const pad = (value: number): string => String(value).padStart(2, "0");
 
@@ -37,12 +39,19 @@ export const draftOf = (delegation: Delegation): DelegationDraft => ({
   actions: [...delegation.actions],
   sessions: [...delegation.sessions],
   decisions: delegation.decisions,
+  irreversible: delegation.irreversible,
   level: delegation.level,
   until: localTimeOf(delegation.until),
 });
 
 /** Whether a delegation at this level makes any change: one that only shows the way covers no change to pick. */
 export const makesChanges = (level: DelegationLevel): boolean => level !== DELEGATION_LEVELS.read;
+
+/** Whether a delegation at this level makes changes without asking, so one that cannot be undone has a choice of its own. */
+export const actsAlone = (level: DelegationLevel): boolean => level === DELEGATION_LEVELS.execute;
+
+/** Whether the draft also covers what cannot be undone: only a level that acts without asking can. */
+const coversIrreversible = (draft: DelegationDraft): boolean => actsAlone(draft.level) && draft.irreversible;
 
 /** The changes and the conversations the draft covers, empty for all: a level that changes nothing narrows to none. */
 const coveredBy = (draft: DelegationDraft): Pick<DelegationDraft, "actions" | "sessions"> => (makesChanges(draft.level) ? draft : { actions: [], sessions: [] });
@@ -63,6 +72,7 @@ export const grantOf = (draft: DelegationDraft): DelegationChange => ({
   actions: [...coveredBy(draft).actions],
   sessions: [...coveredBy(draft).sessions],
   decisions: mayAnswer(draft),
+  irreversible: coversIrreversible(draft),
   level: draft.level,
   until: isoTimeOf(draft.until),
 });
@@ -77,6 +87,7 @@ export const changeOf = (delegation: Delegation, draft: DelegationDraft): Delega
     ...(sameList(actions, delegation.actions) ? {} : { actions: [...actions] }),
     ...(sameList(sessions, delegation.sessions) ? {} : { sessions: [...sessions] }),
     ...(mayAnswer(draft) === delegation.decisions ? {} : { decisions: mayAnswer(draft) }),
+    ...(coversIrreversible(draft) === delegation.irreversible ? {} : { irreversible: coversIrreversible(draft) }),
     ...(draft.level === delegation.level ? {} : { level: draft.level }),
     ...(draft.until === localTimeOf(delegation.until) ? {} : { until }),
   };

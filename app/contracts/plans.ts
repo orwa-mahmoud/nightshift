@@ -333,8 +333,8 @@ export interface ShiftQuestions {
   readonly onTimeout: AskTimeout;
 }
 
-/** Where a choice comes from: the plan's own lines, the project's rules, or the default every shift starts with. */
-export const SHIFT_CHOICE_SOURCES = ["plan", "project", "built-in"] as const;
+/** Where a choice comes from: the plan's own lines, the project's rules, the default every shift starts with, or the profile in force. */
+export const SHIFT_CHOICE_SOURCES = ["plan", "project", "built-in", "profile"] as const;
 export interface ShiftChoice<T> {
   readonly value: T;
   readonly source: (typeof SHIFT_CHOICE_SOURCES)[number];
@@ -558,6 +558,8 @@ export interface Decision {
   readonly ask: DecisionCard | null;
   /** Whether its answer came after the default had shipped. */
   readonly followUp: boolean;
+  /** Whether its shift has finished: filed or ended. A reject then asks where the correction goes. */
+  readonly shiftFinished?: boolean;
   /** The key of its priority, from the priorities catalog; null when none is set. */
   readonly priority: string | null;
   /** The keys of its tags, from the tags catalog. */
@@ -610,6 +612,30 @@ export const ASK_OWNER_SHIFT = "shift";
 
 /** The query parameter that names the waiting plan whose settings are asked for. */
 export const SETTINGS_PLAN = "plan";
+
+/** The query parameters that name the profile, and the member settings, about to be chosen for a plan. */
+export const PERMISSIONS_PROFILE = "profile";
+export const PERMISSIONS_SETTINGS = "settings";
+
+/** Who says whether a shift may do something: the plan's or the shift's own rules, the member settings, a profile, the project, or nobody, so what Nightshift ships with answers. */
+export const PERMISSION_SAYERS = ["own", "settings", "profile", "project", "built-in"] as const;
+
+/** Whether a shift may do one thing. */
+export interface ShiftPermission {
+  /** One of the `PROFILE_PERMISSIONS` of the catalogs. */
+  readonly category: string;
+  readonly allowed: boolean;
+  readonly by: (typeof PERMISSION_SAYERS)[number];
+  /** The title of the profile that says so; null when another does. */
+  readonly profile: string | null;
+}
+
+/** What a shift may do, and who says so. */
+export interface PermissionsResponse {
+  /** The title of the profile in use, the recommended one where none is chosen. */
+  readonly profile: string;
+  readonly permissions: readonly ShiftPermission[];
+}
 
 /**
  * How a setting's value is given: a switch, a whole number, one of its `choices`, words; a list of the
@@ -678,7 +704,9 @@ export interface RuleSetting {
   readonly builtIn: unknown;
   /** A plan's or a shift's own value that is not the project's. */
   readonly differs: boolean;
-  /** False where it cannot change: every setting of a shift that has ended, and a permission the project's profile decides. */
+  /** What the project's profile adds to the project's own value, which every shift follows with it; null when it adds nothing, and for a plan or a shift, whose value holds both. */
+  readonly adds: string | null;
+  /** False where it cannot change: every setting of a shift that has ended, and one the project's profile decides. */
   readonly changeable: boolean;
   /** The choices it counts together with, any one of them enough; empty for a setting that counts by itself. Each names a setting of the same answer. */
   readonly needs: readonly RuleSettingNeed[];
@@ -756,6 +784,8 @@ export interface StartOptions {
   readonly coordinator: AgentSeat;
   /** The project's plan room is open, and a shift never starts while it is. */
   readonly planRoomOpen: boolean;
+  /** The shared rules, and the files of the plan, that others changed since the person's last start here, by their paths in the records folder. */
+  readonly changed: readonly string[];
 }
 
 /** Who an item names, as a change sends it: each line whole, and a null clears it. */
@@ -791,6 +821,8 @@ export const PLAN_PATHS = {
   worktrees: "/api/projects/:projectId/worktrees",
   /** GET a `RuleSettingsResponse` of every setting; POST a `RuleSettingChange`. `?plan=` names a waiting plan, `?shift=` a shift; without either, the project's. */
   settings: "/api/projects/:projectId/settings",
+  /** GET a `PermissionsResponse`. `?plan=` names a waiting plan, `?shift=` a shift; without either, a new plan. `?profile=` and `?settings=` name what is about to be chosen for it. */
+  permissions: "/api/projects/:projectId/permissions",
   /** The agent each role takes when nothing names one; POST a role with its seat to change it. */
   agentDefaults: "/api/projects/:projectId/agent-defaults",
   assignment: "/api/projects/:projectId/plans/:planKey/items/:itemId/assignment",

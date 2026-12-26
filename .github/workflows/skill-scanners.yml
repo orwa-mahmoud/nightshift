@@ -3,8 +3,8 @@ name: Skill scanners
 # Every shipped skill is scanned by two rule-based skill scanners. Both run offline, no model is
 # called, and each installs from the versions and hashes locked in .github/skill-scanners/.
 #
-# Both jobs report on every pull request so they can be required by branch protection.
-# The path filter determines when they install and run the scanners.
+# The ruleset on main requires both jobs by their names, and .github/ship-plugin.sh waits for them, so
+# both report on every pull request. The path filter determines when they install and run the scanners.
 on:
   push:
     branches: [main]

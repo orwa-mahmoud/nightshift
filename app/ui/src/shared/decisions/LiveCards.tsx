@@ -10,10 +10,11 @@ import { ApiError } from "../api/client";
 import { useFailureText } from "../api/failure";
 import { reportError } from "../api/report-error";
 import type { ProjectDecision } from "./answer";
-import { ANSWER_COLOURS, decisionKey, STATE_COLOURS } from "./answer";
+import { ANSWER_COLOURS, CORRECTIONS, decisionKey, STATE_COLOURS } from "./answer";
 import { Blocks } from "../markdown/Blocks";
 import { InlineText } from "../markdown/InlineText";
 import { parseBlocks, plainWords } from "../markdown/parse";
+import { PlanPicker } from "../plans/PlanPicker";
 import { FormsGoWith, GONE_WITH } from "../ui/held-words";
 import { useUnsaved } from "../ui/use-unsaved";
 import { useWho } from "../who";
@@ -42,6 +43,8 @@ interface Press {
   readonly note: string;
   /** Names this press, so sending it again after a lost acknowledgement counts once. */
   readonly submission: string;
+  readonly plan: string;
+  readonly draft: boolean;
 }
 
 /** How a card's time stands: counting down, or out of time under the shift's rule. */
@@ -75,9 +78,16 @@ const Card = ({ decision, now, onDismiss }: Readonly<{ decision: ProjectDecision
   const [lost, setLost] = useState(false);
   /** Whether an answer in words was sent with none. */
   const [wordless, setWordless] = useState(false);
+  /** Where a reject of a finished shift puts the correction; empty until chosen. */
+  const [correction, setCorrection] = useState<"plan" | "draft" | "">("");
+  const [plan, setPlan] = useState("");
+  const [askedWhere, setAskedWhere] = useState(false);
+  /** Whether a reject into a plan was sent with no plan named. */
+  const [planless, setPlanless] = useState(false);
   const open = decision.state === DECISION_STATES.open;
+  const asksWhere = decision.shiftFinished === true;
   const send = useMutation({
-    mutationFn: (press: Press) => answerOnce(decision.projectId, decision.id, press.answer, press.note, press.submission),
+    mutationFn: (press: Press) => answerOnce(decision.projectId, decision.id, press.answer, press.note, press.submission, press.plan, press.draft),
     onSuccess: () => refreshDecisions(queryClient, decision.projectId),
     onError: (error) => {
       if (error instanceof ApiError && error.code === ERROR_CODES.decisionAnswered) {
@@ -88,7 +98,18 @@ const Card = ({ decision, now, onDismiss }: Readonly<{ decision: ProjectDecision
       reportError(error, "decision.answer");
     },
   });
-  const press = (answer: CardAnswer, note: string) => { send.mutate({ answer, note, submission: crypto.randomUUID() }); };
+  const press = (answer: CardAnswer, note: string, intoPlan = "", intoDraft = false) => { send.mutate({ answer, note, submission: crypto.randomUUID(), plan: intoPlan, draft: intoDraft }); };
+  const reject = () => {
+    if (!asksWhere) {
+      press("reject", words.trim());
+      return;
+    }
+    setAskedWhere(true);
+    const noPlan = correction === "plan" && plan.trim() === "";
+    setPlanless(noPlan);
+    if (correction === "" || noPlan) return;
+    press("reject", words.trim(), correction === "plan" ? plan.trim() : "", correction === "draft");
+  };
   const failed = send.error !== null && !lost;
   const late = open && decision.ask !== null && decision.ask.onTimeout === "default" && decision.ask.until * SECOND_MS <= now;
 
@@ -126,8 +147,28 @@ const Card = ({ decision, now, onDismiss }: Readonly<{ decision: ProjectDecision
               </Text>
             )}
             <Textarea aria-label={t("live.words")} placeholder={t("live.words")} value={words} onChange={(event) => { setWords(event.currentTarget.value); setWordless(false); unsaved.setTyped(event.currentTarget.value.trim() !== ""); }} error={wordless && t("answer.wordsNeeded")} autosize minRows={1} maxRows={4} />
+            {asksWhere && askedWhere && (
+              <Stack gap={4}>
+                <Group gap="xs" role="group" aria-label={t("answer.correction")}>
+                  {CORRECTIONS.map((value) => (
+                    <Button key={value} size="xs" variant={value === correction ? "light" : "default"} aria-pressed={value === correction} onClick={() => { setCorrection(value); if (value === "draft") setPlan(""); }}>
+                      {t(`answer.${value === "plan" ? "toPlan" : "toDraft"}`)}
+                    </Button>
+                  ))}
+                </Group>
+                {correction === "plan" && (
+                  <PlanPicker projectId={decision.projectId} label={t("answer.planForCorrection")} value={plan} onChange={setPlan} />
+                )}
+                {correction === "plan" && planless && plan.trim() === "" && (
+                  <Text size="xs" c="red" role="alert">{t("answer.planNeeded")}</Text>
+                )}
+                {correction === "" && (
+                  <Text size="xs" c="red" role="alert">{t("answer.correctionNeeded")}</Text>
+                )}
+              </Stack>
+            )}
             <Group gap="xs" justify="flex-end">
-              <Button size="xs" variant="light" color={ANSWER_COLOURS.reject} disabled={send.isPending} onClick={() => { press("reject", words.trim()); }}>
+              <Button size="xs" variant="light" color={ANSWER_COLOURS.reject} disabled={send.isPending} onClick={reject}>
                 {t("live.reject")}
               </Button>
               <Button size="xs" variant="default" disabled={send.isPending} onClick={() => { if (words.trim() === "") setWordless(true); else press("answer", words.trim()); }}>

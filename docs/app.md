@@ -38,9 +38,10 @@ only while no other app does.
 ## Where things are
 
 A project opens on its own pages: **Plans** holds the work that waits for Start, **Shifts** every shift that
-is not archived yet, paused and finished ones included, **Archive** every archived shift, and **History** what
-the summarized ones delivered, with time and tokens by shift and by model. The plans are listed newest
-first, each with the date it was made; a plan that records no date shows the earliest its files still have.
+is not archived yet, paused and finished ones included, **Archive** every archived shift, **History** what
+the summarized ones delivered and the decisions still in force, and **Usage** time and tokens by shift and
+by model. The plans are listed newest first, each with the date it was made; a plan that records no date
+shows the earliest its files still have.
 Under **Shifts**, each shift's card and table row say how many of its decisions wait for you and how many of
 its findings are open. A shift's page has its items, receipts, decisions, messages, findings, shift log and
 timeline, [what it uses of the
@@ -50,7 +51,7 @@ In **Shifts** and **Archive**, a shift's card and table row say when it started 
 when one of its agents last worked on it. A shift that never started shows neither. The sort button orders
 both lists by **Started** or **Last active**, the newest first until you choose the other order.
 
-**History** in the main menu adds up working time and tokens across every project, by project, by model and,
+**Usage** in the main menu adds up working time and tokens across every project, by project, by model and,
 once two people have started shifts, by teammate. The period, project, teammate and model behind the filter
 button narrow all of it together.
 
@@ -74,9 +75,21 @@ cards in a list, and the buttons for the ones you chose appear above it.
 
 **Your name** is in **Settings**, under **The app**: the name on every decision you answer, receipt you
 review, plan you record and shift you start. While it is empty, Git's name is used and shown there. Name your
-computer too when you work on more than one: your records then read `Ada (laptop)`, and History and the filters
+computer too when you work on more than one: your records then read `Ada (laptop)`, and Usage and the filters
 still count one person. Both are yours for every project and are never written in one. The command is
 `ns person`.
+
+**Profiles** are in **Settings**. A profile sets only the sections you pick: a plan item, a plan
+contract, a receipt, a morning report, permissions, when the checks run, the checks, and what is
+kept from the agent. A section it leaves out stays as the project has it. A project uses the
+profile chosen for it, and a plan can choose another. Where a profile is chosen for a new plan, and
+where a shift is started or gone on with, the app shows the profile in use and what the shift may do
+(sudo, containers, global packages, daemons, external services), each with who says so. `ns start-shift`
+says the same in its `ok may-do` line.
+
+A profile you keep in your own folder is not in your teammates' clones. When you choose one for a project
+that shares its catalogs through Git, the app says so and offers to copy it to the project, with the
+templates and checks it names that only you have. Left alone, it is used as it is.
 
 **Archive**, on a finished or paused shift's page, card or table row, moves it whole to the Archive. The
 window names each unfinished item and open decision, and nothing moves until each has a choice. An item moves
@@ -85,6 +98,14 @@ open in the project, or you answer it right there. Open findings go to the proje
 shifts in **Shifts**, or use **Archive all finished** in its menu. A shift at work shows the button disabled
 until it is stopped. The command is `ns archive-receipts --carry-forward`, with
 `--close <item>=already-done` or `=not-needed`.
+
+In **Archive**, a summarized shift's card says **Summarized** and opens its summary. When that summary
+covers every item the shift completed, the card says the original records can go, that the summary stays,
+and how much room that frees, with **Delete records**. When the summary leaves an item out, the card names
+it and offers no delete of the records. **Delete logs** is a choice of its own and needs no summary: it
+takes what the agents' programs printed, and every receipt, decision and other written record stays. Both
+show the exact files first and delete only after you say yes. The card stays either way: with **Records
+deleted, summary kept** and the link to the summary, or as it was, without its logs.
 
 When an agent asks for a longer shift or another rule, its page shows the change with **Accept** and
 **Decline**. Nothing changes until you accept. [Which messages count](shift-lifecycle.md#which-messages-count)
@@ -112,12 +133,25 @@ Another project's sessions and other programs never do.
 - **Could not be read** stands for a figure the system does not tell. The shift goes on. The memory and the
   processor read so in a conversation whose process Nightshift cannot tell from the others of its program.
 
-**Computer use**, in a project's History, shows the whole project: what its running shifts use together, the
+**Computer use**, in a project's Usage, shows the whole project: what its running shifts use together, the
 disk its Nightshift folder fills with every worktree, and the highest figures of each shift. The list of
 projects shows what the running shifts of each use now. The command is `ns computer-use --project-total`.
 When one running shift does not tell a figure, the project's is not told either: the rest would read as all of
 it. The project's disk is measured only when someone looks, at most every ten minutes and beside the answer,
 so the first look has none yet.
+
+**Storage**, on a project's Health page, shows the same figure: the total, its colour, and the four parts
+(worktrees without their build output, build output inside them, agents' logs, and records), with when it
+was measured. A first look says it is being measured, and the page asks again until the figure is there.
+A folder that could not be read says so. Each large part has a tip and, where something already clears it,
+its button: **Clear it** for build output, **Archive it** on a finished shift that is not archived, **Remove**
+on a [worktree an archived shift left](agents.md#what-archiving-leaves), which names every file that would be
+lost before it goes, and the Archive's **Delete logs** for logs. **Clear it** removes only what a
+build or an install makes again; evidence, reports and results in the same folders stay, and it names them.
+Nothing in a worktree is cleared while its shift is at work or a program is in it.
+Nothing is removed without the click. On **Projects**, a project over a limit shows a small badge with the
+total and words for the colour; under both limits it shows nothing. The limits are
+[`disk.warnAt` and `disk.alertAt`](knobs.md#how-much-room-the-nightshift-folder-takes).
 
 The record is one small file in the shift's folder. A long shift's older samples are joined, and the highest
 of each figure is kept. To record nothing, turn off **Record use of the computer** in the settings, for a

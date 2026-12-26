@@ -174,6 +174,25 @@ pub fn store_sessions(receipt: &Path, data: &str) -> io::Result<()> {
     write_state(&file, data)
 }
 
+/// Let the receipt itself say who worked its item: it came with a pull, and tells more than the
+/// ledger this computer kept of its own sessions. A receipt that tells of none keeps its ledger.
+///
+/// # Errors
+/// The receipt could not be read, or its ledger not removed.
+pub fn follow_receipt(receipt: &Path) -> io::Result<()> {
+    let Some(file) = session_file(receipt).filter(|_| is_plain_file(receipt)) else {
+        return Ok(());
+    };
+    if rs::session_data(&fs::read_to_string(receipt)?).is_empty() {
+        return Ok(());
+    }
+    forget_sessions(receipt)?;
+    match fs::remove_file(pending(&file)) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
 /// Drop a receipt's ledger, after the receipt moved to another name.
 ///
 /// # Errors

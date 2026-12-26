@@ -190,8 +190,7 @@ impl Scan {
             Inside::Prose => {
                 !(is_heading(trimmed)
                     || (rule == "match" && line.starts_with("Match:"))
-                    || (rule == "label" && line.starts_with(COLOR))
-                    || (rule == crate::profile::RULE && crate::profile::holds(trimmed)))
+                    || (rule == "label" && line.starts_with(COLOR)))
             }
         };
     }
@@ -266,7 +265,8 @@ impl Scan {
         if self.inside != Inside::Prose {
             self.fail("unclosed fence");
         }
-        if !self.body && self.out.is_empty() {
+        // A profile may leave everything to the project.
+        if !self.body && self.out.is_empty() && rule != crate::profile::RULE {
             self.fail("add content beyond headings and catalog metadata");
         }
         if notes && !fence.is_empty() && !self.metadata_seen {

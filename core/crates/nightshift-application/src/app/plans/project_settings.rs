@@ -152,6 +152,18 @@ pub fn worktrees(
     Ok((on, by))
 }
 
+/// The project's site, when it holds the waiting plan `place` names.
+fn placed(project: &Path, place: &settings_view::Place) -> Result<Site, PlansError> {
+    let workspace = workspace_root(project).map_err(|_| PlansError::NotFound)?;
+    let site = Site::open(&workspace, None).map_err(|e| PlansError::Unreadable(e.to_string()))?;
+    if let settings_view::Place::Plan(key) = place {
+        if nightshift_infra::plans::find(&site, key).is_none() {
+            return Err(PlansError::NotFound);
+        }
+    }
+    Ok(site)
+}
+
 /// The settings of the project, of one waiting plan or of one shift, after the change `body` asks
 /// for, when it asks for one: `name`, the setting's full name, and either `value`, its new value,
 /// or `reset` true, which takes the place's own value off so the next one answers.
@@ -164,13 +176,7 @@ pub fn settings(
     place: &settings_view::Place,
     body: Option<&Value>,
 ) -> Result<settings_view::View, PlansError> {
-    let workspace = workspace_root(project).map_err(|_| PlansError::NotFound)?;
-    let site = Site::open(&workspace, None).map_err(|e| PlansError::Unreadable(e.to_string()))?;
-    if let settings_view::Place::Plan(key) = place {
-        if nightshift_infra::plans::find(&site, key).is_none() {
-            return Err(PlansError::NotFound);
-        }
-    }
+    let site = placed(project, place)?;
     if let Some(body) = body {
         let f = object(body, &["name", "value", "reset"])?;
         let name = f
@@ -187,4 +193,18 @@ pub fn settings(
             .map_err(|why| PlansError::Refused(Some(why)))?;
     }
     settings_view::view(&site, place).map_err(PlansError::Unreadable)
+}
+
+/// What a shift of the project, of the waiting plan or of the shift at `place` may do, with the
+/// profile or the member settings about to be chosen for it in force.
+///
+/// # Errors
+/// The plan is not there, or the rules cannot be read.
+pub fn permissions(
+    project: &Path,
+    place: &settings_view::Place,
+    choosing: settings_view::Choosing,
+) -> Result<settings_view::Permissions, PlansError> {
+    let site = placed(project, place)?;
+    settings_view::permissions(&site, place, choosing).map_err(PlansError::Unreadable)
 }

@@ -533,8 +533,8 @@ fn links(
     Ok((unfollowable, reconstructable))
 }
 
-/// The shared rules, plans and catalogs that hold something from others the person has not accepted:
-/// their content differs from the revision recorded in the person's room, and not by what was
+/// The shared rules, plans and catalogs that hold something from others that no start of the person's here
+/// has named: their content differs from the revision recorded in the person's room, and not by what was
 /// written on this computer alone.
 pub(super) fn pulled(p: &Project, tracked: &BTreeSet<String>) -> Result<Vec<Value>, String> {
     let accepted = match nightshift_infra::room::folder(p.site.workspace()) {
@@ -554,7 +554,7 @@ pub(super) fn pulled(p: &Project, tracked: &BTreeSet<String>) -> Result<Vec<Valu
         let before = accepted.get(&rel);
         let known = |text: &[u8]| before == Some(&sharing::revision(text));
         if !own.wrote(&p.repo, &rel, known)? {
-            out.push(json!({ "path": rel, "category": category.word(), "revision": revision, "accepted": before }));
+            out.push(json!({ "path": rel, "category": category.word(), "revision": revision, "before": before }));
         }
     }
     Ok(out)

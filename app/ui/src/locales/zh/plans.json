@@ -32,6 +32,7 @@
     "trustTitle": "你信任这个文件夹吗？",
     "trust": "智能体在新文件夹中工作前会先询问：信任之后，它可以在其中运行代码和更改文件。",
     "trustAndStart": "信任文件夹并开始",
+    "changed": "自您上次开始以来，其他人更改了本次开始所遵循的内容：",
     "planRoomTitle": "计划室已打开",
     "planRoom": "规划对话还在进行，此时无法开始班次。计划准备好后，请离开计划室。",
     "leavePlanRoom": "离开计划室",
@@ -561,7 +562,8 @@
     "source": {
       "plan": "在此计划中设置。",
       "project": "沿用项目的设置。",
-      "built-in": "Nightshift 的默认值。"
+      "built-in": "Nightshift 的默认值。",
+      "profile": "来自配置方案。"
     },
     "units": {
       "items": "个条目",
@@ -1103,6 +1105,24 @@
           "hint": "同一失败连续出现的次数。0 从不拒绝。"
         }
       },
+      "disk": {
+        "warnAt": {
+          "name": "Nightshift 文件夹达到此大小时提醒",
+          "hint": "兆字节。达到此大小时数字变黄。0 在此限度从不提醒。"
+        },
+        "alertAt": {
+          "name": "Nightshift 文件夹达到此大小时警告",
+          "hint": "兆字节。达到此大小时数字变红。0 从不警告。两项都为 0 则关闭警告。"
+        },
+        "madeAgain": {
+          "name": "项目会重新生成的文件",
+          "hint": "被 Git 忽略、可由命令重新生成的文件和文件夹，写从仓库顶层开始的路径。工作合并后，不会为它们保留工作树。"
+        },
+        "keepNotTaken": {
+          "name": "保留未选用成果的工作树",
+          "hint": "归档后保留竞争中其他候选方案的工作树。关闭时，选用的成果合并后就移除它们。分支始终保留。"
+        }
+      },
       "recovery": {
         "launchScope": {
           "name": "重启后的权限",
@@ -1117,6 +1137,10 @@
             "--trust": "信任该文件夹 (--trust)",
             "--yolo": "--force 的另一名称 (--yolo)"
           }
+        },
+        "tellAfterDeaths": {
+          "name": "连续停止这么多次后告知",
+          "hint": "会话因同一原因连续停止这么多次，且没有条目完成。0 从不告知。"
         }
       },
       "revivalPrompt": {
@@ -1718,6 +1742,7 @@
     "more": "更多设置",
     "ended": "此班次已结束。这些是当时生效的设置，不会再改变。",
     "profileDecides": "这由项目的配置方案决定。要更改，请选择其他配置方案。",
+    "profileAdds": "项目的配置方案增加了 {{value}}。班次两者都遵守。",
     "countsWhen": "仅当“{{name}}”为“{{value}}”时有效。",
     "countsUnless": "“{{name}}”为“{{value}}”时无效。",
     "needsNumber": "请输入不小于 {{min}} 的整数。",
@@ -1818,5 +1843,24 @@
     "title": "从计划中移出已指定的智能体？",
     "body": "改动之后，计划中不再有这些：{{who}}。",
     "go": "移出"
+  },
+  "permissions": {
+    "title": "允许做什么",
+    "profile": "使用中的配置方案：{{profile}}",
+    "unread": "无法读取班次允许做什么。",
+    "allowed": {
+      "own": "它自己的设置允许：{{names}}",
+      "settings": "成员设置允许：{{names}}",
+      "profile": "配置方案 {{profile}} 允许：{{names}}",
+      "project": "项目允许：{{names}}",
+      "built-in": "没有任何设置禁止，因此允许：{{names}}"
+    },
+    "denied": {
+      "own": "它自己的设置不允许：{{names}}",
+      "settings": "成员设置不允许：{{names}}",
+      "profile": "配置方案 {{profile}} 不允许：{{names}}",
+      "project": "项目不允许：{{names}}",
+      "built-in": "没有任何设置允许，因此不允许：{{names}}"
+    }
   }
 }

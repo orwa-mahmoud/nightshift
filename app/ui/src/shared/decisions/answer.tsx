@@ -60,13 +60,18 @@ export const itemName = (decision: Decision): string => itemWords(decision) || d
  * Answers a decision nobody answered yet: one answered since, in another window or by a conversation, keeps that answer and this one is refused.
  * With `change` it takes the place of the answer the decision has, which stays in its record.
  */
-export const answerDecision = (projectId: string, decisionId: string, answer: Answer, note: string, plan: string, change = false) =>
+export const answerDecision = (projectId: string, decisionId: string, answer: Answer, note: string, plan: string, change = false, draft = false) =>
   sendJson<DecisionResponse>(fillPath(PLAN_PATHS.decision, { projectId, decisionId }), "POST", {
     answer,
     ...(change ? {} : { submission: crypto.randomUUID() }),
     ...(note === "" ? {} : { note }),
-    ...(answer === "follow-up" ? { plan } : {}),
+    ...(answer === "follow-up" || (answer === "reject" && plan !== "") ? { plan } : {}),
+    ...(answer === "reject" && draft ? { draft: true } : {}),
   });
+
+/** Where a reject of a finished shift puts the correction. */
+export const CORRECTIONS = ["plan", "draft"] as const;
+export type Correction = (typeof CORRECTIONS)[number];
 
 /** What the form of an answer holds. */
 export interface AnswerFields {
@@ -75,9 +80,11 @@ export interface AnswerFields {
   readonly plan: string;
   /** The priority to set with the answer; null leaves the decision's own. */
   readonly priority: string | null;
+  /** For a reject of a finished shift: a plan, or the drafts. Empty until chosen. */
+  readonly correction: Correction | "";
 }
 
-export const NEW_ANSWER: AnswerFields = { answer: "approve", note: "", plan: "", priority: null };
+export const NEW_ANSWER: AnswerFields = { answer: "approve", note: "", plan: "", priority: null, correction: "" };
 
 /** The answer that leaves a decision in each state, for a form that changes it. */
 const ANSWER_OF: Readonly<Partial<Record<DecisionState, Answer>>> = {
@@ -92,9 +99,14 @@ const ANSWER_OF: Readonly<Partial<Record<DecisionState, Answer>>> = {
 /** What the form of a decision holds before anyone fills it in: the answer it has, or the default's approval. */
 export const startFields = (decision: ProjectDecision): AnswerFields => ({ ...NEW_ANSWER, answer: ANSWER_OF[decision.state] ?? NEW_ANSWER.answer });
 
-/** What an answer still has to say: a follow-up names its plan, and an answer in words has some. */
-const missingIn = ({ answer, note, plan }: AnswerFields): "plan" | "note" | null => {
+/** Whether a reject of this decision asks where the correction goes. */
+export const asksWhere = (decision: ProjectDecision, answer: Answer): boolean => answer === "reject" && decision.shiftFinished === true;
+
+/** What an answer still has to say: a follow-up names its plan, a reject of a finished shift names where the correction goes, and an answer in words has some. */
+const missingIn = ({ answer, note, plan, correction }: AnswerFields, decision: ProjectDecision): "plan" | "note" | "correction" | null => {
   if (answer === "follow-up" && plan.trim() === "") return "plan";
+  if (asksWhere(decision, answer) && correction === "") return "correction";
+  if (asksWhere(decision, answer) && correction === "plan" && plan.trim() === "") return "plan";
   return answer === "answer" && note.trim() === "" ? "note" : null;
 };
 
@@ -109,7 +121,8 @@ export interface AnswerFormState {
 
 /**
  * The controls that answer an open decision: the answers, each saying what it does, the note
- * (for a rejection, the reason the shift reads), and the plan a follow-up joins or starts.
+ * (for a rejection, the reason the shift reads), the plan a follow-up joins or starts, and for a
+ * reject of a finished shift where the correction goes.
  * `change` gives an answered decision another one; with `form`, what it holds is kept outside it, where a conversation fills it too.
  */
 export const AnswerForm = ({ decision, onAnswered, change = false, form }: Readonly<{ decision: ProjectDecision; onAnswered: () => void; change?: boolean; form?: AnswerFormState | undefined }>) => {
@@ -118,21 +131,22 @@ export const AnswerForm = ({ decision, onAnswered, change = false, form }: Reado
   const labels = useLabels(decision.projectId);
   const [own, setOwn] = useState<AnswerFields>(() => startFields(decision));
   const { fields, onChange } = form ?? { fields: own, onChange: setOwn };
-  const { answer, note, plan } = fields;
+  const { answer, note, plan, correction } = fields;
   useHeldWords(form === undefined && note.trim() !== "");
   const priority = fields.priority ?? decision.priority ?? "";
   const set = (change: Partial<AnswerFields>) => { onChange({ ...fields, ...change }); };
   const hints = useId();
   const followUp = answer === "follow-up";
+  const rejectWhere = asksWhere(decision, answer);
   const [tried, setTried] = useState(false);
-  const missing = missingIn(fields);
+  const missing = missingIn(fields, decision);
   // Told by the save itself, not the form: a list that keeps its answered decisions swaps the form for the answer first.
   const { send, pending, problem } = useActionClick(ANSWER_ACTION, onAnswered);
   const submit = (event: SyntheticEvent) => {
     event.preventDefault();
     setTried(true);
     if (missing !== null || pending) return;
-    send({ projectId: decision.projectId, decisionId: decision.id, answer, note, ...(followUp ? { plan: plan.trim(), newPlan: true } : { plan: "" }), ...(change ? { change } : {}), ...(fields.priority === null ? {} : { priority: fields.priority }) });
+    send({ projectId: decision.projectId, decisionId: decision.id, answer, note, ...(followUp || (rejectWhere && correction === "plan") ? { plan: plan.trim(), newPlan: true } : { plan: "" }), ...(rejectWhere && correction === "draft" ? { draft: true } : {}), ...(change ? { change } : {}), ...(fields.priority === null ? {} : { priority: fields.priority }) });
   };
 
   return (
@@ -155,21 +169,51 @@ export const AnswerForm = ({ decision, onAnswered, change = false, form }: Reado
                 aria-pressed={value === answer}
                 aria-label={t(`answer.${value}`)}
                 aria-describedby={`${hints}-${value}`}
-                onClick={() => { set({ answer: value }); }}
+                onClick={() => { set({ answer: value, correction: value === "reject" ? correction : "" }); }}
               >
                 <span>
                   {t(`answer.${value}`)}
                   <Text id={`${hints}-${value}`} component="span" display="block" size="xs" fw={400} c={value === answer ? "inherit" : "dimmed"}>
-                    {t(`answer.hints.${value}`)}
+                    {t(value === "reject" && decision.shiftFinished === true ? "answer.hints.rejectFinished" : `answer.hints.${value}`)}
                   </Text>
                 </span>
               </Button>
             ))}
           </SimpleGrid>
         </Stack>
-        {followUp && (
+        {rejectWhere && (
+          <Stack gap={6}>
+            <Text id={`${hints}-correction`} size="sm" fw={600}>
+              {t("answer.correction")}
+            </Text>
+            <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="xs" role="group" aria-labelledby={`${hints}-correction`}>
+              {CORRECTIONS.map((value) => (
+                <Button
+                  key={value}
+                  size="sm"
+                  radius="md"
+                  variant={value === correction ? "light" : "default"}
+                  h="auto"
+                  mih={40}
+                  py={8}
+                  justify="flex-start"
+                  aria-pressed={value === correction}
+                  onClick={() => { set({ correction: value, plan: value === "plan" ? plan : "" }); }}
+                >
+                  {t(`answer.${value === "plan" ? "toPlan" : "toDraft"}`)}
+                </Button>
+              ))}
+            </SimpleGrid>
+            {tried && missing === "correction" && (
+              <Text size="xs" c="red" role="alert">
+                {t("answer.correctionNeeded")}
+              </Text>
+            )}
+          </Stack>
+        )}
+        {(followUp || (rejectWhere && correction === "plan")) && (
           <Stack gap={4}>
-            <PlanPicker projectId={decision.projectId} label={t("answer.plan")} value={plan} onChange={(value) => { set({ plan: value }); }} />
+            <PlanPicker projectId={decision.projectId} label={t(followUp ? "answer.plan" : "answer.planForCorrection")} value={plan} onChange={(value) => { set({ plan: value }); }} />
             {tried && missing === "plan" && (
               <Text size="xs" c="red" role="alert">
                 {t("answer.planNeeded")}
@@ -178,7 +222,7 @@ export const AnswerForm = ({ decision, onAnswered, change = false, form }: Reado
           </Stack>
         )}
         <Textarea
-          label={t(wordsLabel(answer))}
+          label={t(rejectWhere ? "answer.correctionNote" : wordsLabel(answer))}
           value={note}
           onChange={(event) => { set({ note: event.currentTarget.value }); }}
           readOnly={pending}

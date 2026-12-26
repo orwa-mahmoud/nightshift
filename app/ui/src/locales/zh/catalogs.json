@@ -75,6 +75,11 @@
     "planContract": "计划约定",
     "receipt": "回执模板",
     "morningReport": "晨间报告",
+    "gates": "检查",
+    "checks": "何时运行检查",
+    "forbiddenCommands": "不得运行的命令",
+    "neverCommitPatterns": "不得提交的文字",
+    "protectedDirs": "Git 不碰的文件夹",
     "sudo": "管理员命令（sudo）",
     "containers": "容器",
     "global-packages": "全局软件包",
@@ -117,10 +122,10 @@
       "type": "文件种类必须是 image、text、json 或 any。请选择一个。",
       "fence": "以 ``` 开头的代码块没有结束。请在它下面单独一行加上 ```。",
       "body": "只有标题和设置。请在章节里写明它的内容。",
-      "lineMissing": "尚未选择{{fact}}。请选择一个。",
       "lineEmpty": "{{fact}}为空。请选择一个。",
       "lineTwice": "{{fact}}出现了多次。请只保留一行。",
-      "permission": "{{fact}}必须是允许、禁止或随项目。请选择一个。"
+      "permission": "{{fact}}必须是允许、禁止或随项目。请选择一个。",
+      "cadence": "{{fact}}必须是从不、在最后、每个条目之后，或每隔若干条目或分钟。请选择一个。"
     }
   },
   "add": {
@@ -276,5 +281,14 @@
     "templateSays": "此项目的新条目以该文件为起点。",
     "templateBuiltIn": "使用内置模板。",
     "templateMissing": "该文件不存在。请选择它现在的位置，或改回内置模板。"
+  },
+  "reach": {
+    "lack": "你的团队成员没有配置方案 {{profile}}。",
+    "lackOn": "{{project}} 的团队成员没有配置方案 {{profile}}。",
+    "why": "它只在你自己的文件夹里。把它复制到项目中，所有人用的就是同一份。之后项目使用自己的副本。",
+    "along": "配置方案引用的、只有你拥有的内容会一起复制：{{names}}。",
+    "copy": "复制到项目",
+    "copied": "项目现在有了自己的副本。提交并推送后，你的团队成员就能得到它。",
+    "unread": "无法读取你的团队成员是否有这个配置方案。"
   }
 }

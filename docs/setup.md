@@ -101,8 +101,8 @@ Answer with:
 
 Each plan writes these commands in the `## Gates` block of its own punch list. Edited ones are kept
 as the project's own stack in `.nightshift/catalogs/gates/`, where every later plan finds them. Choose
-a verification profile on the defaults screen to decide when that block runs. The shipped `fast`
-profile skips workspace gates. Choose `balanced` to run them before clock-out, or `strict` to run them
+a verification profile on the defaults screen to decide when that block runs. The verification
+profile `fast` skips workspace gates. Choose `balanced` to run them before clock-out, or `strict` to run them
 before each tick and again before clock-out. Items can still have their own `Verify:` checks.
 
 ### Defaults
@@ -130,9 +130,13 @@ In a plain folder without Git, the screen shows only the lines that apply there:
 repo, typical hours, execution, recovery and evidence.
 
 The same screen also offers what this version brings, one line each: settings added since your
-`rules.json` was written, a ready-made rule profile to apply, and moving an older `.nightshift/`
+`rules.json` was written, and moving an older `.nightshift/`
 layout to the current one, or making the changes a newer version has within it ([Migrate an existing project](migrate.md#migrate-an-existing-project)). Each is applied
 only on your yes.
+
+A profile is an entry of the profiles catalog. Every section is optional: a section it leaves out
+stays as the project has it. Choose one for the project, or for a plan, in Customize or in the
+app's Settings.
 
 ## Permissions
 

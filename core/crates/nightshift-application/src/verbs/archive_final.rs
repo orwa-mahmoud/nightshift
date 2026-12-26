@@ -17,8 +17,8 @@ use nightshift_infra::shift_folder::{self, Filing};
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::{is_plain_file, is_plain_folder};
 use nightshift_infra::{
-    archive, clock, decision_pages, drafts, older_records, plans, punch_file, receipts_index,
-    retention, trail,
+    archive, clock, decision_pages, drafts, history, older_records, plans, punch_file,
+    receipts_index, retention, trail,
 };
 
 use super::archive_receipts::{release_agents, release_shift_worktree, VERB};
@@ -144,6 +144,7 @@ impl Whole<'_> {
             if !is_plain_folder(&self.live) {
                 archive_journal::close(self.site, self.run);
                 self.file_older_records();
+                self.write_history_entry();
                 self.name_raw_data();
                 println!("{}", self.filed.display());
                 return 0;
@@ -224,6 +225,15 @@ impl Whole<'_> {
             if one.unsure() && one.concerns(&dir) {
                 println!("{VERB}: {}", one.said(&str::to_owned));
             }
+        }
+    }
+
+    /// Write the filed folder's entry in the history index. One that cannot be written is said, with
+    /// what writes it later; the shift itself is filed.
+    fn write_history_entry(&self) {
+        if let Err(e) = history::write_folder(self.site, &self.filed) {
+            eprintln!("{VERB}: the shift is filed, but its history entry was not written: {e}");
+            eprintln!("{VERB}: put that right, then run: ns {VERB} --index-missing");
         }
     }
 

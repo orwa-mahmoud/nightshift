@@ -49,6 +49,11 @@ pub(super) fn is_projects(label: &str) -> bool {
         .contains(&source_of(label))
 }
 
+/// Whether the source called `label` is the person's own folder.
+pub(super) fn is_persons(label: &str) -> bool {
+    source_of(label) == value("CATALOG_SOURCES", "person")
+}
+
 fn sources_of(labels: &str) -> Vec<&'static str> {
     labels
         .split(", ")

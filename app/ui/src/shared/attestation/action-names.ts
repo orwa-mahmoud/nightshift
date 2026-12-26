@@ -8,6 +8,7 @@ const WORDS = {
   "plan.proposed": "planProposed",
   "plan.approved": "planApproved",
   "plan.started": "planStarted",
+  "plan.continued": "planContinued",
   "plan.reviewed": "planReviewed",
   "action.dispute": "dispute",
 } as const;

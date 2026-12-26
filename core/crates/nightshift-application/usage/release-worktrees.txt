@@ -1,7 +1,7 @@
 ns release-worktrees — remove the Builders' worktrees a shift needs no more, and say why others stay.
 
   ns release-worktrees [--project DIR] [--shift NAME] [--check]
-  ns release-worktrees [--project DIR] --worktree PATH
+  ns release-worktrees [--project DIR] --worktree PATH [--build | --losing APPROVAL]
 
 Nightshift does this by itself as items are ticked, when the shift ends and when it is archived.
 Run it to try again at once, after putting right what kept a worktree. --check says what would
@@ -9,7 +9,7 @@ happen and changes nothing.
 
 A worktree goes once its item is ticked, its review and judging are done, its work is merged into
 the shift's branch in every repository, no check of the item last failed, and nobody works in it or
-reads it. Unchanged copies of shift.copyIn files go with it, and so does build output: an ignored
+reads it. The files and folders that disk.madeAgain lists go with it. Unchanged copies of shift.copyIn files go with it, and so does build output: an ignored
 folder such as node_modules, target or dist at the project's top, beside a build file such as
 package.json or Makefile, or with a mark its tool left in it. One that stands among the sources, such
 as src/build, is taken for somebody's work and keeps the worktree.
@@ -23,7 +23,20 @@ unless the same file is committed or in your checkout, or came with an installed
 merged and nothing in it would be lost, also with shift.autoRemoveMergedWorktrees set to false. Else it
 stays, with why, and the exit status is 1.
 
-A candidate its competition did not take stays for comparison, and is never offered for merging.
+For one that an archived shift left, the answer also names each file that would be lost, with the
+command that takes it away all the same: --losing with the approval of exactly those files. When
+anything in it changed since, nothing goes. One in use, locked, on another branch, with a commit that
+is on no branch, or with a merge that is not finished stays whatever is approved.
+
+With --build the worktree at PATH stays and only its build output goes: the ignored folders above, which
+a build or an install makes again. Whatever would keep a worktree stays there, and so does a file or a
+folder named as a report or a result. Nothing goes while the shift is at work or a process is in the
+worktree. It prints how much room that freed and each path it kept; the exit status is 1 when nothing
+was cleared or something could not be removed.
+
+A candidate its competition did not take stays for comparison while the shift lasts, and is never
+offered for merging. Archiving the shift removes it once the work that was taken is merged, unless
+disk.keepNotTaken is true.
 
 It also stays when it holds anything else that is not committed, when a merge, a rebase or an `am` is
 not finished in it, while a process has it as its folder or a file of it open (on macOS and Linux;

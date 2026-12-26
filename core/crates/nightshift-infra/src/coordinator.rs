@@ -1,8 +1,9 @@
 //! Moving the shift's coordinator along `agents.coordinator.fallback` when its host is held by a
 //! usage limit: hold while the reset falls inside the owner's wait, move once it does not (or once
-//! no reset is reported and the wait has passed, or the host refused revival twice). It also
+//! no reset is reported and the wait has passed, or the host kept refusing revival). It also
 //! moves when the host reports an error that trying again cannot fix, or when its launches keep
-//! failing at once. The entry in use is remembered by its place in the list, so two entries on
+//! failing at once. A network error never moves it: another host or model cannot clear a lost
+//! connection. The entry in use is remembered by its place in the list, so two entries on
 //! one host are two destinations, and a destination that kept failing is left alone for a while.
 
 use std::fs;
@@ -200,8 +201,8 @@ fn workers_number(site: &Site, key: &str, default: i64) -> i64 {
         .unwrap_or(default)
 }
 
-/// How many launches in a row may fail at once before the coordinator moves; 1 moves on the
-/// first, 0 turns moving for failed launches off.
+/// How many tries in a row may fail before the coordinator moves; 1 moves on the first, 0 turns
+/// moving for failed tries off.
 #[must_use]
 pub fn fallback_after(site: &Site) -> i64 {
     workers_number(
@@ -283,16 +284,28 @@ pub fn launch_report(host: &str, output: &Path, from: u64) -> nightshift_domain:
     }
 }
 
+/// Whether this launch failed because the network could not be used: what it said last decides, so
+/// a warning before another error does not.
+fn launch_lost_network(output: &Path, from: u64) -> bool {
+    use nightshift_domain::outage;
+    let said = crate::agents::last_words_from(output, from);
+    outage::cause(said.lines().next_back().unwrap_or_default()) == outage::NETWORK
+}
+
 /// Take one failed launch of the coordinator into account, whose words begin `from` bytes into
 /// `output`. A terminal error moves it at once,
 /// and launches that fail at once move it after the owner's count; anything else forgets the
-/// count. With the count set to zero nothing here moves anything. The destination it leaves is
-/// left alone for the cooldown.
+/// count. A network error moves nothing and leaves the count as it was: a lost connection
+/// between two other failures says nothing about them. With the count set to zero nothing here
+/// moves anything. The destination it leaves is left alone for the cooldown.
 #[must_use]
 pub fn launch_failed(site: &Site, output: &Path, from: u64) -> Option<Decision> {
     use nightshift_domain::launch::{classify, Failure};
     let after = fallback_after(site);
     if after <= 0 {
+        return None;
+    }
+    if launch_lost_network(output, from) {
         return None;
     }
     let host = session_host(site);
@@ -521,14 +534,21 @@ pub fn decide(site: &Site, verdict: &str, record: &Path) -> Decision {
     ))
 }
 
-/// Count a refused revival; after the second, move the coordinator.
+/// Count a refused revival; after the owner's count, move the coordinator. With the count set to
+/// zero nothing here moves anything. A revival that failed on
+/// the network is not counted: another host cannot clear a lost connection, and the count of
+/// other refusals stays as it was.
 #[must_use]
-pub fn refuse(site: &Site, record: &Path) -> Option<Decision> {
+pub fn refuse(site: &Site, record: &Path, output: &Path, from: u64) -> Option<Decision> {
+    let after = fallback_after(site);
+    if after <= 0 || launch_lost_network(output, from) {
+        return None;
+    }
     let dest = next(site)?;
     let mut stall = stall_read(site);
     stall.refused += 1;
     stall_write(site, &stall);
-    if stall.refused < 2 {
+    if stall.refused < after {
         return None;
     }
     let reset = limit_reset(&session_host(site), record);
@@ -566,7 +586,7 @@ pub fn because(why: &str, wait: i64) -> String {
         "unreported" => {
             format!("no reset in the record and the limit had not cleared after {wait} minutes")
         }
-        "refused" => "the host refused the revival twice".into(),
+        "refused" => "the host kept refusing the revival".into(),
         "terminal" => "the host reported an error that trying again cannot fix".into(),
         "sterile" => "its launches kept failing at once, having done nothing".into(),
         other => other.to_owned(),

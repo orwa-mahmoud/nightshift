@@ -20,11 +20,13 @@ export type CardAnswer = "approve" | "reject" | "answer";
  * again after a lost acknowledgement changes nothing, and another window's answer to a decision
  * already answered is refused.
  */
-export const answerOnce = (projectId: string, decisionId: string, answer: CardAnswer, note: string, submission: string) =>
+export const answerOnce = (projectId: string, decisionId: string, answer: CardAnswer, note: string, submission: string, plan = "", draft = false) =>
   sendJson<DecisionResponse>(fillPath(PLAN_PATHS.decision, { projectId, decisionId }), "POST", {
     answer,
     submission,
     ...(note === "" ? {} : { note }),
+    ...(answer === "reject" && plan !== "" ? { plan } : {}),
+    ...(answer === "reject" && draft ? { draft: true } : {}),
   });
 
 /** Every decision of every project that a shift put on the owner's screen, each with its project. */

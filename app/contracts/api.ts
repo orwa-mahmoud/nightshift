@@ -19,6 +19,7 @@ export const HTTP_STATUS = {
   created: 201,
   accepted: 202,
   noContent: 204,
+  partialContent: 206,
   seeOther: 303,
   badRequest: 400,
   unauthorized: 401,
@@ -28,6 +29,7 @@ export const HTTP_STATUS = {
   conflict: 409,
   payloadTooLarge: 413,
   unsupportedMediaType: 415,
+  rangeNotSatisfiable: 416,
   internalError: 500,
 } as const;
 

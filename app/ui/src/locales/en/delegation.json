@@ -25,11 +25,13 @@
     "sessions": "Conversations it may write in",
     "everySession": "Every conversation in its projects",
     "decisions": "May answer decisions for you",
+    "irreversible": "Also what cannot be undone",
     "until": "Until",
     "untilHint": "Leave empty to keep it until you revoke it.",
     "decisionsHint": "While this is off, your decisions stay yours, whatever else it may change.",
+    "irreversibleHint": "While this is off, it asks before a delete or another change you cannot take back. On, it makes such a change at once, within the projects and the changes picked here.",
     "otherChange": "Another change ({{name}})",
-    "sessionsHint": "Pick conversations and it only writes in those. Every other change it wants, such as one to a plan, then waits for you.",
+    "sessionsHint": "Pick conversations and it only writes in those. Every other change, such as one to a plan, follows the projects and the changes picked.",
     "noSessions": "No conversation in these projects.",
     "noProjects": "No projects yet. Add one on the Projects page.",
     "untilPast": "That time has passed. Choose a later one, or leave it empty."
@@ -49,7 +51,7 @@
     },
     "execute": {
       "name": "Acts without asking",
-      "hint": "Makes the chosen changes for you, and still asks before one that cannot be undone. You can take any of them over."
+      "hint": "Makes the chosen changes for you. Before one that cannot be undone it asks, unless you allow that below. You can take any of them over."
     }
   },
   "actions": {
@@ -87,7 +89,8 @@
     "withConversation": "While “{{title}}” lasts",
     "everyChange": "Every change, answering your decisions too",
     "everyChangeButDecisions": "Every change except answering your decisions",
-    "noChange": "None"
+    "noChange": "None",
+    "alsoIrreversible": "{{level}}, also what cannot be undone"
   },
   "history": {
     "label": "Recent requests and changes",

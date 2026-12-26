@@ -195,7 +195,7 @@ flags() {
   grep -q 'pull-requests: read' "$WF"
 }
 
-# all-checks is the one check main requires. A job it does not need could fail unseen.
+# all-checks is the one check of this workflow that main requires. A job it does not need could fail unseen.
 @test "the required check always runs and needs every other job" {
   ruby -ryaml -e '
     jobs = YAML.load_file(ARGV[0])["jobs"]

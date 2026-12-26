@@ -89,7 +89,7 @@
     "projects": "プロジェクト",
     "settings": "設定",
     "decisions": "判断",
-    "history": "履歴",
+    "usage": "使用量",
     "agents": "エージェント",
     "characters": "キャラクター",
     "delegations": "委任",
@@ -106,6 +106,7 @@
       "decisions": "判断",
       "findings": "指摘",
       "history": "履歴",
+      "usage": "使用量",
       "health": "健全性",
       "archive": "アーカイブ",
       "settings": "設定"

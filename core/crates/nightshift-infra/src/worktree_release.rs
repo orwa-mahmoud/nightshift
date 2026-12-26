@@ -7,7 +7,9 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
+use nightshift_domain::loop_guard::fingerprint;
 use nightshift_domain::worktree_keep::{Keep, Pending, Place};
 
 pub use crate::worktree_contents::{dirty, note_copied, private_files, Into};
@@ -20,8 +22,9 @@ use crate::state_dir::is_plain_file;
 use crate::work_target::Worktree;
 use crate::workspace::{workspace_root, LINK_FILE};
 use crate::worktree_aside::{place, Refused, Spot};
+use crate::worktree_build::{Build, Cleared};
 use crate::worktree_contents::{self, known, Held};
-use crate::{agents, checkouts};
+use crate::{agents, checkouts, disk_use};
 
 /// What became of one recorded worktree: a line for the report, or one naming why it stays.
 #[derive(Debug, PartialEq, Eq)]
@@ -191,6 +194,36 @@ pub fn may_go(workspace: &Path, record: &Path) -> Result<(), Keep> {
     worktree_contents::vacant(&now)
 }
 
+/// Clear the build output of the worktree `record` names, when it belongs to `workspace` and nothing
+/// works in it. Everything else in the worktree stays, and so does a report, a result or evidence in
+/// the same folders.
+///
+/// # Errors
+/// Why nothing was removed.
+pub fn clear_build(workspace: &Path, record: &Path) -> Result<Cleared, Keep> {
+    let said = |name| field(record, name).ok_or(Keep::NotRecorded);
+    let (path, checkout) = (said("path")?, said("checkout")?);
+    let (home, co) = (Path::new(&path), Path::new(&checkout));
+    if !belongs(workspace, home, co) {
+        return Err(Keep::Elsewhere);
+    }
+    if same(home, co) {
+        return Err(Keep::OwnCheckout);
+    }
+    let now = place(record, home);
+    if let Some(why) = out_of_reach(&now) {
+        return Err(Keep::Unreachable(why));
+    }
+    if is_link(&now) || !checkout_of(&now, co) {
+        return Err(Keep::NotAWorktree);
+    }
+    worktree_contents::vacant(&now)?;
+    let seen = SystemTime::now();
+    let build = Build::of(&now, co, &known(record)).map_err(Keep::Unreadable)?;
+    worktree_contents::vacant(&now)?;
+    Ok(build.clear(seen))
+}
+
 /// Release the worktree `record` names, when it belongs to `workspace`. `kind` (shift, agent or
 /// reviewer) is how the line names it. A folder that Git lists no more clears the record.
 #[must_use]
@@ -277,6 +310,121 @@ pub fn release(workspace: &Path, record: &Path, kind: &str) -> Released {
     }
 }
 
+/// What would be lost with a worktree, for the person who decides about it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Loss {
+    /// The files only it holds, by their path in it. Its branch and commits stay.
+    pub files: Vec<String>,
+    /// Stands for exactly those files as they are now: [`discard`] asks for it.
+    pub approval: String,
+}
+
+/// What would be lost with the worktree of `record`, looked at in `folder`.
+fn loss_in(record: &Path, co: &Path, folder: &Path) -> Result<Loss, Keep> {
+    if let Some(command) = unfinished(folder).map_err(Keep::Unreadable)? {
+        return Err(Keep::Unfinished(command.to_owned()));
+    }
+    on_a_branch(record, co)?;
+    let files = worktree_contents::lost(folder, co, &known(record))?;
+    let mut parts = Vec::new();
+    for file in &files {
+        let at = folder.join(file.trim_end_matches('/'));
+        parts.push(file.clone());
+        // A changed file that was deleted there has nothing left to read.
+        if fs::symlink_metadata(&at).is_err() {
+            continue;
+        }
+        disk_use::entries(&at, |path, found| {
+            let written = found
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok());
+            let name = path.strip_prefix(&at).unwrap_or(path).display();
+            parts.push(format!("{name}\0{}\0{written:?}", found.len()));
+        })
+        .map_err(|e| Keep::Unreadable(e.to_string()))?;
+    }
+    let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
+    Ok(Loss {
+        files,
+        approval: fingerprint(&parts),
+    })
+}
+
+/// What would be lost if the person took the worktree away that `record` names, merged or not.
+/// Changes nothing.
+///
+/// # Errors
+/// Why nobody may take it away as it stands: somebody is in it, a commit is on no branch, Git has it
+/// locked, or what it holds cannot be said in full.
+pub fn loss(workspace: &Path, record: &Path) -> Result<Loss, Keep> {
+    let said = |name| field(record, name).ok_or(Keep::NotRecorded);
+    let (path, branch, checkout) = (said("path")?, said("branch")?, said("checkout")?);
+    let (home, co) = (Path::new(&path), Path::new(&checkout));
+    if !belongs(workspace, home, co) {
+        return Err(Keep::Elsewhere);
+    }
+    let now = place(record, home);
+    if let Some(why) = out_of_reach(&now) {
+        return Err(Keep::Unreachable(why));
+    }
+    if is_link(&now) || !checkout_of(&now, co) {
+        return Err(Keep::NotAWorktree);
+    }
+    let all = listed(co).map_err(Keep::Unreadable)?;
+    let position = all
+        .iter()
+        .position(|l| same(Path::new(&l.path), &now))
+        .ok_or(Keep::NotAWorktree)?;
+    if position == 0 {
+        return Err(Keep::OwnCheckout);
+    }
+    let found = &all[position];
+    if found.branch.as_ref() != Some(&branch) {
+        return Err(Keep::OtherBranch {
+            recorded: branch,
+            found: found.branch.clone(),
+        });
+    }
+    if let Some(why) = found.locked.clone().or_else(|| lock(&now)) {
+        return Err(Keep::Locked((!why.is_empty()).then_some(why)));
+    }
+    let lost = loss_in(record, co, &now)?;
+    worktree_contents::vacant(&now)?;
+    Ok(lost)
+}
+
+/// Take the worktree away that `record` names, with the files `approval` stands for: the person saw
+/// them named and chose to lose them. Its branch stays. When anything in it changed since, nothing
+/// goes.
+///
+/// # Errors
+/// Why it is still there.
+pub fn discard(workspace: &Path, record: &Path, approval: &str) -> Result<(), String> {
+    let same_as_seen = |now: &Loss| {
+        if now.approval == approval {
+            Ok(())
+        } else {
+            Err("what it holds changed since it was shown; look at it again".to_owned())
+        }
+    };
+    same_as_seen(&loss(workspace, record).map_err(|why| why.to_string())?)?;
+    let said = |name| field(record, name).unwrap_or_default();
+    let (path, checkout) = (said("path"), said("checkout"));
+    let spot = Spot {
+        repository: Path::new(&checkout),
+        record,
+        home: Path::new(&path),
+    };
+    spot.take_whole(&|folder: &Path| {
+        let now = loss_in(record, spot.repository, folder).map_err(|why| why.to_string())?;
+        worktree_contents::vacant(folder).map_err(|why| why.to_string())?;
+        same_as_seen(&now)
+    })?;
+    clear(record);
+    Ok(())
+}
+
 /// Take away the worktree of an agent that ended and left nothing, so it can start again.
 ///
 /// # Errors
@@ -325,6 +473,9 @@ pub struct Standing {
     pub in_use_by: Vec<String>,
     /// What still needs the worktree.
     pub pending: Vec<Pending>,
+    /// Its competition is over and took another's work, so nothing of it waits to be merged. Its
+    /// commits have to be on a branch, which stays.
+    pub not_taken: bool,
 }
 
 /// What may be done with a worktree now.
@@ -512,15 +663,7 @@ fn settled(
         return Err(Keep::Unfinished(command.to_owned()));
     }
     let found = all.swap_remove(position);
-    if r.branch == w.shift_branch || found.branch.as_deref() == Some(w.shift_branch) {
-        return Err(Keep::ShiftBranch(w.shift_branch.to_owned()));
-    }
-    if found.branch.as_ref() != Some(&r.branch) {
-        return Err(Keep::OtherBranch {
-            recorded: r.branch.clone(),
-            found: found.branch,
-        });
-    }
+    on_its_branch(w, r, &found)?;
     if let Some(why) = found.locked.or_else(|| lock(at)) {
         return Err(Keep::Locked((!why.is_empty()).then_some(why)));
     }
@@ -530,8 +673,26 @@ fn settled(
     if let Some(pending) = now.pending.first() {
         return Err(Keep::Waiting(pending.clone()));
     }
-    in_shift(w, checkout, &found.head)?;
+    if now.not_taken {
+        on_a_branch(w.record, checkout)?;
+    } else {
+        in_shift(w, checkout, &found.head)?;
+    }
     Ok(Some(()))
+}
+
+/// The worktree Git `found` is on the branch its record names, and that is not the shift's own.
+fn on_its_branch(w: &BuilderWorktree, r: &Recorded, found: &Listed) -> Result<(), Keep> {
+    if r.branch == w.shift_branch || found.branch.as_deref() == Some(w.shift_branch) {
+        return Err(Keep::ShiftBranch(w.shift_branch.to_owned()));
+    }
+    if found.branch.as_ref() != Some(&r.branch) {
+        return Err(Keep::OtherBranch {
+            recorded: r.branch.clone(),
+            found: found.branch.clone(),
+        });
+    }
+    Ok(())
 }
 
 /// Both the recorded commit and the branch's `head` have to be in the shift's branch.

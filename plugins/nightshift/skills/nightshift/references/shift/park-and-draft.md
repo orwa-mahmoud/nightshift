@@ -32,6 +32,8 @@ fits, and none otherwise.
 
 `ns decide <id> label --priority <name> --tags <names>` changes either later.
 
+When the owner rejects a decision of a finished shift, ask once whether the correction goes into a plan (`ns decide <id> reject --plan <name>`) or the drafts (`ns decide <id> reject --draft`). The note goes into that item or draft. While the shift still runs, a reject is sent to it and asks nothing.
+
 ## Keep a draft, when the owner asks
 
 ```bash

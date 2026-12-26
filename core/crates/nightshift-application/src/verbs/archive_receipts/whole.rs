@@ -7,7 +7,7 @@ use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::{
     archive_files as files, archive_journal, receipts, receipts_index, shift_folder, shift_history,
-    shift_page, shifts, unfinished,
+    shift_page, unfinished,
 };
 
 use super::parts::{
@@ -36,17 +36,6 @@ fn only_once_ended(o: &Opts, armed: bool) -> Result<(), u8> {
     Ok(())
 }
 
-/// Refuse a shift another clone works. The marks of an end stay in the clone that ended the shift,
-/// so one that came with a pull reads as live, and a copy filed for it would be a second one in the
-/// shared archive.
-fn only_this_clones(site: &Site, run: &str) -> Result<(), u8> {
-    if shifts::from_another_clone(site, run) {
-        let why = shifts::started_elsewhere(run);
-        return Err(fail(&format!("{why}; file it there"), 2));
-    }
-    Ok(())
-}
-
 pub(super) fn file(site: &Site, o: &Opts) -> Result<(), u8> {
     let run = site.selected_shift().unwrap_or_default();
     if let Some(parent) = site.parent_shift() {
@@ -69,7 +58,6 @@ pub(super) fn file(site: &Site, o: &Opts) -> Result<(), u8> {
     if rotate {
         ready_to_rotate(site, &run, o, begun.as_ref())?;
     } else {
-        only_this_clones(site, &run)?;
         only_once_ended(o, armed)?;
     }
     rebuild(site);

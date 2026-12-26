@@ -61,16 +61,17 @@ there is none). With an open plan, read its discussion first and pick up exactly
 ## 2. Review what the last shift left
 
 `plan-enter` ends with `review` lines: what waits for the owner's word. `review none` means there is
-nothing, and the room is plain planning. Otherwise, before new planning, offer to walk the owner
+nothing. Otherwise, before new planning, offer to walk the owner
 through them, one at a time, in this order:
 
 - `review morning` and `review receipts` — the morning page (under `ns path receipts`) and the
   receipts index (`ns path receipts-index`). Read them first and give the owner the outcome in a few
   lines: what shipped, what did not, what needs a decision.
 - `review parked` — each open decision (`ns path parking-lot` lists them). Show the default
-  the shift chose and why, and ask whether it stands. Record the answer with
-  `ns decide <id> approve|reject|answer|follow-up|later|ignore [--note TEXT] [--plan PLAN]`, which puts
-  the owner's own name on it (`--by NAME` when somebody else answered). `follow-up` puts it into a plan,
+  the shift chose and why, and ask whether it stands. Record it with
+  `ns decide <id> approve|reject|answer|follow-up|later|ignore [--note TEXT] [--plan PLAN | --draft]`, which puts
+  the owner's own name on it (`--by NAME` when somebody else answered). `reject` on a finished shift
+  needs a place for the correction: ask which, `--plan` or `--draft`. `follow-up` puts it into a plan,
   named as `plan-enter` prints it since any other name starts a new one, and `later` into a draft; both
   keep the link.
   `ns decide <id> label --priority <name>` ranks one the owner wants first or last.
@@ -107,9 +108,9 @@ offered with no model name, so the CLI keeps its own default. Sign-in `unknown` 
 cannot say; say so when you offer that host. For a new plan, the same question asks what it
 starts from: `plan-enter` prints a `profile:`, `plan contract:` or `plan item template:` line for each
 entry there is, the one in use marked `in use`. Ask only where a catalog has more than one, by title,
-the one in use offered as already chosen. A profile picks the other two, so ask for it first, and pass
-`--profile` only when it is not the project's. Create the plan's folder at this first planning session,
-under a working title until the final one is known, with a flag for each key picked:
+the one in use offered as already chosen. A profile may pick the other two, so ask for it
+first, and pass `--profile` only when it is not the project's. Create the plan's folder at this first
+session, under a working title until the final one is known, with a flag for each key picked:
 
 ```bash
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" plan-new --name "<the owner's name for it>" --contract <key> --item-template <key>
@@ -117,13 +118,14 @@ under a working title until the final one is known, with a flag for each key pic
 
 It makes `$NS/plans/<key>/` with a lasting identity and writes that contract's sections and an empty
 gates block into its `punch-list.md` under `# Punch List — <name>`; a plan that already has that name
-is kept. Use the keys the app chose when it started this conversation. Change the title line when the name settles: leaving the room renames each folder to
-its title, identity and all, and Start moves the whole folder into the shift. Write this plan's own
+is kept. Use the keys the app chose when it started this conversation. Change the title line when the
+name settles: leaving the room renames each folder to its title, and Start moves the whole folder into
+the shift. Write this plan's own
 contract and gates there from the planning conversation: its branch, what it may commit or push,
 and the checks it runs. The last shift's punch list is not this plan's contract; read an archived
 punch list only when the owner asks to reuse a decision from it. Everything this plan writes
-goes into that one folder, so plans never mix. `ns plan rename|duplicate|delete` and `ns plan-item`, which
-moves an item to another plan, are the only ways to rearrange plans; never move a folder by hand. A draft the plan takes up goes in with
+goes into that one folder. `ns plan rename|duplicate|delete` and `ns plan-item`, which moves an item to
+another plan, are the only ways to rearrange plans. A draft the plan takes up goes in with
 `ns draft plan <id> --plan <name>`, and something worth keeping that this plan leaves out becomes a
 draft or an idea with `ns draft new`, on the owner's yes. When `plan-new` says the project keeps its
 plans in an older layout, tell the owner the migration command it names, and plan nothing until the

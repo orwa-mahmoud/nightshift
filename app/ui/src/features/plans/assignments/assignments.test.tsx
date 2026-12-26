@@ -9,7 +9,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agentOf, connectionOf, modelOf, overviewOf } from "../../../../test/agents";
 import { characterOf, charactersOf } from "../../../../test/characters";
-import { NO_LABELS, stubFetch } from "../../../../test/fetch-stub";
+import { NO_LABELS, NO_PERMISSIONS, stubFetch } from "../../../../test/fetch-stub";
 import { NO_PARTS, NO_ROLES, NO_WORK, NOTHING_LACKS, planAgent } from "../../../../test/plans";
 import { renderWithProviders } from "../../../../test/render";
 import { PLAN_ACTIONS } from "../action-keys";
@@ -59,6 +59,7 @@ describe("who works on an item of a plan", () => {
     effortsOfClaude = [];
     plan = { key: "tides", name: "Tides", path: null, contract: "", gates: [], roles: NO_ROLES, record: null, ...NOTHING_LACKS, items: [item()] };
     stubFetch(({ url, method, body }) => {
+      if (url.includes("/permissions?")) return Response.json(NO_PERMISSIONS);
       if (method === "POST") {
         posts.push({ path: url.replace("/api/projects/p1/plans/tides/", ""), body });
         return Response.json({ plan, itemId: null });
@@ -72,7 +73,7 @@ describe("who works on an item of a plan", () => {
       if (url === "/api/skills") return Response.json({ sources: [{ id: "personal", kind: "personal", name: "", state: "ready" }], skills: [{ ...PDF, description: "Read forms." }, { ...CHARTS, description: "Draw charts." }], problems: [] });
       if (url.endsWith("/plans/tides/agents")) return Response.json({ agents, misread: [] });
       if (url.endsWith("/plans/tides/agents?host=codex&model=gpt-5")) return Response.json({ agents: askedAgents, misread: [] });
-      if (url.endsWith("/start-options")) return Response.json({ branch: "main", branches: ["main"], settings: [], coordinator: { host: "", model: "", effort: "" }, planRoomOpen: false });
+      if (url.endsWith("/start-options")) return Response.json({ branch: "main", branches: ["main"], settings: [], coordinator: { host: "", model: "", effort: "" }, planRoomOpen: false, changed: [] });
       if (url.endsWith("/work")) return Response.json({ work: NO_WORK });
       if (url.startsWith("/api/councils")) return Response.json({ councils: [] });
       if (url === "/api/projects") return Response.json({ listPath: "", projects: [] });

@@ -3,7 +3,10 @@ import { NAMESPACES } from "@core/constants";
 import { Alert, Button, Group, NumberInput, Paper, SegmentedControl, Select, Stack, Text, TextInput } from "@mantine/core";
 import { isRecord } from "@shared/catalog/arguments";
 import { useActionClick } from "@shared/catalog/use-action-click";
+import { TeammatesLack } from "@shared/catalogs/TeammatesLack";
 import { useNameTaken } from "@shared/plans/use-plans";
+import { PermissionsNote } from "@shared/settings/PermissionsNote";
+import { PROJECT_SETTINGS } from "@shared/settings/rules";
 import { Dialog } from "@shared/ui/Dialog";
 import { StateView } from "@shared/ui/StateView";
 import { IconMessages, IconSparkles } from "@tabler/icons-react";
@@ -121,7 +124,7 @@ export const NewPlanDialog = ({ projectId, onClose, contracts, items, profiles =
   const choices = (all: readonly { key: string; title: string }[]) => all.map((entry) => ({ value: entry.key, label: entry.title }));
   const chooseProfile = (key: string) => {
     const next = profiles.find((entry) => entry.key === key);
-    setPicked({ profile: key, contract: held(contracts, next?.contract ?? null, contract), itemTemplate: held(items, next?.itemTemplate ?? null, itemTemplate) });
+    setPicked({ profile: key, contract: held(contracts, next?.contract ?? null, inUse(contracts)), itemTemplate: held(items, next?.itemTemplate ?? null, inUse(items)) });
   };
   const chosen = profiles.find((entry) => entry.key === profile);
   const lacks = (all: readonly PlanTemplate[], wanted: string | null | undefined) => wanted != null && !all.some((entry) => entry.key === wanted);
@@ -134,7 +137,11 @@ export const NewPlanDialog = ({ projectId, onClose, contracts, items, profiles =
       <Stack gap="md" data-testid="new-plan-dialog">
         {onReadAgain !== undefined && <StateView state={{ kind: "failed", message: t("new.choose.unread"), onRetry: onReadAgain }} />}
         {profiles.length > 1 && (
-          <Select label={t("new.choose.profile")} data={choices(profiles)} value={profile} onChange={(value) => { if (value !== null) chooseProfile(value); }} allowDeselect={false} />
+          <>
+            <Select label={t("new.choose.profile")} data={choices(profiles)} value={profile} onChange={(value) => { if (value !== null) chooseProfile(value); }} allowDeselect={false} />
+            <PermissionsNote projectId={projectId} place={PROJECT_SETTINGS} asked={{ profile }} />
+            <TeammatesLack projectId={projectId} profile={profile} />
+          </>
         )}
         {contracts.length > 1 && (
           <Select label={t("new.choose.contract")} data={choices(contracts)} value={contract} onChange={(value) => { if (value !== null) setPicked({ ...picked, contract: value }); }} allowDeselect={false} />

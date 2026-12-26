@@ -4,7 +4,7 @@
 
 use crate::session_words::{
     decode, duration, extra, fields, host_words, is_count, items_words, ran_words, scale,
-    session_dim, session_shared, session_total, shift_of, turn_words, turns,
+    session_dim, session_shared, session_total, shift_of, turn_words, turns, BY_FIELD,
 };
 use crate::shift_records::AgentRole;
 use std::fmt::Write as _;
@@ -164,6 +164,8 @@ struct Gathered {
     prev_end: String,
     prev_commits: String,
     prev_note: String,
+    /// Who worked the item, each with the numbers of their sessions.
+    people: Vec<(String, Vec<String>)>,
 }
 
 impl Gathered {
@@ -201,6 +203,18 @@ impl Gathered {
             cells.push_str(&cell);
         }
         cells
+    }
+
+    /// The session at hand was worked by `who`, when its line says so.
+    fn person(&mut self, who: &str) {
+        if who.is_empty() {
+            return;
+        }
+        let number = self.n.to_string();
+        match self.people.iter_mut().find(|(name, _)| name == who) {
+            Some((_, sessions)) => sessions.push(number),
+            None => self.people.push((who.to_owned(), vec![number])),
+        }
     }
 
     fn working(&mut self, work: &str) -> String {
@@ -286,6 +300,7 @@ impl Gathered {
         let mut line = Line::read(raw);
         self.n += 1;
         self.budget(&line, lt);
+        self.person(&decode(extra(raw, BY_FIELD)));
         let run = shift_of(raw);
         let blank = owner.0 && line.ended == "ticked" && (run.is_empty() || run == owner.1);
         if blank && blank_zero(&line.tokens.iter().map(String::as_str).collect::<Vec<_>>()) {
@@ -544,31 +559,39 @@ fn sessions_block(g: &Gathered, word: &str, no_figure: bool) -> String {
     out
 }
 
+/// The line of one turn that covers several items.
+fn shared_turn(key: &str, fields_: &str, items: &str) -> String {
+    let turn = turn_words(fields_);
+    if !key.starts_with("legacy:") {
+        let words = items_words(items);
+        return format!("- {turn} across items {words}, not split by item.\n");
+    }
+    let words = items_words(items.strip_prefix(';').unwrap_or(items));
+    let with = if words.is_empty() {
+        String::new()
+    } else {
+        format!(" and {words}")
+    };
+    format!("- {turn} across this item{with}, not split by item.\n")
+}
+
 fn notes_block(g: &Gathered) -> String {
     let mut out = String::new();
+    if !g.people.is_empty() {
+        out.push_str("\n**Worked by**\n\n");
+        for (who, sessions) in &g.people {
+            let word = if sessions.len() == 1 {
+                "session"
+            } else {
+                "sessions"
+            };
+            put!(out, "- {who}: {word} {}\n", sessions.join(", "));
+        }
+    }
     if !g.shared_list.is_empty() {
         out.push_str("\n**Shared turn**\n\nCursor reports usage once per agent turn. A turn that covers several items is one reading: it is shown on each of their receipts, not split between them, and counted once in the receipts index.\n\n");
         for (key, fields_, items) in g.shared_list.iter().filter(|(k, _, _)| !k.is_empty()) {
-            if key.starts_with("legacy:") {
-                let words = items_words(items.strip_prefix(';').unwrap_or(items));
-                let with = if words.is_empty() {
-                    String::new()
-                } else {
-                    format!(" and {words}")
-                };
-                put!(
-                    out,
-                    "- {} across this item{with}, not split by item.\n",
-                    turn_words(fields_)
-                );
-            } else {
-                put!(
-                    out,
-                    "- {} across items {}, not split by item.\n",
-                    turn_words(fields_),
-                    items_words(items)
-                );
-            }
+            out.push_str(&shared_turn(key, fields_, items));
         }
     }
     if !g.handoffs.is_empty() {

@@ -1,4 +1,4 @@
-import type { ProjectHistory, UsageTotals } from "@contracts/history";
+import type { DeliverySummary, ProjectHistory, UsageTotals } from "@contracts/history";
 import { screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
@@ -7,24 +7,26 @@ import { renderWithProviders } from "../../../test/render";
 import { HistoryPanel } from "./HistoryPanel";
 
 const TOTALS: UsageTotals = { workingSeconds: 60, pausedSeconds: null, pauses: [], input: 1, cacheWrite: null, cacheRead: null, output: 1, reasoning: null };
-const shift = (id: string, title: string | null, filed: boolean) => ({ projectId: "p1", shift: id.split("~").at(-1) ?? id, id, title, filed, teammate: null, totals: TOTALS });
 const HISTORY: ProjectHistory = {
   projectId: "p1", name: "harbor", indexPath: null, entries: [], summaries: [], condensed: null, subjects: [],
-  usage: { total: TOTALS, byProject: [], byShift: [shift("2026-11-18~export", "Export notes to a folder", true), shift("tidy", null, false)], byModel: [], byTeammate: [], models: [], projects: [], teammates: [] },
+  usage: { total: TOTALS, byProject: [], byShift: [{ projectId: "p1", shift: "tidy", id: "tidy", title: "tidy", filed: false, teammate: null, totals: TOTALS }], byModel: [], byTeammate: [], models: [], projects: [], teammates: [] },
 };
+const LAMP: DeliverySummary = { folder: "lamp", path: ".nightshift/archive/history/shifts/lamp.md", title: "Fix the lamp", usage: null, records: "lamp~lamp", completed: 1, covered: 1, missing: [], items: [] };
 
 afterEach(() => vi.unstubAllGlobals());
 
-it("says that nothing was recorded in a view that has no figures, instead of an empty table", async () => {
+it("when nothing is summarized, names Summarize history in the Archive and leads there", async () => {
   stubFetch(() => Response.json(HISTORY));
-  renderWithProviders(<MemoryRouter initialEntries={["/projects/p1?tab=history&by=models"]}><HistoryPanel projectId="p1" /></MemoryRouter>);
-  expect(await screen.findByText("No working time or tokens are recorded for this project yet.")).toBeInTheDocument();
-  expect(screen.queryByRole("table")).toBeNull();
+  renderWithProviders(<MemoryRouter initialEntries={["/projects/p1?tab=history"]}><HistoryPanel projectId="p1" /></MemoryRouter>);
+  expect(await screen.findByText('Nothing is summarized yet. In the Archive, open ⋯ (More actions) and choose "Summarize history".')).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Open the Archive" })).toHaveAttribute("href", "/projects/p1?tab=archive");
+  expect(screen.queryByRole("radio", { name: "By shift" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "tidy" })).toBeNull();
 });
 
-it("names a shift by its title and leads to its page, also once it is filed", async () => {
-  stubFetch(() => Response.json(HISTORY));
-  renderWithProviders(<MemoryRouter initialEntries={["/projects/p1?tab=history&by=time"]}><HistoryPanel projectId="p1" /></MemoryRouter>);
-  expect(await screen.findByRole("link", { name: "Export notes to a folder" })).toHaveAttribute("href", `/projects/p1/shifts/${encodeURIComponent("2026-11-18~export")}`);
-  expect(screen.getByRole("link", { name: "tidy" })).toHaveAttribute("href", "/projects/p1/shifts/tidy");
+it("keeps the summaries and offers no delete of the original records", async () => {
+  stubFetch(() => Response.json({ ...HISTORY, summaries: [LAMP], condensed: "history" }));
+  renderWithProviders(<MemoryRouter initialEntries={["/projects/p1?tab=history"]}><HistoryPanel projectId="p1" /></MemoryRouter>);
+  expect(await screen.findByTestId("delivery-summary")).toHaveTextContent("Fix the lamp");
+  expect(screen.queryByRole("button", { name: "Delete original records" })).toBeNull();
 });

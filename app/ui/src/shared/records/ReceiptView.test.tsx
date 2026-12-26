@@ -2,6 +2,7 @@ import type { ReceiptDocument, ShiftDetail } from "@contracts/shifts";
 import { HTTP_STATUS } from "@contracts/api";
 import { CHECK_RESULTS, EVIDENCE_KINDS, FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS, SHIFT_ERROR_CODES, SHIFT_STATES } from "@contracts/shifts";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import template from "../../../../../plugins/nightshift/skills/nightshift/references/templates/receipt-item.md?raw";
 import { holdRequests, stubFetch } from "../../../test/fetch-stub";
@@ -148,6 +149,13 @@ describe("a receipt laid out by its parts", () => {
     expect(files[2]).toHaveTextContent("Missing");
     expect(evidence.getByTestId("evidence-unavailable")).toHaveTextContent("Lighthouse: unavailable — no browser on this computer");
     expect(evidence.getAllByTestId("measure-change").map((cell) => cell.textContent)).toEqual(["-25%", "+10%", "-20%", "—"]);
+
+    await userEvent.click(evidence.getByRole("button", { name: "Open The export" }));
+    const viewer = await screen.findByTestId("evidence-viewer");
+    expect(within(viewer).getByTestId("evidence-viewer-item")).toHaveTextContent("2. Keep the column heading.");
+    expect(within(viewer).getByTestId("evidence-place")).toHaveTextContent("2 of 3");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => { expect(screen.queryByTestId("evidence-viewer")).toBeNull(); });
 
     expect(within(part("steps").getByTestId("receipt-steps")).getAllByRole("listitem")).toHaveLength(3);
     expect([...part("outputs").getByTestId("receipt-outputs").querySelectorAll("[data-output]")].map((line) => line.getAttribute("data-output"))).toEqual(["commit", "file"]);

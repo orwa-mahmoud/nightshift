@@ -34,6 +34,7 @@
     "hints": {
       "approve": "Keep the shift's default as it stands.",
       "reject": "Undo the default. Say why, so the shift can fix it.",
+      "rejectFinished": "Undo the default. Say where the correction goes.",
       "later": "Put it in a draft for a later shift. The default stays for now.",
       "follow-up": "Add its question and default to a plan, waiting or new.",
       "ignore": "Close it without a verdict. Nothing changes.",
@@ -49,7 +50,13 @@
       "answer": "Answer"
     },
     "planNeeded": "Pick a plan, or name a new one.",
-    "wordsNeeded": "Write your answer."
+    "wordsNeeded": "Write your answer.",
+    "correction": "Where the correction goes",
+    "toPlan": "Add the correction to a plan",
+    "toDraft": "Add it to the drafts",
+    "correctionNote": "What to correct (optional, it goes with the correction)",
+    "correctionNeeded": "Say where the correction goes.",
+    "planForCorrection": "Plan for the correction"
   },
   "card": {
     "question": "The question",

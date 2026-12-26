@@ -1,0 +1,133 @@
+/* Evidence filling the screen: the picture or clip in the middle, the steps at the sides, the previews along the bottom. */
+.stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  touch-action: none;
+  background: var(--mantine-color-dark-8);
+}
+
+.stage[data-clip="true"] {
+  touch-action: auto;
+}
+
+.stage[data-zoomed="true"] {
+  cursor: grab;
+}
+
+.stage[data-panning="true"] {
+  cursor: grabbing;
+}
+
+/* What the stage says stands on its dark ground in every colour scheme. */
+.stage [role="alert"],
+.stage [role="status"] {
+  color: var(--mantine-color-gray-1);
+  padding: 0 80px;
+}
+
+.media {
+  max-width: 100%;
+  max-height: 100%;
+  transform-origin: center center;
+  user-select: none;
+}
+
+.clip {
+  max-width: 100%;
+  max-height: 100%;
+  width: 100%;
+}
+
+.step {
+  position: fixed;
+  top: 50%;
+  z-index: 5;
+  width: 56px;
+  height: 56px;
+  border-radius: 999px;
+  transform: translateY(-50%);
+  box-shadow: var(--mantine-shadow-md);
+}
+
+.back {
+  inset-inline-start: 20px;
+}
+
+.forward {
+  inset-inline-end: 20px;
+}
+
+.film {
+  display: flex;
+  gap: var(--mantine-spacing-xs);
+  overflow-x: auto;
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+.preview {
+  flex: none;
+  width: 64px;
+  height: 48px;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid transparent;
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-dark-6);
+}
+
+.preview[data-open="true"] {
+  border-color: var(--mantine-primary-color-filled);
+}
+
+.preview img,
+.preview video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.frame {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+}
+
+@media (max-width: 640px) {
+  .step {
+    top: auto;
+    bottom: 80px;
+    width: 44px;
+    height: 44px;
+    transform: none;
+  }
+
+  .back {
+    inset-inline-start: 12px;
+  }
+
+  .forward {
+    inset-inline-end: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .media {
+    transition: none;
+  }
+}
