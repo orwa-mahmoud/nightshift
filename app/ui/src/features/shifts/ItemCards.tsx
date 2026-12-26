@@ -33,7 +33,7 @@ const Chip = ({ label, colour }: Readonly<{ label: string; colour: string }>) =>
 );
 
 /** The chips of an item: who works on it now; once nobody does, every agent that did; before that, who it is meant for. */
-const useChips = (shift: ShiftDetail, cast: Cast) => {
+export const useChips = (shift: ShiftDetail, cast: Cast) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const { t: tAgents } = useTranslation(NAMESPACES.agents);
   const workerName = useWorkerName();
@@ -63,6 +63,13 @@ const useChips = (shift: ShiftDetail, cast: Cast) => {
     return own === undefined ? [] : [chip("planned", own.model, own.host)];
   };
 };
+
+/** The part of a shift's work that is for one item. No record says which item a subagent it does not name is for. */
+export const workOn = (work: AtWork, item: ShiftItem): AtWork => ({ ...work, agents: work.agents.filter((worker) => worker.itemId === item.id), subagents: 0 });
+
+/** Since when an item is worked; none where nobody works on it: its shift does not run, or its agent is gone, however far it got. */
+export const workedSince = (shift: ShiftDetail, work: AtWork, pace: ShiftPace, itemId: string): string | undefined =>
+  shift.state === SHIFT_STATES.armed && !work.dropped.has(itemId) ? pace.workingSince.get(itemId) : undefined;
 
 /** One item of the list, with what its card and its row both show. */
 interface ItemRow {
@@ -122,25 +129,23 @@ export const ItemCards = ({ projectId, shift, work, cast, timeline, pace, layout
   const changes = useMemo(() => (timeline === undefined ? null : departuresOf(shift, timeline)), [shift, timeline]);
   const chipsOf = useChips(shift, cast);
   const drafts = movedItems(shift);
-  // No record says which item a subagent it does not name is for.
-  const workOn = (item: ShiftItem): AtWork => ({ ...work, agents: work.agents.filter((worker) => worker.itemId === item.id), subagents: 0 });
   const receipts = new Map(shift.receipts.map((receipt) => [receipt.itemId, receipt]));
   const timeOf = (item: ShiftItem): string => {
     const receipt = receipts.get(item.id);
-    if (receipt?.workingSeconds === undefined && receipt?.countedWith !== undefined) return t("countedWith", { item: receipt.countedWith });
-    return format.duration(receipt?.workingSeconds);
+    if (receipt?.countedWith === undefined) return format.duration(receipt?.workingSeconds);
+    if (receipt.workingSeconds === undefined) return t("countedWith", { item: receipt.countedWith });
+    return t("restCountedWith", { time: format.duration(receipt.workingSeconds), item: receipt.countedWith });
   };
   const rows = useMemo<ItemRow[]>(
     () =>
       shift.items.map((item) => ({
         item,
         draft: drafts.get(item.id),
-        work: workOn(item),
-        chips: chipsOf(item, workOn(item)),
+        work: workOn(work, item),
+        chips: chipsOf(item, workOn(work, item)),
         time: timeOf(item),
         seconds: receipts.get(item.id)?.workingSeconds,
-        // Nobody works on an item of a shift that does not run, or one whose agent is gone, however far it got.
-        since: shift.state === SHIFT_STATES.armed && !work.dropped.has(item.id) ? pace.workingSince.get(item.id) : undefined,
+        since: workedSince(shift, work, pace, item.id),
         handovers: changes === null ? [] : changes.departures.filter((departure) => departure.itemId === item.id).map((departure) => words(departure, changes.cast, item.number)),
       })),
     [shift, drafts, work, chipsOf, pace, changes, words],

@@ -344,6 +344,7 @@
   },
   "notRecorded": "दर्ज नहीं",
   "countedWith": "“{{item}}” के साथ गिना गया",
+  "restCountedWith": "{{time}} · बाकी “{{item}}” के साथ गिना गया",
   "receiptCard": {
     "started": "{{when}} को शुरू",
     "ended": "{{when}} को समाप्त",

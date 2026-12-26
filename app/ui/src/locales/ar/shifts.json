@@ -360,6 +360,7 @@
   },
   "notRecorded": "غير مسجّل",
   "countedWith": "محسوب مع «{{item}}»",
+  "restCountedWith": "{{time}} · الباقي محسوب مع «{{item}}»",
   "receiptCard": {
     "started": "بدأت {{when}}",
     "ended": "انتهت {{when}}",

@@ -76,7 +76,7 @@ export const ShiftSectionView = ({ section, listView, projectId, shift, night, t
           </Stack>
         </QueryState>
       )}
-      {section === SECTIONS.receipts && <ReceiptList shift={shift} projectId={projectId} layout={listView} onOpen={onOpenReceipt} />}
+      {section === SECTIONS.receipts && <ReceiptList shift={shift} projectId={projectId} work={work} cast={cast} pace={pace} layout={listView} onOpen={onOpenReceipt} />}
       {section === SECTIONS.gates && (
         <Section title={t("sections.gates")}>
           {shift.checking && <CheckingLine checking={shift.checking} live={shift.state === SHIFT_STATES.armed && shift.open > 0} />}

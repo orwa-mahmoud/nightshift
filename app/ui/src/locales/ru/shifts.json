@@ -352,6 +352,7 @@
   },
   "notRecorded": "не записано",
   "countedWith": "учтено вместе с «{{item}}»",
+  "restCountedWith": "{{time}} · остальное учтено вместе с «{{item}}»",
   "receiptCard": {
     "started": "Начато {{when}}",
     "ended": "Закончено {{when}}",

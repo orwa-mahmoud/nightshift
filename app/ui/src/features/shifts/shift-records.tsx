@@ -1,7 +1,7 @@
 import type { ColumnInput } from "@adapttable/mantine";
 import type { EvidenceLink, ReceiptDocument, ReceiptLink, ShiftDetail, SnagEntry, TokenCount } from "@contracts/shifts";
 import { DESTINATION_KINDS } from "@contracts/delegation";
-import { ITEM_STATES, RECEIPT_KINDS, SHIFT_PATHS } from "@contracts/shifts";
+import { ITEM_STATES, RECEIPT_KINDS, SHIFT_PATHS, SHIFT_STATES } from "@contracts/shifts";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Box, Button, Group, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
 import { GUIDE_TARGET_ATTRIBUTE, guideTarget } from "@shared/delegation/guidance";
@@ -34,8 +34,12 @@ import { Section } from "@shared/ui/Section";
 import { useQueries } from "@tanstack/react-query";
 import { memo, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { AtWork } from "./at-work";
+import type { Cast } from "./floor/cast";
+import { useChips, workedSince, workOn } from "./ItemCards";
 import { ItemStanding } from "./ItemStanding";
 import type { ListView } from "./list-view";
+import type { ShiftPace } from "./shift-insights";
 
 /**
  * A shift's receipts in the order a person reads them: each item's receipt in item order, then
@@ -142,16 +146,35 @@ const AllEvidence = ({ projectId, shift }: Readonly<{ projectId: string; shift: 
 const tokensOf = (tokens: TokenCount | undefined): number | undefined =>
   tokens === undefined ? undefined : tokens.input + tokens.cacheWrite + tokens.cacheRead + tokens.output + tokens.reasoning;
 
-/** What stands where a receipt has no figure: the item its work is counted with, or that nothing was recorded. */
-const useMissing = () => {
-  const { t } = useTranslation(NAMESPACES.shifts);
-  return (receipt: ReceiptLink): string => (receipt.countedWith === undefined ? t("notRecorded") : t("countedWith", { item: receipt.countedWith }));
-};
-
-/** Whether the item this receipt is about is still at work. */
-const atWork = (shift: ShiftDetail, receipt: ReceiptLink): boolean => {
+/** Whether the item this receipt is about still has work ahead: its record has no end yet. */
+const unfinished = (shift: ShiftDetail, receipt: ReceiptLink): boolean => {
   const item = shift.items.find((one) => one.id === receipt.itemId);
   return item?.state === ITEM_STATES.open && item.closing === null;
+};
+
+/** Whether that item is being worked: nobody works on one whose shift does not run. */
+const atWork = (shift: ShiftDetail, receipt: ReceiptLink): boolean => shift.state === SHIFT_STATES.armed && unfinished(shift, receipt);
+
+/** A receipt's time and usage in words. Without a figure: the item its work is counted with, nothing while its first stretch goes on, or that nothing was recorded. */
+const useFigures = (shift: ShiftDetail) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const format = useFormat();
+  const without = (receipt: ReceiptLink): string => {
+    if (receipt.countedWith !== undefined) return t("countedWith", { item: receipt.countedWith });
+    return atWork(shift, receipt) && receipt.workingSeconds === undefined ? "" : t("notRecorded");
+  };
+  return {
+    time: (receipt: ReceiptLink): string => {
+      if (receipt.workingSeconds === undefined) return without(receipt);
+      const time = format.duration(receipt.workingSeconds);
+      if (receipt.countedWith !== undefined) return t("restCountedWith", { time, item: receipt.countedWith });
+      return unfinished(shift, receipt) ? t("receiptCard.soFar", { time }) : time;
+    },
+    usage: (receipt: ReceiptLink): string => {
+      const tokens = tokensOf(receipt.tokens);
+      return tokens === undefined ? without(receipt) : t("receiptCard.usage", { tokens: format.compact(tokens) });
+    },
+  };
 };
 
 /** One receipt as a card: its item, its state, who worked it, when, how long, and its usage. */
@@ -161,11 +184,9 @@ const ReceiptCard = ({ projectId, shift, receipt }: Readonly<{ projectId: string
   const labelOf = useReceiptLabel();
   const item = shift.items.find((one) => one.id === receipt.itemId);
   const working = atWork(shift, receipt);
-  const tokens = tokensOf(receipt.tokens);
   const missing = t("notRecorded");
-  const without = useMissing()(receipt);
-  const time = receipt.workingSeconds === undefined ? without : working ? t("receiptCard.soFar", { time: format.duration(receipt.workingSeconds) }) : format.duration(receipt.workingSeconds);
-  const usage = tokens === undefined ? without : t("receiptCard.usage", { tokens: format.compact(tokens) });
+  const figures = useFigures(shift);
+  const said = [...new Set([figures.time(receipt), figures.usage(receipt)])].filter((words) => words !== "").join(" · ");
   return (
     <Stack gap={6} data-testid="receipt-row" {...{ [GUIDE_TARGET_ATTRIBUTE]: guideTarget(DESTINATION_KINDS.receipt, receipt.id) }}>
       <Group justify="space-between" wrap="nowrap" align="flex-start">
@@ -177,23 +198,34 @@ const ReceiptCard = ({ projectId, shift, receipt }: Readonly<{ projectId: string
       <Text size="xs" c="dimmed">{receipt.agent ?? missing}</Text>
       <Text size="xs" c="dimmed">
         {receipt.startedAt === undefined ? missing : t("receiptCard.started", { when: format.dateTime(receipt.startedAt) })}
-        {!working && ` · ${receipt.endedAt === undefined ? missing : t("receiptCard.ended", { when: format.dateTime(receipt.endedAt) })}`}
+        {!unfinished(shift, receipt) && ` · ${receipt.endedAt === undefined ? missing : t("receiptCard.ended", { when: format.dateTime(receipt.endedAt) })}`}
       </Text>
-      <Text size="xs" c="dimmed">
-        {[...new Set([time, usage])].join(" · ")}
-      </Text>
+      {said !== "" && <Text size="xs" c="dimmed">{said}</Text>}
     </Stack>
   );
 };
 
 /** The shift's receipts in reading order, each opening in full view, beside the evidence kept for them; a shift with no evidence gives them the whole width. */
-export const ReceiptList = ({ shift, projectId, layout, onOpen }: Readonly<{ shift: ShiftDetail; projectId: string; layout: ListView; onOpen: (receiptId: string) => void }>) => {
+export const ReceiptList = ({ shift, projectId, work, cast, pace, layout, onOpen }: Readonly<{ shift: ShiftDetail; projectId: string; work: AtWork; cast: Cast; pace: ShiftPace; layout: ListView; onOpen: (receiptId: string) => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   const labelOf = useReceiptLabel();
-  const rows = useMemo(() => receiptOrder(shift), [shift]);
+  const chipsOf = useChips(shift, cast);
+  // The file of an item being worked names nobody until a stretch of it ends; the shift knows who is on it.
+  const rows = useMemo(
+    () =>
+      receiptOrder(shift).map((receipt) => {
+        const item = shift.items.find((one) => one.id === receipt.itemId);
+        const since = item === undefined ? undefined : workedSince(shift, work, pace, item.id);
+        if (item === undefined || since === undefined || !atWork(shift, receipt)) return receipt;
+        const own = workOn(work, item);
+        const who = own.agents.length === 0 ? "" : chipsOf(item, own).map((chip) => chip.label).join(", ");
+        return { ...receipt, startedAt: receipt.startedAt ?? since, ...(who === "" || receipt.agent !== undefined ? {} : { agent: who }) };
+      }),
+    [shift, work, pace, chipsOf],
+  );
   const missing = t("notRecorded");
-  const without = useMissing();
+  const figures = useFigures(shift);
   const stateOf = (receipt: ReceiptLink): string => {
     const item = shift.items.find((one) => one.id === receipt.itemId);
     if (item === undefined) return receipt.kind === RECEIPT_KINDS.morning ? t("receipt.morning") : t("receiptCard.page");
@@ -210,9 +242,9 @@ export const ReceiptList = ({ shift, projectId, layout, onOpen }: Readonly<{ shi
         key: "ended",
         header: t("listColumns.ended"),
         sortable: true,
-        sortValue: (receipt) => (atWork(shift, receipt) ? "" : (receipt.endedAt ?? "")),
+        sortValue: (receipt) => (unfinished(shift, receipt) ? "" : (receipt.endedAt ?? "")),
         accessor: lineCell((receipt: ReceiptLink) => {
-          if (atWork(shift, receipt)) return "";
+          if (unfinished(shift, receipt)) return "";
           return receipt.endedAt === undefined ? missing : format.dateTime(receipt.endedAt);
         }),
       },
@@ -221,24 +253,17 @@ export const ReceiptList = ({ shift, projectId, layout, onOpen }: Readonly<{ shi
         header: t("listColumns.time"),
         sortable: true,
         sortValue: (receipt) => receipt.workingSeconds ?? -1,
-        accessor: lineCell((receipt: ReceiptLink) => {
-          if (receipt.workingSeconds === undefined) return without(receipt);
-          const time = format.duration(receipt.workingSeconds);
-          return atWork(shift, receipt) ? t("receiptCard.soFar", { time }) : time;
-        }),
+        accessor: lineCell(figures.time),
       },
       {
         key: "usage",
         header: t("listColumns.usage"),
         sortable: true,
         sortValue: (receipt) => tokensOf(receipt.tokens) ?? -1,
-        accessor: lineCell((receipt: ReceiptLink) => {
-          const tokens = tokensOf(receipt.tokens);
-          return tokens === undefined ? without(receipt) : t("receiptCard.usage", { tokens: format.compact(tokens) });
-        }),
+        accessor: lineCell(figures.usage),
       },
     ],
-    [format, labelOf, missing, shift, t, without],
+    [format, labelOf, missing, shift, t, figures],
   );
   const link = (receipt: ReceiptLink) => (
     <Button variant="subtle" size="xs" justify="flex-start" styles={WHOLE_TITLE} onClick={() => { onOpen(receipt.id); }}>

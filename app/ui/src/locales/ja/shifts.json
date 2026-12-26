@@ -340,6 +340,7 @@
   },
   "notRecorded": "記録なし",
   "countedWith": "「{{item}}」に含めて計上",
+  "restCountedWith": "{{time}} · 残りは「{{item}}」に含めて計上",
   "receiptCard": {
     "started": "開始 {{when}}",
     "ended": "終了 {{when}}",

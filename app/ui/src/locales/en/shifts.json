@@ -344,6 +344,7 @@
   },
   "notRecorded": "not recorded",
   "countedWith": "counted with “{{item}}”",
+  "restCountedWith": "{{time}} · the rest counted with “{{item}}”",
   "receiptCard": {
     "started": "Started {{when}}",
     "ended": "Ended {{when}}",

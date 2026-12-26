@@ -340,6 +340,7 @@
   },
   "notRecorded": "未记录",
   "countedWith": "与“{{item}}”合并计算",
+  "restCountedWith": "{{time}} · 其余与“{{item}}”合并计算",
   "receiptCard": {
     "started": "开始于 {{when}}",
     "ended": "结束于 {{when}}",

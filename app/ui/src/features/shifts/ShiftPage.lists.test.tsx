@@ -72,12 +72,28 @@ const together: ShiftDetail = {
   ],
 };
 
+/** An item whose first stretch goes on: its receipt has no figure yet. */
+const begun: ShiftDetail = {
+  ...atWork,
+  id: "begun",
+  receipts: [{ id: "01-leave-a-note-r0un", itemId: "r0un", path: ".nightshift/shifts/begun/receipts/01-leave-a-note-r0un.md", kind: RECEIPT_KINDS.receipt }],
+};
+
+/** An item with a little time of its own, while most of its work is counted with another. */
+const partly: ShiftDetail = {
+  ...together,
+  id: "partly",
+  receipts: together.receipts.map((receipt) => (receipt.countedWith === undefined ? receipt : { ...receipt, workingSeconds: 1 })),
+};
+
 const shifts: Readonly<Record<string, ShiftDetail>> = {
   "export-notes": finished,
   "2026-11-18~export-notes": archived,
   "tidy-logs": atWork,
   bare,
   together,
+  begun,
+  partly,
 };
 
 const start = (path: string) => {
@@ -94,7 +110,7 @@ describe("a shift's lists as cards and as a table", () => {
       const shift = shifts[named];
       if (shift === undefined) return json({ error: "not-found" }, 404);
       if (url.endsWith(`/shifts/${encodeURIComponent(named)}`) || url.endsWith(`/shifts/${named}`)) return json(shift);
-      if (url.endsWith("/timeline")) return json({ projectId: "p1", shiftId: shift.id, events: [{ id: "e1", kind: TIMELINE_KINDS.start, at: "2026-12-25T12:00:00Z", itemId: null, decisionId: null, title: null, role: null, number: null, failed: false, left: null, said: null }], decisions: { parked: 0, answered: 0 }, after: {}, seats: [] });
+      if (url.endsWith("/timeline")) return json({ projectId: "p1", shiftId: shift.id, events: [{ id: "e1", kind: TIMELINE_KINDS.start, at: "2026-12-25T12:00:00Z", itemId: null, decisionId: null, title: null, role: null, number: null, failed: false, left: null, said: null }, ...(shift.id === "begun" ? [{ id: "e2", kind: TIMELINE_KINDS.itemStarted, at: "2026-12-25T12:05:00Z", itemId: "r0un", decisionId: null, title: null, role: null, number: null, failed: false, left: null, said: null }] : [])], decisions: { parked: 0, answered: 0 }, after: {}, seats: [] });
       if (url.endsWith("/decisions")) return json({ decisions: [] });
       if (url.includes("/receipts/")) {
         const id = url.slice(url.lastIndexOf("/") + 1);
@@ -143,6 +159,19 @@ describe("a shift's lists as cards and as a table", () => {
     expect(card).toHaveTextContent("so far");
     expect(card).not.toHaveTextContent("Ended");
     expect(card).toHaveTextContent("not recorded");
+  });
+
+  it("says since when an item is worked while its receipt has no figure yet", async () => {
+    start("/projects/p1/shifts/begun?section=receipts");
+    const card = await screen.findByTestId("receipt-row");
+    await waitFor(() => { expect(card).toHaveTextContent("Started"); });
+    expect(card).not.toHaveTextContent("Ended");
+  });
+
+  it("shows an item's own time beside the item the rest is counted with", async () => {
+    start("/projects/p1/shifts/partly");
+    const [, card] = await screen.findAllByTestId("shift-item");
+    expect(card).toHaveTextContent("1 sec · the rest counted with “1. Write it for Harbor export.”");
   });
 
   it("says a figure that was not recorded, and never shows it as 0", async () => {
