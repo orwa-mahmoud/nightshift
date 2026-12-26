@@ -729,7 +729,7 @@ mod tests {
             (own.as_str(), own.as_str()),
             (&format!("see {REPO}-private/x"), "see <address>"),
             (
-                "push git@github.com:acme/secret.git failed",
+                "push git@git.example.com:acme/secret.git failed",
                 "push <address> failed",
             ),
             (
