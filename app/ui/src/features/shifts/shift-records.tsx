@@ -142,6 +142,12 @@ const AllEvidence = ({ projectId, shift }: Readonly<{ projectId: string; shift: 
 const tokensOf = (tokens: TokenCount | undefined): number | undefined =>
   tokens === undefined ? undefined : tokens.input + tokens.cacheWrite + tokens.cacheRead + tokens.output + tokens.reasoning;
 
+/** What stands where a receipt has no figure: the item its work is counted with, or that nothing was recorded. */
+const useMissing = () => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  return (receipt: ReceiptLink): string => (receipt.countedWith === undefined ? t("notRecorded") : t("countedWith", { item: receipt.countedWith }));
+};
+
 /** Whether the item this receipt is about is still at work. */
 const atWork = (shift: ShiftDetail, receipt: ReceiptLink): boolean => {
   const item = shift.items.find((one) => one.id === receipt.itemId);
@@ -157,6 +163,9 @@ const ReceiptCard = ({ projectId, shift, receipt }: Readonly<{ projectId: string
   const working = atWork(shift, receipt);
   const tokens = tokensOf(receipt.tokens);
   const missing = t("notRecorded");
+  const without = useMissing()(receipt);
+  const time = receipt.workingSeconds === undefined ? without : working ? t("receiptCard.soFar", { time: format.duration(receipt.workingSeconds) }) : format.duration(receipt.workingSeconds);
+  const usage = tokens === undefined ? without : t("receiptCard.usage", { tokens: format.compact(tokens) });
   return (
     <Stack gap={6} data-testid="receipt-row" {...{ [GUIDE_TARGET_ATTRIBUTE]: guideTarget(DESTINATION_KINDS.receipt, receipt.id) }}>
       <Group justify="space-between" wrap="nowrap" align="flex-start">
@@ -171,9 +180,7 @@ const ReceiptCard = ({ projectId, shift, receipt }: Readonly<{ projectId: string
         {!working && ` · ${receipt.endedAt === undefined ? missing : t("receiptCard.ended", { when: format.dateTime(receipt.endedAt) })}`}
       </Text>
       <Text size="xs" c="dimmed">
-        {receipt.workingSeconds === undefined ? missing : working ? t("receiptCard.soFar", { time: format.duration(receipt.workingSeconds) }) : format.duration(receipt.workingSeconds)}
-        {" · "}
-        {tokens === undefined ? missing : t("receiptCard.usage", { tokens: format.compact(tokens) })}
+        {[...new Set([time, usage])].join(" · ")}
       </Text>
     </Stack>
   );
@@ -186,6 +193,7 @@ export const ReceiptList = ({ shift, projectId, layout, onOpen }: Readonly<{ shi
   const labelOf = useReceiptLabel();
   const rows = useMemo(() => receiptOrder(shift), [shift]);
   const missing = t("notRecorded");
+  const without = useMissing();
   const stateOf = (receipt: ReceiptLink): string => {
     const item = shift.items.find((one) => one.id === receipt.itemId);
     if (item === undefined) return receipt.kind === RECEIPT_KINDS.morning ? t("receipt.morning") : t("receiptCard.page");
@@ -214,7 +222,7 @@ export const ReceiptList = ({ shift, projectId, layout, onOpen }: Readonly<{ shi
         sortable: true,
         sortValue: (receipt) => receipt.workingSeconds ?? -1,
         accessor: lineCell((receipt: ReceiptLink) => {
-          if (receipt.workingSeconds === undefined) return missing;
+          if (receipt.workingSeconds === undefined) return without(receipt);
           const time = format.duration(receipt.workingSeconds);
           return atWork(shift, receipt) ? t("receiptCard.soFar", { time }) : time;
         }),
@@ -226,11 +234,11 @@ export const ReceiptList = ({ shift, projectId, layout, onOpen }: Readonly<{ shi
         sortValue: (receipt) => tokensOf(receipt.tokens) ?? -1,
         accessor: lineCell((receipt: ReceiptLink) => {
           const tokens = tokensOf(receipt.tokens);
-          return tokens === undefined ? missing : t("receiptCard.usage", { tokens: format.compact(tokens) });
+          return tokens === undefined ? without(receipt) : t("receiptCard.usage", { tokens: format.compact(tokens) });
         }),
       },
     ],
-    [format, labelOf, missing, shift, t],
+    [format, labelOf, missing, shift, t, without],
   );
   const link = (receipt: ReceiptLink) => (
     <Button variant="subtle" size="xs" justify="flex-start" styles={WHOLE_TITLE} onClick={() => { onOpen(receipt.id); }}>

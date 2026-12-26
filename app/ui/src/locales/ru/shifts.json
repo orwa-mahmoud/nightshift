@@ -351,6 +351,7 @@
     "table": "Таблица"
   },
   "notRecorded": "не записано",
+  "countedWith": "учтено вместе с «{{item}}»",
   "receiptCard": {
     "started": "Начато {{when}}",
     "ended": "Закончено {{when}}",
@@ -386,6 +387,7 @@
   "receipt": {
     "when": "Когда",
     "time": "Время",
+    "timeAndUsage": "Время и расход",
     "agents": "Кто работал",
     "worked": "работа {{time}}",
     "paused": "пауза {{time}}",

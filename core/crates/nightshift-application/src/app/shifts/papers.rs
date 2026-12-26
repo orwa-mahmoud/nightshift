@@ -66,6 +66,8 @@ pub struct Figures {
     pub working_seconds: Option<u64>,
     /// The tokens its file records; none when usage was not recorded.
     pub tokens: Option<Tokens>,
+    /// The item its work is counted with, when the two could not be told apart.
+    pub counted_with: Option<String>,
 }
 
 fn figures_of(file: &Path, markdown: &str, owner: &str, at_work: bool) -> Figures {
@@ -83,10 +85,15 @@ fn figures_of(file: &Path, markdown: &str, owner: &str, at_work: bool) -> Figure
         agent,
         started_at: facts[0].parse().ok(),
         ended_at: facts[1].parse().ok().filter(|_| !at_work),
-        working_seconds: (cells.time != "—" && cells.time != "off")
-            .then(|| u64::try_from(cells.work.max(0)).ok())
-            .flatten(),
+        working_seconds: receipt_cells::exact_time(&data)
+            .map(|(work, _)| work)
+            .or_else(|| {
+                (cells.time != "—" && cells.time != "off" && cells.counted_with.is_none())
+                    .then_some(cells.work)
+            })
+            .and_then(|work| u64::try_from(work.max(0)).ok()),
         tokens: tokens_of(&cells),
+        counted_with: cells.counted_with,
     }
 }
 

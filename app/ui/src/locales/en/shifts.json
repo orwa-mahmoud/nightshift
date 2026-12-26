@@ -343,6 +343,7 @@
     "table": "Table"
   },
   "notRecorded": "not recorded",
+  "countedWith": "counted with “{{item}}”",
   "receiptCard": {
     "started": "Started {{when}}",
     "ended": "Ended {{when}}",
@@ -378,6 +379,7 @@
   "receipt": {
     "when": "When",
     "time": "Time",
+    "timeAndUsage": "Time and usage",
     "agents": "Worked by",
     "worked": "{{time}} working",
     "paused": "{{time}} paused",

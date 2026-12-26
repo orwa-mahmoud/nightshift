@@ -18,8 +18,6 @@ export interface ShiftPace {
   readonly oneAfterAnotherSeconds: number | null;
   /** The most items being worked at the same moment. */
   readonly peak: number;
-  /** Each item's own time, from its start, or its agent joining, to its finish. */
-  readonly itemSeconds: ReadonlyMap<string, number>;
   /** Items started and not yet done or stopped, each with the moment it started. */
   readonly workingSince: ReadonlyMap<string, string>;
   readonly decisionsParked: number;
@@ -129,7 +127,6 @@ export const paceOf = (events: readonly TimelineEvent[], decisions: DecisionCoun
     tookSeconds: first === undefined || last === undefined ? null : stretchesMs(work, Math.max(last.ms, on?.shift ?? last.ms)) / SECOND_MS,
     oneAfterAnotherSeconds: worked.length === 0 ? null : oneAfterAnother,
     peak: peakOf(worked),
-    itemSeconds,
     workingSince: new Map([...opened.keys()].flatMap((itemId) => { const at = startedAt.get(itemId); return at === undefined ? [] : [[itemId, at] as const]; })),
     decisionsParked: decisions.parked,
     decisionsAnswered: decisions.answered,
@@ -168,7 +165,6 @@ export const paceOfAgent = (own: readonly TimelineEvent[], agent: Pick<ShiftSumm
     tookSeconds: moments.length === 0 ? agent.time.workingSeconds : total / SECOND_MS,
     oneAfterAnotherSeconds: null,
     peak: 0,
-    itemSeconds: new Map(),
     workingSince: new Map(),
     decisionsParked: count(TIMELINE_KINDS.decisionParked),
     decisionsAnswered: count(TIMELINE_KINDS.decisionAnswered),

@@ -397,8 +397,6 @@ impl Gathered {
             state: state.to_owned(),
             worker: index::workers_cell(&facts),
             usage: cells.usage.clone(),
-            work: cells.work.to_string(),
-            pause: cells.pause.to_string(),
             link: cell(dir, &name, &self.private),
             time: cells.time.clone(),
         });
@@ -429,10 +427,7 @@ impl Gathered {
             );
         }
         out.push_str("| Item | State | Agent | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n");
-        out.push_str(&index::rows(
-            &self.rows,
-            &index::coordination(&self.intervals),
-        ));
+        out.push_str(&index::rows(&self.rows));
         let usage = index::total_cell(
             &index::usage_total(self.tokens, &self.measured, self.any_usage, &self.turns),
             self.usage_off,

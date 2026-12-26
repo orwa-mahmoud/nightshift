@@ -60,11 +60,24 @@ const bare: ShiftDetail = emptyShift("bare", {
   receipts: [{ id: "01-write-it-b1bb", itemId: "b1bb", path: ".nightshift/shifts/bare/receipts/01-write-it-b1bb.md", kind: RECEIPT_KINDS.receipt }],
 });
 
+const [one] = finished.items;
+const together: ShiftDetail = {
+  ...finished,
+  id: "together",
+  ticked: 2,
+  items: one === undefined ? [] : [one, { ...one, number: 2, id: "c2cc", title: "Name its file.", receiptId: "02-name-its-file-c2cc" }],
+  receipts: [
+    ...finished.receipts,
+    { id: "02-name-its-file-c2cc", itemId: "c2cc", path: ".nightshift/shifts/together/receipts/02-name-its-file-c2cc.md", kind: RECEIPT_KINDS.receipt, countedWith: "1. Write it for Harbor export." },
+  ],
+};
+
 const shifts: Readonly<Record<string, ShiftDetail>> = {
   "export-notes": finished,
   "2026-11-18~export-notes": archived,
   "tidy-logs": atWork,
   bare,
+  together,
 };
 
 const start = (path: string) => {
@@ -138,6 +151,19 @@ describe("a shift's lists as cards and as a table", () => {
     expect(card).toHaveTextContent("not recorded");
     expect(card).not.toHaveTextContent("0 tokens");
     expect(card.textContent).not.toMatch(/\b0\b/);
+  });
+
+  it("gives an item the time its receipt records, and names the item another is counted with", async () => {
+    start("/projects/p1/shifts/together");
+    const [own, other] = await screen.findAllByTestId("shift-item");
+    // 145 seconds, as the receipt says, whatever lies between its start and its end.
+    expect(own).toHaveTextContent("2 min");
+    expect(other).toHaveTextContent("counted with “1. Write it for Harbor export.”");
+    cleanup();
+    start("/projects/p1/shifts/together?section=receipts");
+    const [, card] = await screen.findAllByTestId("receipt-row");
+    expect(card).toHaveTextContent("counted with “1. Write it for Harbor export.”");
+    expect(card).not.toHaveTextContent("0 tokens");
   });
 
   it("shows each finding as a card with its evidence, how it was settled and its date, and as a table of the same", async () => {

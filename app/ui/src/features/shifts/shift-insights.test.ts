@@ -24,7 +24,6 @@ describe("a shift's pace", () => {
     expect(pace.tookSeconds).toBe(40 * 60);
     expect(pace.oneAfterAnotherSeconds).toBe((20 + 25 + 25) * 60);
     expect(pace.peak).toBe(3);
-    expect(pace.itemSeconds.get("b")).toBe(25 * 60);
     // The counts are the records' own: an answer with no recorded time has no event to count.
     expect([pace.decisionsParked, pace.decisionsAnswered]).toEqual([2, 1]);
   });

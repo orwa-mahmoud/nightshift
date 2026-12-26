@@ -140,6 +140,9 @@ fn receipt_json(receipt: &nightshift_application::app::shifts::ReceiptLink) -> V
     if let Some(seconds) = receipt.figures.working_seconds {
         told["workingSeconds"] = json!(seconds);
     }
+    if let Some(item) = &receipt.figures.counted_with {
+        told["countedWith"] = json!(item);
+    }
     if let Some(tokens) = &receipt.figures.tokens {
         told["tokens"] = json!({
             "input": tokens.input,

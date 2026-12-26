@@ -7,6 +7,7 @@ use crate::session_words::{
     session_dim, session_shared, session_total, shift_of, turn_words, turns, BY_FIELD,
 };
 use crate::shift_records::AgentRole;
+use crate::stretch;
 use std::fmt::Write as _;
 
 use crate::usage::{add, field};
@@ -164,6 +165,8 @@ struct Gathered {
     prev_end: String,
     prev_commits: String,
     prev_note: String,
+    /// The item the work of a session is counted with.
+    counted: Option<String>,
     /// Who worked the item, each with the numbers of their sessions.
     people: Vec<(String, Vec<String>)>,
 }
@@ -311,10 +314,23 @@ impl Gathered {
             }
         }
         let turns = read_turns(raw, &mut self.shared_list);
+        let counted = stretch::counted_with(raw);
+        if counted.is_some() {
+            for figure in line.tokens.iter_mut().filter(|f| *f == "-") {
+                figure.clear();
+            }
+        }
         let cells = self.tokens(&line.tokens, &turns);
-        let working = self.working(&line.work);
+        let working = if counted.is_some() && !is_count(&line.work) {
+            "—".to_owned()
+        } else {
+            self.working(&line.work)
+        };
         let pcell = self.paused(extra(raw, "paused"), &decode(extra(raw, "why")));
         self.span(&line.start, &line.end);
+        if counted.is_some() {
+            self.counted = counted;
+        }
         let (host, effort) = (extra(raw, "host"), extra(raw, "effort"));
         let pair = format!("{host}\t{effort}");
         if !host.is_empty() && !self.hosts_seen.contains(&pair) {
@@ -428,6 +444,8 @@ fn tokens_block(g: &Gathered, ctx: &Context<'_>, word: &str) -> (String, bool) {
         out.push_str("| Tokens | Amount |\n| --- | ---: |\n");
     } else if t.shared.iter().any(|s| *s) {
         out.push_str("**Tokens:** not attributable to this item\n");
+    } else if let Some(item) = &g.counted {
+        put!(out, "**Tokens:** {}\n", stretch::counted_words(item));
     } else {
         out.push_str("**Tokens:** unavailable\n");
     }
@@ -495,6 +513,9 @@ fn time_block(g: &Gathered, ctx: &Context<'_>) -> String {
     if !g.work.have && g.work.off {
         return "**Time:** off\n".to_owned();
     }
+    if let Some(item) = g.counted.as_ref().filter(|_| !g.work.have) {
+        return format!("**Time:** {}\n", stretch::counted_words(item));
+    }
     let mut out = format!(
         "| Time | |\n| --- | --- |\n| working | {} |\n",
         duration(&g.twork.to_string())
@@ -529,6 +550,11 @@ fn sessions_block(g: &Gathered, word: &str, no_figure: bool) -> String {
         out.push_str("| --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |\n");
         out.push_str(&g.rows);
     }
+    let nothing = if g.counted.is_some() {
+        "—"
+    } else {
+        "unavailable"
+    };
     let paused = if g.tpause > 0 {
         duration(&g.tpause.to_string())
     } else if g.pause.have {
@@ -536,19 +562,24 @@ fn sessions_block(g: &Gathered, word: &str, no_figure: bool) -> String {
     } else if g.pause.off {
         "off".to_owned()
     } else {
-        "unavailable".to_owned()
+        nothing.to_owned()
     };
+    let worked = session_total(
+        g.work.have,
+        g.work.off,
+        &duration(&g.twork.to_string()),
+        false,
+    );
     put!(
         out,
         "| **Total** | {} {word} | {} |  |  | **{}** | **{paused}**",
         g.n,
         if key.is_empty() { "—" } else { &key },
-        session_total(
-            g.work.have,
-            g.work.off,
-            &duration(&g.twork.to_string()),
-            false
-        )
+        if g.work.have || g.work.off {
+            worked.as_str()
+        } else {
+            nothing
+        }
     );
     if !no_figure {
         for j in 0..5 {
@@ -577,6 +608,13 @@ fn shared_turn(key: &str, fields_: &str, items: &str) -> String {
 
 fn notes_block(g: &Gathered) -> String {
     let mut out = String::new();
+    if let Some(item) = &g.counted {
+        put!(
+            out,
+            "\nIts work was done together with that of {item}, and nothing recorded tells the two apart, so it is {}.\n",
+            stretch::counted_words(item)
+        );
+    }
     if !g.people.is_empty() {
         out.push_str("\n**Worked by**\n\n");
         for (who, sessions) in &g.people {

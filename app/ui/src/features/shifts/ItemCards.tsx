@@ -70,6 +70,8 @@ interface ItemRow {
   readonly draft: CarriedRecord | undefined;
   readonly work: AtWork;
   readonly chips: ReturnType<ReturnType<typeof useChips>>;
+  /** The time it was worked, as its receipt records it, or the item it is counted with. */
+  readonly time: string;
   readonly seconds: number | undefined;
   readonly since: string | undefined;
   readonly handovers: readonly string[];
@@ -79,7 +81,7 @@ interface ItemRow {
 const ItemCard = ({ projectId, row }: Readonly<{ projectId: string; row: ItemRow }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
-  const { item, draft, work, chips, seconds, since, handovers } = row;
+  const { item, draft, work, chips, time, since, handovers } = row;
   const working = item.state === ITEM_STATES.open && since !== undefined;
   return (
     <Stack gap={6} data-testid="shift-item" data-receipt={item.receiptId === null ? "none" : "some"} style={{ borderInlineStart: `3px solid var(--mantine-color-${standingColour({ item, draft, working })}-6)`, paddingInlineStart: 8 }}>
@@ -98,7 +100,7 @@ const ItemCard = ({ projectId, row }: Readonly<{ projectId: string; row: ItemRow
           <Chip key={key} label={label} colour={chipColour} />
         ))}
         <Text size="xs" c="dimmed" ms="auto">
-          {working ? t("item.since", { time: format.time(since) }) : format.duration(seconds)}
+          {working ? t("item.since", { time: format.time(since) }) : time}
         </Text>
       </Group>
       {/* One agent is named by its chip; several are counted by role as well. */}
@@ -122,6 +124,12 @@ export const ItemCards = ({ projectId, shift, work, cast, timeline, pace, layout
   const drafts = movedItems(shift);
   // No record says which item a subagent it does not name is for.
   const workOn = (item: ShiftItem): AtWork => ({ ...work, agents: work.agents.filter((worker) => worker.itemId === item.id), subagents: 0 });
+  const receipts = new Map(shift.receipts.map((receipt) => [receipt.itemId, receipt]));
+  const timeOf = (item: ShiftItem): string => {
+    const receipt = receipts.get(item.id);
+    if (receipt?.workingSeconds === undefined && receipt?.countedWith !== undefined) return t("countedWith", { item: receipt.countedWith });
+    return format.duration(receipt?.workingSeconds);
+  };
   const rows = useMemo<ItemRow[]>(
     () =>
       shift.items.map((item) => ({
@@ -129,7 +137,8 @@ export const ItemCards = ({ projectId, shift, work, cast, timeline, pace, layout
         draft: drafts.get(item.id),
         work: workOn(item),
         chips: chipsOf(item, workOn(item)),
-        seconds: pace.itemSeconds.get(item.id),
+        time: timeOf(item),
+        seconds: receipts.get(item.id)?.workingSeconds,
         // Nobody works on an item of a shift that does not run, or one whose agent is gone, however far it got.
         since: shift.state === SHIFT_STATES.armed && !work.dropped.has(item.id) ? pace.workingSince.get(item.id) : undefined,
         handovers: changes === null ? [] : changes.departures.filter((departure) => departure.itemId === item.id).map((departure) => words(departure, changes.cast, item.number)),
@@ -153,7 +162,7 @@ export const ItemCards = ({ projectId, shift, work, cast, timeline, pace, layout
         header: t("listColumns.time"),
         sortable: true,
         sortValue: (row) => row.seconds ?? -1,
-        accessor: (row) => (row.item.state === ITEM_STATES.open && row.since !== undefined ? t("item.since", { time: format.time(row.since) }) : format.duration(row.seconds)),
+        accessor: (row) => (row.item.state === ITEM_STATES.open && row.since !== undefined ? t("item.since", { time: format.time(row.since) }) : row.time),
       },
     ],
     [format, projectId, t],

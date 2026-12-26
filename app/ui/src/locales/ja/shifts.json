@@ -339,6 +339,7 @@
     "table": "表"
   },
   "notRecorded": "記録なし",
+  "countedWith": "「{{item}}」に含めて計上",
   "receiptCard": {
     "started": "開始 {{when}}",
     "ended": "終了 {{when}}",
@@ -374,6 +375,7 @@
   "receipt": {
     "when": "日時",
     "time": "時間",
+    "timeAndUsage": "時間と使用量",
     "agents": "担当",
     "worked": "作業 {{time}}",
     "paused": "一時停止 {{time}}",

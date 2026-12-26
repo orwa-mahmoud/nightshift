@@ -343,6 +343,7 @@
     "table": "तालिका"
   },
   "notRecorded": "दर्ज नहीं",
+  "countedWith": "“{{item}}” के साथ गिना गया",
   "receiptCard": {
     "started": "{{when}} को शुरू",
     "ended": "{{when}} को समाप्त",
@@ -378,6 +379,7 @@
   "receipt": {
     "when": "कब",
     "time": "समय",
+    "timeAndUsage": "समय और उपयोग",
     "agents": "किसने काम किया",
     "worked": "{{time}} काम",
     "paused": "{{time}} रुका",

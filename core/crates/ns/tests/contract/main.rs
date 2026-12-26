@@ -144,6 +144,7 @@ mod usage_pauses;
 mod usage_read;
 mod usage_scan;
 mod usage_section;
+mod usage_stretch;
 mod usage_turns;
 mod usage_window;
 mod voting;

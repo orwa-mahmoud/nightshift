@@ -359,6 +359,7 @@
     "table": "جدول"
   },
   "notRecorded": "غير مسجّل",
+  "countedWith": "محسوب مع «{{item}}»",
   "receiptCard": {
     "started": "بدأت {{when}}",
     "ended": "انتهت {{when}}",
@@ -394,6 +395,7 @@
   "receipt": {
     "when": "متى",
     "time": "الوقت",
+    "timeAndUsage": "الوقت والاستخدام",
     "agents": "العامل عليه",
     "worked": "{{time}} عمل",
     "paused": "{{time}} توقف",

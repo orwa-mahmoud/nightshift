@@ -339,6 +339,7 @@
     "table": "表格"
   },
   "notRecorded": "未记录",
+  "countedWith": "与“{{item}}”合并计算",
   "receiptCard": {
     "started": "开始于 {{when}}",
     "ended": "结束于 {{when}}",
@@ -374,6 +375,7 @@
   "receipt": {
     "when": "时间",
     "time": "用时",
+    "timeAndUsage": "时间和用量",
     "agents": "执行者",
     "worked": "工作 {{time}}",
     "paused": "暂停 {{time}}",

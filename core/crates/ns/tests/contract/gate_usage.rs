@@ -187,6 +187,13 @@ fn item_accounting_runs_as_the_shell_runs_it() {
     shell(&theirs, "ns_gate_usage_sync \"$1\" \"$2\" \"$3\" 1", &[]);
     gate_usage::sync(&native, &[]).expect("the tick is recorded");
     same(&ours, &theirs, "the tick");
+    // An item somebody took up keeps its time when another follows it.
+    for f in [&theirs, &ours] {
+        f.file(
+            "shifts/night/receipts/02-two-bb22.md",
+            "# 2. Two\n\nWorking on it.\n",
+        );
+    }
     shell(&theirs, "ns_gate_usage_switch \"$1\" \"$2\" '2. Two.'", &[]);
     gate_usage::switch(&native, "2. Two.");
     shell(

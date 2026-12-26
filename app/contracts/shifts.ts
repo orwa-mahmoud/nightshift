@@ -371,6 +371,8 @@ export interface ReceiptLink {
   readonly endedAt?: string;
   /** The seconds it was worked. Only when the file records working time. */
   readonly workingSeconds?: number;
+  /** The item, as the list names it, that its work is counted with. Only when the records cannot tell the two apart. */
+  readonly countedWith?: string;
   /** The tokens its file records. Only when usage was recorded. */
   readonly tokens?: TokenCount;
 }
