@@ -202,7 +202,7 @@ pub fn codex_outside_git(dir: &Path) -> Option<String> {
 }
 
 /// Where Codex keeps its configuration and plugins.
-fn codex_home(home: &Path) -> PathBuf {
+pub(crate) fn codex_home(home: &Path) -> PathBuf {
     std::env::var_os("CODEX_HOME")
         .filter(|v| !v.is_empty())
         .map_or_else(|| home.join(".codex"), PathBuf::from)

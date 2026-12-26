@@ -158,6 +158,18 @@ pub fn session_line(site: &Site, n: usize) -> String {
         .to_owned()
 }
 
+/// The conversation the owner's shift was in before the watchman took it on in a session of its own
+/// on the same host; the recorded one while it never did.
+#[must_use]
+pub fn owners_chat(site: &Site) -> String {
+    let first = session_line(site, 6);
+    if first.is_empty() {
+        session_line(site, 1)
+    } else {
+        first
+    }
+}
+
 /// The host the session runs on: the record's fifth line, else the lease's, else the one a worker of
 /// the shift was launched on, else Claude Code.
 #[must_use]

@@ -8,7 +8,7 @@ use crate::lease::{self, Lease};
 use crate::ownership::Caller;
 use crate::process::{self, Alive, Signal};
 use crate::shift_log;
-use crate::shift_records::session_line;
+use crate::shift_records::{owners_chat, session_line};
 use crate::site::Site;
 
 /// How long the process may take to end by itself, and then once it is made to.
@@ -59,12 +59,24 @@ fn ends_by(lease: &Lease, how: Signal) -> bool {
     gone_within(lease, if asked { ENDS_WITHIN } else { Duration::ZERO })
 }
 
+/// The session that has the shift now, when `session` is the owner's chat it had to leave.
+#[must_use]
+pub fn left_for(site: &Site, session: &str) -> Option<String> {
+    let now = session_line(site, 1);
+    (!session.is_empty() && !now.is_empty() && now != session && owners_chat(site) == session)
+        .then_some(now)
+}
+
 /// Hand the shift to the person who wrote in its conversation as `who`, when a background process
 /// works it there. The shift changes hands before that process is ended, so whatever it still
-/// tries is refused. `None` when nobody else works it.
+/// tries is refused. `None` when nobody else works it, or when it is worked in another conversation,
+/// which keeps it.
 #[must_use]
 pub fn to_person(site: &Site, who: &Caller) -> Option<HandedOver> {
     if who.revival || !who.nonce.is_empty() || who.session.is_empty() {
+        return None;
+    }
+    if left_for(site, &who.session).is_some() {
         return None;
     }
     let held = in_background(site)?;

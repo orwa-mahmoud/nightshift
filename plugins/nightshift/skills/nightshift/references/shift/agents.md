@@ -78,8 +78,10 @@ so never wait in a foreground command, and never with a sleep:
 2. The host wakes you when the command ends. Its one line says what happened: an agent finished, failed
    with a reason, or went quiet. Act on it, then run the command again while agents are left.
 
-On a host that does not report the end of a background command, just end the turn: the watchman brings
-you back when an agent ends. Your own subagents need no wait, the host reports them. In a headless
+Codex reports the end of the command and begins no turn for it, so there the watchman wakes you: read
+"When an agent ends" in `references/hosts/codex.md` before you end the turn. On another host that does
+not report the end of a background command, just end the turn: the watchman brings you back when an
+agent ends. Your own subagents need no wait, the host reports them. In a headless
 session with no watchman the gate holds you and says to wait in the foreground; then do.
 
 Between items, `ns status` shows each agent: its role, its item and how far it is. One with its commits

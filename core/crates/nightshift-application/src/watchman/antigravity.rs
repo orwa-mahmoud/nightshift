@@ -80,7 +80,7 @@ impl WatchHost for Antigravity {
             w,
             &PROGRAMS,
             &transcript(w),
-            self.transcript_seen.grew(&transcript(w)),
+            self.transcript_seen.grew(&transcript(w)) || w.pulse_alive(),
             peek,
         )
     }

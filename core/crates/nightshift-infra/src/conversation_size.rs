@@ -78,8 +78,13 @@ pub fn codex(home: &Path, thread: &str) -> Option<ConversationSize> {
     if !observed::named(thread) {
         return None;
     }
-    let rollout = rollout_of(&home.join("sessions"), &format!("-{thread}.jsonl"))?;
+    let rollout = codex_rollout(home, thread)?;
     growing_file::first_to_last(&rollout, |lines| domain::codex(lines)).ok()?
+}
+
+/// Where Codex, whose folder is `home`, records the conversation `thread`.
+pub(crate) fn codex_rollout(home: &Path, thread: &str) -> Option<PathBuf> {
+    rollout_of(&home.join("sessions"), &format!("-{thread}.jsonl"))
 }
 
 /// The rollout under `dir`, in whatever day folder it is, whose name ends in `ending`; a link is

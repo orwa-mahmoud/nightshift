@@ -1,5 +1,6 @@
 //! What the watchman asks of the agent it watches, and what came of starting or ending it.
 
+use nightshift_infra::agent_news::News;
 use nightshift_infra::process::Alive;
 use nightshift_infra::{hosts, idle, lease, process, shift_records};
 
@@ -64,6 +65,15 @@ pub(crate) trait WatchHost {
     fn resume_command(&self, w: &Watch) -> String {
         hosts::resume_command(w.host, &w.session(), &w.project)
     }
+    /// What the shift's agents did that its session cannot have heard, on a host where the end of a
+    /// command left running does not bring the session back; empty for nothing.
+    fn unheard(&self, _w: &Watch) -> Vec<News> {
+        Vec::new()
+    }
+    /// Bring the session back for what it has not heard. Whether it goes on.
+    fn call_back(&mut self, _w: &mut Watch) -> bool {
+        false
+    }
     /// Whether this wake holds without a verdict.
     fn hold(&mut self, _w: &mut Watch) -> bool {
         false
@@ -115,17 +125,17 @@ pub struct Programs {
     pub tree: &'static str,
 }
 
-/// The verdict of a host known by its process alone: activity first, then the recorded
+/// The verdict of a host known by its process alone: whether it `moved` first, then the recorded
 /// process (idle-checked unless `peek`), then a live session of the host elsewhere in the
 /// project.
 pub fn process_verdict(
     w: &Watch,
     programs: &Programs,
     record: &str,
-    grew: bool,
+    moved: bool,
     peek: bool,
 ) -> (String, Option<i64>) {
-    if grew || w.pulse_alive() {
+    if moved {
         return ("alive".into(), None);
     }
     let (pid, _) = w.recorded_pid();

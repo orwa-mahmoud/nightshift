@@ -8,6 +8,7 @@ mod antigravity;
 mod blocked;
 mod claude;
 mod codex;
+mod codex_wake;
 mod cursor;
 mod deaths;
 mod ending;
@@ -256,6 +257,12 @@ fn wake(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace) -> Wake {
         return Wake::Exit(0);
     }
     deaths::item_finished(w);
+    if h.call_back(w) {
+        idle::note_busy(&w.site);
+        pace.standby_prev.clear();
+        pace.moved(w, "the shift moves again");
+        return Wake::Next;
+    }
     revive_or_stand_by(w, h, pace)
 }
 

@@ -29,6 +29,7 @@ pub mod chat_wire;
 pub mod checkouts;
 pub mod clock;
 pub mod closing;
+pub mod codex_chat;
 pub mod commit_credit;
 pub mod competition;
 pub mod computer;

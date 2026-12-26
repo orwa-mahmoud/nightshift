@@ -434,6 +434,30 @@ pub fn rewrite(site: &Site, next: impl FnOnce(&Lease) -> Option<Lease>) -> Resul
     write(site, &lease)
 }
 
+/// Name the conversation `session` in the lease, for it to go on where it is open: at the next
+/// generation, with no nonce and no process. One that names it already stays as it is.
+///
+/// # Errors
+/// No lease is on disk, it does not read, a revival at work holds it, or it was not written.
+pub fn give_to(site: &Site, session: &str) -> Result<(), Refused> {
+    rewrite(site, |now| {
+        let is_free = now.pid.is_empty()
+            || crate::process::recorded(&now.pid, &now.start) == crate::process::Alive::No;
+        if !is_free {
+            return None;
+        }
+        if now.nonce.is_empty() && now.session == session {
+            return Some(now.clone());
+        }
+        Some(Lease {
+            session: session.to_owned(),
+            host: now.host.clone(),
+            generation: now.generation + 1,
+            ..Lease::default()
+        })
+    })
+}
+
 /// Turn a dead revival's lease back to the recorded conversation at the next generation. A holder
 /// that is not provably dead keeps it; a lease with no conversation to name is removed.
 ///
