@@ -81,6 +81,14 @@ if [ -z "$ns_bin" ]; then
     case "${1:-}" in
       hook | watchman | worker-done | custom-done) exit 0 ;;
     esac
+    # An agent's sandbox can hide the store. The core is there then, and installing it again helps nobody.
+    case "${ns_bin:+$(LC_ALL=C ls -d "$ns_bin" 2>&1)}" in
+      *'not permitted'* | *'ermission denied'*)
+        printf 'ns: the Nightshift core this plugin runs cannot be read at %s: the sandbox this command runs in, or the permissions of that folder, keep it out\n' "$ns_bin" >&2
+        printf 'ns: run the same command again outside the sandbox\n' >&2
+        exit 1
+        ;;
+    esac
     printf 'ns: the Nightshift core this plugin runs is not installed%s\n' "${ns_bin:+ at $ns_bin}" >&2
     printf 'ns: %s, then run this again\n' "$(ns_core_repair)" >&2
     exit 1
