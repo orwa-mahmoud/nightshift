@@ -3,6 +3,35 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.66.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.65.0...v0.66.0) (2026-12-26)
+
+
+### Features
+
+* ask once at Start, in a big conversation, whether to start the shift in a fresh session ([944563a](https://github.com/orwa-mahmoud/nightshift/commit/944563a0ada6873af897da15d0d13fd23e41ebf6))
+* ask where a rejected finished-shift decision goes ([e61aa09](https://github.com/orwa-mahmoud/nightshift/commit/e61aa092662a55e9b75dcf7ef7ebd7c4199aa1f7))
+* drop the architecture diagram line from receipts ([987a2bf](https://github.com/orwa-mahmoud/nightshift/commit/987a2bf428fc738b5dd35af523b5cb43357fc06a))
+* go on with a shift a teammate started ([577c8e0](https://github.com/orwa-mahmoud/nightshift/commit/577c8e0f8dffe2a5d55b954356a803747937a82f))
+* leave no worktree behind that nobody needs ([08d5ba3](https://github.com/orwa-mahmoud/nightshift/commit/08d5ba3c8f5f2daa4afc56708fc0eef6cdd82132))
+* let a profile hold only the sections a person picks ([bfa539f](https://github.com/orwa-mahmoud/nightshift/commit/bfa539f7062f25af6b107e3263e5939dd779dff2))
+* measure the conversation Start runs in against a threshold the owner sets ([8f32a31](https://github.com/orwa-mahmoud/nightshift/commit/8f32a31ff29d0834694595812fef8201d4ac6fe8))
+* offer a fresh session before start-shift moves a plan ([41c1e57](https://github.com/orwa-mahmoud/nightshift/commit/41c1e576342ba30271b7de3d329fe93fb3560460))
+* offer a fresh session only for work the owner's answer can start ([b7e3ead](https://github.com/orwa-mahmoud/nightshift/commit/b7e3ead5ec7f8d675630c8ecb04569a9205eab40))
+* offer a fresh session when Start runs in a big conversation ([#474](https://github.com/orwa-mahmoud/nightshift/issues/474)) ([896f2d1](https://github.com/orwa-mahmoud/nightshift/commit/896f2d1224767cbbdad0221cca90f7bd70f5abb2))
+* offer a new chat when a worker in the background would stop at its first prompt ([2ce8846](https://github.com/orwa-mahmoud/nightshift/commit/2ce8846f4720ee267d51200ed3756653d7c1089c))
+* run core 0.7.0 ([#480](https://github.com/orwa-mahmoud/nightshift/issues/480)) ([ee153e2](https://github.com/orwa-mahmoud/nightshift/commit/ee153e2258e1aa670506bc6f358620b0795b5db4))
+* say on the morning page what the conversation held at Start ([2b70801](https://github.com/orwa-mahmoud/nightshift/commit/2b70801936d955e53c2df69898ac479a94aa1985))
+* set how many failed tries move the coordinator with one rule ([8686935](https://github.com/orwa-mahmoud/nightshift/commit/8686935c1971636fd907db6f207cb2963cc1d6ea))
+* show how much room a project's Nightshift folder takes ([a2f54ee](https://github.com/orwa-mahmoud/nightshift/commit/a2f54eeaa742092360e589bff67bc65d432de5f5))
+* show what a shift may do before it starts ([5e76923](https://github.com/orwa-mahmoud/nightshift/commit/5e76923a6e0b15f68795f62c4dee536b8150c848))
+* tell the person when a shift keeps dying the same way ([f9dd6c7](https://github.com/orwa-mahmoud/nightshift/commit/f9dd6c7a68e45e88ec9e296b2a903e7ce65e7bc3))
+* write the history-index entry when a shift is filed ([a08483d](https://github.com/orwa-mahmoud/nightshift/commit/a08483d1b318affa692f08e57fd50fb8d78c674d))
+
+
+### Bug Fixes
+
+* keep a warning at Start from ending the turn before the shift starts ([e10b53c](https://github.com/orwa-mahmoud/nightshift/commit/e10b53c3dbe53b79a4d5986f0123533ea02362f2))
+
 ## [0.65.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.64.0...v0.65.0) (2026-12-25)
 
 
