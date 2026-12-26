@@ -333,6 +333,39 @@
     "timeline": "时间线",
     "decisions": "决定"
   },
+  "view": {
+    "layout": "布局",
+    "cards": "卡片",
+    "table": "表格"
+  },
+  "notRecorded": "未记录",
+  "receiptCard": {
+    "started": "开始于 {{when}}",
+    "ended": "结束于 {{when}}",
+    "soFar": "至今 {{time}}",
+    "usage": "{{tokens}} 词元",
+    "page": "页面"
+  },
+  "findingCard": {
+    "open": "未处理",
+    "found": "发现于 {{when}}"
+  },
+  "listColumns": {
+    "number": "序号",
+    "title": "标题",
+    "item": "条目",
+    "state": "状态",
+    "who": "负责人",
+    "agent": "智能体",
+    "started": "开始",
+    "ended": "结束",
+    "time": "用时",
+    "usage": "用量",
+    "finding": "发现",
+    "evidence": "依据",
+    "settled": "处理结果",
+    "day": "日期"
+  },
   "noDecisions": "本班次没有搁置任何决定。",
   "decisionMissing": "找不到这个决定的记录。它可能已被移动或删除。",
   "noMoments": "还没有记录任何时刻。",

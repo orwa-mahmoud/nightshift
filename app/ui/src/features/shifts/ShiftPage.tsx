@@ -9,7 +9,7 @@ import { isNotThere } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { PageHeading } from "@shared/ui/PageActions";
 import { useShiftTrail } from "./shift-trail";
-import { IconAdjustments, IconBug, IconChecklist, IconDeviceDesktopAnalytics, IconFileText, IconGavel, IconGitCompare, IconLayoutGrid, IconReceipt, IconTimelineEvent } from "@tabler/icons-react";
+import { IconAdjustments, IconBug, IconChecklist, IconDeviceDesktopAnalytics, IconFileText, IconGavel, IconGitCompare, IconLayoutGrid, IconReceipt, IconTable, IconTimelineEvent } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -48,6 +48,7 @@ import type { OpensDecision } from "@shared/decisions/DecisionCard";
 import { DecisionReader } from "@shared/decisions/DecisionView";
 import { useOpenedDecision } from "@shared/decisions/use-opened-decision";
 import { Unwatched } from "@shared/shifts/Unwatched";
+import { LIST_VIEW_PARAM, LIST_VIEWS, type ListView } from "./list-view";
 import { SECTIONS, type ShiftSection } from "./shift-sections";
 import { useShiftPageActions } from "./use-shift-page-actions";
 import { ShiftSectionView } from "./ShiftSectionView";
@@ -95,6 +96,8 @@ export const ShiftPage = () => {
     [ofAgent, over, hasComputer],
   );
   const [section, show] = useViewParam<ShiftSection>(SHIFT_SECTION_PARAM, sections, SETTING_PARAM);
+  const [listView, showListView] = useViewParam<ListView>(LIST_VIEW_PARAM, LIST_VIEWS);
+  const listsWithView = section === SECTIONS.items || section === SECTIONS.decisions || section === SECTIONS.receipts || section === SECTIONS.findings;
   // What is open belongs to the shift it was opened in: another shift starts with nothing open.
   const [opened, setOpened] = useState<{ readonly shiftId: string; readonly receiptId: string | null; readonly log: LogRecord | null }>({ shiftId, receiptId: null, log: null });
   const here = opened.shiftId === shiftId ? opened : { shiftId, receiptId: null, log: null };
@@ -177,9 +180,24 @@ export const ShiftPage = () => {
               <WaitingChanges shift={data} projectId={projectId} />
             </div>
             <Stack gap="lg" className={layout.main}>
-              <ViewSwitch label={plainWords(data.title)} value={section} onChange={show} options={sections.map((value) => ({ value, label: sectionLabels[value], icon: SECTION_ICONS[value] }))} />
+              <div className={layout.tabs}>
+                <ViewSwitch label={plainWords(data.title)} value={section} onChange={show} options={sections.map((value) => ({ value, label: sectionLabels[value], icon: SECTION_ICONS[value] }))} />
+                {listsWithView && (
+                  <ViewSwitch
+                    iconsOnly
+                    label={t("view.layout")}
+                    value={listView}
+                    onChange={showListView}
+                    options={[
+                      { value: "cards", label: t("view.cards"), icon: <IconLayoutGrid size={16} /> },
+                      { value: "table", label: t("view.table"), icon: <IconTable size={16} /> },
+                    ]}
+                  />
+                )}
+              </div>
               <ShiftSectionView
                 section={section}
+                listView={listView}
                 projectId={projectId}
                 shift={data}
                 night={night}

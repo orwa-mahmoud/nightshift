@@ -73,6 +73,22 @@ fn line_of(entry: &str) -> String {
 }
 
 fn finding(log: &str, entry: &str) -> Finding {
+    logged_finding(log, entry).0
+}
+
+/// Whether `part` is how the log settles a finding: a disposition, or that it went on as a draft
+/// or into a plan.
+fn settled_as(part: &str) -> bool {
+    let lower = part.to_lowercase();
+    DISPOSITIONS.iter().any(|word| {
+        lower == *word
+            || lower.starts_with(&format!("{word} "))
+            || lower.starts_with(&format!("{word}:"))
+    }) || inbox::handled(&format!("- x · {part}"), &DISPOSITIONS.join("|"))
+}
+
+/// One entry read into its finding and, when the log settled it, how.
+fn logged_finding(log: &str, entry: &str) -> (Finding, Option<String>) {
     let said = line_of(entry);
     let mut parts: Vec<&str> = said.split(SEPARATOR).map(str::trim).collect();
     let day = parts
@@ -82,7 +98,12 @@ fn finding(log: &str, entry: &str) -> Finding {
     if !day.is_empty() {
         parts.pop();
     }
-    Finding {
+    let disposition = parts
+        .iter()
+        .rposition(|part| settled_as(part))
+        .filter(|&at| at > 0)
+        .map(|at| parts.remove(at).to_owned());
+    let found = Finding {
         id: id_of(log, entry),
         title: parts.first().map_or_default(|t| (*t).to_owned()),
         // Some logs say "open" where a disposition would stand, which the list already says.
@@ -96,22 +117,57 @@ fn finding(log: &str, entry: &str) -> Finding {
             .join(SEPARATOR),
         day,
         item: ITEM.captures(&said).and_then(|c| c[1].parse().ok()),
-    }
+    };
+    (found, disposition)
 }
 
-/// Every entry below the log's rule with no disposition, with the line it starts on, in the order
-/// they stand.
-fn open_entries(text: &str) -> Vec<(usize, String)> {
+/// Every entry below the log's rule, with the line it starts on, in the order they stand.
+fn entries_below(text: &str) -> Vec<(usize, String)> {
     let read = inbox::read(text);
     let rule = read.rule.unwrap_or(0);
-    let dispositions = DISPOSITIONS.join("|");
     read.pieces
         .into_iter()
         .filter_map(|piece| match piece {
             Piece::Entry { start, text } if start > rule => Some((start, text)),
             _ => None,
         })
+        .collect()
+}
+
+/// Every entry below the log's rule with no disposition, with the line it starts on, in the order
+/// they stand.
+fn open_entries(text: &str) -> Vec<(usize, String)> {
+    let dispositions = DISPOSITIONS.join("|");
+    entries_below(text)
+        .into_iter()
         .filter(|(_, entry)| !inbox::handled(entry, &dispositions))
+        .collect()
+}
+
+/// One finding of a snag log, open or settled, as the log writes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoggedFinding {
+    /// The bullet as one line, without its mark.
+    pub text: String,
+    pub finding: Finding,
+    /// How it was settled, as the log writes it; none while it is open.
+    pub disposition: Option<String>,
+}
+
+/// Every finding of the log `text`, which people call `log`, open and settled, in the order they
+/// stand.
+#[must_use]
+pub fn logged(log: &str, text: &str) -> Vec<LoggedFinding> {
+    entries_below(text)
+        .into_iter()
+        .map(|(_, entry)| {
+            let (finding, disposition) = logged_finding(log, &entry);
+            LoggedFinding {
+                text: line_of(&entry),
+                finding,
+                disposition,
+            }
+        })
         .collect()
 }
 
@@ -231,6 +287,32 @@ mod tests {
         assert_eq!(closed("night", &next, &lamp.id, "fixed"), None);
         // The same words in another log are another finding.
         assert_ne!(open("day", LOG)[0].id, lamp.id);
+    }
+
+    #[test]
+    fn every_entry_keeps_its_evidence_how_it_was_settled_and_its_day() {
+        let logged = logged("night", LOG);
+        assert_eq!(
+            logged
+                .iter()
+                .map(|one| (
+                    one.finding.title.as_str(),
+                    one.finding.evidence.as_str(),
+                    one.disposition.as_deref(),
+                    one.finding.day.as_str()
+                ))
+                .collect::<Vec<_>>(),
+            [
+                (
+                    "The lamp flickers on item 12",
+                    "seen twice, in the hall",
+                    None,
+                    "2026-12-10"
+                ),
+                ("Old one", "seen", Some("fixed in abc1234"), "2026-12-01"),
+                ("A door sticks", "", None, ""),
+            ]
+        );
     }
 
     #[test]

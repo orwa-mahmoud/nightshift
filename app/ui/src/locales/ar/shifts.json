@@ -353,6 +353,39 @@
     "timeline": "الخط الزمني",
     "decisions": "القرارات"
   },
+  "view": {
+    "layout": "طريقة العرض",
+    "cards": "بطاقات",
+    "table": "جدول"
+  },
+  "notRecorded": "غير مسجّل",
+  "receiptCard": {
+    "started": "بدأت {{when}}",
+    "ended": "انتهت {{when}}",
+    "soFar": "{{time}} حتى الآن",
+    "usage": "{{tokens}} رمز",
+    "page": "صفحة"
+  },
+  "findingCard": {
+    "open": "مفتوحة",
+    "found": "وُجدت {{when}}"
+  },
+  "listColumns": {
+    "number": "الرقم",
+    "title": "العنوان",
+    "item": "البند",
+    "state": "الحالة",
+    "who": "من",
+    "agent": "الوكيل",
+    "started": "البدء",
+    "ended": "الانتهاء",
+    "time": "الوقت",
+    "usage": "الاستخدام",
+    "finding": "الملاحظة",
+    "evidence": "ما شوهد",
+    "settled": "ما استقر عليه",
+    "day": "التاريخ"
+  },
   "noDecisions": "لم يُعلَّق أي قرار في هذه الوردية.",
   "decisionMissing": "تعذّر العثور على سجل هذا القرار. ربما نُقل أو حُذف.",
   "noMoments": "لم تُسجَّل أي لحظات بعد.",

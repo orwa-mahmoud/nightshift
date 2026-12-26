@@ -337,6 +337,39 @@
     "timeline": "टाइमलाइन",
     "decisions": "निर्णय"
   },
+  "view": {
+    "layout": "लेआउट",
+    "cards": "कार्ड",
+    "table": "तालिका"
+  },
+  "notRecorded": "दर्ज नहीं",
+  "receiptCard": {
+    "started": "{{when}} को शुरू",
+    "ended": "{{when}} को समाप्त",
+    "soFar": "अब तक {{time}}",
+    "usage": "{{tokens}} टोकन",
+    "page": "पृष्ठ"
+  },
+  "findingCard": {
+    "open": "खुला",
+    "found": "{{when}} को मिला"
+  },
+  "listColumns": {
+    "number": "क्रमांक",
+    "title": "शीर्षक",
+    "item": "आइटम",
+    "state": "स्थिति",
+    "who": "कौन",
+    "agent": "एजेंट",
+    "started": "शुरू",
+    "ended": "समाप्त",
+    "time": "समय",
+    "usage": "उपयोग",
+    "finding": "निष्कर्ष",
+    "evidence": "प्रमाण",
+    "settled": "निपटान",
+    "day": "तिथि"
+  },
   "noDecisions": "इस शिफ़्ट में कोई निर्णय रोका नहीं गया।",
   "decisionMissing": "इस निर्णय का रिकॉर्ड नहीं मिला। हो सकता है उसे हटाया या कहीं और रखा गया हो।",
   "noMoments": "अभी कोई क्षण दर्ज नहीं हुआ।",
