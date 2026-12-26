@@ -84,6 +84,17 @@ fn answer_of(w: &Watch, turn: &CodexTurn, rollout: &Path) -> Option<Woken> {
     Some(Woken::Silent(silent))
 }
 
+/// Take `message` back from `chat` once nobody is to be woken any more, when no turn took it.
+fn cut_off(chat: &str, message: &str, turn: &CodexTurn) -> Woken {
+    let left = (*turn == CodexTurn::Waited)
+        .then(|| give_up(chat, message))
+        .flatten();
+    if let Some(why) = left {
+        super::watched::detail(&format!("watchman: {why}"));
+    }
+    Woken::Cut
+}
+
 /// Put `words` in the queue of `chat`, which is open in Codex, and wait until it works on the shift
 /// or is known not to.
 pub(super) fn wake(w: &Watch, chat: &str, words: &str) -> Woken {
@@ -103,12 +114,7 @@ pub(super) fn wake(w: &Watch, chat: &str, words: &str) -> Woken {
         std::thread::sleep(LOOK);
         let turn = limits::codex_turn_since(&rollout, from);
         if is_cut(w) {
-            if turn == CodexTurn::Waited {
-                if let Some(why) = give_up(chat, &message) {
-                    super::watched::detail(&format!("watchman: {why}"));
-                }
-            }
-            return Woken::Cut;
+            return cut_off(chat, &message, &turn);
         }
         if has_moved(w, &before, asked) {
             return Woken::GoesOn;

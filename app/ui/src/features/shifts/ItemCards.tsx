@@ -125,8 +125,8 @@ const ItemCard = ({ projectId, row }: Readonly<{ projectId: string; row: ItemRow
 const itemCard = (projectId: string) => (row: ItemRow): ReactNode => <ItemCard projectId={projectId} row={row} />;
 
 /** An item's state in the table. */
-const standingCell = (projectId: string) => ({ item, draft, since }: ItemRow): ReactNode => (
-  <ItemStanding projectId={projectId} item={item} draft={draft} working={item.state === ITEM_STATES.open && since !== undefined} />
+const standingCell = (projectId: string) => (row: ItemRow): ReactNode => (
+  <ItemStanding projectId={projectId} item={row.item} draft={row.draft} working={row.item.state === ITEM_STATES.open && row.since !== undefined} />
 );
 
 /** A shift's items in the order of its list, as cards or as a table. */
