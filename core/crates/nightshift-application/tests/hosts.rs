@@ -43,6 +43,8 @@ NS_HOST_PROVIDER='Probe Labs'
 NS_HOST_CHAT_EFFORT='native'
 NS_HOST_CHAT_COMPACT='/shrink'
 NS_HOST_CHAT_FORK='turn'
+NS_HOST_CHAT_PLAN_MODE=1
+NS_HOST_SKILL_DIRS='.probe/skills .probe/plugins/cache'
 NS_HOST_CHAT_IMAGES='image/png'
 NS_HOST_CHAT_IMAGE_BY='path'
 NS_HOST_CHAT_FILES='path'
@@ -103,7 +105,7 @@ static PROBE_LAUNCHES: Mutex<Vec<Launch>> = Mutex::new(Vec::new());
 /// Each start of the probe host's connector: the session's own address and the hooks it was
 /// given, so a test can speak as that session's agent whatever other tests are doing.
 static PROBE_STARTS: Mutex<Vec<(String, Arc<Hooks>)>> = Mutex::new(Vec::new());
-/// What each session's agent was handed: its address, `send` or `redirect`, and the text.
+/// What each session's agent was handed: its address, `send`, `redirect` or `plan-mode`, and the text.
 static PROBE_RECEIVED: Mutex<Vec<(String, &'static str, String)>> = Mutex::new(Vec::new());
 /// Whether the probe host's agents take a message into a running turn.
 static PROBE_REDIRECTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -148,6 +150,13 @@ impl Agent for Quiet {
             .lock()
             .unwrap()
             .push((self.0.clone(), "redirect", message.words()));
+    }
+    fn set_plan_mode(&self, on: bool) {
+        let mode = if on { "on" } else { "off" };
+        PROBE_RECEIVED
+            .lock()
+            .unwrap()
+            .push((self.0.clone(), "plan-mode", mode.to_owned()));
     }
     fn stop(&self) {}
 }
@@ -418,6 +427,7 @@ fn quiet_hooks() -> Arc<Hooks> {
     Arc::new(Hooks {
         event: Box::new(|_| {}),
         host_session: Box::new(|_| {}),
+        plan_mode: Box::new(|_| {}),
         gone: Box::new(|| {}),
         exit: Box::new(|_, _| {}),
         ask: Box::new(|_, _| Answer::Deny(String::new())),
@@ -448,6 +458,7 @@ fn launch_options(host: &str) -> Launch {
         instructions_file: std::env::temp_dir().join(format!("ns-hosts-{host}-instructions.md")),
         env: Vec::new(),
         read_dirs: Vec::new(),
+        plan_mode: false,
         unattended: None,
     }
 }
@@ -6852,4 +6863,371 @@ fn an_item_its_writer_gave_no_id_goes_to_another_plan_by_its_place() {
     assert_eq!(moved, plans::Managed::Item("harbour".into()));
     assert_eq!(plans::plan(&project, "harbour").unwrap().items.len(), 1);
     std::env::remove_var("NIGHTSHIFT_PLUGIN_ROOT");
+}
+
+use nightshift_application::app::chat::{Change, PlanningChange};
+use nightshift_domain::skill::SkillRef;
+
+/// The skills chosen for a conversation, all of them.
+fn with_skills(skills: &[&SkillRef]) -> PlanningChange {
+    PlanningChange {
+        skills: Some(skills.iter().map(|s| (*s).clone()).collect()),
+        ..PlanningChange::default()
+    }
+}
+
+fn plan_mode(on: bool) -> PlanningChange {
+    PlanningChange {
+        plan_mode: Some(on),
+        ..PlanningChange::default()
+    }
+}
+
+/// A planning conversation on `host` with one skill of the person's own to choose.
+fn planning_on(host: &str, computer: &Computer) -> (Arc<Chat>, Arc<Characters>, String, SkillRef) {
+    let (chat, _councils, characters, skills) = skills_on(computer);
+    skills
+        .create(&json!({ "key": "ask-first", "description": "Ask before planning.", "instructions": "Ask one question." }))
+        .expect("it is made");
+    let project = project_with_a_run(computer);
+    let seat = Seat::parse(host).expect("a seat");
+    let id = chat
+        .start(&seat, Purpose::Plan, Some(project))
+        .expect("it starts")
+        .id;
+    (chat, characters, id, skill_ref("personal", "ask-first"))
+}
+
+#[test]
+fn a_chosen_skill_goes_whole_with_the_next_message_once_and_so_does_taking_it_off() {
+    let computer = Computer::new("planning-skills");
+    computer.install_all();
+    let (chat, _characters, id, ask) = planning_on("probe-two", &computer);
+    let shown = chat
+        .plan_with(&id, with_skills(&[&ask, &ask]))
+        .expect("it is chosen")
+        .to_json();
+    assert_eq!(shown["skills"], json!([ask.to_json()]));
+    assert_eq!(shown["planMode"], false);
+    chat.send(&id, "a sync button").expect("it is sent");
+    chat.send(&id, "for notes").expect("it is sent");
+    chat.plan_with(&id, with_skills(&[])).expect("taken off");
+    chat.send(&id, "go on").expect("it is sent");
+    let told: Vec<String> = received(&id).into_iter().map(|(_, text)| text).collect();
+    assert!(told[0].contains("Ask one question."), "{}", told[0]);
+    assert!(told[0].ends_with("\n\na sync button"), "{}", told[0]);
+    assert_eq!(told[1], "for notes");
+    assert!(
+        told[2].contains("follow them no more: ask-first."),
+        "{}",
+        told[2]
+    );
+    let recorded: Vec<Value> = kept_of(&chat, &id, "planning")
+        .iter()
+        .map(|e| e["skills"].clone())
+        .collect();
+    assert_eq!(recorded, [json!([ask.to_json()]), json!([])]);
+    // The agent may read the skill's other files where the skill is.
+    let launches = PROBE_LAUNCHES.lock().unwrap();
+    let folders = &launches.last().expect("it was started").read_dirs;
+    assert!(folders.iter().any(|f| f.ends_with("skills/ask-first")));
+}
+
+#[test]
+fn a_skill_no_source_offers_is_refused_and_one_that_is_gone_later_stays_untold() {
+    let computer = Computer::new("planning-gone");
+    computer.install_all();
+    let (chat, _characters, id, ask) = planning_on("probe-host", &computer);
+    let refused = chat.plan_with(&id, with_skills(&[&skill_ref("personal", "nowhere")]));
+    assert!(matches!(refused, Err(ChatError::Invalid(why)) if why.contains("personal/ask-first")));
+    chat.plan_with(&id, with_skills(&[&ask])).expect("chosen");
+    std::fs::remove_dir_all(computer.root.join("app/skills/ask-first")).expect("it is gone");
+    chat.send(&id, "hello").expect("it is sent all the same");
+    assert_eq!(received(&id), [("send", "hello".to_owned())]);
+    // It is kept beside a new choice until the person takes it off.
+    let kept = chat.plan_with(&id, with_skills(&[&ask])).expect("kept");
+    assert_eq!(kept.planning.skills, [ask]);
+}
+
+#[test]
+fn a_plan_mode_is_refused_where_there_is_none_and_ends_when_the_agent_says_so() {
+    let computer = Computer::new("planning-mode");
+    computer.install_all();
+    let (chat, _characters, id, _) = planning_on("probe-host", &computer);
+    assert!(
+        chat.plan_with(&id, plan_mode(true))
+            .expect("on")
+            .planning
+            .plan_mode
+    );
+    chat.send(&id, "a sync button").expect("it is sent");
+    assert!(
+        PROBE_LAUNCHES
+            .lock()
+            .unwrap()
+            .last()
+            .expect("started")
+            .plan_mode
+    );
+    let told = received(&id)[0].1.clone();
+    assert!(
+        told.contains("your own plan mode") && told.contains("Build nothing"),
+        "{told}"
+    );
+
+    // The agent's own word that an accepted plan ended the mode is shown, and is no news to it.
+    let hooks = hooks_of(&id).pop().expect("its hooks");
+    (hooks.plan_mode)(false);
+    assert!(!chat.session(&id).expect("there").planning.plan_mode);
+    chat.send(&id, "thanks").expect("it is sent");
+    assert_eq!(received(&id)[1], ("send", "thanks".to_owned()));
+
+    // A running agent changes at once, and moving to an agent that has no such mode ends it.
+    chat.plan_with(&id, plan_mode(true)).expect("on again");
+    assert_eq!(received(&id)[2], ("plan-mode", "on".to_owned()));
+    let moved = chat
+        .change(
+            &id,
+            Change {
+                host: Some(PROBE_TWO.to_owned()),
+                ..Change::default()
+            },
+        )
+        .expect("it moves");
+    assert!(!moved.planning.plan_mode);
+    assert!(matches!(
+        chat.plan_with(&id, plan_mode(true)),
+        Err(ChatError::Invalid(why)) if why.starts_with("Probe Two has no plan mode")
+    ));
+}
+
+#[test]
+fn a_plan_put_to_the_person_is_shown_as_one_and_kept_once_they_accept_it() {
+    let computer = Computer::new("planning-accept");
+    computer.install_all();
+    let (chat, _characters, id, _) = planning_on("probe-host", &computer);
+    chat.plan_with(&id, plan_mode(true)).expect("on");
+    chat.send(&id, "a sync button").expect("it is sent");
+    let hooks = hooks_of(&id).pop().expect("its hooks");
+    let put = |allow: bool| {
+        let asking = Arc::clone(&hooks);
+        let asked = std::thread::spawn(move || {
+            (asking.ask)(
+                "ExitPlanMode".into(),
+                json!({ "plan": "# Sync\n\n1. A button" }),
+            )
+        });
+        let waiting = loop {
+            let detail = chat.detail(&id).expect("it reads");
+            if let Some(ask) = detail["pending"].get(0) {
+                break ask.clone();
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        };
+        assert_eq!(waiting["plan"], "# Sync\n\n1. A button");
+        let request = waiting["requestId"].as_str().expect("its id");
+        chat.answer(&id, request, allow, None, None)
+            .expect("answered");
+        asked.join().expect("the agent hears")
+    };
+    assert!(matches!(put(false), Answer::Deny(why) if why.contains("not accepted this plan yet")));
+    assert_eq!(kept_of(&chat, &id, "plan-accepted"), [] as [Value; 0]);
+    assert_eq!(put(true), Answer::Allow(None));
+    assert_eq!(
+        kept_of(&chat, &id, "plan-accepted")[0]["plan"],
+        "# Sync\n\n1. A button"
+    );
+    assert!(chat
+        .transcript(&id)
+        .expect("it reads")
+        .contains("- plan accepted"));
+}
+
+#[test]
+fn a_rewound_conversation_plans_as_the_one_it_came_from() {
+    let computer = Computer::new("planning-rewind");
+    computer.install_all();
+    let (chat, _characters, id, ask) = planning_on("probe-host", &computer);
+    chat.plan_with(&id, with_skills(&[&ask])).expect("chosen");
+    exchange(&chat, &id, "one", "fine", None);
+    exchange(&chat, &id, "two", "fine", None);
+    let second = said(&chat, &id)
+        .into_iter()
+        .find(|(_, _, text)| text == "two")
+        .expect("the second message")
+        .0;
+    let (new, _) = chat.rewind(&id, second, "two, better").expect("it rewinds");
+    assert_eq!(new.planning.skills, [ask]);
+    // Its agent starts without a memory of the first one, so it is given the skill again.
+    assert!(received(&new.id)[0].1.contains("Ask one question."));
+}
+
+/// The keys of the skills an answer found, each with the host whose folder it was in.
+fn found_in(answer: &Value) -> Vec<(String, Value)> {
+    let found = answer["found"].as_array().expect("a list");
+    found
+        .iter()
+        .map(|f| {
+            (
+                f["key"].as_str().expect("a key").to_owned(),
+                f["host"].clone(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn skills_the_agents_keep_are_found_in_their_newest_version_without_the_parts_of_a_tool() {
+    let computer = Computer::new("skills-found");
+    computer.install_all();
+    let (_chat, _councils, _characters, skills) = skills_on(&computer);
+    let probe = computer.home().join(".probe");
+    skill_package(&probe.join("skills/pdf"), "pdf", "Fill PDF forms.");
+    let version = |v: &str| probe.join(format!("plugins/cache/market/powers/{v}/skills/ideas"));
+    skill_package(&version("1.0.0"), "ideas", "The old way.");
+    skill_package(&version("2.0.0"), "ideas", "The new way.");
+    let old = std::fs::File::open(version("1.0.0").join("SKILL.md")).expect("it opens");
+    old.set_modified(std::time::SystemTime::UNIX_EPOCH)
+        .expect("it is older");
+    let part = probe.join("plugins/cache/market/tool/1/skills/inner");
+    skill_package(&part, "inner", "A part.");
+    std::fs::write(
+        part.join("SKILL.md"),
+        "---\nname: inner\ndescription: A part.\nmetadata:\n  internal: true\n---\n",
+    )
+    .expect("it is written");
+    let answer = skills.found(None).expect("they are found");
+    let host = json!(PROBE);
+    assert_eq!(
+        found_in(&answer),
+        [("pdf".to_owned(), host.clone()), ("ideas".to_owned(), host)]
+    );
+    assert_eq!(answer["found"][1]["description"], "The new way.");
+    assert_eq!(answer["found"][0]["taken"], false);
+    // A folder the person names is shown whole.
+    let named = skills
+        .found(Some(&probe.join("plugins").to_string_lossy()))
+        .expect("it is looked through");
+    assert_eq!(found_in(&named).len(), 3);
+    assert_eq!(named["found"][0]["host"], Value::Null);
+    assert!(
+        matches!(skills.found(Some("skills")), Err(SkillError::Invalid(why)) if why.contains("not a full path"))
+    );
+}
+
+#[test]
+fn an_imported_skill_is_a_copy_of_the_persons_own_that_leaves_out_what_is_not_the_skills() {
+    let computer = Computer::new("skills-imported");
+    computer.install_all();
+    let (_chat, _councils, _characters, skills) = skills_on(&computer);
+    let from = computer.root.join("downloads/pdf");
+    skill_package(&from, "pdf", "Fill PDF forms.");
+    std::fs::create_dir_all(from.join("node_modules/x")).expect("made");
+    std::fs::write(computer.root.join("secret.txt"), "no").expect("written");
+    std::os::unix::fs::symlink(computer.root.join("secret.txt"), from.join("out.txt"))
+        .expect("linked");
+    let folder = from.to_string_lossy().into_owned();
+    let made = skills
+        .import(&json!({ "folder": folder }))
+        .expect("imported");
+    assert_eq!(made["skill"]["source"], "personal");
+    assert_eq!(made["skill"]["origin"], Value::Null);
+    let mut left_out: Vec<&str> = made["leftOut"]
+        .as_array()
+        .expect("a list")
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    left_out.sort_unstable();
+    assert_eq!(left_out, ["node_modules", "out.txt"]);
+    let copy = std::path::PathBuf::from(made["skill"]["folder"].as_str().expect("a folder"));
+    assert_eq!(
+        std::fs::read_to_string(copy.join("forms.md")).expect("copied"),
+        "Fill every field.\n"
+    );
+    assert!(!copy.join("out.txt").exists() && !copy.join("node_modules").exists());
+
+    // A name that is taken needs another, and nothing is left behind of a refused import.
+    assert!(
+        matches!(skills.import(&json!({ "folder": folder })), Err(SkillError::NameNeeded(why)) if why.contains("already have a skill called pdf"))
+    );
+    let again = skills
+        .import(&json!({ "folder": folder, "as": "my-pdf" }))
+        .expect("under another name");
+    assert_eq!(again["skill"]["key"], "my-pdf");
+    assert_eq!(
+        skills.found(Some(&folder)).expect("found")["found"][0]["taken"],
+        true
+    );
+    let text = "---\nname: ideas\ndescription: Ask first.\n---\n\nAsk.\n";
+    let typed = skills
+        .import(&json!({ "text": text }))
+        .expect("from its text");
+    assert_eq!(typed["skill"]["instructions"], "Ask.");
+    for wrong in [
+        json!({}),
+        json!({ "folder": folder, "text": text }),
+        json!({ "text": "no header" }),
+        json!({ "folder": computer.root.to_string_lossy() }),
+        json!({ "text": text, "as": "../up" }),
+        json!({ "folder": folder, "as": "Not A Key" }),
+    ] {
+        assert!(skills.import(&wrong).is_err(), "{wrong}");
+    }
+    assert!(matches!(
+        skills.import(&json!({ "text": "no header" })),
+        Err(SkillError::NotASkill(_))
+    ));
+    let own = skills.list().expect("listed")["skills"]
+        .as_array()
+        .expect("a list")
+        .len();
+    assert_eq!(own, 3);
+}
+
+#[test]
+fn the_brainstorm_skill_nightshift_ships_is_offered_and_never_changed() {
+    let computer = Computer::new("skills-shipped");
+    computer.install_all();
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift");
+    let (chat, _characters, id, _) = planning_on("probe-host", &computer);
+    std::env::set_var("NIGHTSHIFT_PLUGIN_ROOT", &plugin);
+    let skills = Skills::new(computer.root.join("app"));
+    let listing = skills.list().expect("listed");
+    let brainstorm = skill_ref("nightshift", "brainstorm");
+    let sent = chat
+        .plan_with(&id, with_skills(&[&brainstorm]))
+        .and_then(|_| chat.send(&id, "a sync button"));
+    let changed = skills.change(&brainstorm, &json!({ "instructions": "Hurry." }));
+    let own =
+        skills.customize(&json!({ "source": "nightshift", "key": "brainstorm", "as": "my-ideas" }));
+    std::env::remove_var("NIGHTSHIFT_PLUGIN_ROOT");
+    let source = listing["sources"]
+        .as_array()
+        .expect("a list")
+        .last()
+        .expect("one")
+        .clone();
+    assert_eq!(
+        (&source["id"], &source["kind"]),
+        (&json!("nightshift"), &json!("shipped"))
+    );
+    let shipped: Vec<&Value> = listing["skills"]
+        .as_array()
+        .expect("a list")
+        .iter()
+        .filter(|s| s["source"] == "nightshift")
+        .map(|s| &s["key"])
+        .collect();
+    assert_eq!(
+        shipped,
+        ["brainstorm"],
+        "the plugin's commands are not offered"
+    );
+    sent.expect("it is sent");
+    assert!(received(&id)[0].1.contains("Ask one question a message"));
+    assert!(
+        matches!(changed, Err(SkillError::Invalid(why)) if why.contains("ships with Nightshift"))
+    );
+    assert_eq!(own.expect("copied")["origin"]["sourceName"], "Nightshift");
 }

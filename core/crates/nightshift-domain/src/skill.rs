@@ -29,6 +29,21 @@ impl SkillRef {
     pub fn to_json(&self) -> Value {
         json!({ "source": self.source, "key": self.key })
     }
+
+    /// The skill the contract's `SkillRef` in `v` names; `None` when it is not one.
+    #[must_use]
+    pub fn from_json(v: &Value) -> Option<Self> {
+        let field = |k: &str| {
+            v.get(k)?
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+        };
+        Some(Self {
+            source: field("source")?,
+            key: field("key")?,
+        })
+    }
 }
 
 /// A `SKILL.md` read: its key, its description, its instructions, and the other header fields it
@@ -143,6 +158,20 @@ fn value_of(f: &Field) -> String {
 }
 
 impl Package {
+    /// Whether the header marks the skill as `internal`: a part of a larger tool, which skill
+    /// installers leave out of what they offer.
+    #[must_use]
+    pub fn is_internal(&self) -> bool {
+        self.other.iter().any(|field| {
+            let mut lines = field.lines();
+            lines.next().is_some_and(|l| l.trim_end() == "metadata:")
+                && lines.any(|l| {
+                    l.split_once(':')
+                        .is_some_and(|(k, v)| k.trim() == "internal" && v.trim() == "true")
+                })
+        })
+    }
+
     /// The package `text` holds.
     ///
     /// # Errors
@@ -242,6 +271,21 @@ mod tests {
         ] {
             assert!(Package::read(bad).is_err(), "{bad:?} was read");
         }
+    }
+
+    #[test]
+    fn a_skill_is_internal_only_when_its_metadata_says_so() {
+        let of = |header: &str| {
+            Package::read(&format!("---\nname: a\ndescription: b\n{header}---\n"))
+                .expect("it reads")
+                .is_internal()
+        };
+        assert!(of(
+            "license: MIT\nmetadata:\n  version: 1\n  internal: true\n"
+        ));
+        assert!(!of("metadata:\n  internal: false\n"));
+        assert!(!of("internal: true\n"));
+        assert!(!of(""));
     }
 
     #[test]

@@ -47,6 +47,8 @@ export const useSeat = ({ session, startsHere, events, sessions }: Props) => {
     context,
     ownWindow,
     window: windowFor(ownWindow(host, seat.connection, model), context.hostWindow, model),
+    /** The agent itself, once it has answered. */
+    agent: agents.find((agent) => agent.host === host) ?? null,
     canCompact: agents.find((agent) => agent.host === host)?.capabilities.chatCompact ?? false,
     /** Chooses for a conversation that has not started. */
     choose: (update: ChangeSessionRequest) => { setPicked(nextChosen(chosen, update)); },

@@ -12,6 +12,8 @@ use std::sync::{Arc, Mutex, PoisonError, Weak};
 use serde_json::{json, Value};
 
 use nightshift_domain::character::{self as domain, Book, Character, Scope, Work, WorkKind};
+use nightshift_domain::planning::Chosen;
+use nightshift_domain::skill::SkillRef;
 use nightshift_infra::app_store::{AppStore, CharacterChoice, Lazy};
 use nightshift_infra::hosts;
 
@@ -65,7 +67,9 @@ pub struct Choice {
 fn from_skills(e: SkillError) -> CharacterError {
     match e {
         SkillError::Unknown(what) => CharacterError::Invalid(format!("there is no skill {what}")),
-        SkillError::Invalid(why) => CharacterError::Invalid(why),
+        SkillError::Invalid(why) | SkillError::NameNeeded(why) | SkillError::NotASkill(why) => {
+            CharacterError::Invalid(why)
+        }
         SkillError::Store(why) => CharacterError::Store(why),
     }
 }
@@ -506,5 +510,19 @@ impl CharacterSource for Characters {
             .offered(c.enabled_skills())
             .map_err(|e| format!("reading the skills of {} failed: {e:?}", c.name))?;
         Ok(domain::brief(c, &offered))
+    }
+
+    fn chosen(&self, refs: &[SkillRef]) -> Result<Vec<Chosen>, String> {
+        self.skills
+            .chosen(refs)
+            .map_err(|e| format!("reading the chosen skills failed: {e}"))
+    }
+
+    fn not_offered(&self, refs: &[SkillRef]) -> Result<Option<String>, String> {
+        let listing = self.skills.listing().map_err(|e| e.to_string())?;
+        Ok(refs
+            .iter()
+            .find(|r| listing.find(r).is_none())
+            .map(|r| listing.no_skill(r)))
     }
 }

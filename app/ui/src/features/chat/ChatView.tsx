@@ -15,6 +15,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type ComponentProps, type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { refusedAttachments, sendMessage, setAskBefore, stopSession, useSessions } from "@shared/chat/api";
+import { type Planning, startsPlanning } from "@shared/planning/planning";
 import { type ApprovalPolicy } from "@contracts/catalog";
 import { useAsksOf } from "@shared/approval/asks";
 import { QueueLine } from "./QueueLine";
@@ -42,6 +43,7 @@ import { ChatBody, isKeptNoMore, leadsNowhere } from "./ChatBody";
 import { SwitchOver } from "./SwitchOver";
 import { useContextActions } from "./use-context-actions";
 import { useMessageAttachments } from "./use-message-attachments";
+import { usePlanning } from "./use-planning";
 import { type StartOn, useStartedSession } from "./use-started-session";
 import classes from "./chat.module.css";
 
@@ -73,7 +75,7 @@ const agentMissing = (host: string | null, sessions: Readonly<{ isPending: boole
 const seatOn = (host: string | null, { connection, model, effort }: Pick<Chosen, "connection" | "model" | "effort">) => (host === null ? null : { host, connection, model, effort });
 
 /** What a new conversation starts on, naming only what was chosen for it. */
-const startOn = ({ host, connection, model, effort }: Chosen, askBefore: ApprovalPolicy | null, projectId: string | undefined, shiftId: string | null): StartOn => {
+const startOn = ({ host, connection, model, effort }: Chosen, askBefore: ApprovalPolicy | null, planning: Planning, projectId: string | undefined, shiftId: string | null): StartOn => {
   if (host === null) throw new Error("no agent on this computer can hold a conversation yet");
   return {
     host,
@@ -83,6 +85,7 @@ const startOn = ({ host, connection, model, effort }: Chosen, askBefore: Approva
     ...(model === null ? {} : { model }),
     ...(effort === null ? {} : { effort }),
     ...(askBefore === null ? {} : { askBefore }),
+    ...startsPlanning(planning),
   };
 };
 
@@ -173,13 +176,15 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
     }
   };
 
+  const plan = usePlanning({ sessionId, session, agent: on.agent, run });
+  const { planning } = plan;
   const ensureSession = useCallback(
     () =>
       openOrStart(async () => {
         const on = isAsking ? await seatOnceAsked(queryClient, sessions.data) : { ...chosen, host };
-        return startOn(on, pickedMode, projectId, purpose === SESSION_PURPOSES.shift ? forShift : null);
+        return startOn(on, pickedMode, planning, projectId, purpose === SESSION_PURPOSES.shift ? forShift : null);
       }),
-    [openOrStart, host, chosen, isAsking, sessions.data, pickedMode, projectId, purpose, forShift, queryClient],
+    [openOrStart, host, chosen, isAsking, sessions.data, pickedMode, planning, projectId, purpose, forShift, queryClient],
   );
   /** The conversation the attachments are kept in: the one open, or the one started here for them. */
   const attachmentSession = sessionId ?? startedId;
@@ -290,6 +295,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
             onRecord={(choice) => void attachChoice(choice)}
             askBefore={session?.askBefore ?? pickedMode ?? byDefault}
             onAskBefore={changeMode}
+            planning={(session?.purpose ?? purpose) === SESSION_PURPOSES.plan ? { ...plan, agent: on.agent, busy } : null}
             room={{ context, window, canCompact }}
           />
         )}

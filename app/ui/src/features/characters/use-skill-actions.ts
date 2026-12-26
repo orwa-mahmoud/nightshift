@@ -3,7 +3,7 @@ import { PERSONAL_SKILL_SOURCE, SKILL_SOURCE_KINDS } from "@contracts/skills";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { enumOf, requiredTextArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
-import { addSkillLibrary, changeSkill, createSkill, customizeSkill, refreshSkills, removeSkillLibrary } from "@shared/skills/api";
+import { addSkillLibrary, changeSkill, createSkill, customizeSkill, importSkill, refreshSkills, removeSkillLibrary } from "@shared/skills/api";
 import { useQueryClient } from "@tanstack/react-query";
 
 const KEY_FIELD = { type: "string", description: "Lowercase letters and digits, words joined by single hyphens." } as const;
@@ -89,6 +89,29 @@ export const useSkillActions = (listing: SkillsResponse | undefined): void => {
       run: (args) => after(customizeSkill({ source: requiredTextArgument(args, "source"), key: requiredTextArgument(args, "key"), as: requiredTextArgument(args, "as") })),
     }),
     [known, sources.join("|")],
+  );
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: "skill.import",
+        kind: ACTION_KINDS.write,
+        description: "Copy a skill from a folder on this computer, the one that holds its SKILL.md, as one of the person's own. The folder is left as it is and nothing in it is run.",
+        arguments: NO_ARGUMENTS,
+        jsonSchema: {
+          type: "object",
+          properties: { folder: { type: "string", description: "The skill's folder, as a full path." }, as: { ...KEY_FIELD, description: "Another short name for the copy, when its own is taken." } },
+          required: ["folder"],
+          additionalProperties: false,
+        },
+      },
+      isAvailable: () => known,
+      run: (args) => {
+        const as = optionalText(args, "as");
+        return after(importSkill({ folder: requiredTextArgument(args, "folder"), ...(as === undefined ? {} : { as }) }));
+      },
+    }),
+    [known],
   );
 
   useAction(

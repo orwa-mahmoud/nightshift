@@ -1,5 +1,5 @@
-import type { SkillChange, SkillCustomization, SkillDraft, SkillLibraryDraft, SkillRef, SkillResponse, SkillsResponse } from "@contracts/skills";
-import { SKILL_PATHS } from "@contracts/skills";
+import type { FoundSkillsResponse, SkillChange, SkillCustomization, SkillDraft, SkillImport, SkillImportResponse, SkillLibraryDraft, SkillRef, SkillResponse, SkillsResponse } from "@contracts/skills";
+import { FOUND_SKILLS_FOLDER_PARAM, SKILL_PATHS } from "@contracts/skills";
 import { QUERY_KEYS } from "@core/constants";
 import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { getJson, sendJson } from "../api/client";
@@ -15,6 +15,17 @@ export const useSkill = (skill: SkillRef | null) =>
     queryFn: ({ signal }) => getJson<SkillResponse>(SKILL_PATHS.skill(skill?.source ?? "", skill?.key ?? ""), signal),
     enabled: skill !== null,
   });
+
+/** The skills there are to import: in the agents' own folders, or in the one named. Looked for only once asked. */
+export const useFoundSkills = (folder: string | null, enabled: boolean) =>
+  useQuery({
+    queryKey: QUERY_KEYS.foundSkills(folder),
+    queryFn: ({ signal }) => getJson<FoundSkillsResponse>(folder === null ? SKILL_PATHS.found : `${SKILL_PATHS.found}?${FOUND_SKILLS_FOLDER_PARAM}=${encodeURIComponent(folder)}`, signal),
+    enabled,
+  });
+
+/** Copies a skill from elsewhere as one of the person's own; where it came from is only read. */
+export const importSkill = (request: SkillImport) => sendJson<SkillImportResponse>(SKILL_PATHS.import, "POST", request);
 
 export const createSkill = (draft: SkillDraft) => sendJson<SkillResponse>(SKILL_PATHS.skills, "POST", draft);
 

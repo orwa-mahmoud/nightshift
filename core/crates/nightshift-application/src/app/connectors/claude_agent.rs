@@ -104,6 +104,7 @@ impl Claude {
             model: l.model.as_deref(),
             effort: l.effort.as_deref(),
             resume: l.resume.as_deref(),
+            plan_mode: l.plan_mode,
             add_dirs: &l
                 .read_dirs
                 .iter()
@@ -126,6 +127,9 @@ impl Claude {
                 if claude::conversation_gone(line) {
                     (h.gone)();
                     return;
+                }
+                if let Some(on) = claude::plan_mode(line) {
+                    (h.plan_mode)(on);
                 }
                 let (id, events) = claude::parse_line(line);
                 limits.read(line, id.as_deref());
@@ -157,6 +161,10 @@ impl Agent for Claude {
     /// Claude Code reads its input as a stream: a message written while a turn runs joins it.
     fn redirects(&self) -> bool {
         true
+    }
+
+    fn set_plan_mode(&self, on: bool) {
+        self.proc.write(&claude::set_plan_mode(on));
     }
 
     fn stop(&self) {

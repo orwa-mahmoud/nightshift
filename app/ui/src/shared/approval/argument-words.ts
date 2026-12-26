@@ -304,6 +304,7 @@ const useChatWordings = ({ plainly, seatIn }: ValueWords): Readonly<Record<strin
       record: { label: t("facts.kind"), says: oneOf(Object.values(RECORD_ATTACHMENTS), (record) => tChat(`attachments.kind.${record}`)) },
       path: { label: t("facts.file") },
     },
+    "chat.skills": { skills: { label: tCharacters("fields.skills"), says: each(plainly, ", ") } },
     "chat.character.seat": { seat: { says: (value) => (typeof value === "number" ? tCharacters("fields.seatOf", { number: value }) : null) } },
     "character.": {
       id: { label: t("facts.character") },
@@ -315,7 +316,7 @@ const useChatWordings = ({ plainly, seatIn }: ValueWords): Readonly<Record<strin
       target: { label: t("facts.target") },
       scope: { label: tCharacters("choices.label"), says: oneOf(Object.values(CHARACTER_SCOPES), (scope) => appliesTo[scope]) },
     },
-    "skill.": { key: { label: tCharacters("skills.key") }, source: { label: t("facts.library") }, as: { label: tCharacters("skills.copyKey") } },
+    "skill.": { key: { label: tCharacters("skills.key") }, source: { label: t("facts.library") }, as: { label: tCharacters("skills.copyKey") }, folder: { label: tCharacters("skills.libraryPath") } },
     "skill.library.": { id: { label: t("facts.library") }, name: { label: tCharacters("skills.libraryName") } },
   };
 };

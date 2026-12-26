@@ -66,6 +66,9 @@ pub struct Launch {
     /// Folders beside the working one the agent reads without asking: the one the conversation's
     /// attachments are kept in.
     pub read_dirs: Vec<PathBuf>,
+    /// Whether it starts in the host's own plan mode. Only for a host whose descriptor says it has
+    /// one.
+    pub plan_mode: bool,
     /// The access an agent no one answers works with; `None` when the person is there to ask.
     pub unattended: Option<nightshift_domain::scheduled::Access>,
 }
@@ -74,6 +77,8 @@ pub struct Launch {
 pub struct Hooks {
     pub event: Box<dyn Fn(Event) + Send + Sync>,
     pub host_session: Box<dyn Fn(String) + Send + Sync>,
+    /// The host says whether its agent is in its own plan mode, which ends with an accepted plan.
+    pub plan_mode: Box<dyn Fn(bool) + Send + Sync>,
     /// The host no longer has the conversation it was asked to resume.
     pub gone: Box<dyn Fn() + Send + Sync>,
     /// The agent exited: its code, `None` for a signal, and the end of what it printed on error.
@@ -99,6 +104,9 @@ pub trait Agent: Send + Sync {
     fn compact(&self) -> bool {
         false
     }
+    /// Put the running agent in the host's own plan mode, or take it out. Only for a host whose
+    /// descriptor says it has one.
+    fn set_plan_mode(&self, _on: bool) {}
     /// End it; returns once it has exited.
     fn stop(&self);
 }
@@ -394,6 +402,7 @@ mod tests {
         started: Arc<Mutex<Started>>,
         events: Arc<Mutex<Vec<Event>>>,
         hosts: Arc<Mutex<Vec<String>>>,
+        modes: Arc<Mutex<Vec<bool>>>,
         exited: Arc<Mutex<bool>>,
         gone: Arc<Mutex<bool>>,
     }
@@ -461,6 +470,7 @@ mod tests {
             command: "agent-cli".into(),
             effort: None,
             read_dirs: Vec::new(),
+            plan_mode: false,
             unattended: None,
         }
     }
@@ -502,11 +512,14 @@ mod tests {
             Arc::new(Mutex::new(false)),
         );
         let (e, h, x) = (Arc::clone(&events), Arc::clone(&hosts), Arc::clone(&exited));
+        let modes = Arc::new(Mutex::new(Vec::new()));
+        let said = Arc::clone(&modes);
         let gone = Arc::new(Mutex::new(false));
         let lost = Arc::clone(&gone);
         let hooks = Arc::new(Hooks {
             event: Box::new(move |ev| e.lock().unwrap().push(ev)),
             host_session: Box::new(move |id| h.lock().unwrap().push(id)),
+            plan_mode: Box::new(move |on| said.lock().unwrap().push(on)),
             gone: Box::new(move || *lost.lock().unwrap() = true),
             exit: Box::new(move |_, _| *x.lock().unwrap() = true),
             ask: Box::new(move |_, _| answer.clone()),
@@ -519,6 +532,7 @@ mod tests {
                 started,
                 events,
                 hosts,
+                modes,
                 exited,
                 gone,
             },
@@ -606,6 +620,30 @@ mod tests {
         assert!(env
             .iter()
             .any(|(k, v)| k == "CODEX_API_KEY" && v == "saved-key"));
+    }
+
+    #[test]
+    fn claude_is_put_in_its_plan_mode_and_says_when_an_accepted_plan_ends_it() {
+        let l = Launch {
+            plan_mode: true,
+            ..options()
+        };
+        let (p, agent) = play("claude", l, Answer::Allow(None));
+        let (_, args, _) = p.started.lock().unwrap().clone().unwrap();
+        assert!(args.windows(2).any(|w| w == ["--permission-mode", "plan"]));
+        p.print(concat!(
+            r#"{"type":"system","subtype":"init","permissionMode":"plan","session_id":"h"}"#,
+            "\n",
+            r#"{"type":"system","subtype":"status","status":null,"permissionMode":"default","session_id":"h"}"#,
+            "\n",
+        ));
+        p.wait_for(|p| p.modes.lock().unwrap().len() == 2);
+        assert_eq!(*p.modes.lock().unwrap(), [true, false]);
+        agent.set_plan_mode(true);
+        p.wait_for(|p| !p.sent.lock().unwrap().is_empty());
+        assert_eq!(p.sent.lock().unwrap()[0]["request"]["mode"], "plan");
+        p.end();
+        agent.stop();
     }
 
     #[test]

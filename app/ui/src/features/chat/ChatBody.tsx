@@ -15,6 +15,7 @@ import type { BlockContext } from "@shared/markdown/Blocks";
 import type { useLiveSession } from "./use-live-session";
 import { readKeyOf } from "./voice/ReadAloud";
 import { AskCard, Entry } from "./ChatEntry";
+import { PlanCard } from "./PlanCard";
 import type { useFollowEnd } from "./use-follow-end";
 import { IconArrowDown } from "@tabler/icons-react";
 import classes from "./chat.module.css";
@@ -125,7 +126,9 @@ export const ChatBody = ({ turns, detail, purpose, pending, asks, isSilent, foll
             </Text>
           )}
           <Turns {...turns} />
-          {sessionId !== null && pending.map((ask) => <AskCard key={ask.requestId} sessionId={sessionId} ask={ask} agent={agent} />)}
+          {sessionId !== null && pending.map((ask) =>
+            ask.plan === null ? <AskCard key={ask.requestId} sessionId={sessionId} ask={ask} agent={agent} /> : <PlanCard key={ask.requestId} sessionId={sessionId} requestId={ask.requestId} plan={ask.plan} agent={agent} links={turns.links} />,
+          )}
           {/* A card loads the words of what it is about, and the rest of the conversation stays in place meanwhile. */}
           <Suspense fallback={null}>
             {asks.map((ask) => <ApprovalCard key={ask.callId} ask={ask} agent={agent} />)}

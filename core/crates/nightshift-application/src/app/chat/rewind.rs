@@ -86,6 +86,7 @@ impl Chat {
             l.thread.seq = earlier.last().map_or(0, |k| k.seq);
             l.thread.turn = earlier.last().map_or(0, |k| k.turn);
             l.stored.summary.ask_before = from.ask_before;
+            l.stored.summary.planning = from.planning;
             l.stored.character = character;
             l.stored.summary.character = Applied::of(l.stored.character(&book));
             if let Some((session, turn)) = fork {

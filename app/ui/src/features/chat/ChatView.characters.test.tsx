@@ -20,7 +20,7 @@ const BO = characterOf("bo", "Bo");
 const OLD = characterOf("old", "Old", { retired: true });
 
 const detailOf = (character: SessionDetail["session"]["character"], events: readonly ChatEvent[] = []): SessionDetail => ({
-  session: { id: "s1", host: "claude", connection: null, model: "opus", effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "A talk", state: "idle", askBefore: "writes", createdAt: AT, character },
+  session: { id: "s1", host: "claude", connection: null, model: "opus", effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "A talk", state: "idle", askBefore: "writes", planMode: false, skills: [], createdAt: AT, character },
   entries: [],
   pending: [],
   events: [...events, { kind: "message", role: "assistant", text: "Ready." } as const].map((event, index) => ({ seq: index + 1, turn: 1, at: AT, event })),

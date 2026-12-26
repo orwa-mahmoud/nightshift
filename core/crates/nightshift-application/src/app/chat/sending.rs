@@ -165,11 +165,15 @@ impl Chat {
         } else {
             self.stopped_turn(id)?
         };
-        let brief = [self.act(id, needs_handoff)?, stopped]
-            .into_iter()
-            .flatten()
-            .chain(untold)
-            .reduce(|first, next| format!("{first}\n\n{next}"));
+        let brief = [
+            self.act(id, needs_handoff)?,
+            self.tell_planning(id, needs_handoff)?,
+            stopped,
+        ]
+        .into_iter()
+        .flatten()
+        .chain(untold)
+        .reduce(|first, next| format!("{first}\n\n{next}"));
         if by_person {
             self.record_message(id, outgoing);
         } else if let Some(live) = self.lock().get_mut(id) {

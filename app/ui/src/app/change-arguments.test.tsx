@@ -9,6 +9,7 @@ import { useAttestationActions } from "@features/attestation/use-attestation-act
 import { CharactersPage } from "@features/characters/CharactersPage";
 import { useSkillActions } from "@features/characters/use-skill-actions";
 import { ChatView } from "@features/chat/ChatView";
+import { PlanningMenu } from "@features/chat/PlanningMenu";
 import { SessionCharacter } from "@features/chat/SessionCharacter";
 import { SessionsPage } from "@features/chat/SessionsPage";
 import { BulkAnswerActions } from "@features/decisions/BulkAnswer";
@@ -57,6 +58,7 @@ import { UpdateActions } from "@shared/updates/UpdateActions";
 import { useRemoveWorktree } from "@shared/worktrees/use-remove-worktree";
 import { waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { PLAIN_PLANNING } from "@shared/planning/planning";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubFetch } from "../../test/fetch-stub";
@@ -80,6 +82,8 @@ const SESSION: ChatSessionSummary = {
   state: "idle",
   createdAt: "2026-12-06T05:00:00Z",
   character: { character: null, from: null },
+  planMode: false,
+  skills: [],
   askBefore: APPROVAL_POLICIES.writes,
 };
 const asItIs = (path: string): string => path;
@@ -103,6 +107,7 @@ const PARTS: Readonly<Record<string, ReactNode>> = {
   "features/attestation/use-attestation-actions.ts": <Offers useChanges={() => { useAttestationActions("p1", undefined, undefined, undefined); }} />,
   "features/characters/use-character-actions.ts": <CharactersPage />,
   "features/characters/use-skill-actions.ts": <Offers useChanges={() => { useSkillActions(undefined); }} />,
+  "features/chat/PlanningMenu.tsx": <PlanningMenu sessionId="s1" planning={PLAIN_PLANNING} agent={null} busy={false} onPlanMode={() => undefined} onSkills={() => Promise.resolve(true)} />,
   "features/chat/SessionCharacter.tsx": <SessionCharacter session={SESSION} onSeat={() => undefined} onProblem={() => undefined} />,
   "features/chat/SessionsPage.tsx": <SessionsPage />,
   "features/chat/use-context-actions.ts": <ChatView sessionId={null} place="page" />,

@@ -323,7 +323,7 @@ describe("a conversation that loses its connection", () => {
       act(() => { SpokenEventSource.last?.dispatchEvent(new MessageEvent("chat", { data: JSON.stringify({ type: "chat", sessionId: "s1", session: SESSION, turn: 1, at: AT, seq, event }) })); });
     };
   };
-  const SESSION: SessionDetail["session"] = { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "Go on", state: "working", askBefore: "writes", createdAt: AT, character: { character: null, from: null } };
+  const SESSION: SessionDetail["session"] = { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "Go on", state: "working", askBefore: "writes", planMode: false, skills: [], createdAt: AT, character: { character: null, from: null } };
   const ASKED = kept(1, { kind: "message", role: "user", text: "Go on." });
   const START: SessionDetail = { session: SESSION, entries: [], pending: [], events: [ASKED], lastSeq: 1, turn: 1, partial: "", thinking: "", queue: { revision: 0, mode: "each", messages: [] } };
 
@@ -353,7 +353,7 @@ describe("a conversation that loses its connection", () => {
 
   it("adds what follows on, drops what it has seen, and asks again after a gap or a break", async () => {
     window.EventSource = SpokenEventSource as unknown as typeof EventSource;
-    const session: SessionDetail["session"] = { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "Fix it", state: "working", askBefore: "writes", createdAt: AT, character: { character: null, from: null } };
+    const session: SessionDetail["session"] = { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "Fix it", state: "working", askBefore: "writes", planMode: false, skills: [], createdAt: AT, character: { character: null, from: null } };
     const first = TURN.slice(0, 6);
     let detail: SessionDetail = { session, entries: [], pending: [], events: first, lastSeq: 6, turn: 1, partial: "", thinking: "", queue: { revision: 0, mode: "each", messages: [] } };
     let asked = 0;

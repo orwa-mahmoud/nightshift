@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { AskMode } from "./AskMode";
 import { Composer } from "./Composer";
 import { ContextRing } from "./ContextRing";
+import { PlanningMenu } from "./PlanningMenu";
 import { type RecordChoice, RecordMenu } from "./RecordMenu";
 import { type ChatSeat, SeatPicker } from "./SeatPicker";
 
@@ -25,12 +26,14 @@ interface Props extends Omit<ComponentProps<typeof Composer>, "seat" | "mode" | 
   /** When its agent asks the person before it does something. */
   readonly askBefore: ApprovalPolicy;
   readonly onAskBefore: (mode: ApprovalPolicy) => void;
+  /** How it plans, for a planning conversation; null for any other. */
+  readonly planning: Omit<ComponentProps<typeof PlanningMenu>, "sessionId"> | null;
   /** The room the conversation takes in its model's window. */
   readonly room: { readonly context: ContextState; readonly window: WindowOf | null; readonly canCompact: boolean };
 }
 
 /** The message box of a conversation, with what it runs on, when it asks, the records it can take and the room it has left. */
-export const SeatedComposer = ({ openId, seat, onSeat, projectId, recordsOf, onRecord, askBefore, onAskBefore, room, ...composer }: Readonly<Props>) => {
+export const SeatedComposer = ({ openId, seat, onSeat, projectId, recordsOf, onRecord, askBefore, onAskBefore, planning, room, ...composer }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   const agentTitle = useAgentTitle();
   const agent = seat === null ? t("assistant") : agentTitle(seat.host);
@@ -39,7 +42,12 @@ export const SeatedComposer = ({ openId, seat, onSeat, projectId, recordsOf, onR
       {...composer}
       {...(recordsOf === null ? {} : { records: <RecordMenu {...recordsOf} onPick={onRecord} disabled={composer.blocked != null} /> })}
       {...(seat === null ? {} : { seat: <SeatPicker seat={seat} projectId={projectId} onChange={onSeat} />, aside: <ContextRing sessionId={openId} agent={agent} {...room} /> })}
-      mode={<AskMode sessionId={openId} mode={askBefore} agent={agent} onChange={onAskBefore} />}
+      mode={
+        <>
+          <AskMode sessionId={openId} mode={askBefore} agent={agent} onChange={onAskBefore} />
+          {planning !== null && <PlanningMenu sessionId={openId} {...planning} />}
+        </>
+      }
     />
   );
 };

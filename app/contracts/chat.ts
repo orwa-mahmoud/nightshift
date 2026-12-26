@@ -1,6 +1,7 @@
 import type { ApprovalPolicy, AskAbout, AskAnswer, GivenAnswer } from "./catalog.js";
 import type { EffectiveCharacter } from "./characters.js";
 import type { DelegationChange } from "./delegation.js";
+import type { SkillRef } from "./skills.js";
 
 /** What a session is for: the assistant is about the app; the rest are about one project. */
 export const SESSION_PURPOSES = { assistant: "assistant", plan: "plan", shift: "shift", review: "review", setup: "setup" } as const;
@@ -29,6 +30,13 @@ export interface ChatSessionSummary {
   readonly character: EffectiveCharacter;
   /** Which of its agent's changes to Nightshift's records the person is asked about first; the person's setting as it stood when the conversation began, until they choose for this one. */
   readonly askBefore: ApprovalPolicy;
+  /**
+   * Whether its agent is in its own plan mode: it reads and thinks, and changes nothing until the
+   * person accepts its plan, which ends the mode. Only an agent whose `chatPlanMode` says so has one.
+   */
+  readonly planMode: boolean;
+  /** The skills the person chose for this conversation, beside its character's own. One whose source is gone stays here and is not told to the agent. */
+  readonly skills: readonly SkillRef[];
 }
 
 export interface StartSessionRequest {
@@ -42,6 +50,10 @@ export interface StartSessionRequest {
   readonly shiftId?: string;
   /** For a conversation that asks otherwise than the person's setting. Only the person's own click is honoured. */
   readonly askBefore?: ApprovalPolicy;
+  /** Start in the agent's own plan mode; refused for an agent that has none. */
+  readonly planMode?: boolean;
+  /** The skills the conversation starts with. */
+  readonly skills?: readonly SkillRef[];
 }
 
 /** A conversation's new name: PATCHed to `CHAT_PATHS.session` on its own. DELETE there removes the app's copy. */
@@ -52,6 +64,16 @@ export interface RenameSessionRequest {
 /** Which of its agent's changes the person is asked about first: PATCHed to `CHAT_PATHS.session` on its own. Only the person's own click is honoured. */
 export interface AskBeforeRequest {
   readonly askBefore: ApprovalPolicy;
+}
+
+/** Turns the agent's own plan mode on or off: PATCHed to `CHAT_PATHS.session` on its own. Only the person's own click is honoured. */
+export interface PlanModeRequest {
+  readonly planMode: boolean;
+}
+
+/** The skills chosen for a conversation, all of them: PATCHed to `CHAT_PATHS.session` on its own. The agent is told with the next message. */
+export interface SessionSkillsRequest {
+  readonly skills: readonly SkillRef[];
 }
 
 export interface AnswerAskRequest {
@@ -90,6 +112,8 @@ export interface PendingAsk {
   readonly input: unknown;
   /** Each question with the answers its agent offers; `other` when it also takes words of the person's own. */
   readonly questions: readonly { readonly question: string; readonly options: readonly string[]; readonly other: boolean }[] | null;
+  /** The plan the agent asks the person to accept, as Markdown, when that is what it asks; null for anything else. Allowing it accepts the plan and ends the plan mode; a denial's `message` says what to change. */
+  readonly plan: string | null;
 }
 
 /** One event of a conversation as it is kept: its number in the conversation, the turn it belongs to and when it happened. */
@@ -247,7 +271,11 @@ export type ChatEvent =
   /** A change the agent asked to make was put to the person: how they answered, and whether it was made. */
   | { readonly kind: "approval"; readonly key: string; readonly description: string; readonly about: AskAbout; readonly answer: AskAnswer; readonly done: boolean; readonly said: string | null }
   /** From here the agent acts as this character, or as none; its name, host and model as they were then. */
-  | { readonly kind: "character"; readonly character: string | null; readonly name: string | null; readonly host: string; readonly model: string | null };
+  | { readonly kind: "character"; readonly character: string | null; readonly name: string | null; readonly host: string; readonly model: string | null }
+  /** From here the agent works with these skills of the person's choice, in its own plan mode or out of it. */
+  | { readonly kind: "planning"; readonly planMode: boolean; readonly skills: readonly SkillRef[] }
+  /** The person accepted the plan the agent put to them, as Markdown. */
+  | { readonly kind: "plan-accepted"; readonly plan: string };
 
 /**
  * How a conversation was carried on from an earlier message: the host forked its own

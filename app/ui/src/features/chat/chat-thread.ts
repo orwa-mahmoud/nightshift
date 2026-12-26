@@ -1,5 +1,6 @@
 import type { AskAbout, AskAnswer } from "@contracts/catalog";
 import type { ChatEvent, KeptEvent, RewindWay, SentAttachment, SwitchPart } from "@contracts/chat";
+import type { SkillRef } from "@contracts/skills";
 
 /** One tool call and, once it has ended, how. */
 export interface ToolCall {
@@ -43,7 +44,11 @@ export type ThreadNote =
   /** A change the person was asked about: what it was, how they answered, and whether it was made. */
   | { readonly note: "approval"; readonly action: string; readonly description: string; readonly about: AskAbout; readonly answer: AskAnswer; readonly done: boolean; readonly said: string | null }
   /** From here the agent acts as this character, or as none: its name, agent and model as they were then. */
-  | { readonly note: "character"; readonly character: string | null; readonly name: string | null; readonly host: string; readonly model: string | null };
+  | { readonly note: "character"; readonly character: string | null; readonly name: string | null; readonly host: string; readonly model: string | null }
+  /** From here the agent works with these chosen skills, in its own plan mode or out of it. */
+  | { readonly note: "planning"; readonly planMode: boolean; readonly skills: readonly SkillRef[] }
+  /** The person accepted this plan. */
+  | { readonly note: "plan"; readonly plan: string };
 
 export type ThreadItem =
   | {
@@ -183,6 +188,12 @@ export const threadOf = (events: readonly KeptEvent[], partial = "", thinking = 
         return;
       case "character":
         note(kept, { note: "character", character: event.character, name: event.name, host: event.host, model: event.model });
+        return;
+      case "planning":
+        note(kept, { note: "planning", planMode: event.planMode, skills: event.skills });
+        return;
+      case "plan-accepted":
+        note(kept, { note: "plan", plan: event.plan });
         return;
       case "approval":
         note(kept, { note: "approval", action: event.key, description: event.description, about: event.about, answer: event.answer, done: event.done, said: event.said });

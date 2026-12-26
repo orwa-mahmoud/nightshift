@@ -105,6 +105,7 @@ pub mod person;
 pub mod plan;
 pub mod plan_edit;
 pub mod plan_records;
+pub mod planning;
 pub mod policy;
 pub mod preflight_needs;
 pub mod problem_report;

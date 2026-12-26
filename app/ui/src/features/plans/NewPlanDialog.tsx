@@ -1,12 +1,16 @@
+import type { AgentInfo } from "@contracts/agents";
 import type { PlanProfile, PlanTemplate } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Button, Group, NumberInput, Paper, SegmentedControl, Select, Stack, Text, TextInput } from "@mantine/core";
 import { isRecord } from "@shared/catalog/arguments";
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { TeammatesLack } from "@shared/catalogs/TeammatesLack";
+import { PLAIN_PLANNING, type Planning, withSkill } from "@shared/planning/planning";
+import { PlanningFields } from "@shared/planning/PlanningFields";
 import { useNameTaken } from "@shared/plans/use-plans";
 import { PermissionsNote } from "@shared/settings/PermissionsNote";
 import { PROJECT_SETTINGS } from "@shared/settings/rules";
+import { ImportSkillDialog } from "@shared/skills/ImportSkillDialog";
 import { Dialog } from "@shared/ui/Dialog";
 import { StateView } from "@shared/ui/StateView";
 import { IconMessages, IconSparkles } from "@tabler/icons-react";
@@ -84,22 +88,51 @@ const FindWay = ({ about, busy, failure, onFind }: Readonly<{ about: string; bus
   );
 };
 
+/** The way that talks the plan through with an agent, and how that conversation is worked. */
+const AgentWay = ({ agent, busy, failure, onStart }: Readonly<{ agent: AgentInfo | null; busy: boolean; failure: string | null; onStart: (planning: Planning) => void }>) => {
+  const { t } = useTranslation(NAMESPACES.plans);
+  const [planning, setPlanning] = useState<Planning>(PLAIN_PLANNING);
+  const [importing, setImporting] = useState(false);
+  const planMode = planning.planMode && agent?.capabilities.chatPlanMode === true;
+  return (
+    <Way title={t("new.agent.title")} about={t("new.agent.about")}>
+      <PlanningFields
+        planning={{ ...planning, planMode }}
+        agent={agent}
+        busy={busy}
+        onPlanMode={(on) => { setPlanning({ ...planning, planMode: on }); }}
+        onSkills={(skills) => { setPlanning({ ...planning, skills }); }}
+        onImport={() => { setImporting(true); }}
+      />
+      <ImportSkillDialog opened={importing} onClose={() => { setImporting(false); }} onImported={(skill) => { setPlanning((now) => ({ ...now, skills: withSkill(now.skills, skill, true) })); }} />
+      {failure !== null && <StateView state={{ kind: "failed", message: failure }} />}
+      <Group justify="flex-end">
+        <Button leftSection={<IconMessages size={16} />} loading={busy} onClick={() => { onStart({ ...planning, planMode }); }}>
+          {t("new.agent.go")}
+        </Button>
+      </Group>
+    </Way>
+  );
+};
+
 /**
  * The ways to begin: talking a plan through with an agent, writing it by hand from a name, or
  * letting an agent find the work. A plan starts from the profile, plan contract and plan item
  * template in use; a catalog with more than one entry offers the others. Choosing a profile chooses
  * the contract and item template it picks, which can still be changed.
  */
-export const NewPlanDialog = ({ projectId, onClose, contracts, items, profiles = [], onReadAgain, onStart, onFind, onCreated, busy, failure }: Readonly<{
+export const NewPlanDialog = ({ projectId, onClose, contracts, items, profiles = [], agent, onReadAgain, onStart, onFind, onCreated, busy, failure }: Readonly<{
   projectId: string;
   onClose: () => void;
   contracts: readonly PlanTemplate[];
   items: readonly PlanTemplate[];
   profiles?: readonly PlanProfile[];
+  /** The agent a conversation would start on; null while none is known. */
+  agent: AgentInfo | null;
   /** Reads the catalogs again; given when they could not be read, so there is nothing to pick from. */
   onReadAgain?: (() => void) | undefined;
-  /** Plan with an agent; null when every catalog has one entry, so there was nothing to pick. */
-  onStart: (picks: PlanPicks | null) => void;
+  /** Plan with an agent, the way the person chose; the picks are null when every catalog has one entry, so there was nothing to pick. */
+  onStart: (picks: PlanPicks | null, planning: Planning) => void;
   /** Have an agent find the work. */
   onFind: (request: FindRequest) => void;
   /** The plan written by hand is there, with no items yet. */
@@ -154,14 +187,7 @@ export const NewPlanDialog = ({ projectId, onClose, contracts, items, profiles =
             {t("new.choose.missing")}
           </Alert>
         )}
-        <Way title={t("new.agent.title")} about={t("new.agent.about")}>
-          {failure !== null && !finding && <StateView state={{ kind: "failed", message: failure }} />}
-          <Group justify="flex-end">
-            <Button leftSection={<IconMessages size={16} />} loading={busy && !finding} onClick={() => { setFinding(false); onStart(picks); }}>
-              {t("new.agent.go")}
-            </Button>
-          </Group>
-        </Way>
+        <AgentWay agent={agent} busy={busy && !finding} failure={finding ? null : failure} onStart={(planning) => { setFinding(false); onStart(picks, planning); }} />
         <Way title={t("new.hand.title")} about={t("new.hand.about")}>
           <form onSubmit={(event) => { event.preventDefault(); if (name.trim() !== "" && !taken) create(); }}>
             <Stack gap="sm">

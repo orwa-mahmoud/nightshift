@@ -28,7 +28,7 @@ let refuseSave: boolean;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 const detail = (): SessionDetail => ({
-  session: { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "Which shifts ended?", state: "idle", askBefore: "writes", createdAt: "2026-12-06T05:00:00Z", character: { character: null, from: null } },
+  session: { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "Which shifts ended?", state: "idle", askBefore: "writes", planMode: false, skills: [], createdAt: "2026-12-06T05:00:00Z", character: { character: null, from: null } },
   entries,
   pending: [],
   events: [],

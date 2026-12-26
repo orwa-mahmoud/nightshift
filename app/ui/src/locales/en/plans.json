@@ -473,6 +473,7 @@
   "new": {
     "label": "New plan",
     "message": "Open the plan room for this project with the plan skill. Ask me first what I want to build, then shape the plan with me.",
+    "messagePlanMode": "Let us plan in your plan mode, without opening the plan room yet. Ask me first what I want to build, read what it touches, then show me the plan to accept. Once I accept it, write it as a plan of this project with the plan skill, and build nothing.",
     "needsAgent": "Install an agent with the Nightshift plugin to make a plan.",
     "choose": {
       "title": "Start a new plan",

@@ -109,7 +109,11 @@ impl Chat {
             instructions,
             instructions_file: self.instructions_file(id),
             env,
-            read_dirs: vec![attachments],
+            // It reads the files of a chosen skill where the skill is.
+            read_dirs: std::iter::once(attachments)
+                .chain(self.chosen_folders(&summary.planning.skills)?)
+                .collect(),
+            plan_mode: summary.planning.plan_mode,
             unattended,
         };
         // This launch becomes the current one before its agent can say anything.
@@ -141,6 +145,7 @@ impl Chat {
     pub(super) fn hooks(&self, id: &str, launched: u64) -> Arc<Hooks> {
         let me = || self.me.clone();
         let (on_event, on_host, on_gone, on_exit, on_ask) = (me(), me(), me(), me(), me());
+        let (on_mode, im) = (me(), id.to_owned());
         let (ia, ib, ig, ic, id_) = (
             id.to_owned(),
             id.to_owned(),
@@ -172,6 +177,11 @@ impl Chat {
                 };
                 if let Err(e) = chat.save(&stored) {
                     eprintln!("ns ui: saving the chat session {ib} failed: {e:?}");
+                }
+            }),
+            plan_mode: Box::new(move |on| {
+                if let Some(chat) = on_mode.upgrade() {
+                    chat.follow_plan_mode(&im, launched, on);
                 }
             }),
             gone: Box::new(move || {
@@ -219,7 +229,10 @@ impl Chat {
             let Some(message) = resending else {
                 return Ok(());
             };
-            let brief = self.act(id, true)?;
+            let brief = [self.act(id, true)?, self.tell_planning(id, true)?]
+                .into_iter()
+                .flatten()
+                .reduce(|first, next| format!("{first}\n\n{next}"));
             let agent = self.launch(id)?;
             agent.send(&Self::briefed(&message, brief.as_deref()));
             Ok(())
@@ -352,8 +365,17 @@ impl Chat {
                 ))
             })?
         };
+        let plan = nightshift_domain::planning::plan_in(&waiting.tool, &waiting.input);
+        if let Some(plan) = plan.clone().filter(|_| allow) {
+            self.record(id, &Event::PlanAccepted(plan));
+        }
         let answer = if !allow {
-            Answer::Deny(message.unwrap_or_else(|| "The person declined.".into()))
+            let unsaid = if plan.is_some() {
+                nightshift_domain::planning::NOT_ACCEPTED
+            } else {
+                "The person declined."
+            };
+            Answer::Deny(message.unwrap_or_else(|| unsaid.into()))
         } else if let Some(a) = answers {
             let mut input = waiting.input.as_object().cloned().unwrap_or_default();
             input.insert("answers".into(), a);

@@ -2,7 +2,9 @@
 //! folder, and the local libraries they add, read in place and never written. A skill is known by
 //! its source and its key, so two libraries may share a name. Customizing a library's skill copies
 //! it as one of the person's own and leaves the library as it is. Characters keep only which skills
-//! they have; what a skill says is read here, from its source, each time it is needed.
+//! they have; what a skill says is read here, from its source, each time it is needed. A skill found
+//! elsewhere on the computer, in an agent's own folder or one the person names, is imported the same
+//! way: copied as one of the person's own.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -12,11 +14,13 @@ use serde_json::{json, Value};
 
 use nightshift_domain::character::Offered;
 use nightshift_domain::fits::{titled, LIBRARY, SKILL};
+use nightshift_domain::planning::Chosen;
 use nightshift_domain::skill::{Package, SkillRef, SKILL_FILE};
 use nightshift_infra::app_store::{AppStore, Lazy};
 use nightshift_infra::skills::{self as files, Unreadable};
+use nightshift_infra::{hosts, plugin};
 
-use super::contract::{number, pattern, text, value};
+use super::contract::{number, pattern, text, value, values};
 
 /// Why a skills request did not do what was asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,13 +29,21 @@ pub enum SkillError {
     Unknown(String),
     /// The request cannot be done as asked, in words a person reads.
     Invalid(String),
+    /// A skill to import cannot go by the name it has or was given: it is taken, or is no key.
+    NameNeeded(String),
+    /// What was given to import holds no skill, and why.
+    NotASkill(String),
     /// A record or a file cannot be read or written.
     Store(String),
 }
 
 impl std::fmt::Display for SkillError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let (Self::Unknown(why) | Self::Invalid(why) | Self::Store(why)) = self;
+        let (Self::Unknown(why)
+        | Self::Invalid(why)
+        | Self::NameNeeded(why)
+        | Self::NotASkill(why)
+        | Self::Store(why)) = self;
         f.write_str(why)
     }
 }
@@ -39,6 +51,19 @@ impl std::fmt::Display for SkillError {
 /// The source of the person's own skills.
 fn personal() -> &'static str {
     text("PERSONAL_SKILL_SOURCE")
+}
+
+/// The source of the skills Nightshift ships.
+fn shipped() -> &'static str {
+    text("SHIPPED_SKILL_SOURCE")
+}
+
+/// What Nightshift's own source is called.
+const SHIPPED_NAME: &str = "Nightshift";
+
+/// The folder Nightshift's own skills are read from; `None` when the plugin is not beside this core.
+fn shipped_folder() -> Option<PathBuf> {
+    plugin::root().map(|root| root.join("skills"))
 }
 
 /// What the agent is told a skill of the person's own comes from.
@@ -131,7 +156,7 @@ impl Listing {
     pub fn libraries(&self) -> impl Iterator<Item = (&str, &str, &Path)> {
         self.sources
             .iter()
-            .filter(|s| s.id != personal())
+            .filter(|s| s.kind == value("SKILL_SOURCE_KINDS", "library"))
             .map(|s| (s.id.as_str(), s.name.as_str(), s.path.as_path()))
     }
 
@@ -169,8 +194,8 @@ impl Listing {
         LIBRARY.refusal(said, self.libraries().map(|(id, name, _)| titled(id, name)))
     }
 
-    /// The skill `key` names without its source: the person's own before a library's, and the
-    /// libraries in the order they were added.
+    /// The skill `key` names without its source: the person's own before a library's, the libraries
+    /// in the order they were added, and then the ones Nightshift ships.
     #[must_use]
     pub fn find_by_key(&self, key: &str) -> Option<&Listed> {
         self.skills.iter().find(|s| s.skill.key == key)
@@ -189,6 +214,41 @@ impl Listing {
                 "source": source, "folder": folder.to_string_lossy(), "problem": problem,
             })).collect::<Vec<_>>(),
         })
+    }
+
+    /// Adds the skills Nightshift ships for any conversation. The plugin's other skills are its
+    /// commands, which no conversation is given to work with.
+    fn take_shipped(&mut self) {
+        let Some(path) = shipped_folder() else { return };
+        let found: Vec<files::Found> = values("SHIPPED_SKILLS")
+            .into_iter()
+            .map(|key| path.join(key))
+            .filter(|folder| folder.join(SKILL_FILE).is_file())
+            .map(|folder| files::Found {
+                package: files::read(&folder),
+                folder,
+            })
+            .collect();
+        // A copy of the plugin from before it shipped any has no such source.
+        if found.is_empty() {
+            return;
+        }
+        self.take_found(
+            found,
+            &BTreeMap::new(),
+            shipped(),
+            false,
+            &BTreeMap::new(),
+            SHIPPED_NAME,
+        );
+        self.sources.push(Read {
+            id: shipped().to_owned(),
+            name: SHIPPED_NAME.to_owned(),
+            kind: value("SKILL_SOURCE_KINDS", "shipped"),
+            path,
+            state: value("SKILL_SOURCE_STATES", "ready"),
+            problem: None,
+        });
     }
 
     /// Adds one source's packages: a broken one, or a key more than one package uses, is a problem.
@@ -298,6 +358,35 @@ fn only(body: &Value, allowed: &[&str], what: &str) -> Result<(), SkillError> {
         Some(k) => Err(SkillError::Invalid(format!("{k} is not a field of {what}"))),
         None => Ok(()),
     }
+}
+
+/// The folder a person typed, `~` read as their home. `what` names it when it is no full path.
+fn full_path(typed: &str, what: &str) -> Result<PathBuf, SkillError> {
+    let given = nightshift_infra::registrations::from_home(typed.trim());
+    if given.is_absolute() {
+        return Ok(given);
+    }
+    Err(SkillError::Invalid(format!(
+        "{} is not a full path: give {what} from the root",
+        given.display()
+    )))
+}
+
+/// The folders the agents keep skills in, each with its host, as the hosts' descriptors name them.
+fn agents_folders() -> Vec<(&'static str, PathBuf)> {
+    let Some(home) = nightshift_infra::paths::home() else {
+        return Vec::new();
+    };
+    hosts::names()
+        .into_iter()
+        .flat_map(|host| {
+            let named = hosts::field(host, "SKILL_DIRS").unwrap_or_default();
+            named
+                .split_whitespace()
+                .map(|dir| (host, home.join(dir)))
+                .collect::<Vec<_>>()
+        })
+        .collect()
 }
 
 /// The person's skills and libraries.
@@ -419,6 +508,7 @@ impl Skills {
                 problem,
             });
         }
+        listing.take_shipped();
         Ok(listing)
     }
 
@@ -491,8 +581,13 @@ impl Skills {
     /// cannot be written.
     pub fn change(&self, r: &SkillRef, change: &Value) -> Result<Value, SkillError> {
         if r.source != personal() {
+            let from = if r.source == shipped() {
+                "ships with Nightshift"
+            } else {
+                "comes from a library"
+            };
             return Err(SkillError::Invalid(format!(
-                "{} comes from a library, which is never changed: customize it to make your own copy",
+                "{} {from}, which is never changed: customize it to make your own copy",
                 r.key
             )));
         }
@@ -545,6 +640,107 @@ impl Skills {
         })
     }
 
+    /// What can be imported: from `folder` when the person named one, else from the folders the
+    /// agents on this computer keep skills in. There a skill kept in several versions is offered in
+    /// its newest, and one that is a part of a larger tool is left out. As the contract's
+    /// `FoundSkillsResponse` shapes it.
+    ///
+    /// # Errors
+    /// The folder named is not a full path or cannot be read, or the person's own skills cannot be.
+    pub fn found(&self, folder: Option<&str>) -> Result<Value, SkillError> {
+        let mut problems: Vec<(PathBuf, String)> = Vec::new();
+        let mut found: Vec<(Option<&'static str>, files::Found)> = Vec::new();
+        if let Some(given) = folder {
+            let named = full_path(given, "the skill's folder")?;
+            let packages = files::scan_deep(&named).map_err(|e| match e {
+                Unreadable::Missing => {
+                    SkillError::Invalid(format!("{} is not there", named.display()))
+                }
+                Unreadable::Failed(why) => SkillError::Invalid(why),
+            })?;
+            found.extend(packages.into_iter().map(|f| (None, f)));
+        } else {
+            for (host, place) in agents_folders() {
+                match files::scan_deep(&place) {
+                    Ok(packages) => {
+                        let offered = files::newest(packages).into_iter().filter(|f| {
+                            !matches!(&f.package, Ok(p) if p.is_internal())
+                                && !found.iter().any(|(_, had)| had.folder == f.folder)
+                        });
+                        let offered: Vec<_> = offered.map(|f| (Some(host), f)).collect();
+                        found.extend(offered);
+                    }
+                    Err(Unreadable::Missing) => {}
+                    Err(Unreadable::Failed(why)) => problems.push((place, why)),
+                }
+            }
+        }
+        let own = self.personal_folder();
+        let mut offered = Vec::new();
+        for (host, f) in found {
+            match f.package {
+                Ok(p) => offered.push(json!({
+                    "folder": f.folder.to_string_lossy(), "key": p.key, "description": p.description,
+                    "host": host, "taken": !p.key.contains(['/', '\\']) && own.join(&p.key).exists(),
+                })),
+                Err(why) => problems.push((f.folder, why)),
+            }
+        }
+        Ok(json!({
+            "found": offered,
+            "problems": problems.iter().map(|(folder, problem)| json!({
+                "folder": folder.to_string_lossy(), "problem": problem,
+            })).collect::<Vec<_>>(),
+        }))
+    }
+
+    /// Copy a skill from elsewhere as one of the person's own, from a `SkillImport`: the folder of
+    /// its package, which is only read, or the text of a `SKILL.md` alone. Nothing in it is run.
+    /// Answers the contract's `SkillImportResponse`.
+    ///
+    /// # Errors
+    /// Neither a folder nor a text, or both; [`SkillError::NotASkill`] for one that holds no skill;
+    /// [`SkillError::NameNeeded`] for a key that cannot be one or is already used; or a package that
+    /// cannot be copied.
+    pub fn import(&self, body: &Value) -> Result<Value, SkillError> {
+        only(body, &["folder", "text", "as"], "a skill to import")?;
+        let (from, mut package) = match (text_field(body, "folder")?, text_field(body, "text")?) {
+            (Some(folder), None) => {
+                let folder = full_path(&folder, "the skill's folder")?;
+                let package = files::read(&folder).map_err(SkillError::NotASkill)?;
+                (Some(folder), package)
+            }
+            (None, Some(text)) => (None, Package::read(&text).map_err(SkillError::NotASkill)?),
+            _ => {
+                return Err(SkillError::Invalid(
+                    "name the skill's folder, or give the text of its SKILL.md".to_owned(),
+                ))
+            }
+        };
+        if let Some(key) = text_field(body, "as")? {
+            package.key = key;
+        }
+        check_key(&package.key).map_err(|e| SkillError::NameNeeded(e.to_string()))?;
+        let own = self.personal_folder();
+        if own.join(&package.key).exists() {
+            return Err(SkillError::NameNeeded(format!(
+                "you already have a skill called {}: import this one under another name",
+                package.key
+            )));
+        }
+        let left_out = match from {
+            Some(folder) => files::import(&folder, &own, &package.key),
+            None => files::create(&own, &package).map(|_| Vec::new()),
+        }
+        .map_err(SkillError::Invalid)?;
+        self.keep_origin(&package.key, &Value::Null)?;
+        let skill = self.get(&SkillRef {
+            source: personal().to_owned(),
+            key: package.key,
+        })?;
+        Ok(json!({ "skill": skill, "leftOut": left_out }))
+    }
+
     /// Add a local folder of skill packages as a library, from a `SkillLibraryDraft`, and answer
     /// its id. Nothing in it is copied, installed or run.
     ///
@@ -559,13 +755,7 @@ impl Skills {
                 "a library needs a name of one line".to_owned(),
             ));
         }
-        let given = nightshift_infra::registrations::from_home(required(draft, "path")?.trim());
-        if !given.is_absolute() {
-            return Err(SkillError::Invalid(format!(
-                "{} is not a full path: give the library's folder from the root",
-                given.display()
-            )));
-        }
+        let given = full_path(&required(draft, "path")?, "the library's folder")?;
         let path = std::fs::canonicalize(&given).map_err(|e| {
             SkillError::Invalid(format!("{} cannot be opened: {e}", given.display()))
         })?;
@@ -637,6 +827,26 @@ impl Skills {
             .filter_map(|r| listing.find(r))
             .map(Listed::offered)
             .collect())
+    }
+
+    /// The skills of `refs` with their instructions, in their order, for an agent to follow. One
+    /// whose source or package is gone is left out; the screens show it as missing.
+    ///
+    /// # Errors
+    /// The store or a package cannot be read.
+    pub fn chosen(&self, refs: &[SkillRef]) -> Result<Vec<Chosen>, SkillError> {
+        let listing = self.listing()?;
+        refs.iter()
+            .filter_map(|r| listing.find(r))
+            .map(|listed| {
+                let package = files::read(&listed.folder).map_err(SkillError::Store)?;
+                Ok(Chosen {
+                    skill: listed.skill.clone(),
+                    folder: listed.folder.to_string_lossy().into_owned(),
+                    instructions: package.instructions,
+                })
+            })
+            .collect()
     }
 
     /// The skill `key` names without its source, as an agent is told it; `None` when no source
