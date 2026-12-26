@@ -45,10 +45,8 @@ export type ThreadNote =
   | { readonly note: "approval"; readonly action: string; readonly description: string; readonly about: AskAbout; readonly answer: AskAnswer; readonly done: boolean; readonly said: string | null }
   /** From here the agent acts as this character, or as none: its name, agent and model as they were then. */
   | { readonly note: "character"; readonly character: string | null; readonly name: string | null; readonly host: string; readonly model: string | null }
-  /** From here the agent works with these chosen skills, in its own plan mode or out of it. */
-  | { readonly note: "planning"; readonly planMode: boolean; readonly skills: readonly SkillRef[] }
-  /** The person accepted this plan. */
-  | { readonly note: "plan"; readonly plan: string };
+  /** From here the agent works with these chosen skills, or with none. */
+  | { readonly note: "skills"; readonly skills: readonly SkillRef[] };
 
 export type ThreadItem =
   | {
@@ -189,11 +187,8 @@ export const threadOf = (events: readonly KeptEvent[], partial = "", thinking = 
       case "character":
         note(kept, { note: "character", character: event.character, name: event.name, host: event.host, model: event.model });
         return;
-      case "planning":
-        note(kept, { note: "planning", planMode: event.planMode, skills: event.skills });
-        return;
-      case "plan-accepted":
-        note(kept, { note: "plan", plan: event.plan });
+      case "skills":
+        note(kept, { note: "skills", skills: event.skills });
         return;
       case "approval":
         note(kept, { note: "approval", action: event.key, description: event.description, about: event.about, answer: event.answer, done: event.done, said: event.said });

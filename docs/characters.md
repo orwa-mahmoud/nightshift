@@ -61,8 +61,6 @@ Skills come from sources, listed under **Skills** on the Characters page:
   other folders are not followed. It only reads a library: it never changes, installs or runs
   anything in one. An agent adds one with `ns character library add` and forgets one with
   `ns character library remove`.
-- **Nightshift** — the skills that ship with the plugin for any conversation. Today that is
-  `brainstorm`, which works an idea out with you before anything is planned. They are only read.
 
 A skill is known by its source and its key, so two libraries can each hold a skill of the same
 name, and a character can have both. Two packages of one library that share a name are both listed
@@ -71,7 +69,7 @@ as problems, and neither is offered until one is renamed or removed.
 ### Importing a skill
 
 **Import a skill**, on the Characters page and beside the message box of a
-[planning conversation](plan-room.md#plan-in-the-app), copies one into your skills. It lists the skills the agents on
+[planning conversation](plan-room.md#skills-for-a-planning-conversation), copies one into your skills. It lists the skills the agents on
 this computer already have, their own and those of their plugins; a skill a plugin keeps in several
 versions is listed once, in its newest. You can also choose a folder, which lists every skill in it, or
 a `SKILL.md` file on its own.

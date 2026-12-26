@@ -2,22 +2,17 @@
  * Skills: packages of instructions a character can be given. Each is a standard `SKILL.md`
  * package: a folder whose `SKILL.md` header names the skill's key and describes it, followed by its
  * instructions, with any files those instructions name beside it. Skills come from sources: the
- * person's own, which the app keeps in their app folder, local libraries, folders the person adds,
- * which the app only reads, and the ones Nightshift ships. A key is unique within its source, so two
- * libraries may hold skills of the same name. The app never installs a skill on its own and never
- * runs anything a skill holds; customizing or importing a skill makes a copy of the person's own and
- * leaves where it came from as it is.
+ * person's own, which the app keeps in their app folder, and local libraries, folders the person
+ * adds, which the app only reads. A key is unique within its source, so two libraries may hold
+ * skills of the same name. The app never installs a skill on its own and never runs anything a
+ * skill holds; customizing or importing a skill makes a copy of the person's own and leaves where it
+ * came from as it is.
  */
 
 /** The source that holds the person's own skills. A library's id follows its folder, so adding the same folder again finds its skills again. */
 export const PERSONAL_SKILL_SOURCE = "personal" as const;
 
-/** The source of the skills Nightshift ships for any conversation, read from the plugin the app runs with. */
-export const SHIPPED_SKILL_SOURCE = "nightshift" as const;
-/** The skills of that source, by key: `brainstorm` works an idea out with the person before anything is written. */
-export const SHIPPED_SKILLS = { brainstorm: "brainstorm" } as const;
-
-export const SKILL_SOURCE_KINDS = { personal: "personal", library: "library", shipped: "shipped" } as const;
+export const SKILL_SOURCE_KINDS = { personal: "personal", library: "library" } as const;
 export type SkillSourceKind = (typeof SKILL_SOURCE_KINDS)[keyof typeof SKILL_SOURCE_KINDS];
 
 /** Whether a source's folder could be read: a library whose folder is gone is `missing`. */
@@ -74,7 +69,7 @@ export interface SkillProblem {
 }
 
 export interface SkillsResponse {
-  /** The person's own source first, then each library in the order it was added, then the one Nightshift ships. */
+  /** The person's own source first, then each library in the order it was added. */
   readonly sources: readonly SkillSource[];
   readonly skills: readonly SkillSummary[];
   readonly problems: readonly SkillProblem[];

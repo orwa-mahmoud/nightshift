@@ -98,17 +98,11 @@ pub struct LookUp {
 }
 
 fn tool(name: &str, description: &str, properties: &Value, required: &[&str]) -> Value {
-    let tool = json!({
+    json!({
         "name": value("LOOK_UP_TOOLS", name),
         "description": description,
         "inputSchema": { "type": "object", "properties": properties, "required": required },
-    });
-    // Taking the person somewhere changes what they see; every other one only reads.
-    if name == "takeThere" {
-        tool
-    } else {
-        super::mcp::reads_only(tool)
-    }
+    })
 }
 
 /// The text argument `key`, trimmed; `None` when it is left out or empty.

@@ -37,13 +37,6 @@ pub trait Door {
     }
 }
 
-/// `tool` marked as one that only reads, by the protocol's own hint: a host whose agent is in its plan
-/// mode then runs it without asking the person.
-pub(super) fn reads_only(mut tool: Value) -> Value {
-    tool["annotations"] = json!({ "readOnlyHint": true });
-    tool
-}
-
 fn text(value: &Value, is_error: bool) -> Value {
     let shown = value
         .as_str()
@@ -64,16 +57,16 @@ fn tool_list(door: &dyn Door, permission: bool) -> Vec<Value> {
             "inputSchema": { "type": "object", "properties": { "tool_name": { "type": "string" }, "input": {}, "tool_use_id": { "type": "string" } }, "required": ["tool_name"] },
         }));
     }
-    tools.push(reads_only(json!({
+    tools.push(json!({
         "name": value("CATALOG_TOOLS", "catalog"),
         "description": "Lists the actions the open screen offers right now, each with its key, kind and one sentence. The list changes as the screen changes, so read it again after a page changes. Describe one, then execute it.",
         "inputSchema": { "type": "object", "properties": {} },
-    })));
-    tools.push(reads_only(json!({
+    }));
+    tools.push(json!({
         "name": value("CATALOG_TOOLS", "describe"),
         "description": "Returns one action's kind and arguments. key is an action key from catalog.",
         "inputSchema": { "type": "object", "properties": { "key": { "type": "string", "description": "The action key from catalog, such as dock.move." } }, "required": ["key"] },
-    })));
+    }));
     tools.push(json!({
         "name": value("CATALOG_TOOLS", "execute"),
         "description": "Runs one action on the open screen and returns its receipt. Pass expectedRevision from the last receipt so a stale call is refused, and your own idempotencyKey so the same key runs once. A change waits while the person is asked in the app, and its receipt says what became of it; one that still says awaiting-approval is executed again with the same idempotencyKey to go on waiting.",
@@ -333,38 +326,6 @@ mod tests {
         let asked = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
             "params": { "name": tool, "arguments": args } });
         handle(door, false, &asked).expect("an answer")
-    }
-
-    #[test]
-    fn a_tool_that_only_reads_says_so_and_one_that_acts_does_not() {
-        let door = Screen {
-            open: true,
-            reached: Cell::new(0),
-        };
-        let listed = handle(
-            &door,
-            true,
-            &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }),
-        )
-        .expect("an answer");
-        let marked: Vec<(&str, bool)> = listed["result"]["tools"]
-            .as_array()
-            .expect("tools")
-            .iter()
-            .map(|t| {
-                let reads = t["annotations"]["readOnlyHint"] == true;
-                (t["name"].as_str().expect("a name"), reads)
-            })
-            .collect();
-        assert_eq!(
-            marked,
-            [
-                ("permission", false),
-                ("catalog", true),
-                ("describe", true),
-                ("execute", false)
-            ]
-        );
     }
 
     #[test]

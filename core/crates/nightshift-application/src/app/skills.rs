@@ -13,14 +13,14 @@ use std::sync::Arc;
 use serde_json::{json, Value};
 
 use nightshift_domain::character::Offered;
+use nightshift_domain::chosen_skills::Chosen;
 use nightshift_domain::fits::{titled, LIBRARY, SKILL};
-use nightshift_domain::planning::Chosen;
 use nightshift_domain::skill::{Package, SkillRef, SKILL_FILE};
 use nightshift_infra::app_store::{AppStore, Lazy};
+use nightshift_infra::hosts;
 use nightshift_infra::skills::{self as files, Unreadable};
-use nightshift_infra::{hosts, plugin};
 
-use super::contract::{number, pattern, text, value, values};
+use super::contract::{number, pattern, text, value};
 
 /// Why a skills request did not do what was asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,19 +51,6 @@ impl std::fmt::Display for SkillError {
 /// The source of the person's own skills.
 fn personal() -> &'static str {
     text("PERSONAL_SKILL_SOURCE")
-}
-
-/// The source of the skills Nightshift ships.
-fn shipped() -> &'static str {
-    text("SHIPPED_SKILL_SOURCE")
-}
-
-/// What Nightshift's own source is called.
-const SHIPPED_NAME: &str = "Nightshift";
-
-/// The folder Nightshift's own skills are read from; `None` when the plugin is not beside this core.
-fn shipped_folder() -> Option<PathBuf> {
-    plugin::root().map(|root| root.join("skills"))
 }
 
 /// What the agent is told a skill of the person's own comes from.
@@ -156,7 +143,7 @@ impl Listing {
     pub fn libraries(&self) -> impl Iterator<Item = (&str, &str, &Path)> {
         self.sources
             .iter()
-            .filter(|s| s.kind == value("SKILL_SOURCE_KINDS", "library"))
+            .filter(|s| s.id != personal())
             .map(|s| (s.id.as_str(), s.name.as_str(), s.path.as_path()))
     }
 
@@ -194,8 +181,8 @@ impl Listing {
         LIBRARY.refusal(said, self.libraries().map(|(id, name, _)| titled(id, name)))
     }
 
-    /// The skill `key` names without its source: the person's own before a library's, the libraries
-    /// in the order they were added, and then the ones Nightshift ships.
+    /// The skill `key` names without its source: the person's own before a library's, and the
+    /// libraries in the order they were added.
     #[must_use]
     pub fn find_by_key(&self, key: &str) -> Option<&Listed> {
         self.skills.iter().find(|s| s.skill.key == key)
@@ -214,41 +201,6 @@ impl Listing {
                 "source": source, "folder": folder.to_string_lossy(), "problem": problem,
             })).collect::<Vec<_>>(),
         })
-    }
-
-    /// Adds the skills Nightshift ships for any conversation. The plugin's other skills are its
-    /// commands, which no conversation is given to work with.
-    fn take_shipped(&mut self) {
-        let Some(path) = shipped_folder() else { return };
-        let found: Vec<files::Found> = values("SHIPPED_SKILLS")
-            .into_iter()
-            .map(|key| path.join(key))
-            .filter(|folder| folder.join(SKILL_FILE).is_file())
-            .map(|folder| files::Found {
-                package: files::read(&folder),
-                folder,
-            })
-            .collect();
-        // A copy of the plugin from before it shipped any has no such source.
-        if found.is_empty() {
-            return;
-        }
-        self.take_found(
-            found,
-            &BTreeMap::new(),
-            shipped(),
-            false,
-            &BTreeMap::new(),
-            SHIPPED_NAME,
-        );
-        self.sources.push(Read {
-            id: shipped().to_owned(),
-            name: SHIPPED_NAME.to_owned(),
-            kind: value("SKILL_SOURCE_KINDS", "shipped"),
-            path,
-            state: value("SKILL_SOURCE_STATES", "ready"),
-            problem: None,
-        });
     }
 
     /// Adds one source's packages: a broken one, or a key more than one package uses, is a problem.
@@ -508,7 +460,6 @@ impl Skills {
                 problem,
             });
         }
-        listing.take_shipped();
         Ok(listing)
     }
 
@@ -581,13 +532,8 @@ impl Skills {
     /// cannot be written.
     pub fn change(&self, r: &SkillRef, change: &Value) -> Result<Value, SkillError> {
         if r.source != personal() {
-            let from = if r.source == shipped() {
-                "ships with Nightshift"
-            } else {
-                "comes from a library"
-            };
             return Err(SkillError::Invalid(format!(
-                "{} {from}, which is never changed: customize it to make your own copy",
+                "{} comes from a library, which is never changed: customize it to make your own copy",
                 r.key
             )));
         }

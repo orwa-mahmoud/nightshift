@@ -9,7 +9,6 @@ import type {
   ChatAttachment,
   ChatSessionSummary,
   MessageAccepted,
-  PlanModeRequest,
   RenameSessionRequest,
   RewindRequest,
   RewindResponse,
@@ -53,9 +52,6 @@ export const startSession = (request: StartSessionRequest) =>
 
 /** Changes when a conversation asks before a change, which only the person does. */
 export const setAskBefore = (sessionId: string, askBefore: ApprovalPolicy) => sendJson<ChatSessionSummary>(CHAT_PATHS.session(sessionId), "PATCH", { askBefore } satisfies AskBeforeRequest, undefined, PERSON_CLICK);
-
-/** Turns the agent's own plan mode on or off, which only the person does: out of it, the agent may change files. */
-export const setPlanMode = (sessionId: string, planMode: boolean) => sendJson<ChatSessionSummary>(CHAT_PATHS.session(sessionId), "PATCH", { planMode } satisfies PlanModeRequest, undefined, PERSON_CLICK);
 
 /** Chooses the skills of a conversation, all of them. Its agent is told with the next message. */
 export const setSessionSkills = (sessionId: string, skills: readonly SkillRef[]) =>

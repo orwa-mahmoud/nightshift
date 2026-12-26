@@ -58,35 +58,11 @@
     "write": "Write your answer",
     "other": "Something else"
   },
-  "plan": {
-    "covers": "{{agent}} has a plan for you",
-    "change": "Ask for changes",
-    "accept": "Accept the plan",
-    "whatToChange": "What should change?",
-    "sendChange": "Send the changes",
-    "empty": "The agent sent no words with this plan. Its last message may hold it.",
-    "accepted": "You accepted this plan"
-  },
-  "planning": {
-    "title": "How to plan",
-    "label": "How it plans: {{now}}",
-    "plain": "as usual",
+  "skills": {
+    "title": "Skills for this conversation",
+    "label": "Skills for this conversation: {{now}}",
+    "none": "none",
     "when": "The agent hears of a skill with your next message.",
-    "brainstorm": {
-      "label": "Brainstorm first",
-      "short": "brainstorm",
-      "about": "It works the idea out with you, one question at a time, and compares a few ways before it writes the plan."
-    },
-    "planMode": {
-      "label": "Plan mode",
-      "short": "plan mode",
-      "about": "{{agent}} only reads and thinks, and changes nothing until you accept its plan.",
-      "none": "{{agent}} has no plan mode the app can turn on.",
-      "asking": "Asking which agent this runs on…"
-    },
-    "skills": {
-      "label": "Skills for this conversation"
-    },
     "takeOff": "Take the skill {{key}} off",
     "gone": "It is not there any more, so the agent is not given it. Take it off, or put it back."
   },
@@ -236,11 +212,9 @@
       "none": "No character",
       "plain": "Now on {{seat}}"
     },
-    "planning": {
-      "none": "No plan mode and no chosen skills from here",
-      "planMode": "In plan mode from here",
-      "skills": "Working from here with: {{skills}}",
-      "both": "In plan mode from here, working with: {{skills}}"
+    "skills": {
+      "none": "No chosen skills from here",
+      "chosen": "Working from here with: {{skills}}"
     },
     "toEnd": "Go to the latest"
   },

@@ -10,13 +10,13 @@ import { stubFetch } from "../../../test/fetch-stub";
 import { ChatView } from "./ChatView";
 
 const DETAIL: SessionDetail = {
-  session: { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "Which shifts ended?", state: "working", askBefore: "writes", planMode: false, skills: [], createdAt: "2026-12-06T05:00:00Z", character: { character: null, from: null } },
+  session: { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "Which shifts ended?", state: "working", askBefore: "writes", skills: [], createdAt: "2026-12-06T05:00:00Z", character: { character: null, from: null } },
   entries: [
     { kind: "message", role: "person", host: null, at: "2026-12-06T05:00:00Z", text: "Which shifts ended?" },
     { kind: "message", role: "agent", host: "codex", at: "2026-12-06T05:00:05Z", text: "Two shifts ended." },
     { kind: "note", at: "2026-12-06T05:01:00Z", text: "moved from codex to claude" },
   ],
-  pending: [{ plan: null, requestId: "r1", tool: "Write", input: { file_path: "note.txt" }, questions: null }],
+  pending: [{ requestId: "r1", tool: "Write", input: { file_path: "note.txt" }, questions: null }],
   // A conversation from before events were kept: its transcript is all it has.
   events: [],
   lastSeq: 0,
@@ -91,7 +91,7 @@ describe("a conversation", () => {
 
   it("takes the person's own words for a question that offers no answers", async () => {
     const question = "What should it be called?";
-    shown = { ...DETAIL, pending: [{ plan: null, requestId: "r2", tool: "AskUserQuestion", input: {}, questions: [{ question, options: [], other: true }] }] };
+    shown = { ...DETAIL, pending: [{ requestId: "r2", tool: "AskUserQuestion", input: {}, questions: [{ question, options: [], other: true }] }] };
     start();
     const answer = await screen.findByRole("button", { name: "Answer" });
     expect(answer).toBeDisabled();
@@ -105,7 +105,7 @@ describe("a conversation", () => {
     const size = "Which size?";
     shown = {
       ...DETAIL,
-      pending: [{ plan: null, requestId: "r3", tool: "AskUserQuestion", input: {}, questions: [{ question: way, options: ["Left", "Right"], other: true }, { question: size, options: ["Small", "Large"], other: false }] }],
+      pending: [{ requestId: "r3", tool: "AskUserQuestion", input: {}, questions: [{ question: way, options: ["Left", "Right"], other: true }, { question: size, options: ["Small", "Large"], other: false }] }],
     };
     start();
     const first = within(await screen.findByRole("radiogroup", { name: way }));
@@ -122,14 +122,14 @@ describe("a conversation", () => {
   });
 
   it("shows what an agent asks to write by its lines, and a command with the folder it runs in", async () => {
-    shown = { ...DETAIL, pending: [{ plan: null, requestId: "r4", tool: "Edit", input: { file_path: "note.txt", old_string: "one\ntwo", new_string: "one\nthree", replace_all: true }, questions: null }] };
+    shown = { ...DETAIL, pending: [{ requestId: "r4", tool: "Edit", input: { file_path: "note.txt", old_string: "one\ntwo", new_string: "one\nthree", replace_all: true }, questions: null }] };
     const { unmount } = start();
     const lines = within(await screen.findByTestId("tool-diff"));
     expect(lines.getByText(/two/)).toHaveAttribute("data-sign", "-");
     expect(lines.getByText(/three/)).toHaveAttribute("data-sign", "+");
     expect(screen.getByTestId("call-fields")).toHaveTextContent("replace all true");
     unmount();
-    shown = { ...DETAIL, pending: [{ plan: null, requestId: "r5", tool: "command", input: { command: "ls notes", cwd: "/work/tidepool" }, questions: null }] };
+    shown = { ...DETAIL, pending: [{ requestId: "r5", tool: "command", input: { command: "ls notes", cwd: "/work/tidepool" }, questions: null }] };
     start();
     expect(await screen.findByText("ls notes")).toBeInTheDocument();
     expect(screen.getByTestId("call-fields")).toHaveTextContent("Runs in /work/tidepool");

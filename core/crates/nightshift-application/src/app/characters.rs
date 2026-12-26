@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError, Weak};
 use serde_json::{json, Value};
 
 use nightshift_domain::character::{self as domain, Book, Character, Scope, Work, WorkKind};
-use nightshift_domain::planning::Chosen;
+use nightshift_domain::chosen_skills::Chosen;
 use nightshift_domain::skill::SkillRef;
 use nightshift_infra::app_store::{AppStore, CharacterChoice, Lazy};
 use nightshift_infra::hosts;

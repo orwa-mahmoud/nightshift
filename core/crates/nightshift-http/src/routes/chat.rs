@@ -5,9 +5,7 @@
 use serde_json::{json, Value};
 
 use nightshift_application::app::chat::line::{LineChange, Went};
-use nightshift_application::app::chat::{
-    Change, ChatError, OpenDoor, Part, PlanningChange, Summary,
-};
+use nightshift_application::app::chat::{Change, ChatError, OpenDoor, Part, Summary};
 use nightshift_application::app::contract::{error, path_match, status, text, value, values};
 use nightshift_application::app::mcp;
 use nightshift_domain::agent_identity::Seat;
@@ -231,19 +229,19 @@ fn start(shared: &Shared, call: &Call) -> Answer {
         Ok(asks) => asks,
         Err(a) => return a,
     };
-    let planning = match planning_change(&b) {
-        Ok(planning) => planning,
+    let skills = match chosen_skills(&b) {
+        Ok(skills) => skills.unwrap_or_default(),
         Err(a) => return a,
     };
-    if let Err(e) = shared.chat.check_planning(&seat.host, &planning, &[]) {
+    if let Err(e) = shared.chat.check_skills(&skills, &[]) {
         return failed(e);
     }
     let started = || {
         let started = shared.chat.start_on(&seat, purpose, project, shift)?;
-        if planning == PlanningChange::default() {
+        if skills.is_empty() {
             return Ok(started);
         }
-        shared.chat.plan_with(&started.id, planning)
+        shared.chat.choose_skills(&started.id, skills)
     };
     let Some(asks) = asks else {
         return summary(started());
@@ -267,26 +265,20 @@ fn ask_before(v: &Value) -> Result<AskBefore, Answer> {
     })
 }
 
-/// How a conversation is to plan, from the fields a body names.
-fn planning_change(b: &Value) -> Result<PlanningChange, Answer> {
-    let plan_mode = match b.get("planMode") {
-        None => None,
-        Some(Value::Bool(on)) => Some(*on),
-        Some(_) => return Err(invalid("planMode is true or false")),
-    };
-    let skills = match b.get("skills") {
-        None => None,
-        Some(Value::Array(all)) => Some(
-            all.iter()
-                .map(|s| {
-                    SkillRef::from_json(s)
-                        .ok_or_else(|| invalid("each of skills names its source and its key"))
-                })
-                .collect::<Result<Vec<_>, _>>()?,
-        ),
-        Some(_) => return Err(invalid("skills is a list of skills")),
-    };
-    Ok(PlanningChange { plan_mode, skills })
+/// The skills a body chooses for a conversation, all of them; `None` when it names none.
+fn chosen_skills(b: &Value) -> Result<Option<Vec<SkillRef>>, Answer> {
+    match b.get("skills") {
+        None => Ok(None),
+        Some(Value::Array(all)) => all
+            .iter()
+            .map(|s| {
+                SkillRef::from_json(s)
+                    .ok_or_else(|| invalid("each of skills names its source and its key"))
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .map(Some),
+        Some(_) => Err(invalid("skills is a list of skills")),
+    }
 }
 
 /// A part of a change: absent when it stays, null for the host's own default, else text.
@@ -318,22 +310,13 @@ fn change(shared: &Shared, id: &str, call: &Call) -> Answer {
             Err(a) => a,
         };
     }
-    let planning = match planning_change(&b) {
-        Ok(planning) => planning,
+    match chosen_skills(&b) {
         Err(a) => return a,
-    };
-    if planning != PlanningChange::default() {
-        if b.as_object().is_some_and(|o| o.len() != 1) {
-            return invalid("planMode and skills are each changed on their own");
+        Ok(None) => {}
+        Ok(Some(_)) if b.as_object().is_some_and(|o| o.len() != 1) => {
+            return invalid("skills are changed on their own");
         }
-        // Out of its plan mode an agent may change files, so only the person's own click turns it.
-        let turns_mode = planning.plan_mode.is_some();
-        let plan = || summary(shared.chat.plan_with(id, planning));
-        return if turns_mode {
-            by_person(call, plan)
-        } else {
-            plan()
-        };
+        Ok(Some(skills)) => return summary(shared.chat.choose_skills(id, skills)),
     }
     let host = match b.get("host") {
         None => None,

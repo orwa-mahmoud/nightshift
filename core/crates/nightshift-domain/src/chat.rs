@@ -131,10 +131,8 @@ pub enum Event {
     Character(crate::character::Acting),
     /// A change the agent asked to make was put to the person, and this came of it.
     Approval(ApprovalAnswered),
-    /// From here the agent works with these chosen skills, in its own plan mode or out of it.
-    Planning(crate::planning::Planning),
-    /// The person accepted the plan the agent put to them.
-    PlanAccepted(String),
+    /// From here the agent works with these skills the person chose, or with none.
+    Skills(Vec<crate::skill::SkillRef>),
 }
 
 /// What came of one change the person was asked about.
@@ -287,8 +285,9 @@ impl Event {
             }),
             Self::Character(acting) => acting.to_json(),
             Self::Approval(answered) => answered.to_json(),
-            Self::Planning(planning) => planning.to_json(),
-            Self::PlanAccepted(plan) => json!({ "kind": "plan-accepted", "plan": plan }),
+            Self::Skills(skills) => {
+                json!({ "kind": crate::chosen_skills::EVENT_KIND, "skills": crate::chosen_skills::to_json(skills) })
+            }
         }
     }
 
@@ -556,24 +555,12 @@ pub fn transcript_lines(event: &Event, at: &str, host: &str) -> String {
             answered.answer,
             if answered.done { "" } else { ", not made" }
         ),
-        Event::Planning(planning) => {
-            let skills: Vec<&str> = planning.skills.iter().map(|s| s.key.as_str()).collect();
-            format!(
-                "- planning with {}{} · {at}\n",
-                if skills.is_empty() {
-                    "no chosen skills".to_owned()
-                } else {
-                    skills.join(", ")
-                },
-                if planning.plan_mode {
-                    ", in plan mode"
-                } else {
-                    ""
-                }
-            )
+        Event::Skills(skills) if skills.is_empty() => {
+            format!("- working with no chosen skills · {at}\n")
         }
-        Event::PlanAccepted(plan) => {
-            format!("\n## Agent · {host} · {at}\n\n{plan}\n\n- plan accepted · {at}\n\n")
+        Event::Skills(skills) => {
+            let keys: Vec<&str> = skills.iter().map(|s| s.key.as_str()).collect();
+            format!("- working with {} · {at}\n", keys.join(", "))
         }
         Event::Interrupted { text } => {
             let partial = if text.trim().is_empty() {
@@ -596,7 +583,7 @@ pub fn host_change_line(from: &str, to: &str, at: &str) -> String {
 static MESSAGE_HEADING: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^## (Person|Agent)(?: · ([a-z]+))? · (\S+)$").expect("compiles"));
 static NOTE_LINE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^- (tool `[^`]+`|asked to use `[^`]+`|asked: .*|tool failed|the turn failed|error|attached `[^`]+` (?:as an image|by path)|compacted|interrupted|(?:connection|model|effort) changed|acting as .+?|planning with .+?|plan accepted) · ([0-9-]{10}T[0-9:.]+Z)(?:: (.*))?$").expect("compiles")
+    Regex::new(r"^- (tool `[^`]+`|asked to use `[^`]+`|asked: .*|tool failed|the turn failed|error|attached `[^`]+` (?:as an image|by path)|compacted|interrupted|(?:connection|model|effort) changed|acting as .+?|working with .+?) · ([0-9-]{10}T[0-9:.]+Z)(?:: (.*))?$").expect("compiles")
 });
 static HOST_CHANGE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^_Moved from (\S+) to (\S+) · (\S+)_$").expect("compiles"));

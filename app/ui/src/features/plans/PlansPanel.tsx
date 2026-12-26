@@ -25,9 +25,9 @@ import { AssignedAgents, assignedInAll } from "./assignments/AssignedAgents";
 import { planPagePath } from "./paths";
 import { enumOf, projectIdField } from "@shared/catalog/arguments";
 import { SESSION_PURPOSES } from "@contracts/chat";
+import type { SkillRef } from "@contracts/skills";
 import { PagePrimary } from "@shared/ui/PageActions";
 import { type FirstMessage, useProjectSession } from "@shared/chat/use-project-session";
-import type { Planning } from "@shared/planning/planning";
 
 const PERCENT = 100;
 /** The columns the sort menu starts with the newest of. */
@@ -106,23 +106,22 @@ export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const format = useFormat();
   const plans = usePlans(projectId);
   const rows = useMemo(() => newestFirst(plans.data?.plans ?? []), [plans.data]);
-  const { start, failure, agent } = useProjectSession(projectId, SESSION_PURPOSES.plan, t("new.needsAgent"));
+  const { start, failure } = useProjectSession(projectId, SESSION_PURPOSES.plan, t("new.needsAgent"));
   const templates = useContractTemplates(projectId);
   const [choosing, setChoosing] = useState(false);
   const contracts = templates.data?.contracts ?? [];
   const itemTemplates = templates.data?.items ?? [];
   const profiles = templates.data?.profiles ?? [];
   const newPlan = useCallback(() => { setChoosing(true); }, []);
-  const say = useCallback((first: FirstMessage) => { start.mutate(first, { onSuccess: () => { setChoosing(false); } }); }, [start]);
+  const say = useCallback((first: string | FirstMessage) => { start.mutate(first, { onSuccess: () => { setChoosing(false); } }); }, [start]);
   const find = useCallback(({ sought, hours }: FindRequest) => { say(t(`new.find.message.${sought}`, { hours })); }, [say, t]);
-  const startWith = useCallback((picks: PlanPicks | null, planning: Planning) => {
+  const startWith = useCallback((picks: PlanPicks | null, skills: readonly SkillRef[]) => {
     const said = [
-      // In its own plan mode the agent changes nothing, so the plan room waits until its plan is accepted.
-      t(planning.planMode ? "new.messagePlanMode" : "new.message"),
+      t("new.message"),
       ...(picks === null ? [] : [t("new.picks", { contract: picks.contract, itemTemplate: picks.itemTemplate })]),
       ...(picks?.profile == null ? [] : [t("new.pickedProfile", { profile: picks.profile })]),
     ];
-    say({ message: said.join(" "), planning });
+    say({ message: said.join(" "), skills });
   }, [say, t]);
   const navigate = useNavigate();
   const keys = (plans.data?.plans ?? []).map((plan) => plan.key);
@@ -173,7 +172,7 @@ export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   return (
     <Stack gap="md">
       <PagePrimary label={t("new.label")} loading={start.isPending || templates.isPending} onClick={newPlan} />
-      {choosing && <NewPlanDialog projectId={projectId} onClose={() => { setChoosing(false); }} contracts={contracts} items={itemTemplates} profiles={profiles} agent={agent} onReadAgain={templates.isError ? () => void templates.refetch() : undefined} onStart={startWith} onFind={find} onCreated={openMade} busy={start.isPending} failure={failure} />}
+      {choosing && <NewPlanDialog projectId={projectId} onClose={() => { setChoosing(false); }} contracts={contracts} items={itemTemplates} profiles={profiles} onReadAgain={templates.isError ? () => void templates.refetch() : undefined} onStart={startWith} onFind={find} onCreated={openMade} busy={start.isPending} failure={failure} />}
       <QueryState isPending={plans.isPending} error={plans.error} hasData={plans.data !== undefined} onRetry={() => void plans.refetch()}>
         {plans.data?.plans.length === 0 ? (
           <StateView state={{ kind: "empty", message: t("empty"), action: { label: t("new.label"), onClick: newPlan } }} />

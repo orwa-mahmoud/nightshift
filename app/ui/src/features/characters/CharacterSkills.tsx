@@ -59,7 +59,7 @@ const SkillRow = ({ skill, listing, onChange, onRemove }: Readonly<{
           </ActionIcon>
         </Group>
       </Group>
-      {found !== undefined && source?.kind !== SKILL_SOURCE_KINDS.personal && (
+      {found !== undefined && source?.kind === SKILL_SOURCE_KINDS.library && (
         <CustomizeSkill
           skill={found}
           taken={listing.skills}

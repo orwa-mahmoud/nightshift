@@ -49,7 +49,7 @@ const SEEDED: readonly AgentInfo[] = [
     plugin: plugin({ state: "unknown", installed: false, version: null, compatible: false, installable: false, root: null, hooks: "unknown", verify: "Open Cursor, then Settings and Plugins, and look for Nightshift." }),
   }),
   agent({ host: "antigravity", installed: false, path: null, version: null, signedIn: "unknown", connection: "none" }),
-  agent({ host: "chatty", capabilities: { chat: true, shift: false, schedule: false, signInProbe: true, apiKey: false, pluginInstall: false, chatEffort: "none", shiftEffort: "none", chatCompact: false, chatPlanMode: false }, plugin: NO_PLUGIN }),
+  agent({ host: "chatty", capabilities: { chat: true, shift: false, schedule: false, signInProbe: true, apiKey: false, pluginInstall: false, chatEffort: "none", shiftEffort: "none", chatCompact: false }, plugin: NO_PLUGIN }),
 ];
 
 let agents: AgentInfo[];

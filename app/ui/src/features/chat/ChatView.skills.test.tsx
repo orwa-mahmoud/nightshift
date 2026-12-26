@@ -1,7 +1,6 @@
 import { API_PATHS, ERROR_CODES, HTTP_STATUS } from "@contracts/api";
-import type { ChatEvent, PendingAsk, SessionDetail } from "@contracts/chat";
+import type { ChatEvent, SessionDetail } from "@contracts/chat";
 import { CHAT_PATHS } from "@contracts/chat";
-import { PERSON_CLICK_HEADER } from "@contracts/delegation";
 import { DEFAULT_VOICE } from "@contracts/settings";
 import type { FoundSkill } from "@contracts/skills";
 import { SKILL_PATHS } from "@contracts/skills";
@@ -15,25 +14,22 @@ import { renderWithProviders } from "../../../test/render";
 import { ChatView } from "./ChatView";
 
 const AT = "2026-12-26T10:00:00Z";
-const BRAINSTORM = { source: "nightshift", key: "brainstorm" };
+const DRAW = { source: "team", key: "draw" };
 const ASK_FIRST = { source: "personal", key: "ask-first" };
-const PLAN = "# Sync button\n\n1. Add the button";
 
 const listed = (ref: { source: string; key: string }, description: string) => ({ ...ref, description, folder: `/skills/${ref.key}`, origin: null });
 const found = (key: string, over: Partial<FoundSkill> = {}): FoundSkill => ({ folder: `/home/.claude/skills/${key}`, key, description: `What ${key} does.`, host: "claude", taken: false, ...over });
 
 let session: SessionDetail["session"];
-let pending: readonly PendingAsk[];
 let events: readonly ChatEvent[];
 let skills: ReturnType<typeof listed>[];
-let hasPlanMode: boolean;
 let sent: StubRequest[];
 let onImport: (request: StubRequest) => Response;
 
 const detail = (): SessionDetail => ({
   session,
   entries: [],
-  pending,
+  pending: [],
   events: [...events, { kind: "message", role: "assistant", text: "Ready." } as const].map((event, index) => ({ seq: index + 1, turn: 1, at: AT, event })),
   lastSeq: events.length + 1,
   turn: 1,
@@ -48,19 +44,17 @@ const open = async (sessionId: string | null = "s1") => {
       <ChatView sessionId={sessionId} place="page" purpose="plan" projectId="p1" />
     </MemoryRouter>,
   );
-  await userEvent.click(await screen.findByTestId("chat-planning"));
-  return screen.findByTestId("chat-planning-menu");
+  await userEvent.click(await screen.findByTestId("chat-skills"));
+  return screen.findByTestId("chat-skills-menu");
 };
 
 /** The bodies of the changes sent to the conversation. */
 const changes = () => sent.filter(({ method }) => method === "PATCH").map(({ body }) => body);
 
 beforeEach(() => {
-  session = { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "plan", projectId: "p1", shiftId: null, title: "Plan a button", state: "idle", askBefore: "writes", planMode: false, skills: [], createdAt: AT, character: { character: null, from: null } };
-  pending = [];
+  session = { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "plan", projectId: "p1", shiftId: null, title: "Plan a button", state: "idle", askBefore: "writes", skills: [], createdAt: AT, character: { character: null, from: null } };
   events = [];
-  skills = [listed(ASK_FIRST, "Ask before planning."), listed(BRAINSTORM, "Work an idea out.")];
-  hasPlanMode = true;
+  skills = [listed(ASK_FIRST, "Ask before planning."), listed(DRAW, "Draw the flow.")];
   sent = [];
   onImport = () => {
     skills = [...skills, listed({ source: "personal", key: "ideas" }, "What ideas does.")];
@@ -78,15 +72,12 @@ beforeEach(() => {
     if (url === CHAT_PATHS.sessions) return Response.json({ hosts: ["claude"], sessions: [] });
     if (url === API_PATHS.projects) return Response.json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
     if (url === "/api/agents") return Response.json(overviewOf(["claude"], { titles: { claude: "Claude Code" } }));
-    if (url === "/api/agents/claude") {
-      const claude = agentOf("claude", [], { title: "Claude Code" });
-      return Response.json({ ...claude, capabilities: { ...claude.capabilities, chatPlanMode: hasPlanMode } });
-    }
+    if (url === "/api/agents/claude") return Response.json(agentOf("claude", [], { title: "Claude Code" }));
     if (url === "/api/settings") return Response.json({ settings: { voice: DEFAULT_VOICE }, hasOwnBackground: false });
     if (url.startsWith(SKILL_PATHS.found)) return Response.json({ found: [found("ideas"), found("ask-first", { taken: true })], problems: [] });
     if (url === SKILL_PATHS.skills) {
-      const source = (id: string, kind: string) => ({ id, name: "Nightshift", kind, path: "/skills", state: "ready", problem: null });
-      return Response.json({ sources: [source("personal", "personal"), source("nightshift", "shipped")], skills, problems: [] });
+      const source = (id: string, kind: string) => ({ id, name: "Team", kind, path: "/skills", state: "ready", problem: null });
+      return Response.json({ sources: [source("personal", "personal"), source("team", "library")], skills, problems: [] });
     }
     return Response.json(detail());
   });
@@ -94,47 +85,42 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe("how a planning conversation plans", () => {
-  it("turns brainstorming on for the conversation, and off again beside its other skills", async () => {
+describe("the skills of a planning conversation", () => {
+  it("adds a skill beside the ones it has, and takes it off again", async () => {
     session = { ...session, skills: [ASK_FIRST] };
     const menu = await open();
-    await userEvent.click(await within(menu).findByRole("switch", { name: /^Brainstorm first/ }));
-    await waitFor(() => { expect(changes()).toEqual([{ skills: [ASK_FIRST, BRAINSTORM] }]); });
-    const on = within(menu).getByRole("switch", { name: /^Brainstorm first/ });
-    await waitFor(() => { expect(on).toBeChecked(); expect(on).toBeEnabled(); });
-    expect(screen.getByTestId("chat-planning")).toHaveAccessibleName("How it plans: brainstorm, ask-first");
-    await userEvent.click(on);
+    await userEvent.click(await within(menu).findByRole("combobox", { name: "Add a skill" }));
+    await userEvent.click(await screen.findByRole("option", { name: "draw — Draw the flow." }));
+    await waitFor(() => { expect(changes()).toEqual([{ skills: [ASK_FIRST, DRAW] }]); });
+    await waitFor(() => { expect(screen.getByTestId("chat-skills")).toHaveAccessibleName("Skills for this conversation: ask-first, draw"); });
+    await userEvent.click(within(menu).getByRole("button", { name: "Take the skill draw off" }));
     await waitFor(() => { expect(changes()).toHaveLength(2); });
     expect(changes()[1]).toEqual({ skills: [ASK_FIRST] });
   });
 
-  it("turns the agent's own plan mode on as the person's own click", async () => {
-    const menu = await open();
-    const planMode = await within(menu).findByRole("switch", { name: /^Plan mode/ });
-    await waitFor(() => { expect(planMode).toBeEnabled(); });
-    expect(within(menu).getByText("Claude Code only reads and thinks, and changes nothing until you accept its plan.")).toBeInTheDocument();
-    await userEvent.click(planMode);
-    await waitFor(() => { expect(changes()).toEqual([{ planMode: true }]); });
-    expect(sent[0]?.headers.get(PERSON_CLICK_HEADER)).not.toBeNull();
-  });
-
-  it("offers no plan mode where the agent has none", async () => {
-    hasPlanMode = false;
-    const menu = await open();
-    expect(await within(menu).findByText("Claude Code has no plan mode the app can turn on.")).toBeInTheDocument();
-    expect(within(menu).getByRole("switch", { name: /^Plan mode/ })).toBeDisabled();
-  });
-
   it("starts a new conversation with what was chosen before its first message", async () => {
     const menu = await open(null);
-    const planMode = await within(menu).findByRole("switch", { name: /^Plan mode/ });
-    await waitFor(() => { expect(planMode).toBeEnabled(); });
-    await userEvent.click(planMode);
-    await userEvent.click(within(menu).getByRole("switch", { name: /^Brainstorm first/ }));
+    await userEvent.click(await within(menu).findByRole("combobox", { name: "Add a skill" }));
+    await userEvent.click(await screen.findByRole("option", { name: "ask-first — Ask before planning." }));
+    expect(await within(menu).findByTestId("chosen-skill")).toHaveTextContent("ask-first");
     await userEvent.keyboard("{Escape}");
     await userEvent.type(screen.getByRole("textbox", { name: "Write a message" }), "a sync button{Enter}");
     await waitFor(() => { expect(sent.map(({ url }) => url)).toContain(CHAT_PATHS.messages("s1")); });
-    expect(sent[0]?.body).toMatchObject({ purpose: "plan", projectId: "p1", planMode: true, skills: [BRAINSTORM] });
+    expect(sent[0]?.body).toMatchObject({ purpose: "plan", projectId: "p1", skills: [ASK_FIRST] });
+  });
+
+  it("offers them in a planning conversation only", async () => {
+    session = { ...session, purpose: "assistant", projectId: null };
+    renderWithProviders(<MemoryRouter><ChatView sessionId="s1" place="page" /></MemoryRouter>);
+    expect(await screen.findByText("Ready.")).toBeInTheDocument();
+    expect(screen.queryByTestId("chat-skills")).toBeNull();
+  });
+
+  it("says in the thread which skills the agent works with from there", async () => {
+    events = [{ kind: "skills", skills: [ASK_FIRST, DRAW] }, { kind: "skills", skills: [] }];
+    renderWithProviders(<MemoryRouter><ChatView sessionId="s1" place="page" /></MemoryRouter>);
+    expect(await screen.findByText("Working from here with: ask-first, draw")).toBeInTheDocument();
+    expect(screen.getByText("No chosen skills from here")).toBeInTheDocument();
   });
 
   it("says a chosen skill that is gone is not given to the agent, and takes it off", async () => {
@@ -184,42 +170,5 @@ describe("importing a skill while planning", () => {
     await userEvent.type(within(dialog).getByRole("textbox", { name: "Short name of your copy" }), "ideas-2{Enter}");
     expect(await within(dialog).findByTestId("import-left-out")).toHaveTextContent("out.txt");
     expect(sent.filter(({ url }) => url === SKILL_PATHS.import).map(({ body }) => body)).toEqual([{ text }, { text, as: "ideas-2" }]);
-  });
-});
-
-describe("a plan the agent puts to the person", () => {
-  beforeEach(() => { pending = [{ requestId: "r1", tool: "ExitPlanMode", input: { plan: PLAN }, questions: null, plan: PLAN }]; });
-
-  const card = async () => {
-    renderWithProviders(<MemoryRouter><ChatView sessionId="s1" place="page" /></MemoryRouter>);
-    return screen.findByTestId("chat-plan");
-  };
-
-  it("is read as a plan and accepted", async () => {
-    const shown = await card();
-    expect(within(shown).getByRole("heading", { name: "Sync button" })).toBeInTheDocument();
-    await userEvent.click(within(shown).getByRole("button", { name: "Accept the plan" }));
-    await waitFor(() => { expect(sent[0]?.body).toEqual({ requestId: "r1", decision: "allow" }); });
-  });
-
-  it("goes back with what to change, and is not accepted with words still unsent", async () => {
-    const shown = await card();
-    await userEvent.click(within(shown).getByRole("button", { name: "Ask for changes" }));
-    expect(sent).toEqual([]);
-    expect(within(shown).getByRole("textbox", { name: "What should change?" })).toHaveFocus();
-    await userEvent.keyboard("Smaller button");
-    expect(within(shown).getByRole("button", { name: "Accept the plan" })).toBeDisabled();
-    await userEvent.click(within(shown).getByRole("button", { name: "Send the changes" }));
-    await waitFor(() => { expect(sent[0]?.body).toEqual({ requestId: "r1", decision: "deny", message: "Smaller button" }); });
-  });
-
-  it("stays in the thread once accepted, with how the agent goes on from there", async () => {
-    pending = [];
-    events = [{ kind: "planning", planMode: true, skills: [BRAINSTORM] }, { kind: "plan-accepted", plan: PLAN }, { kind: "planning", planMode: false, skills: [BRAINSTORM] }];
-    renderWithProviders(<MemoryRouter><ChatView sessionId="s1" place="page" /></MemoryRouter>);
-    expect(await screen.findByText("In plan mode from here, working with: brainstorm")).toBeInTheDocument();
-    expect(screen.getByText("You accepted this plan")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Sync button" })).toBeInTheDocument();
-    expect(screen.getByText("Working from here with: brainstorm")).toBeInTheDocument();
   });
 });

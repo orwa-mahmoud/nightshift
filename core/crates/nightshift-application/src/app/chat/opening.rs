@@ -3,7 +3,6 @@
 use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::character::Applied;
 use nightshift_domain::chat::{self as domain, Purpose, State};
-use nightshift_domain::planning::Planning;
 
 use super::{folder_for, now, token, Chat, ChatError, Live, Stored, Summary};
 use crate::app::projects;
@@ -158,7 +157,7 @@ impl Chat {
             created_at: now(),
             character: Applied::default(),
             ask_before: crate::app::settings::ask_before(&self.person_settings()?),
-            planning: Planning::default(),
+            skills: Vec::new(),
         };
         let mut stored = Stored {
             summary,

@@ -4,7 +4,6 @@ import { useAction } from "@shared/catalog/context";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { agentOf } from "../../../test/agents";
 import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { PLAN_ACTIONS } from "./action-keys";
@@ -20,24 +19,22 @@ const Creates = ({ made }: Readonly<{ made: (args: Readonly<Record<string, unkno
   return null;
 };
 
-/** The skills there are to choose from: one of the person's own, and the one Nightshift ships. */
+/** The skills there are to choose from: one of the person's own, and one of a library. */
 const SKILLS = {
-  sources: [{ id: "personal", name: "", kind: "personal", path: "/app/skills", state: "ready", problem: null }, { id: "nightshift", name: "Nightshift", kind: "shipped", path: "/plugin/skills", state: "ready", problem: null }],
+  sources: [{ id: "personal", name: "", kind: "personal", path: "/app/skills", state: "ready", problem: null }, { id: "team", name: "Team", kind: "library", path: "/team/skills", state: "ready", problem: null }],
   skills: [
     { source: "personal", key: "ask-first", description: "Ask before planning.", folder: "/app/skills/ask-first", origin: null },
-    { source: "nightshift", key: "brainstorm", description: "Work an idea out.", folder: "/plugin/skills/brainstorm", origin: null },
+    { source: "team", key: "draw", description: "Draw the flow.", folder: "/team/skills/draw", origin: null },
   ],
   problems: [],
 };
-const CLAUDE = agentOf("claude", [], { title: "Claude Code" });
-const PLANS_ITSELF = { ...CLAUDE, capabilities: { ...CLAUDE.capabilities, chatPlanMode: true } };
 
-const start = (contracts: readonly PlanTemplate[], agent = PLANS_ITSELF) => {
+const start = (contracts: readonly PlanTemplate[]) => {
   const told = { onStart: vi.fn(), onCreated: vi.fn(), onFind: vi.fn(), made: vi.fn() };
   renderWithProviders(
     <>
       <Creates made={told.made} />
-      <NewPlanDialog projectId="p1" onClose={vi.fn()} contracts={contracts} items={ITEMS} agent={agent} onStart={told.onStart} onFind={told.onFind} onCreated={told.onCreated} busy={false} failure={null} />
+      <NewPlanDialog projectId="p1" onClose={vi.fn()} contracts={contracts} items={ITEMS} onStart={told.onStart} onFind={told.onFind} onCreated={told.onCreated} busy={false} failure={null} />
     </>,
   );
   return told;
@@ -55,26 +52,19 @@ describe("NewPlanDialog", () => {
     await userEvent.click(within(dialog).getByRole("combobox", { name: "Plan contract" }));
     await userEvent.click(await screen.findByRole("option", { name: "Lenient — a quick pass" }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Start the conversation" }));
-    expect(onStart).toHaveBeenLastCalledWith({ contract: "lenient", itemTemplate: "recommended", profile: null }, { planMode: false, skills: [] });
+    expect(onStart).toHaveBeenLastCalledWith({ contract: "lenient", itemTemplate: "recommended", profile: null }, []);
   });
 
-  it("starts the conversation the way the person chose to plan", async () => {
+  it("starts the conversation with the skills the person chose", async () => {
     const { onStart } = start(ITEMS);
     const dialog = await screen.findByTestId("new-plan-dialog");
-    await userEvent.click(await within(dialog).findByRole("switch", { name: /^Brainstorm first/ }));
-    await userEvent.click(within(dialog).getByRole("switch", { name: /^Plan mode/ }));
-    await userEvent.click(within(dialog).getByRole("combobox", { name: "Add a skill" }));
-    await userEvent.click(await screen.findByRole("option", { name: "ask-first — Ask before planning." }));
-    expect(within(dialog).getByTestId("planning-skill")).toHaveTextContent("ask-first");
+    for (const name of ["draw — Draw the flow.", "ask-first — Ask before planning."]) {
+      await userEvent.click(await within(dialog).findByRole("combobox", { name: "Add a skill" }));
+      await userEvent.click(await screen.findByRole("option", { name }));
+    }
+    expect(within(dialog).getAllByTestId("chosen-skill").map((row) => row.dataset.key)).toEqual(["draw", "ask-first"]);
     await userEvent.click(within(dialog).getByRole("button", { name: "Start the conversation" }));
-    expect(onStart).toHaveBeenCalledWith(null, { planMode: true, skills: [{ source: "nightshift", key: "brainstorm" }, { source: "personal", key: "ask-first" }] });
-  });
-
-  it("offers no plan mode with an agent that has none, and says so", async () => {
-    start(ITEMS, CLAUDE);
-    const dialog = await screen.findByTestId("new-plan-dialog");
-    expect(within(dialog).getByRole("switch", { name: /^Plan mode/ })).toBeDisabled();
-    expect(within(dialog).getByText("Claude Code has no plan mode the app can turn on.")).toBeInTheDocument();
+    expect(onStart).toHaveBeenCalledWith(null, [{ source: "team", key: "draw" }, { source: "personal", key: "ask-first" }]);
   });
 
   it("creates a plan from its name alone and hands on the plan it made", async () => {

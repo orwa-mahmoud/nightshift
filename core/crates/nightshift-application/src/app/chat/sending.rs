@@ -167,7 +167,7 @@ impl Chat {
         };
         let brief = [
             self.act(id, needs_handoff)?,
-            self.tell_planning(id, needs_handoff)?,
+            self.tell_skills(id, needs_handoff)?,
             stopped,
         ]
         .into_iter()

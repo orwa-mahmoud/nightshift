@@ -1,17 +1,19 @@
 import type { PendingAsk, PermissionDecision, TranscriptEntry } from "@contracts/chat";
 import { PERMISSION_DECISIONS } from "@contracts/chat";
-import { NAMESPACES } from "@core/constants";
+import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Button, Code, Group, Paper, Radio, Stack, Text, Textarea } from "@mantine/core";
 import { useAgentTitle } from "@shared/agents/use-agents";
+import { reportUnexplained, useFailureText } from "@shared/api/failure";
 import { useFormat } from "@shared/format";
 import { StateView } from "@shared/ui/StateView";
+import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { IconMessageQuestion, IconTerminal2 } from "@tabler/icons-react";
 import { AskFrame } from "@shared/approval/AskFrame";
+import { answerAsk } from "@shared/chat/api";
 import { CallFields, EditLines, fieldsOf } from "./CallInput";
 import { diffLines, editOf, toolKind } from "./tool-call";
-import { useAnswer } from "./use-answer";
 import { useToolName } from "./use-tool-name";
 import { ReadAloudButton } from "./voice/ReadAloud";
 
@@ -138,9 +140,24 @@ const QuestionField = ({ question: { question, options, other }, onAnswer }: Rea
 export const AskCard = ({ sessionId, ask, agent }: Readonly<{ sessionId: string; ask: PendingAsk; agent: string }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   const nameOf = useToolName();
+  const failure = useFailureText();
+  const queryClient = useQueryClient();
   const [chosen, setChosen] = useState<Record<string, string>>({});
-  const { send: answerWith, sent, error } = useAnswer(sessionId, ask.requestId);
-  const send = (decision: PermissionDecision) => { answerWith(decision, ask.questions !== null && decision === PERMISSION_DECISIONS.allow ? { answers: chosen } : {}); };
+  const [error, setError] = useState<string | null>(null);
+  /** The answer on its way, so a second press sends nothing twice. */
+  const [sent, setSent] = useState<PermissionDecision | null>(null);
+  const send = (decision: PermissionDecision) => {
+    setError(null);
+    setSent(decision);
+    answerAsk(sessionId, { requestId: ask.requestId, decision, ...(ask.questions !== null && decision === PERMISSION_DECISIONS.allow ? { answers: chosen } : {}) }).then(
+      () => void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSession(sessionId) }),
+      (cause: unknown) => {
+        reportUnexplained(cause, "chat.answer");
+        setError(failure(cause));
+        setSent(null);
+      },
+    );
+  };
   const answer = (decision: PermissionDecision) => ({ loading: sent === decision, disabled: sent !== null, onClick: () => { send(decision); } });
   const questions = ask.questions;
   const isUnanswered = questions?.some(({ question }) => (chosen[question] ?? "").trim() === "") === true;

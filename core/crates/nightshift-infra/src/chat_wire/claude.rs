@@ -51,8 +51,6 @@ pub struct Launch<'a> {
     pub model: Option<&'a str>,
     pub effort: Option<&'a str>,
     pub resume: Option<&'a str>,
-    /// Whether the session starts in the CLI's own plan mode.
-    pub plan_mode: bool,
     /// Folders beside the working one the agent reads, such as the one the conversation's
     /// attachments are kept in.
     pub add_dirs: &'a [String],
@@ -92,9 +90,6 @@ pub fn arguments(l: &Launch) -> Vec<String> {
     if let Some(r) = l.resume {
         args.extend(["--resume".to_owned(), r.to_owned()]);
     }
-    if l.plan_mode {
-        args.extend(["--permission-mode".to_owned(), PLAN_MODE.to_owned()]);
-    }
     for dir in l.add_dirs {
         args.extend(["--add-dir".to_owned(), dir.clone()]);
     }
@@ -133,34 +128,6 @@ pub fn user_message(message: &Outgoing) -> String {
 #[must_use]
 pub fn interrupt() -> Value {
     json!({ "type": "control_request", "request_id": "nightshift-stop", "request": { "subtype": "interrupt" } })
-}
-
-/// The permission mode in which the CLI reads and plans, and changes nothing.
-const PLAN_MODE: &str = "plan";
-/// The permission mode in which the CLI asks before anything its settings do not already allow.
-const DEFAULT_MODE: &str = "default";
-
-/// The stream-json request that puts the session in the CLI's plan mode, or back in the mode that
-/// asks. It takes effect at once, in the middle of a turn too.
-#[must_use]
-pub fn set_plan_mode(on: bool) -> Value {
-    let mode = if on { PLAN_MODE } else { DEFAULT_MODE };
-    json!({ "type": "control_request", "request_id": "nightshift-mode", "request": { "subtype": "set_permission_mode", "mode": mode } })
-}
-
-/// Whether the session is in the CLI's plan mode, when a line says which mode it is in: the one
-/// that opens a turn, and the one that follows a change, such as an accepted plan.
-#[must_use]
-pub fn plan_mode(line: &str) -> Option<bool> {
-    const FIELD: &str = "permissionMode";
-    if !line.contains(FIELD) {
-        return None;
-    }
-    let data: Value = serde_json::from_str(line).ok()?;
-    if data["type"] != "system" || from_subagent(&data) {
-        return None;
-    }
-    data[FIELD].as_str().map(|mode| mode == PLAN_MODE)
 }
 
 fn text_of(content: &Value) -> String {
@@ -518,10 +485,8 @@ mod tests {
             model: Some("sonnet"),
             effort: Some("high"),
             resume: Some("host-123"),
-            plan_mode: false,
             add_dirs: &[],
         });
-        assert!(args.iter().all(|a| a != "--permission-mode"));
         let after = |flag: &str| args[args.iter().position(|a| a == flag).unwrap() + 1].clone();
         assert_eq!(
             after("--permission-prompt-tool"),
@@ -554,45 +519,6 @@ mod tests {
             "Bearer secret"
         );
         assert_eq!(config["mcpServers"]["nightshift"]["timeout"], 86_400_000);
-    }
-
-    #[test]
-    fn the_plan_mode_is_a_flag_at_the_start_and_a_request_while_it_runs() {
-        let args = super::arguments(&super::Launch {
-            server: "nightshift",
-            permission_tool: "permission",
-            mcp_config_file: "/t.json",
-            instructions_file: "/i.md",
-            model: None,
-            effort: None,
-            resume: None,
-            plan_mode: true,
-            add_dirs: &["/skills/ask".to_owned()],
-        });
-        let flag = args.iter().position(|a| a == "--permission-mode").unwrap();
-        assert_eq!(args[flag + 1], "plan");
-        for (on, mode) in [(true, "plan"), (false, "default")] {
-            let asked = super::set_plan_mode(on);
-            assert_eq!(asked["type"], "control_request");
-            assert_eq!(asked["request"]["subtype"], "set_permission_mode");
-            assert_eq!(asked["request"]["mode"], mode);
-        }
-    }
-
-    #[test]
-    fn a_line_says_which_mode_the_session_is_in_only_when_the_cli_itself_says_it() {
-        // The lines Claude Code 2.1.358 prints as a turn begins and once a plan is accepted.
-        let begun = r#"{"type":"system","subtype":"init","permissionMode":"plan"}"#;
-        let accepted =
-            r#"{"type":"system","subtype":"status","status":null,"permissionMode":"default"}"#;
-        assert_eq!(super::plan_mode(begun), Some(true));
-        assert_eq!(super::plan_mode(accepted), Some(false));
-        let quoted = r#"{"type":"assistant","message":{"content":[{"type":"text","text":"\"permissionMode\": \"plan\""}]}}"#;
-        assert_eq!(super::plan_mode(quoted), None);
-        assert_eq!(
-            super::plan_mode(r#"{"type":"system","subtype":"status"}"#),
-            None
-        );
     }
 
     #[test]

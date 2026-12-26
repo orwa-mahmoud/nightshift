@@ -14,7 +14,7 @@ import { type StubRequest, stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { ChatView } from "./ChatView";
 
-const SESSION: SessionDetail["session"] = { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "plan", projectId: "p1", shiftId: null, title: "Plan the export", state: "idle", askBefore: "writes", planMode: false, skills: [], createdAt: "2026-12-13T05:00:00Z", character: { character: null, from: null } };
+const SESSION: SessionDetail["session"] = { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "plan", projectId: "p1", shiftId: null, title: "Plan the export", state: "idle", askBefore: "writes", skills: [], createdAt: "2026-12-13T05:00:00Z", character: { character: null, from: null } };
 const DETAIL: SessionDetail = { session: SESSION, entries: [], pending: [], events: [], lastSeq: 0, turn: 0, partial: "", thinking: "", queue: { revision: 0, mode: "each", messages: [] } };
 
 const attachment = (over: Partial<ChatAttachment>): ChatAttachment => ({

@@ -189,14 +189,6 @@ pub fn chat_compact(host: &str) -> Option<Compact> {
     }
 }
 
-/// Whether `host`'s conversations have a plan mode of the agent's own that the app can turn on and
-/// off, from its descriptor's `CHAT_PLAN_MODE`: the agent reads and plans, and changes nothing until
-/// the person accepts its plan.
-#[must_use]
-pub fn chat_plan_mode(host: &str) -> bool {
-    chat(host).is_some() && hosts::field(host, "CHAT_PLAN_MODE").as_deref() == Some("1")
-}
-
 /// Whether `host` forks one of its conversations through an earlier turn, from its descriptor's
 /// `CHAT_FORK`. A host that does not is given the history up to that point instead.
 #[must_use]
@@ -428,7 +420,6 @@ fn offers_json(host: &str) -> Value {
             "pluginInstall": set("PLUGIN_INSTALL"),
             "chatEffort": o.chat_effort.key(), "shiftEffort": o.worker_effort.key(),
             "chatCompact": o.chat && chat_compact(host).is_some(),
-            "chatPlanMode": chat_plan_mode(host),
         })
     })
 }

@@ -6,12 +6,12 @@
 mod asking;
 pub mod attachments;
 mod characters;
+mod chosen;
 mod doors;
 mod events;
 mod left;
 pub mod line;
 mod opening;
-mod planning;
 mod process;
 mod reading;
 mod removing;
@@ -31,11 +31,10 @@ use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::attachment::Outgoing;
 use nightshift_domain::character::{self, Applied, Book, Scope};
 use nightshift_domain::chat::{self as domain, Answer, Event, Purpose, State, QUESTION_TOOL};
+use nightshift_domain::chosen_skills::{self, Chosen};
 use nightshift_domain::delegation::AskBefore;
-use nightshift_domain::planning::{Chosen, Planning};
 use nightshift_domain::skill::SkillRef;
 use nightshift_infra::app_store::{AppStore, Lazy};
-pub use planning::PlanningChange;
 pub use scheduled::{scheduled_message, ChatPrompts};
 use serde_json::{json, Value};
 
@@ -112,8 +111,8 @@ pub struct Summary {
     pub character: Applied,
     /// Which of its agent's changes to Nightshift's records the person is asked about first.
     pub ask_before: AskBefore,
-    /// The skills the person chose for it, and whether its agent is in its own plan mode.
-    pub planning: Planning,
+    /// The skills the person chose for it, in the order they were chosen.
+    pub skills: Vec<SkillRef>,
 }
 
 impl Summary {
@@ -125,8 +124,7 @@ impl Summary {
             "effort": self.effort, "purpose": self.purpose.key(),
             "projectId": self.project_id, "shiftId": self.shift_id, "title": self.title, "state": self.state.key(), "createdAt": self.created_at,
             "character": self.character.to_json(), "askBefore": self.ask_before.key(),
-            "planMode": self.planning.plan_mode,
-            "skills": self.planning.skills.iter().map(SkillRef::to_json).collect::<Vec<_>>(),
+            "skills": chosen_skills::to_json(&self.skills),
         })
     }
 
@@ -150,7 +148,7 @@ impl Summary {
             ask_before: s("askBefore")
                 .and_then(|key| AskBefore::from_key(&key))
                 .unwrap_or(asks),
-            planning: Planning::from_json(v),
+            skills: chosen_skills::from_json(&v["skills"]),
         })
     }
 }
@@ -656,9 +654,6 @@ impl Chat {
             l.stored.summary.connection = seat.connection;
             l.stored.summary.model = seat.model;
             l.stored.summary.effort = seat.effort;
-            // A plan mode is the agent's own: one that has none is not in it.
-            l.stored.summary.planning.plan_mode &=
-                crate::host_registry::chat_plan_mode(&l.stored.summary.host);
             l.stored.summary.state = State::Idle;
             l.stored.clone()
         };

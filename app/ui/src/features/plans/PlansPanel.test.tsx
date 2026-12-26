@@ -14,10 +14,10 @@ import { PlansPanel } from "./PlansPanel";
 
 const PROJECT = "p1";
 
-/** The skill Nightshift ships, the only one there is. */
+/** The one skill there is to choose. */
 const SKILLS = {
-  sources: [{ id: "nightshift", name: "Nightshift", kind: "shipped", path: "/plugin/skills", state: "ready", problem: null }],
-  skills: [{ source: "nightshift", key: "brainstorm", description: "Work an idea out.", folder: "/plugin/skills/brainstorm", origin: null }],
+  sources: [{ id: "personal", name: "", kind: "personal", path: "/app/skills", state: "ready", problem: null }],
+  skills: [{ source: "personal", key: "ask-first", description: "Ask before planning.", folder: "/app/skills/ask-first", origin: null }],
   problems: [],
 };
 
@@ -46,7 +46,7 @@ describe("the New plan window of a project", () => {
       if (url.endsWith("/plans")) return Response.json({ plans: [] });
       if (url.endsWith("/contract-templates")) return templatesFail ? Response.json({ error: ERROR_CODES.internal }, { status: HTTP_STATUS.internalError }) : Response.json({ contracts: [], items: [], profiles: [] });
       if (url.endsWith("/api/agents")) return Response.json(overviewOf(["claude"]));
-      if (url.endsWith("/api/agents/claude")) return Response.json({ ...agentOf("claude"), capabilities: { ...agentOf("claude").capabilities, chatPlanMode: true } });
+      if (url.endsWith("/api/agents/claude")) return Response.json(agentOf("claude"));
       if (url === SKILL_PATHS.skills) return Response.json(SKILLS);
       return Response.json({});
     });
@@ -54,16 +54,14 @@ describe("the New plan window of a project", () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
-  it("starts the conversation in the agent's plan mode with the brainstorm skill, and leaves the plan room for later", async () => {
+  it("starts the conversation in the plan room with the chosen skill", async () => {
     const dialog = await openWindow();
-    await userEvent.click(await dialog.findByRole("switch", { name: /^Brainstorm first/ }));
-    const planMode = dialog.getByRole("switch", { name: /^Plan mode/ });
-    await waitFor(() => { expect(planMode).toBeEnabled(); });
-    await userEvent.click(planMode);
+    await userEvent.click(await dialog.findByRole("combobox", { name: "Add a skill" }));
+    await userEvent.click(await screen.findByRole("option", { name: "ask-first — Ask before planning." }));
     await userEvent.click(dialog.getByRole("button", { name: "Start the conversation" }));
     await waitFor(() => { expect(sent).toHaveLength(2); });
-    expect(sent[0]).toEqual({ host: "claude", purpose: "plan", projectId: PROJECT, planMode: true, skills: [{ source: "nightshift", key: "brainstorm" }] });
-    expect(sent[1]).toEqual({ text: expect.stringContaining("without opening the plan room yet") as string });
+    expect(sent[0]).toEqual({ host: "claude", purpose: "plan", projectId: PROJECT, skills: [{ source: "personal", key: "ask-first" }] });
+    expect(sent[1]).toEqual({ text: expect.stringContaining("Open the plan room") as string });
   });
 
   it.each([

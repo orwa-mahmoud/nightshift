@@ -105,8 +105,6 @@ export interface AgentCapabilities {
   readonly shiftEffort: EffortSupport;
   /** Whether a conversation with the app can be compacted on request. */
   readonly chatCompact: boolean;
-  /** Whether a conversation with the app can be put in the agent's own plan mode. */
-  readonly chatPlanMode: boolean;
 }
 
 export interface AgentInfo {

@@ -41,22 +41,17 @@ With nobody to discuss with, no room opens. A headless or scheduled run, or an a
 decide everything and ask nothing, writes the plan, notes the choices it made for you and why, and
 stops there. The plan waits for your review, and it can be started at any time.
 
-## Plan in the app
+## Skills for a planning conversation
 
-**Plans → New plan** starts a planning conversation with an agent. The window, and the light bulb beside
-the message box once you are talking, choose how it plans:
+**Plans → New plan** in the app starts a planning conversation with an agent. The window, and the light bulb
+beside the message box once you are talking, choose the skills it works with: add any of
+[your skills](characters.md#skills), or **Import** one you do not have here yet. They work with every agent, beside
+what the plan room asks.
 
-- **Brainstorm first** gives the agent Nightshift's `brainstorm` skill: it asks one question at a time,
-  compares a few ways that really differ, and settles the design with you before it writes the plan. In a
-  terminal the same skill is `/nightshift:brainstorm`.
-- **Plan mode** is the agent's own. It only reads and thinks, then shows you its plan in the
-  conversation: accept it, or say what to change. An accepted plan is written as a plan of the project;
-  nothing is built. Claude Code has a plan mode the app can turn on; for the other agents the switch is off and says so.
-- **Skills** adds any of [your skills](characters.md#skills), and **Import** brings in one you do not have
-  here yet. The agent gets each skill's instructions with your next message, and is told when you take one off.
-
-The choices belong to the conversation: they are there when you open it again, and a conversation carried on
-from an earlier message keeps them. Moving it to an agent without a plan mode ends the plan mode.
+The agent gets each skill's instructions with your next message, and is told when you take one off. Where
+a skill says to write a plan of its own, to commit or to build, the agent writes what you agreed into the Nightshift
+plan instead. The choice belongs to the conversation: it is there when you open it again, and a conversation
+carried on from an earlier message keeps it.
 
 ## The planning discussion
 

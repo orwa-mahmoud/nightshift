@@ -45,3 +45,7 @@ export const refreshSkills = async (queryClient: QueryClient, after?: SkillsResp
 
 /** Two references to the same skill. */
 export const sameSkill = (left: SkillRef, right: SkillRef): boolean => left.source === right.source && left.key === right.key;
+
+/** `skills` with `skill` at their end; one that is there already keeps its place. */
+export const withSkill = (skills: readonly SkillRef[], { source, key }: SkillRef): readonly SkillRef[] =>
+  skills.some((each) => sameSkill(each, { source, key })) ? skills : [...skills, { source, key }];

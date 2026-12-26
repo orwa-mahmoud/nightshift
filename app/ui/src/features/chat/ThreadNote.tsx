@@ -8,7 +8,6 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { ApprovalNote } from "./ApprovalNote";
 import type { ThreadItem } from "./chat-thread";
-import { PlanText } from "./PlanCard";
 import { SignInNote } from "./SignInNote";
 import { TrustNote } from "./TrustNote";
 
@@ -28,7 +27,7 @@ interface Names {
 }
 
 /** What a plain note says: the part that switched, that the turn was interrupted or failed, or its own text. */
-const noteText = (t: ChatT, item: Exclude<NoteItem, { note: "compaction" | "character" | "rewind" | "signIn" | "trust" | "approval" | "planning" | "plan" }>, names: Names): string => {
+const noteText = (t: ChatT, item: Exclude<NoteItem, { note: "compaction" | "character" | "rewind" | "signIn" | "trust" | "approval" | "skills" }>, names: Names): string => {
   const named = (value: string) => {
     if (value === "") return t("thread.theDefault");
     if (item.note !== "switch") return value;
@@ -73,29 +72,13 @@ const CharacterNote = ({ item }: Readonly<{ item: Extract<NoteItem, { note: "cha
   );
 };
 
-/** How the agent plans from here: in its plan mode or out of it, and with which skills. */
-const PlanningNote = ({ item: { planMode, skills } }: Readonly<{ item: Extract<NoteItem, { note: "planning" }> }>) => {
+/** The chosen skills the agent works with from here. */
+const SkillsNote = ({ item: { skills } }: Readonly<{ item: Extract<NoteItem, { note: "skills" }> }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
-  const names = { skills: skills.map(({ key }) => key).join(", ") };
-  const withSkills = planMode ? "both" : "skills";
-  const alone = planMode ? "planMode" : "none";
   return (
-    <Text size="xs" c="dimmed" data-testid="chat-note" data-note="planning" style={{ overflowWrap: "anywhere" }}>
-      {t(`thread.planning.${skills.length === 0 ? alone : withSkills}`, names)}
+    <Text size="xs" c="dimmed" data-testid="chat-note" data-note="skills" style={{ overflowWrap: "anywhere" }}>
+      {skills.length === 0 ? t("thread.skills.none") : t("thread.skills.chosen", { skills: skills.map(({ key }) => key).join(", ") })}
     </Text>
-  );
-};
-
-/** The plan the person accepted, kept in full: it is what the agent goes on from. */
-const AcceptedPlan = ({ plan, links }: Readonly<{ plan: string; links: BlockContext }>) => {
-  const { t } = useTranslation(NAMESPACES.chat);
-  return (
-    <details open data-testid="chat-note" data-note="plan">
-      <Text component="summary" size="xs" c="dimmed" style={{ cursor: "pointer" }} mb={4}>
-        {t("plan.accepted")}
-      </Text>
-      <PlanText plan={plan} links={links} />
-    </details>
   );
 };
 
@@ -125,8 +108,7 @@ export const ThreadNote = ({ item, host, connection, links, onOpenSession }: Rea
   if (item.note === "trust") return <TrustNote host={host} folder={item.folder} command={item.command} />;
   if (item.note === "character") return <CharacterNote item={item} />;
   if (item.note === "approval") return <ApprovalNote item={item} />;
-  if (item.note === "planning") return <PlanningNote item={item} />;
-  if (item.note === "plan") return <AcceptedPlan plan={item.plan} links={links} />;
+  if (item.note === "skills") return <SkillsNote item={item} />;
   if (item.note === "rewind") {
     return (
       <Text size="xs" c="dimmed" data-testid="chat-note" data-note="rewind" data-how={item.how} style={{ overflowWrap: "anywhere" }}>
