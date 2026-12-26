@@ -13,7 +13,8 @@ details are.
 
 1. Read the whole list and judge which features cover the question, or could when used another way. The
    owner's words are rarely the words used here, so go by what they want to reach.
-2. Open the details of only those, and check there before you promise an option, a limit or a command.
+2. Open the details of only those, at the pointers after the arrow, before you promise an option, a limit or a
+   command. One pointer is often enough. Search nothing else: not the source, not another copy of the plugin.
 3. Answer in the owner's words: what to do, in the app or by asking the agent, and what it does not do.
    Say "Nightshift does not have this" only after steps 1 and 2, name the closest feature, and only then
    talk about building it.
@@ -103,7 +104,8 @@ Reading and answering changes nothing. Do what the feature does only when the ow
 - **keeps-working** — A session cannot end while an item is open, unless the owner stops it or its time is up.
   → skill nightshift, docs how-it-works.md
 - **recovery** — A watchman revives a shift after a crash, an outage or a usage limit that has reset, and continues
-  the same conversation where it can. → docs how-it-works.md, settings `watchMinutes`, `watchAfterUsageLimit`,
+  the same conversation where it can. Work stops while the computer is off; after a restart, Start goes on with the
+  shift where it was. → docs how-it-works.md, settings `watchMinutes`, `watchAfterUsageLimit`,
   `watchLimitMaxWaitHours`
 - **stop-and-pause** — Stops a shift, or one of its agents, and keeps everything for going on later.
   → skill stop, `ns stop-shift --help`, app: the shift's page
@@ -116,7 +118,8 @@ Reading and answering changes nothing. Do what the feature does only when the ow
 - **checks** — The project's own test, lint and build commands run never, once at the end, after each item, or
   every few items or minutes. → `ns plan-settings --help`, ref compose/gates-catalog.md
 - **guards** — Forbids commands, tools, folders, secrets in commits or a wrong commit e-mail during a shift, and
-  chooses what it may do with sudo, containers, global packages, daemons and external services.
+  chooses what it may do with sudo, containers, global packages, daemons and external services. It reads the
+  commands and is no sandbox; `protectedDirs` keeps Git, not every edit, away from a folder.
   → settings `forbiddenCommands`, `toolDeny`, `protectedDirs`, `neverCommitPatterns`, `expectedEmail`, `elevation`
 - **messages** — Sends a running shift a question or an instruction, answered in the same place.
   → `ns send-message --help`, app: the shift's page
@@ -135,7 +138,8 @@ Reading and answering changes nothing. Do what the feature does only when the ow
   each can do and its models. → `ns hosts --help`, docs install.md, app: Agents
 - **connections** — An agent can work on its subscription, an API key or a connection of the owner's own, with
   models added by hand. Keys stay in the system keychain. → `ns hosts --help`, app: Agents
-- **custom-agents** — Any other command-line agent can build or review items. → setting `agents.custom`,
+- **custom-agents** — Any other command-line agent can build, review or judge items, started by a command the owner
+  writes. It cannot be the Coordinator, and has no guards or recovery. → setting `agents.custom`,
   `ns start-agent --help`
 - **who-does-what** — Sets the agent, model and effort of the Coordinator, Builder and Reviewer for a project, a
   plan or one item, and what takes over when one fails or runs out of usage. → `ns agents --help`, docs agents.md
@@ -155,7 +159,8 @@ Reading and answering changes nothing. Do what the feature does only when the ow
 - **parked-decisions** — A question only the owner can answer is written down with the default the shift used, so
   work goes on. Approve, reject, answer, put off or turn it into work of a plan, one or many at once.
   → `ns decide --help`, ref shift/park-and-draft.md, app: Decisions
-- **ask-live** — Puts such a question on the owner's screen or phone and waits a set time before the default holds.
+- **ask-live** — Puts such a question on the owner's screen in the app, with any agent, or on their phone, with Claude
+  Code and its Remote Control, and waits a set time before the default holds.
   → `ns ask-owner --help`, setting `askOwner`, docs knobs.md
 - **snags** — Findings of every shift with how each was closed; an open one can become a draft.
   → `ns snag --help`, app: a project's Findings
