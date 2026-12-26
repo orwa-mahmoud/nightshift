@@ -1,4 +1,5 @@
 import type { PlanProfile, PlanTemplate } from "@contracts/plans";
+import type { SkillRef } from "@contracts/skills";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Button, Group, NumberInput, Paper, SegmentedControl, Select, Stack, Text, TextInput } from "@mantine/core";
 import { isRecord } from "@shared/catalog/arguments";
@@ -7,6 +8,9 @@ import { TeammatesLack } from "@shared/catalogs/TeammatesLack";
 import { useNameTaken } from "@shared/plans/use-plans";
 import { PermissionsNote } from "@shared/settings/PermissionsNote";
 import { PROJECT_SETTINGS } from "@shared/settings/rules";
+import { withSkill } from "@shared/skills/api";
+import { ChosenSkills } from "@shared/skills/ChosenSkills";
+import { ImportSkillDialog } from "@shared/skills/ImportSkillDialog";
 import { Dialog } from "@shared/ui/Dialog";
 import { StateView } from "@shared/ui/StateView";
 import { IconMessages, IconSparkles } from "@tabler/icons-react";
@@ -84,6 +88,25 @@ const FindWay = ({ about, busy, failure, onFind }: Readonly<{ about: string; bus
   );
 };
 
+/** The way that talks the plan through with an agent, and the skills that conversation works with. */
+const AgentWay = ({ busy, failure, onStart }: Readonly<{ busy: boolean; failure: string | null; onStart: (skills: readonly SkillRef[]) => void }>) => {
+  const { t } = useTranslation(NAMESPACES.plans);
+  const [skills, setSkills] = useState<readonly SkillRef[]>([]);
+  const [importing, setImporting] = useState(false);
+  return (
+    <Way title={t("new.agent.title")} about={t("new.agent.about")}>
+      <ChosenSkills skills={skills} busy={busy} onSkills={setSkills} onImport={() => { setImporting(true); }} />
+      <ImportSkillDialog opened={importing} onClose={() => { setImporting(false); }} onImported={(skill) => { setSkills((now) => withSkill(now, skill)); }} />
+      {failure !== null && <StateView state={{ kind: "failed", message: failure }} />}
+      <Group justify="flex-end">
+        <Button leftSection={<IconMessages size={16} />} loading={busy} onClick={() => { onStart(skills); }}>
+          {t("new.agent.go")}
+        </Button>
+      </Group>
+    </Way>
+  );
+};
+
 /**
  * The ways to begin: talking a plan through with an agent, writing it by hand from a name, or
  * letting an agent find the work. A plan starts from the profile, plan contract and plan item
@@ -98,8 +121,8 @@ export const NewPlanDialog = ({ projectId, onClose, contracts, items, profiles =
   profiles?: readonly PlanProfile[];
   /** Reads the catalogs again; given when they could not be read, so there is nothing to pick from. */
   onReadAgain?: (() => void) | undefined;
-  /** Plan with an agent; null when every catalog has one entry, so there was nothing to pick. */
-  onStart: (picks: PlanPicks | null) => void;
+  /** Plan with an agent and the chosen skills; the picks are null when every catalog has one entry, so there was nothing to pick. */
+  onStart: (picks: PlanPicks | null, skills: readonly SkillRef[]) => void;
   /** Have an agent find the work. */
   onFind: (request: FindRequest) => void;
   /** The plan written by hand is there, with no items yet. */
@@ -154,14 +177,7 @@ export const NewPlanDialog = ({ projectId, onClose, contracts, items, profiles =
             {t("new.choose.missing")}
           </Alert>
         )}
-        <Way title={t("new.agent.title")} about={t("new.agent.about")}>
-          {failure !== null && !finding && <StateView state={{ kind: "failed", message: failure }} />}
-          <Group justify="flex-end">
-            <Button leftSection={<IconMessages size={16} />} loading={busy && !finding} onClick={() => { setFinding(false); onStart(picks); }}>
-              {t("new.agent.go")}
-            </Button>
-          </Group>
-        </Way>
+        <AgentWay busy={busy && !finding} failure={finding ? null : failure} onStart={(skills) => { setFinding(false); onStart(picks, skills); }} />
         <Way title={t("new.hand.title")} about={t("new.hand.about")}>
           <form onSubmit={(event) => { event.preventDefault(); if (name.trim() !== "" && !taken) create(); }}>
             <Stack gap="sm">

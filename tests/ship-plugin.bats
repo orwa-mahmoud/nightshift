@@ -185,6 +185,24 @@ no_core() { printf '# Changelog\n\n## 1.0.1\n\n* run core 0.2.0 ([abc](x))\n' >C
   [ ! -e "$HUB/merges" ]
 }
 
+# The history a changelog grows into: more than a pipe holds, below the release's own line.
+long_changelog() {
+  awk 'BEGIN { for (i = 0; i < 6000; i++) print "* an earlier change of an earlier release, number " i }' >>CHANGELOG.md
+}
+
+@test "a release is found in a changelog longer than a pipe holds, before it is merged and after" {
+  plugin_release long_changelog
+  run "$SCRIPT" release 0.3.0
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ -e "$HUB/merges" ]
+  rm "$HUB/merges"
+  git merge -q --ff-only release && git push -q origin main
+  on_hub "$PLUGIN" closed '"2026-01-01T00:00:00Z"' "$COMMIT"
+  run "$SCRIPT" release 0.3.0
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ ! -e "$HUB/merges" ]
+}
+
 @test "the pull request that names the screens is merged at the commit the release made" {
   on_hub release/screens-0.4.0 open null made
   run "$SCRIPT" screens 0.4.0 made

@@ -11,6 +11,7 @@ use nightshift_application::app::mcp;
 use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::chat::Purpose;
 use nightshift_domain::delegation::AskBefore;
+use nightshift_domain::skill::SkillRef;
 
 use super::delegations::by_person;
 use super::{internal, Call};
@@ -228,7 +229,20 @@ fn start(shared: &Shared, call: &Call) -> Answer {
         Ok(asks) => asks,
         Err(a) => return a,
     };
-    let started = || shared.chat.start_on(&seat, purpose, project, shift);
+    let skills = match chosen_skills(&b) {
+        Ok(skills) => skills.unwrap_or_default(),
+        Err(a) => return a,
+    };
+    if let Err(e) = shared.chat.check_skills(&skills, &[]) {
+        return failed(e);
+    }
+    let started = || {
+        let started = shared.chat.start_on(&seat, purpose, project, shift)?;
+        if skills.is_empty() {
+            return Ok(started);
+        }
+        shared.chat.choose_skills(&started.id, skills)
+    };
     let Some(asks) = asks else {
         return summary(started());
     };
@@ -249,6 +263,22 @@ fn ask_before(v: &Value) -> Result<AskBefore, Answer> {
             values("APPROVAL_POLICIES").join(", ")
         ))
     })
+}
+
+/// The skills a body chooses for a conversation, all of them; `None` when it names none.
+fn chosen_skills(b: &Value) -> Result<Option<Vec<SkillRef>>, Answer> {
+    match b.get("skills") {
+        None => Ok(None),
+        Some(Value::Array(all)) => all
+            .iter()
+            .map(|s| {
+                SkillRef::from_json(s)
+                    .ok_or_else(|| invalid("each of skills names its source and its key"))
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .map(Some),
+        Some(_) => Err(invalid("skills is a list of skills")),
+    }
 }
 
 /// A part of a change: absent when it stays, null for the host's own default, else text.
@@ -279,6 +309,14 @@ fn change(shared: &Shared, id: &str, call: &Call) -> Answer {
             Ok(asks) => by_person(call, || summary(shared.chat.ask_before(id, asks))),
             Err(a) => a,
         };
+    }
+    match chosen_skills(&b) {
+        Err(a) => return a,
+        Ok(None) => {}
+        Ok(Some(_)) if b.as_object().is_some_and(|o| o.len() != 1) => {
+            return invalid("skills are changed on their own");
+        }
+        Ok(Some(skills)) => return summary(shared.chat.choose_skills(id, skills)),
     }
     let host = match b.get("host") {
         None => None,

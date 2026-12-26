@@ -34,6 +34,7 @@ pub mod carry;
 pub mod catalog;
 pub mod character;
 pub mod chat;
+pub mod chosen_skills;
 pub mod cksum;
 pub mod cleanup;
 pub mod closest;

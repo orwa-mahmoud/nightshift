@@ -4,12 +4,13 @@ import { Button, Group, Stack, Text } from "@mantine/core";
 import { Dialog } from "@shared/ui/Dialog";
 import { FindField, isFound } from "@shared/ui/FindField";
 import { useSkills } from "@shared/skills/api";
+import { ImportSkillDialog } from "@shared/skills/ImportSkillDialog";
 import { PageAction } from "@shared/ui/PageActions";
 import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
 import { useUnsaved } from "@shared/ui/use-unsaved";
-import { IconPlus } from "@tabler/icons-react";
+import { IconDownload, IconPlus } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSourceName } from "@shared/skills/choices";
@@ -55,6 +56,7 @@ export const SkillLibrary = () => {
   const { t: tCommon } = useTranslation();
   const skills = useSkills();
   const [editing, setEditing] = useState<SkillEditing | null>(null);
+  const [importing, setImporting] = useState(false);
   const { setTyped, done, close, question } = useUnsaved(() => { setEditing(null); });
   const [sought, setSought] = useState("");
   const listing = skills.data;
@@ -70,6 +72,7 @@ export const SkillLibrary = () => {
               {t("skills.intro")}
             </Text>
             <PageAction label={t("skills.new")} icon={<IconPlus size={16} />} onClick={() => { setEditing({ kind: "new" }); }} />
+            <PageAction label={t("skills.import.title")} icon={<IconDownload size={16} />} onClick={() => { setImporting(true); }} />
             <Stack gap={6}>
               <Text size="sm" fw={500}>
                 {t("skills.listLabel")}
@@ -108,6 +111,7 @@ export const SkillLibrary = () => {
           </Stack>
         )}
       </QueryState>
+      <ImportSkillDialog opened={importing} onClose={() => { setImporting(false); }} />
       <Dialog opened={editing !== null} onClose={close} title={editing === null ? "" : titleOf(editing)} size="lg">
         {editing !== null && <SkillForm editing={editing} taken={listing?.skills ?? []} onOpen={(skill) => { setEditing({ kind: "open", skill }); }} onTyped={setTyped} onDone={done} onCancel={close} />}
       </Dialog>

@@ -14,9 +14,11 @@ import type {
   RewindResponse,
   SendMessageRequest,
   SessionDetail,
+  SessionSkillsRequest,
   StartSessionRequest,
 } from "@contracts/chat";
 import { ATTACHMENT_NAME_PARAM, CHAT_PATHS } from "@contracts/chat";
+import type { SkillRef } from "@contracts/skills";
 import { QUERY_KEYS } from "@core/constants";
 import { ApiError, getJson, sendJson } from "../api/client";
 import { PERSON_CLICK } from "../delegation/api";
@@ -50,6 +52,10 @@ export const startSession = (request: StartSessionRequest) =>
 
 /** Changes when a conversation asks before a change, which only the person does. */
 export const setAskBefore = (sessionId: string, askBefore: ApprovalPolicy) => sendJson<ChatSessionSummary>(CHAT_PATHS.session(sessionId), "PATCH", { askBefore } satisfies AskBeforeRequest, undefined, PERSON_CLICK);
+
+/** Chooses the skills of a conversation, all of them. Its agent is told with the next message. */
+export const setSessionSkills = (sessionId: string, skills: readonly SkillRef[]) =>
+  sendJson<ChatSessionSummary>(CHAT_PATHS.session(sessionId), "PATCH", { skills: skills.map(({ source, key }) => ({ source, key })) } satisfies SessionSkillsRequest);
 
 /** Sends a message with what it carries, by attachment id. */
 export const sendMessage = (sessionId: string, text: string, attachments: readonly string[] = []) => {

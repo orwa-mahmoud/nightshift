@@ -34,7 +34,7 @@ const delegationOf = (id: string, overrides: Partial<Delegation> = {}): Delegati
 });
 
 /** Two conversations with one title, each in a project of its own. */
-const SESSIONS = [{ id: "s1", projectId: "p1" }, { id: "s2", projectId: "p2" }].map((session) => ({ ...session, title: "Tidy up", host: "claude", connection: null, model: null, effort: null, purpose: "project", shiftId: null, state: "idle", createdAt: "2026-12-13T09:00:00Z", character: { character: null, from: null }, askBefore: "writes" }));
+const SESSIONS = [{ id: "s1", projectId: "p1" }, { id: "s2", projectId: "p2" }].map((session) => ({ ...session, title: "Tidy up", host: "claude", connection: null, model: null, effort: null, purpose: "project", shiftId: null, state: "idle", createdAt: "2026-12-13T09:00:00Z", character: { character: null, from: null }, askBefore: "writes", skills: [] }));
 
 let delegations: Delegation[];
 let sent: StubRequest[];

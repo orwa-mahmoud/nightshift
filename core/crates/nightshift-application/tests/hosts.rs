@@ -43,6 +43,7 @@ NS_HOST_PROVIDER='Probe Labs'
 NS_HOST_CHAT_EFFORT='native'
 NS_HOST_CHAT_COMPACT='/shrink'
 NS_HOST_CHAT_FORK='turn'
+NS_HOST_SKILL_DIRS='.probe/skills .probe/plugins/cache'
 NS_HOST_CHAT_IMAGES='image/png'
 NS_HOST_CHAT_IMAGE_BY='path'
 NS_HOST_CHAT_FILES='path'
@@ -7025,4 +7026,213 @@ fn a_key_saved_before_entries_were_kept_is_one_and_stays_when_the_key_goes() {
     assert_eq!(entry_in(&without, "api-key").as_deref(), Some("added"));
     let gone = agents::remove_connection("claude", "api-key").expect("removed");
     assert_eq!(entry_in(&gone, "api-key").as_deref(), Some("absent"));
+}
+
+use nightshift_domain::skill::SkillRef;
+
+/// A planning conversation on `host` with one skill of the person's own to choose.
+fn planning_on(host: &str, computer: &Computer) -> (Arc<Chat>, Arc<Characters>, String, SkillRef) {
+    let (chat, _councils, characters, skills) = skills_on(computer);
+    skills
+        .create(&json!({ "key": "ask-first", "description": "Ask before planning.", "instructions": "Ask one question." }))
+        .expect("it is made");
+    let project = project_with_a_run(computer);
+    let seat = Seat::parse(host).expect("a seat");
+    let id = chat
+        .start(&seat, Purpose::Plan, Some(project))
+        .expect("it starts")
+        .id;
+    (chat, characters, id, skill_ref("personal", "ask-first"))
+}
+
+#[test]
+fn a_chosen_skill_goes_whole_with_the_next_message_once_and_so_does_taking_it_off() {
+    let computer = Computer::new("chosen-skills");
+    computer.install_all();
+    let (chat, _characters, id, ask) = planning_on("probe-two", &computer);
+    let shown = chat
+        .choose_skills(&id, vec![ask.clone(), ask.clone()])
+        .expect("it is chosen")
+        .to_json();
+    assert_eq!(shown["skills"], json!([ask.to_json()]));
+    chat.send(&id, "a sync button").expect("it is sent");
+    chat.send(&id, "for notes").expect("it is sent");
+    chat.choose_skills(&id, Vec::new()).expect("taken off");
+    chat.send(&id, "go on").expect("it is sent");
+    let told: Vec<String> = received(&id).into_iter().map(|(_, text)| text).collect();
+    assert!(told[0].contains("Ask one question."), "{}", told[0]);
+    assert!(told[0].ends_with("\n\na sync button"), "{}", told[0]);
+    assert_eq!(told[1], "for notes");
+    assert!(
+        told[2].contains("follow them no more: ask-first."),
+        "{}",
+        told[2]
+    );
+    let recorded: Vec<Value> = kept_of(&chat, &id, "skills")
+        .iter()
+        .map(|e| e["skills"].clone())
+        .collect();
+    assert_eq!(recorded, [json!([ask.to_json()]), json!([])]);
+    // The agent may read the skill's other files where the skill is.
+    let launches = PROBE_LAUNCHES.lock().unwrap();
+    let folders = &launches.last().expect("it was started").read_dirs;
+    assert!(folders.iter().any(|f| f.ends_with("skills/ask-first")));
+}
+
+#[test]
+fn a_skill_no_source_offers_is_refused_and_one_that_is_gone_later_stays_untold() {
+    let computer = Computer::new("chosen-gone");
+    computer.install_all();
+    let (chat, _characters, id, ask) = planning_on("probe-host", &computer);
+    let refused = chat.choose_skills(&id, vec![skill_ref("personal", "nowhere")]);
+    assert!(matches!(refused, Err(ChatError::Invalid(why)) if why.contains("personal/ask-first")));
+    chat.choose_skills(&id, vec![ask.clone()]).expect("chosen");
+    std::fs::remove_dir_all(computer.root.join("app/skills/ask-first")).expect("it is gone");
+    chat.send(&id, "hello").expect("it is sent all the same");
+    assert_eq!(received(&id), [("send", "hello".to_owned())]);
+    // It is kept beside a new choice until the person takes it off.
+    let kept = chat.choose_skills(&id, vec![ask.clone()]).expect("kept");
+    assert_eq!(kept.skills, [ask]);
+}
+
+#[test]
+fn a_rewound_conversation_keeps_the_skills_of_the_one_it_came_from() {
+    let computer = Computer::new("chosen-rewind");
+    computer.install_all();
+    let (chat, _characters, id, ask) = planning_on("probe-host", &computer);
+    chat.choose_skills(&id, vec![ask.clone()]).expect("chosen");
+    exchange(&chat, &id, "one", "fine", None);
+    exchange(&chat, &id, "two", "fine", None);
+    let second = said(&chat, &id)
+        .into_iter()
+        .find(|(_, _, text)| text == "two")
+        .expect("the second message")
+        .0;
+    let (new, _) = chat.rewind(&id, second, "two, better").expect("it rewinds");
+    assert_eq!(new.skills, [ask]);
+    // Its agent starts without a memory of the first one, so it is given the skill again.
+    assert!(received(&new.id)[0].1.contains("Ask one question."));
+}
+
+/// The keys of the skills an answer found, each with the host whose folder it was in.
+fn found_in(answer: &Value) -> Vec<(String, Value)> {
+    let found = answer["found"].as_array().expect("a list");
+    found
+        .iter()
+        .map(|f| {
+            (
+                f["key"].as_str().expect("a key").to_owned(),
+                f["host"].clone(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn skills_the_agents_keep_are_found_in_their_newest_version_without_the_parts_of_a_tool() {
+    let computer = Computer::new("skills-found");
+    computer.install_all();
+    let (_chat, _councils, _characters, skills) = skills_on(&computer);
+    let probe = computer.home().join(".probe");
+    skill_package(&probe.join("skills/pdf"), "pdf", "Fill PDF forms.");
+    let version = |v: &str| probe.join(format!("plugins/cache/market/powers/{v}/skills/ideas"));
+    skill_package(&version("1.0.0"), "ideas", "The old way.");
+    skill_package(&version("2.0.0"), "ideas", "The new way.");
+    let old = std::fs::File::open(version("1.0.0").join("SKILL.md")).expect("it opens");
+    old.set_modified(std::time::SystemTime::UNIX_EPOCH)
+        .expect("it is older");
+    let part = probe.join("plugins/cache/market/tool/1/skills/inner");
+    skill_package(&part, "inner", "A part.");
+    std::fs::write(
+        part.join("SKILL.md"),
+        "---\nname: inner\ndescription: A part.\nmetadata:\n  internal: true\n---\n",
+    )
+    .expect("it is written");
+    let answer = skills.found(None).expect("they are found");
+    let host = json!(PROBE);
+    assert_eq!(
+        found_in(&answer),
+        [("pdf".to_owned(), host.clone()), ("ideas".to_owned(), host)]
+    );
+    assert_eq!(answer["found"][1]["description"], "The new way.");
+    assert_eq!(answer["found"][0]["taken"], false);
+    // A folder the person names is shown whole.
+    let named = skills
+        .found(Some(&probe.join("plugins").to_string_lossy()))
+        .expect("it is looked through");
+    assert_eq!(found_in(&named).len(), 3);
+    assert_eq!(named["found"][0]["host"], Value::Null);
+    assert!(
+        matches!(skills.found(Some("skills")), Err(SkillError::Invalid(why)) if why.contains("not a full path"))
+    );
+}
+
+#[test]
+fn an_imported_skill_is_a_copy_of_the_persons_own_that_leaves_out_what_is_not_the_skills() {
+    let computer = Computer::new("skills-imported");
+    computer.install_all();
+    let (_chat, _councils, _characters, skills) = skills_on(&computer);
+    let from = computer.root.join("downloads/pdf");
+    skill_package(&from, "pdf", "Fill PDF forms.");
+    std::fs::create_dir_all(from.join("node_modules/x")).expect("made");
+    std::fs::write(computer.root.join("secret.txt"), "no").expect("written");
+    std::os::unix::fs::symlink(computer.root.join("secret.txt"), from.join("out.txt"))
+        .expect("linked");
+    let folder = from.to_string_lossy().into_owned();
+    let made = skills
+        .import(&json!({ "folder": folder }))
+        .expect("imported");
+    assert_eq!(made["skill"]["source"], "personal");
+    assert_eq!(made["skill"]["origin"], Value::Null);
+    let mut left_out: Vec<&str> = made["leftOut"]
+        .as_array()
+        .expect("a list")
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    left_out.sort_unstable();
+    assert_eq!(left_out, ["node_modules", "out.txt"]);
+    let copy = std::path::PathBuf::from(made["skill"]["folder"].as_str().expect("a folder"));
+    assert_eq!(
+        std::fs::read_to_string(copy.join("forms.md")).expect("copied"),
+        "Fill every field.\n"
+    );
+    assert!(!copy.join("out.txt").exists() && !copy.join("node_modules").exists());
+
+    // A name that is taken needs another, and nothing is left behind of a refused import.
+    assert!(
+        matches!(skills.import(&json!({ "folder": folder })), Err(SkillError::NameNeeded(why)) if why.contains("already have a skill called pdf"))
+    );
+    let again = skills
+        .import(&json!({ "folder": folder, "as": "my-pdf" }))
+        .expect("under another name");
+    assert_eq!(again["skill"]["key"], "my-pdf");
+    assert_eq!(
+        skills.found(Some(&folder)).expect("found")["found"][0]["taken"],
+        true
+    );
+    let text = "---\nname: ideas\ndescription: Ask first.\n---\n\nAsk.\n";
+    let typed = skills
+        .import(&json!({ "text": text }))
+        .expect("from its text");
+    assert_eq!(typed["skill"]["instructions"], "Ask.");
+    for wrong in [
+        json!({}),
+        json!({ "folder": folder, "text": text }),
+        json!({ "text": "no header" }),
+        json!({ "folder": computer.root.to_string_lossy() }),
+        json!({ "text": text, "as": "../up" }),
+        json!({ "folder": folder, "as": "Not A Key" }),
+    ] {
+        assert!(skills.import(&wrong).is_err(), "{wrong}");
+    }
+    assert!(matches!(
+        skills.import(&json!({ "text": "no header" })),
+        Err(SkillError::NotASkill(_))
+    ));
+    let own = skills.list().expect("listed")["skills"]
+        .as_array()
+        .expect("a list")
+        .len();
+    assert_eq!(own, 3);
 }

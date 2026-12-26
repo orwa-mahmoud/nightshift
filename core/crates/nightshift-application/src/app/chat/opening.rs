@@ -157,6 +157,7 @@ impl Chat {
             created_at: now(),
             character: Applied::default(),
             ask_before: crate::app::settings::ask_before(&self.person_settings()?),
+            skills: Vec::new(),
         };
         let mut stored = Stored {
             summary,

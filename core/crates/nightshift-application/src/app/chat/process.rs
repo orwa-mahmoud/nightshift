@@ -109,7 +109,10 @@ impl Chat {
             instructions,
             instructions_file: self.instructions_file(id),
             env,
-            read_dirs: vec![attachments],
+            // It reads the files of a chosen skill where the skill is.
+            read_dirs: std::iter::once(attachments)
+                .chain(self.chosen_folders(&summary.skills)?)
+                .collect(),
             unattended,
         };
         // This launch becomes the current one before its agent can say anything.
@@ -219,7 +222,10 @@ impl Chat {
             let Some(message) = resending else {
                 return Ok(());
             };
-            let brief = self.act(id, true)?;
+            let brief = [self.act(id, true)?, self.tell_skills(id, true)?]
+                .into_iter()
+                .flatten()
+                .reduce(|first, next| format!("{first}\n\n{next}"));
             let agent = self.launch(id)?;
             agent.send(&Self::briefed(&message, brief.as_deref()));
             Ok(())

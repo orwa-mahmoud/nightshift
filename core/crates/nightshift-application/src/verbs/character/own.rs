@@ -171,7 +171,7 @@ fn why_no_library(skills: &Skills, e: SkillError) -> String {
             |unread| why_no_library(skills, unread),
             |listing| listing.no_library(&id),
         ),
-        SkillError::Invalid(why) | SkillError::Store(why) => why,
+        other => other.to_string(),
     }
 }
 

@@ -1,4 +1,5 @@
 import type { ChatSessionSummary, SessionPurpose } from "@contracts/chat";
+import type { SkillRef } from "@contracts/skills";
 import { seatFrom } from "@shared/agents/seat-from";
 import { chatHost, pluginHost, readAgents, useAgents } from "@shared/agents/use-agents";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -9,6 +10,12 @@ import { useChatPanel } from "./panel";
 
 /** The conversation begun last. */
 export const latestOf = (sessions: readonly ChatSessionSummary[]): ChatSessionSummary | null => sessions.reduce<ChatSessionSummary | null>((latest, each) => (latest === null || each.createdAt > latest.createdAt ? each : latest), null);
+
+/** What a conversation begins with: its first message, and the skills the person chose for it. */
+export interface FirstMessage {
+  readonly message: string;
+  readonly skills?: readonly SkillRef[];
+}
 
 /**
  * Starts a conversation about a project with its first message, and opens it in the panel. It runs
@@ -24,12 +31,13 @@ export const useProjectSession = (projectId: string, purpose: SessionPurpose, ne
   const sessions = useSessions();
   const hostOf = plugin ? pluginHost : chatHost;
   const start = useMutation({
-    mutationFn: async (message: string) => {
+    mutationFn: async (first: string | FirstMessage) => {
+      const { message, skills = [] } = typeof first === "string" ? { message: first } : first;
       const latest = latestOf(sessions.data?.sessions ?? []);
       // The agents take seconds to answer, so none that can is only true once all of them were asked.
       const host = hostOf(agents, latest?.host) ?? hostOf(await readAgents(queryClient), latest?.host);
       if (host === null) throw new Error(needsAgent);
-      const session = await startSession({ ...(latest?.host === host ? seatFrom(latest) : { host }), purpose, projectId });
+      const session = await startSession({ ...(latest?.host === host ? seatFrom(latest) : { host }), purpose, projectId, ...(skills.length === 0 ? {} : { skills }) });
       await sendMessage(session.id, message);
       panel.open({ sessionId: session.id });
       return session.id;

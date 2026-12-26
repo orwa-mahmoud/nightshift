@@ -41,6 +41,18 @@ With nobody to discuss with, no room opens. A headless or scheduled run, or an a
 decide everything and ask nothing, writes the plan, notes the choices it made for you and why, and
 stops there. The plan waits for your review, and it can be started at any time.
 
+## Skills for a planning conversation
+
+**Plans → New plan** in the app starts a planning conversation with an agent. The window, and the light bulb
+beside the message box once you are talking, choose the skills it works with: add any of
+[your skills](characters.md#skills), or **Import** one you do not have here yet. They work with every agent, beside
+what the plan room asks.
+
+The agent gets each skill's instructions with your next message, and is told when you take one off. Where
+a skill says to write a plan of its own, to commit or to build, the agent writes what you agreed into the Nightshift
+plan instead. The choice belongs to the conversation: it is there when you open it again, and a conversation
+carried on from an earlier message keeps it.
+
 ## The planning discussion
 
 Every decision lands in the plan's own notebook, `discussion.md`, as the conversation moves: where the

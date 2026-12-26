@@ -1,6 +1,7 @@
 import type { ApprovalPolicy, AskAbout, AskAnswer, GivenAnswer } from "./catalog.js";
 import type { EffectiveCharacter } from "./characters.js";
 import type { DelegationChange } from "./delegation.js";
+import type { SkillRef } from "./skills.js";
 
 /** What a session is for: the assistant is about the app; the rest are about one project. */
 export const SESSION_PURPOSES = { assistant: "assistant", plan: "plan", shift: "shift", review: "review", setup: "setup" } as const;
@@ -29,6 +30,8 @@ export interface ChatSessionSummary {
   readonly character: EffectiveCharacter;
   /** Which of its agent's changes to Nightshift's records the person is asked about first; the person's setting as it stood when the conversation began, until they choose for this one. */
   readonly askBefore: ApprovalPolicy;
+  /** The skills the person chose for this conversation, beside its character's own. One whose source is gone stays here and is not told to the agent. */
+  readonly skills: readonly SkillRef[];
 }
 
 export interface StartSessionRequest {
@@ -42,6 +45,8 @@ export interface StartSessionRequest {
   readonly shiftId?: string;
   /** For a conversation that asks otherwise than the person's setting. Only the person's own click is honoured. */
   readonly askBefore?: ApprovalPolicy;
+  /** The skills the conversation starts with. */
+  readonly skills?: readonly SkillRef[];
 }
 
 /** A conversation's new name: PATCHed to `CHAT_PATHS.session` on its own. DELETE there removes the app's copy. */
@@ -52,6 +57,11 @@ export interface RenameSessionRequest {
 /** Which of its agent's changes the person is asked about first: PATCHed to `CHAT_PATHS.session` on its own. Only the person's own click is honoured. */
 export interface AskBeforeRequest {
   readonly askBefore: ApprovalPolicy;
+}
+
+/** The skills chosen for a conversation, all of them: PATCHed to `CHAT_PATHS.session` on its own. The agent is told with the next message. */
+export interface SessionSkillsRequest {
+  readonly skills: readonly SkillRef[];
 }
 
 export interface AnswerAskRequest {
@@ -247,7 +257,9 @@ export type ChatEvent =
   /** A change the agent asked to make was put to the person: how they answered, and whether it was made. */
   | { readonly kind: "approval"; readonly key: string; readonly description: string; readonly about: AskAbout; readonly answer: AskAnswer; readonly done: boolean; readonly said: string | null }
   /** From here the agent acts as this character, or as none; its name, host and model as they were then. */
-  | { readonly kind: "character"; readonly character: string | null; readonly name: string | null; readonly host: string; readonly model: string | null };
+  | { readonly kind: "character"; readonly character: string | null; readonly name: string | null; readonly host: string; readonly model: string | null }
+  /** From here the agent works with these skills of the person's choice, or with none. */
+  | { readonly kind: "skills"; readonly skills: readonly SkillRef[] };
 
 /**
  * How a conversation was carried on from an earlier message: the host forked its own

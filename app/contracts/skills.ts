@@ -5,8 +5,8 @@
  * person's own, which the app keeps in their app folder, and local libraries, folders the person
  * adds, which the app only reads. A key is unique within its source, so two libraries may hold
  * skills of the same name. The app never installs a skill on its own and never runs anything a
- * skill holds; customizing a library's skill makes a copy of the person's own and leaves the
- * library as it is.
+ * skill holds; customizing or importing a skill makes a copy of the person's own and leaves where it
+ * came from as it is.
  */
 
 /** The source that holds the person's own skills. A library's id follows its folder, so adding the same folder again finds its skills again. */
@@ -103,6 +103,42 @@ export interface SkillLibraryDraft {
   readonly path: string;
 }
 
+/** A skill found on the person's computer that can be imported. */
+export interface FoundSkill {
+  /** The package's folder: what an import names. */
+  readonly folder: string;
+  readonly key: string;
+  readonly description: string;
+  /** The agent whose folder it was found in, by host; null when the person named the folder. */
+  readonly host: string | null;
+  /** Whether the person already has a skill of that key, so an import needs another one. */
+  readonly taken: boolean;
+}
+
+/** What can be imported: from the folders the agents on this computer keep skills in, or from the folder asked about. */
+export interface FoundSkillsResponse {
+  readonly found: readonly FoundSkill[];
+  /** What could not be read, and why. */
+  readonly problems: readonly { readonly folder: string; readonly problem: string }[];
+}
+
+/** The query parameter that names the folder to look in; without it the agents' own folders are looked in. */
+export const FOUND_SKILLS_FOLDER_PARAM = "folder";
+
+/**
+ * A skill copied from elsewhere as one of the person's own: the `folder` of its package, or the
+ * `text` of a `SKILL.md` alone. It goes by its own name, or by `as`.
+ */
+export type SkillImport =
+  | { readonly folder: string; readonly as?: string }
+  | { readonly text: string; readonly as?: string };
+
+export interface SkillImportResponse {
+  readonly skill: Skill;
+  /** Files of the package that were not copied, by their path in it: links that lead out of it, and folders such as `node_modules`. */
+  readonly leftOut: readonly string[];
+}
+
 export const SKILL_PATHS = {
   /** GET a `SkillsResponse`; POST a `SkillDraft` to make one of the person's own, answered with a `SkillResponse`. */
   skills: "/api/skills",
@@ -110,6 +146,10 @@ export const SKILL_PATHS = {
   skill: (source: string, key: string) => `/api/skills/${encodeURIComponent(source)}/${encodeURIComponent(key)}`,
   /** POST a `SkillCustomization`, answered with the new skill's `SkillResponse`. */
   customize: "/api/skills/customize",
+  /** GET a `FoundSkillsResponse`, for the agents' folders or the one `FOUND_SKILLS_FOLDER_PARAM` names. */
+  found: "/api/skill-imports",
+  /** POST a `SkillImport`, answered with a `SkillImportResponse`. */
+  import: "/api/skill-imports",
   /** POST a `SkillLibraryDraft`, answered with the `SkillsResponse` after it. */
   libraries: "/api/skill-libraries",
   /** DELETE: the library is forgotten and its folder left as it is; answered with the `SkillsResponse` after it. */

@@ -94,6 +94,10 @@ export const ERROR_CODES = {
   catalogRefused: "catalog-refused",
   /** An entry's text fails its catalog's check and was not saved; the body lists the problems. */
   catalogBroken: "catalog-broken",
+  /** A skill to import needs another short name: the person has one of that name, or its own cannot be used. */
+  skillNameNeeded: "skill-name-needed",
+  /** What was given to import holds no skill. */
+  notASkill: "not-a-skill",
   /** Newer screens could not be fetched or checked; the ones served stay. */
   updateFailed: "update-failed",
 } as const;

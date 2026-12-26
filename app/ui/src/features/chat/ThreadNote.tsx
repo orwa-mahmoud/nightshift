@@ -27,7 +27,7 @@ interface Names {
 }
 
 /** What a plain note says: the part that switched, that the turn was interrupted or failed, or its own text. */
-const noteText = (t: ChatT, item: Exclude<NoteItem, { note: "compaction" | "character" | "rewind" | "signIn" | "trust" | "approval" }>, names: Names): string => {
+const noteText = (t: ChatT, item: Exclude<NoteItem, { note: "compaction" | "character" | "rewind" | "signIn" | "trust" | "approval" | "skills" }>, names: Names): string => {
   const named = (value: string) => {
     if (value === "") return t("thread.theDefault");
     if (item.note !== "switch") return value;
@@ -72,6 +72,16 @@ const CharacterNote = ({ item }: Readonly<{ item: Extract<NoteItem, { note: "cha
   );
 };
 
+/** The chosen skills the agent works with from here. */
+const SkillsNote = ({ item: { skills } }: Readonly<{ item: Extract<NoteItem, { note: "skills" }> }>) => {
+  const { t } = useTranslation(NAMESPACES.chat);
+  return (
+    <Text size="xs" c="dimmed" data-testid="chat-note" data-note="skills" style={{ overflowWrap: "anywhere" }}>
+      {skills.length === 0 ? t("thread.skills.none") : t("thread.skills.chosen", { skills: skills.map(({ key }) => key).join(", ") })}
+    </Text>
+  );
+};
+
 /** A quiet line in the thread: something happened to the conversation, and nobody said it. */
 export const ThreadNote = ({ item, host, connection, links, onOpenSession }: Readonly<{ item: NoteItem; host: string; connection: string | null; links: BlockContext; onOpenSession: ((sessionId: string) => void) | undefined }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
@@ -98,6 +108,7 @@ export const ThreadNote = ({ item, host, connection, links, onOpenSession }: Rea
   if (item.note === "trust") return <TrustNote host={host} folder={item.folder} command={item.command} />;
   if (item.note === "character") return <CharacterNote item={item} />;
   if (item.note === "approval") return <ApprovalNote item={item} />;
+  if (item.note === "skills") return <SkillsNote item={item} />;
   if (item.note === "rewind") {
     return (
       <Text size="xs" c="dimmed" data-testid="chat-note" data-note="rewind" data-how={item.how} style={{ overflowWrap: "anywhere" }}>

@@ -89,6 +89,8 @@ export const QUERY_KEYS = {
   characters: ["characters"],
   characterWork: (characterId: string) => ["characters", characterId, "work"] as const,
   skills: ["skills"],
+  /** The skills that can be imported: from the agents' own folders, or from the folder named. */
+  foundSkills: (folder: string | null) => ["skills", "found", folder] as const,
   skill: (source: string, key: string) => ["skills", source, key] as const,
   delegations: ["delegations"],
   /** What agents wait on the person for. */

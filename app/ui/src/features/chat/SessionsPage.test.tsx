@@ -22,6 +22,7 @@ const SESSION: ChatSessionSummary = {
   shiftId: null,
   title: "Which model are you?",
   state: "ended",
+  skills: [],
   askBefore: "writes",
   createdAt: "2026-12-14T18:00:00Z",
   character: { character: null, from: null },

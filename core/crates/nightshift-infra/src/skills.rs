@@ -14,6 +14,9 @@ pub const PERSONAL_FOLDER: &str = "skills";
 /// How deep under a library's folder a package is looked for: deep enough for a plugin
 /// marketplace's `plugins/<plugin>/skills/<skill>/SKILL.md`.
 const DEPTH: usize = 4;
+/// How deep under a folder a skill to import is looked for: an agent's plugin cache keeps
+/// `<marketplace>/<plugin>/<version>/skills/<skill>/SKILL.md`, and some plugins nest one more.
+const IMPORT_DEPTH: usize = 6;
 
 /// Folders a package is never looked for in: hidden ones, and build and dependency output.
 fn passed_over(name: &str) -> bool {
@@ -61,6 +64,18 @@ pub fn read(folder: &Path) -> Result<Package, String> {
 /// # Errors
 /// `root` is not there, or it or a folder in it cannot be read.
 pub fn scan(root: &Path) -> Result<Vec<Found>, Unreadable> {
+    scan_to(root, DEPTH)
+}
+
+/// [`scan`], as deep as the skills an agent keeps are, for one to import.
+///
+/// # Errors
+/// As [`scan`].
+pub fn scan_deep(root: &Path) -> Result<Vec<Found>, Unreadable> {
+    scan_to(root, IMPORT_DEPTH)
+}
+
+fn scan_to(root: &Path, depth: usize) -> Result<Vec<Found>, Unreadable> {
     match fs::metadata(root) {
         Ok(m) if m.is_dir() => {}
         Ok(_) => {
@@ -78,10 +93,11 @@ pub fn scan(root: &Path) -> Result<Vec<Found>, Unreadable> {
         }
     }
     let mut found = Vec::new();
-    walk(root, 0, &mut found).map_err(Unreadable::Failed)?;
+    walk(root, depth, &mut found).map_err(Unreadable::Failed)?;
     Ok(found)
 }
 
+/// Looks for packages in `folder`, and in the folders under it `depth` levels down.
 fn walk(folder: &Path, depth: usize, found: &mut Vec<Found>) -> Result<(), String> {
     if folder.join(SKILL_FILE).is_file() {
         found.push(Found {
@@ -90,7 +106,7 @@ fn walk(folder: &Path, depth: usize, found: &mut Vec<Found>) -> Result<(), Strin
         });
         return Ok(());
     }
-    if depth == DEPTH {
+    if depth == 0 {
         return Ok(());
     }
     let listing = |e: std::io::Error| format!("listing {} failed: {e}", folder.display());
@@ -106,9 +122,58 @@ fn walk(folder: &Path, depth: usize, found: &mut Vec<Found>) -> Result<(), Strin
     }
     below.sort();
     for next in below {
-        walk(&next, depth + 1, found)?;
+        walk(&next, depth - 1, found)?;
     }
     Ok(())
+}
+
+/// `found` with one of each skill that is there in several versions, the one written last: packages
+/// of one name whose folders differ in a single folder's name, as a plugin cache keeps them.
+#[must_use]
+pub fn newest(found: Vec<Found>) -> Vec<Found> {
+    let written = |f: &Found| {
+        fs::metadata(f.folder.join(SKILL_FILE))
+            .and_then(|m| m.modified())
+            .ok()
+    };
+    let key = |f: &Found| f.package.as_ref().ok().map(|p| p.key.clone());
+    let mut out: Vec<Found> = Vec::new();
+    for f in found {
+        let same = out.iter().position(|o| {
+            key(o).is_some() && key(o) == key(&f) && is_version_of(&o.folder, &f.folder)
+        });
+        match same {
+            Some(at) if written(&f) > written(&out[at]) => out[at] = f,
+            Some(_) => {}
+            None => out.push(f),
+        }
+    }
+    out
+}
+
+/// Whether two folders of one skill differ in exactly one folder above the skill's own.
+fn is_version_of(one: &Path, other: &Path) -> bool {
+    let (a, b): (Vec<_>, Vec<_>) = (one.components().collect(), other.components().collect());
+    a.len() == b.len()
+        && a.last() == b.last()
+        && a.iter().zip(&b).filter(|(x, y)| x != y).count() == 1
+}
+
+/// A copy of the package in `from` as a new skill of the person's own in `personal` under `key`,
+/// with its `SKILL.md` naming that key. `from` is only read. Returns what is left out, by its path
+/// in the package: a link that leads out of it, and a folder no package is looked for in.
+///
+/// # Errors
+/// `from` holds no skill, a skill of that key is already there, or a file cannot be read or written.
+pub fn import(from: &Path, personal: &Path, key: &str) -> Result<Vec<String>, String> {
+    readable(from)?;
+    let mut package = read(from)?;
+    let folder = new_folder(personal, key)?;
+    let done = copy_for_reading(from, &folder).and_then(|left_out| {
+        key.clone_into(&mut package.key);
+        write(&folder, &package).map(|()| left_out)
+    });
+    done.map_err(|e| undone(&folder, e))
 }
 
 /// Keep `package` as a new skill of the person's own in `personal`, in a folder named by its key.

@@ -25,8 +25,9 @@ import { AssignedAgents, assignedInAll } from "./assignments/AssignedAgents";
 import { planPagePath } from "./paths";
 import { enumOf, projectIdField } from "@shared/catalog/arguments";
 import { SESSION_PURPOSES } from "@contracts/chat";
+import type { SkillRef } from "@contracts/skills";
 import { PagePrimary } from "@shared/ui/PageActions";
-import { useProjectSession } from "@shared/chat/use-project-session";
+import { type FirstMessage, useProjectSession } from "@shared/chat/use-project-session";
 
 const PERCENT = 100;
 /** The columns the sort menu starts with the newest of. */
@@ -112,15 +113,15 @@ export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const itemTemplates = templates.data?.items ?? [];
   const profiles = templates.data?.profiles ?? [];
   const newPlan = useCallback(() => { setChoosing(true); }, []);
-  const say = useCallback((message: string) => { start.mutate(message, { onSuccess: () => { setChoosing(false); } }); }, [start]);
+  const say = useCallback((first: string | FirstMessage) => { start.mutate(first, { onSuccess: () => { setChoosing(false); } }); }, [start]);
   const find = useCallback(({ sought, hours }: FindRequest) => { say(t(`new.find.message.${sought}`, { hours })); }, [say, t]);
-  const startWith = useCallback((picks: PlanPicks | null) => {
+  const startWith = useCallback((picks: PlanPicks | null, skills: readonly SkillRef[]) => {
     const said = [
       t("new.message"),
       ...(picks === null ? [] : [t("new.picks", { contract: picks.contract, itemTemplate: picks.itemTemplate })]),
       ...(picks?.profile == null ? [] : [t("new.pickedProfile", { profile: picks.profile })]),
     ];
-    say(said.join(" "));
+    say({ message: said.join(" "), skills });
   }, [say, t]);
   const navigate = useNavigate();
   const keys = (plans.data?.plans ?? []).map((plan) => plan.key);

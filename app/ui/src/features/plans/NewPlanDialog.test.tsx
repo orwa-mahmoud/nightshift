@@ -19,6 +19,16 @@ const Creates = ({ made }: Readonly<{ made: (args: Readonly<Record<string, unkno
   return null;
 };
 
+/** The skills there are to choose from: one of the person's own, and one of a library. */
+const SKILLS = {
+  sources: [{ id: "personal", name: "", kind: "personal", path: "/app/skills", state: "ready", problem: null }, { id: "team", name: "Team", kind: "library", path: "/team/skills", state: "ready", problem: null }],
+  skills: [
+    { source: "personal", key: "ask-first", description: "Ask before planning.", folder: "/app/skills/ask-first", origin: null },
+    { source: "team", key: "draw", description: "Draw the flow.", folder: "/team/skills/draw", origin: null },
+  ],
+  problems: [],
+};
+
 const start = (contracts: readonly PlanTemplate[]) => {
   const told = { onStart: vi.fn(), onCreated: vi.fn(), onFind: vi.fn(), made: vi.fn() };
   renderWithProviders(
@@ -31,7 +41,7 @@ const start = (contracts: readonly PlanTemplate[]) => {
 };
 
 describe("NewPlanDialog", () => {
-  beforeEach(() => { stubFetch(() => Response.json({ plans: [{ key: "harbor-walk", name: "Harbor walk", items: [] }] })); });
+  beforeEach(() => { stubFetch(({ url }) => url === "/api/skills" ? Response.json(SKILLS) : Response.json({ plans: [{ key: "harbor-walk", name: "Harbor walk", items: [] }] })); });
   afterEach(() => vi.unstubAllGlobals());
 
   it("starts with an agent on what is picked, and asks nothing of a catalog with one entry", async () => {
@@ -42,7 +52,19 @@ describe("NewPlanDialog", () => {
     await userEvent.click(within(dialog).getByRole("combobox", { name: "Plan contract" }));
     await userEvent.click(await screen.findByRole("option", { name: "Lenient — a quick pass" }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Start the conversation" }));
-    expect(onStart).toHaveBeenLastCalledWith({ contract: "lenient", itemTemplate: "recommended", profile: null });
+    expect(onStart).toHaveBeenLastCalledWith({ contract: "lenient", itemTemplate: "recommended", profile: null }, []);
+  });
+
+  it("starts the conversation with the skills the person chose", async () => {
+    const { onStart } = start(ITEMS);
+    const dialog = await screen.findByTestId("new-plan-dialog");
+    for (const name of ["draw — Draw the flow.", "ask-first — Ask before planning."]) {
+      await userEvent.click(await within(dialog).findByRole("combobox", { name: "Add a skill" }));
+      await userEvent.click(await screen.findByRole("option", { name }));
+    }
+    expect(within(dialog).getAllByTestId("chosen-skill").map((row) => row.dataset.key)).toEqual(["draw", "ask-first"]);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Start the conversation" }));
+    expect(onStart).toHaveBeenCalledWith(null, [{ source: "team", key: "draw" }, { source: "personal", key: "ask-first" }]);
   });
 
   it("creates a plan from its name alone and hands on the plan it made", async () => {

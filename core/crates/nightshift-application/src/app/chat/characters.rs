@@ -17,7 +17,7 @@ impl Chat {
     ///
     /// # Errors
     /// The source has closed.
-    fn source(&self) -> Result<Option<std::sync::Arc<dyn CharacterSource>>, ChatError> {
+    pub(super) fn source(&self) -> Result<Option<std::sync::Arc<dyn CharacterSource>>, ChatError> {
         let source = self
             .characters
             .lock()

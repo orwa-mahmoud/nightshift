@@ -58,6 +58,14 @@
     "write": "Write your answer",
     "other": "Something else"
   },
+  "skills": {
+    "title": "Skills for this conversation",
+    "label": "Skills for this conversation: {{now}}",
+    "none": "none",
+    "when": "The agent hears of a skill with your next message.",
+    "takeOff": "Take the skill {{key}} off",
+    "gone": "It is not there any more, so the agent is not given it. Take it off, or put it back."
+  },
   "columns": {
     "title": "Conversation",
     "host": "Agent",
@@ -203,6 +211,10 @@
       "now": "Now acting as {{name}}",
       "none": "No character",
       "plain": "Now on {{seat}}"
+    },
+    "skills": {
+      "none": "No chosen skills from here",
+      "chosen": "Working from here with: {{skills}}"
     },
     "toEnd": "Go to the latest"
   },

@@ -9,9 +9,17 @@ import { agentOf, overviewOf } from "../../../test/agents";
 import { stubFetch } from "../../../test/fetch-stub";
 import { NO_ROLES, NOTHING_LACKS } from "../../../test/plans";
 import { renderWithProviders } from "../../../test/render";
+import { SKILL_PATHS } from "@contracts/skills";
 import { PlansPanel } from "./PlansPanel";
 
 const PROJECT = "p1";
+
+/** The one skill there is to choose. */
+const SKILLS = {
+  sources: [{ id: "personal", name: "", kind: "personal", path: "/app/skills", state: "ready", problem: null }],
+  skills: [{ source: "personal", key: "ask-first", description: "Ask before planning.", folder: "/app/skills/ask-first", origin: null }],
+  problems: [],
+};
 
 /** What the app sent to start a conversation, in order. */
 let sent: unknown[];
@@ -39,11 +47,22 @@ describe("the New plan window of a project", () => {
       if (url.endsWith("/contract-templates")) return templatesFail ? Response.json({ error: ERROR_CODES.internal }, { status: HTTP_STATUS.internalError }) : Response.json({ contracts: [], items: [], profiles: [] });
       if (url.endsWith("/api/agents")) return Response.json(overviewOf(["claude"]));
       if (url.endsWith("/api/agents/claude")) return Response.json(agentOf("claude"));
+      if (url === SKILL_PATHS.skills) return Response.json(SKILLS);
       return Response.json({});
     });
   });
 
   afterEach(() => vi.unstubAllGlobals());
+
+  it("starts the conversation in the plan room with the chosen skill", async () => {
+    const dialog = await openWindow();
+    await userEvent.click(await dialog.findByRole("combobox", { name: "Add a skill" }));
+    await userEvent.click(await screen.findByRole("option", { name: "ask-first — Ask before planning." }));
+    await userEvent.click(dialog.getByRole("button", { name: "Start the conversation" }));
+    await waitFor(() => { expect(sent).toHaveLength(2); });
+    expect(sent[0]).toEqual({ host: "claude", purpose: "plan", projectId: PROJECT, skills: [{ source: "personal", key: "ask-first" }] });
+    expect(sent[1]).toEqual({ text: expect.stringContaining("Open the plan room") as string });
+  });
 
   it.each([
     ["Anything that helps", /Hunt/],

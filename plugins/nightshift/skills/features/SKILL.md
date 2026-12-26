@@ -156,6 +156,10 @@ Reading and answering changes nothing. Do what the feature does only when the ow
   plan or item. → `ns character --help`, docs characters.md, app: Characters
 - **skills-library** — Offers folders of `SKILL.md` skills to characters and agents, and customizes a copy of one.
   → `ns character --help` (`library`), docs characters.md, app: Characters
+- **skill-import** — Copies a skill into the owner's own from an agent on this computer, a folder or a `SKILL.md`
+  file, and gives chosen skills to one planning conversation, with any agent. The original stays as it is and
+  nothing in it is run. → docs characters.md, docs plan-room.md, app: Characters, and a planning conversation's message
+  box
 
 ## Decisions and questions
 

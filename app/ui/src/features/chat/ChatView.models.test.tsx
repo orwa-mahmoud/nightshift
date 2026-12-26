@@ -25,7 +25,7 @@ const CLAUDE = agentOf("claude", [], {
 const CHOICES: ModelPreferences = { connections: { "claude/sign-in": { order: ["fable", "opus"], hidden: ["sonnet"], disabled: ["haiku"] } }, roles: {}, projects: {} };
 
 const detailOf = (model: string | null, connection: string | null = null): SessionDetail => ({
-  session: { id: "s1", host: "claude", connection, model, effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "A talk", state: "idle", askBefore: "writes", createdAt: "2026-12-13T10:00:00Z", character: { character: null, from: null } },
+  session: { id: "s1", host: "claude", connection, model, effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "A talk", state: "idle", askBefore: "writes", skills: [], createdAt: "2026-12-13T10:00:00Z", character: { character: null, from: null } },
   entries: [],
   pending: [],
   events: [{ seq: 1, turn: 1, at: "2026-12-13T10:00:00Z", event: { kind: "message", role: "assistant", text: "Ready." } }],

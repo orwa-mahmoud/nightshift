@@ -10,6 +10,7 @@ import { Composer } from "./Composer";
 import { ContextRing } from "./ContextRing";
 import { type RecordChoice, RecordMenu } from "./RecordMenu";
 import { type ChatSeat, SeatPicker } from "./SeatPicker";
+import { SkillsMenu } from "./SkillsMenu";
 
 interface Props extends Omit<ComponentProps<typeof Composer>, "seat" | "mode" | "aside" | "records"> {
   /** The conversation it writes to; null before one is started. */
@@ -25,12 +26,14 @@ interface Props extends Omit<ComponentProps<typeof Composer>, "seat" | "mode" | 
   /** When its agent asks the person before it does something. */
   readonly askBefore: ApprovalPolicy;
   readonly onAskBefore: (mode: ApprovalPolicy) => void;
+  /** The skills chosen for it, for a planning conversation; null for any other. */
+  readonly skills: Omit<ComponentProps<typeof SkillsMenu>, "sessionId"> | null;
   /** The room the conversation takes in its model's window. */
   readonly room: { readonly context: ContextState; readonly window: WindowOf | null; readonly canCompact: boolean };
 }
 
 /** The message box of a conversation, with what it runs on, when it asks, the records it can take and the room it has left. */
-export const SeatedComposer = ({ openId, seat, onSeat, projectId, recordsOf, onRecord, askBefore, onAskBefore, room, ...composer }: Readonly<Props>) => {
+export const SeatedComposer = ({ openId, seat, onSeat, projectId, recordsOf, onRecord, askBefore, onAskBefore, skills, room, ...composer }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   const agentTitle = useAgentTitle();
   const agent = seat === null ? t("assistant") : agentTitle(seat.host);
@@ -39,7 +42,12 @@ export const SeatedComposer = ({ openId, seat, onSeat, projectId, recordsOf, onR
       {...composer}
       {...(recordsOf === null ? {} : { records: <RecordMenu {...recordsOf} onPick={onRecord} disabled={composer.blocked != null} /> })}
       {...(seat === null ? {} : { seat: <SeatPicker seat={seat} projectId={projectId} onChange={onSeat} />, aside: <ContextRing sessionId={openId} agent={agent} {...room} /> })}
-      mode={<AskMode sessionId={openId} mode={askBefore} agent={agent} onChange={onAskBefore} />}
+      mode={
+        <>
+          <AskMode sessionId={openId} mode={askBefore} agent={agent} onChange={onAskBefore} />
+          {skills !== null && <SkillsMenu sessionId={openId} {...skills} />}
+        </>
+      }
     />
   );
 };

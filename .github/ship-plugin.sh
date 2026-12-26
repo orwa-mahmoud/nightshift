@@ -250,7 +250,8 @@ only_release_files() {
         ;;
     esac
   done <<<"$changed"
-  [ -z "${3:-}" ] || git diff "$base" "$head" -- CHANGELOG.md | grep -qF "+* run core $3 " || {
+  # grep reads to the end: one that stops at the line it finds breaks the pipe, which fails the check.
+  [ -z "${3:-}" ] || git diff "$base" "$head" -- CHANGELOG.md | grep -F "+* run core $3 " >/dev/null || {
     stop "the plugin's changelog does not name core $3"
     return 1
   }
@@ -271,7 +272,7 @@ ship_release() {
   [ -n "$pull" ] || { stop "the plugin has no release pull request"; return 1; }
   git fetch --quiet origin main "$head" || return 1
   if [ "$state" = MERGED ]; then
-    if git show origin/main:CHANGELOG.md | grep -qF "* run core $version "; then
+    if git show origin/main:CHANGELOG.md | grep -F "* run core $version " >/dev/null; then
       printf 'the plugin is released with core %s already, by #%s\n' "$version" "$number"
       return 0
     fi

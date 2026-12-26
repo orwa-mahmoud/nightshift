@@ -66,6 +66,19 @@ A skill is known by its source and its key, so two libraries can each hold a ski
 name, and a character can have both. Two packages of one library that share a name are both listed
 as problems, and neither is offered until one is renamed or removed.
 
+### Importing a skill
+
+**Import a skill**, on the Characters page and beside the message box of a
+[planning conversation](plan-room.md#skills-for-a-planning-conversation), copies one into your skills. It lists the skills the agents on
+this computer already have, their own and those of their plugins; a skill a plugin keeps in several
+versions is listed once, in its newest. You can also choose a folder, which lists every skill in it, or
+a `SKILL.md` file on its own.
+
+The whole folder is copied. Links that lead out of it, hidden folders, `node_modules` and `target` are
+left out, and the window names them. When you already have a skill of that name, the copy
+asks for another. The original stays as it is, later changes to it do not reach your copy, and nothing in
+it is run. A skill tells your agent what to do, so import only what you trust.
+
 ### Customizing a library's skill
 
 A library's skill is read as it is in the library. To change it, choose **Make my own copy**, on

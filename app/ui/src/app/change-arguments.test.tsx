@@ -11,6 +11,7 @@ import { useSkillActions } from "@features/characters/use-skill-actions";
 import { ChatView } from "@features/chat/ChatView";
 import { SessionCharacter } from "@features/chat/SessionCharacter";
 import { SessionsPage } from "@features/chat/SessionsPage";
+import { SkillsMenu } from "@features/chat/SkillsMenu";
 import { BulkAnswerActions } from "@features/decisions/BulkAnswer";
 import { DecisionActions } from "@features/decisions/DecisionActions";
 import { WalkActions } from "@features/decisions/WalkActions";
@@ -80,6 +81,7 @@ const SESSION: ChatSessionSummary = {
   state: "idle",
   createdAt: "2026-12-06T05:00:00Z",
   character: { character: null, from: null },
+  skills: [],
   askBefore: APPROVAL_POLICIES.writes,
 };
 const asItIs = (path: string): string => path;
@@ -105,6 +107,7 @@ const PARTS: Readonly<Record<string, ReactNode>> = {
   "features/characters/use-skill-actions.ts": <Offers useChanges={() => { useSkillActions(undefined); }} />,
   "features/chat/SessionCharacter.tsx": <SessionCharacter session={SESSION} onSeat={() => undefined} onProblem={() => undefined} />,
   "features/chat/SessionsPage.tsx": <SessionsPage />,
+  "features/chat/SkillsMenu.tsx": <SkillsMenu sessionId="s1" skills={[]} busy={false} onSkills={() => Promise.resolve(true)} />,
   "features/chat/use-context-actions.ts": <ChatView sessionId={null} place="page" />,
   "features/chat/use-message-attachments.ts": <ChatView sessionId={null} place="page" />,
   "features/chat/use-queue-actions.ts": <ChatView sessionId={null} place="page" />,
