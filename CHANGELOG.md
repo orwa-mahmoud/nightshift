@@ -3,6 +3,17 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.68.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.67.0...v0.68.0) (2026-12-26)
+
+
+### Features
+
+* close an item in one shell call ([2845c87](https://github.com/orwa-mahmoud/nightshift/commit/2845c870a69d2647ff0ad703b139f2c0c7db0124))
+* import a skill and choose the skills of one conversation ([6e029a0](https://github.com/orwa-mahmoud/nightshift/commit/6e029a033075ea0f8bf0a1e28aa105f77929d26a))
+* let the owner choose the tools a background worker starts with ([b2bdfd6](https://github.com/orwa-mahmoud/nightshift/commit/b2bdfd62d11788284aa5c797a1cde733e49bf722))
+* run core 0.9.0 ([#495](https://github.com/orwa-mahmoud/nightshift/issues/495)) ([1b32d30](https://github.com/orwa-mahmoud/nightshift/commit/1b32d30eb4730caad5013e296463082bf1d10d0a))
+* show the command that starts the app again once it has stopped ([d37a263](https://github.com/orwa-mahmoud/nightshift/commit/d37a263768770ddc1b6b02206b6ea41684660537))
+
 ## [0.67.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.66.0...v0.67.0) (2026-12-26)
 
 
