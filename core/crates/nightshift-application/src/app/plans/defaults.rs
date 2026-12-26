@@ -45,17 +45,10 @@ fn profile_offers(site: &Site) -> Vec<Value> {
     nightshift_infra::catalog::index("ns ui", &root, Some(site), profile::PROFILES)
         .into_iter()
         .map(|entry| {
-            let picked = std::fs::read_to_string(&entry.file).map_or_else(
-                |e| {
-                    eprintln!(
-                        "ns ui: the profile {} could not be read from {}: {e}",
-                        entry.key,
-                        entry.file.display()
-                    );
-                    nightshift_domain::profile::Profile::default()
-                },
-                |text| nightshift_domain::profile::read(&text),
-            );
+            let picked = profile::as_chosen(site, &entry.key).unwrap_or_else(|why| {
+                eprintln!("ns ui: the profile {} could not be read: {why}", entry.key);
+                nightshift_domain::profile::Profile::default()
+            });
             serde_json::json!({
                 "key": entry.key,
                 "title": entry.title,
