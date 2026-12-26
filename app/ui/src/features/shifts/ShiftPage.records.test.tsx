@@ -36,7 +36,7 @@ const shiftOf = (projectId: string, id: string, title: string, over: Partial<Shi
       { number: 3, id: "c3cc", title: `Ship it for ${title}.`, state: ITEM_STATES.stopped, closing: null, receiptId: null, criteria: [], builder: null },
     ],
     receipts: receiptsOf(folder, [["morning-2026-11-18-a11ce001", null], ["02-check-it-b2bb", "b2bb"], ["01-write-it-a1aa", "a1aa"]]),
-    snags: { path: `${folder}/inbox/snag-log.md`, entries: [{ text: "A blank line was counted as an entry · fixed in the tidy pass" }, { text: "The export **skipped** hidden files, see [the receipt](../receipts/01-export.md)" }], filed: null },
+    snags: { path: `${folder}/inbox/snag-log.md`, entries: [{ text: "A blank line was counted as an entry · fixed in the tidy pass", title: "A blank line was counted as an entry", evidence: "", disposition: "fixed in the tidy pass", day: "" }, { text: "The export **skipped** hidden files, see [the receipt](../receipts/01-export.md)", title: "The export **skipped** hidden files", evidence: "see [the receipt](../receipts/01-export.md)", disposition: null, day: "" }], filed: null },
     shiftLog: {
       path: `${folder}/run/shift-log.md`,
       lines: ["# Shift log", "", "- 2026-11-18 06:00 (UTC+04:00) · shift started · run export-notes · 2 items", "2026-11-18 07:10 (UTC+04:00) · watchman: the session stopped on a usage limit", "2026-11-18 08:20 (UTC+04:00) · shift ended · 2 of 2 ticked"],
@@ -184,7 +184,9 @@ describe("a shift's records, opened organised", () => {
     const page = await pageOf("2026-11-18~export-notes");
     const snags = await within(page).findAllByTestId("snag-card");
     expect(snags).toHaveLength(2);
-    expect(snags[1]?.textContent).toBe("The export skipped hidden files, see the receipt");
+    expect(snags[1]).toHaveTextContent("The export skipped hidden files");
+    expect(snags[1]).toHaveTextContent("see the receipt");
+    expect(snags[1]).toHaveTextContent("Open");
     expect(within(page).getByRole("link", { name: "the receipt" })).toHaveAttribute("href", "/api/projects/p1/record-files/.nightshift/archive/2026-11-18/shifts/export-notes/receipts/01-export.md");
     expect(within(page).queryByTestId("shift-log")).toBeNull();
     expect(within(page).getByRole("link", { name: "Open the file" })).toHaveAttribute("href", "/api/projects/p1/record-files/.nightshift/archive/2026-11-18/shifts/export-notes/inbox/snag-log.md");
@@ -211,7 +213,11 @@ describe("a shift's records, opened organised", () => {
     open("/projects/p1/shifts/export-notes?section=receipts");
     const page = await pageOf("export-notes");
     // Receipts read in item order, then the morning page, whatever order the files sort in.
-    expect(within(page).getAllByTestId("receipt-row").map((row) => row.textContent)).toEqual(["1. Write it for Harbor export.", "2. Check it for Harbor export.", "Morning report"]);
+    expect(within(page).getAllByTestId("receipt-row").map((row) => row.textContent)).toEqual([
+      expect.stringContaining("1. Write it for Harbor export."),
+      expect.stringContaining("2. Check it for Harbor export."),
+      expect.stringContaining("Morning report"),
+    ]);
     await userEvent.click(within(within(page).getAllByTestId("receipt-row")[0] ?? page).getByRole("button", { name: "1. Write it for Harbor export." }));
     const full = await screen.findByTestId("record-full");
     expect(await within(full).findByText(/Written in p1 for export-notes: 01-write-it-a1aa\./)).toBeInTheDocument();

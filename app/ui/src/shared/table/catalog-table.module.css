@@ -21,7 +21,7 @@
   -webkit-backdrop-filter: var(--surface-blur);
   border: var(--surface-border);
   box-shadow: var(--surface-shadow);
-  overflow: hidden;
+  overflow: auto;
 }
 
 .root :global([data-adapttable-part="table"]) {

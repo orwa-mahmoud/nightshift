@@ -9,6 +9,19 @@
   min-width: 0;
 }
 
+/* The section tabs and, on the four lists, the cards and table switch, on one level. */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+}
+
+.tabs > :first-child {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .needs,
 .aside {
   display: flex;

@@ -24,7 +24,7 @@ const EVENTS = Array.from({ length: COUNT }, (_, index): TimelineEvent => ({
   id: `e${String(index)}`, kind: TIMELINE_KINDS.itemStarted, at: new Date(Date.UTC(2026, 11, 20, 1, index)).toISOString(), itemId: "a1aa", decisionId: null, title: `Moment ${String(index)}`, role: null, number: null, failed: false, left: null, said: null,
 }));
 const LINES = Array.from({ length: COUNT }, (_, index) => `- 2026-12-20 01:00 (UTC+04:00) · step ${String(index)}`);
-const SNAGS = { path: ".nightshift/shifts/s/inbox/snag-log.md", entries: Array.from({ length: COUNT }, (_, index) => ({ text: `Snag ${String(index)}` })), filed: null };
+const SNAGS = { path: ".nightshift/shifts/s/inbox/snag-log.md", entries: Array.from({ length: COUNT }, (_, index) => ({ text: `Snag ${String(index)}`, title: `Snag ${String(index)}`, evidence: "", disposition: null, day: "" })), filed: null };
 const SHIFT = emptyShift("s", { items: [{ number: 1, id: "a1aa", title: "Write it", state: ITEM_STATES.ticked, closing: null, receiptId: "r1", criteria: [], builder: null }], snags: SNAGS });
 const NONE: ShiftDecisions = { decisions: [], missing: [], moved: new Map(), isPending: false, error: null, hasData: true, refetch: () => undefined };
 

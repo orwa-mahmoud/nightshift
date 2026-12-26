@@ -337,6 +337,39 @@
     "timeline": "Timeline",
     "decisions": "Decisions"
   },
+  "view": {
+    "layout": "Layout",
+    "cards": "Cards",
+    "table": "Table"
+  },
+  "notRecorded": "not recorded",
+  "receiptCard": {
+    "started": "Started {{when}}",
+    "ended": "Ended {{when}}",
+    "soFar": "{{time}} so far",
+    "usage": "{{tokens}} tokens",
+    "page": "Page"
+  },
+  "findingCard": {
+    "open": "Open",
+    "found": "Found {{when}}"
+  },
+  "listColumns": {
+    "number": "No.",
+    "title": "Title",
+    "item": "Item",
+    "state": "State",
+    "who": "Who",
+    "agent": "Agent",
+    "started": "Started",
+    "ended": "Ended",
+    "time": "Time",
+    "usage": "Usage",
+    "finding": "Finding",
+    "evidence": "Evidence",
+    "settled": "Settled",
+    "day": "Date"
+  },
   "noDecisions": "No decision was parked in this shift.",
   "decisionMissing": "The record of this decision cannot be found. It may have been moved or deleted.",
   "noMoments": "No moments recorded yet.",
