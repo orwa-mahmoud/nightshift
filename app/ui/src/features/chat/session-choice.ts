@@ -41,11 +41,12 @@ export const seatOnceAsked = async (client: QueryClient, listed: SessionsRespons
 };
 
 /**
- * What a conversation not started yet starts on after `update`. Another agent starts on its own
- * default connection, model and effort; another connection on its own models.
+ * What a conversation not started yet starts on after `update`. Another agent starts on the
+ * connection named with it, else its default one, with its own model and effort; another connection
+ * on its own models.
  */
 export const nextChosen = (chosen: Chosen, update: ChangeSessionRequest): Chosen => {
-  if (update.host !== undefined) return { ...NOTHING_CHOSEN, host: update.host };
+  if (update.host !== undefined) return { ...NOTHING_CHOSEN, host: update.host, connection: update.connection ?? null };
   if (update.connection !== undefined) return { ...chosen, connection: update.connection, model: null, effort: null };
   return { ...chosen, ...(update.model === undefined ? {} : { model: update.model }), ...(update.effort === undefined ? {} : { effort: update.effort }) };
 };

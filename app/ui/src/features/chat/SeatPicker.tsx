@@ -1,9 +1,9 @@
-import { type AgentModel, EFFORT_SUPPORT, seatText } from "@contracts/agents";
+import { type AgentModel, EFFORT_SUPPORT, seatOf, seatText } from "@contracts/agents";
 import type { ChangeSessionRequest } from "@contracts/chat";
 import { MODEL_ROLES } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
 import { Group, Select, Stack, Text } from "@mantine/core";
-import { connectionOf, useAgentTitle, useAgents } from "@shared/agents/use-agents";
+import { connectionOf, useAgentChoices, useAgentTitle, useAgents } from "@shared/agents/use-agents";
 import { HostMark } from "@shared/agents/HostMark";
 import { ModelFlag } from "@shared/agents/ModelFlag";
 import { familiesOf, spokenId, startingMember } from "@shared/agents/model-families";
@@ -77,8 +77,8 @@ const carriedChoices = (offer: SeatOffer, seat: ChatSeat): Choices => {
 
 /**
  * The agent, model and effort a conversation runs on; changing one moves the conversation, keeping
- * it. The connection is the one Settings names for the agent, and a model left empty is its
- * default. The effort is offered as the model takes it, and where there is none to pick the picker
+ * it. An agent with several connections is listed once for each, its default one under its name
+ * alone, and a model left empty is that connection's default. The effort is offered as the model takes it, and where there is none to pick the picker
  * says why. It is the agent's sign, which opens all three.
  */
 export const SeatPicker = ({ seat, projectId, onChange }: Readonly<{ seat: ChatSeat; projectId: string | null; onChange: (change: ChangeSessionRequest) => void }>) => {
@@ -91,11 +91,17 @@ export const SeatPicker = ({ seat, projectId, onChange }: Readonly<{ seat: ChatS
   const clearButton = useClearButtons();
   // The models in the person's order for conversations, without the ones hidden or turned off, save the one in use.
   const offer = useSeatOffer({ host: seatText(seatFrom({ ...seat, model: null, effort: null })), model: seat.model ?? "", effort: seat.effort ?? "" }, { use: "chat", role: MODEL_ROLES.chat, projectId });
-  const canChat = (host: string): boolean => {
-    const agent = agents.find((candidate) => candidate.host === host);
-    return agent === undefined || (agent.installed && agent.capabilities.chat);
+  const hosts = sessions.data?.hosts ?? [];
+  const hostOf = (value: string): string => seatOf(value)?.host ?? value;
+  const isAnswered = (host: string): boolean => agents.some((agent) => agent.host === host);
+  const reaches = useAgentChoices({ connections: true, needs: "chat", keep: [offer.picked] });
+  // Those that have answered, each with its connections, and by name alone the ones still being asked.
+  const usable = hosts.flatMap((host) => (isAnswered(host) ? reaches.filter(({ value }) => hostOf(value) === host) : [{ value: host, label: title(host) }]));
+  const runOn = (value: string) => {
+    const { host, connection } = seatOf(value) ?? { host: value };
+    if (host === seat.host) onChange({ connection: connection ?? null });
+    else onChange({ host, ...(connection === undefined ? {} : { connection }) });
   };
-  const usable = (sessions.data?.hosts ?? []).filter(canChat).map((value) => ({ value, label: title(value) }));
   const takesOwnEffort = (offer.agent?.capabilities.chatEffort ?? EFFORT_SUPPORT.native) === EFFORT_SUPPORT.native;
   const choices = takesOwnEffort ? nativeChoices(offer, seat) : carriedChoices(offer, seat);
   const effortGap = choices.efforts.length === 0 ? offer.effortGap : null;
@@ -111,11 +117,11 @@ export const SeatPicker = ({ seat, projectId, onChange }: Readonly<{ seat: ChatS
             comboboxProps={IN_POPOVER}
             label={t("host")}
             description={usable.length === 0 ? <NoAgentWords reading={sessions.isPending} unread={sessions.isError} /> : undefined}
-            data={withSaved(usable, [seat.host], title)}
-            value={seat.host}
+            data={withSaved(usable, [offer.picked ?? seat.host], () => offer.title)}
+            value={offer.picked ?? seat.host}
             leftSection={<HostMark host={seat.host} size={16} />}
-            renderOption={({ option }) => <Group gap="xs" wrap="nowrap"><HostMark host={option.value} size={16} />{option.label}</Group>}
-            onChange={(value) => { if (value !== null && value !== seat.host) onChange({ host: value }); }}
+            renderOption={({ option }) => <Group gap="xs" wrap="nowrap"><HostMark host={hostOf(option.value)} size={16} />{option.label}</Group>}
+            onChange={(value) => { if (value !== null && value !== offer.picked) runOn(value); }}
             allowDeselect={false}
           />
           <Select

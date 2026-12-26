@@ -101,6 +101,10 @@ fn configured(call: &Call, path: &str) -> Option<Answer> {
                 "writing a connection",
                 agents::put_connection(&h[0], &h[1], &body(call)),
             )),
+            "POST" => Some(answered(
+                "adding an agent's sign-in",
+                agents::add_sign_in(&h[0], &h[1]),
+            )),
             "DELETE" => Some(answered(
                 "removing a connection",
                 agents::remove_connection(&h[0], &h[1]),

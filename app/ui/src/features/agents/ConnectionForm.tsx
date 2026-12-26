@@ -1,12 +1,14 @@
 import type { AgentConnection, AgentInfo, AgentRefusal } from "@contracts/agents";
-import { AGENT_REFUSALS, AGENT_TEXT_MAX } from "@contracts/agents";
+import { AGENT_REFUSALS, AGENT_TEXT_MAX, CONNECTION_IDS } from "@contracts/agents";
 import { NAMESPACES } from "@core/constants";
 import { shortNameOf } from "@core/short-name";
-import { Button, Group, PasswordInput, Stack, Textarea, TextInput } from "@mantine/core";
+import { Button, Group, PasswordInput, Stack, Text, Textarea, TextInput, UnstyledButton } from "@mantine/core";
+import { isAdded, useConnectionName } from "@shared/agents/use-agents";
+import { OpenArrow } from "@shared/ui/reading-arrows";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { saveConnection, saveKey } from "./api";
-import { Failure, refusalOf, startHere, useAgentChange, useStoreAgent } from "./parts";
+import { saveConnection } from "./api";
+import { Failure, refusalOf, startHere, useAgentChange } from "./parts";
 import { useTypedForm } from "./typed-forms";
 
 const FIELDS = ["label", "id", "provider", "keyVariable", "settings"] as const;
@@ -20,6 +22,7 @@ const REFUSED_FIELDS: Readonly<Partial<Record<AgentRefusal, RefusedField>>> = {
   [AGENT_REFUSALS.connectionId]: "id",
   [AGENT_REFUSALS.keyVariable]: "keyVariable",
   [AGENT_REFUSALS.keyShape]: "key",
+  [AGENT_REFUSALS.noKeychain]: "key",
   [AGENT_REFUSALS.settingName]: "settings",
   [AGENT_REFUSALS.settingCredential]: "settings",
 };
@@ -33,22 +36,51 @@ const isSetting = (line: string): boolean => line.indexOf("=") > 0;
 const settingsOf = (text: string): Record<string, string> =>
   Object.fromEntries(linesOf(text).filter(isSetting).map((line) => [line.slice(0, line.indexOf("=")).trim(), line.slice(line.indexOf("=") + 1).trim()] as const));
 
-/** The boxes as the form opens: empty for a new connection. */
-const writtenOf = (connection: AgentConnection | null): Written => ({
-  label: connection?.label ?? "",
-  id: connection?.id ?? "",
+/** `base`, or with the first number from 2 on that makes it a word nothing has yet. */
+const freeOf = (base: string, separator: string, isTaken: (word: string) => boolean): string => {
+  let word = base;
+  for (let count = 2; isTaken(word); count += 1) word = `${base}${separator}${String(count)}`;
+  return word;
+};
+
+/** The short name a new connection takes from its name, one the agent has none of; a name in another script gives the plain one. */
+const idFor = (agent: AgentInfo, label: string): string => {
+  const short = shortNameOf(label);
+  return freeOf(short === "" ? CONNECTION_IDS.apiKey : short, "-", (id) => agent.connections.some((each) => each.id === id));
+};
+
+/** The variable the agent reads its API key from. */
+const keyVariableOf = (agent: AgentInfo): string => agent.connections.find((each) => each.id === CONNECTION_IDS.apiKey)?.keyVariable ?? "";
+
+/** The boxes as the form opens: for a new connection, another API key of the agent under the name `label`. */
+const writtenOf = (agent: AgentInfo, connection: AgentConnection | null, label: string): Written => ({
+  label: connection === null ? label : (connection.label ?? ""),
+  id: connection?.id ?? idFor(agent, label),
   provider: connection?.provider ?? "",
-  keyVariable: connection?.keyVariable ?? "",
+  keyVariable: connection === null ? keyVariableOf(agent) : (connection.keyVariable ?? ""),
   settings: Object.entries(connection?.environment ?? {}).map(([name, value]) => `${name}=${value}`).join("\n"),
 });
 
-/** A connection of the person's own: another provider, another account, another endpoint. `connection` is the one to change; null adds one. */
-export const ConnectionForm = ({ agent, connection, onDone }: Readonly<{ agent: AgentInfo; connection: AgentConnection | null; onDone: () => void }>) => {
+interface Props {
+  readonly agent: AgentInfo;
+  /** The one to change; null adds one. */
+  readonly connection: AgentConnection | null;
+  readonly keychainAvailable: boolean;
+  /** Told the short name it was saved under, or nothing when the person let it go. */
+  readonly onDone: (saved?: string) => void;
+}
+
+/** An API key and its name, and folded under them what a connection to another provider, account or address needs. */
+export const ConnectionForm = ({ agent, connection, keychainAvailable, onDone }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.agents);
   const { t: tCommon } = useTranslation(NAMESPACES.common);
-  const store = useStoreAgent();
   const change = useAgentChange();
-  const start = writtenOf(connection);
+  const nameOf = useConnectionName();
+  const [start] = useState(() => {
+    const names = agent.connections.filter(isAdded).map(nameOf);
+    return writtenOf(agent, connection, freeOf(t("connections.kind.api-key"), " ", (name) => names.includes(name)));
+  });
+  const [more, setMore] = useState(false);
   const [written, setWritten] = useState(start);
   const [key, setKey] = useState("");
   /** The short name follows the name until the person writes one. */
@@ -73,27 +105,28 @@ export const ConnectionForm = ({ agent, connection, onDone }: Readonly<{ agent: 
     if (isTaken) return t("connections.idTaken");
     return pressed && id === "" ? t("connections.idNeeded") : refusalAt("id");
   };
+  /** A new connection that names a variable needs the key that travels in it. */
+  const isKeyMissing = connection === null && takesKey && key.trim() === "";
+  const isMoreWrong = idProblem() !== undefined || (pressed && isLineWrong) || refusalAt("keyVariable") !== undefined || refusalAt("settings") !== undefined;
+  /** The agent's first key always travels in the agent's own variable. */
+  const isAgentKey = connection?.id === CONNECTION_IDS.apiKey;
   const save = () => {
     setPressed(true);
-    if (id === "" || isTaken || isLineWrong) return;
+    if (id === "" || isTaken || isLineWrong || isKeyMissing) return;
     if (connection !== null && !isTyped) {
       onDone();
       return;
     }
     const [label, provider, keyVariable] = [written.label.trim(), written.provider.trim(), written.keyVariable.trim()];
     const newKey = takesKey ? key.trim() : "";
-    change.run(async () => {
-      const saved = await saveConnection(agent.host, id, {
-        ...(label === "" ? {} : { label }),
-        ...(provider === "" ? {} : { provider }),
-        ...(keyVariable === "" ? {} : { keyVariable }),
-        environment: settingsOf(written.settings),
-      });
-      if (newKey === "") return saved;
-      // A key that is refused leaves the rest saved, and the page shows it so.
-      store(saved);
-      return saveKey(agent.host, id, newKey);
-    }, onDone);
+    const settings = {
+      ...(label === "" ? {} : { label }),
+      ...(provider === "" ? {} : { provider }),
+      ...(keyVariable === "" ? {} : { keyVariable }),
+      environment: settingsOf(written.settings),
+      ...(newKey === "" ? {} : { key: newKey }),
+    };
+    change.run(() => saveConnection(agent.host, id, settings), () => { onDone(id); });
   };
   return (
     <form onSubmit={(event) => { event.preventDefault(); save(); }} noValidate>
@@ -106,49 +139,68 @@ export const ConnectionForm = ({ agent, connection, onDone }: Readonly<{ agent: 
           value={written.label}
           onChange={(event) => {
             const label = event.currentTarget.value;
-            write(connection === null && !named ? { label, id: shortNameOf(label) } : { label });
+            write(connection === null && !named ? { label, id: idFor(agent, label) } : { label });
           }}
         />
-        <TextInput
-          label={t("connections.id")}
-          description={connection === null ? t("connections.idHint") : t("connections.idKept")}
-          error={idProblem()}
-          value={written.id}
-          onChange={(event) => {
-            setNamed(true);
-            write({ id: event.currentTarget.value });
-          }}
-          disabled={connection !== null}
-          dir="ltr"
-        />
-        <TextInput label={t("connections.providerLabel")} maxLength={AGENT_TEXT_MAX} value={written.provider} onChange={(event) => { write({ provider: event.currentTarget.value }); }} />
-        <TextInput
-          label={t("connections.keyVariableLabel")}
-          description={hasSavedKey && !takesKey ? t("connections.keyUnused") : t("connections.keyVariableHint")}
-          error={refusalAt("keyVariable")}
-          value={written.keyVariable}
-          onChange={(event) => { write({ keyVariable: event.currentTarget.value }); }}
-          dir="ltr"
-        />
-        {hasSavedKey && takesKey && (
-          <PasswordInput label={t("connections.newKey")} description={t("connections.keyKept")} error={refusalAt("key")} value={key} onChange={(event) => { setKey(event.currentTarget.value); }} autoComplete="off" dir="ltr" />
+        {takesKey && !keychainAvailable && <Text size="sm" c="dimmed">{t("key.noKeychain")}</Text>}
+        {takesKey && keychainAvailable && (
+          <PasswordInput
+            label={hasSavedKey ? t("connections.newKey") : t("connections.kind.api-key")}
+            description={hasSavedKey ? t("connections.keyKept") : t("key.hint", { agent: agent.title })}
+            error={pressed && isKeyMissing ? t("key.needed") : refusalAt("key")}
+            value={key}
+            onChange={(event) => { setKey(event.currentTarget.value); }}
+            autoComplete="off"
+            dir="ltr"
+          />
         )}
-        <Textarea
-          label={t("connections.settingsLabel")}
-          description={t("connections.settingsHint")}
-          error={pressed && isLineWrong ? t("connections.settingsLine") : refusalAt("settings")}
-          value={written.settings}
-          onChange={(event) => { write({ settings: event.currentTarget.value }); }}
-          autosize
-          minRows={2}
-          dir="ltr"
-        />
+        <UnstyledButton type="button" aria-expanded={more || isMoreWrong} onClick={() => { setMore(!more); }}>
+          <Group gap={6} wrap="nowrap">
+            <OpenArrow open={more || isMoreWrong} size={16} />
+            <Text size="sm">{t("connections.more")}</Text>
+          </Group>
+        </UnstyledButton>
+        {(more || isMoreWrong) && (
+          <Stack gap="xs" ps="md">
+            <TextInput
+              label={t("connections.id")}
+              description={connection === null ? t("connections.idHint") : t("connections.idKept")}
+              error={idProblem()}
+              value={written.id}
+              onChange={(event) => {
+                setNamed(true);
+                write({ id: event.currentTarget.value });
+              }}
+              disabled={connection !== null}
+              dir="ltr"
+            />
+            <TextInput label={t("connections.providerLabel")} maxLength={AGENT_TEXT_MAX} value={written.provider} onChange={(event) => { write({ provider: event.currentTarget.value }); }} />
+            {!isAgentKey && <TextInput
+              label={t("connections.keyVariableLabel")}
+              description={hasSavedKey && !takesKey ? t("connections.keyUnused") : t("connections.keyVariableHint")}
+              error={refusalAt("keyVariable")}
+              value={written.keyVariable}
+              onChange={(event) => { write({ keyVariable: event.currentTarget.value }); }}
+              dir="ltr"
+            />}
+            <Textarea
+              label={t("connections.settingsLabel")}
+              description={t("connections.settingsHint")}
+              error={pressed && isLineWrong ? t("connections.settingsLine") : refusalAt("settings")}
+              value={written.settings}
+              onChange={(event) => { write({ settings: event.currentTarget.value }); }}
+              autosize
+              minRows={2}
+              dir="ltr"
+            />
+          </Stack>
+        )}
         <Group justify="flex-end" gap="xs">
-          <Button size="xs" variant="default" onClick={onDone}>
+          <Button size="xs" variant="default" onClick={() => { onDone(); }}>
             {tCommon("actions.cancel")}
           </Button>
           <Button size="xs" type="submit" loading={change.busy} disabled={isTaken}>
-            {t("connections.save")}
+            {t(connection === null ? "connections.addThis" : "connections.save")}
           </Button>
         </Group>
         {change.failed !== null && refusedField === undefined && <Failure cause={change.failed} />}

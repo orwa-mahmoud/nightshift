@@ -7,7 +7,7 @@ import { ActionIcon, Anchor, Button, Group, Paper, Select, Stack, Switch, Text, 
 import { isUnreported, MODEL_STANDINGS, type ModelStanding, moved, ordered, standingOf } from "@shared/agents/model-choices";
 import { familiesOf } from "@shared/agents/model-families";
 import { AGENTS_PAGE_PATHS } from "@shared/agents/paths";
-import { isSetUp, modelLabel, useAgents, useAgentTitle, useConnectionName } from "@shared/agents/use-agents";
+import { isOffered, modelLabel, useAgents, useAgentTitle, useConnectionName } from "@shared/agents/use-agents";
 import { useProjectNames } from "@shared/project-names";
 import { useProjects } from "@shared/projects/use-projects";
 import { type ModelPreferencesChange, useChangeModelPreferences, useModelPreferences } from "@shared/settings/use-settings";
@@ -257,7 +257,7 @@ export const ModelsSection = () => {
         <Select label={t("models.scope.label")} data={scopes} value={scopeValue} onChange={(value) => { setScopeValue(value ?? ALL); }} allowDeselect={false} w={320} maw="100%" />
         <SaveProblem error={update.error} />
         {installed.flatMap((agent) =>
-          agent.connections.filter(isSetUp).map((connection) => <ConnectionModels key={modelConnectionKey(agent.host, connection.id)} agent={agent} connection={connection} preferences={preferences} scope={scope} save={save} />),
+          agent.connections.filter(isOffered).map((connection) => <ConnectionModels key={modelConnectionKey(agent.host, connection.id)} agent={agent} connection={connection} preferences={preferences} scope={scope} save={save} />),
         )}
         <QueryState isPending={overview.isPending || (installed.length === 0 && isAsking)} error={overview.error} hasData={overview.data !== undefined && !(installed.length === 0 && isAsking)} onRetry={() => void overview.refetch()}>
           {installed.length === 0 && silent.length === 0 && (

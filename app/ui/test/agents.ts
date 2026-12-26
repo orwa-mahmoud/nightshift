@@ -26,6 +26,8 @@ export const connectionOf = (id: string, overrides: Partial<AgentConnection> = {
   environment: {},
   models: [],
   origin: "discovered",
+  entry: id === "api-key" && overrides.hasKey !== true ? "absent" : "added",
+  lastTry: null,
   ...overrides,
 });
 
@@ -74,6 +76,7 @@ export const agentOf = (host: string, models: readonly string[] = [], overrides:
 export const overviewOf = (hosts: readonly string[], overrides: Partial<AgentsOverview> = {}): AgentsOverview => ({
   hosts,
   titles: Object.fromEntries(hosts.map((host) => [host, host])),
+  remembered: {},
   keychainAvailable: true,
   runtime: { state: "usable", source: "environment", root: "/plugins/nightshift", version: "0.53.0", detail: null },
   scheduleDefault: null,

@@ -138,8 +138,9 @@ Reading and answering changes nothing. Do what the feature does only when the ow
 
 - **hosts** — Works on Claude Code, Codex, Cursor and Antigravity, and says which are installed and signed in, what
   each can do and its models. → `ns hosts --help`, docs install.md, app: Agents
-- **connections** — An agent can work on its subscription, an API key or a connection of the owner's own, with
-  models added by hand. Keys stay in the system keychain. → `ns hosts --help`, app: Agents
+- **connections** — An agent can work on its subscription, any number of API keys, each with a name, or another
+  provider, with models added by hand. What the app finds is added by itself; the page's button adds the
+  rest. Keys stay in the system keychain. → `ns hosts --help`, app: Agents
 - **custom-agents** — Any other command-line agent can build, review or judge items, started by a command the owner
   writes. It cannot be the Coordinator, and has no guards or recovery. → setting `agents.custom`,
   `ns start-agent --help`

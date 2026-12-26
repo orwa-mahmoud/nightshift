@@ -1,6 +1,6 @@
 import { AGENT_PATHS, type AgentsOverview, type Seat, seatText } from "@contracts/agents";
 import { QUERY_KEYS } from "@core/constants";
-import { connectionOf, isSetUp, useAgents } from "@shared/agents/use-agents";
+import { connectionOf, isOffered, isSetUp, useAgents } from "@shared/agents/use-agents";
 import { sendJson } from "@shared/api/client";
 import { takeAnswer } from "@shared/api/take-answer";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -30,7 +30,7 @@ export const useScheduleSeatCheck = (): ((seat: Seat) => void) => {
     if (agent === undefined) return;
     const connection = connectionOf(agent, seat.connection);
     if (agent.installed && connection !== undefined && (seat.connection === undefined || isSetUp(connection))) return;
-    const ready = latest.current.filter((each) => each.installed).flatMap((each) => each.connections.filter(isSetUp).map((own) => seatText({ host: each.host, connection: own.id })));
+    const ready = latest.current.filter((each) => each.installed).flatMap((each) => each.connections.filter(isOffered).map((own) => seatText({ host: each.host, connection: own.id })));
     throw new Error(`${seatText({ host: seat.host, connection: seat.connection ?? "" })} is not installed or not set up; those that are: ${ready.join(", ")}`);
   }, []);
 };

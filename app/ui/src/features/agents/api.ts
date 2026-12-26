@@ -2,18 +2,15 @@ import type { AgentInfo, ConnectionSettings, ModelSettings } from "@contracts/ag
 import { AGENT_PATHS, CONNECTION_IDS } from "@contracts/agents";
 import { sendJson } from "@shared/api/client";
 
-/** The key goes in this request's body only, straight to the keychain; it never passes through the action catalog. */
-export const saveKey = (host: string, connection: string, key: string) =>
-  sendJson<AgentInfo>(connection === CONNECTION_IDS.apiKey ? AGENT_PATHS.key(host) : AGENT_PATHS.connectionKey(host, connection), "PUT", { key });
-
-export const removeKey = (host: string, connection: string) =>
-  sendJson<AgentInfo>(connection === CONNECTION_IDS.apiKey ? AGENT_PATHS.key(host) : AGENT_PATHS.connectionKey(host, connection), "DELETE");
-
 export const installPlugin = (host: string) => sendJson<AgentInfo>(AGENT_PATHS.plugin(host), "POST");
 
-/** Write a connection of the person's own, or their label, provider and settings on one the agent has. */
+/** Write a connection: its name, its key and its settings. A key goes in this request's body only, straight to the keychain; it never passes through the action catalog. */
 export const saveConnection = (host: string, connection: string, settings: ConnectionSettings) => sendJson<AgentInfo>(AGENT_PATHS.connection(host, connection), "PUT", settings);
 
+/** Add an agent's own sign-in to the person's connections, signed in or not. */
+export const addSubscription = (host: string) => sendJson<AgentInfo>(AGENT_PATHS.connection(host, CONNECTION_IDS.signIn), "POST");
+
+/** Take a connection off, with its key; an agent's own sign-in stays signed in on the computer. */
 export const removeConnection = (host: string, connection: string) => sendJson<AgentInfo>(AGENT_PATHS.connection(host, connection), "DELETE");
 
 /** Write a model added by hand, or the person's alias, window, capabilities and effort levels for one the agent lists. */

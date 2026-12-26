@@ -11,7 +11,8 @@ use serde_json::{json, Value};
 
 use nightshift_domain::agent_facts::version_at_least;
 use nightshift_domain::agent_identity::{
-    self as identity, Config, Connection, ConnectionNote, ModelNote, Seat, API_KEY, SIGN_IN,
+    self as identity, Config, Connection, ConnectionNote, HostNote, Kind, ModelNote, Seat,
+    SignInEntry, API_KEY, SIGN_IN,
 };
 use nightshift_domain::trial;
 use nightshift_domain::worker_choice::launch_choice;
@@ -73,7 +74,11 @@ fn config() -> Result<Config, AgentError> {
 /// API-key connection when a key is saved for it, else the host's sign-in.
 #[must_use]
 pub fn default_connection(host: &str) -> String {
-    let config = agents_config::read_or_empty();
+    default_in(host, &agents_config::read_or_empty())
+}
+
+/// [`default_connection`], as `config` says it.
+fn default_in(host: &str, config: &Config) -> String {
     if let Some(chosen) = config.host(host).and_then(|n| n.default_connection.clone()) {
         return chosen;
     }
@@ -176,8 +181,18 @@ fn runtime_json() -> Value {
     }
 }
 
-/// Which agents there are, whether a keychain answers, the app's own runtime, and what a
-/// schedule that names no agent runs on.
+/// The connections of `note`'s host that were added before, known without asking the host.
+fn remembered(note: &HostNote) -> Vec<&str> {
+    let sign_in = (note.sign_in == Some(SignInEntry::Added)).then_some(SIGN_IN);
+    let own = note.connections.iter().map(|(id, _)| id.as_str());
+    sign_in
+        .into_iter()
+        .chain(own.filter(|id| *id != SIGN_IN))
+        .collect()
+}
+
+/// Which agents there are, the connections added before, whether a keychain answers, the app's own
+/// runtime, and what a schedule that names no agent runs on.
 #[must_use]
 pub fn overview() -> Value {
     let (config, problem) = match agents_config::read() {
@@ -187,6 +202,7 @@ pub fn overview() -> Value {
     json!({
         "hosts": hosts(),
         "titles": hosts().into_iter().map(|h| (h.to_owned(), json!(host_registry::title(h)))).collect::<serde_json::Map<String, Value>>(),
+        "remembered": config.hosts.iter().map(|(h, note)| (h.clone(), json!(remembered(note)))).collect::<serde_json::Map<String, Value>>(),
         "keychainAvailable": keychain::available().is_ok(),
         "runtime": runtime_json(),
         "scheduleDefault": config.schedule_default.as_ref().map(Seat::text),
@@ -335,6 +351,78 @@ pub fn model_name(host: &str, model: &str) -> String {
         .to_owned()
 }
 
+/// Whether `connection` is one of the person's connections of its host: a sign-in found on the
+/// computer or added by the person, a key that is saved or was, and all they described themselves.
+fn entry_of(agent: &Value, connection: &Value, note: Option<&HostNote>) -> &'static str {
+    let id = connection["id"].as_str().unwrap_or_default();
+    let added = if id == SIGN_IN {
+        match note.and_then(|n| n.sign_in) {
+            Some(SignInEntry::Added) => true,
+            Some(SignInEntry::Removed) => return value("CONNECTION_ENTRIES", "removed"),
+            None => {
+                agent["installed"] == json!(true)
+                    && agent["signedIn"] != json!(value("SIGN_IN_STATES", "no"))
+            }
+        }
+    } else if id == API_KEY {
+        connection["hasKey"] == json!(true) || note.is_some_and(|n| n.connection(id).is_some())
+    } else {
+        true
+    };
+    value("CONNECTION_ENTRIES", if added { "added" } else { "absent" })
+}
+
+/// Held over each reading and writing of the agents file, so two changes never lose one another.
+static CONFIG: Mutex<()> = Mutex::new(());
+
+/// Keep in the agents file that `host`'s sign-in, or the key saved for it, was found, so it stays one
+/// of the person's connections when it stops working. What the person decided since is left alone.
+fn remember_found(host: &str, sign_in: bool, api_key: bool) -> Result<(), AgentError> {
+    let _alone = CONFIG.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut config = config()?;
+    let known = config.host(host).cloned().unwrap_or_default();
+    let new_sign_in = sign_in && known.sign_in.is_none();
+    let new_key = api_key && known.connection(API_KEY).is_none();
+    if !new_sign_in && !new_key {
+        return Ok(());
+    }
+    let note = config.host_mut(host);
+    if new_sign_in {
+        note.sign_in = Some(SignInEntry::Added);
+    }
+    if new_key {
+        note.connection_mut(API_KEY);
+    }
+    agents_config::write(&config).map_err(AgentError::Failed)
+}
+
+/// Mark which of `agent`'s connections are the person's, and remember those found just now.
+fn mark_entries(host: &str, agent: &mut Value, note: Option<&HostNote>) {
+    let entries: Vec<(String, &'static str)> = agent["connections"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|c| {
+            let id = c["id"].as_str().unwrap_or_default().to_owned();
+            (id, entry_of(agent, c, note))
+        })
+        .collect();
+    let is_added = |id: &str| {
+        entries
+            .iter()
+            .any(|(each, entry)| each == id && *entry == value("CONNECTION_ENTRIES", "added"))
+    };
+    if let Err(AgentError::Failed(why) | AgentError::Invalid(_, why)) =
+        remember_found(host, is_added(SIGN_IN), is_added(API_KEY))
+    {
+        eprintln!("ns ui: the connections found for {host} are not remembered: {why}");
+    }
+    for (at, (id, entry)) in entries.iter().enumerate() {
+        agent["connections"][at]["entry"] = json!(entry);
+        agent["connections"][at]["lastTry"] = last_try(host, id);
+    }
+}
+
 fn read_agent(host: &str) -> Result<Value, AgentError> {
     let host = known(host)?;
     let config = config()?;
@@ -344,17 +432,18 @@ fn read_agent(host: &str) -> Result<Value, AgentError> {
         .as_str()
         .unwrap_or(SIGN_IN)
         .to_owned();
-    let default_has_key = agent["connections"]
+    let default_one = agent["connections"]
         .as_array()
-        .and_then(|all| all.iter().find(|c| c["id"] == json!(default)))
-        .is_some_and(|c| c["hasKey"] == json!(true));
+        .and_then(|all| all.iter().find(|c| c["id"] == json!(default)));
+    let default_has_key = default_one.is_some_and(|c| c["hasKey"] == json!(true));
+    let is_key = default_one.is_some_and(|c| c["kind"] == json!(Kind::ApiKey.key()));
     let connection = if default == SIGN_IN {
         if agent["signedIn"] == json!(value("SIGN_IN_STATES", "yes")) {
             value("CONNECTIONS", "subscription")
         } else {
             value("CONNECTIONS", "none")
         }
-    } else if default == API_KEY {
+    } else if is_key {
         if default_has_key {
             value("CONNECTIONS", "apiKey")
         } else {
@@ -364,9 +453,10 @@ fn read_agent(host: &str) -> Result<Value, AgentError> {
         value("CONNECTIONS", "custom")
     };
     agent["connection"] = json!(connection);
+    mark_entries(host, &mut agent, config.host(host));
     agent["plugin"] = plugin_json(host);
     agent["triable"] = json!(hosts::field(host, "ASK_ARGS").is_some_and(|a| !a.is_empty()));
-    agent["lastTry"] = last_try(host);
+    agent["lastTry"] = last_try(host, &default);
     agent["takesApiKey"] = json!(key_variable(host).is_some());
     agent["signInCommand"] = json!(hosts::sign_in_command(host));
     agent["signingIn"] = super::agent_sign_in::standing(host);
@@ -377,17 +467,25 @@ fn read_agent(host: &str) -> Result<Value, AgentError> {
 /// How long an agent has for one tiny request; some start slowly.
 const TRY_LIMIT: Duration = Duration::from_secs(90);
 
-/// What came back the last time each agent was tried, until the app closes: a sign-in read as good
-/// can have expired, and one nothing reads can be fine.
-static TRIED: LazyLock<Mutex<HashMap<String, Value>>> = LazyLock::new(Mutex::default);
+/// What came back the last time each connection was tried, by its account, until the app closes: a
+/// sign-in read as good can have expired, and one nothing reads can be fine.
+static TRIED: LazyLock<Mutex<HashMap<(String, String), Value>>> = LazyLock::new(Mutex::default);
 
-fn last_try(host: &str) -> Value {
+fn last_try(host: &str, connection: &str) -> Value {
     TRIED
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .get(host)
+        .get(&(host.to_owned(), connection.to_owned()))
         .cloned()
         .unwrap_or(Value::Null)
+}
+
+/// Drop what `connection` answered when it was tried: it says nothing of the sign-in or key it has now.
+fn forget_try(host: &str, connection: &str) {
+    TRIED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&(host.to_owned(), connection.to_owned()));
 }
 
 /// Try `host` with one tiny request, on the connection, model and effort `body` names, and say
@@ -454,10 +552,15 @@ pub fn try_agent(host: &str, body: &Value) -> Result<Value, AgentError> {
         "model": (!model.is_empty()).then_some(model),
         "at": nightshift_infra::clock::utc_millis(),
     });
+    let on = if connection.is_empty() {
+        default_connection(host)
+    } else {
+        connection
+    };
     TRIED
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .insert(host.to_owned(), tried);
+        .insert((host.to_owned(), on), tried);
     forget_answers();
     agent(host)
 }
@@ -471,10 +574,7 @@ pub fn sign_in(host: &str) -> Result<Value, AgentError> {
     let host = known(host)?;
     super::agent_sign_in::start(host, |host| {
         // What it answered before it was signed in says nothing now.
-        TRIED
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(host);
+        forget_try(host, SIGN_IN);
         forget_answers();
     })
     .map_err(|why| {
@@ -559,7 +659,12 @@ fn fetch_core(host: &str) -> Result<(), AgentError> {
 
 /// The connection `id` of `host`, when it takes a key.
 fn keyed(host: &str, id: &str) -> Result<Connection, AgentError> {
-    let found = connection_named(host, id, &config()?)?;
+    keyed_in(host, id, &config()?)
+}
+
+/// [`keyed`], as `config` describes the connection.
+fn keyed_in(host: &str, id: &str, config: &Config) -> Result<Connection, AgentError> {
+    let found = connection_named(host, id, config)?;
     if found.key_variable.is_none() {
         return Err(AgentError::Invalid(
             refusal("noKeyVariable"),
@@ -580,6 +685,17 @@ fn keyed(host: &str, id: &str) -> Result<Connection, AgentError> {
 pub fn save_key(host: &str, connection: &str, key: &str) -> Result<Value, AgentError> {
     let host = known(host)?;
     let found = keyed(host, connection)?;
+    keychain::save(
+        &agents_config::key_account(host, &found.id),
+        savable_key(key)?,
+    )
+    .map_err(AgentError::Failed)?;
+    forget_try(host, &found.id);
+    agent(host)
+}
+
+/// `key` as the keychain takes it.
+fn savable_key(key: &str) -> Result<&str, AgentError> {
     if keychain::available().is_err() {
         return Err(AgentError::Invalid(
             refusal("noKeychain"),
@@ -594,9 +710,7 @@ pub fn save_key(host: &str, connection: &str, key: &str) -> Result<Value, AgentE
             "an API key is one line of 8 to 512 characters with no spaces".into(),
         ));
     }
-    keychain::save(&agents_config::key_account(host, &found.id), key)
-        .map_err(AgentError::Failed)?;
-    agent(host)
+    Ok(key)
 }
 
 /// Remove the saved key of `connection` on `host`.
@@ -617,9 +731,12 @@ fn change(
     edit: impl FnOnce(&mut Config) -> Result<(), AgentError>,
 ) -> Result<Value, AgentError> {
     let host = known(host)?;
-    let mut config = config()?;
-    edit(&mut config)?;
-    agents_config::write(&config).map_err(AgentError::Failed)?;
+    {
+        let _alone = CONFIG.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut config = config()?;
+        edit(&mut config)?;
+        agents_config::write(&config).map_err(AgentError::Failed)?;
+    }
     agent(host)
 }
 
@@ -646,10 +763,12 @@ fn connection_refusal(body: &Value) -> &'static str {
 }
 
 /// Write what a person says about `connection` on `host`: a connection of their own, or a label,
-/// a provider and settings on one the host has. The models written for it stay.
+/// a provider and settings on one the host has. The models written for it stay. A `key` in `body`
+/// goes into the keychain and nowhere else; when it is refused, nothing is written.
 ///
 /// # Errors
-/// No such agent, an id or a field that is not one, or a setting that carries a credential.
+/// No such agent, an id or a field that is not one, a setting that carries a credential, or a key
+/// that is not one or that the connection does not take.
 pub fn put_connection(host: &str, connection: &str, body: &Value) -> Result<Value, AgentError> {
     if !identity::connection_id_ok(connection) {
         return Err(AgentError::Invalid(
@@ -657,35 +776,103 @@ pub fn put_connection(host: &str, connection: &str, body: &Value) -> Result<Valu
             format!("{connection} is not a connection id: lower-case letters, digits, - _ and ."),
         ));
     }
+    let host = known(host)?;
+    let seen = config()?.host(host).is_some_and(|n| n.sign_in.is_some());
+    if !seen {
+        // Reading the agent remembers a sign-in that works, so a key added beside it is no default.
+        agent(host)?;
+    }
+    let mut body = body.clone();
+    let key = body.as_object_mut().and_then(|fields| fields.remove("key"));
+    let body = &body;
     let mut note = ConnectionNote::from_json(body)
         .map_err(|why| AgentError::Invalid(connection_refusal(body), why))?;
+    if let Some(key) = key.as_ref().and_then(Value::as_str) {
+        let key = savable_key(key)?;
+        let mut asked = config()?;
+        *asked.host_mut(host).connection_mut(connection) = note.clone();
+        keyed_in(host, connection, &asked)?;
+        keychain::save(&agents_config::key_account(host, connection), key)
+            .map_err(AgentError::Failed)?;
+        forget_try(host, connection);
+    }
     change(host, |config| {
         let kept = config.host_mut(host).connection_mut(connection);
+        // What came back was for the settings it had; a new name alone changes nothing of that.
+        if (&kept.environment, &kept.key_variable) != (&note.environment, &note.key_variable) {
+            forget_try(host, connection);
+        }
         if body.get("models").is_none() {
             note.models = std::mem::take(&mut kept.models);
         }
         *kept = note;
+        settle_default(host, config);
         Ok(())
     })
 }
 
-/// Forget what a person wrote about `connection` on `host`, and its key. A connection the host
-/// has goes back to what the host says about it.
+/// Give a host whose default connection is none of the person's the first of theirs that can run,
+/// so an agent that has only a key runs on it. A default they chose and still have stays.
+fn settle_default(host: &str, config: &mut Config) {
+    let signs_in = config.host(host).and_then(|n| n.sign_in) == Some(SignInEntry::Added);
+    if signs_in || default_in(host, config) != SIGN_IN {
+        return;
+    }
+    let is_ready = |c: &Connection| {
+        c.key_variable.is_none()
+            || matches!(
+                keychain::read(&agents_config::key_account(host, &c.id)),
+                Ok(Some(_))
+            )
+    };
+    let next = connections(host, config)
+        .into_iter()
+        .find(|c| c.id != SIGN_IN && is_ready(c));
+    if let Some(next) = next {
+        config.host_mut(host).default_connection = Some(next.id);
+    }
+}
+
+/// Take `connection` off the person's connections of `host`. One with a key goes with its key and
+/// what was written about it. The host's own sign-in stays signed in on the computer, and what
+/// runs on it goes on; it is offered nowhere until the person adds it again.
 ///
 /// # Errors
 /// No such agent, or a keychain or a file that refuses.
 pub fn remove_connection(host: &str, connection: &str) -> Result<Value, AgentError> {
-    let own = connection != API_KEY;
-    if own && keychain::available().is_ok() {
+    let host = known(host)?;
+    if connection != SIGN_IN && keychain::available().is_ok() {
         keychain::remove(&agents_config::key_account(host, connection))
             .map_err(AgentError::Failed)?;
     }
     change(host, |config| {
         let note = config.host_mut(host);
-        note.connections.retain(|(id, _)| id != connection);
+        if connection == SIGN_IN {
+            note.sign_in = Some(SignInEntry::Removed);
+        } else {
+            note.connections.retain(|(id, _)| id != connection);
+        }
         if note.default_connection.as_deref() == Some(connection) {
             note.default_connection = None;
         }
+        settle_default(host, config);
+        Ok(())
+    })
+}
+
+/// Add `host`'s own sign-in to the person's connections, signed in or not.
+///
+/// # Errors
+/// No such agent, a connection that is not its sign-in, or a file that refuses.
+pub fn add_sign_in(host: &str, connection: &str) -> Result<Value, AgentError> {
+    if connection != SIGN_IN {
+        return Err(AgentError::Invalid(
+            refusal("unknownConnection"),
+            format!("only the {SIGN_IN} connection is added without settings, not {connection}"),
+        ));
+    }
+    change(host, |config| {
+        config.host_mut(host).sign_in = Some(SignInEntry::Added);
         Ok(())
     })
 }
@@ -760,6 +947,7 @@ pub fn set_default_connection(host: &str, connection: Option<&str>) -> Result<Va
 /// A seat that is not one, an agent that is not registered or a connection it does not have, or a
 /// file that refuses.
 pub fn set_schedule_default(seat: Option<&str>) -> Result<Value, AgentError> {
+    let _alone = CONFIG.lock().unwrap_or_else(PoisonError::into_inner);
     let mut config = config()?;
     let parsed = match seat.map(str::trim).filter(|s| !s.is_empty()) {
         None => None,

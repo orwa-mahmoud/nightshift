@@ -92,8 +92,12 @@ plugin installed.
 
 ## Agents, connections and models
 
-The Agents page shows each agent's facts on their own: its command line, its sign-in, the
-Nightshift copy in it and whether its hooks run. The app finds its own runtime apart from them: a
+The Agents page lists the person's connections, one entry each: an agent's subscription, or an API key
+or connection of their own under a name they choose. A sign-in or key the app finds is added by itself
+and stays until the person removes it, also when it stops working; one they removed comes back only
+with the page's button. An agent has one subscription and any number of keys, and an agent that is not
+connected is offered only in the window that adds one. An entry shows its agent's command line, its own
+sign-in or key, the Nightshift copy in the agent and whether its hooks run. The app finds its own runtime apart from them: a
 root `NIGHTSHIFT_PLUGIN_ROOT` names, else the copy its core was packaged with, else the newest
 copy an agent installed. A missing runtime leaves every agent's command line, sign-in, models and
 conversations as they are, and the page says what the runtime is needed for.

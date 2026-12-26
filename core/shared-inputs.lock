@@ -1,7 +1,7 @@
 # The files outside core/ that the core compiles in, each with its SHA-256. A change to one is a
 # change to the core. Rewrite with:
 #   NIGHTSHIFT_UPDATE_SHARED_INPUTS=1 cargo test -p ns --test contract shared_inputs
-64a480ac45568e1bac4bfd4fc10b78719710243ebb1d46fbcb44b8a1a5f7fdf6  app/contracts/agents.ts
+ccc29efab336c0a3ffbb57ca98ec13764f84612568b3702a0af8b9b97f9d90d8  app/contracts/agents.ts
 f6a197f53d6920abb379c791416c2a76e171010372c0ad29925523202a31e5e3  app/contracts/api.ts
 ad6692bfb4e6374dee641065ffd9a339f1da2aee54afaf5fe800e84eeb667f67  app/contracts/argument-problem.ts
 a2a3fb9fa86ae9a1f8b888fc2a050a62fe130e6750722925d9d98ca055081ef2  app/contracts/attestation.ts
