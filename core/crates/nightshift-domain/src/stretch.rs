@@ -94,7 +94,7 @@ fn told(text: &str) -> Vec<&str> {
     let mut out = Vec::new();
     let mut heading = None;
     for line in text.lines().map(str::trim) {
-        if line.starts_with("## ") {
+        if line.starts_with("##") {
             heading = Some(line);
         } else if !line.is_empty() {
             out.extend(heading.take());
@@ -147,12 +147,14 @@ pub fn with_line(data: &str, line: &str) -> String {
 /// figure that was not measured.
 #[must_use]
 pub fn counted(line: &str, with: &str) -> String {
+    // Beside a figure of its own, a nought is measured like the rest.
+    let nothing = is_nothing(line);
     let mut out: Vec<String> = fields(line)
         .iter()
         .enumerate()
         .map(|(i, f)| {
-            let figure = (3..6).contains(&i) && *f == "0";
-            let named = i >= 7 && ["cw=0", "cr=0", "rea=0", "paused=0"].contains(f);
+            let figure = nothing && (3..6).contains(&i) && *f == "0";
+            let named = nothing && i >= 7 && ["cw=0", "cr=0", "rea=0", "paused=0"].contains(f);
             if figure {
                 "-".to_owned()
             } else if named {
@@ -250,6 +252,9 @@ mod tests {
         assert!(!whole("", DONE));
         let empty = "## What was delivered\n\nWorking on it.\n\n## Outputs\n";
         assert!(!whole(empty, DONE));
+        // Whatever level its sections are at.
+        let deep = DONE.replace("## ", "### ");
+        assert!(whole(&deep, &deep.replace("abc", "abd1234")));
     }
 
     #[test]
@@ -294,6 +299,9 @@ mod tests {
         );
         assert_eq!(counted_with(&out).as_deref(), Some("1. One thing"));
         assert_eq!(counted_with(line), None);
+        // A figure of its own stays, and so does a nought that was measured with it.
+        let some = "s 10 11 1 10 1 ticked cw=0 cr=0 rea=0 paused=0 host=claude/opus";
+        assert!(counted(some, "1. One thing").starts_with(some));
     }
 
     #[test]

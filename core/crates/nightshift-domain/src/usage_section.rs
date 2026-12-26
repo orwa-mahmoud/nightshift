@@ -611,7 +611,7 @@ fn notes_block(g: &Gathered) -> String {
     if let Some(item) = &g.counted {
         put!(
             out,
-            "\nIts work was done together with that of {item}, and nothing recorded tells the two apart, so it is {}.\n",
+            "\nNothing recorded tells its work apart from the item it was done with, so it is {}.\n",
             stretch::counted_words(item)
         );
     }
