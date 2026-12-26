@@ -6,6 +6,7 @@ use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, SystemTime};
 
+use nightshift_domain::shift_choices::gate_runs;
 use nightshift_infra::site::Site;
 
 use crate::support::{execute, set_modified, Fixture};
@@ -210,6 +211,167 @@ fn each_command_is_recorded_once_for_its_item_with_nothing_secret() {
     for secret in ["hunter2secret", &made_up_key(), "test a::one ... FAILED"] {
         assert!(!text.contains(secret), "the event log holds {secret}");
     }
+}
+
+/// The receipt a command writes names the checks and runs none of them. One that the same command
+/// starts beside it is recorded as run.
+#[test]
+fn a_check_the_receipt_names_is_not_recorded_as_run() {
+    const PLAIN: &str = "npm test";
+    const QUOTED: &str = r#"npm run e2e -- "log in""#;
+    const WORD: &str = "pytest";
+    let gates = format!("## Gates\n\n- `{PLAIN}`\n- `{QUOTED}`\n- `{WORD}`\n\n## Items");
+    let receipt = format!("# Two\n\nNo check ran: `{PLAIN}` and `{QUOTED}` wait.\n{WORD} is red.");
+    for (at, (tool, command, ran)) in [
+        (
+            "Bash",
+            format!(
+                "git commit -m 'feat: two' && cat > 02.md <<'EOF' && ns tick 2\n{receipt}\nEOF"
+            ),
+            &[][..],
+        ),
+        (
+            "PowerShell",
+            format!(
+                "git add a; if ($?) {{ @'\r\n{receipt}\r\n'@ | Set-Content 02.md; ns tick 2 }}"
+            ),
+            &[],
+        ),
+        (
+            "PowerShell",
+            format!("$receipt = @\"\n{receipt}\n\"@\nSet-Content 02.md $receipt"),
+            &[],
+        ),
+        (
+            "Bash",
+            format!("cd app\n{QUOTED} && cat > 02.md <<'EOF' && ns tick 2\n{receipt}\nEOF"),
+            &[QUOTED],
+        ),
+        (
+            "Bash",
+            format!("cat > 02.md <<'EOF'\n{receipt}\nEOF\nbash -c '{QUOTED}' && {WORD} -q"),
+            &[QUOTED, WORD],
+        ),
+        (
+            "Bash",
+            format!("cd app\nbash <<'EOF'\n{PLAIN}\nEOF"),
+            &[PLAIN],
+        ),
+        (
+            "PowerShell",
+            format!("cd app\n@'\n{receipt}\n'@ | Set-Content 02.md\n{PLAIN}"),
+            &[PLAIN],
+        ),
+        ("PowerShell", format!("git show 'HEAD@'\n{PLAIN}"), &[PLAIN]),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let f = Fixture::new(&format!("observed-check-{at}"));
+        armed(&f);
+        f.file(
+            "shifts/night/punch-list.md",
+            &PUNCH.replace("## Items", &gates),
+        );
+        let typed = serde_json::Value::from(command.as_str()).to_string();
+        pulse(
+            &f,
+            &passed(
+                "s1",
+                "t1",
+                tool,
+                &typed[1..typed.len() - 1],
+                &f.project,
+                "ok",
+            ),
+        );
+        let site = Site::open(&f.project, Some("night".into())).expect("the site opens");
+        let seen = nightshift_infra::events::read(&site).events;
+        let listed = [PLAIN, QUOTED, WORD].map(str::to_owned);
+        let said: Vec<String> = gate_runs(&seen, &listed)
+            .into_iter()
+            .map(|r| r.gate)
+            .collect();
+        assert_eq!(commands(&f).len(), 1, "{command}");
+        assert_eq!(said, ran, "{command}");
+    }
+}
+
+/// One command that commits, writes the receipt, ticks the item and reads the next one is that
+/// item's: the page beside its receipt lists it, whether another item follows or none. What runs
+/// after it is the next item's.
+#[test]
+fn the_command_that_closes_an_item_stands_under_that_item() {
+    let close = "git commit -m 'feat: open two' && ns tick 2 && ns punch-list next";
+    let next = "- [ ] **3. Open three.** <!-- id: cc33 -->\n";
+    for (name, following, then) in [
+        ("observed-close", next, "3. Open three."),
+        ("observed-close-last", "", ""),
+    ] {
+        let f = Fixture::new(name);
+        armed(&f);
+        f.file("rules.json", LISTED);
+        let list = format!("{PUNCH}{following}");
+        f.file("shifts/night/punch-list.md", &list);
+        let run = |call: &str, command: &str| {
+            pulse(&f, &passed("s1", call, "Bash", command, &f.project, "ok"));
+        };
+        run("t1", "cargo test");
+
+        let site = Site::open(&f.project, Some("night".into())).expect("the site opens");
+        let receipt = nightshift_infra::receipts::path(&site, LABEL, None);
+        std::fs::create_dir_all(receipt.parent().expect("a folder")).expect("the receipts folder");
+        let body = format!("# {LABEL}\n\nDone.\n\n<!-- item: {LABEL} -->\n");
+        std::fs::write(&receipt, body).expect("the receipt is written");
+        f.file(
+            "shifts/night/punch-list.md",
+            &list.replace("- [ ] **2.", "- [x] **2."),
+        );
+        run("t2", close);
+        run("t3", "git status");
+
+        let items: Vec<_> = commands(&f)
+            .iter()
+            .map(|e| e["item"].as_str().unwrap_or_default().to_owned())
+            .collect();
+        assert_eq!(items, [LABEL, LABEL, then], "{name}");
+        let page = receipt.with_extension("").join("commands.md");
+        let drawn = std::fs::read_to_string(&page).expect("the page reads");
+        assert!(drawn.contains("| `cargo test` |"), "{name}: {drawn}");
+        assert!(drawn.contains("| `git commit -m "), "{name}: {drawn}");
+        assert!(!drawn.contains("git status"), "{name}: {drawn}");
+    }
+}
+
+/// A worker takes up another open item by writing its receipt. The command that does so is that
+/// item's, and the item left open keeps only what ran for it.
+#[test]
+fn the_command_that_takes_up_another_open_item_stands_under_that_one() {
+    let f = Fixture::new("observed-switch");
+    armed(&f);
+    f.file(
+        "shifts/night/punch-list.md",
+        &format!("{PUNCH}- [ ] **3. Open three.** <!-- id: cc33 -->\n"),
+    );
+    let run = |call: &str, command: &str| {
+        pulse(&f, &passed("s1", call, "Bash", command, &f.project, "ok"));
+    };
+    run("t1", "cargo test");
+
+    let site = Site::open(&f.project, Some("night".into())).expect("the site opens");
+    let receipt = nightshift_infra::receipts::path(&site, "3. Open three.", None);
+    std::fs::create_dir_all(receipt.parent().expect("a folder")).expect("the receipts folder");
+    std::fs::write(&receipt, "# 3. Open three.\n\nStarted.\n").expect("the receipt is written");
+    // Plainly after the item in hand began, whatever the file system's clock can tell apart.
+    set_modified(&receipt, SystemTime::now() + Duration::from_secs(1));
+    run("t2", "cp draft.md receipt.md");
+    run("t3", "cargo build");
+
+    let items: Vec<_> = commands(&f)
+        .iter()
+        .map(|e| e["item"].as_str().unwrap_or_default().to_owned())
+        .collect();
+    assert_eq!(items, [LABEL, "3. Open three.", "3. Open three."]);
 }
 
 #[test]

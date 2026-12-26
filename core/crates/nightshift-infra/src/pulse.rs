@@ -538,7 +538,7 @@ fn start_line(site: &Site, label: &str) -> String {
 
 fn tick_line(site: &Site, label: &str) -> String {
     format!(
-        "receipts: item {label} is ticked — write its closing paragraph in {}/{}.md now, before starting the next item.",
+        "receipts: item {label} is ticked — if {}/{}.md has no closing paragraph yet, write it now, before starting the next item.",
         site.name("receipts"),
         receipt_paths::base(site, label, None)
     )
