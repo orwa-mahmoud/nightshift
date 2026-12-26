@@ -20,7 +20,7 @@ One `- ` bullet below the `---` line of the parking lot, in plain language, then
 - <a title of a few words> · priority: <name> · <the question> · Default: <what the shift does meanwhile, and why>
 ```
 
-`ns pages` gives it a file of its own in `inbox/decisions/`, where any later change to it goes.
+`ns pages` gives it a file of its own in `inbox/decisions/`, where any later change to it goes. When `ns pages` warns that a parked decision has no priority or no default, put that right at once, as the warning says.
 
 ## Pick the priority by its words
 
