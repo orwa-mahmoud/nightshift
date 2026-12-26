@@ -353,7 +353,7 @@ describe("a shift's records, opened organised", () => {
       if (open === null) throw new Error("the decision is not in a dialog");
       return open;
     });
-    expect(within(decision).getByTestId("decision-option")).toHaveTextContent("keep it.");
+    expect(within(decision).getByTestId("decision-applied")).toHaveTextContent("keep it.");
     expect(within(decision).getByRole("button", { name: "Approve" })).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => { expect(screen.queryByTestId("decision-view")).toBeNull(); });

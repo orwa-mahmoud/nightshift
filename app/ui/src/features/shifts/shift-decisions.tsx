@@ -151,7 +151,7 @@ export const ShiftDecisionCards = ({ projectId, found, only, empty, onOpen, onFu
         header: tDecisions("columns.title"),
         sortable: true,
         sortValue: (row) => (row.kind === "decision" ? row.decision.title : (row.title ?? "")),
-        accessor: (row) => (row.kind === "decision" ? wordsCell((one: DecisionRow) => (one.kind === "decision" ? one.decision.title : (one.title ?? "")), 220)(row) : (row.title === null ? t("floor.decision") : row.title)),
+        accessor: (row) => (row.kind === "decision" ? wordsCell((one: DecisionRow) => (one.kind === "decision" ? one.decision.title : (one.title ?? "")), 220)(row) : (row.title ?? t("floor.decision"))),
       },
       {
         key: "state",

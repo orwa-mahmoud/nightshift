@@ -49,6 +49,12 @@ pub struct ReceiptLink {
     pub item_id: Option<String>,
     pub path: String,
     pub kind: ReceiptKind,
+    pub figures: Figures,
+}
+
+/// The figures a receipt's file holds.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Figures {
     /// Who worked it, as the receipts index names them; none when the file records nobody.
     pub agent: Option<String>,
     /// When its first session began, as epoch seconds; none when the file records no start.
@@ -62,8 +68,7 @@ pub struct ReceiptLink {
     pub tokens: Option<Tokens>,
 }
 
-/// The figures a receipt's file holds: who worked it, when, how long, and its tokens.
-fn figures_of(file: &Path, markdown: &str, owner: &str, at_work: bool) -> (Option<String>, Option<i64>, Option<i64>, Option<u64>, Option<Tokens>) {
+fn figures_of(file: &Path, markdown: &str, owner: &str, at_work: bool) -> Figures {
     let data = receipt_ledger::session_data(file)
         .unwrap_or_else(|_| receipt_sessions::session_data(markdown));
     let cells = if nightshift_infra::state_dir::is_plain_file(file) {
@@ -74,22 +79,23 @@ fn figures_of(file: &Path, markdown: &str, owner: &str, at_work: bool) -> (Optio
     let facts = span_facts(&data, owner);
     let worker = workers_cell(&facts);
     let agent = (worker != "—" && !worker.is_empty()).then_some(worker);
-    let started_at = facts[0].parse().ok();
-    let ended_at = if at_work {
-        None
-    } else {
-        facts[1].parse().ok()
-    };
-    let working_seconds = (cells.time != "—" && cells.time != "off")
-        .then(|| u64::try_from(cells.work.max(0)).ok())
-        .flatten();
-    let tokens = tokens_of(&cells);
-    (agent, started_at, ended_at, working_seconds, tokens)
+    Figures {
+        agent,
+        started_at: facts[0].parse().ok(),
+        ended_at: facts[1].parse().ok().filter(|_| !at_work),
+        working_seconds: (cells.time != "—" && cells.time != "off")
+            .then(|| u64::try_from(cells.work.max(0)).ok())
+            .flatten(),
+        tokens: tokens_of(&cells),
+    }
 }
 
 /// The five token counts when the receipt measured any of them.
 fn tokens_of(cells: &receipt_cells::Cells) -> Option<Tokens> {
-    if cells.usage == "—" || cells.usage == "unavailable" || cells.usage == "off" || cells.measured == "00000"
+    if cells.usage == "—"
+        || cells.usage == "unavailable"
+        || cells.usage == "off"
+        || cells.measured == "00000"
     {
         return None;
     }
@@ -257,18 +263,13 @@ pub(super) fn receipt_links(
                     .iter()
                     .any(|one| one.id == *item && one.stands(ItemState::Open))
             });
-            let (agent, started_at, ended_at, working_seconds, tokens) =
-                figures_of(&folder.join(&file_name), markdown, owner, at_work);
+            let figures = figures_of(&folder.join(&file_name), markdown, owner, at_work);
             ReceiptLink {
                 id,
                 item_id,
                 path: path.clone(),
                 kind,
-                agent,
-                started_at,
-                ended_at,
-                working_seconds,
-                tokens,
+                figures,
             }
         })
         .collect();
@@ -285,27 +286,28 @@ mod tests {
 
     #[test]
     fn a_receipt_gives_the_figures_its_file_holds() {
-        let dir = std::env::temp_dir().join(format!("nightshift-receipt-figures-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("nightshift-receipt-figures-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("the folder");
         let file = dir.join("01-write-it.md");
         fs::write(&file, RECEIPT).expect("the receipt");
-        let (agent, started, ended, work, tokens) = figures_of(&file, RECEIPT, "night", false);
-        assert_eq!(started, Some(1_798_232_045));
-        assert_eq!(ended, Some(1_798_239_176));
-        assert_eq!(work, Some(145));
-        let tokens = tokens.expect("the token line");
+        let done = figures_of(&file, RECEIPT, "night", false);
+        assert_eq!(done.started_at, Some(1_798_232_045));
+        assert_eq!(done.ended_at, Some(1_798_239_176));
+        assert_eq!(done.working_seconds, Some(145));
+        let tokens = done.tokens.expect("the token line");
         assert_eq!(tokens.input, 126);
         assert_eq!(tokens.output, 84_548);
-        assert!(agent.is_some(), "{agent:?}");
-        let (_, started, ended, work, _) = figures_of(&file, RECEIPT, "night", true);
-        assert_eq!(started, Some(1_798_232_045));
-        assert_eq!(ended, None);
-        assert_eq!(work, Some(145));
+        assert!(done.agent.is_some());
+        let working = figures_of(&file, RECEIPT, "night", true);
+        assert_eq!(working.started_at, Some(1_798_232_045));
+        assert_eq!(working.ended_at, None);
+        assert_eq!(working.working_seconds, Some(145));
         let empty = dir.join("empty.md");
         fs::write(&empty, "# Morning\n").expect("the empty receipt");
-        let (agent, started, ended, work, tokens) = figures_of(&empty, "# Morning\n", "night", false);
-        assert_eq!((agent, started, ended, work, tokens), (None, None, None, None, None));
+        let none = figures_of(&empty, "# Morning\n", "night", false);
+        assert_eq!(none, Figures::default());
         let _ = fs::remove_dir_all(&dir);
     }
 }

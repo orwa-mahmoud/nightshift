@@ -80,8 +80,7 @@ pub fn import(site: &Site) -> Result<Import, String> {
     let parked = site.path("parked");
     let mut known: HashSet<PathBuf> = parked
         .as_ref()
-        .map(|dir| crate::named_files::files(dir).into_iter().collect())
-        .unwrap_or_default();
+        .map_or_default(|dir| crate::named_files::files(dir).into_iter().collect());
     for bullet in bullets {
         match store(site, &bullet) {
             Ok(()) => {
@@ -154,31 +153,18 @@ fn shape_warning(file: &Path, text: &str) -> Option<String> {
     } else {
         format!("{heading} ({id})")
     };
-    let mut line = format!("ns: {named} has no ");
-    if missing_priority && missing_default {
-        line.push_str("priority and no default: ");
-    } else if missing_priority {
-        line.push_str("priority: ");
-    } else {
-        line.push_str("default: ");
-    }
-    if missing_priority {
-        if id.is_empty() {
-            line.push_str("ns decide <id> label --priority <name>");
-        } else {
-            line.push_str(&format!("ns decide {id} label --priority <name>"));
-        }
-    }
-    if missing_priority && missing_default {
-        line.push_str("; ");
-    }
-    if missing_default {
-        line.push_str(&format!(
-            "add `· Default: <what the shift does meanwhile, and why>` to the question in {}",
-            file.display()
-        ));
-    }
-    Some(line)
+    let one = if id.is_empty() { "<id>" } else { &id };
+    let priority = format!("ns decide {one} label --priority <name>");
+    let default = format!(
+        "add `· Default: <what the shift does meanwhile, and why>` to the question in {}",
+        file.display()
+    );
+    let missing = match (missing_priority, missing_default) {
+        (true, true) => format!("priority and no default: {priority}; {default}"),
+        (true, false) => format!("priority: {priority}"),
+        (false, _) => format!("default: {default}"),
+    };
+    Some(format!("ns: {named} has no {missing}"))
 }
 
 /// The page `text` with the project's other pages under its heading.

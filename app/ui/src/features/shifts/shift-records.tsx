@@ -27,6 +27,7 @@ import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardTitle } from "@shared/table/CardTitle";
 import { lineCell, wordsCell } from "@shared/table/cells";
 import { withKeys } from "@shared/ui/keys";
+import { WHOLE_TITLE } from "@shared/ui/whole-title";
 import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
@@ -144,7 +145,7 @@ const tokensOf = (tokens: TokenCount | undefined): number | undefined =>
 /** Whether the item this receipt is about is still at work. */
 const atWork = (shift: ShiftDetail, receipt: ReceiptLink): boolean => {
   const item = shift.items.find((one) => one.id === receipt.itemId);
-  return item !== undefined && item.state === ITEM_STATES.open && item.closing === null;
+  return item?.state === ITEM_STATES.open && item.closing === null;
 };
 
 /** One receipt as a card: its item, its state, who worked it, when, how long, and its usage. */
@@ -202,14 +203,21 @@ export const ReceiptList = ({ shift, projectId, layout, onOpen }: Readonly<{ shi
         header: t("listColumns.ended"),
         sortable: true,
         sortValue: (receipt) => (atWork(shift, receipt) ? "" : (receipt.endedAt ?? "")),
-        accessor: lineCell((receipt: ReceiptLink) => (atWork(shift, receipt) || receipt.endedAt === undefined ? (atWork(shift, receipt) ? "" : missing) : format.dateTime(receipt.endedAt))),
+        accessor: lineCell((receipt: ReceiptLink) => {
+          if (atWork(shift, receipt)) return "";
+          return receipt.endedAt === undefined ? missing : format.dateTime(receipt.endedAt);
+        }),
       },
       {
         key: "time",
         header: t("listColumns.time"),
         sortable: true,
         sortValue: (receipt) => receipt.workingSeconds ?? -1,
-        accessor: lineCell((receipt: ReceiptLink) => (receipt.workingSeconds === undefined ? missing : atWork(shift, receipt) ? t("receiptCard.soFar", { time: format.duration(receipt.workingSeconds) }) : format.duration(receipt.workingSeconds))),
+        accessor: lineCell((receipt: ReceiptLink) => {
+          if (receipt.workingSeconds === undefined) return missing;
+          const time = format.duration(receipt.workingSeconds);
+          return atWork(shift, receipt) ? t("receiptCard.soFar", { time }) : time;
+        }),
       },
       {
         key: "usage",
@@ -225,7 +233,7 @@ export const ReceiptList = ({ shift, projectId, layout, onOpen }: Readonly<{ shi
     [format, labelOf, missing, shift, t],
   );
   const link = (receipt: ReceiptLink) => (
-    <Button variant="subtle" size="xs" justify="flex-start" onClick={() => { onOpen(receipt.id); }}>
+    <Button variant="subtle" size="xs" justify="flex-start" styles={WHOLE_TITLE} onClick={() => { onOpen(receipt.id); }}>
       <InlineText text={labelOf(shift, receipt)} />
     </Button>
   );
@@ -317,19 +325,11 @@ export const ReceiptReader = ({ projectId, shift, receiptId, onOpen }: Readonly<
 export const LOG_RECORDS = { snags: "snags", shiftLog: "shift-log" } as const;
 export type LogRecord = (typeof LOG_RECORDS)[keyof typeof LOG_RECORDS];
 
-/** The parts of a finding, with the whole line as the title when the answer gives no parts. */
-const partsOf = (entry: SnagEntry): { title: string; evidence: string; disposition: string | null; day: string } => ({
-  title: entry.title === undefined || entry.title === "" ? entry.text : entry.title,
-  evidence: entry.evidence ?? "",
-  disposition: entry.disposition ?? null,
-  day: entry.day ?? "",
-});
-
 /** One finding as a card: what was found, the evidence, how it was settled or that it is open, and its date. A long night logs hundreds, and only one that changed is read and drawn again. */
 const SnagCard = memo(function SnagCard({ entry, links }: Readonly<{ entry: SnagEntry; links: BlockContext }>) {
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
-  const { title, evidence, disposition, day } = partsOf(entry);
+  const { title, evidence, disposition, day } = entry;
   return (
     <Stack gap="xs" data-testid="snag-card">
       <CardTitle fw={600} lineClamp={4} opens={false}>
@@ -351,13 +351,15 @@ export const Snags = ({ projectId, shift, layout }: Readonly<{ projectId: string
   const links = useMemo(() => recordLinks(projectId, path), [projectId, path]);
   const columns = useMemo<ColumnInput<SnagEntry>[]>(
     () => [
-      { key: "finding", header: t("listColumns.finding"), sortable: true, sortValue: (entry) => partsOf(entry).title, accessor: wordsCell((entry: SnagEntry) => partsOf(entry).title, 220) },
-      { key: "evidence", header: t("listColumns.evidence"), accessor: (entry) => (partsOf(entry).evidence === "" ? "" : <Blocks blocks={parseBlocks(partsOf(entry).evidence)} context={links} />) },
-      { key: "settled", header: t("listColumns.settled"), sortable: true, sortValue: (entry) => partsOf(entry).disposition ?? "", accessor: lineCell((entry: SnagEntry) => partsOf(entry).disposition ?? t("findingCard.open")) },
-      { key: "day", header: t("listColumns.day"), sortable: true, sortValue: (entry) => partsOf(entry).day, accessor: lineCell((entry: SnagEntry) => (partsOf(entry).day === "" ? "" : format.calendarDate(partsOf(entry).day))) },
+      { key: "finding", header: t("listColumns.finding"), sortable: true, sortValue: (entry) => entry.title, accessor: wordsCell((entry: SnagEntry) => entry.title, 220) },
+      { key: "evidence", header: t("listColumns.evidence"), accessor: (entry) => (entry.evidence === "" ? "" : <Blocks blocks={parseBlocks(entry.evidence)} context={links} />) },
+      { key: "settled", header: t("listColumns.settled"), sortable: true, sortValue: (entry) => entry.disposition ?? "", accessor: lineCell((entry: SnagEntry) => entry.disposition ?? t("findingCard.open")) },
+      { key: "day", header: t("listColumns.day"), sortable: true, sortValue: (entry) => entry.day, accessor: lineCell((entry: SnagEntry) => (entry.day === "" ? "" : format.calendarDate(entry.day))) },
     ],
     [format, links, t],
   );
+  // Two entries can read the same, so a row's key is not its text alone.
+  const keys = useMemo(() => new Map(withKeys(entries, (entry) => entry.text).map(({ key, item }) => [item, key])), [entries]);
   if (entries.length === 0) return <Text c="dimmed">{t("none")}</Text>;
   if (layout === undefined) {
     return (
@@ -376,7 +378,7 @@ export const Snags = ({ projectId, shift, layout }: Readonly<{ projectId: string
         tableId={`shift-findings-${shift.id}`}
         label={t("sections.snags")}
         rows={entries}
-        rowKey={(entry) => entry.text}
+        rowKey={(entry) => keys.get(entry) ?? entry.text}
         columns={columns}
         card={(entry) => <SnagCard entry={entry} links={links} />}
         toolsIn="list"

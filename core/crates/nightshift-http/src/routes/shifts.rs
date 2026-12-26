@@ -128,19 +128,19 @@ fn receipt_json(receipt: &nightshift_application::app::shifts::ReceiptLink) -> V
         "path": receipt.path,
         "kind": receipt.kind.word(),
     });
-    if let Some(agent) = &receipt.agent {
+    if let Some(agent) = &receipt.figures.agent {
         told["agent"] = json!(agent);
     }
-    if let Some(at) = receipt.started_at {
+    if let Some(at) = receipt.figures.started_at {
         told["startedAt"] = json!(utc_text(at));
     }
-    if let Some(at) = receipt.ended_at {
+    if let Some(at) = receipt.figures.ended_at {
         told["endedAt"] = json!(utc_text(at));
     }
-    if let Some(seconds) = receipt.working_seconds {
+    if let Some(seconds) = receipt.figures.working_seconds {
         told["workingSeconds"] = json!(seconds);
     }
-    if let Some(tokens) = &receipt.tokens {
+    if let Some(tokens) = &receipt.figures.tokens {
         told["tokens"] = json!({
             "input": tokens.input,
             "cacheWrite": tokens.cache_write,

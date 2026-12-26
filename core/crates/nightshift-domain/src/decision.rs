@@ -84,8 +84,7 @@ pub fn applied_default(text: &str) -> String {
     DEFAULT_APPLIED
         .captures(asked)
         .and_then(|found| found.get(1))
-        .map(|written| written.as_str().trim().to_owned())
-        .unwrap_or_default()
+        .map_or_default(|written| written.as_str().trim().to_owned())
 }
 
 /// Read a bullet, or an entry under a heading of its own, which titles it. A line break and the
