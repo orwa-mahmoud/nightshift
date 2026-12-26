@@ -105,24 +105,28 @@ impl Baseline {
     }
 }
 
-/// Whether a process named one of `programs` works in the project; `None` when the processes
-/// cannot be read.
-fn program_in_project(w: &Watch, programs: &[&str]) -> Option<bool> {
+/// The processes of a host's sessions that run as one of `names` and work in the project; `None`
+/// when the processes cannot be read.
+fn sessions_in_project(w: &Watch, programs: &Programs, names: &[&str]) -> Option<Vec<u32>> {
     let project = w.project.display().to_string();
-    let mut any = false;
-    for name in programs {
-        any |= process::named(name)?
-            .iter()
-            .any(|p| process::cwd(p).as_deref() == Some(project.as_str()));
+    let mut found = Vec::new();
+    for name in names {
+        let here = process::named(name)?.into_iter().filter(|pid| {
+            process::cwd(pid).as_deref() == Some(project.as_str())
+                && !process::command_line(pid).is_some_and(|line| (programs.is_service)(&line))
+        });
+        found.extend(here.filter_map(|pid| pid.parse::<u32>().ok()));
     }
-    Some(any)
+    Some(found)
 }
 
-/// How a host shows up among processes: the programs its sessions run as, and the one whose
-/// process tree marks the recorded session's own.
+/// How a host shows up among processes: the programs its sessions run as, the one whose process tree
+/// marks the recorded session's own, and which command lines are a service that outlives every
+/// session.
 pub struct Programs {
     pub names: &'static [&'static str],
     pub tree: &'static str,
+    pub is_service: fn(&str) -> bool,
 }
 
 /// The verdict of a host known by its process alone: whether it `moved` first, then the recorded
@@ -140,11 +144,11 @@ pub fn process_verdict(
     }
     let (pid, _) = w.recorded_pid();
     let rec = w.recorded_alive();
-    let in_project = program_in_project(w, programs.names);
+    let in_project = sessions_in_project(w, programs, programs.names);
     if rec == Alive::Yes {
         let roots: Vec<u32> = pid.parse().into_iter().collect();
-        if in_project == Some(true)
-            && idle::host_outside_tree(programs.tree, &w.project.display().to_string(), &roots)
+        if sessions_in_project(w, programs, &[programs.tree])
+            .is_some_and(|sessions| idle::any_outside_tree(&sessions, &roots))
         {
             return ("tabs".into(), None);
         }
@@ -156,7 +160,7 @@ pub fn process_verdict(
             None,
         );
     }
-    if in_project == Some(true) {
+    if in_project.as_ref().is_some_and(|s| !s.is_empty()) {
         return ("tabs".into(), None);
     }
     if rec == Alive::Unknown || (in_project.is_none() && rec != Alive::No) {

@@ -22,7 +22,32 @@ use super::watched::{detail, Watch};
 const PROGRAMS: Programs = Programs {
     names: &["codex"],
     tree: "codex",
+    is_service,
 };
+
+/// Codex's options that take their value as the next word, of those that come before its command.
+const OPTIONS_WITH_VALUE: [&str; 4] = ["-c", "--config", "--enable", "--disable"];
+
+/// Codex's commands that serve its apps. They stay in the folder they were started from and run on
+/// when no conversation works there; whether a chat they hold is open is [`codex_chat::is_open`]'s to
+/// say.
+const SERVICES: [&str; 2] = ["app-server", "exec-server"];
+
+/// Whether a Codex command line is one of its [`SERVICES`].
+fn is_service(line: &str) -> bool {
+    let Some((_, given)) = line.split_once("codex ") else {
+        return false;
+    };
+    let mut words = given.split_whitespace();
+    while let Some(word) = words.next() {
+        if OPTIONS_WITH_VALUE.contains(&word) {
+            words.next();
+        } else if !word.starts_with('-') {
+            return SERVICES.contains(&word);
+        }
+    }
+    false
+}
 
 /// A conversation that was woken and did not go on with the shift.
 struct Silent {
@@ -561,6 +586,31 @@ impl WatchHost for Codex {
             hosts::resume_command(w.host, &id, &w.project)
         } else {
             String::new()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_service;
+
+    #[test]
+    fn a_service_is_told_from_a_session_that_only_names_it() {
+        for service in [
+            "/opt/codex/bin/codex app-server --listen unix:// --managed-daemon",
+            "codex -c features.code_mode_host=true app-server --analytics-default-enabled",
+            "codex --enable respect_system_proxy exec-server --concurrent-requests 32",
+        ] {
+            assert!(is_service(service), "{service}");
+        }
+        for session in [
+            "codex",
+            "codex exec look at the app-server",
+            "codex fix the app-server",
+            "codex -c app-server exec go on",
+            "codex resume 01a2b26c-d389-7f30-9f32-4c7be45757ea",
+        ] {
+            assert!(!is_service(session), "{session}");
         }
     }
 }

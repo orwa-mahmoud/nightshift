@@ -5,8 +5,10 @@
 #![cfg(unix)]
 
 use std::fs::{self, File};
-use std::os::unix::fs::PermissionsExt as _;
+use std::io::{BufRead as _, BufReader};
+use std::os::unix::fs::{symlink, PermissionsExt as _};
 use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
 
 use nightshift_infra::clock::epoch_now;
 
@@ -210,6 +212,37 @@ fn a_shift_whose_chat_is_closed_is_resumed_in_that_chat() {
         n.log()
     );
     assert_eq!(n.session()[0], CHAT);
+}
+
+/// A `codex` that works in the project with `command` as its command until it is stopped.
+fn codex_in_project(n: &Night, command: &str) -> Child {
+    let program = n.home("running/codex");
+    fs::create_dir_all(n.home("running")).expect("its folder");
+    symlink("/bin/sh", &program).expect("a program named codex");
+    let mut running = Command::new(&program)
+        .args(["-c", "echo;read\tline", command])
+        .current_dir(&n.f.project)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("it starts");
+    let said = running.stdout.take().expect("what it prints");
+    BufReader::new(said)
+        .read_line(&mut String::new())
+        .expect("it runs");
+    running
+}
+
+#[test]
+fn a_codex_service_in_the_project_does_not_keep_the_shift_from_going_on() {
+    for (command, goes_on) in [("app-server", true), ("exec-server", true), ("exec", false)] {
+        let n = Night::new(&format!("codex-beside-{command}"), false);
+        let mut running = codex_in_project(&n, command);
+        n.watch();
+        running.kill().expect("it is stopped");
+        running.wait().expect("it ended");
+        assert_eq!(n.calls().contains("exec resume"), goes_on, "{}", n.log());
+    }
 }
 
 #[test]

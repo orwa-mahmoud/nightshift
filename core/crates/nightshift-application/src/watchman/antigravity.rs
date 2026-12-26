@@ -12,6 +12,7 @@ use super::watched::{detail, Watch};
 const PROGRAMS: Programs = Programs {
     names: &["agy", "antigravity"],
     tree: "antigravity",
+    is_service: |_| false,
 };
 
 #[derive(Default)]

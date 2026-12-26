@@ -577,20 +577,14 @@ fn stop_tree(pids: &[u32]) -> bool {
     false
 }
 
-/// Whether a `comm` process works in `project` outside the trees under `roots`: another session
-/// of the host in the same project.
+/// Whether one of `sessions` runs outside the trees under `roots`: another session of the host.
 #[must_use]
-pub fn host_outside_tree(comm: &str, project: &str, roots: &[u32]) -> bool {
-    let Some(pids) = process::named(comm) else {
-        return false;
-    };
+pub fn any_outside_tree(sessions: &[u32], roots: &[u32]) -> bool {
     let table = process::table().unwrap_or_default();
     let members = process::tree(&table, roots);
-    pids.iter().any(|p| {
-        process::cwd(p).as_deref() == Some(project)
-            && p.parse::<u32>()
-                .is_ok_and(|n| !members.iter().any(|row| row.pid == n))
-    })
+    sessions
+        .iter()
+        .any(|pid| !members.iter().any(|row| row.pid == *pid))
 }
 
 #[cfg(test)]
