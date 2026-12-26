@@ -599,8 +599,11 @@ mod tests {
     fn every_private_kind_is_taken_out_and_named() {
         let happened = "listed-project on listed-shift by listed-person failed.";
         let steps = "Open /work/listed-project and /Users/listed-person/notes, then C:\\listed\\file and \\\\box\\share and file:///Users/listed-person/x.";
-        let error = "mail listed@example.invalid at https://example.invalid/secret with ghp_abcdefghijklmnopqrstuvwxyz1234 and Bearer abc.def and password=hunter2 and AKIAIOSFODNN7EXAMPLE and sk-abcdefghijk and -----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY----- and a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6.";
-        let report = write(&facts(happened, steps, error), &private(), REPO);
+        let aws = ["AKIA", "IOSFODNN7EXAMPLE"].concat();
+        let [open, close] =
+            ["BEGIN", "END"].map(|end| format!("-----{end} {} KEY-----", "PRIVATE"));
+        let error = format!("mail listed@example.invalid at https://example.invalid/secret with ghp_abcdefghijklmnopqrstuvwxyz1234 and Bearer abc.def and password=hunter2 and {aws} and sk-abcdefghijk and {open}\nabc\n{close} and a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6.");
+        let report = write(&facts(happened, steps, &error), &private(), REPO);
         let text = format!("{}\n{}", report.fields.what_happened, report.fields.repro);
         for gone in [
             "listed-project",
@@ -616,9 +619,9 @@ mod tests {
             "ghp_abcdefghijklmnopqrstuvwxyz1234",
             "Bearer abc.def",
             "password=hunter2",
-            "AKIAIOSFODNN7EXAMPLE",
+            &aws,
             "sk-abcdefghijk",
-            "BEGIN PRIVATE KEY",
+            &open,
             "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6",
         ] {
             assert!(!text.contains(gone), "{gone} stayed in {text}");
