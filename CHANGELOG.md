@@ -3,6 +3,29 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.67.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.66.0...v0.67.0) (2026-12-26)
+
+
+### Features
+
+* give every agent a short list of what Nightshift can do ([5a3847b](https://github.com/orwa-mahmoud/nightshift/commit/5a3847bd914827bc2d3368ad1212e47f3d5ec466))
+* list each agent connection on its own and add the rest with a button ([1b49324](https://github.com/orwa-mahmoud/nightshift/commit/1b49324e07bed0c68ee018a3fb2c98964468b019))
+* name a plan made from a review after what it follows ([585cf62](https://github.com/orwa-mahmoud/nightshift/commit/585cf6233cbc94620719fe114b455dda6cfb9dcc))
+* run core 0.8.0 ([#486](https://github.com/orwa-mahmoud/nightshift/issues/486)) ([00c7227](https://github.com/orwa-mahmoud/nightshift/commit/00c72275ebbbc1d063bb5a363f97d417d468d637))
+* say the limits of four features in the feature list ([46090e3](https://github.com/orwa-mahmoud/nightshift/commit/46090e3cb741bfa1c604f3c5184d70af832482db))
+* tell how a review's plan is named in the feature list ([d70d1fe](https://github.com/orwa-mahmoud/nightshift/commit/d70d1fe47940e5015f402b4d2a90c2b3018584de))
+* wake a Codex shift in the chat it is open in ([d4fc840](https://github.com/orwa-mahmoud/nightshift/commit/d4fc840dca710405d7e36079a8e049d3d3aa8a30))
+* warn when a parked decision has no priority or default ([22d85ab](https://github.com/orwa-mahmoud/nightshift/commit/22d85abe09fecd194d595576edf2faa8aab3e87f))
+* **worktrees:** delete a merged worktree whole and keep what must stay beside the shift ([41bde4f](https://github.com/orwa-mahmoud/nightshift/commit/41bde4f020a93c2dc8b252c7a2919eccb8bc4f00))
+
+
+### Bug Fixes
+
+* **core:** charge each item for its own work ([8ec6bdf](https://github.com/orwa-mahmoud/nightshift/commit/8ec6bdfd5d6b6ce8a983e251e242e9142f6c2184))
+* keep the watchman through a plugin update ([8bca123](https://github.com/orwa-mahmoud/nightshift/commit/8bca12349734566b469bd74281ff51727b21b972))
+* run Claude Code on the chosen key when the app starts from its desktop app ([d9b24c3](https://github.com/orwa-mahmoud/nightshift/commit/d9b24c3ef4fd9c49fa9e322389c746e5a0e5237f))
+* say when a sandbox hides the core instead of calling it missing ([fe9cb42](https://github.com/orwa-mahmoud/nightshift/commit/fe9cb4208afbb745bd0de78e8eeeddee9727ad28))
+
 ## [0.66.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.65.0...v0.66.0) (2026-12-26)
 
 
