@@ -54,7 +54,12 @@
     "filter": "Filter",
     "all": "All",
     "layout": "Layout",
-    "group": "Group by"
+    "group": "Group by",
+    "clear": "Clear",
+    "state": "State",
+    "clearAll": "Clear all",
+    "activeFilters": "Active filters",
+    "activeFilter": "{{name}}: {{value}}"
   },
   "moreActions": "More actions",
   "pageInfo": "About this page",

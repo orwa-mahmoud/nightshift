@@ -1,4 +1,4 @@
-import { DECISION_QUERY, DECISION_SORTS, DECISION_STATES, type DecisionSort, type DecisionState } from "@contracts/plans";
+import { DECISION_QUERY, DECISION_SORTS, DECISION_STATES, type DecisionState } from "@contracts/plans";
 import { useCallback, useMemo } from "react";
 import { useAddressParams } from "@shared/hooks/use-address-params";
 
@@ -15,9 +15,13 @@ export type Group = (typeof GROUPS)[number];
 export const ORDERS = ["asc", "desc"] as const;
 export type Order = (typeof ORDERS)[number];
 
-/** What the list can be sorted by: what the server sorts by, and the priority, whose order the catalog gives. */
-export const SORTS = [...DECISION_SORTS, "priority"] as const;
-export type Sort = DecisionSort | "priority";
+/** What the list can be sorted by. The page sorts the decisions of every project together. */
+export const SORTS = [...DECISION_SORTS, "priority", "project", "item", "answer", "by"] as const;
+export type Sort = (typeof SORTS)[number];
+
+/** What starts with its newest; everything else starts with its first, the most urgent for the priority. */
+const NEWEST_FIRST: ReadonlySet<Sort> = new Set(["parked", "answered"]);
+const firstOrder = (sort: Sort): Order => (NEWEST_FIRST.has(sort) ? "desc" : "asc");
 
 /** How the list is drawn. */
 export const VIEWS = ["cards", "table"] as const;
@@ -86,10 +90,23 @@ export const DEFAULT_FILTERS: DecisionFilters = {
   view: "cards",
 };
 
+/** A shift belongs to a project and an item to a shift, so letting go of one, or choosing another, lets go of the narrower ones. */
+export const WIDER = {
+  project: { project: "", shift: "", item: "" },
+  shift: { shift: "", item: "" },
+  item: { item: "" },
+} as const satisfies Record<string, Partial<DecisionFilters>>;
+
+/** The choices that shape the list and leave nothing out of it, which Clear keeps. */
+const SHAPES: ReadonlySet<string> = new Set([FILTER_PARAMS.sort, FILTER_PARAMS.order, FILTER_PARAMS.group, FILTER_PARAMS.view]);
+
 const oneOf = <T extends string>(choices: readonly T[], value: string | null, fallback: T): T => (choices as readonly string[]).includes(value ?? "") ? (value as T) : fallback;
+
+const sortIn = (params: URLSearchParams): Sort => oneOf(SORTS, params.get(FILTER_PARAMS.sort), DEFAULT_FILTERS.sort);
 
 const read = (params: URLSearchParams): DecisionFilters => {
   const text = (name: keyof typeof FILTER_PARAMS): string => params.get(FILTER_PARAMS[name]) ?? "";
+  const sort = sortIn(params);
   return {
     state: oneOf(STATE_CHOICES, params.get(FILTER_PARAMS.state), DEFAULT_FILTERS.state),
     words: text("words"),
@@ -103,8 +120,8 @@ const read = (params: URLSearchParams): DecisionFilters => {
     parkedTo: text("parkedTo"),
     answeredFrom: text("answeredFrom"),
     answeredTo: text("answeredTo"),
-    sort: oneOf(SORTS, params.get(FILTER_PARAMS.sort), DEFAULT_FILTERS.sort),
-    order: oneOf(ORDERS, params.get(FILTER_PARAMS.order), DEFAULT_FILTERS.order),
+    sort,
+    order: oneOf(ORDERS, params.get(FILTER_PARAMS.order), firstOrder(sort)),
     group: oneOf(GROUPS, params.get(FILTER_PARAMS.group), DEFAULT_FILTERS.group),
     view: oneOf(VIEWS, params.get(FILTER_PARAMS.view), DEFAULT_FILTERS.view),
   };
@@ -112,7 +129,9 @@ const read = (params: URLSearchParams): DecisionFilters => {
 
 /**
  * The page's filters, read from its address and written back to it, so a link opens the same view
- * and Back undoes a choice. A choice equal to the default leaves the address.
+ * and Back undoes a choice. A choice equal to the default leaves the address, and something new to sort
+ * by starts in its own order unless one comes with it. Clear lets go of every
+ * filter and of the words, the state the page starts with among them, so every decision shows.
  */
 export const useDecisionFilters = (): { readonly filters: DecisionFilters; readonly set: (change: Partial<DecisionFilters>) => void; readonly clear: () => void } => {
   const [params, setParams] = useAddressParams();
@@ -128,9 +147,11 @@ export const useDecisionFilters = (): { readonly filters: DecisionFilters; reado
           next.set(FILTER_PARAMS.shift, former);
         }
         for (const [name, value] of Object.entries(change) as [keyof DecisionFilters, string][]) {
-          if (value === DEFAULT_FILTERS[name]) next.delete(FILTER_PARAMS[name]);
+          if (name !== "order" && value === DEFAULT_FILTERS[name]) next.delete(FILTER_PARAMS[name]);
           else next.set(FILTER_PARAMS[name], value);
         }
+        if (change.sort !== undefined && change.order === undefined) next.delete(FILTER_PARAMS.order);
+        if (next.get(FILTER_PARAMS.order) === firstOrder(sortIn(next))) next.delete(FILTER_PARAMS.order);
         return next;
       });
     },
@@ -139,23 +160,21 @@ export const useDecisionFilters = (): { readonly filters: DecisionFilters; reado
   const clear = useCallback(() => {
     setParams((current) => {
       const next = new URLSearchParams(current);
-      for (const name of [...Object.values(FILTER_PARAMS), FORMER_SHIFT_PARAM]) next.delete(name);
+      for (const name of [...Object.values(FILTER_PARAMS), FORMER_SHIFT_PARAM]) if (!SHAPES.has(name)) next.delete(name);
+      next.set(FILTER_PARAMS.state, ALL_STATES);
       return next;
     });
   }, [setParams]);
   return { filters, set, clear };
 };
 
-/** The filters other than the state, the words and how the list is laid out: how many a person has set. */
-export const narrowedBy = (filters: DecisionFilters): number =>
-  [filters.project, filters.shift, filters.item, filters.by, filters.priorities, filters.tags, filters.parkedFrom, filters.parkedTo, filters.answeredFrom, filters.answeredTo].filter((value) => value !== "").length;
+/** Whether words, or a filter other than the state, leave decisions out of the state shown. */
+export const leavesSomeOut = (filters: DecisionFilters): boolean =>
+  [filters.words, filters.project, filters.shift, filters.item, filters.by, filters.priorities, filters.tags, filters.parkedFrom, filters.parkedTo, filters.answeredFrom, filters.answeredTo].some((value) => value !== "");
 
-/** Whether words or a narrowing filter leave decisions out of the state shown. */
-export const leavesSomeOut = (filters: DecisionFilters): boolean => filters.words !== "" || narrowedBy(filters) > 0;
-
-/** The decisions request the filters ask one project for: real decisions only, notices are read apart. */
+/** The decisions request the filters ask one project for: real decisions only, notices are read apart. The page sorts the answers. */
 export const decisionQuery = (filters: DecisionFilters): string => {
-  const query = new URLSearchParams({ [DECISION_QUERY.kind]: "decision", [DECISION_QUERY.sort]: filters.sort === "priority" ? DEFAULT_FILTERS.sort : filters.sort, [DECISION_QUERY.order]: filters.order });
+  const query = new URLSearchParams({ [DECISION_QUERY.kind]: "decision" });
   if (filters.state !== ALL_STATES) query.set(DECISION_QUERY.state, filters.state);
   for (const name of ["shift", "item", "by", "parkedFrom", "parkedTo", "answeredFrom", "answeredTo", "words"] as const) {
     if (filters[name] !== "") query.set(DECISION_QUERY[name], filters[name]);

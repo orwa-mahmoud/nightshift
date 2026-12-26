@@ -45,9 +45,9 @@ export const ScheduleCard = ({ schedule, where }: Readonly<{ schedule: ScheduleS
 export const scheduleColumnsOf = (t: SchedulesT, format: Format, projectName: (schedule: ScheduleSummary) => string): ColumnInput<ScheduleSummary>[] => [
   { key: "name", header: t("columns.name"), sortable: true },
   { key: "where", header: t("columns.where"), sortable: true, sortValue: projectName, accessor: projectName },
-  { key: "kind", header: t("columns.kind"), accessor: (schedule) => kindText(t, schedule) },
-  { key: "cadence", header: t("columns.repeats"), accessor: (schedule) => listedWhenText(t, format, schedule) },
-  { key: "nextDue", header: t("columns.next"), sortable: true, sortValue: (schedule) => schedule.nextDue ?? "9999", accessor: (schedule) => nextDueText(t, format, schedule) },
+  { key: "kind", header: t("columns.kind"), sortable: true, sortValue: (schedule) => kindText(t, schedule), accessor: (schedule) => kindText(t, schedule) },
+  { key: "cadence", header: t("columns.repeats"), sortable: true, sortValue: (schedule) => listedWhenText(t, format, schedule), accessor: (schedule) => listedWhenText(t, format, schedule) },
+  { key: "nextDue", header: t("columns.next"), sortable: true, sortValue: (schedule) => schedule.nextDue ?? null, accessor: (schedule) => nextDueText(t, format, schedule) },
   {
     key: "state",
     header: t("columns.state"),

@@ -104,6 +104,7 @@ export const ImportSkillDialog = ({ opened, onClose, onImported }: Readonly<{
   const looked = useFoundSkills(folder, opened);
   const found = looked.data?.found ?? [];
   const problems = looked.data?.problems ?? [];
+  const nothingFound = t(folder === null ? "skills.import.none" : "skills.import.noneInFolder");
   const shown = found.filter((skill) => isFound(sought, [skill.key, skill.description, skill.folder]));
   const close = () => {
     setFolder(null);
@@ -161,7 +162,7 @@ export const ImportSkillDialog = ({ opened, onClose, onImported }: Readonly<{
         <QueryState isPending={looked.isPending} error={looked.error} hasData={looked.data !== undefined} onRetry={() => void looked.refetch()} skeleton={<Text size="sm" c="dimmed">{t("skills.import.looking")}</Text>}>
           <Stack gap="xs">
             <FindField label={t("skills.search")} count={found.length} value={sought} onChange={setSought} />
-            {shown.length === 0 && <Text size="xs" c="dimmed">{found.length === 0 ? t(folder === null ? "skills.import.none" : "skills.import.noneInFolder") : tCommon("states.noMatch")}</Text>}
+            {shown.length === 0 && <Text size="xs" c="dimmed">{found.length === 0 ? nothingFound : tCommon("states.noMatch")}</Text>}
             {shown.length > 0 && (
               // It scrolls down only: a long path or description is cut, and the button beside it stays in sight.
               <Stack component="ul" gap="sm" m={0} p={0} pe="xs" mah="45dvh" style={{ listStyle: "none", overflowY: "auto", overflowX: "hidden" }}>

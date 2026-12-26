@@ -48,7 +48,10 @@
     "none": "Nothing in this catalog matches.",
     "empty": "This folder holds nothing yet.",
     "nothingYet": "This catalog holds nothing yet.",
-    "allHidden": "Everything in this catalog is hidden."
+    "allHidden": "Everything in this catalog is hidden.",
+    "source": "Source",
+    "hiddenEntries": "Hidden entries",
+    "leftOut": "Left out"
   },
   "topLevel": "Top level",
   "count_one": "{{count}} entry",

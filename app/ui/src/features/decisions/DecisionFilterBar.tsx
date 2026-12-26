@@ -1,4 +1,5 @@
-import { ClearFilters, FilterPopover, SearchField, ShapeTools, SortMenu } from "@shared/table/TableTools";
+import { ActiveFilters } from "@shared/table/ActiveFilters";
+import { FilterPopover, SearchField, ShapeTools, SortMenu } from "@shared/table/TableTools";
 import { IN_POPOVER } from "@shared/ui/in-popover";
 import { InPageBar } from "@shared/ui/PageActions";
 import { DECISION_STATES } from "@contracts/plans";
@@ -14,7 +15,8 @@ import { IconLayoutGrid, IconTable } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import styles from "./decisions.module.css";
-import { DEFAULT_FILTERS, type DecisionFilters, GROUPS, narrowedBy, SORTS, STATE_CHOICES, type StateChoice, VIEWS } from "./filters";
+import { useActiveDecisionFilters } from "./active-filters";
+import { DEFAULT_FILTERS, type DecisionFilters, GROUPS, type Order, type Sort, SORTS, STATE_CHOICES, type StateChoice, VIEWS, WIDER } from "./filters";
 
 /** What each narrowing filter can be set to, from the decisions there are. */
 export interface FilterOptions {
@@ -25,6 +27,8 @@ export interface FilterOptions {
   /** The labels a decision can carry, and the decisions there are. */
   readonly labels: LabelsResponse;
   readonly records: readonly Labelled[];
+  /** Whether every decision has been read, so a name not among them is gone rather than on its way. */
+  readonly isRead: boolean;
 }
 
 /** How long the search box waits after the last key before it asks. */
@@ -38,10 +42,11 @@ const NO_ANSWER = { by: "", answeredFrom: "", answeredTo: "" } as const;
 /** Which decisions show by how they stand, one state at a time or every one. */
 const StateFilter = ({ value, onChange }: Readonly<{ value: StateChoice; onChange: (state: StateChoice) => void }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
+  const { t: tCommon } = useTranslation();
   return (
-    <Input.Wrapper label={t("filters.state")} labelElement="div">
+    <Input.Wrapper label={tCommon("tableTools.state")} labelElement="div">
       <Chip.Group value={value} onChange={onChange}>
-        <Group gap={6} role="group" aria-label={t("filters.state")}>
+        <Group gap={6} role="group" aria-label={tCommon("tableTools.state")}>
           {STATE_CHOICES.map((state) => (
             <Chip key={state} value={state} size="sm" variant="light">
               {t(`state.${state}`)}
@@ -56,6 +61,8 @@ const StateFilter = ({ value, onChange }: Readonly<{ value: StateChoice; onChang
 interface Props {
   readonly filters: DecisionFilters;
   readonly onChange: (change: Partial<DecisionFilters>) => void;
+  /** Sorts by something else, in the order that starts with, or by the same the other way round. */
+  readonly onSort: (sort: Sort, order: Order) => void;
   readonly onClear: () => void;
   readonly options: FilterOptions;
   /** Whether the list spans projects, so a project can be chosen and grouped by. */
@@ -66,7 +73,7 @@ interface Props {
  * The Decisions page's controls, in the page's bar as on every list: the order and the grouping, the
  * filters with the state first among them, the layout and the search. Every choice goes to the page's address.
  */
-export const DecisionFilterBar = ({ filters, onChange, onClear, options, showProject }: Readonly<Props>) => {
+export const DecisionFilterBar = ({ filters, onChange, onSort, onClear, options, showProject }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
   const { t: tCommon } = useTranslation();
   const clearButton = useClearButtons();
@@ -87,7 +94,7 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
     }, SEARCH_PAUSE_MS);
     return () => { clearTimeout(waiting); };
   }, [words, filters.words, onChange]);
-  const changed = (Object.keys(DEFAULT_FILTERS) as (keyof DecisionFilters)[]).some((name) => name !== "view" && filters[name] !== DEFAULT_FILTERS[name]);
+  const active = useActiveDecisionFilters({ filters, options, set: onChange, clear: onClear });
   const pick = (name: "shift" | "item" | "by" | "project", choices: readonly Choice[]) => (
     <Select
       label={t(`filters.${name}`)}
@@ -96,8 +103,7 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
       nothingFoundMessage={choices.length === 0 ? t("filters.none") : tCommon("states.noMatch")}
       value={filters[name] === "" ? null : filters[name]}
       onChange={(value) => {
-        // A shift belongs to a project and an item to a shift, so a wider choice lets go of the narrower ones.
-        onChange({ [name]: value ?? "", ...(name === "project" ? { shift: "", item: "" } : {}), ...(name === "shift" ? { item: "" } : {}) });
+        onChange({ ...(name === "by" ? {} : WIDER[name]), [name]: value ?? "" });
       }}
       clearable
       clearButtonProps={clearButton(t(`filters.${name}`))}
@@ -113,17 +119,17 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
       <InPageBar slot="tools">
         <ShapeTools>
           <SortMenu
-            options={SORTS.map((sort) => ({ value: sort, label: t(`sort.${sort}`) }))}
+            options={SORTS.filter((sort) => showProject || sort !== "project").map((sort) => ({ value: sort, label: t(`sort.${sort}`) }))}
             value={filters.sort}
             direction={filters.order}
-            onChange={(sort, order) => { onChange({ sort: SORTS.find((each) => each === sort) ?? DEFAULT_FILTERS.sort, order }); }}
+            onChange={(sort, order) => { onSort(SORTS.find((each) => each === sort) ?? DEFAULT_FILTERS.sort, order); }}
             group={{
               options: GROUPS.filter((group) => showProject || group !== "project").map((group) => ({ value: group, label: t(`group.${group}`) })),
               value: filters.group,
               onChange: (group) => { onChange({ group: GROUPS.find((each) => each === group) ?? DEFAULT_FILTERS.group }); },
             }}
           />
-          <FilterPopover active={narrowedBy(filters) > 0 || filters.state !== DEFAULT_FILTERS.state}>
+          <FilterPopover filters={active}>
             <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm" w={{ base: 260, sm: 460 }}>
               <div className={styles.wide}>
                 <StateFilter value={filters.state} onChange={(state) => { onChange({ state, ...(state === DECISION_STATES.open ? NO_ANSWER : {}) }); }} />
@@ -148,7 +154,6 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
                 </>
               )}
             </SimpleGrid>
-            <ClearFilters label={t("filters.clear")} active={changed} onClear={onClear} />
           </FilterPopover>
         </ShapeTools>
         <ViewSwitch
@@ -163,6 +168,7 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
       <InPageBar slot="search">
         <SearchField label={tCommon("tableTools.search")} value={words} onChange={setWords} />
       </InPageBar>
+      <ActiveFilters filters={active} />
     </>
   );
 };

@@ -174,7 +174,7 @@ export const ItemCards = ({ projectId, shift, work, cast, timeline, pace, layout
         key: "time",
         header: t("listColumns.time"),
         sortable: true,
-        sortValue: (row) => row.seconds ?? -1,
+        sortValue: (row) => row.seconds ?? null,
         accessor: (row) => (row.item.state === ITEM_STATES.open && row.since !== undefined ? t("item.since", { time: format.time(row.since) }) : row.time),
       },
     ],

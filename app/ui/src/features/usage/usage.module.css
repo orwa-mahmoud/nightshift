@@ -65,16 +65,14 @@
   .name,
   .track { grid-column: 1 / -1; }
 
-  /* Read out with each figure still, but not drawn. */
+  /* Each figure has its name beside it, so the heads are one line of what to sort by. */
   .head {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px var(--mantine-spacing-md);
   }
+
+  .share { display: none; }
 
   .table .figure {
     display: flex;

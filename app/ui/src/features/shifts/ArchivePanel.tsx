@@ -27,7 +27,8 @@ import { useShifts } from "./api";
 import { type ArchiveRow, archiveRows } from "./archive";
 import { SHIFTS_PAGE_PATHS } from "./paths";
 import { withAgents } from "./shift-insights";
-import { DATE_COLUMNS, dateColumns, doneShare, itemsOf, ShiftCard, ShiftModels, ShiftProgress, StandingBadge } from "./shift-list";
+import { standingKey } from "@shared/shifts/standing";
+import { DATE_COLUMNS, dateColumns, doneShare, itemsOf, modelsText, ShiftCard, ShiftModels, ShiftProgress, StandingBadge } from "./shift-list";
 
 const NO_SHIFTS: readonly ShiftSummary[] = [];
 const NO_ENTRIES: readonly FiledShift[] = [];
@@ -45,6 +46,12 @@ const FiledDay = ({ day }: Readonly<{ day: string | null }>) => {
       {day === null ? t("archive.noDay") : t("filed", { date: format.calendarDate(day) })}
     </Text>
   );
+};
+
+/** How a filed shift stands, or what is left of it, in the words of its badge. */
+const detailsText = (t: TFunction<typeof NAMESPACES.shifts>, row: ArchiveRow, summary: DeliverySummary | null): string => {
+  if (row.shift !== null) return t(standingKey(row.shift));
+  return t(summary === null ? "archive.summaryOnly" : "archive.recordsDeleted");
 };
 
 /** What is left of a filed shift: all of its records, or its summary alone. */
@@ -129,18 +136,18 @@ const ArchiveModels = ({ shift }: Readonly<{ shift: ShiftSummary | null }>) => (
 /** The table's columns for filed shifts. */
 const archiveColumns = (t: TFunction<typeof NAMESPACES.shifts>, summaryOf: (row: ArchiveRow) => DeliverySummary | null): ColumnInput<ArchiveRow>[] => [
   { key: "title", header: t("columns.title"), sortable: true, sortValue: (row) => row.title, accessor: (row) => <ArchiveTitle title={row.title} /> },
-  { key: "day", header: t("columns.when"), sortable: true, sortValue: (row) => row.orderedOn ?? "", accessor: (row) => <ArchiveWhen day={row.archivedOn} /> },
-  { key: "details", header: t("columns.state"), accessor: (row) => <Details row={row} summary={summaryOf(row)} /> },
+  { key: "day", header: t("columns.when"), sortable: true, sortValue: (row) => row.orderedOn ?? null, accessor: (row) => <ArchiveWhen day={row.archivedOn} /> },
+  { key: "details", header: t("columns.state"), sortable: true, sortValue: (row) => detailsText(t, row, summaryOf(row)), accessor: (row) => <Details row={row} summary={summaryOf(row)} /> },
   {
     key: "done",
     header: t("columns.items"),
     sortable: true,
-    sortValue: (row) => (row.shift === null ? -1 : doneShare(row.shift)),
+    sortValue: (row) => (row.shift === null ? null : doneShare(row.shift)),
     accessor: ({ shift, entry }) => <ArchiveDone shift={shift} entry={entry} />,
   },
   ...dateColumns<ArchiveRow>(t, (row) => row.shift),
-  { key: "working", header: t("columns.working"), sortable: true, sortValue: (row) => row.shift?.time.workingSeconds ?? -1, accessor: ({ shift }) => <ArchiveWorking shift={shift} /> },
-  { key: "models", header: t("columns.models"), accessor: ({ shift }) => <ArchiveModels shift={shift} /> },
+  { key: "working", header: t("columns.working"), sortable: true, sortValue: (row) => row.shift?.time.workingSeconds ?? null, accessor: ({ shift }) => <ArchiveWorking shift={shift} /> },
+  { key: "models", header: t("columns.models"), sortable: true, sortValue: ({ shift }) => (shift === null ? null : modelsText(shift)), accessor: ({ shift }) => <ArchiveModels shift={shift} /> },
 ];
 
 interface CardLook {

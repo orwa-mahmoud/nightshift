@@ -54,7 +54,12 @@
     "filter": "تصفية",
     "all": "الكل",
     "layout": "طريقة العرض",
-    "group": "التجميع حسب"
+    "group": "التجميع حسب",
+    "clear": "مسح",
+    "state": "الحالة",
+    "clearAll": "مسح الكل",
+    "activeFilters": "عوامل التصفية المفعّلة",
+    "activeFilter": "{{name}}: {{value}}"
   },
   "moreActions": "إجراءات أخرى",
   "pageInfo": "عن هذه الصفحة",

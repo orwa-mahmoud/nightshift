@@ -34,6 +34,9 @@ export const StandingBadge = ({ shift }: Readonly<{ shift: ShiftSummary }>) => {
   );
 };
 
+/** The models that worked a shift, by name; nothing when none is on record. */
+export const modelsText = (shift: ShiftSummary): string | null => [...new Set(shift.models.map((model) => modelNameOf(model.model) ?? ""))].filter((name) => name !== "").join(", ") || null;
+
 /** The models that worked a shift, each by its name and in its colour. */
 export const ShiftModels = ({ shift }: Readonly<{ shift: ShiftSummary }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
@@ -92,12 +95,12 @@ export const DATE_COLUMNS: readonly string[] = [STARTED_COLUMN, LAST_ACTIVE_COLU
 
 /** When each row's shift started and was last active; `shiftOf` finds the shift, null for a row that has none. */
 export const dateColumns = <TRow,>(t: Words, shiftOf: (row: TRow) => ShiftSummary | null): ColumnInput<TRow>[] => [
-  { key: STARTED_COLUMN, header: t("columns.started"), sortable: true, sortValue: (row) => shiftOf(row)?.startedAt ?? "", accessor: (row) => <MomentCell at={shiftOf(row)?.startedAt} /> },
+  { key: STARTED_COLUMN, header: t("columns.started"), sortable: true, sortValue: (row) => shiftOf(row)?.startedAt ?? null, accessor: (row) => <MomentCell at={shiftOf(row)?.startedAt} /> },
   {
     key: LAST_ACTIVE_COLUMN,
     header: t("columns.lastActive"),
     sortable: true,
-    sortValue: (row) => shiftOf(row)?.lastActiveAt ?? "",
+    sortValue: (row) => shiftOf(row)?.lastActiveAt ?? null,
     accessor: (row) => {
       const shift = shiftOf(row);
       return <MomentCell at={shift === null ? undefined : lastActiveOf(shift)} />;
@@ -125,7 +128,7 @@ export const shiftColumns = (t: Words, format: Format, own: ColumnInput<ShiftSum
   ...dateColumns<ShiftSummary>(t, (shift) => shift),
   { key: "working", header: t("columns.working"), sortable: true, sortValue: (shift) => shift.time.workingSeconds, accessor: (shift) => format.duration(shift.time.workingSeconds) },
   { key: "tokens", header: t("columns.tokens"), sortable: true, sortValue: tokensOf, accessor: (shift) => (tokensOf(shift) === 0 ? "—" : format.compact(tokensOf(shift))) },
-  { key: "models", header: t("columns.models"), accessor: (shift) => <ShiftModels shift={shift} /> },
+  { key: "models", header: t("columns.models"), sortable: true, sortValue: modelsText, accessor: (shift) => <ShiftModels shift={shift} /> },
 ];
 
 /** One shift's card: its name and standing, its items done, what `children` says of it now, what waits for the person, when it started and was last active, its time and tokens, and the models that worked it. `pick` sits beside its standing, for a list that chooses shifts. */

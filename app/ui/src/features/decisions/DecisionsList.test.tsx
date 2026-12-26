@@ -566,7 +566,84 @@ describe("the decisions list", () => {
     open("/decisions?q=nothing-like-it", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
     expect(await screen.findByText("No decision matches what you chose.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Clear the filters" }));
-    await waitFor(() => { expect(titles()).toHaveLength(2); });
+    await waitFor(() => { expect(titles()).toHaveLength(4); });
+  });
+
+  it("names each active filter above the list, and lets go of one, of what stands under it, or of all of them", async () => {
+    const router = open("/decisions?project=p1&shift=tidy&tags=bug", <DecisionsList tableId="decisions" showProject />);
+    const line = await screen.findByRole("region", { name: "Active filters" });
+    const named = () => [...line.querySelectorAll("[data-filter]")].map((filter) => filter.getAttribute("data-filter"));
+    expect(within(line).getByText(/^State: .*Open/)).toBeInTheDocument();
+    expect(named()).toEqual(["state", "project", "shift", "tags"]);
+    within(line).getByRole("button", { name: "Clear Project" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => { expect(named()).toEqual(["state", "tags"]); });
+    expect(Object.fromEntries(new URLSearchParams(router.state.location.search))).toEqual({ tags: "bug" });
+    // The keyboard goes on in the line, at the first filter left.
+    await waitFor(() => { expect(line).toHaveFocus(); });
+    await userEvent.keyboard("{Tab}");
+    expect(within(line).getByRole("button", { name: "Clear State" })).toHaveFocus();
+    await userEvent.click(within(line).getByRole("button", { name: "Clear all" }));
+    await waitFor(() => { expect(screen.queryByRole("region", { name: "Active filters" })).toBeNull(); });
+    expect(Object.fromEntries(new URLSearchParams(router.state.location.search))).toEqual({ state: "all" });
+  });
+
+  it("clears the state it opens on too, so every decision shows, and keeps the order, the grouping and the layout", async () => {
+    const router = open("/decisions?sort=title&order=asc&group=state&view=table", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
+    await waitFor(() => { expect(screen.getAllByTestId("decision-group")).toHaveLength(1); });
+    await userEvent.click(screen.getByRole("button", { name: "Filter" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Clear" }));
+    await waitFor(() => { expect(screen.getAllByTestId("decision-group").map((group) => group.getAttribute("data-group"))).toEqual(["Approved", "Ignored", "Open"]); });
+    expect(Object.fromEntries(new URLSearchParams(router.state.location.search))).toEqual({ state: "all", sort: "title", order: "asc", group: "state", view: "table" });
+  });
+
+  it("sorts every group from one group's header, turns the order round on another press, and shows it in the sort menu", async () => {
+    const rows = [
+      { ...DECISION, id: "lo1w", title: "Low one", priority: "low", shift: "alpha", state: "open" as const },
+      { ...DECISION, id: "hi1h", title: "High one", priority: "high", shift: "alpha", state: "open" as const },
+      { ...DECISION, id: "lo2w", title: "Low two", priority: "low", shift: "beta", state: "open" as const },
+      { ...DECISION, id: "hi2h", title: "High two", priority: "high", shift: "beta", state: "open" as const },
+    ];
+    stubFetch(serve(rows));
+    const router = open("/decisions?group=shift&view=table", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
+    const listed = () => screen.getAllByTestId("decision-group").map((group) => within(group).getAllByRole("row").slice(1).map((row) => rows.find(({ title }) => row.textContent.includes(title))?.title));
+    await waitFor(() => { expect(screen.getAllByRole("table")).toHaveLength(2); });
+    const press = async () => {
+      const [first] = screen.getAllByRole("table");
+      if (first === undefined) throw new Error("the first group's table is missing");
+      await userEvent.click(within(first).getByRole("button", { name: /Priority and tags/ }));
+    };
+    await press();
+    await waitFor(() => { expect(listed()).toEqual([["High one", "Low one"], ["High two", "Low two"]]); });
+    expect(screen.getAllByRole("columnheader", { name: /Priority and tags/ }).map((head) => head.getAttribute("aria-sort"))).toEqual(["ascending", "ascending"]);
+    await press();
+    await waitFor(() => { expect(listed()).toEqual([["Low one", "High one"], ["Low two", "High two"]]); });
+    expect(Object.fromEntries(new URLSearchParams(router.state.location.search))).toMatchObject({ sort: "priority", order: "desc" });
+    // A table on its own lets go of the order at a third press; the page always has one, so it turns round again.
+    await press();
+    await waitFor(() => { expect(listed()).toEqual([["High one", "Low one"], ["High two", "Low two"]]); });
+
+    await userEvent.click(screen.getByRole("button", { name: "Sort" }));
+    expect(await screen.findByRole("menuitem", { name: "Priority" })).toHaveAttribute("aria-current", "true");
+    await userEvent.click(screen.getByRole("menuitem", { name: "Title" }));
+    await waitFor(() => { expect(screen.getAllByRole("columnheader", { name: /^Decision/ }).map((head) => head.getAttribute("aria-sort"))).toEqual(["ascending", "ascending"]); });
+  });
+
+  it.each(["cards", "table"])("closes a group from its heading, which keeps its count, and opens it again, in %s", async (view) => {
+    const settled: Decision = { ...DECISION, id: "ap1v", title: "Already settled", state: "approved" };
+    stubFetch(serve([DECISION, SECOND, settled]));
+    open(`/decisions?state=all&group=state&view=${view}`, <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
+    const heading = await screen.findByRole("button", { name: /^Open\s*2$/ });
+    expect(heading).toHaveAttribute("aria-expanded", "true");
+    expect(await screen.findByText(DECISION.title)).toBeInTheDocument();
+    heading.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(heading).toHaveAttribute("aria-expanded", "false");
+    expect(heading).toHaveTextContent("2");
+    expect(screen.queryByText(DECISION.title)).toBeNull();
+    expect(screen.getByText(settled.title)).toBeInTheDocument();
+    await userEvent.click(heading);
+    expect(await screen.findByText(DECISION.title)).toBeInTheDocument();
   });
 
   it("takes no words into an answer while it is on its way", async () => {

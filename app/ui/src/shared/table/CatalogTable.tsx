@@ -8,7 +8,11 @@ import classes from "./catalog-table.module.css";
 import { ViewSwitch } from "../ui/ViewSwitch";
 import { InPageBar } from "../ui/PageActions";
 import { FilterTool, SearchTool, ShapeTools, SortTool } from "./TableTools";
+import { ActiveFilters } from "./ActiveFilters";
+import type { ListFilters } from "./active-filters";
 import { OpenableCard } from "./CardTitle";
+import { useColumnFilters } from "./column-filters";
+import { type PageOrder, useOrderedAddress, useTableAddress } from "./use-table-address";
 import type { ActionKind } from "@contracts/catalog";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { Group, Paper, Stack, useDirection } from "@mantine/core";
@@ -101,13 +105,13 @@ const filterKeysOf = <TRow,>(columns: readonly ColumnInput<TRow>[]): string[] =>
   });
 
 /** A list's sort, filter and layout tools; a page that chooses the layout itself has no switch for it. */
-const ListTools = <TRow,>({ link, keys, highestFirst, layouts, chosen }: Readonly<{ link: TableLink<TRow>; keys: readonly string[]; highestFirst: readonly string[]; layouts: ReturnType<typeof useViews<TRow>>; chosen: boolean }>) => {
+const ListTools = <TRow,>({ link, keys, filters, highestFirst, layouts, chosen }: Readonly<{ link: TableLink<TRow>; keys: readonly string[]; filters: ListFilters; highestFirst: readonly string[]; layouts: ReturnType<typeof useViews<TRow>>; chosen: boolean }>) => {
   const { t } = useTranslation();
   return (
     <Group gap="xs" wrap="nowrap">
       <ShapeTools>
         <SortTool link={link} highestFirst={highestFirst} />
-        <FilterTool link={link} keys={keys} />
+        <FilterTool link={link} keys={keys} filters={filters} />
       </ShapeTools>
       {!chosen && layouts.ready && (
         <ViewSwitch
@@ -144,6 +148,8 @@ interface Props<TRow> {
    * its address); the list's own layout switch is then left out.
    */
   readonly layout?: string;
+  /** The order the page keeps itself, for a list whose page brings its own tools: the heads show it and set it. */
+  readonly order?: PageOrder;
   /** The list is long and looked through by name: it opens as the table and its rows come in pages. */
   readonly paged?: boolean;
   /** The columns the sort menu starts with the highest of, such as how much a shift used. */
@@ -166,7 +172,7 @@ const Pager = ({ pages: { defaultLimit, total, ...pages }, labels }: Readonly<{ 
  * filter is marked `external` gets a place in the filter menu. The page's own list keeps its sorting and filters in
  * the address as they are; a list that is one part of the page keeps them under its own name, apart from the page's.
  */
-export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick, label, card, toolsIn = "bar", layout, paged = false, highestFirst = NO_COLUMNS }: Readonly<Props<TRow>>) => {
+export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick, label, card, toolsIn = "bar", layout, order, paged = false, highestFirst = NO_COLUMNS }: Readonly<Props<TRow>>) => {
   const { i18n } = useTranslation();
   const { dir } = useDirection();
   const [session, setSession] = useState<AgentSession | null>(null);
@@ -175,15 +181,19 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
   const layouts = useViews(link);
   const pages = usePagination(link);
   const filterKeys = useMemo(() => filterKeysOf(columns), [columns]);
+  const narrowed = useColumnFilters(link, filterKeys);
+  const address = useTableAddress();
+  // A page that brings its own tools keeps their choices in its address itself, the order among them.
+  const apart = useOrderedAddress(order);
   const features = useMemo(
     () => [
       tableAgent({ tableId, writePolicy: "deny", bridge: { attach: setSession } }),
       link.feature,
       // The filter engine reads each column's own filter; the list declares none beyond them.
       ...(filterKeys.length === 0 ? [] : [filters<TRow>([])]),
-      ...(card === undefined ? [] : [views<TRow>({ defaultMode: paged ? TABLE : CARDS })]),
+      ...(card === undefined ? [] : [views<TRow>({ defaultMode: layout ?? (paged ? TABLE : CARDS) })]),
     ],
-    [tableId, card, link.feature, filterKeys.length, paged],
+    [tableId, card, link.feature, filterKeys.length, paged, layout],
   );
   const { ready: layoutsReady, mode: layoutMode, setMode: setLayoutMode } = layouts;
   useEffect(() => {
@@ -196,9 +206,10 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
   const renderCard = card === undefined ? undefined : (row: TRow) => <OpenableCard onOpen={onRowClick === undefined ? undefined : () => { onRowClick(row); }}>{card(row)}</OpenableCard>;
   return (
     <Stack gap="sm">
+      {narrowed.readers}
       {toolsIn === "bar" && (
         <>
-          <InPageBar slot="tools"><ListTools link={link} keys={filterKeys} highestFirst={highestFirst} layouts={layouts} chosen={layout !== undefined} /></InPageBar>
+          <InPageBar slot="tools"><ListTools link={link} keys={filterKeys} filters={narrowed.filters} highestFirst={highestFirst} layouts={layouts} chosen={layout !== undefined} /></InPageBar>
           <InPageBar slot="search">
             <SearchTool link={link} />
           </InPageBar>
@@ -206,15 +217,17 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
       )}
       {toolsIn === "list" && (
         <Group justify="flex-end" gap="xs">
-          <ListTools link={link} keys={filterKeys} highestFirst={highestFirst} layouts={layouts} chosen={layout !== undefined} />
+          <ListTools link={link} keys={filterKeys} filters={narrowed.filters} highestFirst={highestFirst} layouts={layouts} chosen={layout !== undefined} />
           <SearchTool link={link} />
         </Group>
       )}
+      {toolsIn !== "none" && <ActiveFilters filters={narrowed.filters} />}
       <DataTable<TRow>
       data={rows}
       columns={columns}
       rowKey={rowKey}
       features={features}
+      urlAdapter={toolsIn === "none" ? apart : address}
       tableLabel={label}
       locale={i18n.language}
       dir={dir}
@@ -226,7 +239,7 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
       classNames={TABLE_CLASSES}
       {...(renderCard === undefined ? {} : { renderCard })}
       {...(labels === undefined ? {} : { labels })}
-      {...(toolsIn === "bar" ? {} : { urlKey: tableId })}
+      {...(toolsIn === "list" ? { urlKey: tableId } : {})}
       {...rowPress}
       />
       {paged && pages.ready && <Pager pages={pages} labels={labels} />}

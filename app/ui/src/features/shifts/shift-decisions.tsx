@@ -11,7 +11,7 @@ import { DecisionLabels } from "@shared/decisions/DecisionLabels";
 import { NoticeLine } from "@shared/decisions/NoticeLine";
 import { decisionsQuery, useProjectQuestions, useShiftNotices } from "@shared/decisions/use-open-decisions";
 import { useFormat } from "@shared/format";
-import { useLabels } from "@shared/labels/use-labels";
+import { priorityRank, useLabels } from "@shared/labels/use-labels";
 import { InlineText } from "@shared/markdown/InlineText";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardGrid, ListCard } from "@shared/table/CardTitle";
@@ -165,42 +165,44 @@ export const ShiftDecisionCards = ({ projectId, found, only, empty, onOpen, onFu
         key: "title",
         header: tDecisions("columns.title"),
         sortable: true,
-        sortValue: (row) => (row.kind === "decision" ? row.decision.title : (row.title ?? "")),
+        sortValue: (row) => (row.kind === "decision" ? row.decision.title : (row.title ?? null)),
         accessor: (row) => (row.kind === "decision" ? wordsCell((one: DecisionRow) => (one.kind === "decision" ? one.decision.title : (one.title ?? "")), 220)(row) : (row.title ?? t("floor.decision"))),
       },
       {
         key: "state",
         header: tDecisions("columns.status"),
         sortable: true,
-        sortValue: (row) => (row.kind === "decision" ? row.decision.state : ""),
+        sortValue: (row) => (row.kind === "decision" ? row.decision.state : null),
         accessor: stateCell(t("decisionMissing")),
       },
-      { key: "labels", header: tDecisions("columns.labels"), accessor: labelsCell(labels) },
+      { key: "labels", header: tDecisions("columns.labels"), sortable: true, sortValue: (row) => (row.kind === "decision" ? priorityRank(labels.priorities, row.decision.priority) : null), accessor: labelsCell(labels) },
       {
         key: "item",
         header: tDecisions("columns.item"),
         sortable: true,
-        sortValue: (row) => (row.kind === "decision" ? itemWords(row.decision) : ""),
+        sortValue: (row) => (row.kind === "decision" ? itemWords(row.decision) || null : null),
         accessor: wordsCell((row: DecisionRow) => (row.kind === "decision" ? itemWords(row.decision) : "")),
       },
       {
         key: "created",
         header: tDecisions("columns.created"),
         sortable: true,
-        sortValue: (row) => (row.kind === "decision" ? row.decision.created : ""),
+        sortValue: (row) => (row.kind === "decision" ? row.decision.created || null : null),
         accessor: lineCell((row: DecisionRow) => (row.kind === "decision" && row.decision.created !== "" ? format.dateTime(row.decision.created) : "")),
       },
       {
         key: "answer",
         header: tDecisions("card.answer"),
+        sortable: true,
+        sortValue: (row) => (row.kind === "decision" ? row.decision.answer || null : null),
         accessor: wordsCell((row: DecisionRow) => (row.kind === "decision" ? row.decision.answer : "")),
       },
-      { key: "by", header: tDecisions("card.by"), accessor: (row) => (row.kind === "decision" ? who(row.decision) : "") },
+      { key: "by", header: tDecisions("card.by"), sortable: true, sortValue: (row) => (row.kind === "decision" ? who(row.decision) || null : null), accessor: (row) => (row.kind === "decision" ? who(row.decision) : "") },
       {
         key: "answeredAt",
         header: tDecisions("card.answered"),
         sortable: true,
-        sortValue: (row) => (row.kind === "decision" ? row.decision.answeredAt : ""),
+        sortValue: (row) => (row.kind === "decision" ? row.decision.answeredAt || null : null),
         accessor: lineCell((row: DecisionRow) => (row.kind === "decision" && row.decision.answeredAt !== "" ? format.dateTime(row.decision.answeredAt) : "")),
       },
       {

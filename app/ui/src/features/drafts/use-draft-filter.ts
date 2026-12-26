@@ -2,9 +2,10 @@ import type { Draft, DraftState } from "@contracts/drafts";
 import { DRAFT_STATES } from "@contracts/drafts";
 import { useAddressParams } from "@shared/hooks/use-address-params";
 import { keysOf, keysText, type LabelFilter, matchesLabels } from "@shared/labels/use-labels";
+import { SEARCH_PARAM } from "@shared/table/use-table-address";
 import { useMemo } from "react";
 
-const ALL_STATES = "all";
+export const ALL_STATES = "all";
 type StateChoice = DraftState | typeof ALL_STATES;
 export const STATE_CHOICES: readonly StateChoice[] = [DRAFT_STATES.open, DRAFT_STATES.planned, DRAFT_STATES.dropped, ALL_STATES];
 /** The list's state in the page's address; left out for the ones that wait. */
@@ -52,6 +53,13 @@ export const useDraftFilter = (every: readonly Draft[]) => {
           if (next[name].length === 0) params.delete(param);
           else params.set(param, keysText(next[name]));
         }
+      });
+    },
+    /** Lets go of the state, the labels and the words, so every draft shows. */
+    clear: () => {
+      change((params) => {
+        for (const param of [...Object.values(LABEL_PARAMS), SEARCH_PARAM]) params.delete(param);
+        params.set(STATE_PARAM, ALL_STATES);
       });
     },
     /** Writes into `params` the state that lists `draft`, when the list leaves it out. */

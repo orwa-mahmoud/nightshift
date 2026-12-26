@@ -1,0 +1,23 @@
+.filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-height: 30px;
+  padding-inline: 12px 4px;
+  border-radius: var(--mantine-radius-xl);
+  background: var(--surface-card);
+  backdrop-filter: var(--surface-blur);
+  -webkit-backdrop-filter: var(--surface-blur);
+  border: var(--surface-border);
+}
+
+/* One that stays has no button at its end, so its words keep the same room on both sides. */
+.filter:not(:has(button)) {
+  padding-inline-end: 12px;
+}
+
+.words {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

@@ -74,6 +74,29 @@ describe("a project's drafts", () => {
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/drafts/la1p", body: { priority: "critical" } }]); });
   });
 
+  it("clears every filter and the words with one press, so every draft shows in the order chosen", async () => {
+    const router = show("/projects/p1?tab=drafts&tags=bug&q=lamp&sortBy=title&sortDir=desc");
+    await card(LAMP);
+    await userEvent.click(screen.getByRole("button", { name: "Filter" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Clear" }));
+    await waitFor(() => { expect(screen.getAllByTestId("draft-card").map((each) => each.dataset.draft)).toEqual([DONE.id, GLOW.id, LAMP.id]); });
+    expect(Object.fromEntries(new URLSearchParams(router.state.location.search))).toEqual({ tab: "drafts", state: "all", sortBy: "title", sortDir: "desc" });
+  });
+
+  it("keeps the order a person chose when they filter next, and the filter when they sort next", async () => {
+    const router = show();
+    await card(LAMP);
+    await userEvent.click(screen.getByRole("button", { name: "Sort" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Draft" }));
+    await userEvent.click(screen.getByRole("button", { name: "Filter" }));
+    await userEvent.click(await screen.findByRole("radio", { name: "All" }));
+    await card(DONE);
+    await userEvent.click(screen.getByRole("button", { name: "Sort" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Descending" }));
+    await waitFor(() => { expect(Object.fromEntries(new URLSearchParams(router.state.location.search))).toMatchObject({ tab: "drafts", state: "all", sortBy: "title", sortDir: "desc" }); });
+    expect(screen.getAllByTestId("draft-card").map((each) => each.dataset.draft)).toEqual([DONE.id, GLOW.id, LAMP.id]);
+  });
+
   it("ranks a draft that has no priority yet", async () => {
     show("/projects/p1?tab=drafts");
     await userEvent.click((await card(GLOW)).getByRole("button", { name: "Set the priority" }));

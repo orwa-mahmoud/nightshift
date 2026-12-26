@@ -1823,7 +1823,8 @@
         "file": "ファイルを選ぶ"
       },
       "pickPath": "ディスクから選ぶ: {{name}}"
-    }
+    },
+    "shown": "設定"
   },
   "historyRules": {
     "title": "使用中のルール",

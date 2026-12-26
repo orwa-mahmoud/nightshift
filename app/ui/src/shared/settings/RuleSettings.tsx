@@ -2,6 +2,8 @@ import type { RuleSetting, RuleSettingsResponse } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Accordion, Badge, Box, Button, Checkbox, Group, Stack, Text } from "@mantine/core";
 import { useRecordsName } from "@shared/projects/use-projects";
+import { activeWhen, type ListFilters } from "@shared/table/active-filters";
+import { ActiveFilters } from "@shared/table/ActiveFilters";
 import { FilterPopover, SearchField, ShapeTools } from "@shared/table/TableTools";
 import { InPageBar } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
@@ -177,6 +179,9 @@ export const RuleSettings = ({ projectId, place, search, opensAt = null }: Reado
   const { data } = settings;
   // The project's own settings are the page, so their search is in its bar; a plan's or a shift's are one part of theirs.
   const inBar = place.kind === "project";
+  const showEvery = () => { setOnlyDiffering(false); };
+  const active = activeWhen(onlyDiffering, () => ({ id: "differs", name: t("rules.shown"), value: t("rules.onlyDiffering", { number: data?.settings.filter((setting) => setting.differs).length ?? 0 }), remove: showEvery }));
+  const filters: ListFilters = { active, clear: onlyDiffering ? showEvery : undefined };
   const field = <SearchField label={t("rules.search")} value={typed} onChange={setTyped} />;
   return (
     <QueryState isPending={settings.isPending} error={settings.error} hasData={data?.settings !== undefined} onRetry={() => void settings.refetch()}>
@@ -190,12 +195,13 @@ export const RuleSettings = ({ projectId, place, search, opensAt = null }: Reado
             <Group gap="md" align="center" wrap="wrap">
               {search === undefined && field}
               <ShapeTools>
-                <FilterPopover active={onlyDiffering}>
+                <FilterPopover filters={filters}>
                   <Checkbox size="xs" label={t("rules.onlyDiffering", { number: data.settings.filter((setting) => setting.differs).length })} checked={onlyDiffering} onChange={(event) => { setOnlyDiffering(event.currentTarget.checked); }} />
                 </FilterPopover>
               </ShapeTools>
             </Group>
           )}
+          <ActiveFilters filters={filters} />
           <SettingsList projectId={projectId} records={records} place={place} settings={data} search={search ?? found} onlyDiffering={onlyDiffering} />
         </Stack>
       )}

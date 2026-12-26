@@ -1835,7 +1835,8 @@
         "file": "Choose a file"
       },
       "pickPath": "Choose it on the disk: {{name}}"
-    }
+    },
+    "shown": "Settings"
   },
   "historyRules": {
     "title": "The rules in use",

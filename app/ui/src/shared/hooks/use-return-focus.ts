@@ -3,12 +3,18 @@ import { type RefObject, useLayoutEffect, useRef } from "react";
 /** What holds an entry of a page: the section, the dialog or the page it stands in. */
 const HOLDERS = "section, [role=dialog], main";
 
+/** What holds `element`, the nearest first. */
+const holdersOf = (element: HTMLElement): readonly HTMLElement[] => {
+  const holder = element.closest<HTMLElement>(HOLDERS);
+  return holder === null ? [] : [holder, ...(holder.parentElement === null ? [] : holdersOf(holder.parentElement))];
+};
+
 /** The control that took the focus last, and what holds it. A control that leaves the page lets go of the focus, and this still knows it. */
 let lastFocused: EventTarget | null = null;
-let lastHolder: HTMLElement | null = null;
+let lastHolders: readonly HTMLElement[] = [];
 document.addEventListener("focusin", (event) => {
   lastFocused = event.target;
-  lastHolder = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>(HOLDERS) : null;
+  lastHolders = event.target instanceof HTMLElement ? holdersOf(event.target) : [];
 });
 
 /** Gives the focus to what held an entry that left the page, so the keyboard and a screen reader go on from there. */
@@ -23,9 +29,10 @@ const nothingFocused = (): boolean => document.activeElement === null || documen
 // A button that takes its own entry off the page, such as Dismiss or Remove, takes the focus with it.
 new MutationObserver(() => {
   if (!(lastFocused instanceof HTMLElement) || lastFocused.isConnected || !nothingFocused()) return;
-  const holder = lastHolder;
-  lastHolder = null;
-  if (holder?.isConnected !== true) return;
+  // The nearest that is still there: a section goes with the last of its entries.
+  const holder = lastHolders.find((each) => each.isConnected);
+  lastHolders = [];
+  if (holder === undefined) return;
   // After a surface that closed with it has given the focus back to its own button.
   window.setTimeout(() => { if (nothingFocused()) focusHolder(holder); });
 }).observe(document, { childList: true, subtree: true });

@@ -10,6 +10,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { bytesOf } from "./clean";
 import { Folded } from "@shared/ui/Folded";
+import { SortHead } from "@shared/table/SortHead";
+import { useRowOrder } from "@shared/table/use-row-order";
 import { ListRow, WrappedPath } from "@shared/ui/listed";
 import { Part, type Where } from "./parts";
 import { rulePartsOf, useRetentionWords } from "./retention-words";
@@ -55,6 +57,12 @@ export const StorageView = ({ preview }: Readonly<{ preview: RetentionPreview }>
   const { t } = useTranslation(NAMESPACES.health);
   const format = useFormat();
   const held = preview.storage.filter((one) => one.files > 0);
+  const { rows, head } = useRowOrder(held, {
+    category: (one) => t(`retention.categories.${one.category}`),
+    items: (one) => one.items,
+    files: (one) => one.files,
+    size: (one) => one.bytes,
+  });
   if (held.length === 0) return null;
   return (
     <Part title={t("retention.storage")}>
@@ -62,14 +70,13 @@ export const StorageView = ({ preview }: Readonly<{ preview: RetentionPreview }>
         <Table data-testid="retention-storage">
           <Table.Thead>
             <Table.Tr>
-              <Table.Th>{t("retention.category")}</Table.Th>
-              <Table.Th>{t("retention.items")}</Table.Th>
-              <Table.Th>{t("retention.files")}</Table.Th>
-              <Table.Th>{t("retention.size")}</Table.Th>
+              {(["category", "items", "files", "size"] as const).map((column) => (
+                <SortHead key={column} head={head(column)}>{t(`retention.${column}`)}</SortHead>
+              ))}
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {held.map((one) => (
+            {rows.map((one) => (
               <Table.Tr key={one.category} data-testid="retention-storage-row">
                 <Table.Td>{t(`retention.categories.${one.category}`)}</Table.Td>
                 <Table.Td>{format.number(one.items)}</Table.Td>

@@ -237,15 +237,15 @@ export const ReceiptList = ({ shift, projectId, work, cast, pace, layout, onOpen
   };
   const columns = useMemo<ColumnInput<ReceiptLink>[]>(
     () => [
-      { key: "item", header: t("listColumns.item"), sortable: true, sortValue: (receipt) => labelOf(shift, receipt), accessor: wordsCell((receipt: ReceiptLink) => labelOf(shift, receipt), 220) },
+      { key: "item", header: t("listColumns.item"), sortable: true, sortValue: (receipt) => rows.indexOf(receipt), accessor: wordsCell((receipt: ReceiptLink) => labelOf(shift, receipt), 220) },
       { key: "state", header: t("listColumns.state"), sortable: true, sortValue: stateOf, accessor: lineCell(stateOf) },
-      { key: "agent", header: t("listColumns.agent"), sortable: true, sortValue: (receipt) => receipt.agent ?? "", accessor: lineCell((receipt: ReceiptLink) => receipt.agent ?? missing) },
-      { key: "started", header: t("listColumns.started"), sortable: true, sortValue: (receipt) => receipt.startedAt ?? "", accessor: lineCell((receipt: ReceiptLink) => (receipt.startedAt === undefined ? missing : format.dateTime(receipt.startedAt))) },
+      { key: "agent", header: t("listColumns.agent"), sortable: true, sortValue: (receipt) => receipt.agent ?? null, accessor: lineCell((receipt: ReceiptLink) => receipt.agent ?? missing) },
+      { key: "started", header: t("listColumns.started"), sortable: true, sortValue: (receipt) => receipt.startedAt ?? null, accessor: lineCell((receipt: ReceiptLink) => (receipt.startedAt === undefined ? missing : format.dateTime(receipt.startedAt))) },
       {
         key: "ended",
         header: t("listColumns.ended"),
         sortable: true,
-        sortValue: (receipt) => (unfinished(shift, receipt) ? "" : (receipt.endedAt ?? "")),
+        sortValue: (receipt) => (unfinished(shift, receipt) ? null : (receipt.endedAt ?? null)),
         accessor: lineCell((receipt: ReceiptLink) => {
           if (unfinished(shift, receipt)) return "";
           return receipt.endedAt === undefined ? missing : format.dateTime(receipt.endedAt);
@@ -255,18 +255,18 @@ export const ReceiptList = ({ shift, projectId, work, cast, pace, layout, onOpen
         key: "time",
         header: t("listColumns.time"),
         sortable: true,
-        sortValue: (receipt) => receipt.workingSeconds ?? -1,
+        sortValue: (receipt) => receipt.workingSeconds ?? null,
         accessor: lineCell(figures.time),
       },
       {
         key: "usage",
         header: t("listColumns.usage"),
         sortable: true,
-        sortValue: (receipt) => tokensOf(receipt.tokens) ?? -1,
+        sortValue: (receipt) => tokensOf(receipt.tokens) ?? null,
         accessor: lineCell(figures.usage),
       },
     ],
-    [format, labelOf, missing, shift, t, figures],
+    [format, labelOf, missing, rows, shift, t, figures],
   );
   const link = (receipt: ReceiptLink) => (
     <Button variant="subtle" size="xs" justify="flex-start" styles={WHOLE_TITLE} onClick={() => { onOpen(receipt.id); }}>
@@ -399,9 +399,9 @@ export const Snags = ({ projectId, shift, layout }: Readonly<{ projectId: string
   const columns = useMemo<ColumnInput<SnagEntry>[]>(
     () => [
       { key: "finding", header: t("listColumns.finding"), sortable: true, sortValue: (entry) => entry.title, accessor: wordsCell((entry: SnagEntry) => entry.title, 220) },
-      { key: "evidence", header: t("listColumns.evidence"), accessor: evidenceCell(links) },
-      { key: "settled", header: t("listColumns.settled"), sortable: true, sortValue: (entry) => entry.disposition ?? "", accessor: wordsCell((entry: SnagEntry) => entry.disposition ?? t("findingCard.open"), 160) },
-      { key: "day", header: t("listColumns.day"), sortable: true, sortValue: (entry) => entry.day, accessor: lineCell((entry: SnagEntry) => (entry.day === "" ? "" : format.calendarDate(entry.day))) },
+      { key: "evidence", header: t("listColumns.evidence"), sortable: true, sortValue: (entry) => entry.evidence || null, accessor: evidenceCell(links) },
+      { key: "settled", header: t("listColumns.settled"), sortable: true, sortValue: (entry) => entry.disposition ?? null, accessor: wordsCell((entry: SnagEntry) => entry.disposition ?? t("findingCard.open"), 160) },
+      { key: "day", header: t("listColumns.day"), sortable: true, sortValue: (entry) => entry.day || null, accessor: lineCell((entry: SnagEntry) => (entry.day === "" ? "" : format.calendarDate(entry.day))) },
     ],
     [format, links, t],
   );

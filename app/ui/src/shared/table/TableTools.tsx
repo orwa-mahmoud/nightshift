@@ -1,16 +1,16 @@
 import { type SortDirection, type TableLink, useFilter, useSearch, useSort } from "@adapttable/react/features";
 import { ActionIcon, Button, CloseButton, Indicator, Menu, Popover, Stack, TextInput, Tooltip } from "@mantine/core";
 import { IconArrowsSort, IconCheck, IconFilter, IconSearch, IconSortAscending, IconSortDescending, IconX } from "@tabler/icons-react";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isComposing } from "@shared/hooks/composing";
 import bar from "../ui/page-bar.module.css";
 import { RELEASES_FOCUS } from "@shared/ui/releases-focus";
+import { SORT_ASCENDING, SORT_DESCENDING } from "./row-order";
+import type { ListFilters } from "./active-filters";
 
 const ICON = 18;
 const SEARCH_WIDTH = 220;
-const SORT_ASCENDING: SortDirection = "asc";
-const SORT_DESCENDING: SortDirection = "desc";
 
 /** A tool's look: quiet while it changes nothing, lit in the primary colour while it shapes the list. */
 const toolLook = (on: boolean) => (on ? { variant: "light" as const } : { variant: "subtle" as const, color: "gray" });
@@ -150,9 +150,20 @@ const FILTERS_FIT = {
   },
 };
 
-/** A list's filters that need more than a choice, such as dates, behind the same funnel as a table's own. */
-export const FilterPopover = ({ active, children }: Readonly<{ active: boolean; children: ReactNode }>) => {
+/** Clears a window of filters. With nothing to clear it stays and does nothing, so pressing it never drops the focus out of the window. */
+const ClearFilters = ({ onClear }: Readonly<{ onClear: ListFilters["clear"] }>) => {
   const { t } = useTranslation();
+  return (
+    <Button size="compact-sm" variant="subtle" leftSection={<IconX size={14} />} aria-disabled={onClear === undefined} {...(onClear === undefined ? { "data-disabled": true } : {})} onClick={onClear}>
+      {t("tableTools.clear")}
+    </Button>
+  );
+};
+
+/** A list's filters that need more than a choice, such as dates, behind the same funnel as a table's own. The funnel is lit while any of them narrows the list, and the window ends with Clear. */
+export const FilterPopover = ({ filters, children }: Readonly<{ filters: ListFilters; children: ReactNode }>) => {
+  const { t } = useTranslation();
+  const active = filters.active.length > 0;
   return (
     <Indicator disabled={!active} size={8} offset={6}>
       <Popover position="bottom-end" shadow="md" radius="md" trapFocus middlewares={FILTERS_FIT} {...RELEASES_FOCUS}>
@@ -164,33 +175,27 @@ export const FilterPopover = ({ active, children }: Readonly<{ active: boolean; 
           </Popover.Target>
         </Tooltip>
         <Popover.Dropdown>
-          <Stack gap="sm">{children}</Stack>
+          <Stack gap="sm">
+            {children}
+            <ClearFilters onClear={filters.clear} />
+          </Stack>
         </Popover.Dropdown>
       </Popover>
     </Indicator>
   );
 };
 
-/** Clears a window of filters. With nothing to clear it stays and does nothing, so pressing it never drops the focus out of the window. */
-export const ClearFilters = ({ label, active, onClear }: Readonly<{ label: string; active: boolean; onClear: () => void }>) => (
-  <Button size="compact-sm" variant="subtle" leftSection={<IconX size={14} />} aria-disabled={!active} {...(active ? {} : { "data-disabled": true })} onClick={() => { if (active) onClear(); }}>
-    {label}
-  </Button>
-);
-
 const isChosen = (current: unknown, option: string): boolean => (Array.isArray(current) ? current.includes(option) : current === option);
 
-/** One filter of the list, as a group of choices in the filter menu; it reports whether it narrows the list. */
-const FilterGroup = <TRow,>({ link, filterKey, onActive }: Readonly<{ link: TableLink<TRow>; filterKey: string; onActive: (key: string, active: boolean) => void }>) => {
+/** One filter of the list, as a group of choices in the filter menu. */
+const FilterGroup = <TRow,>({ link, filterKey }: Readonly<{ link: TableLink<TRow>; filterKey: string }>) => {
   const { t } = useTranslation();
   const filter = useFilter(link, filterKey);
-  const { active, ready } = filter;
-  useEffect(() => { onActive(filterKey, ready && active); }, [onActive, filterKey, ready, active]);
-  if (!ready) return null;
+  if (!filter.ready) return null;
   return (
     <>
       <Menu.Label>{filter.label}</Menu.Label>
-      <Menu.Item aria-current={!active} leftSection={<Tick on={!active} />} onClick={() => { filter.clear(); }}>
+      <Menu.Item aria-current={!filter.active} leftSection={<Tick on={!filter.active} />} onClick={() => { filter.clear(); }}>
         {t("tableTools.all")}
       </Menu.Item>
       {filter.options.map((option) => (
@@ -202,37 +207,31 @@ const FilterGroup = <TRow,>({ link, filterKey, onActive }: Readonly<{ link: Tabl
   );
 };
 
-/** The list's filters in one menu, the icon marked while any of them narrows the list. */
-export const FilterTool = <TRow,>({ link, keys }: Readonly<{ link: TableLink<TRow>; keys: readonly string[] }>) => {
+/** The list's filters in one menu, the icon marked while any of them narrows the list. The menu ends with Clear. */
+export const FilterTool = <TRow,>({ link, keys, filters }: Readonly<{ link: TableLink<TRow>; keys: readonly string[]; filters: ListFilters }>) => {
   const { t } = useTranslation();
-  const [active, setActive] = useState<ReadonlySet<string>>(new Set());
-  const onActive = useCallback((key: string, on: boolean) => {
-    setActive((current) => {
-      if (current.has(key) === on) return current;
-      const next = new Set(current);
-      if (on) next.add(key);
-      else next.delete(key);
-      return next;
-    });
-  }, []);
   if (keys.length === 0) return null;
+  const active = filters.active.length > 0;
   return (
-    <Indicator disabled={active.size === 0} size={8} offset={6}>
-      <Menu position="bottom-end" width={240} shadow="md" radius="md" keepMounted>
+    <Indicator disabled={!active} size={8} offset={6}>
+      <Menu position="bottom-end" width={240} shadow="md" radius="md">
         <Tooltip label={t("tableTools.filter")}>
           <Menu.Target>
-            <ActionIcon {...toolLook(active.size > 0)} size={32} radius="xl" aria-label={t("tableTools.filter")}>
+            <ActionIcon {...toolLook(active)} size={32} radius="xl" aria-label={t("tableTools.filter")}>
               <IconFilter size={ICON} />
             </ActionIcon>
           </Menu.Target>
         </Tooltip>
         <Menu.Dropdown>
-          {keys.map((key, index) => (
+          {keys.map((key) => (
             <div key={key}>
-              {index > 0 && <Menu.Divider />}
-              <FilterGroup link={link} filterKey={key} onActive={onActive} />
+              <FilterGroup link={link} filterKey={key} />
+              <Menu.Divider />
             </div>
           ))}
+          <Menu.Item disabled={filters.clear === undefined} leftSection={<IconX size={16} />} onClick={filters.clear}>
+            {t("tableTools.clear")}
+          </Menu.Item>
         </Menu.Dropdown>
       </Menu>
     </Indicator>

@@ -48,7 +48,10 @@
     "none": "这个目录中没有匹配的条目。",
     "empty": "这个文件夹是空的。",
     "nothingYet": "这个目录里还没有内容。",
-    "allHidden": "这个目录里的内容都已隐藏。"
+    "allHidden": "这个目录里的内容都已隐藏。",
+    "source": "来源",
+    "hiddenEntries": "已隐藏的条目",
+    "leftOut": "未显示"
   },
   "topLevel": "顶层",
   "count_other": "{{count}} 个条目",

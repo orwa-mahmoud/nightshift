@@ -10,7 +10,8 @@ import { useFormat } from "@shared/format";
 import { lineCell, wordsCell } from "@shared/table/cells";
 import { useWho } from "@shared/who";
 import { useTranslation } from "react-i18next";
-import type { DecisionFilters } from "./filters";
+import { SORT_COLUMNS, type sortValuesOf } from "./decision-order";
+import type { DecisionFilters, Sort } from "./filters";
 
 /** A record's own words in a cell: two lines of them, the rest on hover. */
 const Words = ({ text }: Readonly<{ text: string }>) => (
@@ -37,6 +38,8 @@ interface Columns {
   /** The decisions of the whole list, over its groups: a column that would hold nothing is left out. */
   readonly shown: readonly ProjectDecision[];
   readonly state: DecisionFilters["state"];
+  /** What each column is sorted by, the same as the page sorts the whole list by. */
+  readonly sortValues: ReturnType<typeof sortValuesOf>;
   readonly labelsOf: (projectId: string) => LabelsResponse;
   readonly showProject: boolean;
   readonly onOpen: OpensDecision;
@@ -44,32 +47,29 @@ interface Columns {
 }
 
 /** The columns of the table of decisions. */
-export const useDecisionColumns = ({ shown, state, labelsOf, showProject, onOpen, onFull }: Columns): ColumnInput<ProjectDecision>[] => {
+export const useDecisionColumns = ({ shown, state, sortValues, labelsOf, showProject, onOpen, onFull }: Columns): ColumnInput<ProjectDecision>[] => {
   const { t } = useTranslation(NAMESPACES.decisions);
   const { t: tCommon } = useTranslation();
   const format = useFormat();
   const who = useWho();
   /** Whether a column of the table would hold anything. */
   const someHave = (field: "shift" | "answer"): boolean => shown.some((decision) => decision[field] !== "");
+  const sortedBy = (sort: Sort) => ({ key: SORT_COLUMNS[sort], sortable: true, sortValue: sortValues[sort] });
   return [
-    {
-      key: "title",
-      header: t("columns.title"),
-      accessor: titleCell,
-    },
-    { key: "state", header: t("columns.status"), accessor: stateCell },
-    { key: "labels", header: t("columns.labels"), accessor: labelsCell(labelsOf) },
-    ...(showProject ? [{ key: "projectName", header: t("columns.project") }] : []),
-    ...(someHave("shift") ? [{ key: "shift", header: t("columns.shift"), accessor: shiftCell }] : []),
-    ...(shown.some((decision) => itemWords(decision) !== "") ? [{ key: "item", header: t("columns.item"), accessor: itemCell }] : []),
-    { key: "created", header: t("columns.created"), accessor: lineCell((decision: ProjectDecision) => (decision.created === "" ? "" : format.dateTime(decision.created))) },
+    { ...sortedBy("title"), header: t("columns.title"), accessor: titleCell },
+    { ...sortedBy("state"), header: t("columns.status"), accessor: stateCell },
+    { ...sortedBy("priority"), header: t("columns.labels"), accessor: labelsCell(labelsOf) },
+    ...(showProject ? [{ ...sortedBy("project"), header: t("columns.project"), accessor: ({ projectName }: ProjectDecision) => projectName }] : []),
+    ...(someHave("shift") ? [{ ...sortedBy("shift"), header: t("columns.shift"), accessor: shiftCell }] : []),
+    ...(shown.some((decision) => itemWords(decision) !== "") ? [{ ...sortedBy("item"), header: t("columns.item"), accessor: itemCell }] : []),
+    { ...sortedBy("parked"), header: t("columns.created"), accessor: lineCell((decision: ProjectDecision) => (decision.created === "" ? "" : format.dateTime(decision.created))) },
     // Open decisions have no answer, so its columns come only with a list that holds answered ones.
     ...(state === DECISION_STATES.open
       ? []
       : [
-          ...(someHave("answer") ? [{ key: "answer", header: t("card.answer"), accessor: answerCell }] : []),
-          { key: "by", header: t("card.by"), accessor: who },
-          { key: "answeredAt", header: t("card.answered"), accessor: lineCell((decision: ProjectDecision) => (decision.answeredAt === "" ? "" : format.dateTime(decision.answeredAt))) },
+          ...(someHave("answer") ? [{ ...sortedBy("answer"), header: t("card.answer"), accessor: answerCell }] : []),
+          { ...sortedBy("by"), header: t("card.by"), accessor: who },
+          { ...sortedBy("answered"), header: t("card.answered"), accessor: lineCell((decision: ProjectDecision) => (decision.answeredAt === "" ? "" : format.dateTime(decision.answeredAt))) },
         ]),
     {
       key: "actions",

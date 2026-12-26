@@ -169,7 +169,7 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
 
   return (
     <Stack gap="md">
-      <CatalogTools catalogs={catalogs} filter={filter} onFilter={setFilter} sorts={sorts} sort={sort} onSort={setChosenSort} />
+      <CatalogTools catalogs={catalogs} listed={searching ? catalogs : catalogs.filter((each) => each === catalog)} filter={filter} onFilter={setFilter} sorts={sorts} sort={sort} onSort={setChosenSort} />
       <InPageBar slot="primary">
         <Menu position="bottom-end" withinPortal>
           <Menu.Target>

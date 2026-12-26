@@ -38,6 +38,10 @@
   color: var(--mantine-color-dimmed);
 }
 
+/* A name on two lines leaves the mark beside it its whole size. */
+.root :global([data-adapttable-part="table"] thead th button) { text-align: start; }
+.root :global([data-adapttable-part="table"] thead th button svg) { flex: none; }
+
 .root :global([data-adapttable-part="table"] :is(th, td)) {
   padding-inline: var(--mantine-spacing-md);
 }

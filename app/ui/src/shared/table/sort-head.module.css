@@ -1,0 +1,12 @@
+/* The button is the head's own words: it takes their size, weight and colour. */
+.head {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
+}
+
+.head > svg { flex: none; }

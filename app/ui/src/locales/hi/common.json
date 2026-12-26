@@ -54,7 +54,12 @@
     "filter": "फ़िल्टर",
     "all": "सभी",
     "layout": "लेआउट",
-    "group": "समूह बनाएँ"
+    "group": "समूह बनाएँ",
+    "clear": "साफ़ करें",
+    "state": "स्थिति",
+    "clearAll": "सब हटाएँ",
+    "activeFilters": "सक्रिय फ़िल्टर",
+    "activeFilter": "{{name}}: {{value}}"
   },
   "moreActions": "और कार्रवाइयाँ",
   "pageInfo": "इस पेज के बारे में",

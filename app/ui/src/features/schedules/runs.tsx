@@ -78,11 +78,13 @@ const runColumnsOf = <Run extends ScheduleStart>(t: SchedulesT, format: Format, 
   {
     key: "outcome",
     header: t("starts.outcome"),
+    sortable: true,
+    sortValue: (run) => t(run.outcome === null ? "starts.unfinished" : `outcome.${run.outcome}`),
     filter: { type: "select", external: true, options: [{ value: UNFINISHED, label: t("starts.unfinished") }, ...Object.values(START_OUTCOMES).map((outcome) => ({ value: outcome, label: t(`outcome.${outcome}`) }))], getValue: (run) => run.outcome ?? UNFINISHED },
     accessor: (run) => <RunOutcome run={run} />,
   },
-  { key: "took", header: t("starts.took"), accessor: (run) => format.duration(tookSeconds(run)) },
-  { key: "tokens", header: t("starts.tokens"), accessor: (run) => format.number(run.tokens) },
+  { key: "took", header: t("starts.took"), sortable: true, sortValue: tookSeconds, accessor: (run) => format.duration(tookSeconds(run)) },
+  { key: "tokens", header: t("starts.tokens"), sortable: true, sortValue: (run) => run.tokens, accessor: (run) => format.number(run.tokens) },
   { key: "link", header: t("starts.link"), accessor: (run) => <RunLink run={run} projectId={projectOf(run)} onLeave={onLeave} /> },
 ];
 
