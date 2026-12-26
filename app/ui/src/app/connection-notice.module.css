@@ -22,3 +22,7 @@
 @media print {
   .notice { display: none; }
 }
+
+.command {
+  overflow-wrap: anywhere;
+}

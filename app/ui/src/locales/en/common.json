@@ -225,8 +225,12 @@
   "personAt": "{{name}} ({{computer}})",
   "connection": {
     "down": {
-      "title": "Nightshift has stopped",
-      "body": "Start it again the way you opened it. This page waits, and carries on by itself."
+      "title": "Nightshift isn't running",
+      "run": "To start it again, run this in a terminal:",
+      "orAsk": "Or ask your agent to open Nightshift. This page reconnects by itself.",
+      "body": "To start it again, ask your agent to open Nightshift. This page reconnects by itself.",
+      "copy": "Copy",
+      "copied": "Copied"
     },
     "signed-out": {
       "title": "This browser is not signed in",

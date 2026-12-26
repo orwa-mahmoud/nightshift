@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { API_PATHS, AUTH } from "../contracts/api.js";
 import { EVENT_TYPES } from "../contracts/events.js";
 import type { ProjectsResponse } from "../contracts/projects.js";
+import { START_PATHS, type StartCommandResponse } from "../contracts/start.js";
 import { nextEvent, removeFolder, startServer, temporaryFolder, WATCH_START_MS, type RunningServer } from "./support/server.js";
 
 const getProjects = async (app: RunningServer): Promise<ProjectsResponse> => {
@@ -43,6 +44,21 @@ describe("the running app", () => {
       ["api", "ready"],
       ["gone", "missing"],
     ]);
+  });
+
+  it("says how to start it again: by the program that started it, at the port its pages wait at", async () => {
+    const commandOf = async (server: RunningServer): Promise<string> => {
+      const response = await fetch(`${server.url}${START_PATHS.command}`, { headers: { [AUTH.headerName]: server.key } });
+      expect(response.status).toBe(200);
+      return ((await response.json()) as StartCommandResponse).command;
+    };
+    expect(await commandOf(app)).toMatch(new RegExp(` ui .*--port ${String(app.port)}$`));
+    const byPackage = await startServer({ HOME: root, XDG_CONFIG_HOME: join(root, "config"), NIGHTSHIFT_APP_START_COMMAND: "npx nightshift-agents" });
+    try {
+      expect(await commandOf(byPackage)).toMatch(new RegExp(`^npx nightshift-agents .*--port ${String(byPackage.port)}$`));
+    } finally {
+      await byPackage.close();
+    }
   });
 
   it("streams a changed record to the screen", async () => {
