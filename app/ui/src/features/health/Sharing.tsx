@@ -7,7 +7,8 @@ import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
 import { NamingList } from "./NamingList";
 import { Folded } from "@shared/ui/Folded";
-import { Part, PathText, Row, SensitiveList, type Where } from "./parts";
+import { ListRow, WrappedPath } from "@shared/ui/listed";
+import { Part, SensitiveList, type Where } from "./parts";
 import { RoomPanel } from "./Room";
 import { AppliedView, ChangeView } from "./SharingChange";
 import { CategoryChoice } from "./CategoryChoice";
@@ -23,16 +24,16 @@ const UnfollowableLinks = ({ links, where }: Readonly<{ links: SharingState["unf
     <Part title={t("sharing.unfollowable")}>
       <Folded items={links}>
         {(link) => (
-          <Row key={`${link.from} ${link.to}`} testId="sharing-unfollowable">
+          <ListRow key={`${link.from} ${link.to}`} testId="sharing-unfollowable">
             <Group gap="xs" wrap="wrap">
-              <PathText path={where(link.from)} />
+              <WrappedPath path={where(link.from)} />
               <OnwardArrow size={16} />
-              <PathText path={where(link.to)} />
+              <WrappedPath path={where(link.to)} />
             </Group>
             <Text size="sm" c="dimmed">
               {t(`sharing.why.${link.why}`)}
             </Text>
-          </Row>
+          </ListRow>
         )}
       </Folded>
     </Part>
@@ -47,9 +48,9 @@ const ReconstructableRecords = ({ paths, where }: Readonly<{ paths: readonly str
     <Part title={t("sharing.reconstructable")}>
       <Folded items={paths}>
         {(path) => (
-          <Row key={path} testId="sharing-reconstructable">
-            <PathText path={where(path)} />
-          </Row>
+          <ListRow key={path} testId="sharing-reconstructable">
+            <WrappedPath path={where(path)} />
+          </ListRow>
       )}
       </Folded>
     </Part>
@@ -92,7 +93,7 @@ export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
                 <Text size="sm">{t("sharing.noRepository")}</Text>
               ) : (
                 <Text size="sm" data-testid="sharing-repository">
-                  {t("sharing.repository")}: <PathText path={state.repository} />
+                  {t("sharing.repository")}: <WrappedPath path={state.repository} />
                 </Text>
               )}
               {state.solo && (

@@ -18,7 +18,6 @@ import { DelegationsPage } from "@features/delegations/DelegationsPage";
 import { DraftActions } from "@features/drafts/DraftActions";
 import { IssueActions } from "@features/drafts/IssueActions";
 import { FindingActions } from "@features/findings/FindingActions";
-import { LeftWorktrees } from "@features/health/LeftWorktrees";
 import { Maintenance } from "@features/health/Maintenance";
 import { Retention } from "@features/health/Retention";
 import { RoomPanel } from "@features/health/Room";
@@ -55,6 +54,7 @@ import { HistoryRulesActions } from "@shared/settings/HistoryRulesActions";
 import { ResetShift } from "@shared/shifts/ResetShift";
 import { Unwatched } from "@shared/shifts/Unwatched";
 import { UpdateActions } from "@shared/updates/UpdateActions";
+import { useRemoveWorktree } from "@shared/worktrees/use-remove-worktree";
 import { waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -117,7 +117,6 @@ const PARTS: Readonly<Record<string, ReactNode>> = {
   "features/drafts/DraftActions.tsx": <DraftActions />,
   "features/drafts/IssueActions.tsx": <IssueActions />,
   "features/findings/FindingActions.tsx": <FindingActions />,
-  "features/health/LeftWorktrees.tsx": <LeftWorktrees projectId="p1" where={asItIs} />,
   "features/health/Maintenance.tsx": <Maintenance projectId="p1" />,
   "features/health/use-retention-actions.ts": <Retention projectId="p1" where={asItIs} />,
   "features/health/Room.tsx": <RoomPanel projectId="p1" where={asItIs} />,
@@ -158,6 +157,7 @@ const PARTS: Readonly<Record<string, ReactNode>> = {
   "shared/shifts/ResetShift.tsx": <ResetShift projectId="p1" shift="night" />,
   "shared/shifts/Unwatched.tsx": <Unwatched projectId="p1" shiftId="night" />,
   "shared/updates/UpdateActions.tsx": <UpdateActions />,
+  "shared/worktrees/use-remove-worktree.ts": <Offers useChanges={() => { useRemoveWorktree("p1", []); }} />,
 };
 
 const SOURCES = import.meta.glob<string>(["../**/*.{ts,tsx}", "!../**/*.test.{ts,tsx}"], { query: "?raw", import: "default", eager: true });

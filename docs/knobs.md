@@ -357,14 +357,20 @@ own files, and the planning conversation cannot change `rules.json`.
 ### How much room the Nightshift folder takes
 
 ```json
-"disk": { "warnAt": 500, "alertAt": 2000 }
+"disk": { "warnAt": 500, "alertAt": 2000, "madeAgain": [], "keepNotTaken": false }
 ```
 
 The project's Health page shows how much room its Nightshift folder takes, worktrees included.
 The figure turns yellow at `warnAt` megabytes and red at `alertAt`. `0` turns that one limit off.
-Both `0` turns the warning off. A missing block uses 500 and 2000. These two are the project's
-alone: a plan or a shift does not set them. The Projects page marks a project that is over a
-limit.
+Both `0` turns the warning off. A missing block uses 500 and 2000. The Projects page marks a project
+that is over a limit.
+
+`madeAgain` lists the files and folders Git ignores that a command
+[makes again](agents.md#what-the-project-makes-again), by their paths from the repository's top. They keep
+no worktree once its work is merged. `keepNotTaken` set to `true` keeps the worktrees of the candidates a
+competition did not take [after the shift is archived](agents.md#what-archiving-leaves).
+
+The whole block is the project's alone: a plan or a shift does not set it.
 
 ### Repeated identical failures
 

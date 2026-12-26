@@ -10,7 +10,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { bytesOf } from "./clean";
 import { Folded } from "@shared/ui/Folded";
-import { Part, PathText, Row, type Where } from "./parts";
+import { ListRow, WrappedPath } from "@shared/ui/listed";
+import { Part, type Where } from "./parts";
 import { rulePartsOf, useRetentionWords } from "./retention-words";
 
 /** Paths with the reason each was left, or nothing when none was. */
@@ -18,7 +19,7 @@ const ReasonList = ({ items, where, testId }: Readonly<{ items: readonly Retenti
   const reasonOf = useLeftReason();
   return items.map((one) => (
     <Stack key={one.path} gap={2} data-testid={testId}>
-      <PathText path={where(one.path)} />
+      <WrappedPath path={where(one.path)} />
       <Text size="xs" c="orange" style={{ overflowWrap: "anywhere" }}>
         {reasonOf(one.words, one.reason)}
       </Text>
@@ -96,7 +97,7 @@ const PolicyView = ({ policy }: Readonly<{ policy: RetentionPolicy }>) => {
   const { policyName } = useRetentionWords();
   const limit = (value: number | undefined, shown: (set: number) => string) => (value === undefined || value === 0 ? t("retention.noLimit") : shown(value));
   return (
-    <Row testId="retention-policy">
+    <ListRow testId="retention-policy">
       <Group gap="xs" wrap="wrap">
         <Text size="sm" fw={500}>
           {policyName(policy.name)}
@@ -110,7 +111,7 @@ const PolicyView = ({ policy }: Readonly<{ policy: RetentionPolicy }>) => {
         {t("retention.maxAge", { value: limit(policy.maxAgeDays, (days) => t("retention.days", { count: days })) })} · {t("retention.maxBytes", { value: limit(policy.maxBytes, format.bytes) })} ·{" "}
         {t("retention.maxCount", { value: limit(policy.maxCount, format.number) })}
       </Text>
-    </Row>
+    </ListRow>
   );
 };
 
@@ -150,7 +151,7 @@ export const CandidateView = ({ candidate, where, approved, onApprove }: Readonl
   const reasonsOf = useLeftReasons();
   const rules = rulePartsOf(candidate.rule);
   return (
-    <Row testId="retention-candidate">
+    <ListRow testId="retention-candidate">
       <Checkbox label={t("retention.approve", { path: leftToRight(where(candidate.path)) })} checked={approved} onChange={(event) => { onApprove(event.currentTarget.checked); }} />
       <Group gap="xs" wrap="wrap">
         <Badge size="sm" variant="default" tt="none">
@@ -197,9 +198,9 @@ export const CandidateView = ({ candidate, where, approved, onApprove }: Readonl
         <Badge size="sm" variant="light" color={candidate.exported ? "teal" : "red"} tt="none" data-testid="retention-recoverable">
           {candidate.exported ? t("retention.recoverable") : t("retention.notRecoverable")}
         </Badge>
-        {candidate.exportedTo !== null && <PathText path={candidate.exportedTo} />}
+        {candidate.exportedTo !== null && <WrappedPath path={candidate.exportedTo} />}
       </Group>
-    </Row>
+    </ListRow>
   );
 };
 
@@ -217,9 +218,9 @@ export const KeptView = ({ preview, where }: Readonly<{ preview: RetentionPrevie
           </Text>
         ) : (
           preview.protected.map((one) => (
-            <Row key={one.path} testId="retention-protected">
+            <ListRow key={one.path} testId="retention-protected">
               <Group gap="xs" wrap="wrap">
-                <PathText path={where(one.path)} />
+                <WrappedPath path={where(one.path)} />
                 <Badge size="sm" variant="default" tt="none">
                   {t(`retention.categories.${one.category}`)}
                 </Badge>
@@ -230,7 +231,7 @@ export const KeptView = ({ preview, where }: Readonly<{ preview: RetentionPrevie
                   {reasonOf(one.words, one.detail)}
                 </Text>
               )}
-            </Row>
+            </ListRow>
           ))
         )}
       </Part>
@@ -238,7 +239,7 @@ export const KeptView = ({ preview, where }: Readonly<{ preview: RetentionPrevie
         <Part title={t("retention.excluded")}>
           {preview.excluded.map((one) => (
             <Group key={one.path} gap="xs" wrap="wrap" data-testid="retention-excluded">
-              <PathText path={where(one.path)} />
+              <WrappedPath path={where(one.path)} />
               <Text size="xs" c="dimmed">
                 {t("retention.byPattern")} <Code dir="ltr">{one.pattern}</Code>
               </Text>
@@ -255,16 +256,16 @@ export const KeptView = ({ preview, where }: Readonly<{ preview: RetentionPrevie
         <Part title={t("retention.missing")}>
           <Folded items={preview.missing}>
           {(one) => (
-            <Row key={`${one.from} ${one.to}`} testId="retention-missing">
+            <ListRow key={`${one.from} ${one.to}`} testId="retention-missing">
               <Group gap="xs" wrap="wrap">
-                <PathText path={where(one.from)} />
+                <WrappedPath path={where(one.from)} />
                 <OnwardArrow size={16} />
-                <PathText path={where(one.to)} />
+                <WrappedPath path={where(one.to)} />
               </Group>
               <Text size="sm" c={one.expiredOn === null ? "red" : "dimmed"}>
                 {one.expiredOn === null ? t("retention.evidenceMissing") : t("retention.expiredOn", { date: format.span(one.expiredOn) })}
               </Text>
-            </Row>
+            </ListRow>
           )}
           </Folded>
         </Part>
@@ -284,7 +285,7 @@ export const AppliedView = ({ applied, where }: Readonly<{ applied: RetentionApp
         <Text size="sm">{t("retention.removed", { count: applied.removed.length, size: format.bytes(bytesOf(applied.removed)) })}</Text>
         {applied.removed.map((one) => (
           <Group key={one.path} gap="xs" wrap="wrap" data-testid="retention-removed">
-            <PathText path={where(one.path)} />
+            <WrappedPath path={where(one.path)} />
             <Text size="xs" c="dimmed">
               {format.bytes(one.bytes)}
             </Text>
@@ -332,7 +333,7 @@ const ArchiveResult = ({ verified, text, archive, skipped, where, testId }: Read
   <Alert color={verified ? "teal" : "red"} variant="light" role="status" data-testid={testId}>
     <Stack gap={4}>
       <Text size="sm">{text}</Text>
-      {archive !== "" && <PathText path={archive} />}
+      {archive !== "" && <WrappedPath path={archive} />}
       <ReasonList items={skipped} where={where} testId={`${testId}-skipped`} />
     </Stack>
   </Alert>

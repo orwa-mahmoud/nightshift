@@ -21,7 +21,10 @@ use crate::work_target::Worktree;
 use crate::worktree_release::{
     decide, remove, uncommitted, BuilderWorktree, Decision, Outcome, Standing,
 };
-use crate::{agents, checkouts, clock, competition, process, records, resources, shift_log};
+use crate::{
+    agents, checkouts, clock, competition, disk_use, made_again, process, records, resources,
+    shift_log,
+};
 
 /// The setting, in the rules' `shift` block and in the record of an ended shift.
 pub const SETTING: &str = "autoRemoveMergedWorktrees";
@@ -31,6 +34,8 @@ pub const SETTING: &str = "autoRemoveMergedWorktrees";
 const REMOVED: &str = "removed";
 const KEPT: &str = "kept";
 const NEXT: &str = "next";
+/// Why it stays, by the contract's word.
+const WHY: &str = "why";
 const LOOKED: &str = "looked";
 
 /// How long a worktree that stayed is left before the shift looks at it again.
@@ -77,10 +82,43 @@ pub fn enabled(site: &Site) -> Result<bool, String> {
     Ok(rules.get_in("shift", SETTING).as_deref() != Some("false"))
 }
 
+/// The setting, in the rules' `disk` block, that keeps the worktree of a candidate that was not taken
+/// after its shift is filed too.
+const KEEPS_NOT_TAKEN: &str = "keepNotTaken";
+
+/// Whether the project keeps the worktrees of candidates that were not taken once the shift is filed.
+fn keeps_not_taken(site: &Site) -> Result<bool, String> {
+    if !site.path("rules").is_some_and(|r| r.is_file()) {
+        return Ok(false);
+    }
+    let rules = load(site, Strictness::Lenient, &ParkNotice)
+        .map_err(|why| format!("{}: {why}", site.name("rules")))?;
+    Ok(rules.get_in(made_again::BLOCK, KEEPS_NOT_TAKEN).as_deref() == Some("true"))
+}
+
 /// The setting as a rule is named.
 #[must_use]
 pub fn rule() -> String {
     format!("shift.{SETTING}")
+}
+
+/// Why the worktree of `record` stayed when it was last looked at, by the contract's word.
+#[must_use]
+pub fn stayed(record: &Path) -> Option<String> {
+    records::field(record, WHY).filter(|why| !why.is_empty())
+}
+
+/// The room the worktree at `path` takes, for a line that names one that stays; empty when it cannot
+/// be read.
+#[must_use]
+pub fn room(path: &Path) -> String {
+    match disk_use::of(&[path.to_path_buf()]) {
+        Ok(bytes) => format!("; it takes {}", nightshift_domain::bytes::size(bytes)),
+        Err(e) => {
+            eprintln!("ns: the room {} takes is not known: {e}", path.display());
+            String::new()
+        }
+    }
 }
 
 /// Whether Nightshift itself took this worktree away.
@@ -143,6 +181,8 @@ pub struct Looked {
     /// The commit that was merged and the branch it is in; empty when they could not be read.
     pub commit: String,
     pub shift_branch: String,
+    /// Its competition took another's work, so its own was never merged.
+    pub not_taken: bool,
     pub fate: Fate,
 }
 
@@ -200,6 +240,11 @@ impl std::fmt::Display for Looked {
         write!(f, ", {}: ", self.path.display())?;
         let commit: String = self.commit.chars().take(7).collect();
         match &self.fate {
+            Fate::Removed | Fate::Gone if self.not_taken => write!(
+                f,
+                "its competition took another one's work; its own at {commit} is on its branch {}, which stays",
+                self.branch
+            ),
             Fate::Removed | Fate::Gone => write!(
                 f,
                 "its work at {commit} is in {}, and its branch {} stays",
@@ -255,6 +300,12 @@ fn stands(site: &Site, agent: &str, record: &Path, when: When) -> Result<Release
     if !on {
         found.standing.pending.insert(0, Pending::SetOff);
     }
+    let compared = matches!(found.standing.pending.as_slice(), [Pending::NotTaken(_)]);
+    if when == When::Filing && found.settled && compared && !keeps_not_taken(site)? {
+        // Nobody compares the candidates any more once the shift is filed.
+        found.standing.pending.clear();
+        found.standing.not_taken = true;
+    }
     Ok(found)
 }
 
@@ -270,6 +321,7 @@ fn look(site: &Site, agent: &str, repository: &str, record: &Path, when: When) -
         when,
         commit: String::new(),
         shift_branch: String::new(),
+        not_taken: false,
         fate: Fate::Gone,
     };
     let found = match stands(site, agent, record, when) {
@@ -311,6 +363,7 @@ fn look(site: &Site, agent: &str, repository: &str, record: &Path, when: When) -
             }
         }
     };
+    looked.not_taken = found.standing.not_taken;
     looked.commit = found.commit;
     looked.shift_branch = found.shift_branch;
     looked
@@ -331,10 +384,15 @@ fn note(site: &Site, record: &Path, looked: &Looked) {
         Fate::Kept(why) => why.to_string().replace('\n', " "),
         Fate::Failed(why) | Fate::Unread(why) => why.replace('\n', " "),
     };
+    let key = match &looked.fate {
+        Fate::Kept(why) => why.key(),
+        _ => "",
+    };
     let news = records::field(record, KEPT).unwrap_or_default() != why;
     let now = clock::local_now(clock::Precision::Second);
     let written = records::set(record, KEPT, &why)
         .and_then(|()| records::set(record, NEXT, &looked.next().unwrap_or_default()))
+        .and_then(|()| records::set(record, WHY, key))
         .and_then(|()| records::set(record, LOOKED, &clock::epoch_now().to_string()))
         .and_then(|()| {
             if why.is_empty() {

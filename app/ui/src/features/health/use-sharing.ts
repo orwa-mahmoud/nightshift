@@ -6,7 +6,7 @@ import { projectById, useProjects, useRecordsName } from "@shared/projects/use-p
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { changeSharing, cleanRecords, readSharing, useSharing } from "./api";
-import { pathInProject } from "./clean";
+import { pathInProject } from "@shared/projects/path-in-project";
 import { cleanable } from "./NamingList";
 import { type Where } from "./parts";
 import { PATH_CHOICES, pathsArgument, sharingSetArgument, type SharingSetting, targetsOf, withChoice } from "./sharing-choices";

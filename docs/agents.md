@@ -97,9 +97,23 @@ else or that Git will not let go:
 
 Put that right, then run `ns release-worktrees` to try again at once; `--check` only says what would happen.
 
-Two kinds need nothing from you. A candidate its competition did not take stays for comparison, and
-`ns status` says so. A worktree with a process in it, such as an open terminal or a server left running,
+Two kinds need nothing from you. A candidate its competition did not take stays for comparison until the
+shift is archived, and `ns status` says so. A worktree with a process in it, such as an open terminal or a server left running,
 goes by itself once nobody is in it.
+
+### What the project makes again
+
+A report, a scan result or a cache that a command of the project writes keeps a worktree too, since Git
+ignores it and your checkout has no copy. List such files and folders in `rules.json`, by their paths from
+the repository's top, and they keep no worktree:
+
+```json
+"disk": { "madeAgain": ["reports/latest.json", ".scan/"] }
+```
+
+What is in a listed folder goes with the worktree without being read, so list only what a command makes
+again. An `.env`, a key, a database or a note outside the list still keeps the worktree. In a project of
+several repositories, a path that starts with a repository's name or folder is that repository's.
 
 ### What counts as build output
 
@@ -122,7 +136,20 @@ What this cannot tell:
   one that writes documents or sources into its output. Copy what you need, then use the command it gives.
 - Folders that take longer than a minute to read keep the worktree.
 - Windows does not say which process is in a folder; it refuses to move one in use, which keeps the worktree.
-- A worktree kept at Archive is not looked at again: its line gives the Git command that removes it.
+
+### What archiving leaves
+
+Archiving tries every worktree of the shift once more. A candidate its competition did not take goes then,
+once the work that was taken is merged: its branch and commits stay. Set `disk.keepNotTaken` to `true` to
+keep it. For each worktree that stays, the command says why and how much room it takes, and the app shows the
+same on the shift's page, after archiving from the **Shifts** list, and in **Health**.
+
+Nothing works on an archived shift, so you can take such a worktree away with what it holds. **Remove** in
+the app first names every file that would be lost. So does `ns release-worktrees --worktree <path>`, which
+ends with the command that removes it. If anything in it changed since you were shown those files, it stays.
+One in use, locked, on another branch, with a commit that is on no branch or with a merge that is not
+finished stays in any case.
+
 Your own checkouts are never touched, and the shift's own worktree leaves at Archive, once its branch is
 merged into your checkout.
 

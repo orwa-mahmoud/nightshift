@@ -87,6 +87,7 @@ pub mod limits;
 pub mod list_history;
 pub mod lock;
 pub mod loop_guard;
+pub mod made_again;
 pub mod messages;
 pub mod migrate;
 pub mod morning;

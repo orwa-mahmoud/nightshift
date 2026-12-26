@@ -1,5 +1,5 @@
 import { ACTION_KINDS } from "@contracts/catalog";
-import { STORAGE_COLOURS, STORAGE_STANDING, STORAGE_STATES, type BuildCleared, type ProjectStorage, type StorageTree } from "@contracts/health";
+import { STORAGE_COLOURS, STORAGE_STANDING, STORAGE_STATES, type BuildCleared, type LeftWorktree, type ProjectStorage, type StorageTree } from "@contracts/health";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Alert, Anchor, Badge, Button, Group, Stack, Text } from "@mantine/core";
 import { enumOf, projectIdField, requiredTextArgument } from "@shared/catalog/arguments";
@@ -17,10 +17,12 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { useProjectStorage } from "@shared/projects/use-project-storage";
-import { clearBuild, useLeftWorktrees } from "./api";
-import { PathText, Row } from "./parts";
+import { isRemovable, useLeftWorktrees } from "@shared/worktrees/api";
+import { REMOVE_WORKTREE_KEY, removalOf } from "@shared/worktrees/use-remove-worktree";
+import { WhatWouldGo } from "@shared/worktrees/WorktreeList";
+import { clearBuild } from "./api";
+import { ListRow, WrappedPath } from "@shared/ui/listed";
 
-const REMOVE_KEY = "health.remove-worktree";
 const CLEAR_KEY = "health.clear-build";
 
 const COLOUR_OF = {
@@ -74,26 +76,30 @@ const isClearable = (tree: StorageTree): boolean => tree.build > 0 && tree.stand
 /** One worktree that holds much: what it is, what clears it, and the buttons that do. */
 const TreeRow = ({ tree, removable, archivable, busy, onArchive, onClear, onRemove }: Readonly<{
   tree: StorageTree;
-  removable: boolean;
+  /** The worktree as it can be removed; undefined when it cannot. */
+  removable: LeftWorktree | undefined;
   archivable: boolean;
   busy: boolean;
   onArchive: () => void;
   onClear: () => void;
-  onRemove: () => void;
+  onRemove: (worktree: LeftWorktree) => void;
 }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const format = useFormat();
   const tip = (() => {
-    if (tree.standing === STORAGE_STANDING.archived) return removable ? t("storage.removeTip") : null;
+    if (tree.standing === STORAGE_STANDING.archived) {
+      if (removable === undefined) return null;
+      return removable.stays === null ? t("storage.removeTip") : t(`worktrees.stays.${removable.stays}`);
+    }
     if (tree.standing === STORAGE_STANDING.finished) return archivable ? t("storage.archiveTip") : null;
     return t(`storage.${tree.standing}`);
   })();
   return (
-    <Row testId="storage-tree">
+    <ListRow testId="storage-tree">
       <Stack gap="xs">
         <Stack gap={2} style={{ minWidth: 0 }}>
           <Text size="sm" fw={500} style={{ overflowWrap: "anywhere" }}>{t("storage.tree", { shift: tree.shift, size: format.bytes(tree.bytes) })}</Text>
-          <PathText path={tree.path} />
+          <WrappedPath path={tree.path} />
           {isClearable(tree) && <Text size="sm" c="dimmed">{t("storage.clearTip", { size: format.bytes(tree.build) })}</Text>}
           {tip !== null && <Text size="sm" c="dimmed">{tip}</Text>}
         </Stack>
@@ -108,14 +114,14 @@ const TreeRow = ({ tree, removable, archivable, busy, onArchive, onClear, onRemo
               {t("storage.archive")}
             </Button>
           )}
-          {removable && (
-            <Button size="compact-sm" variant="light" color="red" leftSection={<IconTrash size={14} />} onClick={onRemove}>
+          {removable !== undefined && (
+            <Button size="compact-sm" variant="light" color="red" leftSection={<IconTrash size={14} />} onClick={() => { onRemove(removable); }}>
               {t("worktrees.remove")}
             </Button>
           )}
         </Group>
       </Stack>
-    </Row>
+    </ListRow>
   );
 };
 
@@ -123,7 +129,7 @@ const Paths = ({ title, paths }: Readonly<{ title: string; paths: readonly strin
   paths.length === 0 ? null : (
     <Stack gap={2}>
       <Text size="sm">{title}</Text>
-      {paths.map((path) => <PathText key={path} path={path} />)}
+      {paths.map((path) => <WrappedPath key={path} path={path} />)}
     </Stack>
   );
 
@@ -146,7 +152,7 @@ const ClearedView = ({ done }: Readonly<{ done: BuildCleared }>) => {
   );
 };
 
-type Asking = Readonly<{ what: "clear" | "remove"; tree: StorageTree }>;
+type Asking = Readonly<{ what: "clear"; tree: StorageTree }> | Readonly<{ what: "remove"; worktree: LeftWorktree }>;
 
 /** What archives a shift of the project, joined in by the page: whether one can be archived, and asking about it. */
 export interface Archiving {
@@ -169,7 +175,7 @@ export const Storage = ({ projectId, archiving }: Readonly<{ projectId: string; 
   const trees = storage?.trees ?? [];
   const large = trees.filter((tree) => tree.bytes >= (storage?.bytes ?? 0) * LARGE_PART).sort((a, b) => b.bytes - a.bytes);
   const clearable = trees.filter(isClearable).map((tree) => tree.path);
-  const removable = new Set((left.data?.worktrees ?? []).filter((worktree) => worktree.stays === null).map((worktree) => worktree.path));
+  const removable = new Map((left.data?.worktrees ?? []).filter(isRemovable).map((worktree) => [worktree.path, worktree]));
   const measureAgain = () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.projectStorage(projectId) });
 
   useAction(
@@ -195,9 +201,9 @@ export const Storage = ({ projectId, archiving }: Readonly<{ projectId: string; 
 
   const confirmed = () => {
     if (asking === null) return;
-    const { what, tree } = asking;
     setAsking(null);
-    void click(what === "clear" ? CLEAR_KEY : REMOVE_KEY, { projectId, path: tree.path }).then(() => measureAgain());
+    if (asking.what === "clear") void click(CLEAR_KEY, { projectId, path: asking.tree.path }).then(() => measureAgain());
+    else void click(REMOVE_WORKTREE_KEY, removalOf(projectId, asking.worktree)).then(() => measureAgain());
   };
   return (
     <div id="storage">
@@ -222,12 +228,12 @@ export const Storage = ({ projectId, archiving }: Readonly<{ projectId: string; 
                   <TreeRow
                     key={tree.path}
                     tree={tree}
-                    removable={tree.standing === STORAGE_STANDING.archived && removable.has(tree.path)}
+                    removable={tree.standing === STORAGE_STANDING.archived ? removable.get(tree.path) : undefined}
                     archivable={tree.standing === STORAGE_STANDING.finished && tree.shiftId !== null && archiving.can(tree.shiftId)}
                     busy={busy === CLEAR_KEY}
                     onArchive={() => { if (tree.shiftId !== null) archiving.ask(tree.shiftId); }}
                     onClear={() => { setAsking({ what: "clear", tree }); }}
-                    onRemove={() => { setAsking({ what: "remove", tree }); }}
+                    onRemove={(worktree) => { setAsking({ what: "remove", worktree }); }}
                   />
                 ))}
               </Stack>
@@ -239,10 +245,16 @@ export const Storage = ({ projectId, archiving }: Readonly<{ projectId: string; 
         opened={asking !== null}
         title={asking?.what === "clear" ? t("storage.confirm") : t("worktrees.confirm")}
         body={
-          <Stack gap="xs">
-            {asking !== null && <PathText path={asking.tree.path} />}
-            <Text size="sm">{asking?.what === "clear" ? t("storage.confirmBody", { size: format.bytes(asking.tree.build) }) : t("worktrees.confirmBody")}</Text>
-          </Stack>
+          asking?.what === "remove" ? (
+            <WhatWouldGo projectId={projectId} worktree={asking.worktree} />
+          ) : (
+            asking !== null && (
+              <Stack gap="xs">
+                <WrappedPath path={asking.tree.path} />
+                <Text size="sm">{t("storage.confirmBody", { size: format.bytes(asking.tree.build) })}</Text>
+              </Stack>
+            )
+          )
         }
         action={asking?.what === "clear" ? t("storage.clear") : t("worktrees.remove")}
         onClose={() => { setAsking(null); }}

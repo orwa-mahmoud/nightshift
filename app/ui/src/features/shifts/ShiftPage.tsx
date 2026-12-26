@@ -1,4 +1,4 @@
-import { SHIFT_STATES, SHIFT_WATCH } from "@contracts/shifts";
+import { SHIFT_PLACES, SHIFT_STATES, SHIFT_WATCH } from "@contracts/shifts";
 import { DESTINATION_KINDS } from "@contracts/delegation";
 import { GUIDE_TARGET_ATTRIBUTE, guideTarget } from "@shared/delegation/guidance";
 import { NamedRecordGone } from "@shared/delegation/NamedRecordGone";
@@ -17,6 +17,7 @@ import { useLocation, useNavigate, useParams } from "react-router";
 import { useViewParam } from "@shared/hooks/use-view-param";
 import { FormsGoWith, GONE_WITH } from "@shared/ui/held-words";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
+import { StayedWorktrees } from "@shared/worktrees/StayedWorktrees";
 import { projectShiftPath, SETTING_PARAM, SHIFT_SECTION_PARAM } from "@shared/project-tabs";
 import { SHIFTS_PAGE_PATHS } from "./paths";
 import { useComputerUse, useShift, useTimeline } from "./api";
@@ -201,6 +202,7 @@ export const ShiftPage = () => {
                 {(data.review.findings.length > 0 || data.review.first.length > 0 || listedHere !== null) && <ShiftReviewCard projectId={projectId} shift={data} onOpenReceipt={setReceiptId} onList={(kind) => { setListed({ shiftId, kind }); }} />}
                 {over && <ShiftActions shift={data} projectId={projectId} work={work} />}
                 <CarriedWork projectId={projectId} carried={data.carried} />
+                {data.place === SHIFT_PLACES.filed && <StayedWorktrees projectId={projectId} shiftIds={[data.id]} />}
                 <ArchiveShift projectId={projectId} shift={data} work={work} />
                 <PauseHistory history={data.history} />
               </aside>

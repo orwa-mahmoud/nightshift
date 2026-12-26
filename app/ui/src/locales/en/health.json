@@ -868,11 +868,17 @@
   },
   "worktrees": {
     "title": "Worktrees",
-    "about": "The folders shifts worked in. One whose work is merged can be removed; its branch and commits stay.",
+    "about": "The folders shifts worked in. One whose work is merged can be removed, and so can one that an archived shift left. Branches and commits stay.",
     "none": "No worktree is left.",
+    "stayed": "Worktrees that stayed",
+    "stayedAbout": "This work is archived, and these folders it was made in are still there. Their branches and commits stay whatever you do.",
+    "unread": "The worktrees that stayed could not be read. Reload the page to try again.",
     "remove": "Remove",
     "confirm": "Remove this worktree?",
     "confirmBody": "Its folder goes. Its branch and commits stay. It is checked once more first, and stays if it holds anything that is not merged.",
+    "loses": "These files would be lost with it:",
+    "losesNothing": "No file would be lost with it.",
+    "confirmLoss": "Its folder goes. Its branch and commits stay. If anything in it changes before that, it stays.",
     "kept": "It stayed after all:",
     "more": "and {{number}} more",
     "stays": {

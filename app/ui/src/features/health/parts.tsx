@@ -1,31 +1,14 @@
 import type { SensitiveKind, SensitivePath } from "@contracts/sharing";
 import { NAMESPACES } from "@core/constants";
 import { Folded } from "@shared/ui/Folded";
-import { Badge, Code, Collapse, Group, Paper, Stack, Title, UnstyledButton } from "@mantine/core";
-import { useShownPath } from "@shared/projects/use-shown-path";
+import { Badge, Collapse, Group, Stack, Title, UnstyledButton } from "@mantine/core";
+import { ListRow, WrappedPath } from "@shared/ui/listed";
 import { OpenArrow } from "@shared/ui/reading-arrows";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 /** Where a path the server names shows on screen: its place in the project, as the person reads it. */
 export type Where = (path: string) => string;
-
-/** A path, read left to right in every language, wrapped anywhere, with the person's home folder as `~`. */
-export const PathText = ({ path }: Readonly<{ path: string }>) => {
-  const { shown, whole } = useShownPath(path);
-  return (
-    <Code dir="ltr" style={{ overflowWrap: "anywhere" }} {...whole}>
-      {shown}
-    </Code>
-  );
-};
-
-/** One listed thing, on its own bordered row. */
-export const Row = ({ testId, children }: Readonly<{ testId: string; children: ReactNode }>) => (
-  <Paper withBorder radius="md" p="sm" data-testid={testId}>
-    <Stack gap={4}>{children}</Stack>
-  </Paper>
-);
 
 /** A titled part of a section. */
 export const Part = ({ title, children }: Readonly<{ title: string; children: ReactNode }>) => (
@@ -69,14 +52,14 @@ export const SensitiveList = ({ paths, where, testId }: Readonly<{ paths: readon
     <Part title={t("sharing.sensitive")}>
       <Folded items={gravestFirst}>
         {(one) => (
-          <Row key={one.path} testId={testId}>
+          <ListRow key={one.path} testId={testId}>
             <Group gap="xs" wrap="wrap">
-              <PathText path={where(one.path)} />
+              <WrappedPath path={where(one.path)} />
               <Badge size="sm" color="red" variant="light" tt="none">
                 {t(`sharing.sensitiveKinds.${one.kind}`)}
               </Badge>
             </Group>
-          </Row>
+          </ListRow>
         )}
       </Folded>
     </Part>

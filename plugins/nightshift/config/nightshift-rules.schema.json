@@ -1262,7 +1262,7 @@
     "disk": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Optional. When the app warns that a project's Nightshift folder has grown. Both figures are megabytes. A missing block warns at 500 and alerts at 2000. A project's own, never a plan's or a shift's.",
+      "description": "Optional. How much room the project's Nightshift folder may take before the app warns, and which worktrees are not kept. A missing block warns at 500 megabytes and alerts at 2000. A project's own, never a plan's or a shift's.",
       "properties": {
         "warnAt": {
           "type": "integer",
@@ -1273,6 +1273,15 @@
           "type": "integer",
           "minimum": 0,
           "description": "Megabytes at which the figure turns red. 0 never alerts. Missing or invalid is treated as 2000. Both 0 turns the warning off."
+        },
+        "madeAgain": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Files and folders Git ignores that a command of the project makes again, each by its path from the repository's top, such as reports/latest.json or .scan/. A worktree is not kept for them, and what is in a listed folder goes with the worktree unread. Where a project has several repositories, a path that starts with a repository's name or folder is that repository's. Any other ignored file, such as .env, still keeps the worktree. Patterns are not taken. Missing is the empty list."
+        },
+        "keepNotTaken": {
+          "type": "boolean",
+          "description": "Whether the worktree of a candidate its competition did not take stays after the shift is archived too. false, the default, removes it then, once the work that was taken is merged; its branch and commits stay. One that holds changes that are not committed always stays."
         }
       }
     },

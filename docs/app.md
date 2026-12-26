@@ -145,7 +145,8 @@ so the first look has none yet.
 was measured. A first look says it is being measured, and the page asks again until the figure is there.
 A folder that could not be read says so. Each large part has a tip and, where something already clears it,
 its button: **Clear it** for build output, **Archive it** on a finished shift that is not archived, **Remove**
-on a worktree of an archived shift, and the Archive's **Delete logs** for logs. **Clear it** removes only what a
+on a [worktree an archived shift left](agents.md#what-archiving-leaves), which names every file that would be
+lost before it goes, and the Archive's **Delete logs** for logs. **Clear it** removes only what a
 build or an install makes again; evidence, reports and results in the same folders stay, and it names them.
 Nothing in a worktree is cleared while its shift is at work or a program is in it.
 Nothing is removed without the click. On **Projects**, a project over a limit shows a small badge with the

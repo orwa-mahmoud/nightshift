@@ -31,6 +31,8 @@ pub struct Release {
     pub commit: String,
     pub shift_branch: String,
     pub standing: Standing,
+    /// The competition took another Builder's work, and all of that is merged.
+    pub settled: bool,
 }
 
 /// What the worktrees of one agent still wait for, as far as it is the same for each.
@@ -109,6 +111,13 @@ pub fn releases(site: &Site, agent: &str) -> Result<Vec<Release>, String> {
         Candidacy::Lost(taken) if all.iter().any(|p| !p.merged) => Some(agent_line::words(taken)),
         _ => None,
     };
+    let settled = match &outcome {
+        Candidacy::Lost(taken) if left.is_some() => {
+            let taken = parts(site, taken)?;
+            !taken.is_empty() && taken.iter().all(|p| p.merged)
+        }
+        _ => false,
+    };
     let list = crate::punch_file::text(site);
     let line = punch::items(&list).into_iter().find(|i| i.id == item);
     let label = line.as_ref().map_or_default(|i| i.label.clone());
@@ -145,7 +154,9 @@ pub fn releases(site: &Site, agent: &str) -> Result<Vec<Release>, String> {
                     builder,
                     in_use_by,
                     pending,
+                    not_taken: false,
                 },
+                settled,
             })
         })
         .collect()

@@ -9,7 +9,7 @@ use nightshift_infra::records::field;
 use nightshift_infra::site::Site;
 use nightshift_infra::worktree_build::Cleared;
 use nightshift_infra::worktree_cleanup::{self as cleanup, Fate, Swept, When};
-use nightshift_infra::worktree_release::{self, Released};
+use nightshift_infra::worktree_release::{self, Loss, Released};
 use nightshift_infra::{checkouts, project_disk, worktree_aside};
 
 use crate::app::shifts::{self, Role, Shift};
@@ -19,15 +19,37 @@ use crate::app::shifts::{self, Role, Shift};
 pub struct Left {
     pub path: PathBuf,
     pub branch: String,
-    /// The title of the shift it was made for.
+    /// The title of the shift it was made for, and the name its folder has.
     pub shift: String,
+    pub folder: String,
+    /// That shift is archived.
+    pub archived: bool,
     /// Why it stays, by the contract's word, with the files it stays for; `None` when its work is
     /// merged and nothing in it would be lost.
-    pub stays: Option<(&'static str, Vec<String>)>,
+    pub stays: Option<(String, Vec<String>)>,
+    /// What would be lost if the owner took it away all the same; `None` when it can go without a
+    /// loss, or cannot go at all.
+    pub loss: Option<Loss>,
 }
 
-fn stays(why: &Keep) -> (&'static str, Vec<String>) {
-    (why.key(), why.files().to_vec())
+fn stays(why: &Keep) -> (String, Vec<String>) {
+    (why.key().to_owned(), why.files().to_vec())
+}
+
+/// Why the worktree of `record`, which an archived shift left, stays, and what would be lost with it.
+/// Nothing works on such a shift any more, so its owner may take it away with what it holds, except
+/// where [`worktree_release::loss`] says otherwise.
+fn left_behind(project: &Path, record: &Path, why: &Keep) -> ((String, Vec<String>), Option<Loss>) {
+    match worktree_release::loss(project, record) {
+        Err(why) => (stays(&why), None),
+        Ok(loss) => {
+            let (key, files) = stays(why);
+            let compared = matches!(why, Keep::NotMerged { .. })
+                .then(|| cleanup::stayed(record))
+                .flatten();
+            ((compared.unwrap_or(key), files), Some(loss))
+        }
+    }
 }
 
 /// The records of the worktrees that follow the shift's own rules: its own, once it is done, and
@@ -86,12 +108,17 @@ fn site_of(project: &Path, shift: &Shift) -> Result<Site, String> {
 pub fn all(project: &Path) -> Result<Vec<Left>, String> {
     let mut out = Vec::new();
     for shift in coordinators(project)? {
-        let mut add = |path: PathBuf, branch: String, stays| {
+        let archived = shift.archive.is_some();
+        let folder = shift.archive.as_ref().unwrap_or(&shift.live_name);
+        let mut add = |path: PathBuf, branch: String, stays, loss| {
             out.push(Left {
                 path,
                 branch,
                 shift: shift.title.clone(),
+                folder: folder.clone(),
+                archived,
                 stays,
+                loss,
             });
         };
         if shift.archive.is_none() {
@@ -104,30 +131,63 @@ pub fn all(project: &Path) -> Result<Vec<Left>, String> {
                     Fate::Removed => None,
                     Fate::Gone => continue,
                     Fate::Kept(why) => Some(stays(why)),
-                    Fate::Failed(_) | Fate::Unread(_) => Some(("unknown", Vec::new())),
+                    Fate::Failed(_) | Fate::Unread(_) => Some(("unknown".to_owned(), Vec::new())),
                 };
-                add(one.path, one.branch, why);
+                add(one.path, one.branch, why, None);
             }
         }
         for record in settled_records(&shift) {
             let Some(path) = is_there(&record) else {
                 continue;
             };
-            let why = worktree_release::may_go(project, &record)
-                .err()
-                .map(|why| stays(&why));
-            add(path, field(&record, "branch").unwrap_or_default(), why);
+            let (why, loss) = match worktree_release::may_go(project, &record) {
+                Ok(()) => (None, None),
+                Err(why) if archived => {
+                    let (why, loss) = left_behind(project, &record, &why);
+                    (Some(why), loss)
+                }
+                Err(why) => (Some(stays(&why)), None),
+            };
+            add(
+                path,
+                field(&record, "branch").unwrap_or_default(),
+                why,
+                loss,
+            );
         }
     }
     Ok(out)
 }
 
+/// What the report says of the worktree at `path`, which an archived shift left and which stays: what
+/// would be lost with it, and the command that takes it away all the same.
+fn offer(project: &Path, record: &Path, path: &Path) -> String {
+    let loss = match worktree_release::loss(project, record) {
+        Ok(loss) => loss,
+        Err(why) => return format!("\nit cannot be taken away as it stands: {why}"),
+    };
+    let files = if loss.files.is_empty() {
+        "no file would be lost with it, and its branch stays".to_owned()
+    } else {
+        format!(
+            "these files would be lost with it, and its branch stays:\n  {}",
+            loss.files.join("\n  ")
+        )
+    };
+    format!(
+        "\n{files}\nto take it away all the same: ns release-worktrees --worktree \"{}\" --losing {}",
+        path.display(),
+        loss.approval
+    )
+}
+
 /// Take away the worktree at `path`, which the owner chose: what the report says of it, and whether
-/// it is gone. Its branch stays.
+/// it is gone. Its branch stays. `losing` is the approval of what would be lost with one that an
+/// archived shift left, once the owner saw it.
 ///
 /// # Errors
 /// No shift of the project has it, or it could not be looked at.
-pub fn remove(project: &Path, path: &Path) -> Result<(bool, String), String> {
+pub fn remove(project: &Path, path: &Path, losing: Option<&str>) -> Result<(bool, String), String> {
     for shift in coordinators(project)? {
         if shift.archive.is_none() {
             if let Some(one) = cleanup::take_one(&site_of(project, &shift)?, path)? {
@@ -139,8 +199,23 @@ pub fn remove(project: &Path, path: &Path) -> Result<(bool, String), String> {
             .into_iter()
             .find(|r| field(r, "path").is_some_and(|p| Path::new(&p) == path));
         if let Some(record) = record {
+            let archived = shift.archive.is_some();
+            if let Some(approval) = losing.filter(|_| archived) {
+                let branch = field(&record, "branch").unwrap_or_default();
+                let shown = path.display();
+                return Ok(
+                    match worktree_release::discard(project, &record, approval) {
+                        Ok(()) => (
+                            true,
+                            format!("removed the worktree {shown}; branch {branch} is kept"),
+                        ),
+                        Err(why) => (false, format!("kept the worktree {shown}: {why}")),
+                    },
+                );
+            }
             return Ok(match worktree_release::release(project, &record, "shift") {
                 Released::Removed(line) => (true, line),
+                Released::Kept(line) if archived => (false, line + &offer(project, &record, path)),
                 Released::Kept(line) => (false, line),
                 Released::Untouched => (
                     false,

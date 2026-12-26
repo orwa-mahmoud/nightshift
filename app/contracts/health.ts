@@ -14,7 +14,7 @@ export const HEALTH_PATHS = {
   repairs: "/api/projects/:projectId/repairs",
   /** POST a `ProblemReportRequest`: the filled bug form. It writes nothing and sends nothing. */
   problemReports: "/api/projects/:projectId/problem-reports",
-  /** GET the worktrees the project's shifts left; POST `{ path }` to remove one whose work is merged. */
+  /** GET the worktrees the project's shifts left; POST a `WorktreeRemovalRequest` to remove one. */
   worktrees: "/api/projects/:projectId/worktrees-left",
   /** POST: save a support file in the project; answers a `SupportFile`. It is sent nowhere. */
   support: "/api/projects/:projectId/support-file",
@@ -232,10 +232,32 @@ export interface LeftWorktree {
   readonly branch: string;
   /** The title of the shift it was made for. */
   readonly shift: string;
+  /** That shift's id, when it is known. */
+  readonly shiftId: string | null;
+  /** That shift is archived. */
+  readonly archived: boolean;
+  /** The room it takes; null when it cannot be read. */
+  readonly bytes: number | null;
   /** Null when its work is merged and nothing in it would be lost, so it can be removed. */
   readonly stays: WorktreeStays | null;
   /** The files it stays for, relative to it. */
   readonly files: readonly string[];
+  /** What would be lost if the person took it away although it stays; null when it cannot be, or when nothing keeps it. */
+  readonly loss: WorktreeLoss | null;
+}
+
+/** What only a worktree holds. Its branch and commits stay whatever becomes of it. */
+export interface WorktreeLoss {
+  /** The files, relative to it. */
+  readonly files: readonly string[];
+  /** Stands for exactly those files as they are now, and is sent back to say that they may go. */
+  readonly approval: string;
+}
+
+/** Remove the worktree at `path`: one that nothing keeps, or, with its loss's `approval`, one that an archived shift left. */
+export interface WorktreeRemovalRequest {
+  readonly path: string;
+  readonly approval?: string;
 }
 
 export interface LeftWorktreesResponse {

@@ -5,7 +5,8 @@ import { Alert, Button, Checkbox, Group, Text } from "@mantine/core";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Folded } from "@shared/ui/Folded";
-import { Part, PathText, Row, type Where } from "./parts";
+import { ListRow, WrappedPath } from "@shared/ui/listed";
+import { Part, type Where } from "./parts";
 
 /** The records of `naming` that can be cleaned, by their paths. */
 export const cleanable = (naming: readonly NamingRecord[]): string[] => naming.filter((one) => one.fixed === null).map((one) => one.path);
@@ -32,7 +33,7 @@ export const NamingList = ({ naming, where, busy, onClean }: Readonly<{ naming: 
       )}
       <Folded items={naming}>
         {(one) => (
-          <Row key={one.path} testId="sharing-naming">
+          <ListRow key={one.path} testId="sharing-naming">
             {one.fixed === null ? (
               <Checkbox
                 label={t("sharing.naming.choose", { path: leftToRight(where(one.path)) })}
@@ -43,11 +44,11 @@ export const NamingList = ({ naming, where, busy, onClean }: Readonly<{ naming: 
                 }}
               />
             ) : (
-              <PathText path={where(one.path)} />
+              <WrappedPath path={where(one.path)} />
             )}
             <Text size="xs" c="dimmed">{holds(one)}</Text>
             {one.fixed !== null && <Text size="xs">{t(`sharing.naming.fixed.${one.fixed}`)}</Text>}
-          </Row>
+          </ListRow>
         )}
       </Folded>
       {all.length > 0 && (

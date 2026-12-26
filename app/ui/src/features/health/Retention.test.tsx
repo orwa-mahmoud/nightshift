@@ -11,7 +11,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
-import { pathInProject } from "./clean";
+import { pathInProject } from "@shared/projects/path-in-project";
 import { Retention } from "./Retention";
 
 const ROOT = "/work/harbor";

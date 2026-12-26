@@ -24,6 +24,8 @@ export const useArchiving = (projectId: string, archivable: readonly ShiftSummar
   /** The shifts the archive dialog asks about, kept while it closes so its words do not change under it. */
   const [asked, setAsked] = useState<readonly ShiftSummary[]>([]);
   const [asking, setAsking] = useState(false);
+  /** The shifts the last archiving filed, by the ids they have in the Archive. */
+  const [filed, setFiled] = useState<readonly string[]>([]);
   const ask = useCallback((some: readonly ShiftSummary[]) => { setAsked(some); setAsking(true); }, []);
   const archivableIds = archivable.map((shift) => shift.id);
 
@@ -63,7 +65,8 @@ export const useArchiving = (projectId: string, archivable: readonly ShiftSummar
         if (wanted.length === 0 || not !== "") throw new Error(`shiftIds must name finished or paused shifts of the project ${projectId}${not}`);
         // What was archived before a refusal stays archived, so every list is read again either way.
         setStop(null);
-        return archiveShifts(projectId, wanted, requestsArgument(args.choices))
+        setFiled([]);
+        return archiveShifts(projectId, wanted, requestsArgument(args.choices), ({ shiftId }) => { setFiled((now) => [...now, shiftId]); })
           .catch((cause: unknown) => {
             setStop(stopOf(cause, wanted[0] ?? "", wanted, []));
             throw cause instanceof ArchiveStopped ? (cause.cause ?? cause) : cause;
@@ -81,7 +84,7 @@ export const useArchiving = (projectId: string, archivable: readonly ShiftSummar
   const dialog = (
     <ArchiveDialog projectId={projectId} opened={asking} shifts={asked} onClose={() => { setAsking(false); }} onConfirm={(requests) => { call(ARCHIVE_MANY_KEY, { projectId, shiftIds: asked.map((shift) => shift.id), choices: Object.entries(requests).map(([shiftId, request]) => ({ shiftId, ...request })) }); }} />
   );
-  return { ask, asked, busy: busy !== null, trouble, dialog };
+  return { ask, asked, filed, busy: busy !== null, trouble, dialog };
 };
 
 const nothing = () => undefined;

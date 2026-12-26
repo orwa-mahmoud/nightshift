@@ -104,6 +104,20 @@ pub struct Known {
     pub copies: Vec<String>,
     /// Files in folders with the name of build output that its agent wrote with a tool for files.
     pub edits: HashSet<String>,
+    /// Files and folders the project says it makes again, without a slash at the end.
+    pub again: Vec<String>,
+}
+
+impl Known {
+    /// Whether the project makes `path` again: it is one of those it lists, or inside one.
+    #[must_use]
+    pub fn makes_again(&self, path: &str) -> bool {
+        let path = path.trim_end_matches('/');
+        self.again.iter().any(|listed| {
+            path.strip_prefix(listed.as_str())
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        })
+    }
 }
 
 /// The names in the folder `dir`; none when it cannot be read.

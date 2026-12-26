@@ -3,7 +3,8 @@ import { NAMESPACES } from "@core/constants";
 import { leftToRight } from "@core/direction";
 import { Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
-import { Part, PathText, Row, type Where } from "./parts";
+import { ListRow, WrappedPath } from "@shared/ui/listed";
+import { Part, type Where } from "./parts";
 
 /** How much of a revision tells two of them apart on screen. */
 const REVISION_SHOWN = 8;
@@ -23,12 +24,12 @@ export const PulledList = ({ pulled, where }: Readonly<{ pulled: readonly Pulled
         <>
           <Text size="sm">{t("sharing.pulledIntro")}</Text>
           {pulled.map((one) => (
-            <Row key={one.path} testId="sharing-pulled">
-              <PathText path={where(one.path)} />
+            <ListRow key={one.path} testId="sharing-pulled">
+              <WrappedPath path={where(one.path)} />
               <Text size="xs" c="dimmed">
                 {t(`sharing.categories.${one.category}`)} · {t("sharing.revision", { revision: shortRevision(one.revision) })} · {one.before === null ? t("sharing.newRevision") : t("sharing.beforeRevision", { revision: shortRevision(one.before) })}
               </Text>
-            </Row>
+            </ListRow>
           ))}
         </>
       )}

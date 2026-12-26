@@ -3,7 +3,8 @@ import { NAMESPACES } from "@core/constants";
 import { leftToRight } from "@core/direction";
 import { Alert, Code, Group, Stack, Text } from "@mantine/core";
 import { Trans, useTranslation } from "react-i18next";
-import { Fold, Part, PathText, SensitiveList, type Where } from "./parts";
+import { WrappedPath } from "@shared/ui/listed";
+import { Fold, Part, SensitiveList, type Where } from "./parts";
 
 /** Paths, one per row, or a quiet "none". */
 const PathList = ({ paths, where, testId }: Readonly<{ paths: readonly string[]; where: Where; testId: string }>) => {
@@ -19,7 +20,7 @@ const PathList = ({ paths, where, testId }: Readonly<{ paths: readonly string[];
     <Stack gap={4}>
       {paths.map((path) => (
         <Group key={path} data-testid={testId}>
-          <PathText path={where(path)} />
+          <WrappedPath path={where(path)} />
         </Group>
       ))}
     </Stack>

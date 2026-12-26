@@ -137,7 +137,9 @@
   },
   "disk": {
     "warnAt": 500,
-    "alertAt": 2000
+    "alertAt": 2000,
+    "madeAgain": [],
+    "keepNotTaken": false
   },
   "planRoom": {
     "blockedTools": [],

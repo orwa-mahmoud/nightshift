@@ -1125,6 +1125,14 @@
         "alertAt": {
           "name": "Alert when the Nightshift folder reaches",
           "hint": "Megabytes. The figure turns red at this size. 0 never alerts. Both 0 turns the warning off."
+        },
+        "madeAgain": {
+          "name": "Files the project makes again",
+          "hint": "Files and folders Git ignores that a command makes again, by their paths from the repository's top. They keep no worktree after its work is merged."
+        },
+        "keepNotTaken": {
+          "name": "Keep the worktrees of work not taken",
+          "hint": "After archiving, the worktrees of a competition's other candidates stay. Off removes them once the chosen work is merged. Branches always stay."
         }
       },
       "recovery": {

@@ -320,7 +320,9 @@ pub fn ordered(name: &str) -> bool {
 pub fn needs_git(name: &str) -> bool {
     matches!(
         name,
-        "shift.autoRemoveMergedWorktrees"
+        "disk.keepNotTaken"
+            | "disk.madeAgain"
+            | "shift.autoRemoveMergedWorktrees"
             | "shift.commit"
             | "shift.copyIn"
             | "shift.isolation"

@@ -12,8 +12,8 @@ use serde_json::{json, Map, Value};
 
 use crate::site::Site;
 use crate::{
-    archive, cast, coordinator, elevation, history_rules, hosts, idle, paths, plan_room, profile,
-    scaffold, work_target, worker,
+    archive, cast, coordinator, elevation, history_rules, hosts, idle, made_again, paths,
+    plan_room, profile, scaffold, work_target, worker,
 };
 
 /// The rules that hold an extended regular expression every command is matched with.
@@ -106,12 +106,14 @@ fn of_its_reader(name: &str) -> Option<Value> {
         | "retention.exclude"
         | "retention.pin"
         | "retention.policies"
-        | "signing.require" => json!([]),
+        | "signing.require"
+        | made_again::SETTING => json!([]),
         "idleWindowMinutes" => idle::WINDOW_DEFAULT.into(),
         "longUnitWarnMinutes"
         | "retention.archiveDays"
         | "retention.runtimeLogDays"
         | "stallWarnEvery" => 0.into(),
+        "disk.keepNotTaken" => false.into(),
         "disk.alertAt" => nightshift_domain::disk::DEFAULT_ALERT_AT.into(),
         "disk.warnAt" => nightshift_domain::disk::DEFAULT_WARN_AT.into(),
         "loopGuard.stopAt" => loop_guard::DEFAULT_STOP_AT.into(),
@@ -169,6 +171,13 @@ pub fn usable(site: &Site, rule: &Rule, value: &Value) -> Result<(), String> {
             .enumerate()
             .filter_map(|(i, one)| Some((i, one.as_str()?)))
             .try_for_each(|(i, one)| inside(&format!("entry {} of {name}", i + 1), one)),
+        (_, Value::Array(all)) if name == made_again::SETTING => all
+            .iter()
+            .enumerate()
+            .filter_map(|(i, one)| Some((i, one.as_str()?)))
+            .try_for_each(|(i, one)| {
+                made_again::usable(&format!("entry {} of {name}", i + 1), one)
+            }),
         (_, Value::String(text)) => pattern(&name, text),
         _ => Ok(()),
     }

@@ -146,7 +146,7 @@ nobody uses its worktree, Nightshift removes it and keeps the branch. `ns status
 why one stays, and give the command that moves it on: changes not committed, a commit that is not in the
 shift's branch, a file of somebody's that Git ignores, also inside build output, an unfinished merge or
 `am`, a lock, submodules. Put that right, then `ns release-worktrees` tries again at once. Leave alone a
-candidate that was not taken, which stays for comparison, and a worktree with a process in it, such as the
+candidate that was not taken, which stays for comparison until the shift is archived, and a worktree with a process in it, such as the
 owner's terminal, which goes once that has left; never end a program you did not start. Look at what is in a worktree before you run a removal that is printed. Never remove a branch
 by hand. The owner keeps them all with `shift.autoRemoveMergedWorktrees: false`.
 

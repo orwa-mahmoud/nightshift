@@ -20,6 +20,28 @@ pub fn of(folders: &[PathBuf]) -> io::Result<u64> {
     Ok(bytes)
 }
 
+/// Gives `each` everything at and below `path`, in the order of the names, a link as itself.
+///
+/// # Errors
+/// A file or a folder cannot be read; the message names it.
+pub fn entries(path: &Path, mut each: impl FnMut(&Path, &fs::Metadata)) -> io::Result<()> {
+    let named =
+        |at: &Path, e: io::Error| io::Error::new(e.kind(), format!("{}: {e}", at.display()));
+    let mut waiting = vec![path.to_path_buf()];
+    while let Some(at) = waiting.pop() {
+        let found = fs::symlink_metadata(&at).map_err(|e| named(&at, e))?;
+        each(&at, &found);
+        if found.is_dir() {
+            let mut inside = fs::read_dir(&at)
+                .and_then(|all| all.map(|e| Ok(e?.path())).collect::<io::Result<Vec<_>>>())
+                .map_err(|e| named(&at, e))?;
+            inside.sort();
+            waiting.extend(inside);
+        }
+    }
+    Ok(())
+}
+
 /// Walks `folders` as [`of`] does, and gives `each` every file and folder that counts, with the
 /// room it takes. A file with several names is given once, the first time it is found.
 ///

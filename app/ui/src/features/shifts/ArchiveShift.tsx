@@ -30,13 +30,15 @@ export const refreshAfterArchiving = (queryClient: QueryClient, projectId: strin
   for (const queryKey of [QUERY_KEYS.shifts(projectId), QUERY_KEYS.history(projectId), QUERY_KEYS.drafts(projectId), QUERY_KEYS.decisions(projectId), QUERY_KEYS.findings(projectId), QUERY_KEYS.leftWorktrees(projectId), QUERY_KEYS.projectStorage(projectId)]) void queryClient.invalidateQueries({ queryKey });
 };
 
-/** Archives shifts one after another, each with what `requests` holds for it by its id, as the filing takes the project's lock for each; the first refusal stops the rest and is what the caller hears. */
-export const archiveShifts = async (projectId: string, shiftIds: readonly string[], requests: ReadonlyMap<string, ArchiveRequest>): Promise<ShiftActionReceipt[]> => {
+/** Archives shifts one after another, each with what `requests` holds for it by its id, as the filing takes the project's lock for each; `onFiled` hears of each one filed, and the first refusal stops the rest and is what the caller hears. */
+export const archiveShifts = async (projectId: string, shiftIds: readonly string[], requests: ReadonlyMap<string, ArchiveRequest>, onFiled: (receipt: ShiftActionReceipt) => void): Promise<ShiftActionReceipt[]> => {
   const receipts: ShiftActionReceipt[] = [];
   const filed: string[] = [];
   for (const [index, shiftId] of shiftIds.entries()) {
     try {
-      receipts.push(await fileShift(projectId, shiftId, requests.get(shiftId) ?? {}));
+      const receipt = await fileShift(projectId, shiftId, requests.get(shiftId) ?? {});
+      receipts.push(receipt);
+      onFiled(receipt);
       filed.push(shiftId);
     } catch (cause) {
       throw new ArchiveStopped(stopOf(cause, shiftId, shiftIds.slice(index), filed), cause);

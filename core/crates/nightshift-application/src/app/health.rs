@@ -7,7 +7,7 @@ use std::path::Path;
 
 use nightshift_domain::disk::{self, DEFAULT_ALERT_AT, DEFAULT_WARN_AT};
 use nightshift_domain::shift_records::ShiftState;
-use nightshift_infra::project_disk::{self, Known};
+use nightshift_infra::project_disk::{self, Known, Tree};
 use nightshift_infra::rules_loader;
 use nightshift_infra::site::Site;
 use serde_json::{json, Value};
@@ -323,12 +323,40 @@ fn outcome(code: Option<i32>) -> &'static str {
 pub fn worktrees(id: &str) -> Result<Value, HealthError> {
     let p = project(id)?;
     let all = crate::left_worktrees::all(Path::new(&p.path)).map_err(HealthError::Unreadable)?;
+    let site = Site::open(Path::new(&p.path), None).map_err(|e| {
+        HealthError::Unreadable(format!("the records of {} cannot be read: {e}", p.path))
+    })?;
+    let measured = match project_disk::ask(&site) {
+        Known::Measured { trees, .. } => trees,
+        _ => Vec::new(),
+    };
+    let shifts = shifts::all(Path::new(&p.path)).map_err(|e| {
+        HealthError::Unreadable(format!("the shifts of {} cannot be read: {e:?}", p.path))
+    })?;
     let keys = super::contract::list("WORKTREE_STAYS");
     Ok(json!({ "worktrees": all.iter().map(|w| json!({
         "path": w.path.display().to_string(), "branch": w.branch, "shift": w.shift,
-        "stays": w.stays.as_ref().map(|(why, _)| *why).filter(|why| keys.iter().any(|k| k == why)),
+        "shiftId": shifts.iter().find(|s| left_worktrees::is_named(s, &w.folder)).map(|s| &s.id),
+        "archived": w.archived,
+        "bytes": room(&w.path, &measured),
+        "stays": w.stays.as_ref().map(|(why, _)| why).filter(|why| keys.iter().any(|k| k == *why)),
         "files": w.stays.as_ref().map_or(&[][..], |(_, files)| files),
+        "loss": w.loss.as_ref().map(|loss| json!({ "files": loss.files, "approval": loss.approval })),
     })).collect::<Vec<_>>() }))
+}
+
+/// The room the worktree at `path` takes: the last figure, or one taken now when there is none.
+fn room(path: &Path, measured: &[Tree]) -> Option<u64> {
+    if let Some(tree) = measured.iter().find(|tree| tree.path == path) {
+        return Some(tree.bytes);
+    }
+    match nightshift_infra::disk_use::of(&[path.to_path_buf()]) {
+        Ok(bytes) => Some(bytes),
+        Err(e) => {
+            eprintln!("ns ui: the room {} takes is not known: {e}", path.display());
+            None
+        }
+    }
 }
 
 /// Take away the worktree the body names, by `ns release-worktrees`, and answer whether it went,
@@ -345,8 +373,15 @@ pub fn remove_worktree(id: &str, body: &Value) -> Result<Value, HealthError> {
         &p.path,
         "--worktree",
         path,
-    ]
-    .map(str::to_owned);
+    ];
+    let mut args = args.map(str::to_owned).to_vec();
+    if let Some(approval) = body.get("approval") {
+        let approval = approval
+            .as_str()
+            .filter(|a| !a.is_empty() && a.chars().all(|c| c.is_ascii_hexdigit()))
+            .ok_or_else(|| HealthError::Invalid("approval is the one the worktree has".into()))?;
+        args.extend(["--losing".to_owned(), approval.to_owned()]);
+    }
     let ran = verbs::run(Path::new(&p.path), &args, &[])?;
     let mut answer = worktrees(id)?;
     answer["removed"] = json!(ran.code == Some(0));

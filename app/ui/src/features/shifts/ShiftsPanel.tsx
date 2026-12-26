@@ -16,6 +16,7 @@ import { projectTabPath } from "@shared/project-tabs";
 import { PageAction } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
+import { StayedWorktrees } from "@shared/worktrees/StayedWorktrees";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 import { AgentsAtWork } from "./AgentsAtWork";
@@ -86,7 +87,7 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const finished = archivable.filter((shift) => standingOf(shift) === SHIFT_STATES.ended);
   const [chosen, setChosen] = useState<readonly string[]>([]);
   const picked = archivable.filter((shift) => chosen.includes(shift.id));
-  const { ask, asked, busy, trouble, dialog } = useArchiving(projectId, archivable, () => { setChosen([]); });
+  const { ask, asked, filed, busy, trouble, dialog } = useArchiving(projectId, archivable, () => { setChosen([]); });
   const choose = useCallback((id: string, on: boolean) => { setChosen((now) => toggled(now, id, on)); }, []);
   const pick = useCallback(
     (shift: ShiftSummary) =>
@@ -141,6 +142,7 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
 
   return (
     <QueryState isPending={read.isPending} error={read.error} hasData={read.data !== undefined} onRetry={() => void read.refetch()}>
+      <StayedWorktrees projectId={projectId} shiftIds={filed} />
       {shifts.length === 0 ? (
         <Stack gap="xs" align="center">
           <StateView state={{ kind: "empty", message: whole.length === 0 ? t("empty") : t("emptyArchived"), action: { label: t("openPlans"), onClick: () => void navigate(projectTabPath(projectId, "plans")) } }} />

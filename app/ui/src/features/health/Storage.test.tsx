@@ -1,4 +1,4 @@
-import type { BuildCleared, ProjectStorage, StorageTree } from "@contracts/health";
+import type { BuildCleared, LeftWorktree, ProjectStorage, StorageTree } from "@contracts/health";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
@@ -11,10 +11,11 @@ const GB = 1_000_000_000;
 const TREE: StorageTree = { path: "/w/.nightshift/worktrees/a1", bytes: 3 * GB, build: 2 * GB, shift: "Fix the lamp", shiftId: "night", standing: "finished" };
 const LARGE: ProjectStorage = { state: "measured", bytes: 4 * GB, at: 1_700_000_000_000, due: false, colour: "alert", warnAt: 500, alertAt: 2000, parts: { worktrees: GB, build: 2 * GB, logs: GB / 2, records: GB / 2 }, trees: [TREE] };
 
-const open = (read: () => ProjectStorage, answer?: () => BuildCleared, archiving = { can: () => true, ask: vi.fn() }) => {
+const open = (read: () => ProjectStorage, answer?: () => BuildCleared, archiving = { can: () => true, ask: vi.fn() }, worktrees: readonly LeftWorktree[] = []) => {
   const sent: unknown[] = [];
   stubFetch(({ url, method, body }) => {
-    if (url.endsWith("/worktrees")) return Response.json({ worktrees: [] });
+    if (url.endsWith("/worktrees-left")) return Response.json({ worktrees });
+    if (url === "/api/projects") return Response.json({ projects: [] });
     if (method === "POST" && answer !== undefined) {
       sent.push(body);
       return Response.json(answer());
@@ -51,6 +52,13 @@ describe("a project's storage", () => {
     open(() => ({ ...LARGE, trees: [{ ...TREE, standing: "atWork" }] }));
     const row = within(await screen.findByTestId("storage-tree"));
     expect(row.queryAllByRole("button")).toEqual([]);
+  });
+
+  it("names what would be lost with a worktree an archived shift left before it is removed", async () => {
+    const left: LeftWorktree = { path: TREE.path, branch: "night/item-3", shift: TREE.shift, shiftId: "night", archived: true, bytes: TREE.bytes, stays: "onlyThere", files: [".env"], loss: { files: [".env"], approval: "ab12" } };
+    open(() => ({ ...LARGE, trees: [{ ...TREE, build: 0, standing: "archived" }] }), undefined, undefined, [left]);
+    await userEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    expect(within(await screen.findByRole("dialog")).getByTestId("worktree-loss")).toHaveTextContent(".env");
   });
 
   it("says why nothing was cleared", async () => {
