@@ -20,8 +20,8 @@ export const SORTS = [...DECISION_SORTS, "priority", "project", "item", "answer"
 export type Sort = (typeof SORTS)[number];
 
 /** What starts with its newest; everything else starts with its first, the most urgent for the priority. */
-const NEWEST_FIRST: readonly Sort[] = ["parked", "answered"];
-const firstOrder = (sort: Sort): Order => (NEWEST_FIRST.includes(sort) ? "desc" : "asc");
+const NEWEST_FIRST: ReadonlySet<Sort> = new Set(["parked", "answered"]);
+const firstOrder = (sort: Sort): Order => (NEWEST_FIRST.has(sort) ? "desc" : "asc");
 
 /** How the list is drawn. */
 export const VIEWS = ["cards", "table"] as const;
@@ -98,7 +98,7 @@ export const WIDER = {
 } as const satisfies Record<string, Partial<DecisionFilters>>;
 
 /** The choices that shape the list and leave nothing out of it, which Clear keeps. */
-const SHAPES: readonly string[] = [FILTER_PARAMS.sort, FILTER_PARAMS.order, FILTER_PARAMS.group, FILTER_PARAMS.view];
+const SHAPES: ReadonlySet<string> = new Set([FILTER_PARAMS.sort, FILTER_PARAMS.order, FILTER_PARAMS.group, FILTER_PARAMS.view]);
 
 const oneOf = <T extends string>(choices: readonly T[], value: string | null, fallback: T): T => (choices as readonly string[]).includes(value ?? "") ? (value as T) : fallback;
 
@@ -160,7 +160,7 @@ export const useDecisionFilters = (): { readonly filters: DecisionFilters; reado
   const clear = useCallback(() => {
     setParams((current) => {
       const next = new URLSearchParams(current);
-      for (const name of [...Object.values(FILTER_PARAMS), FORMER_SHIFT_PARAM]) if (!SHAPES.includes(name)) next.delete(name);
+      for (const name of [...Object.values(FILTER_PARAMS), FORMER_SHIFT_PARAM]) if (!SHAPES.has(name)) next.delete(name);
       next.set(FILTER_PARAMS.state, ALL_STATES);
       return next;
     });
