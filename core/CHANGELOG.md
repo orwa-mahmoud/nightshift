@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.8.0...core-v0.9.0) (2026-12-26)
+
+
+### Features
+
+* plan with brainstorming, plan mode and imported skills ([#488](https://github.com/orwa-mahmoud/nightshift/issues/488)) ([6e029a0](https://github.com/orwa-mahmoud/nightshift/commit/6e029a033075ea0f8bf0a1e28aa105f77929d26a))
+
 ## [0.8.0](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.7.0...core-v0.8.0) (2026-12-26)
 
 
