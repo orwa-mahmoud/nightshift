@@ -56,7 +56,10 @@
     "layout": "布局",
     "group": "分组方式",
     "clear": "清除",
-    "state": "状态"
+    "state": "状态",
+    "clearAll": "全部清除",
+    "activeFilters": "当前筛选",
+    "activeFilter": "{{name}}：{{value}}"
   },
   "moreActions": "更多操作",
   "pageInfo": "关于此页面",

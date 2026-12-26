@@ -56,7 +56,10 @@
     "layout": "レイアウト",
     "group": "グループ化",
     "clear": "クリア",
-    "state": "状態"
+    "state": "状態",
+    "clearAll": "すべてクリア",
+    "activeFilters": "有効な絞り込み",
+    "activeFilter": "{{name}}: {{value}}"
   },
   "moreActions": "その他の操作",
   "pageInfo": "このページについて",

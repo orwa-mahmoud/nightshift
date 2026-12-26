@@ -1,3 +1,4 @@
+import { ActiveFilters } from "@shared/table/ActiveFilters";
 import { FilterPopover, SearchField, ShapeTools, SortMenu } from "@shared/table/TableTools";
 import { IN_POPOVER } from "@shared/ui/in-popover";
 import { InPageBar } from "@shared/ui/PageActions";
@@ -26,6 +27,8 @@ export interface FilterOptions {
   /** The labels a decision can carry, and the decisions there are. */
   readonly labels: LabelsResponse;
   readonly records: readonly Labelled[];
+  /** Whether every decision has been read, so a name not among them is gone rather than on its way. */
+  readonly isRead: boolean;
 }
 
 /** How long the search box waits after the last key before it asks. */
@@ -163,6 +166,7 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
       <InPageBar slot="search">
         <SearchField label={tCommon("tableTools.search")} value={words} onChange={setWords} />
       </InPageBar>
+      <ActiveFilters filters={active} />
     </>
   );
 };

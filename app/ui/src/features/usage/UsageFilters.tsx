@@ -2,8 +2,10 @@ import { NAMESPACES } from "@core/constants";
 import { Select, Stack, TextInput } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { activeWhen, type ListFilters } from "@shared/table/active-filters";
+import { ActiveFilters } from "@shared/table/ActiveFilters";
 import { FilterPopover, ShapeTools } from "@shared/table/TableTools";
 import { IN_POPOVER } from "@shared/ui/in-popover";
+import { InPageBar } from "@shared/ui/PageActions";
 import { useClearButtons } from "@shared/ui/use-clear-button";
 import { useAddressParams } from "@shared/hooks/use-address-params";
 import { useTranslation } from "react-i18next";
@@ -89,7 +91,7 @@ interface Props {
   readonly reversed: boolean;
 }
 
-/** The period, project, teammate and model the Usage page counts, behind the filter button of the page bar. */
+/** The period, project, teammate and model the Usage page counts, behind the filter button of the page bar, and the line that names what is chosen. */
 export const UsageFilters = ({ filter, choices, projects, teammates, reversed }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.usage);
   const clearButton = useClearButtons();
@@ -108,78 +110,83 @@ export const UsageFilters = ({ filter, choices, projects, teammates, reversed }:
   ];
   const filters: ListFilters = { active, clear: active.length === 0 ? undefined : filter.clear };
   return (
-    <ShapeTools>
-      <FilterPopover filters={filters}>
-        <Stack gap="sm" w={260}>
-          <Select
-            label={t("filters.period")}
-            value={state.period}
-            allowDeselect={false}
-            onChange={(value) => { if (isPeriod(value)) filter.choosePeriod(value); }}
-            data={Object.values(PERIODS).map((value) => ({ value, label: t(`filters.periods.${value}`) }))}
-            comboboxProps={IN_POPOVER}
-          />
-          {state.period === PERIODS.custom && (
-            <>
-              <TextInput
-                type="date"
-                label={t("filters.from")}
-                value={state.from ?? ""}
-                max={state.to ?? today}
-                error={reversed}
-                onChange={(event) => { filter.setFrom(event.currentTarget.value); }}
+    <>
+      <InPageBar slot="tools">
+        <ShapeTools>
+          <FilterPopover filters={filters}>
+            <Stack gap="sm" w={260}>
+              <Select
+                label={t("filters.period")}
+                value={state.period}
+                allowDeselect={false}
+                onChange={(value) => { if (isPeriod(value)) filter.choosePeriod(value); }}
+                data={Object.values(PERIODS).map((value) => ({ value, label: t(`filters.periods.${value}`) }))}
+                comboboxProps={IN_POPOVER}
               />
-              <TextInput
-                type="date"
-                label={t("filters.to")}
-                value={state.to ?? ""}
-                min={state.from ?? undefined}
-                max={today}
-                error={reversed && t("filters.reversed")}
-                onChange={(event) => { filter.setTo(event.currentTarget.value); }}
+              {state.period === PERIODS.custom && (
+                <>
+                  <TextInput
+                    type="date"
+                    label={t("filters.from")}
+                    value={state.from ?? ""}
+                    max={state.to ?? today}
+                    error={reversed}
+                    onChange={(event) => { filter.setFrom(event.currentTarget.value); }}
+                  />
+                  <TextInput
+                    type="date"
+                    label={t("filters.to")}
+                    value={state.to ?? ""}
+                    min={state.from ?? undefined}
+                    max={today}
+                    error={reversed && t("filters.reversed")}
+                    onChange={(event) => { filter.setTo(event.currentTarget.value); }}
+                  />
+                </>
+              )}
+              <Select
+                label={t("filters.project")}
+                placeholder={t("filters.allProjects")}
+                value={project?.projectId ?? null}
+                clearable
+                clearButtonProps={clearButton(t("filters.project"))}
+                searchable
+                nothingFoundMessage={t("filters.noProject")}
+                onChange={filter.setProject}
+                data={projects.map((each) => ({ value: each.projectId, label: each.name }))}
+                comboboxProps={IN_POPOVER}
               />
-            </>
-          )}
-          <Select
-            label={t("filters.project")}
-            placeholder={t("filters.allProjects")}
-            value={project?.projectId ?? null}
-            clearable
-            clearButtonProps={clearButton(t("filters.project"))}
-            searchable
-            nothingFoundMessage={t("filters.noProject")}
-            onChange={filter.setProject}
-            data={projects.map((each) => ({ value: each.projectId, label: each.name }))}
-            comboboxProps={IN_POPOVER}
-          />
-          {teammates.length > 0 && (
-            <Select
-              label={t("filters.teammate")}
-              placeholder={t("filters.allTeammates")}
-              value={teammate}
-              clearable
-              clearButtonProps={clearButton(t("filters.teammate"))}
-              searchable
-              nothingFoundMessage={t("filters.noTeammate")}
-              onChange={filter.setTeammate}
-              data={[...teammates]}
-              comboboxProps={IN_POPOVER}
-            />
-          )}
-          <Select
-            label={t("filters.model")}
-            placeholder={t("filters.allModels")}
-            value={chosen}
-            clearable
-            clearButtonProps={clearButton(t("filters.model"))}
-            searchable
-            nothingFoundMessage={t("filters.noModel")}
-            onChange={filter.setModel}
-            data={choices.map((choice) => choice.name)}
-            comboboxProps={IN_POPOVER}
-          />
-        </Stack>
-      </FilterPopover>
-    </ShapeTools>
+              {teammates.length > 0 && (
+                <Select
+                  label={t("filters.teammate")}
+                  placeholder={t("filters.allTeammates")}
+                  value={teammate}
+                  clearable
+                  clearButtonProps={clearButton(t("filters.teammate"))}
+                  searchable
+                  nothingFoundMessage={t("filters.noTeammate")}
+                  onChange={filter.setTeammate}
+                  data={[...teammates]}
+                  comboboxProps={IN_POPOVER}
+                />
+              )}
+              <Select
+                label={t("filters.model")}
+                placeholder={t("filters.allModels")}
+                value={chosen}
+                clearable
+                clearButtonProps={clearButton(t("filters.model"))}
+                searchable
+                nothingFoundMessage={t("filters.noModel")}
+                onChange={filter.setModel}
+                data={choices.map((choice) => choice.name)}
+                comboboxProps={IN_POPOVER}
+              />
+            </Stack>
+          </FilterPopover>
+        </ShapeTools>
+      </InPageBar>
+      <ActiveFilters filters={filters} />
+    </>
   );
 };

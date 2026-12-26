@@ -569,6 +569,25 @@ describe("the decisions list", () => {
     await waitFor(() => { expect(titles()).toHaveLength(4); });
   });
 
+  it("names each active filter above the list, and lets go of one, of what stands under it, or of all of them", async () => {
+    const router = open("/decisions?project=p1&shift=tidy&tags=bug", <DecisionsList tableId="decisions" showProject />);
+    const line = await screen.findByRole("region", { name: "Active filters" });
+    const named = () => [...line.querySelectorAll("[data-filter]")].map((filter) => filter.getAttribute("data-filter"));
+    expect(within(line).getByText(/^State: .*Open/)).toBeInTheDocument();
+    expect(named()).toEqual(["state", "project", "shift", "tags"]);
+    within(line).getByRole("button", { name: "Clear Project" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => { expect(named()).toEqual(["state", "tags"]); });
+    expect(Object.fromEntries(new URLSearchParams(router.state.location.search))).toEqual({ tags: "bug" });
+    // The keyboard goes on in the line, at the first filter left.
+    await waitFor(() => { expect(line).toHaveFocus(); });
+    await userEvent.keyboard("{Tab}");
+    expect(within(line).getByRole("button", { name: "Clear State" })).toHaveFocus();
+    await userEvent.click(within(line).getByRole("button", { name: "Clear all" }));
+    await waitFor(() => { expect(screen.queryByRole("region", { name: "Active filters" })).toBeNull(); });
+    expect(Object.fromEntries(new URLSearchParams(router.state.location.search))).toEqual({ state: "all" });
+  });
+
   it("clears the state it opens on too, so every decision shows, and keeps the order, the grouping and the layout", async () => {
     const router = open("/decisions?sort=title&order=asc&group=state&view=table", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
     await waitFor(() => { expect(screen.getAllByTestId("decision-group")).toHaveLength(1); });

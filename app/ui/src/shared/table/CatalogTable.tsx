@@ -8,6 +8,7 @@ import classes from "./catalog-table.module.css";
 import { ViewSwitch } from "../ui/ViewSwitch";
 import { InPageBar } from "../ui/PageActions";
 import { FilterTool, SearchTool, ShapeTools, SortTool } from "./TableTools";
+import { ActiveFilters } from "./ActiveFilters";
 import type { ListFilters } from "./active-filters";
 import { OpenableCard } from "./CardTitle";
 import { useColumnFilters } from "./column-filters";
@@ -218,6 +219,7 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
           <SearchTool link={link} />
         </Group>
       )}
+      {toolsIn !== "none" && <ActiveFilters filters={narrowed.filters} />}
       <DataTable<TRow>
       data={rows}
       columns={columns}

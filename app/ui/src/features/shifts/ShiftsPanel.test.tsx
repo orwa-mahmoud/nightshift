@@ -171,6 +171,11 @@ describe("a project's shifts", () => {
     await waitFor(() => { expect(shown()).toEqual(["deserted"]); });
     await standsAs("Paused");
     await waitFor(() => { expect(shown()).toEqual(["reset"]); });
+    await userEvent.click(within(screen.getByRole("region", { name: "Active filters" })).getByRole("button", { name: /^Clear (?!all)/ }));
+    await waitFor(() => { expect(shown()).toHaveLength(3); });
+    expect(screen.queryByRole("region", { name: "Active filters" })).toBeNull();
+    await standsAs("Paused");
+    await waitFor(() => { expect(shown()).toEqual(["reset"]); });
     await standsAs("Clear");
     await waitFor(() => { expect(shown()).toHaveLength(3); });
   });

@@ -19,8 +19,7 @@ import type { RecordEntry } from "@shared/records/RecordReader";
 import { READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { lineCell, wordsCell } from "@shared/table/cells";
-import { ShapeTools } from "@shared/table/TableTools";
-import { InPageBar, PageAction, PagePrimary } from "@shared/ui/PageActions";
+import { PageAction, PagePrimary } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView, type ViewState } from "@shared/ui/StateView";
 import { IconBrandGithub } from "@tabler/icons-react";
@@ -189,11 +188,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
       <NamedRecordGone letGo={letGo} />
       <PagePrimary label={t("new")} onClick={write} />
       <PageAction label={t("issues.title")} icon={<IconBrandGithub size={16} />} onClick={() => { setImporting(true); }} />
-      <InPageBar slot="tools">
-        <ShapeTools>
-          <DraftFilters filter={filter} drafts={every} labels={labels} />
-        </ShapeTools>
-      </InPageBar>
+      <DraftFilters filter={filter} drafts={every} labels={labels} />
       {(picked.length > 0 || shown.some((draft) => draft.state === DRAFT_STATES.open)) && (
         <PickedDrafts
           drafts={picked}

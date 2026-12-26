@@ -1,6 +1,7 @@
 import { type Catalog, type CatalogSource, CATALOG_SOURCES } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
 import { Chip, Group, Switch } from "@mantine/core";
+import { ActiveFilters } from "@shared/table/ActiveFilters";
 import { FilterPopover, SearchField, ShapeTools, SortMenu } from "@shared/table/TableTools";
 import { InPageBar } from "@shared/ui/PageActions";
 import { useFormat } from "@shared/format";
@@ -72,6 +73,7 @@ export const CatalogTools = ({ catalogs, listed, filter, onFilter, sorts, sort, 
       <InPageBar slot="search">
         <SearchField label={t("search.everywhere")} value={filter.text} onChange={(text) => { onFilter({ ...filter, text }); }} />
       </InPageBar>
+      <ActiveFilters filters={filters} />
     </>
   );
 };

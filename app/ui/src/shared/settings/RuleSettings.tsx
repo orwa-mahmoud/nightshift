@@ -3,6 +3,7 @@ import { NAMESPACES } from "@core/constants";
 import { Accordion, Badge, Box, Button, Checkbox, Group, Stack, Text } from "@mantine/core";
 import { useRecordsName } from "@shared/projects/use-projects";
 import { activeWhen, type ListFilters } from "@shared/table/active-filters";
+import { ActiveFilters } from "@shared/table/ActiveFilters";
 import { FilterPopover, SearchField, ShapeTools } from "@shared/table/TableTools";
 import { InPageBar } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
@@ -200,6 +201,7 @@ export const RuleSettings = ({ projectId, place, search, opensAt = null }: Reado
               </ShapeTools>
             </Group>
           )}
+          <ActiveFilters filters={filters} />
           <SettingsList projectId={projectId} records={records} place={place} settings={data} search={search ?? found} onlyDiffering={onlyDiffering} />
         </Stack>
       )}

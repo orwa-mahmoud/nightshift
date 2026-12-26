@@ -56,7 +56,10 @@
     "layout": "Вид",
     "group": "Группировка",
     "clear": "Сбросить",
-    "state": "Статус"
+    "state": "Статус",
+    "clearAll": "Сбросить все",
+    "activeFilters": "Активные фильтры",
+    "activeFilter": "{{name}}: {{value}}"
   },
   "moreActions": "Другие действия",
   "pageInfo": "Об этой странице",

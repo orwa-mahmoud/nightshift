@@ -22,7 +22,8 @@ export const useActiveDecisionFilters = ({ filters, options, set, clear }: Reado
     }));
   const labels = useActiveLabels(options.labels, { priorities: keysOf(filters.priorities), tags: keysOf(filters.tags) }, (wanted) => { set({ priorities: keysText(wanted.priorities), tags: keysText(wanted.tags) }); });
   const day = (name: "parkedFrom" | "parkedTo" | "answeredFrom" | "answeredTo") => activeWhen(filters[name] !== "", () => ({ id: name, name: t(`filters.${name}`), value: format.calendarDate(filters[name]), remove: () => { set({ [name]: "" }); } }));
-  const nameless = () => t("filters.gone");
+  // A name is missing while the records are still being read, and gone once they are.
+  const nameless = () => (options.isRead ? t("filters.gone") : "…");
   const active = [
     ...activeWhen(filters.state !== ALL_STATES, () => ({ id: "state", name: tCommon("tableTools.state"), value: t(`state.${filters.state}`), remove: () => { set({ state: ALL_STATES }); } })),
     ...picked("project", options.projects, nameless),

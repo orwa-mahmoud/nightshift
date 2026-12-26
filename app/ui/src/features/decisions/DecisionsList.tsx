@@ -99,8 +99,9 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
       people: named(every.decisions.map((decision) => decision.by)),
       labels: labels.all,
       records: every.decisions,
+      isRead: every.isRead,
     }),
-    [found.projects, projectNames, every.decisions, filters.project, filters.shift, labels.all],
+    [found.projects, projectNames, every.decisions, every.isRead, filters.project, filters.shift, labels.all],
   );
   const answerable = shown.filter((decision) => decision.state === DECISION_STATES.open && !isListed(decision));
   const answered = useAnsweredHere(every.decisions);

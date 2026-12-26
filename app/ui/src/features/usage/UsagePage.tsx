@@ -76,11 +76,9 @@ export const UsagePage = () => {
   const names = { [VIEWS.projects]: t("board.project"), [VIEWS.models]: t("board.model"), [VIEWS.teammates]: t("board.teammate") };
   const entries = data === undefined ? [] : entriesOf(view, data, projectNames);
   return (
-    <>
+    <Stack gap="lg">
       <PageHeading name={t("title")} />
-      <InPageBar slot="tools">
-        <UsageFilters filter={filter} choices={choices} projects={projects.map((project) => ({ ...project, name: projectNames.get(project.projectId) ?? project.name }))} teammates={people} reversed={reversed} />
-      </InPageBar>
+      <UsageFilters filter={filter} choices={choices} projects={projects.map((project) => ({ ...project, name: projectNames.get(project.projectId) ?? project.name }))} teammates={people} reversed={reversed} />
       <InPageBar slot="sections">
         <ViewSwitch inBar label={t("title")} value={view} onChange={show} options={views.map((value) => ({ value, label: t(`views.${value}`), icon: icons[value] }))} />
       </InPageBar>
@@ -119,6 +117,6 @@ export const UsagePage = () => {
           )}
         </QueryState>
       )}
-    </>
+    </Stack>
   );
 };

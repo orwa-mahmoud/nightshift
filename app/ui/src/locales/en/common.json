@@ -56,7 +56,10 @@
     "layout": "Layout",
     "group": "Group by",
     "clear": "Clear",
-    "state": "State"
+    "state": "State",
+    "clearAll": "Clear all",
+    "activeFilters": "Active filters",
+    "activeFilter": "{{name}}: {{value}}"
   },
   "moreActions": "More actions",
   "pageInfo": "About this page",

@@ -7,6 +7,7 @@ import { projectChoices, useProjectNames } from "@shared/project-names";
 import { PROJECTS_LIST_PATH } from "@shared/project-tabs";
 import { readyProjects, useProjects } from "@shared/projects/use-projects";
 import type { ListFilters } from "@shared/table/active-filters";
+import { ActiveFilters } from "@shared/table/ActiveFilters";
 import { FilterPopover, ShapeTools } from "@shared/table/TableTools";
 import { IN_POPOVER } from "@shared/ui/in-popover";
 import { InPageBar, PageAction, PageHeading } from "@shared/ui/PageActions";
@@ -198,9 +199,13 @@ export const AttestationPage = () => {
               </InPageBar>
             )}
             {/* Which project it is stays in sight while its choice is put away. */}
-            <Title order={2} size="h4" dir="auto">
-              {projectName}
-            </Title>
+            {ready.length > 1 ? (
+              <ActiveFilters filters={filters} />
+            ) : (
+              <Title order={2} size="h4" dir="auto">
+                {projectName}
+              </Title>
+            )}
             <ProjectAttestation key={projectId} projectId={projectId} />
           </Stack>
         )}

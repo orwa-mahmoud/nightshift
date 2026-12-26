@@ -6,7 +6,7 @@ import { renderWithProviders } from "../../../test/render";
 import { DecisionFilterBar, type FilterOptions } from "./DecisionFilterBar";
 import { DEFAULT_FILTERS, type DecisionFilters } from "./filters";
 
-const OPTIONS: FilterOptions = { projects: [], shifts: [], items: [], people: [], labels: { priorities: [], tags: [] }, records: [] };
+const OPTIONS: FilterOptions = { projects: [], shifts: [], items: [], people: [], labels: { priorities: [], tags: [] }, records: [], isRead: true };
 
 it("keeps what is typed while a long list is still drawn for the words before", async () => {
   const asked: Partial<DecisionFilters>[] = [];
