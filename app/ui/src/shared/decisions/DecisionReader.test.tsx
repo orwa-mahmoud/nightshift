@@ -78,7 +78,7 @@ describe("an answered decision", () => {
 });
 
 describe("a decision sent to a plan as a follow-up", () => {
-  it.each(["../../plans/word-tools/punch-list.md#a1b2", "../../../../staging/plans/word-tools.md"])("opens the plan its answer put the question in, linked as %s", (written) => {
+  it.each(["../../plans/word-tools/items/01-show-a-tie-a1b2.md", "../../plans/word-tools/punch-list.md#a1b2", "../../../../staging/plans/word-tools.md"])("opens the plan its answer put the question in, linked as %s", (written) => {
     const followUp: ProjectDecision = {
       ...DECISION,
       status: "follow-up",

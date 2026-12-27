@@ -34,7 +34,7 @@ fn rules(f: &Fixture, elevation: &str) {
 }
 
 fn site(f: &Fixture) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("shifts/night/punch-list.md", LIST);
     f.file("staging/work-orders.md", ORDERS);
 }
@@ -190,7 +190,7 @@ fn park_needs_parks_each_gap_once_in_the_entry_the_owner_reads() {
 #[test]
 fn park_needs_parks_an_item_once_under_its_own_name() {
     let f = Fixture::new("pn-park");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     rules(&f, r#"{"containers": {"policy": "deny"}}"#);
     let list = |plain: u8, docker: u8| {
         f.file("shifts/night/punch-list.md", &format!("# Punch List — night\n\n## Items\n\n- [ ] **{plain}. Tidy the notes.** <!-- id: aa11 -->\n- [ ] **{docker}. Start the \"orders\" stack.** <!-- id: bb22 -->\n  - Run `docker compose up -d`.\n"));

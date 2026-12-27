@@ -125,7 +125,7 @@ fn work_is_merged_once_every_finding_is_fixed_and_read_again_or_set_aside() {
         "web changed since the Reviewer of item aa11 (review 2) read it",
     );
     read(&f, "3");
-    let told = fs::read_to_string(runtime(&f, "review3-aa11").join("worker-output.log"))
+    let told = crate::support::read_record(runtime(&f, "review3-aa11").join("worker-output.log"))
         .expect("what it was told");
     assert!(told.contains("1.1 It loses the file"), "{told}");
     assert!(told.contains("ns review finish --item aa11"), "{told}");
@@ -160,7 +160,7 @@ fn work_is_merged_once_every_finding_is_fixed_and_read_again_or_set_aside() {
         .map(|e| e.expect("an entry").path().join("reviews/review-3.md"))
         .filter(|p| p.is_file())
         .collect();
-    let page = fs::read_to_string(&pages[0]).expect("the page");
+    let page = crate::support::read_record(&pages[0]).expect("the page");
     assert!(
         page.contains("- [x] 1. minor · A matter of taste · set aside by the Coordinator: the name is the project's own\n"),
         "{page}"
@@ -191,7 +191,7 @@ fn every_step_of_a_review_is_recorded_for_the_timeline() {
     commit(&own, "b.txt", "in the way");
     integrate(&f, &[]);
     integrate(&f, &[]);
-    fs::write(own.join("b.txt"), "both\n").expect("settled");
+    crate::support::write_record(own.join("b.txt"), "both\n").expect("settled");
     git(&own, &["commit", "-q", "-a", "--no-edit"]);
     let (said, code) = integrate(&f, &[]);
     assert_eq!(code, 0, "{said}");

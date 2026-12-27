@@ -81,7 +81,7 @@ pub fn assign_ids(site: &Site) -> std::io::Result<()> {
     let Some(list) = site.path("punch-list").filter(|p| is_plain_file(p)) else {
         return Ok(());
     };
-    let text = fs::read_to_string(&list)?;
+    let text = crate::punch_file::read(&list)?;
     let need = punch::items_without_id(&text);
     if need == 0 {
         return Ok(());
@@ -98,7 +98,7 @@ pub fn assign_ids(site: &Site) -> std::io::Result<()> {
         taken.push(id.clone());
         fresh.push(id);
     }
-    write::replace(&list, &punch::assign_ids(&text, &fresh))
+    crate::punch_file::change(&list, &text, &punch::assign_ids(&text, &fresh))
 }
 
 fn rules_rows(site: &Site) -> Option<Vec<nightshift_domain::rules::Row>> {
@@ -187,7 +187,7 @@ fn add_digests(site: &Site, doc: &mut Map<String, Value>) {
     let Some(list) = site
         .path("punch-list")
         .filter(|p| is_plain_file(p))
-        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|p| crate::punch_file::read(&p).ok())
     else {
         return;
     };

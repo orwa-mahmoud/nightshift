@@ -21,7 +21,7 @@ const EXTRA_FILE: &str = ".nightshift/settings/extra-history-rules.md";
 /// A project whose setting names the history rules at `named`; empty names none.
 fn project(named: &str) -> Fixture {
     let f = Fixture::new("history-rules");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     let rules = json!({
         "forbiddenCommands": "",
         "stallMax": 0,

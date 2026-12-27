@@ -14,6 +14,7 @@ use super::archive_final::{Whole, HELD, INCOMPLETE};
 use super::repair_leftovers::{find, Kind, Leftover};
 use super::repair_older::{self, Older};
 use nightshift_domain::layout::UNNAMED_SHIFT;
+use nightshift_domain::list_files::{CONTRACT_FILE, ONE_FILE_LIST};
 use nightshift_domain::migrate::OLD_RECORDS_GUIDE;
 use nightshift_infra::archive_journal::{self, Journal};
 use nightshift_infra::shift_folder::{self, Filing, Pair};
@@ -336,7 +337,7 @@ fn ahead(site: &Site, whole: &Whole<'_>) -> String {
 /// Put what a runtime with no named shift left into the folder of the filed shift it is of.
 fn merge_unnamed(site: &Site, filing: &Filing<'_>, j: &Journal) -> Rerun {
     // Its records were written with no shift named, so what they leave open is nobody's to carry.
-    let records: Vec<&str> = ["punch-list.md", "inbox"]
+    let records: Vec<&str> = [CONTRACT_FILE, ONE_FILE_LIST, "inbox"]
         .into_iter()
         .filter(|name| filing.live.join(name).exists())
         .collect();

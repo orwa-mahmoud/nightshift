@@ -29,7 +29,8 @@
 !/shifts/*/README.md
 !/shifts/*/.shift-id
 !/shifts/*/.plan-id
-!/shifts/*/punch-list.md
+!/shifts/*/contract.md
+!/shifts/*/items/
 !/shifts/*/plan-record.md
 !/shifts/*/discussion.md
 !/shifts/*/decisions/

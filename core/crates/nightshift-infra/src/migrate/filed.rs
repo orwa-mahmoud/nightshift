@@ -2,12 +2,12 @@
 //! `<root>/<group>/runs/<name>/`, in an archive folder of its own.
 
 use std::collections::BTreeSet;
-use std::fs;
 
 use nightshift_domain::layout::{
     AGENTS_FOLDER, HISTORY_SUBJECTS_FOLDER, LAYOUT_3_AGENTS_FOLDER, LAYOUT_3_RUNTIME_FOLDER,
     LAYOUT_3_SHIFTS_FOLDER, RUNTIME_FOLDER,
 };
+use nightshift_domain::list_files::{CONTRACT_FILE, ONE_FILE_LIST};
 use nightshift_domain::migrate::Record;
 use nightshift_domain::shift_records::archive_date;
 
@@ -158,8 +158,7 @@ impl Plan<'_> {
 
     /// Whether the folder at `rel` is one shift's: it names the shift's identity or holds its list.
     pub(super) fn holds_a_shift(&self, rel: &str) -> bool {
-        is_plain_file(&self.abs(&under(rel, SHIFT_ID_FILE)))
-            || is_plain_file(&self.abs(&under(rel, "punch-list.md")))
+        is_plain_file(&self.abs(&under(rel, SHIFT_ID_FILE))) || self.has_list(rel)
     }
 
     fn group(&self, at: String) -> Group {
@@ -359,7 +358,10 @@ impl Plan<'_> {
 
     /// The title of the shift in the folder `shift`: its punch list's, else the folder's name.
     pub(super) fn title_of(&self, shift: &str) -> String {
-        let title = fs::read_to_string(self.abs(&under(shift, "punch-list.md")))
+        let list = [ONE_FILE_LIST, CONTRACT_FILE].map(|name| self.abs(&under(shift, name)));
+        let title = list
+            .iter()
+            .find_map(|list| crate::punch_file::read(list).ok())
             .map_or_default(|t| nightshift_domain::punch::shift_name(&t));
         if title.is_empty() {
             shift.rsplit('/').next().unwrap_or_default().to_owned()

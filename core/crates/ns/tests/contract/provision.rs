@@ -27,7 +27,7 @@ fn normal(t: &str) -> String {
 }
 
 fn site(f: &Fixture) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("shifts/night/punch-list.md", "## Items\n");
 }
 

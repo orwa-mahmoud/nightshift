@@ -84,11 +84,12 @@ impl Clone {
     fn file(&self, rel: &str, text: &str) {
         let at = self.state().join(rel);
         fs::create_dir_all(at.parent().expect("a folder")).expect("the folder is made");
-        fs::write(at, text).expect("the file is written");
+        crate::support::write_record(at, text).expect("the file is written");
     }
 
     fn read(&self, rel: &str) -> String {
-        fs::read_to_string(self.state().join(rel)).unwrap_or_else(|e| panic!("{rel} reads: {e}"))
+        crate::support::read_record(self.state().join(rel))
+            .unwrap_or_else(|e| panic!("{rel} reads: {e}"))
     }
 
     fn there(&self, rel: &str) -> bool {
@@ -151,7 +152,7 @@ impl Clone {
         git(&self.repository, &["ls-files"])
             .lines()
             .map(|f| {
-                let text = fs::read_to_string(self.repository.join(f)).expect("it reads");
+                let text = crate::support::read_record(self.repository.join(f)).expect("it reads");
                 (f.to_owned(), text)
             })
             .collect()
@@ -193,7 +194,7 @@ impl Clone {
         );
         assert_eq!(
             self.read("shifts/night/inbox/messages.md"),
-            "# Messages\n\n[log](../runtime/shift-log.md) [list](../punch-list.md)\n"
+            "# Messages\n\n[log](../runtime/shift-log.md) [list](../contract.md)\n"
         );
         for gone in ["runs", "run", "archive/2026-12-01", "archive/flat/run"] {
             assert!(!self.there(gone), "{gone} is gone: {said}");
@@ -429,7 +430,7 @@ fn a_file_both_folders_hold_stops_only_its_own_move() {
 fn another_shift_of_the_same_name_is_never_joined() {
     let (_team, a, b) = team("other", BY_HAND);
     // A shift of this clone alone, under a name the other clone's migration brings too.
-    fs::write(
+    crate::support::write_record(
         b.project.join(".git/info/exclude"),
         "/.nightshift/runs/dusk/\n",
     )
@@ -456,7 +457,7 @@ fn files_named(c: &Clone, root: &str, name: &str, text: &str) -> Vec<String> {
     for e in fs::read_dir(c.state().join(root)).expect("lists") {
         let folder = e.expect("reads").file_name().to_string_lossy().into_owned();
         let rel = format!("{root}/{folder}/runtime/{name}");
-        if fs::read_to_string(c.state().join(&rel)).is_ok_and(|t| t == text) {
+        if crate::support::read_record(c.state().join(&rel)).is_ok_and(|t| t == text) {
             out.push(rel);
         }
     }
@@ -507,13 +508,13 @@ fn the_private_half_of_a_filed_shift_joins_it_by_its_identity() {
             b.read(&format!("archive/{folder}/receipts/01-one-ab12/raw.log")),
             "b's\n"
         );
-        assert!(b.there(&format!("archive/{folder}/punch-list.md")));
+        assert!(b.there(&format!("archive/{folder}/contract.md")));
         let dusk = files_named(&b, "archive", "shift-log.md", "dusk's\n");
         assert_eq!(dusk.len(), 1, "{dusk:?}");
         let home = dusk[0]
             .strip_suffix("/runtime/shift-log.md")
             .expect("its place");
-        assert!(b.there(&format!("{home}/punch-list.md")), "{said}");
+        assert!(b.there(&format!("{home}/contract.md")), "{said}");
         assert_eq!(
             b.read(&format!("{home}/receipts/01-one-ab12/raw.log")),
             "dusk's\n"
@@ -660,7 +661,7 @@ fn paths_written_whole_open_after_the_migration_wherever_the_project_is() {
         assert!(list.contains(&ORDER.replace("{}", &here)), "{list}");
         assert_eq!(
             c.read("shifts/night/receipts/01-one-ab12.md"),
-            "# 1. One\n\n[a](<../runtime/shift-log.md>) [b](../runtime/shift-log.md)\n\n[c](/elsewhere/.nightshift/runs/night/run/shift-log.md)\n"
+            "# 1. One\n\n<!-- nightshift:nav -->\n[Item](../items/01-one-ab12.md)\n<!-- /nightshift:nav -->\n\n[a](<../runtime/shift-log.md>) [b](../runtime/shift-log.md)\n\n[c](/elsewhere/.nightshift/runs/night/run/shift-log.md)\n"
         );
         let again = c.migrate();
         assert!(again.contains("nothing to do"), "{again}");

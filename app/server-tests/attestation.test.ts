@@ -6,6 +6,7 @@ import type { AlertsResponse, KeysResponse, VerifiedAction, VerifyResponse } fro
 import { ATTESTATION_PATHS, VERIFICATIONS } from "../contracts/attestation.js";
 import { PERSON_CLICK_HEADER } from "../contracts/delegation.js";
 import { nsChildEnv, nsExit, pluginRoot, projectIdOf, removeFolder, startServer, systemPath, temporaryFolder, type RunningServer } from "./support/server.js";
+import { writeList } from "./support/lists.js";
 
 const PLAN = "# Punch List — night\n\n## Shift contract\n\nWork it.\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa01 -->\n- [ ] **2. Two.** <!-- id: aa02 -->\n";
 
@@ -47,11 +48,11 @@ describe("attributed actions over HTTP", () => {
     project = join(root, "proj");
     const state = join(project, ".nightshift");
     await mkdir(join(state, "plans/night"), { recursive: true });
-    await writeFile(join(state, "state-version"), "4\n");
+    await writeFile(join(state, "state-version"), "5\n");
     await writeFile(join(state, "rules.json"), await readFile(join(pluginRoot, "config/nightshift-rules-template.json")));
-    await writeFile(join(state, "plans/night/punch-list.md"), PLAN);
+    await writeList(join(state, "plans/night"), PLAN);
     await mkdir(join(state, "shifts/night"), { recursive: true });
-    await writeFile(join(state, "shifts/night/punch-list.md"), PLAN);
+    await writeList(join(state, "shifts/night"), PLAN);
     config = join(root, "config");
     await mkdir(join(config, "nightshift"), { recursive: true });
     await writeFile(join(config, "nightshift", "projects.md"), `${project}\n`);

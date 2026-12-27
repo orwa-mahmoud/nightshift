@@ -24,8 +24,8 @@ use serde_json::Value;
 use crate::support::{clean, git_identity, without_worker_marks};
 
 const PLAN: &str = "# Punch List — night\n\n## Shift contract\n\nWork it.\n\n## Items\n\n\
-- [ ] **1. One.** <!-- id: aa01 -->\n- [ ] **2. Two.** <!-- id: aa02 -->\n\
-- [ ] **3. Three.** <!-- id: aa03 -->\n- [ ] **4. Four.** <!-- id: aa04 -->\n\
+- [ ] **1. One.** <!-- id: aa01 -->\n\n- [ ] **2. Two.** <!-- id: aa02 -->\n\n\
+- [ ] **3. Three.** <!-- id: aa03 -->\n\n- [ ] **4. Four.** <!-- id: aa04 -->\n\n\
 - [ ] **5. Five.** <!-- id: aa05 -->\n";
 
 /// The person who commits everyone's files, apart from who signed them.
@@ -110,8 +110,9 @@ impl World {
         let root = nightshift_infra::paths::resolved(&root).expect("the world resolves");
         let seed = root.join("seed");
         fs::create_dir_all(seed.join(".nightshift/plans/night")).expect("the seed is made");
-        fs::write(seed.join(".nightshift/state-version"), "4\n").expect("the version is written");
-        fs::write(seed.join(".nightshift/plans/night/punch-list.md"), PLAN)
+        crate::support::write_record(seed.join(".nightshift/state-version"), "5\n")
+            .expect("the version is written");
+        crate::support::write_record(seed.join(".nightshift/plans/night/punch-list.md"), PLAN)
             .expect("the plan is written");
         git(&root, &["init", "-q", "--bare", "origin.git"]);
         git(&seed, &["init", "-q"]);
@@ -275,7 +276,8 @@ fn cli_verdicts(
 fn plant(clone: &Path, stream: &str, line: &str) {
     let dir = clone.join(".nightshift/events");
     fs::create_dir_all(&dir).expect("the events folder is made");
-    fs::write(dir.join(stream), format!("{line}\n")).expect("the line is planted");
+    crate::support::write_record(dir.join(stream), format!("{line}\n"))
+        .expect("the line is planted");
 }
 
 /// A signed action as its stream line, with `edit` applied to the line's JSON.
@@ -457,7 +459,7 @@ fn forgeries(s: &Scene) -> (Signed, String) {
         ops::register(ctx, present, Some("alice"), "not-alice", None).expect("mallory registers");
         ops::record(ctx, Signer::Person(present), &approve("aa03")).expect("mallory signs")
     });
-    let roster_line = fs::read_to_string(a.join(".nightshift/roster/attest-alice.jsonl"))
+    let roster_line = crate::support::read_record(a.join(".nightshift/roster/attest-alice.jsonl"))
         .expect("alice's roster");
     let first: Value =
         serde_json::from_str(roster_line.lines().nth(1).expect("her register entry"))
@@ -467,7 +469,7 @@ fn forgeries(s: &Scene) -> (Signed, String) {
     swapped["entry"]["publicKey"] = Value::from(mallory_key.public_key.clone());
     swapped["entry"]["keyId"] = Value::from(mallory_key.key_id.clone());
     swapped["entry"]["id"] = Value::from("swapped");
-    fs::write(
+    crate::support::write_record(
         a.join(".nightshift/roster/attest-swap.jsonl"),
         format!("{swapped}\n"),
     )
@@ -786,10 +788,11 @@ fn moved_offline_and_enforced(s: &Scene) {
     let (w, alice, a, approvals) = (&s.w, &s.alice, &s.a, &s.approvals);
     // The record changes after the approvals: they read stale, not verified.
     let altered = PLAN.replace("**2. Two.**", "**2. Two, and more.**");
-    fs::write(a.join(".nightshift/plans/night/punch-list.md"), altered).expect("the plan changes");
+    crate::support::write_record(a.join(".nightshift/plans/night/punch-list.md"), altered)
+        .expect("the plan changes");
     // An unsigned record line from before signing existed reads unsigned, never as anyone's proof.
     fs::create_dir_all(a.join(".nightshift/plans/night")).expect("the plan folder");
-    fs::write(
+    crate::support::write_record(
         a.join(".nightshift/plans/night/plan-record.md"),
         "# Record — night\n\n- approved · dave · 2026-01-01 09:00 · revision 1.2.3\n",
     )
@@ -834,7 +837,7 @@ fn moved_offline_and_enforced(s: &Scene) {
 /// while one does not verify, and an agent's call cannot sign as a person.
 fn enforced(s: &Scene, fresh: &Path) {
     let (w, alice) = (&s.w, &s.alice);
-    fs::write(
+    crate::support::write_record(
         fresh.join(".nightshift/rules.json"),
         "{\"signing\":{\"require\":[\"item.approve\"],\"warn\":true}}\n",
     )
@@ -1056,7 +1059,8 @@ fn a_name_kept_with_the_signing_keys_is_the_persons_name() {
     let a = w.clone("clone-a");
     let trust = alice.vault.folder().join("trust.json");
     fs::create_dir_all(alice.vault.folder()).expect("her folder is made");
-    fs::write(&trust, "{\"person\":\"alice\",\"keys\":[]}\n").expect("the store is written");
+    crate::support::write_record(&trust, "{\"person\":\"alice\",\"keys\":[]}\n")
+        .expect("the store is written");
     assert!(named(&alice, &a, &[]).starts_with("name alice\n"));
     let refused = with(&w, &alice, &a, "attest-alice", |ctx| {
         ops::register(ctx, Presence::Confirmed, Some("Ada"), "laptop", None)
@@ -1067,7 +1071,7 @@ fn a_name_kept_with_the_signing_keys_is_the_persons_name() {
     });
     assert_eq!(key.person, "alice");
     // It is kept once: with her own setting, no longer with the keys.
-    let store = fs::read_to_string(&trust).expect("the store reads");
+    let store = crate::support::read_record(&trust).expect("the store reads");
     assert!(!store.contains("alice\""), "{store}");
     assert!(named(&alice, &a, &[]).starts_with("name alice\n"));
 }

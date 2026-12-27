@@ -82,7 +82,7 @@ pub fn still_leaving(site: &Site) -> Option<String> {
 fn record_ending(site: &Site, id: &str, paused: bool, leaving: &str) {
     let text = site
         .path("punch-list")
-        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|p| crate::punch_file::read(&p).ok())
         .unwrap_or_default();
     let name = punch::shift_name(&text);
     let host = if session_present(site) {

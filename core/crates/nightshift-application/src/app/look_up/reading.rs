@@ -122,7 +122,7 @@ pub(super) fn read_tool(projects: &[Summary], args: &Map<String, Value>) -> Resu
         }
         (Some((kind, key)), _) if find::PLANS_SEGMENT.trim_matches('/') == *kind => {
             let path = plans::plan_path(folder, key).map_err(|e| unreadable(project, "plan", e))?;
-            let markdown = records::text(&folder.join(path))
+            let markdown = records::list_text(&folder.join(path))
                 .map_err(|e| unreadable(project, "plan", e))?
                 .ok_or_else(|| format!("{link} names a plan that is no longer waiting"))?;
             Ok(

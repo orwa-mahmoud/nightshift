@@ -203,7 +203,12 @@ pub fn write_page(site: &Site) -> std::io::Result<()> {
         return Ok(());
     }
     let text = page_text(site, &run, &from);
-    write::replace(&page, &kept(site, &page, &text))
+    write::replace(&page, &kept(site, &page, &text))?;
+    // An item somebody finished while the page was made is on it all the same, and each item leads to
+    // the receipt it has by now.
+    site.path("punch-list")
+        .filter(|list| is_plain_file(list))
+        .map_or(Ok(()), |list| crate::punch_file::link(&list))
 }
 
 fn page_text(site: &Site, run: &str, from: &Path) -> String {
@@ -239,8 +244,7 @@ fn page_text(site: &Site, run: &str, from: &Path) -> String {
     let punch = site.path("punch-list").filter(|p| p.is_file());
     let punch_text = punch
         .as_ref()
-        .and_then(|p| fs::read_to_string(p).ok())
-        .unwrap_or_default();
+        .map_or_default(|p| crate::punch_file::shown(p));
     let shift = if punch.is_some() {
         nightshift_domain::punch::shift_name(&punch_text)
     } else {
@@ -274,8 +278,15 @@ fn page_text(site: &Site, run: &str, from: &Path) -> String {
         }
     }
     out.push_str(&worked_line(&history));
-    if punch.is_some() {
-        out.push_str(&items_section(site, &punch_text, rel.as_deref(), &receipts));
+    if let Some(list) = &punch {
+        let own = crate::punch_file::overview(list).unwrap_or_else(|e| {
+            eprintln!("ns: {} was not read: {e}", list.display());
+            None
+        });
+        out.push_str(&own.map_or_else(
+            || items_section(site, &punch_text, rel.as_deref(), &receipts),
+            |own| own.count + &own.items,
+        ));
     }
     out.push_str(&pauses_section(&history));
     out.push_str(&open_decisions(site, from));

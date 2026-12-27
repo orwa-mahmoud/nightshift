@@ -92,7 +92,7 @@ pub fn item(site: &Site) -> Option<String> {
     if !punch.is_file() {
         return None;
     }
-    let text = fs::read_to_string(&punch).unwrap_or_default();
+    let text = crate::punch_file::read(&punch).unwrap_or_default();
     let open: Vec<_> = items(&text)
         .into_iter()
         .filter(|i| i.state == ItemState::Open)

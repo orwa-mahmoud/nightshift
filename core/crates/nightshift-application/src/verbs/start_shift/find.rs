@@ -97,17 +97,17 @@ fn locate(site: &Site, o: &Opts) -> Result<Located, u8> {
 /// The live shifts started from the plan `name`, else those that may be: those with
 /// work left, else the finished ones.
 pub(super) fn live_copies(site: &Site, name: &str) -> Vec<String> {
-    let ns = site.state().root();
     let (mut started, mut maybe) = (Vec::new(), Vec::new());
     for r in nightshift_domain::layout::shifts(site.state()) {
-        let Some(rel) = nightshift_domain::layout::shift_dir(site.state(), &r) else {
-            continue;
-        };
-        let f = ns.join(&rel).join("punch-list.md");
-        if !is_plain_file(&f) {
+        // An agent works from the list of its shift and keeps none of its own.
+        if site.layout().agent_field(&r, "parent").is_some() {
             continue;
         }
-        let title = shift_name(&fs::read_to_string(&f).unwrap_or_default());
+        let list = site.for_shift(&r).path("punch-list");
+        let Some(f) = list.filter(|f| is_plain_file(f)) else {
+            continue;
+        };
+        let title = shift_name(&nightshift_infra::punch_file::read(&f).unwrap_or_default());
         match plans::was(site, &r, &title, name) {
             Some(plans::Was::ThatPlan) => started.push(r),
             Some(plans::Was::MaybeThatPlan) => maybe.push(r),

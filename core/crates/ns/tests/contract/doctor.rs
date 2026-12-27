@@ -134,7 +134,7 @@ fn doctor_diagnoses_a_shift_as_the_shell_does() {
     };
     night("dr-torn-rules", &torn);
     let quiet = |f: &Fixture| {
-        f.file("state-version", "4\n");
+        f.file("state-version", "5\n");
         f.file("rules.json", TEMPLATE);
         f.file(
             "shifts/night/punch-list.md",
@@ -177,7 +177,7 @@ fn doctor_reads_other_layouts_as_the_shell_does() {
         &[],
     );
     let two = |f: &Fixture| {
-        f.file("state-version", "4\n");
+        f.file("state-version", "5\n");
         f.file("rules.json", TEMPLATE);
         f.file("shifts/a/punch-list.md", "## Items\n\n- [ ] **1. a.**\n");
         f.file("shifts/b/punch-list.md", "## Items\n\n- [ ] **1. b.**\n");
@@ -191,7 +191,7 @@ fn doctor_reads_other_layouts_as_the_shell_does() {
         plain(name, &two, rest);
     }
     let tracked = |f: &Fixture| {
-        f.file("state-version", "4\n");
+        f.file("state-version", "5\n");
         f.file("shifts/night/punch-list.md", "## Items\n");
         f.file(".gitignore", "STOP\n");
         f.file("STOP", "");
@@ -253,7 +253,7 @@ fn doctor_at(f: &Fixture, home: &std::path::Path) -> String {
 #[test]
 fn doctor_names_a_tool_selection_a_launch_cannot_follow() {
     let f = Fixture::new("dr-tool-selection");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("runtime/.keep", "");
     let home = f.project.join("home");
     let with = |selection: serde_json::Value| {
@@ -324,7 +324,7 @@ fn doctor_stops_the_shift_it_speaks_of_where_two_are_at_work() {
 /// A launchd agent `name` in `agents` that runs `line` in a shell.
 #[cfg(not(windows))]
 fn shell_agent(agents: &std::path::Path, name: &str, line: &str) {
-    std::fs::write(
+    crate::support::write_record(
         agents.join(format!("{name}.plist")),
         format!("<plist version=\"1.0\"><dict><key>Label</key><string>{name}</string><key>ProgramArguments</key><array><string>/bin/sh</string><string>-c</string><string>{}</string></array></dict></plist>", line.replace('&', "&amp;").replace('>', "&gt;")),
     )
@@ -337,7 +337,7 @@ fn shell_agent(agents: &std::path::Path, name: &str, line: &str) {
 #[test]
 fn doctor_names_only_the_registered_commands_that_no_longer_start() {
     let f = Fixture::new("dr-registered");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("rules.json", TEMPLATE);
     f.file("runtime/.keep", "");
     let home = f.project.join("home");
@@ -358,7 +358,7 @@ fn doctor_names_only_the_registered_commands_that_no_longer_start() {
         "elsewhere",
         "cd '/somewhere/else' && ns start-run --plan night",
     );
-    std::fs::write(
+    crate::support::write_record(
         units.join("old-flag.service"),
         format!(
             "[Service]\nWorkingDirectory={root}\nExecStart=/bin/sh -c 'ns status --run night'\n"
@@ -385,7 +385,7 @@ fn doctor_names_only_the_registered_commands_that_no_longer_start() {
 #[test]
 fn doctor_reads_an_entry_however_it_is_written_and_leaves_other_programs_alone() {
     let f = Fixture::new("dr-registered-forms");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("rules.json", TEMPLATE);
     f.file("runtime/.keep", "");
     let home = f.project.join("home");
@@ -416,7 +416,7 @@ fn doctor_reads_an_entry_however_it_is_written_and_leaves_other_programs_alone()
         &format!("cd '{root}' && cp -r /opt/ns workers"),
     );
     agent("reads-ns", &format!("cd '{root}' && git -C ns log --run"));
-    std::fs::write(
+    crate::support::write_record(
         agents.join("own-log.plist"),
         format!("<plist version=\"1.0\"><dict><key>ProgramArguments</key><array><string>claude</string></array><key>StandardOutPath</key><string>{}</string></dict></plist>", gone.display()),
     )
@@ -435,7 +435,7 @@ fn doctor_reads_an_entry_however_it_is_written_and_leaves_other_programs_alone()
             format!("WorkingDirectory={root}\nExecStart=/opt/ns status --run=night"),
         ),
     ] {
-        std::fs::write(
+        crate::support::write_record(
             units.join(format!("{name}.service")),
             format!("[Service]\n{service}\n"),
         )
@@ -467,7 +467,7 @@ fn doctor_reads_an_entry_however_it_is_written_and_leaves_other_programs_alone()
 #[test]
 fn doctor_offers_files_to_old_decisions_only_when_they_can_be_written() {
     let f = Fixture::new("dr-old-decisions");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file(
         "archive/2026-01-08-night/inbox/parking-lot.md",
         "# Parking lot\n\n---\n\n- Keep the name? · answered by Ada: yes\n",

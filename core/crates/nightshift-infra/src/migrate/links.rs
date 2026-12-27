@@ -6,6 +6,7 @@ use std::fs;
 use std::path::Path;
 
 use nightshift_domain::layout::LAYOUT_3_SHIFTS_FOLDER;
+use nightshift_domain::list_files::{CONTRACT_FILE, ONE_FILE_LIST};
 use nightshift_domain::migrate::{
     carried, ordered_homes, relative, resolve, Change, Links, Record, Whole,
 };
@@ -16,6 +17,7 @@ use super::documents::is_md;
 use super::moves::{before, inside_of, Moves};
 use super::old_lists::{List, NewFiles};
 use super::place::{is_evidence, samples};
+use super::split::{followed, Split};
 use super::steps::{Line, Step};
 use super::{walk, Plan};
 use crate::state_dir::kind;
@@ -57,6 +59,12 @@ impl Landing<'_> {
         // Outside the state folder, or inside a repository of its own, which is not walked.
         let first = before(self.map, path);
         !self.pruned.contains(path) && carried(self.map, &first) == path && self.was(&first)
+    }
+
+    /// Take the list that `split` writes as files for gone once the moves are made, and them for there.
+    fn split(&mut self, split: &Split) {
+        self.pruned.insert(split.now.clone());
+        self.after.extend(split.files.iter().cloned());
     }
 
     /// Whether the record at `rel`, before the moves, is kept as it was found.
@@ -143,23 +151,48 @@ impl Plan<'_> {
     /// `line` records of `out`, and each link, plain-text path of a live shift's own lists and
     /// symbolic link that names a place the moves of `map` empty. Evidence, and a project saved in
     /// a record, stay as they were found, and are named when a link of theirs no longer opens.
-    /// `earlier` holds the places records had before, for a link an earlier move broke. `home` is
-    /// the project's folder as a punch list writes it. A filed shift's list that holds
+    /// `earlier` holds the places records had before, for a link an earlier move broke. With `splits_lists` each
+    /// list kept in one file is written as files of its own. A filed shift's list that holds
     /// decisions as entries becomes their page, and `new` holds their files.
     ///
     /// # Errors
-    /// The records of a shift such a list belongs to cannot be read.
+    /// The records of a shift such a list belongs to cannot be read, or Git cannot say what it shares.
     pub(super) fn rewrites(
         &self,
         (map, earlier): (&Moves, &Moves),
-        home: &str,
+        splits_lists: bool,
         new: &mut NewFiles,
         out: &mut Vec<Record>,
     ) -> Result<Vec<Step>, String> {
-        let landing = self.landing(map, out);
+        let mut landing = self.landing(map, out);
+        let splits = if splits_lists {
+            self.splits(&landing.files, map, out)
+        } else {
+            Vec::new()
+        };
+        let written = if splits_lists {
+            self.already_split(&landing.files, map)
+        } else {
+            Vec::new()
+        };
+        for split in &splits {
+            landing.split(split);
+            let made = split.files.iter().map(|f| (split.rel.clone(), f.clone()));
+            new.made.extend(made);
+        }
+        let home = if map.is_empty() && splits.is_empty() {
+            String::new()
+        } else {
+            self.written_home()?
+        };
         let archive = self.archive_root();
         // A link to a copy that stays follows the record at the current place, the one in use.
-        let mut made = map.to_vec();
+        // A list that is split is found at its contract, wherever a record names it from.
+        let mut made: Vec<(String, String)> = splits
+            .iter()
+            .flat_map(|s| [&s.rel, &s.now].map(|place| (place.clone(), s.contract())))
+            .collect();
+        made.extend_from_slice(map);
         made.extend(out.iter().filter_map(|r| match r {
             Record::Leave(from, to, how) if how == "same" => Some((from.clone(), to.clone())),
             Record::Conflict(from, to, why) if why.is_empty() => Some((from.clone(), to.clone())),
@@ -177,9 +210,10 @@ impl Plan<'_> {
         let homes = self.homes(&landing, &archive);
         let whole = Whole {
             homes: &homes,
-            home,
+            home: &home,
             moves: &carry,
         };
+        let lists: Vec<&Split> = splits.iter().chain(&written).collect();
         let mut steps = Vec::new();
         for rel in &landing.files {
             let now = carried(map, rel);
@@ -187,7 +221,10 @@ impl Plan<'_> {
             let named = lines.remove(&now).unwrap_or_default();
             let text = fs::read_to_string(self.abs(rel)).unwrap_or_default();
             let written = with_lines(&text, &named);
-            let (written, changes) = self.linked(&written, (rel, &now), (&landing, &made, &whole));
+            let (written, mut changes) =
+                self.linked(&written, (rel, &now), (&landing, &made, &whole));
+            let dir = now.rsplit_once('/').map_or("", |(dir, _)| dir);
+            let written = followed(&written, dir, &lists, &mut changes);
             if untouched {
                 let stale = changes.len();
                 if stale > 0 {
@@ -219,6 +256,7 @@ impl Plan<'_> {
             steps.extend(edit(&now, &text, &with_lines(&text, &named)));
         }
         steps.extend(self.points(&landing, &archive, out));
+        steps.extend(splits.iter().map(Split::step));
         Ok(steps)
     }
 
@@ -257,7 +295,7 @@ impl Plan<'_> {
     /// Whether `now` is the current place of one of the records `keys`, in any shift or plan.
     fn is_kept_at(&self, now: &str, keys: &[&str]) -> bool {
         keys.iter().any(|key| {
-            let path = self.site.table().path_at(super::LAYOUT_VERSION, key);
+            let path = self.place_of(key);
             path.is_some_and(|p| super::glob_match(p, now))
         })
     }
@@ -272,7 +310,10 @@ impl Plan<'_> {
             .map(crate::paths::shown)
             .collect();
         for rel in &landing.files {
-            if !rel.ends_with("punch-list.md") || landing.untouched(rel, archive) {
+            let is_list = [ONE_FILE_LIST, CONTRACT_FILE]
+                .iter()
+                .any(|name| rel.ends_with(name));
+            if !is_list || landing.untouched(rel, archive) {
                 continue;
             }
             homes.extend(ordered_homes(
@@ -291,7 +332,7 @@ impl Plan<'_> {
         let lists: Vec<String> = self
             .shift_folders()
             .iter()
-            .map(|f| format!("{f}/punch-list.md"))
+            .flat_map(|f| [ONE_FILE_LIST, CONTRACT_FILE].map(|name| format!("{f}/{name}")))
             .collect();
         Ok(if self.shares(&lists)? {
             ".".to_owned()

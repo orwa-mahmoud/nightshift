@@ -105,7 +105,7 @@ impl Night {
     }
 
     fn text(&self, rel: &str) -> String {
-        fs::read_to_string(self.at(rel)).unwrap_or_default()
+        crate::support::read_record(self.at(rel)).unwrap_or_default()
     }
 
     fn rule(&self, key: &str, value: serde_json::Value) {
@@ -255,7 +255,7 @@ fn watchmen(project: &Path) -> Vec<u32> {
 
 fn agents(person: &Person) {
     for cli in ["claude", "codex"] {
-        fs::write(person.home.join("cli").join(cli), AGENT).expect("the CLI");
+        crate::support::write_record(person.home.join("cli").join(cli), AGENT).expect("the CLI");
     }
 }
 
@@ -394,7 +394,7 @@ fn the_owners_next_turn_brings_back_one_watchman_that_revives_the_same_shift() {
 
     // The session stops again, its last tool call long ago.
     n.file("runtime/.shift-pulse", &format!("1000000000 {SESSION}\n"));
-    let launches = || fs::read_to_string(n.0.home.join("launches")).unwrap_or_default();
+    let launches = || crate::support::read_record(n.0.home.join("launches")).unwrap_or_default();
     until("the shift is not revived", || !launches().is_empty());
     until("the worker does not hold the shift", || {
         nightshift_infra::pulse::owner_ok(&n.site(), SESSION)
@@ -511,10 +511,10 @@ fn a_coordinator_whose_subagents_have_their_items_is_held_for_one_that_can_start
     let held = |name: &str, list: &str| {
         let n = Night::new(name, list);
         let transcript = n.0.f.project.join("t.jsonl");
-        fs::write(&transcript, "{\"type\":\"user\"}\n").expect("the transcript");
+        crate::support::write_record(&transcript, "{\"type\":\"user\"}\n").expect("the transcript");
         let beside = n.0.f.project.join("t/subagents");
         fs::create_dir_all(&beside).expect("the subagents' folder");
-        fs::write(
+        crate::support::write_record(
             beside.join("agent-a1.jsonl"),
             "{\"type\":\"assistant\",\"isSidechain\":true,\"message\":{\"stop_reason\":\"tool_use\"}}\n",
         )
@@ -633,7 +633,7 @@ fn revived_from_another_agents_app(name: &str, app_copy: &str, host: &str, resum
 
     end_worker(&person, SHIFT);
     person.f.file(&pulse, &format!("1000000000 {SESSION}\n"));
-    let launches = || fs::read_to_string(person.home.join("launches")).unwrap_or_default();
+    let launches = || crate::support::read_record(person.home.join("launches")).unwrap_or_default();
     until("the worker was not revived", || {
         launches().lines().count() > 1
     });
@@ -676,7 +676,7 @@ fn a_codex_worker_is_revived_whichever_agents_copy_opened_the_app() {
 fn a_shift_is_revived_and_resumed_on_the_connection_it_was_started_on() {
     let person = Person::new("revive-connection", &[CLAUDE_COPY]);
     agents(&person);
-    fs::write(
+    crate::support::write_record(
         person.home.join("config/nightshift/agents.json"),
         r#"{"version":1,"hosts":{"claude":{"connections":{"work":{"environment":{"WORK_REGION":"eu"}}}}}}"#,
     )
@@ -719,7 +719,7 @@ fn a_shift_is_revived_and_resumed_on_the_connection_it_was_started_on() {
     until("the worker was not revived", || env.is_file());
     let on_its_connection = || {
         until("its environment is whole", || {
-            fs::read_to_string(&env).is_ok_and(|t| t.contains("WORK_REGION=eu"))
+            crate::support::read_record(&env).is_ok_and(|t| t.contains("WORK_REGION=eu"))
         });
     };
     on_its_connection();

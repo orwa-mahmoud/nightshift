@@ -10,6 +10,7 @@ import type { ProjectsResponse } from "../contracts/projects.js";
 import type { ProjectRemoval, PurgeRefused, PurgeResponse } from "../contracts/removal.js";
 import { PURGE_REFUSALS, REMOVAL_PATHS, REMOVAL_WHY_NOT } from "../contracts/removal.js";
 import { call, coreBinary, nsChildEnv, personEnv, pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
+import { CONTRACT } from "./support/lists.js";
 
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
 /** What the sample project's shift leaves while it is at work. */
@@ -184,7 +185,7 @@ describe("deleting a project's Nightshift files from the app", () => {
     } finally {
       await chmod(held, 0o700);
     }
-    expect(await exists(join(held, "punch-list.md"))).toBe(true);
+    expect(await exists(join(held, CONTRACT))).toBe(true);
     expect(await listed()).toEqual([project]);
     expect((await removal()).records).toBe(records);
 

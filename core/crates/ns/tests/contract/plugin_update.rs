@@ -29,7 +29,7 @@ struct Updated {
 impl Updated {
     fn new(host: &'static str) -> Self {
         let f = Fixture::new(&format!("plugin-update-{host}"));
-        f.file("state-version", "4\n");
+        f.file("state-version", "5\n");
         f.file("rules.json", RULES);
         f.file("runtime/work-mode", "artifact\n");
         f.file(
@@ -45,9 +45,10 @@ impl Updated {
         fs::create_dir_all(u.f.project.join(".nightshift/shifts/night/inbox")).expect("an inbox");
         let copy = u.copy();
         copy_tree(&plugin_root(), &copy, &|_| false);
-        fs::write(copy.join("runtime/core-locations"), "bin/ns\n").expect("no core beside it");
+        crate::support::write_record(copy.join("runtime/core-locations"), "bin/ns\n")
+            .expect("no core beside it");
         let platform = nightshift_infra::core_release::platform().expect("a known platform");
-        fs::write(
+        crate::support::write_record(
             copy.join("runtime/core-release.tsv"),
             format!(
                 "version\t{NEW}\nsource\tfile:///nowhere/{{version}}\nasset\t{platform}\tns-new\t{}\n",
@@ -56,13 +57,13 @@ impl Updated {
         )
         .expect("the release it names");
         match host {
-            "claude" => fs::write(
+            "claude" => crate::support::write_record(
                 u.home(".claude/plugins/installed_plugins.json"),
                 serde_json::json!({ "plugins": { "nightshift@nightshift": [{ "installPath": copy }] } })
                     .to_string(),
             )
             .expect("Claude Code's record"),
-            "codex" => fs::write(
+            "codex" => crate::support::write_record(
                 u.home(".codex/config.toml"),
                 "[plugins.\"nightshift@nightshift\"]\nenabled = true\n",
             )
@@ -88,7 +89,8 @@ impl Updated {
     }
 
     fn publish(&self, core: &str) {
-        fs::write(self.home("release/99.0.0/ns-new"), core).expect("the core is published");
+        crate::support::write_record(self.home("release/99.0.0/ns-new"), core)
+            .expect("the core is published");
     }
 
     /// `looks` of the watchman the old copy started, which the update has removed. Its exit code.
@@ -114,7 +116,7 @@ impl Updated {
     }
 
     fn log(&self) -> String {
-        fs::read_to_string(
+        crate::support::read_record(
             self.f
                 .project
                 .join(".nightshift/shifts/night/runtime/shift-log.md"),
@@ -131,7 +133,7 @@ impl Updated {
         fs::read_dir(dir)
             .into_iter()
             .flatten()
-            .filter_map(|e| fs::read_to_string(e.ok()?.path()).ok())
+            .filter_map(|e| crate::support::read_record(e.ok()?.path()).ok())
             .filter(|t| t.contains(words))
             .map(|t| nightshift_domain::record::get(&t, "status"))
             .collect()
@@ -144,7 +146,7 @@ fn the_watchman_brings_the_core_of_an_updated_plugin_and_goes_over_to_it() {
         let u = Updated::new(host);
         u.publish(CORE);
         assert_eq!(u.watch("3"), 0, "{host}: {}", u.log());
-        let ran = fs::read_to_string(u.home("new-core")).unwrap_or_default();
+        let ran = crate::support::read_record(u.home("new-core")).unwrap_or_default();
         let copy = nightshift_infra::paths::resolved(u.copy()).expect("the copy is there");
         assert!(
             ran.contains(&format!("{} watchman --host {host}", copy.display())),

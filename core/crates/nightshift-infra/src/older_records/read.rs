@@ -87,7 +87,7 @@ pub(super) fn waiting(site: &Site, known: &[ShiftAt]) -> Vec<Waiting> {
     let mut out: Vec<Waiting> = plans::waiting(site)
         .into_iter()
         .map(|w| Waiting {
-            text: fs::read_to_string(w.list(site)).unwrap_or_default(),
+            text: crate::punch_file::read(&w.list(site)).unwrap_or_default(),
             place: super::plan_name(site, &w.key),
             key: w.key,
         })

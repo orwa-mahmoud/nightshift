@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+pub use crate::lists::{first_file, read_record, write_record};
+
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 /// Remove a test's file or folder; one already gone is fine, anything else fails the test.
@@ -116,6 +118,45 @@ pub fn native_only(path: &Path) -> bool {
         || path.ends_with(".config/nightshift/machine-id")
         || path.ends_with(".config/nightshift/hooks-seen")
         || path.contains(".local/share/nightshift/sessions/")
+}
+
+/// Whether `path` is one of the files a list is kept in, now or as a recorded shell function kept
+/// it, or the home page drawn from them. A comparison with one reads the list with [`list_in`].
+#[must_use]
+pub fn of_a_list(path: &Path) -> bool {
+    path.ends_with("punch-list.md")
+        || path.ends_with(nightshift_domain::list_files::CONTRACT_FILE)
+        || path.ends_with("README.md")
+        || path.parent().is_some_and(|dir| dir.ends_with("items"))
+}
+
+/// Keep the list in `folder` in one file, as the recorded shell functions read and wrote it.
+pub fn as_one_file(folder: &Path) {
+    let list = folder.join("punch-list.md");
+    let text = read_record(&list).expect("the list reads");
+    fs::remove_dir_all(folder.join("items")).expect("its items go");
+    for drawn in [nightshift_domain::list_files::CONTRACT_FILE, "README.md"] {
+        fs::remove_file(folder.join(drawn)).expect("its page goes");
+    }
+    fs::write(&list, text).expect("the list is one file");
+}
+
+/// The list in `folder`, as one text without its blank lines, however it is kept.
+#[must_use]
+pub fn list_in(folder: &Path) -> Option<String> {
+    let text = read_record(folder.join("punch-list.md")).ok()?;
+    let lines: Vec<&str> = text.lines().filter(|l| !l.is_empty()).collect();
+    Some(lines.join("\n"))
+}
+
+/// `text` with the id in the name of each item's file read as `<id>`, for a test in which each side
+/// gives an item an id of its own.
+#[must_use]
+pub fn item_files_read_as_one(text: &str) -> String {
+    regex::Regex::new(r"\b([0-9]{2,}-[a-z0-9-]*-)[a-z][a-z0-9]{3}\.md")
+        .expect("compiles")
+        .replace_all(text, "$1<id>.md")
+        .into_owned()
 }
 
 #[test]
@@ -486,8 +527,23 @@ impl Fixture {
         };
         fs::create_dir_all(path.parent().expect("a file has a folder"))
             .expect("the folder is created");
+        if path.ends_with("punch-list.md") && self.item_files() {
+            write_record(&path, text).expect("the list is written");
+            return;
+        }
         fs::write(path, text).expect("the file is written");
     }
+
+    /// Whether the fixture's layout keeps a list as a contract and a file for each item.
+    fn item_files(&self) -> bool {
+        fs::read_to_string(self.project.join(".nightshift/state-version"))
+            .is_ok_and(|v| v.trim() == nightshift_domain::layout::LAYOUT_VERSION.to_string())
+    }
+}
+
+/// Whether the record `path` is there; a list, written `…/punch-list.md`, in either way it is kept.
+pub fn has_record(path: impl AsRef<Path>) -> bool {
+    first_file(path.as_ref()).is_file()
 }
 
 impl Drop for Fixture {

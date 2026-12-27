@@ -29,7 +29,7 @@ pub fn settle(site: &Site) {
     };
     let kept = site
         .path("punch-list")
-        .map(fs::read_to_string)
+        .map(|list| crate::punch_file::read(&list))
         .transpose()
         .and_then(|text| text.map_or(Ok(()), |text| record(&seen, &list_view(&text))));
     if let Err(e) = kept {
@@ -53,7 +53,10 @@ pub fn rewriting_paths<E>(
         .strip_prefix(SHIFTS_FOLDER)
         .and_then(|below| below.strip_prefix('/')?.split_once('/'))
         .map(|(shift, _)| site.for_shift(shift))
-        .filter(|shift| shift.path("punch-list") == Some(site.state().root().join(rel)))
+        .filter(|shift| {
+            let list = crate::punch_file::list_of(&site.state().root().join(rel));
+            shift.path("punch-list") == Some(list)
+        })
         .filter(|shift| shift.path("list-seen").is_some_and(|seen| seen.is_file()));
     let Some(shift) = shift else {
         return write();
@@ -77,7 +80,7 @@ pub fn note(site: &Site) -> bool {
         return false;
     }
     let list = site.path("punch-list").filter(|p| is_plain_file(p));
-    let Some(text) = list.and_then(|p| fs::read_to_string(p).ok()) else {
+    let Some(text) = list.and_then(|p| crate::punch_file::read(&p).ok()) else {
         if !seen.is_file() {
             return false;
         }
@@ -103,7 +106,7 @@ pub fn note(site: &Site) -> bool {
     let summary: Vec<String> = changes
         .iter()
         .filter_map(|(kind, label)| match kind.as_str() {
-            "contract" => Some("the contract above ## Items changed".to_owned()),
+            "contract" => Some("the contract changed".to_owned()),
             "added" | "removed" | "reworded" => Some(format!("{kind} \"{label}\"")),
             _ => None,
         })

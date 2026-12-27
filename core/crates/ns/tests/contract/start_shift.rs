@@ -51,10 +51,11 @@ fn git(dir: &Path, args: &[&str]) {
 const PLAN: &str = "# Punch List — Night Work\n\n## Shift contract\n\nWork it.\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n";
 
 fn site(f: &Fixture) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("rules.json", TEMPLATE);
     f.file("plans/night-work/punch-list.md", PLAN);
-    std::fs::write(f.project.join(".gitignore"), ".nightshift/\n").expect("an ignore");
+    crate::support::write_record(f.project.join(".gitignore"), ".nightshift/\n")
+        .expect("an ignore");
     git(&f.project, &["init", "-q", "-b", "main"]);
     git(&f.project, &["config", "user.name", "Runner"]);
     git(&f.project, &["add", ".gitignore"]);
@@ -173,11 +174,11 @@ fn a_started_run_holds_the_plan_its_record_and_its_worktree() {
     assert!(!ns.join("plans/night-work").exists());
     assert!(ns.join("shifts/night-work/.plan-id").is_file(), "{text}");
     assert!(
-        std::fs::read_to_string(ns.join("shifts/night-work/punch-list.md"))
+        crate::support::read_record(ns.join("shifts/night-work/punch-list.md"))
             .is_ok_and(|t| t.contains("1. One."))
     );
-    let record =
-        std::fs::read_to_string(ns.join("shifts/night-work/plan-record.md")).unwrap_or_default();
+    let record = crate::support::read_record(ns.join("shifts/night-work/plan-record.md"))
+        .unwrap_or_default();
     assert!(
         record.contains("- started · Runner · ") && record.contains(" · shift night-work"),
         "{record}"
@@ -210,7 +211,7 @@ const NEWER: &str = "# Punch List — Night Work\n\n## Shift contract\n\nWork it
 
 /// The identity a plan or shift folder holds.
 fn identity(dir: &Path) -> String {
-    std::fs::read_to_string(dir.join(".plan-id")).unwrap_or_default()
+    crate::support::read_record(dir.join(".plan-id")).unwrap_or_default()
 }
 
 #[test]
@@ -246,7 +247,7 @@ fn a_new_plan_with_a_started_plans_title_is_a_shift_of_its_own() {
     let f = Fixture::new("sr-fresh");
     site(&f);
     let ns = f.project.join(".nightshift");
-    let read = |file: &str| std::fs::read_to_string(ns.join(file)).unwrap_or_default();
+    let read = |file: &str| crate::support::read_record(ns.join(file)).unwrap_or_default();
     start(&f);
     let worked =
         read("shifts/night-work/punch-list.md").replace("- [ ] **1. One.**", "- [x] **1. One.**");
@@ -278,13 +279,14 @@ fn a_plan_edited_while_start_reads_it_is_never_lost() {
     // The lock Start takes for the move is held, as by an edit being saved: nothing moves.
     let lock = ns.join("runtime/.lock.d");
     std::fs::create_dir_all(&lock).expect("the lock folder");
-    std::fs::write(lock.join("pid"), format!("{}\n", std::process::id())).expect("the holder");
+    crate::support::write_record(lock.join("pid"), format!("{}\n", std::process::id()))
+        .expect("the holder");
     let out = start_shift(&f, &args(&["--plan", "Night Work"])(&f.project));
     let text = String::from_utf8_lossy(&out.stdout).into_owned();
     assert_eq!(out.status.code(), Some(1), "{text}");
     assert!(text.contains("refuse lock "), "{text}");
     assert_eq!(
-        std::fs::read_to_string(ns.join("plans/night-work/punch-list.md")).unwrap_or_default(),
+        crate::support::read_record(ns.join("plans/night-work/punch-list.md")).unwrap_or_default(),
         PLAN
     );
     assert!(!ns.join("shifts/night-work").exists(), "{text}");
@@ -299,9 +301,9 @@ fn a_move_cut_short_is_settled_before_start_goes_on() {
     // and the journal are left.
     let partial = ns.join("shifts/.moving-night-work");
     std::fs::create_dir_all(&partial).expect("the partial copy");
-    std::fs::write(partial.join("punch-list.md"), "# Punch").expect("a partial file");
+    crate::support::write_record(partial.join("punch-list.md"), "# Punch").expect("a partial file");
     std::fs::create_dir_all(ns.join("runtime/moves")).expect("the journals");
-    std::fs::write(
+    crate::support::write_record(
         ns.join("runtime/moves/night-work.move"),
         format!(
             "from={}\nto={}\n",
@@ -318,7 +320,7 @@ fn a_move_cut_short_is_settled_before_start_goes_on() {
         "{text}"
     );
     assert!(
-        ns.join("shifts/night-work/punch-list.md").is_file(),
+        crate::support::has_record(ns.join("shifts/night-work/punch-list.md")),
         "{text}"
     );
     assert!(!ns.join("runtime/moves/night-work.move").exists(), "{text}");
@@ -336,7 +338,7 @@ fn a_project_on_layout_3_is_refused_with_the_migration_command() {
     assert!(text.contains("ns migrate-state --apply"), "{text}");
     assert!(f
         .project
-        .join(".nightshift/plans/night-work/punch-list.md")
+        .join(".nightshift/plans/night-work/contract.md")
         .is_file());
 }
 
@@ -435,7 +437,7 @@ fn a_plan_waits_where_it_is_while_the_git_folder_is_closed() {
     assert!(!out.status.success(), "{text}");
     assert!(text.contains("--add-dir .git"), "{text}");
     assert!(
-        ns.join("plans/night-work/punch-list.md").is_file(),
+        crate::support::has_record(ns.join("plans/night-work/punch-list.md")),
         "{text}"
     );
     assert!(!ns.join("shifts/night-work").exists(), "{text}");
@@ -454,7 +456,7 @@ fn a_plan_with_no_open_item_stays_where_it_waits() {
         "{text}"
     );
     assert_eq!(
-        std::fs::read_to_string(ns.join("plans/night-work/punch-list.md")).unwrap_or_default(),
+        crate::support::read_record(ns.join("plans/night-work/punch-list.md")).unwrap_or_default(),
         empty
     );
     assert!(!ns.join("shifts/night-work").exists(), "{text}");
@@ -477,7 +479,7 @@ fn starts_at_the_same_instant_move_the_plan_once() {
         .count();
     assert_eq!(moved, 1, "{texts:#?}");
     assert!(
-        ns.join("shifts/night-work/punch-list.md").is_file()
+        crate::support::has_record(ns.join("shifts/night-work/punch-list.md"))
             && !ns.join("plans/night-work").exists(),
         "{texts:#?}"
     );
@@ -492,7 +494,7 @@ fn a_move_still_under_way_is_not_settled_by_another_start() {
     let partial = ns.join("shifts/.moving-night-work");
     std::fs::create_dir_all(&partial).expect("the copy being made");
     std::fs::create_dir_all(ns.join("runtime/moves")).expect("the journals");
-    std::fs::write(
+    crate::support::write_record(
         ns.join("runtime/moves/night-work.move"),
         format!(
             "from={}\nto={}\n",
@@ -504,7 +506,8 @@ fn a_move_still_under_way_is_not_settled_by_another_start() {
     // The Start that makes the copy holds the site lock.
     let lock = ns.join("runtime/.lock.d");
     std::fs::create_dir_all(&lock).expect("the lock folder");
-    std::fs::write(lock.join("pid"), format!("{}\n", std::process::id())).expect("the holder");
+    crate::support::write_record(lock.join("pid"), format!("{}\n", std::process::id()))
+        .expect("the holder");
     let text = start(&f);
     assert!(text.contains("refuse lock "), "{text}");
     assert!(partial.is_dir(), "the copy under way was removed: {text}");

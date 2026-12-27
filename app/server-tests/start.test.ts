@@ -5,7 +5,7 @@ import { API_PATHS, AUTH } from "../contracts/api.js";
 import { EVENT_TYPES } from "../contracts/events.js";
 import type { ProjectsResponse } from "../contracts/projects.js";
 import { START_PATHS, type StartCommandResponse } from "../contracts/start.js";
-import { nextEvent, removeFolder, startServer, temporaryFolder, WATCH_START_MS, type RunningServer } from "./support/server.js";
+import { nextEvent, removeFolder, startServer, temporaryFolder, heardOnceWritten, type RunningServer } from "./support/server.js";
 
 const getProjects = async (app: RunningServer): Promise<ProjectsResponse> => {
   const response = await fetch(`${app.url}${API_PATHS.projects}`, { headers: { [AUTH.headerName]: app.key } });
@@ -23,7 +23,7 @@ describe("the running app", () => {
     root = await temporaryFolder("nightshift-app-");
     projectPath = join(root, "work", "api");
     await mkdir(join(projectPath, ".nightshift", "shifts"), { recursive: true });
-    await writeFile(join(projectPath, ".nightshift", "state-version"), "4\n");
+    await writeFile(join(projectPath, ".nightshift", "state-version"), "5\n");
     const config = join(root, "config");
     await mkdir(join(config, "nightshift"), { recursive: true });
     listPath = join(config, "nightshift", "projects.md");
@@ -62,12 +62,10 @@ describe("the running app", () => {
   });
 
   it("streams a changed record to the screen", async () => {
-    const changed = ".nightshift/shifts/punch-list.md";
+    const changed = ".nightshift/shifts/contract.md";
     // The watch may first report the folders this test just created; wait for the record itself.
     const stream = await nextEvent(app, (event) => event.type === EVENT_TYPES.recordsChanged && event.paths.includes(changed));
-    await new Promise((resolve) => setTimeout(resolve, WATCH_START_MS));
-    await writeFile(join(projectPath, changed), "# Punch List — test\n");
-    const event = await stream.event;
+    const event = await heardOnceWritten(stream.event, () => writeFile(join(projectPath, changed), "# Punch List — test\n"));
     stream.close();
     expect(event.type).toBe(EVENT_TYPES.recordsChanged);
   });
@@ -75,11 +73,9 @@ describe("the running app", () => {
   it("shows a project added to the list without a restart", async () => {
     const added = join(root, "work", "web");
     await mkdir(join(added, ".nightshift"), { recursive: true });
-    await writeFile(join(added, ".nightshift", "state-version"), "4\n");
+    await writeFile(join(added, ".nightshift", "state-version"), "5\n");
     const stream = await nextEvent(app, (event) => event.type === EVENT_TYPES.projectsChanged);
-    await new Promise((resolve) => setTimeout(resolve, WATCH_START_MS));
-    await writeFile(listPath, `${projectPath}\n${added}\n`);
-    await stream.event;
+    await heardOnceWritten(stream.event, () => writeFile(listPath, `${projectPath}\n${added}\n`));
     stream.close();
     // An announcement may belong to the list written before the app started; read until it settles.
     const deadline = Date.now() + 5_000;

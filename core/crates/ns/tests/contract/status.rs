@@ -42,7 +42,7 @@ pub fn now() -> u64 {
 
 /// A run with every record status reads.
 pub fn full(f: &Fixture) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("rules.json", TEMPLATE);
     f.file("shifts/night/punch-list.md", LIST);
     f.file("shifts/night/runtime/.shift-armed", "");
@@ -211,7 +211,7 @@ fn status_reports_a_shift_as_the_shell_does() {
     };
     night("st-artifact", &artifact, &[]);
     let bare = |f: &Fixture| {
-        f.file("state-version", "4\n");
+        f.file("state-version", "5\n");
         f.file(
             "shifts/night/punch-list.md",
             "## Items\n\n- [ ] **1. Only.**\n",
@@ -241,7 +241,7 @@ fn status_reads_other_layouts_as_the_shell_does() {
     };
     compare_writes_as("status", "st-legacy", legacy, project_args(&[]), &normal);
     let two = |f: &Fixture| {
-        f.file("state-version", "4\n");
+        f.file("state-version", "5\n");
         f.file(
             "shifts/a/punch-list.md",
             "## Items\n\n- [ ] **1. a first.**\n",
@@ -270,7 +270,7 @@ fn status_reads_other_layouts_as_the_shell_does() {
         &normal,
     );
     let none = |f: &Fixture| {
-        f.file("state-version", "4\n");
+        f.file("state-version", "5\n");
         std::fs::create_dir_all(f.project.join(".nightshift/shifts")).expect("runs");
     };
     compare_writes_as("status", "st-no-runs", none, project_args(&[]), &normal);
@@ -309,7 +309,7 @@ fn a_session_that_stopped_while_the_clock_ran_ahead_is_not_at_work() {
 #[test]
 fn a_watchman_to_replace_is_started_for_its_own_shift() {
     let f = Fixture::new("st-replace");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     for shift in ["day", "night"] {
         f.file(&format!("shifts/{shift}/punch-list.md"), ALL_DONE);
     }
@@ -325,7 +325,7 @@ fn a_watchman_to_replace_is_started_for_its_own_shift() {
 #[test]
 fn a_shift_with_every_item_done_reads_finished_though_nobody_ended_it() {
     let f = Fixture::new("st-unended");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("shifts/night/punch-list.md", ALL_DONE);
     let standing = || {
         let all = shifts::all(&f.project).expect("the shifts read");
@@ -357,7 +357,7 @@ fn a_shift_with_every_item_done_reads_finished_though_nobody_ended_it() {
 #[test]
 fn a_finished_shift_names_the_evidence_it_lacks_in_its_status_and_on_its_page() {
     let f = Fixture::new("st-no-evidence");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file(
         "shifts/night/punch-list.md",
         &ALL_DONE.replace(
@@ -399,7 +399,7 @@ fn a_finished_shift_names_the_evidence_it_lacks_in_its_status_and_on_its_page() 
 #[test]
 fn a_shift_whose_list_has_no_title_is_called_by_its_own_name_live_and_filed() {
     let f = Fixture::new("st-untitled");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("shifts/night/punch-list.md", ALL_DONE);
     f.file("archive/dawn/punch-list.md", ALL_DONE);
     for folder in ["shifts/night", "archive/dawn"] {

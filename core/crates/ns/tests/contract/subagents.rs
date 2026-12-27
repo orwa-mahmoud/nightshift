@@ -20,10 +20,10 @@ fn session(f: &Fixture, agents: &[(&str, &str, serde_json::Value)]) -> PathBuf {
     let dir = f.project.join(".home/.claude/projects/night");
     let transcript = dir.join("s1.jsonl");
     std::fs::create_dir_all(dir.join("s1/subagents")).expect("a folder");
-    std::fs::write(&transcript, "{\"type\":\"user\"}\n").expect("the transcript");
+    crate::support::write_record(&transcript, "{\"type\":\"user\"}\n").expect("the transcript");
     for (id, began, last) in agents {
         let first = serde_json::json!({ "type": "user", "timestamp": began, "message": { "role": "user", "content": "Work item one." } });
-        std::fs::write(
+        crate::support::write_record(
             dir.join(format!("s1/subagents/agent-{id}.jsonl")),
             format!("{first}\n{last}\n"),
         )
@@ -167,7 +167,7 @@ fn a_subagent_the_shift_was_not_told_of_counts_among_its_agents_as_one_nobody_na
 #[test]
 fn a_silent_conversation_is_there_while_a_subagent_of_it_works_and_gone_once_its_process_is() {
     let f = Fixture::new("subagents-session-gone");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("shifts/night/punch-list.md", "# Punch List — night\n");
     f.file("shifts/night/runtime/.shift-armed", "");
     let working = serde_json::json!({ "type": "assistant", "timestamp": "2026-12-18T05:01:00.000Z", "message": { "role": "assistant", "stop_reason": "tool_use", "content": [{ "type": "tool_use", "name": "Bash" }] } });
@@ -251,7 +251,7 @@ fn a_declared_subagent_is_the_items_agent_until_it_stops_and_one_out_of_usage_le
     );
     assert!(agents::running(&site, "night-builder-aa11"), "at work");
     let log =
-        || std::fs::read_to_string(site.path("shift-log").expect("its path")).expect("the log");
+        || crate::support::read_record(site.path("shift-log").expect("its path")).expect("the log");
     assert!(log().contains("Builder of item aa11 started (subagent a1b2c3, worktree "));
 
     stop(&f, "a1b2c3", &transcript);

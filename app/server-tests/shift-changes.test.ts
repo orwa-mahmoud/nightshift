@@ -9,6 +9,7 @@ import { PERSON_CLICK_HEADER } from "../contracts/delegation.js";
 import type { ShiftActionReceipt, ShiftDetail } from "../contracts/shifts.js";
 import { SHIFT_ERROR_CODES, SHIFT_OUTCOMES, SHIFT_PATHS } from "../contracts/shifts.js";
 import { coreBinary, fakeAgentPath, personEnv, pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
+import { writeList } from "./support/lists.js";
 
 const HOUR_S = 3600;
 const DAEMONS = { rule: "elevation.daemons.policy", value: "allow", scope: "shift" };
@@ -40,9 +41,9 @@ describe("changing a running shift from the app", () => {
     project = join(root, "harbor");
     ends = Math.floor(Date.now() / 1000) + HOUR_S;
     await mkdir(file("runtime"), { recursive: true });
-    await writeFile(join(project, ".nightshift", "state-version"), "4\n");
+    await writeFile(join(project, ".nightshift", "state-version"), "5\n");
     await writeFile(join(project, ".nightshift", "rules.json"), '{"elevation": {"daemons": {"policy": "deny"}}}\n');
-    await writeFile(file("punch-list.md"), "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n");
+    await writeList(file("."), "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n");
     await writeFile(file("runtime/.shift-armed"), "");
     await writeFile(file("runtime/deadline"), `${String(ends)}\n`);
     const config = await registerProjects(root, [project]);

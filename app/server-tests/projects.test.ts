@@ -5,6 +5,7 @@ import type { AddProjectResponse, FolderListing, FoundProjectsResponse, MigrateR
 import { ADD_OUTCOMES, FOLDER_FILES_PARAM, PROJECT_PATHS } from "../contracts/projects.js";
 import { SHIFT_PATHS } from "../contracts/shifts.js";
 import { call as callServer, pluginRoot, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
+import { readList } from "./support/lists.js";
 
 describe("adding projects from the app", () => {
   let root: string;
@@ -15,7 +16,7 @@ describe("adding projects from the app", () => {
   beforeEach(async () => {
     root = await temporaryFolder("nightshift-projects-");
     await mkdir(join(root, "work", "harbor", ".nightshift"), { recursive: true });
-    await writeFile(join(root, "work", "harbor", ".nightshift", "state-version"), "4\n");
+    await writeFile(join(root, "work", "harbor", ".nightshift", "state-version"), "5\n");
     await mkdir(join(root, "work", "fresh"), { recursive: true });
     await mkdir(join(root, "work", ".hidden"), { recursive: true });
     const env = { HOME: root, XDG_CONFIG_HOME: join(root, "config"), NIGHTSHIFT_PLUGIN_ROOT: pluginRoot };
@@ -76,7 +77,7 @@ describe("adding projects from the app", () => {
     expect(preview).toMatchObject({ done: false, able: true, atWork: [], project: { state: "older" } });
     expect(preview.moves).toBeGreaterThan(0);
     expect(await migrate(true)).toMatchObject({ done: true, project: { state: "ready" } });
-    expect(await readFile(join(state, "shifts", "night", "punch-list.md"), "utf8")).toContain("**1. One.**");
+    expect(await readList(join(state, "shifts", "night"))).toContain("**1. One.**");
   });
 
   it("counts the decisions an old list holds in a preview, and gives each a file once told to", async () => {

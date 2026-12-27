@@ -2,7 +2,6 @@
 //! records are in, another conversation of the project runs every call and ends every turn. A shift
 //! nobody is at work on is off once it is stopped.
 
-use std::fs;
 use std::path::Path;
 
 use nightshift_infra::workspace::LINK_FILE;
@@ -15,7 +14,7 @@ const OPEN: &str = "# Punch List — night\n\n## Items\n\n- [ ] **1. Open one.**
 /// A shift that conversation `s1` works.
 fn shift(name: &str) -> Fixture {
     let f = Fixture::new(name);
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("rules.json", r#"{"forbiddenCommands":"git .*push"}"#);
     f.file("shifts/night/punch-list.md", OPEN);
     f.file("shifts/night/runtime/.shift-armed", "");
@@ -88,7 +87,7 @@ fn records_of_a_newer_nightshift_limit_only_the_shifts_own_conversation() {
 #[test]
 fn a_records_link_that_names_no_folder_limits_nobody() {
     let f = shift("others-link");
-    fs::write(f.project.join(LINK_FILE), "").expect("the link is written");
+    crate::support::write_record(f.project.join(LINK_FILE), "").expect("the link is written");
     assert!(!refused(&f, "s2", "true"));
     assert!(!held(&f, "s2"));
 }
@@ -144,7 +143,7 @@ fn a_stopped_shift_nobody_is_at_work_on_is_off_at_once() {
     let said = stop(&f);
     assert!(said.contains("clocked out"), "{said}");
     assert!(!is_there(&f, ARMED));
-    assert!(is_there(&f, "shifts/night/punch-list.md"));
+    assert!(is_there(&f, "shifts/night/contract.md"));
     assert!(!refused(&f, "s2", "cat .nightshift/shifts/night/runtime/*"));
     assert!(!refused(&f, "s1", "cat .nightshift/shifts/night/runtime/*"));
 }
@@ -190,5 +189,8 @@ fn a_shift_starts_while_another_conversation_plans() {
     let (said, code) = crate::workspace_shift::start(&f);
     assert_eq!(code, 0, "{said}");
     let room = f.project.join(".nightshift/runtime/plan-room");
-    assert_eq!(fs::read_to_string(room).expect("the room is kept"), ROOM);
+    assert_eq!(
+        crate::support::read_record(room).expect("the room is kept"),
+        ROOM
+    );
 }

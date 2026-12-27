@@ -2,7 +2,6 @@
 //! it, every agent a punch list names with what it would work as, and the person's own characters.
 
 use std::fmt::Write as _;
-use std::fs;
 use std::io::Write as _;
 use std::path::PathBuf;
 
@@ -132,8 +131,8 @@ fn list(site: &Site, plan: Option<&str>) -> Result<String, String> {
             .path("punch-list")
             .ok_or("this layout keeps no punch list")?,
     };
-    let text =
-        fs::read_to_string(&file).map_err(|e| format!("reading {} failed: {e}", file.display()))?;
+    let text = nightshift_infra::punch_file::read(&file)
+        .map_err(|e| format!("reading {} failed: {e}", file.display()))?;
     let key = waiting.as_ref().map(|w| w.key.as_str());
     let (seen, misread) = casting::all(site, key, &text, None)?;
     let mut out = String::new();

@@ -1,5 +1,9 @@
 # Punch List — Rename the index
 
+<!-- nightshift:nav -->
+[Home](README.md) · [First item: 1. Rename the index to titles.md.](items/01-rename-the-index-to-titles-md-t5it.md)
+<!-- /nightshift:nav -->
+
 Date: 2026-12-02
 
 A plan waiting its turn. Commit locally, one conventional commit per item.
@@ -11,15 +15,3 @@ _None configured._
 ## Plan
 
 Rename the index to titles.md and point the reader at that name.
-
-## Items
-
-- [ ] **1. Rename the index to titles.md.** <!-- id: t5it -->
-  - The index file is titles.md.
-  - Verify: the reader opens titles.md.
-  - Commit: `refactor: rename the index to titles.md`
-
-- [ ] **2. Point the reader at the new name.** <!-- id: p6tr -->
-  - The one reader uses titles.md.
-  - Verify: the old name is not opened.
-  - Commit: `fix: point the reader at titles.md`

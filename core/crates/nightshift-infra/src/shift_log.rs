@@ -104,7 +104,7 @@ mod tests {
         let scratch = crate::scratch::Scratch::new(&std::env::temp_dir()).expect("a folder");
         let state = scratch.path().join(".nightshift");
         fs::create_dir_all(state.join("shifts/night/runtime")).expect("the shift");
-        fs::write(state.join("state-version"), "4\n").expect("the version");
+        fs::write(state.join("state-version"), "5\n").expect("the version");
         let site = Site::open(scratch.path(), Some("night".to_owned())).expect("the site opens");
         let log = site.path("shift-log").expect("its log");
         fs::write(&log, b"2026-12-25 01:00:00 \xb7 caf\xe9\n").expect("the damaged log");

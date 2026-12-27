@@ -641,7 +641,7 @@ mod tests {
         let watching = BTreeSet::from([root.clone(), of("shifts"), shift.clone()]);
         let moves = |place: &str| Following::moves_folders(&list, &watching, &[of(place)]);
 
-        assert!(!moves("shifts/night/punch-list.md"));
+        assert!(!moves("shifts/night/contract.md"));
         assert!(moves("rules.json"), "it may name another archive");
         std::fs::create_dir(of("shifts/dawn")).expect("another shift's folder is made");
         assert!(moves("shifts/dawn"));

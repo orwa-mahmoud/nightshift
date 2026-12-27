@@ -49,9 +49,9 @@ fn merges(wt: &Path) -> usize {
 /// The gates of both repositories and of the whole shift, written into the shift's punch list.
 fn gates(f: &Fixture) {
     let list = f.project.join(".nightshift/shifts/later/punch-list.md");
-    let text = fs::read_to_string(&list).expect("the list");
+    let text = crate::support::read_record(&list).expect("the list");
     let block = "## Gates\n\n- `check all`\n- api: `check api`\n- web: `check web`\n\n## Items";
-    fs::write(&list, text.replace("## Items", block)).expect("the gates");
+    crate::support::write_record(&list, text.replace("## Items", block)).expect("the gates");
 }
 
 #[test]
@@ -78,7 +78,7 @@ fn reviewed_work_is_merged_once_and_only_as_it_was_read() {
     );
     assert_eq!(code, 0, "{said}");
     ended(&runtime(&f, "builder-aa11"));
-    let told = fs::read_to_string(runtime(&f, "builder-aa11").join("worker-output.log"))
+    let told = crate::support::read_record(runtime(&f, "builder-aa11").join("worker-output.log"))
         .expect("what it was told");
     assert!(
         told.contains("Now do this: Name the file better."),
@@ -141,7 +141,8 @@ fn a_conflict_stays_in_its_repository_and_the_others_are_merged() {
     commit(&web, "b.txt", "a change");
     let own = place(&f, "", "api");
     commit(&own, "a.txt", "ours");
-    fs::write(own.join("unsaved.txt"), "mine\n").expect("unfinished work of the shift");
+    crate::support::write_record(own.join("unsaved.txt"), "mine\n")
+        .expect("unfinished work of the shift");
 
     let (said, code) = integrate(&f, &[]);
     assert_eq!(code, 1, "{said}");
@@ -166,7 +167,7 @@ fn a_conflict_stays_in_its_repository_and_the_others_are_merged() {
         "{said}"
     );
 
-    fs::write(own.join("a.txt"), "both\n").expect("settled");
+    crate::support::write_record(own.join("a.txt"), "both\n").expect("settled");
     git(&own, &["add", "a.txt"]);
     git(&own, &["commit", "-q", "--no-edit"]);
     let (said, code) = integrate(&f, &[]);
@@ -180,20 +181,20 @@ fn a_conflict_stays_in_its_repository_and_the_others_are_merged() {
 fn edits_left_for_the_coordinator_are_merged_as_they_were_reviewed() {
     let f = started("integrate-edits", REVIEWED);
     let list = f.project.join(".nightshift/shifts/later/punch-list.md");
-    let text = fs::read_to_string(&list).expect("the list");
-    fs::write(
+    let text = crate::support::read_record(&list).expect("the list");
+    crate::support::write_record(
         &list,
         text.replace("## Items", "## Run\n\n- Commits: coordinator\n\n## Items"),
     )
     .expect("the plan's choice");
     let (api, _) = built(&f);
-    let told = fs::read_to_string(runtime(&f, "builder-aa11").join("worker-output.log"))
+    let told = crate::support::read_record(runtime(&f, "builder-aa11").join("worker-output.log"))
         .expect("what it was told");
     assert!(told.contains("leave your changes uncommitted"), "{told}");
-    fs::write(api.join("a.txt"), "staged\n").expect("an edit");
+    crate::support::write_record(api.join("a.txt"), "staged\n").expect("an edit");
     git(&api, &["add", "a.txt"]);
-    fs::write(api.join("a.txt"), "staged, then more\n").expect("an edit");
-    fs::write(api.join("new.txt"), "new\n").expect("a new file");
+    crate::support::write_record(api.join("a.txt"), "staged, then more\n").expect("an edit");
+    crate::support::write_record(api.join("new.txt"), "new\n").expect("a new file");
     let index = git(&api, &["diff", "--cached"]);
     review(&f, "");
     assert_eq!(
@@ -215,16 +216,16 @@ fn edits_left_for_the_coordinator_are_merged_as_they_were_reviewed() {
     let (said, code) = integrate(&f, &[]);
     assert_eq!(code, 1, "{said}");
     assert!(said.contains("refuse api changed since"), "{said}");
-    fs::write(api.join("new.txt"), "new\n").expect("the new file");
+    crate::support::write_record(api.join("new.txt"), "new\n").expect("the new file");
     git(&api, &["add", "new.txt"]);
     git(&api, &[&by[..], &["-m", "the new file"]].concat());
     let receipt = f
         .project
         .join(".nightshift/shifts/later/receipts/01-one-aa11.md");
-    fs::write(&receipt, "# 1. One\n\nBuilt.\n").expect("the receipt");
+    crate::support::write_record(&receipt, "# 1. One\n\nBuilt.\n").expect("the receipt");
     let (said, code) = integrate(&f, &[]);
     assert_eq!(code, 0, "{said}");
-    let text = fs::read_to_string(&receipt).expect("the receipt");
+    let text = crate::support::read_record(&receipt).expect("the receipt");
     let row = text
         .lines()
         .find(|l| l.contains("the new file"))
@@ -272,8 +273,8 @@ fn a_worktree_is_free_to_go_once_its_item_is_merged_everywhere_and_ticked() {
     assert_eq!(code, 0, "{said}");
     assert_eq!(stands(), [waits(Pending::Tick), waits(Pending::Tick)]);
     let list = f.project.join(".nightshift/shifts/later/punch-list.md");
-    let text = fs::read_to_string(&list).expect("the list");
-    fs::write(&list, text.replace("- [ ]", "- [x]")).expect("ticked");
+    let text = crate::support::read_record(&list).expect("the list");
+    crate::support::write_record(&list, text.replace("- [ ]", "- [x]")).expect("ticked");
     let free = Decision::Remove {
         build_output: Vec::new(),
     };
@@ -297,7 +298,8 @@ fn work_still_being_built_or_read_is_not_merged_and_a_missing_review_is_named() 
     ns(&f, &["stop-shift", "--shift", "later-review-aa11"]);
     let (said, code) = integrate(&f, &["--without-review", "no reviewer is signed in"]);
     assert_eq!(code, 0, "{said}");
-    let log = fs::read_to_string(runtime(&f, "").join("shift-log.md")).expect("the shift log");
+    let log =
+        crate::support::read_record(runtime(&f, "").join("shift-log.md")).expect("the shift log");
     assert!(
         log.contains("merging the work of the Builder of item aa11 without its review: no reviewer is signed in"),
         "{log}"
@@ -387,7 +389,7 @@ fn the_morning_page_names_the_work_nobody_merged() {
     let begun = "- git merge not finished in ";
     assert!(page().contains(begun), "{}", page());
 
-    fs::write(own.join("a.txt"), "both").expect("the settled file");
+    crate::support::write_record(own.join("a.txt"), "both").expect("the settled file");
     git(&own, &["add", "a.txt"]);
     git(&own, &["commit", "-qm", "both"]);
     let settled = page();

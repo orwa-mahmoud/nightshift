@@ -129,7 +129,7 @@ describe("archiving a shift from its page", () => {
     stubFetch(({ url, method, body }) => {
       if (method === "POST") {
         posted.push({ url, body });
-        if (url.endsWith("/file")) return refused("Left as it is: punch-list.md is still in the shift");
+        if (url.endsWith("/file")) return refused("Left as it is: contract.md is still in the shift");
         if (url.endsWith("/problem-reports")) return Response.json(REPORT);
         if (url === "/api/chat/sessions") return Response.json({ id: "s1" });
         if (url === "/api/chat/sessions/s1/messages") return Response.json({ accepted: true });
@@ -143,7 +143,7 @@ describe("archiving a shift from its page", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Archive" }));
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Archive" }));
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Left as it is: punch-list.md is still in the shift");
+    expect(alert).toHaveTextContent("Left as it is: contract.md is still in the shift");
     expect(alert).toHaveTextContent("Still in its old place: day");
     await within(alert).findByRole("link", { name: "Report this problem" });
     await userEvent.click(within(alert).getByRole("button", { name: "Ask an agent to fix it" }));
@@ -154,7 +154,7 @@ describe("archiving a shift from its page", () => {
     const text = (posted[3]?.body as { text: string }).text;
     expect(text).toContain("day");
     expect(text).toContain("ns archive-receipts --shift day");
-    expect(text).toContain("Left as it is: punch-list.md is still in the shift");
+    expect(text).toContain("Left as it is: contract.md is still in the shift");
     expect(text).toContain("problem.report");
   });
 

@@ -42,7 +42,7 @@ const SNAGS: &str = "# Snag Log\n\n---\n\n- a drip · on item 2\n- fixed one · 
 /// holds records of its own.
 pub(crate) fn night(name: &str) -> Fixture {
     let f = Fixture::new(name);
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("rules.json", "{}\n");
     f.file("shifts/night/punch-list.md", LIST);
     f.file("shifts/night/.plan-id", "id=0011223344556677\n");
@@ -59,7 +59,7 @@ pub(crate) fn night(name: &str) -> Fixture {
     f.file("shifts/night/inbox/snag-log.md", SNAGS);
     f.file(
         "shifts/night/inbox/decisions/colour-ab12.md",
-        "---\nkind: decision\nrun: night\nitem: Item 2 — Paint\nstatus: open\ncreated: 2026-12-11 01:00\n---\n# Which colour?\n\nSee [the list](../../punch-list.md).\n",
+        "---\nkind: decision\nrun: night\nitem: Item 2 — Paint\nstatus: open\ncreated: 2026-12-11 01:00\n---\n# Which colour?\n\nSee [the list](../../contract.md).\n",
     );
     f.file(
         "shifts/night/inbox/decisions/brush-cd34.md",
@@ -126,7 +126,7 @@ pub(crate) fn state(f: &Fixture) -> PathBuf {
 
 pub(crate) fn read(f: &Fixture, rel: &str) -> String {
     let path = state(f).join(rel);
-    fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+    crate::support::read_record(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
 pub(crate) fn there(f: &Fixture, rel: &str) -> bool {
@@ -257,7 +257,8 @@ fn folder_filed(f: &Fixture, group: &str) {
     );
     assert!(snags.contains("- fixed one · fixed in abc123\n"));
     for page in [
-        "punch-list.md",
+        "contract.md",
+        "items/02-paint-bb22.md",
         "inbox/snag-log.md",
         "inbox/decisions/colour-ab12.md",
         "inbox/parking-lot.md",
@@ -269,7 +270,7 @@ fn folder_filed(f: &Fixture, group: &str) {
             f,
             &format!("archive/{group}/{page}"),
             if page == "README.md" {
-                &["../../punch-list.md"]
+                &["../../contract.md"]
             } else {
                 &[]
             },
@@ -326,7 +327,7 @@ fn a_shift_is_filed_whole_and_each_open_record_is_carried_once() {
 /// Archives a shift with every item done that nobody ended, as what the first try says to run.
 fn files_as_told(name: &str, armed: bool) {
     let f = Fixture::new(name);
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("rules.json", "{}\n");
     f.file(
         "shifts/night/punch-list.md",
@@ -358,7 +359,7 @@ fn files_as_told(name: &str, armed: bool) {
         let (out, code) = ns(&f, &words);
         assert_eq!(code, 0, "ns {command}: {out}");
     }
-    assert!(there(&f, "archive/night/punch-list.md") && !there(&f, "shifts/night"));
+    assert!(there(&f, "archive/night/contract.md") && !there(&f, "shifts/night"));
 }
 
 #[test]
@@ -433,7 +434,7 @@ fn open_work_in_another_script_is_carried_and_much_raw_data_is_named() {
     ns(&f, &["archive-receipts", "--shift", "night"]);
     let decisions: Vec<String> = fs::read_dir(state(&f).join("inbox/decisions"))
         .expect("the decisions were carried")
-        .map(|e| fs::read_to_string(e.expect("an entry").path()).expect("it reads"))
+        .map(|e| crate::support::read_record(e.expect("an entry").path()).expect("it reads"))
         .collect();
     for question in ["هل نحتفظ بالسجلات القديمة؟", "هل نحذف الصور؟"]
     {
@@ -459,7 +460,7 @@ impl Blocked {
         if as_folder {
             fs::create_dir(&path).expect("a folder in the way");
         } else {
-            fs::write(&path, "in the way").expect("a file in the way");
+            crate::support::write_record(&path, "in the way").expect("a file in the way");
         }
         Self(path)
     }
@@ -582,7 +583,7 @@ fn a_move_that_is_denied_leaves_the_folder_live_and_one_cut_after_it_is_settled(
         fs::set_permissions(&root, fs::Permissions::from_mode(m)).expect("the mode is set");
     };
     mode(0o555);
-    let denied = fs::write(root.join("probe"), "x").is_err();
+    let denied = crate::support::write_record(root.join("probe"), "x").is_err();
     let (out, code) = archive(&f);
     mode(0o755);
     if denied {
@@ -679,7 +680,7 @@ fn another_decision_under_the_same_name_is_left_alone() {
     let texts: Vec<String> = fs::read_dir(dir)
         .expect("the inbox")
         .filter_map(Result::ok)
-        .map(|e| fs::read_to_string(e.path()).expect("a decision"))
+        .map(|e| crate::support::read_record(e.path()).expect("a decision"))
         .collect();
     assert_eq!(texts.len(), 2);
     assert!(texts
@@ -765,7 +766,7 @@ fn still_ignored(f: &Fixture, repository: &Path, prefix: &str) {
     let ignore = plugin_root().join("skills/nightshift/references/templates/gitignore.txt");
     f.file(
         ".gitignore",
-        &fs::read_to_string(ignore).expect("the shipped rules"),
+        &crate::support::read_record(ignore).expect("the shipped rules"),
     );
     f.file(&format!("shifts/night/{ODD}"), "private\n");
     git(repository, &["add", "-A"]);
@@ -790,7 +791,7 @@ fn still_ignored(f: &Fixture, repository: &Path, prefix: &str) {
             .collect()
     };
     let shared = seen("shifts/night/");
-    assert!(shared.iter().any(|p| p == "punch-list.md"), "{shared:?}");
+    assert!(shared.iter().any(|p| p == "contract.md"), "{shared:?}");
     let (out, code) = archive(f);
     assert_eq!(code, 0, "{out}");
     // A project that shares its records ends the folder's name with the shift's own tag.
@@ -855,7 +856,8 @@ fn links_follow_a_shift_filed_deeper_than_it_was_live() {
     let (out, code) = archive(&f);
     assert_eq!(code, 0, "{out}");
     for page in [
-        "filed/old/night/punch-list.md",
+        "filed/old/night/contract.md",
+        "filed/old/night/items/02-paint-bb22.md",
         "filed/old/night/inbox/snag-log.md",
         "filed/old/night/inbox/decisions/colour-ab12.md",
         "filed/old/night/receipts/02-paint-bb22.md",
@@ -939,14 +941,14 @@ fn a_shift_nobody_ended_says_how_it_is_filed_for_good() {
     fs::remove_file(state(&f).join("shifts/night/runtime/.ended")).expect("it never ended");
     let (out, code) = archive(&f);
     assert_eq!(code, 0, "{out}");
-    assert!(there(&f, "shifts/night/punch-list.md"), "{out}");
+    assert!(there(&f, "shifts/night/contract.md"), "{out}");
     let stop = "ns stop-shift --shift night";
     assert!(out.contains(stop), "nothing says why it stayed: {out}");
     let (said, code) = ns(&f, &["stop-shift", "--shift", "night"]);
     assert_eq!(code, 0, "{said}");
     let (out, code) = archive(&f);
     assert_eq!(code, 0, "{out}");
-    assert!(there(&f, "archive/night/punch-list.md"), "{out}");
+    assert!(there(&f, "archive/night/contract.md"), "{out}");
     assert!(!there(&f, "shifts/night"), "{out}");
 }
 
@@ -964,8 +966,8 @@ fn a_shift_folder_that_holds_no_work_is_passed_over() {
     );
     let (out, code) = ns(&f, &["archive-receipts", "--carry-forward"]);
     assert_eq!(code, 0, "{out}");
-    assert!(there(&f, "archive/night/punch-list.md"), "{out}");
-    assert!(there(&f, "shifts/2026-12-12/punch-list.md"), "{out}");
+    assert!(there(&f, "archive/night/contract.md"), "{out}");
+    assert!(there(&f, "shifts/2026-12-12/contract.md"), "{out}");
 
     // One note in it, and there are two shifts to choose from.
     let f = night("whole-beside-note");
@@ -976,7 +978,7 @@ fn a_shift_folder_that_holds_no_work_is_passed_over() {
     let (out, code) = ns(&f, &["archive-receipts", "--carry-forward"]);
     assert_eq!(code, 2, "{out}");
     assert!(out.contains("2026-12-12 night"), "{out}");
-    assert!(there(&f, "shifts/night/punch-list.md"), "{out}");
+    assert!(there(&f, "shifts/night/contract.md"), "{out}");
 }
 
 /// A finished item whose receipt, evidence and drawings Nightshift keeps redrawing.
@@ -1152,7 +1154,7 @@ fn an_item_taken_into_a_plan_from_a_half_filed_shift_leaves_no_open_draft_beside
         .collect();
     // Its stopped item stays in the shift, and so does that one's draft.
     assert_eq!((taken.len(), open()), (1, before - 1), "{taken:?}");
-    assert!(taken[0].ends_with("punch-list.md#bb22)"), "{taken:?}");
+    assert!(taken[0].ends_with("items/01-paint-bb22.md)"), "{taken:?}");
 }
 
 #[test]

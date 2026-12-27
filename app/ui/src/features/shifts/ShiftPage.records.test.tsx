@@ -30,8 +30,9 @@ const shiftOf = (projectId: string, id: string, title: string, over: Partial<Shi
     ticked: 2,
     stopped: 1,
     closed: 0,
+    punchList: `${folder}/${filed ? "punch-list.md" : "contract.md"}`,
     items: [
-      { number: 1, id: "a1aa", title: `Write it for ${title}.`, state: ITEM_STATES.ticked, closing: null, receiptId: "01-write-it-a1aa", criteria: [], builder: null },
+      { number: 1, id: "a1aa", title: `Write it for ${title}.`, state: ITEM_STATES.ticked, closing: null, receiptId: "01-write-it-a1aa", ...(filed ? {} : { path: `${folder}/items/01-write-it-a1aa.md` }), criteria: [], builder: null },
       { number: 2, id: "b2bb", title: `Check it for ${title}.`, state: ITEM_STATES.ticked, closing: null, receiptId: "02-check-it-b2bb", criteria: [], builder: null },
       { number: 3, id: "c3cc", title: `Ship it for ${title}.`, state: ITEM_STATES.stopped, closing: null, receiptId: null, criteria: [], builder: null },
     ],
@@ -306,6 +307,18 @@ describe("a shift's records, opened organised", () => {
     await userEvent.keyboard("{Escape}");
     await waitFor(() => { expect(screen.queryByRole("dialog", { name: "notes.md" })).toBeNull(); });
     expect(screen.getByTestId("record-full")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["the item's own file", "export-notes", "Harbor export", ".nightshift/shifts/export-notes/items/01-write-it-a1aa.md"],
+    ["the one file of an earlier list", "2026-11-18~export-notes", "Harbor export, filed by date", ".nightshift/archive/2026-11-18/shifts/export-notes/punch-list.md"],
+  ])("opens %s from the item's plan", async (_, id, title, file) => {
+    open(`/projects/p1/shifts/${id}?section=receipts`);
+    const page = await pageOf(id);
+    await userEvent.click(within(within(page).getAllByTestId("receipt-row")[0] ?? page).getByRole("button", { name: `1. Write it for ${title}.` }));
+    const full = await screen.findByTestId("record-full");
+    await userEvent.click(within(within(full).getByRole("navigation", { name: "About this item" })).getByRole("button", { name: "Plan" }));
+    expect(within(full).getByRole("link", { name: "Open the file" })).toHaveAttribute("href", `/api/projects/p1/record-files/${file}`);
   });
 
   it("says that a file cannot be read, in the window it was asked for", async () => {

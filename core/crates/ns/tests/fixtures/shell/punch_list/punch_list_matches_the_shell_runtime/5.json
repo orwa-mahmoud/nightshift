@@ -6,7 +6,7 @@
     "4"
   ],
   "stdout": {
-    "text": "## Gates\r\n\nItem gate: `make test`\n- `npm run lint`\n\n- [-] **4. Stopped.** <!-- id: dd44 -->\n"
+    "text": "## Gates\n\nItem gate: `make test`\n- `npm run lint`\n\n- [-] **4. Stopped.** <!-- id: dd44 -->\n"
   },
   "stderr": {
     "text": ""

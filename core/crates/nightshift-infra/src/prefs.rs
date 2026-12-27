@@ -137,7 +137,7 @@ mod tests {
         let shift = root.join(".nightshift/shifts/night");
         fs::create_dir_all(shift.join("runtime")).expect("a folder");
         for (file, text) in [
-            (root.join(".nightshift/state-version"), "4\n"),
+            (root.join(".nightshift/state-version"), "5\n"),
             (
                 root.join(".nightshift/rules.json"),
                 r#"{"shift": {"hours": 3, "isolation": "none", "teardown": "make clean"}}"#,

@@ -3,7 +3,6 @@
 //! version let in is named by Doctor with what to do.
 
 use std::collections::BTreeSet;
-use std::fs;
 use std::path::Path;
 use std::process::Command;
 
@@ -18,8 +17,9 @@ const RAW: [&str; 4] = [
     "archive/night/agents/builder-aa11/runtime/worker-output.log",
     "archive/night/receipts/01-done-aa11/screen.png",
 ];
-const WRITTEN: [&str; 3] = [
-    "archive/night/punch-list.md",
+const WRITTEN: [&str; 4] = [
+    "archive/night/contract.md",
+    "archive/night/items/01-done-aa11.md",
     "archive/night/receipts/01-done-aa11.md",
     "archive/night/inbox/snag-log.md",
 ];
@@ -41,7 +41,7 @@ fn git(dir: &Path, args: &[&str]) -> String {
 
 fn filed(name: &str) -> Fixture {
     let f = Fixture::new(name);
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     for path in RAW.iter().chain(&WRITTEN) {
         f.file(path, "text\n");
     }
@@ -76,7 +76,7 @@ fn both_repositories_keep_the_written_records_and_none_of_the_raw_data() {
     let shipped = plugin_root().join("skills/nightshift/references/templates/gitignore.txt");
     shared.file(
         ".gitignore",
-        &fs::read_to_string(shipped).expect("the shipped rules"),
+        &crate::support::read_record(shipped).expect("the shipped rules"),
     );
     git(&shared.project, &["init", "-q", "-b", "main"]);
     let state = shared.project.join(".nightshift");

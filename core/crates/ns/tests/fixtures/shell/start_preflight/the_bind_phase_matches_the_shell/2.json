@@ -16,5 +16,20 @@
     "text": ""
   },
   "code": 0,
-  "changes": []
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/.shift-log-own",
+      "bytes": {
+        "text": "0b9ce3264ecc2e6c\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/shift-log.md",
+      "bytes": {
+        "text": "# Shift Log\n2026-12-12 02:07:43 (UTC+04:00) · shift started (codex)\n"
+      }
+    }
+  ]
 }

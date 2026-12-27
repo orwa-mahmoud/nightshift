@@ -1,3 +1,4 @@
+import type { ShiftItem } from "@contracts/shifts";
 import { useReceiptLabel } from "@shared/records/receipt-label";
 import { type RecordEntry, RecordReader } from "@shared/records/RecordReader";
 import { useMemo } from "react";
@@ -33,16 +34,16 @@ export const ShiftReader = ({ open, onOpen, ...from }: ItemWindowProps & Readonl
   }
   const tab = open?.tab ?? ITEM_TABS.plan;
   const item = shift.items.find((candidate) => candidate.id === open?.id);
-  /** The file the open tab is drawn from: the shift's list, its log of findings, or the item's receipt. */
-  const fileOf = (receiptId: string | null): string | null => {
+  /** The file the open tab is drawn from: the item's own, the shift's log of findings, or the item's receipt. */
+  const fileOf = ({ path, receiptId }: ShiftItem): string | null => {
     if (tab === ITEM_TABS.findings) return shift.snags?.path ?? null;
-    if (tab === ITEM_TABS.plan) return shift.punchList ?? null;
+    if (tab === ITEM_TABS.plan) return path ?? shift.punchList ?? null;
     return tab === ITEM_TABS.decisions ? null : (shift.receipts.find((receipt) => receipt.id === receiptId)?.path ?? null);
   };
   const entries = shift.items.map((each): RecordEntry => ({
     key: each.id,
     title: `${String(each.number)}. ${each.title}`,
-    filePath: fileOf(each.receiptId),
+    filePath: fileOf(each),
     render: () => <ItemWindow {...from} item={each} tab={tab} />,
   }));
   return (

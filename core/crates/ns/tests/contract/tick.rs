@@ -223,7 +223,7 @@ pub fn make_unreadable(f: &Fixture, u: &Unreadable) {
             .collect(),
         Unread::Locked => text.as_bytes().to_vec(),
     };
-    std::fs::write(&path, bytes).expect("the record is written");
+    crate::support::write_record(&path, bytes).expect("the record is written");
     #[cfg(unix)]
     if matches!(u.how, Unread::Locked) {
         use std::os::unix::fs::PermissionsExt as _;
@@ -238,7 +238,7 @@ pub const ONE_OPEN: &str =
 
 /// A shift laid out as `case` says, its punch list `list`.
 pub fn lay_out(f: &Fixture, case: &Case, list: &str) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("rules.json", case.rules);
     f.file("receipt-template.md", "## Outcome\n\n## How I checked it\n");
     f.file("shifts/night/punch-list.md", list);
@@ -251,12 +251,9 @@ pub fn lay_out(f: &Fixture, case: &Case, list: &str) {
 /// naming item 2, so a tick that touches anything but the one box shows.
 const LIST: &str = "# Punch List — night\r\n\r\n## Contract\r\n\r\nAn item reads like this:\r\n- [ ] **2. Open two.** <!-- id: bb22 -->\r\n\r\n## Items\r\n\r\n- [x] **1. Done one.** <!-- id: aa11 -->  \r\n- [ ] **2. Open two.** — why it matters   <!-- id: bb22 -->  \r\n  - Verify: `- [ ] **2. Open two.**` stays as it is \r\n  - [ ] a sub-box\r\n- [ ] P03 - Third\r\n- [-] **4. Stopped.** <!-- id: dd44 -->\r\n";
 
-/// `LIST` with item 2 ticked: one byte apart.
-const TICKED: &str = "# Punch List — night\r\n\r\n## Contract\r\n\r\nAn item reads like this:\r\n- [ ] **2. Open two.** <!-- id: bb22 -->\r\n\r\n## Items\r\n\r\n- [x] **1. Done one.** <!-- id: aa11 -->  \r\n- [x] **2. Open two.** — why it matters   <!-- id: bb22 -->  \r\n  - Verify: `- [ ] **2. Open two.**` stays as it is \r\n  - [ ] a sub-box\r\n- [ ] P03 - Third\r\n- [-] **4. Stopped.** <!-- id: dd44 -->\r\n";
-
 /// A shift whose receipts are off, so nothing but the punch list decides the tick.
 fn site(f: &Fixture) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("rules.json", "{\"receipts\": {\"enabled\": false}}\n");
     f.file("shifts/night/punch-list.md", LIST);
 }
@@ -287,9 +284,27 @@ fn tick_in(f: &Fixture, shift: Option<&str>, args: &[&str]) -> (String, String, 
     execute(command, None)
 }
 
-fn list(f: &Fixture) -> String {
-    std::fs::read_to_string(f.project.join(".nightshift/shifts/night/punch-list.md"))
-        .expect("the punch list reads")
+/// The files the list of the shift `night` is kept in, each with its text to the byte.
+fn list(f: &Fixture) -> Vec<(String, String)> {
+    let contract = f.project.join(".nightshift/shifts/night/contract.md");
+    nightshift_infra::punch_file::files(&contract)
+        .iter()
+        .map(|file| {
+            let name = file.file_name().expect("a name").to_string_lossy();
+            let text = std::fs::read_to_string(file).expect("it reads");
+            (name.into_owned(), text)
+        })
+        .collect()
+}
+
+/// Those files with the box of the item `id` ticked: one byte apart.
+fn ticked(mut files: Vec<(String, String)>, id: &str) -> Vec<(String, String)> {
+    let (_, item) = files
+        .iter_mut()
+        .find(|(name, _)| name.ends_with(&format!("-{id}.md")))
+        .expect("the item's file");
+    *item = item.replacen("- [ ] Done", "- [x] Done", 1);
+    files
 }
 
 /// What the verb said after the dispatcher's `workspace` line.
@@ -305,33 +320,33 @@ fn an_open_item_named_by_its_number_its_id_or_its_label_is_ticked_and_nothing_el
     for name in ["2", "bb22", "2. Open two."] {
         let f = Fixture::new("tick-open");
         site(&f);
+        let before = list(&f);
         let (out, err, code) = tick(&f, &[name]);
         assert_eq!(code, 0, "ns tick {name}: {out}{err}");
         assert_eq!(said(&out), "ticked 2. Open two.\n", "ns tick {name}");
-        assert_eq!(list(&f), TICKED, "ns tick {name} changes only item 2's box");
+        let after = ticked(before, "bb22");
+        assert_eq!(list(&f), after, "ns tick {name} changes only item 2's box");
     }
 }
 
-/// The tick replaces the list file, as the runtime replaces its records, rather than writing into
+/// The tick replaces the item's file, as the runtime replaces its records, rather than writing into
 /// it: another name for the old file keeps the text it had.
 #[test]
-fn a_tick_replaces_the_list_rather_than_writing_into_it() {
+fn a_tick_replaces_the_items_file_rather_than_writing_into_it() {
     let f = Fixture::new("tick-replaces");
     site(&f);
-    let copy = f.project.join("punch-list-copy.md");
-    std::fs::hard_link(
-        f.project.join(".nightshift/shifts/night/punch-list.md"),
-        &copy,
-    )
-    .expect("the second name is made");
+    let item = f
+        .project
+        .join(".nightshift/shifts/night/items/02-open-two-bb22.md");
+    let had = std::fs::read_to_string(&item).expect("the item's file");
+    let copy = f.project.join("item-copy.md");
+    std::fs::hard_link(&item, &copy).expect("the second name is made");
+    let before = list(&f);
     let (out, err, code) = tick(&f, &["2"]);
     assert_eq!(code, 0, "{out}{err}");
-    assert_eq!(list(&f), TICKED, "the list holds the tick");
-    assert_eq!(
-        std::fs::read_to_string(&copy).expect("the second name reads"),
-        LIST,
-        "the second name keeps the text it had"
-    );
+    assert_eq!(list(&f), ticked(before, "bb22"), "the list holds the tick");
+    let kept = std::fs::read_to_string(&copy).expect("the second name reads");
+    assert_eq!(kept, had, "the second name keeps the text it had");
 }
 
 #[test]
@@ -339,49 +354,57 @@ fn with_several_shifts_the_tick_goes_to_the_one_named_and_asks_when_none_is() {
     let f = Fixture::new("tick-several");
     site(&f);
     f.file("shifts/day/punch-list.md", LIST);
+    let before = list(&f);
     let (out, err, code) = tick_in(&f, None, &["2"]);
     assert_eq!(code, 2, "{out}{err}");
     assert!(err.contains("name one with --shift: day night"), "{err}");
-    assert_eq!(list(&f), LIST, "nothing is ticked while no shift is named");
+    assert_eq!(
+        list(&f),
+        before,
+        "nothing is ticked while no shift is named"
+    );
     let (out, err, code) = tick_in(&f, None, &["--shift", "night", "2"]);
     assert_eq!(code, 0, "{out}{err}");
-    assert_eq!(list(&f), TICKED);
+    assert_eq!(list(&f), ticked(before, "bb22"));
 }
 
 #[test]
 fn an_item_already_ticked_is_said_to_be_and_left_as_it_is() {
     let f = Fixture::new("tick-already");
     site(&f);
+    let before = list(&f);
     let (out, err, code) = tick(&f, &["1"]);
     assert_eq!(code, 0, "{out}{err}");
     assert_eq!(said(&out), "already done: 1. Done one. is already ticked\n");
-    assert_eq!(list(&f), LIST, "the list is left as it was");
+    assert_eq!(list(&f), before, "the list is left as it was");
 }
 
 #[test]
 fn a_stopped_item_is_refused_because_its_hard_budget_closed_it() {
     let f = Fixture::new("tick-stopped");
     site(&f);
+    let before = list(&f);
     let (out, err, code) = tick(&f, &["dd44"]);
     assert_eq!(code, 2, "{out}{err}");
     assert_eq!(
         said(&out),
         "refuse stopped 4. Stopped. was closed as stopped at its hard budget\nrepair leave it stopped: a spent hard budget closes an item as stopped, never as ticked\n"
     );
-    assert_eq!(list(&f), LIST, "the list is left as it was");
+    assert_eq!(list(&f), before, "the list is left as it was");
 }
 
 #[test]
 fn an_unknown_item_is_refused_with_the_open_items_numbers() {
     let f = Fixture::new("tick-unknown");
     site(&f);
+    let before = list(&f);
     let (out, err, code) = tick(&f, &["9"]);
     assert_eq!(code, 2, "{out}{err}");
     assert_eq!(
         said(&out),
-        "refuse item no item 9 in .nightshift/shifts/night/punch-list.md\nrepair name an open item by its number, its id or its whole label: 2, P03\n"
+        "refuse item no item 9 in .nightshift/shifts/night/items\nrepair name an open item by its number, its id or its whole label: 2, P03\n"
     );
-    assert_eq!(list(&f), LIST, "the list is left as it was");
+    assert_eq!(list(&f), before, "the list is left as it was");
 }
 
 #[test]
@@ -390,13 +413,14 @@ fn a_name_two_items_answer_to_is_refused_with_each_ones_id() {
     let two = "# Punch List — night\n\n## Items\n\n- [x] **3. Import the statements.** <!-- id: cc31 -->\n- [ ] **3. Reconcile the ledger.** <!-- id: cc32 -->\n";
     site(&f);
     f.file("shifts/night/punch-list.md", two);
+    let before = list(&f);
     let (out, err, code) = tick(&f, &["3"]);
     assert_eq!(code, 2, "{out}{err}");
     assert_eq!(
         said(&out),
-        "refuse item 3 names more than one item in .nightshift/shifts/night/punch-list.md: cc31, cc32\nrepair name the one you mean by its id or its whole label: cc31, cc32\n"
+        "refuse item 3 names more than one item in .nightshift/shifts/night/items: cc31, cc32\nrepair name the one you mean by its id or its whole label: cc31, cc32\n"
     );
-    assert_eq!(list(&f), two, "the list is left as it was");
+    assert_eq!(list(&f), before, "the list is left as it was");
 }
 
 #[test]
@@ -405,13 +429,14 @@ fn a_tick_that_names_no_item_is_a_usage_error() {
     for args in [&[][..], &[""][..]] {
         let f = Fixture::new("tick-usage");
         site(&f);
+        let before = list(&f);
         let (out, err, code) = tick(&f, args);
         assert_eq!(code, 1, "{args:?}: {out}{err}");
         assert_eq!(
             err, "tick: name the item by its number, its id or its whole label\n",
             "{args:?}"
         );
-        assert_eq!(list(&f), LIST, "{args:?}: the list is left as it was");
+        assert_eq!(list(&f), before, "{args:?}: the list is left as it was");
     }
 }
 
@@ -439,6 +464,7 @@ fn an_item_is_ticked_only_once_its_closing_records_are_there() {
     for case in CASES {
         let f = Fixture::new(&format!("tick-{}", case.name));
         lay_out(&f, case, ONE_OPEN);
+        let before = list(&f);
         let (out, err, code) = tick(&f, &["1"]);
         if case.owed.is_empty() {
             assert_eq!(code, 0, "{}: {out}{err}", case.name);
@@ -448,12 +474,7 @@ fn an_item_is_ticked_only_once_its_closing_records_are_there() {
                 "{}",
                 case.name
             );
-            assert_eq!(
-                list(&f),
-                ONE_OPEN.replace("- [ ]", "- [x]"),
-                "{}",
-                case.name
-            );
+            assert_eq!(list(&f), ticked(before, "aa11"), "{}", case.name);
             continue;
         }
         let lines = case
@@ -464,7 +485,7 @@ fn an_item_is_ticked_only_once_its_closing_records_are_there() {
             .concat();
         assert_eq!(code, 2, "{}: {out}{err}", case.name);
         assert_eq!(said(&out), lines, "{}", case.name);
-        assert_eq!(list(&f), ONE_OPEN, "{} leaves the item open", case.name);
+        assert_eq!(list(&f), before, "{} leaves the item open", case.name);
     }
 }
 
@@ -472,18 +493,21 @@ fn an_item_is_ticked_only_once_its_closing_records_are_there() {
 fn a_damaged_list_is_said_to_be_damaged_and_never_missing() {
     let f = Fixture::new("tick-damaged-list");
     site(&f);
-    let at = f.project.join(".nightshift/shifts/night/punch-list.md");
-    let mut bytes = LIST
-        .replace("why it matters", "why it matters @")
-        .into_bytes();
-    let mark = bytes.iter().position(|b| *b == b'@').expect("the mark");
+    let at = f
+        .project
+        .join(".nightshift/shifts/night/items/02-open-two-bb22.md");
+    let mut bytes = std::fs::read(&at).expect("the item's file");
+    let mark = bytes
+        .iter()
+        .position(|b| *b == b'V')
+        .expect("its Verify line");
     bytes[mark] = 0xe2;
-    std::fs::write(&at, &bytes).expect("the damaged list");
+    std::fs::write(&at, &bytes).expect("the damaged file");
 
     let (out, err, code) = tick(&f, &["2"]);
     assert_eq!(code, 2, "{out}{err}");
     assert!(
-        out.contains("line 11 holds bytes that are not UTF-8"),
+        out.contains("items/02-open-two-bb22.md: line 9 holds bytes that are not UTF-8"),
         "{out}"
     );
     assert!(!out.contains("start a shift"), "{out}");
@@ -495,7 +519,7 @@ fn a_damaged_list_is_said_to_be_damaged_and_never_missing() {
     let (out, err, code) = execute(next, None);
     assert_eq!((out.as_str(), code), ("", 2), "{err}");
     assert!(
-        err.contains("line 11 holds bytes that are not UTF-8"),
+        err.contains("items/02-open-two-bb22.md: line 9 holds bytes that are not UTF-8"),
         "{err}"
     );
     assert_eq!(

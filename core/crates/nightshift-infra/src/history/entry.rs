@@ -392,7 +392,9 @@ fn host_from_morning(page: &str) -> Option<String> {
 fn facts_of(site: &Site, root: &Path, dir: &Path, folders: &[PathBuf]) -> Facts {
     let table = site.table();
     let folder = rel_to(root, dir);
-    let punch = read_record(table, dir, "punch-list");
+    let punch = record(table, dir, "punch-list")
+        .map(|list| crate::punch_file::shown(&list))
+        .filter(|text| !text.is_empty());
     let log = read_record(table, dir, "shift-log");
     let morning = morning_page(table, dir);
     let policy = ShiftPolicy::read(read_record(table, dir, "shift-policy").as_deref());

@@ -257,7 +257,8 @@ fn a_review_stands_while_the_coordinator_goes_on_with_the_next_item() {
     let (said, code) = integrate(&f, &["--commits-of", "zz99"]);
     assert_eq!(code, 1, "{said}");
     passes(&f, &["--commits-of", "bb22"]);
-    let log = fs::read_to_string(runtime(&f, "").join("shift-log.md")).expect("the shift log");
+    let log =
+        crate::support::read_record(runtime(&f, "").join("shift-log.md")).expect("the shift log");
     assert!(
         log.contains("what changed its files since belongs to item bb22"),
         "{log}"
@@ -317,7 +318,7 @@ fn a_change_of_reviewed_files_is_seen_whichever_way_it_came_in() {
             "feat/later-builder-bb22",
         ],
     );
-    fs::write(own.join("one.txt"), "rewritten in the merge").expect("a change");
+    crate::support::write_record(own.join("one.txt"), "rewritten in the merge").expect("a change");
     git(&own, &["commit", "-q", "-a", "-m", "merge item two"]);
     let said = refused(
         &f,
@@ -337,9 +338,10 @@ fn a_review_line_of_the_contract_counts_as_a_bullet_too() {
     let web = built(&f, "aa11");
     commit(&web, "b.txt", "a change");
     let list = f.project.join(".nightshift/shifts/later/punch-list.md");
-    let text = fs::read_to_string(&list).expect("the list");
+    let text = crate::support::read_record(&list).expect("the list");
     let shift = "## Shift\n\n- Review: claude model opus\n\n## Items";
-    fs::write(&list, text.replace("## Items", shift)).expect("the plan's choice");
+    crate::support::write_record(&list, text.replace("## Items", shift))
+        .expect("the plan's choice");
     refused(&f, &[], "refuse web was not reviewed yet");
 }
 
@@ -350,8 +352,8 @@ fn a_finding_written_by_hand_counts_and_a_line_nobody_can_read_blocks() {
     commit(&own, "one.txt", "item one");
     read(&f, "aa11", "");
     let page = page(&f);
-    let empty = fs::read_to_string(&page).expect("the page");
-    fs::write(
+    let empty = crate::support::read_record(&page).expect("the page");
+    crate::support::write_record(
         &page,
         format!("{empty}\nIt deletes the file when the disk is full.\n"),
     )
@@ -364,7 +366,7 @@ fn a_finding_written_by_hand_counts_and_a_line_nobody_can_read_blocks() {
     );
 
     let written = "- [ ] 1. serious - it loses data\n- **Blocker:** deletes the file\n";
-    fs::write(&page, format!("{empty}\n{written}")).expect("written");
+    crate::support::write_record(&page, format!("{empty}\n{written}")).expect("written");
     let (said, code) = finish(&f, "aa11");
     assert_eq!(code, 0, "{said}");
     assert!(said.contains("changes requested, 2 open"), "{said}");
@@ -393,8 +395,9 @@ fn a_finding_written_by_hand_counts_and_a_line_nobody_can_read_blocks() {
     }
     passes(&f, &[]);
     // Written there after the verdict, it holds the work all the same.
-    let text = fs::read_to_string(&page).expect("the page");
-    fs::write(&page, format!("{text}\nOne more thing: it is slow.\n")).expect("written");
+    let text = crate::support::read_record(&page).expect("the page");
+    crate::support::write_record(&page, format!("{text}\nOne more thing: it is slow.\n"))
+        .expect("written");
     refused(
         &f,
         &[],
@@ -489,7 +492,7 @@ fn a_builder_whose_worktree_is_out_of_reach_is_neither_merged_nor_started_again(
         "- [ ] **1. One.** <!-- id: aa11 -->\n  - Repositories: web\n",
     );
     let web = built(&f, "aa11");
-    fs::write(web.join("b.txt"), "not committed\n").expect("an edit");
+    crate::support::write_record(web.join("b.txt"), "not committed\n").expect("an edit");
     let away = f.project.join(".away");
     fs::rename(&web, &away).expect("its disk is away");
     refused(&f, &[], "the worktree of its Builder cannot be reached");

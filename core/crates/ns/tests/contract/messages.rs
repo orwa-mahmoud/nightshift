@@ -23,7 +23,7 @@ fn normal(t: &str) -> String {
 }
 
 fn runs(f: &Fixture) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file(
         "shifts/night/punch-list.md",
         "## Items\n\n- [ ] **1. One.**\n",
@@ -151,7 +151,7 @@ fn send_message_reads_stdin_as_the_shell_does() {
 }
 
 fn items(f: &Fixture) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("rules.json", TEMPLATE);
     f.file(
         "shifts/night/punch-list.md",

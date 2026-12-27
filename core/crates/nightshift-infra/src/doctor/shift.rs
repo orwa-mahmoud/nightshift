@@ -418,7 +418,7 @@ pub(super) fn shift_state(
                 Act::Confirm,
                 said!(
                     "inheritsContract",
-                    "review punch-list.md contract and Gates before composing a new campaign; Archive files ticked items but never resets them"
+                    "review the punch list's contract and Gates before composing a new campaign; Archive files ticked items but never resets them"
                 ),
             );
             r.unlisted();

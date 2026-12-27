@@ -88,7 +88,7 @@ fn hosts_matches_the_shell_runtime() {
     let bin = root.join("bin");
     std::fs::create_dir_all(&bin).expect("the folder is created");
     std::fs::create_dir_all(root.join("project/.nightshift")).expect("the project is created");
-    std::fs::write(
+    crate::support::write_record(
         root.join("project/.nightshift/rules.json"),
         "{\"agents\": {\"custom\": {\"my-cli\": {\"command\": \"mycli --shift\"}, \"gone\": {\"command\": \"nope x\"}}}}\n",
     )
@@ -180,8 +180,10 @@ impl Listing {
         let project = root.join("project");
         std::fs::create_dir_all(root.join("bin")).expect("the folder is created");
         std::fs::create_dir_all(project.join(".nightshift")).expect("the project is created");
-        std::fs::write(project.join(".nightshift/state-version"), "4\n").expect("the layout");
-        std::fs::write(project.join(".nightshift/rules.json"), "{}\n").expect("the rules");
+        crate::support::write_record(project.join(".nightshift/state-version"), "5\n")
+            .expect("the layout");
+        crate::support::write_record(project.join(".nightshift/rules.json"), "{}\n")
+            .expect("the rules");
         fake_program(
             &root.join("bin"),
             "codex",
@@ -296,14 +298,17 @@ fn a_command_says_a_model_is_unlisted_and_refuses_an_effort_the_model_lacks() {
     assert!(listed.contains("model gpt-5"), "{listed}");
     let (_, said, code) = set("gpt-5", "high");
     assert_eq!((said.as_str(), code), ("", 0));
-    let held = std::fs::read_to_string(&rules).expect("the rules");
+    let held = crate::support::read_record(&rules).expect("the rules");
     let (_, said, code) = set("gpt-5", "xhigh");
     assert_eq!(code, 2);
     assert!(
         said.contains("codex runs gpt-5 at low, high, not at xhigh"),
         "{said}"
     );
-    assert_eq!(std::fs::read_to_string(&rules).expect("the rules"), held);
+    assert_eq!(
+        crate::support::read_record(&rules).expect("the rules"),
+        held
+    );
     let (out, said, code) = set("gpt-9", "xhigh");
     assert_eq!(code, 0, "{said}");
     assert!(out.contains("model gpt-9"), "{out}");
@@ -314,7 +319,7 @@ fn a_command_says_a_model_is_unlisted_and_refuses_an_effort_the_model_lacks() {
     // An agent a plan's line has already stays beside a new one.
     let plan = project.join(".nightshift/plans/later");
     std::fs::create_dir_all(&plan).expect("the plan's folder");
-    std::fs::write(
+    crate::support::write_record(
         plan.join("punch-list.md"),
         "# Later\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n  - Fallback: codex model gpt-5 effort xhigh\n",
     )

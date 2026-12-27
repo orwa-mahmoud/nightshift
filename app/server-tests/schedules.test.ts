@@ -8,6 +8,7 @@ import { AUTH } from "../contracts/api.js";
 import type { ScheduleStart, ScheduleSummary, SchedulesResponse } from "../contracts/schedules.js";
 import { SCHEDULE_PATHS } from "../contracts/schedules.js";
 import { nsChildEnv, nsCommand, personEnv, projectIdOf, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
+import { writeList } from "./support/lists.js";
 
 const run = promisify(execFile);
 const repo = fileURLToPath(new URL("../..", import.meta.url));
@@ -22,7 +23,7 @@ const seedProject = async (root: string): Promise<string> => {
   const state = join(project, ".nightshift");
   await mkdir(join(state, "plans"), { recursive: true });
   await mkdir(join(state, "runtime"), { recursive: true });
-  await writeFile(join(state, "state-version"), "4\n");
+  await writeFile(join(state, "state-version"), "5\n");
   await writeFile(join(state, "rules.json"), await readFile(template));
   await run("git", ["init", "-q"], { cwd: project });
   return project;
@@ -126,7 +127,7 @@ describe("schedules over HTTP, written through ns schedule", () => {
     const schedule = await only();
     const shift = join(project, ".nightshift", "shifts", "night");
     await mkdir(join(shift, "runtime", "usage"), { recursive: true });
-    await writeFile(join(shift, "punch-list.md"), "# Punch List — Night\n\n## Items\n\n- [x] **1. Tidy the logs.** <!-- id: k7q2 -->\n");
+    await writeList(shift, "# Punch List — Night\n\n## Items\n\n- [x] **1. Tidy the logs.** <!-- id: k7q2 -->\n");
     await writeFile(join(shift, "runtime", ".shift-armed"), "");
     await writeFile(join(shift, "runtime", "usage", "segments.tsv"), "/t.jsonl\tclaude\tclaude-haiku-5-5\ttranscript\t1\tinput=0,output=0\tinput=40,cache_read=9000,output=1500\n");
     await run(...nsCommand(["schedule", "add", "--schedule", schedule.id, "--shift", "night"]), { cwd: project, env: personEnv({ ...nsChildEnv(), ...env }) });

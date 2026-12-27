@@ -28,7 +28,7 @@ fn night(name: &str, candidates: usize, judge: &str, judging: &str, choices: &st
     let items = format!("- [ ] **1. Speed up the export.** <!-- id: aa11 -->\n  - Candidates: {candidates}\n{seats}  - Judge: {judge}\n{judging}  - Verify: `true`\n");
     let votes = VOTES.replace("$NS_BIN", &env!("CARGO_BIN_EXE_ns").replace('\\', "/"));
     let f = shift_with(name, &items, &[("builds", BUILDS), ("votes", &votes)]);
-    fs::write(f.project.join("choices"), choices).expect("the choices");
+    crate::support::write_record(f.project.join("choices"), choices).expect("the choices");
     let (out, code) = competition(&f, &["start"]);
     assert_eq!(code, 0, "{out}");
     // Each Builder has ended, and each candidate holds a commit to judge.
@@ -70,7 +70,7 @@ pub fn said(f: &Fixture) -> String {
     for agent in fs::read_dir(agents).into_iter().flatten().flatten() {
         let runtime = agent.path().join("runtime");
         for name in ["worker-output.log", "worker-output", "worker-result"] {
-            let text = fs::read_to_string(runtime.join(name)).unwrap_or_default();
+            let text = crate::support::read_record(runtime.join(name)).unwrap_or_default();
             if !text.is_empty() {
                 write!(out, "\n--- {} {name}\n{text}", agent.path().display())
                     .expect("a String takes any text");
@@ -188,7 +188,7 @@ fn record(f: &Fixture) -> String {
         .map(|e| e.path().join("competition.md"))
         .find(|p| p.is_file())
         .expect("the record");
-    fs::read_to_string(file).expect("the record")
+    crate::support::read_record(file).expect("the record")
 }
 
 /// The kinds of the steps the timeline is given, in order.
@@ -210,7 +210,12 @@ fn decisions(f: &Fixture) -> Vec<(PathBuf, String)> {
         .into_iter()
         .flatten()
         .filter_map(Result::ok)
-        .map(|e| (e.path(), fs::read_to_string(e.path()).unwrap_or_default()))
+        .map(|e| {
+            (
+                e.path(),
+                crate::support::read_record(e.path()).unwrap_or_default(),
+            )
+        })
         .filter(|(_, text)| text.contains("# Which candidate of item aa11 to take"))
         .collect()
 }
@@ -246,7 +251,8 @@ fn two_of_three_judges_bind_the_coordinator_and_merge_nothing() {
         "{out}"
     );
     assert!(!git(&f, ".", &["branch", "--merged", "HEAD"]).contains(&winner));
-    let list = fs::read_to_string(f.project.join(".nightshift/shifts/night/punch-list.md"));
+    let list =
+        crate::support::read_record(f.project.join(".nightshift/shifts/night/punch-list.md"));
     assert!(list.expect("the list").contains("- [ ] **1. Speed up"));
     let late = examined(&f);
     let (out, code) = competition(
@@ -312,7 +318,8 @@ fn the_winner_is_revised(f: &Fixture) {
         );
         assert!(!said.contains("keep the merge"), "{said}");
     }
-    fs::write(f.project.join("choices"), "1 3\n2 3\n3 2\n").expect("the choices");
+    crate::support::write_record(f.project.join("choices"), "1 3\n2 3\n3 2\n")
+        .expect("the choices");
     let shown = judged(f);
     assert!(
         shown.contains("verdict chosen Candidate 3 was taken, by a majority vote"),
@@ -518,7 +525,8 @@ fn a_ballot_that_cannot_count_is_refused_with_what_mends_it() {
         out.contains("no vote on the current candidates from Judge 1, 2, 3"),
         "{out}"
     );
-    fs::write(f.project.join("choices"), "1 1\n2 1\n3 2\n").expect("the choices");
+    crate::support::write_record(f.project.join("choices"), "1 1\n2 1\n3 2\n")
+        .expect("the choices");
     let shown = judged(&f);
     assert!(
         shown.contains("verdict chosen Candidate 1 was taken, by a majority vote"),
@@ -753,7 +761,7 @@ fn an_answer_written_into_the_question_stands_over_the_default() {
     let (out, code) = competition(&f, &recommend);
     assert_eq!(code, 0, "{out}");
     let (file, text) = decisions(&f).remove(0);
-    std::fs::write(
+    crate::support::write_record(
         &file,
         format!("{text}\n· answered by Sam: take candidate 2\n"),
     )
@@ -853,7 +861,7 @@ fn a_plans_item_keeps_the_strategy_it_is_given_beside_its_judges() {
     let f = shift_with("voting-plan", "- [ ] **1. One.** <!-- id: aa11 -->\n", &[]);
     f.file(
         "plans/next/punch-list.md",
-        "# Punch List — next\n\n## Items\n\n- [ ] **1. Speed up the export.** <!-- id: bb22 -->\n  - Candidates: 2\n    - codex\n    - claude\n  - Verify: `true`\n- [ ] **2. Plain.** <!-- id: cc33 -->\n",
+        "# Punch List — next\n\n## Items\n\n- [ ] **1. Speed up the export.** <!-- id: bb22 -->\n  - Candidates: 2\n    - codex\n    - claude\n  - Verify: `true`\n\n- [ ] **2. Plain.** <!-- id: cc33 -->\n",
     );
     let run = |item: &str, rest: &[&str]| {
         let mut args = vec!["competition", rest[0], "--item", item, "--plan", "next"];
@@ -890,9 +898,9 @@ fn a_plans_item_keeps_the_strategy_it_is_given_beside_its_judges() {
         shown,
         "plan 2 candidates, all at once, judge claude; codex; claude\njudging ranked voting\ncandidate 1 by codex\ncandidate 2 by claude\n"
     );
-    let text = fs::read_to_string(f.project.join(".nightshift/plans/next/punch-list.md"))
+    let text = crate::support::read_record(f.project.join(".nightshift/plans/next/punch-list.md"))
         .expect("the plan");
-    assert!(text.contains("    - claude\n  - Judge: claude; codex; claude\n  - Judging: ranked voting\n  - Verify: `true`\n- [ ] **2."), "{text}");
+    assert!(text.contains("    - claude\n  - Judge: claude; codex; claude\n  - Judging: ranked voting\n  - Verify: `true`\n\n- [ ] **2."), "{text}");
     let (out, code) = run("cc33", &["set", "--judging", "majority"]);
     assert!(code == 2 && out.contains("no competition"), "{out}");
 }
@@ -959,13 +967,13 @@ fn a_judge_that_never_started_is_owed_its_vote_until_the_coordinator_goes_on_wit
         ".nightshift/shifts/night/rules.json",
     ];
     for file in rules.map(|r| f.project.join(r)) {
-        let Ok(text) = fs::read_to_string(&file) else {
+        let Ok(text) = crate::support::read_record(&file) else {
             continue;
         };
         let votes = text.find("\"votes\": ").expect("the stand-in");
         let end = votes + text[votes..].find("\"}").expect("its end") + 2;
         let late = text[votes..end].replacen("votes", "late", 1);
-        fs::write(
+        crate::support::write_record(
             &file,
             format!("{}{late}, {}", &text[..votes], &text[votes..]),
         )
@@ -1043,9 +1051,9 @@ fn a_ballot_is_its_own_judges_and_the_coordinator_records_one_only_for_a_judge_t
 
     // Another item with a Judge 1 of its own.
     let list = f.project.join(".nightshift/shifts/night/punch-list.md");
-    let text = fs::read_to_string(&list).expect("the list");
+    let text = crate::support::read_record(&list).expect("the list");
     let second = "- [ ] **2. Import.** <!-- id: bb22 -->\n  - Candidates: 2\n  - Judge: votes; votes\n  - Judging: majority vote\n";
-    fs::write(&list, format!("{text}{second}")).expect("the list");
+    crate::support::write_record(&list, format!("{text}{second}")).expect("the list");
     for more in [&[][..], &["--shift", "night"]] {
         let (out, code) = vote("bb22", "1", "night-judge1-aa11", more);
         assert!(
@@ -1202,7 +1210,7 @@ fn the_candidates_there_are_go_to_the_judges_when_a_builder_cannot_start() {
         items,
         &[("builds", BUILDS), ("votes", &votes)],
     );
-    fs::write(f.project.join("choices"), "1 2\n").expect("the choices");
+    crate::support::write_record(f.project.join("choices"), "1 2\n").expect("the choices");
     // The first cannot start, and the next one takes its turn.
     let mut last = String::new();
     for built in ["2=", "3="] {
@@ -1220,7 +1228,8 @@ fn the_candidates_there_are_go_to_the_judges_when_a_builder_cannot_start() {
     }
 
     let site = nightshift_infra::site::Site::open(&f.project, Some("night".into()));
-    let punch = fs::read_to_string(f.project.join(".nightshift/shifts/night/punch-list.md"));
+    let punch =
+        crate::support::read_record(f.project.join(".nightshift/shifts/night/punch-list.md"));
     let left = nightshift_infra::competition::left(
         &site.expect("a site"),
         "night",

@@ -263,7 +263,7 @@ pub struct Page<'a> {
 
 fn read(path: Option<PathBuf>) -> Option<String> {
     path.filter(|p| is_plain_file(p))
-        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|p| crate::punch_file::read(&p).ok())
 }
 
 fn marks(site: &Site) -> Vec<(i64, String)> {

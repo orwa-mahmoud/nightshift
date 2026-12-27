@@ -151,8 +151,8 @@ not stop at the first that exists:
 - the history index itself, for the per-shift entries Archive wrote.
 
 A filed folder this review will read, and that has no history entry, is brought up to date before
-it is read. A filed folder is a directory under the archive root with a `.shift-id` or a
-`punch-list.md`, including one an older layout filed as `archive/<YYYY-MM-DD>/`. Live shifts are not
+it is read. A filed folder is a directory under the archive root with a `.shift-id`, a `contract.md` or
+a `punch-list.md`, including one an older layout filed as `archive/<YYYY-MM-DD>/`. Live shifts are not
 filed folders. An entry covers a folder when its heading, its `evidence:` line or a link in it
 names that folder. Follow the "Bring old records up to date" section of the Archive skill for that
 folder, and only then read it. The section writes the entry while the folder is still there, and

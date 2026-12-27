@@ -31,7 +31,7 @@ const LIST: &str = "# Punch List — night\n\n## Shift contract\n\nWork it.\n\n#
 const RULE: &str = "\n---\n\n";
 
 fn site(f: &Fixture, list: &str) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("shifts/night/punch-list.md", list);
     f.file(
         "shifts/night/receipts/01-one-aa11.md",

@@ -9,7 +9,7 @@ use nightshift_infra::usage;
 use regex::Regex;
 
 fn file(site: &Fixture, name: &str) -> String {
-    let text = std::fs::read_to_string(
+    let text = crate::support::read_record(
         site.project
             .join(".nightshift/shifts/night/runtime/usage")
             .join(name),
@@ -111,7 +111,7 @@ fn usage_records_match_the_shell() {
     let shell_site = Fixture::new("usage-shell");
     let native_site = Fixture::new("usage-native");
     for site in [&shell_site, &native_site] {
-        site.file("state-version", "4\n");
+        site.file("state-version", "5\n");
         site.file("shifts/night/punch-list.md", "# Punch List — night\n");
         site.file("shifts/night/runtime/shift-log.md", "");
     }
@@ -219,7 +219,7 @@ fn marks_and_active(shell_site: &Fixture, native_site: &Fixture, native: &Site) 
 #[test]
 fn a_damaged_table_keeps_the_readings_it_holds() {
     let site = Fixture::new("usage-damaged-table");
-    site.file("state-version", "4\n");
+    site.file("state-version", "5\n");
     let native = Site::open(&site.project, Some("night".into())).expect("the site opens");
     let reading = |id| Reading {
         host: "codex",
@@ -236,7 +236,7 @@ fn a_damaged_table_keeps_the_readings_it_holds() {
         .join(".nightshift/shifts/night/runtime/usage/segments.tsv");
     let mut held = std::fs::read(&table).expect("the table");
     held.extend(b"caf\xe9\n");
-    std::fs::write(&table, &held).expect("the damaged table");
+    crate::support::write_record(&table, &held).expect("the damaged table");
     assert!(usage::record(&native, &reading("b.jsonl")).is_err());
     assert!(usage::hand_over(&native, "a.jsonl").is_err());
     assert_eq!(std::fs::read(&table).expect("the table"), held);

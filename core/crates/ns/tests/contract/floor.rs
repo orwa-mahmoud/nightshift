@@ -70,7 +70,8 @@ fn wait_for(f: &Fixture, ready: impl Fn(&str) -> bool) {
         if ready(&shown) {
             return;
         }
-        let hook = fs::read_to_string(f.project.join(".home/hook.log")).unwrap_or_default();
+        let hook =
+            crate::support::read_record(f.project.join(".home/hook.log")).unwrap_or_default();
         assert!(Instant::now() < deadline, "still: {shown}\n{hook}");
         std::thread::sleep(Duration::from_millis(150));
     }
@@ -104,7 +105,7 @@ fn records(f: &Fixture, id: &str) -> Vec<Value> {
 
 fn put(path: &PathBuf, text: &str) {
     fs::create_dir_all(path.parent().expect("a folder")).expect("the folder");
-    fs::write(path, text).expect("written");
+    crate::support::write_record(path, text).expect("written");
 }
 
 #[test]
@@ -125,7 +126,8 @@ fn a_shifts_ballots_and_allowances_read_the_same_while_it_runs_and_once_it_is_fi
     let token = format!("x.{}.x", base64::encode(claims.to_string().as_bytes()));
     let signed_in = json!({ "auth_mode": "chatgpt", "tokens": { "account_id": "workspace-id", "id_token": token } });
     put(&home.join(".codex/auth.json"), &signed_in.to_string());
-    fs::write(f.project.join("choices"), "1 2\n2 1\n3 2\n").expect("the choices");
+    crate::support::write_record(f.project.join("choices"), "1 2\n2 1\n3 2\n")
+        .expect("the choices");
     let ada = json!({ "id": "k3x9", "createdAt": "2026-12-13T08:00:00.000Z", "name": "Ada" });
     AppStore::open(&home.join(".config/nightshift/app"))
         .and_then(|store| store.put_character("k3x9", &ada.to_string()))

@@ -8,7 +8,7 @@ use nightshift_infra::work_target;
 
 use super::defaults::agent_defaults;
 use super::{folder, list_file, site, PlansError};
-use crate::app::records::{has_extension, text};
+use crate::app::records::{has_extension, list_text};
 
 /// The repositories a person chose for a project that holds several, by name; none for any other.
 #[must_use]
@@ -55,7 +55,7 @@ pub struct StartOptions {
 /// The settings folder or the rules cannot be read.
 pub fn start_options(project: &Path, key: &str) -> Result<StartOptions, PlansError> {
     let site = site(project)?;
-    let list = text(&list_file(project, key)?)?.unwrap_or_default();
+    let list = list_text(&list_file(project, key)?)?.unwrap_or_default();
     let mut settings: Vec<String> =
         crate::app::records::file_names(&folder(project, "settings")?, |n| {
             has_extension(n, "json") && !n.starts_with('.')

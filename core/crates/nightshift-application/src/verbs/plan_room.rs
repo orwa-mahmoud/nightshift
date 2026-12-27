@@ -270,7 +270,7 @@ fn open_plan(pairs: &[(String, String)], plan: &str) -> Result<Opened, u8> {
     let waiting = nightshift_infra::plans::named(&site, plan)
         .map_err(|why| super::refuse(&format!("plan {why}"), None))?;
     let plan_file = waiting.list(&site);
-    let text = fs::read_to_string(&plan_file).map_err(|e| {
+    let text = nightshift_infra::punch_file::read(&plan_file).map_err(|e| {
         let shown = super::shown(&site, &plan_file);
         super::refuse(&format!("plan {shown} could not be read: {e}"), None)
     })?;
@@ -436,12 +436,24 @@ pub fn run_write(args: &[String]) -> u8 {
         println!("repair read the plan again and make the change on revision {current}");
         return 1;
     }
-    if let Err(e) = nightshift_infra::write::replace(&opened.file, &next) {
+    if let Err(e) = nightshift_infra::punch_file::change(&opened.file, &opened.text, &next) {
         return super::refuse(
             &format!("write {} could not be written: {e}", opened.file.display()),
             Some(&super::write_again(site)),
         );
     }
-    println!("ok written revision {}", plan_record::revision(&next));
+    // The plan's files keep one spelling of it, so the revision is that of what they hold now.
+    match nightshift_infra::punch_file::read(&opened.file) {
+        Ok(held) => println!("ok written revision {}", plan_record::revision(&held)),
+        Err(e) => {
+            return super::refuse(
+                &format!(
+                    "read {} is written and could not be read again: {e}",
+                    opened.file.display()
+                ),
+                Some("read the plan's revision with ns plan-record before the next change"),
+            )
+        }
+    }
     0
 }

@@ -8,6 +8,7 @@ import { AUTH, ERROR_CODES } from "../contracts/api.js";
 import type { RetentionApplied, RetentionExported, RetentionPreview, RetentionRestored } from "../contracts/health.js";
 import { HEALTH_PATHS } from "../contracts/health.js";
 import { coreBinary, nsChildEnv, personEnv, pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
+import { readList, writeList } from "./support/lists.js";
 
 const run = promisify(execFile);
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
@@ -37,7 +38,7 @@ describe("history retention from the app", () => {
     await cp(harbor, project, { recursive: true });
     // A shift filed long ago, beside the fixture's recent one, and a year's retention.
     await mkdir(state("archive/2024-01-01/receipts"), { recursive: true });
-    await writeFile(state("archive/2024-01-01/punch-list.md"), DONE);
+    await writeList(state("archive/2024-01-01"), DONE);
     await writeFile(state("archive/2024-01-01/receipts/01-done-ol11.md"), "# 1. Done\n");
     const rules = JSON.parse(await readFile(state("rules.json"), "utf8")) as Record<string, unknown>;
     rules.retention = { runtimeLogDays: 0, archiveDays: 365 };
@@ -81,7 +82,7 @@ describe("history retention from the app", () => {
     const sent = await send(HEALTH_PATHS.retentionExport, { dir: "~/exports" });
     expect(sent.status, app.log()).toBe(200);
     const exported = { body: sent.body as RetentionExported };
-    expect(exported.body).toMatchObject({ verified: true, files: 2, items: [candidate.path] });
+    expect(exported.body).toMatchObject({ verified: true, files: 3, items: [candidate.path] });
     expect(await exists(exported.body.archive)).toBe(true);
     const again = (await read<RetentionPreview>(HEALTH_PATHS.retention)).candidates[0];
     expect(again).toMatchObject({ exported: true, exportedTo: exported.body.archive });
@@ -100,8 +101,8 @@ describe("history retention from the app", () => {
     const back = await send(HEALTH_PATHS.retentionRestore, { archive: exported.body.archive });
     expect(back.status, app.log()).toBe(200);
     const restored = { body: back.body as RetentionRestored };
-    expect(restored.body).toMatchObject({ verified: true, files: 2 });
-    expect(await readFile(state("archive/2024-01-01/punch-list.md"), "utf8")).toBe(DONE);
+    expect(restored.body).toMatchObject({ verified: true, files: 3 });
+    expect(await readList(state("archive/2024-01-01"))).toBe(DONE);
     // A path that is no export is named, with what to give instead.
     const missing = join(root, "nothing.tar.gz");
     const wrong = await send(HEALTH_PATHS.retentionRestore, { archive: missing });

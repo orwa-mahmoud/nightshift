@@ -22,6 +22,7 @@ mod place;
 mod records;
 mod settings;
 mod settings_only;
+mod split;
 mod steps;
 #[cfg(test)]
 mod tests;
@@ -37,6 +38,7 @@ use nightshift_domain::layout::{
     shifts, Row, RowKind, AGENTS_FOLDER, LAYOUT_3_AGENTS_FOLDER, LAYOUT_3_RUNTIME_FOLDER,
     LAYOUT_3_SHIFTS_FOLDER, LAYOUT_VERSION, SHIFTS_FOLDER,
 };
+use nightshift_domain::list_files::ONE_FILE_LIST;
 use nightshift_domain::migrate::{offer, Record};
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use old_lists::NewFiles;
@@ -118,7 +120,11 @@ struct Plan<'a> {
 
 impl<'a> Plan<'a> {
     fn new(site: &'a Site) -> Self {
-        let rows = site.table().rows().to_vec();
+        // A list has no earlier path in the files it is split into.
+        let mut rows = site.table().rows().to_vec();
+        rows.retain(|r| {
+            !split::LIST_KEYS.contains(&r.key.as_str()) || r.since <= split::laid_in(&r.key)
+        });
         let per_run = site
             .table()
             .path_at(LAYOUT_VERSION, "punch-list")
@@ -177,9 +183,14 @@ impl Plan<'_> {
         out
     }
 
+    /// The path the moves take `key` to, as the table writes it.
+    fn place_of(&self, key: &str) -> Option<&str> {
+        self.site.table().path_at(split::laid_in(key), key)
+    }
+
     /// `key`'s current path, the shift this move fills written for its `*`.
     fn cur(&self, key: &str) -> Option<String> {
-        let rel = self.site.table().path_at(LAYOUT_VERSION, key)?;
+        let rel = self.place_of(key)?;
         Some(filled(rel, self.run.as_deref().unwrap_or("*")))
     }
 
@@ -334,7 +345,7 @@ fn run_name(site: &Site, rows: &[Row]) -> Option<String> {
         .filter(|r| r.key == "punch-list" && !r.path.contains('*'))
         .map(|r| ns.join(&r.path))
         .find(|p| is_plain_file(p))
-        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|p| crate::punch_file::read(&p).ok())
         .map_or_default(|t| nightshift_domain::punch::shift_name(&t));
     let id = site
         .path("ended")
@@ -465,13 +476,21 @@ pub fn plan_named(site: &Site, named: &Moves) -> Result<Migration, String> {
 pub fn left_behind(site: &Site) -> Result<Option<String>, String> {
     let live = [LAYOUT_3_SHIFTS_FOLDER, LAYOUT_3_RUNTIME_FOLDER];
     let root = site.state().root();
+    let one_file = || {
+        let folder = root.join(SHIFTS_FOLDER);
+        shifts(site.state())
+            .iter()
+            .any(|name| is_plain_file(&folder.join(name).join(ONE_FILE_LIST)))
+    };
     if kind(site.workspace()) != StateKind::Current
-        || !live.iter().any(|d| is_plain_folder(&root.join(d)))
+        || !(live.iter().any(|d| is_plain_folder(&root.join(d))) || one_file())
     {
         return Ok(None);
     }
     Ok(plan(site)?.records.into_iter().find_map(|r| match r {
         Record::Move(from, _) if live.iter().any(|d| inside_of(&from, d).is_some()) => Some(from),
+        // A list of its own that no pull split.
+        Record::Split(list, _) if inside_of(&list, SHIFTS_FOLDER).is_some() => Some(list),
         _ => None,
     }))
 }
@@ -538,13 +557,8 @@ impl Plan<'_> {
         self.settings(&mut out);
         self.saved_settings(&map, &whole.kept, &mut out);
         self.worker_records(&map, &mut out);
-        let home = if map.is_empty() {
-            String::new()
-        } else {
-            self.written_home()?
-        };
         let mut new = NewFiles::default();
-        let edits = self.rewrites((&map, &carry), &home, &mut new, &mut out)?;
+        let edits = self.rewrites((&map, &carry), true, &mut new, &mut out)?;
         let ignore = self.ignores(&map, &new.made, &mut out)?;
         self.schema(&mut out);
         self.unknowns(&mut out);

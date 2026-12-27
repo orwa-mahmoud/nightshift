@@ -48,7 +48,7 @@ pub fn ended(runtime: &Path) {
     let deadline = Instant::now() + Duration::from_secs(30);
     let done = || {
         runtime.join(".ended").is_file()
-            && fs::read_to_string(runtime.join("worker-result"))
+            && crate::support::read_record(runtime.join("worker-result"))
                 .is_ok_and(|t| t.lines().any(|l| l.starts_with("exit=")))
     };
     while !done() {
@@ -59,7 +59,7 @@ pub fn ended(runtime: &Path) {
 
 /// The path a worktree record names.
 pub fn worktree(record: &Path) -> PathBuf {
-    let text = fs::read_to_string(record).expect("the worktree record");
+    let text = crate::support::read_record(record).expect("the worktree record");
     let path = text.lines().find_map(|l| l.strip_prefix("path="));
     PathBuf::from(path.expect("a path"))
 }
@@ -75,7 +75,7 @@ fn built(f: &Fixture, text: &str) -> PathBuf {
 }
 
 fn commit(wt: &Path, text: &str) -> String {
-    fs::write(wt.join("a.txt"), text).expect("a change");
+    crate::support::write_record(wt.join("a.txt"), text).expect("a change");
     git(wt, &["commit", "-q", "-am", text]);
     git(wt, &["rev-parse", "--short=7", "HEAD"])
 }
@@ -87,7 +87,7 @@ fn checkouts(f: &Fixture) -> String {
 }
 
 fn told(f: &Fixture, name: &str) -> String {
-    fs::read_to_string(agent(f, name).join("worker-output.log")).expect("what it was told")
+    crate::support::read_record(agent(f, name).join("worker-output.log")).expect("what it was told")
 }
 
 #[test]
@@ -101,7 +101,7 @@ fn each_review_reads_the_latest_fix_in_the_builders_worktree() {
         &f.project,
         &["worktree", "add", "-q", "-b", "legacy", &at, "HEAD"],
     );
-    fs::write(legacy.join("left.txt"), "a note\n").expect("the old file");
+    crate::support::write_record(legacy.join("left.txt"), "a note\n").expect("the old file");
     let old = agent(&f, "review-aa11");
     fs::create_dir_all(&old).expect("the old record");
     for (file, text) in [
@@ -115,7 +115,7 @@ fn each_review_reads_the_latest_fix_in_the_builders_worktree() {
         ),
         (".ended", String::new()),
     ] {
-        fs::write(old.join(file), text).expect("the old record");
+        crate::support::write_record(old.join(file), text).expect("the old record");
     }
 
     let fix = commit(&wt, "the fix");
@@ -159,7 +159,7 @@ fn each_review_reads_the_latest_fix_in_the_builders_worktree() {
         panic!("one item's reviews: {pages:?}");
     };
     for (page, commit) in [("review-2.md", &fix), ("review-3.md", &again)] {
-        let text = fs::read_to_string(pages.join(page)).expect("its page");
+        let text = crate::support::read_record(pages.join(page)).expect("its page");
         assert!(text.contains(commit.as_str()), "{page}: {text}");
     }
 }
@@ -184,7 +184,7 @@ fn work_the_coordinator_built_or_merged_is_read_in_its_own_checkout() {
 
     // Edits a Builder left uncommitted are its work too, and are read where they are.
     let wt = built(&f, "by a builder");
-    fs::write(wt.join("new.txt"), "new\n").expect("a new file");
+    crate::support::write_record(wt.join("new.txt"), "new\n").expect("a new file");
     let (said, _) = start(&f, &["--custom", "quick", "--review"]);
     assert!(said.contains(&shown(&wt)), "{said}");
     ended(&agent(&f, "review2-aa11"));
@@ -203,7 +203,7 @@ fn work_the_coordinator_built_or_merged_is_read_in_its_own_checkout() {
 fn nobody_writes_while_a_review_reads_and_a_stopped_one_leaves_the_work_alone() {
     let f = shift("reading-stopped", ONE);
     let wt = built(&f, "one");
-    fs::write(wt.join("unfinished.txt"), "half\n").expect("unfinished work");
+    crate::support::write_record(wt.join("unfinished.txt"), "half\n").expect("unfinished work");
     let before = checkouts(&f);
 
     let (said, code) = start(&f, &["--custom", "slow", "--review"]);
@@ -225,7 +225,7 @@ fn nobody_writes_while_a_review_reads_and_a_stopped_one_leaves_the_work_alone() 
     };
     stop("night-review-aa11");
     assert_eq!(checkouts(&f), before);
-    let half = || fs::read_to_string(wt.join("unfinished.txt")).expect("still there");
+    let half = || crate::support::read_record(wt.join("unfinished.txt")).expect("still there");
     assert_eq!(half(), "half\n");
 
     // Cut short and the work unchanged, it goes on in its own record; once it changed, it is new.
@@ -262,7 +262,7 @@ fn nobody_writes_while_a_review_reads_and_a_stopped_one_leaves_the_work_alone() 
 fn a_reader_whose_cli_fails_at_once_is_cleared_and_the_work_stays() {
     let f = shift("reading-failed", ONE);
     let wt = built(&f, "one");
-    fs::write(wt.join("unfinished.txt"), "half\n").expect("unfinished work");
+    crate::support::write_record(wt.join("unfinished.txt"), "half\n").expect("unfinished work");
     let before = checkouts(&f);
     let bin = f.project.join(".bin");
     fs::create_dir_all(&bin).expect("a folder");
@@ -300,9 +300,9 @@ fn a_builder_sent_on_that_ends_at_once_is_told_in_its_own_words() {
     let f = shift("reading-own-words", ONE);
     built(&f, "one");
     let output = agent(&f, "builder-aa11").join("worker-output.log");
-    let mut before = fs::read_to_string(&output).expect("its output");
+    let mut before = crate::support::read_record(&output).expect("its output");
     before.push_str("Invalid API key\n");
-    fs::write(&output, before).expect("the earlier launch's words");
+    crate::support::write_record(&output, before).expect("the earlier launch's words");
     let bin = f.project.join(".bin");
     fs::create_dir_all(&bin).expect("a folder");
     crate::support::fake_program(&bin, "claude", &[]);

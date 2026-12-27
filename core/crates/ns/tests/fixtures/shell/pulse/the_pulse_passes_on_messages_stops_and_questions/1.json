@@ -15,63 +15,89 @@
   "changes": [
     {
       "root": 0,
-      "dir": ".nightshift/run"
+      "dir": ".home/.config"
+    },
+    {
+      "root": 0,
+      "dir": ".home/.config/nightshift"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/runtime"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/shifts/night/runtime/events"
+    },
+    {
+      "root": 0,
+      "path": ".home/.config/nightshift/hooks-seen",
+      "bytes": {
+        "text": "claude\t0.68.0\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".home/.config/nightshift/machine-id",
+      "bytes": {
+        "text": "sfwh\n"
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/runtime/hook-copies",
       "bytes": {
-        "text": "1797086509\tclaude\ts1\t<repo.c>/plugins/nightshift\t<plugin-version>\n"
-      },
-      "keptTime": false
+        "text": "1798409261\tclaude\ts1\t<repo.c>/plugins/nightshift\t0.68.0\n"
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/.receipt-due",
       "bytes": {
         "text": "receipts: progress update due for 2. Open two. — refresh the progress paragraph in .nightshift/shifts/night/receipts/02-open-two-bb22.md: where it stands, what is left."
-      },
-      "keptTime": false
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/.shift-log-own",
+      "bytes": {
+        "text": "1867f4b15f121e18\n"
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/.shift-pulse",
       "bytes": {
-        "text": "1797086509 s1\n"
-      },
-      "keptTime": false
+        "text": "1798409261 s1\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/events/session-s1-sfwh.jsonl",
+      "bytes": {
+        "text": "{\"id\":\"mnyi\",\"at\":1798409261,\"kind\":\"activity\",\"worker\":\"s1\"}\n{\"id\":\"i2ta\",\"at\":1798409261,\"kind\":\"command\",\"worker\":\"s1\",\"reason\":\"ls\",\"data\":{\"tool\":\"Bash\",\"shown\":\"ls\",\"scope\":\"\",\"outcome\":\"unknown\",\"result\":\"\",\"call\":\"\",\"bytes\":0,\"looks\":true}}\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/shift-log.md",
+      "bytes": {
+        "text": "2026-12-12 02:07:41 (UTC+04:00) · item 2 started\n"
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/usage/previous-pulse",
       "bytes": {
         "text": "active\t2. Open two.\nticked\t1\n"
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/usage/previous-ticked",
       "bytes": {
         "text": "1. Done one.\n"
-      },
-      "keptTime": false
-    },
-    {
-      "root": 0,
-      "path": ".nightshift/shifts/night/runtime/shift-log.md",
-      "bytes": {
-        "text": "2026-12-14 03:30:00 (UTC+04:00) · item 2 started\n"
-      },
-      "keptTime": false
-    },
-    {
-      "root": 0,
-      "path": ".nightshift/shifts/night/runtime/.shift-log-own",
-      "bytes": {
-        "text": "e269fc827a36decc\n"
-      },
-      "keptTime": false
+      }
     }
   ]
 }

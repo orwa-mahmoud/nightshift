@@ -9,6 +9,7 @@ import type { DecisionResponse, PlanResponse } from "../contracts/plans.js";
 import type { ProjectsOverview } from "../contracts/projects.js";
 import { PROJECT_PATHS } from "../contracts/projects.js";
 import { fakeCommand, pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
+import { readList } from "./support/lists.js";
 
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
 
@@ -97,7 +98,7 @@ describe("drafts over HTTP", () => {
 
     const planned = (await (await post("/drafts-to-plan", { drafts: [lamp.id], plan: "Lights" })).json()) as DraftsResponse;
     expect(planned.drafts.find((draft) => draft.id === lamp.id)).toMatchObject({ state: "planned" });
-    expect(await readFile(join(project, ".nightshift/plans/lights/punch-list.md"), "utf8")).toContain("- [ ] **Fix the lamp.**");
+    expect(await readList(join(project, ".nightshift/plans/lights"))).toContain("- [ ] **Fix the lamp.**");
     expect((await post("/drafts-to-plan", { drafts: [lamp.id], plan: "Lights" })).status).toBe(409);
     // A draft named by its title is refused with the drafts there are, each by its id.
     const byTitle = await post("/drafts-to-plan", { drafts: ["Make it glow"], plan: "Lights" });

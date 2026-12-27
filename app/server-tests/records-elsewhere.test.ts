@@ -71,7 +71,7 @@ describe.each(PLACES)("a project that keeps its records $where", ({ folder, inPr
     expect(projects).toMatchObject([{ path: project, records: { folder: shown(records), name, chosenBy: "link", other: null, before: [], trouble: null }, state: "ready" }]);
 
     const { plans } = (await read(PLAN_PATHS.plans)) as PlansResponse;
-    expect(plans.map((plan) => plan.path)).toEqual([`${name}/plans/label-the-folders/punch-list.md`, `${name}/plans/retry-a-failed-export/punch-list.md`]);
+    expect(plans.map((plan) => plan.path)).toEqual([`${name}/plans/label-the-folders/contract.md`, `${name}/plans/retry-a-failed-export/contract.md`]);
 
     const { shifts } = (await read(SHIFT_PATHS.shifts)) as ShiftsResponse;
     expect(shifts.map((shift) => shift.id)).toEqual(expect.arrayContaining(["tidy-logs", "export-notes~export-notes"]));
@@ -156,7 +156,7 @@ describe("the folder a project keeps its records in, from the app", () => {
   });
 
   describe("of a project with records", () => {
-    const [labels, retry] = ["plans/label-the-folders/punch-list.md", "plans/retry-a-failed-export/punch-list.md"];
+    const [labels, retry] = ["plans/label-the-folders/contract.md", "plans/retry-a-failed-export/contract.md"];
 
     beforeEach(async () => {
       await cp(harbor, project, { recursive: true });
@@ -170,8 +170,8 @@ describe("the folder a project keeps its records in, from the app", () => {
       expect(await listed()).toMatchObject({ state: "ready", records: { name: ".nightshift", chosenBy: "default" } });
       expect(await exists(join(project, "night-notes"))).toBe(false);
 
+      await followed(app, join(project, ".nightshift", LOG), `.nightshift/${LOG}`);
       const heard = await nextEvent(app, (event) => event.type === EVENT_TYPES.recordsChanged && event.paths.includes("night-notes"));
-      await new Promise((resolve) => setTimeout(resolve, WATCH_START_MS));
       const moved = await change("move", "night-notes", true);
       expect(moved.done, moved.said).toBe(true);
       expect(await heard.event).toMatchObject({ projectId: projectIdOf(project) });

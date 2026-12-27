@@ -42,14 +42,15 @@ fn git(dir: &Path, args: &[&str]) {
 
 /// A workspace that is its own repository, with one commit, a list and a policy.
 fn repo(f: &Fixture) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file(
         "shifts/night/punch-list.md",
         "# Punch List — Night Work: Ünïcode & more\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n",
     );
     f.file("shifts/night/runtime/shift-policy.json", POLICY);
-    std::fs::write(f.project.join(".gitignore"), ".nightshift/\n").expect("an ignore");
-    std::fs::write(f.project.join("env.local"), "SECRET=1\n").expect("a local file");
+    crate::support::write_record(f.project.join(".gitignore"), ".nightshift/\n")
+        .expect("an ignore");
+    crate::support::write_record(f.project.join("env.local"), "SECRET=1\n").expect("a local file");
     git(&f.project, &["init", "-q", "-b", "main"]);
     git(&f.project, &["add", ".gitignore"]);
     git(&f.project, &["commit", "-q", "-m", "start"]);
@@ -188,7 +189,7 @@ fn the_workspace_checks_match_the_shell() {
     compare_writes(
         "start-preflight",
         "sp-no-site",
-        |f| f.file("state-version", "4\n"),
+        |f| f.file("state-version", "5\n"),
         args(WT),
     );
     compare_writes(
@@ -275,7 +276,8 @@ fn a_checkout_hook_that_fails_is_told_and_the_shift_gets_its_worktree() {
     rules(&f, r#"{"isolation": "worktree"}"#);
     let hook = f.project.join(".git/hooks/post-checkout");
     std::fs::create_dir_all(hook.parent().expect("a folder")).expect("the hooks folder");
-    std::fs::write(&hook, "#!/bin/sh\necho node was not found >&2\nexit 2\n").expect("a hook");
+    crate::support::write_record(&hook, "#!/bin/sh\necho node was not found >&2\nexit 2\n")
+        .expect("a hook");
     std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).expect("a mode");
     let said = worktree_made(&f);
     assert!(said.contains("node was not found"), "{said}");
@@ -296,18 +298,18 @@ fn a_made_worktree_holds_the_copied_file_and_what_prepare_wrote() {
     worktree_made(&f);
     let wt = f.project.join(".nightshift/worktrees/9f2c40ab77e51d63");
     assert_eq!(
-        std::fs::read_to_string(wt.join("env.local"))
+        crate::support::read_record(wt.join("env.local"))
             .ok()
             .as_deref(),
         Some("SECRET=1\n")
     );
     assert_eq!(
-        std::fs::read_to_string(wt.join("prepared.txt"))
+        crate::support::read_record(wt.join("prepared.txt"))
             .ok()
             .as_deref(),
         Some("prepared")
     );
-    let record = std::fs::read_to_string(
+    let record = crate::support::read_record(
         f.project
             .join(".nightshift/shifts/night/runtime/shift-worktree"),
     )
@@ -319,14 +321,14 @@ fn a_made_worktree_holds_the_copied_file_and_what_prepare_wrote() {
 fn the_snapshot_phase_matches_the_shell() {
     let normal = |t: &str| {
         let t = normal(t);
-        Regex::new(r"\b[0-9a-f]{64}\b|\b[0-9a-f]{16}\b|[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z|id: [a-z][a-z0-9]{3} |(?m)^item\t[a-z][a-z0-9]{3}\t")
+        Regex::new(r"\b[0-9a-f]{64}\b|\b[0-9a-f]{16}\b|[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z|id: [a-z][a-z0-9]{3} |-[a-z][a-z0-9]{3}\.md|(?m)^item\t[a-z][a-z0-9]{3}\t")
             .expect("compiles")
             .replace_all(&t, "<new>")
             .into_owned()
     };
     let snap: &'static [&'static str] = &["--phase", "snapshot"];
     let open = |f: &Fixture| {
-        f.file("state-version", "4\n");
+        f.file("state-version", "5\n");
         f.file(
             "shifts/night/punch-list.md",
             "# Punch List — night\n\n## Shift contract\n\nWork it.\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n- [ ] **2. Two.**\n",
@@ -358,7 +360,7 @@ fn the_snapshot_phase_matches_the_shell() {
         "start-preflight",
         "snap-none",
         |f| {
-            f.file("state-version", "4\n");
+            f.file("state-version", "5\n");
             f.file(
                 "shifts/night/punch-list.md",
                 "# Punch List — night\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n",
@@ -388,7 +390,7 @@ fn the_bind_phase_matches_the_shell() {
     let bind: &'static [&'static str] = &["--phase", "bind"];
     let session = |sid: &'static str, host: &'static str| {
         move |f: &Fixture| {
-            f.file("state-version", "4\n");
+            f.file("state-version", "5\n");
             f.file(
                 "shifts/night/punch-list.md",
                 "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n",
@@ -472,7 +474,7 @@ fn the_bind_phase_matches_the_shell() {
 #[test]
 fn a_start_that_binds_is_in_the_shift_log_once_with_its_time() {
     let f = Fixture::new("bind-logged");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file(
         "shifts/night/punch-list.md",
         "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n",
@@ -496,7 +498,7 @@ fn a_start_that_binds_is_in_the_shift_log_once_with_its_time() {
     let log = f
         .project
         .join(".nightshift/shifts/night/runtime/shift-log.md");
-    let log = std::fs::read_to_string(log).expect("the shift log");
+    let log = crate::support::read_record(log).expect("the shift log");
     let started =
         Regex::new(r"(?m)^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d \(UTC[^)]*\) · shift started \(cursor\)$")
             .expect("compiles");
@@ -506,7 +508,7 @@ fn a_start_that_binds_is_in_the_shift_log_once_with_its_time() {
 #[test]
 fn two_copies_answering_refuse_the_bind_and_take_the_start_back() {
     let f = Fixture::new("bind-two");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file(
         "shifts/night/punch-list.md",
         "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n",
@@ -873,21 +875,23 @@ fn a_list_that_cannot_be_read_is_not_started_as_an_empty_one() {
     let f = Fixture::new("pf-damaged-list");
     pf_site(&f);
     f.file("shifts/night/punch-list.md", "");
-    let list = f.project.join(".nightshift/shifts/night/punch-list.md");
-    let damaged =
-        b"# Punch List \xe2\x80\x94 night\n\n## Items\n\n- [ ] **1. Caf\xe9.** <!-- id: aa11 -->\n";
-    std::fs::write(&list, damaged).expect("the damaged list");
+    let item = f
+        .project
+        .join(".nightshift/shifts/night/items/01-caf-aa11.md");
+    std::fs::create_dir_all(item.parent().expect("a folder")).expect("the items' folder");
+    let damaged = b"# 1. Caf\xe9.\n\n- [ ] Done <!-- id: aa11 -->\n";
+    std::fs::write(&item, damaged).expect("the damaged item");
     let (out, err, code) = native(&f, "start-preflight", &["--host", "claude"]);
     assert_eq!(code, 1, "{out}{err}");
     assert!(
-        out.contains("night/punch-list.md cannot be read: line 5"),
+        out.contains("night/contract.md cannot be read: items/01-caf-aa11.md: line 1"),
         "{out}"
     );
     assert!(!out.contains("punch-list empty"), "{out}");
     let (status, err, code) = native(&f, "status", &[]);
     assert_eq!(code, 0, "{status}{err}");
     assert!(status.contains("open=1 ticked=0"), "{status}");
-    assert_eq!(std::fs::read(&list).expect("the list"), damaged);
+    assert_eq!(std::fs::read(&item).expect("the item"), damaged);
 }
 
 #[test]

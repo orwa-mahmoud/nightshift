@@ -3,8 +3,6 @@
 //! with its agents unless another of them could start now. A coordinator whose plan has it only
 //! direct also waits while as many Builders work as the plan allows, whatever item is free.
 
-use std::fs;
-
 use nightshift_domain::item_order::{self, Open};
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::shift_records::BUILDER;
@@ -72,7 +70,7 @@ pub fn only_for(site: &Site, which: Agents) -> Option<Waiting> {
     if worked.is_empty() {
         return None;
     }
-    let list = fs::read_to_string(site.path("punch-list")?).ok()?;
+    let list = crate::punch_file::read(&site.path("punch-list")?).ok()?;
     let shift = site.selected_shift().unwrap_or_default();
     let open: Vec<Open> = nightshift_domain::shift_records::items(Some(&list))
         .into_iter()

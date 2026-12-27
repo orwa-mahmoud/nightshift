@@ -40,7 +40,7 @@ impl Plan<'_> {
         );
         out.extend(self.emptied_by(named).into_iter().map(Record::Prune));
         let mut new = NewFiles::default();
-        let edits = self.rewrites((named, &[]), &self.written_home()?, &mut new, &mut out)?;
+        let edits = self.rewrites((named, &[]), false, &mut new, &mut out)?;
         let ignore = self.ignores(named, &new.made, &mut out)?;
         let mut list = steps_of(&out);
         list.extend(edits);

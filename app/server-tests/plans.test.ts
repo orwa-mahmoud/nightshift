@@ -11,6 +11,7 @@ import type { AskOwnerSettings, Decision, DecisionAnsweredBody, Plan, PlanAgents
 import type { ShiftsResponse } from "../contracts/shifts.js";
 import { SKILL_PATHS } from "../contracts/skills.js";
 import { fakeAgentPath, nsCommand, personEnv, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
+import { itemFiles, readList, writeList } from "./support/lists.js";
 
 const run = promisify(execFile);
 const repo = fileURLToPath(new URL("../..", import.meta.url));
@@ -26,17 +27,16 @@ const ALPHA = `# Punch List — Alpha
 
 Keep the contract.
 
+## Notes
+
+Leave this note.
+
 ## Items
 
 - [ ] **1. Keep this.** <!-- id: aa11 -->
   - Verify: stays
-
 - [ ] **2. Move this.** <!-- id: bb22 -->
   - Verify: the move
-
-## Notes
-
-Leave this note.
 `;
 
 const BETA = `# Punch List — Beta
@@ -79,11 +79,11 @@ const seedProject = async (root: string): Promise<string> => {
   await mkdir(join(state, "shifts/live"), { recursive: true });
   await mkdir(join(state, "runtime"), { recursive: true });
   await mkdir(join(state, "archive"), { recursive: true });
-  await writeFile(join(state, "state-version"), "4\n");
+  await writeFile(join(state, "state-version"), "5\n");
   await writeFile(join(state, "rules.json"), await readFile(template));
-  await writeFile(join(state, "plans/alpha/punch-list.md"), ALPHA);
-  await writeFile(join(state, "plans/beta/punch-list.md"), BETA);
-  await writeFile(join(state, "shifts/live/punch-list.md"), PUNCH);
+  await writeList(join(state, "plans/alpha"), ALPHA);
+  await writeList(join(state, "plans/beta"), BETA);
+  await writeList(join(state, "shifts/live"), PUNCH);
   await writeFile(join(state, "inbox/decisions/keep-the-name-k7qm.md"), DECISION);
   await run("git", ["init", "-q"], { cwd: project });
   await run("git", ["config", "user.email", "dev@example.com"], { cwd: project });
@@ -248,14 +248,13 @@ describe("plans and decisions", () => {
     expect((await call("PATCH", CHARACTER_PATHS.character(ada.id), { retired: true })).ok).toBe(true);
     expect((await who()).find((agent) => agent.place === PLAN_PLACES.builder)?.problems).toContainEqual({ kind: "retired-character", from: "assignment", character: ada });
     // The plan holds the character by name and id alone.
-    expect(await readFile(join(project, ".nightshift/plans/alpha/punch-list.md"), "utf8")).not.toContain("What pdf is for.");
+    expect(await readList(join(project, ".nightshift/plans/alpha"))).not.toContain("What pdf is for.");
   });
 
   it("keeps two changes made at once, every other line as it was, and what nobody can read, and says so when nothing was saved", async () => {
     const folder = join(project, ".nightshift", "plans", "alpha");
-    const file = join(folder, "punch-list.md");
-    const before = ["# Punch List — Alpha", "", "## Items", "", "- [ ] **One.** <!-- id: aa11 -->", "  - Candidates: 2, all at once", "    <!-- the second tries the simple way -->", "    - claude", "  - Judge: claude model opus; the fast one; claude model sonnet", "  - Judging: majority vote", ""].join("\r\n");
-    await writeFile(file, before);
+        const before = ["# Punch List — Alpha", "", "## Items", "", "- [ ] **One.** <!-- id: aa11 -->", "  - Candidates: 2, all at once", "    <!-- the second tries the simple way -->", "    - claude", "  - Judge: claude model opus; the fast one; claude model sonnet", "  - Judging: majority vote", ""].join("\r\n");
+    await writeList(folder, before);
     const at = `/api/projects/${projectId}/plans/alpha/edits`;
     const edits = [
       { op: "agent", at: "judge", item: "aa11", entry: 1, was: { host: "claude", model: "opus" }, to: { host: "codex" } },
@@ -265,13 +264,14 @@ describe("plans and decisions", () => {
     const answers = await Promise.all(edits.map((edit) => call("POST", at, edit)));
     expect(answers.map((answer) => answer.status)).toEqual([200, 200, 200]);
     const after = before.replace("claude model opus; the fast one; claude model sonnet", "codex; the fast one").replace("all at once", "one after the other");
-    expect(await readFile(file, "utf8")).toBe(after);
+    expect(await readList(folder)).toBe(after);
 
     // Somebody else changed that Judge since it was read.
     const late = await call("POST", at, edits[0]);
     expect([late.status, ((await late.json()) as { error: string }).error]).toEqual([409, ERROR_CODES.planChanged]);
     // Windows goes by the file's own right to be written, the others by its folder's.
-    const [held, shut, open] = process.platform === "win32" ? [file, 0o444, 0o666] : [folder, 0o500, 0o700];
+    const [item = ""] = await itemFiles(folder);
+    const [held, shut, open] = process.platform === "win32" ? [item, 0o444, 0o666] : [dirname(item), 0o500, 0o700];
     await chmod(held, shut);
     try {
       const unsaved = await call("POST", at, { op: "competition", item: "aa11", pace: "together" });
@@ -279,7 +279,7 @@ describe("plans and decisions", () => {
     } finally {
       await chmod(held, open);
     }
-    expect(await readFile(file, "utf8")).toBe(after);
+    expect(await readList(folder)).toBe(after);
   });
 
   it("reads the fixture plans, the open decision and the shipped contract", async () => {
@@ -314,8 +314,8 @@ describe("plans and decisions", () => {
     const created = await call("POST", `/api/projects/${projectId}/plans`, { name: "Gamma" });
     expect(created.status).toBe(200);
     await ns("plan-new", direct, ["--name", "Gamma"]);
-    expect(await readFile(join(project, ".nightshift/plans/gamma/punch-list.md"), "utf8")).toBe(
-      await readFile(join(direct, ".nightshift/plans/gamma/punch-list.md"), "utf8"),
+    expect(await readList(join(project, ".nightshift/plans/gamma"))).toBe(
+      await readList(join(direct, ".nightshift/plans/gamma")),
     );
 
     const assigned = await call("POST", `/api/projects/${projectId}/plans/alpha/items/aa11/assignment`, {
@@ -336,8 +336,8 @@ describe("plans and decisions", () => {
       "--fallback",
       "claude; cursor model gpt-5.6-sol effort xhigh",
     ]);
-    expect(await readFile(join(project, ".nightshift/plans/alpha/punch-list.md"), "utf8")).toBe(
-      await readFile(join(direct, ".nightshift/plans/alpha/punch-list.md"), "utf8"),
+    expect(await readList(join(project, ".nightshift/plans/alpha"))).toBe(
+      await readList(join(direct, ".nightshift/plans/alpha")),
     );
 
     const answered = await call("POST", `/api/projects/${projectId}/decisions/k7qm`, { answer: "approve", by: "Mina Chen", note: "keep it" });
@@ -361,12 +361,12 @@ describe("plans and decisions", () => {
 
     expect((await call("POST", `/api/projects/${projectId}/plans`, { name: "Delta", contract: "strict" })).status).toBe(200);
     await ns("plan-new", direct, ["--name", "Delta", "--contract", "strict"]);
-    const list = ".nightshift/plans/delta/punch-list.md";
+    const list = ".nightshift/plans/delta";
     const rules = ".nightshift/plans/delta/rules.json";
-    const text = await readFile(join(project, list), "utf8");
+    const text = await readList(join(project, list));
     expect(text).toContain("## Reviews\n\n- Review each item before its tick.\n\n## Gates");
     expect(text).not.toContain("Never idle");
-    expect(text).toBe(await readFile(join(direct, list), "utf8"));
+    expect(text).toBe(await readList(join(direct, list)));
     expect(JSON.parse(await readFile(join(project, rules), "utf8"))).toEqual({ plan: { contract: "strict", itemTemplate: "recommended" } });
     const unknown = await call("POST", `/api/projects/${projectId}/plans`, { name: "Epsilon", contract: "lenient" });
     expect(unknown.status).toBe(409);
@@ -376,7 +376,7 @@ describe("plans and decisions", () => {
     expect((await call("POST", edits, { op: "shift", checks: { kind: "items", count: 3 } })).status).toBe(200);
     expect((await call("POST", edits, { op: "shift", questions: { ask: true, minutes: 15, onTimeout: "defer" }, hours: 5 })).status).toBe(200);
     await ns("plan-settings", direct, ["--plan", "Delta", "--checks", "after every 3 items", "--questions", "ask, wait 15 minutes, then leave it open and go on", "--length", "5 hours"]);
-    expect(await readFile(join(project, list), "utf8")).toBe(text);
+    expect(await readList(join(project, list))).toBe(text);
     expect(JSON.parse(await readFile(join(project, rules), "utf8"))).toEqual({
       plan: { contract: "strict", itemTemplate: "recommended" },
       shift: { verificationProfile: "custom", verificationEvery: "3 items", hours: 5 },
@@ -437,13 +437,13 @@ describe("plans and decisions", () => {
     }
 
     // A plan written earlier says them in lines of its own: they are read, and leave its text once it is changed.
-    const alpha = join(project, ".nightshift/plans/alpha/punch-list.md");
+    const alpha = join(project, ".nightshift/plans/alpha");
     const older = ALPHA.replace("## Items", "## Shift\n\n- Checks: never\n- Length: 2 hours\n\n## Items");
-    await writeFile(alpha, older);
+    await writeList(alpha, older);
     const before = (await (await call("GET", `/api/projects/${projectId}/plans/alpha`)).json()) as { plan: Plan };
     expect(before.plan.shift?.hours).toEqual({ value: 2, source: "plan" });
     expect((await call("POST", `/api/projects/${projectId}/plans/alpha/edits`, { op: "shift", hours: 4 })).status).toBe(200);
-    expect(await readFile(alpha, "utf8")).toBe(ALPHA);
+    expect(await readList(alpha)).toBe(ALPHA);
     expect(JSON.parse(await readFile(join(project, ".nightshift/plans/alpha/rules.json"), "utf8"))).toEqual({ shift: { verificationProfile: "fast", verificationEvery: "", hours: 4 } });
   });
 
@@ -504,13 +504,13 @@ describe("plans and decisions", () => {
 
   it("reads every plain way of saying how an item is checked, after a save and a reopen, without asking for one", async () => {
     const path = `/api/projects/${projectId}/plans/alpha`;
-    const file = join(project, ".nightshift/plans/alpha/punch-list.md");
+    const folder = join(project, ".nightshift/plans/alpha");
     const checks = async () => {
       const { plan } = (await (await call("GET", path)).json()) as { plan: Plan };
       expect(plan.lacks.map((lack) => lack.kind)).toEqual([PLAN_LACKS.gates, PLAN_LACKS.evidence]);
       return plan.items.map((item) => item.verify);
     };
-    await writeFile(file, ALPHA.replace("- Verify: stays", "- Verify by reading it twice").replace("- Verify: the move", "- Verify the move."));
+    await writeList(folder, ALPHA.replace("- Verify: stays", "- Verify by reading it twice").replace("- Verify: the move", "- Verify the move."));
     expect(await checks()).toEqual(["by reading it twice", null]);
     const save = async (verify: string) => {
       const { plan } = (await (await call("GET", path)).json()) as { plan: Plan };
@@ -519,7 +519,7 @@ describe("plans and decisions", () => {
     };
     expect(await save("by looking at the pier")).toEqual(["by reading it twice", "by looking at the pier"]);
     expect(await save("the pier is in place")).toEqual(["by reading it twice", "the pier is in place"]);
-    expect(await readFile(file, "utf8")).toBe(ALPHA.replace("- Verify: stays", "- Verify by reading it twice").replace("- Verify: the move", "- Verify the move.\n  - Verify: the pier is in place"));
+    expect(await readList(folder)).toBe(ALPHA.replace("- Verify: stays", "- Verify by reading it twice").replace("- Verify: the move", "- Verify the move.\n  - Verify: the pier is in place"));
   });
 
   it("offers the parts the plan item template in use lists, and the owner's own template replaces the shipped one", async () => {
@@ -540,7 +540,7 @@ describe("plans and decisions", () => {
     const { work: now } = (await (await call("GET", work)).json()) as { work: { order: { items: { number: number; files: string[] }[] }; suggestions: unknown[] } };
     expect(now.order.items.find((item) => item.number === 1)?.files).toEqual(["src/tide.ts"]);
     expect(now.suggestions).toEqual([]);
-    expect(await readFile(join(project, ".nightshift/plans/alpha/punch-list.md"), "utf8")).toContain("Builder: codex");
+    expect(await readList(join(project, ".nightshift/plans/alpha"))).toContain("Builder: codex");
   });
 
   it("refuses a bad request, an unknown project and a default while a shift is armed", async () => {

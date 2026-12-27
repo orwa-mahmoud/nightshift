@@ -12,14 +12,14 @@ const STARTED: &str = "2026-12-17 00:55:59 (UTC+04:00) · Builder of item bb22 s
 #[test]
 fn an_agent_is_told_as_gone_once_its_process_is_and_only_until_the_log_says_so() {
     let fixture = Fixture::new("helper-gone");
-    fixture.file("state-version", "4\n");
+    fixture.file("state-version", "5\n");
     fixture.file("shifts/night/punch-list.md", "# Punch List — night\n");
     let mut sleeper = agent_at_work(&fixture);
     let site = Site::open(&fixture.project, Some("night".to_owned())).expect("the site opens");
     let agent = of(&site, "night").into_iter().next().expect("the helper");
     let run = site.for_shift(&agent);
     for key in ["armed", "worker-output"] {
-        std::fs::write(run.path(key).expect("its path"), "x\n").expect("written");
+        crate::support::write_record(run.path(key).expect("its path"), "x\n").expect("written");
     }
     assert!(
         gone_unsaid(&site, "night", STARTED).is_empty(),
@@ -28,7 +28,7 @@ fn an_agent_is_told_as_gone_once_its_process_is_and_only_until_the_log_says_so()
     sleeper.kill().expect("the sleeper is stopped");
     sleeper.wait().expect("the sleeper is reaped");
     // It wrote nothing after its launch, so it is gone a second later, never in the same one.
-    std::fs::write(
+    crate::support::write_record(
         run.path("worker-result").expect("its path"),
         "host=codex\nstarted=2099-01-01 10:00:00 (UTC+00:00)\n",
     )
@@ -54,7 +54,7 @@ fn an_agent_is_told_as_gone_once_its_process_is_and_only_until_the_log_says_so()
 #[test]
 fn a_shift_and_an_agent_whose_process_is_gone_are_not_at_work() {
     let f = Fixture::new("gone-in-the-app");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     let list = "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: bb22 -->\n";
     f.file("shifts/night/punch-list.md", list);
     f.file("shifts/night/runtime/.shift-armed", "");
@@ -86,7 +86,7 @@ fn a_shift_and_an_agent_whose_process_is_gone_are_not_at_work() {
 #[test]
 fn the_coordinator_is_told_once_who_takes_over() {
     let fixture = Fixture::new("helper-takes-over");
-    fixture.file("state-version", "4\n");
+    fixture.file("state-version", "5\n");
     fixture.file(
         "shifts/night/punch-list.md",
         "# Punch List — night\n\n## Items\n\n- [ ] **One.** <!-- id: bb22 -->\n  - Worker: antigravity model hydrogen\n  - Fallback: cursor model grok-4.7-low; codex\n",
@@ -98,7 +98,7 @@ fn the_coordinator_is_told_once_who_takes_over() {
     let put = |site: &Site, key: &str, text: &str| {
         let path = site.path(key).expect("its path");
         std::fs::create_dir_all(path.parent().expect("a folder")).expect("the folder");
-        std::fs::write(path, text).expect("written");
+        crate::support::write_record(path, text).expect("written");
     };
     put(&run, "armed", "");
     put(&run, "worker-result", "host=antigravity\n");
@@ -118,12 +118,12 @@ fn the_coordinator_is_told_once_who_takes_over() {
 pub fn stand_in(fixture: &Fixture, cli: &std::path::Path, script: &str) {
     use std::os::unix::fs::PermissionsExt;
 
-    std::fs::write(cli, format!("#!/bin/sh\n{script}")).expect("a CLI");
+    crate::support::write_record(cli, format!("#!/bin/sh\n{script}")).expect("a CLI");
     std::fs::set_permissions(cli, std::fs::Permissions::from_mode(0o755)).expect("runnable");
     let plugins = fixture.project.join(".home/.claude/plugins");
     std::fs::create_dir_all(&plugins).expect("a folder");
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../plugins/nightshift");
-    std::fs::write(
+    crate::support::write_record(
         plugins.join("installed_plugins.json"),
         format!("{{\"plugins\": {{\"nightshift@here\": [{{\"installPath\": \"{root}\"}}]}}}}"),
     )
@@ -153,7 +153,8 @@ fn an_agent_that_exits_at_once_is_told_as_gone_with_who_takes_its_item_over() {
         "{out}{err}"
     );
     let site = Site::open(&fixture.project, Some("night".to_owned())).expect("the site opens");
-    let log = std::fs::read_to_string(site.path("shift-log").expect("its path")).expect("the log");
+    let log =
+        crate::support::read_record(site.path("shift-log").expect("its path")).expect("the log");
     assert_eq!(
         log.matches("Builder of item aa11 left: signed out").count(),
         1,
@@ -178,7 +179,7 @@ fn spent_agent(name: &str, delays: &[u32]) -> Vec<nightshift_domain::shift_timel
     let cli = bin.join("claude");
     let result = serde_json::json!({ "type": "result", "subtype": "success", "is_error": true, "result": WEEKLY_LIMIT });
     let said = bin.join("result.json");
-    std::fs::write(&said, format!("{result}\n")).expect("its result");
+    crate::support::write_record(&said, format!("{result}\n")).expect("its result");
     stand_in(
         &fixture,
         &cli,
@@ -193,7 +194,7 @@ fn spent_agent(name: &str, delays: &[u32]) -> Vec<nightshift_domain::shift_timel
     let site = Site::open(&fixture.project, Some("night".to_owned())).expect("the site opens");
     let log = site.path("shift-log").expect("its path");
     for (time, delay) in delays.iter().enumerate() {
-        std::fs::write(bin.join("delay"), delay.to_string()).expect("its delay");
+        crate::support::write_record(bin.join("delay"), delay.to_string()).expect("its delay");
         let (out, err, _) = crate::competition::ns_with(
             &fixture,
             &["start-agent", "--item", "aa11", "--host", "claude"],
@@ -203,7 +204,7 @@ fn spent_agent(name: &str, delays: &[u32]) -> Vec<nightshift_domain::shift_timel
             ],
         );
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
-        let said = || std::fs::read_to_string(&log).unwrap_or_default();
+        let said = || crate::support::read_record(&log).unwrap_or_default();
         let left = || said().matches("Builder of item aa11 left").count();
         // Its process goes last, after the record of how it ended.
         let gone = || {
@@ -260,7 +261,7 @@ fn an_agent_that_hits_the_weekly_limit_leaves_out_of_usage_however_soon_it_exits
 #[test]
 fn an_agent_that_ends_before_its_start_is_written_is_told_as_left_after_it() {
     let fixture = Fixture::new("agent-ends-first");
-    fixture.file("state-version", "4\n");
+    fixture.file("state-version", "5\n");
     fixture.file("shifts/night/punch-list.md", "# Punch List — night\n");
     let mut starter = crate::support::sleeper();
     let record = format!("parent=night\nitem=aa11\nstarter={}\n", starter.id());
@@ -283,7 +284,8 @@ fn an_agent_that_ends_before_its_start_is_written_is_told_as_left_after_it() {
     assert!(done.wait().expect("it ends").success());
     starter.kill().expect("the starter is stopped");
     starter.wait().expect("the starter is reaped");
-    let log = std::fs::read_to_string(site.path("shift-log").expect("its path")).expect("the log");
+    let log =
+        crate::support::read_record(site.path("shift-log").expect("its path")).expect("the log");
     let said: Vec<&str> = log.lines().filter(|l| l.contains("item aa11")).collect();
     assert_eq!(said.len(), 2, "{log}");
     assert!(
@@ -311,7 +313,7 @@ fn a_custom_agent_out_of_usage_is_told_so() {
     let log = f
         .project
         .join(".nightshift/shifts/night/runtime/shift-log.md");
-    let said = || std::fs::read_to_string(&log).unwrap_or_default();
+    let said = || crate::support::read_record(&log).unwrap_or_default();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
     while !said().contains("left: ") && std::time::Instant::now() < deadline {
         std::thread::sleep(std::time::Duration::from_millis(100));

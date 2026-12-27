@@ -82,7 +82,7 @@ try {
     $shift = -join (0x0635, 0x0641, 0x062D, 0x0629 | ForEach-Object { [char]$_ })
     $state = Join-Path (Join-Path $work 'project') '.nightshift'
     New-Item -ItemType Directory -Force -Path (Join-Path (Join-Path $state 'shifts') $shift) | Out-Null
-    [System.IO.File]::WriteAllText((Join-Path $state 'state-version'), "4`n")
+    [System.IO.File]::WriteAllText((Join-Path $state 'state-version'), "5`n")
     $latin = [System.Text.Encoding]::GetEncoding(28591)
     $had = [Console]::OutputEncoding
     [Console]::OutputEncoding = $latin

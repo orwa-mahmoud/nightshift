@@ -3,6 +3,7 @@
 //! to is known by its identity, read from the half itself, else from Git's history of the place.
 
 use nightshift_domain::layout::{HISTORY_SUBJECTS_FOLDER, LAYOUT_3_SHIFTS_FOLDER};
+use nightshift_domain::list_files::{CONTRACT_FILE, ONE_FILE_LIST};
 use nightshift_domain::shift_records::archive_date;
 
 use super::filed::{names_folder, Group, TAG_LENGTH, UNKNOWN_ID};
@@ -149,7 +150,9 @@ impl Plan<'_> {
 
     /// Whether the shift's folder `folder` holds its punch list.
     pub(super) fn has_list(&self, folder: &str) -> bool {
-        is_plain_file(&self.abs(&under(folder, "punch-list.md")))
+        [ONE_FILE_LIST, CONTRACT_FILE]
+            .iter()
+            .any(|name| is_plain_file(&self.abs(&under(folder, name))))
     }
 
     /// Whether the folder `f` has the name the archive layout would give the shift in `shift`, filed

@@ -1,8 +1,6 @@
 //! The characters the punch list gives the shift's agents: looked at before arming, and taken into
 //! the shift as it starts, so a later edit or a source that goes away changes nothing it does.
 
-use std::fs;
-
 use nightshift_domain::assignment_places::Place;
 use nightshift_domain::shift_cast::COORDINATOR_WORKS;
 use nightshift_infra::cast;
@@ -15,7 +13,7 @@ use crate::casting::{self, Casting, Seen};
 fn shaped(site: &Site) -> Result<Vec<Seen>, String> {
     let text = site
         .path("punch-list")
-        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|p| nightshift_infra::punch_file::read(&p).ok())
         .unwrap_or_default();
     let (mut seen, _) = casting::all(site, None, &text, None)?;
     seen.retain(|s| cast::shapes_its_agent(&s.place));

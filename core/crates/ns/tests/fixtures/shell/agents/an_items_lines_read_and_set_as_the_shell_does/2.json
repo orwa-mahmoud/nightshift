@@ -29,9 +29,9 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/shifts/night/punch-list.md",
+      "path": ".nightshift/shifts/night/items/02-two-bb22.md",
       "bytes": {
-        "text": "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n  - Worker: claude\n  - Done when: it works.\n- [ ] **2. Two.** <!-- id: bb22 -->\n  - Builder: cursor model grok effort xhigh\n  - Review: none\n  - Fallback: cursor model a; claude\n"
+        "text": "# 2. Two.\n\n<!-- nightshift:nav -->\n[Home](../README.md) · [Contract](../contract.md) · [← 1. One.](01-one-aa11.md)\n<!-- /nightshift:nav -->\n\n- [ ] Done <!-- id: bb22 -->\n\n- Builder: cursor model grok effort xhigh\n- Review: none\n- Fallback: cursor model a; claude\n"
       }
     }
   ]

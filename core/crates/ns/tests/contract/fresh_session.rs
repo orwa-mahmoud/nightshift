@@ -57,7 +57,7 @@ fn record(folder: &str, name: &str) -> String {
         .join("../../../tests/fixtures")
         .join(folder)
         .join(name);
-    fs::read_to_string(&path).unwrap_or_else(|e| panic!("{} reads: {e}", path.display()))
+    crate::support::read_record(&path).unwrap_or_else(|e| panic!("{} reads: {e}", path.display()))
 }
 
 fn git(dir: &Path, args: &[&str]) {
@@ -79,7 +79,7 @@ fn git(dir: &Path, args: &[&str]) {
 /// block, and one shift whose punch list holds `items`.
 fn site_with(name: &str, items: &str, shift: &[(&str, serde_json::Value)]) -> Fixture {
     let f = Fixture::new(name);
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file(
         "shifts/night/punch-list.md",
         &format!("# Punch List — Bank import\n\n## Items\n\n{items}"),
@@ -89,7 +89,8 @@ fn site_with(name: &str, items: &str, shift: &[(&str, serde_json::Value)]) -> Fi
         rules["shift"][*key] = value.clone();
     }
     f.file("rules.json", &format!("{rules:#}\n"));
-    fs::write(f.project.join(".gitignore"), ".nightshift/\n").expect("an ignore");
+    crate::support::write_record(f.project.join(".gitignore"), ".nightshift/\n")
+        .expect("an ignore");
     git(&f.project, &["init", "-q", "-b", "main"]);
     git(&f.project, &["add", ".gitignore"]);
     git(&f.project, &["commit", "-q", "-m", "start"]);
@@ -114,10 +115,11 @@ fn install_agents(f: &Fixture) {
         ("runtime/core-locations", "bin/ns\n"),
         (&core, ""),
     ] {
-        fs::write(copy.join(file), text).expect("a file of the copy");
+        crate::support::write_record(copy.join(file), text).expect("a file of the copy");
     }
     let enabled = "[plugins.\"nightshift@here\"]\nenabled = true\n";
-    fs::write(home(f).join(".codex/config.toml"), enabled).expect("Codex's settings");
+    crate::support::write_record(home(f).join(".codex/config.toml"), enabled)
+        .expect("Codex's settings");
 }
 
 /// Takes the CLI `program` off the `PATH` of `f`.
@@ -142,14 +144,14 @@ fn home(f: &Fixture) -> PathBuf {
 fn claude_transcript(f: &Fixture, text: &str) {
     let path = home(f).join(format!(".claude/projects/-w-bank-import/{SESSION}.jsonl"));
     fs::create_dir_all(path.parent().expect("a folder")).expect("the project folder");
-    fs::write(path, text).expect("the transcript");
+    crate::support::write_record(path, text).expect("the transcript");
 }
 
 /// Keep `text` as the owner's Claude Code settings, which a worker in the background reads too.
 fn claude_settings(f: &Fixture, text: &str) {
     let path = home(f).join(".claude/settings.json");
     fs::create_dir_all(path.parent().expect("a folder")).expect("the settings folder");
-    fs::write(path, text).expect("the settings");
+    crate::support::write_record(path, text).expect("the settings");
 }
 
 /// The file [`claude_settings`] writes, as [`execute`] gives a path the core prints.
@@ -166,7 +168,7 @@ fn codex_rollout(f: &Fixture, text: &str) {
         ".codex/sessions/2026/12/20/rollout-2026-12-20T09-00-00-{THREAD}.jsonl"
     ));
     fs::create_dir_all(path.parent().expect("a folder")).expect("the day folder");
-    fs::write(path, text).expect("the rollout");
+    crate::support::write_record(path, text).expect("the rollout");
 }
 
 /// What Start's preflight prints in `f` for `host`, with `named` in its environment, and its exit
@@ -428,7 +430,8 @@ fn an_offer_for_a_shift_with_no_main_line_names_the_conversations_model_beside_a
     let f = site("fresh-rules-agent", &[]);
     let path = f.project.join(".nightshift/rules.json");
     let mut rules: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(&path).expect("the rules")).expect("their JSON");
+        serde_json::from_str(&crate::support::read_record(&path).expect("the rules"))
+            .expect("their JSON");
     rules["agents"]["coordinator"]["host"] = "codex".into();
     rules["agents"]["coordinator"]["model"] = "gpt-5.5".into();
     rules["agents"]["coordinator"]["effort"] = "high".into();
@@ -459,14 +462,14 @@ fn worker_args(f: &Fixture) -> String {
         assert!(Instant::now() < deadline, "no worker was started");
         std::thread::sleep(Duration::from_millis(100));
     }
-    fs::read_to_string(kept).expect("the command line")
+    crate::support::read_record(kept).expect("the command line")
 }
 
 /// The prompt the stand-in worker was given, whole once it has kept its command line after it.
 #[cfg(unix)]
 fn worker_prompt(f: &Fixture) -> String {
     worker_args(f);
-    fs::read_to_string(home(f).join("worker-prompt")).expect("the prompt")
+    crate::support::read_record(home(f).join("worker-prompt")).expect("the prompt")
 }
 
 /// A site where a start in the background can run: a stand-in Claude Code that keeps its command
@@ -476,7 +479,8 @@ fn ready_for_the_background(name: &str) -> Fixture {
     let f = site(name, &[]);
     let path = f.project.join(".nightshift/rules.json");
     let mut rules: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(&path).expect("the rules")).expect("their JSON");
+        serde_json::from_str(&crate::support::read_record(&path).expect("the rules"))
+            .expect("their JSON");
     rules["watchMinutes"] = 0.into();
     f.file("rules.json", &format!("{rules:#}\n"));
     claude_settings(&f, GRANTED);
@@ -619,7 +623,8 @@ fn with_denied_needs(name: &str) -> Fixture {
     let f = ready_for_the_background(name);
     let path = f.project.join(".nightshift/rules.json");
     let mut rules: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(&path).expect("the rules")).expect("their JSON");
+        serde_json::from_str(&crate::support::read_record(&path).expect("the rules"))
+            .expect("their JSON");
     rules["elevation"]["containers"]["policy"] = "deny".into();
     rules["elevation"]["global-packages"]["policy"] = "deny".into();
     f.file("rules.json", &format!("{rules:#}\n"));
@@ -658,7 +663,8 @@ fn a_fresh_session_in_the_background_finds_the_denied_needs_parked() {
     let mut decisions: Vec<String> = fs::read_dir(found.join("inbox/decisions"))
         .expect("the decisions the worker found")
         .map(|file| {
-            let text = fs::read_to_string(file.expect("a decision").path()).expect("its text");
+            let text =
+                crate::support::read_record(file.expect("a decision").path()).expect("its text");
             nightshift_domain::decision::bullet(&text)
         })
         .collect();
@@ -677,7 +683,7 @@ fn a_fresh_session_in_the_background_finds_the_denied_needs_parked() {
             entry("global-packages", PARSER)
         ]
     );
-    let log = fs::read_to_string(found.join("runtime/shift-log.md"))
+    let log = crate::support::read_record(found.join("runtime/shift-log.md"))
         .expect("the shift log the worker found");
     let gapped = format!(
         "parked for a denied elevation: {DATABASE} (containers); {PARSER} (global-packages)"
@@ -787,7 +793,7 @@ fn a_fresh_session_in_the_background_opens_with_the_skill_projects_add_and_the_b
     }
     crate::agents_gone::stand_in(&f, &home(&f).join("bin/claude"), FAILING_CLAUDE);
     let woke = wake_the_watchman(&f);
-    let orders = fs::read_to_string(home(&f).join("orders")).unwrap_or_default();
+    let orders = crate::support::read_record(home(&f).join("orders")).unwrap_or_default();
     let orders: Vec<&str> = orders.split("===\n").filter(|o| !o.is_empty()).collect();
     let [resumed, .., fresh] = orders.as_slice() else {
         panic!("{orders:?} {woke}");
@@ -877,11 +883,11 @@ fn a_threshold_of_0_never_offers_a_fresh_session() {
 fn with_threshold_written(name: &str, written: &str) -> (Vec<String>, i32) {
     let f = site(name, &[("freshSessionAboveTokens", 424_242.into())]);
     let path = f.project.join(".nightshift/rules.json");
-    let rules = fs::read_to_string(&path).expect("the rules");
+    let rules = crate::support::read_record(&path).expect("the rules");
     let placed = "\"freshSessionAboveTokens\": 424242";
     assert!(rules.contains(placed), "{rules}");
     let rules = rules.replace(placed, &format!("\"freshSessionAboveTokens\": {written}"));
-    fs::write(&path, rules).expect("the rules are written");
+    crate::support::write_record(&path, rules).expect("the rules are written");
     claude_settings(&f, GRANTED);
     claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
     let (said, code) = preflight(&f, "claude", &[("CLAUDE_CODE_SESSION_ID", SESSION)]);
@@ -1614,7 +1620,7 @@ fn the_threshold_is_the_shifts_own_before_the_member_settings_a_start_names() {
     let f = waiting("fresh-start-own-threshold", "");
     let sets = |file: &str, tokens: u64| {
         let path = f.project.join(".nightshift").join(file);
-        let text = fs::read_to_string(path).unwrap_or_else(|_| "{}".to_owned());
+        let text = crate::support::read_record(path).unwrap_or_else(|_| "{}".to_owned());
         let mut rules: serde_json::Value = serde_json::from_str(&text).expect("the rules' JSON");
         rules["shift"]["freshSessionAboveTokens"] = tokens.into();
         f.file(file, &format!("{rules:#}\n"));
@@ -1685,7 +1691,8 @@ fn a_fresh_session_in_the_background_parks_a_need_the_teams_profile_denies() {
     );
     let path = f.project.join(".nightshift/rules.json");
     let mut rules: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(&path).expect("the rules")).expect("their JSON");
+        serde_json::from_str(&crate::support::read_record(&path).expect("the rules"))
+            .expect("their JSON");
     rules["plan"]["profile"] = "night".into();
     f.file("rules.json", &format!("{rules:#}\n"));
     f.file(
@@ -1863,7 +1870,8 @@ fn a_paused_shift_whose_worktree_is_on_record_reads_the_grant_held_there() {
     assert_eq!(worktrees.len(), 1, "the shift's worktree: {listed}");
     let settings = Path::new(worktrees[0]).join(".claude");
     fs::create_dir_all(&settings).expect("the worktree's Claude Code folder");
-    fs::write(settings.join("settings.local.json"), GRANTED).expect("a grant in the worktree");
+    crate::support::write_record(settings.join("settings.local.json"), GRANTED)
+        .expect("a grant in the worktree");
     assert_eq!(
         stopped(&f, &BANK_FILE_HERE, IN_CLAUDE),
         [
@@ -1886,7 +1894,12 @@ fn a_shift_with_no_open_item_is_offered_nothing_and_meets_the_starts_own_checks(
     let emptied = paused("fresh-start-list-emptied", &[]);
     emptied.file(list, "\n");
     let without_list = paused("fresh-start-list-lost", &[]);
-    fs::remove_file(without_list.project.join(".nightshift").join(list)).expect("the list goes");
+    fs::remove_file(
+        without_list
+            .project
+            .join(".nightshift/shifts/bank-file/contract.md"),
+    )
+    .expect("the list goes");
     let never_started = site_with("fresh-start-never-an-item", "", &[]);
     claude_settings(&never_started, GRANTED);
     claude_transcript(
@@ -2049,9 +2062,10 @@ fn ends(f: &Fixture, folder: &str, file: i64, policy: serde_json::Value) {
         .join(folder)
         .join("runtime/shift-policy.json");
     let mut doc: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(&path).expect("the policy")).expect("its JSON");
+        serde_json::from_str(&crate::support::read_record(&path).expect("the policy"))
+            .expect("its JSON");
     doc["deadlineEpoch"] = policy;
-    fs::write(&path, format!("{doc:#}\n")).expect("the policy is written");
+    crate::support::write_record(&path, format!("{doc:#}\n")).expect("the policy is written");
 }
 
 /// The shift in `folder` was worked: its readings hold the mark of its arming.
@@ -2264,13 +2278,13 @@ fn a_waiting_plan_that_keeps_an_end_of_its_own_is_offered_a_fresh_session_while_
 fn a_paused_shift_whose_list_names_no_plan_is_offered_a_fresh_session() {
     let f = paused("fresh-paused-untitled-list", &[]);
     let list = f.project.join(".nightshift/shifts/bank-file/punch-list.md");
-    let text = fs::read_to_string(&list).expect("the shift's list");
+    let text = crate::support::read_record(&list).expect("the shift's list");
     let (_, untitled) = text.split_once('\n').expect("a title line");
     assert!(
         untitled.contains("- [ ] **1. Import the bank file.**"),
         "{untitled}"
     );
-    fs::write(&list, untitled).expect("the list is written");
+    crate::support::write_record(&list, untitled).expect("the list is written");
     let said = stopped(&f, &BANK_FILE_HERE, IN_CLAUDE);
     assert_eq!(size_lines(&said.join("\n")), [ABOVE_150000]);
     assert_eq!(goes_on(&f, &BANK_FILE_HERE), (true, vec![]));
@@ -2278,7 +2292,7 @@ fn a_paused_shift_whose_list_names_no_plan_is_offered_a_fresh_session() {
 
 /// The shift's own list, moved to another folder with a link left in its place.
 fn list_linked_elsewhere(f: &Fixture) -> [PathBuf; 2] {
-    let list = f.project.join(".nightshift/shifts/bank-file/punch-list.md");
+    let list = f.project.join(".nightshift/shifts/bank-file/contract.md");
     let elsewhere = f.project.join("bank-file-list.md");
     fs::rename(&list, &elsewhere).expect("the list moves");
     crate::support::symlink(&elsewhere, &list);
@@ -2310,7 +2324,7 @@ fn a_paused_shift_whose_list_is_a_link_is_refused_before_any_offer() {
 #[test]
 fn a_paused_shift_whose_list_cannot_be_opened_is_refused_before_any_offer() {
     let f = paused("fresh-paused-unopened-list", &[]);
-    let list = f.project.join(".nightshift/shifts/bank-file/punch-list.md");
+    let list = f.project.join(".nightshift/shifts/bank-file/contract.md");
     fs::remove_file(&list).expect("the list goes");
     fs::create_dir(&list).expect("a folder in its place");
     let why = fs::read(&list).expect_err("a folder is no file");
@@ -2321,7 +2335,7 @@ fn a_paused_shift_whose_list_cannot_be_opened_is_refused_before_any_offer() {
         [
             "ok shift bank-file",
             &format!(
-                "refuse punch-list .nightshift/shifts/bank-file/punch-list.md cannot be read: {why}"
+                "refuse punch-list .nightshift/shifts/bank-file/contract.md cannot be read: {why}"
             ),
             "repair make the file readable again, and write no new list in its place",
         ]
@@ -2725,7 +2739,7 @@ fn worked_on_sonnet(name: &str, shift: &str) -> Fixture {
         .project
         .join(".nightshift/shifts/bank-file/runtime/worker-result");
     let deadline = Instant::now() + Duration::from_secs(40);
-    while !fs::read_to_string(&result).is_ok_and(|t| t.contains("exit=")) {
+    while !crate::support::read_record(&result).is_ok_and(|t| t.contains("exit=")) {
         assert!(Instant::now() < deadline, "the worker never ended");
         std::thread::sleep(Duration::from_millis(100));
     }
@@ -2808,7 +2822,8 @@ fn a_paused_shift_whose_main_line_cannot_be_read_is_offered_the_conversations_mo
 fn inherit_the_recorded_scope(f: &Fixture) {
     let path = f.project.join(".nightshift/rules.json");
     let mut rules: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(&path).expect("the rules")).expect("their JSON");
+        serde_json::from_str(&crate::support::read_record(&path).expect("the rules"))
+            .expect("their JSON");
     rules["recovery"]["launchScope"] = "inherit-recorded-scope".into();
     f.file("rules.json", &format!("{rules:#}\n"));
 }
@@ -3210,7 +3225,8 @@ fn a_shift_whose_new_worktree_holds_no_grant_is_offered_a_new_chat() {
     claude_settings(&f, r#"{"theme":"dark"}"#);
     let checkout = f.project.join(".claude");
     fs::create_dir_all(&checkout).expect("the checkout's Claude Code folder");
-    fs::write(checkout.join("settings.local.json"), GRANTED).expect("an uncommitted grant");
+    crate::support::write_record(checkout.join("settings.local.json"), GRANTED)
+        .expect("an uncommitted grant");
     let asks = format!(
         "ok conversation-size 195478 tokens, above shift.freshSessionAboveTokens 150000: before \
          anything else, offer to start the shift in a new chat instead of the background, since a \
@@ -3237,7 +3253,8 @@ fn a_shift_whose_new_worktree_holds_no_grant_is_offered_a_new_chat() {
     };
     assert_eq!(in_hand(), [asks], "the shift in hand");
 
-    fs::write(checkout.join("settings.json"), GRANTED).expect("a grant to commit");
+    crate::support::write_record(checkout.join("settings.json"), GRANTED)
+        .expect("a grant to commit");
     git(&f.project, &["add", "-f", ".claude/settings.json"]);
     git(
         &f.project,
@@ -3257,7 +3274,8 @@ fn a_plan_that_moves_into_a_worktree_of_its_own_is_offered_a_new_chat_without_a_
     claude_settings(&f, r#"{"theme":"dark"}"#);
     let checkout = f.project.join(".claude");
     fs::create_dir_all(&checkout).expect("the checkout's Claude Code folder");
-    fs::write(checkout.join("settings.local.json"), GRANTED).expect("an uncommitted grant");
+    crate::support::write_record(checkout.join("settings.local.json"), GRANTED)
+        .expect("an uncommitted grant");
     assert_eq!(
         stopped(&f, &BANK_FILE_HERE, IN_CLAUDE),
         [
@@ -3292,7 +3310,8 @@ fn a_waiting_plan_whose_own_rules_name_no_isolation_moves_into_a_worktree_of_its
     claude_settings(&f, r#"{"theme":"dark"}"#);
     let checkout = f.project.join(".claude");
     fs::create_dir_all(&checkout).expect("the checkout's Claude Code folder");
-    fs::write(checkout.join("settings.local.json"), GRANTED).expect("an uncommitted grant");
+    crate::support::write_record(checkout.join("settings.local.json"), GRANTED)
+        .expect("an uncommitted grant");
     f.file("plans/bank-file/rules.json", STARTS_WORKERS);
     assert_eq!(
         stopped(&f, &BANK_FILE_HERE, IN_CLAUDE),
@@ -3314,7 +3333,8 @@ fn a_waiting_plan_whose_own_rules_name_no_isolation_moves_into_a_worktree_of_its
     assert_eq!(code, 0, "{said}");
     let moved = f.project.join(".nightshift/shifts/bank-file/rules.json");
     let rules: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(&moved).expect("the moved rules")).expect("JSON");
+        serde_json::from_str(&crate::support::read_record(&moved).expect("the moved rules"))
+            .expect("JSON");
     assert_eq!(
         (
             &rules["shift"]["isolation"],
@@ -3336,7 +3356,8 @@ fn a_shift_in_artifact_mode_is_offered_the_background_on_a_grant_its_folder_hold
     f.file("runtime/work-mode", "artifact\n");
     let checkout = f.project.join(".claude");
     fs::create_dir_all(&checkout).expect("the checkout's Claude Code folder");
-    fs::write(checkout.join("settings.local.json"), GRANTED).expect("an uncommitted grant");
+    crate::support::write_record(checkout.join("settings.local.json"), GRANTED)
+        .expect("an uncommitted grant");
     assert_eq!(
         stopped(&f, &BANK_FILE_HERE, IN_CLAUDE),
         [ABOVE_150000, ANSWERS],
@@ -3359,7 +3380,8 @@ fn a_plan_in_artifact_mode_is_offered_the_background_and_moves_without_isolation
     f.file("runtime/work-mode", "artifact\n");
     let checkout = f.project.join(".claude");
     fs::create_dir_all(&checkout).expect("the checkout's Claude Code folder");
-    fs::write(checkout.join("settings.local.json"), GRANTED).expect("an uncommitted grant");
+    crate::support::write_record(checkout.join("settings.local.json"), GRANTED)
+        .expect("an uncommitted grant");
     assert_eq!(
         stopped(&f, &BANK_FILE_HERE, IN_CLAUDE),
         [ABOVE_150000, ANSWERS]
@@ -3368,7 +3390,7 @@ fn a_plan_in_artifact_mode_is_offered_the_background_and_moves_without_isolation
     let (said, code) = start_shift(&f, &stay, IN_CLAUDE);
     assert_eq!(code, 0, "{said}");
     let own = f.project.join(".nightshift/shifts/bank-file/rules.json");
-    let kept = fs::read_to_string(&own).unwrap_or_default();
+    let kept = crate::support::read_record(&own).unwrap_or_default();
     assert!(!kept.contains("isolation"), "{}: {kept}", own.display());
 }
 
@@ -3382,13 +3404,14 @@ fn a_shift_whose_new_worktree_the_preflight_finds_no_grant_for_is_offered_a_new_
         move |f: &Fixture| {
             let checkout = f.project.join(".claude");
             fs::create_dir_all(&checkout).expect("the checkout's Claude Code folder");
-            fs::write(checkout.join("settings.json"), text).expect("settings to commit");
+            crate::support::write_record(checkout.join("settings.json"), text)
+                .expect("settings to commit");
             git(&f.project, &["add", "-f", ".claude/settings.json"]);
             git(&f.project, &["commit", "-q", "-m", "the team's settings"]);
         }
     };
     let in_the_owners_local_settings = |f: &Fixture| {
-        fs::write(home(f).join(".claude/settings.local.json"), GRANTED)
+        crate::support::write_record(home(f).join(".claude/settings.local.json"), GRANTED)
             .expect("the owner's local settings");
     };
     for (name, change) in [
@@ -3455,7 +3478,8 @@ fn a_grant_committed_in_a_repository_claude_code_has_not_trusted_gets_the_new_ch
     claude_settings(&f, r#"{"theme":"dark"}"#);
     let checkout = f.project.join(".claude");
     fs::create_dir_all(&checkout).expect("the checkout's Claude Code folder");
-    fs::write(checkout.join("settings.json"), GRANTED).expect("settings to commit");
+    crate::support::write_record(checkout.join("settings.json"), GRANTED)
+        .expect("settings to commit");
     git(&f.project, &["add", "-f", ".claude/settings.json"]);
     git(&f.project, &["commit", "-q", "-m", "the team's settings"]);
     let common = Command::new("git")
@@ -3468,7 +3492,8 @@ fn a_grant_committed_in_a_repository_claude_code_has_not_trusted_gets_the_new_ch
         .trim_end_matches("/.git")
         .to_owned();
     let untrusted = serde_json::json!({"projects": {root: {"hasTrustDialogAccepted": false}}});
-    fs::write(home(&f).join(".claude.json"), untrusted.to_string()).expect("Claude Code's state");
+    crate::support::write_record(home(&f).join(".claude.json"), untrusted.to_string())
+        .expect("Claude Code's state");
     let asks = format!(
         "ok conversation-size 195478 tokens, above shift.freshSessionAboveTokens 150000: before \
          anything else, offer to start the shift in a new chat instead of the background, since a \
@@ -3510,7 +3535,8 @@ fn a_shift_in_hand_never_placed_is_offered_a_new_chat_without_a_committed_grant(
     claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
     let checkout = f.project.join(".claude");
     fs::create_dir_all(&checkout).expect("the checkout's Claude Code folder");
-    fs::write(checkout.join("settings.local.json"), GRANTED).expect("an uncommitted grant");
+    crate::support::write_record(checkout.join("settings.local.json"), GRANTED)
+        .expect("an uncommitted grant");
     let asks = format!(
         "ok conversation-size 195478 tokens, above shift.freshSessionAboveTokens 150000: before \
          anything else, offer to start the shift in a new chat instead of the background, since a \
@@ -3571,7 +3597,8 @@ fn a_policy_for_tonight_says_where_the_shift_works_only_when_start_keeps_it() {
         claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
         let checkout = f.project.join(".claude");
         fs::create_dir_all(&checkout).expect("the checkout's Claude Code folder");
-        fs::write(checkout.join("settings.local.json"), GRANTED).expect("an uncommitted grant");
+        crate::support::write_record(checkout.join("settings.local.json"), GRANTED)
+            .expect("an uncommitted grant");
         f.file("shifts/night/runtime/shift-policy.json", policy);
         if filed {
             f.file(
@@ -3623,7 +3650,8 @@ fn a_shift_that_goes_on_with_rules_of_its_own_is_offered_the_background_on_an_un
     claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
     let checkout = f.project.join(".claude");
     fs::create_dir_all(&checkout).expect("the checkout's Claude Code folder");
-    fs::write(checkout.join("settings.local.json"), GRANTED).expect("an uncommitted grant");
+    crate::support::write_record(checkout.join("settings.local.json"), GRANTED)
+        .expect("an uncommitted grant");
     f.file("shifts/night/rules.json", STARTS_WORKERS);
     f.file(
         "shifts/night/plan-record.md",
@@ -3650,7 +3678,8 @@ fn a_shift_told_to_stop_ended_or_with_marks_goes_on_and_is_offered_the_backgroun
         claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
         let checkout = f.project.join(".claude");
         fs::create_dir_all(&checkout).expect("the checkout's Claude Code folder");
-        fs::write(checkout.join("settings.local.json"), GRANTED).expect("an uncommitted grant");
+        crate::support::write_record(checkout.join("settings.local.json"), GRANTED)
+            .expect("an uncommitted grant");
         f.file("shifts/night/rules.json", STARTS_WORKERS);
         f.file(file, text);
         let (said, code) = start_shift(&f, &["--shift", "night", "--host", "claude"], IN_CLAUDE);
@@ -4010,7 +4039,8 @@ fn a_morning_page_without_tokens_leaves_the_conversations_size_out() {
     let f = site("fresh-morning-off", &[]);
     let path = f.project.join(".nightshift/rules.json");
     let mut rules: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(&path).expect("the rules")).expect("their JSON");
+        serde_json::from_str(&crate::support::read_record(&path).expect("the rules"))
+            .expect("their JSON");
     rules["receipts"]["usage"] = "off".into();
     f.file("rules.json", &format!("{rules:#}\n"));
     claude_settings(&f, GRANTED);

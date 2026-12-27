@@ -23,7 +23,7 @@ const LIST: &str = "# Punch List — night\n\n## Items\n\n\
 - [ ] **9. Note.** <!-- id: ii99 -->\n  - Evidence: check: report\n";
 
 fn site(f: &Fixture) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("shifts/night/punch-list.md", LIST);
     let r = "shifts/night/receipts";
     f.file(&format!("{r}/01-shots-aa11.md"), "# 1. Shots\n");
@@ -90,7 +90,7 @@ fn tree(f: &Fixture) -> Vec<(String, String)> {
             let p = e.path();
             if p.is_dir() {
                 stack.push(p);
-            } else {
+            } else if !crate::support::of_a_list(&p) {
                 let text =
                     String::from_utf8_lossy(&std::fs::read(&p).unwrap_or_default()).into_owned();
                 out.push((
@@ -117,8 +117,9 @@ fn evidence_is_checked_as_the_shell_checks_it() {
     site(&theirs);
     site(&ours);
     let native = Site::open(&ours.project, Some("night".to_owned())).expect("the site opens");
-    let list = std::fs::read_to_string(ours.project.join(".nightshift/shifts/night/punch-list.md"))
-        .expect("the list");
+    let list =
+        crate::support::read_record(ours.project.join(".nightshift/shifts/night/punch-list.md"))
+            .expect("the list");
     for label in [
         "1. Shots.",
         "2. Report.",
@@ -176,18 +177,13 @@ fn evidence_is_checked_as_the_shell_checks_it() {
         );
     }
     assert_eq!(evidence::unavailable(&native, "nobody", "x"), None);
-    let id = regex::Regex::new(r"-[a-z][a-z0-9]{3}\.md").expect("compiles");
+    let ids = regex::Regex::new(r"-[a-z][a-z0-9]{3}\.md").expect("compiles");
+    let id = |t: &str| ids.replace_all(t, "-<id>.md").into_owned();
     let time = regex::Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9:]+( \(UTC[+-][0-9:]+\))?")
         .expect("compiles");
     let normal = |t: Vec<(String, String)>| {
         t.into_iter()
-            .map(|(p, x)| {
-                (
-                    id.replace_all(&p, "-<id>.md").into_owned(),
-                    id.replace_all(&time.replace_all(&x, "<time>"), "-<id>.md")
-                        .into_owned(),
-                )
-            })
+            .map(|(p, x)| (id(&p), id(&time.replace_all(&x, "<time>"))))
             .collect::<Vec<_>>()
     };
     let (a, b) = (normal(tree(&ours)), normal(tree(&theirs)));
@@ -195,13 +191,15 @@ fn evidence_is_checked_as_the_shell_checks_it() {
         assert_eq!(x, y);
     }
     assert_eq!(a.len(), b.len());
+    let list = |f: &Fixture| crate::support::list_in(&f.project.join(".nightshift/shifts/night"));
+    assert_eq!(list(&ours), list(&theirs));
 }
 
 /// Whether a shift whose one item asks for `evidence` is held, and what the agent is told.
 fn held_for(name: &str, evidence: &str, files: &[&str]) -> Option<String> {
     std::env::set_var("NIGHTSHIFT_PLUGIN_ROOT", plugin_root());
     let f = Fixture::new(name);
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file(
         "shifts/night/punch-list.md",
         &format!("# Punch List — night\n\n## Items\n\n- [x] **1. Export.** <!-- id: ex11 -->\n{evidence}"),

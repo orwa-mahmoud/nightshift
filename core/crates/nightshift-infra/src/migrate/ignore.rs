@@ -8,6 +8,7 @@ use nightshift_domain::layout::{
     AGENTS_FOLDER, LAYOUT_3_AGENTS_FOLDER, LAYOUT_3_RUNTIME_FOLDER, LAYOUT_3_SHIFTS_FOLDER,
     LAYOUT_VERSION, RUNTIME_FOLDER, SHIFTS_FOLDER,
 };
+use nightshift_domain::list_files::{CONTRACT_FILE, ITEMS_FOLDER, ONE_FILE_LIST};
 use nightshift_domain::migrate::{carried, Record};
 use nightshift_domain::sharing::{literal, BEGIN, END};
 
@@ -103,18 +104,19 @@ pub(super) fn swapped(text: &str, swaps: &[Swap], add: &[String]) -> String {
         let line = whole.trim_end_matches('\n').trim_end_matches('\r');
         let ending = &whole[line.len()..];
         block |= line == BEGIN;
-        match swaps.iter().find(|s| s.old == line) {
-            Some(s) if !s.keep => push_line(&mut out, &s.new, ending),
-            Some(s) if !have.contains(s.new.as_str()) => {
-                if block {
-                    left.push(line);
-                } else {
-                    push_line(&mut out, line, ending);
-                }
-                push_line(&mut out, &s.new, ending);
-            }
-            _ => push_line(&mut out, line, ending),
+        let of_line: Vec<&Swap> = swaps.iter().filter(|s| s.old == line).collect();
+        let goes = of_line.iter().any(|s| !s.keep);
+        let news: Vec<&str> = of_line
+            .iter()
+            .map(|s| s.new.as_str())
+            .filter(|new| goes || !have.contains(new))
+            .collect();
+        if block && !goes && !news.is_empty() {
+            left.push(line);
+        } else if !goes {
+            push_line(&mut out, line, ending);
         }
+        push_lines(&mut out, news, ending);
         if line == END {
             block = false;
             push_lines(&mut out, std::mem::take(&mut left), ending);
@@ -167,7 +169,8 @@ impl Plan<'_> {
         }
         let text = released(&fs::read_to_string(&path).unwrap_or_default());
         let placed = self.placed_files(map, new)?;
-        let kept = !map.is_empty() && read_by_clones(&placed.repo, &file, &text);
+        let kept =
+            !(map.is_empty() && new.is_empty()) && read_by_clones(&placed.repo, &file, &text);
         let swaps = self.swaps(&text, (map, &placed.after), kept);
         let mut add = Vec::new();
         if entry(&path) {
@@ -177,7 +180,7 @@ impl Plan<'_> {
             add.extend(self.shared_plan_lines(&was, &now));
             add.extend(self.runtime_line(&now));
         }
-        if kept && swaps.iter().any(|s| s.keep) {
+        if kept && swaps.iter().any(|s| s.keep && list_lines(&s.old).is_none()) {
             add.push(CARRIED.to_owned());
         }
         let changes = !(map.is_empty() && new.is_empty());
@@ -329,7 +332,13 @@ impl Plan<'_> {
                 new,
             });
         }
-        out
+        // A line kept for the clones that have not migrated says where their files still are.
+        let earlier = |line: &str| {
+            ignore_now(line, &archive)
+                .or_else(|| moved_folder_line(line, &staged, &plans))
+                .is_some()
+        };
+        by_list_files(text, out, kept, &earlier)
     }
 
     /// What an ignore line, or a choice of Nightshift's sharing block, that names one path says
@@ -408,6 +417,57 @@ impl Plan<'_> {
         .filter(|l| !now.contains(l))
         .collect()
     }
+}
+
+/// The two lines, for the contract and for the items, that say of a list's files what `line` says of the
+/// one file it was; `None` for a line, or a choice of Nightshift's sharing block, that names no such file.
+fn list_lines(line: &str) -> Option<[String; 2]> {
+    let choice = line.strip_prefix(CHOICE).and_then(|r| r.rsplit_once(' '));
+    let folder = |path: &str| {
+        path.strip_suffix(ONE_FILE_LIST)?
+            .strip_suffix('/')
+            .map(str::to_owned)
+    };
+    if let Some((path, word)) = choice {
+        let folder = folder(path)?;
+        return Some([CONTRACT_FILE, ITEMS_FOLDER].map(|n| format!("{CHOICE}{folder}/{n} {word}")));
+    }
+    let folder = folder(line).filter(|_| !line.starts_with('#'))?;
+    Some([
+        format!("{folder}/{CONTRACT_FILE}"),
+        format!("{folder}/{ITEMS_FOLDER}/"),
+    ])
+}
+
+/// `swaps` of the lines of `text`, with each line that comes to name a list's one file written for the
+/// files the list is split into. A line that names an `earlier` place, and is not swapped, stays as it is.
+fn by_list_files(
+    text: &str,
+    mut swaps: Vec<Swap>,
+    kept: bool,
+    earlier: &dyn Fn(&str) -> bool,
+) -> Vec<Swap> {
+    let have: BTreeSet<&str> = text.lines().collect();
+    for line in text.lines() {
+        let at = swaps.iter().position(|s| s.old == line);
+        let Some(lines) = list_lines(at.map_or(line, |at| &swaps[at].new)) else {
+            continue;
+        };
+        if at.is_none() && earlier(line) {
+            continue;
+        }
+        let keep = at.map_or(kept && !line.starts_with('#'), |at| swaps.remove(at).keep);
+        for new in lines {
+            if !have.contains(new.as_str()) && swaps.iter().all(|s| s.new != new) {
+                swaps.push(Swap {
+                    old: line.to_owned(),
+                    new,
+                    keep,
+                });
+            }
+        }
+    }
+    swaps
 }
 
 /// Whether other clones read the ignore file `file`, which reads `text` without an unfinished

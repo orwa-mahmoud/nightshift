@@ -17,7 +17,7 @@ fn plugin() {
 }
 
 fn runs(f: &Fixture) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("shifts/night/punch-list.md", LIST);
     f.file(
         "shifts/busy/punch-list.md",
@@ -122,7 +122,7 @@ fn bad_calls_are_refused_as_the_shell_refuses_them() {
 #[test]
 fn a_plan_starts_from_the_recommended_entries_when_the_profile_names_ones_no_catalog_holds() {
     let f = Fixture::new("plan-profile-gone");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     profile_of_missing_entries(&f);
     // Before the shipped ones by name, so the first of the list is not the recommended one.
     for (catalog, text) in [

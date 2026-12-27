@@ -73,6 +73,12 @@ pub(super) enum Step {
         was: String,
         text: String,
     },
+    /// A list kept in one file, written as the contract and the items `files` name beside it. It goes
+    /// once they hold every line of it.
+    Split {
+        file: String,
+        files: Vec<String>,
+    },
     /// A symbolic link pointed at its target's new place.
     Point {
         link: String,
@@ -135,7 +141,7 @@ impl<'a> Disk<'a> {
     }
 
     /// Make one change.
-    fn change(&self, act: impl FnOnce() -> io::Result<()>) -> io::Result<()> {
+    pub(super) fn change(&self, act: impl FnOnce() -> io::Result<()>) -> io::Result<()> {
         if let Some(left) = self.left.get() {
             if left == 0 {
                 return Err(io::Error::other("the disk takes no more changes"));
@@ -145,7 +151,7 @@ impl<'a> Disk<'a> {
         act()
     }
 
-    fn abs(&self, rel: &str) -> PathBuf {
+    pub(super) fn abs(&self, rel: &str) -> PathBuf {
         self.root.join(rel)
     }
 
@@ -209,7 +215,7 @@ impl<'a> Disk<'a> {
     }
 
     /// The text of the file at `rel`; `None`, said on the error stream, when it is gone.
-    fn text(&self, rel: &str) -> io::Result<Option<String>> {
+    pub(super) fn text(&self, rel: &str) -> io::Result<Option<String>> {
         match fs::read_to_string(self.abs(rel)) {
             Ok(text) => Ok(Some(text)),
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
@@ -220,7 +226,7 @@ impl<'a> Disk<'a> {
         }
     }
 
-    fn write(&self, rel: &str, text: &str) -> io::Result<()> {
+    pub(super) fn write(&self, rel: &str, text: &str) -> io::Result<()> {
         self.put(&self.abs(rel), text)
             .map_err(|e| io::Error::new(e.kind(), format!("writing {rel}: {e}")))
     }
@@ -348,6 +354,7 @@ impl Step {
                     }
                 }
             }
+            Self::Split { file, .. } => super::split::take(disk, file),
             Self::Ignore { file, .. } => {
                 let path = disk.abs(file);
                 let text = if entry(&path) {
@@ -387,14 +394,18 @@ impl Step {
                 let now = if held(text) { holding(&now) } else { now };
                 (now != text).then_some(now)
             }
-            Self::Move { .. } | Self::Write { .. } | Self::Prune(_) | Self::Point { .. } => None,
+            Self::Move { .. }
+            | Self::Write { .. }
+            | Self::Prune(_)
+            | Self::Split { .. }
+            | Self::Point { .. } => None,
         })
     }
 
     /// Whether the step still has something to do in the state folder `root`.
     fn pending(&self, root: &Path) -> bool {
         match self {
-            Self::Move { from, .. } => entry(&root.join(from)),
+            Self::Move { from: file, .. } | Self::Split { file, .. } => entry(&root.join(file)),
             Self::Write { file, .. } => !entry(&root.join(file)),
             Self::Prune(dir) => is_plain_folder(&root.join(dir)),
             Self::Point { link, old, .. } => {
@@ -440,6 +451,7 @@ impl Step {
                 .map(|l| Record::Line(file.clone(), l.old, l.new))
                 .collect(),
             Self::Page { file, .. } => vec![Record::Page(file)],
+            Self::Split { file, files } => vec![Record::Split(file, files)],
             Self::Point { link, old, new } => vec![Record::Point(link, old, new)],
             Self::Schema { file, old, new } => vec![Record::Schema(file, old, new)],
             Self::Ignore { file, swaps, add } => swaps
@@ -481,6 +493,7 @@ impl Step {
                 json!(["edit", file, after, lines])
             }
             Self::Page { file, was, text } => json!(["page", file, was, text]),
+            Self::Split { file, files } => json!(["split", file, files]),
             Self::Point { link, old, new } => json!(["point", link, old, new]),
             Self::Schema { file, old, new } => json!(["schema", file, old, new]),
             Self::Ignore { file, swaps, add } => {
@@ -534,6 +547,10 @@ impl Step {
                 file: text(v, 1)?,
                 was: text(v, 2)?,
                 text: text(v, 3)?,
+            },
+            "split" => Self::Split {
+                file: text(v, 1)?,
+                files: each(v.get(2)?, |f| f.as_str().map(str::to_owned))?,
             },
             "point" => Self::Point {
                 link: text(v, 1)?,
@@ -607,11 +624,23 @@ impl Steps {
         })
     }
 
+    /// Whether `step` writes a list again that this apply has since written as files of its own.
+    fn is_split_since(&self, step: &Step, root: &Path) -> bool {
+        let Step::Edit { file, .. } = step else {
+            return false;
+        };
+        !entry(&root.join(file))
+            && self
+                .list
+                .iter()
+                .any(|s| matches!(s, Step::Split { file: list, .. } if list == file))
+    }
+
     /// The records of the steps not yet taken in the state folder `root`.
     pub(super) fn remaining(&self, root: &Path) -> Vec<Record> {
         self.list
             .iter()
-            .filter(|s| s.pending(root))
+            .filter(|s| s.pending(root) && !self.is_split_since(s, root))
             .flat_map(Step::records)
             .collect()
     }
@@ -637,7 +666,9 @@ impl Steps {
             disk.put(&disk.journal, &format!("{}\n", self.json()))?;
         }
         for step in &self.list {
-            step.take(disk)?;
+            if !self.is_split_since(step, disk.root) {
+                step.take(disk)?;
+            }
         }
         if entry(&disk.journal) {
             disk.change(|| fs::remove_file(&disk.journal))?;

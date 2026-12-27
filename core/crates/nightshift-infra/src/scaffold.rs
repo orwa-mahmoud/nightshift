@@ -148,7 +148,12 @@ fn write(site: &Site, key: &str, body: Option<&str>) -> Result<Line, Refusal> {
         Some(template) => owner_template(template, &workspace, &records, Some(&home)),
         None => "# Shift Log\n".to_owned(),
     };
-    if fs::write(&dest, text).is_err() {
+    let written = if key == "punch-list" {
+        crate::punch_file::create(&dest, &text)
+    } else {
+        fs::write(&dest, text)
+    };
+    if written.is_err() {
         if let Err(e) = fs::remove_file(&dest) {
             if e.kind() != std::io::ErrorKind::NotFound {
                 eprintln!("scaffold: {} was not removed: {e}", dest.display());

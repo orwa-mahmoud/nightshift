@@ -85,7 +85,7 @@ pub fn waiting(site: &Site) -> Vec<Waiting> {
         }
         let Some(text) = of_run
             .path("punch-list")
-            .and_then(|p| fs::read_to_string(p).ok())
+            .and_then(|p| crate::punch_file::read(&p).ok())
         else {
             continue;
         };

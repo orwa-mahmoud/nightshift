@@ -109,7 +109,7 @@ fn shown(site: &Site, plan: &Waiting) -> String {
 }
 
 fn text_of(site: &Site, plan: &Waiting) -> Result<String, Refusal> {
-    fs::read_to_string(plan.list(site))
+    nightshift_infra::punch_file::read(&plan.list(site))
         .map_err(|e| (1, format!("reading {}: {e}", shown(site, plan))))
 }
 
@@ -153,7 +153,7 @@ fn rename(site: &Site, plan: &Waiting, name: &str) -> Result<String, Refusal> {
     let starting = schedules(site, plan);
     plan.ensure_identity(site)
         .map_err(|e| failed("its identity was not written", &e))?;
-    write::replace(&plan.list(site), &titled(&text, name))
+    nightshift_infra::punch_file::change(&plan.list(site), &text, &titled(&text, name))
         .map_err(|e| failed("its title was not written", &e))?;
     let now = plans::follow_title(site, plan)
         .map_err(|e| failed("its title changed, and its folder kept its name", &e))?;

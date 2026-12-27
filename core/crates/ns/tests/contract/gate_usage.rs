@@ -41,7 +41,7 @@ fn shell(f: &Fixture, call: &str, args: &[&str]) {
 const LIST: &str = "# Punch List — night\n\nDate: 2026-12-10\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n- [ ] **2. Two.** <!-- id: bb22 -->\n- [ ] **3. Three.** <!-- id: cc33 -->\n";
 
 fn site(f: &Fixture) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("shifts/night/punch-list.md", LIST);
     f.file("shifts/night/runtime/.shift-armed", "");
     f.file(
@@ -94,7 +94,10 @@ fn tree(f: &Fixture) -> Vec<(String, String)> {
             let p = e.path();
             if p.is_dir() {
                 stack.push(p);
-            } else if !p.to_string_lossy().contains(".lock") && !crate::support::native_only(&p) {
+            } else if !p.to_string_lossy().contains(".lock")
+                && !crate::support::native_only(&p)
+                && !crate::support::of_a_list(&p)
+            {
                 out.push((
                     p.strip_prefix(&root).expect("inside").display().to_string(),
                     normal(&std::fs::read_to_string(&p).unwrap_or_default()),
@@ -240,7 +243,7 @@ fn rollout() -> String {
 }
 
 fn rebuild_site(f: &Fixture) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("shifts/night/punch-list.md", "# Punch List — night\n\nDate: 2026-11-30\n\n## Items\n\n- [x] **1. First item.** <!-- id: aa11 -->\n- [x] **2. Second item.** <!-- id: bb22 -->\n- [ ] **3. Third item.** <!-- id: cc33 -->\n");
     f.file("rollout.jsonl", &rollout());
     f.file(

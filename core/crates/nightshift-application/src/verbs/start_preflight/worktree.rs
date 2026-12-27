@@ -86,7 +86,7 @@ pub(super) fn free_branch(tops: &[PathBuf], base: &str) -> Option<String> {
 pub(super) fn default_branch(site: &Site, shift_id: &str) -> String {
     let list = site
         .path("punch-list")
-        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|p| nightshift_infra::punch_file::read(&p).ok())
         .unwrap_or_default();
     named_after(&list, shift_id)
 }

@@ -134,7 +134,7 @@ fn kept(project: &Path) -> Vec<(String, String)> {
         .collect();
     let lists = nightshift_infra::plans::waiting(&site)
         .into_iter()
-        .map(|w| std::fs::read_to_string(w.list(&site)).unwrap_or_default())
+        .map(|w| nightshift_infra::punch_file::read(&w.list(&site)).unwrap_or_default())
         .chain(
             nightshift_infra::shifts::names(&site)
                 .into_iter()

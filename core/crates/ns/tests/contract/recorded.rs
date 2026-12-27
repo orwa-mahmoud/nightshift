@@ -483,7 +483,9 @@ fn native_call(cmd: &Command) -> Option<Command> {
             .rsplit_once("/runtime/")?
             .1
             .to_owned();
-        native.arg(&verb);
+        native
+            .arg(&verb)
+            .env("NIGHTSHIFT_PLUGIN_ROOT", crate::support::plugin_root());
     }
     native.args(given);
     for (k, v) in cmd.get_envs() {

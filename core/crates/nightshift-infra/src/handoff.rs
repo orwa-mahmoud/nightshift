@@ -4,7 +4,6 @@
 //! is carried: no session id, no transcript, no summary of it.
 
 use std::fmt::Write as _;
-use std::fs;
 
 use nightshift_domain::agent_line;
 use nightshift_domain::punch::{self, Item, ItemState};
@@ -56,13 +55,22 @@ pub fn brief(site: &Site) -> String {
     }
     let punch = site
         .path("punch-list")
-        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|p| crate::punch_file::read(&p).ok())
         .unwrap_or_default();
-    if let Some(list) = shown("punch-list") {
-        let _ = writeln!(
-            out,
-            "- Punch list, with the contract above its items: {list}"
-        );
+    match (shown("punch-list"), shown("shift-items")) {
+        (Some(contract), Some(items)) => {
+            let _ = writeln!(
+                out,
+                "- Punch list: the contract is {contract}, and each item is a file of its own in {items}"
+            );
+        }
+        (Some(list), None) => {
+            let _ = writeln!(
+                out,
+                "- Punch list, with the contract above its items: {list}"
+            );
+        }
+        (None, _) => {}
     }
     let mut open = punch::items(&punch);
     open.retain(|i| i.state == ItemState::Open);

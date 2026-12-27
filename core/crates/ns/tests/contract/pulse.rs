@@ -50,7 +50,7 @@ const PUNCH: &str = "# Punch List — night\n\nUse one helper at a time.\n\n## I
 /// An armed run owned by conversation `s1`, whose ticked item is already marked, so each pulse
 /// works from the same record whatever second it runs in.
 fn armed(f: &Fixture) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("shifts/night/punch-list.md", PUNCH);
     f.file("shifts/night/runtime/.shift-armed", "");
     f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\nclaude\n");

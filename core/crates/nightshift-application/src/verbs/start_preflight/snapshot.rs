@@ -29,7 +29,7 @@ pub fn run(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
     }
     let open = site
         .path("punch-list")
-        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|p| nightshift_infra::punch_file::read(&p).ok())
         .map_or(0, |t| count_boxes(&t, ' '));
     if open == 0 {
         v.warn("snapshot none recorded - the punch list has no open item to hold a shift to");

@@ -8,7 +8,7 @@
     "Fast start"
   ],
   "stdout": {
-    "text": "revision 3515a8cbf83b.e3b0c44298fc.55d640789442\nrecord proposed by Ana at abc.def.123\nrecord approved by unknown at abc.def.124\nrecord started by Bo at r1\n"
+    "text": "revision 3515a8cbf83b.e3b0c44298fc.099768042587\nrecord proposed by Ana at abc.def.123\nrecord approved by unknown at abc.def.124\nrecord started by Bo at r1\n"
   },
   "stderr": {
     "text": ""

@@ -338,6 +338,8 @@ pub struct ShiftItem {
     pub moved: Option<Reference>,
     /// How it was closed without being worked; `None` for one that was not.
     pub closing: Option<Closing>,
+    /// Its own file, relative to the project; `None` in a list that is one file.
+    pub path: Option<String>,
     pub receipt_id: Option<String>,
     /// The lines under its own line, as the list writes them.
     pub body: Vec<String>,
@@ -429,6 +431,7 @@ pub fn items(markdown: Option<&str>) -> Vec<ShiftItem> {
             state,
             moved: None,
             closing: None,
+            path: None,
             receipt_id: None,
             body: Vec::new(),
             criteria: Vec::new(),

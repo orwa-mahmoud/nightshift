@@ -6,6 +6,8 @@ use std::process::Command;
 
 use nightshift_domain::nav::without;
 
+mod lists;
+
 struct Place {
     root: PathBuf,
 }
@@ -20,7 +22,7 @@ impl Place {
             std::fs::remove_dir_all(&root).unwrap();
         }
         let place = Self { root };
-        place.file("state-version", "4\n");
+        place.file("state-version", "5\n");
         place.file("shifts/night/punch-list.md", "# Punch List\n\n## Items\n");
         place
     }
@@ -28,11 +30,11 @@ impl Place {
     fn file(&self, rel: &str, text: &str) {
         let file = self.root.join("project/.nightshift").join(rel);
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-        std::fs::write(file, text).unwrap();
+        lists::write_record(file, text).unwrap();
     }
 
     fn read(&self, rel: &str) -> String {
-        std::fs::read_to_string(self.root.join("project/.nightshift").join(rel)).unwrap()
+        lists::read_record(self.root.join("project/.nightshift").join(rel)).unwrap()
     }
 
     fn ns(&self, args: &[&str]) -> (i32, String) {

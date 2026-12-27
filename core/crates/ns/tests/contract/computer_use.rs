@@ -44,7 +44,7 @@ fn total(f: &Fixture) -> Value {
 #[test]
 fn a_projects_shifts_at_work_add_up_and_a_filed_one_keeps_its_highest_figures() {
     let f = Fixture::new("computer-use-total");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     let now = nightshift_infra::clock::epoch_millis();
     let samples = |shift: &str| format!("shifts/{shift}/runtime/computer-use/samples.tsv");
     for (shift, memory) in [("night", 5_000), ("dusk", 7_000)] {
@@ -101,7 +101,7 @@ fn a_projects_shifts_at_work_add_up_and_a_filed_one_keeps_its_highest_figures() 
 #[test]
 fn a_project_without_shifts_has_a_disk_and_no_other_figure() {
     let f = Fixture::new("computer-use-no-shifts");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     let used = total(&f);
     assert_eq!((&used["now"], &used["shifts"]), (&Value::Null, &json!([])));
 }
@@ -110,7 +110,7 @@ fn a_project_without_shifts_has_a_disk_and_no_other_figure() {
 fn a_tool_call_has_what_the_shift_uses_recorded_when_no_watchman_does() {
     let f = Fixture::new("computer-use");
     let session = std::process::id().to_string();
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("shifts/night/punch-list.md", &list("night"));
     f.file("shifts/night/runtime/.shift-armed", "");
     f.file(

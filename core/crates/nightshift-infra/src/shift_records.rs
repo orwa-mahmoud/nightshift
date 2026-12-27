@@ -441,7 +441,7 @@ mod tests {
     fn hooks_that_answer_at_once_each_keep_a_whole_line() {
         let ws = std::env::temp_dir().join(format!("ns-hook-lines-{}", std::process::id()));
         std::fs::create_dir_all(ws.join(".nightshift/runtime")).unwrap();
-        std::fs::write(ws.join(".nightshift/state-version"), "4\n").unwrap();
+        std::fs::write(ws.join(".nightshift/state-version"), "5\n").unwrap();
         std::thread::scope(|scope| {
             for thread in 0..8 {
                 let ws = &ws;

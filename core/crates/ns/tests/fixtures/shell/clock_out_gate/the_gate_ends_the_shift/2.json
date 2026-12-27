@@ -15,7 +15,15 @@
   "changes": [
     {
       "root": 0,
-      "dir": ".nightshift/run"
+      "dir": ".home/.config"
+    },
+    {
+      "root": 0,
+      "dir": ".home/.config/nightshift"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/runtime"
     },
     {
       "root": 0,
@@ -23,96 +31,124 @@
     },
     {
       "root": 0,
+      "dir": ".nightshift/shifts/night/runtime/events"
+    },
+    {
+      "root": 0,
+      "path": ".home/.config/nightshift/hooks-seen",
+      "bytes": {
+        "text": "claude\t0.68.0\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".home/.config/nightshift/machine-id",
+      "bytes": {
+        "text": "sab3\n"
+      }
+    },
+    {
+      "root": 0,
       "path": ".nightshift/runtime/hook-copies",
       "bytes": {
-        "text": "1797086478\tclaude\ts1\t<repo.c>/plugins/nightshift\t<plugin-version>\n"
-      },
-      "keptTime": false
+        "text": "1798409256\tclaude\ts1\t<repo.c>/plugins/nightshift\t0.68.0\n"
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/README.md",
       "bytes": {
-        "text": "# night\n\n- State: stopped\n- Started: 2023-11-15 02:13 (UTC+04:00)\n- Ended: 2026-12-12 18:41 (UTC+04:00)\n- Elapsed: 26968h 27m, 0s of it paused\n- Items: 1 done, 2 total\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| 1. Done one. | ticked |  |\n| 2. Open two. | open |  |\n\n## Pauses\n\n| Paused | Resumed | Why |\n| --- | --- | --- |\n| 2026-12-12 18:41 (UTC+04:00) | not yet | the deadline passed |\n\n## Records\n\n- [Receipts](receipts/README.md)\n- [Morning page](receipts/morning-2026-12-12.md)\n"
-      },
-      "keptTime": false
+        "text": "# night\n\n- State: stopped\n- Started: 2023-11-15 02:13 (UTC+04:00)\n- Ended: 2026-12-12 02:07 (UTC+04:00)\n- Elapsed: 27335h 54m, 0s of it paused\n- Items: 1 done, 2 total\n\n[Contract](contract.md): the rules, the settings and the gates.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [1. Done one.](items/01-done-one-aa11.md) | done |  |\n| [2. Open two.](items/02-open-two-bb22.md) | open |  |\n\n## Pauses\n\n| Paused | Resumed | Why |\n| --- | --- | --- |\n| 2026-12-12 02:07 (UTC+04:00) | not yet | the deadline passed |\n\n## Records\n\n- [Receipts](receipts/README.md)\n- [Morning page](receipts/morning-2026-12-12.md)\n"
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/STOP",
       "bytes": {
         "text": "deadline\n"
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/receipts/README.md",
       "bytes": {
         "text": "# Receipts — 2026-12-12\n\nShift summary: [morning-2026-12-12.md](./morning-2026-12-12.md)\n\n| Item | State | Agent | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. Done one. | ticked | — | **—** | **—** | `01-done-one-aa11.md` |\n| 2. Open two. | open | — | **—** | **—** | `02-open-two-bb22.md` |\n| **Totals** |  |  | **—** | **—** |  |\n"
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/receipts/morning-2026-12-12.md",
       "bytes": {
-        "text": "# Morning receipt\nReceipts:\n- [index](./README.md)\n- Policy record: absent — the shift wrote no policy\n\n## How it ended\n\n- Host: claude\n- Started: 2023-11-15 02:13:20 (UTC+04:00)\n- Ended: 2026-12-12 18:41:19 (UTC+04:00)\n- Ending: deadline\n- Items: 1 ticked, 1 open\n- Policy: profile fast, verification none, tooling auto-add\n- Verified: none — no shift policy was written\n- Disabled by owner: none\n- Unavailable: none\n\n## Time and tokens\n\n- Span: 2023-11-15 02:13:20 (UTC+04:00) → 2026-12-12 18:41:19 (UTC+04:00)\n- Working: 26968h 27m\n- Paused: none\n- Wall: 26968h 27m\n\n| Tokens | Amount |\n| --- | ---: |\n| input | unavailable |\n| cache write | unavailable |\n| cache read | unavailable |\n| output | unavailable |\n| reasoning | unavailable |\n\nunknown · 0 segments. Overlap between the dimensions is unknown for this host.\n\n## Items\n\n- 1. Done one. — ticked\n- 2. Open two. — open\n\n## Interruptions\n\n- 2026-12-12 18:41:19 (UTC+04:00) · quitting time — shift ended, 1/2 done, items left open\n\n## Next step\n\n- 2. Open two.\n"
-      },
-      "keptTime": false
+        "text": "# Morning receipt\nReceipts:\n- [index](./README.md)\n- Policy record: absent — the shift wrote no policy\n\n## How it ended\n\n- Host: claude\n- Started: 2023-11-15 02:13:20 (UTC+04:00)\n- Ended: 2026-12-12 02:07:36 (UTC+04:00)\n- Ending: deadline\n- Items: 1 ticked, 1 open\n- Policy: profile fast, verification none, tooling auto-add\n- Verified: none — no shift policy was written\n- Disabled by owner: none\n- Unavailable: none\n\n## Time and tokens\n\n- Span: 2023-11-15 02:13:20 (UTC+04:00) → 2026-12-12 02:07:36 (UTC+04:00)\n- Working: 27335h 54m\n- Paused: none\n- Wall: 27335h 54m\n\n| Tokens | Amount |\n| --- | ---: |\n| input | unavailable |\n| cache write | unavailable |\n| cache read | unavailable |\n| output | unavailable |\n| reasoning | unavailable |\n\nunknown · 0 segments. Overlap between the dimensions is unknown for this host.\n\n## Items\n\n- 1. Done one. — ticked\n- 2. Open two. — open\n\n## Interruptions\n\n- 2026-12-12 02:07:36 (UTC+04:00) · quitting time — shift ended, 1/2 done, items left open\n\n## Next step\n\n- 2. Open two.\n"
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/.ended",
       "bytes": {
-        "text": "shiftId=unknown\narchiveRoot=\narchiveLayout=name\nshiftName=night\nhost=claude\nendedAt=1797086479\n"
-      },
-      "keptTime": false
+        "text": "shiftId=unknown\narchiveRoot=\narchiveLayout=name\nshiftName=night\nhost=claude\nendedAt=1798409256\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/.shift-log-own",
+      "bytes": {
+        "text": "9d73f364134e329a\n"
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/.shift-session",
       "bytes": {
-        "text": "s1\n\n15876\nSat Dec 12 15:42:57 2026\nclaude\n"
-      },
-      "keptTime": false
+        "text": "s1\n\n9590\nFri Dec 25 05:42:03 2026\nclaude\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/events/runtime-sab3.jsonl",
+      "bytes": {
+        "text": "{\"id\":\"ykcl\",\"at\":1798409256,\"kind\":\"paused\",\"reason\":\"the deadline passed\"}\n"
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/last-rules.json",
       "bytes": {
         "text": "{\"clockOutMessage\":\"DO NOT STOP — keep working the punch list at ${punch}.\",\"stallMax\":0,\"stallWarnEvery\":3}"
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/shift-log.md",
       "bytes": {
-        "text": "2026-12-12 18:41:19 (UTC+04:00) · quitting time — shift ended, 1/2 done, items left open\n"
-      },
-      "keptTime": false
+        "text": "2026-12-12 02:07:36 (UTC+04:00) · quitting time — shift ended, 1/2 done, items left open\n"
+      }
     },
     {
       "root": 0,
-      "path": ".nightshift/shifts/night/runtime/.shift-armed",
-      "removed": true
-    },
-    {
-      "root": 0,
-      "path": ".nightshift/shifts/night/runtime/usage/pauses.tsv",
+      "path": ".nightshift/shifts/night/runtime/usage/first-written.tsv",
       "bytes": {
-        "text": "1797086469\tthe deadline passed\n"
-      },
-      "keptTime": false
+        "text": ""
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/usage/pause-open",
       "bytes": {
         "text": ""
-      },
-      "keptTime": false
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/usage/pauses.tsv",
+      "bytes": {
+        "text": "1798409256\tthe deadline passed\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/.shift-armed",
+      "removed": true
     }
   ]
 }

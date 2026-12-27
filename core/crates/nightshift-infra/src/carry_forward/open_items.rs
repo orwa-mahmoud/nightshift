@@ -10,7 +10,8 @@ use nightshift_domain::punch::{item_number, ItemState};
 use nightshift_domain::{carry, item_order};
 
 use super::{
-    file_name, plain_store, put_over, take_back, text_of, Carried, Shift, Unfiled, KEEPS_CHANGING,
+    file_name, plain_store, put_list_over, take_back, text_of, Carried, Shift, Unfiled,
+    KEEPS_CHANGING,
 };
 use crate::filing_links::place;
 use crate::revise::{attempted, Attempt};
@@ -168,7 +169,8 @@ impl Shift<'_> {
     /// One unfinished item carried to a draft: the draft's file, or nothing when the item was ticked
     /// meanwhile.
     pub(super) fn item(&self, list: &Path, id: &str) -> Result<Attempt<Option<PathBuf>>, String> {
-        let text = fs::read_to_string(list).map_err(|e| format!("the list cannot be read: {e}"))?;
+        let text =
+            crate::punch_file::read(list).map_err(|e| format!("the list cannot be read: {e}"))?;
         let all = carry::blocks(&text);
         let at = (0..all.len())
             .find(|at| self.item_identity(&all, *at) == id)
@@ -198,7 +200,7 @@ impl Shift<'_> {
             block.status(),
             self.date,
         );
-        if !put_over(list, &text, &carry::with_note(&text, block, &line))? {
+        if !put_list_over(list, &text, &carry::with_note(&text, block, &line))? {
             return take_back(&dest, made);
         }
         Ok(Attempt::Done(Some(dest)))
@@ -235,7 +237,9 @@ impl Shift<'_> {
             .moving()
             .relink(&draft.title, &place(here), &place(dir));
         draft.body = self.moving().relink(&draft.body, &place(here), &place(dir));
-        draft.from = self.from(dir, list, item_number(&block.label), &block.id);
+        let own = crate::punch_file::item_file(list, &block.id);
+        let place_in_file = if own == list { block.id.as_str() } else { "" };
+        draft.from = self.from(dir, &own, item_number(&block.label), place_in_file);
         source.clone_into(&mut draft.source);
         let filed = self.filed_before(all);
         let known: Vec<Block> = all.iter().chain(&filed).cloned().collect();
@@ -309,7 +313,7 @@ impl Shift<'_> {
         let list = self.list().map(|l| self.filed_at(&l));
         let text = list
             .filter(|l| is_plain_file(l))
-            .and_then(|l| fs::read_to_string(l).ok())
+            .and_then(|l| crate::punch_file::read(&l).ok())
             .unwrap_or_default();
         let mut filed = carry::blocks(&text);
         filed.retain(|b| !live.iter().any(|l| l.id == b.id && l.label == b.label));

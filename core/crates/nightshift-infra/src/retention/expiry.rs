@@ -1,6 +1,5 @@
 //! When a record's time is over: by its age, or because a summary of it stands.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::bytes::size;
@@ -222,7 +221,7 @@ pub(super) fn condensed_expiry(site: &Site, u: &Unit) -> Option<Expiry> {
         && summary_of(u).is_some()
         && filed_paths(site, &u.path, "punch-list")
             .iter()
-            .any(|list| is_plain_file(list) && fs::read_to_string(list).is_ok());
+            .any(|list| is_plain_file(list) && crate::punch_file::read(list).is_ok());
     checked.then(|| {
         Expiry::by(
             CONDENSED,

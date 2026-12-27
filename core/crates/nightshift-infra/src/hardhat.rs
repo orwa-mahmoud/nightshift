@@ -18,6 +18,7 @@ use nightshift_domain::hardhat_lex::command_write_targets;
 use nightshift_domain::hardhat_place::{by_default_name, taken, Records};
 use nightshift_domain::hardhat_text::{self as text, normalize};
 use nightshift_domain::layout::{LINK_FILE, STATE_FOLDER};
+use nightshift_domain::list_files::{CONTRACT_FILE, ITEMS_FOLDER, ONE_FILE_LIST};
 use regex::Regex;
 
 use crate::evidence::glob;
@@ -70,7 +71,7 @@ fn re(pattern: &str) -> Regex {
 
 static CONTROL_PREFILTER: LazyLock<Regex> = LazyLock::new(|| {
     re(
-        r"(STOP|\.shift-armed|\.ended|\.shift-session|\.shift-worker|work-target|work-mode|shift-policy\.json|shift-defaults\.json|deadline|punch-list\.md|owner-requests|\.?budget\.tsv|\.?item-sessions)",
+        r"(STOP|\.shift-armed|\.ended|\.shift-session|\.shift-worker|work-target|work-mode|shift-policy\.json|shift-defaults\.json|deadline|punch-list\.md|contract\.md|items|owner-requests|\.?budget\.tsv|\.?item-sessions)",
     )
 });
 
@@ -79,6 +80,10 @@ static DELETE_VERB: LazyLock<Regex> = LazyLock::new(|| {
         r"(^|[;&|()[:space:]])(rm|rmdir|unlink|mv|del|erase|Remove-Item|Move-Item|Rename-Item)([[:space:]]|$)",
     )
 });
+
+/// A folder a command enters before the rest of it runs.
+static CD_FOLDER: LazyLock<Regex> =
+    LazyLock::new(|| re(r"(?:^|[;&|({[:space:]])cd[[:space:]]+([^;&|()[:space:]]+)"));
 
 static RULES_NAME: LazyLock<Regex> =
     LazyLock::new(|| re(r"(^|/)\.?nightshift/rules\.json$|(^|/)nightshift-rules\.json$"));
@@ -164,6 +169,8 @@ struct Control {
     files: Vec<(String, PathBuf)>,
     prefixes: Vec<PathBuf>,
     dirs: Vec<PathBuf>,
+    /// The folders of the items of each shift's list, whose files may change but not go.
+    items: Vec<PathBuf>,
 }
 
 /// Where `site` keeps the runtime files of a shift, inside the shift's folder.
@@ -473,6 +480,10 @@ impl<'a> Guard<'a> {
                 c.files.push(((*key).to_owned(), canon));
             }
         }
+        c.items.extend(
+            site.path("shift-items")
+                .and_then(|dir| self.canon(&dir.display().to_string())),
+        );
         let Some(run) = run else {
             return;
         };
@@ -564,8 +575,27 @@ impl<'a> Guard<'a> {
         if self.control_rewrite_hit(&canon) {
             return true;
         }
-        (self.control_matches(&canon, "punch-list") || self.control_dir_hit(&canon))
+        let of_item = || {
+            self.control()
+                .items
+                .iter()
+                .any(|dir| canon.starts_with(dir))
+        };
+        (self.control_matches(&canon, "punch-list") || self.control_dir_hit(&canon) || of_item())
             && DELETE_VERB.is_match(full)
+    }
+
+    /// Whether `target`, whose variables are not known, reads as a file of a shift's list: names a
+    /// project can use for files of its own count only where the command speaks of the records.
+    fn names_list_file(&self, target: &str, full: &str) -> bool {
+        let of_records = ["$SHIFT/", "${SHIFT}/", "$NS/", "${NS}/"]
+            .iter()
+            .any(|place| target.starts_with(place))
+            || self.in_state_dir(full);
+        let mut parts = target.trim_end_matches('/').rsplit('/');
+        let leaf = parts.next().unwrap_or("");
+        of_records
+            && (leaf == CONTRACT_FILE || leaf == ITEMS_FOLDER || parts.next() == Some(ITEMS_FOLDER))
     }
 
     fn control_write_hit(&self, target: &str, full: &str) -> bool {
@@ -575,14 +605,22 @@ impl<'a> Guard<'a> {
                 .strip_prefix("./")
                 .unwrap_or(leaf)
                 .trim_end_matches('/');
-            if leaf == "punch-list.md" {
+            if leaf == ONE_FILE_LIST || self.names_list_file(target, full) {
                 return DELETE_VERB.is_match(full);
+            }
+            if leaf == CONTRACT_FILE {
+                return false;
             }
             return control_key(leaf).is_some();
         }
-        self.readings(target)
-            .iter()
-            .any(|t| self.candidate_hits(t, full))
+        let entered = CD_FOLDER
+            .captures_iter(full)
+            .filter(|_| !absolute(target))
+            .map(|cd| format!("{}/{target}", cd[1].trim_end_matches('/')));
+        std::iter::once(target.to_owned())
+            .chain(entered)
+            .flat_map(|t| self.readings(&t))
+            .any(|t| self.candidate_hits(&t, full))
     }
 
     /// Whether a command forges or deletes a control file of any guarded shift, deletes or moves
@@ -896,6 +934,7 @@ impl<'a> Guard<'a> {
             "wrapup" => &[
                 "receipts",
                 "punch-list",
+                "shift-items",
                 "parking-lot",
                 "parked",
                 "snag-log",
@@ -998,7 +1037,7 @@ pub fn control_key(name: &str) -> Option<&'static str> {
         "owner-requests" => "owner-requests",
         "shift-policy.json" => "shift-policy",
         "shift-defaults.json" => "shift-defaults",
-        "punch-list.md" => "punch-list",
+        CONTRACT_FILE | ONE_FILE_LIST => "punch-list",
         _ => return None,
     })
 }

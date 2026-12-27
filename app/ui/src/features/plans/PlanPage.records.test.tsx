@@ -322,12 +322,12 @@ describe("a plan's view", () => {
 
   it("names the rules and the plan others changed since the last start, and starts with nothing to accept", async () => {
     items = MIXED;
-    changed = ["rules.json", "plans/draft/punch-list.md"];
+    changed = ["rules.json", "plans/draft/contract.md"];
     start();
     await screen.findAllByTestId("plan-item");
     await userEvent.click(screen.getByRole("button", { name: "Start this plan" }));
     const dialog = await screen.findByTestId("start-dialog");
-    expect(within(dialog).getByTestId("start-changed")).toHaveTextContent("rules.json, plans/draft/punch-list.md");
+    expect(within(dialog).getByTestId("start-changed")).toHaveTextContent("rules.json, plans/draft/contract.md");
     await userEvent.click(within(dialog).getByRole("button", { name: "Start in the background" }));
     await waitFor(() => { expect(posts.map((post) => post.url)).toEqual(["/api/projects/p1/shifts"]); });
   });

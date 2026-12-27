@@ -3,6 +3,8 @@
 
 mod codex_chat;
 mod competition;
+#[path = "../lists/mod.rs"]
+mod lists;
 mod support;
 
 mod active;

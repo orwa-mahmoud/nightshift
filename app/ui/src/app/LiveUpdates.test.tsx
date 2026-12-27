@@ -27,7 +27,7 @@ describe("live updates", () => {
   it("refreshes what reads a project's records when they change, and leaves the agents and the settings", () => {
     const records = [QUERY_KEYS.shifts("p1"), QUERY_KEYS.decisions("p1")];
     const others = [QUERY_KEYS.agents, QUERY_KEYS.agent("cursor"), QUERY_KEYS.settings, QUERY_KEYS.plugin];
-    const event = { type: EVENT_TYPES.recordsChanged, projectId: "p1", paths: ["shifts/a/punch-list.md"], at: "2026-12-15T00:00:00Z" };
+    const event = { type: EVENT_TYPES.recordsChanged, projectId: "p1", paths: ["shifts/a/items/01-one-a1a1.md"], at: "2026-12-15T00:00:00Z" };
     expect(readAgain([...records, ...others], event)).toEqual(records);
   });
 

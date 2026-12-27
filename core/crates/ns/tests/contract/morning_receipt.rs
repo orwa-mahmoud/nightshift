@@ -53,7 +53,7 @@ const LEDGER: &str = concat!(
 );
 
 fn site(f: &Fixture) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("shifts/night/punch-list.md", LIST);
     f.file("shifts/night/runtime/shift-policy.json", POLICY);
     f.file(
@@ -174,7 +174,7 @@ fn the_owners_settings_and_the_out_file_match_the_shell() {
     compare_writes(
         "morning-receipt",
         "mr-bare",
-        |f| f.file("state-version", "4\n"),
+        |f| f.file("state-version", "5\n"),
         project_args(&["--view", "owner"]),
     );
 }

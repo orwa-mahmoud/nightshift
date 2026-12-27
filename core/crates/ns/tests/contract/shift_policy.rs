@@ -34,7 +34,7 @@ fn get_matches_the_shell_runtime() {
     ];
     for (name, policy) in cases {
         let site = Fixture::new(name);
-        site.file("state-version", "4\n");
+        site.file("state-version", "5\n");
         site.file("shifts/night/punch-list.md", "# Punch List — night\n");
         if let Some(text) = policy {
             site.file("shifts/night/runtime/shift-policy.json", &text);
@@ -80,7 +80,7 @@ fn resolve_matches_the_shell_runtime() {
     ];
     for (name, rules, snapshot) in cases {
         let site = Fixture::new(&format!("resolve-{name}"));
-        site.file("state-version", "4\n");
+        site.file("state-version", "5\n");
         site.file("shifts/night/punch-list.md", "# Punch List — night\n");
         if let Some(rules) = rules {
             site.file("rules.json", rules);
@@ -130,7 +130,7 @@ fn defaults_get_matches_the_shell_runtime() {
     ];
     for (name, legacy, rules) in cases {
         let site = Fixture::new(&format!("defaults-{name}"));
-        site.file("state-version", "4\n");
+        site.file("state-version", "5\n");
         site.file("shifts/night/punch-list.md", "# Punch List — night\n");
         if let Some(legacy) = legacy {
             site.file("shift-defaults.json", legacy);
@@ -147,7 +147,7 @@ fn defaults_set_matches_the_shell_runtime() {
     use crate::support::compare_writes;
     let site = |rules: Option<&'static str>, armed: bool| {
         move |f: &Fixture| {
-            f.file("state-version", "4\n");
+            f.file("state-version", "5\n");
             f.file("shifts/night/punch-list.md", "# Punch List — night\n");
             if let Some(rules) = rules {
                 f.file("rules.json", rules);
@@ -224,7 +224,7 @@ fn set_writes_the_policy_the_shell_writes() {
     let candidate = r#"{"schemaVersion":1,"shiftId":"9f2c40ab77e51d63","createdAt":"2026-12-12T00:00:00Z","source":"composition","deadlineEpoch":null,"verificationLevel":"final","toolingPolicy":"existing-tools"}"#;
     let site = |list: &'static str, rules: bool, armed: bool, cand: &'static str| {
         move |f: &Fixture| {
-            f.file("state-version", "4\n");
+            f.file("state-version", "5\n");
             f.file("shifts/night/punch-list.md", list);
             f.file("candidate.json", cand);
             if rules {
@@ -250,7 +250,7 @@ fn set_writes_the_policy_the_shell_writes() {
         }
     };
     let ids = regex::Regex::new(r"id: [a-z][a-z0-9]{3}|\b[0-9a-f]{64}\b").expect("compiles");
-    let normal = move |t: &str| ids.replace_all(t, "<id>").into_owned();
+    let normal = move |t: &str| crate::support::item_files_read_as_one(&ids.replace_all(t, "<id>"));
     let listed = "# Punch List — night\n\n## Shift contract\n\nWork it.\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n- [x] **2. Two.** <!-- id: bb22 -->\n";
     let bare = "# Punch List — night\n\n## Items\n\n- [ ] **1. One.**\n- [ ] **2. Two.**\n";
     compare_writes_as(

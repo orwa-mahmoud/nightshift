@@ -12,7 +12,7 @@
     "Di"
   ],
   "stdout": {
-    "text": "ok record proposed by Di at revision 8c324c77aab7.e3b0c44298fc.4f38a35765df\n"
+    "text": "ok record proposed by Di at revision 8c324c77aab7.e3b0c44298fc.058205055388\n"
   },
   "stderr": {
     "text": ""
@@ -23,7 +23,7 @@
       "root": 0,
       "path": ".nightshift/plans/b-plan/plan-record.md",
       "bytes": {
-        "text": "# Record — \n\n- proposed · Di · 2026-12-12 01:35 (UTC+04:00) · revision 8c324c77aab7.e3b0c44298fc.4f38a35765df\n"
+        "text": "# Record — \n\n- proposed · Di · 2026-12-12 01:23 (UTC+04:00) · revision 8c324c77aab7.e3b0c44298fc.058205055388\n"
       }
     }
   ]

@@ -771,7 +771,7 @@ fn a_shift_with_agents_is_scheduled_without_being_named_and_no_agent_is_offered(
     let f = Fixture::new("schedule-agents");
     site(&f);
     repository(&f.project);
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     for shift in [
         "night",
         "night/agents/builder-ab12",
@@ -1037,7 +1037,7 @@ fn a_plans_schedule_runs_on_the_plans_own_coordinator_until_it_names_an_agent() 
 
     let f = Fixture::new("schedule-coordinator");
     site(&f);
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file(
         "plans/export/punch-list.md",
         "# Export\n\n## Shift\n\n- Main: cursor model auto\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n",

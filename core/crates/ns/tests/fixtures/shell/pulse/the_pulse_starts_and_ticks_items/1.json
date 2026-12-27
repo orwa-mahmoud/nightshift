@@ -15,79 +15,128 @@
   "changes": [
     {
       "root": 0,
-      "dir": ".nightshift/run"
+      "dir": ".home/.config"
+    },
+    {
+      "root": 0,
+      "dir": ".home/.config/nightshift"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/runtime"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/shifts/night/runtime/computer-use"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/shifts/night/runtime/events"
+    },
+    {
+      "root": 0,
+      "path": ".home/.config/nightshift/hooks-seen",
+      "bytes": {
+        "text": "claude\t0.68.0\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".home/.config/nightshift/machine-id",
+      "bytes": {
+        "text": "lykb\n"
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/runtime/hook-copies",
       "bytes": {
-        "text": "1797086514\tclaude\ts1\t<repo.c>/plugins/nightshift\t<plugin-version>\n"
-      },
-      "keptTime": false
+        "text": "1798409261\tclaude\ts1\t<repo.c>/plugins/nightshift\t0.68.0\n"
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/.receipt-due",
       "bytes": {
         "text": "receipts: progress update due for 2. Open two. — refresh the progress paragraph in .nightshift/shifts/night/receipts/02-open-two-bb22.md: where it stands, what is left."
-      },
-      "keptTime": false
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/.shift-log-own",
+      "bytes": {
+        "text": "f9a1415a2a454e15\n"
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/.shift-pulse",
       "bytes": {
-        "text": "1797086514 s1\n"
-      },
-      "keptTime": false
+        "text": "1798409261 s1\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/computer-use/computer",
+      "bytes": {
+        "text": "memory=68719476736\ncores=10\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/computer-use/reading",
+      "bytes": {
+        "text": ""
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/events/session-s1-lykb.jsonl",
+      "bytes": {
+        "text": "{\"id\":\"r6vo\",\"at\":1798409261,\"kind\":\"activity\",\"worker\":\"s1\"}\n{\"id\":\"l70x\",\"at\":1798409261,\"kind\":\"command\",\"worker\":\"s1\",\"item\":\"2. Open two.\",\"reason\":\"ls\",\"data\":{\"tool\":\"Bash\",\"shown\":\"ls\",\"scope\":\"\",\"outcome\":\"unknown\",\"result\":\"\",\"call\":\"\",\"bytes\":0,\"looks\":true}}\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/shift-log.md",
+      "bytes": {
+        "text": "2026-12-12 02:07:42 (UTC+04:00) · settings in force: Questions: use the default and go on; Checks: never; Length: no limit, the shift ends when every item is done; Commit: commit your work, as many commits as you judge unless the contract says; Push: do not push, except where an item says to\n"
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/usage/active",
       "bytes": {
         "text": "2. Open two.\n"
-      },
-      "keptTime": false
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/usage/first-written.tsv",
+      "bytes": {
+        "text": ""
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/usage/previous-pulse",
       "bytes": {
         "text": "active\t2. Open two.\nticked\t1\n"
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/usage/previous-ticked",
       "bytes": {
         "text": "1. Done one.\n"
-      },
-      "keptTime": false
-    },
-    {
-      "root": 0,
-      "path": ".nightshift/shifts/night/runtime/.shift-log-own",
-      "bytes": {
-        "text": "feb0692b48485aa4\n"
-      },
-      "keptTime": false
-    },
-    {
-      "root": 0,
-      "path": ".nightshift/shifts/night/runtime/shift-log.md",
-      "bytes": {
-        "text": "2026-12-12 22:09:52 (UTC+04:00) · settings in force: Questions: use the default and go on; Checks: never; Length: no limit, the shift ends when every item is done; Commit: commit your work, as many commits as you judge unless the contract says; Push: do not push, except where an item says to\n"
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/usage/settings-told",
       "bytes": {
         "text": "Questions: use the default and go on\nChecks: never\nLength: no limit, the shift ends when every item is done\nCommit: commit your work, as many commits as you judge unless the contract says\nPush: do not push, except where an item says to\n"
-      },
-      "keptTime": false
+      }
     }
   ]
 }

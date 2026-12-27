@@ -68,8 +68,8 @@ impl Person {
         for project in ["harbor", "keel"] {
             let state = f.project.join(project).join(".nightshift");
             std::fs::create_dir_all(state.join("plans/night-work")).expect("a project");
-            std::fs::write(state.join("state-version"), "4\n").expect("its version");
-            std::fs::write(
+            crate::support::write_record(state.join("state-version"), "5\n").expect("its version");
+            crate::support::write_record(
                 state.join("plans/night-work/punch-list.md"),
                 "# Punch List — Night Work\n\n## Items\n\n- [ ] **1. One.**\n",
             )
@@ -161,14 +161,15 @@ impl Person {
     }
 
     fn recorded(&self) -> Value {
-        let text = std::fs::read_to_string(self.record()).expect("the record");
+        let text = crate::support::read_record(self.record()).expect("the record");
         serde_json::from_str(&text).expect("it reads")
     }
 
     fn rewrite(&self, change: impl Fn(&mut Value)) {
         let mut kept = self.recorded();
         change(&mut kept);
-        std::fs::write(self.record(), kept.to_string()).expect("the record is written");
+        crate::support::write_record(self.record(), kept.to_string())
+            .expect("the record is written");
     }
 }
 
@@ -200,9 +201,10 @@ fn a_second_start_opens_the_running_app_at_its_own_project_or_plan() {
     assert!(second.page.ends_with("/plans/night-work"), "{second:?}");
     assert!(!second.page.starts_with(&first.page), "another project");
     assert!(
-        p.f.project
-            .join("keel/.nightshift/plans/night-work/punch-list.md")
-            .is_file(),
+        crate::support::has_record(
+            p.f.project
+                .join("keel/.nightshift/plans/night-work/punch-list.md")
+        ),
         "opening a plan starts nothing"
     );
     let (code, _, said) = p.opens("keel", &["--plan", "Nothing Here"]);
@@ -235,10 +237,10 @@ fn a_folder_that_holds_only_the_hooks_own_record_is_no_project_to_open() {
     let mut p = Person::new("shared-app-hooks-only");
     let project = p.serve("harbor", &["--project", "."]);
     let list = p.f.project.join("home/config/nightshift/projects.md");
-    let listed = std::fs::read_to_string(&list).expect("the project list");
+    let listed = crate::support::read_record(&list).expect("the project list");
     let left = p.f.project.join("home/.nightshift");
     std::fs::create_dir_all(&left).expect("a state folder");
-    std::fs::write(
+    crate::support::write_record(
         left.join(HOOK_COPIES_AT_TOP),
         "1\tcodex\tone\t/copy\t1.0.0\n",
     )
@@ -248,7 +250,7 @@ fn a_folder_that_holds_only_the_hooks_own_record_is_no_project_to_open() {
     let link = link.expect("a link");
     assert_eq!((code, link.page.as_str()), (0, "/"), "{said}");
     assert_eq!(link.port, project.port);
-    let now = std::fs::read_to_string(&list).expect("the project list");
+    let now = crate::support::read_record(&list).expect("the project list");
     assert_eq!(now, listed, "nothing is added to the list");
 
     let home = p.f.project.join("home").display().to_string();
@@ -261,7 +263,8 @@ fn a_folder_that_holds_only_the_hooks_own_record_is_no_project_to_open() {
 fn a_plan_of_a_project_on_an_earlier_layout_is_answered_with_the_migration() {
     let p = Person::new("shared-app-older");
     let records = p.f.project.join("keel/.nightshift");
-    std::fs::write(records.join("state-version"), "3\n").expect("its version");
+    crate::support::as_one_file(&records.join("plans/night-work"));
+    crate::support::write_record(records.join("state-version"), "3\n").expect("its version");
     std::fs::create_dir_all(records.join("staging/plans")).expect("the earlier folder");
     std::fs::rename(
         records.join("plans/night-work/punch-list.md"),

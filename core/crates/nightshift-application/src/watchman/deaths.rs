@@ -115,7 +115,7 @@ fn tell(w: &Watch, c: &Count) {
 
 fn open_item(w: &Watch) -> String {
     w.path("punch-list")
-        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|p| nightshift_infra::punch_file::read(&p).ok())
         .and_then(|text| {
             punch::items(&text)
                 .into_iter()

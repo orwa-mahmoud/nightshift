@@ -243,7 +243,7 @@ Declared but not found in the work target: ",
     let dir = crate::receipts::dir(site);
     let punch = site
         .path("punch-list")
-        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|p| crate::punch_file::read(&p).ok())
         .unwrap_or_default();
     let mut all: Vec<String> = nightshift_domain::punch::items(&punch)
         .into_iter()

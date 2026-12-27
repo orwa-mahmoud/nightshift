@@ -17,7 +17,7 @@ use serde_json::Value;
 
 use super::{base, destination, line, object, run, site, PlansError};
 use crate::app::records::{
-    archive_folder, folder_names, has_extension, in_folder, layout, text, RecordError,
+    archive_folder, folder_names, has_extension, in_folder, layout, list_text, text, RecordError,
 };
 use crate::app::verbs;
 use crate::app::verbs::VerbError;
@@ -134,7 +134,7 @@ fn items_in<'a>(
         Entry::Vacant(new) => new,
     };
     let list = in_folder(table, &root.join(new.key()), "punch-list")?;
-    let read = text(&list).unwrap_or_else(|e| {
+    let read = list_text(&list).unwrap_or_else(|e| {
         eprintln!("ns ui: the items of {}: {e:?}", list.display());
         None
     });

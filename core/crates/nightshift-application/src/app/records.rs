@@ -9,9 +9,9 @@ use nightshift_domain::layout::{
 };
 use nightshift_domain::shift_records::{self as records, AgentRole, ShiftId};
 use nightshift_infra::filed_shift::{self as in_archive, RECORD_EXTENSION};
-use nightshift_infra::record_files;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::{records_folder, records_name};
+use nightshift_infra::{punch_file, record_files};
 
 /// Why an operation on a shift did not answer with it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -153,6 +153,14 @@ pub fn relative(folder: &Path, path: &Path) -> String {
 /// The record is there but cannot be read.
 pub fn text(path: &Path) -> Result<Option<String>, RecordError> {
     record_files::text(path).map_err(|e| unreadable(path, &e))
+}
+
+/// The punch list whose first file is `path`, as one text.
+///
+/// # Errors
+/// A file of it is there but cannot be read.
+pub fn list_text(path: &Path) -> Result<Option<String>, RecordError> {
+    punch_file::shown_if_there(path).map_err(|e| unreadable(path, &e))
 }
 
 /// # Errors
@@ -319,7 +327,7 @@ pub fn listed_decisions(project: &Path, dir: &Path) -> Result<Vec<(String, Strin
 /// # Errors
 /// The list is there but cannot be read.
 pub fn title_at(table: &LayoutTable, dir: &Path) -> Result<Option<String>, RecordError> {
-    let list = text(&in_folder(table, dir, "punch-list")?)?;
+    let list = list_text(&in_folder(table, dir, "punch-list")?)?;
     Ok(records::punch_title(list.as_deref()))
 }
 
@@ -602,10 +610,11 @@ const EVERY_SUBFOLDER: &str = "*";
 
 /// The folders under a records folder where records live, relative to it, `*` each subfolder.
 /// Only these are watched: worktrees and saved evidence can hold whole code trees.
-pub const RECORD_FOLDERS: [&str; 28] = [
+pub const RECORD_FOLDERS: [&str; 31] = [
     "",
     "shifts",
     "shifts/*",
+    "shifts/*/items",
     "shifts/*/inbox",
     "shifts/*/inbox/decisions",
     "shifts/*/receipts",
@@ -615,12 +624,14 @@ pub const RECORD_FOLDERS: [&str; 28] = [
     "shifts/*/agents/*/runtime/events",
     "plans",
     "plans/*",
+    "plans/*/items",
     "plans/*/decisions",
     "staging",
     "inbox",
     "inbox/decisions",
     "archive",
     "archive/*",
+    "archive/*/items",
     "archive/*/inbox",
     "archive/*/inbox/decisions",
     "archive/*/receipts",
@@ -775,7 +786,7 @@ mod tests {
             fs::create_dir_all(at.parent().expect("a folder")).expect("the folder is made");
             fs::write(at, text).expect("the record is written");
         };
-        put("state-version", "4\n");
+        put("state-version", "5\n");
         put("rules.json", r#"{"archive": {"root": "history/shifts"}}"#);
         put(
             "history/shifts/night/punch-list.md",
@@ -811,7 +822,7 @@ mod tests {
                 fs::create_dir_all(at.parent().expect("a folder")).expect("the folder is made");
                 fs::write(at, text).expect("the record is written");
             };
-            put("state-version", "4\n");
+            put("state-version", "5\n");
             put("plans/night/plan.md", "# Night\n");
             put("shifts/live/punch-list.md", "# Punch List — Live\n");
             put("archive/filed/punch-list.md", "# Punch List — Filed\n");

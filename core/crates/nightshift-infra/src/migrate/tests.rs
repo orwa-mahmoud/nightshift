@@ -307,7 +307,7 @@ fn private(p: &Project, rel: &str) -> bool {
     let journal = journal_path(&p.site());
     if rel == format!("{journal}.new") {
         let text = fs::read_to_string(p.state().join(rel)).expect("the prepared file reads");
-        return text != "4\n" && !text.starts_with(IGNORES);
+        return text != format!("{}\n", super::LAYOUT_VERSION) && !text.starts_with(IGNORES);
     }
     let in_folder = |name: &str| rel.split('/').any(|s| s == name);
     in_folder("run")
@@ -479,10 +479,10 @@ fn what_the_owner_writes_between_two_applies_is_kept() {
         fs::write(&page, format!("# Mine\n{text}and mine\n")).expect("the owner writes");
         assert!(p.apply(usize::MAX), "ended at change {at}");
         let page = fs::read_to_string(p.state().join("shifts/night/README.md")).expect("it reads");
-        assert_eq!(
-            page,
-            "# Mine\n# Page\n\n[log](runtime/shift-log.md) [built](agents/builder-ab12/runtime/worker-output.log)\nand mine\n",
-            "ended at change {at}"
+        assert!(
+            page.starts_with("# Mine\n# Page\n\n[log](runtime/shift-log.md) [built](agents/builder-ab12/runtime/worker-output.log)\n")
+                && page.lines().any(|line| line == "and mine"),
+            "ended at change {at}: {page}"
         );
     }
 }
@@ -773,7 +773,7 @@ fn a_clone_that_pulled_a_migration_finishes_its_own_from_any_change() {
     );
     assert_eq!(
         finished["shifts/night/inbox/messages.md"],
-        "# Messages\n\n[log](../runtime/shift-log.md) [1](../agents/builder1-ab12/punch-list.md) [list](../punch-list.md)\n"
+        "# Messages\n\n[log](../runtime/shift-log.md) [1](../agents/builder1-ab12/punch-list.md) [list](../contract.md)\n"
     );
     for gone in [
         "run",
@@ -898,4 +898,118 @@ fn settings_in_the_archive_of_an_earlier_layout_follow_their_shift_to_its_new_pl
     );
     assert!(!tree.contains_key("archive/night"), "{tree:#?}");
     done(&p, 0);
+}
+
+/// The contract of a list, with the items `items` under it.
+fn list(title: &str, items: &str) -> String {
+    format!(
+        "# Punch List — {title}\n\n> The rules.\n\n## Gates\n\n- npm test\n\n## Items\n\n{items}"
+    )
+}
+
+/// A list a program cannot place whole stays as it is and is named, and every other one is split.
+#[test]
+fn a_list_that_cannot_be_placed_stays_and_is_named() {
+    let p = Project::new("odd");
+    p.file("state-version", "4\n");
+    let good = list(
+        "Good",
+        "- [x] **1. One.** <!-- id: ab12 -->\n  - Verify: it runs, see [it](receipts/01-one-ab12.md).\n- [-] **2. Two.** <!-- id: cd34 -->\n",
+    );
+    p.file("shifts/good/punch-list.md", &good);
+    p.file(
+        "shifts/good/receipts/01-one-ab12.md",
+        "# 1. One\n\n[Item](../punch-list.md#ab12) of [the list](../punch-list.md)\n",
+    );
+    let odd = [
+        (
+            "plans/no-heading/punch-list.md",
+            "# Punch List\n\n- [ ] **1. One.**\n".to_owned(),
+        ),
+        (
+            "plans/groups/punch-list.md",
+            list(
+                "Groups",
+                "- [ ] **1. One.**\n\n## Later\n\n- [ ] **2. Two.**\n",
+            ),
+        ),
+        (
+            "archive/taken/punch-list.md",
+            list("Taken", "- [x] **1. One.** <!-- id: ab12 -->\n"),
+        ),
+    ];
+    for (rel, text) in &odd {
+        p.file(rel, text);
+    }
+    p.file(
+        "archive/taken/items/01-one-ab12.md",
+        "# Somebody's own page\n",
+    );
+    let planned = plan(&p.site()).expect("the plan is made");
+    let said: Vec<String> = planned.records.iter().map(super::Record::line).collect();
+    for (rel, _) in &odd {
+        assert!(
+            said.iter()
+                .any(|line| line.starts_with(&format!("note\t{rel} stays: "))),
+            "{rel} is named: {said:#?}"
+        );
+    }
+    assert!(p.apply(usize::MAX), "the apply finishes");
+    for (rel, text) in &odd {
+        let now = fs::read_to_string(p.state().join(rel)).expect("the list stays");
+        assert_eq!(&now, text, "{rel} is as it was");
+    }
+    let state = p.state();
+    assert!(!state.join("shifts/good/punch-list.md").exists());
+    let now = crate::punch_file::read(&state.join("shifts/good/contract.md")).expect("it reads");
+    assert_eq!(
+        nightshift_domain::list_files::lost(&good, &now),
+        Vec::<String>::new()
+    );
+    let receipt =
+        fs::read_to_string(state.join("shifts/good/receipts/01-one-ab12.md")).expect("it reads");
+    assert!(
+        receipt.contains("[Item](../items/01-one-ab12.md) of [the list](../contract.md)"),
+        "{receipt}"
+    );
+    // The guide's way: the agent mends the list, and the next run finishes it.
+    p.file(
+        "plans/no-heading/punch-list.md",
+        &list("Mended", "- [ ] **1. One.**\n"),
+    );
+    assert!(p.apply(usize::MAX));
+    assert!(state.join("plans/no-heading/items/01-one.md").is_file());
+    assert!(!state.join("plans/no-heading/punch-list.md").exists());
+}
+
+/// Where Git shares the lists it shares the files they are split into, and one that was private
+/// stays so.
+#[test]
+fn the_files_of_a_list_are_shared_as_the_list_was() {
+    for (rules, private) in [
+        (
+            "/*\n!/.gitignore\n!/shifts/\n/shifts/*/*\n!/shifts/*/punch-list.md\n",
+            false,
+        ),
+        ("/shifts/*/punch-list.md\n", true),
+    ] {
+        let p = Project::new("shared");
+        git(&p.0, &["init", "-q"]);
+        p.file("state-version", "4\n");
+        p.file(".gitignore", rules);
+        p.file(
+            "shifts/night/punch-list.md",
+            &list("Night", "- [ ] **1. One.** <!-- id: ab12 -->\n"),
+        );
+        assert!(p.apply(usize::MAX), "the apply finishes");
+        let shown = p.shown();
+        for rel in [
+            "shifts/night/contract.md",
+            "shifts/night/items/01-one-ab12.md",
+        ] {
+            assert!(p.state().join(rel).is_file(), "{rel} is there");
+            assert_eq!(shown.iter().any(|f| f == rel), !private, "{rel}: {shown:?}");
+        }
+        done(&p, 0);
+    }
 }

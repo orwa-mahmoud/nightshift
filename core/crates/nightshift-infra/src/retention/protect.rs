@@ -29,7 +29,7 @@ fn left_out(site: &Site, u: &Unit) -> Vec<String> {
     let done: Vec<(String, String)> = filed_paths(site, &u.path, "punch-list")
         .iter()
         .filter_map(|list| {
-            crate::record_files::text(list).unwrap_or_else(|e| {
+            crate::punch_file::shown_if_there(list).unwrap_or_else(|e| {
                 eprintln!("retain-history: {} cannot be read: {e}", list.display());
                 None
             })

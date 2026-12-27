@@ -130,8 +130,8 @@ pub fn shifts(site: &Site) -> Vec<ShiftAt> {
 fn one(site: &Site, dir: String, live: Option<&str>) -> Option<ShiftAt> {
     let at = site.state().root().join(&dir);
     let text = |key: &str| -> Option<String> {
-        let file = at.join(shift_folder::tail(site, key)?);
-        is_plain_file(&file).then(|| fs::read_to_string(file).ok())?
+        let file = crate::filed_shift::in_folder(site.table(), &at, key)?;
+        is_plain_file(&file).then(|| crate::punch_file::read(&file).ok())?
     };
     let (list, record, page) = (
         text("punch-list"),

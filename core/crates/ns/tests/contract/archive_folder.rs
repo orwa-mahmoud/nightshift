@@ -13,7 +13,7 @@ const ID: &str = "aa11bb22cc33dd44";
 #[test]
 fn a_shift_that_ends_again_on_another_day_comes_back_to_its_folder() {
     let f = Fixture::new("af-again");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     let site = Site::open(&f.project, None).expect("the site opens");
     let first = archive_dir(&site, "2026-12-01", ID, "Night").expect("a folder");
     let again = archive_dir(&site, "2026-12-03", ID, "Night, with more").expect("a folder");
@@ -27,7 +27,7 @@ fn a_shift_that_ends_again_on_another_day_comes_back_to_its_folder() {
 #[test]
 fn of_two_folders_with_one_claim_the_shift_is_the_one_with_its_list() {
     let f = Fixture::new("af-two");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("archive/2026-12-01-night/.shift-id", &format!("{ID}\n"));
     f.file("archive/2026-12-01-night/runtime/shift-policy.json", "{}\n");
     f.file("archive/2026-12-02-night/.shift-id", &format!("{ID}\n"));
@@ -40,7 +40,7 @@ fn of_two_folders_with_one_claim_the_shift_is_the_one_with_its_list() {
 #[test]
 fn a_filing_begun_again_for_a_shift_without_an_id_goes_on_in_the_folder_it_took() {
     let f = Fixture::new("af-no-id");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     let filing = |shift: &str| {
         let site = Site::open(&f.project, Some(shift.to_owned())).expect("the site opens");
         archive_dir(&site, "2026-12-01", "unknown", "Night").expect("a folder")
@@ -50,7 +50,7 @@ fn a_filing_begun_again_for_a_shift_without_an_id_goes_on_in_the_folder_it_took(
     // Another shift of that title has a folder of its own, and so has a later one of that name.
     let other = filing("night-2");
     assert_ne!(other, first);
-    fs::write(first.join("punch-list.md"), "# Night\n").expect("a record");
+    crate::support::write_record(first.join("punch-list.md"), "# Night\n").expect("a record");
     let later = filing("night");
     assert!(later != first && later != other, "{}", later.display());
     assert_eq!(
@@ -64,7 +64,7 @@ fn a_filing_begun_again_for_a_shift_without_an_id_goes_on_in_the_folder_it_took(
 #[test]
 fn a_shift_without_an_id_that_is_filed_while_it_works_keeps_one_folder() {
     let f = Fixture::new("af-copies");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     let site = Site::open(&f.project, Some("night".to_owned())).expect("the site opens");
     let filing = |id: &str| archive_dir(&site, "2026-12-01", id, "Night").expect("a folder");
     let first = filing("unknown");
@@ -73,7 +73,7 @@ fn a_shift_without_an_id_that_is_filed_while_it_works_keeps_one_folder() {
         .and_then(|mut copies| copies.note(&copy, b"done"))
         .expect("the copy is noted");
     fs::create_dir_all(first.join("receipts")).expect("the folder");
-    fs::write(&copy, "done").expect("the copy");
+    crate::support::write_record(&copy, "done").expect("the copy");
     assert_eq!(filing("unknown"), first, "it is filed again");
     assert_eq!(filing(ID), first, "it was started since");
     assert_eq!(folder_of(&site, ID), Some(first));
@@ -82,7 +82,7 @@ fn a_shift_without_an_id_that_is_filed_while_it_works_keeps_one_folder() {
 #[test]
 fn an_empty_archive_folder_is_taken_by_a_shift_without_an_id() {
     let f = Fixture::new("af-empty");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     let free = f.project.join(".nightshift/archive/night");
     fs::create_dir_all(&free).expect("the folder");
     let site = Site::open(&f.project, Some("night".to_owned())).expect("the site opens");

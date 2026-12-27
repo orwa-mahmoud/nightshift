@@ -17,7 +17,8 @@ use nightshift_infra::{allowance, computer_use, project_disk};
 use super::contract::value;
 use super::records::{
     agents_of, archive_folder, current_id, file_names, filed_shift, filed_shifts, has_extension,
-    head, in_folder, in_shift, layout, listed_decisions, shared, shift_dir, Filed, RecordError,
+    head, in_folder, in_shift, layout, list_text, listed_decisions, shared, shift_dir, Filed,
+    RecordError,
 };
 
 /// A receipt file the timeline reads: a Markdown receipt that is not an index, a morning page, a
@@ -153,7 +154,7 @@ fn read_shift(
     workers.sort();
     Ok(Records {
         shift_id: id,
-        punch_list: head(&at("punch-list")?)?,
+        punch_list: list_text(&at("punch-list")?)?,
         shift_log: head(&at("shift-log")?)?.map(|log| with_gone(project, name, dir, log)),
         ended: head(&at("ended")?)?,
         pauses: head(&usage.join(PAUSES_FILE))?,

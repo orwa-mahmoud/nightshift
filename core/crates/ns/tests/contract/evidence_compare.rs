@@ -63,7 +63,7 @@ const POLICY: &str = r#"{"schemaVersion":1,"shiftId":"9f2c40ab77e51d63","created
 
 fn site(ledger: String, policy: Option<(&'static str, &'static str)>) -> impl Fn(&Fixture) {
     move |f: &Fixture| {
-        f.file("state-version", "4\n");
+        f.file("state-version", "5\n");
         f.file("shifts/night/punch-list.md", "# Punch List — night\n");
         f.file(LEDGER, &ledger);
         if let Some((mode, debt)) = policy {
@@ -211,7 +211,7 @@ fn refusals_match_the_shell() {
         "evidence-compare",
         "cmp-no-ledger",
         |f: &Fixture| {
-            f.file("state-version", "4\n");
+            f.file("state-version", "5\n");
             f.file("shifts/night/punch-list.md", "# Punch List — night\n");
         },
         project_args(&["--baseline", "b1"]),

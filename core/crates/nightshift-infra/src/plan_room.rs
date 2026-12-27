@@ -317,7 +317,7 @@ pub fn plans(site: &Site) -> Vec<(String, String, usize)> {
     let mut out: Vec<(String, String, usize)> = crate::plans::waiting(site)
         .into_iter()
         .map(|w| {
-            let text = fs::read_to_string(w.list(site)).unwrap_or_default();
+            let text = crate::punch_file::read(&w.list(site)).unwrap_or_default();
             let title = shift_name(&text);
             let title = if title.is_empty() {
                 w.key.clone()
@@ -368,7 +368,7 @@ pub fn review(site: &Site) -> Vec<String> {
     if !armed || ended {
         let text = site
             .path("punch-list")
-            .and_then(|p| fs::read_to_string(p).ok())
+            .and_then(|p| crate::punch_file::read(&p).ok())
             .unwrap_or_default();
         out.extend(
             item_lines(&text)

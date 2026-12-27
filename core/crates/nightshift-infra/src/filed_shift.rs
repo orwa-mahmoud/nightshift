@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::layout::{
     LayoutTable, AGENTS_FOLDER, AGENT_RECORD, FIRST_SHIFT_FOLDER_LAYOUT, LAYOUT_3_AGENTS_FOLDER,
-    LAYOUT_3_SHIFTS_FOLDER, LAYOUT_VERSION,
+    LAYOUT_3_SHIFTS_FOLDER, LAYOUT_VERSION, ONE_FILE_LIST_LAYOUT,
 };
 use nightshift_domain::old_list::{self, Entry, Shift, LIST};
 use nightshift_domain::session_spend::{self, Spend};
@@ -94,7 +94,7 @@ pub fn lists(dir: &Path) -> Vec<PathBuf> {
 }
 
 /// Where the record `key` of the shift whose folder is `dir` is kept: at the current layout's
-/// place, or for a shift that stays as layout 3 filed it, at layout 3's. `None` when the layout
+/// place, or at the one of the layout the shift was worked on where it still stands there. `None` when the layout
 /// keeps no such file in a shift.
 #[must_use]
 pub fn in_folder(table: &LayoutTable, dir: &Path, key: &str) -> Option<PathBuf> {
@@ -104,8 +104,13 @@ pub fn in_folder(table: &LayoutTable, dir: &Path, key: &str) -> Option<PathBuf> 
             .and_then(nightshift_domain::layout::shift_tail)
     };
     let now = place(LAYOUT_VERSION)?;
-    let then = place(FIRST_SHIFT_FOLDER_LAYOUT).filter(|_| as_filed(dir));
-    Some(dir.join(then.unwrap_or(now)))
+    // Its list may have been brought to this layout, and nothing stands at the old place then.
+    let then = place(FIRST_SHIFT_FOLDER_LAYOUT)
+        .filter(|old| as_filed(dir) && (dir.join(old).exists() || !dir.join(now).exists()));
+    // A shift that goes on, or was filed, before its project moved to this layout.
+    let before = place(ONE_FILE_LIST_LAYOUT)
+        .filter(|old| *old != now && dir.join(old).is_file() && !dir.join(now).exists());
+    Some(dir.join(then.or(before).unwrap_or(now)))
 }
 
 /// The folder that holds the agents of the shift whose folder is `dir`.

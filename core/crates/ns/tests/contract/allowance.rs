@@ -11,7 +11,7 @@ use crate::support::{native_hook, Fixture, HookCall};
 const PUNCH: &str = "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n";
 
 fn armed(f: &Fixture, host: &str) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("shifts/night/punch-list.md", PUNCH);
     f.file("shifts/night/runtime/.shift-armed", "");
     f.file(
@@ -64,7 +64,7 @@ fn recorded(f: &Fixture) -> (Vec<Standing>, usize, String) {
         .expect("the events are there")
         .filter_map(Result::ok)
         .filter(|e| e.file_name().to_string_lossy().starts_with("allowance"))
-        .filter_map(|e| std::fs::read_to_string(e.path()).ok())
+        .filter_map(|e| crate::support::read_record(e.path()).ok())
         .collect();
     (standing(&seen, clock::epoch_now()), seen.len(), text)
 }
@@ -161,7 +161,7 @@ fn background_worker(name: &str, error: &str) -> (Fixture, Site) {
     std::fs::create_dir_all(&bin).expect("a folder");
     let result = serde_json::json!({ "type": "result", "subtype": "success", "is_error": !error.is_empty(), "result": if error.is_empty() { "Done." } else { error } });
     let reply = serde_json::json!({ "type": "assistant", "timestamp": "2026-12-18T05:00:00.000Z", "message": { "content": [{ "type": "text", "text": "The API said Credit balance is too low in the test." }] } });
-    std::fs::write(
+    crate::support::write_record(
         bin.join("stream"),
         format!("{reply}\n{}\n{result}\n", weekly(0.25)),
     )
@@ -208,7 +208,8 @@ fn a_background_claude_worker_leaves_what_it_printed_of_its_allowance() {
         .map(|r| (r.at, r.window, r.remaining))
         .collect();
     assert_eq!(left, [(1_797_570_000, Window::Weekly, Some(75.0))]);
-    let log = std::fs::read_to_string(site.path("shift-log").expect("its path")).expect("the log");
+    let log =
+        crate::support::read_record(site.path("shift-log").expect("its path")).expect("the log");
     assert!(
         log.contains("Builder of item aa11 clocked out: its process finished"),
         "{log}"
@@ -222,7 +223,8 @@ fn a_background_claude_worker_that_streams_still_says_why_it_failed() {
         "allowance-worker-failed",
         "You've hit your weekly limit · resets 9am (Asia/Dubai)",
     );
-    let log = std::fs::read_to_string(site.path("shift-log").expect("its path")).expect("the log");
+    let log =
+        crate::support::read_record(site.path("shift-log").expect("its path")).expect("the log");
     assert!(
         log.contains("Builder of item aa11 left: out of usage · “You've hit your weekly limit · resets 9am (Asia/Dubai)”"),
         "{log}"

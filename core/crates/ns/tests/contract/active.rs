@@ -51,7 +51,7 @@ fn native(site: &Fixture) -> String {
 
 fn base(name: &str) -> Fixture {
     let site = Fixture::new(name);
-    site.file("state-version", "4\n");
+    site.file("state-version", "5\n");
     site.file("shifts/night/punch-list.md", LIST);
     site
 }

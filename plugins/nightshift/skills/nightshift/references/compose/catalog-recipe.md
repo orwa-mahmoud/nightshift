@@ -61,7 +61,7 @@ rejected is never raised twice.
 what the shift is for: `# <Name> — <finite|open-ended> — <one line>`. **When to use** says when an
 owner would choose it, what they wake up to, and which projects it supports. **For the agent** holds
 what only the agent needs, such as the receipt it writes and the work modes it refuses; the app
-leaves it off the entry's page. **Item** holds the box ready to paste under `## Items`, in a `text`
+leaves it off the entry's page. **Item** holds the item ready to paste into a file of its own, in a `text`
 fence: an imperative title ending in a full stop, then one bullet each for how the work is
 discovered, the working loop, what it will never do, the ending condition stated as a test, and the
 Verify line: the commands that must pass before each commit or artifact receipt. An optional

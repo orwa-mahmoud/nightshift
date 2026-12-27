@@ -320,8 +320,9 @@ fn a_shift_entrys_ready_item_goes_into_a_plan_and_a_new_entry_starts_from_the_te
     assert_eq!(code, 0, "{out}{err}");
     let words: Vec<&str> = out.split_whitespace().collect();
     assert_eq!(words[0], "added");
-    let plan = fs::read_to_string(out.trim().splitn(3, ' ').nth(2).expect("the plan file"))
-        .expect("the plan");
+    let plan =
+        crate::support::read_record(out.trim().splitn(3, ' ').nth(2).expect("the plan file"))
+            .expect("the plan");
     assert!(
         plan.contains(&format!(
             "- [ ] **Tidy the bench.** <!-- id: {} -->\n  - Verify: `make test`\n",

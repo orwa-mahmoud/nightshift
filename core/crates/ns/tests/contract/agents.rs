@@ -16,7 +16,7 @@ fn rules() -> String {
 const LIST: &str = "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n  - Worker: claude\n  - Done when: it works.\n- [ ] **2. Two.** <!-- id: bb22 -->\n";
 
 fn site(f: &Fixture) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("rules.json", &rules());
     f.file("shifts/night/punch-list.md", LIST);
     f.file("plans/later/punch-list.md", LIST);
@@ -193,7 +193,7 @@ fn a_word_at_fault_in_a_plans_agents_is_named_and_nothing_is_written() {
     Person::of(&f);
     let run = |verb: &str, rest: &[&str]| ns(&f, verb, rest);
     let file = f.project.join(".nightshift/plans/later/punch-list.md");
-    let held = std::fs::read_to_string(&file).expect("the plan");
+    let held = crate::support::read_record(&file).expect("the plan");
     for rest in [
         &["--plan", "later", "--coordinator", "claude as Ada"][..],
         &["--plan", "later", "--builder", "vim"],
@@ -213,7 +213,7 @@ fn a_word_at_fault_in_a_plans_agents_is_named_and_nothing_is_written() {
         "{said}"
     );
     assert!(said.contains("k3x9 (Ada)"), "{said}");
-    assert_eq!(std::fs::read_to_string(&file).expect("the plan"), held);
+    assert_eq!(crate::support::read_record(&file).expect("the plan"), held);
 }
 
 #[test]
@@ -223,7 +223,7 @@ fn a_plans_agents_characters_and_competition_are_set_read_back_and_cleared() {
     Person::of(&f);
     let run = |verb: &str, rest: &[&str]| ns(&f, verb, rest);
     let file = f.project.join(".nightshift/plans/later/punch-list.md");
-    let before = std::fs::read_to_string(&file).expect("the plan");
+    let before = crate::support::read_record(&file).expect("the plan");
     let ada = "claude model opus as \"Ada\" (k3x9) without personal/pdf";
     let same = "cursor as \"Ada\" (k3x9) with personal/pdf";
     let (said, code) = run(
@@ -293,7 +293,7 @@ fn a_plans_agents_characters_and_competition_are_set_read_back_and_cleared() {
     );
     assert_eq!(code, 0);
     assert_eq!(
-        std::fs::read_to_string(&file)
+        crate::support::read_record(&file)
             .expect("the plan")
             .replace("\n\n\n", "\n\n"),
         before

@@ -244,14 +244,14 @@ impl Gate<'_> {
     fn open_item(&self) -> String {
         let text = self
             .path("punch-list")
-            .and_then(|p| fs::read_to_string(p).ok())
+            .and_then(|p| nightshift_infra::punch_file::read(&p).ok())
             .unwrap_or_default();
         punch::first_open(&text)
     }
 
     fn list_fingerprint(&self) -> String {
         self.path("punch-list")
-            .and_then(|p| fs::read_to_string(p).ok())
+            .and_then(|p| nightshift_infra::punch_file::read(&p).ok())
             .map_or_default(|t| punch::digest(&punch::list_view(&t)))
     }
 
@@ -993,7 +993,7 @@ fn keep_working(gate: &Gate<'_>) -> Answer {
     if message.is_empty() {
         message = gate.site.expand(&format!(
             "DO NOT STOP — the punch list ({}) still has open items. Work them one at a time per its contract, run each item's gate, and tick only after completion; park owner decisions in {} and keep working. (nightshift: the full contract reinjection lives in {} clockOutMessage — unreadable here; run Setup again: /nightshift:setup on Claude Code, or ask Nightshift to set up on Codex.)",
-            gate.site.name("punch-list"),
+            nightshift_infra::punch_file::items_name(&gate.site),
             gate.site.name("parking-lot"),
             gate.site.name("rules")
         ));

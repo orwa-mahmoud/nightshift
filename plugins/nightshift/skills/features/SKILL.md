@@ -187,6 +187,8 @@ Reading and answering changes nothing. Do what the feature does only when the ow
 - **voice** — Speaks messages and hears answers. → app: Settings, Voice
 - **delegations** — Lets an agent make chosen changes in the app without asking each time, for as long as the owner
   allows. → app: Delegations
+- **punch list files** — Each plan and shift opens at a `README.md` that links its contract and one file per item, in
+  order, and each item its receipt, so all of it can be read by following links. → docs shift-lifecycle.md
 - **receipts** — One page per item: what was delivered, why, what was tried, what was checked and what was not, with
   time and tokens measured by the runtime. Its shape can be changed. → ref receipts/writing.md, docs receipts.md
 - **review-items** — Comment on a finished item, ask a question, accept it, or send it back as new work.

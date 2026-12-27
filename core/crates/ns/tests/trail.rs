@@ -5,6 +5,8 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+mod lists;
+
 struct Place {
     root: PathBuf,
 }
@@ -30,7 +32,7 @@ impl Place {
             std::fs::remove_dir_all(&root).unwrap();
         }
         let place = Self { root };
-        place.file("state-version", "4\n");
+        place.file("state-version", "5\n");
         place
     }
 
@@ -41,11 +43,11 @@ impl Place {
     fn file(&self, rel: &str, text: &str) {
         let file = self.state().join(rel);
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-        std::fs::write(file, text).unwrap();
+        lists::write_record(file, text).unwrap();
     }
 
     fn read(&self, rel: &str) -> String {
-        std::fs::read_to_string(self.state().join(rel)).unwrap()
+        lists::read_record(self.state().join(rel)).unwrap()
     }
 
     fn done_in(&self, run: &str, args: &[&str]) -> String {
@@ -203,28 +205,24 @@ fn the_way_from_a_decision_to_its_receipt_and_back_holds_until_after_filing() {
     let draft = Place::follow(&asked, "Draft");
     assert_eq!(draft, place.only("staging/drafts", "rename-the-folders-"));
     assert_eq!(Place::follow(&draft, "Decision"), asked);
-    let plan = at("plans/morning-work/punch-list.md");
-    assert_eq!(Place::follow(&asked, "In Morning work"), plan);
-    assert_eq!(Place::follow(&plan, &file_id(&draft)), draft);
+    let waiting = place.only("plans/morning-work/items", "01-");
+    assert_eq!(Place::follow(&asked, "In Morning work"), waiting);
+    assert_eq!(Place::follow(&waiting, &file_id(&draft)), draft);
     place.every_link_opens();
 
-    // The plan becomes a run: the same links open its punch list.
+    // The plan becomes a run: the same links open the item there.
     place.done(&["start-shift", "--plan", "Morning work", "--host", "claude"]);
-    let list = at("shifts/morning-work/punch-list.md");
+    let ticket = place.only("shifts/morning-work/items", "01-");
     for page in [&asked, &draft] {
-        assert_eq!(Place::follow(page, "In Morning work"), list);
+        assert_eq!(Place::follow(page, "In Morning work"), ticket);
     }
-    assert_eq!(Place::follow(&list, &file_id(&draft)), draft);
+    assert_eq!(Place::follow(&ticket, &file_id(&draft)), draft);
     place.every_link_opens();
 
     // The item is ticked and has its receipt.
-    let text = std::fs::read_to_string(&list).unwrap();
-    let item = text
-        .lines()
-        .find_map(|l| l.strip_prefix("- [ ] ")?.split("id: ").nth(1)?.get(..4))
-        .unwrap()
-        .to_owned();
-    std::fs::write(&list, text.replace("- [ ] ", "- [x] ")).unwrap();
+    let item = file_id(&ticket);
+    let text = std::fs::read_to_string(&ticket).unwrap();
+    std::fs::write(&ticket, text.replace("- [ ] ", "- [x] ")).unwrap();
     place.file(
         &format!("shifts/morning-work/receipts/01-rename-the-folders-{item}.md"),
         "# 1. Rename the folders\n\n## What was delivered\n\n- The folders.\n",
@@ -232,7 +230,7 @@ fn the_way_from_a_decision_to_its_receipt_and_back_holds_until_after_filing() {
     place.done(&["pages"]);
     let receipt = Place::follow(&asked, "Receipt");
     assert_eq!(receipt, place.only("shifts/morning-work/receipts", "01-"));
-    for (label, file) in [("Item", &list), ("Draft", &draft), ("Decision", &asked)] {
+    for (label, file) in [("Item", &ticket), ("Draft", &draft), ("Decision", &asked)] {
         assert_eq!(Place::follow(&receipt, label), *file);
     }
     place.every_link_opens();

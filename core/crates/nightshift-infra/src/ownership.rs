@@ -553,7 +553,7 @@ mod tests {
         let scratch = crate::scratch::Scratch::new(&std::env::temp_dir()).expect("a folder");
         let state = scratch.path().join(nightshift_domain::layout::STATE_FOLDER);
         fs::create_dir_all(state.join("shifts/night/runtime")).expect("the shift's folder");
-        fs::write(state.join("state-version"), "4\n").expect("the layout");
+        fs::write(state.join("state-version"), "5\n").expect("the layout");
         let site = Site::open(scratch.path(), Some("night".to_owned())).expect("the site opens");
         let pid = std::process::id().to_string();
         let asked = std::process::Command::new("ps")

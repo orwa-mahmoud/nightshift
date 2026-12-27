@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use chrono::{Local, NaiveDateTime, TimeZone};
 
 use nightshift_domain::database;
+use nightshift_domain::list_files::{CONTRACT_FILE, ONE_FILE_LIST};
 use nightshift_domain::receipt_cells::{time_cell, Cells};
 use nightshift_domain::receipts_index::{self as index, Interval, Row};
 use nightshift_domain::timeline::{timeline, Colours};
@@ -51,7 +52,7 @@ pub fn shift_date(site: &Site) -> String {
 /// As [`shift_date`], from a shift's punch list, policy and usage folder wherever they are kept.
 #[must_use]
 pub fn shift_date_of(punch: Option<&Path>, policy: Option<&Path>, usage: Option<&Path>) -> String {
-    if let Some(text) = punch.and_then(|p| fs::read_to_string(p).ok()) {
+    if let Some(text) = punch.and_then(|p| crate::punch_file::read(p).ok()) {
         if let Some(day) = text.lines().find_map(|l| l.strip_prefix("Date:")) {
             let day = day.trim_start_matches([' ', '\t']);
             let day = day.split(['\r', '\n']).next().unwrap_or("");
@@ -681,7 +682,7 @@ pub fn timeline_now(site: &Site) -> Option<String> {
 
 fn punch_text(site: &Site) -> String {
     site.path("punch-list")
-        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|p| crate::punch_file::read(&p).ok())
         .unwrap_or_default()
 }
 
@@ -763,6 +764,11 @@ pub fn write_archive_index(site: &Site, dir: &Path, date: &str, open: &[String])
         );
         return Ok(());
     }
-    let list = dir.parent().map(|group| group.join("punch-list.md"));
+    let list = dir.parent().and_then(|group| {
+        [CONTRACT_FILE, ONE_FILE_LIST]
+            .map(|list| group.join(list))
+            .into_iter()
+            .find(|list| list.is_file())
+    });
     stamp_nav(dir, &g.nav, list.as_deref())
 }

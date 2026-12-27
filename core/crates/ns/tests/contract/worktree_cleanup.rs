@@ -33,9 +33,9 @@ pub fn site(f: &Fixture, shift: &str) -> Site {
 }
 
 pub fn edit(file: &Path, from: &str, to: &str) {
-    let text = fs::read_to_string(file).expect("the file");
+    let text = crate::support::read_record(file).expect("the file");
     assert!(text.contains(from), "{from} in {}", file.display());
-    fs::write(file, text.replace(from, to)).expect("the change");
+    crate::support::write_record(file, text.replace(from, to)).expect("the change");
 }
 
 /// Tick the item `id` in the list of `shift`.
@@ -43,7 +43,7 @@ pub fn tick(f: &Fixture, shift: &str, id: &str) {
     let list = f
         .project
         .join(format!(".nightshift/shifts/{shift}/punch-list.md"));
-    let text = fs::read_to_string(&list).expect("the list");
+    let text = crate::support::read_record(&list).expect("the list");
     let ticked: Vec<String> = text
         .lines()
         .map(|l| {
@@ -54,7 +54,7 @@ pub fn tick(f: &Fixture, shift: &str, id: &str) {
             }
         })
         .collect();
-    fs::write(&list, ticked.join("\n") + "\n").expect("the tick");
+    crate::support::write_record(&list, ticked.join("\n") + "\n").expect("the tick");
 }
 
 /// Open item aa11 of the shift `night` again, for more work on it.
@@ -81,10 +81,10 @@ pub fn merged(f: &Fixture) {
 /// The Builder of item aa11 was started before workers were told that their worktree goes whole.
 fn never_told(f: &Fixture) {
     let record = agent(f, "builder-aa11").join("shift-worktree");
-    let text = fs::read_to_string(&record).expect("its record");
+    let text = crate::support::read_record(&record).expect("its record");
     let (had, rest): (Vec<&str>, Vec<&str>) = text.lines().partition(|l| l.starts_with("keep="));
     assert_eq!(had.len(), 1, "{text}");
-    fs::write(&record, rest.join("\n") + "\n").expect("the older record");
+    crate::support::write_record(&record, rest.join("\n") + "\n").expect("the older record");
 }
 
 /// What a cleanup of the shift `night` says, the Builder's worktree staying in place.
@@ -101,7 +101,7 @@ pub fn kept(f: &Fixture, wt: &Path) -> String {
 
 pub fn log(f: &Fixture, shift: &str) -> String {
     let file = format!(".nightshift/shifts/{shift}/runtime/shift-log.md");
-    fs::read_to_string(f.project.join(file)).unwrap_or_default()
+    crate::support::read_record(f.project.join(file)).unwrap_or_default()
 }
 
 #[test]
@@ -232,12 +232,12 @@ fn with_the_setting_off_they_stay_at_archive_too_and_resources_still_go() {
     );
     // A shift that began before there was such a setting has none in its policy.
     let policy = runtime(&f, "").join("shift-policy.json");
-    let text = fs::read_to_string(&policy).expect("the policy");
+    let text = crate::support::read_record(&policy).expect("the policy");
     let mut held: serde_json::Value = serde_json::from_str(&text).expect("it reads");
     let id = held["shiftId"].as_str().expect("an id").to_owned();
     let block = held["shift"].as_object_mut().expect("the shift's block");
     assert!(block.remove("autoRemoveMergedWorktrees").is_some());
-    fs::write(&policy, held.to_string()).expect("the older policy");
+    crate::support::write_record(&policy, held.to_string()).expect("the older policy");
 
     hand_out(&f, "aa11", &["--custom", "quick"]);
     ended(&runtime(&f, "builder-aa11"));
@@ -305,7 +305,7 @@ fn an_ended_shift_keeps_the_choice_it_was_worked_with() {
     assert!(nightshift_infra::shift_end::end(&site(&f, "night"), "done"));
     fs::remove_file(&policy).unwrap_or_default();
     assert_eq!(on(), Ok(false), "read from the ending");
-    fs::write(&policy, "{").expect("a broken policy");
+    crate::support::write_record(&policy, "{").expect("a broken policy");
     assert!(on().is_err(), "an unreadable choice removes nothing");
 }
 
@@ -318,7 +318,7 @@ fn unsaved_locked_unmerged_and_busy_worktrees_stay_and_say_why() {
     assert!(said.contains(" is not in shift/"), "unmerged: {said}");
     merged_by_hand(&f, &wt);
 
-    fs::write(wt.join("new.txt"), "mine\n").expect("unsaved work");
+    crate::support::write_record(wt.join("new.txt"), "mine\n").expect("unsaved work");
     let said = kept(&f, &wt);
     assert!(
         said.contains("it holds changes that are not committed: new.txt"),
@@ -417,7 +417,7 @@ fn the_owner_clears_build_output_of_a_shift_at_rest_and_evidence_beside_it_stays
     let put = |path: &str| {
         let file = wt.join(path);
         fs::create_dir_all(file.parent().expect("a folder")).expect("made");
-        fs::write(&file, "x").expect("written");
+        crate::support::write_record(&file, "x").expect("written");
         file
     };
     let own = put("unsaved.rs");
@@ -633,10 +633,10 @@ fn the_candidate_taken_goes_and_the_one_not_merged_stays() {
 #[test]
 fn files_copied_in_go_unless_they_were_changed_there() {
     let f = shift("cleanup-copies", ONE);
-    fs::write(f.project.join(".env"), "KEY=1\n").expect("the owner's file");
-    fs::write(f.project.join(".git/info/exclude"), ".env\n").expect("ignored");
+    crate::support::write_record(f.project.join(".env"), "KEY=1\n").expect("the owner's file");
+    crate::support::write_record(f.project.join(".git/info/exclude"), ".env\n").expect("ignored");
     // Git does not ignore this one, and nobody has to commit it for the work to be merged.
-    fs::write(f.project.join("local.txt"), "mine\n").expect("the owner's file");
+    crate::support::write_record(f.project.join("local.txt"), "mine\n").expect("the owner's file");
     let policy = f
         .project
         .join(".nightshift/shifts/night/runtime/shift-policy.json");
@@ -648,22 +648,22 @@ fn files_copied_in_go_unless_they_were_changed_there() {
     let wt = built(&f);
     never_told(&f);
     assert_eq!(
-        fs::read_to_string(wt.join(".env")).expect("the copy"),
+        crate::support::read_record(wt.join(".env")).expect("the copy"),
         "KEY=1\n"
     );
     merged(&f);
     tick(&f, "night", "aa11");
-    fs::write(wt.join(".env"), "KEY=2\n").expect("changed there");
+    crate::support::write_record(wt.join(".env"), "KEY=2\n").expect("changed there");
     let said = kept(&f, &wt);
     assert!(
         said.contains("it holds copied files that differ from those in your checkout: .env"),
         "{said}"
     );
-    fs::write(wt.join(".env"), "KEY=1\n").expect("as it was");
+    crate::support::write_record(wt.join(".env"), "KEY=1\n").expect("as it was");
     let (said, _) = night(&f, &["release-worktrees"]);
     assert!(!wt.exists(), "{said}");
     assert_eq!(
-        fs::read_to_string(f.project.join(".env")).expect("the owner's own"),
+        crate::support::read_record(f.project.join(".env")).expect("the owner's own"),
         "KEY=1\n"
     );
 }
@@ -711,8 +711,9 @@ fn an_interrupted_cleanup_is_finished_and_a_refused_one_leaves_the_merge() {
 fn the_commands_a_kept_worktree_prints_move_it_on() {
     use crate::review_paths::{printed, type_in};
     let f = shift("cleanup-next", ONE);
-    fs::write(f.project.join(".env"), "KEY=1\n").expect("the owner's file");
-    fs::write(f.project.join(".git/info/exclude"), ".env\nbuild/\n").expect("ignored");
+    crate::support::write_record(f.project.join(".env"), "KEY=1\n").expect("the owner's file");
+    crate::support::write_record(f.project.join(".git/info/exclude"), ".env\nbuild/\n")
+        .expect("ignored");
     let policy = f
         .project
         .join(".nightshift/shifts/night/runtime/shift-policy.json");
@@ -744,7 +745,7 @@ fn the_commands_a_kept_worktree_prints_move_it_on() {
     follow("it is on branch mine");
     git(&wt, &["update-index", "--skip-worktree", "b.txt"]);
     follow("told not to check");
-    fs::write(wt.join(".env"), "KEY=2\n").expect("changed there");
+    crate::support::write_record(wt.join(".env"), "KEY=2\n").expect("changed there");
     follow("differ from those in your checkout");
     git(&wt, &["checkout", "-q", "--detach"]);
     commit(&wt, "stray.txt", "on no branch");
@@ -770,15 +771,15 @@ fn the_commands_a_kept_worktree_prints_move_it_on() {
 fn a_file_kept_in_build_output_is_named_and_the_last_command_removes_the_rest() {
     use crate::review_paths::{printed, type_in};
     let f = shift("cleanup-inside", ONE);
-    fs::write(f.project.join(".git/info/exclude"), "build/\n").expect("ignored");
+    crate::support::write_record(f.project.join(".git/info/exclude"), "build/\n").expect("ignored");
     let start = ["start-agent", "--item", "aa11", "--custom", "quick"];
     let (said, code) = night(&f, &start);
     assert_eq!(code, 0, "{said}");
     ended(&agent(&f, "builder-aa11"));
     let wt = worktree(&agent(&f, "builder-aa11").join("shift-worktree"));
     fs::create_dir_all(wt.join("build/out")).expect("made");
-    fs::write(wt.join("build/out/app.o"), "built").expect("written");
-    fs::write(wt.join("build/notes.md"), "mine").expect("written");
+    crate::support::write_record(wt.join("build/out/app.o"), "built").expect("written");
+    crate::support::write_record(wt.join("build/notes.md"), "mine").expect("written");
     // A Builder without a commit is not started anew over it either.
     let (said, code) = night(&f, &start);
     assert_eq!(code, 0, "{said}");
@@ -807,7 +808,7 @@ fn a_file_kept_in_build_output_is_named_and_the_last_command_removes_the_rest() 
 
 /// Keep `patterns` out of what Git sees in the project's repository.
 pub fn ignore(f: &Fixture, patterns: &str) {
-    fs::write(f.project.join(".git/info/exclude"), patterns).expect("ignored");
+    crate::support::write_record(f.project.join(".git/info/exclude"), patterns).expect("ignored");
 }
 
 #[test]
@@ -825,7 +826,7 @@ fn sources_in_an_ignored_folder_are_named_before_the_merge_and_never_go_with_the
     ] {
         let file = wt.join(file);
         fs::create_dir_all(file.parent().expect("a folder")).expect("made");
-        fs::write(file, "x\n").expect("written");
+        crate::support::write_record(file, "x\n").expect("written");
     }
     commit(&wt, "src/index.ts", "it uses them");
     let (status, _) = night(&f, &["status"]);
@@ -879,7 +880,7 @@ fn a_file_the_agent_wrote_into_build_output_is_its_own_and_no_secret_is_offered_
     f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\nclaude\n");
     fs::create_dir_all(wt.join("build")).expect("made");
     for file in ["build/plan.js", "build/app.js"] {
-        fs::write(wt.join(file), "x\n").expect("written");
+        crate::support::write_record(wt.join(file), "x\n").expect("written");
     }
     let payload = serde_json::json!({
         "session_id": "s1", "hook_event_name": "PostToolUse", "tool_name": "Write",
@@ -894,7 +895,7 @@ fn a_file_the_agent_wrote_into_build_output_is_its_own_and_no_secret_is_offered_
     };
     let (_, err, code) = native_hook(&f, &call);
     assert_eq!(code, 0, "{err}");
-    fs::write(wt.join(".env"), "KEY=1\n").expect("a key");
+    crate::support::write_record(wt.join(".env"), "KEY=1\n").expect("a key");
     let (said, code) = night(&f, &["integrate", "--item", "aa11"]);
     assert_eq!(code, 0, "{said}");
     assert!(
@@ -990,12 +991,13 @@ fn archive_tries_again_and_names_what_stays() {
     let second = place(&f, "builder-bb22", "web");
     commit(&api, "b.txt", "a change");
     commit(&second, "c.txt", "never merged");
-    fs::write(web.join("notes.txt"), "mine\n").expect("unsaved");
+    crate::support::write_record(web.join("notes.txt"), "mine\n").expect("unsaved");
     tick(&f, "later", "aa11");
     tick(&f, "later", "bb22");
     let (said, _) = ns(&f, &["integrate", "--item", "aa11", "--repository", "api"]);
     assert!(api.is_dir() && web.is_dir(), "{said}");
-    let policy = fs::read_to_string(runtime(&f, "").join("shift-policy.json")).expect("the policy");
+    let policy =
+        crate::support::read_record(runtime(&f, "").join("shift-policy.json")).expect("the policy");
     let policy: serde_json::Value = serde_json::from_str(&policy).expect("it reads");
     let id = policy["shiftId"].as_str().expect("an id").to_owned();
     fs::remove_file(web.join("notes.txt")).expect("moved away");
@@ -1017,7 +1019,7 @@ fn archive_tries_again_and_names_what_stays() {
     let filed = f
         .project
         .join(".nightshift/archive/later/agents/builder-aa11/runtime/repository-worktrees/api");
-    let record = fs::read_to_string(&filed).expect("its record is filed");
+    let record = crate::support::read_record(&filed).expect("its record is filed");
     assert!(record.contains(&format!("branch={BRANCH}\n")), "{record}");
 }
 
@@ -1026,7 +1028,7 @@ fn archive_tries_again_and_names_what_stays() {
 fn archive_names_edits_nobody_committed_and_the_draft_says_where_the_work_is() {
     let f = shift("cleanup-edits", ONE);
     let wt = built(&f);
-    fs::write(wt.join("left.txt"), "half\n").expect("an edit");
+    crate::support::write_record(wt.join("left.txt"), "half\n").expect("an edit");
     f.file("shifts/night/STOP", "");
     let (said, code) = night(&f, &["archive-receipts", "--carry-forward"]);
     assert_eq!(code, 0, "{said}");
@@ -1037,7 +1039,7 @@ fn archive_names_edits_nobody_committed_and_the_draft_says_where_the_work_is() {
     assert!(wt.join("left.txt").is_file());
     let drafts = fs::read_dir(f.project.join(".nightshift/staging/drafts")).expect("the drafts");
     let draft = drafts
-        .map(|e| fs::read_to_string(e.expect("an entry").path()).expect("a draft"))
+        .map(|e| crate::support::read_record(e.expect("an entry").path()).expect("a draft"))
         .find(|text| text.contains("# One"))
         .expect("the item's draft");
     let branch = git(&wt, &["branch", "--show-current"]);
@@ -1083,7 +1085,7 @@ fn a_commit_the_branch_does_not_hold_keeps_a_merged_worktree() {
 #[test]
 fn a_private_ignored_file_keeps_it_and_nightshifts_own_link_does_not() {
     let f = shift("cleanup-private", ONE);
-    fs::write(
+    crate::support::write_record(
         f.project.join(".git/info/exclude"),
         "notes.local\n.nightshift-link\n",
     )
@@ -1093,8 +1095,10 @@ fn a_private_ignored_file_keeps_it_and_nightshifts_own_link_does_not() {
     merged(&f);
     tick(&f, "night", "aa11");
     let home = f.project.display().to_string();
-    fs::write(wt.join(".nightshift-link"), format!("{home}\n")).expect("the link");
-    fs::write(wt.join("notes.local"), "the only copy\n").expect("a private file");
+    crate::support::write_record(wt.join(".nightshift-link"), format!("{home}\n"))
+        .expect("the link");
+    crate::support::write_record(wt.join("notes.local"), "the only copy\n")
+        .expect("a private file");
     let said = kept(&f, &wt);
     assert!(said.contains("exist nowhere else: notes.local"), "{said}");
     fs::remove_file(wt.join("notes.local")).expect("moved away");
@@ -1105,9 +1109,9 @@ fn a_private_ignored_file_keeps_it_and_nightshifts_own_link_does_not() {
 #[test]
 fn a_copied_in_file_is_the_builders_work_only_once_it_changed_there() {
     let f = shift("cleanup-copied-again", ONE);
-    fs::write(f.project.join(".env"), "KEY=1\n").expect("the owner's file");
-    fs::write(f.project.join(".git/info/exclude"), ".env\n").expect("ignored");
-    fs::write(f.project.join("local.txt"), "mine\n").expect("the owner's file");
+    crate::support::write_record(f.project.join(".env"), "KEY=1\n").expect("the owner's file");
+    crate::support::write_record(f.project.join(".git/info/exclude"), ".env\n").expect("ignored");
+    crate::support::write_record(f.project.join("local.txt"), "mine\n").expect("the owner's file");
     let policy = f
         .project
         .join(".nightshift/shifts/night/runtime/shift-policy.json");
@@ -1121,20 +1125,20 @@ fn a_copied_in_file_is_the_builders_work_only_once_it_changed_there() {
     };
     again();
     let read = agent(&f, "builder-aa11").join("events/allowance-m1.jsonl");
-    fs::write(&read, "{}\n").expect("what its host said is left");
+    crate::support::write_record(&read, "{}\n").expect("what its host said is left");
     let said = again();
     assert!(said.contains("it had ended with no work"), "{said}");
     assert!(read.is_file(), "what its host said outlives its folder");
     let wt = worktree(&agent(&f, "builder-aa11").join("shift-worktree"));
     for (file, was) in [(".env", "KEY=1\n"), ("local.txt", "mine\n")] {
-        fs::write(wt.join(file), "changed\n").expect("changed there");
+        crate::support::write_record(wt.join(file), "changed\n").expect("changed there");
         let said = again();
         assert!(!said.contains("ended with no work"), "{file}: {said}");
-        let text = fs::read_to_string(wt.join(file)).expect("still there");
+        let text = crate::support::read_record(wt.join(file)).expect("still there");
         assert_eq!(text, "changed\n", "{file}");
         let (status, _) = night(&f, &["status"]);
         assert!(status.contains("integration Builder"), "{status}");
-        fs::write(wt.join(file), was).expect("as it was");
+        crate::support::write_record(wt.join(file), was).expect("as it was");
     }
 }
 
@@ -1295,9 +1299,9 @@ fn what_the_project_makes_again_keeps_no_worktree_and_anything_else_does() {
     ] {
         let at = wt.join(file);
         fs::create_dir_all(at.parent().expect("a folder")).expect("made");
-        fs::write(at, "made again\n").expect("written");
+        crate::support::write_record(at, "made again\n").expect("written");
     }
-    fs::write(wt.join(".env"), "KEY=1\n").expect("written");
+    crate::support::write_record(wt.join(".env"), "KEY=1\n").expect("written");
     merged(&f);
     tick(&f, "night", "aa11");
     let said = kept(&f, &wt);
@@ -1318,8 +1322,8 @@ fn the_owner_takes_away_what_an_archived_shift_left_once_the_loss_is_named() {
     let f = shift("cleanup-loss", ONE);
     ignore(&f, ".env\n");
     let wt = built(&f);
-    fs::write(wt.join(".env"), "KEY=1\n").expect("written");
-    fs::write(wt.join("half.txt"), "half\n").expect("an edit");
+    crate::support::write_record(wt.join(".env"), "KEY=1\n").expect("written");
+    crate::support::write_record(wt.join("half.txt"), "half\n").expect("an edit");
     let branch = git(&wt, &["branch", "--show-current"]);
     let commit = git(&wt, &["rev-parse", "HEAD"]);
 
@@ -1335,7 +1339,7 @@ fn the_owner_takes_away_what_an_archived_shift_left_once_the_loss_is_named() {
     let seen = approval(&said);
 
     // Something was written since it was shown, so the answer no longer covers what would go.
-    fs::write(wt.join("half.txt"), "half and more\n").expect("an edit");
+    crate::support::write_record(wt.join("half.txt"), "half and more\n").expect("an edit");
     let (said, code) = chosen(&f, &wt, &["--losing", &seen]);
     assert_eq!(code, 1, "{said}");
     assert!(said.contains("changed since it was shown"), "{said}");
@@ -1412,7 +1416,7 @@ fn a_candidate_not_taken_stays_while_there_is_a_reason() {
 
     let (f, both) = compared("cleanup-compare-edits");
     merged_by_hand(&f, &both[1]);
-    fs::write(both[0].join("half.txt"), "half\n").expect("an edit");
+    crate::support::write_record(both[0].join("half.txt"), "half\n").expect("an edit");
     let said = archived(&f);
     assert!(both[0].join("half.txt").is_file(), "{said}");
     assert!(said.contains("half.txt"), "{said}");

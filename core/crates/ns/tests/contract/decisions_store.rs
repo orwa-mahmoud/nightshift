@@ -84,7 +84,7 @@ fn bullets_are_stored_as_the_shell_stores_them() {
     let shell_site = Fixture::new("store-shell");
     let native_site = Fixture::new("store-native");
     for site in [&shell_site, &native_site] {
-        site.file("state-version", "4\n");
+        site.file("state-version", "5\n");
         site.file("shifts/night/punch-list.md", LIST);
     }
     let native =

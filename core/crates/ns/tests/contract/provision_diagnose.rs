@@ -32,7 +32,7 @@ fn diagnoses_match_the_shell() {
     ];
     for (name, tx) in cases {
         let f = Fixture::new(&format!("prov-{name}"));
-        f.file("state-version", "4\n");
+        f.file("state-version", "5\n");
         f.file("shifts/night/punch-list.md", "# Punch List — night\n");
         std::fs::create_dir_all(f.project.join("made")).expect("a folder");
         if !tx.is_empty() {

@@ -140,7 +140,9 @@ fn plan(site: &Site, p: &Value) -> Result<(), String> {
     for one in list(p, "plans") {
         let name = text(one, "name");
         let file = start_named(site, name)?.file().to_path_buf();
-        let mut plan = fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+        let empty = nightshift_infra::punch_file::read(&file)
+            .map_err(|e| format!("{}: {e}", file.display()))?;
+        let mut plan = empty.clone();
         let mut edits = vec![Edit::Gates {
             commands: words(one, "gates"),
         }];
@@ -163,7 +165,7 @@ fn plan(site: &Site, p: &Value) -> Result<(), String> {
         for edit in &edits {
             plan = apply(&plan, edit).map_err(|e| format!("{name}: {e:?}"))?;
         }
-        write::replace(&file, &plan).map_err(|e| e.to_string())?;
+        nightshift_infra::punch_file::change(&file, &empty, &plan).map_err(|e| e.to_string())?;
     }
     Ok(())
 }

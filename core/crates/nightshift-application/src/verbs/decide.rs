@@ -908,21 +908,27 @@ fn follow(
     super::note_new_plan(site, name);
     let started = start_named(site, name)?;
     let plan_file = started.file();
-    let text = fs::read_to_string(plan_file).map_err(|e| format!("it cannot be read: {e}"))?;
+    let text = nightshift_infra::punch_file::read(plan_file)
+        .map_err(|e| format!("it cannot be read: {e}"))?;
     let taken = punch::item_ids(&text);
     let item = ids::fresh(site, &taken).ok_or("no item id is free")?;
     let dir = |p: &Path| p.parent().map_or_default(|d| d.display().to_string());
     let href = relative(&dir(plan_file), &file.display().to_string());
-    let back = relative(&dir(file), &plan_file.display().to_string());
     let mut asked = draft_of_answer(decision, note, rejected);
     if let (Some(from), Some(to)) = (file.parent(), plan_file.parent()) {
         asked.body = trail::moved(site, &asked.body, from, to);
     }
     let added = asked.item(&item, &[format!("Decision: [{id}]({href})")]);
     let added = kept(site, plan_file, &added);
-    write::replace(plan_file, &plan::insert_items(&text, &added))
+    nightshift_infra::punch_file::change(plan_file, &text, &plan::insert_items(&text, &added))
         .map_err(|e| format!("it cannot be written: {e}"))?;
-    Ok(format!("[{name}]({back}#{item})"))
+    let own = nightshift_infra::punch_file::item_file(plan_file, &item);
+    let back = relative(&dir(file), &own.display().to_string());
+    Ok(if own == plan_file {
+        format!("[{name}]({back}#{item})")
+    } else {
+        format!("[{name}]({back})")
+    })
 }
 
 /// `ns decide <id> wait`: return once the decision has an answer, or after `--seconds`, saying

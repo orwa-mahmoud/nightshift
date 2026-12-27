@@ -4,7 +4,10 @@
 
 use std::fs;
 use std::io::{self, Read as _, Seek as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+use nightshift_domain::layout::{RECEIPTS_FOLDER, RUNTIME_FOLDER, WORKTREES_FOLDER};
+use nightshift_domain::naming::is_kept_original;
 
 fn absent(e: &io::Error) -> bool {
     matches!(
@@ -131,4 +134,35 @@ pub fn entries(dir: &Path) -> io::Result<(Vec<String>, Vec<String>)> {
     folders.sort();
     files.sort();
     Ok((folders, files))
+}
+
+/// Every page a person reads under the folder `dir`, in no order: the runtime's own files, what an
+/// agent took as evidence and hidden files left out.
+///
+/// # Errors
+/// A folder cannot be listed.
+pub fn pages_under(dir: &Path) -> io::Result<Vec<PathBuf>> {
+    let mut out = Vec::new();
+    let mut left = vec![dir.to_path_buf()];
+    while let Some(dir) = left.pop() {
+        let (folders, files) = entries(&dir)?;
+        let is_receipts = dir.file_name().is_some_and(|n| n == RECEIPTS_FOLDER);
+        let read = |name: &String| {
+            !name.starts_with('.') && ![RUNTIME_FOLDER, WORKTREES_FOLDER].contains(&name.as_str())
+        };
+        if !is_receipts {
+            left.extend(folders.iter().filter(|n| read(n)).map(|n| dir.join(n)));
+        }
+        out.extend(
+            files
+                .iter()
+                .filter(|n| {
+                    !n.starts_with('.')
+                        && Path::new(n).extension().is_some_and(|x| x == "md")
+                        && !is_kept_original(n)
+                })
+                .map(|n| dir.join(n)),
+        );
+    }
+    Ok(out)
 }

@@ -415,7 +415,7 @@ mod tests {
         let scratch = Scratch::new(&std::env::temp_dir()).expect("a folder");
         let state = scratch.path().join(".nightshift");
         fs::create_dir_all(state.join("shifts/night/inbox")).expect("the shift");
-        fs::write(state.join("state-version"), "4\n").expect("the version");
+        fs::write(state.join("state-version"), "5\n").expect("the version");
         fs::write(
             state.join("shifts/night/inbox/parking-lot.md"),
             format!("# Parking lot\n\n---\n\n{lot}"),

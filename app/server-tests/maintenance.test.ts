@@ -6,6 +6,7 @@ import { AUTH } from "../contracts/api.js";
 import type { CleanHistoryEntry, CleanPass } from "../contracts/health.js";
 import { CLEAN_WHYS, HEALTH_PATHS } from "../contracts/health.js";
 import { pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
+import { writeList } from "./support/lists.js";
 
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
 
@@ -24,7 +25,7 @@ describe("Cleaner from the app", () => {
     // A finished run that left its pulse and list marker behind.
     const run = join(project, ".nightshift", "shifts", "swept");
     await mkdir(join(run, "runtime"), { recursive: true });
-    await writeFile(join(run, "punch-list.md"), "# Punch List — swept\n\n## Items\n\n- [x] **1. Done.** <!-- id: sw11 -->\n");
+    await writeList(run, "# Punch List — swept\n\n## Items\n\n- [x] **1. Done.** <!-- id: sw11 -->\n");
     await writeFile(join(run, "runtime", ".shift-pulse"), "pulse\n");
     await writeFile(join(run, "runtime", "shift-log.md"), "# Shift log\n");
     const config = await registerProjects(root, [project]);

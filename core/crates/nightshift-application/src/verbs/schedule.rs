@@ -441,7 +441,7 @@ impl Entry {
     fn open(&self, key: &str, counter: fn(&str) -> usize) -> usize {
         self.site
             .path(key)
-            .and_then(|p| fs::read_to_string(p).ok())
+            .and_then(|p| nightshift_infra::punch_file::read(&p).ok())
             .map_or(0, |t| counter(&t))
     }
 

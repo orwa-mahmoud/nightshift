@@ -203,7 +203,7 @@ impl Site {
         };
         let nothing_in = |key: &str, empty: fn(&str) -> bool| {
             site.path(key).is_none_or(|p| {
-                std::fs::read_to_string(p).map_or_else(|e| gone(&e), |text| empty(&text))
+                crate::punch_file::read(&p).map_or_else(|e| gone(&e), |text| empty(&text))
             })
         };
         ["armed", "ended", "stop"].into_iter().all(absent)

@@ -287,6 +287,8 @@ export interface ShiftItem {
   /** How it was closed without being worked; null for one that was not. */
   readonly closing: ItemClosing | null;
   readonly receiptId: string | null;
+  /** Its own file, relative to the project; left out in a list that is one file. */
+  readonly path?: string;
   /** Its definition of done as numbered criteria, in order; empty for an item written as prose. */
   readonly criteria: readonly string[];
   /** What the list says under its line, by its sections, without its numbered criteria and who works it. Only when it says something. */
@@ -663,7 +665,7 @@ export interface ShiftDetail extends ShiftSummary {
   /** When a running shift stops, as an ISO time; left out for one with no deadline, and for any other shift. */
   readonly deadline?: string;
   readonly items: readonly ShiftItem[];
-  /** The file its items are in, relative to the project; left out when it has none. */
+  /** The file its contract is in, relative to the project, with the items too in a list that is one file; left out when it has none. */
   readonly punchList?: string;
   /** Who its list plans to work; left out when it has none. */
   readonly planned?: PlannedWork;

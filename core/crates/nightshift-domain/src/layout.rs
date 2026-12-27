@@ -11,10 +11,13 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+use crate::list_files::{CONTRACT_FILE, ITEMS_FOLDER};
 use crate::path_text::is_absolute;
 
 /// The newest layout this runtime writes.
-pub const LAYOUT_VERSION: u32 = 4;
+pub const LAYOUT_VERSION: u32 = 5;
+/// The last layout that kept a plan and a shift's items in one file.
+pub const ONE_FILE_LIST_LAYOUT: u32 = 4;
 /// The first layout that keeps each shift in a folder of its own.
 pub const FIRST_SHIFT_FOLDER_LAYOUT: u32 = 3;
 
@@ -575,7 +578,8 @@ pub fn expand_injected(
         .replace("$NIGHTSHIFT_WORKSPACE", ws)
         .replace("$NS", &home.records);
     let rows = shift_paths(table, shift);
-    let moves = moves(&rows, version);
+    let mut moves = moves(&rows, version);
+    moves.extend(list_names(&rows, version));
     let mut out = String::new();
     for line in text.split('\n') {
         expand_line(line, &home, &moves, &mut out);
@@ -600,6 +604,27 @@ fn shift_paths(table: &LayoutTable, shift: &str) -> Vec<(String, u32, Option<Str
         rows.push((row.key.clone(), row.since, path));
     }
     rows
+}
+
+/// The two parts of the shift's punch list by the names they have in its folder, and where layout
+/// `version` keeps them: an earlier one holds both in one file.
+fn list_names(
+    rows: &[(String, u32, Option<String>)],
+    version: u32,
+) -> impl Iterator<Item = (&str, &str)> {
+    let kept = move |key: &str| {
+        rows.iter()
+            .filter(|(k, since, _)| k == key && *since <= version)
+            .max_by_key(|(_, since, _)| *since)
+            .and_then(|(_, _, path)| path.as_deref())
+    };
+    let list = kept("punch-list");
+    [
+        (CONTRACT_FILE, list),
+        (ITEMS_FOLDER, kept("shift-items").or(list)),
+    ]
+    .into_iter()
+    .filter_map(|(name, to)| Some((name, to?)))
 }
 
 /// Each older path and where layout `version` keeps it, the longest first so a file is never
@@ -753,6 +778,31 @@ mod tests {
             let beside = "my-notes/punch-list.md";
             assert_eq!(told(beside), beside);
         }
+    }
+
+    #[test]
+    fn a_prompt_leads_to_the_contract_and_the_items_wherever_the_layout_keeps_them() {
+        let table = LayoutTable::parse(&format!(
+            "{TABLE}punch-list\t5\tshifts/*/contract.md\tfile\tparent\n\
+             shift-items\t5\tshifts/*/items\tdir\tparent\n"
+        ))
+        .unwrap();
+        let told = |version, shift, text: &str| {
+            expand_injected(&table, "/w", STATE_FOLDER, version, shift, text)
+        };
+        let words = "Read .nightshift/contract.md, then (.nightshift/items).";
+        assert_eq!(
+            told(5, "night", words),
+            "Read /w/.nightshift/shifts/night/contract.md, then (/w/.nightshift/shifts/night/items)."
+        );
+        assert_eq!(
+            told(4, "night", words),
+            "Read /w/.nightshift/shifts/night/punch-list.md, then (/w/.nightshift/shifts/night/punch-list.md)."
+        );
+        assert_eq!(
+            told(5, "", words),
+            "Read /w/.nightshift/contract.md, then (/w/.nightshift/items)."
+        );
     }
 
     #[test]

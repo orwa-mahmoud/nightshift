@@ -64,7 +64,7 @@ fn receipt_indexes_match_the_shell() {
         copy_state(&state, &ours);
         let mut runs: Vec<String> = runs
             .filter_map(Result::ok)
-            .filter(|r| r.path().join("punch-list.md").is_file())
+            .filter(|r| crate::support::has_record(r.path().join("punch-list.md")))
             .map(|r| r.file_name().to_string_lossy().into_owned())
             .collect();
         runs.sort();
@@ -148,7 +148,7 @@ fn database_facts_are_read_as_the_shell_reads_them() {
 /// A project whose item 1 changed the database, and that item's folder of evidence.
 fn with_database(name: &str, receipts: &str) -> (crate::support::Fixture, PathBuf) {
     let f = crate::support::Fixture::new(name);
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file(
         "shifts/night/punch-list.md",
         "# Punch List — Night\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n",
@@ -215,7 +215,7 @@ fn a_filed_shifts_database_pictures_are_drawn_again_and_nothing_else_changes() {
 #[test]
 fn a_damaged_receipt_stays_as_it_is_and_the_others_are_indexed() {
     let f = crate::support::Fixture::new("receipts-damaged");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("shifts/night/punch-list.md", "# Punch List — Night\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n- [x] **2. Two.** <!-- id: bb22 -->\n");
     f.file(
         "shifts/night/receipts/02-two-bb22.md",

@@ -300,6 +300,12 @@ impl Whole<'_> {
         if !left.is_empty() {
             return left;
         }
+        // The filed items name the receipts they have by now.
+        if let Some(list) = self.site.path("punch-list") {
+            if let Err(e) = punch_file::link(&list) {
+                return whole(format!("the links of its items could not be written: {e}"));
+            }
+        }
         // What somebody goes on writing here comes along with the folder and is carried from there,
         // where nobody writes any more.
         let left = self.filing().file();
@@ -540,7 +546,7 @@ impl Whole<'_> {
         let list = self
             .in_filed("punch-list")
             .filter(|f| is_plain_file(f))
-            .and_then(|f| std::fs::read_to_string(f).ok())
+            .and_then(|f| nightshift_infra::punch_file::read(&f).ok())
             .unwrap_or_default();
         let ids: Vec<String> = nightshift_domain::punch::items(&list)
             .into_iter()

@@ -170,7 +170,14 @@ pub(super) fn punch_counts(r: &mut Report, site: &Site, seen: &mut Seen) {
             r.fact(said!("noShift", "no shift on the site"));
             return;
         }
-        r.broken(said!("punchListMissing", "punch-list.md is missing"));
+        r.broken(said!(
+            "punchListMissing",
+            "{file} is missing",
+            file = path
+                .as_deref()
+                .and_then(|p| p.file_name())
+                .map_or_default(|n| n.to_string_lossy().into_owned())
+        ));
         return;
     }
     let text = path.as_deref().map_or_default(crate::punch_file::shown);

@@ -33,19 +33,20 @@ struct Project(Fixture);
 impl Project {
     fn new(name: &str) -> Self {
         let f = Fixture::new(name);
-        f.file("state-version", "4\n");
+        f.file("state-version", "5\n");
         let home = f.project.join(".home");
         let agent = home.join("cli/agent");
         std::fs::create_dir_all(home.join("cli")).expect("the CLI's folder");
         crate::support::fake_program(&home.join("cli"), "agent", &[]);
-        std::fs::write(&agent, AGENT).expect("the CLI");
+        crate::support::write_record(&agent, AGENT).expect("the CLI");
         let mut rules: serde_json::Value = serde_json::from_str(RULES).expect("the template");
         rules["watchAgent"] = agent.display().to_string().into();
         rules["watchMinutes"] = 0.into();
         rules["recovery"]["launchScope"] = "host-default".into();
         f.file("rules.json", &rules.to_string());
         f.file("plans/night-work/punch-list.md", PLAN);
-        std::fs::write(f.project.join(".gitignore"), ".nightshift/\n.home/\n").expect("an ignore");
+        crate::support::write_record(f.project.join(".gitignore"), ".nightshift/\n.home/\n")
+            .expect("an ignore");
         let p = Self(f);
         p.git(&p.0.project, &["init", "-q", "-b", "main"]);
         p.git(&p.0.project, &["add", ".gitignore"]);
@@ -133,7 +134,7 @@ impl Project {
         let pid = open.0.id().to_string();
         let start = nightshift_infra::process::start_time(&pid);
         let transcript = self.transcript();
-        std::fs::write(&transcript, format!("{last}\n")).expect("a transcript");
+        crate::support::write_record(&transcript, format!("{last}\n")).expect("a transcript");
         self.0.file("shifts/night-work/runtime/.shift-armed", "");
         self.0.file(
             "shifts/night-work/runtime/.shift-session",
@@ -164,7 +165,7 @@ impl Project {
             ".home/.claude/projects/-w-night-work/{SESSION}.jsonl"
         ));
         std::fs::create_dir_all(kept.parent().expect("a folder")).expect("the project folder");
-        std::fs::write(&kept, SIZED).expect("the transcript");
+        crate::support::write_record(&kept, SIZED).expect("the transcript");
         let mut command = self.command(args);
         command
             .env("CLAUDE_CODE_SESSION_ID", SESSION)
@@ -247,7 +248,8 @@ impl Project {
 
     /// Every process the stand-in agent ran as, and those still alive.
     fn workers(&self) -> (usize, Vec<String>) {
-        let all = std::fs::read_to_string(self.0.project.join(".home/workers")).unwrap_or_default();
+        let all =
+            crate::support::read_record(self.0.project.join(".home/workers")).unwrap_or_default();
         let alive = all
             .lines()
             .filter(|pid| pid_alive(pid) == Alive::Yes)
@@ -488,7 +490,7 @@ fn a_conversation_that_died_in_a_tool_call_leaves_its_shift() {
     let home = p.0.project.join(".home/host");
     std::fs::create_dir_all(&home).expect("a folder");
     std::os::unix::fs::symlink("/bin/sh", home.join("codex")).expect("linked");
-    std::fs::write(home.join("payload"), p.payload()).expect("the payload");
+    crate::support::write_record(home.join("payload"), p.payload()).expect("the payload");
     let mut host = Command::new(home.join("codex"));
     host.args([
         "-c",
@@ -704,7 +706,7 @@ fn a_shift_whose_worktree_is_gone_goes_on_from_its_own_commits_or_not_at_all() {
     p.converse();
     let wt = p.worktree();
     let branch = p.git(&wt, &["branch", "--show-current"]);
-    std::fs::write(wt.join("done.txt"), "done\n").expect("the work");
+    crate::support::write_record(wt.join("done.txt"), "done\n").expect("the work");
     p.git(&wt, &["add", "done.txt"]);
     p.git(&wt, &["commit", "-q", "-m", "one"]);
     let head = p.git(&wt, &["rev-parse", "HEAD"]);
@@ -1005,7 +1007,7 @@ fn a_conversation_that_holds_its_shift_is_offered_a_fresh_session_only_once_it_w
 
     p.stop();
     // The owner's settings let a worker run without asking, so the offer is the background's.
-    std::fs::write(
+    crate::support::write_record(
         p.0.project.join(".home/.claude/settings.json"),
         r#"{"permissions":{"defaultMode":"bypassPermissions"}}"#,
     )

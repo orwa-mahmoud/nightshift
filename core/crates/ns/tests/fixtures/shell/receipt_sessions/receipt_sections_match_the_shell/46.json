@@ -8,7 +8,7 @@
     "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/shifts/tidy-logs/receipts/01-drop-empty-log-lines-t1dy.md"
   ],
   "stdout": {
-    "text": "# 1. Drop empty log lines.\n\n<!-- nightshift:nav -->\n[Index](./README.md)\n<!-- /nightshift:nav -->\n\n<!-- usage -->\n**Tokens:** unavailable\n<!-- /usage -->\n\nA blank line is no longer kept as a log entry. One real entry beside a blank line is kept. This item is ticked. The next item is still open.\n"
+    "text": "# 1. Drop empty log lines.\n\n<!-- nightshift:nav -->\n[Index](./README.md) · [Item](../items/01-drop-empty-log-lines-t1dy.md)\n<!-- /nightshift:nav -->\n\n<!-- usage -->\n**Tokens:** unavailable\n<!-- /usage -->\n\nA blank line is no longer kept as a log entry. One real entry beside a blank line is kept. This item is ticked. The next item is still open.\n"
   },
   "stderr": {
     "text": ""

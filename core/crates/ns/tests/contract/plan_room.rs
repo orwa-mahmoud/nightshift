@@ -36,7 +36,7 @@ const PLAN: &str = "# Punch List — Fast start\n\n## Shift contract\n\n- Work.\
 
 /// A site with a run, staged plans, decision threads and things to review.
 fn site(f: &Fixture) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file(
         "shifts/night/punch-list.md",
         "# Punch List — night\n\n## Items\n\n- [ ] **1. Open one.** <!-- id: aa11 -->\n- [-] **2. Stopped.**\n  - Stopped: no\n- [x] **3. Done.**\n",
@@ -93,7 +93,7 @@ fn plan_enter_and_exit_answer_as_the_shell_does() {
         f.file("shifts/night/runtime/.shift-armed", "");
     };
     night("plan-enter", "pe-waiting", &waiting, &[]);
-    let bare = |f: &Fixture| f.file("state-version", "4\n");
+    let bare = |f: &Fixture| f.file("state-version", "5\n");
     night("plan-enter", "pe-bare", &bare, &[]);
     night("plan-exit", "px-open", &open, &[]);
     night("plan-exit", "px-closed", &site, &[]);
@@ -216,7 +216,8 @@ fn plan_write_replaces_the_plan_only_from_the_revision_it_was_read_at() {
     let f = Fixture::new("plan-write");
     site(&f);
     let plan = f.project.join(".nightshift/plans/fast-start/punch-list.md");
-    let read = nightshift_infra::plan_record::revision(PLAN);
+    let held = || crate::support::read_record(&plan).expect("the plan reads");
+    let read = nightshift_infra::plan_record::revision(&held());
     let first = f.project.join("first.md");
     let second = f.project.join("second.md");
     let mine = PLAN.replace("- Work.", "- Work carefully.");
@@ -235,9 +236,11 @@ fn plan_write_replaces_the_plan_only_from_the_revision_it_was_read_at() {
         ],
     );
     assert_eq!(code, 0, "{out}");
-    let written = nightshift_infra::plan_record::revision(&mine);
+    assert!(held().contains("- Work carefully."), "{}", held());
+    // The revision it answers is the one the next change is based on.
+    let written = nightshift_infra::plan_record::revision(&held());
     assert_eq!(out.trim(), format!("ok written revision {written}"));
-    assert_eq!(std::fs::read_to_string(&plan).unwrap(), mine);
+    let after_first = held();
     // The second read the same revision: it is refused with the plan's own, and changes nothing.
     let (out, code) = plan_write(
         &f,
@@ -252,7 +255,7 @@ fn plan_write_replaces_the_plan_only_from_the_revision_it_was_read_at() {
     );
     assert_eq!(code, 1, "{out}");
     assert!(out.contains(&format!("current {written}")), "{out}");
-    assert_eq!(std::fs::read_to_string(&plan).unwrap(), mine);
+    assert_eq!(held(), after_first);
     // A missing plan and missing flags are told apart.
     let (out, code) = plan_write(
         &f,
@@ -316,7 +319,7 @@ const ENTER: &str = "cd /tmp; \"/plugin/runtime/ns\" plan-enter --host claude";
 fn the_command_that_opens_the_room_binds_it_to_its_conversation() {
     for host in nightshift_infra::hosts::names() {
         let f = Fixture::new(&format!("room-bound-{host}"));
-        f.file("state-version", "4\n");
+        f.file("state-version", "5\n");
         f.file("runtime/plan-room", &format!("\n{host}\n1797000000\n"));
         let room = nightshift_infra::site::Site::open(&f.project, None).expect("the site opens");
         let bound = || nightshift_infra::plan_room::conversations(&room).join(" ");
@@ -366,7 +369,7 @@ fn the_answer_that_names_the_opening_binds_the_room_however_the_command_was_wrap
             Fixture::new("room-answer-other"),
         );
         for project in [&f, &other] {
-            project.file("state-version", "4\n");
+            project.file("state-version", "5\n");
         }
         other.file("runtime/plan-room", "\nclaude\n1797000000\n");
         let elsewhere = serde_json::json!({ "tool_response": answer(&other) });
@@ -404,7 +407,7 @@ fn a_shift_another_host_worked_does_not_keep_the_room_from_its_conversation() {
 #[test]
 fn a_subagents_probe_does_not_bind_the_conversation_it_works_for() {
     let f = Fixture::new("room-agent-probe");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("runtime/plan-room", "\nclaude\n1797000000\n");
     let room = nightshift_infra::site::Site::open(&f.project, None).expect("the site opens");
     let probe = ": nightshift-plan-probe";
@@ -457,7 +460,7 @@ fn the_conversation_that_works_the_shift_opens_no_room() {
 #[test]
 fn each_planning_conversation_has_a_room_of_its_own() {
     let f = Fixture::new("rooms-side-by-side");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     let room = nightshift_infra::site::Site::open(&f.project, None).expect("the site opens");
     let inside = || nightshift_infra::plan_room::conversations(&room).join(" ");
     for session in ["s1", "s2"] {
@@ -496,7 +499,7 @@ fn each_planning_conversation_has_a_room_of_its_own() {
 #[test]
 fn two_conversations_that_enter_at_once_both_get_a_room() {
     let f = Fixture::new("rooms-at-once");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     let opened = serde_json::json!({ "tool_response": { "stdout": answer(&f) } });
     let again = serde_json::json!({ "tool_response": { "stdout": answer(&f) } });
     hears_call(&f, "claude", "pulse", "s1", ENTER, &opened);

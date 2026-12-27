@@ -35,7 +35,7 @@ fn git(f: &Fixture, args: &[&str]) {
 /// waiting plan.
 fn site(name: &str) -> Fixture {
     let f = Fixture::new(name);
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("rules.json", RULES);
     f.file("shifts/done/punch-list.md", DONE);
     f.file(
@@ -45,7 +45,8 @@ fn site(name: &str) -> Fixture {
     f.file(SHIP, QUESTION);
     f.file(RENAME, QUESTION);
     f.file("plans/night-work/punch-list.md", PLAN);
-    std::fs::write(f.project.join(".gitignore"), ".nightshift/\n.home/\n").expect("an ignore");
+    crate::support::write_record(f.project.join(".gitignore"), ".nightshift/\n.home/\n")
+        .expect("an ignore");
     git(&f, &["init", "-q", "-b", "main"]);
     git(&f, &["config", "user.name", "Git Name"]);
     git(&f, &["add", ".gitignore"]);
@@ -66,7 +67,7 @@ fn state(f: &Fixture, rel: &str) -> std::path::PathBuf {
 }
 
 fn read(f: &Fixture, rel: &str) -> String {
-    std::fs::read_to_string(state(f, rel)).unwrap_or_default()
+    crate::support::read_record(state(f, rel)).unwrap_or_default()
 }
 
 /// Who the last line of a plan's record names, for what it says they did.

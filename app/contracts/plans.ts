@@ -122,7 +122,7 @@ export interface PlanCompetition {
 export const JUDGING_PROBLEMS = { unknown: "unknown", noJudges: "no-judges", coordinatorVotes: "coordinator-votes" } as const;
 export type JudgingProblem = (typeof JUDGING_PROBLEMS)[keyof typeof JUDGING_PROBLEMS];
 
-/** One waiting plan: its contract is the text above `## Items`, and its record is the attribution file. */
+/** One waiting plan: its contract is what stands above its items, and its record is the attribution file. */
 export interface Plan {
   readonly key: string;
   /** The plan's file, relative to the project. */

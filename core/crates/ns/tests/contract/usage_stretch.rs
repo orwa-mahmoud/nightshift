@@ -26,7 +26,7 @@ struct Shift {
 impl Shift {
     fn new(name: &str) -> Self {
         let f = Fixture::new(name);
-        f.file("state-version", "4\n");
+        f.file("state-version", "5\n");
         f.file("shifts/night/punch-list.md", LIST);
         f.file("shifts/night/runtime/.shift-armed", "");
         f.file("shifts/night/inbox/parking-lot.md", "# Lot\n\n---\n");
@@ -68,14 +68,15 @@ impl Shift {
 
     fn write(&self, label: &str, words: &str) {
         let file = receipts::path(&self.site, label, None);
-        let kept = std::fs::read_to_string(&file).unwrap_or_default();
+        let kept = crate::support::read_record(&file).unwrap_or_default();
         let section = kept
             .find("<!-- usage -->")
             .map_or("", |at| &kept[at..])
             .split_once("<!-- /usage -->")
             .map_or(String::new(), |(s, _)| format!("{s}<!-- /usage -->\n"));
         std::fs::create_dir_all(file.parent().expect("a folder")).expect("the folder is made");
-        std::fs::write(&file, format!("# {label}\n\n{section}\n{words}")).expect("it is written");
+        crate::support::write_record(&file, format!("# {label}\n\n{section}\n{words}"))
+            .expect("it is written");
     }
 
     fn finish(&self, label: &str) {
@@ -88,7 +89,7 @@ impl Shift {
     fn tick(&self, labels: &[&str]) {
         let file = "shifts/night/punch-list.md";
         let path = self.f.project.join(".nightshift").join(file);
-        let mut text = std::fs::read_to_string(path).expect("the list reads");
+        let mut text = crate::support::read_record(path).expect("the list reads");
         for label in labels {
             text = text.replace(&format!("- [ ] **{label}**"), &format!("- [x] **{label}**"));
         }
@@ -190,12 +191,14 @@ fn items_ticked_in_one_step_have_one_figure_and_a_note() {
     let words = "counted with “1. One.”".to_owned();
     for label in [TWO, THREE] {
         assert_eq!(s.cells(label), (words.clone(), words.clone()), "{label}");
-        let text = std::fs::read_to_string(receipts::path(&s.site, label, None)).expect("it reads");
+        let text =
+            crate::support::read_record(receipts::path(&s.site, label, None)).expect("it reads");
         assert!(text.contains(&format!("**Tokens:** {words}")), "{text}");
         assert!(!text.contains(" 0s "), "{text}");
     }
     assert_eq!(s.all(), s.spent);
-    let index = std::fs::read_to_string(receipts::dir(&s.site).join("README.md")).expect("index");
+    let index =
+        crate::support::read_record(receipts::dir(&s.site).join("README.md")).expect("index");
     assert_eq!(
         index.matches("counted with “1. One.”").count(),
         4,
@@ -240,7 +243,8 @@ fn the_coordinators_item_keeps_its_time_while_a_builder_works_another() {
     assert_eq!((s.input(ONE), s.input(TWO)), (150, 700));
     assert_eq!(s.all(), s.spent + 700);
     assert_eq!(extra(&s.data(TWO), "counted"), "");
-    let index = std::fs::read_to_string(receipts::dir(&s.site).join("README.md")).expect("index");
+    let index =
+        crate::support::read_record(receipts::dir(&s.site).join("README.md")).expect("index");
     let time = s.cells(ONE).1;
     assert!(s.seconds(ONE) >= 2, "{time}");
     let row = index

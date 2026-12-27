@@ -47,10 +47,14 @@ pub(super) fn damaged(r: &mut Report, site: &Site, origin: &Origin) {
         is_plain_file(file)
             && fs::read(file).is_ok_and(|bytes| std::str::from_utf8(&bytes).is_err())
     };
-    let mut records: Vec<PathBuf> = ["punch-list", "parking-lot", "snag-log", "drafting-table"]
+    let mut records: Vec<PathBuf> = ["parking-lot", "snag-log", "drafting-table"]
         .iter()
         .filter_map(|key| site.path(key))
         .collect();
+    records.extend(
+        site.path("punch-list")
+            .map_or_default(|list| crate::punch_file::files(&list)),
+    );
     let folders = [Some(receipts::dir(site)), site.path("drafts")];
     for entries in folders
         .iter()

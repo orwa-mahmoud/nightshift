@@ -24,7 +24,7 @@ fn shell(fixture: &Fixture, call: &str) -> String {
 #[test]
 fn receipts_are_found_and_named_as_the_shell_does() {
     let site = Fixture::new("receipts");
-    site.file("state-version", "4\n");
+    site.file("state-version", "5\n");
     site.file(
         "shifts/night/punch-list.md",
         "# Punch List — night\n\n## Items\n\n- [ ] **1. Fix the resolver.** <!-- id: aa11 -->\n- [x] **P03 Trim logs.** <!-- id: bb22 -->\n- [ ] Untitled thing <!-- id: cc33 -->\n- [ ] **4. Has old receipt.** <!-- id: dd44 -->\n- [ ] **12 — Dashed.** <!-- id: ee55 -->\n- [ ] **No id here.**\n",

@@ -137,13 +137,13 @@ fn rewritten(
     let _held = site
         .hold(SHORT_WAIT)
         .ok_or("another writer holds the site lock; run this again")?;
-    let text = std::fs::read_to_string(list)
+    let text = nightshift_infra::punch_file::read(list)
         .map_err(|e| format!("{} could not be read: {e}", list.display()))?;
     let next = change(&text)?;
     if next == text {
         return Ok(());
     }
-    nightshift_infra::write::replace(list, &next)
+    nightshift_infra::punch_file::change(list, &text, &next)
         .map_err(|e| format!("{} was not written: {e}", list.display()))
 }
 
@@ -174,7 +174,7 @@ fn keep(
 ) -> Result<(), String> {
     let list = plan.list(site);
     if !asked.said.is_empty() {
-        let text = std::fs::read_to_string(&list).unwrap_or_default();
+        let text = nightshift_infra::punch_file::read(&list).unwrap_or_default();
         plan_choice::keep_settings(site, &plan.key, &text, set, off)?;
         lines_off(site, &list)?;
     }

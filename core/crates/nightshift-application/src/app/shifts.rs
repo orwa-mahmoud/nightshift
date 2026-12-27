@@ -39,8 +39,8 @@ use telling::tell_now;
 use super::contract::value;
 pub use super::records::RecordError;
 use super::records::{
-    agents_of, current_id, filed_shifts, in_folder, layout, present, relative, shared, text,
-    unreadable, Filed,
+    agents_of, current_id, filed_shifts, in_folder, layout, list_text, present, relative, shared,
+    text, unreadable, Filed,
 };
 use papers::{evidence_of, last_work_in, receipt_links, receipts_of};
 use past::event_streams;
@@ -231,7 +231,7 @@ impl Shift {
 #[must_use]
 pub fn punch_text(project: &Path, shift: &Shift) -> Option<String> {
     let file = project.join(shift.punch_list.as_ref()?);
-    std::fs::read_to_string(&file)
+    nightshift_infra::punch_file::read(&file)
         .map_err(|e| {
             eprintln!(
                 "ns ui: the punch list {} could not be read: {e:?}",
@@ -288,8 +288,15 @@ fn load(
     let evidence = evidence_of(table, project, dir, &receipts)?;
 
     let punch_file = at("punch-list")?;
-    let punch = text(&punch_file)?;
+    let punch = list_text(&punch_file)?;
     let mut items = records::items(punch.as_deref());
+    // The list read as one text holds its items in the order of their files.
+    for (item, file) in items
+        .iter_mut()
+        .zip(nightshift_infra::punch_file::item_files(&punch_file))
+    {
+        item.path = Some(relative(project, &file));
+    }
     let receipt_links = receipt_links(table, dir, &who.live_name, &receipts, &mut items)?;
 
     let segments = text(&at("usage")?.join(SEGMENTS_FILE))?;
@@ -586,7 +593,7 @@ fn open_decisions(project: &Path, shift: &Shift) -> Result<Vec<review::OpenDecis
 /// The shift's records cannot be read.
 pub fn checking(project: &Path, shift: &Shift) -> Result<Option<Value>, RecordError> {
     let table = layout()?;
-    let punch = text(&in_folder(&table, &shift.dir, "punch-list")?)?.unwrap_or_default();
+    let punch = list_text(&in_folder(&table, &shift.dir, "punch-list")?)?.unwrap_or_default();
     let gates = nightshift_domain::morning_read::gate_commands(&punch);
     let site = site_of(project, shift)?;
     let Some(checks) = nightshift_infra::pulse::checks::checks_of(&site, &punch) else {

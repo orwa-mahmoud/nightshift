@@ -52,6 +52,9 @@ pub enum Record {
     /// A filed shift's list written again as the page that links to its decisions, each of which
     /// has a file of its own.
     Page(String),
+    /// A list kept in one file, `(file, new files)`, written as a contract and a file for each item. It
+    /// goes once every line of it is in them.
+    Split(String, Vec<String>),
     /// One line of a file written again, `(file, old line, new line)`: a Git ignore line, a field of
     /// an agent's record or a row of a competition's record that names an old path or role.
     Line(String, String, String),
@@ -96,6 +99,11 @@ impl Record {
             Self::Write(a, _) => f(&["write", a]),
             Self::Decision(a, _) => f(&["decision", a]),
             Self::Page(a) => f(&["page", a]),
+            Self::Split(a, files) => {
+                let mut parts = vec!["split", a];
+                parts.extend(files.iter().map(String::as_str));
+                f(&parts)
+            }
             Self::Line(a, b, c) => f(&["line", a, b, c]),
             Self::Prune(a) => f(&["prune", a]),
             Self::Schema(a, b, c) => f(&["schema", a, b, c]),
@@ -163,6 +171,10 @@ fn line(r: &Record) -> Option<String> {
         Record::Write(a, _) => format!("write     {a} (new)"),
         Record::Decision(a, _) => format!("decision  {a} (new)"),
         Record::Page(a) => format!("page      {a} (written again: its decisions are in files of their own, and it links to them)"),
+        Record::Split(a, files) => {
+            let gap = "\n              ";
+            format!("split     {a} -> {}", files.join(gap))
+        }
         Record::Line(a, b, c) => format!("line      {a}: {b} -> {c}"),
         Record::Prune(a) => format!("prune     {a}/ (left empty by the moves above)"),
         Record::Unknown(a) => format!("unknown   {a} (no Nightshift file has this name; left in place)"),
@@ -188,7 +200,7 @@ pub fn render(plan: &[Record], apply: bool) -> String {
     }
     let changes = plan.iter().any(Record::changes);
     let stays = plan.iter().any(|r| matches!(r, Record::Stays(..)));
-    let apart = but_pages(plan);
+    let apart = apart(plan);
     if plan.iter().any(Record::blocks) {
         out.push_str("Refused - nothing was changed.\n");
     } else if !changes && stays {
@@ -205,12 +217,26 @@ pub fn render(plan: &[Record], apply: bool) -> String {
     out
 }
 
-/// What the promise that no file is overwritten leaves out: the lists `plan` writes again.
-fn but_pages(plan: &[Record]) -> &'static str {
-    if plan.iter().any(|r| matches!(r, Record::Page(_))) {
-        ", apart from each list that becomes a page of links to its decisions"
+/// What the promise that no file is deleted or overwritten leaves out: the lists `plan` writes again,
+/// and those it writes as files of their own.
+fn apart(plan: &[Record]) -> String {
+    let pages = plan.iter().any(|r| matches!(r, Record::Page(_)));
+    let split = plan.iter().any(|r| matches!(r, Record::Split(..)));
+    let said = [
+        (
+            pages,
+            "each list that becomes a page of links to its decisions",
+        ),
+        (
+            split,
+            "each punch-list.md, which goes once its new files hold every line of it",
+        ),
+    ];
+    let said: Vec<&str> = said.iter().filter(|(is, _)| *is).map(|(_, s)| *s).collect();
+    if said.is_empty() {
+        String::new()
     } else {
-        ""
+        format!(", apart from {}", said.join(", and "))
     }
 }
 
@@ -244,7 +270,7 @@ pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<Offer> {
     // What goes without saying where there is none of it.
     let some = |n: usize, said: String| if n > 0 { said } else { String::new() };
     let (mut settings, mut links, mut paths, mut sorted, mut n) = (0, 0, 0, 0, 0);
-    let (mut written, mut pruned, mut decisions, mut pages) = (0, 0, 0, 0);
+    let (mut written, mut pruned, mut decisions, mut pages, mut split) = (0, 0, 0, 0, 0);
     for r in plan {
         match r {
             Record::Move(a, b) => moves.push(format!("{a} -> {b}")),
@@ -257,6 +283,7 @@ pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<Offer> {
             Record::Write(..) | Record::Line(..) | Record::Release(..) => written += 1,
             Record::Decision(..) => decisions += 1,
             Record::Page(..) => pages += 1,
+            Record::Split(..) => split += 1,
             Record::Prune(..) => pruned += 1,
             Record::Schema(a, _, c) => put!(other, "; {a} $schema -> {c}"),
             Record::Marker(a, b) => marker = format!("; state-version {a} -> {b}"),
@@ -303,6 +330,13 @@ pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<Offer> {
         some(written, format!("; {written} record {holders} written")),
         some(beside, format!("; {of_shifts} put into files of their own")),
         some(
+            split,
+            format!(
+                "; {} written as a contract and a file for each item",
+                plural(split, "punch list")
+            ),
+        ),
+        some(
             pruned,
             format!(
                 "; {} the moves leave empty removed",
@@ -320,7 +354,7 @@ pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<Offer> {
     put!(
         out,
         "{marker}; no file is deleted or overwritten{}. Preview it with {command}, then run it again with --apply",
-        but_pages(plan)
+        apart(plan)
     );
     Some(Offer {
         text: out,

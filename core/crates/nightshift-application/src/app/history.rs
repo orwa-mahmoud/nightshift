@@ -25,7 +25,7 @@ use nightshift_infra::workspace::records_folder;
 use super::projects::{self, State, Summary};
 use super::records::{
     agents_of, archive_root, file_names, filed_shifts, folder_names, has_extension, head,
-    in_folder, layout, shared, Filed, RecordError,
+    in_folder, layout, list_text, shared, Filed, RecordError,
 };
 use super::timeline::is_receipt;
 
@@ -329,7 +329,7 @@ pub fn without_entry(project: &Path) -> Result<Vec<String>, RecordError> {
 fn punch_list(table: &LayoutTable, dir: &Path) -> Option<String> {
     kept(
         "a shift's punch list",
-        in_folder(table, dir, "punch-list").and_then(|list| head(&list)),
+        in_folder(table, dir, "punch-list").and_then(|list| list_text(&list)),
     )
 }
 

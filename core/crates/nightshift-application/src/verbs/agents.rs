@@ -8,7 +8,6 @@
 //! done, 1 usage or not written, 2 refused.
 
 use std::fmt::Write as _;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::assignment::{Assignment, Unreadable};
@@ -376,7 +375,7 @@ fn item(site: &Site, a: &Args) -> Result<String, Die> {
         return Err(die(1, "the id is letters and digits"));
     }
     let read = || {
-        fs::read_to_string(&file)
+        nightshift_infra::punch_file::read(&file)
             .map_err(|e| die(1, format!("could not read {}: {e}", file.display())))
     };
     let no_item = |text: &str| die(2, punch::no_item(text, &a.item));
@@ -399,7 +398,7 @@ fn item(site: &Site, a: &Args) -> Result<String, Die> {
     let _held = site_lock(site)?;
     let text = read()?;
     let next = worker_seats::rewrite(&text, &a.item, &set).ok_or_else(|| no_item(&text))?;
-    nightshift_infra::write::replace(&file, &next)
+    nightshift_infra::punch_file::change(&file, &text, &next)
         .map_err(|_| die(1, "could not write the item"))?;
     let specs = worker_seats::read(&next, &a.item).ok_or_else(|| no_item(&next))?;
     Ok(format!(
@@ -551,7 +550,7 @@ fn plan_report(text: &str) -> String {
 fn plan(site: &Site, a: &Args) -> Result<String, Die> {
     let file = item_file(site, a)?;
     let unread = |_| die(1, "could not read the plan");
-    let text = fs::read_to_string(&file).map_err(unread)?;
+    let text = nightshift_infra::punch_file::read(&file).map_err(unread)?;
     if a.seats.is_empty() && !a.shift_flags() {
         return Ok(plan_report(&text));
     }
@@ -563,7 +562,8 @@ fn plan(site: &Site, a: &Args) -> Result<String, Die> {
         .collect::<Result<Vec<_>, Die>>()?;
     let change = shift_change(site, &there, a)?;
     let _held = site_lock(site)?;
-    let mut text = fs::read_to_string(&file).map_err(unread)?;
+    let before = nightshift_infra::punch_file::read(&file).map_err(unread)?;
+    let mut text = before.clone();
     let refused = |why: Refused| match why {
         Refused::NoItem => die(2, "the plan has no such item"),
         Refused::Invalid(why) => die(2, why),
@@ -574,7 +574,7 @@ fn plan(site: &Site, a: &Args) -> Result<String, Die> {
     if !set.is_empty() {
         text = plan_edit::apply(&text, &Edit::Roles { set }).map_err(refused)?;
     }
-    nightshift_infra::write::replace(&file, &text)
+    nightshift_infra::punch_file::change(&file, &before, &text)
         .map_err(|_| die(1, "could not write the plan"))?;
     Ok(format!("ok plan {}\n{}", a.plan, plan_report(&text)))
 }

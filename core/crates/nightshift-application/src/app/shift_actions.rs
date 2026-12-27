@@ -492,7 +492,7 @@ pub fn resume(project: &Path, shift: &Shift, request: Resume) -> Result<Started,
     let goes_on = || {
         let said = site
             .path("punch-list")
-            .and_then(|list| std::fs::read_to_string(list).ok())
+            .and_then(|list| nightshift_infra::punch_file::read(&list).ok())
             .and_then(|list| Team::of(&list).coordinator?.seat);
         goes_on_with(
             said,

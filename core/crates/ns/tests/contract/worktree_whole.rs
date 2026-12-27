@@ -65,7 +65,7 @@ fn every_ignored_file_goes_and_the_keep_folder_outlives_the_archive() {
     let f = shift("whole-ignored", ONE);
     ignore(&f, "notes.local\n.env\nout/\nbuild/\n");
     let wt = built(&f);
-    let told = fs::read_to_string(agent(&f, "builder-aa11").join("worker-output.log"))
+    let told = crate::support::read_record(agent(&f, "builder-aa11").join("worker-output.log"))
         .expect("what the worker was told");
     let own = keep(&f, "builder-aa11");
     assert!(
@@ -76,9 +76,9 @@ fn every_ignored_file_goes_and_the_keep_folder_outlives_the_archive() {
     for file in ["notes.local", ".env", "out/result.csv", "build/notes.md"] {
         let at = wt.join(file);
         fs::create_dir_all(at.parent().expect("a folder")).expect("made");
-        fs::write(at, "only here\n").expect("written");
+        crate::support::write_record(at, "only here\n").expect("written");
     }
-    fs::write(own.join("result.csv"), "1,2\n").expect("kept");
+    crate::support::write_record(own.join("result.csv"), "1,2\n").expect("kept");
     let branch = git(&wt, &["branch", "--show-current"]);
     merged(&f);
     tick(&f, "night", "aa11");
@@ -93,7 +93,7 @@ fn every_ignored_file_goes_and_the_keep_folder_outlives_the_archive() {
         .project
         .join(".nightshift/archive/night/keep/builder-aa11/result.csv");
     assert_eq!(
-        fs::read_to_string(filed).expect("archived with it"),
+        crate::support::read_record(filed).expect("archived with it"),
         "1,2\n"
     );
 }
@@ -105,8 +105,8 @@ fn changes_nobody_committed_are_put_to_the_coordinator_and_go_once_it_discards_t
     let wt = built(&f);
     merged(&f);
     tick(&f, "night", "aa11");
-    fs::write(wt.join("half.txt"), "half\n").expect("an edit");
-    fs::write(wt.join(".env"), "KEY=1\n").expect("ignored");
+    crate::support::write_record(wt.join("half.txt"), "half\n").expect("an edit");
+    crate::support::write_record(wt.join(".env"), "KEY=1\n").expect("ignored");
     let said = kept(&f, &wt);
     assert!(said.contains("not committed: half.txt"), "{said}");
 
@@ -182,7 +182,7 @@ fn the_end_of_the_shift_waits_once_for_the_decision() {
     let f = shift("whole-end", ONE);
     let wt = built(&f);
     merged(&f);
-    fs::write(wt.join("half.txt"), "half\n").expect("an edit");
+    crate::support::write_record(wt.join("half.txt"), "half\n").expect("an edit");
     tick(&f, "night", "aa11");
     f.file("shifts/night/receipts/01-one-aa11.md", "# One\n\nDone.\n");
     f.file("shifts/night/receipts/architecture.md", "# Shape\n");
@@ -203,13 +203,13 @@ fn with_the_setting_off_nobody_is_told_and_nothing_goes() {
     let f = shift("whole-off", ONE);
     off(&f);
     let wt = built(&f);
-    let told = fs::read_to_string(agent(&f, "builder-aa11").join("worker-output.log"))
+    let told = crate::support::read_record(agent(&f, "builder-aa11").join("worker-output.log"))
         .expect("what the worker was told");
     assert!(!told.contains("deleted"), "{told}");
     assert!(!keep(&f, "builder-aa11").exists());
     merged(&f);
     tick(&f, "night", "aa11");
-    fs::write(wt.join("half.txt"), "half\n").expect("an edit");
+    crate::support::write_record(wt.join("half.txt"), "half\n").expect("an edit");
     kept(&f, &wt);
     assert!(!hook(&f, "pulse").contains("half.txt"));
     let (said, _) = chosen(&f, &wt, &["--losing", "x", "--why", "y"]);
@@ -234,8 +234,8 @@ fn the_shifts_own_worktree_goes_whole_with_the_archive() {
         &f.project
             .join(".nightshift/shifts/night/runtime/shift-worktree"),
     );
-    fs::write(own.join("notes.local"), "only here\n").expect("ignored");
-    fs::write(keep(&f, "coordinator").join("plan.md"), "mine\n").expect("kept");
+    crate::support::write_record(own.join("notes.local"), "only here\n").expect("ignored");
+    crate::support::write_record(keep(&f, "coordinator").join("plan.md"), "mine\n").expect("kept");
     let (said, code) = night(&f, &["start-preflight", "--phase", "worktree"]);
     assert_eq!(code, 0, "{said}");
     let folder = shown(&keep(&f, "coordinator"));

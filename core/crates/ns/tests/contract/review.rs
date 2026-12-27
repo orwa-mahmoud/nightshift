@@ -14,7 +14,7 @@ const DONE: &str = "# Punch List — done\n\n## Items\n\n- [x] **1. Keep the hea
 const NEXT: &str = "# Punch List — next\n\n## Items\n\n- [x] **1. Warm up.** <!-- id: cc33 -->\n- [ ] **2. The night's work.** <!-- id: dd44 -->\n- [ ] **3. More of it.** <!-- id: ee55 -->\n";
 
 fn site(f: &Fixture) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("rules.json", "{}\n");
     f.file("shifts/done/punch-list.md", DONE);
     f.file("shifts/done/receipts/01-keep-the-heading-aa11.md", "# 1. Keep the heading.\n\n## Evidence\n\n![The export](./01-keep-the-heading-aa11/export.png)\n\n<!-- item: 1. Keep the heading. -->\n");
@@ -55,7 +55,7 @@ fn record(f: &Fixture) -> review::Review {
 }
 
 fn read(f: &Fixture, rel: &str) -> String {
-    std::fs::read_to_string(f.project.join(".nightshift").join(rel)).unwrap_or_default()
+    crate::support::read_record(f.project.join(".nightshift").join(rel)).unwrap_or_default()
 }
 
 const ITEM: [&str; 4] = ["--shift", "done", "--item", "aa11"];
@@ -259,7 +259,7 @@ fn a_record_that_cannot_be_read_is_never_replaced() {
     let rel = "shifts/done/receipts/01-keep-the-heading-aa11/review.md";
     f.file(rel, "");
     let file = f.project.join(".nightshift").join(rel);
-    std::fs::write(&file, held).expect("the record");
+    crate::support::write_record(&file, held).expect("the record");
     let (out, _, code) = ns(&f, &with("accept", &["--by", "Mina"]));
     assert_eq!(code, 1, "{out}");
     assert!(out.contains("review.md cannot be read"), "{out}");

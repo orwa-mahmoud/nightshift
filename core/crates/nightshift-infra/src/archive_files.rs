@@ -13,6 +13,7 @@ use nightshift_domain::record;
 
 use crate::older_records;
 use crate::paths::{relative, resolved};
+use crate::punch_file;
 use crate::revise::{attempted, revise, Attempt, Revised};
 use crate::shift_page::REVIEW_DISPOSITIONS;
 use crate::site::Site;
@@ -103,7 +104,7 @@ fn punch_list_once(site: &Site, group: &Path) -> Result<Attempt<Option<PathBuf>>
     if !is_plain_file(&live) {
         return Ok(Attempt::Done(None));
     }
-    let text = fs::read_to_string(&live).map_err(|_| 2_u8)?;
+    let text = punch_file::read(&live).map_err(|_| 2_u8)?;
     let ticked = punch::items(&text)
         .iter()
         .filter(|i| i.state.as_str() == "ticked")
@@ -138,28 +139,35 @@ fn punch_list_once(site: &Site, group: &Path) -> Result<Attempt<Option<PathBuf>>
     )
     .ok_or(2_u8)?;
     if dest.exists() {
-        let filed = fs::read_to_string(&dest).map_err(|_| 2_u8)?;
+        let filed = punch_file::read(&dest).map_err(|_| 2_u8)?;
         if upto_items(&closed) != upto_items(&filed) {
             return Err(3);
         }
         let missing = arc::missing_blocks(&filed, &chunk);
         if !missing.is_empty() {
-            write::replace(&dest, &arc::insert_items_text(&filed, &missing)).map_err(|_| 2_u8)?;
+            punch_file::change(&dest, &filed, &arc::insert_items_text(&filed, &missing))
+                .map_err(|_| 2_u8)?;
         }
-    } else if write::replace(&dest, &closed).is_err() {
+    } else if punch_file::create(&dest, &closed).is_err() {
         discard(&dest);
         return Err(2);
     }
-    if !arc::missing_blocks(&fs::read_to_string(&dest).map_err(|_| 2_u8)?, &chunk).is_empty() {
+    if !arc::missing_blocks(&punch_file::read(&dest).map_err(|_| 2_u8)?, &chunk).is_empty() {
         return Err(2);
     }
     let left = (open > 0 || stopped > 0).then(|| arc::drop_ticked(&text));
-    let done = put_over(&live, &text, left.as_deref())?;
-    Ok(if done {
-        Attempt::Done(Some(dest))
-    } else {
-        Attempt::Again
-    })
+    let revised = match left {
+        Some(left) => punch_file::revise(&live, &text, &left),
+        None => punch_file::remove(&live, &text),
+    };
+    match revised {
+        Ok(Revised::Done) => Ok(Attempt::Done(Some(dest))),
+        Ok(Revised::Changed) => Ok(Attempt::Again),
+        Err(e) => {
+            eprintln!("archive-receipts: {} was not written: {e}", live.display());
+            Err(2)
+        }
+    }
 }
 
 /// Move the shift log into `group` and start the live one again under its heading; a log filed

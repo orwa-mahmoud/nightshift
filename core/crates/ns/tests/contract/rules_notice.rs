@@ -83,7 +83,7 @@ fn a_broken_rules_file_parks_one_notice_as_the_shell_does() {
     let shell_site = Fixture::new("notice-shell");
     let native_site = Fixture::new("notice-native");
     for site in [&shell_site, &native_site] {
-        site.file("state-version", "4\n");
+        site.file("state-version", "5\n");
         site.file(
             "shifts/night/punch-list.md",
             "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n",

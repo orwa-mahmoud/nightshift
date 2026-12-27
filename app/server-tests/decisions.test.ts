@@ -8,6 +8,7 @@ import { AUTH } from "../contracts/api.js";
 import { type Decision, DECISION_QUERY, DECISION_STATES } from "../contracts/plans.js";
 import type { TimelineResponse } from "../contracts/timeline.js";
 import { projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
+import { writeList } from "./support/lists.js";
 
 const run = promisify(execFile);
 const repo = fileURLToPath(new URL("../..", import.meta.url));
@@ -54,10 +55,10 @@ const workspace = async (root: string): Promise<string> => {
   const filed = join(state, "archive/2026-11-18");
   for (const [dir, records] of [[audit, AUDIT], [filed, FILED]] as const) {
     await mkdir(join(dir, "inbox/decisions"), { recursive: true });
-    await writeFile(join(dir, "punch-list.md"), PUNCH);
+    await writeList(dir, PUNCH);
     for (const r of records) await writeFile(join(dir, "inbox/decisions", `a-decision-${r.id}.md`), record(r));
   }
-  await writeFile(join(state, "state-version"), "4\n");
+  await writeFile(join(state, "state-version"), "5\n");
   await writeFile(join(state, "rules.json"), await readFile(template));
   await run("git", ["init", "-q"], { cwd: project });
   return project;

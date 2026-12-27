@@ -222,7 +222,7 @@ fn text_of(path: &Path) -> Result<Option<String>, String> {
         }
         _ => {}
     }
-    fs::read_to_string(path).map(Some).map_err(|e| {
+    crate::punch_file::read(path).map(Some).map_err(|e| {
         format!(
             "{} could not be read: {e}; make it a text file you may read",
             path.display()

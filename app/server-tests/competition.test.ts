@@ -5,6 +5,7 @@ import type { PlanResponse } from "../contracts/plans.js";
 import { COMPETITION_PACES, CANDIDATE_STATES, VERDICT_STANDINGS } from "../contracts/shifts.js";
 import type { CandidateChoiceResponse, ShiftDetail, ShiftsResponse } from "../contracts/shifts.js";
 import { call, pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
+import { writeList } from "./support/lists.js";
 
 const ITEM = `- [ ] **1. Speed up the export.** <!-- id: aa11 -->
   - Candidates: 3, in groups of 2
@@ -60,14 +61,14 @@ describe("a competition at one item, over HTTP", () => {
     await mkdir(join(receipts, BASE, "candidates"), { recursive: true });
     await mkdir(join(state, "shifts/night/runtime"), { recursive: true });
     await mkdir(join(state, "plans/next"), { recursive: true });
-    await writeFile(join(state, "state-version"), "4\n");
+    await writeFile(join(state, "state-version"), "5\n");
     await writeFile(join(state, "rules.json"), await readFile(join(pluginRoot, "config/nightshift-rules-template.json")));
-    await writeFile(join(state, "shifts/night/punch-list.md"), PUNCH);
+    await writeList(join(state, "shifts/night"), PUNCH);
     await writeFile(join(state, "shifts/night/runtime/.shift-armed"), "");
     await writeFile(join(receipts, `${BASE}.md`), "# 1. Speed up the export.\n\n## Progress\n\nTwo candidates built.\n\n<!-- item: 1. Speed up the export. -->\n");
     await writeFile(join(receipts, BASE, "competition.md"), RECORD);
     await writeFile(join(receipts, BASE, "candidates/candidate-1.md"), "# Candidate 1\n\nBuilt it with a cache.\n");
-    await writeFile(join(state, "plans/next/punch-list.md"), `# Punch List — Next\n\n## Items\n\n${ITEM}`);
+    await writeList(join(state, "plans/next"), `# Punch List — Next\n\n## Items\n\n${ITEM}`);
     const config = await registerProjects(root, [project]);
     app = await startServer({ HOME: root, XDG_CONFIG_HOME: config, NIGHTSHIFT_PLUGIN_ROOT: pluginRoot });
     projectId = projectIdOf(project);

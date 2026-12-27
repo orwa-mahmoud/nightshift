@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::fits;
 use nightshift_domain::layout::shift_name_ok;
+use nightshift_domain::list_files::CONTRACT_FILE;
 use nightshift_domain::naming::{is_device, keys, same_title, slug};
 use nightshift_domain::normal_form::composed;
 use nightshift_domain::plan::{self, Split};
@@ -153,10 +154,10 @@ pub fn path_in(site: &Site, key: &str, folder: &str) -> Option<PathBuf> {
 }
 
 impl Waiting {
-    /// The plan document, which becomes the shift's punch list in place.
+    /// The first file of the plan's list, which becomes the shift's punch list in place.
     #[must_use]
     pub fn list(&self, site: &Site) -> PathBuf {
-        path_in(site, "plan-list", &self.key).unwrap_or_else(|| self.dir.join("punch-list.md"))
+        path_in(site, "plan-list", &self.key).unwrap_or_else(|| self.dir.join(CONTRACT_FILE))
     }
 
     /// The plan's folder, inside the records folder.
@@ -221,7 +222,7 @@ impl Waiting {
     /// The plan's title, or its folder's name when the plan names none.
     #[must_use]
     pub fn title(&self, site: &Site) -> String {
-        fs::read_to_string(self.list(site))
+        crate::punch_file::read(&self.list(site))
             .map_or_else(|_| self.key.clone(), |t| shift_name_or(&t, &self.key))
     }
 }
@@ -398,7 +399,7 @@ pub fn create(site: &Site, key: &str, text: &str, source: Option<String>) -> io:
         };
         write::replace(&id, &identity.text())?;
         let list = w.list(site);
-        write::replace(&list, &kept(site, &list, text))
+        crate::punch_file::create(&list, &kept(site, &list, text))
     })();
     if let Err(e) = wrote {
         if let Err(cleanup) = fs::remove_dir_all(&dir) {
@@ -551,7 +552,7 @@ fn from_shift(site: &Site, run: &str) -> Result<(PathBuf, String, Option<String>
         .path("punch-list")
         .filter(|l| is_plain_file(l) && fs::metadata(l).is_ok_and(|m| m.len() > 0));
     let list = list.ok_or_else(|| refused(2, &format!("{run} has no punch list")))?;
-    let name = shift_name(&fs::read_to_string(&list).unwrap_or_default());
+    let name = shift_name(&crate::punch_file::read(&list).unwrap_or_default());
     let name = if name.is_empty() {
         run.to_owned()
     } else {
@@ -632,7 +633,7 @@ pub fn start_with(site: &Site, source: &Source<'_>, picks: &Picks) -> Result<Sta
         return Err(refused(1, &why));
     }
     if let (Origin::List(list, _), Source::Run(run)) = (origin, source) {
-        let before = fs::read_to_string(&list).unwrap_or_default();
+        let before = crate::punch_file::read(&list).unwrap_or_default();
         take_items(site, &list, &w)?;
         close_drafts(site, (run, &before), &name, &w.list(site));
     }
@@ -731,7 +732,7 @@ fn of_project(site: &Site) -> Option<nightshift_domain::profile::Profile> {
 /// template filled in.
 fn plan_text(site: &Site, origin: &Origin, name: &str, dir: &Path) -> io::Result<String> {
     match origin {
-        Origin::List(list, _) => fs::read_to_string(list).map(|t| {
+        Origin::List(list, _) => crate::punch_file::read(list).map(|t| {
             let open = plan::split_items(&t, Split::Open);
             match list.parent() {
                 Some(from) => crate::trail::moved(site, &open, from, dir),
@@ -781,8 +782,9 @@ fn carry_rules(site: &Site, list: &Path, key: &str) -> Result<(), String> {
 /// # Errors
 /// The shift's list could not be updated.
 fn take_items(site: &Site, list: &Path, w: &Waiting) -> Result<(), Refusal> {
-    let rest = fs::read_to_string(list).map(|t| plan::split_items(&t, Split::Rest));
-    if rest.is_ok_and(|t| write::replace(list, &t).is_ok()) {
+    let left = crate::punch_file::read(list)
+        .and_then(|t| crate::punch_file::change(list, &t, &plan::split_items(&t, Split::Rest)));
+    if left.is_ok() {
         return Ok(());
     }
     if let Err(e) = fs::remove_dir_all(&w.dir) {

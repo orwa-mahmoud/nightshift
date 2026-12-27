@@ -1,7 +1,7 @@
 # 1. Drop empty log lines.
 
 <!-- nightshift:nav -->
-[Index](./README.md)
+[Index](./README.md) · [Item](../items/01-drop-empty-log-lines-t1dy.md)
 <!-- /nightshift:nav -->
 
 <!-- usage -->

@@ -10,6 +10,7 @@ import { PLAN_PATHS } from "../contracts/plans.js";
 import { PROJECT_PATHS, type ProjectsOverview } from "../contracts/projects.js";
 import { CARRIED_KINDS, ITEM_BECOMES, ITEM_CLOSINGS, PAUSE_REASONS, SHIFT_ERROR_CODES, SHIFT_PLACES, SHIFT_STATES, type ShiftDetail, type ShiftsResponse } from "../contracts/shifts.js";
 import { call, nsChildEnv, nsExit, pluginRoot, projectIdOf, registerProjects, removeFolder, type RunningServer, startServer, temporaryFolder } from "./support/server.js";
+import { CONTRACT, readList, writeList } from "./support/lists.js";
 
 const LIST = `# Punch List — Light the hall
 
@@ -36,6 +37,7 @@ describe("a project's filed, paused and condensed shifts over HTTP", () => {
     await mkdir(dirname(at), { recursive: true });
     await writeFile(at, text);
   };
+  const list = (shift: string, text: string) => writeList(join(project, ".nightshift/shifts", shift), text);
   const read = async <T>(path: string): Promise<T> => (await (await call(app, path)).json()) as T;
   const shifts = () => `/api/projects/${projectIdOf(project)}/shifts`;
 
@@ -44,10 +46,10 @@ describe("a project's filed, paused and condensed shifts over HTTP", () => {
     project = join(root, "hall");
     // Who answers a decision is the Git user's name.
     await writeFile(join(root, ".gitconfig"), "[user]\n\tname = tester\n");
-    await file("state-version", "4\n");
+    await file("state-version", "5\n");
     await file("rules.json", await readFile(join(pluginRoot, "config/nightshift-rules-template.json"), "utf8"));
     for (const name of ["night", "day"]) {
-      await file(`shifts/${name}/punch-list.md`, LIST);
+      await list(name, LIST);
       await file(`shifts/${name}/inbox/snag-log.md`, "# Snag Log\n\n---\n\n- the switch sticks · seen twice\n");
       await file(`shifts/${name}/inbox/decisions/colour-ab12.md`, `---\nkind: decision\nshift: ${name}\nitem: Item 3\nstatus: open\ncreated: 2026-12-11 01:00\n---\n# Which colour?\n\nWarm or cold?\n`);
       await file(`shifts/${name}/runtime/.ended`, `shiftId=${name === "night" ? "abcdef0123456789" : "bbcdef0123456789"}\nshiftName=${name}\n`);
@@ -109,7 +111,7 @@ describe("a project's filed, paused and condensed shifts over HTTP", () => {
   });
 
   it("counts what waits in each live shift, at work or finished, until it is answered or closed", async () => {
-    await file("shifts/dawn/punch-list.md", LIST);
+    await list("dawn", LIST);
     await file("shifts/dawn/runtime/.shift-armed", "");
     const decision = (status: string) => file("shifts/dawn/inbox/decisions/shade-cd34.md", `---\nkind: decision\nshift: dawn\nitem: Item 3\nstatus: ${status}\ncreated: 2026-12-11 01:00\n---\n# Which shade?\n\nDark or light?\n`);
     const snag = (end: string) => file("shifts/dawn/inbox/snag-log.md", `# Snag Log\n\n---\n\n- the lamp flickers · seen once${end}\n`);
@@ -136,8 +138,7 @@ describe("a project's filed, paused and condensed shifts over HTTP", () => {
     expect(refusals[1]).not.toContain("cc33");
     expect(refusals[2]).not.toContain("ab12");
     expect((await call(app, `${shifts()}/day/file`, { items: [{ id: "cc33", becomes: "later" }] })).status).toBe(400);
-    const list = await readFile(join(project, ".nightshift/shifts/day/punch-list.md"), "utf8");
-    expect(list).toBe(LIST);
+    expect(await readList(join(project, ".nightshift/shifts/day"))).toBe(LIST);
   });
 
   it("closes an item without a draft, and files a decision answered first with its answer instead of carrying it", async () => {
@@ -153,10 +154,10 @@ describe("a project's filed, paused and condensed shifts over HTTP", () => {
   });
 
   it("says what archiving each live shift carries, archives a finished one whole, and refuses one at work until it is stopped", async () => {
-    await file("shifts/dusk/punch-list.md", LIST.replace("- [ ] **3.", "- [x] **3."));
+    await list("dusk", LIST.replace("- [ ] **3.", "- [x] **3."));
     await file("shifts/dusk/inbox/snag-log.md", "# Snag Log\n\n---\n\n- the dimmer hums · seen once\n");
     await file("shifts/dusk/runtime/.ended", "shiftId=cbcdef0123456789\nshiftName=dusk\n");
-    await file("shifts/dawn/punch-list.md", LIST);
+    await list("dawn", LIST);
     await file("shifts/dawn/runtime/.shift-armed", "");
     const live = (await read<ShiftsResponse>(shifts())).shifts;
     const leaves = (id: string) => live.find((shift) => shift.id === id)?.leaves;
@@ -178,15 +179,15 @@ describe("a project's filed, paused and condensed shifts over HTTP", () => {
     expect(detail.carried.map((record) => record.kind)).toEqual([CARRIED_KINDS.snag]);
   });
 
-  it("archives a shift whose items are all done and that nobody ended once it is stopped, which leaves it no pause to go on from", async () => {
-    await file("shifts/dusk/punch-list.md", LIST.replace("- [ ] **3.", "- [x] **3."));
+  it("archives a shift whose items are all done and that nobody works on once it is stopped, which leaves it no pause to go on from", async () => {
+    await list("dusk", LIST.replace("- [ ] **3.", "- [x] **3."));
     await file("shifts/dusk/runtime/.shift-armed", "");
     expect((await call(app, `${shifts()}/dusk/file`, {})).status).toBe(409);
     expect((await call(app, `${shifts()}/dusk/stop`, {})).status).toBe(200);
     const stopped = (await read<ShiftsResponse>(shifts())).shifts.find((shift) => shift.id === "dusk");
-    expect(stopped).toMatchObject({ state: SHIFT_STATES.stopped, open: 0, pause: null, leaves: { items: [] } });
+    expect(stopped).toMatchObject({ state: SHIFT_STATES.ended, open: 0, pause: null, leaves: { items: [] } });
     const filed = await call(app, `${shifts()}/dusk/file`, {});
-    // Nobody ended it, so its folder in the Archive is named by its punch list.
+    // Its folder in the Archive is named by its punch list.
     expect([filed.status, await filed.json()]).toEqual([200, { outcome: "filed", shiftId: "light-the-hall~light-the-hall" }]);
   });
 
@@ -199,7 +200,7 @@ describe("a project's filed, paused and condensed shifts over HTTP", () => {
     expect(await preview()).toMatchObject({ candidates: [], protected: [{ why: "referenced" }] });
     for (const folder of ["inbox", "staging"]) await removeFolder(join(project, ".nightshift", folder));
     const [night] = (await preview()).candidates;
-    expect(night?.contents.some((one) => one.endsWith("punch-list.md"))).toBe(true);
+    expect(night?.contents.some((one) => one.endsWith(CONTRACT))).toBe(true);
     const done = await call(app, path, { condensed: true, approved: [{ path: night?.path, fingerprint: night?.fingerprint }] });
     expect(await done.json()).toMatchObject({ removed: [{ path: night?.path }], skipped: [] });
     expect(existsSync(join(project, ".nightshift/archive/night"))).toBe(false);

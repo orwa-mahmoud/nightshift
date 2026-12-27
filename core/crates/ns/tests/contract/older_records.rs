@@ -19,7 +19,9 @@ const INCOMPLETE: i32 = 4;
 const CHOOSE: i32 = 3;
 
 fn list(title: &str, item: &str, record: &str) -> String {
-    format!("# Punch List — {title}\n\n## Gates\n\n## Plan\n\n{record}\n## Items\n\n- [x] **1. {item}.** <!-- id: aa11 -->\n")
+    let end = if record.is_empty() { "" } else { "\n" };
+    let record = record.trim_end();
+    format!("# Punch List — {title}\n\n## Gates\n\n## Plan\n\n{record}{end}{end}## Items\n\n- [x] **1. {item}.** <!-- id: aa11 -->\n")
 }
 
 /// The plan as it was before Start gave its items their ids.
@@ -51,7 +53,7 @@ fn book_at(at: &str) -> String {
 /// beside a discussion of something else.
 fn filed(name: &str) -> Fixture {
     let f = Fixture::new(name);
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("rules.json", "{}\n");
     f.file("archive/night/.shift-id", "abcdef0123456789\n");
     f.file("archive/night/punch-list.md", &list("Night", "One", NIGHT));
@@ -543,7 +545,7 @@ fn what_a_stopped_filing_left_half_written_is_settled_by_the_next_command() {
     let gone = "999999999";
     let older = "staging/records/night.md";
     let part = format!("archive/night/.plan-record.md.{gone}.part");
-    let earlier = format!("archive/night/.punch-list.md.{gone}");
+    let earlier = format!("archive/night/.contract.md.{gone}");
     let was = format!("staging/records/.night.md.{gone}.was");
     let next = format!("staging/records/.night.md.{gone}.next");
     let stopped = |name: &str| {
@@ -553,7 +555,11 @@ fn what_a_stopped_filing_left_half_written_is_settled_by_the_next_command() {
         f.file(&was, &history());
         f.file(&next, "");
         f.file(&part, &history()[..20]);
-        f.file(&earlier, &read(&f, "archive/night/punch-list.md"));
+        let contract = state(&f).join("archive/night/contract.md");
+        f.file(
+            &earlier,
+            &fs::read_to_string(contract).expect("the contract"),
+        );
         // Named alike, and nobody's copy.
         f.file("inbox/.notes.2024", "mine\n");
         f.file("inbox/.env.2024.part", "mine\n");
@@ -605,7 +611,13 @@ fn what_a_stopped_filing_left_half_written_is_settled_by_the_next_command() {
 fn a_migration_moves_a_started_plans_record_and_names_the_rest() {
     for home in ["runs/night", "archive/2026-12-01/runs/night"] {
         let f = filed("older-migrate");
+        // Layout 3 keeps a list in one file.
+        let night = state(&f).join("archive/night");
+        let text = read(&f, "archive/night/punch-list.md");
         f.file("state-version", "3\n");
+        fs::remove_file(night.join("contract.md")).expect("the contract goes");
+        fs::remove_dir_all(night.join("items")).expect("the items go");
+        fs::write(night.join("punch-list.md"), text).expect("the one file");
         fs::rename(state(&f).join("archive/night"), state(&f).join("night")).expect("set aside");
         fs::create_dir_all(state(&f).join(home)).expect("a folder");
         fs::remove_dir(state(&f).join(home)).expect("free");
@@ -651,7 +663,7 @@ fn migration_ends(f: &Fixture) -> String {
 #[test]
 fn a_migration_that_moves_nothing_still_says_what_is_left() {
     let f = Fixture::new("older-left");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("rules.json", "{}\n");
     f.file("archive/night/.shift-id", "abcdef0123456789\n");
     f.file("archive/night/punch-list.md", &list("Night", "One", NIGHT));

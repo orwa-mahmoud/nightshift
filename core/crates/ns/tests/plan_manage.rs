@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+mod lists;
+
 struct Place(PathBuf);
 
 impl Drop for Place {
@@ -15,7 +17,7 @@ impl Drop for Place {
     }
 }
 
-const PLAN: &str = "# Punch List — Later\n\nBe careful.\n\n## Items\n\n- [ ] **1. Lamp.** <!-- id: aa11 -->\n  - See [the sketch](../../inbox/sketch.md).\n- [ ] **2. Door.** <!-- id: bb22 -->\n";
+const PLAN: &str = "# Punch List — Later\n\nBe careful.\n\n## Items\n\n- [ ] **1. Lamp.** <!-- id: aa11 -->\n  - See [the sketch](../../inbox/sketch.md).\n\n- [ ] **2. Door.** <!-- id: bb22 -->\n";
 const IDENTITY: &str = "id=0011223344556677\ncreated=2026-11-02T08:30:00Z\n";
 const SCHEDULE: &str = "schedules/morning-wxyz.md";
 
@@ -24,7 +26,7 @@ impl Place {
         let root =
             std::env::temp_dir().join(format!("nightshift-plan-{name}-{}", std::process::id()));
         let place = Self(root);
-        place.file("state-version", "4\n");
+        place.file("state-version", "5\n");
         place.file("plans/later/punch-list.md", PLAN);
         place.file("plans/later/.plan-id", IDENTITY);
         place.file(
@@ -45,11 +47,11 @@ impl Place {
 
     fn file(&self, rel: &str, text: &str) {
         std::fs::create_dir_all(self.at(rel).parent().unwrap()).unwrap();
-        std::fs::write(self.at(rel), text).unwrap();
+        lists::write_record(self.at(rel), text).unwrap();
     }
 
     fn read(&self, rel: &str) -> String {
-        std::fs::read_to_string(self.at(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
+        lists::read_record(self.at(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
     }
 
     fn ns(&self, args: &[&str]) -> (i32, String) {
@@ -107,7 +109,7 @@ fn a_plan_with_no_date_of_its_own_keeps_the_earliest_its_files_show_when_it_is_r
     place.file("plans/later/.plan-id", "id=0011223344556677\n");
     place.file("plans/later/discussion.md", "# Discussion\n");
     let day = Duration::from_hours(24);
-    date(&place.at("plans/later/punch-list.md"), UNIX_EPOCH + 2 * day);
+    date(&place.at("plans/later/contract.md"), UNIX_EPOCH + 2 * day);
     date(&place.at("plans/later/discussion.md"), UNIX_EPOCH + day);
     let (code, said) = place.ns(&["rename", "later", "--to", "Bright house"]);
     assert_eq!(code, 0, "{said}");
@@ -142,7 +144,7 @@ fn a_deleted_plan_leaves_its_open_items_as_drafts() {
     let place = Place::new("delete");
     let (code, said) = place.ns(&["delete", "later", "--drafts"]);
     assert_eq!(code, 2, "a schedule starts it: {said}");
-    assert!(place.at("plans/later/punch-list.md").is_file());
+    assert!(place.at("plans/later/contract.md").is_file());
     std::fs::remove_file(place.at(SCHEDULE)).unwrap();
     let (code, said) = place.ns(&["delete", "later", "--drafts"]);
     assert_eq!(code, 0, "{said}");
@@ -258,7 +260,7 @@ fn two_titles_never_share_a_folder() {
         let (code, said) = place.verb("plan-new", &["--name", title]);
         assert_eq!(code, 0, "{said}");
         assert!(
-            said.ends_with(&format!("plans/{folder}/punch-list.md\n")),
+            said.ends_with(&format!("plans/{folder}/contract.md\n")),
             "{said}"
         );
     }
@@ -283,7 +285,7 @@ fn a_plan_an_earlier_release_named_is_found_and_its_links_follow_its_new_folder(
     place.file("plans/2/punch-list.md", &list("План 2"));
     place.file(
         "inbox/sketch.md",
-        "[menu](../plans/caf-menu/punch-list.md) [plan](../plans/2)\n",
+        "[menu](../plans/caf-menu/contract.md) [plan](../plans/2)\n",
     );
     for title in ["Cafe\u{301} menu", "План 2"] {
         let (code, said) = place.verb("plan-new", &["--name", title]);
@@ -296,9 +298,9 @@ fn a_plan_an_earlier_release_named_is_found_and_its_links_follow_its_new_folder(
     }
     assert_eq!(
         place.read("inbox/sketch.md"),
-        "[menu](../plans/café-menu/punch-list.md) [plan](../plans/план-2)\n"
+        "[menu](../plans/café-menu/contract.md) [plan](../plans/план-2)\n"
     );
-    assert!(place.at("plans/план-2/punch-list.md").is_file());
+    assert!(place.at("plans/план-2/contract.md").is_file());
 }
 
 #[test]
@@ -318,7 +320,7 @@ fn a_plan_that_is_gone_never_gives_its_name_to_another() {
     assert_eq!(place.ns(&["delete", "fix-api"]).0, 2);
     let (code, said) = place.ns(&["duplicate", "fix-api", "--to", "Copy"]);
     assert_eq!(code, 0, "{said}");
-    assert!(place.at("plans/copy/punch-list.md").is_file());
+    assert!(place.at("plans/copy/contract.md").is_file());
 }
 
 #[test]
@@ -332,7 +334,7 @@ fn leaving_the_plan_room_gives_no_plan_a_folder_another_has_just_left() {
     place.file("plans/план/punch-list.md", &list("Другой план"));
     place.file(
         "inbox/sketch.md",
-        "[c](../plans/c) [c++](../plans/c-2) [a](../plans/a) [b](../plans/b) [p](../plans/%D0%BF%D0%BB%D0%B0%D0%BD/punch-list.md)\n",
+        "[c](../plans/c) [c++](../plans/c-2) [a](../plans/a) [b](../plans/b) [p](../plans/%D0%BF%D0%BB%D0%B0%D0%BD/contract.md)\n",
     );
     for verb in ["plan-enter", "plan-exit"] {
         let (code, said) = place.verb(verb, &[]);
@@ -340,7 +342,7 @@ fn leaving_the_plan_room_gives_no_plan_a_folder_another_has_just_left() {
     }
     assert_eq!(
         place.read("inbox/sketch.md"),
-        "[c](../plans/rust) [c++](../plans/c-2) [a](../plans/b-2) [b](../plans/a-2) [p](../plans/другой-план/punch-list.md)\n"
+        "[c](../plans/rust) [c++](../plans/c-2) [a](../plans/b-2) [b](../plans/a-2) [p](../plans/другой-план/contract.md)\n"
     );
 }
 

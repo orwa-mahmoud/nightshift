@@ -32,7 +32,7 @@ pub(crate) fn picks_up(site: &nightshift_infra::site::Site) -> bool {
     let list = site
         .path("punch-list")
         .filter(|p| p.is_file())
-        .and_then(|p| fs::read_to_string(p).ok());
+        .and_then(|p| nightshift_infra::punch_file::read(&p).ok());
     let open_now = list.as_deref().map_or(0, |t| count_boxes(t, ' '));
     let plain = |key: &str| site.path(key).is_some_and(|p| state_dir::is_plain_file(&p));
     if plain("ended") {
@@ -60,7 +60,7 @@ impl Main<'_> {
         self.site
             .path("punch-list")
             .filter(|p| p.is_file())
-            .and_then(|p| fs::read_to_string(p).ok())
+            .and_then(|p| nightshift_infra::punch_file::read(&p).ok())
     }
 
     pub(super) fn ended_id(&self) -> String {

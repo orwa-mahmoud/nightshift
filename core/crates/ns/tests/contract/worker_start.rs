@@ -13,7 +13,7 @@ use crate::support::{Fixture, POLICY};
 #[test]
 fn a_background_worker_runs_detached_and_records_its_end() {
     let f = Fixture::new("worker-start");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file(
         "shifts/night/punch-list.md",
         "# Punch List — night\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n",
@@ -48,7 +48,7 @@ fn a_background_worker_runs_detached_and_records_its_end() {
     let deadline = Instant::now() + Duration::from_secs(10);
     let mut text = String::new();
     while Instant::now() < deadline {
-        text = std::fs::read_to_string(&result).unwrap_or_default();
+        text = crate::support::read_record(&result).unwrap_or_default();
         if text.contains("ended=") {
             break;
         }
@@ -62,12 +62,12 @@ fn a_background_worker_runs_detached_and_records_its_end() {
         text.contains("\nexit=0\n") && text.contains("\nended="),
         "{text}"
     );
-    let log = echoed(&std::fs::read_to_string(&out).expect("the worker's output"));
+    let log = echoed(&crate::support::read_record(&out).expect("the worker's output"));
     assert!(
         log.contains("worker said --model opus --effort high resume the list"),
         "{log}"
     );
-    let lease = std::fs::read_to_string(
+    let lease = crate::support::read_record(
         f.project
             .join(".nightshift/shifts/night/runtime/.shift-lease"),
     )
@@ -102,7 +102,7 @@ fn launched(
 /// The shift `night`, its one item done, with no rules file yet.
 fn night(name: &str) -> Fixture {
     let f = Fixture::new(name);
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file(
         "shifts/night/punch-list.md",
         "# Punch List — night\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n",
@@ -136,7 +136,7 @@ fn handed(f: &Fixture, host: &str, model: &str, effort: &str, extra: &[String]) 
     let deadline = Instant::now() + Duration::from_secs(10);
     let mut log = String::new();
     while Instant::now() < deadline {
-        log = std::fs::read_to_string(&out).unwrap_or_default();
+        log = crate::support::read_record(&out).unwrap_or_default();
         if log.contains("resume the list") {
             break;
         }
@@ -178,7 +178,8 @@ fn stand_in_program(f: &Fixture, name: &str) -> std::path::PathBuf {
     #[cfg(unix)]
     crate::agents_gone::stand_in(f, &program, "echo \"$@\"\n");
     #[cfg(windows)]
-    std::fs::write(bin.join(format!("{name}.cmd")), "@echo off\r\necho %*\r\n").expect("a CLI");
+    crate::support::write_record(bin.join(format!("{name}.cmd")), "@echo off\r\necho %*\r\n")
+        .expect("a CLI");
     program
 }
 
@@ -302,7 +303,8 @@ fn the_shifts_own_selection_turns_on_one_the_team_leaves_off() {
 fn a_linked_team_rules_file_gives_the_worker_its_tools() {
     let f = night("tools-linked-rules");
     let shared = f.project.join("shared-rules.json");
-    std::fs::write(&shared, watched(&f, "claude", SELECTION_ON)).expect("the shared rules");
+    crate::support::write_record(&shared, watched(&f, "claude", SELECTION_ON))
+        .expect("the shared rules");
     crate::support::symlink(&shared, &f.project.join(".nightshift/rules.json"));
     let claude = handed(&f, "claude", "", "", &[]);
     assert!(
@@ -316,7 +318,7 @@ pub(crate) const SKILL_ADDED: &str = "tools added for a worker on the claude hos
 
 /// What the shift log of `f`'s shift `night` says.
 fn shift_log(f: &Fixture) -> String {
-    std::fs::read_to_string(
+    crate::support::read_record(
         f.project
             .join(".nightshift/shifts/night/runtime/shift-log.md"),
     )
@@ -508,7 +510,7 @@ fn ends(code: u8) -> String {
 /// worker, and wait for the trampoline to record its end.
 fn agent_worker(name: &str, agent: &str) -> Fixture {
     let f = Fixture::new(name);
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file(
         "shifts/night/punch-list.md",
         "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n",
@@ -544,7 +546,7 @@ fn agent_worker(name: &str, agent: &str) -> Fixture {
         .join(".nightshift/shifts/night-h1/runtime/worker-result");
     let deadline = Instant::now() + Duration::from_secs(10);
     while Instant::now() < deadline
-        && !std::fs::read_to_string(&result)
+        && !crate::support::read_record(&result)
             .unwrap_or_default()
             .contains("ended=")
     {
@@ -559,7 +561,7 @@ fn an_agent_whose_worker_finishes_is_clocked_out_to_its_parent() {
     let run = f.project.join(".nightshift/shifts/night-h1/runtime");
     assert!(run.join(".ended").is_file(), "the agent ended");
     assert!(!run.join(".shift-armed").exists(), "the agent is disarmed");
-    let parent_log = std::fs::read_to_string(
+    let parent_log = crate::support::read_record(
         f.project
             .join(".nightshift/shifts/night/runtime/shift-log.md"),
     )
@@ -574,7 +576,7 @@ fn an_agent_whose_worker_finishes_is_clocked_out_to_its_parent() {
 fn an_agent_whose_worker_fails_stays_open() {
     let f = agent_worker("worker-agent-failed", &ends(1));
     let run = f.project.join(".nightshift/shifts/night-h1/runtime");
-    let result = std::fs::read_to_string(run.join("worker-result")).unwrap_or_default();
+    let result = crate::support::read_record(run.join("worker-result")).unwrap_or_default();
     assert!(result.contains("\nexit=1\n"), "{result}");
     assert!(
         !run.join(".ended").exists(),
@@ -590,7 +592,7 @@ fn an_agent_whose_worker_fails_stays_open() {
 /// holds what the worker wrote.
 fn over_after_its_worker(name: &str, items: &str) -> bool {
     let f = Fixture::new(name);
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file(
         "shifts/night/punch-list.md",
         &format!("# Punch List — night\n\n## Items\n\n{items}"),
@@ -607,8 +609,8 @@ fn over_after_its_worker(name: &str, items: &str) -> bool {
     let at = |key: &str| site.path(key).expect("the layout keeps it");
     let out = at("worker-output");
     std::fs::create_dir_all(out.parent().expect("a folder")).expect("the shift's folder");
-    std::fs::write(at("armed"), "").expect("the shift is armed");
-    std::fs::write(at("shift-policy"), POLICY).expect("the shift's policy");
+    crate::support::write_record(at("armed"), "").expect("the shift is armed");
+    crate::support::write_record(at("shift-policy"), POLICY).expect("the shift's policy");
     let spec = Spec {
         ns: std::path::Path::new(env!("CARGO_BIN_EXE_ns")),
         host: "cursor",
@@ -626,10 +628,10 @@ fn over_after_its_worker(name: &str, items: &str) -> bool {
     start_background(&site, &spec).expect("the worker starts");
     let deadline = Instant::now() + Duration::from_secs(10);
     while Instant::now() < deadline {
-        let result = std::fs::read_to_string(at("worker-result")).unwrap_or_default();
+        let result = crate::support::read_record(at("worker-result")).unwrap_or_default();
         if result.contains("\nended=") {
             let over = at("ended").is_file() && !at("armed").exists();
-            let log = std::fs::read_to_string(at("shift-log")).unwrap_or_default();
+            let log = crate::support::read_record(at("shift-log")).unwrap_or_default();
             assert!(!over || !log.contains("failed"), "{log}");
             return over;
         }
@@ -710,7 +712,7 @@ fn mixed_hosts(name: &str, on: bool) -> Fixture {
     crate::support::copy_tree(&crate::support::plugin_root(), &copy, &|_| false);
     std::fs::create_dir_all(copy.join("bin")).expect("the core's folder");
     crate::support::symlink(env!("CARGO_BIN_EXE_ns").as_ref(), &copy.join("bin/ns"));
-    std::fs::write(
+    crate::support::write_record(
         home.join(".codex/config.toml"),
         "[plugins.\"nightshift@nightshift\"]\nenabled = true\n",
     )
@@ -729,14 +731,15 @@ fn mixed_hosts(name: &str, on: bool) -> Fixture {
 #[cfg(unix)]
 pub(crate) fn turn_tool_selection_on(f: &Fixture) {
     let rules = f.project.join(".nightshift/rules.json");
-    let text = std::fs::read_to_string(&rules).expect("the rules");
+    let text = crate::support::read_record(&rules).expect("the rules");
     let off = "\"enabled\": false,\n";
     assert_eq!(
         text.matches(off).count(),
         2,
         "the template's two selections"
     );
-    std::fs::write(&rules, text.replace(off, "\"enabled\": true,\n")).expect("turned on");
+    crate::support::write_record(&rules, text.replace(off, "\"enabled\": true,\n"))
+        .expect("turned on");
 }
 
 /// `ns` on the shift `night`, with the stand-ins first on the `PATH`.
@@ -763,7 +766,7 @@ fn recorded(f: &Fixture, cli: &str, shift: &str) -> Vec<String> {
         assert!(Instant::now() < deadline, "{cli} never worked {shift}");
         std::thread::sleep(Duration::from_millis(100));
     }
-    std::fs::read_to_string(&file)
+    crate::support::read_record(&file)
         .expect("its command line")
         .lines()
         .map(str::to_owned)
@@ -855,7 +858,7 @@ fn kept(f: &Fixture, shift: &str, key: &str) -> std::path::PathBuf {
 fn worker_ended(f: &Fixture, shift: &str) {
     let result = kept(f, shift, "worker-result");
     let deadline = Instant::now() + Duration::from_secs(20);
-    while !std::fs::read_to_string(&result)
+    while !crate::support::read_record(&result)
         .unwrap_or_default()
         .contains("\nended=")
     {
@@ -881,7 +884,9 @@ sleep 3
 fn parked_saying(f: &Fixture, shift: &str, words: &str) -> Vec<String> {
     std::fs::read_dir(kept(f, shift, "parked"))
         .expect("the parked notices")
-        .map(|entry| std::fs::read_to_string(entry.expect("a notice").path()).unwrap_or_default())
+        .map(|entry| {
+            crate::support::read_record(entry.expect("a notice").path()).unwrap_or_default()
+        })
         .filter(|text| text.contains(words))
         .collect()
 }
@@ -912,7 +917,7 @@ fn an_agent_resumed_after_the_team_rules_go_missing_is_started_with_the_last_rul
         again.windows(23).any(|w| w == EVERY_CODEX_FAMILY_OFF),
         "{again:?}"
     );
-    let log = std::fs::read_to_string(kept(&f, agent, "shift-log")).expect("the shift log");
+    let log = crate::support::read_record(kept(&f, agent, "shift-log")).expect("the shift log");
     let broke = "rules.json could not be read (missing); the shift keeps the last rules that read correctly";
     assert_eq!(log.matches(broke).count(), 1, "{log}");
     let notices = parked_saying(&f, agent, "rules.json broke (missing)");

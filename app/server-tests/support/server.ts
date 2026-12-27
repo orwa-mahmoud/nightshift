@@ -188,6 +188,20 @@ export const call = (server: RunningServer, path: string, body?: unknown): Promi
 /** How long a watch on macOS can take to start; a change in that moment is not reported. */
 export const WATCH_START_MS = 300;
 
+/**
+ * Makes the change `write` until `event` is heard. A busy computer starts the watch late, and what
+ * was written before that is part of what the app finds rather than a change it tells.
+ */
+export const heardOnceWritten = async <T>(event: Promise<T>, write: () => Promise<unknown>): Promise<T> => {
+  const heard = { yet: false };
+  void event.then(() => { heard.yet = true; });
+  while (!heard.yet) {
+    await write();
+    await Promise.race([event, new Promise((resolve) => setTimeout(resolve, WATCH_START_MS))]);
+  }
+  return event;
+};
+
 /** Open the live stream and resolve with the first event that matches. */
 export const nextEvent = (server: RunningServer, matches: (event: AppEvent) => boolean) =>
   new Promise<{ event: Promise<AppEvent>; close: () => void }>((ready, fail) => {
@@ -221,9 +235,7 @@ export const nextEvent = (server: RunningServer, matches: (event: AppEvent) => b
  */
 export const followed = async (server: RunningServer, file: string, log: string): Promise<void> => {
   const heard = await nextEvent(server, (event) => event.type === EVENT_TYPES.recordsChanged && event.paths.includes(log));
-  await new Promise((resolve) => setTimeout(resolve, WATCH_START_MS));
-  await appendFile(file, "\n");
-  await heard.event;
+  await heardOnceWritten(heard.event, () => appendFile(file, "\n"));
   heard.close();
 };
 

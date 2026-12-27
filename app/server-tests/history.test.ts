@@ -6,6 +6,7 @@ import { API_PATHS, ERROR_CODES } from "../contracts/api.js";
 import type { ProjectHistory, UsageOverview } from "../contracts/history.js";
 import { SHIFT_PATHS, type ShiftsResponse } from "../contracts/shifts.js";
 import { call, projectIdOf, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
+import { writeList } from "./support/lists.js";
 
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
 
@@ -76,7 +77,7 @@ describe("history and usage over HTTP", () => {
     const archive = join(project, ".nightshift", "archive");
     const second = join(archive, "2026-08-01", "runs", "second");
     await mkdir(second, { recursive: true });
-    await writeFile(join(second, "punch-list.md"), "# Punch List — Second of the day\n\n## Items\n\n- [x] **1. Wire it.** <!-- id: w1re -->\n");
+    await writeList(second, "# Punch List — Second of the day\n\n## Items\n\n- [x] **1. Wire it.** <!-- id: w1re -->\n");
     await writeFile(join(second, ".shift-id"), "cc22\n");
     const entry = (title: string, id: string | null) => `\n## 2026-08-01 — ${title}\n\nOutcome: 1/1 ticked\n${id === null ? "" : `Host: claude · shift ${id}\n`}`;
     const read = async () => ((await (await call(app, API_PATHS.projectHistory.replace(":projectId", projectIdOf(project)))).json()) as ProjectHistory).entries.map(({ title, records }) => [title, records]);

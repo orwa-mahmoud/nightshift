@@ -23,6 +23,9 @@ pub(super) fn item_json(i: &ShiftItem, own: &[String]) -> Value {
         "closing": i.closing.map(shift_actions::closing_word),
         "criteria": i.criteria, "builder": i.worker.as_ref().map(super::super::plans::seat_json),
     });
+    if let Some(path) = &i.path {
+        out["path"] = json!(path);
+    }
     let sections = plan_edit::item_sections(&i.body, own);
     if !sections.is_empty() {
         out["sections"] = sections
