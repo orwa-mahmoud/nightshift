@@ -39,28 +39,35 @@
       "root": 0,
       "path": ".nightshift/plans/later-work/README.md",
       "bytes": {
-        "text": "# Later work\n\n- Items: 0 done, 2 total\n\n[Contract](contract.md): the rules, the settings and the gates.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [Do it later?](items/01-do-it-later-mt2o.md) | open |  |\n| [Another later?](items/02-another-later-t6te.md) | open |  |\n"
+        "text": "# Later work\n\n- Items: 0 done, 2 total\n\n[Contract](contract.md): the rules, the settings and the gates.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [Do it later?](items/01-do-it-later-ujxs.md) | open |  |\n| [Another later?](items/02-another-later-ii7w.md) | open |  |\n"
       }
     },
     {
       "root": 0,
-      "path": ".nightshift/plans/later-work/items/01-do-it-later-mt2o.md",
+      "path": ".nightshift/plans/later-work/items/01-do-it-later-ujxs.md",
       "bytes": {
-        "text": "# Do it later?\n\n<!-- nightshift:nav -->\n[Home](../README.md) · [Contract](../contract.md) · [Another later? →](02-another-later-t6te.md)\n<!-- /nightshift:nav -->\n\n- [ ] Done <!-- id: mt2o -->\n\n- Some context.\n- Decision: [tt44](../../../shifts/night/inbox/decisions/later-tt44.md)\n"
+        "text": "# Do it later?\n\n<!-- nightshift:nav -->\n[Home](../README.md) · [Contract](../contract.md) · [Another later? →](02-another-later-ii7w.md)\n<!-- /nightshift:nav -->\n\n- [ ] Done <!-- id: ujxs -->\n\n- Some context.\n- Decision: [tt44](../../../shifts/night/inbox/decisions/later-tt44.md)\n"
       }
     },
     {
       "root": 0,
-      "path": ".nightshift/plans/later-work/items/02-another-later-t6te.md",
+      "path": ".nightshift/plans/later-work/items/02-another-later-ii7w.md",
       "bytes": {
-        "text": "# Another later?\n\n<!-- nightshift:nav -->\n[Home](../README.md) · [Contract](../contract.md) · [← Do it later?](01-do-it-later-mt2o.md)\n<!-- /nightshift:nav -->\n\n- [ ] Done <!-- id: t6te -->\n\n- Some context.\n  **Note:** Same plan.\n- Decision: [uu55](../../../shifts/night/inbox/decisions/again-uu55.md)\n"
+        "text": "# Another later?\n\n<!-- nightshift:nav -->\n[Home](../README.md) · [Contract](../contract.md) · [← Do it later?](01-do-it-later-ujxs.md)\n<!-- /nightshift:nav -->\n\n- [ ] Done <!-- id: ii7w -->\n\n- Some context.\n  **Note:** Same plan.\n- Decision: [uu55](../../../shifts/night/inbox/decisions/again-uu55.md)\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/inbox/decisions/again-uu55.md",
       "bytes": {
-        "text": "---\nkind: decision\nrun: night\nstatus: follow-up\ncreated: 2026-12-10 09:00 (UTC+04:00)\nby: Ana\nanswered: 2026-12-12 02:20 (UTC+04:00)\n---\n# Another later?\n\n<!-- nightshift:nav -->\n[Index](../../../../decisions.md) · [In Later work](../../../../plans/later-work/items/02-another-later-t6te.md)\n<!-- /nightshift:nav -->\n\nSome context.\n\n## Answer\n\nfollow-up by Ana\n\nSame plan.\n\n[Later work](../../../../plans/later-work/items/02-another-later-t6te.md)\n"
+        "text": "---\nkind: decision\nrun: night\nstatus: follow-up\ncreated: 2026-12-10 09:00 (UTC+04:00)\nby: Ana\nanswered: 2026-12-12 03:12 (UTC+04:00)\n---\n# Another later?\n\n<!-- nightshift:nav -->\n[Index](../../../../decisions.md) · [In Later work](../../../../plans/later-work/items/02-another-later-ii7w.md)\n<!-- /nightshift:nav -->\n\nSome context.\n\n## Answer\n\nfollow-up by Ana\n\nSame plan.\n\n[Later work](../../../../plans/later-work/items/02-another-later-ii7w.md)\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/inbox/messages.md",
+      "bytes": {
+        "text": "# Messages\n\n## Owner · 2026-12-12 03:12:09 (UTC+04:00)\n\nAnswer to the decision 'Which database?' (qq11): approved. Your default stands: there is nothing to rework.\n\n## Owner · 2026-12-12 03:12:09 (UTC+04:00)\n\nAnswer to the decision 'Ship it?' (rr22): rejected. Not this week. This answer came after the default was applied: it is a follow-up. Rework what the default touched where the answer differs, and say so in the item's receipt.\n\n## Owner · 2026-12-12 03:12:10 (UTC+04:00)\n\nAnswer to the decision 'Rename the flag?' (ss33): ignored. Your default stands: there is nothing to rework.\n\n## Owner · 2026-12-12 03:12:10 (UTC+04:00)\n\nAnswer to the decision 'Do it later?' (tt44): follow-up. This answer came after the default was applied: it is a follow-up. Rework what the default touched where the answer differs, and say so in the item's receipt.\n\n## Owner · 2026-12-12 03:12:10 (UTC+04:00)\n\nAnswer to the decision 'Another later?' (uu55): follow-up. Same plan. This answer came after the default was applied: it is a follow-up. Rework what the default touched where the answer differs, and say so in the item's receipt.\n"
       }
     },
     {

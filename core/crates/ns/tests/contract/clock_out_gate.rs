@@ -711,6 +711,23 @@ fn a_done_shift_ends_only_once_its_ticked_items_closing_records_are_there() {
     }
 }
 
+/// What the owner wrote after the shift's last tool call is heard before the shift ends: the stop is
+/// held once with the words, and the next one ends it.
+#[test]
+fn a_done_shift_hears_the_owners_last_message_before_it_ends() {
+    let f = Fixture::new("gate-last-message");
+    done_shift(&f, case("both-settings-off"), &one_ticked());
+    f.file(
+        "shifts/night/inbox/messages.md",
+        "# Messages\n\n## Owner · 2026-12-28 03:00:00 (UTC+04:00)\n\nUse the second store.\n",
+    );
+    let held = stop_answer(&f).expect("the stop is held");
+    assert!(held.contains("Use the second store."), "{held}");
+    assert!(!ended(&f));
+    assert_eq!(stop_answer(&f), None);
+    assert!(ended(&f));
+}
+
 /// A copy of the shift's folder, made while it was at work, never holds the conversation of the
 /// shift that ended; another shift of the same conversation still does.
 #[test]

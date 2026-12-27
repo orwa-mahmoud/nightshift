@@ -741,6 +741,13 @@ fn clock_out_done(gate: &Gate<'_>) -> Answer {
         return answer;
     }
     if !gate.deadline_passed() {
+        let messages = pulse::last_messages(&gate.site);
+        if !messages.is_empty() {
+            gate.log(
+                "the owner wrote as the shift was ending — the done clock-out is held once for it",
+            );
+            return Answer::Hold(messages);
+        }
         if let Some(hold) = worktree_choice::before_the_end(&gate.site) {
             gate.log(
                 "a merged worktree waits for a decision — the done clock-out is held once for it",

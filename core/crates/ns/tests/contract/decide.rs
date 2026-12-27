@@ -37,9 +37,10 @@ fn site(f: &Fixture) {
 }
 
 fn normal(text: &str) -> String {
-    let time =
-        Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} \(UTC[+-][0-9]{2}:[0-9]{2}\)")
-            .expect("compiles");
+    let time = Regex::new(
+        r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}(:[0-9]{2})? \(UTC[+-][0-9]{2}:[0-9]{2}\)",
+    )
+    .expect("compiles");
     let id = Regex::new(r"<!-- id: [a-z0-9]{4} -->").expect("compiles");
     let linked = Regex::new(r"\.md#[a-z0-9]{4}\)").expect("compiles");
     let text = linked.replace_all(text, ".md#<id>)");

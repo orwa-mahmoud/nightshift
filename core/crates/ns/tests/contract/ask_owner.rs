@@ -153,6 +153,45 @@ fn in_default_mode_a_parked_decision_is_as_it_always_was() {
     assert!(!tick(&site).contains("Which store?"));
 }
 
+/// A shift that goes on with its defaults hears each answer while it works, once, and is told to
+/// rework what the default touched, also for a reject; a default that was approved asks for nothing.
+#[test]
+fn in_default_mode_an_answer_reaches_the_working_shift_as_a_follow_up() {
+    let f = Fixture::new("ask-default-answer");
+    let site = site_with(&f, "{\"mode\": \"default\"}");
+    f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\nclaude\n");
+    let answers = [
+        (
+            "Which store?",
+            "answer",
+            "Use the second one.",
+            "Rework what the default touched",
+        ),
+        (
+            "Which font?",
+            "reject",
+            "Too thin.",
+            "Rework what the default touched",
+        ),
+        ("Which colour?", "approve", "", "Your default stands"),
+    ];
+    for (title, answer, note, then) in answers {
+        let (_, id) = parked(&f, &site, title);
+        tick(&site);
+        let mut call = vec!["decide", id.as_str(), answer, "--by", "Ana"];
+        if !note.is_empty() {
+            call.extend(["--note", note]);
+        }
+        assert_eq!(ns(&f, &call).2, 0, "{title}");
+        let told = tick(&site);
+        for part in [title, note, then] {
+            assert!(told.contains(part), "{title}: {told}");
+        }
+        assert!(!tick(&site).contains(title), "{title} is told once");
+    }
+    assert_eq!(owner_messages(&f).len(), 3);
+}
+
 #[test]
 fn a_card_opens_once_and_its_time_runs_out_once_each_rule_its_own_way() {
     for (rule, state, said) in [

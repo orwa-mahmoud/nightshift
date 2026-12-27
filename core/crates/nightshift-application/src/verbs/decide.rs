@@ -172,10 +172,10 @@ fn give(c: &Call) -> Result<(), u8> {
         }
     }
     let card = Card::of(&text);
-    // Put off, the default simply stands: there is nothing for the shift to rework.
-    let late = status != ask::PUT_OFF && card.is_some_and(|card| card.default_shipped(epoch_now()));
     let title = title_of(&text, &c.id);
     let finished = asks_where(&site, &ns, &file);
+    // Put off, the default simply stands: there is nothing for the shift to rework.
+    let late = status != ask::PUT_OFF && card.is_some_and(|card| card.default_shipped(epoch_now()));
     let placed = c.draft || !c.plan.trim().is_empty();
     check_place(c, finished, placed)?;
     let link = taken_up(c, &site, &file, &text, &note, finished)?;
@@ -198,8 +198,9 @@ fn give(c: &Call) -> Result<(), u8> {
     // A finished shift has nobody to send the reject to; a running or paused one still hears it.
     let reaches_shift =
         !(c.answer == "reject" && finished) && filed_home(&pages_site, &file).is_none();
-    if reaches_shift && is_news(&pages_site, &text, card.is_some(), c) {
-        let message = ask::answer_message(&title, &c.id, status, &c.note, late);
+    if reaches_shift && is_news(&pages_site, &text, card.is_some() || !finished, c) {
+        // A shift that does not ask live went on with its default at once.
+        let message = ask::answer_message(&title, &c.id, status, &c.note, late || card.is_none());
         tell_shift(&pages_site, &message);
     }
     let drafted = status == ask::PUT_OFF || (c.answer == "reject" && c.draft && finished);
@@ -247,12 +248,12 @@ fn check_place(c: &Call, finished: bool, placed: bool) -> Result<(), u8> {
     Ok(())
 }
 
-/// Whether the shift has not heard this answer: to a live `card` it did not relay itself, or one
-/// that takes the place of an answer its agents may have read.
-fn is_news(site: &Site, text: &str, card: bool, c: &Call) -> bool {
+/// Whether the shift has not heard this answer: one it `waits` for, or has gone on without, and did
+/// not relay itself, or one that takes the place of an answer its agents may have read.
+fn is_news(site: &Site, text: &str, waits: bool, c: &Call) -> bool {
     let answered = !decision::State::of(&record::get(text, "status")).is_open();
     let armed = || site.path("armed").is_some_and(|marker| marker.is_file());
-    answered && armed() || card && !relayed(site, c)
+    answered && armed() || waits && !relayed(site, c)
 }
 
 /// Writes the pages that list the decision at `file` again, or prints that they were not.
@@ -285,7 +286,7 @@ fn relayed(site: &Site, c: &Call) -> bool {
     c.submission.is_empty() && !caller.is_empty() && caller == shift_records::session_line(site, 1)
 }
 
-/// Sends an answer to a live card to the shift, as the owner's message.
+/// Sends an answer to the shift, as the owner's message.
 fn tell_shift(site: &Site, message: &str) {
     use nightshift_infra::messages::{append, Author};
     if let Err(e) = append(site, Author::Owner, message) {

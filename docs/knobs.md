@@ -423,7 +423,8 @@ This needs a host that reaches your phone and carries the reply back, which toda
 ```
 
 `askOwner.mode` is `default` unless you change it: a decision is parked with its default, and the
-default ships. With `ask`, every decision a shift parks also opens a card in the app, on every
+default ships. Your answer still counts while the shift is open: it reaches the shift as a message at
+its next step, and the shift reworks what the default touched. With `ask`, every decision a shift parks also opens a card in the app, on every
 host: its question, its default, Approve, Reject, an answer in your own words, and the time left.
 The browser shows its own notification when the app is in the background and you allowed it, and
 the phone ping still goes out where the host has one. Your answer is written by `ns decide` and

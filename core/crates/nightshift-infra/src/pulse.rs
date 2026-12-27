@@ -749,6 +749,17 @@ fn stop_notice(site: &Site, session: &str, host: &str) -> String {
     "A stop-work order is in place for this shift. Start nothing new: commit the work in hand as a wip: commit (in artifact mode, mark the item's receipt in progress), add one handover line to the shift log, and end your turn.".into()
 }
 
+/// The owner's messages the shift has not read when it is about to end, with what to do about them,
+/// and marks them read; empty when there are none.
+#[must_use]
+pub fn last_messages(site: &Site) -> String {
+    let notice = message_notice(site);
+    if notice.is_empty() {
+        return notice;
+    }
+    format!("DO NOT STOP — {notice} Carry out what they ask in this shift, then end your turn.")
+}
+
 /// What this pulse tells this session: a standing stop-work order first, then, for the session
 /// that owns the shift, every other notice.
 #[must_use]
