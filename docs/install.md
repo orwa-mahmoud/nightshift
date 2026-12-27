@@ -1,6 +1,6 @@
 # Install
 
-One command installs Nightshift on your computer and opens its app. It needs Node 22.22 or later, and no
+Run this command and Nightshift opens in your browser. It needs Node 22.22 or later, and no
 account, service or API key of its own:
 
 ```bash

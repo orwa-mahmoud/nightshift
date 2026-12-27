@@ -4,9 +4,14 @@
 
 <p align="center">
 <strong>The human-first home for you and your AI agents.</strong><br>
-<strong>Turn an idea into a plan your agent can run autonomously, and it leaves results you can review.</strong><br>
-Plugin for Claude Code, Codex, Cursor, and Antigravity
+Your plans, shifts, decisions, receipts, tokens and computer use stay in front of you, in one app that is easy to check and easy to remember. No marathon chats to scroll through. No pile of long markdown files.
 </p>
+
+```sh
+npx nightshift-agents@latest
+```
+
+For Claude Code, Codex, Cursor (Grok Build) and Antigravity
 
 [![OpenAI Plugin Directory](https://img.shields.io/badge/OpenAI-Plugin_Directory-111111)](https://chatgpt.com/plugins/plugins_6a7c58f65d708191b3a705a8625baffe)
 [![HOL Guard](https://img.shields.io/endpoint?url=https%3A%2F%2Fhol.org%2Fapi%2Fregistry%2Fbadges%2Fplugin%3Fslug%3Dorwa-mahmoud%252Fnightshift%26metric%3Dtrust)](https://hol.org/registry/plugins/orwa-mahmoud%2Fnightshift)
@@ -46,6 +51,8 @@ Plugin for Claude Code, Codex, Cursor, and Antigravity
 
 [![A finished shift in the app: 39 of 39 items done in 5 hr 25 min, who worked it, each item's time and tokens, and what to review first](docs/assets/app-shift.webp)](docs/assets/app-shift.webp)
 
+[![A decision in the app: the question, the default the shift used, and the answers a person can give](docs/assets/app-decision.webp)](docs/assets/app-decision.webp)
+
 ## Shipped with Nightshift
 
 **Nightshift built Nightshift.** Its initial shift produced the plugin’s clock-out gate, hooks, and commands. The build record pairs the original punch list with the commits. A later Codex shift completed **11 maintenance items** on one branch, with **one commit per item**, and shipped in **v0.9.2**. [Original build and commits](examples/self-build.md) · [Maintenance receipts](examples/codex-hardening-shift.md) · [Merged PR #53](https://github.com/orwa-mahmoud/nightshift/pull/53)
@@ -56,13 +63,13 @@ For a smaller shift, follow the **nine-item shift** that shipped inline editing 
 
 ## Install
 
-One command installs Nightshift on your computer and opens its app. It needs Node 22.22 or later:
+Run this command, with Node 22.22 or later:
 
 ```sh
 npx nightshift-agents@latest
 ```
 
-The app takes you from there:
+Nightshift opens in your browser. There:
 
 1. **Add Nightshift to your agents**, once for each. On the **Agents** page, press **Install Nightshift** for Claude Code, Codex or Antigravity. For Cursor (Grok Build) the app shows the steps to follow inside Cursor. Codex also asks you to review and trust the plugin's hooks, and the app shows where.
 2. **Choose a project.** Add its folder and set it up: a **Git repository**, or a plain folder for work that isn't code, such as a research report.
