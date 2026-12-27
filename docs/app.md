@@ -6,16 +6,18 @@ the `ns` commands.
 
 ## Open it
 
-Ask the agent to open Nightshift, or run this in a terminal, in a project's folder.
+Ask the agent to open Nightshift, or run one of these in a terminal.
 [Terminal controls](commands.md#terminal-controls) has the one line that gives your terminal `ns`.
 
 ```bash
 ns ui
+ns ui --project ~/code/harbor
 ns ui --plan "Night Work"
 ```
 
-It opens your browser at that project, or at the waiting plan you name, and adds a project the app does not
-list yet. Opening a page starts no work.
+It opens your browser at your projects, from whatever folder you run it in, at the project you name, or at a
+waiting plan of the project named or of the folder you are in. A project you name that the app does not list yet
+is added. Opening a page starts no work.
 
 One app serves every project and every agent. When it is running already, `ns ui` opens that one and ends.
 When none runs, the command becomes the app and stays until you stop it. An agent that is answering then goes

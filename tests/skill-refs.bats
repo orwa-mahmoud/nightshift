@@ -535,9 +535,10 @@ LINES
 
 @test "no skill passes --project: the dispatcher resolves the workspace" {
   for f in "$SKILLS"/*/SKILL.md; do
-    # Two commands take a path as their subject rather than their location: Setup links a
-    # different workspace, and Purge targets the task root so the host link goes with it.
-    case "$f" in */setup/SKILL.md | */purge/SKILL.md) continue ;; esac
+    # Three commands take a path as their subject rather than their location: Setup links a
+    # different workspace, Purge targets the task root so the host link goes with it, and Open
+    # names the project whose page it opens.
+    case "$f" in */setup/SKILL.md | */purge/SKILL.md | */open/SKILL.md) continue ;; esac
     if grep -nE -- '--project([^-]|$)|-Project ' "$f"; then
       echo "$f still passes the project"
       return 1

@@ -92,6 +92,10 @@ describe("the running app", () => {
     expect(names).toEqual(["api", "web"]);
   });
 
+  it("tells a browser that is not signed in the command, and nothing else", async () => {
+    expect((await fetch(`${app.url}${START_PATHS.command}`)).status).toBe(200);
+  });
+
   it("refuses the API without the key", async () => {
     const response = await fetch(`${app.url}${API_PATHS.projects}`);
     expect(response.status).toBe(401);

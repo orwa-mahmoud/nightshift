@@ -138,12 +138,15 @@ pub fn check(r: &Request<'_>, port: u16, keys: &Keys<'_>) -> Option<Refusal> {
         );
     }
     let path = crate::path_of(r.url);
-    // A start asks the server to prove itself, and a browser gives the code it signs in with.
+    // A start asks the server to prove itself, a browser gives the code it signs in with, and a page
+    // that is not signed in reads the command that signs it in.
     let proves = r.method == "GET" && path == value("API_PATHS", "instance");
     let signs_in = r.method == "POST" && path == value("API_PATHS", "signIn");
+    let asks_how = r.method == "GET" && path == value("START_PATHS", "command");
     if !r.url.starts_with(API_PREFIX)
         || proves
         || signs_in
+        || asks_how
         || r.url.starts_with(value("CHAT_PATHS", "mcpPrefix"))
     {
         return None;
@@ -232,6 +235,27 @@ mod tests {
         assert_eq!(load("/api/settings/background", "GET"), None);
         assert!(load("/api/settings/background", "PUT").is_some());
         assert!(load("/api/projects", "GET").is_some());
+    }
+
+    #[test]
+    fn a_page_that_is_not_signed_in_reads_how_to_sign_in_and_another_site_does_not() {
+        let nobody = SignIns::default();
+        let ask = |method, origin| {
+            checked(
+                &Request {
+                    url: "/api/start-command",
+                    method,
+                    origin,
+                    key_header: None,
+                    ..request()
+                },
+                &nobody,
+            )
+            .map(|x| x.status)
+        };
+        assert_eq!(ask("GET", None), None);
+        assert_eq!(ask("GET", Some("http://evil.test")), Some(403));
+        assert_eq!(ask("POST", None), Some(401));
     }
 
     #[test]

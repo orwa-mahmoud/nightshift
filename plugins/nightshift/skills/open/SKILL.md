@@ -18,9 +18,12 @@ another host installed is the wrong runtime. Run the command below through
 finds from this folder.
 
 ```bash
-"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" ui
-"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" ui --plan "<name>"
+"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" ui --project .
+"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" ui --project . --plan "<name>"
 ```
+
+`.` is the project's folder: run it from there. When the project is not set up, leave `--project .` out, and
+the app opens at the owner's projects.
 
 Run one of them **as a background command**: when no app is running it becomes the app's server and stays
 until it is stopped. It opens the browser by itself; read what it printed once it has. It adds a project the

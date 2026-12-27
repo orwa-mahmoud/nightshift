@@ -8,6 +8,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
+use nightshift_infra::state_dir::HOOK_COPIES_AT_TOP;
 use serde_json::{json, Value};
 
 use crate::support::{system_path, Fixture};
@@ -186,7 +187,7 @@ fn link_of(line: &str) -> Option<Link> {
 #[test]
 fn a_second_start_opens_the_running_app_at_its_own_project_or_plan() {
     let mut p = Person::new("shared-app");
-    let first = p.serve("harbor", &[]);
+    let first = p.serve("harbor", &["--project", "."]);
     assert!(first.page.starts_with("/projects/"), "{first:?}");
     let (code, second, said) = p.opens("keel", &["--plan", "Night Work"]);
     let second = second.expect("a link");
@@ -210,8 +211,10 @@ fn a_second_start_opens_the_running_app_at_its_own_project_or_plan() {
         said.contains("there is no waiting plan named Nothing Here; plans: night-work"),
         "{said}"
     );
-    let elsewhere = p.opens("home", &[]).1.expect("a link");
-    assert_eq!(elsewhere.page, "/");
+    for folder in ["harbor", "home"] {
+        let unnamed = p.opens(folder, &[]).1.expect("a link");
+        assert_eq!(unnamed.page, "/", "from {folder}");
+    }
 
     let own = p.serve("home", &["--isolated"]);
     assert_ne!(own.port, first.port);
@@ -225,6 +228,33 @@ fn a_second_start_opens_the_running_app_at_its_own_project_or_plan() {
             .mode();
         assert_eq!(mode & 0o077, 0, "only its owner reads the key");
     }
+}
+
+#[test]
+fn a_folder_that_holds_only_the_hooks_own_record_is_no_project_to_open() {
+    let mut p = Person::new("shared-app-hooks-only");
+    let project = p.serve("harbor", &["--project", "."]);
+    let list = p.f.project.join("home/config/nightshift/projects.md");
+    let listed = std::fs::read_to_string(&list).expect("the project list");
+    let left = p.f.project.join("home/.nightshift");
+    std::fs::create_dir_all(&left).expect("a state folder");
+    std::fs::write(
+        left.join(HOOK_COPIES_AT_TOP),
+        "1\tcodex\tone\t/copy\t1.0.0\n",
+    )
+    .expect("the hooks' record");
+
+    let (code, link, said) = p.opens("home", &[]);
+    let link = link.expect("a link");
+    assert_eq!((code, link.page.as_str()), (0, "/"), "{said}");
+    assert_eq!(link.port, project.port);
+    let now = std::fs::read_to_string(&list).expect("the project list");
+    assert_eq!(now, listed, "nothing is added to the list");
+
+    let home = p.f.project.join("home").display().to_string();
+    let (code, link, said) = p.opens("harbor", &["--project", &home]);
+    assert_eq!((code, link), (1, None), "{said}");
+    assert!(said.contains("holds no Nightshift project"), "{said}");
 }
 
 #[test]
