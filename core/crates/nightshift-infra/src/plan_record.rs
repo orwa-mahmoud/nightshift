@@ -62,6 +62,15 @@ pub(crate) fn revisions_in(text: &str) -> BTreeSet<String> {
         .collect()
 }
 
+/// Whether the plan record `text` holds an approval given to `revision`.
+pub(crate) fn is_approved(text: &str, revision: &str) -> bool {
+    let approvals: Vec<&str> = text
+        .lines()
+        .filter(|l| l.starts_with("- approved · "))
+        .collect();
+    revisions_in(&approvals.join("\n")).contains(revision)
+}
+
 /// The record of the waiting plan `key`, inside its folder.
 #[must_use]
 pub fn file(site: &Site, key: &str) -> Option<PathBuf> {

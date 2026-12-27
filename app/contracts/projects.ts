@@ -173,6 +173,8 @@ export interface MigrateResponse {
   /** The shifts at work, which have to be stopped first; an empty name is the one shift an early version kept. */
   readonly atWork: readonly string[];
   readonly moves: number;
+  /** The punch lists kept in one file that become a contract and a file for each item. */
+  readonly lists: number;
   readonly settings: number;
   readonly links: number;
   /** The decisions in the lists of filed shifts that get files of their own. */

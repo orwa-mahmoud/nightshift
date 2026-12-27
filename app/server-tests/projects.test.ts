@@ -74,7 +74,7 @@ describe("adding projects from the app", () => {
     expect(await migrate(true)).toMatchObject({ done: false, able: false, atWork: ["night"] });
     await rm(atWork);
     const preview = await migrate(false);
-    expect(preview).toMatchObject({ done: false, able: true, atWork: [], project: { state: "older" } });
+    expect(preview).toMatchObject({ done: false, able: true, atWork: [], lists: 1, project: { state: "older" } });
     expect(preview.moves).toBeGreaterThan(0);
     expect(await migrate(true)).toMatchObject({ done: true, project: { state: "ready" } });
     expect(await readList(join(state, "shifts", "night"))).toContain("**1. One.**");

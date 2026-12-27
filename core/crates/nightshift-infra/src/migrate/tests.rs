@@ -982,6 +982,76 @@ fn a_list_that_cannot_be_placed_stays_and_is_named() {
     assert!(!state.join("plans/no-heading/punch-list.md").exists());
 }
 
+/// A shift filed in a group of them, and a plan filed inside a folder, are split where they stand; a
+/// list saved as proof is not.
+#[test]
+fn a_list_filed_deeper_in_the_archive_is_split_too() {
+    let p = Project::new("deeper");
+    p.file("state-version", "4\n");
+    let filed = [
+        "archive/2026-10-18/flood",
+        "archive/2026-11-19/runs/day",
+        "archive/2026-12-23/plans/06-speed",
+    ];
+    for folder in filed {
+        let text = list(folder, "- [x] **1. One.** <!-- id: ab12 -->\n");
+        p.file(&format!("{folder}/punch-list.md"), &text);
+    }
+    p.file("archive/2026-10-18/flood/.shift-id", "aaaa11\n");
+    // Two logs that differ keep this group as it was filed.
+    p.file("archive/2026-11-19/run/shift-log.md", "- one\n");
+    p.file("archive/2026-11-19/runs/day/run/shift-log.md", "- two\n");
+    let proof = "archive/2026-10-18/flood/receipts/01-one-ab12/plans/tried/punch-list.md";
+    p.file(proof, &list("Tried", "- [ ] **1. One.**\n"));
+    assert!(p.apply(usize::MAX), "the apply finishes");
+    let state = p.state();
+    for folder in filed {
+        let item = state.join(folder).join("items/01-one-ab12.md");
+        assert!(item.is_file(), "{folder} is split");
+        assert!(!state.join(folder).join("punch-list.md").exists());
+    }
+    assert!(state.join(proof).is_file(), "proof stays as it was found");
+}
+
+/// An approval names the text it was given to, so a plan whose new files read otherwise is named for
+/// another one, and a plan that reads the same is not.
+#[test]
+fn a_plan_that_has_to_be_approved_again_is_named() {
+    let p = Project::new("approved");
+    p.file("state-version", "4\n");
+    let same = "# Punch List — Same\n\n## Items\n\n- [ ] **1. One.** <!-- id: ab12 -->\n";
+    let other =
+        "# Punch List — Other\n\n## Items\n- [ ] 1. One <!-- id: cd34 -->\n   words of it\n";
+    for (key, text) in [("same", same), ("other", other)] {
+        p.file(&format!("plans/{key}/punch-list.md"), text);
+        let revision = crate::plan_record::revision(text);
+        p.file(
+            &format!("plans/{key}/plan-record.md"),
+            &format!(
+                "# Record\n\n- approved · Mina Chen · 2026-11-17 21:30 · revision {revision}\n"
+            ),
+        );
+    }
+    let said = |p: &Project| -> Vec<String> {
+        let planned = plan(&p.site()).expect("the plan is made");
+        let lines = planned.records.iter().map(super::Record::line);
+        lines
+            .filter(|l| l.contains("approve the plan again"))
+            .collect()
+    };
+    let named = said(&p);
+    assert_eq!(named.len(), 1, "{named:?}");
+    assert!(named[0].contains("plans/other "), "{named:?}");
+    assert!(p.apply(usize::MAX));
+    let now =
+        crate::punch_file::read(&p.state().join("plans/other/contract.md")).expect("it reads");
+    assert!(
+        named[0].contains(&crate::plan_record::revision(&now)),
+        "{named:?}"
+    );
+    assert_eq!(said(&p), Vec::<String>::new());
+}
+
 /// Where Git shares the lists it shares the files they are split into, and one that was private
 /// stays so.
 #[test]

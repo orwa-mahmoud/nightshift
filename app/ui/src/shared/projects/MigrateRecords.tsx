@@ -22,7 +22,7 @@ const migrateProject = (request: MigrateRequest) => sendJson<MigrateResponse>(PR
 const Preview = ({ preview }: Readonly<{ preview: MigrateResponse }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
   const [listed, setListed] = useState(false);
-  const counts = (["moves", "settings", "links", "decisions"] as const).filter((kind) => preview[kind] > 0);
+  const counts = (["moves", "lists", "settings", "links", "decisions"] as const).filter((kind) => preview[kind] > 0);
   return (
     <Stack gap="sm">
       {preview.atWork.length > 0 && (

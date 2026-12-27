@@ -434,8 +434,8 @@ fn filed_shifts_flatten_into_their_own_folders_by_the_archive_layout() {
         assert!(!there(&f, gone), "{gone} is left empty and removed: {out}");
     }
     assert!(
-        there(&f, "filed/2026-12-04/runs/a/punch-list.md")
-            && there(&f, "filed/2026-12-04/runs/b/punch-list.md"),
+        there(&f, "filed/2026-12-04/runs/a/contract.md")
+            && there(&f, "filed/2026-12-04/runs/b/contract.md"),
         "a group of two shifts stays as filed"
     );
     assert!(out.contains("filed/2026-12-04 stays as filed"), "{out}");
@@ -538,7 +538,7 @@ fn a_filing_of_a_shift_already_filed_elsewhere_stays_for_the_owner() {
             && out.contains("already filed for the same shift"),
         "{out}"
     );
-    assert!(there(&f, "archive/2026-12-01/runs/night/punch-list.md"));
+    assert!(there(&f, "archive/2026-12-01/runs/night/contract.md"));
     assert!(whole_list(&f, "archive/night/contract.md").starts_with("# Punch List — Night\n"));
 }
 

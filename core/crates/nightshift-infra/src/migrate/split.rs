@@ -5,22 +5,29 @@
 
 use std::io;
 
-use nightshift_domain::layout::{is_per_shift, ONE_FILE_LIST_LAYOUT};
+use nightshift_domain::layout::{
+    is_per_shift, LAYOUT_3_SHIFTS_FOLDER, ONE_FILE_LIST_LAYOUT, PLANS_FOLDER, SHIFTS_FOLDER,
+};
 use nightshift_domain::list_files::{
     self, composed, groups, lost, parts, ListFiles, CONTRACT_FILE, HOME_FILE, ITEMS_FOLDER,
     ONE_FILE_LIST,
 };
 use nightshift_domain::migrate::{carried, relative, resolve, Change, Record};
 
+use super::layout4::SHIFT_ID_FILE;
 use super::moves::{before, under, Moves};
+use super::place::is_proof_folder;
 use super::steps::{Disk, Step};
 use super::{entry, Plan};
-use crate::punch_file;
+use crate::{plan_record, punch_file};
 
 /// The keys of the lists that were one file each: a shift's, and a waiting plan's.
 pub(super) const LIST_KEYS: [&str; 2] = ["punch-list", "plan-list"];
 /// How many of a list's lines without a place its record names.
 const NAMED: usize = 3;
+
+/// The folders each layout keeps its shifts and its plans in, one folder for each.
+const GROUPS: [&str; 3] = [LAYOUT_3_SHIFTS_FOLDER, SHIFTS_FOLDER, PLANS_FOLDER];
 
 /// The layout the moves take the file of `key` to. A list goes to the one place it had as one file,
 /// and is split there.
@@ -101,18 +108,35 @@ impl Plan<'_> {
         let mut found = Vec::new();
         for rel in files {
             let now = carried(map, rel);
-            if !self.is_a_list(&now) {
+            if !self.is_a_list(&now, map) {
                 continue;
             }
             match self.split(rel, &now, map) {
                 Ok(split) => {
+                    let again = self.approval_left_behind(rel, &now, map);
                     out.push(Record::Split(now, split.files.clone()));
+                    out.extend(again.map(Record::Note));
                     found.push(split);
                 }
                 Err(why) => out.push(Record::Unplaced(format!("{now} stays: {why}"))),
             }
         }
         found
+    }
+
+    /// What to tell the owner when the waiting plan at `rel`, which the moves take to `now`, is
+    /// approved as it reads and its new files read as another revision.
+    fn approval_left_behind(&self, rel: &str, now: &str, map: &Moves) -> Option<String> {
+        let folder = now.strip_suffix(ONE_FILE_LIST)?.trim_end_matches('/');
+        let key = folder.strip_prefix(PLANS_FOLDER)?.strip_prefix('/')?;
+        let record = self.place_of("plan-history")?.replacen('*', key, 1);
+        let record = std::fs::read_to_string(self.abs(&before(map, &record))).ok()?;
+        let text = punch_file::read(&self.abs(rel)).ok()?;
+        let was = plan_record::revision(&text);
+        let is = plan_record::revision(&composed(&list_files::split(&text)));
+        (was != is && plan_record::is_approved(&record, &was)).then(|| {
+            format!("{folder} was approved as revision {was}, and its new files read as {is}: approve the plan again")
+        })
     }
 
     /// The lists among the files `files` that are files of their own already, which another clone's
@@ -122,7 +146,7 @@ impl Plan<'_> {
             let now = carried(map, rel);
             let one = beside(&now, ONE_FILE_LIST);
             let split = now.ends_with(&format!("/{CONTRACT_FILE}"))
-                && self.is_a_list(&one)
+                && self.is_a_list(&one, map)
                 && !entry(&self.abs(&before(map, &one)));
             split.then(|| Split {
                 items: ids(&Self::items_of(&self.abs(rel)), &beside(&now, ITEMS_FOLDER)),
@@ -135,7 +159,7 @@ impl Plan<'_> {
     }
 
     /// Whether `now` is where a plan, a shift or a filed shift had its list as one file.
-    fn is_a_list(&self, now: &str) -> bool {
+    fn is_a_list(&self, now: &str, map: &Moves) -> bool {
         let Some((folder, ONE_FILE_LIST)) = now.rsplit_once('/') else {
             return false;
         };
@@ -147,6 +171,28 @@ impl Plan<'_> {
             || live
                 .filter(|path| is_per_shift(path) || path.contains('*'))
                 .any(|path| path.split_once("/*/").is_some_and(|(all, _)| all == root))
+            || self.is_filed_deeper(folder, map)
+    }
+
+    /// Whether `folder`, further down in the archive than a filed shift stands, is one all the same:
+    /// a shift filed in a group of them has its identity beside its list, and it or a plan may stand in
+    /// a folder of its kind. What was saved as proof is not one.
+    fn is_filed_deeper(&self, folder: &str, map: &Moves) -> bool {
+        let root = self.archive_root();
+        let inside = folder
+            .strip_prefix(&root)
+            .filter(|_| !root.is_empty())
+            .and_then(|rest| rest.strip_prefix('/'));
+        let Some(inside) = inside else {
+            return false;
+        };
+        let mut names: Vec<&str> = inside.split('/').collect();
+        if names.iter().any(|name| is_proof_folder(name)) {
+            return false;
+        }
+        names.pop();
+        names.last().is_some_and(|parent| GROUPS.contains(parent))
+            || entry(&self.abs(&before(map, &under(folder, SHIFT_ID_FILE))))
     }
 
     /// The files of the list at `rel`, which the moves take to `now`.

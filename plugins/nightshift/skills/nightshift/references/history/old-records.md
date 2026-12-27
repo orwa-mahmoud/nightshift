@@ -83,8 +83,8 @@ is what the records do not settle: tell the owner in one line each what it is an
 ## One entry per filed folder
 
 A filed folder is a directory under the archive root (`ns path archive`) that holds a shift's
-records: it has a `.shift-id`, or a `punch-list.md`. That includes a folder an older layout filed
-as `archive/<YYYY-MM-DD>/`. Live shifts are not filed folders.
+records: it has a `.shift-id`, a `contract.md`, or the `punch-list.md` of an earlier layout. That includes
+a folder an older layout filed as `archive/<YYYY-MM-DD>/`. Live shifts are not filed folders.
 
 The index is `history-index.md` at the archive root, in the shape the history index page gives.
 `ns archive-receipts --index-missing` creates it, with that heading, when it is missing, and

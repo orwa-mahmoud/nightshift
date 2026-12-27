@@ -398,9 +398,10 @@ pub struct Migrated {
     pub able: bool,
     /// The shifts at work, by name; one an early version kept has none.
     pub at_work: Vec<String>,
-    /// How many records move, settings change, links are written again and decisions of filed
-    /// shifts get files of their own.
+    /// How many records move, lists are written as a contract and a file for each item, settings
+    /// change, links are written again and decisions of filed shifts get files of their own.
     pub moves: usize,
+    pub lists: usize,
     pub settings: usize,
     pub links: usize,
     pub decisions: usize,
@@ -453,6 +454,7 @@ pub fn migrate(id: &str, apply: bool) -> Result<Migrated, String> {
         able,
         at_work,
         moves: count(|r| matches!(r, Record::Move(..) | Record::Sort(..))),
+        lists: count(|r| matches!(r, Record::Split(..))),
         settings: count(|r| {
             matches!(
                 r,

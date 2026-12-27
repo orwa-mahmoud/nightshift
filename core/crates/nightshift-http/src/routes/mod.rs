@@ -236,7 +236,7 @@ fn migrate_project(body: &[u8]) -> Answer {
             status("ok"),
             &json!({
                 "done": m.done, "able": m.able, "atWork": m.at_work, "moves": m.moves,
-                "settings": m.settings, "links": m.links, "decisions": m.decisions, "said": m.said,
+                "lists": m.lists, "settings": m.settings, "links": m.links, "decisions": m.decisions, "said": m.said,
                 "project": summary_json(&m.project),
             }),
         ),

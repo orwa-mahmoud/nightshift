@@ -52,6 +52,11 @@ fn past_runtime(rel: &str) -> Option<&str> {
         .find_map(|r| rel.strip_prefix(r)?.strip_prefix('/'))
 }
 
+/// Whether a folder called `name` holds what was saved as proof, or a project saved whole.
+pub(super) fn is_proof_folder(name: &str) -> bool {
+    [EVIDENCE, RECEIPTS, STATE_FOLDER].contains(&name)
+}
+
 /// Whether the record at `rel` is evidence: a file of a shift's evidence folder, or one kept
 /// beside a receipt, other than a competition's record and the accounts of its candidates.
 pub(super) fn is_evidence(rel: &str, archive: &str) -> bool {
