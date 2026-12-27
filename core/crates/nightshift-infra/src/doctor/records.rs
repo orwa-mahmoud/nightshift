@@ -2,9 +2,8 @@
 //! the receipts, what is staged and the inbox.
 
 use super::{
-    command, count_boxes, first_line, fs, inbox, is_plain_file, open_boxes_anywhere, policy_view,
-    provision, shift_records, status, Act, PathBuf, Report, Seen, ShiftPolicy, Site,
-    REVIEW_DISPOSITIONS,
+    command, count_boxes, fs, inbox, is_plain_file, open_boxes_anywhere, policy_view, provision,
+    shift_records, status, Act, PathBuf, Report, Seen, ShiftPolicy, Site, REVIEW_DISPOSITIONS,
 };
 use crate::paths::shown;
 use crate::records_move;
@@ -124,20 +123,18 @@ pub(super) fn punch(
     unusable: bool,
 ) -> (usize, usize, usize) {
     punch_counts(r, site, seen);
-    if let Some(room) = site.path("plan-room").filter(|p| is_plain_file(p)) {
-        let bound = first_line(&room).unwrap_or_default().replace('\r', "");
-        if bound.is_empty() {
-            r.fact(said!(
-                "planRoomWaiting",
-                "plan room open, waiting for its conversation"
-            ));
-        } else {
-            r.fact(said!(
-                "planRoomBound",
-                "plan room open, bound to conversation {conversation}",
-                conversation = bound
-            ));
-        }
+    for conversation in crate::plan_room::conversations(site) {
+        r.fact(said!(
+            "planRoomBound",
+            "plan room open, bound to conversation {conversation}",
+            conversation = conversation
+        ));
+    }
+    if crate::plan_room::is_waiting(site) {
+        r.fact(said!(
+            "planRoomWaiting",
+            "plan room open, waiting for its conversation"
+        ));
     }
     let tally = crate::preflight_needs::assess(site).tally();
     r.fact(said!(

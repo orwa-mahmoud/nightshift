@@ -205,11 +205,6 @@ fn started(outcome: &Result<shift_actions::Started, shift_actions::StartError>) 
             Some(&wrong.said),
         ),
         Err(shift_actions::StartError::Unavailable(why)) => refused(Some(why)),
-        Err(shift_actions::StartError::PlanRoomOpen) => Answer::error(
-            status("conflict"),
-            value("SHIFT_ERROR_CODES", "planRoomOpen"),
-            None,
-        ),
         Err(untrusted @ shift_actions::StartError::Untrusted) => Answer::error(
             status("conflict"),
             value("SHIFT_ERROR_CODES", "folderUntrusted"),

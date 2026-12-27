@@ -991,11 +991,11 @@ fn a_command_that_only_reads_is_refused_for_nothing_it_names() {
     ] {
         assert!(told(runs).contains("only the host runs the hook"), "{runs}");
     }
-    // The plan room holds with nothing at work too.
+    // The plan room of this conversation holds with nothing at work too.
     disarm(&f);
     f.file(
         "runtime/plan-room",
-        "another-conversation\nclaude\n1797000000\n",
+        &format!("{COORDINATOR}\nclaude\n1797000000\n"),
     );
     for reads in [
         "rg --files -g '.nightshift/**' | head -40",

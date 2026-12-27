@@ -27,7 +27,8 @@ request did not say. Other shifts go on working.
 Do not write the stop-work order (`ns path stop`) by hand, delete the armed marker (`ns path armed`) or
 kill the watchman yourself: the command writes the order with its reason and time, ends the shift's agents
 (one `agent <name> <item> <state>` line each) and its watchman, and lets this conversation go. What an
-agent left in its worktree stays on disk. The guard holds until the session clocks out. `watchman left to
+agent left in its worktree stays on disk. The guard holds until the session clocks out. `clocked out no conversation was at work on it` means
+nobody was left to do that, so the shift is off already. `watchman left to
 the stop-work order` means that your host's sandbox hides the watchman: it stands down by itself.
 
 **A stop is a pause.** A shift with items left keeps its whole folder, worktrees, branch, deadline and

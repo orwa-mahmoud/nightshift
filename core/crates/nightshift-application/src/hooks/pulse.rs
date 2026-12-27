@@ -119,22 +119,31 @@ fn ended_call(hook: &Hook, site: &Site) -> bool {
     })
 }
 
-/// Binds the open plan room to the conversation whose own command just entered it: the command's
+/// Binds the plan room that waits to the conversation whose own command just entered it: the command's
 /// answer names this opening, or, where the answer was cut or the host hands over none, the command
-/// runs the verb. A room opened by the conversation that works the shift is taken back.
+/// runs the verb. When another conversation took that room first, this one gets a room of its own. A room opened by the conversation that works the shift is taken back.
 fn bind_plan_room(hook: &Hook, site: &Site) {
     let input = &hook.input;
     if !input.agent_id.is_empty()
         || !super::hardhat::shell_tool(hook.host, &input.tool)
         || !plan_room::is_open(site)
-        || !plan_room::bound(site).is_empty()
     {
         return;
     }
-    let opening = plan_room::opening(site);
-    if !input.raw.contains(&opening)
-        && !super::hardhat::enters_plan_room(hook.host, site, &input.tool, &input.command)
-    {
+    let enters = super::hardhat::enters_plan_room(hook.host, site, &input.tool, &input.command);
+    let Some(opening) = plan_room::opening(site) else {
+        if enters
+            && plan_room::names_an_opening(site, &input.raw)
+            && !super::hardhat::works_shift(site, &input.session_id)
+        {
+            report(
+                plan_room::open_beside(site, &input.session_id, hook.host),
+                "plan room",
+            );
+        }
+        return;
+    };
+    if !input.raw.contains(&opening) && !enters {
         return;
     }
     if super::hardhat::works_shift(site, &input.session_id) {

@@ -4,8 +4,8 @@ The plan room is where you and the agent design a shift before anything is built
 `/nightshift:plan`. While it is open, the agent reads the code, its
 tests and history, searches, browses and asks you questions, but it cannot change your project:
 its edit tools write only the plan's own files, and `git commit`, `git push` and `git tag` are
-blocked. The room is bound to the conversation that opened it, so every other conversation in the
-project keeps working normally.
+blocked. The room belongs to the conversation that opened it. Every other conversation in the project
+keeps working normally, starts shifts, and can open a room of its own.
 
 ## One folder per plan
 
@@ -181,9 +181,9 @@ later goes into it too. Going through all open decisions and snags, of no one sh
 
 ## Leave the room
 
-Only you close the room. Type `/nightshift:plan-exit` to leave, or `/nightshift:start` to leave and
-start the shift in one step. From any
-terminal, `ns plan-exit` works on every host.
+Only you close the room. In the conversation that plans, type `/nightshift:plan-exit` to leave, or
+`/nightshift:start` to leave and start the shift in one step. From any terminal, `ns plan-exit` works on
+every host and closes every open room of the project.
 
 How the room holds the line, binds to one conversation, and reads your exit on each host is in
 [How Nightshift works](how-it-works.md#the-plan-room).

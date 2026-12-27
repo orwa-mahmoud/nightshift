@@ -1,5 +1,8 @@
 ns stop-shift — issue a stop-work order. Hardhat stays until clock-out writes ENDED.
 
+With a conversation in a turn of the shift, that conversation clocks out as its turn ends. With none,
+this command clocks the shift out itself, and says so in a `clocked out` line.
+
   ns stop-shift --project DIR [--reason TEXT] [--shift NAME]
 
 A stopped shift with items left is paused: its folder stays whole, and Start resumes it there.
@@ -21,4 +24,4 @@ Coordinator ending an agent whose work is done gives no reason, and the log name
 Coordinator's own process is left to see the stop-work order.
 
 Exit: 0 stopped · 1 usage/resolve · 2 a watchman or an agent's process could not be verified
-(the stop-work order is still written)
+(the stop-work order is still written), or the shift could not be clocked out

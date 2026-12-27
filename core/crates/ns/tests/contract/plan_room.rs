@@ -319,7 +319,7 @@ fn the_command_that_opens_the_room_binds_it_to_its_conversation() {
         f.file("state-version", "4\n");
         f.file("runtime/plan-room", &format!("\n{host}\n1797000000\n"));
         let room = nightshift_infra::site::Site::open(&f.project, None).expect("the site opens");
-        let bound = || nightshift_infra::plan_room::bound(&room);
+        let bound = || nightshift_infra::plan_room::conversations(&room).join(" ");
         for other in [
             "ls -la",
             "grep -rn 'ns plan-enter' docs",
@@ -335,13 +335,11 @@ fn the_command_that_opens_the_room_binds_it_to_its_conversation() {
         let commit = |session: &str| hears(&f, host, "hardhat", session, "git commit -m wip");
         assert!(commit("s1").contains("the plan room blocks this"), "{host}");
         assert!(!commit("s2").contains("BLOCKED"), "{host}");
-        // A second conversation is told whose room it is; the first may look at it again.
-        let enters = |session: &str| hears(&f, host, "hardhat", session, ENTER);
-        assert!(
-            enters("s2").contains("bound to another conversation"),
-            "{host}"
-        );
-        assert!(!enters("s1").contains("BLOCKED"), "{host}");
+        // A second conversation opens a room of its own; the first may look at its own again.
+        for session in ["s1", "s2"] {
+            let said = hears(&f, host, "hardhat", session, ENTER);
+            assert!(!said.contains("BLOCKED"), "{host}: {said}");
+        }
     }
 }
 
@@ -374,7 +372,7 @@ fn the_answer_that_names_the_opening_binds_the_room_however_the_command_was_wrap
         let elsewhere = serde_json::json!({ "tool_response": answer(&other) });
         let opened = answer(&f);
         let room = nightshift_infra::site::Site::open(&f.project, None).expect("the site opens");
-        let bound = || nightshift_infra::plan_room::bound(&room);
+        let bound = || nightshift_infra::plan_room::conversations(&room).join(" ");
         hears_call(&f, "codex", "pulse", "s1", cmd, &elsewhere);
         assert_eq!(bound(), "", "the room of another project: {cmd}");
         let by_agent =
@@ -397,7 +395,10 @@ fn a_shift_another_host_worked_does_not_keep_the_room_from_its_conversation() {
     f.file("runtime/plan-room", "\nclaude\n1797000000\n");
     hears(&f, "claude", "pulse", "s1", ENTER);
     let room = nightshift_infra::site::Site::open(&f.project, None).expect("the site opens");
-    assert_eq!(nightshift_infra::plan_room::bound(&room), "s1");
+    assert_eq!(
+        nightshift_infra::plan_room::conversations(&room).join(" "),
+        "s1"
+    );
 }
 
 #[test]
@@ -409,9 +410,15 @@ fn a_subagents_probe_does_not_bind_the_conversation_it_works_for() {
     let probe = ": nightshift-plan-probe";
     let agent = serde_json::json!({ "agent_id": "a1" });
     hears_call(&f, "claude", "hardhat", "s1", probe, &agent);
-    assert_eq!(nightshift_infra::plan_room::bound(&room), "");
+    assert_eq!(
+        nightshift_infra::plan_room::conversations(&room).join(" "),
+        ""
+    );
     hears(&f, "claude", "hardhat", "s1", probe);
-    assert_eq!(nightshift_infra::plan_room::bound(&room), "s1");
+    assert_eq!(
+        nightshift_infra::plan_room::conversations(&room).join(" "),
+        "s1"
+    );
 }
 
 #[test]
@@ -443,4 +450,60 @@ fn the_conversation_that_works_the_shift_opens_no_room() {
         &opened,
     );
     assert!(!nightshift_infra::plan_room::is_open(&room));
+}
+
+/// Two conversations plan at once: each is held to its own room, leaves only its own, and a third is
+/// held to none.
+#[test]
+fn each_planning_conversation_has_a_room_of_its_own() {
+    let f = Fixture::new("rooms-side-by-side");
+    f.file("state-version", "4\n");
+    let room = nightshift_infra::site::Site::open(&f.project, None).expect("the site opens");
+    let inside = || nightshift_infra::plan_room::conversations(&room).join(" ");
+    for session in ["s1", "s2"] {
+        let opened = serde_json::json!({ "tool_response": { "stdout": answer(&f) } });
+        hears_call(&f, "claude", "pulse", session, ENTER, &opened);
+    }
+    assert_eq!(inside(), "s1 s2");
+    let refused =
+        |session: &str, cmd: &str| hears(&f, "claude", "hardhat", session, cmd).contains("BLOCKED");
+    for cmd in [
+        "git commit -m wip",
+        "ns plan-exit",
+        "ns start-shift --plan later --host claude",
+        "rm .nightshift/runtime/plan-room",
+    ] {
+        assert!(refused("s1", cmd), "{cmd}");
+        assert!(refused("s2", cmd), "{cmd}");
+        assert!(!refused("s3", cmd), "{cmd}");
+    }
+
+    let types = |session: &str, name: &str| {
+        let typed = serde_json::json!({ "command_name": name, "command_args": "" });
+        hears_call(&f, "claude", "prompt-expansion", session, "", &typed)
+    };
+    assert_eq!(types("s3", "nightshift:plan-exit"), "");
+    assert_eq!(inside(), "s1 s2");
+    assert!(types("s1", "nightshift:start").contains("left the plan room"));
+    assert_eq!(inside(), "s2");
+    assert!(!refused("s1", "git commit -m wip"));
+    assert!(refused("s2", "git commit -m wip"));
+    types("s2", "nightshift:plan-exit");
+    assert!(!nightshift_infra::plan_room::is_open(&room));
+}
+
+/// Both ran the command before either was bound, so both answers name the one room that waited.
+#[test]
+fn two_conversations_that_enter_at_once_both_get_a_room() {
+    let f = Fixture::new("rooms-at-once");
+    f.file("state-version", "4\n");
+    let opened = serde_json::json!({ "tool_response": { "stdout": answer(&f) } });
+    let again = serde_json::json!({ "tool_response": { "stdout": answer(&f) } });
+    hears_call(&f, "claude", "pulse", "s1", ENTER, &opened);
+    hears_call(&f, "claude", "pulse", "s2", ENTER, &again);
+    let room = nightshift_infra::site::Site::open(&f.project, None).expect("the site opens");
+    assert_eq!(
+        nightshift_infra::plan_room::conversations(&room),
+        ["s1", "s2"]
+    );
 }

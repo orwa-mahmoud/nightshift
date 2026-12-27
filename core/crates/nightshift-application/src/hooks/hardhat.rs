@@ -1,7 +1,8 @@
 //! The pre-tool guard, for every host. Mechanical safety from explicit owner policy: the plan
 //! room, the shift's control files, rules file and lease, a spent hard budget, the tool-deny list
-//! and the command rules. Every rule but the plan room is shift-scoped. The guard is hardening, not
-//! a sandbox.
+//! and the command rules. The plan room holds the conversation that opened it, and every other rule
+//! the conversation that works the shift; any other conversation in the project is never refused.
+//! The guard is hardening, not a sandbox.
 
 use std::path::Path;
 
@@ -253,31 +254,42 @@ fn refuse_shift_conversation(c: &Call<'_>, site: &Site, probe: bool) -> Answer {
     Answer::Deny("BLOCKED: this conversation is working the shift, so it cannot enter the plan room, and the plan room was not opened. Plan in another conversation, or stop the shift first.".into())
 }
 
+/// Whether the call starts a shift of this project.
+fn starts_shift(c: &Call<'_>, site: &Site) -> bool {
+    shell_tool(c.hook.host, c.tool)
+        && ["start-shift", "start-preflight"].iter().any(|verb| {
+            c.cmd.contains(verb)
+                && owner_request::arguments(&c.scrubbed, verb)
+                    .is_some_and(|given| names_workspace(&given, site.workspace()))
+        })
+}
+
 /// What the plan room says to this call: `Some(Deny)`, `Some(Allow)` for a probe that bound the
-/// room, `None` to carry on. The room holds whether or not a shift is armed.
+/// room, `None` to carry on. A room holds the conversation that opened it and no other, whether or
+/// not a shift is armed.
 fn plan_room(c: &Call<'_>, site: &Site, guard: &Guard<'_>) -> Option<Answer> {
     let host = c.hook.host;
-    let open = plan_room::is_open(site);
-    let enters = enters_plan_room(host, site, c.tool, c.cmd);
-    let probe = open && c.hook.input.agent_id.is_empty() && plan_probe(host, c.tool, c.cmd);
-    let bound = plan_room::bound(site);
-    if (enters || probe) && bound.is_empty() && works_shift(site, c.session) {
+    let holds = plan_room::holds(site, c.session);
+    let probe = c.hook.input.agent_id.is_empty()
+        && plan_probe(host, c.tool, c.cmd)
+        && plan_room::is_waiting(site);
+    let enters = probe || enters_plan_room(host, site, c.tool, c.cmd);
+    if enters && !holds && works_shift(site, c.session) {
         return Some(refuse_shift_conversation(c, site, probe));
-    }
-    if !open {
-        return None;
     }
     if probe && plan_room::bind(site, c.session, host) {
         return Some(Answer::Allow);
     }
-    if probe || (enters && !bound.is_empty() && bound != c.session) {
-        return Some(Answer::Deny(format!("BLOCKED: the plan room is bound to another conversation. Open that conversation to plan, or the owner leaves the plan room with {}.", hosts::typed_skill(host, "plan-exit"))));
-    }
-    if !guard.only_reads(c.tool, c.cmd) && guard.targets_plan_room(c.tool, c.raw, &c.scrubbed) {
-        return Some(Answer::Deny(format!("BLOCKED: the plan room marker is the owner's. Only the owner leaves the plan room, with {} or by typing {}.", hosts::typed_skill(host, "plan-exit"), hosts::typed_skill(host, "start"))));
-    }
-    if c.session.is_empty() || bound != c.session {
+    if !holds {
         return None;
+    }
+    let exit = hosts::typed_skill(host, "plan-exit");
+    let start = hosts::typed_skill(host, "start");
+    if !guard.only_reads(c.tool, c.cmd) && guard.targets_plan_room(c.tool, c.raw, &c.scrubbed) {
+        return Some(Answer::Deny(format!("BLOCKED: the plan room marker is the owner's. Only the owner leaves the plan room, with {exit} or by typing {start}.")));
+    }
+    if starts_shift(c, site) {
+        return Some(Answer::Deny(format!("BLOCKED: this conversation is in the plan room, so it starts no shift. The owner leaves the room and starts in one step by typing {start}, or leaves it with {exit}.")));
     }
     plan_room_denial(c, site, guard).map(Answer::Deny)
 }
@@ -390,10 +402,6 @@ fn decide(hook: &Hook) -> Answer {
             &nightshift_infra::decisions::ParkNotice,
         );
     }
-    let kind = nightshift_infra::state_dir::kind(&workspace);
-    if matches!(kind, StateKind::Malformed | StateKind::Future) {
-        return Answer::Deny(format!("BLOCKED: {}", refuse_message(kind)));
-    }
     let call = Call {
         hook,
         tool: &input.tool,
@@ -406,12 +414,24 @@ fn decide(hook: &Hook) -> Answer {
     if !stands_down {
         super::note_copy(hook, &site);
     }
+    let own = is_own(&call, &site);
+    let kind = nightshift_infra::state_dir::kind(&workspace);
+    if matches!(kind, StateKind::Malformed | StateKind::Future) {
+        return if own || plan_room::holds(&site, call.session) {
+            Answer::Deny(format!("BLOCKED: {}", refuse_message(kind)))
+        } else {
+            Answer::Allow
+        };
+    }
     let guard = Guard::new(&site, &input.cwd, hook.host);
     if let Some(a) = plan_room(&call, &site, &guard) {
         return a;
     }
     if !active(&site) {
         return outside_shift(hook, &site);
+    }
+    if !own {
+        return not_the_shifts(&call, &site, &workspace);
     }
     if let Some(a) = runtime_owned(&call, &site, &guard, &workspace) {
         return a;
@@ -420,6 +440,29 @@ fn decide(hook: &Hook) -> Answer {
         return Answer::Allow;
     }
     owned(&call, &site, &guard)
+}
+
+/// Whether the shift's own side makes the call. A payload that cannot be read names no conversation,
+/// so only the process that works a shift is known by it.
+fn is_own(call: &Call<'_>, site: &Site) -> bool {
+    let hook = call.hook;
+    if payload_unreadable(call.raw) {
+        return super::revival() || super::in_shifts_process(hook, site);
+    }
+    super::on_shift(hook, site, binding_probe(hook.host, call.tool, call.cmd))
+}
+
+/// The answer for a conversation that has no part in the shift: every call runs. Only the owner's two
+/// commands, run on their own, are looked at, since they change the shift: one the owner asked for in
+/// this conversation gets its pass, and any other hears here how to ask them, where the command
+/// itself would only refuse.
+fn not_the_shifts(call: &Call<'_>, site: &Site, workspace: &Path) -> Answer {
+    let changes_shift = shell_tool(call.hook.host, call.tool)
+        && matches!(owner_request::in_shell(call.cmd), Shell::Alone(_));
+    changes_shift
+        .then(|| owner_command(call, site, workspace))
+        .flatten()
+        .unwrap_or(Answer::Allow)
 }
 
 /// A call with no active shift is allowed, except from a recovered worker that no longer owns

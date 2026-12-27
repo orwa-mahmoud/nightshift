@@ -43,18 +43,21 @@ impl Hook {
 
     /// The workspace the host's folder belongs to, for a hook that can stop the work. `None` when its
     /// chosen records folder is not there or its link waits for the person: no shift can be at work
-    /// there, so the work goes on, as in a project that has never used Nightshift.
+    /// there, so the work goes on, as in a project that has never used Nightshift. A link that cannot
+    /// be read tells of no shift this conversation has either.
     ///
     /// # Errors
-    /// The link names no folder, or a recovered worker cannot reach the records of its shift; the
-    /// words say what is wrong and how to put it right.
+    /// A recovered worker cannot reach the records of its shift; the words say what is wrong and how
+    /// to put it right.
     pub fn guarded(&self) -> Result<Option<PathBuf>, String> {
         match workspace::workspace_root(Path::new(&self.host_dir())) {
             Ok(root) => Ok(Some(root)),
-            Err(WorkspaceError::Gone { .. } | WorkspaceError::Unaccepted { .. }) if !revival() => {
+            Err(e) if revival() => Err(e.to_string()),
+            Err(WorkspaceError::Gone { .. } | WorkspaceError::Unaccepted { .. }) => Ok(None),
+            Err(e) => {
+                eprintln!("nightshift: {e}");
                 Ok(None)
             }
-            Err(e) => Err(e.to_string()),
         }
     }
 
@@ -328,6 +331,26 @@ pub fn caller(hook: &Hook, site: &Site) -> nightshift_infra::ownership::Caller {
         generation: std::env::var("NIGHTSHIFT_LEASE_GENERATION").unwrap_or_default(),
         revival: revival(),
     }
+}
+
+/// Whether the call belongs to the shift of `site`: only its own conversation is held to its rules.
+pub fn on_shift(hook: &Hook, site: &Site, probe: bool) -> bool {
+    nightshift_infra::ownership::is_shifts_own(site, &caller(hook, site), probe)
+}
+
+/// Whether the host process that runs this hook is the one that works a shift of `site`, for a call
+/// that does not say which conversation makes it. A host that does not vouch for its ancestry
+/// cannot tell.
+pub fn in_shifts_process(hook: &Hook, site: &Site) -> bool {
+    if hosts::field(hook.host, "VOUCHES_ANCESTRY").as_deref() != Some("1") {
+        return false;
+    }
+    let Some(pid) = nightshift_infra::process::ancestor(hook.host, std::process::id()) else {
+        return false;
+    };
+    std::iter::once(site.clone())
+        .chain(site.each_shift())
+        .any(|one| nightshift_infra::ownership::is_shifts_process(&one, &pid))
 }
 
 #[cfg(test)]

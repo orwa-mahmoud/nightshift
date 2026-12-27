@@ -288,10 +288,10 @@ fn an_open_plan_room_is_kept_wherever_the_records_are() {
         p.record("runtime/plan-room", "s1\nclaude\n1797000000\n");
         p.record("plans/night-work/punch-list.md", LIST);
         let records = way(&p, &p.records);
-        // Another conversation may work, and still not end the room.
-        let other = |command: &str| {
+        // The planning conversation cannot end its room; the room is no business of another one.
+        let runs = |session: &str, command: &str| {
             let input = json!({"command": command.replace("<records>", &records)});
-            refused(&p, "s2", &p.at.project, "Bash", &input)
+            refused(&p, session, &p.at.project, "Bash", &input)
         };
         for command in [
             "rm <records>/runtime/plan-room",
@@ -300,9 +300,10 @@ fn an_open_plan_room_is_kept_wherever_the_records_are() {
             "rm -rf <records>/runtime",
             "mv <records> kept",
         ] {
-            assert!(other(command), "{kept:?}: {command}");
+            assert!(runs("s1", command), "{kept:?}: {command}");
+            assert!(!runs("s2", command), "{kept:?}: {command}");
         }
-        assert!(!other("rm -rf build"), "{kept:?}");
+        assert!(!runs("s1", "rm -rf build"), "{kept:?}");
 
         let written = |path: &Path| {
             let input = json!({"file_path": path, "content": "x"});

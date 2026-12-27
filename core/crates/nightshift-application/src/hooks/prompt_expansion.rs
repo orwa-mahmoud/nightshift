@@ -19,7 +19,8 @@ pub fn run(hook: &Hook) -> u8 {
     let Some(site) = hook.workspace().and_then(|w| hook.site(&w)) else {
         return 0;
     };
-    if plan_room::leave(&site, &format!("typed the {word} command")).is_err() {
+    let whose = plan_room::Whose::Conversation(&hook.input.session_id);
+    if plan_room::leave(&site, whose, &format!("typed the {word} command")).is_err() {
         return 0;
     }
     Hook::say(&hook_io::context(

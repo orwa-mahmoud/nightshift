@@ -55,7 +55,7 @@ follows that folder.
 | **finding** | one bullet of the snag log | something a shift saw; open until it says what became of it |
 | **priority**, **tag** | `catalogs/priorities/`, `catalogs/tags/` and the shipped entries | how urgent a decision or a draft is, and what it is about; the words are yours to change |
 | **drafting table** | `.nightshift/staging/drafting-table.md` | the table of the open drafts and ideas; a line typed below its rule becomes one |
-| **plan room** | `/nightshift:plan` + `.nightshift/runtime/plan-room` | a planning conversation reminded on each owner message that it builds nothing; its edit tools write only the plan, and the owner's `planRoom` lists block what they name; only the owner leaves it, by typing `/nightshift:plan-exit` or `/nightshift:start` or running `ns plan-exit` |
+| **plan room** | `/nightshift:plan` + `.nightshift/runtime/plan-room` | a planning conversation, each with a room of its own, reminded on each owner message that it builds nothing; its edit tools write only the plan, and the owner's `planRoom` lists block what they name; only the owner leaves it, by typing `/nightshift:plan-exit` or `/nightshift:start` or running `ns plan-exit` |
 | **planning discussion** | `.nightshift/plans/<name>/discussion.md` | the plan room's notebook — decisions, rejected options, open questions and where the discussion stands, so a new conversation resumes; an entry closes as captured or dropped |
 | **plan record** | `.nightshift/plans/<name>/plan-record.md` | who proposed, approved, started and reviewed the plan, and at which revision |
 | **shift lines** | `## Shift` in a plan | how that plan's own shift works: when checks run, what happens to a question, how long it lasts, the Coordinator and the Builders |

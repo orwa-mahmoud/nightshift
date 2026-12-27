@@ -513,20 +513,6 @@ fn change_route(call: &Call, path: &str) -> Option<Answer> {
     if let Some(h) = at("watchman") {
         return Some(watch(&h[0], &h[1], call.body));
     }
-    if let Some(h) = at("leavePlanRoom") {
-        return Some(leave_plan_room(&h[0]));
-    }
     let h = at("message")?;
     Some(message(&h[0], &h[1], call.body))
-}
-
-fn leave_plan_room(project_id: &str) -> Answer {
-    let project = match ready_project(project_id) {
-        Ok(p) => p,
-        Err(a) => return a,
-    };
-    match shift_actions::leave_plan_room(&project) {
-        Ok(left) => Answer::json(status("ok"), &json!({ "left": left })),
-        Err(e) => internal("leaving the plan room", &e),
-    }
 }

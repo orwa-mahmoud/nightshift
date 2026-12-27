@@ -453,43 +453,6 @@ describe("run actions", () => {
     );
   }, 90_000);
 
-  it("refuses to start a plan while the project's plan room is open, and writes nothing", async () => {
-    const { root, right } = await copies();
-    await writeFile(join(right, ".nightshift", "runtime", "plan-room"), "host=codex\n");
-    const before = await listing(right);
-    const app = await startListed(root, right);
-    try {
-      const response = await fetch(`${app.url}/api/projects/${projectIdOf(right)}/shifts`, {
-        method: "POST",
-        headers: headers(app),
-        body: JSON.stringify({ plan: "label-the-folders", host: "claude" }),
-      });
-      expect(response.status).toBe(409);
-      expect(await response.json()).toEqual({ error: SHIFT_ERROR_CODES.planRoomOpen });
-      expect(await listing(right)).toEqual(before);
-    } finally {
-      await app.close();
-    }
-  });
-
-  it("leaves the plan room on the person's request, and the start options say it is closed", async () => {
-    const { root, right } = await copies();
-    const marker = join(right, ".nightshift", "runtime", "plan-room");
-    await writeFile(marker, "host=codex\n");
-    const app = await startListed(root, right);
-    try {
-      const projectId = projectIdOf(right);
-      const options = async () => ((await (await fetch(`${app.url}/api/projects/${projectId}/plans/retry-a-failed-export/start-options`, { headers: headers(app) })).json()) as { planRoomOpen: boolean }).planRoomOpen;
-      expect(await options()).toBe(true);
-      const left = await fetch(`${app.url}/api/projects/${projectId}/plan-room/leave`, { method: "POST", headers: headers(app), body: "{}" });
-      expect(await left.json()).toEqual({ left: true });
-      await expect(readFile(marker)).rejects.toThrow();
-      expect(await options()).toBe(false);
-    } finally {
-      await app.close();
-    }
-  });
-
   it("refuses an action when the plugin is not installed, and writes nothing", async () => {
     const { root, right } = await copies();
     const before = await listing(right);

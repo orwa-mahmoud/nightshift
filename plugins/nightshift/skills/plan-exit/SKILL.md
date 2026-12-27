@@ -8,7 +8,7 @@ metadata:
 ---
 
 The owner typed this command to leave the plan room. Typing it is what closes the room: the host's
-prompt hook removes the room's marker before this skill runs. This skill removes nothing. It reports
+prompt hook closes this conversation's room before this skill runs. This skill removes nothing. It reports
 whether the room is closed and what comes next.
 
 Resolve `$NIGHTSHIFT_PLUGIN_ROOT` to the copy this host installed, as an absolute path:
@@ -25,13 +25,19 @@ every key). The working directory persists between calls, so never use a bare re
 
 ## 1. Check the room
 
+The message that starts `nightshift: the owner left the plan room` came with this command when the hook
+closed the room: tell the owner in one line that the plan room is closed and this conversation can build
+again. Without that message, look:
+
 ```bash
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" status
 ```
 
-- **No `Plan room:` line** — the room is closed. Tell the owner in one line that the plan room is
-  closed and this conversation can build again.
-- **A `Plan room:   open` line** — the command did not reach the host's prompt hook, so the room is
+Each planning conversation has a `Plan room:` line of its own; one bound to another conversation is no
+business of this one.
+
+- **No line for this conversation** — it is in no room. Say so in one line.
+- **A line bound to this conversation, or one waiting for its conversation** — the command did not reach the host's prompt hook, so the room is
   still open. On Codex the hook runs only after it has been reviewed and trusted. Tell the owner the
   room is still open and give them the terminal exit to run themselves:
   `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" plan-exit` (native Windows:

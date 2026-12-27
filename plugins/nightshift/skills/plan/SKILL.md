@@ -42,8 +42,6 @@ Otherwise pass the host you are running on (`claude`, `codex`, `cursor` or `anti
 - It runs: the room is open, and the hook that follows the command binds it to this conversation. Tell the
   owner in one line that the plan room is open, that nothing is implemented here, and how they leave
   it (section 7).
-- It is refused because the room is bound to another conversation: tell the owner, and stop.
-  They plan in that conversation, or leave the room first.
 - It is refused because this conversation is working the shift: no room was opened. Tell the
   owner; they plan in another conversation, or stop the shift first.
 - It reports no `.nightshift/`: the project has no Nightshift workspace. Tell the owner to run
@@ -363,5 +361,5 @@ Only the owner closes the room. On Claude Code and Cursor they type `/nightshift
 `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" plan-exit`.
 
 Never run `plan-exit`, never touch the room's marker, and never invoke the Start or plan-exit skill
-yourself to get out: the hooks refuse the first two, Start refuses while the room is open, and none
+yourself to get out: the hooks refuse the first two, a shift is not started from here, and none
 of it closes the room. If the owner asks you to leave it for them, give them the exit to type.

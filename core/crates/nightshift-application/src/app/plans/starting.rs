@@ -44,8 +44,6 @@ pub struct StartOptions {
     /// The names `ns start-shift --settings` takes.
     pub settings: Vec<String>,
     pub coordinator: records::RoleSeat,
-    /// The project's plan room is open, and a shift never starts while it is.
-    pub plan_room_open: bool,
     /// The shared rules, and the files of the plan, that others changed since the person's last
     /// start here.
     pub changed: Vec<String>,
@@ -83,7 +81,6 @@ pub fn start_options(project: &Path, key: &str) -> Result<StartOptions, PlansErr
         branches,
         settings,
         coordinator,
-        plan_room_open: nightshift_infra::plan_room::is_open(&site),
         changed,
     })
 }

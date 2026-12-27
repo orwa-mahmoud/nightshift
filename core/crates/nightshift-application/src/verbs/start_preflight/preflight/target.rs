@@ -76,27 +76,6 @@ impl Main<'_> {
         }
     }
 
-    pub(super) fn plan_room(&self, v: &mut Verdicts) {
-        let Some(room) = self
-            .site
-            .path("plan-room")
-            .filter(|p| state_dir::is_plain_file(p))
-        else {
-            return;
-        };
-        let bound = nightshift_infra::records::first_line(&room)
-            .unwrap_or_default()
-            .replace('\r', "");
-        let tail = if bound.is_empty() {
-            String::new()
-        } else {
-            format!(", bound to conversation {bound}")
-        };
-        v.refuse(&format!(
-            "plan-room the plan room is open{tail}, and a shift never arms over it"
-        ));
-    }
-
     /// One shift with open work is the one; several are listed and refused.
     pub(super) fn select_shift(&mut self, v: &mut Verdicts) -> Result<(), u8> {
         if v.refused

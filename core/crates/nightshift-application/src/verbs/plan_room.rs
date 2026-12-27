@@ -174,30 +174,23 @@ pub fn run_enter(args: &[String]) -> u8 {
         Ok(site) => site,
         Err(code) => return code,
     };
-    if plan_room::is_open(&site) {
-        let bound = plan_room::bound(&site);
-        if bound.is_empty() {
-            println!(
-                "plan room already {}, bound to no conversation yet",
-                plan_room::opening(&site)
-            );
-        } else {
-            println!("plan room already open, bound to conversation {bound}");
+    let new = match plan_room::enter(&site, &host) {
+        Ok(new) => new,
+        Err(e) => {
+            let why = format!("could not write {}: {e}", site.name("plan-room"));
+            return fail("plan-enter", &why, 1);
         }
+    };
+    let opening = plan_room::opening(&site).unwrap_or_default();
+    if !new {
+        println!("plan room already {opening}, bound to no conversation yet");
         record(&site);
         return 0;
-    }
-    if plan_room::enter(&site, &host).is_err() {
-        return fail(
-            "plan-enter",
-            &format!("could not write {}", site.name("plan-room")),
-            1,
-        );
     }
     if let Err(e) = shift_log::append(&site, &format!("plan room opened ({host})")) {
         eprintln!("plan-enter: the shift log was not written: {e}");
     }
-    println!("plan room {}", plan_room::opening(&site));
+    println!("plan room {opening}");
     println!("plan goes in {}", plan_room::place_name(&site));
     record(&site);
     0
@@ -221,12 +214,13 @@ pub fn run_exit(args: &[String]) -> u8 {
         println!("plan room was not open");
         return 0;
     }
-    let Ok(renamed) = plan_room::leave(&site, "ran plan-exit in a terminal") else {
-        return fail(
-            "plan-exit",
-            &format!("could not remove {}", site.name("plan-room")),
-            1,
-        );
+    let how = "ran plan-exit in a terminal";
+    let renamed = match plan_room::leave(&site, plan_room::Whose::Everyone, how) {
+        Ok(renamed) => renamed,
+        Err(e) => {
+            let why = format!("could not remove {}: {e}", site.name("plan-room"));
+            return fail("plan-exit", &why, 1);
+        }
     };
     println!("plan room closed: nothing is fenced any more");
     for line in renamed {

@@ -390,6 +390,31 @@ fn disarm_copies(site: &Site, run: &str) {
     }
 }
 
+/// How a shift that a stop-work order ends is summed up: the order's reason, and the items done.
+#[must_use]
+pub fn stopped_summary(site: &Site) -> String {
+    let reason = site
+        .path("stop")
+        .and_then(|s| fs::read_to_string(s).ok())
+        .and_then(|t| t.lines().next().map(|l| l.trim().to_owned()))
+        .filter(|r| !r.is_empty())
+        .map_or_default(|r| format!(" ({r})"));
+    let count = |mark: char| {
+        site.path("punch-list")
+            .filter(|p| p.is_file())
+            .and_then(|p| crate::punch_file::count(&p, mark))
+            .unwrap_or(0)
+    };
+    let (open, done) = (count(' '), count('x'));
+    format!("shift ended{reason}: {done}/{} done", open + done)
+}
+
+/// End a shift under a stop-work order that no conversation is in a turn to clock out of.
+#[must_use]
+pub fn end_stopped(site: &Site) -> bool {
+    end(site, &stopped_summary(site))
+}
+
 /// End the shift with `summary`. `false` when the ended marker could not be written, or the shift
 /// is still armed afterwards.
 #[must_use]

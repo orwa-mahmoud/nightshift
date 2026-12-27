@@ -17,7 +17,7 @@ use nightshift_infra::site::Site;
 use nightshift_infra::workspace::{no_records, records_folder, records_name};
 use nightshift_infra::{
     gate_usage, lock, provision, punch_file, resources, shift_history, shift_log, shift_records,
-    usage,
+    turn, usage,
 };
 
 fn fail(verb: &str, message: &str, code: u8) -> u8 {
@@ -301,6 +301,16 @@ const STOP_USAGE: &str = include_str!("../../usage/stop-shift.txt");
 const RESET_USAGE: &str = include_str!("../../usage/reset-shift.txt");
 const PURGE_USAGE: &str = include_str!("../../usage/purge-workspace.txt");
 
+/// End a shift under a stop-work order that nobody is left to clock out of. `false` when it stays
+/// armed.
+pub fn end_unattended(site: &Site) -> bool {
+    let ended = nightshift_infra::shift_end::end_stopped(site);
+    if let Some(run) = site.selected_shift().filter(|_| ended) {
+        super::clean::after(site.workspace(), &run, super::clean::After::Completion);
+    }
+    ended
+}
+
 pub fn run_stop(argv: &[String]) -> u8 {
     let pairs = match args(
         "stop-shift",
@@ -320,8 +330,20 @@ pub fn run_stop(argv: &[String]) -> u8 {
             taken_off(&site, &reason);
         }
     }
+    let unattended = control::resolve(Path::new(&project))
+        .ok()
+        .and_then(|r| Site::choose(&r.workspace, value(&pairs, "--shift")).ok())
+        .is_some_and(|site| turn::unattended(&site));
     let (mut rc, done) = stop(Path::new(&project), &reason, value(&pairs, "--shift"));
     if let Some((_, site)) = done {
+        // Nobody is left to clock out, so the order is carried through here.
+        if unattended && site.parent_shift().is_none() && site.is_live() {
+            if end_unattended(&site) {
+                println!("clocked out no conversation was at work on it");
+            } else {
+                rc = fail("stop-shift", "the shift could not be ended, so it stays armed until a conversation of the project ends its turn", 2);
+            }
+        }
         if shift_history::paused(&site) {
             println!("paused its folder stays whole; Start resumes it there");
         }

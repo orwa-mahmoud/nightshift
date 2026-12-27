@@ -640,11 +640,43 @@ impl<'a> Guard<'a> {
     /// with the records.
     #[must_use]
     pub fn lease_targeted(&self, cmd: &str) -> bool {
-        let told = self.told(cmd);
+        let told = self.without_other_records(&self.told(cmd));
         let ((cwd, ns), rel) = (self.text_places(), self.run_rel());
         (text::lease_mentioned(&told, cwd, &ns, rel.as_deref())
             && !text::lease_metadata_only(&told, cwd, &ns, rel.as_deref()))
             || self.takes_records(cmd)
+    }
+
+    /// `told` with each absolute path into the records of another project left out: they hold no lease
+    /// of this one. A path the shell works out, or one that leads back here, stays.
+    fn without_other_records(&self, told: &str) -> String {
+        let roots: Vec<PathBuf> = self
+            .roots()
+            .iter()
+            .filter_map(|root| crate::paths::resolved(root).ok())
+            .collect();
+        let is_other = |word: &str| {
+            let word = word.trim_matches(['"', '\'']);
+            let Some(at) = word.find(&format!("/{STATE_FOLDER}/")) else {
+                return false;
+            };
+            let records = &word[..at + 1 + STATE_FOLDER.len()];
+            absolute(word)
+                && !word.contains(['$', '`', '~', '"', '\''])
+                && !word.contains("..")
+                && crate::paths::resolved(Path::new(records)).is_ok_and(|to| !roots.contains(&to))
+        };
+        told.split_inclusive(|c: char| c.is_whitespace() || ";&|()<>".contains(c))
+            .map(|piece| {
+                let word =
+                    piece.trim_end_matches(|c: char| c.is_whitespace() || ";&|()<>".contains(c));
+                if is_other(word) {
+                    &piece[word.len()..]
+                } else {
+                    piece
+                }
+            })
+            .collect()
     }
 
     /// Whether a command takes the records away with a folder they are in, by that folder's name or
