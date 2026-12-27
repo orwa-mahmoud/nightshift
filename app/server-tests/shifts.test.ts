@@ -477,6 +477,13 @@ describe("run actions", () => {
       });
       expect(response.status).toBe(409);
       expect(await response.json()).toEqual({ error: SHIFT_ERROR_CODES.pluginMissing });
+      const edited = await fetch(`${app.url}/api/projects/${projectIdOf(right)}/plans/label-the-folders/edits`, {
+        method: "POST",
+        headers: headers(app),
+        body: JSON.stringify({ op: "add", title: "Name the shelves.", what: "- One label each." }),
+      });
+      expect(await edited.json()).toEqual({ error: SHIFT_ERROR_CODES.pluginMissing });
+      expect(edited.status).toBe(409);
       expect(await listing(right)).toEqual(before);
     } finally {
       await app.close();
