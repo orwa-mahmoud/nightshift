@@ -8,7 +8,7 @@ any time: it shows your current values and changes only what you name.
 
 Setup writes a `.nightshift/` folder in your workspace with the **drafting table** and
 **`rules.json`**, your one settings file. A shift gets its folder, with its **punch list**, **parking
-lot**, **snag log** and **shift log**, when it starts. A file you already have is kept exactly as it is,
+lot**, **snag log** and **shift log**, when it starts, and [its `README.md` links them all](shift-lifecycle.md#one-folder). A file you already have is kept exactly as it is,
 so a second run is a safe repair.
 
 A new project gets `.nightshift/` inside it, beside the code, unless you [name another
@@ -99,7 +99,7 @@ Answer with:
 - **edit** to add, remove or replace commands with your own (any shell command is a valid check), or
 - **none** to go without workspace gates.
 
-Each plan writes these commands in the `## Gates` block of its own punch list. Edited ones are kept
+Each plan writes these commands in the `## Gates` block of its `contract.md`. Edited ones are kept
 as the project's own stack in `.nightshift/catalogs/gates/`, where every later plan finds them. Choose
 a verification profile on the defaults screen to decide when that block runs. The verification
 profile `fast` skips workspace gates. Choose `balanced` to run them before clock-out, or `strict` to run them

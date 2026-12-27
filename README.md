@@ -132,7 +132,7 @@ When you enter the room, the agent asks you once, up front:
 
 Pick any or none. What you pick is applied as each item takes shape; with none, these never come up again unless you ask. Every suggestion is yours to keep, edit, or drop. As the list nears completion, Nightshift estimates **working time** and **token usage** from your past receipts. For an item likely to get stuck, the agent offers a **budget** in working time, tokens, or both, and says why. At the **soft limit** the agent is told to finish the item. At the **hard limit** it can only commit the **work in progress**, write the **receipt**, and move on to the next item. [Item budgets](docs/item-budgets.md)
 
-Each plan is its own folder, a complete punch list with its own contract and checks, so plans never mix. Each item is written to it as soon as you agree with it, and edited in place as the discussion moves. The plan's **discussion** keeps **decisions, rejected options, and open questions**, so a new day or a closed tab picks up exactly where you stopped. [Inside the plan room](docs/plan-room.md)
+Each plan is its own folder, a complete punch list with its own contract and checks, so plans never mix. Its `README.md` links the contract and a file for each item, so you can read the whole plan by following links. Each item is written to it as soon as you agree with it, and edited in place as the discussion moves. The plan's **discussion** keeps **decisions, rejected options, and open questions**, so a new day or a closed tab picks up exactly where you stopped. [Inside the plan room](docs/plan-room.md)
 
 ### Execute
 

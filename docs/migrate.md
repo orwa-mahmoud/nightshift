@@ -38,7 +38,8 @@ On native Windows: `ns.ps1 migrate-state --project C:\path\to\workspace`, and th
 - It refuses while a shift is armed, a watchman is alive or a lock is held.
 - Nothing is deleted, and nothing is overwritten apart from the lists of
   [old decisions](#decisions-in-old-lists), which the preview names. A `punch-list.md` goes only once its new files
-  hold every line of it. One that the command cannot split safely stays, and is named. Two files with different content for one
+  hold every line of it. One that the command cannot split safely stays, and is named
+  with the lines it could not place. Two files with different content for one
   place are a conflict: the whole move waits, and both are named. The agent
   [keeps both](#what-the-migration-leaves).
 - Cut short, it is finished by running it again. Run once more, it says there is nothing to do.
@@ -46,6 +47,8 @@ On native Windows: `ns.ps1 migrate-state --project C:\path\to\workspace`, and th
 - Filed shifts that cannot be told apart stay as they were filed, and are named for the
   [agent to settle](#what-the-migration-leaves).
 - A waiting plan that a shift already started from, unchanged, stays where it is.
+- An approval in a plan's record names the text it was given to. Where the new files read as another revision, the
+  plan is named, so that you can approve it again.
 
 The last line of `--apply` says that the migration is complete, or what is left: old records to bring up to date
 after a move, a filed shift with no history entry, a planning note that is not filed, a record that could not be
@@ -61,6 +64,9 @@ Some records do not say in a way a program can read which shift they belong to. 
 agent settles it by. The agent reads the records, places each one, and asks you only when they do not say.
 Nothing is deleted, and two records that differ are both kept.
 
+- A punch list whose items stand under headings of their own, that has boxes such as `- [~]`, or that has no
+  `## Items` heading, is written in the shape the command reads, with every word of it kept, and the next run makes
+  its files. The heading an item stood under is kept in the item. A state that nothing says stays unknown, and the agent tells you.
 - A planning note is filed with the shift that its title, its items or a link names.
 - A filed folder that holds two shifts becomes a folder for each.
 - Two copies that differ each go to the shift they belong to, or stay side by side under names of their own.

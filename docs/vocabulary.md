@@ -30,7 +30,7 @@ follows that folder.
 | **storage location** | `.nightshift/`, or [the folder you chose](setup.md#keep-the-records-in-another-folder) | the folder a project's shifts, rules and records are in; its name and place are yours to set |
 | **work target** | `.nightshift/runtime/work-target` | where the work happens: a Git repository in repository mode, the chosen repositories in workspace mode, a persistent folder without Git in artifact mode |
 | **work mode** | `.nightshift/runtime/work-mode` | `repository`, `workspace` or `artifact`; a folder without Git needs Setup to record its mode |
-| **clock-out gate** | Stop hook + `.shift-armed` | the bound session can't clock out while the armed punch list has open Items, or a receipt or the diagram your rules ask for is missing |
+| **clock-out gate** | Stop hook + `.shift-armed` | the bound session can't clock out while the armed shift has an open item, or a receipt or the diagram your rules ask for is missing |
 | **hardhat** | PreToolUse hook | mandatory safety equipment — your forbidden commands, protected dirs, secret patterns, and expected commit identity; denied, not discouraged |
 | **process lease** | `.nightshift/shifts/<shift>/runtime/.shift-lease` | transient ownership of the active shift process — each watchman recovery advances its generation, admitting the recovered session and fencing stale processes on the same conversation without locking other tabs |
 | **item gate** | project verification commands | checks run at the selected cadence: per item, final, custom, or none; a check that runs must pass |

@@ -979,7 +979,7 @@ Changing `root` never moves or hides what is already filed: an older history und
 root stays exactly where it is, and stays readable.
 
 Every rule above is **shift-scoped**: it applies to the bound session while `.shift-armed` exists,
-its punch list has an open `- [ ]` or every box is ticked but a receipt, the diagram or blocking
+one of its items is open (`- [ ] Done` in the item's file) or every box is ticked but a receipt, the diagram or blocking
 evidence the gate asks for is missing, and the gate has not ended the shift. With no armed shift,
 or once every box is ticked and nothing holds the shift, your session is ordinary again and none of
 them are watching. They are site rules for the night, not a background scanner.
