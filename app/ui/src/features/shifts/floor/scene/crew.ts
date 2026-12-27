@@ -1,4 +1,5 @@
 import { Group, MathUtils, Object3D, Quaternion, Vector3 } from "three";
+import { cross } from "./first-aid";
 import { MATERIALS } from "./palette";
 import { POSES } from "./poses";
 import { GRIP, LYING, Robot } from "./robot";
@@ -19,12 +20,6 @@ const DOORSTEP = 0.8;
 
 const PHASES = { coming: "coming", lifting: "lifting", leaving: "leaving", gone: "gone" } as const;
 type Phase = (typeof PHASES)[keyof typeof PHASES];
-
-/** A cross, as the two wear it and the stretcher's pillow carries it. */
-const cross = (size: number): Group => {
-  const group = new Group();
-  return fuse(group.add(block(size, size / 3, 0.02, MATERIALS.alarm, 0.005), block(size / 3, size, 0.02, MATERIALS.alarm, 0.005)));
-};
 
 /** One of the two: a plain figure with a cross on its chest and its back. */
 const bearer = (end: string): Robot => {

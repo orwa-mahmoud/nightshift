@@ -1,5 +1,6 @@
 import { Color, Group, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, type Object3D, type Sprite, Vector3 } from "three";
 import type { Figure } from "../cast";
+import { bandage } from "./first-aid";
 import { type DirectedFigure, type Gaze, gazeAlong, type Posture } from "./figure";
 import { dressHead } from "./looks";
 import { Nameplate } from "./nameplate";
@@ -58,6 +59,7 @@ export class Robot {
   eases = true;
   readonly #legs: Object3D[];
   readonly #cap: Group;
+  readonly #bandage = bandage();
   readonly #paper: Group;
   readonly #sleeps: Sprite[];
   /** The plate with its name and what it is there for. */
@@ -90,8 +92,8 @@ export class Robot {
     this.#head.add(at(block(0.44, 0.25, 0.085, MATERIALS.visor, 0.042, { roughness: 0.2 }), 0, 0.01, 0.215));
     this.#eyes = [-0.09, 0.09].map((x) => at(ball(0.038, EYES, { emissive: new Color(EYES), emissiveIntensity: 1.6 }), x, 0.018, 0.265));
     this.#cap = cap();
-    this.#head.add(...this.#eyes, this.#cap);
-    fuse(this.#head, ...this.#eyes, this.#cap);
+    this.#head.add(...this.#eyes, this.#cap, this.#bandage);
+    fuse(this.#head, ...this.#eyes, this.#cap, this.#bandage);
 
     this.#hands[1].add(this.#grip);
     this.#arms = [-1, 1].map((side) => this.#arm(side, color));
@@ -158,6 +160,11 @@ export class Robot {
 
   wearCap(on: boolean): void {
     this.#cap.visible = on;
+  }
+
+  /** Its head in a bandage, for one that crashed on this shift. */
+  wearBandage(on: boolean): void {
+    this.#bandage.visible = on;
   }
 
   /** Whether it carries a paper in front of it. */

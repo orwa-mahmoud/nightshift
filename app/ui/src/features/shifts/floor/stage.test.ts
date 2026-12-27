@@ -111,6 +111,13 @@ describe("an item that changes hands", () => {
   const cast = castOf(events, [seat("06:00", null, "a1aa", "cursor", "grok-4.7"), seat("06:10", "06:11", "b2bb", "claude", "claude-opus-5-5", "builder"), seat("06:12", "06:20", "b2bb", "cursor", "grok-4.7", "builder"), seat("06:25", "06:40", "b2bb", "codex", "gpt-6.2-sol", "builder")]);
   const at = (time: string) => stageAt(floorAt(SIX_ITEMS, events, Date.parse(sixAt(time))), cast, Date.parse(sixAt(time)));
   const name = (id: string | null) => cast.figures.find((figure) => figure.id === id)?.name ?? null;
+
+  it("bandages only who crashed, from the crash on, whatever it does next", () => {
+    const crashed = [...events.slice(0, 3), left("06:11", "crashed"), ...events.slice(4)];
+    const bandaged = (time: string) => stageAt(floorAt(SIX_ITEMS, crashed, Date.parse(sixAt(time))), cast, Date.parse(sixAt(time))).actors.filter((actor) => actor.bandaged).map((actor) => name(actor.figureId));
+    expect(bandaged("06:10")).toEqual([]);
+    expect(bandaged("06:30")).toEqual(["Opus 5.5"]);
+  });
   const told = (time: string) => at(time).departures.map((each) => [name(each.figureId), each.reason, name(each.takenBy)]);
 
   it("tells everyone who held it and why they left, at any moment", () => {

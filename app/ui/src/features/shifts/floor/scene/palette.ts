@@ -32,6 +32,8 @@ export const MATERIALS = {
   pot: "#d97757",
   sofa: "#6f7fd8",
   cushion: "#f2b5a7",
+  linen: "#fff8ea",
+  linenFold: "#d8c7a6",
   mug: "#f08c6c",
   paper: "#fbfaf5",
 } as const;
