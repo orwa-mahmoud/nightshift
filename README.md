@@ -3,6 +3,7 @@
 # <img src="plugins/nightshift/assets/nightshift-logo.png" alt="" width="56" align="absmiddle"> nightshift
 
 <p align="center">
+<strong>The human-first home for you and your AI agents.</strong><br>
 <strong>Turn an idea into a plan your agent can run autonomously, and it leaves results you can review.</strong><br>
 Plugin for Claude Code, Codex, Cursor, and Antigravity
 </p>
@@ -39,9 +40,11 @@ Plugin for Claude Code, Codex, Cursor, and Antigravity
 </tr>
 </table>
 
+[![The Projects page of the Nightshift app: each project's planned shifts, waiting decisions, open findings and size on disk](docs/assets/app-projects.webp)](docs/assets/app-projects.webp)
+
 [![Timeline of a 31-item shift: Claude Code (Opus 5.5) coordinating and Cursor (Grok 4.7) building up to 15 items at once, 11h 36m instead of 39h 50m](docs/assets/parallel-shift-timeline.svg)](docs/assets/parallel-shift-timeline.svg)
 
-[![Nine finished items with receipts, working time, and measured token usage](docs/assets/finished-shift-receipts.png)](docs/assets/finished-shift-receipts.png)
+[![A finished shift in the app: 39 of 39 items done in 5 hr 25 min, who worked it, each item's time and tokens, and what to review first](docs/assets/app-shift.webp)](docs/assets/app-shift.webp)
 
 ## Shipped with Nightshift
 
@@ -53,7 +56,28 @@ For a smaller shift, follow the **nine-item shift** that shipped inline editing 
 
 ## Install
 
-It installs as a **native plugin**, with no separate app, service, or API key. It runs on **macOS, Linux, and Windows**, in any project on your disk: a **Git repository**, or a plain folder for work that isn't code, such as a research report.
+One command installs Nightshift on your computer and opens its app. It needs Node 22.22 or later:
+
+```sh
+npx nightshift-agents@latest
+```
+
+The app takes you from there:
+
+1. **Add Nightshift to your agents**, once for each. On the **Agents** page, press **Install Nightshift** for Claude Code, Codex or Antigravity. For Cursor (Grok Build) the app shows the steps to follow inside Cursor. Codex also asks you to review and trust the plugin's hooks, and the app shows where.
+2. **Choose a project.** Add its folder and set it up: a **Git repository**, or a plain folder for work that isn't code, such as a research report.
+3. **Write your first plan**, by hand or with an agent.
+
+It runs on **macOS, Linux, and Windows**, with no account, service or API key of its own. The command also installs the Nightshift **core**, checked against the SHA-256 the plugin pins. Run it again when Nightshift says an update needs a newer one. If you only use the plugin, close the app; the core is still needed. Without it, each new session says so once and the plugin's hooks stay out of the way.
+
+To keep the app in a folder of your own, install it there, then start it whenever you want:
+
+```sh
+npm install nightshift-agents
+npx nightshift-agents
+```
+
+To add the plugin to an agent yourself, use its own commands below.
 
 ### Claude Code
 
@@ -80,28 +104,6 @@ Open **Customize → Add → From GitHub Repository**, paste `https://github.com
 ```sh
 agy plugin install https://github.com/orwa-mahmoud/nightshift/tree/main/plugins/nightshift
 ```
-
-### The core
-
-Install Nightshift's core, once, and again when Nightshift says an update needs a newer one.
-It needs Node 22.22 or later:
-
-```sh
-npx nightshift-agents@latest
-```
-
-It installs the core for your computer, checked against the SHA-256 the plugin pins, and opens
-Nightshift's app; close the app if you only use the plugin. Until the core is installed, each
-new session says so once, the plugin's commands say so too, and its hooks stay out of the way.
-
-To keep the app in a folder of your own, install it there, then start it whenever you want:
-
-```sh
-npm install nightshift-agents
-npx nightshift-agents
-```
-
-`npm start` starts it too, from the package's own folder, `node_modules/nightshift-agents`.
 
 [Installation and host support](docs/install.md#install)
 
@@ -148,9 +150,15 @@ An item can name who builds it, who reviews it, and what takes over when that ag
 
 Open the **morning receipt** to see how the shift ended, which changes to inspect first, which **decisions** need your attention, and what the whole shift cost: **working time**, **paused time**, and **tokens**. Follow an item to see what the agent **delivered**, what it **tried and rejected**, which **checks ran**, any checks it couldn’t run, and the **time and tokens that item took**, session by session. Both come from the host’s own records, never the agent’s estimate. Prefer to watch? [The app](docs/app.md) opens every project in one place and replays a shift on its **3D Floor**. [Example receipts](examples/receipts.md) · [Reading the morning receipt](docs/morning-receipt.md) · [How usage is measured](docs/receipts.md#token-usage-is-measured-by-the-runtime)
 
+[![An item's receipt in the app, with tabs for its evidence, decisions, findings, commands and usage](docs/assets/app-receipt.webp)](docs/assets/app-receipt.webp)
+
 You choose the **evidence** and judge the result. For a layout change, open the screenshot and check the interaction yourself. For a performance change, compare the before-and-after measurements. With `check: block`, normal clock-out waits for the required evidence to pass its file checks. [Evidence options](docs/evidence.md)
 
+[![An item's evidence in the app: the same screen before and after the change, side by side](docs/assets/app-evidence.webp)](docs/assets/app-evidence.webp)
+
 Run `/nightshift:archive` to file a finished shift's whole folder, with its **receipts** and **evidence**. Open decisions and findings go to the project for the next shift, and a paused shift stays where it is. [Archive and continue](docs/archive.md)
+
+[![The Archive in the app: finished shifts with their outcome, duration, agents' time and tokens](docs/assets/app-archive.webp)](docs/assets/app-archive.webp)
 
 ## What else Nightshift handles
 
