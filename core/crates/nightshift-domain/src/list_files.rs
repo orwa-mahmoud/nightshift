@@ -451,24 +451,76 @@ pub fn lost(text: &str, kept: &str) -> Vec<String> {
         .collect()
 }
 
-/// The headings after the items of the list `text` that items of its own stand under. The files keep
-/// no such groups, so what a heading says of its items is not for a program to write.
+/// What of the list `text` a program cannot place by reading its lines.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Unclear {
+    /// The headings that items stand under, other than the items' own. The files keep no such
+    /// groups, so what a heading says of its items is not for a program to write.
+    pub groups: Vec<String>,
+    /// The boxes no reader takes for an item: another mark in the box, or another sign before it.
+    pub boxes: Vec<String>,
+    /// The boxes of a list that has no heading for its items.
+    pub loose: Vec<String>,
+}
+
+/// How deep a heading at the very start of `line` is; `None` for any other line.
+fn heading_level(line: &str) -> Option<usize> {
+    let level = line.bytes().take_while(|b| *b == b'#').count();
+    ((1..=6).contains(&level) && line[level..].starts_with(' ')).then_some(level)
+}
+
+/// Whether `line` opens with a box as an item does and is none: `- [~] …`, `* [ ] …` or `1. [ ] …`.
+fn is_unclear_box(line: &str) -> bool {
+    let numbered = line.trim_start_matches(|c: char| c.is_ascii_digit());
+    let sign = if numbered.len() < line.len() {
+        numbered.strip_prefix(['.', ')'])
+    } else {
+        line.strip_prefix(['-', '*', '+'])
+    };
+    let boxed = sign
+        .and_then(|rest| rest.trim_start().strip_prefix('['))
+        .and_then(|rest| rest.split_once(']'));
+    boxed.is_some_and(|(mark, words)| {
+        // `- [1] …` names a source, and `- [a](b)` is a link.
+        let is_mark = mark.chars().count() <= 1 && !mark.starts_with(|c: char| c.is_ascii_digit());
+        is_mark && words.starts_with([' ', '\t']) && !blank(words)
+    }) && punch::box_state(line).is_none()
+}
+
+/// What of the list `text` is for somebody to place by its meaning.
 #[must_use]
-pub fn groups(text: &str) -> Vec<String> {
+pub fn unclear(text: &str) -> Unclear {
     let text = plain(text);
-    let below: Vec<&str> = text.lines().skip_while(|line| !opens_items(line)).collect();
-    let fences = Fences::of(&below);
-    let mut found: Vec<String> = Vec::new();
-    let mut heading = None;
-    for (at, line) in below.iter().copied().enumerate() {
+    let lines: Vec<&str> = text.lines().collect();
+    let fences = Fences::of(&lines);
+    let is_item = |line: &str| punch::box_state(line).is_some() && !punch::is_blank_box(line);
+    let mut found = Unclear::default();
+    let mut below = false;
+    let mut headings: Vec<(usize, &str)> = Vec::new();
+    for (at, line) in lines.iter().copied().enumerate() {
         if fences.covers(at) {
             continue;
         }
-        if line.starts_with("## ") {
-            heading = (!opens_items(line)).then_some(line);
-        } else if punch::box_state(line).is_some() && !punch::is_blank_box(line) {
-            found.extend(heading.take().map(str::to_owned));
+        if opens_items(line) {
+            below = true;
+            headings.clear();
+        } else if !below {
+            if is_item(line) {
+                found.loose.push(line.to_owned());
+            }
+        } else if let Some(level) = heading_level(line) {
+            headings.retain(|(above, _)| *above < level);
+            headings.push((level, line));
+        } else if is_item(line) {
+            let groups = headings.drain(..).map(|(_, heading)| heading.to_owned());
+            found.groups.extend(groups);
+        } else if is_unclear_box(line) {
+            found.boxes.push(line.to_owned());
         }
+    }
+    // With a heading, a box above it is a line of the contract.
+    if below {
+        found.loose.clear();
     }
     found
 }
@@ -622,6 +674,20 @@ mod tests {
     }
 
     #[test]
+    fn what_only_somebody_can_place_is_told_from_what_reads() {
+        let text = "# A\n\n- [x] agreed\n\n## Items\n\n### Before\n\n- [x] **1. One**\n  - [~] a step\n- [1] a source\n- [a](b.md)\n\n### After\n\n- [ ] **2. Two**\n- [~] **3. Three**\n* [ ] **4. Four**\n1. [ ] a step\n\n```text\n- [~] shown\n```\n\n## Notes\n\n### Of the day\n\nWords.\n";
+        let found = unclear(text);
+        assert_eq!(found.groups, ["### Before", "### After"]);
+        assert_eq!(
+            found.boxes,
+            ["- [~] **3. Three**", "* [ ] **4. Four**", "1. [ ] a step"]
+        );
+        assert_eq!(found.loose, Vec::<String>::new());
+        let filed = "# A\n\n- [x] **1. One**\n";
+        assert_eq!(unclear(filed).loose, ["- [x] **1. One**"]);
+    }
+
+    #[test]
     fn no_line_of_a_list_is_lost_in_its_files() {
         let text = "# Punch List — A\n\n> Rules.\n\n## Items\n\nA word first.\n\n- [X] **1. One** <!-- id: ab12 -->\n  - Verify: [it](./x.md)\n    - [ ] a nested box\n\n  ```\n  code\n  ```\nText between.\n- [-] Two\n\n## Notes\n\nLast words.\n";
         let files = split(text);
@@ -633,8 +699,8 @@ mod tests {
         // A line that is there once in the files and twice in the list is lost once.
         let twice = text.replace("Last words.", "Last words.\nLast words.");
         assert_eq!(lost(&twice, &composed(&files)), ["Last words."]);
-        assert_eq!(groups(text), Vec::<String>::new());
+        assert_eq!(unclear(text), Unclear::default());
         let grouped = format!("{text}\n## Later\n\n- [ ] Three\n");
-        assert_eq!(groups(&grouped), ["## Later"]);
+        assert_eq!(unclear(&grouped).groups, ["## Later"]);
     }
 }

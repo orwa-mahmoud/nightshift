@@ -463,7 +463,7 @@ fn filed_shifts_flatten_into_their_own_folders_by_the_archive_layout() {
 
     let (again, err, code) = ns(&f, &["migrate-state", "--apply"]);
     assert_eq!(code, 0, "{again}{err}");
-    assert!(again.contains("nothing to do"), "{again}");
+    assert!(again.contains("Nothing was changed"), "{again}");
 }
 
 #[test]
@@ -499,7 +499,7 @@ fn a_filed_list_gives_its_decisions_files_at_the_shifts_new_place() {
     assert!(page.contains(&format!("(decisions/{name})")), "{page}");
     let (again, err, code) = ns(&f, &["migrate-state", "--apply"]);
     assert_eq!(code, 0, "{again}{err}");
-    assert!(again.contains("nothing to do"), "{again}");
+    assert!(again.contains("Nothing was changed"), "{again}");
 }
 
 #[test]
@@ -872,7 +872,7 @@ fn private_files_stay_private_wherever_the_migration_leaves_them() {
         "archive/2026-12-04/runs/a/punch-list.md"
     ));
     let (again, _, _) = ns(&f, &["migrate-state", "--apply"]);
-    assert!(again.contains("nothing to do"), "{again}");
+    assert!(again.contains("Nothing was changed"), "{again}");
 }
 
 #[test]
@@ -960,7 +960,7 @@ fn the_shifts_of_one_group_are_told_apart_by_their_identities() {
     );
     assert!(held.contains("\"skipped\":[]"), "{held}");
     let (again, _, _) = ns(&f, &["migrate-state", "--apply"]);
-    assert!(again.contains("nothing to do"), "{again}");
+    assert!(again.contains("Nothing was changed"), "{again}");
 }
 
 #[test]

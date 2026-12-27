@@ -48,6 +48,46 @@ Native Windows: `& "$NIGHTSHIFT_PLUGIN_ROOT\runtime\windows\ns.ps1"` with the sa
 in the records folder, a record can be a file or a folder, and `--move … --to …` repeats for several moves
 at once. Do not move a record any other way: its links would break.
 
+**A list that stays in one file.** The migration writes each `punch-list.md` as a contract and a file for each
+item. One that somebody wrote in another shape stays, and its line says why: items under headings of their own,
+a box that does not read as an item's, no `## Items` heading, or files beside it that do not hold all of it. You
+read it, write it in the shape below without losing a word, and the next apply does the rest.
+
+The first line of `ns migrate-state` says which layout the project has. This is the current one, the same for a
+plan, a live shift and a filed one:
+
+- `contract.md`: everything above the items: the title, the rules, the settings, the gates and the plan, and
+  what was written after the items, such as `## Notes`.
+- `items/<NN>-<title>-<id>.md`: one item: its title, its one box with its id, then its own lines.
+- `README.md`: the home page, which `ns pages` builds. Never write it by hand.
+
+Mend each list that a line names, one at a time:
+
+1. Read all of it, and the receipts beside it. Copy the file outside the records folder, to compare with at the end.
+2. In `punch-list.md`, put every item under one `## Items` heading, in the order they stand, each opened by a line of
+   its own at the start of the line: `- [ ] **<title>**`, `- [x]` when done, `- [-]` when stopped at its budget. Keep
+   an id's comment at the end of that line. What says more of an item stands under it, two spaces in, a
+   box for one of its steps included.
+   - Items under headings of their own: write the heading's words under each item it covers, as
+     `- Group: <the heading's words>`, and take the heading out.
+   - No `## Items` heading: put it above the first item.
+   - Another sign before the box, `* [ ]` or `1. [ ]`: write `- [ ]`, or set the line two spaces in when it is a step of
+     the item above.
+   - Another mark in the box, `- [~]` or `- [?]`: what a receipt, the shift log or the item's own words say decides
+     it. When they do not, write `- [ ]`, with `- State: unknown, the list said [~]` under it.
+   - Words between two items: under the item they speak of. Words about the whole list go above `## Items`.
+3. Run `ns migrate-state --apply` again. It writes the files, mends the links to the old list, and takes the
+   list away once they hold every line of it.
+4. Compare your copy with the contract and the items: every line is there. Then delete the copy.
+
+Never make up an id, a state, a title or a missing word. An item without an id has none, and that is no gap: it
+gets one when its plan starts. What the records do not say stays unknown, in words, and you tell the person which
+items those are.
+
+When the line says that the files beside the list do not hold some of its lines, both were changed: add each
+line it names to the file it belongs to, then run the apply again. When it says that an item's file is there
+already and is no part of the list, read that file, and move it aside with `--move` when it is something else.
+
 **A planning note that is not placed.** Its line lists the shifts it may be of, each with a command. Open the
 note and those shifts' punch lists. When one filed shift matches by its title, its items or a link, run the
 command the line gives for that shift. When none or several do, leave it.
@@ -77,7 +117,9 @@ The preview names two kinds of link that it does not write again: one to a folde
 you point at the shift it means, and one inside evidence, which stays as it was found; name that one in
 the entry's record gaps.
 
-At the end run `ns migrate-state`, `ns repair archive --check` and `ns doctor` once more. What they still name
+At the end run `ns migrate-state --apply` until it names nothing you can still settle: its last line says that the
+migration is complete, or that what is left is only the entries and links below. Then run
+`ns repair archive --check` and `ns doctor` once more. What they still name
 is what the records do not settle: tell the owner in one line each what it is and what is missing.
 
 ## One entry per filed folder

@@ -185,11 +185,14 @@ fn line(r: &Record) -> Option<String> {
     })
 }
 
-/// The plan as lines an owner reads, then the verdict: `apply` after the changes were made.
+/// The plan as lines an owner reads, what it leaves for somebody to place last, then the verdict:
+/// `apply` after the changes were made.
 #[must_use]
 pub fn render(plan: &[Record], apply: bool) -> String {
     let mut out = String::new();
-    let told: Vec<String> = plan.iter().filter_map(line).collect();
+    let is_left = |r: &&Record| matches!(r, Record::Unplaced(_) | Record::Stays(..));
+    let (left, done): (Vec<&Record>, Vec<&Record>) = plan.iter().partition(is_left);
+    let told: Vec<String> = done.into_iter().chain(left).filter_map(line).collect();
     // One page can hold the same link many times over.
     for same in told.chunk_by(|a, b| a == b) {
         match same {
@@ -199,7 +202,7 @@ pub fn render(plan: &[Record], apply: bool) -> String {
         }
     }
     let changes = plan.iter().any(Record::changes);
-    let stays = plan.iter().any(|r| matches!(r, Record::Stays(..)));
+    let stays = plan.iter().any(|r| is_left(&r));
     let apart = apart(plan);
     if plan.iter().any(Record::blocks) {
         out.push_str("Refused - nothing was changed.\n");

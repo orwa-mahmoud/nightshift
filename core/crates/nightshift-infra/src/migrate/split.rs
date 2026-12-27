@@ -9,7 +9,7 @@ use nightshift_domain::layout::{
     is_per_shift, LAYOUT_3_SHIFTS_FOLDER, ONE_FILE_LIST_LAYOUT, PLANS_FOLDER, SHIFTS_FOLDER,
 };
 use nightshift_domain::list_files::{
-    self, composed, groups, lost, parts, ListFiles, CONTRACT_FILE, HOME_FILE, ITEMS_FOLDER,
+    self, composed, lost, parts, unclear, ListFiles, CONTRACT_FILE, HOME_FILE, ITEMS_FOLDER,
     ONE_FILE_LIST,
 };
 use nightshift_domain::migrate::{carried, relative, resolve, Change, Record};
@@ -202,12 +202,28 @@ impl Plan<'_> {
             return Err(damaged.why);
         }
         let text = punch_file::read(&old).map_err(|e| e.to_string())?;
-        let groups = groups(&text);
-        if !groups.is_empty() {
-            return Err(format!(
-                "items of it stand under headings of their own after the items: {}",
-                quoted(&groups)
-            ));
+        let unclear = unclear(&text);
+        let told = [
+            (
+                &unclear.groups,
+                "items of it stand under headings of their own",
+            ),
+            (
+                &unclear.boxes,
+                "lines of it open with a box that does not read as an item's",
+            ),
+            (
+                &unclear.loose,
+                "no `## Items` heading stands above its items",
+            ),
+        ];
+        let told: Vec<String> = told
+            .iter()
+            .filter(|(lines, _)| !lines.is_empty())
+            .map(|(lines, why)| format!("{why}: {}", quoted(lines)))
+            .collect();
+        if !told.is_empty() {
+            return Err(told.join("; "));
         }
         let contract = self.abs(&before(map, &beside(now, CONTRACT_FILE)));
         let made = entry(&contract);
