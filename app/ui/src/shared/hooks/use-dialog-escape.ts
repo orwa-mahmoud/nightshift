@@ -1,5 +1,5 @@
 import { getDefaultZIndex } from "@mantine/core";
-import { useEffect, useEffectEvent } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
 import { isComposing } from "./composing";
 
 interface OpenDialog {
@@ -23,12 +23,23 @@ const onKeyDown = (event: KeyboardEvent): void => {
 
 export const DIALOG_LEVEL = getDefaultZIndex("modal");
 
+/** Where the lists and menus of a dialog are drawn. A dialog that opens stays below it, and so below an agent's request. */
+const MENU_LEVEL = getDefaultZIndex("popover");
+
+/** The level of a dialog that opens now: above the ones already open, wherever each stands in the page. */
+const levelOver = (least: number): number => Math.max(least, ...dialogs.filter(({ level }) => level < MENU_LEVEL - 1).map(({ level }) => level + 1));
+
 /**
- * Escape for a dialog: each press closes only the one in front, so a question or an agent's request
- * leaves the dialog behind it open with what was typed there. Spread the result on the `Modal`, whose
- * own handling closes every dialog at once.
+ * A dialog's place among the others: it opens above those already open, and each press of Escape
+ * closes only the one in front, so a question or an agent's request leaves the dialog behind it open
+ * with what was typed there. `least` is the lowest level it takes. Spread the result on the `Modal`,
+ * whose own handling closes every dialog at once.
  */
-export const useDialogEscape = (opened: boolean, onClose: () => void, level: number = DIALOG_LEVEL) => {
+export const useDialogEscape = (opened: boolean, onClose: () => void, least: number = DIALOG_LEVEL) => {
+  const [level, setLevel] = useState(least);
+  useLayoutEffect(() => {
+    if (opened) setLevel(levelOver(least));
+  }, [opened, least]);
   const close = useEffectEvent(onClose);
   useEffect(() => {
     if (!opened) return undefined;
@@ -40,5 +51,5 @@ export const useDialogEscape = (opened: boolean, onClose: () => void, level: num
       if (dialogs.length === 0) window.removeEventListener("keydown", onKeyDown, { capture: true });
     };
   }, [opened, level]);
-  return { closeOnEscape: false } as const;
+  return { closeOnEscape: false, zIndex: level } as const;
 };

@@ -237,7 +237,7 @@ export const EvidenceViewer = ({ projectId, shiftId, entries, openIndex, onOpen 
   })();
 
   return (
-    <Modal.Root opened={opened} onClose={close} fullScreen transitionProps={{ duration: 0 }} returnFocus={false} zIndex={VIEWER_LEVEL} {...escape}>
+    <Modal.Root opened={opened} onClose={close} fullScreen transitionProps={{ duration: 0 }} returnFocus={false} {...escape}>
       <Modal.Content data-testid="evidence-viewer" className={classes.frame}>
         <Modal.Header style={{ borderBottom: "1px solid var(--mantine-color-default-border)" }}>
           <Group justify="space-between" wrap="nowrap" gap="md" w="100%" align="center">

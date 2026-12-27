@@ -1,7 +1,8 @@
 import { QUERY_KEYS } from "@core/constants";
-import { Box, Code, Modal, ScrollArea, Skeleton, Stack, Text, UnstyledButton, useComputedColorScheme, useMantineTheme } from "@mantine/core";
+import { Box, Code, ScrollArea, Skeleton, Stack, Text, UnstyledButton, useComputedColorScheme, useMantineTheme } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { useQuery } from "@tanstack/react-query";
+import { Dialog } from "@shared/ui/Dialog";
 import { useTranslation } from "react-i18next";
 import classes from "./diagram.module.css";
 import { drawDiagram } from "./draw-diagram";
@@ -40,11 +41,11 @@ export const Diagram = ({ text }: Readonly<{ text: string }>) => {
       <UnstyledButton className={classes.frame} data-diagram onClick={open} aria-label={t("diagram.open")}>
         <img className={classes.picture} src={src} alt={t("diagram.alt")} />
       </UnstyledButton>
-      <Modal opened={opened} onClose={close} title={t("diagram.alt")} fullScreen>
+      <Dialog opened={opened} onClose={close} title={t("diagram.alt")} fullScreen>
         <ScrollArea>
           <Box component="img" className={classes.whole} __vars={{ "--drawn-width": `${String(width)}px` }} src={src} alt={t("diagram.alt")} />
         </ScrollArea>
-      </Modal>
+      </Dialog>
     </>
   );
 };

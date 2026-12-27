@@ -11,5 +11,5 @@ export const Dialog = ({ opened, onClose, title, zIndex = DIALOG_LEVEL, ...modal
   useLayoutEffect(() => {
     if (opened) shown.current = title;
   }, [opened, title]);
-  return <Modal {...modal} {...escape} returnFocus={false} title={opened ? title : shown.current} opened={opened} onClose={onClose} zIndex={zIndex} />;
+  return <Modal {...modal} {...escape} returnFocus={false} title={opened ? title : shown.current} opened={opened} onClose={onClose} />;
 };
