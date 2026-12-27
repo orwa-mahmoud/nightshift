@@ -8,11 +8,36 @@ use nightshift_application::app::shifts::Shift;
 use nightshift_application::app::{shift_actions, shifts};
 use nightshift_domain::calendar::utc_text;
 use nightshift_domain::observed::Observation;
+use nightshift_domain::plan_edit::{self, Part};
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::shift_history::{History, Pause};
-use nightshift_domain::shift_records::ShiftState;
+use nightshift_domain::shift_records::{ShiftItem, ShiftState};
 use nightshift_domain::shift_review::{Check, Review};
 use serde_json::{json, Value};
+
+/// One item of a shift: where it stands, and what it asks for by its sections. `own` are the names
+/// of the parts its template adds.
+pub(super) fn item_json(i: &ShiftItem, own: &[String]) -> Value {
+    let mut out = json!({
+        "number": i.number, "id": i.id, "title": i.title, "state": super::item_state(i.state), "receiptId": i.receipt_id,
+        "closing": i.closing.map(shift_actions::closing_word),
+        "criteria": i.criteria, "builder": i.worker.as_ref().map(super::super::plans::seat_json),
+    });
+    let sections = plan_edit::item_sections(&i.body, own);
+    if !sections.is_empty() {
+        out["sections"] = sections
+            .iter()
+            .map(|s| {
+                let name = match &s.part {
+                    Part::Own(name) => Some(name),
+                    _ => None,
+                };
+                json!({ "part": value("ITEM_SECTIONS", s.part.key()), "name": name, "text": s.text })
+            })
+            .collect();
+    }
+    out
+}
 
 fn shift_state(s: ShiftState) -> &'static str {
     match s {

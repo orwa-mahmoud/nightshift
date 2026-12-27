@@ -116,7 +116,9 @@ describe("a project's shifts", () => {
     const cards = await screen.findAllByTestId("shift-card");
     expect(cards.map((card) => card.getAttribute("data-shift"))).toEqual(["tonight", "halted", "done"]);
     expect(screen.getByTestId("pause-line")).toHaveTextContent("Its deadline passed.");
-    expect(await screen.findByTestId("agents-at-work")).toHaveTextContent("4 agents working now: 1 Coordinator · 1 Builder · 2 Judges");
+    const now = await screen.findByTestId("agents-at-work");
+    expect(now).toHaveTextContent("4 agents working now");
+    expect(within(now).getAllByRole("listitem").map((role) => role.textContent)).toEqual(["1 Coordinator", "1 Builder", "2 Judges"]);
   });
 
   it("says on a shift's card what waits for the person, follows it once it is settled, and says nothing where nothing waits", async () => {
@@ -180,7 +182,7 @@ describe("a project's shifts", () => {
     await waitFor(() => { expect(shown()).toHaveLength(3); });
   });
 
-  it("says when a shift started, and when it was last active once it no longer runs", async () => {
+  it("says from when to when a shift ran and how long that took, up to now while it runs", async () => {
     const dates = { startedAt: "2026-12-18T20:00:00Z", lastActiveAt: "2026-12-19T06:00:00Z" };
     const listed: ShiftsResponse = {
       projectId: "p1",
@@ -199,12 +201,12 @@ describe("a project's shifts", () => {
       </MemoryRouter>,
     );
     const cards = await screen.findAllByTestId("shift-card");
-    const said = new Map(cards.map((card) => [card.getAttribute("data-shift"), within(card).queryByTestId("shift-dates")?.textContent ?? ""]));
-    expect(said.get("tonight")).toMatch(/Started/);
+    const said = new Map(cards.map((card) => [card.getAttribute("data-shift"), within(card).queryByTestId("shift-times")?.textContent ?? ""]));
+    expect(said.get("tonight")).toMatch(/Started.*Dec 1[89].*Duration\d+/);
     expect(said.get("tonight")).not.toMatch(/Last active/);
-    expect(said.get("halted")).toMatch(/Started .*Last active/);
-    expect(said.get("done")).toMatch(/Started .*Last active/);
-    expect(said.get("waiting")).toBe("");
+    expect(said.get("halted")).toMatch(/Started.*Dec 1[89].*Last active.*Dec 19.*Duration10\D/);
+    expect(said.get("done")).toMatch(/Started.*Dec 1[89].*Last active.*Dec 19.*Duration10\D/);
+    expect(said.get("waiting")).not.toMatch(/Started|Last active|Duration/);
   });
 
   it("sorts by when a shift was last active, the newest first", async () => {
@@ -249,6 +251,6 @@ describe("a project's shifts", () => {
     );
     const card = within(await screen.findByTestId("shift-card"));
     expect(card.getByText("Not archived yet")).toBeInTheDocument();
-    expect(card.getByText("30 min working · tokens not recorded")).toBeInTheDocument();
+    expect(card.getByTestId("shift-times")).toHaveTextContent("Agents worked30 minTokensNot recorded");
   });
 });

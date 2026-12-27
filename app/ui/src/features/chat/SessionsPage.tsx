@@ -13,10 +13,12 @@ import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { useFormat } from "@shared/format";
 import { CatalogTable } from "@shared/table/CatalogTable";
+import { momentCell } from "@shared/table/cells";
 import { PageHeading, PagePrimary } from "@shared/ui/PageActions";
 import { ConfirmDialog } from "@shared/ui/ConfirmButton";
 import { Dialog } from "@shared/ui/Dialog";
-import { IconDots, IconMessagePlus, IconPencil, IconTrash } from "@tabler/icons-react";
+import { DialogFooter } from "@shared/ui/DialogFooter";
+import { IconDots, IconMessagePlus, IconPencil, IconTrash, IconMessages } from "@tabler/icons-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
@@ -152,7 +154,7 @@ const sessionsColumnsOf = (t: TFunction<typeof NAMESPACES.chat>, format: ReturnT
     filter: { type: "select", external: true, options: Object.values(SESSION_STATES).map((state) => ({ value: state, label: t(`state.${state}`) })) },
     accessor: (session) => <Stands session={session} />,
   },
-  { key: "createdAt", header: t("columns.started"), sortable: true, accessor: (session) => format.dateTime(session.createdAt) },
+  { key: "createdAt", header: t("columns.started"), sortable: true, accessor: momentCell((session) => format.dateTime(session.createdAt)) },
   { key: "actions", header: t("manage.actions"), accessor: (session) => <More session={session} tools={tools} /> },
 ];
 
@@ -172,11 +174,10 @@ const RenameDialog = ({ session, onClose }: Readonly<{ session: ChatSessionSumma
       >
         <Stack gap="md">
           <TextInput label={t("manage.name")} value={title} onChange={(event) => { setTitle(event.currentTarget.value); }} maxLength={NAME_CHARS} error={title.trim() === "" ? t("manage.nameNeeded") : undefined} dir="auto" required data-autofocus />
-          {error !== null && <StateView state={{ kind: "failed", message: error }} />}
-          <Group justify="flex-end">
+          <DialogFooter note={error !== null && <StateView state={{ kind: "failed", message: error }} />}>
             <Button variant="default" onClick={onClose}>{tCommon("actions.cancel")}</Button>
             <Button type="submit" loading={busy !== null} disabled={title.trim() === ""}>{tCommon("actions.save")}</Button>
-          </Group>
+          </DialogFooter>
         </Stack>
       </form>
     </Dialog>
@@ -304,7 +305,7 @@ export const SessionsPage = () => {
       {deleting.error !== null && <StateView state={{ kind: "failed", message: deleting.error }} />}
       <QueryState isPending={sessions.isPending} error={sessions.error} hasData={sessions.data !== undefined} onRetry={() => void sessions.refetch()}>
         {list.length === 0 ? (
-          <StateView state={{ kind: "empty", message: t("noSessions"), action: { label: t("newAssistant"), onClick: () => { panel.open({ sessionId: null }); } } }} />
+          <StateView state={{ kind: "empty", icon: IconMessages, title: t("noSessionsTitle"), message: t("noSessions"), action: { label: t("newAssistant"), onClick: () => { panel.open({ sessionId: null }); } } }} />
         ) : (
           <CatalogTable<ChatSessionSummary>
             tableId="sessions"

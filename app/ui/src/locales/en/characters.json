@@ -4,7 +4,8 @@
   "plainNotice": "Plain view is on, so conversations and councils show agents by agent and model only. Turn it off in Settings to see characters there.",
   "list": {
     "label": "Your characters",
-    "empty": "No characters yet. Make one from nothing, or start from an example.",
+    "emptyTitle": "Give your agents a character",
+    "empty": "Make one from nothing, or start from an example.",
     "columns": {
       "name": "Character",
       "instructions": "How it works",

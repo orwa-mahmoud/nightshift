@@ -1,8 +1,9 @@
 import type { Draft } from "@contracts/drafts";
 import { NAMESPACES } from "@core/constants";
-import { Alert, Button, Group, Stack, Text, Textarea } from "@mantine/core";
+import { Alert, Button, Stack, Text, Textarea } from "@mantine/core";
 import type { useActionClick } from "@shared/catalog/use-action-click";
 import { Dialog } from "@shared/ui/Dialog";
+import { DialogFooter } from "@shared/ui/DialogFooter";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { plainWords } from "@shared/markdown/parse";
@@ -31,19 +32,24 @@ export const LeaveDialog = ({ title, about, confirm, drafts, leaving, onConfirm,
         </Stack>
         <Text size="sm">{about}</Text>
         <Textarea label={t("leave.reason")} value={reason} onChange={(event) => { setReason(event.currentTarget.value); }} readOnly={leaving.pending} dir="auto" autosize minRows={1} data-autofocus />
-        {leaving.problem !== null && (
-          <Alert color="red" variant="light" role="alert">
-            {leaving.problem}
-          </Alert>
-        )}
-        <Group justify="flex-end" gap="xs">
+        <DialogFooter
+          note={
+            <>
+              {leaving.problem !== null && (
+                <Alert color="red" variant="light" role="alert">
+                  {leaving.problem}
+                </Alert>
+              )}
+            </>
+          }
+        >
           <Button variant="default" onClick={onClose} disabled={leaving.pending}>
             {tCommon("actions.cancel")}
           </Button>
           <Button loading={leaving.pending} onClick={() => { onConfirm(reason.replace(/\s+/g, " ").trim()); }}>
             {confirm}
           </Button>
-        </Group>
+        </DialogFooter>
       </Stack>
     </Dialog>
   );

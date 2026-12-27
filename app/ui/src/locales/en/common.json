@@ -6,7 +6,7 @@
   },
   "runRefused": "Nightshift did not do that. {{why}}",
   "errors": {
-    "unauthorized": "This browser is not signed in to the app. Run ns ui in a terminal, then open the link it prints.",
+    "unauthorized": "This browser is not signed in to Nightshift.",
     "forbidden-origin": "This request came from another site, so the app refused it.",
     "forbidden-host": "The app only answers on this computer's own address.",
     "not-found": "That page does not exist.",
@@ -24,7 +24,6 @@
     "shift-action-failed": "Nightshift did not do that. The reason is in the terminal where the app runs.",
     "shift-file-open": "Not archived: a file in this shift is open in another program. Nothing was moved. Close it and click Archive again.",
     "folder-untrusted": "The agent works only in folders you trust, and this project's folder is not trusted yet. Trust it when you start the plan.",
-    "plan-room-open": "This project's plan room is open, and a shift never starts while it is. Leave the plan room, then start the plan again.",
     "decision-answered": "Another answer to this decision took effect first.",
     "plan-changed": "This part of the plan changed since it was opened.",
     "line-changed": "The waiting messages changed in another window.",
@@ -170,6 +169,7 @@
       }
     }
   },
+  "chooseAll": "Choose all {{count}}",
   "longText": {
     "more": "Show all",
     "less": "Show less",
@@ -229,17 +229,19 @@
   },
   "personAt": "{{name}} ({{computer}})",
   "connection": {
+    "copy": "Copy",
+    "copied": "Copied",
     "down": {
       "title": "Nightshift isn't running",
       "run": "To start it again, run this in a terminal:",
       "orAsk": "Or ask your agent to open Nightshift. This page reconnects by itself.",
-      "body": "To start it again, ask your agent to open Nightshift. This page reconnects by itself.",
-      "copy": "Copy",
-      "copied": "Copied"
+      "body": "To start it again, ask your agent to open Nightshift. This page reconnects by itself."
     },
     "signed-out": {
       "title": "This browser is not signed in",
-      "body": "Each start of Nightshift prints a new link in the terminal. Open it in this browser, and this page carries on by itself."
+      "run": "To sign in, run this in a terminal:",
+      "orAsk": "Your browser opens signed in. Or ask your agent to open Nightshift.",
+      "body": "To sign in, ask your agent to open Nightshift. Your browser opens signed in."
     }
   },
   "difference": {
@@ -312,5 +314,10 @@
     "body": "Someone changed this in an editor or in another window. It now says:",
     "theirs": "Take what it says now",
     "mine": "Keep mine"
+  },
+  "diagram": {
+    "alt": "Diagram",
+    "open": "Open the diagram at full size",
+    "failed": "This diagram could not be drawn, so its text is shown."
   }
 }

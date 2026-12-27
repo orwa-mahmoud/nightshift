@@ -25,10 +25,10 @@
     "outputNote": "written by the agents"
   },
   "board": {
+    "order": "longest first",
     "projects": "Working time by project",
     "models": "Working time by model",
     "teammates": "Working time by teammate",
-    "order": "longest first",
     "share": "Against the longest",
     "project": "Project",
     "model": "Model",
@@ -63,7 +63,8 @@
     "noTeammate": "Nobody by that name",
     "pickDays": "Pick the first and the last day."
   },
-  "nothingYet": "Nothing is recorded yet. Once a shift has run, this page shows how long its agents worked and how many tokens they used.",
+  "nothingYetTitle": "The numbers come after the first shift",
+  "nothingYet": "You will see how long the agents worked and how many tokens they used.",
   "noUsage": "No working time or tokens are recorded for this project yet.",
   "computer": {
     "list": "What each shift used of the computer",

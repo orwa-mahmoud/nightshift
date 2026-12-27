@@ -1,6 +1,7 @@
 {
   "title": "项目",
-  "empty": "还没有项目。添加一个项目文件夹，或在其中运行 Nightshift 的设置，它就会出现在这里。",
+  "emptyTitle": "添加你的第一个项目",
+  "empty": "选择它的文件夹，或在其中运行 Nightshift 的设置，它就会出现在这里。",
   "found": {
     "title": "你已在使用的项目",
     "body": "Claude Code、Codex 或 Cursor 曾在这些 Nightshift 项目中工作。把需要的项目添加到这里。",
@@ -138,7 +139,6 @@
   },
   "columns": {
     "name": "项目",
-    "path": "文件夹",
     "state": "状态",
     "shifts": "班次",
     "waiting": "等待你处理",
@@ -227,6 +227,7 @@
     "more": "更多选项"
   },
   "now": {
+    "lastHighest": "上一个班次的最高数据",
     "running": "{{shift}} 正在运行",
     "deserted": "无人工作：{{shift}}",
     "decisions_other": "{{count}} 个决定等待你处理",

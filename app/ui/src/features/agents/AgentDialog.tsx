@@ -6,6 +6,7 @@ import { DAY_MS } from "@core/time";
 import { Anchor, Badge, Button, Group, Stack, Text } from "@mantine/core";
 import { FixSteps, FIXES, hasSteps } from "@shared/agents/FixSteps";
 import { Dialog } from "@shared/ui/Dialog";
+import { DialogFooter } from "@shared/ui/DialogFooter";
 import { SignInAgent } from "@shared/agents/SignInAgent";
 import { TryAgent } from "@shared/agents/TryAgent";
 import { type AgentEntry, connectionOf } from "@shared/agents/use-agents";
@@ -119,12 +120,12 @@ const PluginSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
       <Dialog opened={asking} onClose={() => { setAsking(false); }} title={t("plugin.confirmTitle", { agent: name })} centered>
         <Stack gap="md">
           <Text size="sm">{t("plugin.confirmBody", { agent: name })}</Text>
-          <Group justify="flex-end">
+          <DialogFooter>
             <Button variant="default" onClick={() => { setAsking(false); }}>
               {t("actions.cancel", { ns: NAMESPACES.common })}
             </Button>
             <Button onClick={install}>{t("plugin.confirm")}</Button>
-          </Group>
+          </DialogFooter>
         </Stack>
       </Dialog>
     </Stack>

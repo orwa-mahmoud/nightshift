@@ -623,7 +623,6 @@
       "conversations_one": "{{count}} conversation",
       "conversations_other": "{{count}} conversations",
       "choose": "Clean {{path}}",
-      "all": "Choose all {{count}}",
       "clean": "Clean the selected",
       "cleaned": "Cleaned. Commit the files to share them as they are now.",
       "fixed": {
@@ -937,6 +936,7 @@
     "failed": "These could not be removed:",
     "nothing": "Nothing was cleared."
   },
+  "notSetUpTitle": "One step to go",
   "notSetUp": "This project is not set up yet.",
   "setUp": "Set it up",
   "unread": "This project's health could not be read. Try again; if it stays like this, the project's folder may not be reachable."

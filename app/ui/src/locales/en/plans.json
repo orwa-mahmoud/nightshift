@@ -7,7 +7,8 @@
     "created": "Created"
   },
   "created": "Created {{when}}",
-  "empty": "No plans waiting in this project.",
+  "emptyTitle": "What do you want to build?",
+  "empty": "Start a plan and shape it here until it is ready to run.",
   "contract": "Contract",
   "items": "Items",
   "builtBy": "Builds it",
@@ -33,9 +34,6 @@
     "trust": "The agent asks before it works in a new folder: once you trust it, it can run code and change files there.",
     "trustAndStart": "Trust the folder and start",
     "changed": "Others changed what this start follows since your last one:",
-    "planRoomTitle": "The plan room is open",
-    "planRoom": "A planning conversation is still shaping this project's work, and a shift never starts over it. Leave the room once the plan is ready.",
-    "leavePlanRoom": "Leave the plan room",
     "go": "Start in the background",
     "branch": {
       "label": "Branch",
@@ -1274,6 +1272,10 @@
           "architecture": {
             "name": "Diagram of the parts",
             "hint": "One diagram of the parts the shift touched, kept up to date."
+          },
+          "ownPictures": {
+            "name": "The agent may draw its own pictures",
+            "hint": "Where a drawn diagram does not explain the change well, the agent draws a better one. Uses more tokens."
           },
           "commands": {
             "name": "Page of what ran",

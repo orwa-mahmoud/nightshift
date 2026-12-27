@@ -1,0 +1,135 @@
+.beside {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  gap: var(--mantine-spacing-md);
+  align-items: start;
+}
+
+/* The record scrolls under its own head, whose height the reader measures. */
+.side {
+  position: sticky;
+  top: calc(var(--record-head, 0px) + var(--mantine-spacing-md));
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--mantine-color-body);
+  max-height: calc(100dvh - var(--record-head, 0px) - var(--mantine-spacing-xl));
+  overflow-y: auto;
+}
+
+.list {
+  gap: 2px;
+  padding: 6px;
+}
+
+/* What is known of the record, one fact under the other. */
+.facts {
+  gap: var(--mantine-spacing-md);
+  padding: var(--mantine-spacing-md);
+}
+
+.pick {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--mantine-radius-sm);
+  color: var(--mantine-color-text);
+  font-size: var(--mantine-font-size-sm);
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+/* As tall as one line of the title, so it stays beside the first one. */
+.icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 20px;
+  color: var(--mantine-color-dimmed);
+}
+
+.pick:hover {
+  background: var(--mantine-color-default-hover);
+}
+
+.pick[aria-current] {
+  background: var(--mantine-primary-color-light);
+  color: var(--mantine-primary-color-light-color);
+  font-weight: 500;
+}
+
+.pick[aria-current] .icon {
+  color: inherit;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-md);
+  min-width: 0;
+}
+
+.open {
+  scroll-margin-top: calc(var(--record-head, 0px) + var(--mantine-spacing-md));
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+}
+
+.count {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--mantine-color-default-hover);
+  font-size: var(--mantine-font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 900px) {
+  .beside {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--mantine-spacing-sm);
+  }
+
+  .side {
+    position: static;
+    flex-direction: row;
+    max-height: none;
+  }
+
+  .facts {
+    flex-wrap: wrap;
+    gap: var(--mantine-spacing-xs) var(--mantine-spacing-xl);
+  }
+
+  .list {
+    gap: 6px;
+    padding: 0;
+    border: 0;
+    background: none;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .pick {
+    gap: 6px;
+    padding: 6px 12px;
+    border: 1px solid var(--mantine-color-default-border);
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+}
+
+/* On paper there is nothing to press, so every section is there. */
+@media print {
+  .beside { display: block; }
+  .list { display: none; }
+
+  .section[hidden] { display: block; }
+  .section + .section { margin-top: var(--mantine-spacing-md); }
+}

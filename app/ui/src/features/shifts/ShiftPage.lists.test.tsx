@@ -1,7 +1,7 @@
 import type { ShiftDetail } from "@contracts/shifts";
-import { ITEM_STATES, RECEIPT_KINDS, SHIFT_PLACES, SHIFT_STATES } from "@contracts/shifts";
+import { ITEM_SECTIONS, ITEM_STATES, RECEIPT_KINDS, SHIFT_PLACES, SHIFT_STATES } from "@contracts/shifts";
 import { TIMELINE_KINDS } from "@contracts/timeline";
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -86,7 +86,27 @@ const partly: ShiftDetail = {
   receipts: together.receipts.map((receipt) => (receipt.countedWith === undefined ? receipt : { ...receipt, workingSeconds: 1 })),
 };
 
+/** A shift whose list says what each item asks for, one of them not started. */
+const asked: ShiftDetail = {
+  ...finished,
+  id: "asked",
+  open: 1,
+  items: one === undefined ? [] : [
+    {
+      ...one,
+      criteria: ["The heading stays.", "Old files open."],
+      sections: [
+        { part: ITEM_SECTIONS.what, name: null, text: "- Keep the heading." },
+        { part: ITEM_SECTIONS.own, name: "Risk", text: "An old reader looks for it." },
+        { part: ITEM_SECTIONS.verify, name: null, text: "`npm test`" },
+      ],
+    },
+    { number: 2, id: "d3dd", title: "Name its file.", state: ITEM_STATES.open, closing: null, receiptId: null, criteria: [], sections: [{ part: ITEM_SECTIONS.what, name: null, text: "- Use the shift's name." }], builder: null },
+  ],
+};
+
 const shifts: Readonly<Record<string, ShiftDetail>> = {
+  asked,
   "export-notes": finished,
   "2026-11-18~export-notes": archived,
   "tidy-logs": atWork,
@@ -115,7 +135,7 @@ describe("a shift's lists as cards and as a table", () => {
       if (url.includes("/receipts/")) {
         const id = url.slice(url.lastIndexOf("/") + 1);
         const receipt = shift.receipts.find((one) => one.id === id);
-        return receipt === undefined ? json({ error: "not-found" }, 404) : json({ ...receipt, markdown: `# ${receipt.id}\n\nWritten.\n` });
+        return receipt === undefined ? json({ error: "not-found" }, 404) : json({ ...receipt, markdown: `# ${receipt.id}\n\n## Done criteria\n\n1. Met: the export was opened and read.\n\n## What was delivered\n\nWritten.\n` });
       }
       return new Response(null, { status: 204 });
     });
@@ -150,6 +170,65 @@ describe("a shift's lists as cards and as a table", () => {
     expect(table).toHaveTextContent("Usage");
     expect(table).toHaveTextContent("1. Write it for Harbor export.");
     expect(table).toHaveTextContent("Coordinator · Claude Opus 5.6");
+  });
+
+  it("shows on an item who worked it, when, for how long and its tokens, as a card and as a table row", async () => {
+    start("/projects/p1/shifts/export-notes");
+    const page = await screen.findByTestId("shift-page");
+    const card = await within(page).findByTestId("shift-item");
+    const facts = ["Coordinator · Claude Opus 5.6", "Dec 25, 2026", "2 min", "18.2M tokens"];
+    for (const fact of [...facts, "Started", "Ended"]) expect(card).toHaveTextContent(fact);
+    await userEvent.click(within(page).getByRole("radio", { name: "Table" }));
+    const table = await within(page).findByRole("table");
+    for (const fact of facts) expect(table).toHaveTextContent(fact);
+  });
+
+  it("leaves an item closed while its words are being copied, and opens it on a press anywhere else on the card", async () => {
+    start("/projects/p1/shifts/export-notes");
+    const tokens = await within(await screen.findByTestId("shift-item")).findByText(/18\.2M tokens/);
+    getSelection()?.selectAllChildren(tokens);
+    fireEvent.click(tokens);
+    expect(screen.queryByTestId("item-view")).toBeNull();
+    getSelection()?.removeAllRanges();
+    fireEvent.click(tokens);
+    expect(await screen.findByTestId("item-view")).toBeInTheDocument();
+  });
+
+  it("opens an item as its list asks for it, each section under its own name, and goes on to its receipt and back", async () => {
+    start("/projects/p1/shifts/asked");
+    await userEvent.click(await screen.findByRole("button", { name: "Write it for Harbor export." }));
+    const item = await screen.findByTestId("item-view");
+    for (const fact of ["Done", "Coordinator · Claude Opus 5.6", "Dec 25, 2026", "2 min", "18.2M tokens"]) expect(item).toHaveTextContent(fact);
+    expect(within(item).getByRole("region", { name: "What to build" })).toHaveTextContent("Keep the heading.");
+    expect(within(item).getByRole("region", { name: "Risk" })).toHaveTextContent("An old reader looks for it.");
+    expect(within(item).getByRole("region", { name: "How it is checked" })).toHaveTextContent("npm test");
+    // The receipt answers the first of the two and says nothing of the other.
+    await waitFor(() => { expect(within(item).getAllByTestId("receipt-criterion").map((line) => line.dataset.answer)).toEqual(["met", "not-checked"]); });
+
+    await userEvent.click(screen.getByRole("button", { name: "Receipt" }));
+    expect(await screen.findByTestId("receipt-view")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Overview" }));
+    expect(await screen.findByTestId("item-view")).toHaveTextContent("Keep the heading.");
+  });
+
+  it("says that an item has not started, and still opens what it asks for", async () => {
+    start("/projects/p1/shifts/asked");
+    const [, waiting] = await screen.findAllByTestId("shift-item");
+    expect(waiting).toHaveTextContent("Not started");
+    await userEvent.click(screen.getByRole("button", { name: "Name its file." }));
+    const item = await screen.findByTestId("item-view");
+    expect(item).toHaveTextContent("Not started");
+    expect(item).toHaveTextContent("Use the shift's name.");
+    await userEvent.click(screen.getByRole("button", { name: "Receipt" }));
+    expect(screen.getByText("This item has no receipt yet.")).toBeInTheDocument();
+  });
+
+  it("gives an item still at work its start and no end", async () => {
+    start("/projects/p1/shifts/tidy-logs");
+    const card = await screen.findByTestId("shift-item");
+    expect(card).toHaveTextContent("Started");
+    expect(card).not.toHaveTextContent("Ended");
+    expect(card).not.toHaveTextContent("tokens");
   });
 
   it("shows a receipt still at work with its start and no end, and the time so far", async () => {
@@ -236,7 +315,7 @@ describe("a shift's lists as cards and as a table", () => {
     expect(within(page).getByRole("radio", { name: "Cards" })).toBeInTheDocument();
     await userEvent.click(within(page).getByRole("radio", { name: "Table" }));
     expect(await within(page).findByRole("table")).toHaveTextContent("Write it for Harbor export.");
-    await userEvent.click(within(page).getByRole("radio", { name: "Decisions" }));
+    await userEvent.click(within(page).getByRole("radio", { name: "Receipts" }));
     expect(within(page).getByRole("radio", { name: "Table" })).toBeInTheDocument();
     await userEvent.click(within(page).getByRole("radio", { name: "Shift log" }));
     await waitFor(() => { expect(within(page).queryByRole("radio", { name: "Table" })).toBeNull(); });

@@ -57,21 +57,14 @@ const Page = ({ first = 0 }: Readonly<{ first?: number | null }>) => {
 describe("the evidence viewer", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("opens full screen with the name, the item and the place, steps with the buttons and the keys, zooms, switches a pair, and returns on Escape", async () => {
+  it("opens full screen with the name, the item and the place, steps with the buttons and the keys, zooms, and returns on Escape", async () => {
     stubFetch(() => new Response(null, { status: 200 }));
     renderWithProviders(<Page />);
     const viewer = await screen.findByTestId("evidence-viewer");
-    expect(within(viewer).getByTestId("evidence-viewer-title")).toHaveTextContent("Login before");
+    expect(within(viewer).getByTestId("evidence-viewer-title")).toHaveTextContent(/^Login$/);
     expect(within(viewer).getByTestId("evidence-viewer-item")).toHaveTextContent("2. Keep the heading.");
     expect(within(viewer).getByTestId("evidence-place")).toHaveTextContent("1 of 4");
-    fireEvent.load(within(viewer).getByTestId("evidence-viewer-image"));
-
-    await userEvent.click(within(viewer).getByRole("radio", { name: "After" }));
-    expect(within(viewer).getByTestId("evidence-viewer-title")).toHaveTextContent("Login after");
-    expect(within(viewer).getByTestId("evidence-viewer-image")).toHaveAttribute("src", "/api/projects/p1/shifts/export-notes/images/02-keep/login-after.png");
-
     await userEvent.click(within(viewer).getByRole("button", { name: "Zoom in" }));
-    expect(within(viewer).getByTestId("evidence-viewer-image").getAttribute("style")).toContain("scale(1.25)");
 
     await userEvent.click(within(viewer).getByRole("button", { name: "Next" }));
     expect(within(viewer).getByTestId("evidence-place")).toHaveTextContent("2 of 4");
@@ -89,13 +82,30 @@ describe("the evidence viewer", () => {
     expect(screen.getByText("The receipt it opened from")).toBeInTheDocument();
   });
 
-  it("steps with the keys while the switch of a pair has the focus", async () => {
+  it("shows before and after together, and zooms both as one", async () => {
     stubFetch(() => new Response(null, { status: 200 }));
     renderWithProviders(<Page />);
     const viewer = await screen.findByTestId("evidence-viewer");
-    within(viewer).getByRole("radio", { name: "Before" }).focus();
-    await userEvent.keyboard("{ArrowRight}");
-    expect(within(viewer).getByTestId("evidence-place")).toHaveTextContent("2 of 4");
+    const pictures = () => within(viewer).getAllByTestId("evidence-viewer-image");
+    expect(pictures().map((shown) => shown.getAttribute("src"))).toEqual([
+      "/api/projects/p1/shifts/export-notes/images/02-keep/login-before.png",
+      "/api/projects/p1/shifts/export-notes/images/02-keep/login-after.png",
+    ]);
+    await userEvent.click(within(viewer).getByRole("button", { name: "Zoom in" }));
+    for (const shown of pictures()) expect(shown.getAttribute("style")).toContain("scale(1.25)");
+  });
+
+  it("still shows one side of a pair when the other side's file is missing", async () => {
+    stubFetch(({ url }) => new Response(null, { status: url.includes("login-before") ? 404 : 200 }));
+    renderWithProviders(<Page />);
+    const viewer = await screen.findByTestId("evidence-viewer");
+    const [before] = within(viewer).getAllByTestId("evidence-viewer-image");
+    if (before === undefined) throw new Error("the picture before is missing");
+    fireEvent.error(before);
+    const [first, second] = within(viewer).getAllByTestId("evidence-side");
+    if (first === undefined || second === undefined) throw new Error("a side is missing");
+    expect(await within(first).findByTestId("evidence-viewer-problem")).toHaveTextContent("This file is not in the shift's records.");
+    expect(within(second).getByTestId("evidence-viewer-image")).toHaveAttribute("alt", "Login after");
   });
 
   it("follows the eye in a right-to-left language: the left key goes on, the right key goes back", async () => {

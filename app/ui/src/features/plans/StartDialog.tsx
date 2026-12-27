@@ -6,14 +6,14 @@ import { ModelFlag } from "@shared/agents/ModelFlag";
 import { useSeatName } from "@shared/agents/use-seat-name";
 import { withSaved } from "@shared/ui/choices";
 import { Dialog } from "@shared/ui/Dialog";
-import { reportUnexplained, useFailureText } from "@shared/api/failure";
+import { DialogFooter } from "@shared/ui/DialogFooter";
 import { useShiftLines } from "@shared/records/shift-lines";
 import { PermissionsNote } from "@shared/settings/PermissionsNote";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { choiceOfSeat, leavePlanRoom, startSeatOfChoice, usePlanAgents, useStartOptions } from "./api";
+import { choiceOfSeat, startSeatOfChoice, usePlanAgents, useStartOptions } from "./api";
 import { AgentChecks } from "./AgentChecks";
 import { BranchChoice, branchArguments, branchNamed, FIRST_BRANCH, useBranchProblemWords } from "./BranchChoice";
 import { assignedInAll } from "./assignments/AssignedAgents";
@@ -65,9 +65,6 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, onPick
   const [branch, setBranch] = useState(FIRST_BRANCH);
   const [settings, setSettings] = useState<string>(NO_SETTINGS);
   const [seat, setSeat] = useState<string | null>(null);
-  const [leaving, setLeaving] = useState(false);
-  const [leaveError, setLeaveError] = useState<string | null>(null);
-  const failure = useFailureText();
   const nameOf = useSeatName(projectId);
   const data = options.data;
   const projectSeat = data === undefined || choiceOfSeat(data.coordinator) === null ? null : seatText(data.coordinator);
@@ -78,18 +75,6 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, onPick
   const working = usePlanAgents(projectId, plan.key, asked === null ? null : startSeatOfChoice(asked));
   const branchName = data === undefined ? null : branchNamed(branch, data);
   const branchProblem = useBranchProblemWords(projectId, branch, data);
-  // Leaving the room is the person's own step, so it is a click here and never a catalog action an agent could call.
-  const leave = () => {
-    setLeaving(true);
-    setLeaveError(null);
-    leavePlanRoom(projectId)
-      .then(() => options.refetch())
-      .catch((cause: unknown) => {
-        reportUnexplained(cause, "plan-room.leave");
-        setLeaveError(failure(cause));
-      })
-      .finally(() => { setLeaving(false); });
-  };
   // A project of files alone has no branch to name.
   const hasBranches = data !== undefined && (data.branch !== null || data.branches.length > 0 || plan.repositories.length > 0);
   const empty = plan.items.length === 0;
@@ -148,18 +133,6 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, onPick
                 {t("start.changed")} <bdi>{data.changed.join(", ")}</bdi>
               </Text>
             )}
-            {empty && <Text size="sm" c="orange">{t("start.noItems")}</Text>}
-            {data.planRoomOpen && (
-              <Alert color="yellow" variant="light" title={t("start.planRoomTitle")}>
-                <Stack gap="xs" align="flex-start">
-                  <Text size="sm">{t("start.planRoom")}</Text>
-                  <Button size="xs" variant="light" color="yellow" loading={leaving} onClick={leave}>
-                    {t("start.leavePlanRoom")}
-                  </Button>
-                  {leaveError !== null && <StateView state={{ kind: "failed", message: leaveError }} />}
-                </Stack>
-              </Alert>
-            )}
             {untrusted && (
               <Alert color="yellow" variant="light" title={t("start.trustTitle")}>
                 <Stack gap="xs" align="flex-start">
@@ -170,10 +143,18 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, onPick
                 </Stack>
               </Alert>
             )}
-            {error !== null && !untrusted && <StateView state={{ kind: "failed", message: error }} />}
-            <Button fullWidth loading={busy} disabled={empty || data.planRoomOpen || chosenSeat === null || branchProblem !== null} onClick={() => { go(false); }}>
-              {t("start.go")}
-            </Button>
+            <DialogFooter
+              note={
+                <>
+                  {empty && <Text size="sm" c="orange">{t("start.noItems")}</Text>}
+                  {error !== null && !untrusted && <StateView state={{ kind: "failed", message: error }} />}
+                </>
+              }
+            >
+              <Button fullWidth loading={busy} disabled={empty || chosenSeat === null || branchProblem !== null} onClick={() => { go(false); }}>
+                {t("start.go")}
+              </Button>
+            </DialogFooter>
           </Stack>
         )}
       </QueryState>

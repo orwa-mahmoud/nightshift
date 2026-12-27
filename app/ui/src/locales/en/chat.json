@@ -15,7 +15,8 @@
     "review": "The agent reads a finished shift of this project and tells you what holds up and what does not.",
     "setup": "The agent sets Nightshift up in this project and asks for what it needs."
   },
-  "noSessions": "No conversations yet.",
+  "noSessionsTitle": "What is on your mind?",
+  "noSessions": "Start a conversation, and you can come back to it here.",
   "placeholder": "Write a message",
   "send": "Send",
   "working": "Working…",

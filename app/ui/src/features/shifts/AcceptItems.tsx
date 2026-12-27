@@ -3,14 +3,16 @@ import type { FindingKind, ReviewResponse, ShiftDetail, ShiftFinding } from "@co
 import { FINDING_KINDS, ITEM_STATES, REVIEW_STANDINGS, SHIFT_PATHS } from "@contracts/shifts";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { toggled } from "@core/lists";
-import { Button, Checkbox, Group, Stack, Text } from "@mantine/core";
+import { Button, Checkbox, Stack, Text } from "@mantine/core";
 import { sendJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { enumOf, textListArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { plainWords } from "@shared/markdown/parse";
+import { ChooseAll } from "@shared/ui/ChooseAll";
 import { Dialog } from "@shared/ui/Dialog";
+import { DialogFooter } from "@shared/ui/DialogFooter";
 import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -53,6 +55,7 @@ const AcceptForm = ({ items, busy, error, onAccept }: Readonly<{ items: readonly
   ] as const;
   return (
     <Stack gap="md" data-testid="accept-items">
+      <ChooseAll all={items.map(({ receiptId }) => receiptId)} chosen={ticked} onChange={setTicked} />
       {groups.map((group) => group.items.length === 0 ? null : (
         <Stack key={group.key} gap="xs" data-group={group.key}>
           <Text size="sm" fw={600}>{t(`acceptItems.${group.key}`)}</Text>
@@ -67,12 +70,11 @@ const AcceptForm = ({ items, busy, error, onAccept }: Readonly<{ items: readonly
           ))}
         </Stack>
       ))}
-      {error !== null && <StateView state={{ kind: "failed", message: error }} />}
-      <Group justify="flex-end">
+      <DialogFooter note={error !== null && <StateView state={{ kind: "failed", message: error }} />}>
         <Button loading={busy} disabled={chosen.length === 0} onClick={() => { onAccept(chosen.map(({ receiptId }) => receiptId)); }}>
           {t("acceptItems.confirm", { number: chosen.length })}
         </Button>
-      </Group>
+      </DialogFooter>
     </Stack>
   );
 };

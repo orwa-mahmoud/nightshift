@@ -13,7 +13,7 @@ import { QueryState } from "@shared/ui/QueryState";
 import { StatTile, StatTiles } from "@shared/ui/StatTile";
 import { StateView } from "@shared/ui/StateView";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
-import { IconArrowUpRight, IconClock, IconPlayerPause, IconSparkles, IconStack2, IconUsers } from "@tabler/icons-react";
+import { IconArrowUpRight, IconClock, IconPlayerPause, IconSparkles, IconStack2, IconUsers, IconChartBar } from "@tabler/icons-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useUsage } from "./api";
@@ -86,7 +86,7 @@ export const UsagePage = () => {
         <StateView state={{ kind: "empty", message: t(reversed ? "filters.reversed" : "filters.pickDays") }} />
       ) : (
         <QueryState isPending={usage.isPending} error={usage.error} hasData={data !== undefined} onRetry={() => void usage.refetch()}>
-          {data !== undefined && unfiltered && entries.length === 0 && <StateView state={{ kind: "empty", message: t("nothingYet") }} />}
+          {data !== undefined && unfiltered && entries.length === 0 && <StateView state={{ kind: "empty", icon: IconChartBar, title: t("nothingYetTitle"), message: t("nothingYet") }} />}
           {data !== undefined && !(unfiltered && entries.length === 0) && (
             <Stack gap="lg" style={{ opacity: usage.isPlaceholderData ? 0.6 : 1, transition: "opacity 120ms ease" }}>
               <StatTiles>
@@ -99,6 +99,8 @@ export const UsagePage = () => {
                 <StateView state={{ kind: "empty", message: t("filters.empty") }} />
               ) : (
                 <UsageBoard
+                  key={view}
+                  tableId={`usage-${view}`}
                   title={t(`board.${view}`)}
                   nameHeader={names[view]}
                   unnamed={view === VIEWS.models ? t("modelNotRecorded") : t("unnamed")}

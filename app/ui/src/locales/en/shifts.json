@@ -23,19 +23,50 @@
     "gone": "Nobody at work"
   },
   "item": {
+    "notStarted": "Not started",
     "open": "Open",
     "ticked": "Done",
     "stopped": "Stopped",
-    "working": "Working",
+    "working": "Running",
     "moved": "Moved to Drafts",
     "since": "since {{time}}"
+  },
+  "itemView": {
+    "done": "Done when",
+    "setup": "How it is worked",
+    "titleOnly": "The list gives this item no more than its title."
+  },
+  "itemWindow": {
+    "label": "About this item",
+    "tabs": {
+      "overview": "Overview",
+      "receipt": "Receipt",
+      "evidence": "Evidence",
+      "decisions": "Decisions",
+      "findings": "Findings",
+      "ran": "What ran",
+      "usage": "Usage"
+    },
+    "evidence": {
+      "notAsked": "No evidence was asked for on this item.",
+      "notYet": "Evidence is asked for on this item. None has been added yet.",
+      "missing": "Evidence was asked for on this item, but none was added.",
+      "lacking": "Some of the evidence asked for on this item is not there."
+    },
+    "none": {
+      "decisions": "No decision came up on this item.",
+      "findings": "No finding names this item.",
+      "ran": "No command is on record for this item.",
+      "usage": "No time or tokens are on record for this item."
+    }
   },
   "itemCount": "{{ticked}} of {{total}} done",
   "notFiled": "Not archived yet",
   "notEnded": "Nobody has ended it yet",
-  "timeAndTokens": "{{time}} working · {{tokens}} tokens",
-  "timeNoTokens": "{{time}} working · tokens not recorded",
-  "empty": "No shift in this project yet. Start a plan and its shift shows here.",
+  "duration": "Duration",
+  "agentsWorked": "Agents worked",
+  "emptyTitle": "Ready for the first shift",
+  "empty": "Pick a plan and start it. You can follow the work here while it happens.",
   "sections": {
     "items": "Items",
     "receipts": "Receipts",
@@ -89,8 +120,6 @@
   },
   "archived": "Archived",
   "filed": "Archived {{date}}",
-  "startedOn": "Started {{date}}",
-  "lastActiveOn": "Last active {{date}}",
   "none": "None",
   "floor": {
     "word": "floor",
@@ -350,7 +379,8 @@
     "ended": "Ended {{when}}",
     "soFar": "{{time}} so far",
     "usage": "{{tokens}} tokens",
-    "page": "Page"
+    "page": "Page",
+    "evidence": "Evidence: {{names}}"
   },
   "findingCard": {
     "open": "Open",
@@ -397,7 +427,8 @@
       "gates": "Gate results",
       "sessions": "Time and tokens",
       "ran": "What ran",
-      "criteria": "What was promised"
+      "criteria": "What was promised",
+      "list": "Parts of the receipt"
     },
     "evidence": {
       "before": "Before",
@@ -410,13 +441,10 @@
       "previous": "Previous",
       "next": "Next",
       "place": "{{position}} of {{total}}",
-      "pair": "Before and after",
       "zoomIn": "Zoom in",
       "zoomOut": "Zoom out",
       "zoomReset": "Reset zoom",
-      "empty": "This shift has no picture or clip to show.",
-      "reading": "Reading the evidence…",
-      "unread": "Some receipts could not be read, so their evidence is missing here."
+      "empty": "This shift has no picture or clip to show."
     },
     "ran": {
       "show": "Show what ran",
@@ -452,7 +480,8 @@
       "met": "Met",
       "not-met": "Not met",
       "not-checked": "Not checked",
-      "numbered": "Criterion {{number}}"
+      "numbered": "Criterion {{number}}",
+      "metOf": "{{met}} of {{total}} met"
     },
     "ended": {
       "ticked": "done",
@@ -682,6 +711,7 @@
     "ended": "Ended",
     "not-armed": "Not started"
   },
+  "emptyArchivedTitle": "All wrapped up",
   "emptyArchived": "Every shift of this project is in the Archive.",
   "openArchive": "Open the Archive",
   "gone": {
@@ -763,7 +793,8 @@
   },
   "archive": {
     "table": "Archived shifts",
-    "empty": "No shift is archived yet. A finished shift comes here once it is archived, with everything it recorded.",
+    "emptyTitle": "Finished work will live here",
+    "empty": "Archive a finished shift and it stays here, with everything it recorded.",
     "summaryOnly": "Records removed",
     "recordsGone": "The shift's own records are no longer here. This summary is what the history index kept.",
     "noDay": "Archiving day not recorded",
@@ -802,7 +833,10 @@
     "decisions": "Open decisions. Keep each one open in the project, or answer it now:",
     "keep": "Keep open in the project",
     "answer": "Answer now",
-    "chooseFirst": "Archive works once every item and decision has a choice.",
+    "allToDrafts": "Move all to Drafts",
+    "keepAll": "Keep all open in the project",
+    "left": "Still to choose: {{number}} of {{all}}.",
+    "kept": "Decisions that stay open in the project: {{number}}.",
     "choices": "Open work",
     "findings": "Open findings ({{number}}) go to the project's findings.",
     "nothingOpen": "Nothing is left open. It moves to the Archive whole.",

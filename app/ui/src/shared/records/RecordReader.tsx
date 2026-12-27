@@ -1,6 +1,6 @@
-import { ActionIcon, Anchor, Box, Group, Modal, Text, Tooltip, useDirection } from "@mantine/core";
+import { ActionIcon, Box, Group, Modal, Text, Tooltip, useDirection } from "@mantine/core";
 import { IconArrowsMaximize, IconArrowsMinimize, IconChevronLeft, IconChevronRight, IconFileText, IconX } from "@tabler/icons-react";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDialogEscape } from "@shared/hooks/use-dialog-escape";
 import { useReturnFocus } from "@shared/hooks/use-return-focus";
@@ -8,6 +8,7 @@ import { classNames } from "@core/class-names";
 import { InlineText } from "@shared/markdown/InlineText";
 import { plainWords } from "@shared/markdown/parse";
 import { recordFileUrl } from "./paths";
+import { RecordFileLink } from "./RecordFileLink";
 import classes from "./record-reader.module.css";
 
 /** One record of the list a reader moves through. */
@@ -42,6 +43,10 @@ interface Props {
   readonly above?: ReactNode;
   /** Where the open record is in the list, in words; left out, its place and how many there are. */
   readonly place?: string | undefined;
+  /** The parts of the open record, under its title and in sight while it scrolls, in full view. */
+  readonly tabs?: ReactNode;
+  /** Whether the record uses the width of a large screen, for one that sets its own line lengths. */
+  readonly wide?: boolean;
 }
 
 const TYPING = new Set(["INPUT", "TEXTAREA", "SELECT"]);
@@ -63,7 +68,7 @@ const StepButton = ({ to, label, className, onOpen, children }: Readonly<{ to: R
  * an arrow at each side and the left and right keys slide to the record before and after it in the
  * list it came from, the place reads "3 of 12", and Escape returns to the page. "Open the file" is one click away in every view.
  */
-export const RecordReader = ({ projectId, entries, openKey, onOpen, surface = READER_SURFACES.full, focusInstead, above, place }: Readonly<Props>) => {
+export const RecordReader = ({ projectId, entries, openKey, onOpen, surface = READER_SURFACES.full, focusInstead, above, place, tabs, wide = false }: Readonly<Props>) => {
   const { t } = useTranslation();
   const { dir } = useDirection();
   const [widened, setWidened] = useState(false);
@@ -96,12 +101,23 @@ export const RecordReader = ({ projectId, entries, openKey, onOpen, surface = RE
     if (page.current !== null) page.current.scrollTop = 0;
   }, [index, openKey]);
 
+  // What scrolls under the head, such as a list of the record's parts, keeps clear of it however tall its title is.
+  const measureHead = useCallback((head: HTMLElement | null) => {
+    if (head === null) return undefined;
+    const watch = new ResizeObserver(() => { page.current?.style.setProperty("--record-head", `${String(head.offsetHeight)}px`); });
+    watch.observe(head);
+    return () => { watch.disconnect(); };
+  }, []);
+
   const previousKey = previous?.key;
   const nextKey = next?.key;
   useEffect(() => {
     if (!opened || !full) return undefined;
     const onKey = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || isTyping(event.target)) return;
+      // A window over the record, such as a file it links to, keeps its own keys.
+      const front = event.target instanceof Element ? event.target.closest('[role="dialog"]') : null;
+      if (front !== null && front !== page.current) return;
       // In a right-to-left language the list runs the other way, so the keys follow what the eye sees.
       const back = dir === "rtl" ? "ArrowRight" : "ArrowLeft";
       const forward = dir === "rtl" ? "ArrowLeft" : "ArrowRight";
@@ -168,7 +184,7 @@ export const RecordReader = ({ projectId, entries, openKey, onOpen, surface = RE
     return (
       <Modal.Root opened={opened} onClose={close} fullScreen transitionProps={{ duration: 0 }} returnFocus={false} {...escape}>
         <Modal.Content ref={page} data-testid="record-full">
-          <Modal.Header style={{ borderBottom: "1px solid var(--mantine-color-default-border)" }}>
+          <Modal.Header ref={measureHead} className={classes.head}>
             <Group justify="space-between" wrap="nowrap" gap="md" w="100%" align="center">
               <Modal.Title style={{ minWidth: 0 }}>{heading}</Modal.Title>
               <Group gap="xs" wrap="nowrap" style={{ flex: "none" }}>
@@ -178,6 +194,7 @@ export const RecordReader = ({ projectId, entries, openKey, onOpen, surface = RE
                 {actions}
               </Group>
             </Group>
+            {tabs}
           </Modal.Header>
           {entries.length > 1 && (
             <>
@@ -191,7 +208,7 @@ export const RecordReader = ({ projectId, entries, openKey, onOpen, surface = RE
           )}
           <Modal.Body>
             {above !== undefined && <div className={classes.above}>{above}</div>}
-            <div key={openKey} className={classNames(classes.page, classes.slide)} data-from={from}>
+            <div key={openKey} className={classNames(classes.page, classes.slide)} data-from={from} data-wide={wide}>
               {body}
             </div>
           </Modal.Body>
@@ -202,7 +219,7 @@ export const RecordReader = ({ projectId, entries, openKey, onOpen, surface = RE
   return (
     <Modal.Root opened={opened} onClose={close} size="lg" returnFocus={false} {...escape}>
       <Modal.Overlay />
-      <Modal.Content radius="lg">
+      <Modal.Content radius="lg" className={classes.window}>
         <Modal.Header>
           <Group justify="space-between" wrap="nowrap" gap="sm" w="100%" align="flex-start">
             <Modal.Title style={{ minWidth: 0 }}>{heading}</Modal.Title>
@@ -219,11 +236,11 @@ export const RecordReader = ({ projectId, entries, openKey, onOpen, surface = RE
 export const OpenFileLink = ({ projectId, path }: Readonly<{ projectId: string; path: string }>) => {
   const { t } = useTranslation();
   return (
-    <Anchor href={recordFileUrl(projectId, path)} target="_blank" rel="noreferrer" size="sm">
+    <RecordFileLink projectId={projectId} path={path} size="sm">
       <Group gap={4} wrap="nowrap" component="span">
         <IconFileText size={14} />
         {t("record.openFile")}
       </Group>
-    </Anchor>
+    </RecordFileLink>
   );
 };

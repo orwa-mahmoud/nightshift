@@ -1,7 +1,7 @@
 import type { ShiftDetail } from "@contracts/shifts";
 import { EVIDENCE_KINDS, ITEM_STATES, RECEIPT_KINDS, SHIFT_PLACES, AGENT_ROLES, SHIFT_STATES } from "@contracts/shifts";
 import { describe, expect, it } from "vitest";
-import { evidenceGroups } from "./shift-records";
+import { evidenceGroups } from "./shift-evidence";
 
 const RECEIPTS = ".nightshift/shifts/night/receipts";
 

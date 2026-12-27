@@ -3,7 +3,7 @@ import type { ProjectSummary } from "@contracts/projects";
 import type { ProjectRemoval, PurgeRefusal, PurgeResponse, RemovalCounts, RemovalShift, UnsavedWork } from "@contracts/removal";
 import { NAMESPACES } from "@core/constants";
 import { leftToRight } from "@core/direction";
-import { Alert, Anchor, Button, Group, List, Radio, Stack, Text, TextInput } from "@mantine/core";
+import { Alert, Anchor, Button, List, Radio, Stack, Text, TextInput } from "@mantine/core";
 import { enumOf, requiredTextArgument, textArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
@@ -12,6 +12,7 @@ import { projectShiftPath } from "@shared/project-tabs";
 import { refreshProjects } from "@shared/projects/records";
 import { useProjects } from "@shared/projects/use-projects";
 import { Dialog } from "@shared/ui/Dialog";
+import { DialogFooter } from "@shared/ui/DialogFooter";
 import { PathText } from "@shared/ui/PathText";
 import { StateView } from "@shared/ui/StateView";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -215,13 +216,12 @@ const Removal = ({ project, onClose, onRemoved }: RemovalProps) => {
         {withFiles && canDelete && (
           <TextInput label={t("removal.confirm", { name: project.name })} required autoComplete="off" dir="auto" value={typed} onChange={(event) => { setTyped(event.currentTarget.value); }} />
         )}
-        {failure !== null && <StateView state={{ kind: "failed", message: failure }} />}
-        <Group justify="flex-end" gap="xs">
+        <DialogFooter note={failure !== null && <StateView state={{ kind: "failed", message: failure }} />}>
           <Button variant="default" onClick={onClose}>{tCommon(isPastCancel ? "actions.close" : "actions.cancel")}</Button>
           <Button type="submit" color="red" variant={withFiles ? "filled" : "light"} loading={busy !== null} disabled={!isReady}>
             {t(withFiles ? deletes : "removal.list.label")}
           </Button>
-        </Group>
+        </DialogFooter>
       </Stack>
     </form>
   );

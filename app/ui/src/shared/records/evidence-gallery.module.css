@@ -1,0 +1,78 @@
+/* Evidence as previews: as many beside each other as fit, a before and after over two places. */
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  gap: var(--mantine-spacing-md);
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  min-width: 0;
+  padding: var(--mantine-spacing-xs);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--surface-card);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.tile:hover { border-color: var(--mantine-primary-color-filled); }
+
+.tile:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}
+
+.pieces {
+  display: flex;
+  gap: var(--mantine-spacing-sm);
+}
+
+.piece {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.picture {
+  position: relative;
+  display: block;
+  height: 160px;
+  overflow: hidden;
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-default-hover);
+}
+
+/* The top of a tall picture says more than its middle. */
+.picture img,
+.picture video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+.play {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  color: var(--mantine-color-white);
+  filter: drop-shadow(0 1px 4px rgb(0 0 0 / 60%));
+}
+
+.name {
+  overflow-wrap: anywhere;
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 500;
+}
+
+@media (min-width: 640px) {
+  .tile[data-pair="true"] { grid-column: span 2; }
+}

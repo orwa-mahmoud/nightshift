@@ -13,7 +13,6 @@ export const SHIFT_PATHS = {
   /** GET `?name=`: a `BranchNameResponse`, whether a shift can start on that branch. */
   branchName: "/api/projects/:projectId/branch-name",
   /** POST: the person leaves the project's plan room, so a shift may start. */
-  leavePlanRoom: "/api/projects/:projectId/plan-room/leave",
   shift: "/api/projects/:projectId/shifts/:shiftId",
   receipt: "/api/projects/:projectId/shifts/:shiftId/receipts/:receiptId",
   /** The commands observed for the item a receipt belongs to. */
@@ -162,8 +161,6 @@ export const SHIFT_ERROR_CODES = {
   actionFailed: "shift-action-failed",
   /** Archiving moved nothing: another program has a file of the shift open. The detail is its name, when the system tells. */
   fileOpen: "shift-file-open",
-  /** The project's plan room is open, and a shift never starts over it. */
-  planRoomOpen: "plan-room-open",
   /** The agent works only in folders the person trusts, and nobody trusted this one yet; a start with `trustFolder` says they do. */
   folderUntrusted: "folder-untrusted",
   /** Only the person's own click does this. */
@@ -271,6 +268,18 @@ export interface ShiftTime {
   readonly pausedSeconds: number;
 }
 
+/** The sections an item can have: what to build, one its template adds, how it is checked, what shows it, how it is committed, and who works it and where. */
+export const ITEM_SECTIONS = { what: "what", own: "own", verify: "verify", evidence: "evidence", commit: "commit", setup: "setup" } as const;
+export type ItemSectionPart = (typeof ITEM_SECTIONS)[keyof typeof ITEM_SECTIONS];
+
+export interface ItemSection {
+  readonly part: ItemSectionPart;
+  /** The name the item's template gives a section it adds; null for every other one. */
+  readonly name: string | null;
+  /** What it says, as Markdown. */
+  readonly text: string;
+}
+
 export interface ShiftItem {
   readonly number: number;
   readonly id: string;
@@ -281,6 +290,8 @@ export interface ShiftItem {
   readonly receiptId: string | null;
   /** Its definition of done as numbered criteria, in order; empty for an item written as prose. */
   readonly criteria: readonly string[];
+  /** What the list says under its line, by its sections and without its numbered criteria. Only when it says something. */
+  readonly sections?: readonly ItemSection[];
   /** Who the list says builds it; null when it leaves that to the Coordinator. */
   readonly builder: Seat | null;
 }
@@ -638,6 +649,8 @@ export interface ShiftDetail extends ShiftSummary {
   /** When a running shift stops, as an ISO time; left out for one with no deadline, and for any other shift. */
   readonly deadline?: string;
   readonly items: readonly ShiftItem[];
+  /** The file its items are in, relative to the project; left out when it has none. */
+  readonly punchList?: string;
   readonly receipts: readonly ReceiptLink[];
   readonly evidence: readonly EvidenceLink[];
   readonly snags: SnagLog | null;

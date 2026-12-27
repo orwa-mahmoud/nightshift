@@ -4,6 +4,7 @@ import { leftToRight } from "@core/direction";
 import { Alert, Button, Checkbox, Group, Text } from "@mantine/core";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ChooseAll } from "@shared/ui/ChooseAll";
 import { Folded } from "@shared/ui/Folded";
 import { ListRow, WrappedPath } from "@shared/ui/listed";
 import { Part, type Where } from "./parts";
@@ -23,14 +24,7 @@ export const NamingList = ({ naming, where, busy, onClean }: Readonly<{ naming: 
   return (
     <Part title={t("sharing.naming.title")}>
       <Alert color="orange" variant="light">{t("sharing.naming.intro")}</Alert>
-      {all.length > 1 && (
-        <Checkbox
-          label={t("sharing.naming.all", { count: all.length })}
-          checked={picked.length === all.length}
-          indeterminate={picked.length > 0 && picked.length < all.length}
-          onChange={(event) => { setChosen(event.currentTarget.checked ? all : []); }}
-        />
-      )}
+      <ChooseAll all={all} chosen={picked} onChange={setChosen} />
       <Folded items={naming}>
         {(one) => (
           <ListRow key={one.path} testId="sharing-naming">

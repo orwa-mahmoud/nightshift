@@ -1,3 +1,4 @@
+import { IconRobot } from "@tabler/icons-react";
 import type { AgentConnection, AgentInfo, AgentsOverview } from "@contracts/agents";
 import { CONNECTION_IDS, CONNECTION_KINDS, CONNECTIONS, RUNTIME_STATES } from "@contracts/agents";
 import { ACTION_KINDS } from "@contracts/catalog";
@@ -316,7 +317,7 @@ export const AgentsPage = () => {
       {overview.data !== undefined && <RuntimeNotice overview={overview.data} />}
       <QueryState isPending={overview.isPending || (entries.length === 0 && isAsking)} error={overview.error} hasData={overview.data !== undefined && !(entries.length === 0 && isAsking)} onRetry={() => void overview.refetch()}>
         {entries.length === 0 ? (
-          <StateView state={{ kind: "empty", message: t("noneYet"), action: { label: t("add.title"), onClick: add } }} />
+          <StateView state={{ kind: "empty", icon: IconRobot, title: t("noneYetTitle"), message: t("noneYet"), action: { label: t("add.title"), onClick: add } }} />
         ) : (
           <CatalogTable<Entry>
             tableId="agents"

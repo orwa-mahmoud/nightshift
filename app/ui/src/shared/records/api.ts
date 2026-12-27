@@ -4,8 +4,9 @@ import type { CommandOutput, ReceiptCommands, ReceiptDocument, ShiftDetail } fro
 import { COMMAND_OUTPUT_PORTION, SHIFT_PATHS } from "@contracts/shifts";
 import { QUERY_KEYS } from "@core/constants";
 import { characterCount } from "@core/cut-text";
-import { getJson } from "@shared/api/client";
+import { getJson, getText } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
+import { recordFilePath } from "./paths";
 import { queryOptions, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 /** One shift with its records: its receipts, evidence, logs and the rest, for every screen that reads them. */
@@ -19,6 +20,10 @@ export const useReceipt = (projectId: string, shiftId: string, receiptId: string
     queryFn: ({ signal }) => getJson<ReceiptDocument>(fillPath(SHIFT_PATHS.receipt, { projectId, shiftId, receiptId: receiptId ?? "" }), signal),
     enabled: receiptId !== null,
   });
+
+/** A Markdown record as the file it is. */
+export const useRecordFile = (projectId: string, path: string) =>
+  useQuery({ queryKey: QUERY_KEYS.recordFile(projectId, path), queryFn: ({ signal }) => getText(recordFilePath(projectId, path), signal) });
 
 /** The commands observed for the item a receipt belongs to. */
 export const useReceiptCommands = (projectId: string, shiftId: string, receiptId: string) =>

@@ -1,6 +1,7 @@
 {
   "title": "プロジェクト",
-  "empty": "プロジェクトはまだありません。プロジェクトのフォルダーを追加するか、フォルダー内で Nightshift のセットアップを実行すると、ここに表示されます。",
+  "emptyTitle": "最初のプロジェクトを追加しましょう",
+  "empty": "フォルダーを選ぶか、その中で Nightshift のセットアップを実行すると、ここに表示されます。",
   "found": {
     "title": "すでに作業しているプロジェクト",
     "body": "これらの Nightshift プロジェクトでは、Claude Code、Codex、Cursor のいずれかが使われています。必要なものを追加してください。",
@@ -138,7 +139,6 @@
   },
   "columns": {
     "name": "プロジェクト",
-    "path": "フォルダー",
     "state": "状態",
     "shifts": "シフト",
     "waiting": "回答待ち",
@@ -227,6 +227,7 @@
     "more": "ほかの設定"
   },
   "now": {
+    "lastHighest": "前回のシフトの最大値",
     "running": "{{shift}} を実行中",
     "deserted": "作業者なし：{{shift}}",
     "decisions_other": "回答待ちの判断 {{count}} 件",

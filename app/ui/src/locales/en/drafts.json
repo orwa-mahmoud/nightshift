@@ -19,7 +19,8 @@
     "after": "Waits for",
     "created": "Written"
   },
-  "empty": "Nothing waits here. Write down work you know of, or an idea, so no shift loses it.",
+  "emptyTitle": "Got an idea for later?",
+  "empty": "Write it down here, so it is not lost between shifts.",
   "emptyFound": "No draft here.",
   "created": "Written {{when}}",
   "waitsFor": "After: {{titles}}",

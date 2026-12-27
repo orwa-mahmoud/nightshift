@@ -90,11 +90,11 @@ interface GateRowProps {
   readonly onOpenItem: ((item: ShiftItem) => void) | undefined;
 }
 
-/** One item's cell of a gate's row: the item, opening its receipt when it has one, how the gate stands for it, and its attempts. */
+/** One item's cell of a gate's row: the item, which a press opens, how the gate stands for it, and its attempts. */
 const GateItemRow = ({ item, check, onOpenItem }: Readonly<{ item: ShiftItem; check: GateCheck; onOpenItem: ((item: ShiftItem) => void) | undefined }>) => (
   <Table.Tr data-testid="gate-cell" data-item={item.id}>
     <Table.Td w="40%">
-      {onOpenItem !== undefined && item.receiptId !== null ? (
+      {onOpenItem !== undefined ? (
         <Text component="button" type="button" size="sm" c="var(--mantine-primary-color-filled)" bg="transparent" bd={0} p={0} ta="start" style={{ cursor: "pointer" }} onClick={() => { onOpenItem(item); }}>
           {item.number}. <InlineText text={item.title} />
         </Text>
@@ -123,7 +123,7 @@ const GateRow = ({ command, checks, items, onOpenItem }: Readonly<GateRowProps>)
         {command}
       </Code>
       <Table.ScrollContainer minWidth={420}>
-        <Table fz="sm" verticalSpacing={4}>
+        <Table>
           <Table.Tbody>
             {ofShift !== undefined && (
               <Table.Tr data-testid="gate-cell">

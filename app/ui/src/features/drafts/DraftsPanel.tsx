@@ -18,11 +18,11 @@ import { priorityRank, useLabels } from "@shared/labels/use-labels";
 import type { RecordEntry } from "@shared/records/RecordReader";
 import { READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
 import { CatalogTable } from "@shared/table/CatalogTable";
-import { lineCell, wordsCell } from "@shared/table/cells";
+import { momentCell, wordsCell } from "@shared/table/cells";
 import { PageAction, PagePrimary } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView, type ViewState } from "@shared/ui/StateView";
-import { IconBrandGithub } from "@tabler/icons-react";
+import { IconBrandGithub, IconNotes, IconFilterOff } from "@tabler/icons-react";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDrafts } from "./api";
@@ -134,7 +134,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
       { key: "title", header: t("columns.title"), sortable: true, accessor: titleCell },
       { key: "priority", header: t("columns.labels"), sortable: true, sortValue: (draft) => priorityRank(labels.priorities, draft.priority), accessor: badgesCell(labels, rankOf) },
       { key: "after", header: t("columns.after"), sortable: true, sortValue: (draft) => format.names(waitsFor(draft, every).map((other) => other.title)) || null, accessor: wordsCell((draft) => format.names(waitsFor(draft, every).map((other) => other.title))) },
-      { key: "created", header: t("columns.created"), sortable: true, accessor: lineCell((draft) => format.dateTime(draft.created)) },
+      { key: "created", header: t("columns.created"), sortable: true, accessor: momentCell((draft) => format.dateTime(draft.created)) },
       { key: "actions", header: tCommon("columns.actions"), accessor: actionsOf },
     ],
     [actionsOf, every, format, labels, pick, rankOf, t, tCommon],
@@ -177,9 +177,9 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   /** Why the list shows none: the filter hides them, nothing waits yet, or none is in that state. */
   const nothing = (): ViewState => {
     if (filter.isLabelled && every.some(filter.holds)) {
-      return { kind: "empty", message: t("emptyHidden"), action: { label: t("showAll"), onClick: filter.clear } };
+      return { kind: "empty", icon: IconFilterOff, message: t("emptyHidden"), action: { label: t("showAll"), onClick: filter.clear } };
     }
-    if (every.length === 0 || filter.state === DRAFT_STATES.open) return { kind: "empty", message: t("empty"), action: { label: t("new"), onClick: write } };
+    if (every.length === 0 || filter.state === DRAFT_STATES.open) return { kind: "empty", icon: IconNotes, title: t("emptyTitle"), message: t("empty"), action: { label: t("new"), onClick: write } };
     return { kind: "empty", message: t("emptyFound"), action: { label: t("showAll"), onClick: filter.clear } };
   };
 
@@ -215,7 +215,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
         {shown.length === 0 ? (
           <StateView state={nothing()} />
         ) : (
-          <CatalogTable<Draft> tableId={`drafts-${projectId}`} label={t("table")} rows={shown} rowKey={(draft) => draft.id} onRowClick={(draft) => { setOpenKey(draft.id); }} columns={columns} card={card} />
+          <CatalogTable<Draft> tableId={`drafts-${projectId}`} label={t("table")} rows={shown} rowKey={(draft) => draft.id} onRowClick={(draft) => { setOpenKey(draft.id); }} columns={columns} card={card} choosing={{ all: shown.filter((draft) => draft.state === DRAFT_STATES.open).map((draft) => draft.id), chosen, onChange: setChosen }} />
         )}
         <Orders projectId={projectId} orders={orders} path={ordersPath} />
       </QueryState>

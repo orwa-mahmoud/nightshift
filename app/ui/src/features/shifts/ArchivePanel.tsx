@@ -1,3 +1,4 @@
+import { IconArchive } from "@tabler/icons-react";
 import type { ColumnInput } from "@adapttable/mantine";
 import type { DeliverySummary, FiledShift } from "@contracts/history";
 import type { ShiftSummary } from "@contracts/shifts";
@@ -17,6 +18,7 @@ import { Fact } from "@shared/records/RecordPart";
 import { HistoryEntryCards } from "@shared/records/SummaryCards";
 import { CardTitle } from "@shared/table/CardTitle";
 import { CatalogTable } from "@shared/table/CatalogTable";
+import { lineCell } from "@shared/table/cells";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import type { TFunction } from "i18next";
@@ -109,7 +111,7 @@ const EntryFacts = ({ entry }: Readonly<{ entry: FiledShift | null }>) => {
 /** The day a filed shift was archived; a dash when it is not on record. */
 const ArchiveWhen = ({ day }: Readonly<{ day: string | null }>) => {
   const format = useFormat();
-  return day === null ? "—" : format.calendarDate(day);
+  return lineCell((on: string | null) => (on === null ? "—" : format.calendarDate(on)))(day);
 };
 
 /** How far a filed shift got: its items, or the outcome the history kept. */
@@ -127,7 +129,7 @@ const ArchiveDone = ({ shift, entry }: Readonly<{ shift: ShiftSummary | null; en
 /** How long a filed shift worked; a dash when only its summary remains. */
 const ArchiveWorking = ({ shift }: Readonly<{ shift: ShiftSummary | null }>) => {
   const format = useFormat();
-  return shift === null ? "—" : format.duration(shift.time.workingSeconds);
+  return lineCell((filed: ShiftSummary | null) => (filed === null ? "—" : format.duration(filed.time.workingSeconds)))(shift);
 };
 
 /** The models a filed shift used; a dash when only its summary remains. */
@@ -146,7 +148,7 @@ const archiveColumns = (t: TFunction<typeof NAMESPACES.shifts>, summaryOf: (row:
     accessor: ({ shift, entry }) => <ArchiveDone shift={shift} entry={entry} />,
   },
   ...dateColumns<ArchiveRow>(t, (row) => row.shift),
-  { key: "working", header: t("columns.working"), sortable: true, sortValue: (row) => row.shift?.time.workingSeconds ?? null, accessor: ({ shift }) => <ArchiveWorking shift={shift} /> },
+  { key: "working", align: "end", header: t("columns.working"), sortable: true, sortValue: (row) => row.shift?.time.workingSeconds ?? null, accessor: ({ shift }) => <ArchiveWorking shift={shift} /> },
   { key: "models", header: t("columns.models"), sortable: true, sortValue: ({ shift }) => (shift === null ? null : modelsText(shift)), accessor: ({ shift }) => <ArchiveModels shift={shift} /> },
 ];
 
@@ -339,7 +341,7 @@ export const ArchivePanel = ({ projectId }: Readonly<{ projectId: string }>) => 
       onRetry={() => void Promise.all([shifts.refetch(), history.refetch()])}
     >
       {rows.length === 0 ? (
-        <StateView state={{ kind: "empty", message: t("archive.empty") }} />
+        <StateView state={{ kind: "empty", icon: IconArchive, title: t("archive.emptyTitle"), message: t("archive.empty") }} />
       ) : (
         <CatalogTable<ArchiveRow> tableId={`archive-${projectId}`} label={t("archive.table")} rows={rows} rowKey={(row) => row.key} onRowClick={open} columns={columns} card={card} highestFirst={DATE_COLUMNS} />
       )}

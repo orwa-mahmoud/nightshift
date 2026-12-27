@@ -1,3 +1,4 @@
+import { Table } from "@mantine/core";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
@@ -10,10 +11,10 @@ const ROWS = [{ name: "tide", size: 9 }, { name: "ada", size: null }, { name: "m
 const Sizes = () => {
   const { rows, head } = useRowOrder(ROWS, { name: (row) => row.name, size: (row) => row.size });
   return (
-    <table>
-      <thead><tr><SortHead plain head={head("name")}>Name</SortHead><SortHead plain head={head("size")}>Size</SortHead></tr></thead>
-      <tbody>{rows.map((row) => <tr key={row.name}><td>{row.name}</td></tr>)}</tbody>
-    </table>
+    <Table>
+      <Table.Thead><Table.Tr><SortHead head={head("name")}>Name</SortHead><SortHead head={head("size")}>Size</SortHead></Table.Tr></Table.Thead>
+      <Table.Tbody>{rows.map((row) => <Table.Tr key={row.name}><Table.Td>{row.name}</Table.Td></Table.Tr>)}</Table.Tbody>
+    </Table>
   );
 };
 

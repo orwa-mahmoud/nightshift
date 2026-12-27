@@ -24,7 +24,7 @@ import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
 import { useUnsaved } from "@shared/ui/use-unsaved";
-import { IconPencil } from "@tabler/icons-react";
+import { IconPencil, IconShieldCheck } from "@tabler/icons-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -235,7 +235,7 @@ export const DelegationsPage = () => {
       <QueryState isPending={delegations.isPending} error={delegations.error} hasData={list !== undefined} onRetry={() => void delegations.refetch()}>
         {list !== undefined &&
           (rows.length === 0 ? (
-            <StateView state={{ kind: "empty", message: t("list.empty"), action: { label: t("actions.grantNew"), onClick: () => { setEditing({ kind: "grant" }); } } }} />
+            <StateView state={{ kind: "empty", icon: IconShieldCheck, title: t("list.emptyTitle"), message: t("list.empty"), action: { label: t("actions.grantNew"), onClick: () => { setEditing({ kind: "grant" }); } } }} />
           ) : (
             <CatalogTable<Delegation> tableId="delegations" label={t("list.label")} rows={rows} rowKey={(delegation) => delegation.id} columns={columns} card={card} />
           ))}
@@ -245,18 +245,16 @@ export const DelegationsPage = () => {
       </Section>
       <Dialog opened={editing !== null} onClose={close} title={editing?.kind === "change" ? t("actions.changeOf", { name: words.who(editing.delegation) }) : t("actions.grantNew")} size="lg">
         {editing !== null && (
-          <Stack gap="sm">
-            <DelegationForm
-              initial={editing.kind === "change" ? draftOf(editing.delegation) : EMPTY_DRAFT}
-              granting={editing.kind === "grant"}
-              busy={save.pending}
-              onTyped={setTyped}
-              onSave={submit}
-              onSaved={done}
-              onCancel={close}
-            />
-            {save.error !== null && <StateView state={{ kind: "failed", message: save.error }} />}
-          </Stack>
+          <DelegationForm
+            initial={editing.kind === "change" ? draftOf(editing.delegation) : EMPTY_DRAFT}
+            granting={editing.kind === "grant"}
+            busy={save.pending}
+            problem={save.error !== null && <StateView state={{ kind: "failed", message: save.error }} />}
+            onTyped={setTyped}
+            onSave={submit}
+            onSaved={done}
+            onCancel={close}
+          />
         )}
       </Dialog>
       {question}

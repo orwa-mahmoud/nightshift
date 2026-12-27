@@ -1,3 +1,4 @@
+import { IconMasksTheater } from "@tabler/icons-react";
 import { type Character, CHARACTER_EXAMPLES } from "@contracts/characters";
 import { NAMESPACES } from "@core/constants";
 import { Stack, Text } from "@mantine/core";
@@ -72,7 +73,7 @@ export const CharactersPage = () => {
             <PageAction key={key} group={t("new.fromExample")} label={t(`examples.${key}.name`)} onClick={() => { fromExample(key); }} />
           ))}
           {response.characters.length === 0 ? (
-            <StateView state={{ kind: "empty", message: t("list.empty"), action: { label: t("new.blank"), onClick: () => { setEditing({ kind: "new", draft: EMPTY_DRAFT }); } } }} />
+            <StateView state={{ kind: "empty", icon: IconMasksTheater, title: t("list.emptyTitle"), message: t("list.empty"), action: { label: t("new.blank"), onClick: () => { setEditing({ kind: "new", draft: EMPTY_DRAFT }); } } }} />
           ) : (
             <CharacterList characters={response.characters} changes={changes} onEdit={edit} onWork={setWorkOf} />
           )}

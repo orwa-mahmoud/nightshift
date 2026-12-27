@@ -30,7 +30,8 @@
       "recordGaps": "记录缺失"
     }
   },
-  "nothingCondensed": "还没有任何摘要。在{{archive}}中打开 ⋯（{{more}}），然后选择“{{summarize}}”。",
+  "nothingCondensedTitle": "故事从这里开始",
+  "nothingCondensed": "在{{archive}}中打开 ⋯（{{more}}），选择“{{summarize}}”，即可查看做了什么、决定了什么。",
   "openArchive": "打开归档",
   "delivery": {
     "coverage": "已完成的条目中，{{completed}} 个里有 {{covered}} 个写入了摘要",

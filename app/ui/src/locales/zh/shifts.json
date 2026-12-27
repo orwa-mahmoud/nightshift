@@ -23,6 +23,7 @@
     "gone": "无人工作"
   },
   "item": {
+    "notStarted": "未开始",
     "open": "未完成",
     "ticked": "已完成",
     "stopped": "已停止",
@@ -30,12 +31,42 @@
     "moved": "已移至草稿",
     "since": "自 {{time}} 起"
   },
+  "itemView": {
+    "done": "完成标准",
+    "setup": "执行方式",
+    "titleOnly": "列表中此条目只有标题。"
+  },
+  "itemWindow": {
+    "label": "关于这个条目",
+    "tabs": {
+      "overview": "概览",
+      "receipt": "回执",
+      "evidence": "证据",
+      "decisions": "决定",
+      "findings": "发现项",
+      "ran": "运行了什么",
+      "usage": "用量"
+    },
+    "evidence": {
+      "notAsked": "这个条目没有要求提供证据。",
+      "notYet": "这个条目要求提供证据，目前尚未添加。",
+      "missing": "这个条目要求提供证据，但没有添加。",
+      "lacking": "这个条目要求的部分证据不在。"
+    },
+    "none": {
+      "decisions": "这个条目没有出现需要决定的事项。",
+      "findings": "没有发现项提到这个条目。",
+      "ran": "这个条目没有命令记录。",
+      "usage": "这个条目没有时间或词元记录。"
+    }
+  },
   "itemCount": "已完成 {{ticked}}/{{total}}",
   "notFiled": "尚未归档",
   "notEnded": "还没有人结束它",
-  "timeAndTokens": "工作 {{time}} · {{tokens}} 词元",
-  "timeNoTokens": "工作 {{time}} · 未记录词元",
-  "empty": "这个项目还没有班次。开始一个计划，它的班次就会出现在这里。",
+  "duration": "时长",
+  "agentsWorked": "智能体工作时长",
+  "emptyTitle": "准备开始第一个班次",
+  "empty": "选一个计划并开始。工作进行时，你可以在这里随时查看。",
   "sections": {
     "items": "条目",
     "receipts": "回执",
@@ -89,8 +120,6 @@
   },
   "archived": "已归档",
   "filed": "归档于 {{date}}",
-  "startedOn": "开始于 {{date}}",
-  "lastActiveOn": "最近活动 {{date}}",
   "none": "无",
   "floor": {
     "word": "现场",
@@ -346,7 +375,8 @@
     "ended": "结束于 {{when}}",
     "soFar": "至今 {{time}}",
     "usage": "{{tokens}} 词元",
-    "page": "页面"
+    "page": "页面",
+    "evidence": "证据：{{names}}"
   },
   "findingCard": {
     "open": "未处理",
@@ -393,7 +423,8 @@
       "gates": "门禁结果",
       "sessions": "时间和词元",
       "ran": "运行了什么",
-      "criteria": "完成标准"
+      "criteria": "完成标准",
+      "list": "回执的各部分"
     },
     "evidence": {
       "before": "之前",
@@ -406,13 +437,10 @@
       "previous": "上一件",
       "next": "下一件",
       "place": "{{position}} / {{total}}",
-      "pair": "之前和之后",
       "zoomIn": "放大",
       "zoomOut": "缩小",
       "zoomReset": "重置缩放",
-      "empty": "这个班次没有可显示的图片或片段。",
-      "reading": "正在读取证据…",
-      "unread": "有些回执无法读取，因此这里没有它们的证据。"
+      "empty": "这个班次没有可显示的图片或片段。"
     },
     "ran": {
       "show": "显示运行记录",
@@ -446,7 +474,8 @@
       "met": "已满足",
       "not-met": "未满足",
       "not-checked": "未检查",
-      "numbered": "标准 {{number}}"
+      "numbered": "标准 {{number}}",
+      "metOf": "已满足 {{met}}/{{total}}"
     },
     "ended": {
       "ticked": "已完成",
@@ -674,6 +703,7 @@
     "ended": "已结束",
     "not-armed": "未开始"
   },
+  "emptyArchivedTitle": "全部收尾完成",
   "emptyArchived": "这个项目的所有班次都已归档。",
   "openArchive": "打开归档",
   "gone": {
@@ -749,7 +779,8 @@
   },
   "archive": {
     "table": "已归档的班次",
-    "empty": "还没有归档的班次。完成的班次归档后会出现在这里，并保留它的全部记录。",
+    "emptyTitle": "完成的工作会保存在这里",
+    "empty": "把完成的班次归档，它会连同全部记录保存在这里。",
     "summaryOnly": "记录已移除",
     "recordsGone": "这个班次自己的记录已不在这里。这份摘要是历史索引保留下来的内容。",
     "noDay": "未记录归档日期",
@@ -788,7 +819,10 @@
     "decisions": "未决决定。让每一项在项目中保持未决，或现在回答：",
     "keep": "在项目中保持未决",
     "answer": "现在回答",
-    "chooseFirst": "为每个条目和决定都做出选择后，才能归档。",
+    "allToDrafts": "全部移到草稿",
+    "keepAll": "全部在项目中保持未决",
+    "left": "还需选择：{{number}} / {{all}}。",
+    "kept": "在项目中保持未决的决定：{{number}} 个。",
     "choices": "未完成的工作",
     "findings": "未关闭的发现项（{{number}}）转到项目的发现项中。",
     "nothingOpen": "没有未完成的内容。它会完整移到归档。",

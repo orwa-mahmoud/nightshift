@@ -21,7 +21,10 @@ use crate::{
 use item_body::{lead_of, rewritten};
 use sections::{gates, section};
 
-pub use item_body::{body_text, names_a_check, parts, template_fields, Parts};
+pub use item_body::{
+    body_text, item_sections, names_a_check, parts, template_fields, template_own_parts, Part,
+    Parts, Section,
+};
 pub(crate) use sections::section_at;
 pub(crate) use sections::NO_GATES;
 pub use sections::{lacks, section_names, section_text, Lack};
@@ -946,6 +949,47 @@ mod tests {
         let more = "# More\n\n## When to use\n\n- **Commit** is not a part here.\n\n## Parts\n\n- **Title** — the line.\n- **Commit** — the subject.\n- **How to verify** — the commands.\n  - **Evidence** — under a part, not a part.\n- **Risk** — what could break.\n- **Verification** — again.\n";
         assert_eq!(template_fields(more), ["commit", "verify"]);
         assert_eq!(template_fields("no headings at all"), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn an_item_is_read_as_its_sections_with_those_its_template_adds() {
+        let template = "# Ours\n\n## Parts\n\n- **Title** — the line.\n- **What to build** — the words.\n- **Risk** — what could break.\n- **Verify** — the commands.\n";
+        let own = template_own_parts(template);
+        assert_eq!(own, ["Risk"]);
+        let body: Vec<String> = [
+            "  - Keep the heading.",
+            "  - Cause: the export drops it.",
+            "  - Builder: codex",
+            "  - **risk:** an old reader",
+            "    - still looks for it",
+            "  - Done when:",
+            "    1. The heading stays.",
+            "  - Verify: `npm test`",
+            "  - Rename nothing.",
+        ]
+        .map(str::to_owned)
+        .to_vec();
+        let read: Vec<(Part, String)> = item_sections(&body, &own)
+            .into_iter()
+            .map(|s| (s.part, s.text))
+            .collect();
+        assert_eq!(
+            read,
+            [
+                (
+                    Part::What,
+                    "- Keep the heading.\n- Cause: the export drops it.\n- Rename nothing."
+                        .to_owned()
+                ),
+                (
+                    Part::Own("Risk".to_owned()),
+                    "an old reader\n- still looks for it".to_owned()
+                ),
+                (Part::Verify, "`npm test`".to_owned()),
+                (Part::Setup, "- Builder: codex".to_owned()),
+            ]
+        );
+        assert_eq!(item_sections(&[], &own), []);
     }
 
     #[test]

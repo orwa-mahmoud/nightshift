@@ -449,6 +449,27 @@ describe("the projects screen", () => {
     expect(links).toEqual([...(line === null ? [] : [[line, projectComputerPath("p1")]]), ["1 draft waiting", "/projects/p1?tab=drafts"]]);
   });
 
+  it.each<{ says: string; computer: Omit<ComputerFigures, "disk"> | null; shown: string; hidden: string }>([
+    { says: "shows in the table what the last shift used while none runs", computer: null, shown: "8 GB · 4 cores · 2 agents", hidden: "2 GB · 1 core · 1 agent" },
+    { says: "shows in the table what runs now over what the last shift used", computer: { memory: 2 * 1024 ** 3, processor: 1, agents: 1 }, shown: "2 GB · 1 core · 1 agent", hidden: "8 GB · 4 cores · 2 agents" },
+  ])("$says", async ({ computer, shown, hidden }) => {
+    const fetched = globalThis.fetch;
+    const none = { total: 0, link: "" };
+    const project = { projectId: "p1", running: [], openDecisions: none, openFindings: none, draftsWaiting: { drafts: 0, ideas: 0, orders: 0, link: "" }, plansWaiting: [], lastShift: null, settingsDamaged: false, computer };
+    const highest = { memory: 8 * 1024 ** 3, processor: 4, disk: null, agents: 2 };
+    const shifts = [{ shiftId: "begun", title: "Begun", now: null, highest: null, lastAt: null }, { shiftId: "last", title: "Last", now: null, highest, lastAt: 1 }];
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      if (input === PROJECT_PATHS.overview) return Promise.resolve(Response.json({ projects: [project], unreadable: [] }));
+      if (input === "/api/projects/p1/computer-use") return Promise.resolve(Response.json({ shifts }));
+      return fetched(input, init);
+    });
+    start();
+    await userEvent.click(await screen.findByRole("radio", { name: "Table" }));
+    expect(await screen.findByRole("link", { name: shown })).toHaveAttribute("href", projectComputerPath("p1"));
+    expect(screen.queryByRole("link", { name: hidden })).toBeNull();
+    for (const nothing of ["0 decisions wait for you", "0 open findings", "0 planned shifts waiting", "0 drafts waiting"]) expect(screen.getByRole("link", { name: nothing })).toHaveTextContent("0");
+  });
+
   describe("how much room a project's Nightshift folder takes", () => {
     const measured = (over: Partial<ProjectStorage> = {}): ProjectStorage => ({
       state: "measured",

@@ -5,6 +5,7 @@ import { ActionIcon, Button, Fieldset, Group, SimpleGrid, Stack, Text, Textarea,
 import { AgentSelect, EffortSelect, ModelSelect } from "@shared/agents/SeatFields";
 import { type SeatParts, useSeatOffer } from "@shared/agents/use-seat-offer";
 import { useWhileShown } from "@shared/hooks/use-while-shown";
+import { DialogFooter } from "@shared/ui/DialogFooter";
 import { IconPlus, IconTrash } from "@tabler/icons-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -141,15 +142,14 @@ export const CharacterForm = ({ initial, creating, busy, problem, onTyped, onSav
             {t("fields.addSeat")}
           </Button>
         </Stack>
-        {problem}
-        <Group justify="flex-end" gap="xs">
+        <DialogFooter note={problem}>
           <Button variant="default" onClick={onCancel} disabled={busy}>
             {t("form.cancel")}
           </Button>
           <Button type="submit" loading={busy}>
             {creating ? t("form.create") : t("form.save")}
           </Button>
-        </Group>
+        </DialogFooter>
       </Stack>
     </form>
   );

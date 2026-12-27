@@ -10,10 +10,9 @@ import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useViewParam } from "@shared/hooks/use-view-param";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
-import { IconEraser, IconRefresh, IconStethoscope, IconUsers } from "@tabler/icons-react";
+import { IconEraser, IconRefresh, IconStethoscope, IconUsers, IconRocket } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router";
 import { useProjectHealth } from "./api";
 import { Findings } from "./Findings";
 import { Maintenance } from "./Maintenance";
@@ -52,7 +51,6 @@ const TwoFolders = ({ projectId }: Readonly<{ projectId: string }>) => {
 export const HealthPanel = ({ projectId, withArchiving: WithArchiving }: Readonly<{ projectId: string; /** Archives a finished shift whose worktrees take much room. */ withArchiving: WithArchiving }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const health = useProjectHealth(projectId);
-  const navigate = useNavigate();
   const [view, show] = useViewParam<View>("part", Object.values(VIEWS));
   const setUp = health.data?.state !== HEALTH_STATES.notSetUp;
   return (
@@ -73,7 +71,7 @@ export const HealthPanel = ({ projectId, withArchiving: WithArchiving }: Readonl
                 <StateView
                   state={
                     health.data.state === HEALTH_STATES.notSetUp
-                      ? { kind: "empty", message: t("notSetUp"), action: { label: t("setUp"), onClick: () => { void navigate(projectSetUpPath(projectId)); } } }
+                      ? { kind: "empty", icon: IconRocket, title: t("notSetUpTitle"), message: t("notSetUp"), action: { label: t("setUp"), to: projectSetUpPath(projectId) } }
                       : { kind: "failed", message: t("unread"), onRetry: () => { void health.refetch(); } }
                   }
                 />

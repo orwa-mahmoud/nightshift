@@ -80,6 +80,10 @@ describe("records over HTTP", () => {
       await writeFile(receipt, `${await readFile(receipt, "utf8")}\n## Evidence\n\nFiled in ${folder}.\n\n![The shot](./${FIRST_RECEIPT}/shot.svg)\n`);
       await mkdir(join(dir, "receipts", FIRST_RECEIPT), { recursive: true });
       await writeFile(join(dir, "receipts", FIRST_RECEIPT, "shot.svg"), shotOf(folder));
+      // Pages Nightshift keeps beside an item's evidence, which are not evidence.
+      await mkdir(join(dir, "receipts", FIRST_RECEIPT, "reviews"), { recursive: true });
+      await writeFile(join(dir, "receipts", FIRST_RECEIPT, "commands.md"), "# What ran\n");
+      await writeFile(join(dir, "receipts", FIRST_RECEIPT, "reviews", "review-1.md"), "# Review 1\n");
       await writeFile(join(dir, "receipts", "timeline.svg"), shotOf(`timeline of ${folder}`));
     }
     await mkdir(state(`archive/${PARTIAL}/runtime/usage`), { recursive: true });
@@ -116,7 +120,7 @@ describe("records over HTTP", () => {
         expect(detail.archive).toBe(folder);
         expect(detail.items.map((item) => item.id)).toEqual(["w1ex", "n2co"]);
         expect(detail.receipts.find((receipt) => receipt.id === FIRST_RECEIPT)?.path).toBe(`.nightshift/archive/${folder}/receipts/${FIRST_RECEIPT}.md`);
-        expect(detail.evidence.map((file) => file.path)).toContain(`.nightshift/archive/${folder}/receipts/${FIRST_RECEIPT}/shot.svg`);
+        expect(detail.evidence.map((file) => file.path).filter((path) => path.includes(`/${FIRST_RECEIPT}/`))).toEqual([`.nightshift/archive/${folder}/receipts/${FIRST_RECEIPT}/shot.svg`]);
         expect(detail.agents.map((helper) => helper.id)).toEqual([`${folder}~${folder}-builder-n2co`]);
         // Whatever the folder is called, the helper's sessions and the decision carried on from the shift are still its own.
         expect(detail.agents[0]?.time).toEqual({ workingSeconds: 2700, pausedSeconds: 1200 });

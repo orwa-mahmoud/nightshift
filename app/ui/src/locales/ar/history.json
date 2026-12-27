@@ -30,7 +30,8 @@
       "recordGaps": "ثغرات في السجل"
     }
   },
-  "nothingCondensed": "لا شيء ملخّص بعد. في {{archive}}، افتح ⋯ ({{more}}) واختر «{{summarize}}».",
+  "nothingCondensedTitle": "القصة تبدأ من هنا",
+  "nothingCondensed": "في {{archive}}، افتح ⋯ ({{more}}) واختر «{{summarize}}» لترى ما بُني وما تقرّر.",
   "openArchive": "فتح الأرشيف",
   "delivery": {
     "coverage": "غُطّي {{covered}} من {{completed}} من البنود المكتملة",

@@ -8,7 +8,7 @@ import { CatalogTable } from "@shared/table/CatalogTable";
 import { useReturnFocus } from "@shared/hooks/use-return-focus";
 import { InPageBar, PageHeading, PagePrimary } from "@shared/ui/PageActions";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
-import { IconCalendarRepeat, IconHistory } from "@tabler/icons-react";
+import { IconCalendarRepeat, IconHistory, IconCalendarTime } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useCallback, useState } from "react";
@@ -74,7 +74,7 @@ export const SchedulesPage = () => {
       {view === "schedules" && (
       <QueryState isPending={schedules.isPending} error={schedules.error} hasData={schedules.data !== undefined} onRetry={() => void schedules.refetch()}>
         {list.length === 0 ? (
-          <StateView state={{ kind: "empty", message: t("empty"), action: { label: t("add"), onClick: () => { setAdding(true); } } }} />
+          <StateView state={{ kind: "empty", icon: IconCalendarTime, title: t("emptyTitle"), message: t("empty"), action: { label: t("add"), onClick: () => { setAdding(true); } } }} />
         ) : (
           <CatalogTable<ScheduleSummary>
             tableId="schedules"

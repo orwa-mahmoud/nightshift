@@ -1,7 +1,7 @@
 import type { CheckResult, CriterionAnswer, TokenCount } from "@contracts/shifts";
 import { CHECK_RESULTS, CRITERION_ANSWERS, RECEIPT_CLIP_TYPES, RECEIPT_IMAGE_TYPES } from "@contracts/shifts";
 import type { Block, Inline, ListItem, RecordSection } from "@shared/markdown/parse";
-import { lineRest, parseBlocks, plainText, recordParts } from "@shared/markdown/parse";
+import { lineRest, parseBlocks, plainText, recordParts, sectionKey } from "@shared/markdown/parse";
 
 /** One working session an item's receipt records. */
 export interface ReceiptSession {
@@ -129,6 +129,9 @@ export const RECEIPT_SECTIONS = {
 
 export type ReceiptSectionKind = keyof typeof RECEIPT_SECTIONS;
 
+/** The section where a receipt answers what its item promised. */
+export const criteriaSection = (sections: readonly RecordSection[]): RecordSection | undefined => sections.find((section) => sectionKey(section.heading) === RECEIPT_SECTIONS.criteria);
+
 const NONE = /^none\.?$/i;
 
 /** Whether a section says only that there is nothing to say, as `None.` or `- None.`. */
@@ -255,7 +258,8 @@ const UNITS = new Set(["ms", "s", "sec", "min", "m", "h", "b", "kb", "mb", "gb",
 
 const extensionOf = (path: string): string => path.slice(path.lastIndexOf(".") + 1).toLowerCase();
 
-const formOf = (path: string): EvidenceForm => {
+/** What a file is, by its name. */
+export const formOf = (path: string): EvidenceForm => {
   const extension = extensionOf(path);
   if (Object.hasOwn(RECEIPT_IMAGE_TYPES, extension)) return EVIDENCE_FORMS.image;
   return Object.hasOwn(RECEIPT_CLIP_TYPES, extension) ? EVIDENCE_FORMS.clip : EVIDENCE_FORMS.file;
@@ -352,11 +356,11 @@ const evidenceText = (blocks: readonly Block[]): Pick<EvidenceParts, "measures" 
   return { measures, unavailable, rest };
 };
 
-/** An evidence section by kind: pictures paired before and after, clips, files, measured figures, and what could not be produced. */
-export const evidenceParts = (blocks: readonly Block[]): EvidenceParts => {
-  const all = filesOf(blocks);
-  const files: EvidenceFile[] = [];
-  for (const file of all) if (!files.some((kept) => kept.path === file.path)) files.push(file);
+/** A shift's evidence files by kind, its pictures paired before and after. */
+export type SortedEvidence = Pick<EvidenceParts, "pairs" | "images" | "clips" | "files">;
+
+/** Some evidence files by kind: pictures paired before and after, the other pictures, clips, and any other file. */
+export const sortedEvidence = (files: readonly EvidenceFile[]): SortedEvidence => {
   const pictures = files.filter((file) => file.form === EVIDENCE_FORMS.image);
   const said = (file: EvidenceFile, word: RegExp) => word.test(file.path) || word.test(file.label);
   const pairs: EvidencePair[] = [];
@@ -365,16 +369,19 @@ export const evidenceParts = (blocks: readonly Block[]): EvidenceParts => {
     if (after !== undefined) pairs.push({ before, after });
   }
   const paired = new Set(pairs.flatMap((pair) => [pair.before.path, pair.after.path]));
-  const { measures, unavailable, rest } = evidenceText(blocks);
   return {
     pairs,
     images: pictures.filter((file) => !paired.has(file.path)),
     clips: files.filter((file) => file.form === EVIDENCE_FORMS.clip),
     files: files.filter((file) => file.form === EVIDENCE_FORMS.file),
-    measures,
-    unavailable,
-    rest,
   };
+};
+
+/** An evidence section by kind: its files sorted, measured figures, and what could not be produced. `kept` is what else is kept for it, whether or not the section names it. */
+export const evidenceParts = (blocks: readonly Block[], kept: readonly EvidenceFile[] = []): EvidenceParts => {
+  const files: EvidenceFile[] = [];
+  for (const file of [...filesOf(blocks), ...kept]) if (!files.some(({ path }) => path === file.path)) files.push(file);
+  return { ...sortedEvidence(files), ...evidenceText(blocks) };
 };
 
 const COMMIT = /^[0-9a-f]{7,40}$/;
@@ -440,3 +447,6 @@ export const answeredCriteria = (promised: readonly string[], blocks: readonly B
     more: answers[index]?.more ?? [],
   }));
 };
+
+/** The receipt's evidence section; undefined when it has none, or one that says none. */
+export const evidenceSection = (sections: readonly RecordSection[]): RecordSection | undefined => sections.find((section) => sectionKey(section.heading) === RECEIPT_SECTIONS.evidence && !saysNone(section.blocks));

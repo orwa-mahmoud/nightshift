@@ -189,7 +189,9 @@ describe("the shift page", () => {
       return new Response(null, { status: 204 });
     });
     start();
-    expect(await screen.findByTestId("agents-at-work")).toHaveTextContent("7 agents working now: 1 Coordinator · 6 other subagents");
+    const now = await screen.findByTestId("agents-at-work");
+    expect(now).toHaveTextContent("7 agents working now");
+    expect(within(now).getAllByRole("listitem").map((role) => role.textContent)).toEqual(["1 Coordinator", "6 other subagents"]);
     await userEvent.click(screen.getByRole("button", { name: "Stop the shift" }));
     expect(await screen.findByRole("dialog", { name: "Stop the shift Tidy the logs?" })).toHaveTextContent("Stops with it: 1 Coordinator · 6 other subagents.");
   });
@@ -255,18 +257,19 @@ describe("the shift page", () => {
   it("opens an item's receipt without the blocks kept for tools", async () => {
     start();
     await userEvent.click(await screen.findByText("Drop empty log lines."));
+    await userEvent.click(await screen.findByRole("button", { name: "Receipt" }));
     expect(await screen.findByText(/A blank line is no longer kept\./)).toBeInTheDocument();
     expect(screen.queryByText(/session-data/)).toBeNull();
     expect(screen.queryByText(/nightshift:nav/)).toBeNull();
   });
 
-  it("reaches an item with a receipt by Tab and opens the receipt with Enter", async () => {
+  it("reaches an item by Tab and opens it with Enter", async () => {
     start();
     const card = await screen.findByRole("button", { name: /Drop empty log lines\./ });
     for (let step = 0; step < 100 && document.activeElement !== card; step += 1) await userEvent.tab();
     expect(card).toHaveFocus();
     await userEvent.keyboard("{Enter}");
-    expect(await screen.findByText(/A blank line is no longer kept\./)).toBeInTheDocument();
+    expect(await screen.findByTestId("item-view")).toBeInTheDocument();
   });
 
   it("says that its moments could not be read, never that there are none, and reads them again", async () => {
@@ -358,7 +361,7 @@ describe("a shift no agent has worked yet", () => {
   });
 
   it("reads as finished once its items are all done, though no run of it is on record", async () => {
-    const done: ShiftDetail = { ...SHIFT, id: "word-tools", state: SHIFT_STATES.notArmed, ticked: SHIFT.items.length, open: 0, stopped: 0, models: [], agents: [], time: { workingSeconds: 0, pausedSeconds: 0 }, messages: null };
+    const done: ShiftDetail = { ...SHIFT, id: "word-tools", state: SHIFT_STATES.notArmed, items: SHIFT.items.map((item) => ({ ...item, state: ITEM_STATES.ticked })), ticked: SHIFT.items.length, open: 0, stopped: 0, models: [], agents: [], time: { workingSeconds: 0, pausedSeconds: 0 }, messages: null };
     stubFetch(({ url }) => (url.endsWith("/shifts/word-tools") ? json(done) : new Response(null, { status: 204 })));
     const router = createMemoryRouter([{ path: SHIFTS_PAGE_PATHS.shift, element: <ShiftPage /> }], { initialEntries: ["/projects/p1/shifts/word-tools"] });
     renderWithProviders(<RouterProvider router={router} />);

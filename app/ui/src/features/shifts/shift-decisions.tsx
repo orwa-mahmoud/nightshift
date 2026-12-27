@@ -15,7 +15,7 @@ import { priorityRank, useLabels } from "@shared/labels/use-labels";
 import { InlineText } from "@shared/markdown/InlineText";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardGrid, ListCard } from "@shared/table/CardTitle";
-import { lineCell, wordsCell } from "@shared/table/cells";
+import { momentCell, NAME_WIDTH, wordsCell } from "@shared/table/cells";
 import { Section } from "@shared/ui/Section";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
@@ -103,6 +103,8 @@ interface Props {
   readonly onFull: (decision: ProjectDecision) => void;
   /** Cards or a table, when the page chooses; left out, the list stays cards. */
   readonly layout?: ListView | undefined;
+  /** Keeps the layout the person picks in the list. */
+  readonly onLayout?: ((view: string) => void) | undefined;
 }
 
 /** One row of a shift's decisions: a record that is there, or one the shift names whose record is not. */
@@ -142,7 +144,7 @@ const actionsCell = ({ onOpen, onFull }: Readonly<Pick<Props, "onOpen" | "onFull
   ) : null;
 
 /** A shift's decisions on the project's own decision cards, or as a table; one whose record is missing says so. */
-export const ShiftDecisionCards = ({ projectId, found, only, empty, onOpen, onFull, layout }: Readonly<Props>) => {
+export const ShiftDecisionCards = ({ projectId, found, only, empty, onOpen, onFull, layout, onLayout }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const { t: tDecisions } = useTranslation(NAMESPACES.decisions);
   const { t: tCommon } = useTranslation();
@@ -166,7 +168,7 @@ export const ShiftDecisionCards = ({ projectId, found, only, empty, onOpen, onFu
         header: tDecisions("columns.title"),
         sortable: true,
         sortValue: (row) => (row.kind === "decision" ? row.decision.title : (row.title ?? null)),
-        accessor: (row) => (row.kind === "decision" ? wordsCell((one: DecisionRow) => (one.kind === "decision" ? one.decision.title : (one.title ?? "")), 220)(row) : (row.title ?? t("floor.decision"))),
+        accessor: (row) => (row.kind === "decision" ? wordsCell((one: DecisionRow) => (one.kind === "decision" ? one.decision.title : (one.title ?? "")), NAME_WIDTH)(row) : (row.title ?? t("floor.decision"))),
       },
       {
         key: "state",
@@ -188,7 +190,7 @@ export const ShiftDecisionCards = ({ projectId, found, only, empty, onOpen, onFu
         header: tDecisions("columns.created"),
         sortable: true,
         sortValue: (row) => (row.kind === "decision" ? row.decision.created || null : null),
-        accessor: lineCell((row: DecisionRow) => (row.kind === "decision" && row.decision.created !== "" ? format.dateTime(row.decision.created) : "")),
+        accessor: momentCell((row: DecisionRow) => (row.kind === "decision" && row.decision.created !== "" ? format.dateTime(row.decision.created) : "")),
       },
       {
         key: "answer",
@@ -203,7 +205,7 @@ export const ShiftDecisionCards = ({ projectId, found, only, empty, onOpen, onFu
         header: tDecisions("card.answered"),
         sortable: true,
         sortValue: (row) => (row.kind === "decision" ? row.decision.answeredAt || null : null),
-        accessor: lineCell((row: DecisionRow) => (row.kind === "decision" && row.decision.answeredAt !== "" ? format.dateTime(row.decision.answeredAt) : "")),
+        accessor: momentCell((row: DecisionRow) => (row.kind === "decision" && row.decision.answeredAt !== "" ? format.dateTime(row.decision.answeredAt) : "")),
       },
       {
         key: "actions",
@@ -247,6 +249,7 @@ export const ShiftDecisionCards = ({ projectId, found, only, empty, onOpen, onFu
         card={card}
         toolsIn="list"
         layout={layout}
+        {...(onLayout === undefined ? {} : { onLayout })}
       />
     );
   return (

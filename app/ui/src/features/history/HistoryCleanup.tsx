@@ -2,12 +2,13 @@ import { ACTION_KINDS } from "@contracts/catalog";
 import { SESSION_PURPOSES } from "@contracts/chat";
 import { SHIFT_PLACES } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
-import { Alert, Button, Checkbox, Group, Stack, Text } from "@mantine/core";
+import { Alert, Button, Checkbox, Stack, Text } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
 import { useProjectSession } from "@shared/chat/use-project-session";
 import { useProjectShifts } from "@shared/decisions/ask-owner";
 import { HISTORY_SKILLS, type HistorySkill } from "@shared/history/skills";
 import { Dialog } from "@shared/ui/Dialog";
+import { DialogFooter } from "@shared/ui/DialogFooter";
 import { PageAction } from "@shared/ui/PageActions";
 import { IconSparkles } from "@tabler/icons-react";
 import { useState } from "react";
@@ -62,24 +63,29 @@ export const HistoryCleanup = ({ projectId }: Readonly<{ projectId: string }>) =
         <Stack gap="md" data-testid="history-cleanup">
           <Text size="sm">{t("cleanup.about")}</Text>
           <Checkbox label={t("cleanup.delete")} description={t("cleanup.deleteHint")} checked={deletes} onChange={(event) => { setDeletes(event.currentTarget.checked); }} />
-          {nothingFiled && (
-            <Alert color="orange" variant="light">
-              {t("cleanup.nothingFiled")}
-            </Alert>
-          )}
-          {failure !== null && (
-            <Alert color="red" variant="light" role="alert">
-              {failure}
-            </Alert>
-          )}
-          <Group justify="flex-end" gap="xs">
+          <DialogFooter
+            note={
+              <>
+                {nothingFiled && (
+                  <Alert color="orange" variant="light">
+                    {t("cleanup.nothingFiled")}
+                  </Alert>
+                )}
+                {failure !== null && (
+                  <Alert color="red" variant="light" role="alert">
+                    {failure}
+                  </Alert>
+                )}
+              </>
+            }
+          >
             <Button variant="default" onClick={close}>
               {tCommon("actions.cancel")}
             </Button>
             <Button loading={start.isPending} disabled={nothingFiled} onClick={() => { start.mutate(messageOf(deletes ? HISTORY_SKILLS.cleanup : HISTORY_SKILLS.organize), { onSuccess: close }); }}>
               {t("cleanup.start")}
             </Button>
-          </Group>
+          </DialogFooter>
         </Stack>
       </Dialog>
     </>

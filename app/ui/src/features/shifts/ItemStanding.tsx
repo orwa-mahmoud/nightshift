@@ -26,6 +26,8 @@ interface Standing {
   readonly draft: CarriedRecord | undefined;
   /** Whether somebody works on it now. */
   readonly working?: boolean;
+  /** Whether anybody has worked it; left out, it has once it has a receipt. */
+  readonly started?: boolean;
 }
 
 /** The colour of how an item stands. */
@@ -36,20 +38,24 @@ export const standingColour = ({ item, draft, working = false }: Standing): stri
 };
 
 /** How an item stands, in a word: its state, how it was closed, or that it moved, as the link to the draft it became. */
-export const ItemStanding = ({ projectId, ...standing }: Readonly<Standing & { projectId: string }>) => {
+export const ItemStanding = ({ projectId, size = "xs", ...standing }: Readonly<Standing & { projectId: string; size?: "xs" | "sm" }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
-  const { item, draft, working = false } = standing;
+  const { item, draft, working = false, started = item.receiptId !== null } = standing;
   if (draft !== undefined) {
     return (
-      <Anchor component={Link} to={movedPath(projectId, draft)} size="xs" fw={600} title={plainWords(draft.title)} style={{ flex: "none" }} onClick={(event) => { event.stopPropagation(); }}>
+      <Anchor component={Link} to={movedPath(projectId, draft)} size={size} fw={600} title={plainWords(draft.title)} style={{ flex: "none" }} onClick={(event) => { event.stopPropagation(); }}>
         {t("item.moved")}
       </Anchor>
     );
   }
-  const stands = item.closing === null ? t(`item.${item.state}`) : t(`closings.${item.closing}`);
+  const standsAs = (): string => {
+    if (item.closing !== null) return t(`closings.${item.closing}`);
+    if (working) return t("item.working");
+    return item.state === ITEM_STATES.open && !started ? t("item.notStarted") : t(`item.${item.state}`);
+  };
   return (
-    <Text size="xs" fw={600} c={standingColour(standing)} style={{ flex: "none" }}>
-      {working ? t("item.working") : stands}
+    <Text size={size} fw={600} c={standingColour(standing)} style={{ flex: "none" }}>
+      {standsAs()}
     </Text>
   );
 };

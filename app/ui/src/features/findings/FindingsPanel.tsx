@@ -18,7 +18,7 @@ import { CatalogTable } from "@shared/table/CatalogTable";
 import { lineCell, wordsCell } from "@shared/table/cells";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
-import { IconCheck, IconClockPause } from "@tabler/icons-react";
+import { IconCheck, IconClockPause, IconBug } from "@tabler/icons-react";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
@@ -161,9 +161,9 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
       )}
       <QueryState isPending={query.isPending} error={query.error} hasData={query.data !== undefined} onRetry={() => void query.refetch()}>
         {findings.length === 0 ? (
-          <StateView state={{ kind: "empty", message: t("empty") }} />
+          <StateView state={{ kind: "empty", icon: IconBug, title: t("emptyTitle"), message: t("empty") }} />
         ) : (
-          <CatalogTable<OpenFinding> tableId={`findings-${projectId}`} label={t("table")} rows={findings} rowKey={(finding) => finding.id} onRowClick={(finding) => { setOpenKey(finding.id); }} columns={columns} card={card} />
+          <CatalogTable<OpenFinding> tableId={`findings-${projectId}`} label={t("table")} rows={findings} rowKey={(finding) => finding.id} onRowClick={(finding) => { setOpenKey(finding.id); }} columns={columns} card={card} choosing={{ all: findings.map((finding) => finding.id), chosen, onChange: setChosen }} />
         )}
       </QueryState>
       <RecordReader projectId={projectId} entries={entries} openKey={openKey} onOpen={setOpenKey} surface={READER_SURFACES.dialog} />

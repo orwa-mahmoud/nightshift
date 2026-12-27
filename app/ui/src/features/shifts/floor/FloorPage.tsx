@@ -6,14 +6,14 @@ import { useFullscreenElement } from "@mantine/hooks";
 import { isNotThere } from "@shared/api/client";
 import { useProjectQuestions } from "@shared/decisions/use-open-decisions";
 import { projectShiftPath } from "@shared/project-tabs";
-import { PageAction, PageHeading } from "@shared/ui/PageActions";
+import { InPageBar, PageHeading, SecondLink } from "@shared/ui/PageActions";
 import { useShiftTrail } from "../shift-trail";
 import { freshPage } from "@shared/ui/fresh-page";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate, useParams } from "react-router";
+import { useParams } from "react-router";
 import { BackArrow } from "@shared/ui/reading-arrows";
 import { useLessMotion } from "@shared/settings/use-settings";
 import { useShift } from "../api";
@@ -53,7 +53,6 @@ const NO_SEATS: readonly TimelineSeat[] = [];
 const Floor = () => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const { projectId = "", shiftId = "" } = useParams();
-  const navigate = useNavigate();
   const shift = useShift(projectId, shiftId);
   const trail = useShiftTrail(projectId, shift.data?.place);
   const floorDecisions = useProjectQuestions(projectId);
@@ -145,7 +144,9 @@ const Floor = () => {
             trail={trail}
             status={<FloorStatus paused={state.paused} pause={state.pause} ended={state.ended} deserted={deserted} finished={finished} />}
           />
-          <PageAction label={t("floor.back")} icon={<BackArrow size={16} />} onClick={() => void navigate(projectShiftPath(projectId, shiftId))} />
+          <InPageBar slot="primary">
+            <SecondLink label={t("floor.back")} icon={<BackArrow size={16} />} to={projectShiftPath(projectId, shiftId)} />
+          </InPageBar>
           {span === null ? (
             <StateView state={{ kind: "empty", message: t("floor.empty") }} />
           ) : (

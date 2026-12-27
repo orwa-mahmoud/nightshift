@@ -36,7 +36,6 @@ let posts: { url: string; body: unknown }[];
 let branch: string | null;
 let roles: PlanRoles;
 let runsAnswer: () => Response;
-let roomOpen: boolean;
 /** What others changed since the person's last start. */
 let changed: string[];
 let team: PlanTeam;
@@ -67,7 +66,6 @@ describe("a plan's view", () => {
     posts = [];
     roles = NO_ROLES;
     runsAnswer = () => json({ outcome: "started", shiftId: "draft" });
-    roomOpen = false;
     changed = [];
     gone = false;
     codexHooks = HOOK_STATES.on;
@@ -83,10 +81,6 @@ describe("a plan's view", () => {
           items = withIds(items);
           return json({ plan: planOf(items) });
         }
-        if (url.endsWith("/plan-room/leave")) {
-          roomOpen = false;
-          return json({ left: true });
-        }
         if (url.endsWith("/shifts")) return runsAnswer();
         return json({ plan: planOf(items) });
       }
@@ -101,7 +95,7 @@ describe("a plan's view", () => {
       if (url.endsWith("/work")) return json({ work: NO_WORK });
       if (url.endsWith("/agent-defaults")) return json({ agents: workers });
       if (url.includes("/branch-name?")) return json({ problem: url.endsWith("my%20new%20branch") ? { kind: "spaces", said: "it has spaces" } : null });
-      if (url.endsWith("/start-options")) return json({ branch, branches: ["main", "shift/2026-12-06-a-local-ui"], settings: ["mina", "one-core"], coordinator: workers.coordinator, planRoomOpen: roomOpen, changed });
+      if (url.endsWith("/start-options")) return json({ branch, branches: ["main", "shift/2026-12-06-a-local-ui"], settings: ["mina", "one-core"], coordinator: workers.coordinator, changed });
       if (gone) return json({ error: "not-found" }, 404);
       return json({ plan: planOf(items) });
     });
@@ -336,34 +330,6 @@ describe("a plan's view", () => {
     expect(within(dialog).getByTestId("start-changed")).toHaveTextContent("rules.json, plans/draft/punch-list.md");
     await userEvent.click(within(dialog).getByRole("button", { name: "Start in the background" }));
     await waitFor(() => { expect(posts.map((post) => post.url)).toEqual(["/api/projects/p1/shifts"]); });
-  });
-
-  it("warns that the plan room is open, leaves it on the person's click, and then starts", async () => {
-    items = MIXED;
-    roomOpen = true;
-    start();
-    await screen.findAllByTestId("plan-item");
-    await userEvent.click(screen.getByRole("button", { name: "Start this plan" }));
-    const dialog = await screen.findByTestId("start-dialog");
-    expect(within(dialog).getByText("The plan room is open")).toBeInTheDocument();
-    const go = within(dialog).getByRole("button", { name: "Start in the background" });
-    expect(go).toBeDisabled();
-    await userEvent.click(within(dialog).getByRole("button", { name: "Leave the plan room" }));
-    await waitFor(() => { expect(go).toBeEnabled(); });
-    expect(within(dialog).queryByText("The plan room is open")).toBeNull();
-    await userEvent.click(go);
-    await waitFor(() => { expect(posts.map((post) => post.url)).toEqual(["/api/projects/p1/plan-room/leave", "/api/projects/p1/shifts"]); });
-  });
-
-  it("says the plan room is open when a start still meets one", async () => {
-    items = MIXED;
-    runsAnswer = () => json({ error: "plan-room-open" }, 409);
-    start();
-    await screen.findAllByTestId("plan-item");
-    await userEvent.click(screen.getByRole("button", { name: "Start this plan" }));
-    const dialog = await screen.findByTestId("start-dialog");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Start in the background" }));
-    expect(await within(dialog).findByText(/Leave the plan room, then start the plan again/)).toBeInTheDocument();
   });
 
   it("asks whether the person trusts the folder when the agent does, and starts again only once they say so", async () => {

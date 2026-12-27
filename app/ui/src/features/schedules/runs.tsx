@@ -9,6 +9,7 @@ import { useFormat } from "@shared/format";
 import { projectShiftPath } from "@shared/project-tabs";
 import { CardTitle } from "@shared/table/CardTitle";
 import { CatalogTable } from "@shared/table/CatalogTable";
+import { lineCell, momentCell } from "@shared/table/cells";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import type { TFunction } from "i18next";
@@ -74,7 +75,7 @@ const RunLink = ({ run, projectId, onLeave }: Readonly<{ run: ScheduleStart; pro
 
 /** The columns every list of runs has. `onLeave` closes what covers the page before a run's conversation opens beside it. */
 const runColumnsOf = <Run extends ScheduleStart>(t: SchedulesT, format: Format, projectOf: (run: Run) => string | null, onLeave?: () => void): ColumnInput<Run>[] => [
-  { key: "started", header: t("starts.started"), sortable: true, accessor: (run) => format.dateTime(run.started) },
+  { key: "started", header: t("starts.started"), sortable: true, accessor: momentCell((run) => format.dateTime(run.started)) },
   {
     key: "outcome",
     header: t("starts.outcome"),
@@ -83,8 +84,8 @@ const runColumnsOf = <Run extends ScheduleStart>(t: SchedulesT, format: Format, 
     filter: { type: "select", external: true, options: [{ value: UNFINISHED, label: t("starts.unfinished") }, ...Object.values(START_OUTCOMES).map((outcome) => ({ value: outcome, label: t(`outcome.${outcome}`) }))], getValue: (run) => run.outcome ?? UNFINISHED },
     accessor: (run) => <RunOutcome run={run} />,
   },
-  { key: "took", header: t("starts.took"), sortable: true, sortValue: tookSeconds, accessor: (run) => format.duration(tookSeconds(run)) },
-  { key: "tokens", header: t("starts.tokens"), sortable: true, sortValue: (run) => run.tokens, accessor: (run) => format.number(run.tokens) },
+  { key: "took", align: "end", header: t("starts.took"), sortable: true, sortValue: tookSeconds, accessor: lineCell((run) => format.duration(tookSeconds(run))) },
+  { key: "tokens", align: "end", header: t("starts.tokens"), sortable: true, sortValue: (run) => run.tokens, accessor: (run) => format.number(run.tokens) },
   { key: "link", header: t("starts.link"), accessor: (run) => <RunLink run={run} projectId={projectOf(run)} onLeave={onLeave} /> },
 ];
 

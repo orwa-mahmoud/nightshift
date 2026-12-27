@@ -9,12 +9,15 @@ const encodeSegments = (path: string): string => path.split("/").map(encodeURICo
 export const receiptImageUrl = (projectId: string, shiftId: string, path: string): string =>
   fillPath(SHIFT_PATHS.image, { projectId, shiftId }).replace("*", encodeSegments(path));
 
-/** The address that shows a Markdown record as the file it is, by its path in the project, or in full when its records are outside the project. */
-export const recordFileUrl = (projectId: string, path: string): string => {
+/** Where a Markdown record's file is read, by its path in the project, or in full when its records are outside the project. */
+export const recordFilePath = (projectId: string, path: string): string => {
   // An address has no empty part, so the `/` that opens a full path is encoded with the rest of it.
   const file = path.startsWith("/") ? encodeURIComponent(path) : encodeSegments(path);
-  return withPass(fillPath(SHIFT_PATHS.recordFile, { projectId }).replace("*", file));
+  return fillPath(SHIFT_PATHS.recordFile, { projectId }).replace("*", file);
 };
+
+/** The address that shows that file in a tab of its own. */
+export const recordFileUrl = (projectId: string, path: string): string => withPass(recordFilePath(projectId, path));
 
 /** A Markdown record's file name. */
 export const MARKDOWN_FILE = /\.md$/i;
@@ -41,6 +44,6 @@ export const recordLinks = (projectId: string, from: string | null): BlockContex
     const [file = ""] = href.split("#");
     if (from === null || !MARKDOWN_FILE.test(file)) return null;
     const path = linkedPath(from, file);
-    return path === null ? null : { href: recordFileUrl(projectId, path) };
+    return path === null ? null : { file: { projectId, path } };
   },
 });

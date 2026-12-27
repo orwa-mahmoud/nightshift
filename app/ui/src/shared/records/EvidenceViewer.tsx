@@ -1,15 +1,15 @@
 import { HTTP_STATUS } from "@contracts/api";
 import { NAMESPACES } from "@core/constants";
 import { classNames } from "@core/class-names";
-import { ActionIcon, Box, Group, Modal, SegmentedControl, Text, Tooltip, useDirection } from "@mantine/core";
+import { ActionIcon, Box, Group, Modal, Text, Tooltip, useDirection } from "@mantine/core";
 import { sessionHeaders, withPass } from "@shared/api/session";
 import { DIALOG_LEVEL, useDialogEscape } from "@shared/hooks/use-dialog-escape";
 import { useReturnFocus } from "@shared/hooks/use-return-focus";
 import { IconAlertTriangle, IconChevronLeft, IconChevronRight, IconFileOff, IconZoomIn, IconZoomOut, IconZoomReset, IconX } from "@tabler/icons-react";
-import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { EvidenceEntry, PairSide } from "./evidence-entries";
-import { EVIDENCE_VIEWS, fileOf, nameOf, PAIR_SIDES, shownNameOf } from "./evidence-entries";
+import type { EvidenceEntry } from "./evidence-entries";
+import { EVIDENCE_VIEWS, filesOf, nameOf } from "./evidence-entries";
 import { pinchZoom, pointerDistance, swipeStep, wheelFactor, ZOOM_MIN, ZOOM_STEP, zoomBy } from "./evidence-zoom";
 import { receiptImageUrl } from "./paths";
 import classes from "./evidence-viewer.module.css";
@@ -19,14 +19,9 @@ const VIEWER_LEVEL = DIALOG_LEVEL + 1;
 
 const TYPING = new Set(["INPUT", "TEXTAREA", "SELECT", "VIDEO"]);
 
-/**
- * Whether a key press belongs to a field the person is typing in, or to a clip's own controls. The
- * switch of a pair holds none: up and down move it, left and right step on.
- */
-const isHeld = (target: EventTarget | null): boolean => {
-  if (target instanceof HTMLInputElement && target.type === "radio") return false;
-  return target instanceof HTMLElement && (TYPING.has(target.tagName) || target.isContentEditable);
-};
+/** Whether a key press belongs to a field the person is typing in, or to a clip's own controls. */
+const isHeld = (target: EventTarget | null): boolean =>
+  target instanceof HTMLElement && (TYPING.has(target.tagName) || target.isContentEditable);
 
 /** How a file the viewer asked for stands. */
 const FILE_STATES = { loading: "loading", shown: "shown", missing: "missing", failed: "failed" } as const;
@@ -57,13 +52,11 @@ interface Props {
   readonly openIndex: number | null;
   /** Opens another piece of the list, or closes the viewer with null. */
   readonly onOpen: (index: number | null) => void;
-  /** Which side of a pair is showing when the viewer opens on that pair. */
-  readonly startSide?: PairSide | undefined;
 }
 
 const Preview = ({ projectId, shiftId, entry, open, onOpen }: Readonly<{ projectId: string; shiftId: string; entry: EvidenceEntry; open: boolean; onOpen: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
-  const file = fileOf(entry, PAIR_SIDES.before);
+  const [file] = filesOf(entry);
   const src = withPass(receiptImageUrl(projectId, shiftId, file.path));
   const name = nameOf(entry, t("receipt.evidence.before"), t("receipt.evidence.after"));
   return (
@@ -73,12 +66,35 @@ const Preview = ({ projectId, shiftId, entry, open, onOpen }: Readonly<{ project
   );
 };
 
+/** One file on the stage, a picture or a clip. One that cannot be shown says why in its own place. */
+const StageFile = ({ src, name, clip, style }: Readonly<{ src: string; name: string; clip: boolean; style: CSSProperties }>) => {
+  const { t: tCommon } = useTranslation();
+  const [state, setState] = useState<FileState>(FILE_STATES.loading);
+  const shownSrc = withPass(src);
+  const markShown = () => { setState(FILE_STATES.shown); };
+  const markBroken = () => {
+    void reasonOf(src).then((found) => { setState(found === FILE_STATES.loading ? FILE_STATES.failed : found); });
+  };
+  if (state === FILE_STATES.missing || state === FILE_STATES.failed) {
+    const missing = state === FILE_STATES.missing;
+    return (
+      <Group gap="xs" wrap="nowrap" align="flex-start" role="alert" data-testid="evidence-viewer-problem">
+        {missing ? <IconFileOff size={18} color="var(--mantine-color-orange-6)" /> : <IconAlertTriangle size={18} color="var(--mantine-color-red-6)" />}
+        <Text size="sm">{tCommon(missing ? "record.image.missing" : "record.image.failed")}</Text>
+      </Group>
+    );
+  }
+  if (clip) return <video className={classes.clip} src={shownSrc} controls muted data-testid="evidence-clip" onLoadedData={markShown} onError={markBroken} />;
+  return <img className={classes.media} src={shownSrc} alt={name} draggable={false} data-testid="evidence-viewer-image" style={style} onLoad={markShown} onError={markBroken} />;
+};
+
 /**
  * One piece of a shift's evidence, filling the screen. Arrow keys, the buttons at the sides, a swipe
- * and the previews along the bottom move through the list; a picture zooms and pans; a pair switches
- * between before and after in the same place; a clip plays. Escape returns to where the person was.
+ * and the previews along the bottom move through the list; a picture zooms and pans; a pair shows
+ * before and after beside each other, and both zoom and pan as one; a clip plays. Escape returns to
+ * where the person was.
  */
-export const EvidenceViewer = ({ projectId, shiftId, entries, openIndex, onOpen, startSide = PAIR_SIDES.before }: Readonly<Props>) => {
+export const EvidenceViewer = ({ projectId, shiftId, entries, openIndex, onOpen }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const { t: tCommon } = useTranslation();
   const { dir } = useDirection();
@@ -87,11 +103,9 @@ export const EvidenceViewer = ({ projectId, shiftId, entries, openIndex, onOpen,
   const entry = entries[index];
   const previous = index > 0 ? index - 1 : null;
   const next = index >= 0 && index < entries.length - 1 ? index + 1 : null;
-  const [side, setSide] = useState<PairSide>(startSide);
   const [zoom, setZoom] = useState(ZOOM_MIN);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [panning, setPanning] = useState(false);
-  const [fileState, setFileState] = useState<FileState>(FILE_STATES.loading);
   const close = () => { onOpen(null); };
   useReturnFocus(opened);
   const escape = useDialogEscape(opened, close, VIEWER_LEVEL);
@@ -109,16 +123,9 @@ export const EvidenceViewer = ({ projectId, shiftId, entries, openIndex, onOpen,
   };
 
   useEffect(() => {
-    setSide(startSide);
     resetView();
-    setFileState(FILE_STATES.loading);
-  }, [openIndex, startSide]);
+  }, [openIndex]);
 
-  const file = entry === undefined ? null : fileOf(entry, side);
-  const src = file === null ? "" : receiptImageUrl(projectId, shiftId, file.path);
-  const shownSrc = src === "" ? "" : withPass(src);
-
-  useEffect(() => { setFileState(FILE_STATES.loading); }, [src]);
   // A picture that fits again stands in the middle again, however it was zoomed out.
   useEffect(() => { if (zoom === ZOOM_MIN) setPan({ x: 0, y: 0 }); }, [zoom]);
 
@@ -209,43 +216,24 @@ export const EvidenceViewer = ({ projectId, shiftId, entries, openIndex, onOpen,
   const Forward = dir === "rtl" ? IconChevronLeft : IconChevronRight;
   const beforeWord = t("receipt.evidence.before");
   const afterWord = t("receipt.evidence.after");
-  const title = entry === undefined ? t("receipt.evidence.all") : shownNameOf(entry, side, beforeWord, afterWord);
+  const title = entry === undefined ? t("receipt.evidence.all") : nameOf(entry, beforeWord, afterWord);
   const zoomed = zoom > ZOOM_MIN;
-  const broken = fileState === FILE_STATES.missing || fileState === FILE_STATES.failed;
-
-  const markShown = () => { setFileState(FILE_STATES.shown); };
-  const markBroken = () => {
-    void reasonOf(src).then((found) => { setFileState(found === FILE_STATES.loading ? FILE_STATES.failed : found); });
-  };
+  const pairNames = [beforeWord, afterWord];
+  const stageStyle = { transform: `translate(${String(pan.x)}px, ${String(pan.y)}px) scale(${String(zoom)})` };
 
   const media = (() => {
-    if (entry === undefined || file === null) {
-      return opened ? <Text size="sm" role="status">{t("receipt.evidence.empty")}</Text> : null;
-    }
-    if (broken) {
+    if (entry === undefined) return opened ? <Text size="sm" role="status">{t("receipt.evidence.empty")}</Text> : null;
+    return filesOf(entry).map((file, place) => {
+      const name = file.label === "" ? pairNames[place] ?? file.path : file.label;
+      const shown = <StageFile key={file.path} src={receiptImageUrl(projectId, shiftId, file.path)} name={entry.kind === EVIDENCE_VIEWS.pair ? name : title} clip={entry.kind === EVIDENCE_VIEWS.clip} style={stageStyle} />;
+      if (entry.kind !== EVIDENCE_VIEWS.pair) return shown;
       return (
-        <Group gap="xs" wrap="nowrap" align="flex-start" role="alert" data-testid="evidence-viewer-problem">
-          {fileState === FILE_STATES.missing ? <IconFileOff size={18} color="var(--mantine-color-orange-6)" /> : <IconAlertTriangle size={18} color="var(--mantine-color-red-6)" />}
-          <Text size="sm">{tCommon(fileState === FILE_STATES.missing ? "record.image.missing" : "record.image.failed")}</Text>
-        </Group>
+        <figure key={file.path} className={classes.side} data-testid="evidence-side">
+          <figcaption className={classes.sideName}>{pairNames[place]}</figcaption>
+          <div className={classes.sideStage}>{shown}</div>
+        </figure>
       );
-    }
-    if (entry.kind === EVIDENCE_VIEWS.clip) {
-      return <video key={shownSrc} className={classes.clip} src={shownSrc} controls muted data-testid="evidence-clip" onLoadedData={markShown} onError={markBroken} />;
-    }
-    return (
-      <img
-        key={shownSrc}
-        className={classes.media}
-        src={shownSrc}
-        alt={title}
-        draggable={false}
-        data-testid="evidence-viewer-image"
-        style={{ transform: `translate(${String(pan.x)}px, ${String(pan.y)}px) scale(${String(zoom)})` }}
-        onLoad={markShown}
-        onError={markBroken}
-      />
-    );
+    });
   })();
 
   return (
@@ -263,16 +251,6 @@ export const EvidenceViewer = ({ projectId, shiftId, entries, openIndex, onOpen,
               <Text size="sm" c="dimmed" style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }} aria-live="polite" data-testid="evidence-place">
                 {index < 0 ? "" : t("receipt.evidence.place", { position: index + 1, total: entries.length })}
               </Text>
-              {entry?.kind === EVIDENCE_VIEWS.pair && (
-                <SegmentedControl
-                  size="xs"
-                  value={side}
-                  onChange={(value) => { setSide(value === PAIR_SIDES.after ? PAIR_SIDES.after : PAIR_SIDES.before); }}
-                  data={[{ value: PAIR_SIDES.before, label: beforeWord }, { value: PAIR_SIDES.after, label: afterWord }]}
-                  aria-label={t("receipt.evidence.pair")}
-                  data-testid="evidence-pair-switch"
-                />
-              )}
               {entry?.kind !== EVIDENCE_VIEWS.clip && (
                 <>
                   <Tooltip label={t("receipt.evidence.zoomOut")}>
@@ -317,6 +295,7 @@ export const EvidenceViewer = ({ projectId, shiftId, entries, openIndex, onOpen,
             data-zoomed={zoomed}
             data-panning={panning}
             data-clip={entry?.kind === EVIDENCE_VIEWS.clip}
+            data-pair={entry?.kind === EVIDENCE_VIEWS.pair}
             data-testid="evidence-stage"
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}

@@ -2,23 +2,29 @@ import type { AgentSession } from "@adapttable/ai";
 import { tableAgent } from "@adapttable/ai-react";
 import { loadLabels } from "@adapttable/i18n";
 import { type ColumnInput, DataTable, PaginationFooter, type TableLabels } from "@adapttable/mantine";
-import { filters, type TableLink, usePagination, useTableLink, useViews, views } from "@adapttable/react/features";
-import { IconLayoutGrid, IconTable } from "@tabler/icons-react";
+import { filters, type TableLink, usePagination, useSort, useTableLink, useViews, views } from "@adapttable/react/features";
+import { IconChartBar, IconLayoutGrid, IconTable } from "@tabler/icons-react";
 import classes from "./catalog-table.module.css";
+import { isCopying } from "./row-press";
+import page from "../ui/page.module.css";
+import surfaces from "../ui/surfaces.module.css";
+import { ChooseAll } from "../ui/ChooseAll";
 import { ViewSwitch } from "../ui/ViewSwitch";
 import { InPageBar } from "../ui/PageActions";
+import { InSectionBar } from "../ui/SectionBar";
 import { FilterTool, SearchTool, ShapeTools, SortTool } from "./TableTools";
 import { ActiveFilters } from "./ActiveFilters";
 import type { ListFilters } from "./active-filters";
 import { OpenableCard } from "./CardTitle";
 import { useColumnFilters } from "./column-filters";
-import { type PageOrder, useOrderedAddress, useTableAddress } from "./use-table-address";
+import { type PageOrder, type StartOrder, useOrderedAddress, useTableAddress } from "./use-table-address";
 import type { ActionKind } from "@contracts/catalog";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
-import { Group, Paper, Stack, useDirection } from "@mantine/core";
+import { Box, Group, Paper, Stack, Text, useDirection } from "@mantine/core";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { reportError } from "../api/report-error";
+import { classNames } from "@core/class-names";
 import { useCatalog } from "../catalog/context";
 
 const KINDS: Readonly<Record<string, ActionKind>> = {
@@ -104,8 +110,14 @@ const filterKeysOf = <TRow,>(columns: readonly ColumnInput<TRow>[]): string[] =>
     return column.filter === undefined ? [] : [column.key];
   });
 
-/** A list's sort, filter and layout tools; a page that chooses the layout itself has no switch for it. */
-const ListTools = <TRow,>({ link, keys, filters, highestFirst, layouts, chosen }: Readonly<{ link: TableLink<TRow>; keys: readonly string[]; filters: ListFilters; highestFirst: readonly string[]; layouts: ReturnType<typeof useViews<TRow>>; chosen: boolean }>) => {
+/** How a list is laid out, and what changes it; a page that brings its own switch leaves the change out. */
+interface LayoutChoice {
+  readonly mode: string;
+  readonly onChange: ((mode: string) => void) | undefined;
+}
+
+/** A list's sort, filter and layout tools. */
+const ListTools = <TRow,>({ link, keys, filters, highestFirst, layouts, choice }: Readonly<{ link: TableLink<TRow>; keys: readonly string[]; filters: ListFilters; highestFirst: readonly string[]; layouts: ReturnType<typeof useViews<TRow>>; choice: LayoutChoice }>) => {
   const { t } = useTranslation();
   return (
     <Group gap="xs" wrap="nowrap">
@@ -113,13 +125,13 @@ const ListTools = <TRow,>({ link, keys, filters, highestFirst, layouts, chosen }
         <SortTool link={link} highestFirst={highestFirst} />
         <FilterTool link={link} keys={keys} filters={filters} />
       </ShapeTools>
-      {!chosen && layouts.ready && (
+      {choice.onChange !== undefined && layouts.ready && (
         <ViewSwitch
           inBar
           iconsOnly
           label={t("tableTools.layout")}
-          value={layouts.mode}
-          onChange={layouts.setMode}
+          value={choice.mode}
+          onChange={choice.onChange}
           options={[...layouts.modes].sort(cardsFirst).map((mode) => ({ value: mode.key, label: mode.label, icon: LAYOUT_ICONS[mode.key] }))}
         />
       )}
@@ -139,24 +151,50 @@ interface Props<TRow> {
   readonly card?: (row: TRow) => ReactNode;
   /**
    * Where the list's search, sort, filter and layout tools sit: in the page bar when the list is the
-   * page, or in a row above the list when it is one part of a dialog or panel. With `none` the page
+   * page, or with the list when it is one part of a page, dialog or panel: in the bar of the sections it is in, or in a row above it. With `none` the page
    * brings its own, and the list shows only its rows.
    */
   readonly toolsIn?: "bar" | "list" | "none";
   /**
    * The layout to show, `cards` or `table`, when the page chooses it itself (and keeps it, say in
-   * its address); the list's own layout switch is then left out.
+   * its address); the list's own layout switch is then left out, unless `onLayout` takes its choice.
    */
   readonly layout?: string;
+  /** Keeps the layout the person picks in the list's own switch, for a page that chooses `layout` itself. */
+  readonly onLayout?: (layout: string) => void;
   /** The order the page keeps itself, for a list whose page brings its own tools: the heads show it and set it. */
   readonly order?: PageOrder;
   /** The list is long and looked through by name: it opens as the table and its rows come in pages. */
   readonly paged?: boolean;
+  /** The list's title, on the panel its table stands on. */
+  readonly title?: string;
+  /** The order the list opens in, for a list whose tools sit in the page bar. */
+  readonly startOrder?: StartOrder;
+  /** Choosing every row at once, for a list whose rows are chosen for one action. It is offered only while no search or filter hides a row, so nothing out of sight is chosen. */
+  readonly choosing?: { readonly all: readonly string[]; readonly chosen: readonly string[]; readonly onChange: (chosen: readonly string[]) => void };
   /** The columns the sort menu starts with the highest of, such as how much a shift used. */
   readonly highestFirst?: readonly string[];
 }
 
 const NO_COLUMNS: readonly string[] = [];
+
+/** The keys a list gives the column that names its rows. */
+const NAME_COLUMNS: readonly string[] = ["title", "name"];
+
+/** Where the column that names a row stands, counted from one: the first, where no column says it is the name. */
+const nameAt = <TRow,>(columns: readonly ColumnInput<TRow>[]): number => Math.max(0, columns.findIndex((column) => "key" in column && NAME_COLUMNS.includes(column.key))) + 1;
+
+/** A list's title, with the order it opens in said beside it while that holds. */
+const ListTitle = <TRow,>({ link, title, start }: Readonly<{ link: TableLink<TRow>; title: string; start: StartOrder | undefined }>) => {
+  const sort = useSort(link);
+  return (
+    <Group gap="xs" mb="md">
+      <IconChartBar size={18} color="var(--mantine-primary-color-filled)" />
+      <Text fw={600}>{title}</Text>
+      {start !== undefined && sort.value === start.column && sort.direction === start.direction && <Text size="sm" c="dimmed">{start.note}</Text>}
+    </Group>
+  );
+};
 
 /** The ways through a list whose rows come in pages. */
 const Pager = ({ pages: { defaultLimit, total, ...pages }, labels }: Readonly<{ pages: ReturnType<typeof usePagination>; labels: TableLabels | undefined }>) => (
@@ -172,7 +210,7 @@ const Pager = ({ pages: { defaultLimit, total, ...pages }, labels }: Readonly<{ 
  * filter is marked `external` gets a place in the filter menu. The page's own list keeps its sorting and filters in
  * the address as they are; a list that is one part of the page keeps them under its own name, apart from the page's.
  */
-export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick, label, card, toolsIn = "bar", layout, order, paged = false, highestFirst = NO_COLUMNS }: Readonly<Props<TRow>>) => {
+export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick, label, card, toolsIn = "bar", layout, onLayout, order, paged = false, highestFirst = NO_COLUMNS, title, startOrder, choosing }: Readonly<Props<TRow>>) => {
   const { i18n } = useTranslation();
   const { dir } = useDirection();
   const [session, setSession] = useState<AgentSession | null>(null);
@@ -182,7 +220,7 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
   const pages = usePagination(link);
   const filterKeys = useMemo(() => filterKeysOf(columns), [columns]);
   const narrowed = useColumnFilters(link, filterKeys);
-  const address = useTableAddress();
+  const address = useTableAddress(startOrder);
   // A page that brings its own tools keeps their choices in its address itself, the order among them.
   const apart = useOrderedAddress(order);
   const features = useMemo(
@@ -200,28 +238,44 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
     if (layout !== undefined && layoutsReady && layoutMode !== layout) setLayoutMode(layout);
   }, [layout, layoutsReady, layoutMode, setLayoutMode]);
   useTableInCatalog(tableId, session);
+  const choice: LayoutChoice = layout === undefined ? { mode: layouts.mode, onChange: layouts.setMode } : { mode: layout, onChange: onLayout };
   // A card opens through its own title button, so every card is a Tab stop; the table's rows keep its row press.
   const cardsShown = card !== undefined && layouts.mode === CARDS;
-  const rowPress = onRowClick === undefined || cardsShown ? {} : { onRowClick };
+  const rowPress = onRowClick === undefined || cardsShown ? {} : { onRowClick: (row: TRow) => { if (!isCopying()) onRowClick(row); } };
   const renderCard = card === undefined ? undefined : (row: TRow) => <OpenableCard onOpen={onRowClick === undefined ? undefined : () => { onRowClick(row); }}>{card(row)}</OpenableCard>;
+  const listTools = <ListTools link={link} keys={filterKeys} filters={narrowed.filters} highestFirst={highestFirst} layouts={layouts} choice={choice} />;
+  const ownTools = (
+    <Group gap="xs" wrap="nowrap">
+      {listTools}
+      <SearchTool link={link} />
+    </Group>
+  );
   return (
     <Stack gap="sm">
       {narrowed.readers}
       {toolsIn === "bar" && (
         <>
-          <InPageBar slot="tools"><ListTools link={link} keys={filterKeys} filters={narrowed.filters} highestFirst={highestFirst} layouts={layouts} chosen={layout !== undefined} /></InPageBar>
+          <InPageBar slot="tools">{listTools}</InPageBar>
           <InPageBar slot="search">
             <SearchTool link={link} />
           </InPageBar>
         </>
       )}
       {toolsIn === "list" && (
-        <Group justify="flex-end" gap="xs">
-          <ListTools link={link} keys={filterKeys} filters={narrowed.filters} highestFirst={highestFirst} layouts={layouts} chosen={layout !== undefined} />
-          <SearchTool link={link} />
-        </Group>
+        <InSectionBar
+          alone={
+            <Group justify="flex-end" gap="xs">
+              {ownTools}
+            </Group>
+          }
+        >
+          {ownTools}
+        </InSectionBar>
       )}
       {toolsIn !== "none" && <ActiveFilters filters={narrowed.filters} />}
+      {choosing !== undefined && !narrowed.isNarrowed && <ChooseAll {...choosing} />}
+      <Box {...(cardsShown ? {} : { className: classNames(classes.panel, page.board, surfaces.solid), "data-name-at": nameAt(columns) })}>
+      {title !== undefined && <ListTitle link={link} title={title} start={startOrder} />}
       <DataTable<TRow>
       data={rows}
       columns={columns}
@@ -242,6 +296,7 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
       {...(toolsIn === "list" ? { urlKey: tableId } : {})}
       {...rowPress}
       />
+      </Box>
       {paged && pages.ready && <Pager pages={pages} labels={labels} />}
     </Stack>
   );

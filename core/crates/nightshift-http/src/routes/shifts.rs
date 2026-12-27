@@ -26,8 +26,8 @@ use changes::{
 };
 use files::{clip, diff, image, record_file};
 use json::{
-    carried_json, check_json, history_json, item_competition_json, item_review_json, listed,
-    observation_json, open_work, review_json, summary,
+    carried_json, check_json, history_json, item_competition_json, item_json, item_review_json,
+    listed, observation_json, open_work, review_json, summary,
 };
 
 pub(super) fn record_error(what: &str, e: RecordError) -> Answer {
@@ -170,12 +170,9 @@ fn detail(
             if s == Sender::Owner { "owner" } else { "agent" },
         )
     };
+    let own_parts = shifts::item_parts(project, shift);
     let more = json!({
-        "items": shift.items.iter().map(|i| json!({
-            "number": i.number, "id": i.id, "title": i.title, "state": item_state(i.state), "receiptId": i.receipt_id,
-            "closing": i.closing.map(shift_actions::closing_word),
-            "criteria": i.criteria, "builder": i.worker.as_ref().map(super::plans::seat_json),
-        })).collect::<Vec<_>>(),
+        "items": shift.items.iter().map(|i| item_json(i, &own_parts)).collect::<Vec<_>>(),
         "receipts": shift.receipts.iter().map(receipt_json).collect::<Vec<_>>(),
         // A record that cannot be read leaves the shift readable: its items then show no review.
         "reviews": shifts::reviews(shift).unwrap_or_default().iter().map(item_review_json).collect::<Vec<_>>(),
@@ -283,6 +280,9 @@ fn one(project_id: &str, shift_id: &str) -> Answer {
                 "namedBy": value("BRANCH_NAMED_BY", branch.named_by.key()),
                 "instruction": branch.instruction,
             });
+        }
+        if let Some(path) = &shift.punch_list {
+            body["punchList"] = json!(path);
         }
         tell_running(&mut body, &project, &shift);
         Ok(body)

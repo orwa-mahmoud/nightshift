@@ -49,7 +49,7 @@ export const useShiftPageActions = ({ projectId, shiftId, floorPath, isRead, sec
       descriptor: {
         key: "shift.tab",
         kind: ACTION_KINDS.navigate,
-        description: "Show one part of the open shift's page, such as its items, timeline, decisions, receipts, findings or shift log.",
+        description: "Show one part of the open shift's page, such as its items, timeline, decisions, receipts, evidence, findings or shift log.",
         arguments: {
           type: "object",
           properties: { tab: { type: "string", enum: [...sections], description: "The part to show; log is the shift log." } },

@@ -613,7 +613,6 @@
       "path": "你电脑上的路径",
       "conversations_other": "{{count}} 个对话",
       "choose": "清理 {{path}}",
-      "all": "全选（{{count}} 个）",
       "clean": "清理所选",
       "cleaned": "已清理。提交这些文件，即可共享它们现在的内容。",
       "fixed": {
@@ -916,6 +915,7 @@
     "failed": "以下内容无法删除：",
     "nothing": "什么都没有清除。"
   },
+  "notSetUpTitle": "还差一步",
   "notSetUp": "这个项目还没有设置。",
   "setUp": "设置项目",
   "unread": "无法读取这个项目的健康状况。请重试；如果仍然如此，可能是无法访问项目的文件夹。"

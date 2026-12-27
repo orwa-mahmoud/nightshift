@@ -1,9 +1,11 @@
+import { IconFolderPlus } from "@tabler/icons-react";
 import { ADD_OUTCOMES, type AddProjectResponse, type FoundProject, PROJECT_STATES, type ProjectSummary } from "@contracts/projects";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
 import { Stack, Text } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
+import { useLastHighestOf } from "@shared/computer-use/project-use";
 import { useFormat } from "@shared/format";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CatalogTable } from "@shared/table/CatalogTable";
@@ -103,12 +105,14 @@ const ProjectsList = () => {
     if (left.length > 0) setNotice({ kind: "notAdded", name: format.list(left) });
   };
   const now = useProjectsNow({ live: true });
-  const bytesOf = useStorageOf(ready.map((project) => project.id));
+  const readyIds = ready.map((project) => project.id);
+  const bytesOf = useStorageOf(readyIds);
+  const highestOf = useLastHighestOf(readyIds);
   const tools = useMemo<ProjectTools>(() => ({ setUp: setSettingUp, remove: setRemoving }), []);
   const home = useHome();
   const written = usePathInWords();
   const apart = useMemo(() => foldersApart(projects.data?.projects ?? [], home), [projects.data, home]);
-  const projectsColumns = useMemo(() => projectsColumnsOf(t, tCommon("columns.actions"), tools, now.of, bytesOf, apart), [t, tCommon, tools, now.of, bytesOf, apart]);
+  const projectsColumns = useMemo(() => projectsColumnsOf(t, tCommon("columns.actions"), tools, now.of, bytesOf, highestOf, apart), [t, tCommon, tools, now.of, bytesOf, highestOf, apart]);
   const projectCard = useCallback((project: ProjectSummary) => <ProjectCard project={project} above={apart.get(project.id)} tools={tools} />, [tools, apart]);
   const openReady = useCallback((project: ProjectSummary) => { if (project.state === PROJECT_STATES.ready) void open(project.id); }, [open]);
 
@@ -151,7 +155,7 @@ const ProjectsList = () => {
           {projects.data?.projects.length === 0 ? (
             <Stack gap="md">
               <FoundProjects onAdd={addFound} />
-              <StateView state={{ kind: "empty", message: t("empty"), action: { label: t("add.open"), onClick: () => { setAdding(true); } } }} />
+              <StateView state={{ kind: "empty", icon: IconFolderPlus, title: t("emptyTitle"), message: t("empty"), action: { label: t("add.open"), onClick: () => { setAdding(true); } } }} />
             </Stack>
           ) : (
             <div className={classes.cards}>

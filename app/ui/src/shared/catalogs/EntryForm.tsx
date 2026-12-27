@@ -1,7 +1,7 @@
 import type { Catalog, CatalogEntry, CatalogScope } from "@contracts/catalogs";
 import { CATALOG_ACTIONS } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
-import { Button, convertHsvaTo, Group, isColorValid, parseColor, SimpleGrid, Stack, Text, TextInput } from "@mantine/core";
+import { Button, convertHsvaTo, isColorValid, parseColor, SimpleGrid, Stack, Text, TextInput } from "@mantine/core";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChangedSince } from "../ui/ChangedSince";
@@ -16,6 +16,7 @@ import { joinHeading, splitHeading } from "./sections";
 import { SectionsEditor } from "./SectionsEditor";
 import { useSections } from "./use-sections";
 import { CHECK_FACT_NAMES, COLOUR_FACT } from "./words";
+import { DialogFooter } from "@shared/ui/DialogFooter";
 
 /** One value of a fact as a person picks it. */
 export type FactOption = Choice;
@@ -170,15 +171,14 @@ export const EntryForm = ({ place, catalog, entry, text, onDone, facts: asked = 
           </Stack>
           <SectionsEditor edited={sections} intro={intro} checked={pressed} locked={send.isPending} />
         </SimpleGrid>
-        <Refusal error={send.error} />
-        <Group justify="flex-end" gap="xs">
+        <DialogFooter note={<Refusal error={send.error} />}>
           <Button variant="default" onClick={done} disabled={send.isPending}>
             {t("form.cancel")}
           </Button>
           <Button type="submit" loading={send.isPending} disabled={changedSince}>
             {t("form.save")}
           </Button>
-        </Group>
+        </DialogFooter>
       </Stack>
     </form>
   );

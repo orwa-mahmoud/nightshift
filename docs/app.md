@@ -47,7 +47,11 @@ shows the earliest its files still have.
 Under **Shifts**, each shift's card and table row say how many of its decisions wait for you and how many of
 its findings are open. A shift's page has its items, receipts, decisions, messages, findings, shift log and
 timeline, [what it uses of the
-computer](#what-a-shift-uses-of-the-computer), and **Stop the shift**.
+computer](#what-a-shift-uses-of-the-computer), and **Stop the shift**. **Evidence** shows every picture, clip and
+other file the shift kept, under the item it belongs to, a before and after beside each other.
+An item opens as its list asks for it, each section under its own name, with those your [plan item
+template](knobs.md#catalogs) adds, and says whether it has not started, runs or is done. It leads to its
+receipt, which says what was done, and the receipt leads back.
 
 In **Shifts** and **Archive**, a shift's card and table row say when it started and, once it no longer runs,
 when one of its agents last worked on it. A shift that never started shows neither. The sort button orders
@@ -180,7 +184,7 @@ changes what an agent does, except the controls you open by clicking the Coordin
 | A dim floor with everyone asleep | The shift is paused. The list says why, with what you said when you stopped it |
 | The boards on the wall | The punch list and the parking lot |
 
-Click a desk for its item's receipt, an agent for its page, or a lit decision to answer it. Drag to turn the
+Click a desk for its item, an agent for its page, or a lit decision to answer it. Drag to turn the
 room.
 
 **Live and replayed.** A running shift is followed as it happens. Move the slider, pick a moment in the list

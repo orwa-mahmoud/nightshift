@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubFetch } from "../../../test/fetch-stub";
+import { openSearch } from "../../../test/open-search";
 import { renderWithProviders } from "../../../test/render";
 import { FindingActions } from "./FindingActions";
 import { FindingsPanel } from "./FindingsPanel";
@@ -49,6 +50,17 @@ describe("a project's open findings", () => {
     expect((await card(DOOR.title)).getByText("Carried over from a finished shift")).toBeInTheDocument();
   });
 
+  it("chooses every finding at once, and never one a search hides", async () => {
+    show();
+    await card(LAMP.title);
+    await userEvent.click(screen.getByRole("checkbox", { name: "Choose all 2" }));
+    expect(screen.getByTestId("picked")).toHaveTextContent("2 chosen");
+    await userEvent.click(screen.getByRole("button", { name: "Clear" }));
+    await userEvent.type(await openSearch("Search"), "door");
+    await waitFor(() => { expect(screen.getAllByTestId("finding-card")).toHaveLength(1); });
+    expect(screen.queryByRole("checkbox", { name: /Choose all/ })).toBeNull();
+  });
+
   it("closes one with what became of it, asking for the reason the log keeps", async () => {
     show();
     await userEvent.click((await card(LAMP.title)).getByRole("button", { name: "Close" }));
@@ -82,7 +94,7 @@ describe("a project's open findings", () => {
     await userEvent.type(dialog.getByRole("textbox"), "abc1234");
     await userEvent.click(dialog.getByRole("button", { name: "Close all 2" }));
     await waitFor(() => { expect(sent).toEqual(["25e6eff9", "0aa1bb2c"].map((id) => ({ url: `/api/projects/p1/findings/${id}/close`, body: { as: "fixed", note: "abc1234" } }))); });
-    expect(await screen.findByText(/^No finding is open\./)).toBeInTheDocument();
+    expect(await screen.findByText("No loose ends")).toBeInTheDocument();
   });
 
   it("closes only what is left when a first try stopped halfway", async () => {

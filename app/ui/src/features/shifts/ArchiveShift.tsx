@@ -77,7 +77,7 @@ const EndFirst = ({ projectId, shift, work }: Readonly<{ projectId: string; shif
         <Text size="sm" c="dimmed">
           {t("archiving.unended")}
         </Text>
-        {headcount(work) > 0 && <Text size="sm">{t("archiving.stillAtWork", { agents: counts(work) })}</Text>}
+        {headcount(work) > 0 && <Text size="sm">{t("archiving.stillAtWork", { agents: counts(work).join(" · ") })}</Text>}
         <StopShift projectId={projectId} shift={shift} work={work} />
       </Stack>
     </Section>

@@ -16,5 +16,5 @@
     padding-block: 8px;
   }
 
-  .candidates td { padding: 0; }
+  .candidates tr td { padding: 0; }
 }

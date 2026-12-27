@@ -17,7 +17,7 @@ import type { PageOrder } from "@shared/table/use-table-address";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useWho } from "@shared/who";
-import { IconPencil } from "@tabler/icons-react";
+import { IconPencil, IconGavel, IconFilterOff } from "@tabler/icons-react";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { BulkAnswerActions } from "./BulkAnswer";
@@ -157,7 +157,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
       {found.unread.length > 0 && <StateView state={{ kind: "failed", message: t("unread", { names: format.list(found.unread) }), onRetry: found.refetch }} />}
       <QueryState isPending={found.isPending} error={found.error} hasData={found.hasData} onRetry={found.refetch}>
       {shown.length === 0 ? (
-        <StateView state={(filters.state === DECISION_STATES.open || filters.state === ALL_STATES) && !leavesSomeOut(filters) ? { kind: "empty", message: t("empty") } : { kind: "empty", message: t("emptyFound"), action: { label: t("filters.clearAll"), onClick: clear } }} />
+        <StateView state={(filters.state === DECISION_STATES.open || filters.state === ALL_STATES) && !leavesSomeOut(filters) ? { kind: "empty", icon: IconGavel, title: t("emptyTitle"), message: t("empty") } : { kind: "empty", icon: IconFilterOff, message: t("emptyFound"), action: { label: t("filters.clearAll"), onClick: clear } }} />
       ) : (
         groups.map((group) => (
           <DecisionGroup key={`${filters.group}-${group.key}`} title={group.title} count={group.rows.length}>

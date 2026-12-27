@@ -4,30 +4,30 @@ import { classNames } from "@core/class-names";
 import { QUERY_KEYS } from "@core/constants";
 import { Button, Code, CopyButton, Group, Text } from "@mantine/core";
 import { getJson } from "@shared/api/client";
-import { CONNECTION, useConnection } from "@shared/api/connection";
+import { CONNECTION, type Connection, useConnection } from "@shared/api/connection";
 import surfaces from "@shared/ui/surfaces.module.css";
 import { IconCheck, IconCopy, IconPlugConnectedX } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import classes from "./connection-notice.module.css";
 
-/** The command that starts the app again, with the button that copies it. */
-const StartAgain = ({ command }: Readonly<{ command: string }>) => {
+/** The command that opens the app, with the button that copies it: it starts a stopped app and signs a browser in to a running one. */
+const OpenApp = ({ connection, command }: Readonly<{ connection: Exclude<Connection, typeof CONNECTION.up>; command: string }>) => {
   const { t } = useTranslation();
   return (
     <>
-      <Text size="sm">{t("connection.down.run")}</Text>
+      <Text size="sm">{t(`connection.${connection}.run`)}</Text>
       <Group gap="xs" my={6} align="center">
         <Code dir="ltr" className={classes.command}>{command}</Code>
         <CopyButton value={command}>
           {({ copied, copy }) => (
             <Button size="compact-sm" variant="light" leftSection={copied ? <IconCheck size={14} aria-hidden /> : <IconCopy size={14} aria-hidden />} onClick={copy}>
-              {t(copied ? "connection.down.copied" : "connection.down.copy")}
+              {t(copied ? "connection.copied" : "connection.copy")}
             </Button>
           )}
         </CopyButton>
       </Group>
-      <Text size="sm" c="dimmed">{t("connection.down.orAsk")}</Text>
+      <Text size="sm" c="dimmed">{t(`connection.${connection}.orAsk`)}</Text>
     </>
   );
 };
@@ -46,8 +46,8 @@ export const ConnectionNotice = () => {
         <Text fw={600} size="sm">
           {t(`connection.${connection}.title`)}
         </Text>
-        {connection === CONNECTION.down && command !== undefined ? (
-          <StartAgain command={command} />
+        {command !== undefined ? (
+          <OpenApp connection={connection} command={command} />
         ) : (
           <Text size="sm" c="dimmed">
             {t(`connection.${connection}.body`)}

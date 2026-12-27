@@ -10,7 +10,7 @@ const KEPT = "nightshift.shift.lists";
 const isListView = (value: unknown): value is ListView => (LIST_VIEWS as readonly unknown[]).includes(value);
 
 /** Cards or a table for a shift's lists, as the person last chose in this browser. */
-export const useListView = (): readonly [ListView, (view: ListView) => void] => {
+export const useListView = (): readonly [ListView, (view: string) => void] => {
   const [kept, keep] = useLocalStorage<ListView>({ key: KEPT, defaultValue: LIST_VIEWS[0], getInitialValueInEffect: false });
-  return [isListView(kept) ? kept : LIST_VIEWS[0], keep];
+  return [isListView(kept) ? kept : LIST_VIEWS[0], (view) => { if (isListView(view)) keep(view); }];
 };

@@ -8,7 +8,7 @@ import { RecordReader } from "@shared/records/RecordReader";
 import type { Plan } from "@contracts/plans";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardTitle } from "@shared/table/CardTitle";
-import { lineCell } from "@shared/table/cells";
+import { momentCell } from "@shared/table/cells";
 import { useFormat } from "@shared/format";
 import type { ColumnInput } from "@adapttable/mantine";
 import { useCallback, useMemo, useState } from "react";
@@ -140,7 +140,7 @@ export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
       { key: "name", header: t("columns.name"), sortable: true },
       { key: "items", header: t("columns.items"), sortable: true, sortValue: (plan) => plan.items.length, accessor: itemsCell },
       { key: "agents", header: t("columns.agents"), sortable: true, sortValue: (plan) => assignedInAll(plan.assigned), accessor: agentsCell },
-      { key: "created", header: t("columns.created"), sortable: true, sortValue: createdOf, accessor: lineCell((plan) => format.dateTime(plan.created)) },
+      { key: "created", header: t("columns.created"), sortable: true, sortValue: createdOf, accessor: momentCell((plan) => format.dateTime(plan.created)) },
       { key: "actions", header: tCommon("columns.actions"), accessor: readCell(readPlan) },
     ],
     [t, tCommon, readPlan, format],
@@ -175,7 +175,7 @@ export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
       {choosing && <NewPlanDialog projectId={projectId} onClose={() => { setChoosing(false); }} contracts={contracts} items={itemTemplates} profiles={profiles} onReadAgain={templates.isError ? () => void templates.refetch() : undefined} onStart={startWith} onFind={find} onCreated={openMade} busy={start.isPending} failure={failure} />}
       <QueryState isPending={plans.isPending} error={plans.error} hasData={plans.data !== undefined} onRetry={() => void plans.refetch()}>
         {plans.data?.plans.length === 0 ? (
-          <StateView state={{ kind: "empty", message: t("empty"), action: { label: t("new.label"), onClick: newPlan } }} />
+          <StateView state={{ kind: "empty", icon: IconClipboardList, title: t("emptyTitle"), message: t("empty"), action: { label: t("new.label"), onClick: newPlan } }} />
         ) : (
           <CatalogTable<Plan>
             tableId={`plans-${projectId}`}

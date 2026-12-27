@@ -11,6 +11,7 @@ import { I18nextProvider } from "react-i18next";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { CatalogProvider } from "@shared/catalog/context";
 import { ChatPanelProvider } from "@shared/chat/panel";
+import { RecordFileProvider } from "@shared/records/RecordFileWindow";
 
 // The app reads every area's words once its first page stands, so a part that opens later never waits for them.
 await loadEveryArea();
@@ -35,7 +36,9 @@ export const renderWithProviders = (
           <QueryClientProvider client={client}>
             <CatalogProvider catalog={catalog}>
               <ChatPanelProvider>
-                <Suspense fallback={null}>{ui}</Suspense>
+                <RecordFileProvider>
+                  <Suspense fallback={null}>{ui}</Suspense>
+                </RecordFileProvider>
               </ChatPanelProvider>
             </CatalogProvider>
           </QueryClientProvider>

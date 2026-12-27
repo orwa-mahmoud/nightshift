@@ -288,8 +288,9 @@ describe("the schedules screen", () => {
   it("offers to add the first schedule where the empty list says there is none", async () => {
     stubFetch(({ url }) => readOf(url, { ...SCHEDULES, schedules: [] }));
     start();
-    const empty = (await screen.findByText(/^No schedules yet\./)).parentElement;
-    if (empty === null) throw new Error("the empty state is missing");
+    const headline = await screen.findByRole("heading", { name: "Set it once, let it run" });
+    const empty = headline.parentElement?.parentElement;
+    if (empty === null || empty === undefined) throw new Error("the empty state is missing");
     await userEvent.click(within(empty).getByRole("button", { name: "Add a schedule" }));
     expect(await screen.findByLabelText(/^Name/)).toBeInTheDocument();
   });

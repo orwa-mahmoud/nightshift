@@ -1,12 +1,16 @@
 import { CORNERS, DENSITIES, HEX_COLOR, TEXT_SCALE, type AccentColor, type AppAppearance, type Corners, type Density } from "@contracts/settings";
-import { Alert, Autocomplete, Badge, createTheme, Menu, Modal, MultiSelect, NumberInput, Popover, Select, TagsInput, DEFAULT_THEME, getPrimaryShade, isLightColor, rem, type CSSVariablesResolver, type MantineColorsTuple, type MantinePrimaryShade, type MantineTheme } from "@mantine/core";
+import { Alert, Autocomplete, Badge, createTheme, type CSSVariablesResolver, DEFAULT_THEME, getPrimaryShade, isLightColor, type MantineColorsTuple, type MantinePrimaryShade, type MantineTheme, Menu, Modal, MultiSelect, NumberInput, Popover, rem, Select, Table, TagsInput } from "@mantine/core";
 import { takeEveryDigit } from "./digits";
 import { MONO_STACK, SCRIPT_FONTS } from "./fonts";
 import { darkerShade, readableOn, shadesOf, WHITE } from "./palette";
+import table from "./table.module.css";
 
 /** The theme's names for the person's main and second colours. */
 const ACCENT = "accent";
 const SECONDARY = "secondary";
+
+/** The room a window's title and buttons take over what scrolls between them, so a field the keyboard moves to is never under either. */
+const DIALOG_ENDS = rem(88);
 
 /** The colour of a menu's action that takes something away: a menu writes its words in the colour itself, so it is the readable one. */
 export const REMOVES = "var(--mantine-color-red-text)";
@@ -109,10 +113,12 @@ export const themeWith = ({ colors, corners, density }: Pick<AppAppearance, "col
     components: {
       /** A badge is a short label: in a crowded row the text beside it gives way, never the badge. */
       Badge: Badge.extend({ defaultProps: { variant: "light" }, styles: { root: { flexShrink: 0 } } }),
+      /** Every table in the app, the lists' and the small ones inside a page, has this one look. */
+      Table: Table.extend({ classNames: { ...(table.table === undefined ? {} : { table: table.table }), ...(table.head === undefined ? {} : { th: table.head }) } }),
       /** A note that can be closed has an icon for it; its name is what a screen reader says for it. */
       Alert: Alert.extend({ defaultProps: { closeButtonLabel: closeLabel } }),
       /** A dialog's name is its largest heading. Its close button is an icon; its name is what a screen reader says for it. */
-      Modal: Modal.extend({ defaultProps: { radius: "lg", centered: true, closeButtonProps: { "aria-label": closeLabel } }, styles: { title: { fontSize: "var(--mantine-font-size-lg)", fontWeight: 600, lineHeight: "var(--mantine-line-height)" } } }),
+      Modal: Modal.extend({ defaultProps: { radius: "lg", centered: true, closeButtonProps: { "aria-label": closeLabel } }, styles: { title: { fontSize: "var(--mantine-font-size-lg)", fontWeight: 600, lineHeight: "var(--mantine-line-height)" }, content: { scrollPaddingBlock: DIALOG_ENDS } } }),
       /** A window that opens beside its button keeps within the page of a narrow phone, whatever width it asks for. */
       Popover: Popover.extend({ styles: { dropdown: { maxWidth: "calc(100vw - 2 * var(--mantine-spacing-md))" } } }),
       /** A menu longer than the room beside its button scrolls, so its last entries stay in reach on a low screen. */

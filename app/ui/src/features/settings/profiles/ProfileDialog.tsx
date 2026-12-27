@@ -32,7 +32,6 @@ const Editing = ({ catalog, catalogs, projects, detail, onChange, onClose, onTyp
   return (
     <Stack gap="md">
       <EntryProblems problems={problems} />
-      <EntryForm place={null} catalog={catalog} entry={entry} text={detail.text} onDone={onClose} onTyped={(draft) => { onTyped(draft !== null); }} intro={false} facts={broken ? catalog.factNames : []} options={(fact) => pickOptions(catalogs, fact)} />
       {broken && scopeOf(entry.source) !== null && (
         <Group>
           <ConfirmButton
@@ -48,6 +47,7 @@ const Editing = ({ catalog, catalogs, projects, detail, onChange, onClose, onTyp
           />
         </Group>
       )}
+      <EntryForm place={null} catalog={catalog} entry={entry} text={detail.text} onDone={onClose} onTyped={(draft) => { onTyped(draft !== null); }} intro={false} facts={broken ? catalog.factNames : []} options={(fact) => pickOptions(catalogs, fact)} />
     </Stack>
   );
 };

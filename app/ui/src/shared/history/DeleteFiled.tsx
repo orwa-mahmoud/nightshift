@@ -2,13 +2,14 @@ import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import type { RetentionApplied, RetentionCandidate, RetentionPreview } from "@contracts/health";
 import type { DeliverySummary } from "@contracts/history";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Alert, Button, Group, List, ScrollArea, Stack, Text } from "@mantine/core";
+import { Alert, Button, List, ScrollArea, Stack, Text } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { useProjectShifts } from "@shared/decisions/ask-owner";
 import { InlineText } from "@shared/markdown/InlineText";
 import { useLeftReason } from "@shared/records/left-reason";
 import { Dialog } from "@shared/ui/Dialog";
+import { DialogFooter } from "@shared/ui/DialogFooter";
 import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
@@ -172,7 +173,6 @@ export const DeleteFiled = ({ projectId, folder, title, kind, summary, opened, o
       <Stack gap="md" data-testid={records ? "delete-originals" : "delete-logs"} onClick={(event) => { event.stopPropagation(); }}>
         <Text size="sm">{records ? t("originals.aboutOne", { shift: title }) : t("logs.about", { shift: title })}</Text>
         {applied !== null && <Outcome folder={folder} applied={applied} />}
-        {error !== null && <StateView state={{ kind: "failed", message: error }} />}
         <QueryState isPending={preview.isPending} error={preview.error} hasData={preview.data !== undefined} onRetry={() => void preview.refetch()}>
           {preview.data !== undefined && applied === null && (
             <>
@@ -181,14 +181,14 @@ export const DeleteFiled = ({ projectId, folder, title, kind, summary, opened, o
             </>
           )}
         </QueryState>
-        <Group justify="flex-end" gap="xs">
+        <DialogFooter note={error !== null && <StateView state={{ kind: "failed", message: error }} />}>
           <Button variant="default" onClick={close}>{leave}</Button>
           {applied === null && (
             <Button color="red" loading={busy !== null} disabled={!ready || armed !== null} onClick={() => { call(key, { paths, folder }); }}>
               {t("originals.confirm")}
             </Button>
           )}
-        </Group>
+        </DialogFooter>
       </Stack>
     </Dialog>
   );

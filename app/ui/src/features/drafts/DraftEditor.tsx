@@ -1,8 +1,9 @@
 import type { Draft, DraftKind, LabelsResponse } from "@contracts/drafts";
 import { DRAFT_KINDS, DRAFT_STATES } from "@contracts/drafts";
 import { NAMESPACES } from "@core/constants";
-import { Alert, Button, Group, MultiSelect, SegmentedControl, Select, SimpleGrid, Stack, Text, Textarea, TextInput } from "@mantine/core";
+import { Alert, Button, MultiSelect, SegmentedControl, Select, SimpleGrid, Stack, Text, Textarea, TextInput } from "@mantine/core";
 import { Dialog } from "@shared/ui/Dialog";
+import { DialogFooter } from "@shared/ui/DialogFooter";
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { useLabelWords } from "@shared/labels/use-label-words";
 import { labelChoices } from "@shared/labels/use-labels";
@@ -93,19 +94,24 @@ export const DraftEditor = ({ projectId, draft, drafts, labels, onClose }: Reado
             {choices.length > 0 && (
               <MultiSelect label={t("edit.after")} description={t("edit.afterHint")} placeholder={after.length === 0 ? t("edit.none") : ""} data={choices} value={after} onChange={setAfter} nothingFoundMessage={tCommon("states.noMatch")} clearable clearButtonProps={clearButton(t("edit.after"))} searchable />
             )}
-            {saving.problem !== null && (
-              <Alert color="red" variant="light" role="alert">
-                {saving.problem}
-              </Alert>
-            )}
-            <Group justify="flex-end" gap="xs">
+            <DialogFooter
+              note={
+                <>
+                  {saving.problem !== null && (
+                    <Alert color="red" variant="light" role="alert">
+                      {saving.problem}
+                    </Alert>
+                  )}
+                </>
+              }
+            >
               <Button variant="default" onClick={close} disabled={saving.pending}>
                 {tCommon("actions.cancel")}
               </Button>
               <Button type="submit" loading={saving.pending}>
                 {t("edit.save")}
               </Button>
-            </Group>
+            </DialogFooter>
           </Stack>
         </form>
       </Dialog>

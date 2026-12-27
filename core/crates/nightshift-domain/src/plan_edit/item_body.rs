@@ -7,6 +7,7 @@ use regex::Regex;
 use super::sections::section_text;
 use super::INDENT;
 use crate::competition;
+use crate::done_criteria;
 use crate::draft::Draft;
 use crate::punch::FENCES;
 
@@ -44,6 +45,15 @@ static KEPT: LazyLock<Regex> = LazyLock::new(|| {
 /// A part a plan item template lists under its `Parts` heading, by its name in bold.
 static TEMPLATE_PART: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[-*] \*\*([^*]+?)\*\*").expect("compiles"));
+
+/// A top-level line of an item that opens a part of its own: the part's name, in bold or not, and
+/// a colon.
+static NAMED: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^[-*] (?:\*\*)?([^:*]+?)(?:\*\*)?:(?:\*\*)?[ \t]*(.*)$").expect("compiles")
+});
+
+/// The parts every template lists that an item writes with no name of their own.
+const UNNAMED_PARTS: [&str; 2] = ["Title", "What to build"];
 
 /// The heading a plan item template lists its parts under.
 const PARTS_HEADING: &str = "Parts";
@@ -174,18 +184,42 @@ fn field_on(line: &str) -> Option<(Field, String)> {
 /// `Evidence`, `Commit`) counts; title, what to build and any other part do not.
 #[must_use]
 pub fn template_fields(template: &str) -> Vec<&'static str> {
-    let listed = section_text(template, PARTS_HEADING).unwrap_or_default();
     let mut out = Vec::new();
-    for line in listed.lines() {
-        let Some(name) = TEMPLATE_PART.captures(line).map(|c| c[1].trim().to_owned()) else {
-            continue;
-        };
-        let field = field_on(&format!("- {name}:")).map(|(field, _)| field.key());
-        if let Some(key) = field.filter(|key| !out.contains(key)) {
+    for name in listed_parts(template) {
+        if let Some(key) = field_named(&name)
+            .map(Field::key)
+            .filter(|key| !out.contains(key))
+        {
             out.push(key);
         }
     }
     out
+}
+
+/// The names of the parts the plan item `template` lists under its `Parts` heading, in its order.
+fn listed_parts(template: &str) -> Vec<String> {
+    section_text(template, PARTS_HEADING)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|line| TEMPLATE_PART.captures(line).map(|c| c[1].trim().to_owned()))
+        .collect()
+}
+
+/// The field a part of this name is.
+fn field_named(name: &str) -> Option<Field> {
+    field_on(&format!("- {name}:")).map(|(field, _)| field)
+}
+
+/// The parts the plan item `template` adds of its own, by the names its author gave them.
+#[must_use]
+pub fn template_own_parts(template: &str) -> Vec<String> {
+    listed_parts(template)
+        .into_iter()
+        .filter(|name| {
+            field_named(name).is_none()
+                && !UNNAMED_PARTS.iter().any(|u| name.eq_ignore_ascii_case(u))
+        })
+        .collect()
 }
 
 /// Whether what a field says tells a person anything: a comment, a placeholder, a lone `by` or a
@@ -266,7 +300,12 @@ fn joined(bullets: &[&Bullet]) -> String {
 /// What a field's bullet says, its first line without the field's name.
 pub(super) fn said(bullet: &Bullet) -> String {
     let first = field_on(&bullet.lines[0]).map_or_default(|(_, says)| says);
-    std::iter::once(first.as_str())
+    said_after(&first, bullet)
+}
+
+/// What a bullet says: `first`, what its first line says after its name, then the lines under it.
+fn said_after(first: &str, bullet: &Bullet) -> String {
+    std::iter::once(first)
         .chain(
             bullet.lines[1..]
                 .iter()
@@ -315,6 +354,95 @@ pub fn parts(body: &[String]) -> Parts {
         evidence: said_of(&all, Field::Evidence),
         commit: said_of(&all, Field::Commit),
     }
+}
+
+/// What one section of an item is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Part {
+    What,
+    /// A part its template adds, by the name the template gives it.
+    Own(String),
+    Verify,
+    Evidence,
+    Commit,
+    /// The lines that say who works it and where.
+    Setup,
+}
+
+impl Part {
+    /// The part's name as the screens read it.
+    #[must_use]
+    pub fn key(&self) -> &'static str {
+        match self {
+            Self::What => "what",
+            Self::Own(_) => "own",
+            Self::Verify => Field::Verify.key(),
+            Self::Evidence => Field::Evidence.key(),
+            Self::Commit => Field::Commit.key(),
+            Self::Setup => "setup",
+        }
+    }
+}
+
+/// One section of an item: which it is, and what it says, as Markdown.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Section {
+    pub part: Part,
+    pub text: String,
+}
+
+/// Which section a bullet belongs to and what it adds there; `own` are the names of the parts the
+/// item's template adds.
+fn sectioned(bullet: &Bullet, own: &[String]) -> (Part, String) {
+    match bullet.kind {
+        Kind::Kept => (Part::Setup, bullet.lines.join("\n")),
+        Kind::Field(Field::Verify) => (Part::Verify, said(bullet)),
+        Kind::Field(Field::Evidence) => (Part::Evidence, said(bullet)),
+        Kind::Field(Field::Commit) => (Part::Commit, said(bullet)),
+        Kind::What => NAMED
+            .captures(&bullet.lines[0])
+            .and_then(|c| {
+                let name = own.iter().find(|n| n.eq_ignore_ascii_case(c[1].trim()))?;
+                Some((Part::Own(name.clone()), said_after(&c[2], bullet)))
+            })
+            .unwrap_or_else(|| (Part::What, bullet.lines.join("\n"))),
+    }
+}
+
+/// An item as its sections, in the order it writes them, each once, with what to build first and
+/// who works it last. `own` are the names of the parts its template adds; a line under any other
+/// name is part of what to build. Numbered `Done when:` criteria are left out: they are read on
+/// their own.
+#[must_use]
+pub fn item_sections(body: &[String], own: &[String]) -> Vec<Section> {
+    let mut out: Vec<Section> = Vec::new();
+    for bullet in bullets(body) {
+        let lines: Vec<&str> = bullet.lines.iter().map(String::as_str).collect();
+        if !done_criteria::in_body(&lines).is_empty() {
+            continue;
+        }
+        let (part, text) = sectioned(&bullet, own);
+        let text = text.trim_end();
+        if text.trim().is_empty() {
+            continue;
+        }
+        match out.iter_mut().find(|s| s.part == part) {
+            Some(section) => {
+                section.text.push('\n');
+                section.text.push_str(text);
+            }
+            None => out.push(Section {
+                part,
+                text: text.to_owned(),
+            }),
+        }
+    }
+    out.sort_by_key(|s| match s.part {
+        Part::What => 0,
+        Part::Setup => 2,
+        _ => 1,
+    });
+    out
 }
 
 /// A field as its bullet: the name, then what it says, its further lines under it. A check that

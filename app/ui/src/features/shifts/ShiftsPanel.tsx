@@ -4,10 +4,10 @@ import { ACTION_KINDS } from "@contracts/catalog";
 import type { ColumnInput } from "@adapttable/mantine";
 import { NAMESPACES } from "@core/constants";
 import { toggled } from "@core/lists";
-import { Anchor, Badge, Button, Checkbox, Group, Stack, Text } from "@mantine/core";
+import { Badge, Button, Checkbox, Group, Stack, Text } from "@mantine/core";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import type { TFunction } from "i18next";
-import { IconArchive } from "@tabler/icons-react";
+import { IconArchive, IconListCheck } from "@tabler/icons-react";
 import { useCallback, useMemo, useState } from "react";
 import { fillPath } from "@shared/api/paths";
 import { useAction } from "@shared/catalog/context";
@@ -18,7 +18,7 @@ import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { StayedWorktrees } from "@shared/worktrees/StayedWorktrees";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { AgentsAtWork } from "./AgentsAtWork";
 import { ArchiveButton } from "./ArchiveShift";
 import { useArchiving } from "./use-archiving";
@@ -144,14 +144,16 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
     <QueryState isPending={read.isPending} error={read.error} hasData={read.data !== undefined} onRetry={() => void read.refetch()}>
       <StayedWorktrees projectId={projectId} shiftIds={filed} />
       {shifts.length === 0 ? (
-        <Stack gap="xs" align="center">
-          <StateView state={{ kind: "empty", message: whole.length === 0 ? t("empty") : t("emptyArchived"), action: { label: t("openPlans"), onClick: () => void navigate(projectTabPath(projectId, "plans")) } }} />
-          {whole.length > 0 && (
-            <Anchor component={Link} to={projectTabPath(projectId, "archive")} size="sm">
-              {t("openArchive")}
-            </Anchor>
-          )}
-        </Stack>
+        <StateView
+          state={{
+            kind: "empty",
+            icon: IconListCheck,
+            ...(whole.length === 0
+              ? { title: t("emptyTitle"), message: t("empty") }
+              : { title: t("emptyArchivedTitle"), message: t("emptyArchived"), link: { label: t("openArchive"), to: projectTabPath(projectId, "archive") } }),
+            action: { label: t("openPlans"), to: projectTabPath(projectId, "plans") },
+          }}
+        />
       ) : (
         <Stack gap="sm">
           {finished.length > 0 && <PageAction label={t("archiving.allFinished")} icon={<IconArchive size={16} />} disabled={busy} onClick={() => { ask(finished); }} />}

@@ -5,7 +5,9 @@ import { Alert, Anchor, Badge, Blockquote, Button, Checkbox, Group, ScrollArea, 
 import { useFormat } from "@shared/format";
 import { useFailureText } from "@shared/api/failure";
 import { useActionClick } from "@shared/catalog/use-action-click";
+import { ChooseAll } from "@shared/ui/ChooseAll";
 import { Dialog } from "@shared/ui/Dialog";
+import { DialogFooter } from "@shared/ui/DialogFooter";
 import { FindField, isFound } from "@shared/ui/FindField";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
@@ -44,6 +46,8 @@ const Choose = ({ projectId, choice, onChoose, onRead }: Readonly<{ projectId: s
   const reading = useMutation({ mutationFn: () => readIssues(projectId, wanted), onSuccess: onRead });
   const issues = open.data?.issues ?? [];
   const shown = issues.filter((issue) => isFound(sought, [issueName(issue), ...issue.labels]));
+  /** The ones listed now that can be chosen: a search narrows them, and an issue that is a draft already is left out. */
+  const free = shown.filter((issue) => issue.already === null).map((issue) => issue.url);
   /** What keeps the chosen ones from being read; null when nothing does. */
   const wrong = (): string | null => {
     if (wanted.length === 0) return t("issues.chooseFirst");
@@ -63,6 +67,8 @@ const Choose = ({ projectId, choice, onChoose, onRead }: Readonly<{ projectId: s
             {shown.length === 0 ? (
               <Text size="sm" c="dimmed">{issues.length === 0 ? t("issues.noneOpen") : tCommon("states.noMatch")}</Text>
             ) : (
+              <>
+              <ChooseAll all={free} chosen={picked} onChange={(urls) => { onChoose({ ...choice, picked: [...picked.filter((url) => !free.includes(url)), ...urls] }); }} />
               <ScrollArea.Autosize mah={LIST_HEIGHT}>
                 <Stack gap={6}>
                   {shown.map((issue) => (
@@ -77,18 +83,24 @@ const Choose = ({ projectId, choice, onChoose, onRead }: Readonly<{ projectId: s
                   ))}
                 </Stack>
               </ScrollArea.Autosize>
+              </>
             )}
           </Stack>
         )}
-        {[{ of: "open", error: open.error }, { of: "reading", error: reading.error }].map(({ of, error }) => error !== null && (
-          <Alert key={of} color="orange" variant="light" role="alert">{failureText(error)}</Alert>
-        ))}
-        <Group justify="flex-end">
+        <DialogFooter
+          note={
+            <>
+              {[{ of: "open", error: open.error }, { of: "reading", error: reading.error }].map(({ of, error }) => error !== null && (
+                <Alert key={of} color="orange" variant="light" role="alert">{failureText(error)}</Alert>
+              ))}
+            </>
+          }
+        >
           {!isReady && <Text size="xs" c="dimmed">{wrong()}</Text>}
           <Button type="submit" loading={reading.isPending} disabled={!isReady}>
             {t("issues.show", { number: wanted.length })}
           </Button>
-        </Group>
+        </DialogFooter>
       </Stack>
     </form>
   );
@@ -138,15 +150,15 @@ const Review = ({ projectId, found, onBack, onDone }: Readonly<{ projectId: stri
     <Stack gap="md" data-testid="review-issues">
       <Text size="sm" c="dimmed">{t("issues.quoted")}</Text>
       {missing.length > 0 && <Alert color="orange" variant="light">{t("issues.missing", { names: format.names(missing) })}</Alert>}
+      <ChooseAll all={issues.filter((issue) => issue.already === null).map((issue) => issue.url)} chosen={chosen} onChange={setChosen} />
       {issues.map((issue) => <Shown key={issue.url} issue={issue} chosen={chosen.includes(issue.url)} onChoose={(on) => { setChosen((now) => toggled(now, issue.url, on)); }} />)}
-      {adding.problem !== null && <Alert color="red" variant="light" role="alert">{adding.problem}</Alert>}
-      <Group justify="flex-end" gap="xs">
+      <DialogFooter note={adding.problem !== null && <Alert color="red" variant="light" role="alert">{adding.problem}</Alert>}>
         {chosen.length === 0 && <Text size="xs" c="dimmed">{t(isNew ? "issues.chooseToAdd" : "issues.nothingToAdd")}</Text>}
         <Button variant="default" onClick={onBack} disabled={adding.pending}>{tCommon("actions.back")}</Button>
         <Button loading={adding.pending} disabled={chosen.length === 0} onClick={() => { adding.send({ projectId, issues: chosen }); }}>
           {t("issues.add", { number: chosen.length })}
         </Button>
-      </Group>
+      </DialogFooter>
     </Stack>
   );
 };

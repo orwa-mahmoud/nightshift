@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { AUTH, ERROR_CODES } from "../contracts/api.js";
 import { type AppEvent, EVENT_TYPES } from "../contracts/events.js";
 import { SETTINGS_PATHS } from "../contracts/settings.js";
-import { DIFF_PROBLEMS, ITEM_STATES, SHIFT_ERROR_CODES, SHIFT_OUTCOMES } from "../contracts/shifts.js";
+import { DIFF_PROBLEMS, ITEM_SECTIONS, ITEM_STATES, SHIFT_ERROR_CODES, SHIFT_OUTCOMES } from "../contracts/shifts.js";
 import type { CommandOutput, ReceiptCommands, ReceiptDocument, ReviewResponse, ShiftActionReceipt, ShiftDetail, ShiftDiffResponse, ShiftsResponse } from "../contracts/shifts.js";
 import type { TimelineEvent, TimelineResponse } from "../contracts/timeline.js";
 import { followed, nextEvent, nsChildEnv, nsExit, pluginRoot, projectIdOf, removeFolder, startServer, temporaryFolder, WATCH_START_MS, type RunningServer } from "./support/server.js";
@@ -266,8 +266,9 @@ describe("runs over HTTP", () => {
     expect(before).toMatchObject({ open: 1, ticked: 1, openItemId: "r0un" });
     expect(before.items).toEqual([
       { number: 1, id: "t1dy", title: "Drop empty log lines.", state: ITEM_STATES.ticked, closing: null, receiptId: "01-drop-empty-log-lines-t1dy", criteria: [], builder: null },
-      { number: 2, id: "r0un", title: "Leave the running shift a note.", state: ITEM_STATES.open, closing: null, receiptId: null, criteria: [], builder: null },
+      { number: 2, id: "r0un", title: "Leave the running shift a note.", state: ITEM_STATES.open, closing: null, receiptId: null, criteria: [], sections: [{ part: ITEM_SECTIONS.what, name: null, text: "- [ ] An item detail" }], builder: null },
     ]);
+    expect(before.punchList).toBe(".nightshift/shifts/tidy-logs/punch-list.md");
     const initial = await readFile(punchList, "utf8");
     await writeFile(punchList, initial.replace("- [ ] Leave the running shift", "- [x] Leave the running shift"));
     expect(await read()).toMatchObject({ open: 0, ticked: 2, openItemId: null });

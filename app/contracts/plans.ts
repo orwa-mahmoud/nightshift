@@ -784,8 +784,6 @@ export interface StartOptions {
   readonly settings: readonly string[];
   /** The coordinator default, which names the host a shift starts on; its host is empty when none is set. */
   readonly coordinator: AgentSeat;
-  /** The project's plan room is open, and a shift never starts while it is. */
-  readonly planRoomOpen: boolean;
   /** The shared rules, and the files of the plan, that others changed since the person's last start here, by their paths in the records folder. */
   readonly changed: readonly string[];
 }

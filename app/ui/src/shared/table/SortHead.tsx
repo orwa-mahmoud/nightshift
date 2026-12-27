@@ -15,23 +15,17 @@ const Way = ({ direction }: Readonly<Pick<SortedHead, "direction">>) => {
 
 interface Props {
   readonly head: SortedHead;
-  /** The table is not one of Mantine's, so its head is a plain cell. */
-  readonly plain?: boolean;
-  readonly className?: string | undefined;
   /** The column's figures sit at the end of their cells, and so does its name. */
   readonly atEnd?: boolean;
   readonly children: ReactNode;
 }
 
 /** The head of a column a table can be sorted by, as the lists draw theirs: its name is a button, with a mark for which way it is sorted. */
-export const SortHead = ({ head: { direction, onPress }, plain = false, className, atEnd = false, children }: Readonly<Props>) => {
-  const Cell = plain ? "th" : Table.Th;
-  return (
-    <Cell scope="col" {...(className === undefined ? {} : { className })} {...(atEnd ? { style: { textAlign: "end" } } : {})} aria-sort={direction === null ? "none" : WAYS[direction]}>
-      <UnstyledButton className={classes.head} onClick={onPress}>
-        {children}
-        <Way direction={direction} />
-      </UnstyledButton>
-    </Cell>
-  );
-};
+export const SortHead = ({ head: { direction, onPress }, atEnd = false, children }: Readonly<Props>) => (
+  <Table.Th scope="col" {...(atEnd ? { style: { textAlign: "end" } } : {})} aria-sort={direction === null ? "none" : WAYS[direction]}>
+    <UnstyledButton className={classes.head} onClick={onPress}>
+      {children}
+      <Way direction={direction} />
+    </UnstyledButton>
+  </Table.Th>
+);

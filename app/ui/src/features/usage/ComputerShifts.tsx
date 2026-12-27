@@ -120,6 +120,7 @@ const ShiftList = ({ projectId, shifts }: Readonly<{ projectId: string; shifts: 
         header: name(measure),
         sortable: true,
         sortValue: (shift: ShiftComputerUse) => figureOf(shift.highest, measure),
+        align: "end" as const,
         accessor: highestCell(measure),
       })),
       { key: "last", header: t("computer.last"), sortable: true, sortValue: (shift) => shift.lastAt, accessor: lastMeasured },
@@ -131,6 +132,7 @@ const ShiftList = ({ projectId, shifts }: Readonly<{ projectId: string; shifts: 
     <CatalogTable<ShiftComputerUse>
       tableId={`computer-use-${projectId}`}
       label={t("computer.list")}
+      title={t("computer.highest")}
       rows={shifts}
       rowKey={(shift) => shift.shiftId}
       onRowClick={open}
@@ -154,9 +156,6 @@ export const ComputerShifts = ({ projectId, use }: Readonly<{ projectId: string;
   return (
     <Stack gap="sm">
       {!use.recording && <RecordingOff words={t("computer.off")} to={settingPath} />}
-      <Text size="sm" c="dimmed">
-        {t("computer.highest")}
-      </Text>
       <ShiftList projectId={projectId} shifts={use.shifts} />
     </Stack>
   );

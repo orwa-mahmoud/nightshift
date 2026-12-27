@@ -7,7 +7,7 @@ import { HealthPanel } from "@features/health/HealthPanel";
 import { WithArchiving } from "@features/shifts/use-archiving";
 import { HistoryCleanup } from "@features/history/HistoryCleanup";
 import { HistoryPanel } from "@features/history/HistoryPanel";
-import { readProjectComputerUse } from "@features/usage/api";
+import { readProjectComputerUse } from "@shared/computer-use/project-use";
 import { UsagePanel } from "@features/usage/UsagePanel";
 import { PlansPanel } from "@features/plans/PlansPanel";
 import { useProjectsNow } from "@features/projects/ProjectNow";
@@ -21,7 +21,7 @@ import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { reportError } from "@shared/api/report-error";
 import { InPageBar, PageAction, PageHeading } from "@shared/ui/PageActions";
 import { FORMER_CATALOGS_TAB, HISTORY_VIEW_PARAM, isHistoryUsageView, isProjectTab, PROJECT_TAB_PARAM, PROJECT_TABS, projectComputerPath, projectSetUpPath, projectTabPath, PROJECTS_LIST_PATH, SETTING_PARAM, type ProjectTab } from "@shared/project-tabs";
-import { IconAdjustments, IconArchive, IconBug, IconChartBar, IconStethoscope, IconClipboardList, IconGavel, IconHistory, IconListCheck, IconMessagePlus, IconNotes } from "@tabler/icons-react";
+import { IconAdjustments, IconArchive, IconBug, IconChartBar, IconStethoscope, IconClipboardList, IconGavel, IconHistory, IconListCheck, IconMessagePlus, IconNotes, IconRocket } from "@tabler/icons-react";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { Section } from "@shared/ui/Section";
 import { RuleSettings } from "@shared/settings/RuleSettings";
@@ -214,12 +214,9 @@ const OpenProject = () => {
     return (
       <Stack gap="lg">
         {heading}
-        <Stack gap="sm" align="center" data-testid="project-not-set-up">
-          <StateView state={{ kind: "empty", message: tHealth("notSetUp") }} />
-          <Button component={Link} to={projectSetUpPath(projectId)}>
-            {tHealth("setUp")}
-          </Button>
-        </Stack>
+        <div data-testid="project-not-set-up">
+          <StateView state={{ kind: "empty", icon: IconRocket, title: tHealth("notSetUpTitle"), message: tHealth("notSetUp"), action: { label: tHealth("setUp"), to: projectSetUpPath(projectId) } }} />
+        </div>
       </Stack>
     );
   }

@@ -170,7 +170,7 @@ export const askedStart = (text: string): string => parseBlocks(askedIn(text)).f
  * heading stays short. An open one carries the controls that answer it, or without a file of its own,
  * the way to one.
  */
-export const DecisionView = ({ decision, onAnswered, form }: Readonly<{ decision: ProjectDecision; onAnswered: () => void; form?: AnswerFormState | undefined }>) => {
+export const DecisionView = ({ decision, onAnswered, form, onOpenItem }: Readonly<{ decision: ProjectDecision; onAnswered: () => void; form?: AnswerFormState | undefined; /** Opens the item it came up in, where the page can. */ onOpenItem?: (() => void) | undefined }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
   const format = useFormat();
   const parts = useMemo(() => decisionParts(askedIn(decision.text)), [decision.text]);
@@ -208,6 +208,11 @@ export const DecisionView = ({ decision, onAnswered, form }: Readonly<{ decision
         <Text size="xs" c="dimmed" style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
           {[decision.projectName, decision.shift, itemWords(decision), decision.created === "" ? "" : t("card.parkedOn", { when: format.dateTime(decision.created) })].filter((part) => part !== "").join(" · ")}
         </Text>
+        {onOpenItem !== undefined && (
+          <Button variant="subtle" size="compact-sm" style={{ flex: "none" }} onClick={onOpenItem}>
+            {t("card.openItem")}
+          </Button>
+        )}
       </Group>
       {parts.options.length > 0 && (
         <RecordPart title={t("card.options")} part="options">
@@ -255,12 +260,12 @@ const useDecisionHeading = () => {
  * One decision as an entry of the reader. In full view, answering it goes on to `next`; otherwise it
  * closes the reader. `form` is what its answer holds so far.
  */
-const decisionEntry = (decision: ProjectDecision, next: ProjectDecision | undefined, onAnswered: (decision: ProjectDecision, next: string | null) => void, form: AnswerFormState, heading: string): RecordEntry => ({
+const decisionEntry = (decision: ProjectDecision, next: ProjectDecision | undefined, onAnswered: (decision: ProjectDecision, next: string | null) => void, form: AnswerFormState, heading: string, onOpenItem: (() => void) | undefined): RecordEntry => ({
   key: decisionKey(decision),
   title: decisionTitle(decision),
   heading,
   filePath: decision.path,
-  render: ({ full }) => <DecisionView decision={decision} form={form} onAnswered={() => { onAnswered(decision, full && next !== undefined ? decisionKey(next) : null); }} />,
+  render: ({ full }) => <DecisionView decision={decision} form={form} onOpenItem={onOpenItem} onAnswered={() => { onAnswered(decision, full && next !== undefined ? decisionKey(next) : null); }} />,
 });
 
 /** What was filled in for a decision and not sent, with the answer its form had opened on. */
@@ -312,7 +317,8 @@ export const DecisionReader = ({
   surface = READER_SURFACES.dialog,
   startAnswer,
   focusInstead,
-}: Readonly<{ decisions: readonly ProjectDecision[]; openKey: string | null; onOpen: (key: string | null) => void; surface?: ReaderSurface; startAnswer?: Answer | undefined; focusInstead?: (() => HTMLElement | null) | undefined }>) => {
+  itemOf,
+}: Readonly<{ decisions: readonly ProjectDecision[]; openKey: string | null; onOpen: (key: string | null) => void; surface?: ReaderSurface; startAnswer?: Answer | undefined; focusInstead?: (() => HTMLElement | null) | undefined; /** The way to the item a decision came up in; undefined for one that names none the page has. */ itemOf?: ((decision: ProjectDecision) => (() => void) | undefined) | undefined }>) => {
   const found = decisions.find((decision) => decisionKey(decision) === openKey);
   // An answer can take the open decision out of the list before its form hears back; the reader
   // keeps it until it closes, so the person's own answer never reads as the record going away.
@@ -332,6 +338,6 @@ export const DecisionReader = ({
     // An answer saved after the person moved on leaves what is open now as it is.
     if (openNow.current === decisionKey(decision)) onOpen(next);
   }, [onOpen, sent]);
-  const entries = useMemo<readonly RecordEntry[]>(() => shown.map((decision, index) => decisionEntry(decision, shown.slice(index + 1).find(waits) ?? shown.slice(0, index).findLast(waits), answered, formOf(decision), headingOf(decision))), [shown, answered, formOf, headingOf]);
+  const entries = useMemo<readonly RecordEntry[]>(() => shown.map((decision, index) => decisionEntry(decision, shown.slice(index + 1).find(waits) ?? shown.slice(0, index).findLast(waits), answered, formOf(decision), headingOf(decision), itemOf?.(decision))), [shown, answered, formOf, headingOf, itemOf]);
   return <RecordReader projectId={opened?.projectId ?? ""} entries={entries} openKey={openKey} onOpen={onOpen} surface={surface} focusInstead={focusInstead} />;
 };

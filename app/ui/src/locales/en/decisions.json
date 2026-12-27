@@ -9,7 +9,8 @@
     "status": "Status",
     "labels": "Priority and tags"
   },
-  "empty": "No decision is waiting. When a shift has a question only you can answer, it goes on with a default and leaves the question here.",
+  "emptyTitle": "Nothing needs you right now",
+  "empty": "When only you can answer a question, the shift goes on with a default and leaves the question here.",
   "listed": "This decision is still in the list of its archived shift, so it cannot be answered here yet. Migrate the project's records to give each decision a file of its own.",
   "notices": "Notices",
   "noticesHint": "Information from the watchman. Nothing waits on these.",
@@ -74,7 +75,8 @@
       "draft": "In the draft"
     },
     "moved": "Moved to the project's Decisions",
-    "default": "Default:"
+    "default": "Default:",
+    "openItem": "Open the item"
   },
   "emptyFound": "No decision matches what you chose.",
   "unread": "The decisions of these projects could not be read: {{names}}",

@@ -339,6 +339,8 @@ pub struct ShiftItem {
     /// How it was closed without being worked; `None` for one that was not.
     pub closing: Option<Closing>,
     pub receipt_id: Option<String>,
+    /// The lines under its own line, as the list writes them.
+    pub body: Vec<String>,
     /// Its definition of done as numbered criteria; empty for an item written as prose.
     pub criteria: Vec<String>,
     /// The competition it asks for; `None` for an item built once.
@@ -394,6 +396,7 @@ pub fn items(markdown: Option<&str>) -> Vec<ShiftItem> {
         if let Some(last) = out.last_mut() {
             last.closing = crate::item_closing::in_body(body);
             last.moved = carry::reference_in(body).filter(|_| last.is_left());
+            last.body = body.iter().map(|l| (*l).to_owned()).collect();
             last.criteria = crate::done_criteria::in_body(body);
             last.competition = crate::competition::in_body(body);
             last.after = crate::item_order::in_body(body);
@@ -427,6 +430,7 @@ pub fn items(markdown: Option<&str>) -> Vec<ShiftItem> {
             moved: None,
             closing: None,
             receipt_id: None,
+            body: Vec::new(),
             criteria: Vec::new(),
             competition: None,
             after: Vec::new(),

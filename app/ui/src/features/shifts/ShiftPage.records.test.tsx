@@ -3,7 +3,7 @@ import { DECISION_STATES } from "@contracts/plans";
 import type { ReceiptLink, ShiftDetail } from "@contracts/shifts";
 import { CARRIED_KINDS, CHECK_RESULTS, EVIDENCE_KINDS, FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS, SHIFT_PLACES, SHIFT_STATES } from "@contracts/shifts";
 import { TIMELINE_KINDS } from "@contracts/timeline";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -73,9 +73,12 @@ const SHIFTS: Readonly<Record<string, Readonly<Record<string, ShiftDetail>>>> = 
       state: SHIFT_STATES.armed,
       review: { ...shiftOf("p1", "export-notes", "Harbor export").review, recordedOrder: false },
       evidence: [
-        { id: "e1", path: ".nightshift/shifts/export-notes/receipts/01-write-it-a1aa/works.png", kind: EVIDENCE_KINDS.file },
-        { id: "e2", path: ".nightshift/shifts/export-notes/receipts/02-check-it-b2bb/works.png", kind: EVIDENCE_KINDS.file },
-      ],
+        "01-write-it-a1aa/page-after.png",
+        "01-write-it-a1aa/page-before.png",
+        "01-write-it-a1aa/works.png",
+        "02-check-it-b2bb/notes.md",
+        "02-check-it-b2bb/works.png",
+      ].map((file) => ({ id: file, path: `.nightshift/shifts/export-notes/receipts/${file}`, kind: EVIDENCE_KINDS.file })),
     }),
     "tidy-logs": shiftOf("p1", "tidy-logs", "Harbor tidy", { state: SHIFT_STATES.armed }),
     "2026-11-18~export-notes": shiftOf("p1", "2026-11-18~export-notes", "Harbor export, filed by date"),
@@ -93,7 +96,7 @@ const EARLIER_IDS: Readonly<Record<string, string>> = { "2026-11-28~export-notes
 const receiptText = (projectId: string, shiftId: string, receiptId: string): string =>
   receiptId.startsWith("morning-")
     ? `# Morning receipt\n\n## How it ended\n\n- Shift: a11ce001\n- Ending: done\n\n## Items\n\n- [1. Write it.](./01-write-it-a1aa.md) — ticked\n`
-    : `# ${receiptId.slice(1, 2)}. A receipt\n\nWritten in ${projectId} for ${shiftId}: ${receiptId}.\n\n## Evidence\n\n![It works](./${receiptId}/works.png)\n![It is gone](./${receiptId}/gone.png)\n![It broke](./${receiptId}/broke.png)\n\nThe three pictures above.\n`;
+    : `# ${receiptId.slice(1, 2)}. A receipt\n\nWritten in ${projectId} for ${shiftId}: ${receiptId}.\n\n## Evidence\n\n![It works](./${receiptId}/works.png)\n![It is gone](./${receiptId}/gone.png)\n![It broke](./${receiptId}/broke.png)\n\nThe three pictures above.\n\n[notes.md](./${receiptId}/notes.md)\n`;
 
 let asked: string[];
 /** Answers a shift's own request later, so a test can leave the shift before it arrives. */
@@ -115,6 +118,7 @@ const answer = (url: string): Response | Promise<Response> => {
     const question = { id: `d${id}`, title: `Keep the name in ${id}`, kind: "decision", status: "open", state: "open", shift: "export-notes", item: "b2bb", by: "", computer: "", created: "2026-11-18 07:05 (UTC+04:00)", answered: "", answeredAt: "", answer: "", archived: false, notice: false, text: "Keep it?\n\n**Default:** keep it.", path: "inbox/decisions/keep-dddd.md", receipt: null, ask: null, itemTitle: null, followUp: false, priority: null, tags: [] };
     return json({ decisions: [question, ...Object.entries(NOTED).map(([title, path]) => ({ ...question, id: path.slice(-7, -3), title, path, kind: "notice", notice: true }))] });
   }
+  if (url.includes("/record-files/") && url.endsWith("/notes.md")) return new Response("# How it was checked\n\nBy **hand**.\n", { headers: { "content-type": "text/plain" } });
   if (shift === undefined) return json({ error: "not-found" }, 404);
   if (rest === "") {
     if (!held.has(url)) return json(shift);
@@ -141,6 +145,11 @@ const answer = (url: string): Response | Promise<Response> => {
 const routerAt = (path: string) => createMemoryRouter([{ path: SHIFTS_PAGE_PATHS.shift, element: <ShiftPage /> }], { initialEntries: [path] });
 
 const renderAt = (path: string) => renderWithProviders(<RouterProvider router={routerAt(path)} />);
+
+/** Opens one section of the receipt on screen, as a person does from the list beside it. */
+const openSection = async (reader: HTMLElement, name: string) => {
+  await userEvent.click(within(await within(reader).findByRole("navigation", { name: "Parts of the receipt" })).getByRole("button", { name }));
+};
 
 const open = (path: string) => {
   const router = routerAt(path);
@@ -209,7 +218,7 @@ describe("a shift's records, opened organised", () => {
     expect(notices[0]).toHaveTextContent(noted);
   });
 
-  it("moves through the shift's receipts in full view with the arrows and the keys, shows the place, and returns to the page on Escape", async () => {
+  it("opens a receipt in its item's window, where the arrows go to the next item and keep the receipt open, and the morning page on its own", async () => {
     open("/projects/p1/shifts/export-notes?section=receipts");
     const page = await pageOf("export-notes");
     // Receipts read in item order, then the morning page, whatever order the files sort in.
@@ -226,8 +235,9 @@ describe("a shift's records, opened organised", () => {
     await userEvent.keyboard("{ArrowRight}");
     expect(await screen.findByText(/Written in p1 for export-notes: 02-check-it-b2bb\./)).toBeInTheDocument();
     expect(screen.getByTestId("record-place")).toHaveTextContent("2 of 3");
+    // The third item has no receipt, and its receipt tab says so.
     await userEvent.click(screen.getByRole("button", { name: "Next record" }));
-    expect(await screen.findByTestId("summary-cards")).toHaveTextContent("How it ended");
+    expect(await screen.findByText("This item has no receipt yet.")).toBeInTheDocument();
     expect(screen.getByTestId("record-place")).toHaveTextContent("3 of 3");
     await userEvent.keyboard("{ArrowLeft}{ArrowLeft}");
     expect(await screen.findByText(/01-write-it-a1aa\./)).toBeInTheDocument();
@@ -235,27 +245,105 @@ describe("a shift's records, opened organised", () => {
 
     await userEvent.keyboard("{Escape}");
     await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
-    expect(within(await pageOf("export-notes")).getAllByTestId("receipt-row")).toHaveLength(3);
+    const rows = within(await pageOf("export-notes")).getAllByTestId("receipt-row");
+    expect(rows).toHaveLength(3);
+    await userEvent.click(within(rows[2] ?? page).getByRole("button", { name: /Morning report/ }));
+    expect(await screen.findByTestId("summary-cards")).toHaveTextContent("How it ended");
+    expect(screen.queryByTestId("item-window")).toBeNull();
   });
 
-  it("opens every receipt's evidence from the receipts section, and loads the receipts only when asked", async () => {
-    open("/projects/p1/shifts/export-notes?section=receipts");
+  it("shows the shift's evidence on its own tab without its receipts, before and after as one, and steps through one item's at a time", async () => {
+    open("/projects/p1/shifts/export-notes?section=evidence");
     const page = await pageOf("export-notes");
-    expect(asked.filter((url) => url.includes("/receipts/"))).toEqual([]);
-    await userEvent.click(within(page).getByTestId("all-evidence"));
-    const viewer = await screen.findByTestId("evidence-viewer");
-    expect(asked.filter((url) => url.includes("/receipts/") && !url.endsWith("/commands")).toSorted()).toEqual([
-      "/api/projects/p1/shifts/export-notes/receipts/01-write-it-a1aa",
-      "/api/projects/p1/shifts/export-notes/receipts/02-check-it-b2bb",
-      "/api/projects/p1/shifts/export-notes/receipts/morning-2026-11-18-a11ce001",
+    expect(within(page).queryByTestId("receipt-row")).toBeNull();
+    const groups = within(page).getAllByTestId("evidence-group");
+    expect(groups.map((group) => within(group).getAllByTestId("evidence-tile").map((tile) => tile.getAttribute("aria-label")))).toEqual([
+      ["Open Page", "Open Works"],
+      ["Open Works"],
     ]);
+    expect(groups[1]).toHaveTextContent("2. Check it for Harbor export.");
+    expect(within(groups[1] ?? page).getByRole("link", { name: "notes.md" })).toHaveAttribute("href", "/api/projects/p1/record-files/.nightshift/shifts/export-notes/receipts/02-check-it-b2bb/notes.md");
+    await userEvent.click(within(groups[0] ?? page).getByRole("button", { name: "Open Page" }));
+    const viewer = await screen.findByTestId("evidence-viewer");
+    expect(within(viewer).getAllByTestId("evidence-viewer-image").map((image) => image.getAttribute("src"))).toEqual([
+      expect.stringContaining("/images/01-write-it-a1aa/page-before.png"),
+      expect.stringContaining("/images/01-write-it-a1aa/page-after.png"),
+    ]);
+    expect(within(viewer).getByTestId("evidence-place")).toHaveTextContent("1 of 2");
+    await userEvent.keyboard("{ArrowRight}{ArrowRight}{ArrowRight}");
     expect(within(viewer).getByTestId("evidence-viewer-item")).toHaveTextContent("1. Write it for Harbor export.");
-    expect(within(viewer).getByTestId("evidence-place")).toHaveTextContent("1 of 6");
-    await userEvent.click(within(viewer).getByRole("button", { name: "Next" }));
-    expect(within(viewer).getByTestId("evidence-place")).toHaveTextContent("2 of 6");
     await userEvent.keyboard("{Escape}");
     await waitFor(() => { expect(screen.queryByTestId("evidence-viewer")).toBeNull(); });
-    expect(within(await pageOf("export-notes")).getByTestId("all-evidence")).toBeInTheDocument();
+    await userEvent.click(within(groups[1] ?? page).getByRole("button", { name: "2. Check it for Harbor export." }));
+    const evidence = await screen.findByTestId("item-evidence");
+    expect((await within(evidence).findAllByRole("link", { name: "notes.md" })).length).toBeGreaterThan(0);
+  });
+
+  it("opens a text file of the evidence over the page, laid out, and returns to the page on Escape", async () => {
+    open("/projects/p1/shifts/export-notes?section=evidence");
+    const page = await pageOf("export-notes");
+    await userEvent.click(within(page).getByRole("link", { name: "notes.md" }));
+    const file = await screen.findByRole("dialog", { name: "notes.md" });
+    expect(await within(file).findByRole("heading", { name: "How it was checked" })).toBeInTheDocument();
+    expect(file.textContent).not.toContain("**");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
+    expect(within(page).getByRole("link", { name: "notes.md" })).toBeInTheDocument();
+  });
+
+  it("keeps the arrow keys to a file opened over a receipt, so the receipt behind it stays", async () => {
+    open("/projects/p1/shifts/export-notes?section=receipts");
+    const page = await pageOf("export-notes");
+    await userEvent.click(within(within(page).getAllByTestId("receipt-row")[1] ?? page).getByRole("button", { name: "2. Check it for Harbor export." }));
+    const place = (await screen.findByTestId("record-place")).textContent;
+    await openSection(screen.getByTestId("record-full"), "Evidence");
+    const [notes] = await within(screen.getByTestId("record-full")).findAllByRole("link", { name: "notes.md" });
+    if (notes === undefined) throw new Error("the receipt links no notes");
+    await userEvent.click(notes);
+    await screen.findByRole("dialog", { name: "notes.md" });
+    await userEvent.keyboard("{ArrowRight}{ArrowLeft}{ArrowLeft}");
+    expect(screen.getByTestId("record-place")).toHaveTextContent(place);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => { expect(screen.queryByRole("dialog", { name: "notes.md" })).toBeNull(); });
+    expect(screen.getByTestId("record-full")).toBeInTheDocument();
+  });
+
+  it("says that a file cannot be read, in the window it was asked for", async () => {
+    open("/projects/p1/shifts/export-notes?section=log");
+    const page = await pageOf("export-notes");
+    await userEvent.click(within(page).getByRole("link", { name: "Open the file" }));
+    const file = await screen.findByRole("dialog", { name: "shift-log.md" });
+    expect(await within(file).findByRole("alert")).toBeInTheDocument();
+  });
+
+  it("names on each receipt the evidence kept for it, and has no evidence tab for a shift that kept none", async () => {
+    open("/projects/p1/shifts/export-notes?section=receipts");
+    const page = await pageOf("export-notes");
+    expect(within(page).getAllByTestId("receipt-row").map((row) => within(row).queryByTestId("receipt-evidence")?.textContent ?? null)).toEqual([
+      "Evidence: page-after.png, page-before.png, works.png",
+      "Evidence: notes.md, works.png",
+      null,
+    ]);
+    expect(within(page).getByRole("radio", { name: "Evidence" })).toBeInTheDocument();
+    cleanup();
+    open("/projects/p1/shifts/tidy-logs");
+    expect(within(await pageOf("tidy-logs")).queryByRole("radio", { name: "Evidence" })).toBeNull();
+  });
+
+  it("shows one section of a receipt at a time: the first, then the one picked, with the item's facts always above", async () => {
+    open("/projects/p1/shifts/export-notes?section=receipts");
+    const page = await pageOf("export-notes");
+    await userEvent.click(within(within(page).getAllByTestId("receipt-row")[0] ?? page).getByRole("button", { name: "1. Write it for Harbor export." }));
+    const full = await screen.findByTestId("record-full");
+    const list = await within(full).findByRole("navigation", { name: "Parts of the receipt" });
+    const names = within(list).getAllByRole("button").map((button) => button.textContent);
+    expect(names.length).toBeGreaterThan(1);
+    const shown = () => within(full).getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent);
+    expect(shown()).toEqual([names[0]]);
+    await openSection(full, "Evidence");
+    expect(shown()).toEqual(["Evidence"]);
+    expect(within(list).getByRole("button", { name: "Evidence" })).toHaveAttribute("aria-current", "true");
+    expect(within(full).getByTestId("receipt-state")).toBeVisible();
   });
 
   it("closes the evidence viewer on Escape and leaves the receipt it opened from", async () => {
@@ -263,6 +351,7 @@ describe("a shift's records, opened organised", () => {
     const page = await pageOf("export-notes");
     await userEvent.click(within(within(page).getAllByTestId("receipt-row")[0] ?? page).getByRole("button", { name: "1. Write it for Harbor export." }));
     const receipt = await screen.findByTestId("record-full");
+    await openSection(receipt, "Evidence");
     await userEvent.click(await within(receipt).findByRole("button", { name: "Open It works" }));
     expect(await screen.findByTestId("evidence-viewer")).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
@@ -291,7 +380,64 @@ describe("a shift's records, opened organised", () => {
       ["npm test", [["shift", CHECK_RESULTS.passed, 1], ["a1aa", CHECK_RESULTS.passed, 2], ["b2bb", CHECK_RESULTS.notVerified, 0], ["c3cc", CHECK_RESULTS.notVerified, 0]]],
     ]);
     await userEvent.click(within(rows[0] ?? page).getByRole("button", { name: "2. Check it for Harbor export." }));
-    expect(await screen.findByText(/Written in p1 for export-notes: 02-check-it-b2bb\./)).toBeInTheDocument();
+    const ran = await screen.findByTestId("item-window");
+    expect(ran).toHaveAttribute("data-tab", "ran");
+    expect(ran).toHaveTextContent("npm run lint");
+  });
+
+  it("shows in an item's evidence tab every file kept for it, also one its receipt does not name", async () => {
+    open("/projects/p1/shifts/export-notes?highlight=item%3Aa1aa");
+    const full = await screen.findByTestId("record-full");
+    await userEvent.click(within(full).getByRole("button", { name: /^Evidence/ }));
+    const evidence = await within(full).findByTestId("item-evidence");
+    // The receipt shows works.png under its own name; the other two are only in the folder.
+    expect(await within(evidence).findByRole("button", { name: "Open It works" })).toBeInTheDocument();
+    expect(within(within(evidence).getByTestId("evidence-pair")).getAllByRole("button").map((picture) => picture.getAttribute("aria-label"))).toEqual(["Open Page · Before", "Open Page · After"]);
+  });
+
+  it("keeps the open tab while the arrows go from item to item, and says when no evidence was asked for", async () => {
+    open("/projects/p1/shifts/export-notes?highlight=item%3Ab2bb");
+    const full = await screen.findByTestId("record-full");
+    await userEvent.click(within(full).getByRole("button", { name: /^Evidence/ }));
+    await userEvent.keyboard("{ArrowRight}");
+    expect(await within(full).findByText("No evidence was asked for on this item.")).toBeInTheDocument();
+    expect(screen.getByTestId("record-place")).toHaveTextContent("3 of 3");
+  });
+
+  it("warns where evidence was asked for on a finished item and none was added", async () => {
+    const base = SHIFTS.p1?.["tidy-logs"];
+    if (base === undefined) throw new Error("the shift is missing");
+    stubFetch(({ url }) => (url === "/api/projects/p1/shifts/tidy-logs"
+      ? json({ ...base, items: base.items.map((item) => ({ ...item, receiptId: null, sections: [{ part: "evidence", name: "Evidence", text: item.id === "a1aa" ? "A screenshot of the page." : "None." }] })), receipts: [] })
+      : answer(url)));
+    open("/projects/p1/shifts/tidy-logs?highlight=item%3Aa1aa");
+    const full = await screen.findByTestId("record-full");
+    await userEvent.click(within(full).getByRole("button", { name: /^Evidence/ }));
+    expect(await within(full).findByRole("alert")).toHaveTextContent("Evidence was asked for on this item, but none was added.");
+    await userEvent.keyboard("{ArrowRight}");
+    expect(await within(full).findByText("No evidence was asked for on this item.")).toBeInTheDocument();
+    expect(within(full).queryByRole("alert")).toBeNull();
+  });
+
+  it("goes from a finding to the item it names, and from a waiting decision to the item it came up in", async () => {
+    const base = SHIFTS.p1?.["export-notes"];
+    if (base === undefined) throw new Error("the shift is missing");
+    const finding = (text: string) => ({ text, title: text, evidence: "", disposition: null, day: "" });
+    stubFetch(({ url }) => (url === "/api/projects/p1/shifts/export-notes" ? json({ ...base, snags: { path: base.snags?.path, entries: [finding("Item 2 leaves a file open"), finding("The log is slow")], filed: null } }) : answer(url)));
+    open("/projects/p1/shifts/export-notes?section=findings");
+    const page = await pageOf("export-notes");
+    expect(within(page).getAllByRole("button", { name: /^Item \d+$/ })).toHaveLength(1);
+    await userEvent.click(within(page).getByRole("button", { name: "Item 2" }));
+    const full = await screen.findByTestId("record-full");
+    expect(within(full).getAllByTestId("snag-card")).toHaveLength(1);
+    expect(within(full).getByTestId("snag-card")).toHaveTextContent("Item 2 leaves a file open");
+
+    await userEvent.click(within(full).getByRole("button", { name: /^Decisions/ }));
+    await userEvent.click(await within(full).findByRole("button", { name: "Keep the name in p1" }));
+    const decision = await screen.findByTestId("decision-view");
+    await userEvent.click(within(decision).getByRole("button", { name: "Open the item" }));
+    await waitFor(() => { expect(screen.queryByTestId("decision-view")).toBeNull(); });
+    expect(within(screen.getByRole("dialog", { name: "2. Check it for Harbor export." })).getByTestId("item-view")).toBeInTheDocument();
   });
 
   it("summarises a running shift as progress and an ended one as the morning review, each finding linked to its own record", async () => {
@@ -322,9 +468,11 @@ describe("a shift's records, opened organised", () => {
 
     const failed = await listOf(FINDING_KINDS.failed);
     expect(recordsIn(failed)).toEqual(["02-check-it-b2bb", ""]);
-    // A stopped item without a receipt is named, and links nowhere.
-    expect(within(failed).queryByRole("button", { name: "3. Ship it for Harbor export." })).toBeNull();
-    expect(within(failed).getByText("3. Ship it for Harbor export.")).toBeInTheDocument();
+    // A stopped item without a receipt opens on what it asks for.
+    await userEvent.click(within(failed).getByRole("button", { name: "3. Ship it for Harbor export." }));
+    expect(await screen.findByTestId("item-view")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => { expect(screen.queryByTestId("record-full")).toBeNull(); });
     await userEvent.keyboard("{Escape}");
     expect(recordsIn(await listOf(FINDING_KINDS.finished))).toEqual(["01-write-it-a1aa", "02-check-it-b2bb"]);
     await userEvent.keyboard("{Escape}");
@@ -476,11 +624,12 @@ describe("a shift's records, opened organised", () => {
     };
     const check = (frames: HTMLElement[]) => {
       expect(frames.map((frame) => frame.textContent)).toEqual([
-        expect.stringMatching(/It works.*01-write-it-a1aa\/works\.png/),
+        "It works",
         expect.stringMatching(/This file is not in the shift's records\..*It is gone.*01-write-it-a1aa\/gone\.png/),
         expect.stringMatching(/The image is there but did not load\..*It broke.*01-write-it-a1aa\/broke\.png/),
       ]);
     };
+    await openSection(full, "Evidence");
     check(await settle(full));
     expect(within(full).getByText("The three pictures above.")).toBeInTheDocument();
 
@@ -499,7 +648,7 @@ describe("a shift's records, opened organised", () => {
     const next = within(screen.getByTestId("record-full")).getAllByTestId("evidence-image");
     expect(next.map((frame) => frame.getAttribute("data-state"))).toEqual(["loading", "loading", "loading"]);
     expect(within(screen.getByTestId("record-full")).queryByRole("alert")).toBeNull();
-    expect(next[1]).toHaveTextContent("02-check-it-b2bb/gone.png");
+    expect(next[1]?.querySelector("img")).toHaveAttribute("src", expect.stringContaining("02-check-it-b2bb/gone.png"));
   });
 
   it("shows the shift's moments whether its timeline picture loads, fails or was never drawn", async () => {

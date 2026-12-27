@@ -5,6 +5,7 @@ import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { toggled } from "@core/lists";
 import { ActionIcon, Anchor, Badge, Button, Checkbox, Divider, Group, Stack, Text } from "@mantine/core";
 import { Dialog } from "@shared/ui/Dialog";
+import { DialogFooter } from "@shared/ui/DialogFooter";
 import { noted, useSeatAsked } from "@shared/agents/use-seat-asked";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
@@ -98,20 +99,22 @@ const StartCouncilDialog = ({ projectId, opened, onClose, onStart }: Readonly<{
         <Fold label={t("council.settings.label")} says={changed === 0 ? t("council.settings.councilDefault") : t("council.settings.changed", { number: changed })}>
           <CouncilSettingsForm value={settings} participants={[]} onChange={(change) => { setSettings({ ...settings, ...change }); }} />
         </Fold>
-        {!isPicked && (
-          <Text size="xs" c="dimmed">
-            {t("council.start.pickEach")}
-          </Text>
-        )}
-        <Button
-          fullWidth
-          loading={call.pending}
-          disabled={!isPicked}
-          onClick={() => { void call.run(() => onStart(requests, settings)); }}
+        <DialogFooter
+          note={
+            <>
+              {!isPicked && (
+                <Text size="xs" c="dimmed">
+                  {t("council.start.pickEach")}
+                </Text>
+              )}
+              <CouncilProblem error={call.error} />
+            </>
+          }
         >
-          {t("council.start.go")}
-        </Button>
-        <CouncilProblem error={call.error} />
+          <Button fullWidth loading={call.pending} disabled={!isPicked} onClick={() => { void call.run(() => onStart(requests, settings)); }}>
+            {t("council.start.go")}
+          </Button>
+        </DialogFooter>
       </Stack>
     </Dialog>
   );

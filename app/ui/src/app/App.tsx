@@ -23,6 +23,7 @@ import { ShiftTargetProvider } from "@shared/approval/shift-target";
 import { CatalogProvider } from "@shared/catalog/context";
 import { ChatPanelProvider } from "@shared/chat/panel";
 import { LiveCards } from "@shared/decisions/LiveCards";
+import { RecordFileProvider } from "@shared/records/RecordFileWindow";
 
 /** How often a read that never reached the server is asked again, and how long after. An answer, whatever it says, stands. */
 const LOST_READ = { times: 3, waitMs: 1000 } as const;
@@ -61,7 +62,9 @@ export const App = () => (
                   <LiveCards />
                   <ShiftTargetProvider value={ShiftTarget}>
                     <AppPagesContext value={isAppPage}>
-                      <RouterProvider router={router} />
+                      <RecordFileProvider>
+                        <RouterProvider router={router} />
+                      </RecordFileProvider>
                     </AppPagesContext>
                   </ShiftTargetProvider>
                   <ConnectionNotice />

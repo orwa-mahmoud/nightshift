@@ -37,12 +37,30 @@ describe("the app behind the page stops and comes back", () => {
     vi.stubGlobal("navigator", Object.assign(Object.create(navigator) as Navigator, { clipboard: { writeText: (text: string) => { copied.push(text); return Promise.resolve(); } } }));
     stubFetch((request) => {
       if (app === "stopped") throw new TypeError("Failed to fetch");
-      if (app === "restarted") return Response.json({ error: ERROR_CODES.unauthorized }, { status: HTTP_STATUS.unauthorized });
       if (request.url === START_PATHS.command) return Response.json({ command: "npx nightshift-agents" });
+      if (app === "restarted") return Response.json({ error: ERROR_CODES.unauthorized }, { status: HTTP_STATUS.unauthorized });
       return Response.json({ words: app.says });
     });
   });
   afterEach(() => { vi.unstubAllGlobals(); });
+
+  it("gives a browser that never signed in the command that signs it in, to copy", async () => {
+    app = "restarted";
+    renderWithProviders(
+      <>
+        <LiveUpdates />
+        <Reader />
+        <ConnectionNotice />
+      </>,
+    );
+    await screen.findByText("This browser is not signed in");
+    expect(await screen.findByText("npx nightshift-agents")).toBeVisible();
+    screen.getByRole("button", { name: "Copy" }).click();
+    await waitFor(() => { expect(copied).toEqual(["npx nightshift-agents"]); });
+
+    app = { says: "signed in" };
+    await waitFor(() => { expect(screen.queryByRole("alert")).toBeNull(); }, { timeout: 5000 });
+  });
 
   it("says so once, keeps what the page showed, and reads everything again by itself", async () => {
     renderWithProviders(
