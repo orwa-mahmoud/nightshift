@@ -75,6 +75,10 @@ stopped. Its reason is marked open (weak or out of date), conditional (true only
 holds) or closed (clear and proven). Only a closed reason stops a new try: the agent proposes such an
 option again only with new evidence, named next to the original reason.
 
+Before the first approach for a question, the agent searches what earlier shifts and plans of the project
+decided, tried and rejected on it, the condensed history included, reads only what touches the question, and
+tells you what it found.
+
 ## Stress-test the plan
 
 When you enter the room, the agent asks once what you want to plan and whether you want any of these

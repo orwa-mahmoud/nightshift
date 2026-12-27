@@ -123,8 +123,7 @@ is kept. Use the keys the app chose when it started this conversation. Change th
 name settles: leaving the room renames each folder to its title, and Start moves the whole folder into
 the shift. Write this plan's own
 contract and gates there from the planning conversation: its branch, what it may commit or push,
-and the checks it runs. The last shift's punch list is not this plan's contract; read an archived
-punch list only when the owner asks to reuse a decision from it. Everything this plan writes
+and the checks it runs. The last shift's contract is not this plan's. Everything this plan writes
 goes into that one folder. `ns plan rename|duplicate|delete` and `ns plan-item`, which moves an item to
 another plan, are the only ways to rearrange plans. A draft the plan takes up goes in with
 `ns draft plan <id> --plan <name>`, and something worth keeping that this plan leaves out becomes a
@@ -190,21 +189,22 @@ evidence, before ticking it".
 
 ## 4. Think with the owner
 
-This is a conversation, not a procedure: follow the owner's direction and pace.
+Follow the owner's direction and pace.
 
-- **Read before you ask or propose.** Open the files, tests and history the question touches
+- **Read before you ask.** Open the files, tests and history the question touches
   (`git log`, `git show`, `git blame` and every read-only tool are free here). Name paths and lines.
-  A question the code already answers is not one to ask the owner.
+  A question the code answers is not one to ask.
+- **Look at earlier work before you propose an approach**: what the project's shifts decided, tried and
+  rejected on it, as `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/plan/earlier-work.md` says. Say what
+  you found first; never offer a rejected approach again without naming that and what changed.
 - **Lay out real options.** For a decision that matters, give two or three options with what each
   costs and buys, then say which one you would pick and why.
-- **Draw it.** An ASCII diagram of a flow or a component boundary often settles what a paragraph
-  cannot.
-- **Ask freely**, one question at a time when the answer changes what comes next.
-- **Keep what was decided visible.** When the discussion moves on, restate the decision in one line
-  so it is not reopened by accident.
+- **Draw it.** An ASCII diagram of a flow or a boundary often settles what a paragraph cannot.
+- **Ask freely**, one question at a time when an answer changes what is next.
+- **Keep what was decided visible.** When the discussion moves on, restate the decision in one line.
 
 When the owner says "just do it" or "implement it": the room still holds. Say plainly that nothing
-can be built in this conversation while the plan room is open, and give the exits (section 7). Build
+can be built here while it is open, and give the exits (section 7). Build
 nothing through any tool, the shell included: no code written into the plans folder to copy out
 later, no scripts that change the project, and no handing the change to another conversation.
 
@@ -240,15 +240,14 @@ its threads.
 
 ## 6. Draft as you go — each write on the owner's yes
 
-Draft an item as soon as the discussion settles it, and keep going to the
-next. When the owner agrees with an item, write it as a file of its own in the plan's `items/`, run
+Draft an item as soon as the discussion settles it. When the owner agrees with an item, write it as a file of its own in the plan's `items/`, run
 `ns pages`, and say what was written; `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/plan/item-shape.md`
 gives the file's shape. When the discussion changes an item already
 written, edit it in place and say what changed. Agreement with the item itself is the yes;
 agreement with an idea is not, and nothing reaches the plan without a yes.
 
 The ready shifts are items this room can offer: run `ns catalog-index` and offer each entry that fits,
-one line with its ending. Read an entry in full only when the owner might take it. On a yes, paste its item into a file of its own in `items/`, and write into `## Gates` what
+one line with its ending. Read one in full only when the owner might take it. On a yes, paste its item into a file of its own in `items/`, and write into `## Gates` what
 the entry says to write there. A closing item is pasted last, so the plan shows it.
 
 Keep the plan's notes in a `## Plan` section at the end of `contract.md`, written with its first item and
@@ -324,8 +323,7 @@ item's receipt should take a shape other than the shift's.
   item must wait for others the list order does not show, say so in one line of it, "after
   item 3" or "after items 4 to 7"; the shift is reminded of it, and of what is still open, when it starts.
 - **Done is acceptance, not activity.** Each WHEN/THEN states behaviour someone could observe and a
-  test could fail on. "Tests pass" or "it works" is not a scenario. A plan that already words its
-  items its own way keeps its wording.
+  test could fail on. "Tests pass" is not a scenario. A plan that words its items its own way keeps it.
 - **The item shape is a punch list's**: one box under the item's title, everything else plain
   bullets, never a second checkbox — it would count as an open item of its own. `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/plan/item-shape.md` shows it.
 - **Size it from the owner's history.** Once the list is nearly complete, or when the owner asks, run

@@ -69,7 +69,8 @@ Reading and answering changes nothing. Do what the feature does only when the ow
   decisions and snags of no one shift makes `Cleanup <date>`; a name the owner gives is used as given. → `ns plan --help`, `ns plan-new --help`,
   `ns plan-settings --help`, app: a project's Plans
 - **plan-room** — Designs the work in a conversation where nothing can be built: options, edge cases, risks, order,
-  and a discussion that survives closing the chat. → skill plan, docs plan-room.md
+  and a discussion that survives closing the chat. It first looks at what earlier shifts decided, tried and
+  rejected on the question. → skill plan, docs plan-room.md
 - **move-items** — Moves or copies one item from a plan into another plan, with all its lines.
   → `ns plan-item --help`
 - **saved-items** — An item worth using again is saved once, for the owner in every project or for the team, and
@@ -167,7 +168,8 @@ Reading and answering changes nothing. Do what the feature does only when the ow
 ## Decisions and questions
 
 - **parked-decisions** — A question only the owner can answer is written down with the default the shift used, so
-  work goes on. Approve, reject, answer, put off or turn it into work of a plan, one or many at once.
+  work goes on. Approve, reject, answer, put off or turn it into work of a plan, one or many at once. An answer
+  given while the shift is open is carried out by that shift.
   → `ns decide --help`, ref shift/park-and-draft.md, app: Decisions
 - **ask-live** — Puts such a question on the owner's screen in the app, with any agent, or on their phone, with Claude
   Code and its Remote Control, and waits a set time before the default holds.
