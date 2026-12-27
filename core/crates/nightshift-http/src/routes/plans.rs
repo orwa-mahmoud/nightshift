@@ -12,10 +12,11 @@ use nightshift_application::host_registry;
 use nightshift_domain::assignment_places::{self, Assigned, Written};
 use nightshift_domain::competition::{Pace, Plan as Competition};
 use nightshift_domain::plan_edit;
-use nightshift_domain::plan_records::{Decision, HostSeat, Plan, RoleSeat};
+use nightshift_domain::plan_records::{self, Decision, HostSeat, Plan, RoleSeat};
 use nightshift_domain::repositories;
 use nightshift_domain::rule_effect::{Names, Need};
 use nightshift_domain::rule_schema::Field;
+use nightshift_domain::team;
 use nightshift_domain::worker_choice::name_ok;
 use nightshift_infra::cast;
 use nightshift_infra::record_index::{Query, Sort};
@@ -121,9 +122,36 @@ fn competition_json(c: &Competition, reads: &Reads) -> Value {
     })
 }
 
-fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
+/// Whether a word names an agent in the project, a custom worker included.
+fn known_in(project: &Path) -> impl Fn(&str) -> bool {
     let site = nightshift_infra::site::Site::open(project, None).ok();
-    let known = |name: &str| site.as_ref().is_some_and(|site| cast::known(site, name));
+    move |name| site.as_ref().is_some_and(|site| cast::known(site, name))
+}
+
+/// Who a punch list plans to work: its Coordinator and Builders, the roles it gives every item, and
+/// those each item names itself.
+pub(super) fn planned_json(project: &Path, punch: &str) -> Value {
+    let known = known_in(project);
+    let reads = |words: &str, needs_agent: bool| {
+        assignment_places::written_json(words, &known, &name_ok, needs_agent)
+    };
+    let list = plan_records::plan("", punch, None);
+    let team = team::as_written(punch, &known, &name_ok);
+    json!({
+        "coordinator": team["coordinator"],
+        "builders": team["builders"],
+        "roles": roles_json(&Written::by_plan(&list), &reads),
+        "items": list.items.iter().map(|i| {
+            let mut own = roles_json(&Written::by_item(i), &reads);
+            own["id"] = json!(i.id);
+            own["competition"] = json!(i.competition.as_ref().map(|c| competition_json(c, &reads)));
+            own
+        }).collect::<Vec<_>>(),
+    })
+}
+
+fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
+    let known = known_in(project);
     let reads = |words: &str, needs_agent: bool| {
         assignment_places::written_json(words, &known, &name_ok, needs_agent)
     };

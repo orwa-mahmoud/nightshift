@@ -226,6 +226,21 @@ impl Shift {
     }
 }
 
+/// The text of the shift's punch list. None when it has none, or when it cannot be read, which is
+/// logged.
+#[must_use]
+pub fn punch_text(project: &Path, shift: &Shift) -> Option<String> {
+    let file = project.join(shift.punch_list.as_ref()?);
+    std::fs::read_to_string(&file)
+        .map_err(|e| {
+            eprintln!(
+                "ns ui: the punch list {} could not be read: {e:?}",
+                file.display()
+            );
+        })
+        .ok()
+}
+
 /// The names of the parts the shift's items may carry beyond the ones every item can: those the
 /// plan item template they were written by adds. None when there is no template, or when it cannot
 /// be read, which is logged and leaves those lines with the rest of what the item says.

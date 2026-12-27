@@ -1,8 +1,11 @@
 import { classNames } from "@core/class-names";
 import { UnstyledButton } from "@mantine/core";
-import { IconAlertTriangle } from "@tabler/icons-react";
+import { IconAlertTriangle, type TablerIcon } from "@tabler/icons-react";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import classes from "./record-sections.module.css";
+
+/** The icon of a section in the list. */
+export const partIcon = (Icon: TablerIcon) => <Icon size={16} aria-hidden />;
 
 /** One section of a long record, and how the list beside it names it. */
 export interface RecordSectionEntry {

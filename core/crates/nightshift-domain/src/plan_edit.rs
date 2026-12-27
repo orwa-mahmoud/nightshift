@@ -960,6 +960,7 @@ mod tests {
             "  - Keep the heading.",
             "  - Cause: the export drops it.",
             "  - Builder: codex",
+            "  - Repositories: api",
             "  - **risk:** an old reader",
             "    - still looks for it",
             "  - Done when:",
@@ -986,7 +987,7 @@ mod tests {
                     "an old reader\n- still looks for it".to_owned()
                 ),
                 (Part::Verify, "`npm test`".to_owned()),
-                (Part::Setup, "- Builder: codex".to_owned()),
+                (Part::Setup, "- Repositories: api".to_owned()),
             ]
         );
         assert_eq!(item_sections(&[], &own), []);

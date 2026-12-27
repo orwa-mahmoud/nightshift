@@ -31,12 +31,12 @@ export const ShiftReader = ({ open, onOpen, ...from }: ItemWindowProps & Readonl
     }));
     return <RecordReader projectId={projectId} entries={entries} openKey={open.id} onOpen={(id) => { onOpen(id === null ? null : { ...open, id }); }} />;
   }
-  const tab = open?.tab ?? ITEM_TABS.overview;
+  const tab = open?.tab ?? ITEM_TABS.plan;
   const item = shift.items.find((candidate) => candidate.id === open?.id);
   /** The file the open tab is drawn from: the shift's list, its log of findings, or the item's receipt. */
   const fileOf = (receiptId: string | null): string | null => {
     if (tab === ITEM_TABS.findings) return shift.snags?.path ?? null;
-    if (tab === ITEM_TABS.overview) return shift.punchList ?? null;
+    if (tab === ITEM_TABS.plan) return shift.punchList ?? null;
     return tab === ITEM_TABS.decisions ? null : (shift.receipts.find((receipt) => receipt.id === receiptId)?.path ?? null);
   };
   const entries = shift.items.map((each): RecordEntry => ({

@@ -1,3 +1,4 @@
+import { REVIEW_CHOICES } from "@contracts/plans";
 import type { ShiftDetail } from "@contracts/shifts";
 import { ITEM_SECTIONS, ITEM_STATES, RECEIPT_KINDS, SHIFT_PLACES, SHIFT_STATES } from "@contracts/shifts";
 import { TIMELINE_KINDS } from "@contracts/timeline";
@@ -91,6 +92,15 @@ const asked: ShiftDetail = {
   ...finished,
   id: "asked",
   open: 1,
+  planned: {
+    coordinator: null,
+    builders: null,
+    roles: { builder: null, review: { host: "codex" }, fallback: [] },
+    items: [
+      { id: one?.id ?? null, builder: { host: "cursor", model: "grok" }, review: null, fallback: [{ host: "claude" }, { host: "codex" }], competition: null },
+      { id: "d3dd", builder: null, review: REVIEW_CHOICES.none, fallback: [], competition: { count: 2, pace: "together", groupSize: null, paceWords: "all at once", candidates: [{ host: "claude" }, { host: "cursor" }], judge: { person: true, coordinator: false, agents: [{ host: "codex" }] }, strategy: "majority", unworkable: null } },
+    ],
+  },
   items: one === undefined ? [] : [
     {
       ...one,
@@ -198,17 +208,33 @@ describe("a shift's lists as cards and as a table", () => {
     start("/projects/p1/shifts/asked");
     await userEvent.click(await screen.findByRole("button", { name: "Write it for Harbor export." }));
     const item = await screen.findByTestId("item-view");
-    for (const fact of ["Done", "Coordinator · Claude Opus 5.6", "Dec 25, 2026", "2 min", "18.2M tokens"]) expect(item).toHaveTextContent(fact);
+    for (const fact of ["Done", "Dec 25, 2026", "2 min", "18.2M tokens"]) expect(item).toHaveTextContent(fact);
+    const parts = within(within(item).getByRole("navigation", { name: "Parts of the plan" }));
     expect(within(item).getByRole("region", { name: "What to build" })).toHaveTextContent("Keep the heading.");
+    expect(within(item).queryByRole("region", { name: "Risk" })).toBeNull();
+    await userEvent.click(parts.getByRole("button", { name: "Risk" }));
     expect(within(item).getByRole("region", { name: "Risk" })).toHaveTextContent("An old reader looks for it.");
+    expect(within(item).queryByRole("region", { name: "What to build" })).toBeNull();
+    await userEvent.click(parts.getByRole("button", { name: "How it is checked" }));
     expect(within(item).getByRole("region", { name: "How it is checked" })).toHaveTextContent("npm test");
+    await userEvent.click(parts.getByRole("button", { name: "Done when" }));
     // The receipt answers the first of the two and says nothing of the other.
     await waitFor(() => { expect(within(item).getAllByTestId("receipt-criterion").map((line) => line.dataset.answer)).toEqual(["met", "not-checked"]); });
 
     await userEvent.click(screen.getByRole("button", { name: "Receipt" }));
     expect(await screen.findByTestId("receipt-view")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Overview" }));
+    await userEvent.click(screen.getByRole("button", { name: "Plan" }));
     expect(await screen.findByTestId("item-view")).toHaveTextContent("Keep the heading.");
+  });
+
+  it("shows who the plan has build, take over, judge and review an item, and which line is the shift's own", async () => {
+    start("/projects/p1/shifts/asked");
+    const roles = async () => (await within(await screen.findByTestId("item-view")).findAllByTestId("planned-role")).map((role) => role.parentElement?.parentElement?.textContent);
+    await userEvent.click(await screen.findByRole("button", { name: "Write it for Harbor export." }));
+    expect(await roles()).toEqual(["Buildercursor · grok", "Stand-insclaudecodex", "ReviewercodexFor every item of the shift"]);
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(await screen.findByRole("button", { name: "Name its file." }));
+    expect(await roles()).toEqual(["Candidatesclaudecursor2, all at once", "JudgescodexYouMajority vote", "ReviewerNo review"]);
   });
 
   it("says that an item has not started, and still opens what it asks for", async () => {

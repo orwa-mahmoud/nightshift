@@ -203,6 +203,9 @@ fn detail(
     if let (Value::Object(o), Value::Object(m)) = (&mut out, more) {
         o.extend(m);
     }
+    if let Some(punch) = shifts::punch_text(project, shift) {
+        out["planned"] = super::plans::planned_json(project, &punch);
+    }
     if let Some(at) = shift_actions::deadline(project, shift) {
         out["deadline"] = json!(utc_text(at));
     }

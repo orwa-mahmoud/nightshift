@@ -32,6 +32,12 @@
     "since": "自 {{time}} 起"
   },
   "itemView": {
+    "who": "由谁执行",
+    "list": "计划的各部分",
+    "forAll": "适用于本班次的每个条目",
+    "candidates": "候选方案",
+    "you": "你",
+    "pace": "{{count}} 个，{{pace}}",
     "done": "完成标准",
     "setup": "执行方式",
     "titleOnly": "列表中此条目只有标题。"
@@ -39,7 +45,7 @@
   "itemWindow": {
     "label": "关于这个条目",
     "tabs": {
-      "overview": "概览",
+      "plan": "计划",
       "receipt": "回执",
       "evidence": "证据",
       "decisions": "决定",

@@ -32,6 +32,12 @@
     "since": "since {{time}}"
   },
   "itemView": {
+    "who": "Who works on it",
+    "list": "Parts of the plan",
+    "forAll": "For every item of the shift",
+    "candidates": "Candidates",
+    "you": "You",
+    "pace": "{{count}}, {{pace}}",
     "done": "Done when",
     "setup": "How it is worked",
     "titleOnly": "The list gives this item no more than its title."
@@ -39,7 +45,7 @@
   "itemWindow": {
     "label": "About this item",
     "tabs": {
-      "overview": "Overview",
+      "plan": "Plan",
       "receipt": "Receipt",
       "evidence": "Evidence",
       "decisions": "Decisions",

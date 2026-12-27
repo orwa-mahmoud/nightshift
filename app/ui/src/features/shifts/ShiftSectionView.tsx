@@ -64,7 +64,7 @@ export const ShiftSectionView = ({ section, projectId, shift, night, timeline, c
   );
   return (
     <>
-      {section === SECTIONS.items && <ItemCards projectId={projectId} shift={shift} work={work} cast={cast} timeline={timeline.data} pace={pace} {...lists} onOpen={(id) => { onOpenItem(id, ITEM_TABS.overview); }} />}
+      {section === SECTIONS.items && <ItemCards projectId={projectId} shift={shift} work={work} cast={cast} timeline={timeline.data} pace={pace} {...lists} onOpen={(id) => { onOpenItem(id, ITEM_TABS.plan); }} />}
       {section === SECTIONS.items && <Competitions projectId={projectId} shift={shift} />}
       {section === SECTIONS.timeline && (
         <Stack gap="md">

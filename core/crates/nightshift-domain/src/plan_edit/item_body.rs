@@ -42,6 +42,10 @@ static KEPT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^- (?:Builder|Worker|Review|Fallback|Priority|Repositories):").expect("compiles")
 });
 
+/// A line that says who works an item.
+static WHO_WORKS: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^- (?:Builder|Worker|Review|Fallback):").expect("compiles"));
+
 /// A part a plan item template lists under its `Parts` heading, by its name in bold.
 static TEMPLATE_PART: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[-*] \*\*([^*]+?)\*\*").expect("compiles"));
@@ -365,7 +369,7 @@ pub enum Part {
     Verify,
     Evidence,
     Commit,
-    /// The lines that say who works it and where.
+    /// The lines that say where it is worked and how urgent it is.
     Setup,
 }
 
@@ -391,6 +395,12 @@ pub struct Section {
     pub text: String,
 }
 
+/// Whether a bullet says who builds, reviews, judges or takes over.
+fn names_who_works(bullet: &Bullet) -> bool {
+    let line = &bullet.lines[0];
+    bullet.kind == Kind::Kept && (WHO_WORKS.is_match(line) || competition::is_line(line))
+}
+
 /// Which section a bullet belongs to and what it adds there; `own` are the names of the parts the
 /// item's template adds.
 fn sectioned(bullet: &Bullet, own: &[String]) -> (Part, String) {
@@ -410,15 +420,15 @@ fn sectioned(bullet: &Bullet, own: &[String]) -> (Part, String) {
 }
 
 /// An item as its sections, in the order it writes them, each once, with what to build first and
-/// who works it last. `own` are the names of the parts its template adds; a line under any other
+/// where it is worked last. `own` are the names of the parts its template adds; a line under any other
 /// name is part of what to build. Numbered `Done when:` criteria are left out: they are read on
-/// their own.
+/// their own, and so are the lines that say who works it.
 #[must_use]
 pub fn item_sections(body: &[String], own: &[String]) -> Vec<Section> {
     let mut out: Vec<Section> = Vec::new();
     for bullet in bullets(body) {
         let lines: Vec<&str> = bullet.lines.iter().map(String::as_str).collect();
-        if !done_criteria::in_body(&lines).is_empty() {
+        if !done_criteria::in_body(&lines).is_empty() || names_who_works(&bullet) {
             continue;
         }
         let (part, text) = sectioned(&bullet, own);

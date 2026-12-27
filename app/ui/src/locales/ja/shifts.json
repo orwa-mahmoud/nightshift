@@ -32,6 +32,12 @@
     "since": "{{time}} から"
   },
   "itemView": {
+    "who": "担当",
+    "list": "計画の各部分",
+    "forAll": "シフトの全項目に共通",
+    "candidates": "候補",
+    "you": "あなた",
+    "pace": "{{count}} 件、{{pace}}",
     "done": "完了の条件",
     "setup": "作業の進め方",
     "titleOnly": "リストにはこの項目のタイトルしかありません。"
@@ -39,7 +45,7 @@
   "itemWindow": {
     "label": "この項目について",
     "tabs": {
-      "overview": "概要",
+      "plan": "計画",
       "receipt": "レシート",
       "evidence": "証拠",
       "decisions": "判断",

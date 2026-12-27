@@ -27,7 +27,7 @@ import { ShiftDecisionCards, type ShiftDecisions } from "./shift-decisions";
 import { Snags } from "./shift-records";
 
 const TAB_ICONS: Readonly<Record<ItemTab, ReactNode>> = {
-  [ITEM_TABS.overview]: <IconListDetails size={16} />,
+  [ITEM_TABS.plan]: <IconListDetails size={16} />,
   [ITEM_TABS.receipt]: <IconReceipt size={16} />,
   [ITEM_TABS.evidence]: <IconPaperclip size={16} />,
   [ITEM_TABS.decisions]: <IconGavel size={16} />,
@@ -75,7 +75,7 @@ export const ItemTabs = ({ item, tab, onTab, ...from }: ItemWindowProps & Readon
   const { parts, evidence, decisionIds, findings, checks } = useItemRecords(from, item);
   const noReceipt = item.receiptId === null;
   const about: Readonly<Record<ItemTab, Pick<RecordTab<ItemTab>, "empty" | "count" | "warns">>> = {
-    [ITEM_TABS.overview]: { empty: false },
+    [ITEM_TABS.plan]: { empty: false },
     [ITEM_TABS.receipt]: { empty: noReceipt },
     [ITEM_TABS.evidence]: { empty: !evidence.has && (noReceipt || parts !== undefined), count: evidence.files.length, warns: evidence.missing },
     [ITEM_TABS.decisions]: { empty: decisionIds.size === 0, count: decisionIds.size },
@@ -94,7 +94,7 @@ export const ItemWindow = ({ item, tab, ...from }: ItemWindowProps & Readonly<{ 
   const { projectId, shift, timeline, decisions, onOpenReceipt, onOpenDecision, onFullDecision } = from;
   const { receipt, parts, context, evidence, decisionIds, findings, checks } = useItemRecords(from, item);
   const { receiptId } = item;
-  const nothing = (tabWithout: Exclude<ItemTab, "overview" | "evidence">) => <StateView state={{ kind: "empty", message: tabWithout === ITEM_TABS.receipt ? t("floor.noReceipt") : t(`itemWindow.none.${tabWithout}`) }} />;
+  const nothing = (tabWithout: Exclude<ItemTab, "plan" | "evidence">) => <StateView state={{ kind: "empty", message: tabWithout === ITEM_TABS.receipt ? t("floor.noReceipt") : t(`itemWindow.none.${tabWithout}`) }} />;
   /** A tab drawn from the receipt, once it is read. */
   const fromReceipt = (drawn: () => ReactNode, without: ReactNode) =>
     receiptId === null ? without : (
@@ -103,7 +103,7 @@ export const ItemWindow = ({ item, tab, ...from }: ItemWindowProps & Readonly<{ 
       </QueryState>
     );
   const drawTab: Readonly<Record<ItemTab, () => ReactNode>> = {
-    [ITEM_TABS.overview]: () => <ItemView projectId={projectId} shift={shift} item={item} timeline={timeline} />,
+    [ITEM_TABS.plan]: () => <ItemView projectId={projectId} shift={shift} item={item} timeline={timeline} />,
     [ITEM_TABS.receipt]: () => fromReceipt(() => receipt.data !== undefined && <ReceiptView projectId={projectId} shiftId={shift.id} receipt={receipt.data} shift={shift} onOpenReceipt={onOpenReceipt} inItem />, nothing(ITEM_TABS.receipt)),
     [ITEM_TABS.evidence]: () => {
       const shown = <ItemEvidence projectId={projectId} shift={shift} item={item} evidence={evidence} parts={parts} context={context} />;

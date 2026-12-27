@@ -140,7 +140,7 @@ export const ShiftPage = () => {
   };
   const itemOf = useCallback((decision: ProjectDecision) => {
     const itemId = itemOfDecision.get(decision.id);
-    return itemId === undefined ? undefined : () => { openItem(itemId, ITEM_TABS.overview); };
+    return itemId === undefined ? undefined : () => { openItem(itemId, ITEM_TABS.plan); };
   }, [itemOfDecision, openItem]);
   const openDecisionFull = openOr(openFull);
   // An earlier id of a filed shift answers with the one it has now, and the address follows it.
@@ -152,7 +152,7 @@ export const ShiftPage = () => {
     if (data === undefined) return NAMED.unread;
     if (kind === DESTINATION_KINDS.item) {
       if (!data.items.some((item) => item.id === id)) return NAMED.unread;
-      openItem(id, ITEM_TABS.overview);
+      openItem(id, ITEM_TABS.plan);
       return NAMED.opened;
     }
     if (kind !== DESTINATION_KINDS.receipt) return NAMED.unread;

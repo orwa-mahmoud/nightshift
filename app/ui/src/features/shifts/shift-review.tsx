@@ -49,7 +49,7 @@ const FindingCard = ({ projectId, shift, finding, onOpenReceipt, onOpenItem }: R
   const item = shift.items.find((candidate) => candidate.id === finding.itemId);
   const opens = (): (() => void) | undefined => {
     if (receiptId !== null) return () => { onOpenReceipt(receiptId); };
-    return item === undefined ? undefined : () => { onOpenItem(item.id, ITEM_TABS.overview); };
+    return item === undefined ? undefined : () => { onOpenItem(item.id, ITEM_TABS.plan); };
   };
   return (
     <ListCard onOpen={opens()} data-testid="shift-finding" data-kind={finding.kind} data-record={receiptId ?? ""}>

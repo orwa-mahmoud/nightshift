@@ -23,12 +23,6 @@
   padding: 6px;
 }
 
-/* What is known of the record, one fact under the other. */
-.facts {
-  gap: var(--mantine-spacing-md);
-  padding: var(--mantine-spacing-md);
-}
-
 .pick {
   display: flex;
   flex: none;
@@ -100,11 +94,6 @@
     position: static;
     flex-direction: row;
     max-height: none;
-  }
-
-  .facts {
-    flex-wrap: wrap;
-    gap: var(--mantine-spacing-xs) var(--mantine-spacing-xl);
   }
 
   .list {

@@ -272,6 +272,13 @@ describe("runs over HTTP", () => {
     const initial = await readFile(punchList, "utf8");
     await writeFile(punchList, initial.replace("- [ ] Leave the running shift", "- [x] Leave the running shift"));
     expect(await read()).toMatchObject({ open: 0, ticked: 2, openItemId: null });
+
+    const [title = "", ...rest] = initial.split("\n");
+    await writeFile(punchList, [title, "- Review: codex", ...rest].join("\n").replace(/(- \[ \] Leave the running shift[^\n]*)/u, "$1\n  - Builder: cursor model grok\n  - Fallback: claude; codex"));
+    const { planned, items } = await read();
+    expect(planned?.roles).toEqual({ builder: null, review: { host: "codex" }, fallback: [] });
+    expect(planned?.items[1]).toEqual({ id: "r0un", builder: { host: "cursor", model: "grok" }, review: null, fallback: [{ host: "claude" }, { host: "codex" }], competition: null });
+    expect(items[1]?.sections?.map(({ part }) => part)).toEqual([ITEM_SECTIONS.what]);
   });
 
   it("tells a live subscriber when a run changes, and the next read has the change", async () => {

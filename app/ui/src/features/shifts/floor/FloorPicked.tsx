@@ -46,7 +46,7 @@ const agentPageOf = (agents: ShiftDetail["agents"], worker: FloorWorker | undefi
 /** What the reader shows: what it stepped to from the picked station's own item, else that item. */
 const shownRecordOf = (pickedId: string | null, stepped: { readonly from: string; readonly to: OpenRecord } | null): OpenRecord | null => {
   if (pickedId === null) return null;
-  return stepped?.from === pickedId ? stepped.to : { kind: OPEN_KINDS.item, id: pickedId, tab: ITEM_TABS.overview };
+  return stepped?.from === pickedId ? stepped.to : { kind: OPEN_KINDS.item, id: pickedId, tab: ITEM_TABS.plan };
 };
 
 /** The worker picked, as it stood on the floor then: what is open for it stays when the worker leaves. */

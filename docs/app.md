@@ -49,9 +49,10 @@ its findings are open. A shift's page has its items, receipts, decisions, messag
 timeline, [what it uses of the
 computer](#what-a-shift-uses-of-the-computer), and **Stop the shift**. **Evidence** shows every picture, clip and
 other file the shift kept, under the item it belongs to, a before and after beside each other.
-An item opens as its list asks for it, each section under its own name, with those your [plan item
-template](knobs.md#catalogs) adds, and says whether it has not started, runs or is done. It leads to its
-receipt, which says what was done, and the receipt leads back.
+An item opens at its **Plan**: what its list asks for, each section under its own name, with those your
+[plan item template](knobs.md#catalogs) adds, and who the plan has build, review, judge and take over the
+item. It says whether the item has not started, runs or is done. It leads to its receipt, which says what was
+done, and the receipt leads back.
 
 In **Shifts** and **Archive**, a shift's card and table row say when it started and, once it no longer runs,
 when one of its agents last worked on it. A shift that never started shows neither. The sort button orders

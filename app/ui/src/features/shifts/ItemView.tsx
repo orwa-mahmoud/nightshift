@@ -1,8 +1,7 @@
-import { CRITERION_ANSWERS, ITEM_SECTIONS, type ItemSection, type ShiftDetail, type ShiftItem } from "@contracts/shifts";
+import { CRITERION_ANSWERS, ITEM_SECTIONS, type ItemSection, type ItemSectionPart, type ShiftDetail, type ShiftItem } from "@contracts/shifts";
 import type { TimelineResponse } from "@contracts/timeline";
-import { classNames } from "@core/class-names";
 import { NAMESPACES } from "@core/constants";
-import { Stack, Text } from "@mantine/core";
+import { Group, Paper, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { Blocks } from "@shared/markdown/Blocks";
 import { parseBlocks } from "@shared/markdown/parse";
@@ -11,12 +10,14 @@ import { recordLinks } from "@shared/records/paths";
 import { answeredCriteria, criteriaSection, receiptParts } from "@shared/records/receipt-parts";
 import { CriteriaList } from "@shared/records/ReceiptSections";
 import { Fact, RecordPart } from "@shared/records/RecordPart";
+import { partIcon, type RecordSectionEntry, RecordSections } from "@shared/records/RecordSections";
+import { IconAdjustments, IconAlignLeft, IconChecks, IconGitCommit, IconListDetails, IconPaperclip, IconTarget, IconUsers, type TablerIcon } from "@tabler/icons-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useItemFacts } from "./item-facts";
 import { ItemStanding } from "./ItemStanding";
-import classes from "@shared/records/record-sections.module.css";
 import { movedItems } from "./moved-work";
+import { PlannedRoles, usePlannedRoles } from "./PlannedAgents";
 import { useShiftNight } from "./use-shift-night";
 
 interface Props {
@@ -26,26 +27,37 @@ interface Props {
   readonly timeline: TimelineResponse | undefined;
 }
 
-/** How the item stands, who worked it, when, for how long and with how many tokens. */
-const Facts = ({ projectId, shift, item, timeline }: Props) => {
+/** The icon each section has in the list. */
+const SECTION_ICONS: Readonly<Record<ItemSectionPart, TablerIcon>> = {
+  [ITEM_SECTIONS.what]: IconListDetails,
+  [ITEM_SECTIONS.own]: IconAlignLeft,
+  [ITEM_SECTIONS.verify]: IconChecks,
+  [ITEM_SECTIONS.evidence]: IconPaperclip,
+  [ITEM_SECTIONS.commit]: IconGitCommit,
+  [ITEM_SECTIONS.setup]: IconAdjustments,
+};
+
+/** How the item stands, when it was worked, for how long and with how many tokens. */
+const Standing = ({ projectId, shift, item, timeline }: Props) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   const { pace, cast, work } = useShiftNight(shift, timeline);
-  const { who, working, started, startedAt, endedAt, time, tokens } = useItemFacts({ shift, work, pace, cast })(item);
+  const { working, started, startedAt, endedAt, time, tokens } = useItemFacts({ shift, work, pace, cast })(item);
   const facts = [
-    { label: t("receipt.agents"), said: who },
     { label: t("listColumns.started"), said: startedAt === undefined ? "" : format.dateTime(startedAt) },
     { label: t("listColumns.ended"), said: endedAt === undefined ? "" : format.dateTime(endedAt) },
     { label: t("listColumns.time"), said: time },
     { label: t("listColumns.usage"), said: tokens === undefined ? "" : t("receiptCard.usage", { tokens: format.compact(tokens) }) },
   ].filter(({ said }) => said !== "");
   return (
-    <aside className={classNames(classes.side, classes.facts)} aria-label={t("itemWindow.label")}>
-      <Fact label={t("listColumns.state")}>
-        <ItemStanding projectId={projectId} item={item} draft={movedItems(shift).get(item.id)} working={working} started={started} size="sm" />
-      </Fact>
-      {facts.map(({ label, said }) => <Fact key={label} label={label}>{said}</Fact>)}
-    </aside>
+    <Paper withBorder radius="md" p="md" component="section" aria-label={t("itemWindow.label")}>
+      <Group gap="xl" align="flex-start" style={{ rowGap: "var(--mantine-spacing-xs)" }}>
+        <Fact label={t("listColumns.state")}>
+          <ItemStanding projectId={projectId} item={item} draft={movedItems(shift).get(item.id)} working={working} started={started} size="sm" />
+        </Fact>
+        {facts.map(({ label, said }) => <Fact key={label} label={label}>{said}</Fact>)}
+      </Group>
+    </Paper>
   );
 };
 
@@ -70,32 +82,43 @@ const DoneWhen = ({ projectId, shift, item }: Pick<Props, "projectId" | "shift" 
   );
 };
 
-/** One item of a shift as its list asks for it: how it stands, then each section under its own name, those its template adds included. */
+/** One item of a shift as it was planned: how it stands, then one section at a time, those its template adds included. */
 export const ItemView = ({ projectId, shift, item, timeline }: Props) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const { t: tPlans } = useTranslation(NAMESPACES.plans);
   const links = useMemo(() => recordLinks(projectId, shift.punchList ?? null), [projectId, shift.punchList]);
-  const sections = item.sections ?? [];
+  const roles = usePlannedRoles(projectId, shift, item);
   const titleOf = ({ part, name }: ItemSection): string => {
     if (part === ITEM_SECTIONS.own) return name ?? "";
     return part === ITEM_SECTIONS.setup ? t("itemView.setup") : tPlans(`edit.${part}`);
   };
-  const drawn = (section: ItemSection) => (
-    <RecordPart key={`${section.part}-${section.name ?? ""}`} title={titleOf(section)} part={section.part}>
-      <Text component="div" size="sm">
-        <Blocks blocks={parseBlocks(section.text)} context={links} />
-      </Text>
-    </RecordPart>
-  );
+  const written = (item.sections ?? []).map((section) => {
+    const title = titleOf(section);
+    return {
+      key: `${section.part}-${section.name ?? ""}`,
+      part: section.part,
+      title,
+      icon: partIcon(SECTION_ICONS[section.part]),
+      content: (
+        <RecordPart title={title} part={section.part}>
+          <Text component="div" size="sm">
+            <Blocks blocks={parseBlocks(section.text)} context={links} />
+          </Text>
+        </RecordPart>
+      ),
+    };
+  });
+  const sections: readonly RecordSectionEntry[] = [
+    ...written.filter(({ part }) => part === ITEM_SECTIONS.what),
+    ...(item.criteria.length === 0 ? [] : [{ key: "done", title: t("itemView.done"), icon: partIcon(IconTarget), content: <DoneWhen projectId={projectId} shift={shift} item={item} /> }]),
+    ...(roles.length === 0 ? [] : [{ key: "who", title: t("itemView.who"), icon: partIcon(IconUsers), content: <RecordPart title={t("itemView.who")} part="who"><PlannedRoles roles={roles} /></RecordPart> }]),
+    ...written.filter(({ part }) => part !== ITEM_SECTIONS.what),
+  ];
+  const standing = <Standing projectId={projectId} shift={shift} item={item} timeline={timeline} />;
+  const titleOnly = written.length === 0 && item.criteria.length === 0 && <Text size="sm" c="dimmed">{t("itemView.titleOnly")}</Text>;
   return (
-    <div className={classes.beside} data-testid="item-view">
-      <Facts projectId={projectId} shift={shift} item={item} timeline={timeline} />
-      <div className={classes.body}>
-        {sections.filter(({ part }) => part === ITEM_SECTIONS.what).map(drawn)}
-        {item.criteria.length > 0 && <DoneWhen projectId={projectId} shift={shift} item={item} />}
-        {sections.filter(({ part }) => part !== ITEM_SECTIONS.what).map(drawn)}
-        {sections.length === 0 && item.criteria.length === 0 && <Text size="sm" c="dimmed">{t("itemView.titleOnly")}</Text>}
-      </div>
+    <div data-testid="item-view">
+      {sections.length === 0 ? <Stack gap="md">{standing}{titleOnly}</Stack> : <RecordSections label={t("itemView.list")} sections={sections} above={standing} below={titleOnly} />}
     </div>
   );
 };

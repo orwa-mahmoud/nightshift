@@ -1,6 +1,6 @@
 import type { Seat } from "./agents.js";
 import type { HealthWords } from "./health.js";
-import type { ShiftChecks } from "./plans.js";
+import type { Assignment, PlanBuilders, PlanCompetition, PlanRoles, ShiftChecks } from "./plans.js";
 import type { ItemClosing, ItemState } from "./punch-list.js";
 import { ITEM_CLOSINGS } from "./punch-list.js";
 import type { Ballot, Decider, LeaveReason, Outcome, Revisions, Strategy } from "./timeline.js";
@@ -12,7 +12,6 @@ export const SHIFT_PATHS = {
   shifts: "/api/projects/:projectId/shifts",
   /** GET `?name=`: a `BranchNameResponse`, whether a shift can start on that branch. */
   branchName: "/api/projects/:projectId/branch-name",
-  /** POST: the person leaves the project's plan room, so a shift may start. */
   shift: "/api/projects/:projectId/shifts/:shiftId",
   receipt: "/api/projects/:projectId/shifts/:shiftId/receipts/:receiptId",
   /** The commands observed for the item a receipt belongs to. */
@@ -268,7 +267,7 @@ export interface ShiftTime {
   readonly pausedSeconds: number;
 }
 
-/** The sections an item can have: what to build, one its template adds, how it is checked, what shows it, how it is committed, and who works it and where. */
+/** The sections an item can have: what to build, one its template adds, how it is checked, what shows it, how it is committed, and where it is worked. */
 export const ITEM_SECTIONS = { what: "what", own: "own", verify: "verify", evidence: "evidence", commit: "commit", setup: "setup" } as const;
 export type ItemSectionPart = (typeof ITEM_SECTIONS)[keyof typeof ITEM_SECTIONS];
 
@@ -290,10 +289,25 @@ export interface ShiftItem {
   readonly receiptId: string | null;
   /** Its definition of done as numbered criteria, in order; empty for an item written as prose. */
   readonly criteria: readonly string[];
-  /** What the list says under its line, by its sections and without its numbered criteria. Only when it says something. */
+  /** What the list says under its line, by its sections, without its numbered criteria and who works it. Only when it says something. */
   readonly sections?: readonly ItemSection[];
   /** Who the list says builds it; null when it leaves that to the Coordinator. */
   readonly builder: Seat | null;
+}
+
+/** Who an item's own lines plan to work on it. */
+export interface PlannedItem extends PlanRoles {
+  /** Null for an item with no id yet. */
+  readonly id: string | null;
+  readonly competition: PlanCompetition | null;
+}
+
+/** Who a shift's list plans to work: its Coordinator and Builders, the roles it gives every item, and those each item names itself. */
+export interface PlannedWork {
+  readonly coordinator: Assignment | null;
+  readonly builders: PlanBuilders | null;
+  readonly roles: PlanRoles;
+  readonly items: readonly PlannedItem[];
 }
 
 /** What a comment on a receipt is: a note is kept and answered by nobody, a question is answered by the agent, a request is work on the item. */
@@ -651,6 +665,8 @@ export interface ShiftDetail extends ShiftSummary {
   readonly items: readonly ShiftItem[];
   /** The file its items are in, relative to the project; left out when it has none. */
   readonly punchList?: string;
+  /** Who its list plans to work; left out when it has none. */
+  readonly planned?: PlannedWork;
   readonly receipts: readonly ReceiptLink[];
   readonly evidence: readonly EvidenceLink[];
   readonly snags: SnagLog | null;

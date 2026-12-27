@@ -13,7 +13,7 @@ import { Fragment, type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { GateChecks } from "./GateChecks";
 import { Fact, RecordPart } from "./RecordPart";
-import { type RecordSectionEntry, RecordSections } from "./RecordSections";
+import { partIcon, type RecordSectionEntry, RecordSections } from "./RecordSections";
 import { folderOf, receiptContext } from "./receipt-context";
 import type { ReceiptParts, ReceiptSectionKind, ReceiptSession } from "./receipt-parts";
 import { answeredCriteria, criteriaSection, RECEIPT_SECTIONS, receiptParts, saysNone } from "./receipt-parts";
@@ -45,8 +45,6 @@ const SECTION_ICONS: Readonly<Record<ReceiptSectionKind, TablerIcon>> = {
   outputs: IconFiles,
   parked: IconGavel,
 };
-
-const partIcon = (Icon: TablerIcon) => <Icon size={16} aria-hidden />;
 
 const SECTION_KINDS = new Map<string, ReceiptSectionKind>(Object.entries(RECEIPT_SECTIONS).map(([kind, key]) => [key, kind as ReceiptSectionKind]));
 

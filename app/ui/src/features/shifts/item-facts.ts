@@ -8,7 +8,7 @@ import { figureAt, useAgentName } from "./floor/agent-name";
 import type { Cast } from "./floor/cast";
 import { useWorkerName } from "./floor/FloorGlance";
 import { tokensOf } from "./receipt-tokens";
-import { crewOf, type ShiftPace } from "./shift-insights";
+import { coordinatorModels, type ShiftPace } from "./shift-insights";
 
 /** The chips of an item: who works on it now; once nobody does, every agent that did; before that, who it is meant for. */
 export const useChips = (shift: ShiftDetail, cast: Cast) => {
@@ -37,7 +37,7 @@ export const useChips = (shift: ShiftDetail, cast: Cast) => {
     if (item.state === ITEM_STATES.open && item.builder !== null) return [chip("planned", item.builder.model ?? null, item.builder.host)];
     // One left to the Coordinator names it where others work too; alone, it would be on every card.
     if (alone) return [];
-    const own = shift.models.find((model) => crewOf(shift)[0]?.hosts.includes(model.host));
+    const [own] = coordinatorModels(shift);
     return own === undefined ? [] : [chip("planned", own.model, own.host)];
   };
 };
