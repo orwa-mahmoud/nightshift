@@ -11,7 +11,7 @@ use nightshift_domain::review_page::{self, Page, FINDINGS};
 use crate::site::Site;
 
 /// The folder inside a receipt's folder that holds the pages of its item's reviews.
-pub const FOLDER: &str = "reviews";
+const FOLDER: &str = "reviews";
 /// What a page's name opens with, before its number.
 const PAGE: &str = "review-";
 

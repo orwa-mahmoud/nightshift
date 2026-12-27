@@ -11,7 +11,7 @@ use nightshift_domain::receipts_index::{span_facts, workers_cell};
 use nightshift_domain::shift_history::last_recorded_work;
 use nightshift_domain::shift_records::{self as records, ShiftItem, Tokens};
 use nightshift_infra::receipt_ledger;
-use nightshift_infra::{record_files, review_record, shift_records};
+use nightshift_infra::{record_files, shift_records};
 
 use crate::app::contract::value;
 use crate::app::records::{in_folder, relative, text, unreadable, RecordError};
@@ -178,12 +178,11 @@ pub(super) fn receipts_of(
     Ok(out)
 }
 
-/// Whether `file`, in a receipt's `folder`, is a page Nightshift writes there itself: what ran for
-/// the item, or a review of it. The receipt shows those as parts of its own.
+/// Whether `file`, in a receipt's `folder`, is the page Nightshift writes there of what ran for the
+/// item. The receipt shows it as a part of its own.
 fn is_own_page(folder: &Path, file: &Path) -> bool {
-    file.strip_prefix(folder).is_ok_and(|inside| {
-        inside == Path::new(observed::PAGE) || inside.starts_with(review_record::FOLDER)
-    })
+    file.strip_prefix(folder)
+        .is_ok_and(|inside| inside == Path::new(observed::PAGE))
 }
 
 /// The files a shift kept as evidence, under its receipts' folders and its evidence folder, and the
