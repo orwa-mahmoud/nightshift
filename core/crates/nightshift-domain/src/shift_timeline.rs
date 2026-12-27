@@ -1,8 +1,9 @@
 //! One shift's moments in the order they happened, read from its records: the shift log, the
 //! usage marks, pauses and resumes, the receipts' and ledgers' sessions, the decisions, the
 //! agents' results, the morning pages and the end marker. Two files that record one fact within a
-//! minute of each other give one moment, at the earliest time either names. An agent's moments name what
-//! it is there for (to build, review or judge), and an item names the items it comes after.
+//! minute of each other give one moment, at the earliest time either names; an agent that goes on in
+//! between ends twice. An agent's moments name what it is there for (to build, review or judge), and
+//! an item names the items it comes after.
 
 mod seats;
 mod sources;
@@ -258,6 +259,19 @@ fn own_line<'a>(kept: &'a mut [Draft], d: &Draft) -> Option<&'a mut Draft> {
         .filter(|k| (k.epoch - d.epoch).abs() <= MINUTE)
 }
 
+/// Whether the agent took its item up again between its end, the first of `since`, and `d`, which is
+/// then another end. The log's own line stands in the log's order, whatever time another file gives
+/// what it tells.
+fn went_on(since: &[Draft], d: &Draft) -> bool {
+    d.kind == Kind::AgentEnded
+        && since.iter().any(|k| {
+            k.kind == Kind::AgentJoined
+                && k.subject() == d.subject()
+                && (k.own || since[0].epoch <= k.epoch)
+                && k.epoch <= d.epoch
+        })
+}
+
 /// One fact recorded in more than one file becomes one draft, at the earliest time.
 fn collapse(drafts: Vec<Draft>) -> Vec<Draft> {
     let mut kept: Vec<Draft> = Vec::new();
@@ -276,12 +290,15 @@ fn collapse(drafts: Vec<Draft>) -> Vec<Draft> {
             }
         }
         let nearest = kept
-            .iter_mut()
-            .filter(|k| !k.own && k.kind == d.kind && k.subject() == d.subject())
-            .min_by_key(|k| (k.epoch - d.epoch).abs())
-            .filter(|k| (k.epoch - d.epoch).abs() <= d.kind.apart());
+            .iter()
+            .enumerate()
+            .filter(|(_, k)| !k.own && k.kind == d.kind && k.subject() == d.subject())
+            .filter(|(at, _)| !went_on(&kept[*at..], &d))
+            .map(|(at, k)| (at, (k.epoch - d.epoch).abs()))
+            .min_by_key(|(_, apart)| *apart)
+            .filter(|(_, apart)| *apart <= d.kind.apart());
         match nearest {
-            Some(same) => same.join(d),
+            Some((at, _)) => kept[at].join(d),
             None => kept.push(d),
         }
     }
@@ -589,6 +606,185 @@ mod tests {
                 (Kind::ItemFinished, "06:20:59"),
                 (Kind::ItemFinished, "06:23:00"),
             ]
+        );
+    }
+
+    /// The moments, by the minute and second they are told at, of a shift with these lines in its
+    /// log and these times in the result of the agent that builds its first item.
+    fn told(log_lines: &[(&str, &str)], result: &[(&str, &str)]) -> Vec<(Kind, String)> {
+        let line = |(at, said): &(&str, &str)| format!("2026-11-18 06:{at} (UTC+04:00) · {said}\n");
+        let result: Vec<_> = result
+            .iter()
+            .map(|(field, at)| format!("{field}=2026-11-18 06:{at} +0400\n"))
+            .collect();
+        let records = Records {
+            punch_list: Some(
+                "## Items\n- [ ] 1. One <!-- id: w1ex -->\n- [ ] 2. Two <!-- id: n2co -->\n".into(),
+            ),
+            shift_log: Some(log_lines.iter().map(line).collect::<Vec<_>>().concat()),
+            workers: vec![("builder-w1ex".into(), result.concat())],
+            ..Records::default()
+        };
+        build(&records, |k| k.key().to_owned())
+            .into_iter()
+            .map(|m| (m.kind, m.at[14..19].to_owned()))
+            .collect()
+    }
+
+    fn is(kind: Kind, at: &str) -> (Kind, String) {
+        (kind, at.to_owned())
+    }
+
+    const STARTED: &str = "Builder of item w1ex started (subagent a1, worktree /w) · claude";
+    const RESUMED: &str = "Builder of item w1ex resumed (subagent a1, worktree /w) · claude";
+    const CLOCKED_OUT: &str = "Builder of item w1ex clocked out: its subagent finished";
+
+    #[test]
+    fn an_agent_that_goes_on_after_its_end_and_ends_again_ends_twice() {
+        let log = [
+            ("02:10", STARTED),
+            ("10:55", CLOCKED_OUT),
+            ("10:58", RESUMED),
+            ("11:03", CLOCKED_OUT),
+        ];
+        assert_eq!(
+            told(&log, &[("started", "10:58"), ("ended", "11:02")]),
+            [
+                is(Kind::AgentJoined, "02:10"),
+                is(Kind::AgentEnded, "10:55"),
+                is(Kind::AgentJoined, "10:58"),
+                is(Kind::AgentEnded, "11:02"),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_end_told_in_two_lines_is_one_while_the_agent_has_not_gone_on() {
+        let other = "Builder of item n2co resumed (subagent b2, worktree /v) · claude";
+        let log = [
+            ("10:40", STARTED),
+            ("10:55", CLOCKED_OUT),
+            ("10:58", other),
+            ("11:03", "Builder of item w1ex exited (status 0)"),
+        ];
+        assert_eq!(
+            told(&log, &[("started", "10:40"), ("ended", "10:54")]),
+            [
+                is(Kind::AgentJoined, "10:40"),
+                is(Kind::AgentEnded, "10:54"),
+                is(Kind::AgentJoined, "10:58"),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_agent_that_goes_on_in_the_minute_of_its_end_ends_twice_in_a_log_to_the_minute() {
+        let resumed = "Builder of item w1ex resumed (pid 2, worktree /w)";
+        let log = [("10", CLOCKED_OUT), ("10", resumed), ("11", CLOCKED_OUT)];
+        assert_eq!(
+            told(&log, &[]),
+            [
+                is(Kind::AgentJoined, "10:00"),
+                is(Kind::AgentEnded, "10:00"),
+                is(Kind::AgentEnded, "11:00"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_result_from_before_the_agent_went_on_tells_the_end_the_log_has() {
+        let log = [("10:55", CLOCKED_OUT), ("10:58", RESUMED)];
+        assert_eq!(
+            told(&log, &[("started", "02:10"), ("ended", "10:57")]),
+            [
+                is(Kind::AgentJoined, "02:10"),
+                is(Kind::AgentEnded, "10:55"),
+                is(Kind::AgentJoined, "10:58"),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_agent_that_goes_on_in_the_second_of_its_next_end_ends_twice() {
+        let log = [
+            ("02:10", STARTED),
+            ("10:55", CLOCKED_OUT),
+            ("11:03", RESUMED),
+            ("11:03", CLOCKED_OUT),
+        ];
+        assert_eq!(
+            told(&log, &[]),
+            [
+                is(Kind::AgentJoined, "02:10"),
+                is(Kind::AgentEnded, "10:55"),
+                is(Kind::AgentJoined, "11:03"),
+                is(Kind::AgentEnded, "11:03"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_reviewer_that_takes_the_item_up_leaves_the_builders_end_one() {
+        let reviewer = "Reviewer of item w1ex started (pid 2, reading /w) · claude";
+        let log = [
+            ("02:10", STARTED),
+            ("10:55", CLOCKED_OUT),
+            ("10:58", reviewer),
+        ];
+        assert_eq!(
+            told(&log, &[("started", "02:10"), ("ended", "11:03")]),
+            [
+                is(Kind::AgentJoined, "02:10"),
+                is(Kind::AgentEnded, "10:55"),
+                is(Kind::AgentJoined, "10:58"),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_end_after_the_agent_went_on_joins_the_later_one_however_near_the_first_is() {
+        let log = [
+            ("02:10", STARTED),
+            ("10:55", CLOCKED_OUT),
+            ("10:56", RESUMED),
+            ("11:03", CLOCKED_OUT),
+        ];
+        assert_eq!(
+            told(&log, &[("started", "10:56"), ("ended", "10:58")]),
+            [
+                is(Kind::AgentJoined, "02:10"),
+                is(Kind::AgentEnded, "10:55"),
+                is(Kind::AgentJoined, "10:56"),
+                is(Kind::AgentEnded, "10:58"),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_agent_asked_to_go_on_before_its_end_was_logged_ends_twice() {
+        let log = [
+            ("02:10", STARTED),
+            ("10:52", CLOCKED_OUT),
+            ("10:55", RESUMED),
+            ("11:20", CLOCKED_OUT),
+        ];
+        assert_eq!(
+            told(&log, &[("started", "10:51"), ("ended", "11:20")]),
+            [
+                is(Kind::AgentJoined, "02:10"),
+                is(Kind::AgentJoined, "10:51"),
+                is(Kind::AgentEnded, "10:52"),
+                is(Kind::AgentEnded, "11:20"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_start_told_in_two_files_is_one() {
+        let log = [("02:10", "Builder of item w1ex started (pid 1, worktree /w)")];
+        assert_eq!(
+            told(&log, &[("started", "02:12")]),
+            [is(Kind::AgentJoined, "02:10")]
         );
     }
 
