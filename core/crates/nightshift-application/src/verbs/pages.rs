@@ -1,11 +1,12 @@
 //! `ns pages`: rebuild the pages built from the records: the history table, each shift's receipts
-//! index and decisions page, and the project's decisions index.
+//! index and decisions page, the project's decisions index, and the database pictures of filed
+//! shifts.
 
 use nightshift_infra::archive;
 use nightshift_infra::decision_pages;
 use nightshift_infra::drafts;
-use nightshift_infra::history::history_table;
-use nightshift_infra::receipts_index::write_index;
+use nightshift_infra::history::{filed_indexes, history_table};
+use nightshift_infra::receipts_index::{redraw_filed, write_index};
 use nightshift_infra::shared_shift;
 use nightshift_infra::shifts;
 use nightshift_infra::site::Site;
@@ -49,6 +50,11 @@ pub fn run(args: &[String]) -> u8 {
         return fail(&format!("pages: {}", archive::root_outside(&site)), 2);
     };
     let mut ok = report(history_table(&root).map_err(|e| e.to_string()));
+    for index in filed_indexes(&root) {
+        if let Some(receipts) = index.parent() {
+            redraw_filed(receipts);
+        }
+    }
     let own = shifts::names(&site)
         .into_iter()
         .filter(|name| !shifts::left_behind(&site, name));

@@ -248,7 +248,8 @@ pub fn needs(name: &str) -> Vec<Need> {
         | "receipts.templatePath"
         | "receipts.evidence.fileMap"
         | "receipts.evidence.commands"
-        | "receipts.evidence.architecture" => {
+        | "receipts.evidence.architecture"
+        | "receipts.evidence.ownPictures" => {
             vec![Need::only("receipts.enabled", [true.into()])]
         }
         "handoff.view"

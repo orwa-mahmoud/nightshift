@@ -1,11 +1,11 @@
 //! The receipts index of every run on the developer's laptop, rewritten by each side on its own
-//! copy of the workspace's state: the page, the timeline, the database diagrams and each receipt's
-//! navigation line come out the same.
+//! copy of the workspace's state: the page, the timeline, the database facts and each receipt's
+//! navigation line come out the same. The database pictures are Nightshift's own, or an agent's.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use nightshift_infra::receipts_index::write_index;
+use nightshift_infra::receipts_index::{redraw_filed, write_index};
 use nightshift_infra::site::Site;
 
 fn copy_state(from: &Path, to: &Path) {
@@ -122,58 +122,94 @@ const FACTS_TWO: &str = "| Database | Table | Change | Column | Type | Detail | 
 | app | users | changed | email | citext | case-insensitive | |\n| app | orders | removed | | | | |\n| app | scratch | new | | | | |\n| app | scratch | removed | | | | |\n| | notes | new | | | | |\n| | notes | added | body | text | | orders |\n";
 
 #[test]
-fn database_diagrams_match_the_shell() {
+fn database_facts_are_read_as_the_shell_reads_them() {
     let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib");
     let temp = std::env::temp_dir().join(format!("ns-database-{}", std::process::id()));
     std::fs::create_dir_all(&temp).expect("the temp folder");
-    let awk_rows = |item: &str, text: &str| {
-        let file = temp.join(format!("{item}.md"));
-        std::fs::write(&file, text).expect("the facts");
-        let out = {
-            let mut command = Command::new("awk");
-            command
-                .env("LC_ALL", "C")
-                .args(["-v", &format!("item={item}"), "-f"])
-                .arg(lib.join("state-receipts-database-rows.awk"))
-                .arg(&file);
-            crate::recorded::shell(&mut command)
-        };
-        String::from_utf8_lossy(&out.stdout).into_owned()
-    };
-    let awk_svg = |rows: &str, net: &str| {
-        let file = temp.join("rows.tsv");
-        std::fs::write(&file, rows).expect("the rows");
-        let out = {
-            let mut command = Command::new("awk");
-            command
-                .env("LC_ALL", "C")
-                .args(["-v", &format!("net={net}"), "-f"])
-                .arg(lib.join("state-receipts-database.awk"))
-                .arg(&file);
-            crate::recorded::shell(&mut command)
-        };
-        String::from_utf8_lossy(&out.stdout).into_owned()
-    };
-    let mut all = Vec::new();
-    let mut all_text = String::new();
     for (item, facts) in [("1", FACTS_ONE), ("2", FACTS_TWO)] {
-        let rows = nightshift_domain::database::rows(item, facts);
-        let text: String = rows.iter().map(|r| r.join("\t") + "\n").collect();
-        assert_eq!(text, awk_rows(item, facts), "rows of item {item}");
-        assert_eq!(
-            nightshift_domain::database::diagram(&rows, false).unwrap_or_default(),
-            awk_svg(&text, "0"),
-            "item {item}"
-        );
-        all.extend(rows);
-        all_text.push_str(&text);
+        let file = temp.join(format!("{item}.md"));
+        std::fs::write(&file, facts).expect("the facts");
+        let mut command = Command::new("awk");
+        command
+            .env("LC_ALL", "C")
+            .args(["-v", &format!("item={item}"), "-f"])
+            .arg(lib.join("state-receipts-database-rows.awk"))
+            .arg(&file);
+        let theirs = crate::recorded::shell(&mut command);
+        let ours: String = nightshift_domain::database::rows(item, facts)
+            .iter()
+            .map(|r| r.join("\t") + "\n")
+            .collect();
+        assert_eq!(ours, String::from_utf8_lossy(&theirs.stdout), "item {item}");
     }
-    assert_eq!(
-        nightshift_domain::database::diagram(&all, true).unwrap_or_default(),
-        awk_svg(&all_text, "1"),
-        "the shift"
-    );
     crate::support::clean(&temp);
+}
+
+/// A project whose item 1 changed the database, and that item's folder of evidence.
+fn with_database(name: &str, receipts: &str) -> (crate::support::Fixture, PathBuf) {
+    let f = crate::support::Fixture::new(name);
+    f.file("state-version", "4\n");
+    f.file(
+        "shifts/night/punch-list.md",
+        "# Punch List — Night\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n",
+    );
+    f.file(&format!("{receipts}/01-one-aa11.md"), "# 1. One\n\nDone.\n");
+    f.file(&format!("{receipts}/01-one-aa11/database.md"), FACTS_ONE);
+    let dir = f.project.join(".nightshift").join(receipts);
+    (f, dir)
+}
+
+#[test]
+fn an_agents_own_database_picture_is_shown_until_the_facts_move_on() {
+    let (f, dir) = with_database("receipts-own-picture", "shifts/night/receipts");
+    let site = Site::open(&f.project, Some("night".to_owned())).expect("the site opens");
+    let index = || {
+        write_index(&site, false).expect("the index is written");
+        std::fs::read_to_string(dir.join("README.md")).expect("the index")
+    };
+    assert!(index().contains("![Database changes](./database.svg)"));
+
+    let own = dir.join("database-picture.svg");
+    let drawn = "<svg xmlns=\"http://www.w3.org/2000/svg\"/>";
+    std::fs::write(&own, drawn).expect("the agent's picture");
+    let shown = index();
+    assert!(
+        shown.contains("![Database changes](./database-picture.svg)"),
+        "{shown}"
+    );
+    assert!(shown.contains("(./database.svg)"), "{shown}");
+    assert_eq!(std::fs::read_to_string(&own).expect("it stays"), drawn);
+
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+    std::fs::File::options()
+        .append(true)
+        .open(dir.join("01-one-aa11/database.md"))
+        .and_then(|facts| facts.set_modified(later))
+        .expect("the facts change after the picture");
+    assert!(index().contains("![Database changes](./database.svg)"));
+}
+
+#[test]
+fn a_filed_shifts_database_pictures_are_drawn_again_and_nothing_else_changes() {
+    let (_f, dir) = with_database("receipts-redraw", "archive/2026-12-01/receipts");
+    std::fs::write(dir.join("01-one-aa11/database.svg"), "<svg/>").expect("an old picture");
+    let texts = || {
+        receipts(&dir)
+            .into_iter()
+            .filter(|(path, _)| {
+                Path::new(path)
+                    .extension()
+                    .is_some_and(|extension| extension == "md")
+            })
+            .collect::<Vec<_>>()
+    };
+    let before = texts();
+    redraw_filed(&dir);
+    for picture in ["01-one-aa11/database.svg", "database.svg"] {
+        let svg = std::fs::read_to_string(dir.join(picture)).expect("the picture");
+        assert!(svg.contains("users</text>"), "{picture}: {svg}");
+    }
+    assert_eq!(before, texts());
 }
 
 #[test]

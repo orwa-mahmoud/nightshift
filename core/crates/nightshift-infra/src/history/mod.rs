@@ -5,4 +5,4 @@ mod entry;
 mod table;
 
 pub use entry::write_folder;
-pub use table::history_table;
+pub use table::{filed_indexes, history_table};

@@ -77,6 +77,7 @@ pub const GROUP_KEYS: &[&str] = &[
     "receipts.evidence.commands",
     "receipts.evidence.default",
     "receipts.evidence.fileMap",
+    "receipts.evidence.ownPictures",
     "receipts.evidence.review",
     "receipts.evidence.unavailable",
     "receipts.progressMinutes",
@@ -153,6 +154,7 @@ const FROZEN: &[(&str, &[&str])] = &[
             "evidence.commands",
             "evidence.default",
             "evidence.fileMap",
+            "evidence.ownPictures",
             "evidence.review",
             "evidence.unavailable",
             "progressMinutes",
@@ -238,7 +240,9 @@ pub fn builtin(name: &str) -> Option<&'static str> {
         n if n.starts_with("catalogs.") && block_field("template") => "\"\"",
         "handoff.view" => "\"owner\"",
         "recovery.launchScope" => "\"host-default\"",
-        "receipts.duration" | "receipts.evidence.architecture" => "\"on\"",
+        "receipts.duration"
+        | "receipts.evidence.architecture"
+        | "receipts.evidence.ownPictures" => "\"on\"",
         "receipts.evidence.fileMap"
         | "receipts.evidence.commands"
         | "receipts.evidence.review"

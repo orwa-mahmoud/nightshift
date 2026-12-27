@@ -27,6 +27,11 @@ pub const TIMELINE_FILE: &str = "timeline.svg";
 const COLOURS: &str = include_str!("../../../../plugins/nightshift/lib/model-colours.tsv");
 /// The file an item that changes a database fills in its receipt's folder.
 pub const DATABASE_FACTS: &str = "database.md";
+/// The picture Nightshift draws from those facts, for an item and for the shift.
+pub const DATABASE_PICTURE: &str = "database.svg";
+/// The picture an agent drew itself because it explains the change better. Nightshift shows it in
+/// place of its own and never writes it.
+const OWN_DATABASE_PICTURE: &str = "database-picture.svg";
 
 fn is_link(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink())
@@ -135,6 +140,41 @@ fn first_line(path: &Path) -> String {
     line.strip_prefix("# ").unwrap_or(line).to_owned()
 }
 
+/// The number of a receipt's item: the one its file is named by, else the one its heading starts
+/// with, else the heading itself.
+fn item_of(receipt: &Path) -> String {
+    let leading = |text: &str| {
+        let digits = text.chars().take_while(char::is_ascii_digit).count();
+        text[..digits].trim_start_matches('0').to_owned()
+    };
+    let title = first_line(receipt);
+    let named = receipt
+        .file_stem()
+        .map_or_default(|n| leading(&n.to_string_lossy()));
+    [named, leading(&title)]
+        .into_iter()
+        .find(|n| !n.is_empty())
+        .unwrap_or(title)
+}
+
+/// Draw the database pictures of a filed shift's receipts folder again, from the facts it keeps.
+/// Nothing else in the folder is touched.
+pub fn redraw_filed(dir: &Path) {
+    let receipts: Vec<PathBuf> = filed_receipts(dir).into_iter().map(|(_, r)| r).collect();
+    database_draw(dir, &receipts);
+}
+
+/// Whether the picture an agent drew of the whole shift is newer than every item's facts.
+fn own_picture_is_current(dir: &Path, nav: &[PathBuf]) -> bool {
+    let changed = |path: &Path| fs::metadata(path).and_then(|m| m.modified()).ok();
+    let own = dir.join(OWN_DATABASE_PICTURE);
+    is_plain_file(&own)
+        && nav
+            .iter()
+            .filter_map(|receipt| changed(&receipt.with_extension("").join(DATABASE_FACTS)))
+            .all(|facts| changed(&own).is_some_and(|drawn| drawn >= facts))
+}
+
 /// Draw each item's `database.svg` from its `database.md`, and the shift's from every item's.
 fn database_draw(dir: &Path, nav: &[PathBuf]) {
     let mut all: Vec<database::Fact> = Vec::new();
@@ -146,19 +186,15 @@ fn database_draw(dir: &Path, nav: &[PathBuf]) {
             continue;
         }
         any = true;
-        let title = first_line(receipt);
-        let digits: String = title.chars().take_while(char::is_ascii_digit).collect();
-        let item = if digits.is_empty() {
-            receipt.display().to_string()
-        } else {
-            digits
-        };
-        let rows = database::rows(&item, &record_files::shown(&facts));
+        let rows = database::rows(&item_of(receipt), &record_files::shown(&facts));
         all.extend(rows.iter().cloned());
-        put_svg(&base.join("database.svg"), database::diagram(&rows, false));
+        put_svg(
+            &base.join(DATABASE_PICTURE),
+            database::diagram(&rows, false),
+        );
     }
     if any {
-        put_svg(&dir.join("database.svg"), database::diagram(&all, true));
+        put_svg(&dir.join(DATABASE_PICTURE), database::diagram(&all, true));
     }
 }
 
@@ -175,6 +211,8 @@ fn remove_stale(path: &Path) {
 
 fn put_svg(path: &Path, svg: Option<String>) {
     let written = match svg {
+        // One already drawn so is left alone, so a redraw never looks like a change.
+        Some(text) if fs::read_to_string(path).is_ok_and(|drawn| drawn == text) => Ok(()),
         Some(text) => write::replace(path, &text),
         None => Err(io::Error::other("nothing to draw")),
     };
@@ -186,7 +224,7 @@ fn put_svg(path: &Path, svg: Option<String>) {
 
 fn database_lines(dir: &Path, nav: &[PathBuf]) -> String {
     database_draw(dir, nav);
-    let svg = is_plain_file(&dir.join("database.svg"));
+    let svg = is_plain_file(&dir.join(DATABASE_PICTURE));
     let mut listed = String::new();
     for receipt in nav.iter().filter(|p| is_plain_file(p)) {
         let text = record_files::shown(receipt);
@@ -213,7 +251,20 @@ fn database_lines(dir: &Path, nav: &[PathBuf]) -> String {
     }
     let mut out = "\n## Database changes\n\n".to_owned();
     if svg {
-        out.push_str("![Database changes](./database.svg)\n\n");
+        let drawn = format!("(./{DATABASE_PICTURE})\n\n");
+        if own_picture_is_current(dir, nav) {
+            for part in [
+                "![Database changes](./",
+                OWN_DATABASE_PICTURE,
+                ")\n\n[Every table and column]",
+                &drawn,
+            ] {
+                out.push_str(part);
+            }
+        } else {
+            out.push_str("![Database changes]");
+            out.push_str(&drawn);
+        }
     }
     out + &listed
 }

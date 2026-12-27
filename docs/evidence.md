@@ -91,7 +91,7 @@ working, and `note` ticks the item with the reason in its receipt.
 
 ## Evidence for the whole shift
 
-Four settings apply to every item:
+Five settings apply to every item:
 
 - `receipts.evidence.default` gives every item without its own line the same request, such as
   "before/after screenshots for UI items". Empty until you set it.
@@ -100,6 +100,8 @@ Four settings apply to every item:
 - `receipts.evidence.architecture` keeps one diagram of the components the shift touched,
   written by the first item ticked and updated by a later item that changes the structure. On
   unless you turn it off.
+- `receipts.evidence.ownPictures` lets the agent draw its own picture where a drawn diagram does not
+  explain the change well. On unless you turn it off, which saves the tokens.
 - `receipts.evidence.commands` lists the commands that ran for each item on a page of its own, which
   the receipt links. Off until you turn it on; see
   [What ran](receipts.md#what-ran-is-recorded-by-the-runtime).

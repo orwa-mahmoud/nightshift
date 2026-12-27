@@ -76,7 +76,8 @@ order, the deadline, the policy and the other markers below.
 | `shifts/<shift>/receipts/<NN>-<slug>-<id>/` | The agent; reviews and competitions, by their commands | The item's evidence, `reviews/review-<n>.md`, and the owner's comments |
 | `shifts/<shift>/receipts/<NN>-<slug>-<id>/commands.md` | The runtime, while `receipts.evidence.commands` is on | What ran for the item; the receipt links it |
 | `shifts/<shift>/receipts/README.md` | Rebuilt | The index, with `timeline.svg` |
-| `shifts/<shift>/receipts/architecture.md` | The agent, while `receipts.evidence.architecture` is on | One diagram of what the shift touched |
+| `shifts/<shift>/receipts/architecture.md` | The agent, while `receipts.evidence.architecture` is on | One diagram of what the shift touched, with the agent's own `architecture.svg` beside it when it drew one |
+| `shifts/<shift>/receipts/database.svg`, and one in an item's folder | Rebuilt from each item's `database.md` | The database changes; `database-picture.svg` beside it is the agent's own and is never written over |
 | `shifts/<shift>/receipts/shift-map.md` | Rebuilt at each tick, while `receipts.evidence.fileMap` is on | The files the shift changed |
 | `shifts/<shift>/receipts/morning-<date>-<shiftId>.md` | The clock-out gate, unless the agent wrote the owner's own page first | One per ending |
 
@@ -123,5 +124,5 @@ None is edited by hand, and those of a filed shift go with the filing.
 | `shifts/<shift>/STOP` | A stop-work order, with its reason. Stop writes it; Start clears it |
 | `shifts/<shift>/runtime/.ended` | When the shift ended, and the archive folder claimed for it |
 | `shifts/<shift>/runtime/.pending-filing` | `archive.automatic` is on and this finished shift waits to be filed |
-| `runtime/plan-room` | The plan room is open. Only the owner closes it |
+| `runtime/plan-room` | The open plan rooms, three lines for each planning conversation. Only the owner closes one |
 | Other names beginning with a dot in `runtime/` | Locks, counters and notices the runtime clears itself |

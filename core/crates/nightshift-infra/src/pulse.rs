@@ -501,9 +501,14 @@ fn start_line(site: &Site, label: &str) -> String {
     }
     if receipts(site, "templatePath").is_empty() {
         strip_dot(&mut sections);
+        let look = if architecture::own_pictures(site) {
+            " when you run `ns pages`: look at yours, and draw your own where it does not explain the change well"
+        } else {
+            ""
+        };
         nightshift_domain::put!(
             sections,
-            "; if this item changes a database, write database.md in its receipt folder under {} and add a Database changes section after Verification, as the database-changes guide of the nightshift skill says; Nightshift draws the diagrams from that file.",
+            "; if this item changes a database, write database.md in its receipt folder under {} and add a Database changes section after Verification, as the database-changes guide of the nightshift skill says; Nightshift draws the diagrams from that file{look}.",
             site.name("receipts")
         );
     }
