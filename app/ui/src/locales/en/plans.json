@@ -461,9 +461,9 @@
         "edited": "Item edited: {{title}}"
       },
       "contract": {
-        "added": "Text added above the items",
-        "removed": "Text removed above the items",
-        "edited": "The text above the items edited"
+        "added": "Text added to the contract",
+        "removed": "Text removed from the contract",
+        "edited": "Contract edited"
       }
     },
     "councilUnread": "The council of this board could not be read, so its participants cannot be picked."
