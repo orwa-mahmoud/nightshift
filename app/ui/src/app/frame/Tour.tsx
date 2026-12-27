@@ -50,6 +50,25 @@ const placeOfTarget = (target: string): DOMRect | null => {
 const samePlace = (left: DOMRect | null, right: DOMRect | null): boolean =>
   left === right || (left !== null && right !== null && left.x === right.x && left.y === right.y && left.width === right.width && left.height === right.height);
 
+/** Whether a window other than the tour's own is open, over which the tour would point at what nobody sees. */
+const isCovered = (): boolean => [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')].some((dialog) => dialog.querySelector('[data-testid="tour"]') === null);
+
+/** Whether another window is open, followed frame by frame while the tour is offered. */
+const useCovered = (offered: boolean): boolean => {
+  const [covered, setCovered] = useState(isCovered);
+  useEffect(() => {
+    if (!offered) return undefined;
+    let frame = 0;
+    const follow = (): void => {
+      setCovered(isCovered());
+      frame = requestAnimationFrame(follow);
+    };
+    follow();
+    return () => { cancelAnimationFrame(frame); };
+  }, [offered]);
+  return covered;
+};
+
 /**
  * The place of the control a stop points at, followed frame by frame while the stop is shown, so
  * the ring stays on it while the dock settles, slides or the window changes size.
@@ -93,7 +112,7 @@ const Spotlight = ({ place }: Readonly<{ place: DOMRect }>) => (
 
 /**
  * A short walk through the app, offered on the first visit and never again on its own: closing it,
- * at any stop, records that it was seen. Settings opens it again. A core that does not send the
+ * at any stop, records that it was seen. It waits while another window is open. Settings opens it again. A core that does not send the
  * setting shows no tour, so an older core never repeats it on every visit.
  */
 export const Tour = () => {
@@ -103,7 +122,9 @@ export const Tour = () => {
   const [at, setAt] = useState(0);
   // Closed is closed, also when that could not be saved; the next visit then offers the tour again.
   const [closed, setClosed] = useState(false);
-  const opened = seen === false && !closed;
+  const offered = seen === false && !closed;
+  const covered = useCovered(offered);
+  const opened = offered && !covered;
   const stop = STOPS[at] ?? STOPS[0];
   const last = at === STOPS.length - 1;
   const place = useTargetPlace(opened ? stop?.target : undefined);
