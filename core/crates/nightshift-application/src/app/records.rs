@@ -262,13 +262,22 @@ fn filed_in(
     }
     let folder = root.join(archive);
     let grouped = folder.join(LAYOUT_3_SHIFTS_FOLDER).join(name);
-    let own = (name == archive).then_some(folder);
+    let own = (name == archive).then(|| folder.clone());
     for dir in own.into_iter().chain([grouped]) {
         if is_folder(&dir)? && present(&in_folder(table, &dir, "punch-list")?)? {
             return Ok(Some(dir));
         }
     }
-    Ok(None)
+    let beside = folder.join(name);
+    Ok((name != archive && is_shift_of_a_group(table, &beside)?).then_some(beside))
+}
+
+/// Whether the folder `dir`, straight inside an archive folder that groups several shifts, is one of
+/// them: it keeps a shift's identity beside its punch list.
+fn is_shift_of_a_group(table: &LayoutTable, dir: &Path) -> Result<bool, RecordError> {
+    Ok(is_folder(dir)?
+        && present(&dir.join(SHIFT_ID_FILE))?
+        && present(&in_folder(table, dir, "punch-list")?)?)
 }
 
 /// Every filed shift of the project, by archive folder and name: the one discovery the shifts
@@ -282,6 +291,13 @@ pub fn filed_shifts(table: &LayoutTable, project: &Path) -> Result<Vec<Filed>, R
     let mut out = Vec::new();
     for archive in folder_names(&root)? {
         let mut names = folder_names(&root.join(&archive).join(LAYOUT_3_SHIFTS_FOLDER))?;
+        for name in folder_names(&root.join(&archive))? {
+            if !names.contains(&name)
+                && is_shift_of_a_group(table, &root.join(&archive).join(&name))?
+            {
+                names.push(name);
+            }
+        }
         names.retain(|n| *n != archive);
         names.push(archive.clone());
         for name in names {

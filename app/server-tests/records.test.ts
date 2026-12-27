@@ -93,6 +93,21 @@ describe("records over HTTP", () => {
     await cp(state(`${FILED}/receipts/README.md`), state(`archive/${PARTIAL}/receipts/README.md`));
   };
 
+  it("lists and opens each shift of an archive folder that holds several", async () => {
+    for (const name of ["flood", "shop"]) {
+      await cp(state(FILED), state(`archive/2026-10-18/${name}`), { recursive: true });
+      await mkdir(state(`archive/2026-10-18/${name}/run`), { recursive: true });
+      await writeFile(state(`archive/2026-10-18/${name}/.shift-id`), `${name}\n`);
+    }
+    const list = (await (await get(`/api/projects/${projectId}/shifts`)).json()) as ShiftsResponse;
+    const grouped = list.shifts.filter((entry) => entry.archive === "2026-10-18" && entry.role === AGENT_ROLES.coordinator);
+    expect(grouped.map((entry) => entry.id).sort()).toEqual(["2026-10-18~flood", "2026-10-18~shop"]);
+    for (const { id } of grouped) {
+      const opened = (await (await get(runPath(id))).json()) as ShiftDetail;
+      expect(opened.items.map((item) => item.id)).toEqual(["w1ex", "n2co"]);
+    }
+  });
+
   it("lists every filed run whatever layout named its archive folder, and opens each one's own records from the list and from a saved link", async () => {
     await fileInEveryLayout();
     const expected = await filedOnDisk(project);
