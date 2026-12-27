@@ -272,6 +272,33 @@ pub(super) fn item_review_json(r: &shifts::ItemReview) -> Value {
     })
 }
 
+pub(super) fn agent_review_json(r: &shifts::AgentReview) -> Value {
+    use nightshift_domain::review_page::{Settled, Verdict};
+    json!({
+        "itemId": r.item_id,
+        "number": r.number,
+        "path": r.path,
+        "reviewer": r.page.reviewer,
+        "verdict": r.page.verdict.map(|v| value("AGENT_VERDICTS", match v {
+            Verdict::Approved => "approved",
+            Verdict::ChangesRequested => "changesRequested",
+        })),
+        "at": r.page.decided,
+        "findings": r.page.findings.iter().map(|f| {
+            let (what, settled) = f.outcome();
+            json!({
+                "number": f.number,
+                "serious": f.serious,
+                "text": what,
+                "settled": f.settled,
+                "fixedIn": match &settled { Some(Settled::Fixed(review)) => Some(review), _ => None },
+                "setAside": match &settled { Some(Settled::SetAside(why)) => Some(why), _ => None },
+            })
+        }).collect::<Vec<_>>(),
+        "unread": r.page.unread,
+    })
+}
+
 pub(super) fn observation_json(o: &Observation) -> Value {
     json!({
         "at": o.at,

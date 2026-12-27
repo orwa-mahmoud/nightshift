@@ -21,6 +21,22 @@ export const useChips = (shift: ShiftDetail, cast: Cast) => {
     label: [...(role === undefined ? [] : [role]), ...(model === null ? [] : [modelNameOf(model) ?? t("modelNotRecorded")]), tAgents(`hosts.${host}`, { defaultValue: host })].join(" · "),
     colour: modelColourOf(model ?? host),
   });
+  /** The candidates an item's own line plans, those alike as one chip with their number. */
+  const candidatesOf = (item: ShiftItem) => {
+    const { planned } = shift;
+    const competition = planned?.items.find(({ id }) => id === item.id)?.competition ?? null;
+    if (competition === null) return [];
+    const own = planned?.roles.builder ?? planned?.coordinator ?? coordinatorModels(shift)[0] ?? null;
+    const planning = competition.candidates.flatMap((line) => {
+      const seat = line ?? item.builder ?? own;
+      return seat?.host === undefined ? [] : [chip("", seat.model ?? null, seat.host)];
+    });
+    const first = planning.filter(({ label }, at) => planning.findIndex((other) => other.label === label) === at);
+    return first.map(({ label, colour }) => {
+      const count = planning.filter((other) => other.label === label).length;
+      return { key: `candidate-${label}`, label: count === 1 ? label : t("itemView.times", { count, agent: label }), colour };
+    });
+  };
   const alone = shift.agents.length === 0 && shift.items.every((item) => item.builder === null);
   return (item: ShiftItem, work: AtWork) => {
     const now = work.agents.map((worker) => ({
@@ -34,6 +50,8 @@ export const useChips = (shift: ShiftDetail, cast: Cast) => {
       return agent.models.map((model) => chip(`${agent.id}-${model.model}`, model.model, model.host, role));
     });
     if (worked.length > 0) return worked;
+    const candidates = item.state === ITEM_STATES.open ? candidatesOf(item) : [];
+    if (candidates.length > 0) return candidates;
     if (item.state === ITEM_STATES.open && item.builder !== null) return [chip("planned", item.builder.model ?? null, item.builder.host)];
     // One left to the Coordinator names it where others work too; alone, it would be on every card.
     if (alone) return [];

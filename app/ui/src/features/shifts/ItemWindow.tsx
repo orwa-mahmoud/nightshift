@@ -16,11 +16,12 @@ import { type RecordTab, RecordTabs } from "@shared/records/RecordTabs";
 import { RecordedCommands } from "@shared/records/WhatRan";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
-import { IconBug, IconChartBar, IconGavel, IconListDetails, IconPaperclip, IconReceipt, IconTerminal2 } from "@tabler/icons-react";
+import { IconBug, IconChartBar, IconEyeCheck, IconGavel, IconListDetails, IconPaperclip, IconReceipt, IconTerminal2 } from "@tabler/icons-react";
 import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { evidenceOfItem, ItemEvidence } from "./ItemEvidence";
 import { ITEM_TABS, itemsNamed, type ItemTab } from "./item-records";
+import { ItemReviews, reviewsOfItem } from "./ItemReviews";
 import { ItemView } from "./ItemView";
 import classes from "./item-window.module.css";
 import { ShiftDecisionCards, type ShiftDecisions } from "./shift-decisions";
@@ -30,6 +31,7 @@ const TAB_ICONS: Readonly<Record<ItemTab, ReactNode>> = {
   [ITEM_TABS.plan]: <IconListDetails size={16} />,
   [ITEM_TABS.receipt]: <IconReceipt size={16} />,
   [ITEM_TABS.evidence]: <IconPaperclip size={16} />,
+  [ITEM_TABS.review]: <IconEyeCheck size={16} />,
   [ITEM_TABS.decisions]: <IconGavel size={16} />,
   [ITEM_TABS.findings]: <IconBug size={16} />,
   [ITEM_TABS.ran]: <IconTerminal2 size={16} />,
@@ -63,6 +65,7 @@ const useItemRecords = ({ projectId, shift, itemOfDecision, onOpenReceipt }: Ite
     parts,
     context,
     evidence: evidenceOfItem(shift, item, parts),
+    review: reviewsOfItem(shift, item),
     decisionIds: new Set([...itemOfDecision].flatMap(([id, itemId]) => (itemId === item.id ? [id] : []))),
     findings: (shift.snags?.entries ?? []).filter((entry) => itemsNamed(entry, [item]).length > 0),
     checks: shift.checks.filter((check) => check.itemId === item.id),
@@ -72,12 +75,14 @@ const useItemRecords = ({ projectId, shift, itemOfDecision, onOpenReceipt }: Ite
 /** The tabs of the open item: always all of them, one with nothing in it greyed, and evidence that was asked for and is not there marked. */
 export const ItemTabs = ({ item, tab, onTab, ...from }: ItemWindowProps & Readonly<{ item: ShiftItem; tab: ItemTab; onTab: (tab: ItemTab) => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
-  const { parts, evidence, decisionIds, findings, checks } = useItemRecords(from, item);
+  const { parts, evidence, review, decisionIds, findings, checks } = useItemRecords(from, item);
   const noReceipt = item.receiptId === null;
+  const judged = review.reviews.length > 0 || review.competition !== undefined;
   const about: Readonly<Record<ItemTab, Pick<RecordTab<ItemTab>, "empty" | "count" | "warns">>> = {
     [ITEM_TABS.plan]: { empty: false },
     [ITEM_TABS.receipt]: { empty: noReceipt },
     [ITEM_TABS.evidence]: { empty: !evidence.has && (noReceipt || parts !== undefined), count: evidence.files.length, warns: evidence.missing },
+    [ITEM_TABS.review]: { empty: !judged, count: review.reviews.length, warns: review.open > 0 },
     [ITEM_TABS.decisions]: { empty: decisionIds.size === 0, count: decisionIds.size },
     [ITEM_TABS.findings]: { empty: findings.length === 0, count: findings.length },
     [ITEM_TABS.ran]: { empty: noReceipt && checks.length === 0 },
@@ -92,7 +97,7 @@ export const ItemTabs = ({ item, tab, onTab, ...from }: ItemWindowProps & Readon
 export const ItemWindow = ({ item, tab, ...from }: ItemWindowProps & Readonly<{ item: ShiftItem; tab: ItemTab }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const { projectId, shift, timeline, decisions, onOpenReceipt, onOpenDecision, onFullDecision } = from;
-  const { receipt, parts, context, evidence, decisionIds, findings, checks } = useItemRecords(from, item);
+  const { receipt, parts, context, evidence, review, decisionIds, findings, checks } = useItemRecords(from, item);
   const { receiptId } = item;
   const nothing = (tabWithout: Exclude<ItemTab, "plan" | "evidence">) => <StateView state={{ kind: "empty", message: tabWithout === ITEM_TABS.receipt ? t("floor.noReceipt") : t(`itemWindow.none.${tabWithout}`) }} />;
   /** A tab drawn from the receipt, once it is read. */
@@ -109,6 +114,7 @@ export const ItemWindow = ({ item, tab, ...from }: ItemWindowProps & Readonly<{ 
       const shown = <ItemEvidence projectId={projectId} shift={shift} item={item} evidence={evidence} parts={parts} context={context} />;
       return fromReceipt(() => shown, shown);
     },
+    [ITEM_TABS.review]: () => (review.reviews.length === 0 && review.competition === undefined ? nothing(ITEM_TABS.review) : <ItemReviews projectId={projectId} shift={shift} item={item} />),
     [ITEM_TABS.decisions]: () => (decisionIds.size === 0 ? nothing(ITEM_TABS.decisions) : <ShiftDecisionCards projectId={projectId} found={decisions} only={decisionIds} empty={t("itemWindow.none.decisions")} onOpen={onOpenDecision} onFull={onFullDecision} />),
     [ITEM_TABS.findings]: () => (findings.length === 0 ? nothing(ITEM_TABS.findings) : <Snags projectId={projectId} shift={shift} only={findings} />),
     [ITEM_TABS.ran]: () => (

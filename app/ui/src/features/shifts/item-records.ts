@@ -3,7 +3,7 @@ import type { TimelineEvent } from "@contracts/timeline";
 import type { ProjectDecision } from "@shared/decisions/answer";
 
 /** The parts of an open item, the same ones for every item. */
-export const ITEM_TABS = { plan: "plan", receipt: "receipt", evidence: "evidence", decisions: "decisions", findings: "findings", ran: "ran", usage: "usage" } as const;
+export const ITEM_TABS = { plan: "plan", receipt: "receipt", evidence: "evidence", review: "review", decisions: "decisions", findings: "findings", ran: "ran", usage: "usage" } as const;
 export type ItemTab = (typeof ITEM_TABS)[keyof typeof ITEM_TABS];
 
 /** Opens an item of the shift at one of its parts. */

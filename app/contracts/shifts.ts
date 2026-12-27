@@ -371,6 +371,40 @@ export interface ItemReview {
   readonly verdicts: readonly ReviewVerdict[];
 }
 
+/** What a review by another agent came to. */
+export const AGENT_VERDICTS = { approved: "approved", changesRequested: "changes-requested" } as const;
+export type AgentVerdict = (typeof AGENT_VERDICTS)[keyof typeof AGENT_VERDICTS];
+
+/** One finding of a Reviewer, and what became of it. */
+export interface AgentFinding {
+  readonly number: number;
+  readonly serious: boolean;
+  readonly text: string;
+  /** Whether it is closed: fixed and read again, let stand, or ticked by hand. */
+  readonly settled: boolean;
+  /** The review that read the fix; null when no review did. */
+  readonly fixedIn: number | null;
+  /** Why the Coordinator let it stand; null when it did not. */
+  readonly setAside: string | null;
+}
+
+/** One review another agent made of an item's work. */
+export interface AgentReview {
+  readonly itemId: string;
+  readonly number: number;
+  /** Its page, relative to the project. */
+  readonly path: string;
+  /** Who reviews, as the page names it. */
+  readonly reviewer: string;
+  /** Null while the review goes on. */
+  readonly verdict: AgentVerdict | null;
+  /** When the verdict was given, as the page writes it; empty before. */
+  readonly at: string;
+  readonly findings: readonly AgentFinding[];
+  /** The lines among the findings that cannot be read as one. */
+  readonly unread: readonly string[];
+}
+
 /** One review action on a receipt's item. `by` names who acts; left out, the person's own name does. */
 export type ReviewAction =
   | { readonly action: "comment"; readonly kind: CommentKind; readonly on: string; readonly text: string; readonly by?: string }
@@ -682,6 +716,8 @@ export interface ShiftDetail extends ShiftSummary {
   readonly review: ShiftReview;
   /** The review record of each item that has a receipt: its comments, and whether it was accepted or sent back. */
   readonly reviews: readonly ItemReview[];
+  /** The reviews other agents made, by item and then oldest first. */
+  readonly agentReviews: readonly AgentReview[];
   /** The competition of each item that has one: its candidates, its Judges and every verdict. */
   readonly competitions: readonly ItemCompetition[];
   /** The changes of the shift that wait for the person's click. */

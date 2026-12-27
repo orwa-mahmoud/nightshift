@@ -138,7 +138,7 @@ const CANDIDATE_COLUMNS = ["candidate", "by", "state", "branch", "commits", "acc
 const ACCOUNT_COLUMN = "account";
 
 /** One item's competition: what it asked for, each candidate, the judges, the verdict in force and the ones before it. */
-const ItemCompetitionCard = ({ projectId, shift, competition }: Readonly<{ projectId: string; shift: ShiftDetail; competition: ItemCompetition }>) => {
+export const ItemCompetitionCard = ({ projectId, shift, competition }: Readonly<{ projectId: string; shift: ShiftDetail; competition: ItemCompetition }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const judgeWords = useJudgeWords(projectId);
   const seatWords = useSeatWords(projectId);

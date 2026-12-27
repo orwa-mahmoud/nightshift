@@ -36,6 +36,7 @@
     "list": "Parts of the plan",
     "forAll": "For every item of the shift",
     "candidates": "Candidates",
+    "times": "{{count}} × {{agent}}",
     "you": "You",
     "pace": "{{count}}, {{pace}}",
     "done": "Done when",
@@ -48,6 +49,7 @@
       "plan": "Plan",
       "receipt": "Receipt",
       "evidence": "Evidence",
+      "review": "Review",
       "decisions": "Decisions",
       "findings": "Findings",
       "ran": "What ran",
@@ -60,11 +62,28 @@
       "lacking": "Some of the evidence asked for on this item is not there."
     },
     "none": {
+      "review": "No other agent has reviewed or judged this item.",
       "decisions": "No decision came up on this item.",
       "findings": "No finding names this item.",
       "ran": "No command is on record for this item.",
       "usage": "No time or tokens are on record for this item."
     }
+  },
+  "itemReviews": {
+    "review": "Review {{number}}",
+    "serious": "Serious",
+    "minor": "Minor",
+    "fixedIn": "Fixed, as review {{number}} read it",
+    "setAside": "Left as it is by the Coordinator: {{why}}",
+    "closed": "Closed",
+    "open": "Still open",
+    "noVerdict": "No verdict yet",
+    "verdicts": {
+      "approved": "Approved",
+      "changes-requested": "Changes requested"
+    },
+    "nothingFound": "The Reviewer found nothing to change.",
+    "page": "Read the whole review"
   },
   "itemCount": "{{ticked}} of {{total}} done",
   "notFiled": "Not archived yet",

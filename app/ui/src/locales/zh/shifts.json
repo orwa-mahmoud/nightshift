@@ -36,6 +36,7 @@
     "list": "计划的各部分",
     "forAll": "适用于本班次的每个条目",
     "candidates": "候选方案",
+    "times": "{{count}} × {{agent}}",
     "you": "你",
     "pace": "{{count}} 个，{{pace}}",
     "done": "完成标准",
@@ -48,6 +49,7 @@
       "plan": "计划",
       "receipt": "回执",
       "evidence": "证据",
+      "review": "审阅",
       "decisions": "决定",
       "findings": "发现项",
       "ran": "运行了什么",
@@ -60,11 +62,28 @@
       "lacking": "这个条目要求的部分证据不在。"
     },
     "none": {
+      "review": "没有其他智能体审阅或评判过这个条目。",
       "decisions": "这个条目没有出现需要决定的事项。",
       "findings": "没有发现项提到这个条目。",
       "ran": "这个条目没有命令记录。",
       "usage": "这个条目没有时间或词元记录。"
     }
+  },
+  "itemReviews": {
+    "review": "审阅 {{number}}",
+    "serious": "严重",
+    "minor": "轻微",
+    "fixedIn": "已修复，由审阅 {{number}} 确认",
+    "setAside": "协调者保留原样：{{why}}",
+    "closed": "已关闭",
+    "open": "仍未解决",
+    "noVerdict": "尚无结论",
+    "verdicts": {
+      "approved": "已批准",
+      "changes-requested": "要求修改"
+    },
+    "nothingFound": "审阅者没有发现需要修改的地方。",
+    "page": "阅读完整审阅"
   },
   "itemCount": "已完成 {{ticked}}/{{total}}",
   "notFiled": "尚未归档",

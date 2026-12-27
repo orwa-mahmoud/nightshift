@@ -31,6 +31,7 @@ const shift: ShiftDetail = {
   checks: [], checking: null,
   review: { findings: [], first: [], recordedOrder: false },
   reviews: [],
+  agentReviews: [],
   competitions: [],
   waitingChanges: [],
   items: [

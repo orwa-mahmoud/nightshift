@@ -26,8 +26,8 @@ use changes::{
 };
 use files::{clip, diff, image, record_file};
 use json::{
-    carried_json, check_json, history_json, item_competition_json, item_json, item_review_json,
-    listed, observation_json, open_work, review_json, summary,
+    agent_review_json, carried_json, check_json, history_json, item_competition_json, item_json,
+    item_review_json, listed, observation_json, open_work, review_json, summary,
 };
 
 pub(super) fn record_error(what: &str, e: RecordError) -> Answer {
@@ -176,6 +176,7 @@ fn detail(
         "receipts": shift.receipts.iter().map(receipt_json).collect::<Vec<_>>(),
         // A record that cannot be read leaves the shift readable: its items then show no review.
         "reviews": shifts::reviews(shift).unwrap_or_default().iter().map(item_review_json).collect::<Vec<_>>(),
+        "agentReviews": shifts::agent_reviews(project, shift).unwrap_or_default().iter().map(agent_review_json).collect::<Vec<_>>(),
         "competitions": attempts.iter().map(item_competition_json).collect::<Vec<_>>(),
         "evidence": shift.evidence.iter().map(|e| json!({
             "id": e.id, "path": e.path, "kind": value("EVIDENCE_KINDS", if e.finding { "finding" } else { "file" }),

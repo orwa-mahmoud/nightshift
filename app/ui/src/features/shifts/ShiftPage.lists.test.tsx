@@ -1,6 +1,6 @@
 import { REVIEW_CHOICES } from "@contracts/plans";
 import type { ShiftDetail } from "@contracts/shifts";
-import { ITEM_SECTIONS, ITEM_STATES, RECEIPT_KINDS, SHIFT_PLACES, SHIFT_STATES } from "@contracts/shifts";
+import { AGENT_VERDICTS, ITEM_SECTIONS, ITEM_STATES, RECEIPT_KINDS, SHIFT_PLACES, SHIFT_STATES } from "@contracts/shifts";
 import { TIMELINE_KINDS } from "@contracts/timeline";
 import { fireEvent, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -98,7 +98,7 @@ const asked: ShiftDetail = {
     roles: { builder: null, review: { host: "codex" }, fallback: [] },
     items: [
       { id: one?.id ?? null, builder: { host: "cursor", model: "grok" }, review: null, fallback: [{ host: "claude" }, { host: "codex" }], competition: null },
-      { id: "d3dd", builder: null, review: REVIEW_CHOICES.none, fallback: [], competition: { count: 2, pace: "together", groupSize: null, paceWords: "all at once", candidates: [{ host: "claude" }, { host: "cursor" }], judge: { person: true, coordinator: false, agents: [{ host: "codex" }] }, strategy: "majority", unworkable: null } },
+      { id: "d3dd", builder: null, review: REVIEW_CHOICES.none, fallback: [], competition: { count: 3, pace: "together", groupSize: null, paceWords: "all at once", candidates: [{ host: "claude" }, { host: "cursor" }, { host: "claude" }], judge: { person: true, coordinator: false, agents: [{ host: "codex" }] }, strategy: "majority", unworkable: null } },
     ],
   },
   items: one === undefined ? [] : [
@@ -112,6 +112,13 @@ const asked: ShiftDetail = {
       ],
     },
     { number: 2, id: "d3dd", title: "Name its file.", state: ITEM_STATES.open, closing: null, receiptId: null, criteria: [], sections: [{ part: ITEM_SECTIONS.what, name: null, text: "- Use the shift's name." }], builder: null },
+  ],
+  agentReviews: one === undefined ? [] : [
+    { itemId: one.id, number: 1, path: ".nightshift/shifts/asked/receipts/one/reviews/review-1.md", reviewer: "codex", verdict: AGENT_VERDICTS.changesRequested, at: "2026-12-25 12:10", unread: [], findings: [
+      { number: 1, serious: true, text: "An old file loses its heading", settled: true, fixedIn: 2, setAside: null },
+      { number: 2, serious: false, text: "The name is long", settled: true, fixedIn: null, setAside: "the export needs it" },
+    ] },
+    { itemId: one.id, number: 2, path: ".nightshift/shifts/asked/receipts/one/reviews/review-2.md", reviewer: "codex", verdict: AGENT_VERDICTS.approved, at: "2026-12-25 12:20", unread: [], findings: [] },
   ],
 };
 
@@ -193,6 +200,30 @@ describe("a shift's lists as cards and as a table", () => {
     for (const fact of facts) expect(table).toHaveTextContent(fact);
   });
 
+  it("shows the planned candidates on an item nobody has started", async () => {
+    start("/projects/p1/shifts/asked");
+    const page = await screen.findByTestId("shift-page");
+    const waiting = (await within(page).findAllByTestId("shift-item")).find((card) => card.textContent.includes("Name its file."));
+    expect(waiting).toHaveTextContent("2 × Claude");
+    expect(waiting).toHaveTextContent("Cursor");
+    expect(waiting).not.toHaveTextContent("Coordinator");
+  });
+
+  it("opens what each Reviewer found of an item, and what became of it", async () => {
+    start("/projects/p1/shifts/asked");
+    const page = await screen.findByTestId("shift-page");
+    await userEvent.click(await within(page).findByRole("button", { name: /^Write it for Harbor export/ }));
+    const reader = await screen.findByRole("dialog");
+    await userEvent.click(within(reader).getByRole("button", { name: /^Review/ }));
+    const [second, first] = within(reader).getAllByRole("region", { name: /^Review \d/ });
+    expect(second).toHaveTextContent("Approved");
+    expect(first).toHaveTextContent("Changes requested");
+    const [serious, minor] = within(first ?? reader).getAllByTestId("reviewer-finding");
+    expect(serious).toHaveTextContent("An old file loses its heading");
+    expect(serious).toHaveTextContent("Fixed, as review 2 read it");
+    expect(minor).toHaveTextContent("the export needs it");
+  });
+
   it("leaves an item closed while its words are being copied, and opens it on a press anywhere else on the card", async () => {
     start("/projects/p1/shifts/export-notes");
     const tokens = await within(await screen.findByTestId("shift-item")).findByText(/18\.2M tokens/);
@@ -234,7 +265,7 @@ describe("a shift's lists as cards and as a table", () => {
     expect(await roles()).toEqual(["Buildercursor · grok", "Stand-insclaudecodex", "ReviewercodexFor every item of the shift"]);
     await userEvent.keyboard("{Escape}");
     await userEvent.click(await screen.findByRole("button", { name: "Name its file." }));
-    expect(await roles()).toEqual(["Candidatesclaudecursor2, all at once", "JudgescodexYouMajority vote", "ReviewerNo review"]);
+    expect(await roles()).toEqual(["Candidatesclaudecursorclaude3, all at once", "JudgescodexYouMajority vote", "ReviewerNo review"]);
   });
 
   it("says that an item has not started, and still opens what it asks for", async () => {

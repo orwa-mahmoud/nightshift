@@ -34,11 +34,11 @@ export const ShiftReader = ({ open, onOpen, ...from }: ItemWindowProps & Readonl
   }
   const tab = open?.tab ?? ITEM_TABS.plan;
   const item = shift.items.find((candidate) => candidate.id === open?.id);
-  /** The file the open tab is drawn from: the item's own, the shift's log of findings, or the item's receipt. */
+  /** The file the open tab is drawn from: the item's own, the shift's log of findings, or the item's receipt; none for a tab drawn from several. */
   const fileOf = ({ path, receiptId }: ShiftItem): string | null => {
     if (tab === ITEM_TABS.findings) return shift.snags?.path ?? null;
     if (tab === ITEM_TABS.plan) return path ?? shift.punchList ?? null;
-    return tab === ITEM_TABS.decisions ? null : (shift.receipts.find((receipt) => receipt.id === receiptId)?.path ?? null);
+    return tab === ITEM_TABS.decisions || tab === ITEM_TABS.review ? null : (shift.receipts.find((receipt) => receipt.id === receiptId)?.path ?? null);
   };
   const entries = shift.items.map((each): RecordEntry => ({
     key: each.id,

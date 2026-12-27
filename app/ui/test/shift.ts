@@ -35,6 +35,7 @@ export const emptyShift = (id: string, over: Partial<ShiftDetail> = {}): ShiftDe
   checks: [], checking: null,
   review: { findings: [], first: [], recordedOrder: false },
   reviews: [],
+  agentReviews: [],
   competitions: [],
   waitingChanges: [],
   ...over,

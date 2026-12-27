@@ -36,6 +36,7 @@
     "list": "計画の各部分",
     "forAll": "シフトの全項目に共通",
     "candidates": "候補",
+    "times": "{{count}} × {{agent}}",
     "you": "あなた",
     "pace": "{{count}} 件、{{pace}}",
     "done": "完了の条件",
@@ -48,6 +49,7 @@
       "plan": "計画",
       "receipt": "レシート",
       "evidence": "証拠",
+      "review": "レビュー",
       "decisions": "判断",
       "findings": "指摘",
       "ran": "実行したコマンド",
@@ -60,11 +62,28 @@
       "lacking": "この項目に求められた証拠の一部がありません。"
     },
     "none": {
+      "review": "この項目をレビューまたは判定したエージェントはほかにいません。",
       "decisions": "この項目で生じた判断はありません。",
       "findings": "この項目に触れた指摘はありません。",
       "ran": "この項目のコマンドの記録はありません。",
       "usage": "この項目の時間とトークンの記録はありません。"
     }
+  },
+  "itemReviews": {
+    "review": "レビュー {{number}}",
+    "serious": "重大",
+    "minor": "軽微",
+    "fixedIn": "修正済み（レビュー {{number}} で確認）",
+    "setAside": "コーディネーターがそのままにしました: {{why}}",
+    "closed": "完了",
+    "open": "未対応",
+    "noVerdict": "まだ判定なし",
+    "verdicts": {
+      "approved": "承認",
+      "changes-requested": "修正依頼"
+    },
+    "nothingFound": "レビュアーは直すべき点を見つけませんでした。",
+    "page": "レビュー全文を読む"
   },
   "itemCount": "{{total}} 件中 {{ticked}} 件完了",
   "notFiled": "未アーカイブ",
