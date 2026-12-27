@@ -1,8 +1,9 @@
 # Example — an overnight webapp punch list
 
-A filled, representative `punch-list.md` for a small TypeScript web app, part-way through a
-shift. It shows item anatomy: one top-level checkbox per task, plain sub-bullets, and every item
-carrying its own **Verify** and **Commit**. The contract header is abbreviated here — `setup`
+A filled, representative punch list for a small TypeScript web app, part-way through a shift, as one
+text. On disk the part above **Items** is `contract.md`, and each item is a file of its own in
+`items/`. It shows item anatomy: one box per task, plain bullets, and every item carrying its own
+**Verify** and **Commit**. The contract header is abbreviated here — `setup`
 writes the full one.
 
 ---

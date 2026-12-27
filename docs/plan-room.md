@@ -130,9 +130,9 @@ hard limit, where only wrap-up is allowed. You decide whether to take it.
 ## What gets written
 
 Planning is continuous. The agent drafts an item as soon as the discussion settles it, writes it to
-the plan's file once you agree with it, and edits it in place when the discussion changes it, saying
+a file of its own once you agree with it, and edits it in place when the discussion changes it, saying
 each time what it wrote. Nothing reaches the plan that you have not agreed to. The plan's notes sit
-in a `## Plan` section above its items:
+in a `## Plan` section at the end of its `contract.md`:
 
 ```text
 # Punch List — Stream session exports
@@ -147,16 +147,24 @@ Non-goals: archived rows; a background job queue.
 Design notes: stream rows; a partial export ends with an error trailer.
 Record: `discussion.md` — Session export
 Estimate: about 1h 40m and 3.1M tokens for 2 items
-
-- [ ] **1. Stream the export endpoint.**
-  - Replace the buffered writer with a row stream.
-  - Done when:
-    1. WHEN an export has 3 million rows THEN memory stays under 200 MB
-    2. WHEN the database drops mid-export THEN the file ends with an error trailer
-  - Budget: soft 45m / 1.5M tokens, hard 1h 15m / 3M tokens
-  - Evidence: peak memory before and after for the 3-million-row fixture
 ```
 
+Each item is a file of its own beside it, such as `items/01-stream-the-export-endpoint.md`:
+
+```markdown
+# 1. Stream the export endpoint.
+
+- [ ] Done
+
+- Replace the buffered writer with a row stream.
+- Done when:
+  1. WHEN an export has 3 million rows THEN memory stays under 200 MB
+  2. WHEN the database drops mid-export THEN the file ends with an error trailer
+- Budget: soft 45m / 1.5M tokens, hard 1h 15m / 3M tokens
+- Evidence: peak memory before and after for the 3-million-row fixture
+```
+
+The plan's `README.md` links the contract and every item, so you can read the whole plan by following the links.
 Items come in dependency order, each a title and what you want, with a done made of behaviour
 someone could observe and a test could fail on. The commands every item must pass are the plan's
 gates. An item takes the parts your plan item template lists. The shipped one, Recommended under

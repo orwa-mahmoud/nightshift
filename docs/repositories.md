@@ -28,8 +28,11 @@ choose; Doctor says when it holds several repositories. To work in one of them a
 ## Say where an item works
 
 ```text
-- [ ] **2. Show the new field.** <!-- id: bb22 -->
-  - Repositories: web
+# 2. Show the new field.
+
+- [ ] Done <!-- id: bb22 -->
+
+- Repositories: web
 ```
 
 An item without the line works in every chosen repository. A name that is not one of them is refused before

@@ -28,6 +28,7 @@ On native Windows: `ns.ps1 migrate-state --project C:\path\to\workspace`, and th
 
 | Was | Is now |
 | --- | --- |
+| `punch-list.md` of a plan, a shift or a filed shift | `contract.md`, one file for each item in `items/`, and `README.md`, the [page that links them](shift-lifecycle.md#one-folder) |
 | `runs/<name>/`, with `run/` and `helpers/` inside | `shifts/<name>/`, with `runtime/` and `agents/` inside |
 | `run/` | `runtime/` |
 | `archive/<group>/runs/<name>/` | a folder of its own in the archive for each shift |
@@ -36,7 +37,8 @@ On native Windows: `ns.ps1 migrate-state --project C:\path\to\workspace`, and th
 
 - It refuses while a shift is armed, a watchman is alive or a lock is held.
 - Nothing is deleted, and nothing is overwritten apart from the lists of
-  [old decisions](#decisions-in-old-lists), which the preview names. Two files with different content for one
+  [old decisions](#decisions-in-old-lists), which the preview names. A `punch-list.md` goes only once its new files
+  hold every line of it. One that the command cannot split safely stays, and is named. Two files with different content for one
   place are a conflict: the whole move waits, and both are named. The agent
   [keeps both](#what-the-migration-leaves).
 - Cut short, it is finished by running it again. Run once more, it says there is nothing to do.

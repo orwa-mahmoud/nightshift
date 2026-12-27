@@ -25,7 +25,7 @@ follows that folder.
 
 | Term | File / mechanism | Meaning |
 |---|---|---|
-| **punch list** | `.nightshift/shifts/<shift>/punch-list.md` | the approved work and its checkboxes, under the shift's own contract |
+| **punch list** | `contract.md` and `items/` in `.nightshift/shifts/<shift>/` | the approved work: the shift's own contract, and one file for each item with its box |
 | **state workspace** | `.nightshift/` | the folder that holds the shifts, the rules and the project's records; may sit beside or above the work target |
 | **storage location** | `.nightshift/`, or [the folder you chose](setup.md#keep-the-records-in-another-folder) | the folder a project's shifts, rules and records are in; its name and place are yours to set |
 | **work target** | `.nightshift/runtime/work-target` | where the work happens: a Git repository in repository mode, the chosen repositories in workspace mode, a persistent folder without Git in artifact mode |

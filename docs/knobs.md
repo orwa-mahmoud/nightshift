@@ -4,7 +4,7 @@ The scaffolded rules file carries every supported key. Optional guards are off u
 the three explicit question-tool entries default to parking so an unattended shift does not wait
 for the owner.
 
-The contract is yours too: the punch-list text above `## Items` and the rules file's
+The contract is yours too: the shift's `contract.md` and the rules file's
 `clockOutMessage` are your words. Whether the agent commits and pushes its work is a setting,
 `shift.commit` and `shift.push`, not a sentence of the contract: by default it commits, as many
 commits as the work calls for unless your contract says, and pushes nothing. Turn `commit` off and
@@ -494,7 +494,7 @@ the default in the table.
 A new workspace verifies nothing, because the gates a new owner has not written yet should not fail
 a shift. Set a profile once you have commands worth running.
 
-A plan keeps how its own shift works in its own `rules.json`, beside its `punch-list.md`, never in the
+A plan keeps how its own shift works in its own `rules.json`, beside its `contract.md`, never in the
 plan's text. The app's plan page and Start window write it, and so does `ns plan-settings`:
 
 ```bash
@@ -926,7 +926,7 @@ history, after previewing the exact paths and asking. See [Archive and continue]
 |---|---|---|
 | `automatic` | `false` | `true` files a finished shift when it ends; a paused one stays. It never implies pruning |
 | `root` | `archive` | Directory the shift folders live in, relative to `.nightshift/`. The name is yours; where it sits is not — an absolute path, a path containing `..`, or a symlink is refused when it is set, and Archive refuses one a rules file already holds. So is a folder of records in use, such as `shifts`. Writing outside the state area is an unsupported request, not a setting |
-| `layout` | `name` | `name` uses the name on the punch list's title line (`# Punch List — Archive follow-ups` files under `archive-follow-ups`); `date` files the first shift of a day under `YYYY-MM-DD` and each later one under `YYYY-MM-DD-shift-2`, `-shift-3` and so on; `shift` gives each shift a `shift-<id>` directory; `date-name` uses both (`YYYY-MM-DD-archive-follow-ups`). A shift with no name files by date, and a name another shift holds takes `-shift-2`, `-shift-3`. Every way, the shift's whole folder moves in, its punch list, receipts, agents and runtime files directly inside, and filing a shift again returns to the folder its id claimed |
+| `layout` | `name` | `name` uses the name on the contract's title line (`# Punch List — Archive follow-ups` files under `archive-follow-ups`); `date` files the first shift of a day under `YYYY-MM-DD` and each later one under `YYYY-MM-DD-shift-2`, `-shift-3` and so on; `shift` gives each shift a `shift-<id>` directory; `date-name` uses both (`YYYY-MM-DD-archive-follow-ups`). A shift with no name files by date, and a name another shift holds takes `-shift-2`, `-shift-3`. Every way, the shift's whole folder moves in, its punch list, receipts, agents and runtime files directly inside, and filing a shift again returns to the folder its id claimed |
 | `templatePath` | `""` | A Markdown template for the summary Archive prints: wording and layout only, on the same terms as the handoff template |
 | `historyTemplatePath` | `""` | A Markdown file saying what `/nightshift:organize-history` and `/nightshift:history-cleanup` keep and drop, relative to the workspace. It is read only from inside the project, so a path anywhere else is refused. Empty uses the plugin's [`keep-drop.md`](../plugins/nightshift/skills/nightshift/references/history/keep-drop.md). Read the rules in use, change them or go back to the built-in ones in the app's Settings, or with `ns history-rules`; the first change makes your copy, `.nightshift/settings/history-rules.md`, and sets this. Extra rules on top of them need no setting: they are in `.nightshift/settings/extra-history-rules.md`, written in Settings or with `ns history-rules save-extra`, and win where the two disagree. All of them shape the condensed history, never authorize a deletion and never drop a `Removed:` line |
 

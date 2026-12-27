@@ -74,11 +74,14 @@ and evidence summary, linked from the top of the index. The
 An item can say what done means as numbered criteria:
 
 ```markdown
-- [ ] **4. Keep the export's heading.** <!-- id: k7q2 -->
-  - Done when:
-    1. The export keeps its heading.
-    2. A reader finds the column by name.
-    3. The old file still opens.
+# 4. Keep the export's heading.
+
+- [ ] Done <!-- id: k7q2 -->
+
+- Done when:
+  1. The export keeps its heading.
+  2. A reader finds the column by name.
+  3. The old file still opens.
 ```
 
 The shift is told how many criteria the item lists when it starts the item, and its receipt opens

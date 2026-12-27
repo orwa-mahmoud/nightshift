@@ -20,7 +20,8 @@ Setup creates a local `.nightshift/` workspace. Each shift keeps one folder in i
 `shifts/<shift>/`, [from planning to the archive](shift-lifecycle.md#one-folder). Its important files are plain
 Markdown:
 
-- `punch-list.md` — the work and its completion state;
+- `README.md` — the home page, which links the contract and every item in order, with its state and its receipt;
+- `contract.md` and `items/` — the punch list: what binds the work, and one file for each item with its box;
 - `receipts/` — live item progress, results, verification, and measured token usage and duration;
 - `inbox/decisions/` — one file per decision made without blocking the shift; `inbox/parking-lot.md` is the table of them, and `.nightshift/decisions.md` lists every decision of the project;
 - `inbox/snag-log.md` — problems found and their disposition;
@@ -70,13 +71,13 @@ through Git, everyone needs this version of Nightshift to see the drafts in full
 the table, and a line typed there with one becomes a draft the next time a newer version reads it.
 
 Completion lives in checkboxes, not in a conversational claim. Normal clock-out is reached only
-when every open `- [ ]` under `## Items` is ticked; checkboxes elsewhere in the file do not belong
+when the box of every item in `items/` is ticked; checkboxes anywhere else do not belong
 to the gate. A crash or compaction can discard conversation detail without discarding the
 objective, completed items, open work, or verification still due. Product-evolution and
 owner-walkthrough shifts also keep the active unit's completed work, decisions, rejected paths,
 exact next action, and remaining verification in `opportunity-map.md`.
 
-Only checkboxes under `## Items` in `punch-list.md` belong to the active contract. A list alone does
+Only the items of the shift's own folder belong to the active contract. A list alone does
 not activate hooks: Start, or a Hunt or Quality path that starts immediately, creates
 `.shift-armed` after preflight. The clock-out gate and owner rules are active while that marker
 exists and the shift has not ended. A `STOP` order keeps hardhat on until clock-out writes
@@ -123,7 +124,7 @@ It can chat and ask freely, but it is not a safe channel for commands the shift 
 alone, `ns extend` and `ns set-rule`, run there only when you asked for the change.
 
 `rules.json` contains the owner-controlled hooks configuration. `runtime/work-target` records what
-receives code changes when state lives in a parent workspace. `state-version` names the layout, now `4`. A
+receives code changes when state lives in a parent workspace. `state-version` names the layout, now `5`. A
 project on an earlier one is refused by Start until `ns migrate-state` [moves](migrate.md#migrate-an-existing-project)
 it, preview first. Changes that wait within the current layout never hold a shift: Start names the command and goes
 on. Newer or malformed state fails closed rather than being read by older hooks.
