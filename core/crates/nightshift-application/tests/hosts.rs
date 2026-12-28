@@ -29,6 +29,9 @@ use nightshift_infra::installs::{self, Integration};
 use nightshift_infra::site::Site;
 use nightshift_infra::{tool_selection, worker};
 
+#[path = "../../ns/tests/lists/mod.rs"]
+mod lists;
+
 /// The host registered by these tests alone. It holds conversations; it has no watchman, no
 /// headless launch, no scheduled entry and no plugin commands. Its CLI switches two tool
 /// families off; a list for it cannot leave out one of them, and it also needs a terminal that no
@@ -840,7 +843,7 @@ fn a_launch_keeps_a_needed_family_its_list_leaves_out_and_switches_the_other_off
     let computer = Computer::new("tools-added");
     let state = computer.root.join(".nightshift");
     std::fs::create_dir_all(&state).expect("the state folder");
-    std::fs::write(state.join("state-version"), "4\n").expect("the state version");
+    std::fs::write(state.join("state-version"), "5\n").expect("the state version");
     let rules = format!(
         r#"{{"agents": {{"toolSelection": {{"{PROBE}": {{"enabled": true, "tools": []}}}}}}}}"#
     );
@@ -2621,8 +2624,8 @@ fn project_with_a_run(computer: &Computer) -> String {
     let project = computer.root.join("harbor");
     let state = project.join(".nightshift");
     std::fs::create_dir_all(state.join("shifts/night/runtime")).unwrap();
-    std::fs::write(state.join("state-version"), "4\n").unwrap();
-    std::fs::write(
+    std::fs::write(state.join("state-version"), "5\n").unwrap();
+    lists::write_record(
         state.join("shifts/night/punch-list.md"),
         "# Punch List — night\n\n## Items\n\n- [ ] **1. Keep the heading.** <!-- id: aa11 -->\n",
     )
@@ -4384,7 +4387,7 @@ fn a_council_is_called_what_its_plan_is_called_now_as_a_plan_and_as_a_shift() {
     let state = computer.root.join("harbor/.nightshift");
     let titled = |folder: &str, title: &str| {
         let list = COUNCIL_PLAN.replace("— night", &format!("— {title}"));
-        std::fs::write(state.join(folder).join("punch-list.md"), list).unwrap();
+        lists::write_record(state.join(folder).join("punch-list.md"), list).unwrap();
     };
     let moved = |from: &str, to: &str| {
         std::fs::create_dir_all(state.join(to).parent().unwrap()).unwrap();
@@ -6200,7 +6203,7 @@ fn a_started_plan_is_told_from_one_that_waits_under_the_same_words() {
     std::fs::write(waits.list(&site), COUNCIL_PLAN.replacen("night", "C++", 1)).unwrap();
     let shift = folder.join(".nightshift/shifts/c");
     std::fs::create_dir_all(&shift).unwrap();
-    std::fs::write(
+    lists::write_record(
         shift.join("punch-list.md"),
         COUNCIL_PLAN.replacen("night", "C#", 1),
     )
@@ -6286,7 +6289,7 @@ fn an_agent_tells_two_projects_of_the_same_name_apart() {
     for folder in ["ann", "ben"] {
         let project = computer.root.join(folder).join("harbor");
         std::fs::create_dir_all(project.join(".nightshift")).unwrap();
-        std::fs::write(project.join(".nightshift/state-version"), "4\n").unwrap();
+        std::fs::write(project.join(".nightshift/state-version"), "5\n").unwrap();
         std::fs::write(project.join("Makefile"), format!("{folder}:\n\ttrue\n")).unwrap();
         nightshift_application::app::projects::add(&project.display().to_string(), false)
             .expect("the project is listed");
@@ -6337,7 +6340,7 @@ fn the_overview_of_every_project_lists_the_processes_once() {
         let state = computer.root.join(name).join(".nightshift");
         std::fs::create_dir_all(state.join("shifts/night/runtime")).unwrap();
         for (file, text) in [
-            ("state-version", "4\n"),
+            ("state-version", "5\n"),
             (
                 "shifts/night/punch-list.md",
                 "# Punch List — night\n\n## Items\n\n- [ ] **1. Keep the heading.** <!-- id: aa11 -->\n",
@@ -6345,7 +6348,7 @@ fn the_overview_of_every_project_lists_the_processes_once() {
             ("shifts/night/runtime/.shift-armed", ""),
             ("shifts/night/runtime/.shift-lease", worker.as_str()),
         ] {
-            std::fs::write(state.join(file), text).unwrap();
+            lists::write_record(state.join(file), text).unwrap();
         }
         let path = computer.root.join(name).display().to_string();
         nightshift_application::app::projects::add(&path, false).expect("the project is listed");
@@ -6366,7 +6369,7 @@ fn six_projects(computer: &Computer) {
     let write = |project: &str, rel: &str, text: &[u8]| {
         let file = computer.root.join(project).join(".nightshift").join(rel);
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-        std::fs::write(file, text).unwrap();
+        lists::write_record(file, text).unwrap();
     };
     let decision = |priority: &str, title: &str| {
         format!("---\nkind: decision\nstatus: open\npriority: {priority}\ntags: docs\ncreated: 2026-12-15 20:00 (UTC+04:00)\n---\n# {title}\n\nYes.\n")
@@ -6379,7 +6382,7 @@ fn six_projects(computer: &Computer) {
     };
     project_with_a_run(computer);
     for name in ["pier", "cove", "reef", "dune", "wreck"] {
-        write(name, "state-version", b"4\n");
+        write(name, "state-version", b"5\n");
     }
     write(
         "pier",
@@ -6923,7 +6926,7 @@ fn evening_work(computer: &Computer) -> (PathBuf, PathBuf) {
     std::env::set_var("NIGHTSHIFT_PLUGIN_ROOT", plugin);
     let project = computer.root.join("harbor");
     std::fs::create_dir_all(project.join(".nightshift")).unwrap();
-    std::fs::write(project.join(".nightshift/state-version"), "4\n").unwrap();
+    std::fs::write(project.join(".nightshift/state-version"), "5\n").unwrap();
     nightshift_application::app::plans::create(&project, &json!({ "name": "Evening work" }))
         .expect("the plan starts");
     let file = project.join(".nightshift/plans/evening-work/punch-list.md");
@@ -6979,7 +6982,7 @@ fn a_plan_is_edited_on_what_it_says_now_and_never_over_a_change_made_elsewhere()
         revision(&nightshift_domain::plan_edit::item_written(&text, &id).expect("it is there"));
 
     // Someone edits the item in an editor after the page read it.
-    std::fs::write(
+    lists::write_record(
         &file,
         text.replace("Make it shine.", "Make it shine all night."),
     )
@@ -6991,12 +6994,12 @@ fn a_plan_is_edited_on_what_it_says_now_and_never_over_a_change_made_elsewhere()
     }
     // An edit of another part is none of its business, and the person's choice then goes through.
     made(json!({ "op": "gates", "commands": ["npm test"] }));
-    let now = std::fs::read_to_string(&file).unwrap();
+    let now = lists::read_record(&file).unwrap();
     made(change(&revision(
         &nightshift_domain::plan_edit::item_written(&now, &id).unwrap(),
     )));
     made(json!({ "op": "move", "item": 2, "place": 1 }));
-    let whole = std::fs::read_to_string(&file).unwrap();
+    let whole = lists::read_record(&file).unwrap();
     assert!(whole.contains("  - Make it shine all night.\n  - Verify: it shines\n"));
     assert!(whole.contains("- `npm test`") && whole.contains("  - After item 2.\n"));
     // How the shift works is on the plan, over the project's rules and what every shift starts with.
@@ -7022,7 +7025,7 @@ fn a_plan_is_edited_on_what_it_says_now_and_never_over_a_change_made_elsewhere()
     assert_eq!(shift()["hours"], json!({ "value": 3, "source": "plan" }));
     assert_eq!(shift()["questions"]["source"], "project");
     // They are kept beside the plan, never in its text.
-    assert!(!std::fs::read_to_string(&file).unwrap().contains("Checks:"));
+    assert!(!lists::read_record(&file).unwrap().contains("Checks:"));
     let kept: Value = serde_json::from_str(
         &std::fs::read_to_string(project.join(".nightshift/plans/evening-work/rules.json"))
             .unwrap(),
@@ -7058,7 +7061,7 @@ fn a_plan_without_a_section_for_its_gates_takes_the_first_one() {
     edit(&project, "evening-work", &no_section).expect("the section goes");
     let first = json!({ "op": "gates", "commands": ["npm test"], "revision": "" });
     edit(&project, "evening-work", &first).expect("the first gate is written");
-    let whole = std::fs::read_to_string(&file).unwrap();
+    let whole = lists::read_record(&file).unwrap();
     assert!(whole.contains("## Gates\n\n- `npm test`\n"), "{whole}");
     // A page that read the plan before the section was there writes nothing over it.
     match edit(&project, "evening-work", &first) {
@@ -7080,9 +7083,9 @@ fn an_item_its_writer_gave_no_id_goes_to_another_plan_by_its_place() {
         .item
         .expect("it has an id");
     let mark = format!(" <!-- id: {id} -->");
-    let listed = std::fs::read_to_string(&file).unwrap();
+    let listed = lists::read_record(&file).unwrap();
     assert!(listed.contains(&mark), "{listed}");
-    std::fs::write(&file, listed.replace(&mark, "")).unwrap();
+    lists::write_record(&file, listed.replace(&mark, "")).unwrap();
     let to_harbour = json!({ "op": "item", "item": 1, "to": "Harbour" });
     let moved = plans::manage(&project, "evening-work", &to_harbour).expect("it moves");
     assert_eq!(moved, plans::Managed::Item("harbour".into()));

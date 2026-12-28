@@ -16,7 +16,7 @@ use nightshift_infra::workspace::records_folder;
 use serde_json::{Map, Value};
 
 use super::plugin::NoCopy;
-use super::records::{layout, text, RecordError};
+use super::records::{layout, list_text, text, RecordError};
 use super::verbs::VerbError;
 use super::{plan_edits, verbs};
 
@@ -111,7 +111,7 @@ pub fn plans(project: &Path) -> Result<Vec<Plan>, PlansError> {
     let site = site(project)?;
     let mut out = Vec::new();
     for w in nightshift_infra::plans::waiting(&site) {
-        let Some(markdown) = text(&w.list(&site))? else {
+        let Some(markdown) = list_text(&w.list(&site))? else {
             continue;
         };
         let own = nightshift_infra::plans::path_in(&site, "plan-history", &w.key);
@@ -129,6 +129,7 @@ pub fn plans(project: &Path) -> Result<Vec<Plan>, PlansError> {
         };
         out.push(Plan {
             created: w.created(&site).and_then(clock::utc_moment_at),
+            updated: w.updated().and_then(clock::utc_moment_at),
             ..records::plan(&w.key, &markdown, record)
         });
     }

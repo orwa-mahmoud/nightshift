@@ -6,6 +6,7 @@ import { useClick } from "@shared/catalog/use-click";
 import { useFormat } from "@shared/format";
 import { useNow } from "@shared/hooks/use-now";
 import { Dialog } from "@shared/ui/Dialog";
+import { DialogFooter } from "@shared/ui/DialogFooter";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
 import { IconClockPlus } from "@tabler/icons-react";
@@ -62,10 +63,9 @@ const ExtendForm = ({ deadline, now, busy, error, onExtend }: Readonly<{ deadlin
         ) : (
           <TextInput type="datetime-local" label={t("deadline.time")} description={end === null ? t("deadline.later") : ends} error={problem} inputWrapperOrder={["label", "input", "description", "error"]} value={until} onChange={(event) => { setUntil(event.currentTarget.value); }} data-autofocus />
         )}
-        {error !== null && <StateView state={{ kind: "failed", message: error }} />}
-        <Group justify="flex-end">
+        <DialogFooter note={error !== null && <StateView state={{ kind: "failed", message: error }} />}>
           <Button type="submit" loading={busy} disabled={!isReady}>{t("deadline.extend")}</Button>
-        </Group>
+        </DialogFooter>
       </Stack>
     </form>
   );

@@ -489,6 +489,14 @@
               ],
               "description": "on keeps one diagram of the components the shift touched, receipts/architecture.md, written by the first item ticked and updated by a later item that changes the structure, each version snapshotted into its item's evidence folder."
             },
+            "ownPictures": {
+              "type": "string",
+              "enum": [
+                "off",
+                "on"
+              ],
+              "description": "on lets the agent look at the diagram Nightshift draws, or at its own Mermaid diagram, and draw a better picture where that one does not explain the change; the picture is shown first and the table it was drawn from stays one link away. off always shows the drawn diagram and saves the tokens."
+            },
             "commands": {
               "type": "string",
               "enum": [
@@ -605,7 +613,7 @@
     "contractDigest": {
       "type": "string",
       "pattern": "^([0-9a-f]{64})?$",
-      "description": "Digest of the punch list above `## Items` as it stood when the shift armed — the contract the owner wrote. The gate recomputes it on every block and names the repair if it moved. Absent on a policy written before this existed, and then nothing is compared."
+      "description": "Digest of the contract as it stood when the shift armed — the contract the owner wrote. The gate recomputes it on every block and names the repair if it moved. Absent on a policy written before this existed, and then nothing is compared."
     },
     "itemsDigest": {
       "type": "string",

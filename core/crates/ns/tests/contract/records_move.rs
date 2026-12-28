@@ -128,7 +128,7 @@ impl App {
     /// Add `line` to the person's project list.
     pub fn list_too(&self, line: &str) {
         let list = self.0.path("person/nightshift/projects.md");
-        let there = fs::read_to_string(list).unwrap_or_default();
+        let there = crate::support::read_record(list).unwrap_or_default();
         self.0.list(&format!("{there}{line}"));
     }
 
@@ -166,7 +166,7 @@ fn a_moved_project_works_from_the_new_place() {
         let page = "plans/later/notes.md";
         app.0.write(
             &format!("app/{old}/{page}"),
-            "[the project](../../../read-me.md) and [the list](punch-list.md)\n",
+            "[the project](../../../read-me.md) and [the list](contract.md)\n",
         );
         app.finds_its_worktrees("app/.nightshift");
 
@@ -188,7 +188,7 @@ fn a_moved_project_works_from_the_new_place() {
         assert_eq!(seen, "", "{to}");
 
         // Each link opens from the page's new place.
-        let text = fs::read_to_string(records.join(page)).expect("the page");
+        let text = crate::support::read_record(records.join(page)).expect("the page");
         let folder = records.join("plans/later");
         let targets: Vec<&str> = text
             .split("](")
@@ -211,7 +211,7 @@ fn a_moved_project_works_from_the_new_place() {
         let third = app.start(to, "later");
         assert!(records.join("shifts").join(&third).is_dir(), "{to}");
         let archive = [records.join("archive")];
-        let filed = files_under(&archive, &|f| f.ends_with("punch-list.md"));
+        let filed = files_under(&archive, &|f| f.ends_with("contract.md"));
         assert_eq!(filed.len(), 2, "{to}: {filed:?}");
         assert!(!app.0.path("app/.nightshift").exists(), "{to}");
     }
@@ -276,7 +276,7 @@ fn records_shared_through_git_stay_shared_and_a_clone_finds_them() {
     assert_eq!(app.0.read(&format!("app/{LINK_FILE}")), ".nightshift\n");
     let own = app.0.path("app").display().to_string();
     let list = app.0.path("person/nightshift/projects.md");
-    let list = fs::read_to_string(list).unwrap_or_default();
+    let list = crate::support::read_record(list).unwrap_or_default();
     assert!(!list.contains(&format!("records\t{own}")), "{list}");
 }
 
@@ -424,7 +424,7 @@ fn doctor_names_a_move_whose_last_step_is_missing_until_it_is_finished() {
 
     app.done(&["records-folder", "move", "notes", "--apply"]);
     assert!(!b.ns("app", &["doctor"]).0.contains(half_done));
-    let order = fs::read_to_string(b.path("app/notes/staging/work-orders.md"));
+    let order = crate::support::read_record(b.path("app/notes/staging/work-orders.md"));
     assert!(order.is_ok_and(|text| spelled(&text).contains(&b.shown("app/notes/plans/first"))));
 }
 

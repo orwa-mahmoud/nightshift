@@ -1,3 +1,4 @@
+import { useListColumns } from "@shared/table/list-columns";
 import type { ScheduleSummary } from "@contracts/schedules";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Stack, Text } from "@mantine/core";
@@ -8,7 +9,7 @@ import { CatalogTable } from "@shared/table/CatalogTable";
 import { useReturnFocus } from "@shared/hooks/use-return-focus";
 import { InPageBar, PageHeading, PagePrimary } from "@shared/ui/PageActions";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
-import { IconCalendarRepeat, IconHistory } from "@tabler/icons-react";
+import { IconCalendarRepeat, IconHistory, IconCalendarTime } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useCallback, useState } from "react";
@@ -28,6 +29,7 @@ const VIEWS = ["schedules", "runs"] as const;
 /** Every schedule, the person's and each project's, with when it runs next, and in its own view every run of them all. */
 export const SchedulesPage = () => {
   const { t } = useTranslation(NAMESPACES.schedules);
+  const shared = useListColumns();
   const format = useFormat();
   const schedules = useSchedules();
   const [params, setParams] = useSearchParams();
@@ -52,7 +54,7 @@ export const SchedulesPage = () => {
   const opened = list.find((schedule) => scheduleKeyOf(schedule) === openKey) ?? null;
   return (
     <Stack gap="lg">
-      <PageHeading name={t("table")} />
+      <PageHeading name={t("table")} info={t("onlyWhileOpen")} />
       <InPageBar slot="sections">
         <ViewSwitch inBar label={t("table")} value={view} onChange={show} options={VIEWS.map((value) => ({ value, label: t(`tabs.${value}`), icon: value === "runs" ? <IconHistory size={16} /> : <IconCalendarRepeat size={16} /> }))} />
       </InPageBar>
@@ -67,14 +69,11 @@ export const SchedulesPage = () => {
           ))}
         </Alert>
       )}
-      <Text size="sm" c="dimmed">
-        {t("onlyWhileOpen")}
-      </Text>
       {view === "runs" && <EveryRun whereOf={projectName} onOpen={setOpenKey} />}
       {view === "schedules" && (
       <QueryState isPending={schedules.isPending} error={schedules.error} hasData={schedules.data !== undefined} onRetry={() => void schedules.refetch()}>
         {list.length === 0 ? (
-          <StateView state={{ kind: "empty", message: t("empty"), action: { label: t("add"), onClick: () => { setAdding(true); } } }} />
+          <StateView state={{ kind: "empty", icon: IconCalendarTime, title: t("emptyTitle"), message: t("empty"), action: { label: t("add"), onClick: () => { setAdding(true); } } }} />
         ) : (
           <CatalogTable<ScheduleSummary>
             tableId="schedules"
@@ -82,7 +81,7 @@ export const SchedulesPage = () => {
             rows={list}
             rowKey={scheduleKeyOf}
             onRowClick={(schedule) => { setOpenKey(scheduleKeyOf(schedule)); }}
-            columns={scheduleColumnsOf(t, format, projectName)}
+            columns={scheduleColumnsOf(t, format, shared, projectName)}
             card={scheduleCard}
           />
         )}

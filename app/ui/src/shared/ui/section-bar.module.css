@@ -1,0 +1,40 @@
+/* A glass bar like the page's own; the tools take a line of their own where both do not fit. */
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px var(--mantine-spacing-xs);
+  max-width: 100%;
+  padding: 4px 6px;
+  border-radius: calc(14px * var(--app-corner-scale, 1));
+  background: var(--surface-glass);
+  backdrop-filter: var(--surface-blur);
+  -webkit-backdrop-filter: var(--surface-blur);
+  border: var(--surface-border);
+  box-shadow: var(--surface-shadow);
+}
+
+/* Where the page is narrower than the sections, they scroll and the page does not. */
+.sections {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tools {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+}
+
+.tools:empty { display: none; }
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-lg);
+  min-width: 0;
+}

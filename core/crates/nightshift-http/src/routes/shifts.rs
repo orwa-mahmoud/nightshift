@@ -26,8 +26,8 @@ use changes::{
 };
 use files::{clip, diff, image, record_file};
 use json::{
-    carried_json, check_json, history_json, item_competition_json, item_review_json, listed,
-    observation_json, open_work, review_json, summary,
+    agent_review_json, carried_json, check_json, history_json, item_competition_json, item_json,
+    item_review_json, listed, observation_json, open_work, review_json, summary,
 };
 
 pub(super) fn record_error(what: &str, e: RecordError) -> Answer {
@@ -170,15 +170,13 @@ fn detail(
             if s == Sender::Owner { "owner" } else { "agent" },
         )
     };
+    let own_parts = shifts::item_parts(project, shift);
     let more = json!({
-        "items": shift.items.iter().map(|i| json!({
-            "number": i.number, "id": i.id, "title": i.title, "state": item_state(i.state), "receiptId": i.receipt_id,
-            "closing": i.closing.map(shift_actions::closing_word),
-            "criteria": i.criteria, "builder": i.worker.as_ref().map(super::plans::seat_json),
-        })).collect::<Vec<_>>(),
+        "items": shift.items.iter().map(|i| item_json(i, &own_parts)).collect::<Vec<_>>(),
         "receipts": shift.receipts.iter().map(receipt_json).collect::<Vec<_>>(),
         // A record that cannot be read leaves the shift readable: its items then show no review.
         "reviews": shifts::reviews(shift).unwrap_or_default().iter().map(item_review_json).collect::<Vec<_>>(),
+        "agentReviews": shifts::agent_reviews(project, shift).unwrap_or_default().iter().map(agent_review_json).collect::<Vec<_>>(),
         "competitions": attempts.iter().map(item_competition_json).collect::<Vec<_>>(),
         "evidence": shift.evidence.iter().map(|e| json!({
             "id": e.id, "path": e.path, "kind": value("EVIDENCE_KINDS", if e.finding { "finding" } else { "file" }),
@@ -205,6 +203,9 @@ fn detail(
     });
     if let (Value::Object(o), Value::Object(m)) = (&mut out, more) {
         o.extend(m);
+    }
+    if let Some(punch) = shifts::punch_text(project, shift) {
+        out["planned"] = super::plans::planned_json(project, &punch);
     }
     if let Some(at) = shift_actions::deadline(project, shift) {
         out["deadline"] = json!(utc_text(at));
@@ -283,6 +284,9 @@ fn one(project_id: &str, shift_id: &str) -> Answer {
                 "namedBy": value("BRANCH_NAMED_BY", branch.named_by.key()),
                 "instruction": branch.instruction,
             });
+        }
+        if let Some(path) = &shift.punch_list {
+            body["punchList"] = json!(path);
         }
         tell_running(&mut body, &project, &shift);
         Ok(body)
@@ -513,20 +517,6 @@ fn change_route(call: &Call, path: &str) -> Option<Answer> {
     if let Some(h) = at("watchman") {
         return Some(watch(&h[0], &h[1], call.body));
     }
-    if let Some(h) = at("leavePlanRoom") {
-        return Some(leave_plan_room(&h[0]));
-    }
     let h = at("message")?;
     Some(message(&h[0], &h[1], call.body))
-}
-
-fn leave_plan_room(project_id: &str) -> Answer {
-    let project = match ready_project(project_id) {
-        Ok(p) => p,
-        Err(a) => return a,
-    };
-    match shift_actions::leave_plan_room(&project) {
-        Ok(left) => Answer::json(status("ok"), &json!({ "left": left })),
-        Err(e) => internal("leaving the plan room", &e),
-    }
 }

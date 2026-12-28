@@ -1,6 +1,7 @@
 {
   "title": "项目",
-  "empty": "还没有项目。添加一个项目文件夹，或在其中运行 Nightshift 的设置，它就会出现在这里。",
+  "emptyTitle": "添加你的第一个项目",
+  "empty": "选择它的文件夹，或在其中运行 Nightshift 的设置，它就会出现在这里。",
   "found": {
     "title": "你已在使用的项目",
     "body": "Claude Code、Codex 或 Cursor 曾在这些 Nightshift 项目中工作。把需要的项目添加到这里。",
@@ -22,8 +23,9 @@
     "title": "迁移 {{name}}？",
     "atWork": "班次 {{name}} 正在运行。请先停止它；在此之前不会有任何更改。",
     "atWorkUnnamed": "有班次正在运行。请先停止它；在此之前不会有任何更改。",
-    "changes": "将会有以下更改。不会删除任何内容。",
+    "changes": "将会有以下更改。您的记录不会丢失任何内容。",
     "moves": "移动到新位置的记录：{{number}}",
+    "lists": "拆分为约定和每项一个文件的任务清单：{{number}}",
     "settings": "使用新名称的设置：{{number}}",
     "links": "重新写入以保持可用的链接：{{number}}",
     "decisions": "获得独立文件的决定：{{number}}",
@@ -137,8 +139,6 @@
     "install": "如何安装"
   },
   "columns": {
-    "name": "项目",
-    "path": "文件夹",
     "state": "状态",
     "shifts": "班次",
     "waiting": "等待你处理",
@@ -227,6 +227,7 @@
     "more": "更多选项"
   },
   "now": {
+    "lastHighest": "上一个班次的最高数据",
     "running": "{{shift}} 正在运行",
     "deserted": "无人工作：{{shift}}",
     "decisions_other": "{{count}} 个决定等待你处理",

@@ -224,7 +224,7 @@ pub fn keep_skill(
 pub fn places(site: &Site) -> (Vec<Placed>, Vec<Misread>) {
     let text = site
         .path("punch-list")
-        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|p| crate::punch_file::read(&p).ok())
         .unwrap_or_default();
     places_in(site, &text)
 }

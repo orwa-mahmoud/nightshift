@@ -104,7 +104,7 @@ fn ns_command(project: &Path, home: &Path) -> Command {
 
 fn write(path: &Path, text: &str) {
     fs::create_dir_all(path.parent().expect("a file has a folder")).expect("the folder is made");
-    fs::write(path, text).expect("the file is written");
+    crate::support::write_record(path, text).expect("the file is written");
 }
 
 fn strings(v: &Value) -> Vec<String> {
@@ -123,13 +123,13 @@ fn records(project: &Path) {
         repo_root().join("plugins/nightshift/skills/nightshift/references/templates/gitignore.txt");
     fs::create_dir_all(&ns).expect("the state folder is made");
     fs::copy(template, ns.join(".gitignore")).expect("the shipped ignore file is copied");
-    write(&ns.join("state-version"), "4\n");
+    write(&ns.join("state-version"), "5\n");
     write(
-        &ns.join("plans/harbor/punch-list.md"),
+        &ns.join("plans/harbor/contract.md"),
         "# Harbor\n\nBuild the pier.\n",
     );
     write(
-        &ns.join("shifts/night/punch-list.md"),
+        &ns.join("shifts/night/contract.md"),
         "# Punch List — night\n\n## Items\n\n- [x] **1. Pier.** <!-- id: aa11 -->\n",
     );
     write(
@@ -202,7 +202,7 @@ fn solo_then_shared_evidence(c: &Clones) {
     let solo = ns(a, home_a, &["share"]);
     assert_eq!(solo["solo"], true, "{solo}");
     assert_eq!(category(&solo, "evidence")["choice"], "personal");
-    let shipped = fs::read_to_string(a.join(".nightshift/.gitignore")).unwrap();
+    let shipped = crate::support::read_record(a.join(".nightshift/.gitignore")).unwrap();
 
     // Share the evidence: a preview changes nothing, an apply rewrites only Nightshift's block.
     let preview = ns(a, home_a, &["share", "--set", "evidence=shared"]);
@@ -211,7 +211,7 @@ fn solo_then_shared_evidence(c: &Clones) {
         ["shifts/night/runtime/evidence/pier.png"]
     );
     assert_eq!(
-        fs::read_to_string(a.join(".nightshift/.gitignore")).unwrap(),
+        crate::support::read_record(a.join(".nightshift/.gitignore")).unwrap(),
         shipped
     );
     // One --set takes several choices, as its usage writes it.
@@ -219,7 +219,7 @@ fn solo_then_shared_evidence(c: &Clones) {
     assert_eq!(ns(a, home_a, &both)["sharing"], preview["sharing"]);
     let applied = ns(a, home_a, &["share", "--set", "evidence=shared", "--apply"]);
     assert_eq!(applied["applied"], true);
-    let ignore = fs::read_to_string(a.join(".nightshift/.gitignore")).unwrap();
+    let ignore = crate::support::read_record(a.join(".nightshift/.gitignore")).unwrap();
     assert!(
         ignore.starts_with(&shipped),
         "the person's lines stay as written:\n{ignore}"
@@ -266,7 +266,7 @@ fn solo_then_shared_evidence(c: &Clones) {
             ),
         ]
     );
-    assert!(strings(&state["reconstructable"]).contains(&"plans/harbor/punch-list.md".to_owned()));
+    assert!(strings(&state["reconstructable"]).contains(&"plans/harbor/contract.md".to_owned()));
     assert!(!strings(&state["reconstructable"])
         .contains(&"shifts/night/receipts/01-pier-aa11.md".to_owned()));
 }
@@ -335,7 +335,7 @@ fn publish_pull_and_start(c: &Clones) {
         .iter()
         .map(|p| p["path"].as_str().unwrap())
         .collect();
-    assert!(named.contains(&"plans/harbor/punch-list.md"), "{pulled}");
+    assert!(named.contains(&"plans/harbor/contract.md"), "{pulled}");
     let (out, _, _) = ns_raw(b, home_b, &["start-preflight", "--dry-run"]);
     assert!(!out.contains("refuse pulled"), "{out}");
 }
@@ -344,13 +344,13 @@ fn reconcile_a_conflict(c: &Clones, room_dir: &Path) {
     let Clones { a, b, home_b, .. } = c;
     // Both edit the plan; the second reconciles with plain Git and keeps both sides' work.
     write(
-        &a.join(".nightshift/plans/harbor/punch-list.md"),
+        &a.join(".nightshift/plans/harbor/contract.md"),
         "# Harbor\n\nBuild the pier.\nPaint it red.\n",
     );
     git(a, &["commit", "-q", "-am", "paint"]);
     git(a, &["push", "-q", "origin", "HEAD:main"]);
     write(
-        &b.join(".nightshift/plans/harbor/punch-list.md"),
+        &b.join(".nightshift/plans/harbor/contract.md"),
         "# Harbor\n\nBuild the pier.\nAdd a light.\n",
     );
     git(b, &["commit", "-q", "-am", "light"]);
@@ -361,18 +361,18 @@ fn reconcile_a_conflict(c: &Clones, room_dir: &Path) {
         .unwrap();
     assert!(!merged.status.success(), "the edits conflict");
     write(
-        &b.join(".nightshift/plans/harbor/punch-list.md"),
+        &b.join(".nightshift/plans/harbor/contract.md"),
         "# Harbor\n\nBuild the pier.\nPaint it red.\nAdd a light.\n",
     );
     git(b, &["commit", "-q", "-am", "both"]);
-    let plan = fs::read_to_string(b.join(".nightshift/plans/harbor/punch-list.md")).unwrap();
+    let plan = crate::support::read_record(b.join(".nightshift/plans/harbor/contract.md")).unwrap();
     assert!(
         plan.contains("Paint it red.") && plan.contains("Add a light."),
         "{plan}"
     );
     let changed = ns(b, home_b, &["share"]);
     let named = changed["pulled"].to_string();
-    assert!(named.contains("plans/harbor/punch-list.md"), "{changed}");
+    assert!(named.contains("plans/harbor/contract.md"), "{changed}");
     // The first person's room kept its history, untouched by the pull.
     assert!(git(room_dir, &["log", "--oneline"]).contains("a personal note"));
 }
@@ -383,29 +383,26 @@ fn still_tracked_then_follow(c: &Clones) {
     let keep = ns(
         a,
         home_a,
-        &["share", "--set", "plans/harbor/punch-list.md=personal"],
+        &["share", "--set", "plans/harbor/contract.md=personal"],
     );
-    assert_eq!(
-        strings(&keep["stillTracked"]),
-        ["plans/harbor/punch-list.md"]
-    );
+    assert_eq!(strings(&keep["stillTracked"]), ["plans/harbor/contract.md"]);
     let kept = ns(
         a,
         home_a,
         &[
             "share",
             "--set",
-            "plans/harbor/punch-list.md=personal",
+            "plans/harbor/contract.md=personal",
             "--apply",
         ],
     );
     assert_eq!(
         strings(&kept["unexpected"]),
-        ["plans/harbor/punch-list.md"],
+        ["plans/harbor/contract.md"],
         "the index is checked again"
     );
     let now = ns(a, home_a, &["share"]);
-    let entry = path_entry(&now, "plans/harbor/punch-list.md");
+    let entry = path_entry(&now, "plans/harbor/contract.md");
     assert_eq!(
         (&entry["git"], &entry["choice"], &entry["ownChoice"]),
         (
@@ -423,7 +420,7 @@ fn still_tracked_then_follow(c: &Clones) {
         &[
             "share",
             "--set",
-            "plans/harbor/punch-list.md=category",
+            "plans/harbor/contract.md=category",
             "--apply",
         ],
     );
@@ -482,7 +479,7 @@ fn a_shared_record_in_another_encoding_stops_nothing() {
     git(&project, &["init", "-q"]);
     // As Windows PowerShell writes what a command printed.
     let notes = project.join(".nightshift/shifts/night/receipts/notes.md");
-    fs::write(&notes, b"\xff\xfeo\0k\0").expect("the notes are written");
+    crate::support::write_record(&notes, b"\xff\xfeo\0k\0").expect("the notes are written");
     let args = ["share", "--set", "receipts=shared", "--apply"];
     ns(&project, &home, &args);
     let state = ns(&project, &home, &["share"]);
@@ -642,7 +639,7 @@ impl Member {
     }
 
     fn read(&self, rel: &str) -> String {
-        fs::read_to_string(self.state().join(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
+        crate::support::read_record(self.state().join(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
     }
 
     /// What `ns <args>` says, and its exit code.
@@ -676,7 +673,7 @@ impl Member {
     }
 
     fn said_in(&self, file: &str) -> String {
-        fs::read_to_string(self.repository().join(file)).unwrap_or_default()
+        crate::support::read_record(self.repository().join(file)).unwrap_or_default()
     }
 
     /// The files others have of this clone, or get with its next push, that hold one of `words`.
@@ -726,13 +723,13 @@ fn team(s: &Scratch, kept: Kept) -> [Member; 2] {
     git(&s.0, &["init", "-q", "--bare", "records.git"]);
     let a = Member::join(s, kept, "a");
     write(&a.project.join("README.md"), "# Harbor\n");
-    let shipped = fs::read_to_string(
+    let shipped = crate::support::read_record(
         plugin_root().join("skills/nightshift/references/templates/gitignore.txt"),
     );
     a.write(".gitignore", &shipped.expect("the shipped ignore file"));
-    a.write("state-version", "4\n");
+    a.write("state-version", "5\n");
     a.write("rules.json", RULES);
-    a.write("plans/harbor/punch-list.md", PLAN);
+    a.write("plans/harbor/contract.md", PLAN);
     if matches!(kept, Kept::Apart) {
         write(&a.project.join(".gitignore"), ".nightshift/\n");
         save(&a.project);
@@ -757,10 +754,7 @@ fn a_start_names_the_rules_and_the_plan_others_changed_once_and_goes_on() {
             Vec::<String>::new(),
             "{kept:?}: a wrote it all"
         );
-        b.write(
-            "plans/light/punch-list.md",
-            &PLAN.replace("Harbor", "Light"),
-        );
+        b.write("plans/light/contract.md", &PLAN.replace("Harbor", "Light"));
         let (said, code) = b.start(["--plan", "light"]);
         assert_eq!(code, 0, "{kept:?}: {said}");
         let line = pulled(&said).unwrap_or_else(|| panic!("{kept:?}: {said}"));
@@ -770,7 +764,7 @@ fn a_start_names_the_rules_and_the_plan_others_changed_once_and_goes_on() {
         // What a teammate changes after that start is told by the next one, and by no later one.
         a.write("rules.json", &format!("{RULES}\n"));
         let longer = PLAN.replace("Pier", "Long pier");
-        a.write("plans/harbor/punch-list.md", &longer);
+        a.write("plans/harbor/contract.md", &longer);
         save(&a.repository());
         commit(&b.repository());
         b.pull();
@@ -781,7 +775,7 @@ fn a_start_names_the_rules_and_the_plan_others_changed_once_and_goes_on() {
             .filter(|l| l.starts_with("ok pulled "))
             .collect();
         assert_eq!(told.len(), 1, "{kept:?}: {said}");
-        for path in ["plans/harbor/punch-list.md", "rules.json"] {
+        for path in ["plans/harbor/contract.md", "rules.json"] {
             assert!(told[0].contains(path), "{kept:?} names {path}: {said}");
         }
         let shift = b.shifts().into_iter().find(|n| n.starts_with("harbor"));
@@ -824,7 +818,7 @@ impl Member {
 
     /// Ticks the items `which` of `shift`, each with its receipt, as its session does.
     fn finish(&self, shift: &str, which: std::ops::RangeInclusive<usize>) {
-        let list = format!("shifts/{shift}/punch-list.md");
+        let list = format!("shifts/{shift}/contract.md");
         for n in which {
             self.write(
                 &format!("shifts/{shift}/receipts/0{n}-part-{n}-pa{n}{n}.md"),
@@ -852,7 +846,7 @@ fn a_shift_a_teammate_began_goes_on_from_its_records_and_its_pushed_code() {
         let s = Scratch::new(&format!("goes-on-{kept:?}"));
         let [a, b] = team(&s, kept);
         a.write("rules.json", &in_worktrees());
-        a.write("plans/harbor/punch-list.md", &nine("Harbor"));
+        a.write("plans/harbor/contract.md", &nine("Harbor"));
         save(&a.repository());
         let (said, code) = a.start(["--plan", "harbor"]);
         assert_eq!(code, 0, "{kept:?}: {said}");
@@ -907,7 +901,7 @@ fn a_shift_a_teammate_began_goes_on_from_its_records_and_its_pushed_code() {
             there.display()
         );
         assert_eq!(
-            fs::read_to_string(there.join("pier.txt")).expect("the code came"),
+            crate::support::read_record(there.join("pier.txt")).expect("the code came"),
             "four posts\n"
         );
         let (next, _) = b.says(&["punch-list", "next"]);
@@ -956,10 +950,7 @@ fn with_two_shifts_of_a_teammate_start_asks_which_and_going_back_takes_the_new_c
         let s = Scratch::new(&format!("two-{kept:?}"));
         let [a, b] = team(&s, kept);
         a.write("rules.json", &in_worktrees());
-        a.write(
-            "plans/light/punch-list.md",
-            &PLAN.replace("Harbor", "Light"),
-        );
+        a.write("plans/light/contract.md", &PLAN.replace("Harbor", "Light"));
         save(&a.repository());
         for plan in ["harbor", "light"] {
             let (said, code) = a.start(["--plan", plan]);
@@ -1009,21 +1000,18 @@ fn a_finished_shift_of_a_teammates_does_not_keep_others_from_starting_theirs() {
         let [a, b] = team(&s, kept);
         let (said, code) = a.start(["--plan", "harbor"]);
         assert_eq!(code, 0, "{kept:?}: {said}");
-        let list = format!("shifts/{}/punch-list.md", a.shifts().remove(0));
+        let list = format!("shifts/{}/contract.md", a.shifts().remove(0));
         a.write(&list, &a.read(&list).replace("- [ ]", "- [x]"));
         save(&a.repository());
         b.pull();
 
-        b.write(
-            "plans/light/punch-list.md",
-            &PLAN.replace("Harbor", "Light"),
-        );
+        b.write("plans/light/contract.md", &PLAN.replace("Harbor", "Light"));
         let (said, code) = b.says(&["start-preflight", "--host", "claude"]);
         assert_eq!(code, 0, "{kept:?}: {said}");
         assert!(said.contains("plans=1"), "{kept:?}: {said}");
 
         // Once it is filed, only what this clone kept to itself of it is left, which is no shift.
-        let theirs = list.trim_end_matches("/punch-list.md");
+        let theirs = list.trim_end_matches("/contract.md");
         b.write(&format!("{theirs}/runtime/last-rules.json"), "{}\n");
         fs::remove_dir_all(a.state().join(theirs)).expect("it goes");
         save(&a.repository());
@@ -1031,7 +1019,7 @@ fn a_finished_shift_of_a_teammates_does_not_keep_others_from_starting_theirs() {
         for look in ["status", "pages", "scaffold"] {
             b.says(&[look]);
             let here = b.state().join(theirs);
-            for page in ["punch-list.md", "README.md", "receipts/README.md"] {
+            for page in ["contract.md", "README.md", "receipts/README.md"] {
                 assert!(!here.join(page).exists(), "{kept:?} {look} wrote {page}");
             }
         }
@@ -1053,7 +1041,7 @@ fn pages_drawn_in_two_clones_merge_by_themselves_and_are_drawn_right_again() {
         save(&a.repository());
         b.pull();
         // Reading what waits here, a plan of a teammate's among it, changes no file others get.
-        a.write("plans/quay/punch-list.md", &PLAN.replace("harbor", "quay"));
+        a.write("plans/quay/contract.md", &PLAN.replace("harbor", "quay"));
         save(&a.repository());
         b.pull();
         b.says(&["start-preflight", "--host", "claude"]);
@@ -1117,7 +1105,7 @@ fn a_shared_shift_has_a_code_of_its_own_and_names_nobodys_folder() {
             own.len() == 6 && own.bytes().all(|b| b.is_ascii_hexdigit()),
             "{kept:?}: {shift}"
         );
-        let list = format!("shifts/{shift}/punch-list.md");
+        let list = format!("shifts/{shift}/contract.md");
         assert!(
             a.read(&list)
                 .contains(&format!("./.nightshift/shifts/{shift}/receipts")),
@@ -1125,7 +1113,7 @@ fn a_shared_shift_has_a_code_of_its_own_and_names_nobodys_folder() {
             a.read(&list)
         );
         let folder = a.project.to_string_lossy();
-        for written in [list.as_str(), "plans/lighthouse/punch-list.md"] {
+        for written in [list.as_str(), "plans/lighthouse/contract.md"] {
             assert!(
                 !a.read(written).contains(&*folder),
                 "{kept:?}: {written} names {folder}"
@@ -1243,7 +1231,7 @@ fn a_first_choice_shares_a_shifts_records_and_none_of_its_private_files() {
     let shared = [
         "archive/2026-11-02/receipts/01-pier-aa11.md",
         "shifts/night/inbox/snag-log.md",
-        "shifts/night/punch-list.md",
+        "shifts/night/contract.md",
         "shifts/night/receipts/01-pier-aa11.md",
     ];
     let private = [
@@ -1297,7 +1285,7 @@ fn private_files_git_sees_are_named_and_the_first_choice_closes_them() {
             seen.contains(&"rules.json".to_owned()),
             "what nobody asked to change stays as it was: {own:?}: {seen:?}"
         );
-        let kept = fs::read_to_string(&rules).expect("the records' ignore rules");
+        let kept = crate::support::read_record(&rules).expect("the records' ignore rules");
         assert!(kept.contains(own), "{own:?}: {kept}");
         let (said, _, _) = ns_raw(&project, &home, &["doctor"]);
         assert!(!said.contains(warning), "{own:?}: {said}");
@@ -1314,7 +1302,10 @@ fn a_line_of_the_persons_that_leaves_the_records_out_is_named_and_kept() {
     assert_eq!(applied["leftOutBy"]["file"], ".gitignore");
     assert_eq!(applied["leftOutBy"]["line"], ".nightshift/");
     let file = project.join(".gitignore");
-    assert_eq!(fs::read_to_string(&file).expect("the person's file"), own);
+    assert_eq!(
+        crate::support::read_record(&file).expect("the person's file"),
+        own
+    );
     assert_eq!(seen_by_git(&project), Vec::<String>::new());
 
     // A later line that lets the records in again leaves nothing out.
@@ -1365,7 +1356,7 @@ fn share_names_the_repository_that_holds_the_records_and_changes_what_it_shares(
             "{kept:?}"
         );
         assert_eq!(
-            path_entry(&state, "plans/harbor/punch-list.md")["git"],
+            path_entry(&state, "plans/harbor/contract.md")["git"],
             "tracked",
             "{kept:?}"
         );
@@ -1395,7 +1386,7 @@ fn records_in_a_private_backup_are_shared_with_nobody() {
     let (said, code) = a.start(["--plan", "harbor"]);
     assert_eq!(code, 0, "nothing waits for a yes: {said}");
     assert_eq!(a.shifts(), ["harbor"], "a folder nobody else can meet");
-    let list = a.read("shifts/harbor/punch-list.md");
+    let list = a.read("shifts/harbor/contract.md");
     let folder = a.project.to_string_lossy();
     assert!(list.contains(&*folder), "{list}");
 
@@ -1451,17 +1442,17 @@ fn a_shift_worked_ended_and_filed_names_neither_the_home_folder_nor_a_conversati
             ),
         );
         nightshift_infra::watch::park(&site, &format!("the shift was revived: {resume}"));
-        let list = own("punch-list.md");
+        let list = own("contract.md");
         a.write(&list, &a.read(&list).replace("- [ ]", "- [x]"));
         a.hook("pulse", "true");
         nameless("at work");
-        let text = fs::read_to_string(&receipt).expect("the receipt reads");
+        let text = crate::support::read_record(&receipt).expect("the receipt reads");
         assert!(
             text.replace('\\', "/")
                 .contains("Built in pier from ~/notes.md."),
             "{kept:?}: {text}"
         );
-        let ran = fs::read_to_string(receipt.with_extension("").join("commands.md"))
+        let ran = crate::support::read_record(receipt.with_extension("").join("commands.md"))
             .expect("the page of what ran reads");
         assert!(
             ran.contains(&format!("claude --resume {LABEL} -p")),
@@ -1501,9 +1492,10 @@ fn records_that_name_the_computer_are_listed_and_only_the_chosen_ones_are_cleane
         ["monday", "tuesday"].map(|shift| format!("shifts/{shift}/receipts/01-pier-aa11.md"));
     a.write(&first, &text);
     a.write(&second, &text);
-    let plan = "plans/harbor/punch-list.md";
+    // The list ends with its one item, so the line is that item's.
+    let plan = "plans/harbor/items/01-pier-aa11.md";
     a.write(
-        plan,
+        "plans/harbor/contract.md",
         &format!("{PLAN}\nThe notes are in {home}/notes.md.\n"),
     );
     let mut rules: Value = serde_json::from_str(RULES).expect("the template");

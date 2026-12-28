@@ -1,7 +1,7 @@
 import type { ChatSessionSummary } from "@contracts/chat";
 import { DELEGATION_LEVELS } from "@contracts/delegation";
 import { NAMESPACES } from "@core/constants";
-import { Button, Group, MultiSelect, Radio, Select, Stack, Switch, TextInput } from "@mantine/core";
+import { Button, MultiSelect, Radio, Select, Stack, Switch, TextInput } from "@mantine/core";
 import { useCharacters } from "@shared/characters/api";
 import { useSessions } from "@shared/chat/api";
 import { CHANGES, useChangeWords } from "@shared/delegation/change-words";
@@ -12,7 +12,8 @@ import { useHalfTyped } from "@shared/hooks/use-half-typed";
 import { useWhileShown } from "@shared/hooks/use-while-shown";
 import { withSaved } from "@shared/ui/choices";
 import { useReading } from "@shared/ui/use-reading";
-import { type SyntheticEvent, useEffect, useState } from "react";
+import { DialogFooter } from "@shared/ui/DialogFooter";
+import { type ReactNode, type SyntheticEvent, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { actsAlone, type DelegationDraft, endsInThePast, makesChanges } from "./draft";
 
@@ -71,10 +72,12 @@ const ChangeFields = ({ draft, set }: Readonly<{ draft: DelegationDraft; set: Se
 };
 
 /** Every field of a delegation; nothing is sent until the person saves. */
-export const DelegationForm = ({ initial, granting, busy, onTyped, onSave, onSaved, onCancel }: Readonly<{
+export const DelegationForm = ({ initial, granting, busy, problem, onTyped, onSave, onSaved, onCancel }: Readonly<{
   initial: DelegationDraft;
   granting: boolean;
   busy: boolean;
+  /** Why the last try to save failed. */
+  problem: ReactNode;
   /** Told whether the form holds anything not saved. */
   onTyped: (typed: boolean) => void;
   /** Saves the draft, and says whether it was. */
@@ -156,14 +159,14 @@ export const DelegationForm = ({ initial, granting, busy, onTyped, onSave, onSav
           onChange={(event) => { set("until", event.currentTarget.value); }}
           error={untilTime.problem ?? (past && t("form.untilPast"))}
         />
-        <Group justify="flex-end">
+        <DialogFooter note={problem}>
           <Button variant="default" onClick={onCancel} disabled={busy}>
             {tCommon("actions.cancel")}
           </Button>
           <Button type="submit" loading={busy}>
             {granting ? t("actions.grant") : tCommon("actions.save")}
           </Button>
-        </Group>
+        </DialogFooter>
       </Stack>
     </form>
   );

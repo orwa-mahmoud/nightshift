@@ -650,7 +650,7 @@ mod tests {
         write::drop_path(&root).expect("the folder is clear");
         let site = Site::open(&root, Some("night".to_owned())).expect("the site opens");
         // The first one says where the others are.
-        for (key, text) in [("state-version", "4\n"), ("rules", rules), ("armed", "")] {
+        for (key, text) in [("state-version", "5\n"), ("rules", rules), ("armed", "")] {
             let file = site.path(key).expect("the layout has it");
             fs::create_dir_all(file.parent().expect("a folder")).expect("it is made");
             fs::write(file, text).expect("it is written");

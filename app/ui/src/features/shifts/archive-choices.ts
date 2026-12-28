@@ -15,9 +15,28 @@ export type ChoicesByShift = Readonly<Record<string, ShiftChoices>>;
 
 export const NO_CHOICES: ShiftChoices = { items: {}, decisions: {} };
 
-/** Whether everything `shift` leaves open has its choice. `isAnswered` says whether a decision, by its id, has been answered by now. */
-export const isDecided = ({ leaves }: ShiftSummary, { items, decisions }: ShiftChoices, isAnswered: (id: string) => boolean): boolean =>
-  leaves === null || (leaves.items.every(({ id }) => items[id] !== undefined) && leaves.decisions.every(({ id }) => decisions[id] === DECISION_CHOICES.keep || isAnswered(id)));
+/** The open records of `shift` that still wait for a choice, and how many ask for one. */
+export interface Undecided {
+  readonly items: readonly string[];
+  readonly decisions: readonly string[];
+  readonly asked: number;
+}
+
+/** `choices` with every decision that can only be kept open kept open: there is nothing for the person to choose about it. */
+export const withOnlyChoices = ({ leaves }: ShiftSummary, { items, decisions }: ShiftChoices, isOnlyKept: (id: string) => boolean): ShiftChoices => ({
+  items,
+  decisions: { ...decisions, ...Object.fromEntries((leaves?.decisions ?? []).filter(({ id }) => isOnlyKept(id)).map(({ id }) => [id, DECISION_CHOICES.keep])) },
+});
+
+/** What of `shift` still has no choice. A decision to answer in the window waits until `isAnswered` says it was. */
+export const undecidedOf = ({ leaves }: ShiftSummary, { items, decisions }: ShiftChoices, isAnswered: (id: string) => boolean): Undecided => ({
+  items: (leaves?.items ?? []).map(({ id }) => id).filter((id) => items[id] === undefined),
+  decisions: (leaves?.decisions ?? []).map(({ id }) => id).filter((id) => decisions[id] !== DECISION_CHOICES.keep && !isAnswered(id)),
+  asked: (leaves?.items.length ?? 0) + (leaves?.decisions.length ?? 0),
+});
+
+/** `choices` with `choice` for each of `open` that has none yet; what the person chose stays. */
+export const chosenForRest = <Value,>(chosen: Readonly<Record<string, Value>>, open: readonly string[], choice: Value): Readonly<Record<string, Value>> => ({ ...Object.fromEntries(open.map((id) => [id, choice])), ...chosen });
 
 /** The request that archives `shift` as it was chosen; a decision answered in the window needs no word in it. */
 export const requestOf = ({ leaves }: ShiftSummary, { items, decisions }: ShiftChoices): ArchiveRequest => ({

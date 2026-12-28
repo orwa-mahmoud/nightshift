@@ -13,7 +13,7 @@ import { renderWithProviders } from "../../../../test/render";
 import { CouncilPage } from "./CouncilPage";
 import { NOTHING_LACKS, NO_ROLES } from "../../../../test/plans";
 
-const PLAN: Plan = { key: "alpha", name: "Alpha", path: null, contract: "# Alpha\n", gates: [], roles: NO_ROLES, items: [], record: null, ...NOTHING_LACKS };
+const PLAN: Plan = { key: "alpha", name: "Alpha", path: null, updated: null, contract: "# Alpha\n", gates: [], roles: NO_ROLES, items: [], record: null, ...NOTHING_LACKS };
 const AT = "2026-12-12T10:00:00Z";
 const BASE: CouncilDetail = {
   council: { id: "c1", projectId: "p1", planKey: "alpha", title: "Which store", createdAt: AT, busy: false },

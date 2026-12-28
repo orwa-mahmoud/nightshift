@@ -70,7 +70,7 @@ pub fn shift_name(site: &Site) -> String {
 pub fn item_label(site: &Site) -> String {
     let punch = site
         .path("punch-list")
-        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|p| crate::punch_file::read(&p).ok())
         .unwrap_or_default();
     let list = items(&punch);
     let id = site

@@ -68,6 +68,13 @@ export const getJson = async <T>(path: string, signal?: AbortSignal): Promise<T>
   return body as T;
 };
 
+/** Reads a text answer, such as a record's file. */
+export const getText = async (path: string, signal?: AbortSignal): Promise<string> => {
+  const response = await send(path, { headers: { accept: "text/*, application/json" }, ...(signal === undefined ? {} : { signal }) });
+  if (!response.ok) throw refusalOf(response, path, await readBody(response, path));
+  return response.text();
+};
+
 /** Whether a call failed because the address, or what it names, is not there. */
 export const isNotThere = (error: unknown): boolean => error instanceof ApiError && error.status === HTTP_STATUS.notFound;
 

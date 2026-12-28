@@ -126,7 +126,10 @@
 }
 
 .folderHead {
-  padding-bottom: 4px;
+  align-self: flex-start;
+  max-width: 100%;
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  border-radius: var(--mantine-radius-lg);
 }
 
 .folderToggle {

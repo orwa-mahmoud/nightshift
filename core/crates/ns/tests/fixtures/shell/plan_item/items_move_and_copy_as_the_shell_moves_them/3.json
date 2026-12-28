@@ -11,7 +11,7 @@
     "later"
   ],
   "stdout": {
-    "text": "moved dd44 .nightshift/plans/later/punch-list.md\n"
+    "text": "moved dd44 .nightshift/plans/later/contract.md\n"
   },
   "stderr": {
     "text": ""
@@ -24,10 +24,22 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/plans/other/punch-list.md",
+      "path": ".nightshift/plans/other/README.md",
       "bytes": {
-        "text": "# Punch List — Other\n\n## Items\n"
+        "text": "# Other\n\n- Items: 0 done, 0 total\n\n[Contract](contract.md): the rules, the settings and the gates.\n"
       }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/plans/other/contract.md",
+      "bytes": {
+        "text": "# Punch List — Other\n\n<!-- nightshift:nav -->\n[Home](README.md)\n<!-- /nightshift:nav -->\n\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/plans/other/items/01-theirs-dd44.md",
+      "removed": true
     }
   ]
 }

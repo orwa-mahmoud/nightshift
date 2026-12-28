@@ -26,7 +26,7 @@ const summary = (overrides: Partial<ScheduleSummary> & Pick<ScheduleSummary, "id
   model: null,
   effort: null,
   access: null,
-  nextDue: "2026-12-07T03:00:00.000Z",
+  nextDue: "2026-12-07T03:00:00.000Z", created: "2026-12-01T06:00:00Z", updated: null,
   running: false,
   file: `${overrides.id}.md`,
   fields: { every: null, time: "07:00", weekdays: ["mon", "thu"], monthday: null, date: null, timezone: null, prompt: "Tidy up.", plan: null, skill: null, context: null, overlap: "skip", missed: "run", limit: 30 },
@@ -134,7 +134,8 @@ describe("the schedules screen", () => {
 
   it("says schedules run only while the app runs, and shows each one where it belongs", async () => {
     start();
-    expect(await screen.findByText(/Schedules run only while this app is running/)).toBeInTheDocument();
+    await userEvent.hover(await screen.findByRole("button", { name: "About this page" }));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(/Schedules run only while this app is running/);
     const tidy = (await screen.findByText("Tidy twice a week")).closest<HTMLElement>('[role="listitem"], tr');
     const morning = screen.getByText("Morning summary").closest<HTMLElement>('[role="listitem"], tr');
     if (tidy === null || morning === null) throw new Error("rows missing");
@@ -288,8 +289,9 @@ describe("the schedules screen", () => {
   it("offers to add the first schedule where the empty list says there is none", async () => {
     stubFetch(({ url }) => readOf(url, { ...SCHEDULES, schedules: [] }));
     start();
-    const empty = (await screen.findByText(/^No schedules yet\./)).parentElement;
-    if (empty === null) throw new Error("the empty state is missing");
+    const headline = await screen.findByRole("heading", { name: "Set it once, let it run" });
+    const empty = headline.parentElement?.parentElement;
+    if (empty === null || empty === undefined) throw new Error("the empty state is missing");
     await userEvent.click(within(empty).getByRole("button", { name: "Add a schedule" }));
     expect(await screen.findByLabelText(/^Name/)).toBeInTheDocument();
   });

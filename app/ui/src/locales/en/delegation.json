@@ -65,6 +65,7 @@
   },
   "list": {
     "label": "What you delegated",
+    "emptyTitle": "You are in control",
     "empty": "No agent acts on its own. Every change one asks for waits for you.",
     "revokedAt": "Revoked {{at}}",
     "projects": "Projects: {{list}}",

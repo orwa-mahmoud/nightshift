@@ -25,6 +25,8 @@ export interface Draft {
   /** What it came from, as Markdown; empty when it was written as it is. */
   readonly from: string;
   readonly created: string;
+  /** When its file last changed, in UTC; null when the file does not say. */
+  readonly updated: string | null;
   /** The plan or shift that took it, as a Markdown link; empty while none did. */
   readonly plan: string;
   /** When it was dropped, and why. */

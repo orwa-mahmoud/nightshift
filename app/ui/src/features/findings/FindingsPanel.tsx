@@ -1,3 +1,4 @@
+import { useListColumns } from "@shared/table/list-columns";
 import type { ColumnInput } from "@adapttable/mantine";
 import { DESTINATION_KINDS } from "@contracts/delegation";
 import type { FindingDisposition, OpenFinding } from "@contracts/findings";
@@ -18,7 +19,7 @@ import { CatalogTable } from "@shared/table/CatalogTable";
 import { lineCell, wordsCell } from "@shared/table/cells";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
-import { IconCheck, IconClockPause } from "@tabler/icons-react";
+import { IconCheck, IconClockPause, IconBug } from "@tabler/icons-react";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
@@ -89,13 +90,14 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
 
   const card = useCallback((finding: OpenFinding) => <FindingCard projectId={projectId} finding={finding} pick={pick(finding)} actions={actions(finding)} />, [actions, pick, projectId]);
 
+  const shared = useListColumns();
   const columns = useMemo<ColumnInput<OpenFinding>[]>(
     () => [
       { key: "pick", header: t("columns.pick"), accessor: pick },
-      { key: "title", header: t("columns.finding"), sortable: true, accessor: titleCell },
+      { key: "title", header: shared.name, sortable: true, accessor: titleCell },
       { key: "evidence", header: t("columns.evidence"), sortable: true, sortValue: (finding) => finding.evidence || null, accessor: evidenceCell },
       { key: "shift", header: t("columns.shift"), sortable: true, accessor: placeCell(projectId) },
-      { key: "day", header: t("columns.day"), sortable: true, accessor: lineCell(day) },
+      shared.created({ at: (finding) => finding.day, cell: lineCell(day) }),
       { key: "actions", header: tCommon("columns.actions"), accessor: actions },
     ],
     [actions, day, pick, projectId, t, tCommon],
@@ -122,25 +124,20 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
   return (
     <Stack gap="md">
       <NamedRecordGone letGo={letGo} />
-      <Group justify="space-between" gap="xs" mih={32}>
-        <Text size="sm" c="dimmed">
-          {t("about")}
-        </Text>
-        {picked.length > 0 && (
-          <Group gap="xs" data-testid="picked">
-            <Text size="sm">{t("pick.count", { number: picked.length })}</Text>
-            <Button size="compact-sm" variant="subtle" onClick={() => { setChosen([]); }}>
-              {t("pick.clear")}
-            </Button>
-            <Button size="compact-sm" variant="light" leftSection={<IconClockPause size={14} />} loading={pending} onClick={() => { keep(picked.map((finding) => finding.id)); }}>
-              {t("actions.keep")}
-            </Button>
-            <Button size="compact-sm" color="teal" leftSection={<IconCheck size={14} />} onClick={() => { setClosing(picked); }}>
-              {t("actions.close")}
-            </Button>
-          </Group>
-        )}
-      </Group>
+      {picked.length > 0 && (
+        <Group gap="xs" justify="flex-end" data-testid="picked">
+          <Text size="sm">{t("pick.count", { number: picked.length })}</Text>
+          <Button size="compact-sm" variant="subtle" onClick={() => { setChosen([]); }}>
+            {t("pick.clear")}
+          </Button>
+          <Button size="compact-sm" variant="light" leftSection={<IconClockPause size={14} />} loading={pending} onClick={() => { keep(picked.map((finding) => finding.id)); }}>
+            {t("actions.keep")}
+          </Button>
+          <Button size="compact-sm" color="teal" leftSection={<IconCheck size={14} />} onClick={() => { setClosing(picked); }}>
+            {t("actions.close")}
+          </Button>
+        </Group>
+      )}
       {kept > 0 && (
         <Alert color="teal" variant="light" role="status" withCloseButton onClose={() => { setKept(0); }}>
           {kept === 1 ? t("kept") : t("keptMany", { number: kept })}{" "}
@@ -161,9 +158,9 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
       )}
       <QueryState isPending={query.isPending} error={query.error} hasData={query.data !== undefined} onRetry={() => void query.refetch()}>
         {findings.length === 0 ? (
-          <StateView state={{ kind: "empty", message: t("empty") }} />
+          <StateView state={{ kind: "empty", icon: IconBug, title: t("emptyTitle"), message: t("empty") }} />
         ) : (
-          <CatalogTable<OpenFinding> tableId={`findings-${projectId}`} label={t("table")} rows={findings} rowKey={(finding) => finding.id} onRowClick={(finding) => { setOpenKey(finding.id); }} columns={columns} card={card} />
+          <CatalogTable<OpenFinding> tableId={`findings-${projectId}`} label={t("table")} rows={findings} rowKey={(finding) => finding.id} onRowClick={(finding) => { setOpenKey(finding.id); }} columns={columns} card={card} choosing={{ all: findings.map((finding) => finding.id), chosen, onChange: setChosen }} />
         )}
       </QueryState>
       <RecordReader projectId={projectId} entries={entries} openKey={openKey} onOpen={setOpenKey} surface={READER_SURFACES.dialog} />

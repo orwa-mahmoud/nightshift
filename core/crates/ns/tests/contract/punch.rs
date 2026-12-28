@@ -53,8 +53,15 @@ fn corpus() -> Vec<PathBuf> {
     .collect();
     let mut files = crate::support::record_files(&roots, &|path| {
         path.file_name().is_some_and(|n| n == "punch-list.md")
+            || path.ends_with(nightshift_domain::list_files::CONTRACT_FILE)
             || path.parent().is_some_and(|p| p.ends_with("plans"))
     });
+    // The recordings name a list by the one file it was kept in.
+    for file in &mut files {
+        if file.ends_with(nightshift_domain::list_files::CONTRACT_FILE) {
+            file.set_file_name("punch-list.md");
+        }
+    }
     let dir = std::env::temp_dir().join(format!("ns-punch-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("the folder is created");
     let cases = [
@@ -75,7 +82,7 @@ fn the_punch_list_reads_as_the_shell_reads_it() {
     let files = corpus();
     assert!(files.len() > 3, "the corpus holds real punch lists");
     for file in &files {
-        let text = std::fs::read_to_string(file).expect("the list reads");
+        let text = crate::support::read_record(file).expect("the list reads");
         let states = items(&text).iter().fold(String::new(), |mut out, i| {
             out.push_str(&[i.state.as_str(), &i.label, &i.id].join("\t"));
             out.push('\n');

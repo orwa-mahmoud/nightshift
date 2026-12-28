@@ -1,0 +1,43 @@
+/* One line of tabs under the record's title; where they do not fit, the line scrolls and the page does not. */
+.row {
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tab {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: var(--mantine-radius-md);
+  color: var(--mantine-color-text);
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.tab:hover {
+  background: var(--mantine-color-default-hover);
+}
+
+.tab[data-empty="true"] {
+  color: var(--mantine-color-dimmed);
+  opacity: 0.65;
+}
+
+.tab[aria-current] {
+  background: var(--mantine-primary-color-light);
+  color: var(--mantine-primary-color-light-color);
+  opacity: 1;
+}
+
+.count {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--mantine-color-default-hover);
+  font-size: var(--mantine-font-size-xs);
+  font-variant-numeric: tabular-nums;
+}

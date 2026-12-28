@@ -4,8 +4,10 @@ use std::path::Path;
 
 use nightshift_domain::competition::Candidate;
 use nightshift_infra::competition::AgentNow;
+use nightshift_infra::review_record;
+use nightshift_infra::site::Site;
 
-use super::Shift;
+use super::{Shift, ShiftItem};
 use crate::app::records::{in_folder, layout, relative, RecordError};
 
 /// The Builder of one candidate, or one Judge, as the shift's page shows it.
@@ -76,6 +78,22 @@ pub struct ItemCompetition {
     pub judging: Option<nightshift_domain::judging::Judging>,
 }
 
+/// The site of a shift that is live; `None` for a filed one.
+fn live_site(project: &Path, shift: &Shift) -> Option<Site> {
+    if shift.archive.is_some() {
+        return None;
+    }
+    Site::open(project, Some(shift.live_name.clone())).ok()
+}
+
+/// The name an item's receipt has, or will have once it is written, which its folder has already.
+fn receipt_base(site: Option<&Site>, item: &ShiftItem) -> Option<String> {
+    item.receipt_id.clone().or_else(|| {
+        let label = format!("{}. {}", item.number, item.title);
+        site.map(|s| nightshift_infra::receipts::base(s, &label, Some(&item.id)))
+    })
+}
+
 /// The competition of every item of the shift that has one. A candidate whose agent is gone shows
 /// as the record kept it.
 ///
@@ -85,25 +103,13 @@ pub fn competitions(project: &Path, shift: &Shift) -> Result<Vec<ItemCompetition
     use nightshift_infra::competition as on_disk;
     let folder = in_folder(&layout()?, &shift.dir, "receipts")?;
     // A filed shift has no live agents to read; its record says how each candidate ended.
-    let site = shift
-        .archive
-        .is_none()
-        .then(|| nightshift_infra::site::Site::open(project, Some(shift.live_name.clone())).ok())
-        .flatten();
+    let site = live_site(project, shift);
     Ok(shift
         .items
         .iter()
         .filter_map(|item| {
             let plan = item.competition.clone()?;
-            let base = item.receipt_id.clone().or_else(|| {
-                site.as_ref().map(|s| {
-                    nightshift_infra::receipts::base(
-                        s,
-                        &format!("{}. {}", item.number, item.title),
-                        Some(&item.id),
-                    )
-                })
-            });
+            let base = receipt_base(site.as_ref(), item);
             let record = base
                 .as_ref()
                 .map_or_default(|b| on_disk::load(&folder.join(b).join(on_disk::FILE)));
@@ -188,4 +194,39 @@ pub fn reviews(shift: &Shift) -> Result<Vec<ItemReview>, RecordError> {
             })
         })
         .collect())
+}
+
+/// One review another agent made of an item's work, as its page says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentReview {
+    pub item_id: String,
+    pub number: u32,
+    /// The page, relative to the project.
+    pub path: String,
+    pub page: nightshift_domain::review_page::Page,
+}
+
+/// Every review other agents made of the shift's items, by item and then oldest first; one that
+/// goes on has no verdict yet.
+///
+/// # Errors
+/// The layout keeps no receipts folder.
+pub fn agent_reviews(project: &Path, shift: &Shift) -> Result<Vec<AgentReview>, RecordError> {
+    let folder = in_folder(&layout()?, &shift.dir, "receipts")?;
+    let site = live_site(project, shift);
+    let mut out = Vec::new();
+    for item in &shift.items {
+        let Some(base) = receipt_base(site.as_ref(), item) else {
+            continue;
+        };
+        for page in review_record::pages_in(&folder.join(base)) {
+            out.push(AgentReview {
+                item_id: item.id.clone(),
+                number: review_record::number(&page).unwrap_or_default(),
+                path: relative(project, &page),
+                page: review_record::read(&page),
+            });
+        }
+    }
+    Ok(out)
 }

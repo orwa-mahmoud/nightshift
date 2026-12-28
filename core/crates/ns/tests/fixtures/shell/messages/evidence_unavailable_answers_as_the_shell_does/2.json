@@ -23,19 +23,24 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/shifts/night/punch-list.md",
+      "path": ".nightshift/shifts/night/README.md",
       "bytes": {
-        "text": "## Items\n\n- [ ] **1. Hold me.** <!-- id: aa11 -->\n  - Evidence: screenshot.png unavailable: hold\n- [ ] **2. Park me.** <!-- id: bb22 -->\n  - Evidence: a.png unavailable: park\n- [x] **3. Note me.** <!-- id: cc33 -->\n  - Evidence: b.png\n"
-      },
-      "keptTime": false
+        "text": "# \n\n- Items: 1 done, 3 total\n\n[Contract](contract.md): the rules, the settings and the gates.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [1. Hold me.](items/01-hold-me-aa11.md) | open |  |\n| [2. Park me.](items/02-park-me-bb22.md) | open |  |\n| [3. Note me.](items/03-note-me-cc33.md) | done | [receipt](receipts/03-note-me-cc33.md) |\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/items/03-note-me-cc33.md",
+      "bytes": {
+        "text": "# 3. Note me.\n\n<!-- nightshift:nav -->\n[Home](../README.md) · [Contract](../contract.md) · [← 2. Park me.](02-park-me-bb22.md)\n<!-- /nightshift:nav -->\n\n- [x] Done <!-- id: cc33 -->\n\n- Evidence: b.png\n"
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/receipts/03-note-me-cc33.md",
       "bytes": {
         "text": "# 3. Note me.\n\n<!-- nightshift:evidence-unavailable -->\nunavailable — not produced\n<!-- /nightshift:evidence-unavailable -->\n"
-      },
-      "keptTime": false
+      }
     }
   ]
 }

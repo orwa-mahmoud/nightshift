@@ -267,7 +267,7 @@ const DRAFT_LINE: &str = "Draft: ";
 /// The list or the draft's record cannot be written.
 pub fn put_in(site: &Site, kept: &mut Kept, file: &Path, name: &str) -> Result<String, String> {
     can_change(kept)?;
-    let text = fs::read_to_string(file).map_err(|e| io("reading", file, &e))?;
+    let text = crate::punch_file::read(file).map_err(|e| io("reading", file, &e))?;
     let id = ids::fresh(site, &punch::item_ids(&text)).ok_or("no free item id; run this again")?;
     let dir = |p: &Path| p.parent().map_or_default(|d| d.display().to_string());
     let link = |from: &Path, to: &Path| relative(&dir(from), &to.display().to_string());
@@ -290,7 +290,7 @@ pub fn put_in(site: &Site, kept: &mut Kept, file: &Path, name: &str) -> Result<S
     }
     let item = shared_text::kept(site, file, &item.item(&id, &lines));
     let next = plan::insert_items(&text, &item);
-    write::replace(file, &next).map_err(|e| io("writing", file, &e))?;
+    crate::punch_file::change(file, &text, &next).map_err(|e| io("writing", file, &e))?;
     taken(kept, file, name, &id)?;
     Ok(id)
 }
@@ -304,13 +304,9 @@ pub fn taken(kept: &mut Kept, file: &Path, name: &str, id: &str) -> Result<(), S
         .file
         .parent()
         .map_or_default(|d| d.display().to_string());
-    let link = relative(&dir, &file.display().to_string());
+    let link = relative(&dir, &crate::punch_file::item_place(file, id));
     kept.draft.state = State::Planned;
-    kept.draft.plan = if id.is_empty() {
-        format!("[{name}]({link})")
-    } else {
-        format!("[{name}]({link}#{id})")
-    };
+    kept.draft.plan = format!("[{name}]({link})");
     save(kept)
 }
 
@@ -372,8 +368,8 @@ pub fn held_by(kept: &Kept) -> Result<Option<String>, String> {
     let (Some((name, file, id)), Some(folder)) = (kept.draft.taken_by(), kept.file.parent()) else {
         return Ok(None);
     };
-    let list = folder.join(file);
-    let text = match fs::read_to_string(&list) {
+    let list = crate::punch_file::list_of(&folder.join(file));
+    let text = match crate::punch_file::read(&list) {
         Ok(text) => text,
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(io("reading", &list, &e)),

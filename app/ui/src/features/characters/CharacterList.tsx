@@ -1,3 +1,4 @@
+import { type ListColumns, useListColumns } from "@shared/table/list-columns";
 import type { ColumnInput } from "@adapttable/mantine";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import type { TFunction } from "i18next";
@@ -94,8 +95,8 @@ const CharacterCard = ({ character, acts }: Readonly<{ character: Character; act
   );
 };
 
-const characterColumns = (t: TFunction<typeof NAMESPACES.characters>, actions: string, acts: CharacterActs): ColumnInput<Character>[] => [
-  { key: "name", header: t("list.columns.name"), sortable: true, sortValue: (character) => character.name, accessor: (character) => <CharacterName character={character} /> },
+const characterColumns = (t: TFunction<typeof NAMESPACES.characters>, actions: string, shared: ListColumns, acts: CharacterActs): ColumnInput<Character>[] => [
+  { key: "name", header: shared.name, sortable: true, sortValue: (character) => character.name, accessor: (character) => <CharacterName character={character} /> },
   { key: "instructions", header: t("list.columns.instructions"), sortable: true, sortValue: (character) => character.instructions || null, accessor: (character) => <Text size="sm" lineClamp={2} dir="auto">{character.instructions}</Text> },
   { key: "skills", header: t("list.columns.skills"), sortable: true, sortValue: (character) => skillKeysOf(character) || null, accessor: skillKeysOf },
   {
@@ -106,6 +107,7 @@ const characterColumns = (t: TFunction<typeof NAMESPACES.characters>, actions: s
     filter: { type: "select", external: true, options: CHARACTER_STATES.map((state) => ({ value: state, label: t(`list.states.${state}`) })), getValue: stateOf },
     accessor: (character) => <CharacterState character={character} />,
   },
+  shared.created({ at: (character) => character.createdAt }),
   { key: "actions", header: actions, accessor: (character) => <CharacterActions character={character} acts={acts} /> },
 ];
 
@@ -114,7 +116,8 @@ export const CharacterList = ({ characters, changes, onEdit, onWork }: Readonly<
   const { t } = useTranslation(NAMESPACES.characters);
   const { t: tCommon } = useTranslation();
   const acts = useMemo<CharacterActs>(() => ({ changes, onEdit, onWork }), [changes, onEdit, onWork]);
-  const columns = useMemo(() => characterColumns(t, tCommon("columns.actions"), acts), [t, tCommon, acts]);
+  const shared = useListColumns();
+  const columns = useMemo(() => characterColumns(t, tCommon("columns.actions"), shared, acts), [t, tCommon, shared, acts]);
   const card = useCallback((character: Character) => <CharacterCard character={character} acts={acts} />, [acts]);
   const rows = useMemo(() => [...characters].sort((left, right) => Number(left.retired) - Number(right.retired)), [characters]);
   return <CatalogTable<Character> tableId="characters" label={t("list.label")} rows={rows} rowKey={(character) => character.id} columns={columns} card={card} />;

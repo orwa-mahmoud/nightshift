@@ -207,7 +207,7 @@ interface Props {
 }
 
 /** What the records hold of an item's commands, or `written`, the receipt's own words, where they hold none. */
-const Recorded = ({ projectId, shiftId, receiptId, written }: Readonly<Props>) => {
+export const RecordedCommands = ({ projectId, shiftId, receiptId, written }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const commands = useReceiptCommands(projectId, shiftId, receiptId);
   if (commands.isPending) return <Text size="xs" c="dimmed">{t("receipt.ran.loading")}</Text>;
@@ -226,7 +226,7 @@ export const WhatRan = (props: Readonly<Props>) => {
       </Button>
       {open && (
         <Box w="100%">
-          <Recorded {...props} />
+          <RecordedCommands {...props} />
         </Box>
       )}
     </Stack>

@@ -10,10 +10,19 @@ use crate::site::Site;
 use crate::state_dir::is_plain_file;
 use crate::work_target::policy_shift_id;
 
+const PAGE: &str = "architecture.md";
+const PICTURE: &str = "architecture.svg";
+
 /// Whether the owner turned the architecture diagram on.
 #[must_use]
 pub fn enabled(site: &Site) -> bool {
     receipts(site, "evidence.architecture") == "on"
+}
+
+/// Whether the agent may draw its own picture where a drawn one does not explain the change.
+#[must_use]
+pub fn own_pictures(site: &Site) -> bool {
+    receipts(site, "evidence.ownPictures") == "on"
 }
 
 /// Link the diagram as it stands after the ticked item, keeping a copy when it changed.
@@ -43,10 +52,18 @@ pub fn tick(site: &Site, label: &str) -> std::io::Result<()> {
         return Ok(());
     }
     let current = fs::read(&page)?;
-    let same = !last.is_empty()
-        && fs::read(dir.join(&last).join("architecture.md")).is_ok_and(|kept| kept == current);
+    // The picture the page may show, drawn by the agent beside it.
+    let picture = fs::read(dir.join(PICTURE)).ok();
+    let kept = |name: &str| fs::read(dir.join(&last).join(name)).ok();
+    let same =
+        !last.is_empty() && kept(PAGE).as_ref() == Some(&current) && kept(PICTURE) == picture;
     if !same {
-        match write_beside(&receipt, "architecture.md", &current) {
+        let copied = picture
+            .map_or(Ok(String::new()), |drawn| {
+                write_beside(&receipt, PICTURE, &drawn)
+            })
+            .and_then(|_| write_beside(&receipt, PAGE, &current));
+        match copied {
             Ok(folder) => {
                 last = folder;
                 let recorded = records::set(&state, "shift", &sid)
@@ -76,8 +93,13 @@ pub fn notice(site: &Site) -> String {
     if !enabled(site) {
         return String::new();
     }
+    let own = if own_pictures(site) {
+        " (when Mermaid does not show it clearly, draw your own architecture.svg beside it and show that first on the page)"
+    } else {
+        ""
+    };
     format!(
-        "after the commit and before the tick, write {}/architecture.md if it is not there or is empty, otherwise update it only if this item changed the structure",
+        "after the commit and before the tick, write {}/architecture.md if it is not there or is empty, otherwise update it only if this item changed the structure{own}",
         site.name("receipts")
     )
 }

@@ -2,9 +2,10 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { PlanResponse } from "../contracts/plans.js";
-import { COMPETITION_PACES, CANDIDATE_STATES, VERDICT_STANDINGS } from "../contracts/shifts.js";
+import { AGENT_VERDICTS, COMPETITION_PACES, CANDIDATE_STATES, VERDICT_STANDINGS } from "../contracts/shifts.js";
 import type { CandidateChoiceResponse, ShiftDetail, ShiftsResponse } from "../contracts/shifts.js";
 import { call, pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
+import { writeList } from "./support/lists.js";
 
 const ITEM = `- [ ] **1. Speed up the export.** <!-- id: aa11 -->
   - Candidates: 3, in groups of 2
@@ -60,14 +61,14 @@ describe("a competition at one item, over HTTP", () => {
     await mkdir(join(receipts, BASE, "candidates"), { recursive: true });
     await mkdir(join(state, "shifts/night/runtime"), { recursive: true });
     await mkdir(join(state, "plans/next"), { recursive: true });
-    await writeFile(join(state, "state-version"), "4\n");
+    await writeFile(join(state, "state-version"), "5\n");
     await writeFile(join(state, "rules.json"), await readFile(join(pluginRoot, "config/nightshift-rules-template.json")));
-    await writeFile(join(state, "shifts/night/punch-list.md"), PUNCH);
+    await writeList(join(state, "shifts/night"), PUNCH);
     await writeFile(join(state, "shifts/night/runtime/.shift-armed"), "");
     await writeFile(join(receipts, `${BASE}.md`), "# 1. Speed up the export.\n\n## Progress\n\nTwo candidates built.\n\n<!-- item: 1. Speed up the export. -->\n");
     await writeFile(join(receipts, BASE, "competition.md"), RECORD);
     await writeFile(join(receipts, BASE, "candidates/candidate-1.md"), "# Candidate 1\n\nBuilt it with a cache.\n");
-    await writeFile(join(state, "plans/next/punch-list.md"), `# Punch List — Next\n\n## Items\n\n${ITEM}`);
+    await writeList(join(state, "plans/next"), `# Punch List — Next\n\n## Items\n\n${ITEM}`);
     const config = await registerProjects(root, [project]);
     app = await startServer({ HOME: root, XDG_CONFIG_HOME: config, NIGHTSHIFT_PLUGIN_ROOT: pluginRoot });
     projectId = projectIdOf(project);
@@ -96,6 +97,22 @@ describe("a competition at one item, over HTTP", () => {
       { number: 3, seat: "", state: CANDIDATE_STATES.waiting, agent: null, branch: "", commits: "", account: null },
     ]);
     expect(attempts?.verdicts).toEqual([{ take: 1, with: [], by: "the coordinator", standing: VERDICT_STANDINGS.recommended, at: "2026-12-13 10:00 (UTC+04:00)", why: "It passes the bench." }]);
+  });
+
+  it("gives the reviews other agents made of an item, with what became of each finding", async () => {
+    const reviews = join(receipts, BASE, "reviews");
+    await mkdir(reviews, { recursive: true });
+    await writeFile(join(reviews, "review-1.md"), "# Review 1 of 1. Speed up the export.\n\n- Reviewer: codex\n- Verdict: changes requested · 2026-12-13 11:00 (UTC+04:00)\n\n## Findings\n\n- [x] 1. serious · It drops the last row · fixed, as review 2 read it\n- [x] 2. minor · A long name · set aside by the Coordinator: the export needs it\n- [ ] 3. minor · No test for an empty file\n");
+    await writeFile(join(reviews, "review-2.md"), "# Review 2 of 1. Speed up the export.\n\n- Reviewer: codex\n\n## Findings\n");
+    const night = await detail();
+    expect(night.agentReviews).toEqual([
+      { itemId: "aa11", number: 1, path: `.nightshift/shifts/night/receipts/${BASE}/reviews/review-1.md`, reviewer: "codex", verdict: AGENT_VERDICTS.changesRequested, at: "2026-12-13 11:00 (UTC+04:00)", unread: [], findings: [
+        { number: 1, serious: true, text: "It drops the last row", settled: true, fixedIn: 2, setAside: null },
+        { number: 2, serious: false, text: "A long name", settled: true, fixedIn: null, setAside: "the export needs it" },
+        { number: 3, serious: false, text: "No test for an empty file", settled: false, fixedIn: null, setAside: null },
+      ] },
+      { itemId: "aa11", number: 2, path: `.nightshift/shifts/night/receipts/${BASE}/reviews/review-2.md`, reviewer: "codex", verdict: null, at: "", findings: [], unread: [] },
+    ]);
   });
 
   it("records the person's choice, a combination included, and writes it into the receipt", async () => {

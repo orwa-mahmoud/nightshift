@@ -1,12 +1,12 @@
 import { NAMESPACES } from "@core/constants";
-import { Anchor, Stack } from "@mantine/core";
+import { Stack } from "@mantine/core";
 import { DeliverySummaries } from "@shared/history/DeliverySummaries";
 import { projectTabPath } from "@shared/project-tabs";
 import { useProjectHistory } from "@shared/records/api";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
+import { IconHistory } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
 import { CondensedSubjects } from "./CondensedSubjects";
 
 /**
@@ -24,17 +24,15 @@ export const HistoryPanel = ({ projectId }: Readonly<{ projectId: string }>) => 
       {data !== undefined && (
         <Stack gap="lg">
           {nothingCondensed && (
-            <Stack gap="xs" align="center">
-              <StateView
-                state={{
-                  kind: "empty",
-                  message: t("nothingCondensed", { archive: tCommon("project.tabs.archive"), more: tCommon("moreActions"), summarize: t("cleanup.title") }),
-                }}
-              />
-              <Anchor component={Link} to={projectTabPath(projectId, "archive")} size="sm">
-                {t("openArchive")}
-              </Anchor>
-            </Stack>
+            <StateView
+              state={{
+                kind: "empty",
+                icon: IconHistory,
+                title: t("nothingCondensedTitle"),
+                message: t("nothingCondensed", { archive: tCommon("project.tabs.archive"), more: tCommon("moreActions"), summarize: t("cleanup.title") }),
+                action: { label: t("openArchive"), to: projectTabPath(projectId, "archive") },
+              }}
+            />
           )}
           <DeliverySummaries projectId={projectId} summaries={data.summaries} />
           <CondensedSubjects projectId={projectId} history={data} />

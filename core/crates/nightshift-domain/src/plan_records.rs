@@ -98,6 +98,8 @@ pub struct Plan {
     pub record: Option<String>,
     /// When the plan was made, in UTC; `None` for a plan read from its text alone.
     pub created: Option<String>,
+    /// When its own files last changed, in UTC; `None` as for `created`.
+    pub updated: Option<String>,
 }
 
 impl Roles {
@@ -318,6 +320,7 @@ pub fn plan(key: &str, markdown: &str, record: Option<String>) -> Plan {
         items: plan_items(&lines.unwrap_or_default()),
         record,
         created: None,
+        updated: None,
     }
 }
 

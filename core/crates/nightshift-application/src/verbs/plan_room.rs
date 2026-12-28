@@ -174,30 +174,23 @@ pub fn run_enter(args: &[String]) -> u8 {
         Ok(site) => site,
         Err(code) => return code,
     };
-    if plan_room::is_open(&site) {
-        let bound = plan_room::bound(&site);
-        if bound.is_empty() {
-            println!(
-                "plan room already {}, bound to no conversation yet",
-                plan_room::opening(&site)
-            );
-        } else {
-            println!("plan room already open, bound to conversation {bound}");
+    let new = match plan_room::enter(&site, &host) {
+        Ok(new) => new,
+        Err(e) => {
+            let why = format!("could not write {}: {e}", site.name("plan-room"));
+            return fail("plan-enter", &why, 1);
         }
+    };
+    let opening = plan_room::opening(&site).unwrap_or_default();
+    if !new {
+        println!("plan room already {opening}, bound to no conversation yet");
         record(&site);
         return 0;
-    }
-    if plan_room::enter(&site, &host).is_err() {
-        return fail(
-            "plan-enter",
-            &format!("could not write {}", site.name("plan-room")),
-            1,
-        );
     }
     if let Err(e) = shift_log::append(&site, &format!("plan room opened ({host})")) {
         eprintln!("plan-enter: the shift log was not written: {e}");
     }
-    println!("plan room {}", plan_room::opening(&site));
+    println!("plan room {opening}");
     println!("plan goes in {}", plan_room::place_name(&site));
     record(&site);
     0
@@ -221,12 +214,13 @@ pub fn run_exit(args: &[String]) -> u8 {
         println!("plan room was not open");
         return 0;
     }
-    let Ok(renamed) = plan_room::leave(&site, "ran plan-exit in a terminal") else {
-        return fail(
-            "plan-exit",
-            &format!("could not remove {}", site.name("plan-room")),
-            1,
-        );
+    let how = "ran plan-exit in a terminal";
+    let renamed = match plan_room::leave(&site, plan_room::Whose::Everyone, how) {
+        Ok(renamed) => renamed,
+        Err(e) => {
+            let why = format!("could not remove {}: {e}", site.name("plan-room"));
+            return fail("plan-exit", &why, 1);
+        }
     };
     println!("plan room closed: nothing is fenced any more");
     for line in renamed {
@@ -276,7 +270,7 @@ fn open_plan(pairs: &[(String, String)], plan: &str) -> Result<Opened, u8> {
     let waiting = nightshift_infra::plans::named(&site, plan)
         .map_err(|why| super::refuse(&format!("plan {why}"), None))?;
     let plan_file = waiting.list(&site);
-    let text = fs::read_to_string(&plan_file).map_err(|e| {
+    let text = nightshift_infra::punch_file::read(&plan_file).map_err(|e| {
         let shown = super::shown(&site, &plan_file);
         super::refuse(&format!("plan {shown} could not be read: {e}"), None)
     })?;
@@ -442,12 +436,24 @@ pub fn run_write(args: &[String]) -> u8 {
         println!("repair read the plan again and make the change on revision {current}");
         return 1;
     }
-    if let Err(e) = nightshift_infra::write::replace(&opened.file, &next) {
+    if let Err(e) = nightshift_infra::punch_file::change(&opened.file, &opened.text, &next) {
         return super::refuse(
             &format!("write {} could not be written: {e}", opened.file.display()),
             Some(&super::write_again(site)),
         );
     }
-    println!("ok written revision {}", plan_record::revision(&next));
+    // The plan's files keep one spelling of it, so the revision is that of what they hold now.
+    match nightshift_infra::punch_file::read(&opened.file) {
+        Ok(held) => println!("ok written revision {}", plan_record::revision(&held)),
+        Err(e) => {
+            return super::refuse(
+                &format!(
+                    "read {} is written and could not be read again: {e}",
+                    opened.file.display()
+                ),
+                Some("read the plan's revision with ns plan-record before the next change"),
+            )
+        }
+    }
     0
 }

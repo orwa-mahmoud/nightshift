@@ -11,7 +11,7 @@
     "other"
   ],
   "stdout": {
-    "text": "moved bb22 .nightshift/plans/other/punch-list.md\n"
+    "text": "moved bb22 .nightshift/plans/other/contract.md\n"
   },
   "stderr": {
     "text": ""
@@ -24,17 +24,55 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/plans/later/punch-list.md",
+      "path": ".nightshift/plans/later/README.md",
       "bytes": {
-        "text": "# Punch List — Later\n\n## Shift contract\n\nBe careful.\n\n## Items\n\n- [x] **1. Done.** <!-- id: aa11 -->\n  - a note\n- [ ] **3. Open two.** <!-- id: cc33 -->\n\n## Notes\n\nAfter the items.\n"
+        "text": "# Later\n\n- Items: 1 done, 2 total\n\n[Contract](contract.md): the rules, the settings and the gates.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [1. Done.](items/01-done-aa11.md) | done |  |\n| [3. Open two.](items/02-open-two-cc33.md) | open |  |\n"
       }
     },
     {
       "root": 0,
-      "path": ".nightshift/plans/other/punch-list.md",
+      "path": ".nightshift/plans/later/items/01-done-aa11.md",
       "bytes": {
-        "text": "# Punch List — Other\n\n## Items\n\n- [ ] **1. Theirs.** <!-- id: dd44 -->\n\n- [ ] **2. Open one.** <!-- id: bb22 -->\n  - Done when: it works.\n"
+        "text": "# 1. Done.\n\n<!-- nightshift:nav -->\n[Home](../README.md) · [Contract](../contract.md) · [3. Open two. →](02-open-two-cc33.md)\n<!-- /nightshift:nav -->\n\n- [x] Done <!-- id: aa11 -->\n\n- a note\n"
       }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/plans/later/items/02-open-two-cc33.md",
+      "bytes": {
+        "text": "# 3. Open two.\n\n<!-- nightshift:nav -->\n[Home](../README.md) · [Contract](../contract.md) · [← 1. Done.](01-done-aa11.md)\n<!-- /nightshift:nav -->\n\n- [ ] Done <!-- id: cc33 -->\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/plans/other/README.md",
+      "bytes": {
+        "text": "# Other\n\n- Items: 0 done, 2 total\n\n[Contract](contract.md): the rules, the settings and the gates.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [1. Theirs.](items/01-theirs-dd44.md) | open |  |\n| [2. Open one.](items/02-open-one-bb22.md) | open |  |\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/plans/other/items/01-theirs-dd44.md",
+      "bytes": {
+        "text": "# 1. Theirs.\n\n<!-- nightshift:nav -->\n[Home](../README.md) · [Contract](../contract.md) · [2. Open one. →](02-open-one-bb22.md)\n<!-- /nightshift:nav -->\n\n- [ ] Done <!-- id: dd44 -->\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/plans/other/items/02-open-one-bb22.md",
+      "bytes": {
+        "text": "# 2. Open one.\n\n<!-- nightshift:nav -->\n[Home](../README.md) · [Contract](../contract.md) · [← 1. Theirs.](01-theirs-dd44.md)\n<!-- /nightshift:nav -->\n\n- [ ] Done <!-- id: bb22 -->\n\n- Done when: it works.\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/plans/later/items/02-open-one-bb22.md",
+      "removed": true
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/plans/later/items/03-open-two-cc33.md",
+      "removed": true
     }
   ]
 }

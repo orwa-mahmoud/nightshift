@@ -3,10 +3,10 @@
 
 use std::fmt::Write as _;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use nightshift_domain::reading::Read;
-use nightshift_domain::review_page::{self, Page, FINDINGS};
+use nightshift_domain::review_page::{self, Page, FINDINGS, REVIEWER};
 
 use crate::site::Site;
 
@@ -43,7 +43,7 @@ pub fn open(
     if let Some(dir) = page.parent() {
         fs::create_dir_all(dir)?;
     }
-    let mut text = format!("# Review {number}: {label}\n\n- Reviewer: {reviewer}\n");
+    let mut text = format!("# Review {number}: {label}\n\n{REVIEWER}{reviewer}\n");
     for r in reads {
         let place = if r.repository.is_empty() {
             "Reads"
@@ -70,7 +70,13 @@ pub fn open(
 /// The pages of the reviews of the item whose receipt is `base`, oldest first.
 #[must_use]
 pub fn pages(site: &Site, base: &str) -> Vec<PathBuf> {
-    let mut all: Vec<PathBuf> = fs::read_dir(crate::receipts::dir(site).join(base).join(FOLDER))
+    pages_in(&crate::receipts::dir(site).join(base))
+}
+
+/// The pages of the reviews kept in the folder of a receipt, oldest first.
+#[must_use]
+pub fn pages_in(receipt: &Path) -> Vec<PathBuf> {
+    let mut all: Vec<PathBuf> = fs::read_dir(receipt.join(FOLDER))
         .into_iter()
         .flatten()
         .filter_map(Result::ok)
@@ -84,11 +90,24 @@ pub fn pages(site: &Site, base: &str) -> Vec<PathBuf> {
 /// What the page of review `number` says; nothing when there is none.
 #[must_use]
 pub fn page(site: &Site, base: &str, number: u32) -> Page {
-    let file = file(site, base, number);
-    if !crate::state_dir::is_plain_file(&file) {
+    read(&file(site, base, number))
+}
+
+/// What the review page `file` says; nothing when it is not there or cannot be read.
+#[must_use]
+pub fn read(file: &Path) -> Page {
+    if !crate::state_dir::is_plain_file(file) {
         return Page::default();
     }
-    fs::read_to_string(file).map_or_default(|text| review_page::parse(&text))
+    crate::record_files::text(file)
+        .unwrap_or_else(|e| {
+            eprintln!(
+                "nightshift: the review {} cannot be read: {e}",
+                file.display()
+            );
+            None
+        })
+        .map_or_default(|text| review_page::parse(&text))
 }
 
 /// Rewrite the page of review `number` as `change` says, unless that answers `None`. The caller
@@ -113,7 +132,7 @@ pub fn edit<T>(
 
 /// The number of a review's page, from its file name.
 #[must_use]
-pub fn number(page: &std::path::Path) -> Option<u32> {
+pub fn number(page: &Path) -> Option<u32> {
     let name = page.file_stem()?.to_string_lossy().into_owned();
     name.strip_prefix(PAGE)?.parse().ok()
 }

@@ -86,11 +86,13 @@ pending-filing	operational	core	Archive files the shift	-	kept
 plan-discussion	historical	model	moves with the plan into its shift	-	kept
 plan-history	historical	core	moves with the plan into its shift	-	kept
 plan-identity	historical	core	moves with the plan into its shift	-	kept
+plan-items	personal	owner	the plan's own folder	-	kept
 plan-list	personal	owner	the plan's own folder	-	kept
+plan-page	derived	core	rewritten with the plan's items	plan-list plan-items	kept
 plan-record	historical	core	filed with the plan	-	kept
 plan-records	historical	core	kept with the plans	-	kept
 plan-rules	personal	owner	moves with the plan into its shift	-	kept
-plan-room	operational	core	the plan room closes	-	kept
+plan-room	operational	core	the last plan room closes	-	kept
 plan-threads	historical	model	moves with the plan into its shift	-	kept
 plans	personal	owner	the owner's own folder	-	kept
 previous-report	derived	core	rebuilt with the receipts index	archive	kept
@@ -128,7 +130,8 @@ shift-identity	historical	core	filed with the shift by Archive	-	kept
 shift-log	historical	core	filed with the shift by Archive	-	kept
 shift-log-own	operational	core	filed with the shift by Archive	shift-log	kept
 shift-map	derived	core	rebuilt with the receipts index	receipts	kept
-shift-page	derived	core	rebuilt by ns pages	punch-list receipts	kept
+shift-items	historical	owner	filed with the shift by Archive	-	kept
+shift-page	derived	core	rebuilt by ns pages	punch-list shift-items receipts	kept
 shift-plan-record	historical	core	filed with the shift by Archive	-	kept
 shift-policy	operational	core	filed with the shift by Archive	rules shift-defaults	kept
 shift-threads	historical	model	filed with the shift by Archive	-	kept

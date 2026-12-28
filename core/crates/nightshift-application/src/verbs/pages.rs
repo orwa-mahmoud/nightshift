@@ -1,11 +1,14 @@
-//! `ns pages`: rebuild the pages built from the records: the history table, each shift's receipts
-//! index and decisions page, and the project's decisions index.
+//! `ns pages`: rebuild the pages built from the records: the history table, the names and links of
+//! each plan's and shift's items with its home page, each shift's receipts index and decisions page, the project's decisions
+//! index, and the database pictures of filed shifts.
 
 use nightshift_infra::archive;
 use nightshift_infra::decision_pages;
 use nightshift_infra::drafts;
-use nightshift_infra::history::history_table;
-use nightshift_infra::receipts_index::write_index;
+use nightshift_infra::history::{filed_indexes, history_table};
+use nightshift_infra::plans;
+use nightshift_infra::punch_file;
+use nightshift_infra::receipts_index::{redraw_filed, write_index};
 use nightshift_infra::shared_shift;
 use nightshift_infra::shifts;
 use nightshift_infra::site::Site;
@@ -49,11 +52,20 @@ pub fn run(args: &[String]) -> u8 {
         return fail(&format!("pages: {}", archive::root_outside(&site)), 2);
     };
     let mut ok = report(history_table(&root).map_err(|e| e.to_string()));
+    for index in filed_indexes(&root) {
+        if let Some(receipts) = index.parent() {
+            redraw_filed(receipts);
+        }
+    }
+    for plan in plans::waiting(&site) {
+        ok &= tidied(&plan.list(&site));
+    }
     let own = shifts::names(&site)
         .into_iter()
         .filter(|name| !shifts::left_behind(&site, name));
     for run in own {
         let one = site.for_shift(&run);
+        ok &= one.path("punch-list").is_none_or(|list| tidied(&list));
         // The clone that worked a shift last draws its receipts index, from what only it has.
         let index = if shared_shift::comes_from_others(&one) {
             Ok(())
@@ -66,6 +78,16 @@ pub fn run(args: &[String]) -> u8 {
     ok &= report(decision_pages::pages(&site));
     ok &= report(drafts::build(&site));
     u8::from(!ok)
+}
+
+/// Gives the items of the list at `list`, which somebody may have edited by hand, their files' names
+/// and the links between them. A list with a part that cannot be read stays as it is, and is named.
+fn tidied(list: &std::path::Path) -> bool {
+    let done = match punch_file::unread(list) {
+        Some(damage) => Err(format!("{}; {}", damage.why, damage.repair)),
+        None => punch_file::tidy(list).map_err(|e| e.to_string()),
+    };
+    report(done.map_err(|why| format!("{}: {why}", list.display())))
 }
 
 /// Report a failed page and say whether the step succeeded.

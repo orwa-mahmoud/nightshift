@@ -1,9 +1,9 @@
 # Punch List
 
 > The enforced to-do for this shift. The clock-out gate (a Stop hook) blocks ending the session
-> while any item in the **Items** list below is an open `- [ ]`. Everything above that heading is
-> the contract — binding for the duration of the shift. Only the Items list changes: tick boxes to
-> `- [x]` as work finishes.
+> while an item is open. Each item is a file of its own in `items/`, with one box, `- [ ] Done`.
+> This file is the contract — binding for the duration of the shift. Only the items change: a box
+> becomes `- [x]` as its work finishes.
 > Owner-approved active work belongs here. The owner keeps known later work as
 > drafts; findings go to `snag-log.md`; unresolved owner decisions are decision
 > files; timed Hunt orders belong in `work-orders.md`.

@@ -198,20 +198,25 @@ const namesOf = (models: readonly ShiftModel[]): string | null => {
   return names.length === 0 ? null : names.join(" + ");
 };
 
+/** The models the Coordinator itself worked on: the shift's own, without those only its agents used. */
+export const coordinatorModels = (shift: ShiftDetail): readonly ShiftModel[] => {
+  const agentModels = new Set(shift.agents.flatMap((agent) => agent.models.map(modelKey)));
+  const ownModels = shift.models.filter((model) => !agentModels.has(modelKey(model)));
+  return ownModels.length === 0 ? shift.models : ownModels;
+};
+
 /**
  * Who worked a shift, the coordinator first. A shift's own time counts its agents' sessions too, so the
  * coordinator's share is what is left once the agents' own time is taken out.
  */
 export const crewOf = (shift: ShiftDetail): readonly CrewGroup[] => {
-  const agentModels = new Set(shift.agents.flatMap((agent) => agent.models.map(modelKey)));
-  const ownModels = shift.models.filter((model) => !agentModels.has(modelKey(model)));
-  const coordinatorModels = ownModels.length === 0 ? shift.models : ownModels;
+  const ownModels = coordinatorModels(shift);
   const agentSeconds = shift.agents.reduce((sum, agent) => sum + agent.time.workingSeconds, 0);
   const coordinator: CrewGroup = {
     key: "coordinator",
-    name: namesOf(coordinatorModels),
-    colour: coordinatorModels[0] === undefined ? NO_MODEL_COLOUR : modelColourOf(coordinatorModels[0].model),
-    hosts: [...new Set(coordinatorModels.map((model) => model.host))],
+    name: namesOf(ownModels),
+    colour: ownModels[0] === undefined ? NO_MODEL_COLOUR : modelColourOf(ownModels[0].model),
+    hosts: [...new Set(ownModels.map((model) => model.host))],
     agents: 0,
     seconds: Math.max(0, shift.time.workingSeconds - agentSeconds),
     output: shift.tokens.output,

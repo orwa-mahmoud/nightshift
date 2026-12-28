@@ -1,0 +1,31 @@
+.frame {
+  display: block;
+  width: 100%;
+  padding: var(--mantine-spacing-md);
+  border: var(--surface-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--mantine-color-body);
+  cursor: zoom-in;
+}
+
+.frame:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}
+
+.picture {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  margin-inline: auto;
+}
+
+/* As large as the window shows it whole; where that would be too small to read, such as on a phone, it is scrolled across. */
+.whole {
+  display: block;
+  width: 100%;
+  min-width: min(var(--drawn-width), 900px);
+  max-width: calc(var(--drawn-width) * 1.5);
+  height: auto;
+  margin-inline: auto;
+}

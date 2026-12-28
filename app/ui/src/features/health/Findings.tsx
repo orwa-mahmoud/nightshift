@@ -11,13 +11,15 @@ import { ApiError } from "@shared/api/client";
 import { AskAgentToFix, CommandDetails } from "@shared/chat/AskAgentToFix";
 import { ReportProblem } from "@shared/chat/ReportProblem";
 import type { PlacedFinding } from "./health";
-import { commandOf, computerFindings, countsOf, findingsOf, LEVEL_COLOURS, ownFindings } from "./health";
+import { commandOf, computerFindings, countsOf, findingsOf, LEVEL_COLOURS, LEVEL_ORDER, ownFindings } from "./health";
 import { OwnerChoice } from "./OwnerChoice";
 import { Fold } from "./parts";
 import { useFailureText } from "@shared/api/failure";
+import { useFormat } from "@shared/format";
 import { InlineText } from "@shared/markdown/InlineText";
 import { RESET_VERB, ResetShift } from "@shared/shifts/ResetShift";
 import { Difference } from "@shared/templates/Difference";
+import { Section } from "@shared/ui/Section";
 import { adviceText, foundText } from "./wording";
 
 /** Three lines of small text; a longer "what to do" folds to them, the rest one click away. */
@@ -106,6 +108,7 @@ export const Findings = ({ health }: Readonly<{ health: ProjectHealth }>) => {
   const { t, i18n } = useTranslation(NAMESPACES.health);
   const repair = useRepair(health.projectId);
   const failure = useFailureText();
+  const format = useFormat();
   const [showWorks, setShowWorks] = useState(false);
   const [ran, setRan] = useState<PlacedFinding | null>(null);
   const own = ownFindings(health);
@@ -137,16 +140,26 @@ export const Findings = ({ health }: Readonly<{ health: ProjectHealth }>) => {
   });
   return (
     <Stack gap="sm" data-testid="health-findings" data-project={health.projectId}>
-      <Group gap="sm" wrap="wrap" justify="space-between">
-        <Text size="sm" {...(calm ? { c: "teal" } : {})} data-testid="health-counts">
-          {calm ? t("allWorks") : t("counts", counts)}
-        </Text>
-        {counts.works > 0 && (
-          <Button size="compact-xs" variant="subtle" color="gray" onClick={() => { setShowWorks(!showWorks); }}>
-            {showWorks ? t("hideWorks") : t("showWorks", { count: counts.works })}
-          </Button>
-        )}
-      </Group>
+      <Section>
+        <Group gap="sm" justify="space-between">
+          <Group gap="xs" data-testid="health-counts">
+            {calm ? (
+              <Text size="sm" fw={500} c="teal">{t("allWorks")}</Text>
+            ) : (
+              LEVEL_ORDER.map((level) => (
+                <Badge key={level} variant="light" color={counts[level] === 0 ? "gray" : LEVEL_COLOURS[level]} data-level={level}>
+                  {t(`levels.${level}`)} · {format.number(counts[level])}
+                </Badge>
+              ))
+            )}
+          </Group>
+          {counts.works > 0 && (
+            <Button size="compact-xs" variant="subtle" color="gray" onClick={() => { setShowWorks(!showWorks); }}>
+              {showWorks ? t("hideWorks") : t("showWorks", { count: counts.works })}
+            </Button>
+          )}
+        </Group>
+      </Section>
       {repair.isError && (
         <Alert color="red" variant="light" role="alert">
           <Stack gap="xs">

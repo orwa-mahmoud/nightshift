@@ -225,7 +225,7 @@ fn item(a: &Args) -> Result<Item, Stop> {
     let shift = site.selected_shift().unwrap_or_default();
     let punch = site
         .path("punch-list")
-        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|p| nightshift_infra::punch_file::read(&p).ok())
         .ok_or_else(|| {
             refuse(
                 format!("shift {shift} has no punch list"),
@@ -799,7 +799,7 @@ fn set(a: &Args) -> Result<String, Stop> {
     })?;
     let unread =
         |e: std::io::Error| refuse(format!("file {}: {e}", file.display()), "check the file");
-    let text = fs::read_to_string(&file).map_err(unread)?;
+    let text = nightshift_infra::punch_file::read(&file).map_err(unread)?;
     let edit = if a.candidates.as_deref() == Some("none") {
         Edit::NoCompetition { id: a.item.clone() }
     } else {
@@ -826,7 +826,7 @@ fn set(a: &Args) -> Result<String, Stop> {
             "change --judge or --judging, then run this again",
         ),
     })?;
-    write::replace(&file, &next).map_err(unread)?;
+    nightshift_infra::punch_file::change(&file, &text, &next).map_err(unread)?;
     Ok(format!("ok item {}\n{}", a.item, shown_in(&next, &a.item)))
 }
 
@@ -851,7 +851,7 @@ fn shown_in(text: &str, id: &str) -> String {
 /// An item of a waiting plan, which nobody works yet.
 fn show_waiting(a: &Args) -> Result<String, Stop> {
     let (_, file) = list_file(a)?;
-    let text = fs::read_to_string(&file).unwrap_or_default();
+    let text = nightshift_infra::punch_file::read(&file).unwrap_or_default();
     if !punch::items(&text).iter().any(|i| i.id == a.item) {
         return Err(refuse(
             format!("item {}", punch::no_item(&text, &a.item)),

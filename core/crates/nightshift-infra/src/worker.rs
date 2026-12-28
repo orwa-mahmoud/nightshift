@@ -295,7 +295,7 @@ pub fn coordinator_prompt(site: &Site, prompt: &str) -> String {
         && site
             .path("punch-list")
             .filter(|p| crate::state_dir::is_plain_file(p))
-            .and_then(|p| fs::read_to_string(p).ok())
+            .and_then(|p| crate::punch_file::read(&p).ok())
             .is_some_and(|t| nightshift_domain::plan_records::names_workers(&t));
     let (false, Some(root)) = (prompt.is_empty(), crate::plugin::root()) else {
         return prompt.to_owned();
@@ -748,7 +748,7 @@ mod tests {
     fn a_worker_that_closed_its_shift_ran_unless_another_took_its_lease() {
         let root = std::env::temp_dir().join(format!("ns-worker-ended-{}", std::process::id()));
         fs::create_dir_all(root.join(".nightshift/shifts/night/runtime")).expect("a folder");
-        fs::write(root.join(".nightshift/state-version"), "4\n").expect("written");
+        fs::write(root.join(".nightshift/state-version"), "5\n").expect("written");
         let site = Site::open(&root, Some("night".to_owned())).expect("the site opens");
         let (_, nonce) = lease::takeover(&site, "", "claude").expect("the lease");
         assert!(!clocked_out(&site, &nonce), "it is still at work");

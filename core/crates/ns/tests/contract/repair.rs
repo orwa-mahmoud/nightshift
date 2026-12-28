@@ -16,7 +16,7 @@ const DATE: &str = "2026-12-12";
 /// A run that has ended with every item ticked, ready to be archived.
 fn ended(name: &str) -> Fixture {
     let f = Fixture::new(name);
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("shifts/night/punch-list.md", DONE);
     f.file(
         "shifts/night/receipts/01-one-aa11.md",
@@ -97,8 +97,8 @@ fn whole(name: &str) -> Whole {
         "a finished archive leaves no note: {tree:?}"
     );
     let dest = format!("archive/{group}");
-    let mark =
-        fs::read_to_string(state(&f).join(&dest).join(".shift-id")).expect("the folder's mark");
+    let mark = crate::support::read_record(state(&f).join(&dest).join(".shift-id"))
+        .expect("the folder's mark");
     Whole { tree, dest, mark }
 }
 
@@ -118,7 +118,7 @@ fn cut_short(f: &Fixture, w: &Whole) {
     let live = state(f).join("shifts/night/receipts");
     f.file(
         &format!("{dest}/receipts/01-one-aa11.md"),
-        &fs::read_to_string(live.join("01-one-aa11.md")).expect("the receipt"),
+        &crate::support::read_record(live.join("01-one-aa11.md")).expect("the receipt"),
     );
     fs::remove_file(live.join("01-one-aa11.md")).expect("the moved receipt leaves");
     f.file(&format!("{dest}/receipts/01-one-aa11/shot.txt"), "a shot\n");
@@ -154,7 +154,7 @@ fn an_archive_cut_short_is_finished_as_the_same_archive_and_nothing_is_lost_or_f
     let locked = |on: bool| {
         if on {
             fs::rename(&receipts, &aside).expect("the folder is set aside");
-            fs::write(&receipts, "").expect("a file stands in its place");
+            crate::support::write_record(&receipts, "").expect("a file stands in its place");
         } else {
             fs::remove_file(&receipts).expect("the file is taken away");
             fs::rename(&aside, &receipts).expect("the folder is put back");
@@ -219,7 +219,7 @@ fn a_record_that_differs_on_the_two_sides_is_kept_on_both() {
     );
     let filed = state(&f).join(dest).join("receipts/01-one-aa11/shot.txt");
     assert_eq!(
-        fs::read_to_string(filed).expect("the filed copy"),
+        crate::support::read_record(filed).expect("the filed copy"),
         "a shot\n"
     );
     let all = files(&f);
@@ -292,7 +292,7 @@ fn git(dir: &Path, args: &[&str]) {
 /// A project whose records are in Git, with one committed record.
 fn tracked(name: &str) -> (Fixture, PathBuf) {
     let f = Fixture::new(name);
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("shifts/night/punch-list.md", DONE);
     f.file(
         "shifts/night/inbox/snag-log.md",
@@ -337,7 +337,7 @@ fn a_damaged_record_is_put_back_from_the_one_copy_that_survives_and_its_bytes_ar
     let broken: &[u8] = &[
         0xff, 0xfe, b'-', b' ', b'l', b'a', b't', b'e', b'r', 0x00, 0xc3,
     ];
-    fs::write(&file, broken).expect("the damage");
+    crate::support::write_record(&file, broken).expect("the damage");
     let (out, err, code) = ns(&f, &["repair", "record", "--file", SNAGS]);
     assert_eq!(code, 0, "{out}{err}");
     assert!(out.contains("is put back from commit "), "{out}");
@@ -346,7 +346,7 @@ fn a_damaged_record_is_put_back_from_the_one_copy_that_survives_and_its_bytes_ar
         "{out}"
     );
     assert_eq!(
-        fs::read_to_string(&file).expect("the record reads again"),
+        crate::support::read_record(&file).expect("the record reads again"),
         "# Snag Log\n\n---\n\n- first · open\n"
     );
     let kept = damaged_copies(&file);
@@ -357,10 +357,11 @@ fn a_damaged_record_is_put_back_from_the_one_copy_that_survives_and_its_bytes_ar
 #[test]
 fn surviving_copies_that_disagree_are_set_side_by_side_and_none_is_chosen() {
     let (f, file) = tracked("repair-choose");
-    fs::write(&file, "# Snag Log\n\n---\n\n- first · fixed in abc123\n").expect("a later edit");
+    crate::support::write_record(&file, "# Snag Log\n\n---\n\n- first · fixed in abc123\n")
+        .expect("a later edit");
     git(&f.project, &["add", "-A"]);
     let broken: &[u8] = &[0xff, 0x00, 0xfe];
-    fs::write(&file, broken).expect("the damage");
+    crate::support::write_record(&file, broken).expect("the damage");
     let (out, _, code) = ns(&f, &["repair", "record", "--file", SNAGS]);
     assert_eq!(code, 3, "the owner chooses: {out}");
     assert!(out.contains("disagree, so none was put back"), "{out}");
@@ -370,7 +371,8 @@ fn surviving_copies_that_disagree_are_set_side_by_side_and_none_is_chosen() {
         "nothing is put back"
     );
     let candidate = |n: u8| {
-        fs::read_to_string(format!("{}.candidate-{n}", file.display())).expect("a candidate")
+        crate::support::read_record(format!("{}.candidate-{n}", file.display()))
+            .expect("a candidate")
     };
     assert_eq!(candidate(1), "# Snag Log\n\n---\n\n- first · open\n");
     assert_eq!(
@@ -401,7 +403,8 @@ fn a_record_with_no_surviving_copy_is_not_made_up_and_a_path_outside_the_records
     );
     assert!(!state(&f).join("shifts/night/inbox/parking-lot.md").exists());
 
-    fs::write(f.project.join("notes.md"), [0xff_u8]).expect("a file of the project");
+    crate::support::write_record(f.project.join("notes.md"), [0xff_u8])
+        .expect("a file of the project");
     let before = files(&f);
     for outside in ["notes.md", "../elsewhere.md", ".nightshift/../notes.md"] {
         let (out, _, code) = ns(&f, &["repair", "record", "--file", outside]);

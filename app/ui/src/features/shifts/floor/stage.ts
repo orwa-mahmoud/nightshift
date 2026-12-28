@@ -1,3 +1,4 @@
+import { LEAVE_REASONS } from "@contracts/timeline";
 import { plainWords } from "@shared/markdown/parse";
 import type { Cast, CharacterTag } from "./cast";
 import type { Exit, FloorState, FloorStation, ParkedDecision, StationState, WorkerRole } from "./replay";
@@ -25,6 +26,8 @@ export interface Actor {
   readonly reads: boolean;
   /** The coordinator with nothing in hand while its agents work: it waits on them. */
   readonly waits: boolean;
+  /** It crashed at some moment before, so it wears a bandage from then on, at work and on the bench. */
+  readonly bandaged: boolean;
 }
 
 /** One item as a paper: on the plan board, or in somebody's hands. */
@@ -162,6 +165,7 @@ export const stageAt = (state: FloorState, cast: Cast, at: number): Stage => {
       asleep: rests || state.ended || seat === null || (held.length === 0 && !(coordinates && preparing) && !waits) || (coordinates && state.paused),
       reads: coordinates ? preparing : helping !== undefined && READING_ROLES.has(helping.worker.role),
       waits,
+      bandaged: departures.some(({ figureId, reason }) => figureId === figure.id && reason === LEAVE_REASONS.crashed),
     };
   });
   return { actors, desks: seating.desks, papers, decisionIds: state.parked.map((decision) => decision.decisionId), notedBy: notersOf(state.parked, actors, papers, paused), departures, paused };

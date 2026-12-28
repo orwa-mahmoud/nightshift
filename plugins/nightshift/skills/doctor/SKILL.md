@@ -47,7 +47,7 @@ need an elevation category the resolved policy does not grant. With several shif
 `NIGHTSHIFT_SHIFT` to the one the owner means.
 
 Staged work is reported, never offered, while the punch list has open items. Doctor suggests
-promoting a draft or a parked Hunt order only when no `- [ ]` remains under `## Items` and no shift
+promoting a draft or a parked Hunt order only when no item of the punch list is open and no shift
 is armed — the same precedence Start applies. With open work, say what is staged and say plainly
 that Start works the current list; do not read a count as an invitation to widen the approved
 scope, and never promote anything from this read-only skill.

@@ -13,8 +13,8 @@ export interface WentTo {
 
 type Link = Extract<Inline, { kind: "link" }>;
 
-/** A plan has a folder of its own holding its list; one kept as a single file, as earlier versions did, has the same key. */
-const PLAN_FILE = /(?:^|\/)plans\/([^/]+?)(?:\/[^/]+)?\.md$/;
+/** A plan has a folder of its own holding its contract and its items; one kept as a single file, as earlier versions did, has the same key. */
+const PLAN_FILE = /(?:^|\/)plans\/([^/]+?)(?:\/(?:items\/)?[^/]+)?\.md$/;
 /** A draft's file ends in its id. */
 const DRAFT_FILE = /(?:^|\/)drafts\/(?:[^/]*-)?([^/-]+)\.md$/;
 

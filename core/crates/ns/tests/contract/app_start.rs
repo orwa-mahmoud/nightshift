@@ -32,7 +32,7 @@ pub(crate) struct Person {
 impl Person {
     pub(crate) fn new(name: &str, copies: &[&str]) -> Self {
         let f = Fixture::new(name);
-        f.file("state-version", "4\n");
+        f.file("state-version", "5\n");
         f.file("rules.json", TEMPLATE);
         f.file("plans/night-work/punch-list.md", PLAN);
         f.file("runtime/work-mode", "artifact\n");
@@ -44,7 +44,7 @@ impl Person {
             symlink(Path::new(env!("CARGO_BIN_EXE_ns")), &copy.join("bin/ns"));
         }
         if copies.contains(&CLAUDE_COPY) {
-            std::fs::write(
+            crate::support::write_record(
                 home.join(".claude/plugins/installed_plugins.json"),
                 json!({ "plugins": { "nightshift@nightshift": [{ "installPath": home.join(CLAUDE_COPY) }] } })
                     .to_string(),
@@ -52,7 +52,7 @@ impl Person {
             .expect("Claude Code's record");
         }
         if copies.contains(&CODEX_COPY) {
-            std::fs::write(
+            crate::support::write_record(
                 home.join(".codex/config.toml"),
                 "[plugins.\"nightshift@nightshift\"]\nenabled = true\n",
             )
@@ -60,7 +60,7 @@ impl Person {
         }
         let config = home.join("config/nightshift");
         std::fs::create_dir_all(&config).expect("the config folder");
-        std::fs::write(
+        crate::support::write_record(
             config.join("projects.md"),
             format!("{}\n", f.project.display()),
         )
@@ -69,7 +69,7 @@ impl Person {
         std::fs::create_dir_all(&bin).expect("the CLI folder");
         for cli in ["claude", "codex"] {
             crate::support::fake_program(&bin, cli, &[]);
-            std::fs::write(bin.join(cli), AGENT).expect("the CLI");
+            crate::support::write_record(bin.join(cli), AGENT).expect("the CLI");
         }
         Self { f, home }
     }
@@ -79,7 +79,7 @@ impl Person {
     }
 
     pub(crate) fn text(&self, rel: &str) -> String {
-        std::fs::read_to_string(self.state(rel)).unwrap_or_default()
+        crate::support::read_record(self.state(rel)).unwrap_or_default()
     }
 
     /// The live watchman's pid, as the shift's own record names it.
@@ -230,7 +230,7 @@ fn a_shift_started_on_another_agent_than_the_apps_has_its_own_watchman() {
         "no watchman watches the shift: {output}"
     );
     // The worker may hand an item to another agent, whose commands must not run as this one's.
-    let env = std::fs::read_to_string(person.home.join("worker-env")).expect("the worker ran");
+    let env = crate::support::read_record(person.home.join("worker-env")).expect("the worker ran");
     assert!(!env.contains("NIGHTSHIFT_HOST="), "{env}");
 
     let shift = format!("{}/night-work", app.shifts());
@@ -263,8 +263,8 @@ fn a_background_start_says_when_the_agent_holds_the_hooks_back() {
     ] {
         let person = Person::new(name, &[CODEX_COPY]);
         let config = person.home.join(".codex/config.toml");
-        let enabled = std::fs::read_to_string(&config).expect("Codex's record");
-        std::fs::write(&config, enabled + record).expect("what the person trusted");
+        let enabled = crate::support::read_record(&config).expect("Codex's record");
+        crate::support::write_record(&config, enabled + record).expect("what the person trusted");
         let out = Command::new(env!("CARGO_BIN_EXE_ns"))
             .args(["start-shift", "--plan", "night-work"])
             .args(["--host", "codex", "--background"])
@@ -298,7 +298,9 @@ fn a_start_on_an_agent_with_no_copy_is_refused_before_the_plan_moves() {
         why.contains("not installed in Claude Code") && why.contains("Codex"),
         "{answer}"
     );
-    assert!(person.state("plans/night-work/punch-list.md").is_file());
+    assert!(crate::support::has_record(
+        person.state("plans/night-work/punch-list.md")
+    ));
     assert!(!person.state(SHIFT).exists());
 }
 
@@ -388,7 +390,7 @@ fn what_a_person_writes_in_the_app_never_stands_among_a_programs_arguments() {
     let seen = p.home.join("arguments");
     std::fs::remove_file(&core).expect("the link goes");
     crate::support::fake_program(core.parent().expect("a folder"), "ns", &[]);
-    std::fs::write(
+    crate::support::write_record(
         &core,
         format!(
             "#!/bin/sh\nprintf '%s\\n' \"$*\" >>'{}'\nexec '{}' \"$@\"\n",
@@ -407,12 +409,12 @@ fn what_a_person_writes_in_the_app_never_stands_among_a_programs_arguments() {
     );
     assert_eq!(status, 201, "{said}");
     let file = said["schedules"][0]["file"].as_str().expect("its record");
-    let kept = std::fs::read_to_string(file).expect("the record");
+    let kept = crate::support::read_record(file).expect("the record");
     assert!(
         kept.contains("PRIVATE ask about\nthe merger") && kept.contains("PRIVATE context"),
         "{kept}"
     );
-    let arguments = std::fs::read_to_string(&seen).expect("it ran");
+    let arguments = crate::support::read_record(&seen).expect("it ran");
     assert!(arguments.contains("dispatch"), "{arguments}");
     assert!(!arguments.contains("PRIVATE"), "{arguments}");
 }

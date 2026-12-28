@@ -1,6 +1,5 @@
 //! The agent's own process: the program its host runs, started, declared and told to the shift.
 
-use std::fs;
 use std::path::Path;
 
 use nightshift_domain::agent_line;
@@ -148,7 +147,7 @@ fn settle(h: &Agent, pid: u32, before: &[Option<String>]) -> Result<(), u8> {
     let punch = h
         .parent
         .path("punch-list")
-        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|p| nightshift_infra::punch_file::read(&p).ok())
         .unwrap_or_default();
     let retry = crate::verbs::cli_repair(&h.o.host, &msg, &h.retry());
     let asked = |said: &str| Some(said.to_owned()).filter(|s| !s.is_empty());

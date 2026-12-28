@@ -264,7 +264,14 @@ pub fn site_shares(site: &Site, record: &str) -> bool {
             if archive.is_empty() {
                 archive = site.layout().relative("archive", "").unwrap_or_default();
             }
-            (!archive.is_empty()).then(|| format!("{archive}/shift/punch-list.md"))
+            now("punch-list", "shift")
+                .filter(|_| !archive.is_empty())
+                .map(|list| {
+                    format!(
+                        "{archive}/shift/{}",
+                        nightshift_domain::layout::filed_rel(&list)
+                    )
+                })
         }
         _ => None,
     };
@@ -387,7 +394,7 @@ pub fn group(site: &Site, date: &str, id: &str) -> Result<PathBuf, String> {
     if name.is_empty() {
         name = site
             .path("punch-list")
-            .and_then(|p| fs::read_to_string(p).ok())
+            .and_then(|p| crate::punch_file::read(&p).ok())
             .map_or_default(|t| nightshift_domain::punch::shift_name(&t));
     }
     archive_dir(site, date, id, &name)
@@ -410,11 +417,9 @@ pub fn folder_of(site: &Site, id: &str) -> Option<PathBuf> {
         .collect();
     dirs.sort();
     dirs.retain(|d| d.is_dir() && !is_link(d) && shift_id_of(d).as_deref() == Some(id));
-    let list = site
-        .layout()
-        .relative("punch-list", "")
-        .map(|rel| nightshift_domain::layout::filed_rel(&rel).to_owned())?;
-    let whole = dirs.iter().position(|d| d.join(&list).is_file());
+    let whole = dirs.iter().position(|dir| {
+        crate::filed_shift::in_folder(site.table(), dir, "punch-list").is_some_and(|l| l.is_file())
+    });
     dirs.into_iter().nth(whole.unwrap_or_default())
 }
 

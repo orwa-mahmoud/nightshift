@@ -16,6 +16,7 @@ import { type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { AcceptItems } from "./AcceptItems";
 import { type FindingGroup, groupOf, UNASKED, whyKey } from "./findings";
+import { ITEM_TABS, type OpensItem } from "./item-records";
 import { ItemStanding } from "./ItemStanding";
 import { movedItems } from "./moved-work";
 import { ShiftDecisionCards, type ShiftDecisions, waitingIn } from "./shift-decisions";
@@ -41,13 +42,17 @@ const FINDING_COLOURS: Readonly<Record<FindingGroup, string>> = {
 /** The groups of the summary, in the order a person needs them. */
 const FINDING_ORDER: readonly FindingGroup[] = [FINDING_KINDS.failed, FINDING_KINDS.needsDecision, FINDING_KINDS.unverified, FINDING_KINDS.finished, UNASKED];
 
-/** One item of the summary as a card: its number, title and state, why it is listed, and its receipt, which a press opens. */
-const FindingCard = ({ projectId, shift, finding, onOpenReceipt }: Readonly<{ projectId: string; shift: ShiftDetail; finding: ShiftFinding; onOpenReceipt: (receiptId: string) => void }>) => {
+/** One item of the summary as a card: its number, title and state, and why it is listed; a press opens its receipt, or the item itself where it has none. */
+const FindingCard = ({ projectId, shift, finding, onOpenReceipt, onOpenItem }: Readonly<{ projectId: string; shift: ShiftDetail; finding: ShiftFinding; onOpenReceipt: (receiptId: string) => void; onOpenItem: OpensItem }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const { receiptId } = finding;
   const item = shift.items.find((candidate) => candidate.id === finding.itemId);
+  const opens = (): (() => void) | undefined => {
+    if (receiptId !== null) return () => { onOpenReceipt(receiptId); };
+    return item === undefined ? undefined : () => { onOpenItem(item.id, ITEM_TABS.plan); };
+  };
   return (
-    <ListCard onOpen={receiptId === null ? undefined : () => { onOpenReceipt(receiptId); }} data-testid="shift-finding" data-kind={finding.kind} data-record={receiptId ?? ""}>
+    <ListCard onOpen={opens()} data-testid="shift-finding" data-kind={finding.kind} data-record={receiptId ?? ""}>
       <Stack gap="xs">
         <Group gap="sm" wrap="nowrap" align="flex-start" justify="space-between">
           <CardTitle size="sm" fw={600} style={{ overflowWrap: "anywhere" }}>
@@ -150,6 +155,7 @@ interface FindingsProps {
   readonly projectId: string;
   readonly decisions: ShiftDecisions;
   readonly onOpenReceipt: (receiptId: string) => void;
+  readonly onOpenItem: OpensItem;
   readonly onOpenDecision: OpensDecision;
   readonly onFullDecision: (decision: ProjectDecision) => void;
   /** The heading of the open list, where the focus goes when the card that opened a record has left the list. */
@@ -160,7 +166,7 @@ interface FindingsProps {
  * What one tile holds, as a dialog of cards. It stays open under the record a card opens, so closing
  * the record returns to it as it was; the page draws it before its record readers, which open over it.
  */
-export const FindingsDialog = ({ kind, onClose, shift, projectId, decisions, onOpenReceipt, onOpenDecision, onFullDecision, listHeading }: Readonly<FindingsProps>) => {
+export const FindingsDialog = ({ kind, onClose, shift, projectId, decisions, onOpenReceipt, onOpenItem, onOpenDecision, onFullDecision, listHeading }: Readonly<FindingsProps>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const findings = shift.review.findings.filter((finding) => groupOf(shift, finding) === kind);
   return (
@@ -186,7 +192,7 @@ export const FindingsDialog = ({ kind, onClose, shift, projectId, decisions, onO
           <StateView state={{ kind: "empty", message: t("review.nothingLeft") }} />
         ) : (
           <CardGrid>
-            {findings.map((finding) => <FindingCard key={finding.itemId ?? finding.title} projectId={projectId} shift={shift} finding={finding} onOpenReceipt={onOpenReceipt} />)}
+            {findings.map((finding) => <FindingCard key={finding.itemId ?? finding.title} projectId={projectId} shift={shift} finding={finding} onOpenReceipt={onOpenReceipt} onOpenItem={onOpenItem} />)}
           </CardGrid>
         ))}
       </div>

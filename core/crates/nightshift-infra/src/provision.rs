@@ -4,6 +4,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::list_files::{CONTRACT_FILE, ONE_FILE_LIST};
 use nightshift_domain::punch::digest_bytes;
 use serde_json::Value;
 
@@ -20,8 +21,9 @@ const STAGES: [&str; 7] = [
 ];
 
 /// The owner's own state files a transaction may never touch.
-const OWNER_FILES: [&str; 7] = [
-    "punch-list.md",
+const OWNER_FILES: [&str; 8] = [
+    CONTRACT_FILE,
+    ONE_FILE_LIST,
     "parking-lot.md",
     "drafting-table.md",
     "work-orders.md",

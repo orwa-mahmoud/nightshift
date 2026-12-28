@@ -1,6 +1,7 @@
 import { HTTP_STATUS } from "@contracts/api";
 import { AGENT_ROLES, ITEM_BECOMES, PAUSE_REASONS, SHIFT_ERROR_CODES, SHIFT_PLACES, SHIFT_STATES, type ShiftDetail, type ShiftsResponse } from "@contracts/shifts";
-import { act, screen, within } from "@testing-library/react";
+import { DECISION_STATES } from "@contracts/plans";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -77,6 +78,38 @@ describe("archiving a shift from its page", () => {
     expect(within(alert).getByRole("button", { name: "Ask an agent to fix it" })).toBeInTheDocument();
   });
 
+  it("chooses for everything left at one press, and keeps what was chosen before", async () => {
+    const bodies: unknown[] = [];
+    const question = (id: string) => ({ id, title: id, text: id, path: `shifts/night/inbox/decisions/${id}.md`, state: DECISION_STATES.open, notice: false, item: "", itemTitle: null, shift: "night", created: "", answer: "", answeredAt: "", by: "" });
+    let sendDecisions: () => void = () => undefined;
+    const decisionsRead = new Promise<void>((resolve) => { sendDecisions = resolve; });
+    stubFetch(async ({ url, method, body }) => {
+      if (method === "POST") {
+        bodies.push(body);
+        return Response.json({ outcome: "filed", shiftId: "night~night" });
+      }
+      if (!url.endsWith("/decisions")) return new Response(null, { status: HTTP_STATUS.notFound });
+      await decisionsRead;
+      return Response.json({ projectId: "p1", decisions: ["d1", "d2"].map(question) });
+    });
+    const open = [{ id: "d1", title: "d1" }, { id: "d2", title: "d2" }, { id: "d3", title: "d3" }];
+    renderWithProviders(<MemoryRouter><ArchiveShift projectId="p1" shift={{ ...paused, leaves: { items: paused.leaves?.items ?? [], decisions: open, findings: 0 } }} work={NOBODY} /></MemoryRouter>);
+    await userEvent.click(await screen.findByRole("button", { name: "Archive" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    // Whether a decision can be answered is not known yet, so none is chosen for the person.
+    expect(dialog.getByRole("status")).toHaveTextContent("Still to choose: 5 of 5.");
+    sendDecisions();
+    await waitFor(() => { expect(dialog.getByRole("status")).toHaveTextContent("Still to choose: 4 of 5."); });
+    await userEvent.click(within(dialog.getByRole("radiogroup", { name: "Dim the lamp." })).getByRole("radio", { name: "Already done" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Move all to Drafts" }));
+    expect(dialog.getByRole("button", { name: "Archive" })).toBeDisabled();
+    await userEvent.click(dialog.getByRole("button", { name: "Keep all open in the project" }));
+    expect(bodies).toEqual([]);
+    await userEvent.click(dialog.getByRole("button", { name: "Archive" }));
+    const items = [{ id: "aa11", becomes: ITEM_BECOMES.drafts }, { id: "bb22", becomes: ITEM_BECOMES.alreadyDone }];
+    await waitFor(() => { expect(bodies).toEqual([{ items, keepDecisions: ["d1", "d2", "d3"] }]); });
+  });
+
   it("names the program that has a file open, then offers the archive to an agent", async () => {
     stubFetch(({ url, method }) => {
       if (method !== "POST") return new Response(null, { status: HTTP_STATUS.notFound });
@@ -96,7 +129,7 @@ describe("archiving a shift from its page", () => {
     stubFetch(({ url, method, body }) => {
       if (method === "POST") {
         posted.push({ url, body });
-        if (url.endsWith("/file")) return refused("Left as it is: punch-list.md is still in the shift");
+        if (url.endsWith("/file")) return refused("Left as it is: contract.md is still in the shift");
         if (url.endsWith("/problem-reports")) return Response.json(REPORT);
         if (url === "/api/chat/sessions") return Response.json({ id: "s1" });
         if (url === "/api/chat/sessions/s1/messages") return Response.json({ accepted: true });
@@ -110,7 +143,7 @@ describe("archiving a shift from its page", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Archive" }));
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Archive" }));
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Left as it is: punch-list.md is still in the shift");
+    expect(alert).toHaveTextContent("Left as it is: contract.md is still in the shift");
     expect(alert).toHaveTextContent("Still in its old place: day");
     await within(alert).findByRole("link", { name: "Report this problem" });
     await userEvent.click(within(alert).getByRole("button", { name: "Ask an agent to fix it" }));
@@ -121,7 +154,7 @@ describe("archiving a shift from its page", () => {
     const text = (posted[3]?.body as { text: string }).text;
     expect(text).toContain("day");
     expect(text).toContain("ns archive-receipts --shift day");
-    expect(text).toContain("Left as it is: punch-list.md is still in the shift");
+    expect(text).toContain("Left as it is: contract.md is still in the shift");
     expect(text).toContain("problem.report");
   });
 
@@ -202,8 +235,9 @@ describe("archiving shifts from the Shifts tab", () => {
     expect(dialog).toHaveTextContent("Archive the chosen shifts (2)?");
     expect(dialog).not.toHaveTextContent("Unfinished items");
     expect(dialog).not.toHaveTextContent("cannot be resumed");
-    expect(within(dialog).getByRole("button", { name: "Archive" })).toBeDisabled();
-    await userEvent.click(within(within(dialog).getByRole("radiogroup", { name: "Which colour?" })).getByRole("radio", { name: "Keep open in the project" }));
+    // Without a record of its own to answer, it can only be kept open, so there is nothing to choose.
+    await waitFor(() => { expect(within(within(dialog).getByRole("radiogroup", { name: "Which colour?" })).getByRole("radio", { name: "Keep open in the project" })).toBeChecked(); });
+    expect(within(dialog).getByRole("button", { name: "Archive" })).toBeEnabled();
     await userEvent.click(within(dialog).getByRole("button", { name: "Archive" }));
     await vi.waitFor(() => { expect(sent.toSorted()).toEqual(["/api/projects/p1/shifts/day/file", "/api/projects/p1/shifts/dusk/file"]); });
   });

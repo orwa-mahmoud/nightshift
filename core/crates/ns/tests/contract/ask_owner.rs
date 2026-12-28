@@ -14,7 +14,7 @@ use crate::support::{execute, Fixture};
 const PUNCH: &str = "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n";
 
 fn site_with(f: &Fixture, ask_owner: &str) -> Site {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("shifts/night/punch-list.md", PUNCH);
     f.file("shifts/night/runtime/.shift-armed", "");
     f.file("rules.json", &format!("{{\"askOwner\": {ask_owner}}}\n"));
@@ -50,7 +50,7 @@ fn parked(f: &Fixture, site: &Site, title: &str) -> (std::path::PathBuf, String)
         .filter_map(Result::ok)
         .map(|e| e.path())
         .find(|p| {
-            std::fs::read_to_string(p)
+            crate::support::read_record(p)
                 .is_ok_and(|t| nightshift_domain::decision::title(&t).contains(title))
         })
         .expect("the decision has a file");
@@ -64,17 +64,17 @@ fn parked(f: &Fixture, site: &Site, title: &str) -> (std::path::PathBuf, String)
 }
 
 fn read(file: &Path) -> String {
-    std::fs::read_to_string(file).expect("the decision reads")
+    crate::support::read_record(file).expect("the decision reads")
 }
 
 /// Move a card's deadline, as time passing would.
 fn until(file: &Path, at: i64) {
     let text = record::set(&read(file), ask::UNTIL, &at.to_string()).expect("the header takes it");
-    std::fs::write(file, text).expect("the decision is written");
+    crate::support::write_record(file, text).expect("the decision is written");
 }
 
 fn owner_messages(f: &Fixture) -> Vec<String> {
-    std::fs::read_to_string(f.project.join(".nightshift/shifts/night/inbox/messages.md"))
+    crate::support::read_record(f.project.join(".nightshift/shifts/night/inbox/messages.md"))
         .unwrap_or_default()
         .split("\n## Owner")
         .skip(1)
@@ -89,7 +89,7 @@ fn tick(site: &Site) -> String {
 #[test]
 fn a_project_and_one_run_each_keep_their_own_way_of_asking() {
     let f = Fixture::new("ask-settings");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("shifts/night/punch-list.md", PUNCH);
     f.file("rules.json", "{\"shift\": {\"isolation\": \"none\"}}\n");
     assert_eq!(
@@ -117,7 +117,8 @@ fn a_project_and_one_run_each_keep_their_own_way_of_asking() {
         "mode ask rules\nwaitMinutes 5 rules\nonTimeout default built-in\n",
         "the project is as it was"
     );
-    let rules = std::fs::read_to_string(f.project.join(".nightshift/rules.json")).expect("rules");
+    let rules =
+        crate::support::read_record(f.project.join(".nightshift/rules.json")).expect("rules");
     assert!(
         rules.contains("\"isolation\": \"none\""),
         "the rest of the rules is kept: {rules}"
@@ -150,6 +151,45 @@ fn in_default_mode_a_parked_decision_is_as_it_always_was() {
     assert_eq!(Card::of(&read(&file)), None);
     f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\nclaude\n");
     assert!(!tick(&site).contains("Which store?"));
+}
+
+/// A shift that goes on with its defaults hears each answer while it works, once, and is told to
+/// rework what the default touched, also for a reject; a default that was approved asks for nothing.
+#[test]
+fn in_default_mode_an_answer_reaches_the_working_shift_as_a_follow_up() {
+    let f = Fixture::new("ask-default-answer");
+    let site = site_with(&f, "{\"mode\": \"default\"}");
+    f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\nclaude\n");
+    let answers = [
+        (
+            "Which store?",
+            "answer",
+            "Use the second one.",
+            "Rework what the default touched",
+        ),
+        (
+            "Which font?",
+            "reject",
+            "Too thin.",
+            "Rework what the default touched",
+        ),
+        ("Which colour?", "approve", "", "Your default stands"),
+    ];
+    for (title, answer, note, then) in answers {
+        let (_, id) = parked(&f, &site, title);
+        tick(&site);
+        let mut call = vec!["decide", id.as_str(), answer, "--by", "Ana"];
+        if !note.is_empty() {
+            call.extend(["--note", note]);
+        }
+        assert_eq!(ns(&f, &call).2, 0, "{title}");
+        let told = tick(&site);
+        for part in [title, note, then] {
+            assert!(told.contains(part), "{title}: {told}");
+        }
+        assert!(!tick(&site).contains(title), "{title} is told once");
+    }
+    assert_eq!(owner_messages(&f).len(), 3);
 }
 
 #[test]

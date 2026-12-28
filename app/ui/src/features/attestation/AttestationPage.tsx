@@ -182,8 +182,7 @@ export const AttestationPage = () => {
   };
   return (
     <Stack gap="lg">
-      <PageHeading name={t("title")} trail={trail} />
-      <Text size="sm">{t("intro")}</Text>
+      <PageHeading name={t("title")} trail={trail} info={t("intro")} />
       <QueryState isPending={projects.isPending} error={projects.error} hasData={projects.data !== undefined} onRetry={() => void projects.refetch()}>
         {projectId === undefined ? (
           <StateView state={{ kind: "empty", message: t("noProjects"), action: { label: t("openProjects"), onClick: () => { void navigate(PROJECTS_LIST_PATH); } } }} />

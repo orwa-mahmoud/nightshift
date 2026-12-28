@@ -8,6 +8,7 @@ import { CATALOG_ACTIONS, CATALOG_FOLDER_STANDINGS, CATALOG_REFUSALS, CATALOG_SC
 import type { Catalog, CatalogChange, CatalogChangeResult, CatalogEntryDetail, CatalogFoldersResponse, CatalogRefusedBody, CatalogsResponse, ProfileReach, ProfileUsesResponse } from "../contracts/catalogs.js";
 import type { PermissionsResponse } from "../contracts/plans.js";
 import { call, pluginRoot, projectIdOf, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
+import { readList } from "./support/lists.js";
 
 const GATE = "\n## Detect\n\nA lint config at the top level.\n\nMatch: stack\n";
 const exists = (path: string): Promise<boolean> => access(path).then(() => true, () => false);
@@ -42,7 +43,7 @@ describe("the catalogs page", () => {
     await mkdir(join(teamGates, "house"), { recursive: true });
     await mkdir(join(myGates, "mine"), { recursive: true });
     await mkdir(join(state, "plans"), { recursive: true });
-    await writeFile(join(state, "state-version"), "4\n");
+    await writeFile(join(state, "state-version"), "5\n");
     await writeFile(join(state, "rules.json"), await readFile(join(pluginRoot, "config/nightshift-rules-template.json")));
     await writeFile(join(teamGates, "house/lint.md"), `# House lint — the team's linter${GATE}`);
     await writeFile(join(teamGates, "house/broken.md"), "# Broken — no match line\n\n## Detect\n\nMatch: sometimes\n");
@@ -271,7 +272,7 @@ describe("the catalogs page", () => {
     expect(used.status).toBe(200);
     const said = ((await used.json()) as CatalogChangeResult).said.split(" ");
     expect(said[0]).toBe("added");
-    const plan = await readFile(join(project, ".nightshift/plans/next-week/punch-list.md"), "utf8");
+    const plan = await readList(join(project, ".nightshift/plans/next-week"));
     expect(plan).toContain(`<!-- id: ${said[1] ?? ""} -->`);
     const refused = await change("gates", { action: CATALOG_ACTIONS.use, scope: CATALOG_SCOPES.team, key: "house/lint", plan: "Next week" });
     expect(refused.status).toBe(409);

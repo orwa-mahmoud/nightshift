@@ -16,8 +16,9 @@ A shift is finished when every item is done and the session clocked out. Its who
 
 ```text
 archive/night-work/
-├── punch-list.md            the whole list as the shift ended
-├── README.md                the shift's page, with its pauses
+├── README.md                the home page: the contract, every item with its receipt, and the pauses
+├── contract.md              the contract as the shift ended
+├── items/                   one file for each item, with its box
 ├── plan-record.md           who proposed, approved and started it
 ├── receipts/                every receipt, the morning page, the timeline, and an index
 ├── inbox/
@@ -31,7 +32,7 @@ archive/night-work/
     └── usage/
 ```
 
-The folder has the name on the punch list's title line: `# Punch List — Night work` files under `night-work/`,
+The folder has the name on the contract's title line: `# Punch List — Night work` files under `night-work/`,
 and a second shift of that name under `night-work-shift-2/`. A shift with no name files by date.
 `archive.layout` files by date, by date and name, or by shift id instead, and `archive.root` chooses another
 folder inside `.nightshift/`. Filing the same shift again returns to its folder, on whatever day.

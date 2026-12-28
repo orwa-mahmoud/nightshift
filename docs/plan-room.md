@@ -4,8 +4,8 @@ The plan room is where you and the agent design a shift before anything is built
 `/nightshift:plan`. While it is open, the agent reads the code, its
 tests and history, searches, browses and asks you questions, but it cannot change your project:
 its edit tools write only the plan's own files, and `git commit`, `git push` and `git tag` are
-blocked. The room is bound to the conversation that opened it, so every other conversation in the
-project keeps working normally.
+blocked. The room belongs to the conversation that opened it. Every other conversation in the project
+keeps working normally, starts shifts, and can open a room of its own.
 
 ## One folder per plan
 
@@ -75,6 +75,10 @@ stopped. Its reason is marked open (weak or out of date), conditional (true only
 holds) or closed (clear and proven). Only a closed reason stops a new try: the agent proposes such an
 option again only with new evidence, named next to the original reason.
 
+Before the first approach for a question, the agent searches what earlier shifts and plans of the project
+decided, tried and rejected on it, the condensed history included, reads only what touches the question, and
+tells you what it found.
+
 ## Stress-test the plan
 
 When you enter the room, the agent asks once what you want to plan and whether you want any of these
@@ -130,9 +134,9 @@ hard limit, where only wrap-up is allowed. You decide whether to take it.
 ## What gets written
 
 Planning is continuous. The agent drafts an item as soon as the discussion settles it, writes it to
-the plan's file once you agree with it, and edits it in place when the discussion changes it, saying
+a file of its own once you agree with it, and edits it in place when the discussion changes it, saying
 each time what it wrote. Nothing reaches the plan that you have not agreed to. The plan's notes sit
-in a `## Plan` section above its items:
+in a `## Plan` section at the end of its `contract.md`:
 
 ```text
 # Punch List — Stream session exports
@@ -147,16 +151,24 @@ Non-goals: archived rows; a background job queue.
 Design notes: stream rows; a partial export ends with an error trailer.
 Record: `discussion.md` — Session export
 Estimate: about 1h 40m and 3.1M tokens for 2 items
-
-- [ ] **1. Stream the export endpoint.**
-  - Replace the buffered writer with a row stream.
-  - Done when:
-    1. WHEN an export has 3 million rows THEN memory stays under 200 MB
-    2. WHEN the database drops mid-export THEN the file ends with an error trailer
-  - Budget: soft 45m / 1.5M tokens, hard 1h 15m / 3M tokens
-  - Evidence: peak memory before and after for the 3-million-row fixture
 ```
 
+Each item is a file of its own beside it, such as `items/01-stream-the-export-endpoint.md`:
+
+```markdown
+# 1. Stream the export endpoint.
+
+- [ ] Done
+
+- Replace the buffered writer with a row stream.
+- Done when:
+  1. WHEN an export has 3 million rows THEN memory stays under 200 MB
+  2. WHEN the database drops mid-export THEN the file ends with an error trailer
+- Budget: soft 45m / 1.5M tokens, hard 1h 15m / 3M tokens
+- Evidence: peak memory before and after for the 3-million-row fixture
+```
+
+The plan's `README.md` links the contract and every item, so you can read the whole plan by following the links.
 Items come in dependency order, each a title and what you want, with a done made of behaviour
 someone could observe and a test could fail on. The commands every item must pass are the plan's
 gates. An item takes the parts your plan item template lists. The shipped one, Recommended under
@@ -181,9 +193,9 @@ later goes into it too. Going through all open decisions and snags, of no one sh
 
 ## Leave the room
 
-Only you close the room. Type `/nightshift:plan-exit` to leave, or `/nightshift:start` to leave and
-start the shift in one step. From any
-terminal, `ns plan-exit` works on every host.
+Only you close the room. In the conversation that plans, type `/nightshift:plan-exit` to leave, or
+`/nightshift:start` to leave and start the shift in one step. From any terminal, `ns plan-exit` works on
+every host and closes every open room of the project.
 
 How the room holds the line, binds to one conversation, and reads your exit on each host is in
 [How Nightshift works](how-it-works.md#the-plan-room).

@@ -27,7 +27,8 @@ fn person(name: &str) -> Person {
     let p = Person::new(name, &[CLAUDE_COPY]);
     p.f.file("runtime/work-mode", "repository\n");
     let project = &p.f.project;
-    std::fs::write(project.join(".gitignore"), ".nightshift/\nhome/\n").expect("an ignore");
+    crate::support::write_record(project.join(".gitignore"), ".nightshift/\nhome/\n")
+        .expect("an ignore");
     git(project, &["init", "-q", "-b", "main"]);
     git(project, &["add", ".gitignore"]);
     git(project, &["commit", "-qm", "base"]);
@@ -148,7 +149,9 @@ fn a_branch_that_cannot_be_used_is_refused_before_anything_starts() {
         let (said, code) = start(&p, &["--branch", name]);
         assert_eq!(code, 1, "{name}: {said}");
         assert!(said.contains(why), "{name}: {said}");
-        assert!(p.state("plans/night-work/punch-list.md").is_file());
+        assert!(crate::support::has_record(
+            p.state("plans/night-work/punch-list.md")
+        ));
         assert!(!p.state("shifts/night-work").exists());
     }
     let both = ["--branch", "x", "--branch-instruction", "y"];
@@ -187,7 +190,9 @@ fn the_app_checks_a_branch_refuses_a_bad_one_in_words_and_shows_the_one_in_use()
         (status, &said["error"]),
         (400, &json!("invalid-shift-action"))
     );
-    assert!(p.state("plans/night-work/punch-list.md").is_file());
+    assert!(crate::support::has_record(
+        p.state("plans/night-work/punch-list.md")
+    ));
 
     let (status, said) =
         ask(json!({ "branch": "", "branchInstruction": "name it after the main feature" }));
@@ -217,7 +222,7 @@ fn the_app_shows_the_changes_whatever_a_persons_git_does_to_its_diffs() {
     let (said, code) = start(&p, &[]);
     assert_eq!(code, 0, "{said}");
     let own = worktree(&p).0;
-    std::fs::write(own.join("تصدير.csv"), "one\n").expect("a file");
+    crate::support::write_record(own.join("تصدير.csv"), "one\n").expect("a file");
     git(&own, &["add", "-A"]);
     git(&own, &["commit", "-qm", "export"]);
     for (setting, value) in [
@@ -263,7 +268,9 @@ fn a_name_that_is_a_branch_in_other_letters_is_that_branch_and_never_checked_out
             let (said, code) = start(&p, &["--branch", name]);
             assert_eq!(code, 1, "{name}: {said}");
             assert!(said.contains("is checked out in"), "{name}: {said}");
-            assert!(p.state("plans/night-work/punch-list.md").is_file());
+            assert!(crate::support::has_record(
+                p.state("plans/night-work/punch-list.md")
+            ));
         }
         assert_eq!(start(&p, &["--branch", "main/x"]).1, 1);
         assert_eq!(start(&p, &["--branch", "MAIN/x"]).1, 1);
@@ -310,7 +317,9 @@ fn a_repository_without_a_commit_keeps_the_plan_where_it_waits() {
     let (said, code) = start(&p, &[]);
     assert_eq!(code, 1, "{said}");
     assert!(said.contains("has no commit yet"), "{said}");
-    assert!(p.state("plans/night-work/punch-list.md").is_file());
+    assert!(crate::support::has_record(
+        p.state("plans/night-work/punch-list.md")
+    ));
 }
 
 #[test]

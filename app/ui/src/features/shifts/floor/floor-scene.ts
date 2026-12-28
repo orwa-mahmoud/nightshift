@@ -457,6 +457,7 @@ export class FloorScene {
       const spot = this.#spots.of(actor, player.place);
       player.robot.release();
       player.robot.say(null);
+      player.robot.wearBandage(actor.bandaged);
       player.errands.jump(spot);
       player.where = spot.at;
       player.sits = null;

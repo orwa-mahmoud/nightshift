@@ -1,0 +1,33 @@
+.footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xs);
+}
+
+/* In a window it stays in view while what is above it scrolls. A form that is one part of a page keeps it as its last row. */
+:global(.mantine-Modal-body) .footer {
+  /* The window's own padding, which Mantine sets only where a window asks for another than its default. */
+  --window-padding: var(--mb-padding, var(--mantine-spacing-md));
+
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-inline: calc(var(--window-padding) * -1);
+  margin-bottom: calc(var(--window-padding) * -1);
+  padding: var(--mantine-spacing-sm) var(--window-padding);
+  background: var(--mantine-color-body);
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+/* A long reason scrolls by itself, so the buttons keep their place. */
+.note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xs);
+  max-height: 30dvh;
+  overflow-y: auto;
+}
+
+.note:empty {
+  display: none;
+}

@@ -65,6 +65,7 @@
   },
   "list": {
     "label": "你的委托",
+    "emptyTitle": "一切由你决定",
     "empty": "没有智能体会自行操作。它请求的每项更改都会等你处理。",
     "revokedAt": "于 {{at}} 撤销",
     "projects": "项目：{{list}}",

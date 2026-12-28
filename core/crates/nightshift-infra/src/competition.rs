@@ -378,7 +378,7 @@ pub fn notice(site: &Site) -> String {
     };
     let Some(text) = site
         .path("punch-list")
-        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|p| crate::punch_file::read(&p).ok())
     else {
         return String::new();
     };

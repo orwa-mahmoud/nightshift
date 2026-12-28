@@ -1,0 +1,120 @@
+import { ITEM_STATES, SHIFT_STATES, type ShiftDetail, type ShiftItem } from "@contracts/shifts";
+import { NAMESPACES } from "@core/constants";
+import { useFormat } from "@shared/format";
+import { modelColourOf, modelNameOf } from "@shared/models/models";
+import { useTranslation } from "react-i18next";
+import type { AtWork } from "./at-work";
+import { figureAt, useAgentName } from "./floor/agent-name";
+import type { Cast } from "./floor/cast";
+import { useWorkerName } from "./floor/FloorGlance";
+import { tokensOf } from "./receipt-tokens";
+import { coordinatorModels, type ShiftPace } from "./shift-insights";
+
+/** The chips of an item: who works on it now; once nobody does, every agent that did; before that, who it is meant for. */
+export const useChips = (shift: ShiftDetail, cast: Cast) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const { t: tAgents } = useTranslation(NAMESPACES.agents);
+  const workerName = useWorkerName();
+  const agentName = useAgentName(cast);
+  const chip = (key: string, model: string | null, host: string, role?: string) => ({
+    key,
+    label: [...(role === undefined ? [] : [role]), ...(model === null ? [] : [modelNameOf(model) ?? t("modelNotRecorded")]), tAgents(`hosts.${host}`, { defaultValue: host })].join(" · "),
+    colour: modelColourOf(model ?? host),
+  });
+  /** The candidates an item's own line plans, those alike as one chip with their number. */
+  const candidatesOf = (item: ShiftItem) => {
+    const { planned } = shift;
+    const competition = planned?.items.find(({ id }) => id === item.id)?.competition ?? null;
+    if (competition === null) return [];
+    const own = planned?.roles.builder ?? planned?.coordinator ?? coordinatorModels(shift)[0] ?? null;
+    const planning = competition.candidates.flatMap((line) => {
+      const seat = line ?? item.builder ?? own;
+      return seat?.host === undefined ? [] : [chip("", seat.model ?? null, seat.host)];
+    });
+    const first = planning.filter(({ label }, at) => planning.findIndex((other) => other.label === label) === at);
+    return first.map(({ label, colour }) => {
+      const count = planning.filter((other) => other.label === label).length;
+      return { key: `candidate-${label}`, label: count === 1 ? label : t("itemView.times", { count, agent: label }), colour };
+    });
+  };
+  const alone = shift.agents.length === 0 && shift.items.every((item) => item.builder === null);
+  return (item: ShiftItem, work: AtWork) => {
+    const now = work.agents.map((worker) => ({
+      key: worker.id,
+      label: [workerName(worker), agentName(worker, Number.MAX_SAFE_INTEGER)].filter((part) => part !== null).join(" · "),
+      colour: figureAt(cast, worker, Number.MAX_SAFE_INTEGER)?.colour ?? modelColourOf(""),
+    }));
+    if (now.length > 0) return now;
+    const worked = shift.agents.filter((agent) => agent.itemId === item.id).flatMap((agent) => {
+      const role = workerName(agent);
+      return agent.models.map((model) => chip(`${agent.id}-${model.model}`, model.model, model.host, role));
+    });
+    if (worked.length > 0) return worked;
+    const candidates = item.state === ITEM_STATES.open ? candidatesOf(item) : [];
+    if (candidates.length > 0) return candidates;
+    if (item.state === ITEM_STATES.open && item.builder !== null) return [chip("planned", item.builder.model ?? null, item.builder.host)];
+    // One left to the Coordinator names it where others work too; alone, it would be on every card.
+    if (alone) return [];
+    const [own] = coordinatorModels(shift);
+    return own === undefined ? [] : [chip("planned", own.model, own.host)];
+  };
+};
+
+/** The part of a shift's work that is for one item. No record says which item a subagent it does not name is for. */
+export const workOn = (work: AtWork, item: ShiftItem): AtWork => ({ ...work, agents: work.agents.filter((worker) => worker.itemId === item.id), subagents: 0 });
+
+/** Since when an item is worked; none where nobody works on it: its shift does not run, or its agent is gone, however far it got. */
+export const workedSince = (shift: ShiftDetail, work: AtWork, pace: ShiftPace, itemId: string): string | undefined =>
+  shift.state === SHIFT_STATES.armed && !work.dropped.has(itemId) ? pace.workingSince.get(itemId) : undefined;
+
+/** Who works or worked an item, when, for how long and what it used, as its card, its row and its own page show them. */
+export interface ItemFacts {
+  readonly work: AtWork;
+  readonly chips: ReturnType<ReturnType<typeof useChips>>;
+  /** Everyone it names: those on its chips, else who its receipt names. */
+  readonly who: string;
+  readonly working: boolean;
+  /** Whether anybody has worked it yet. */
+  readonly started: boolean;
+  readonly startedAt: string | undefined;
+  /** When its work ended; none while it still has work ahead. */
+  readonly endedAt: string | undefined;
+  /** The time it was worked, as its receipt records it, or the item it is counted with; empty when nothing says. */
+  readonly time: string;
+  readonly seconds: number | undefined;
+  readonly tokens: number | undefined;
+}
+
+/** Reads the facts of any item of the shift. */
+export const useItemFacts = ({ shift, work, pace, cast }: Readonly<{ shift: ShiftDetail; work: AtWork; pace: ShiftPace; cast: Cast }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const format = useFormat();
+  const chipsOf = useChips(shift, cast);
+  const receipts = new Map(shift.receipts.map((receipt) => [receipt.itemId, receipt]));
+  return (item: ShiftItem): ItemFacts => {
+    const receipt = receipts.get(item.id);
+    const own = workOn(work, item);
+    const chips = chipsOf(item, own);
+    const since = workedSince(shift, work, pace, item.id);
+    const working = item.state === ITEM_STATES.open && since !== undefined;
+    const ahead = item.state === ITEM_STATES.open && item.closing === null;
+    const seconds = receipt?.workingSeconds;
+    const spent = seconds === undefined ? "" : format.duration(seconds);
+    const timeOf = (): string => {
+      if (receipt?.countedWith !== undefined) return seconds === undefined ? t("countedWith", { item: receipt.countedWith }) : t("restCountedWith", { time: spent, item: receipt.countedWith });
+      return ahead && seconds !== undefined ? t("receiptCard.soFar", { time: spent }) : spent;
+    };
+    return {
+      work: own,
+      chips,
+      who: chips.length === 0 ? (receipt?.agent ?? "") : chips.map((chip) => chip.label).join(", "),
+      working,
+      started: receipt !== undefined || pace.workingSince.has(item.id),
+      startedAt: receipt?.startedAt ?? since,
+      endedAt: ahead ? undefined : receipt?.endedAt,
+      time: timeOf(),
+      seconds,
+      tokens: tokensOf(receipt?.tokens),
+    };
+  };
+};

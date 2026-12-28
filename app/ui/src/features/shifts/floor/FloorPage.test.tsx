@@ -75,6 +75,7 @@ const SHIFT = {
   checks: [], checking: null,
   review: { findings: [], first: [], recordedOrder: false },
   reviews: [],
+  agentReviews: [],
   competitions: [],
   waitingChanges: [],
 } satisfies ShiftDetail;
@@ -310,13 +311,14 @@ describe("the shift floor", () => {
     expect(screen.queryByTestId("floor-scenes")).not.toBeInTheDocument();
   });
 
-  it("opens a station's receipt from the catalog, as a click on the station does", async () => {
+  it("opens a station's item, which leads to its receipt, from the catalog, as a click on the station does", async () => {
     const catalog = start();
     await screen.findAllByTestId("floor-moment");
     await waitFor(() => { expect(catalog.list().map((entry) => entry.key)).toContain("floor.station"); });
     const receipt = await catalog.execute({ key: "floor.station", args: { itemId: "w1ex" }, idempotencyKey: "station" });
     expect(receipt.status).toBe("executed");
     const dialog = await screen.findByRole("dialog", { name: "1. Write the folder export." });
+    await userEvent.click(await within(dialog).findByRole("button", { name: "Receipt" }));
     expect(await within(dialog).findByTestId("receipt-view")).toHaveTextContent("Done.");
   });
 
@@ -385,10 +387,11 @@ describe("the shift floor", () => {
       expect(within(screen.getByTestId("floor-glance-finished")).getAllByTestId("floor-glance-row")).toHaveLength(3);
     });
 
-    it("opens an item's receipt, an agent's page and a waiting decision from the lists", async () => {
+    it("opens an item and its receipt, an agent's page and a waiting decision from the lists", async () => {
       start();
       await userEvent.click(await row("finished", "Item 1"));
       const receipt = await screen.findByRole("dialog", { name: "1. Draw the export." });
+      await userEvent.click(await within(receipt).findByRole("button", { name: "Receipt" }));
       expect(await within(receipt).findByTestId("receipt-view")).toHaveTextContent("Drawn.");
       await userEvent.keyboard("{Escape}");
       await waitFor(() => { expect(screen.queryByRole("dialog", { name: "1. Draw the export." })).not.toBeInTheDocument(); });

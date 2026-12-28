@@ -64,6 +64,11 @@ fn read(f: &Fixture, rel: &str) -> String {
         .unwrap_or_else(|e| panic!("{rel} reads: {e}"))
 }
 
+/// The list whose contract is at `rel`, as one text.
+fn whole_list(f: &Fixture, rel: &str) -> String {
+    crate::support::read_record(f.project.join(".nightshift").join(rel)).expect("the list reads")
+}
+
 fn there(f: &Fixture, rel: &str) -> bool {
     fs::symlink_metadata(f.project.join(".nightshift").join(rel)).is_ok()
 }
@@ -429,8 +434,8 @@ fn filed_shifts_flatten_into_their_own_folders_by_the_archive_layout() {
         assert!(!there(&f, gone), "{gone} is left empty and removed: {out}");
     }
     assert!(
-        there(&f, "filed/2026-12-04/runs/a/punch-list.md")
-            && there(&f, "filed/2026-12-04/runs/b/punch-list.md"),
+        there(&f, "filed/2026-12-04/runs/a/contract.md")
+            && there(&f, "filed/2026-12-04/runs/b/contract.md"),
         "a group of two shifts stays as filed"
     );
     assert!(out.contains("filed/2026-12-04 stays as filed"), "{out}");
@@ -458,7 +463,7 @@ fn filed_shifts_flatten_into_their_own_folders_by_the_archive_layout() {
 
     let (again, err, code) = ns(&f, &["migrate-state", "--apply"]);
     assert_eq!(code, 0, "{again}{err}");
-    assert!(again.contains("nothing to do"), "{again}");
+    assert!(again.contains("Nothing was changed"), "{again}");
 }
 
 #[test]
@@ -494,7 +499,7 @@ fn a_filed_list_gives_its_decisions_files_at_the_shifts_new_place() {
     assert!(page.contains(&format!("(decisions/{name})")), "{page}");
     let (again, err, code) = ns(&f, &["migrate-state", "--apply"]);
     assert_eq!(code, 0, "{again}{err}");
-    assert!(again.contains("nothing to do"), "{again}");
+    assert!(again.contains("Nothing was changed"), "{again}");
 }
 
 #[test]
@@ -533,11 +538,8 @@ fn a_filing_of_a_shift_already_filed_elsewhere_stays_for_the_owner() {
             && out.contains("already filed for the same shift"),
         "{out}"
     );
-    assert!(there(&f, "archive/2026-12-01/runs/night/punch-list.md"));
-    assert_eq!(
-        read(&f, "archive/night/punch-list.md"),
-        "# Punch List — Night\n"
-    );
+    assert!(there(&f, "archive/2026-12-01/runs/night/contract.md"));
+    assert!(whole_list(&f, "archive/night/contract.md").starts_with("# Punch List — Night\n"));
 }
 
 /// Waiting plans as layout 3 kept them, with a record, a thread written at the plan's revision,
@@ -575,7 +577,7 @@ fn a_waiting_plan_gets_its_folder_and_a_started_one_makes_no_second_plan() {
     waiting(&f);
     let (out, err, code) = ns(&f, &["migrate-state", "--apply"]);
     assert_eq!(code, 0, "{out}{err}");
-    assert!(read(&f, "plans/export/punch-list.md").starts_with("# Punch List — Export"));
+    assert!(read(&f, "plans/export/contract.md").starts_with("# Punch List — Export"));
     assert!(read(&f, "plans/export/plan-record.md").contains("- proposed · Mina"));
     assert!(read(&f, "plans/export/.plan-id").starts_with("id="));
     assert!(there(&f, "plans/export/decisions/overwrite-or-skip.md"));
@@ -669,13 +671,14 @@ fn shared_ignore_rules_keep_the_same_records_private_at_their_new_places() {
         );
     }
     for shared in [
-        "shifts/night/punch-list.md",
+        "shifts/night/contract.md",
+        "shifts/night/items/02-two-cd34.md",
         "shifts/night/README.md",
         "shifts/night/receipts/02-two-cd34.md",
         "shifts/night/plan-record.md",
         "shifts/night/.plan-id",
-        "plans/export/punch-list.md",
-        "archive/night/punch-list.md",
+        "plans/export/contract.md",
+        "archive/night/contract.md",
     ] {
         assert!(!ignored(&f.project, shared), "{shared} stays shared: {out}");
     }
@@ -788,7 +791,7 @@ fn words_of_a_live_shift_stay_words_and_the_preview_is_what_apply_does() {
         assert_eq!(code, 0, "{applied}{err}");
         assert_eq!(listed(&preview), listed(&applied), "{name}");
         assert_eq!(
-            read(&f, &format!("shifts/{name}/punch-list.md")),
+            whole_list(&f, &format!("shifts/{name}/contract.md")),
             list.replace("run/evidence/a.txt", "runtime/evidence/a.txt"),
             "only the real path changes"
         );
@@ -805,7 +808,7 @@ fn a_waiting_plans_empty_folder_takes_the_plan() {
     fs::create_dir_all(f.project.join(".nightshift/plans/export")).expect("a folder");
     let (out, err, code) = ns(&f, &["migrate-state", "--apply"]);
     assert_eq!(code, 0, "{out}{err}");
-    assert!(read(&f, "plans/export/punch-list.md").starts_with("# Punch List — Export"));
+    assert!(read(&f, "plans/export/contract.md").starts_with("# Punch List — Export"));
     assert!(there(&f, "plans/export/plan-record.md"), "{out}");
 }
 
@@ -863,13 +866,13 @@ fn private_files_stay_private_wherever_the_migration_leaves_them() {
             read(&f, ".gitignore")
         );
     }
-    assert!(!ignored(&f.project, "shifts/night/punch-list.md"));
+    assert!(!ignored(&f.project, "shifts/night/contract.md"));
     assert!(!ignored(
         &f.project,
         "archive/2026-12-04/runs/a/punch-list.md"
     ));
     let (again, _, _) = ns(&f, &["migrate-state", "--apply"]);
-    assert!(again.contains("nothing to do"), "{again}");
+    assert!(again.contains("Nothing was changed"), "{again}");
 }
 
 #[test]
@@ -957,7 +960,7 @@ fn the_shifts_of_one_group_are_told_apart_by_their_identities() {
     );
     assert!(held.contains("\"skipped\":[]"), "{held}");
     let (again, _, _) = ns(&f, &["migrate-state", "--apply"]);
-    assert!(again.contains("nothing to do"), "{again}");
+    assert!(again.contains("Nothing was changed"), "{again}");
 }
 
 #[test]

@@ -26,6 +26,8 @@ const RULES_COPIES: [&str; 5] = [
 const MEMBERS: &str = "settings";
 /// The file name of a shift's saved policy.
 const POLICY_COPY: &str = "shift-policy.json";
+/// Why a settings file's names cannot be brought up to date.
+const UNREADABLE: &str = "is not readable JSON, so its settings cannot be checked";
 
 /// The `output=` line for the log `log` in its new place, when the moves of `map` carry it.
 fn moved_log(map: &Moves, root: &str, log: &str) -> Option<String> {
@@ -95,11 +97,15 @@ impl Plan<'_> {
     pub(super) fn field_doc(&self, rel: &str, to: &str, out: &mut Vec<Record>) -> Option<Value> {
         let text = fs::read_to_string(self.abs(rel)).ok()?;
         let doc = serde_json::from_str::<Value>(&text).ok();
-        if doc.is_none() {
+        // Said once, however many of its settings have a new name.
+        let is_said = out
+            .iter()
+            .any(|said| matches!(said, Record::Conflict(from, _, why) if from == rel && why == UNREADABLE));
+        if doc.is_none() && !is_said {
             out.push(Record::Conflict(
                 rel.to_owned(),
                 to.to_owned(),
-                "is not readable JSON, so its settings cannot be checked".into(),
+                UNREADABLE.to_owned(),
             ));
         }
         doc

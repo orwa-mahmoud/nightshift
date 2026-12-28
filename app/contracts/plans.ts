@@ -122,7 +122,7 @@ export interface PlanCompetition {
 export const JUDGING_PROBLEMS = { unknown: "unknown", noJudges: "no-judges", coordinatorVotes: "coordinator-votes" } as const;
 export type JudgingProblem = (typeof JUDGING_PROBLEMS)[keyof typeof JUDGING_PROBLEMS];
 
-/** One waiting plan: its contract is the text above `## Items`, and its record is the attribution file. */
+/** One waiting plan: its contract is what stands above its items, and its record is the attribution file. */
 export interface Plan {
   readonly key: string;
   /** The plan's file, relative to the project. */
@@ -130,6 +130,8 @@ export interface Plan {
   readonly name: string;
   /** When the plan was made, in UTC; for a plan that does not record it, the earliest date its files show. Null when no date can be read. */
   readonly created: string | null;
+  /** When the plan's contract, its items or what stands beside them last changed, in UTC, as their files show. Null when no date can be read. */
+  readonly updated: string | null;
   readonly contract: string;
   /** The commands the contract's gates block names, each once. */
   readonly gates: readonly string[];
@@ -784,8 +786,6 @@ export interface StartOptions {
   readonly settings: readonly string[];
   /** The coordinator default, which names the host a shift starts on; its host is empty when none is set. */
   readonly coordinator: AgentSeat;
-  /** The project's plan room is open, and a shift never starts while it is. */
-  readonly planRoomOpen: boolean;
   /** The shared rules, and the files of the plan, that others changed since the person's last start here, by their paths in the records folder. */
   readonly changed: readonly string[];
 }

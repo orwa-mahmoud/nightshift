@@ -1,12 +1,13 @@
 import type { Plan, PlanItem } from "@contracts/plans";
 import { ITEM_STATES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
-import { Button, Checkbox, Group, List, Stack, Text, TextInput } from "@mantine/core";
+import { Button, Checkbox, List, Stack, Text, TextInput } from "@mantine/core";
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { InlineText } from "@shared/markdown/InlineText";
 import { PlanPicker } from "@shared/plans/PlanPicker";
 import { useNameTaken } from "@shared/plans/use-plans";
 import { Dialog } from "@shared/ui/Dialog";
+import { DialogFooter } from "@shared/ui/DialogFooter";
 import { PageAction } from "@shared/ui/PageActions";
 import { StateView } from "@shared/ui/StateView";
 import { IconCopy, IconPencil, IconTrash } from "@tabler/icons-react";
@@ -30,10 +31,9 @@ const NameDialog = ({ projectId, plan, op, onClose }: Readonly<{ projectId: stri
         <Stack gap="md" data-testid={`${op}-plan`}>
           <Text size="sm" c="dimmed">{t(`manage.${op}.about`)}</Text>
           <TextInput label={t("manage.name")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} error={taken ? t("pick.taken") : undefined} required dir="auto" data-autofocus />
-          {naming.problem !== null && <StateView state={{ kind: "failed", message: naming.problem }} />}
-          <Group justify="flex-end">
+          <DialogFooter note={naming.problem !== null && <StateView state={{ kind: "failed", message: naming.problem }} />}>
             <Button type="submit" loading={naming.pending} disabled={wanted === "" || isSame || taken}>{t(`manage.${op}.label`)}</Button>
-          </Group>
+          </DialogFooter>
         </Stack>
       </form>
     </Dialog>
@@ -60,11 +60,10 @@ const DeleteDialog = ({ projectId, plan, onClose }: Readonly<{ projectId: string
             <Checkbox label={t("manage.delete.keep")} checked={keep} onChange={(event) => { setKeep(event.currentTarget.checked); }} />
           </>
         )}
-        {deleting.problem !== null && <StateView state={{ kind: "failed", message: deleting.problem }} />}
-        <Group justify="flex-end" gap="xs">
+        <DialogFooter note={deleting.problem !== null && <StateView state={{ kind: "failed", message: deleting.problem }} />}>
           <Button variant="default" disabled={deleting.pending} onClick={onClose}>{tCommon("actions.cancel")}</Button>
           <Button color="red" loading={deleting.pending} onClick={() => { deleting.send({ projectId, planKey: plan.key, keepItems: open.length > 0 && keep }); }}>{t("manage.delete.label")}</Button>
-        </Group>
+        </DialogFooter>
       </Stack>
     </Dialog>
   );
@@ -97,12 +96,11 @@ export const ItemToPlan = ({ projectId, planKey, item, copy, onClose }: Readonly
         <Stack gap="md" data-testid="item-to-plan">
           <Text size="sm" fw={600}><InlineText text={item.title} /></Text>
           <PlanPicker projectId={projectId} label={t("manage.item.plan")} value={to} onChange={setTo} except={planKey} />
-          {sending.problem !== null && <StateView state={{ kind: "failed", message: sending.problem }} />}
-          <Group justify="flex-end">
+          <DialogFooter note={sending.problem !== null && <StateView state={{ kind: "failed", message: sending.problem }} />}>
             <Button type="submit" loading={sending.pending} disabled={to.trim() === ""}>
               {t(copy ? "manage.item.doCopy" : "manage.item.doMove")}
             </Button>
-          </Group>
+          </DialogFooter>
         </Stack>
       </form>
     </Dialog>

@@ -7,17 +7,21 @@ use std::path::Path;
 
 use serde_json::{json, Map, Value};
 
+use nightshift_domain::calendar::{utc_epoch, utc_text};
 use nightshift_domain::computer_use::Together;
 use nightshift_domain::decision::State as Standing;
 use nightshift_domain::draft::{Kind as DraftKind, State as DraftState};
 use nightshift_domain::find::Kind;
-use nightshift_domain::plan_records::Decision;
+use nightshift_domain::plan_records::{Decision, Plan};
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::shift_records::{Sender, ShiftState};
+use nightshift_infra::clock::recorded_at;
 use nightshift_infra::labels::Labels;
+use nightshift_infra::plans::earliest_date;
 use nightshift_infra::process::Processes;
 use nightshift_infra::rules_loader::{load_read_only, NoNotice, Strictness};
 use nightshift_infra::site::Site;
+use nightshift_infra::workspace::records_folder;
 
 use super::computer_use;
 use super::contract::value;
@@ -44,6 +48,42 @@ struct Project<'a> {
     settings_damaged: bool,
     /// What its shifts at work use of the computer together.
     computer: Option<Together>,
+    /// When the project was made and when it last changed, as epoch seconds.
+    created: Option<i64>,
+    updated: Option<i64>,
+}
+
+/// The first and the last of the moments the records of a project give, its records folder's own
+/// date among the first; neither where no record gives one.
+fn made_and_changed(
+    folder: &Path,
+    shifts: &[Shift],
+    plans: &[Plan],
+    drafts: &[drafts::Listed],
+    decisions: &[Decision],
+) -> (Option<i64>, Option<i64>) {
+    let mut made = vec![earliest_date(&records_folder(folder))];
+    let mut changed = Vec::new();
+    for shift in shifts {
+        let worked = shifts::worked(shift).unwrap_or_default();
+        made.push(worked.started);
+        made.push(shift.ordered_on.as_deref().and_then(recorded_at));
+        changed.push(worked.last.or(worked.started));
+    }
+    for plan in plans {
+        made.push(plan.created.as_deref().and_then(utc_epoch));
+        changed.push(plan.updated.as_deref().and_then(utc_epoch));
+    }
+    for listed in drafts {
+        made.push(recorded_at(&listed.draft.created));
+        changed.push(listed.updated.as_deref().and_then(utc_epoch));
+    }
+    for decision in decisions {
+        made.push(recorded_at(&decision.created));
+        changed.push(recorded_at(&decision.created).max(recorded_at(&decision.answered_at)));
+    }
+    let made = made.into_iter().flatten().min();
+    (made, changed.into_iter().flatten().max().max(made))
 }
 
 /// Whether the project's settings file is there and cannot be used, as Start would find it.
@@ -58,18 +98,20 @@ impl<'a> Project<'a> {
     fn read(summary: &'a Summary, processes: &Processes) -> Result<Self, String> {
         let folder = Path::new(&summary.path);
         let mut open = decisions_of(summary)?;
+        let decided = open.clone();
         // One filed with its shift is a record of that shift; it waits for nobody.
         open.retain(|d| d.state == Standing::Open && !d.archived);
         let all =
             shifts::all_asking(folder, processes).map_err(|e| unreadable(summary, "shifts", e))?;
+        let plans = plans::plans(folder).map_err(|e| unreadable(summary, "plans", e))?;
+        let staged = drafts::waiting(folder).map_err(|e| unreadable(summary, "drafts", e))?;
+        let (created, updated) = made_and_changed(folder, &all, &plans, &staged.drafts, &decided);
         Ok(Self {
             open,
-            plans: plans::plans(folder)
-                .map_err(|e| unreadable(summary, "plans", e))?
-                .into_iter()
-                .map(|p| (p.name, p.key))
-                .collect(),
-            staged: drafts::waiting(folder).map_err(|e| unreadable(summary, "drafts", e))?,
+            plans: plans.into_iter().map(|p| (p.name, p.key)).collect(),
+            staged,
+            created,
+            updated,
             findings: findings::open_among(folder, &all)
                 .map_err(|e| unreadable(summary, "snag logs", e))?,
             priorities: drafts::labels(folder)
@@ -129,6 +171,8 @@ impl<'a> Project<'a> {
                 .map(|r| shift_json(self.summary, r)),
             "settingsDamaged": self.settings_damaged,
             "computer": self.computer.as_ref().map(computer_use::together_json),
+            "created": self.created.map(utc_text),
+            "updated": self.updated.map(utc_text),
         })
     }
 

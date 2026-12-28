@@ -233,18 +233,18 @@ export class Acts {
     const word = this.floor.leaves(reason);
     errands.act(POSES.wait, 0.1, () => { robot.say(word); }, facing);
     if (reason === LEAVE_REASONS.takenOff) errands.act(POSES.stand, 0.5, () => { this.floor.take(player, null); });
-    else this.#carriedOff(player, seat, LEAVING[reason]);
+    else this.#carriedOff(player, seat, reason);
     this.#go(player, spots.benchAt(player.place));
     errands.act(POSES.stand, 0.2, () => { robot.say(null); });
   }
 
-  /** It shows in its `last` moments why it is unwell, goes limp, and leaves on a stretcher; then it is at the door again. */
-  #carriedOff(player: Player, seat: DeskSeat, last: readonly { readonly pose: Pose; readonly seconds: number }[]): void {
+  /** It shows in its last moments why it is unwell, goes limp, and leaves on a stretcher; then it is at the door again, its head in a bandage after a crash. */
+  #carriedOff(player: Player, seat: DeskSeat, reason: keyof typeof LEAVING): void {
     const { crews, spots } = this.floor;
     const { robot, errands } = player;
     const { door } = spots;
     const { facing } = spots.chairAt(seat);
-    for (const { pose, seconds } of last) errands.act(pose, seconds, () => undefined, facing);
+    for (const { pose, seconds } of LEAVING[reason]) errands.act(pose, seconds, () => undefined, facing);
     const crew = crews.ready(robot, seat.deskId, [door, ...spots.way(door, spots.behindSeat(seat))]);
     errands.act(POSES.slump, 0.1, () => {
       this.floor.take(player, null);
@@ -255,6 +255,7 @@ export class Acts {
     errands.act(POSES.lie, REST, () => {
       robot.group.rotation.set(0, 0, 0, "XYZ");
       robot.group.position.copy(door);
+      if (reason === LEAVE_REASONS.crashed) robot.wearBandage(true);
       robot.enter();
     });
     player.where = door;

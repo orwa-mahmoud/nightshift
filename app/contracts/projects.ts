@@ -115,6 +115,9 @@ export interface ProjectOverview {
   readonly settingsDamaged: boolean;
   /** What its running shifts use of the computer together, as `ProjectComputerUse.now` tells it. */
   readonly computer: Omit<ComputerFigures, "disk"> | null;
+  /** The earliest time its records give, and the latest one of a shift, a plan, a draft or a decision, in UTC; null when none gives any. */
+  readonly created: string | null;
+  readonly updated: string | null;
 }
 
 export interface ProjectsOverview {
@@ -173,6 +176,8 @@ export interface MigrateResponse {
   /** The shifts at work, which have to be stopped first; an empty name is the one shift an early version kept. */
   readonly atWork: readonly string[];
   readonly moves: number;
+  /** The punch lists kept in one file that become a contract and a file for each item. */
+  readonly lists: number;
   readonly settings: number;
   readonly links: number;
   /** The decisions in the lists of filed shifts that get files of their own. */

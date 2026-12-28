@@ -1,22 +1,26 @@
 import type { ShiftDetail } from "@contracts/shifts";
-import type { TimelineResponse } from "@contracts/timeline";
+import type { TimelineEvent, TimelineResponse } from "@contracts/timeline";
 import { NAMESPACES } from "@core/constants";
 import { Anchor, Text } from "@mantine/core";
 import { decisionKey } from "@shared/decisions/answer";
 import { DecisionReader } from "@shared/decisions/DecisionView";
+import { useOpenedDecision } from "@shared/decisions/use-opened-decision";
 import type { useProjectQuestions } from "@shared/decisions/use-open-decisions";
-import { InlineText } from "@shared/markdown/InlineText";
 import { projectShiftPath } from "@shared/project-tabs";
 import { Dialog } from "@shared/ui/Dialog";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { atWork } from "../at-work";
 import { ShiftActions } from "../shift-panels";
-import { ReceiptReader } from "../shift-records";
+import { ITEM_TABS, itemOfDecisions } from "../item-records";
+import { useShiftDecisions } from "../shift-decisions";
+import { OPEN_KINDS, openedByReceipt, type OpenRecord, ShiftReader } from "../ShiftReader";
 import { useWorkerName } from "./FloorGlance";
 import type { FloorPick } from "./floor-scene";
 import { COORDINATOR, type FloorWorker } from "./replay";
+
+const NO_EVENTS: readonly TimelineEvent[] = [];
 
 /** Opens an agent's own page; says so plainly when the records hold none for it. */
 const AgentLink = ({ projectId, agentPageId }: Readonly<{ projectId: string; agentPageId: string | undefined }>) => {
@@ -39,10 +43,10 @@ const AgentLink = ({ projectId, agentPageId }: Readonly<{ projectId: string; age
 const agentPageOf = (agents: ShiftDetail["agents"], worker: FloorWorker | undefined) =>
   worker === undefined || worker.role === COORDINATOR ? undefined : agents.find((agent) => agent.role === worker.role && agent.itemId === worker.itemId && agent.number === worker.number);
 
-/** The receipt the reader shows: the one it stepped to from the picked station's own, else that station's. */
-const shownReceiptOf = (pickedReceipt: string | null, stepped: { readonly from: string; readonly to: string } | null): string | null => {
-  if (pickedReceipt === null) return null;
-  return stepped?.from === pickedReceipt ? stepped.to : pickedReceipt;
+/** What the reader shows: what it stepped to from the picked station's own item, else that item. */
+const shownRecordOf = (pickedId: string | null, stepped: { readonly from: string; readonly to: OpenRecord } | null): OpenRecord | null => {
+  if (pickedId === null) return null;
+  return stepped?.from === pickedId ? stepped.to : { kind: OPEN_KINDS.item, id: pickedId, tab: ITEM_TABS.plan };
 };
 
 /** The worker picked, as it stood on the floor then: what is open for it stays when the worker leaves. */
@@ -53,19 +57,6 @@ const usePickedWorker = (picked: FloorPick | null, workers: readonly FloorWorker
   const worker = workers.find(({ id }) => id === picked.workerId);
   if (worker !== undefined) setKept({ pick: picked, worker });
   return worker;
-};
-
-/** The item picked on the floor that has no receipt to open yet. */
-const NoReceiptDialog = ({ item, onClose }: Readonly<{ item: ShiftDetail["items"][number] | undefined; onClose: () => void }>) => {
-  const { t } = useTranslation(NAMESPACES.shifts);
-  return (
-    <Dialog opened={item?.receiptId === null} onClose={onClose} title={item === undefined ? "" : t("floor.item", { number: item.number })}>
-      <Text size="sm">{item !== undefined && <InlineText text={item.title} />}</Text>
-      <Text size="sm" c="dimmed" mt="xs">
-        {t("floor.noReceipt")}
-      </Text>
-    </Dialog>
-  );
 };
 
 interface FloorPickedProps {
@@ -79,24 +70,23 @@ interface FloorPickedProps {
   readonly numberOf: (itemId: string | null) => number;
 }
 
-/** What was picked on the floor, opened over it: a station's receipt, a decision to answer, or one of the workers. */
+/** What was picked on the floor, opened over it: a station's item, a decision to answer, or one of the workers. */
 export const FloorPicked = ({ projectId, shift, timeline, workers, decisions, picked, onPick, numberOf }: FloorPickedProps) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const workerName = useWorkerName();
   const pickedItem = picked?.kind === "station" ? shift.items.find((item) => item.id === picked.itemId) : undefined;
   const pickedDecision = picked?.kind === "decision" ? (decisions.find((decision) => decision.id === picked.decisionId) ?? null) : null;
-  /** The receipt the reader moved to from the picked station's own. */
-  const [stepped, setStepped] = useState<{ readonly from: string; readonly to: string } | null>(null);
-  const pickedReceipt = pickedItem?.receiptId ?? null;
-  const shownReceipt = shownReceiptOf(pickedReceipt, stepped);
-  const openReceipt = useCallback(
-    (receiptId: string | null) => {
-      if (receiptId === null || pickedReceipt === null) {
+  /** What the reader moved to from the picked station's own item. */
+  const [stepped, setStepped] = useState<{ readonly from: string; readonly to: OpenRecord } | null>(null);
+  const pickedId = pickedItem?.id ?? null;
+  const openRecord = useCallback(
+    (to: OpenRecord | null) => {
+      if (to === null || pickedId === null) {
         setStepped(null);
         onPick(null);
-      } else setStepped({ from: pickedReceipt, to: receiptId });
+      } else setStepped({ from: pickedId, to });
     },
-    [pickedReceipt, onPick],
+    [pickedId, onPick],
   );
   const openDecision = useCallback(
     (key: string | null) => {
@@ -105,14 +95,19 @@ export const FloorPicked = ({ projectId, shift, timeline, workers, decisions, pi
     },
     [decisions, onPick],
   );
+  // A decision opened from an item's window opens over it; one picked on the floor stands alone.
+  const { opened, openCard, openFull, onOpen } = useOpenedDecision(`${projectId}/${shift.id}`);
+  const events = timeline?.events ?? NO_EVENTS;
+  const ofShift = useShiftDecisions(projectId, shift, events);
+  const itemOfDecision = useMemo(() => itemOfDecisions(shift, events, ofShift.decisions), [shift, events, ofShift.decisions]);
+  const openReceipt = useCallback((id: string) => { openRecord(openedByReceipt(shift, id)); }, [shift, openRecord]);
   const pickedWorker = usePickedWorker(picked, workers);
   const agentPage = agentPageOf(shift.agents, pickedWorker);
   const close = () => { onPick(null); };
   return (
     <>
-      <ReceiptReader projectId={projectId} shift={shift} receiptId={shownReceipt} onOpen={openReceipt} />
-      <NoReceiptDialog item={pickedItem} onClose={close} />
-      <DecisionReader decisions={decisions} openKey={pickedDecision === null ? null : decisionKey(pickedDecision)} onOpen={openDecision} />
+      <ShiftReader projectId={projectId} shift={shift} timeline={timeline} decisions={ofShift} itemOfDecision={itemOfDecision} onOpenReceipt={openReceipt} onOpenDecision={openCard} onFullDecision={openFull} open={shownRecordOf(pickedId, stepped)} onOpen={openRecord} />
+      <DecisionReader decisions={decisions} {...(pickedDecision === null ? { ...opened, onOpen } : { openKey: decisionKey(pickedDecision), onOpen: openDecision })} />
       <Dialog
         opened={pickedWorker !== undefined}
         onClose={close}

@@ -71,6 +71,9 @@ describe("the person's choices about models", () => {
     // An agent that lists no models cannot say one is gone.
     const quiet = agentOf("cursor", [], { listsModels: false, connections: [connectionOf("sign-in", { models: [modelOf("mine", { origin: "configured" })] })] });
     expect(flagOf([quiet], set, { host: "cursor", model: "mine" })).toBeNull();
+    // Neither can one that gave no list this time, as a signed-out agent does.
+    const signedOut = agentOf("cursor", [], { listsModels: true, connections: [connectionOf("sign-in", { models: [] })] });
+    expect(flagOf([signedOut], set, { host: "cursor", model: "grok" })).toBeNull();
   });
 
   it("moves a model to a place and turns one on or off in a list", () => {

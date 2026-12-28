@@ -95,8 +95,8 @@ describe("the New plan window of a project", () => {
 });
 
 describe("the list of a project's plans", () => {
-  const planOf = (name: string, created: string | null): Plan => ({ key: name.toLowerCase(), name, path: null, contract: "", gates: [], roles: NO_ROLES, items: [], record: null, ...NOTHING_LACKS, created });
-  const PLANS = [planOf("Attic", "2026-12-01T09:00:00Z"), planOf("Bridge", null), planOf("Cellar", "2026-12-20T09:00:00Z")];
+  const planOf = (name: string, created: string | null, updated: string | null): Plan => ({ key: name.toLowerCase(), name, path: null, updated, contract: "", gates: [], roles: NO_ROLES, items: [], record: null, ...NOTHING_LACKS, created });
+  const PLANS = [planOf("Attic", "2026-12-01T09:00:00Z", "2026-12-22T09:00:00Z"), planOf("Bridge", null, null), planOf("Cellar", "2026-12-20T09:00:00Z", "2026-12-21T09:00:00Z")];
 
   beforeEach(() => {
     stubFetch(({ url }) => {
@@ -115,7 +115,14 @@ describe("the list of a project's plans", () => {
     expect((await screen.findAllByTestId("plan-card"))[0]).toHaveTextContent(/Created .*2026/);
     expect(names()).toEqual(["Cellar", "Attic", "Bridge"]);
     await userEvent.click(await screen.findByRole("button", { name: "Sort" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Plan" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Name" }));
     await waitFor(() => { expect(names()).toEqual(["Attic", "Bridge", "Cellar"]); });
+    // A time starts with the newest first, and a plan whose time is not known is last whichever way.
+    await userEvent.click(screen.getByRole("button", { name: "Sort" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Updated" }));
+    await waitFor(() => { expect(names()).toEqual(["Attic", "Cellar", "Bridge"]); });
+    await userEvent.click(screen.getByRole("button", { name: "Sort" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Ascending" }));
+    await waitFor(() => { expect(names()).toEqual(["Cellar", "Attic", "Bridge"]); });
   });
 });

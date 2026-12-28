@@ -400,8 +400,6 @@ pub enum StartError {
     Branch(BranchProblem),
     /// The request's agent or connection cannot start a shift, in words a person reads.
     Unavailable(String),
-    /// The project's plan room is open, and a shift never starts over it.
-    PlanRoomOpen,
     /// The agent asks whether the person trusts the project's folder, and nobody said so yet.
     Untrusted,
     /// The verb did not start it.
@@ -413,9 +411,6 @@ impl std::fmt::Display for StartError {
         match self {
             Self::Branch(wrong) => f.write_str(&wrong.said),
             Self::Unavailable(why) => f.write_str(why),
-            Self::PlanRoomOpen => {
-                f.write_str("the plan room is open, and a shift never starts over it")
-            }
             Self::Untrusted => f.write_str(
                 "the agent works only in folders the person trusts, and this one is not trusted yet",
             ),
@@ -434,25 +429,6 @@ impl std::fmt::Display for StartError {
     }
 }
 
-/// The person leaves `project`'s plan room from the app; whether it was open.
-///
-/// # Errors
-/// The project's records cannot be read, or the room's marker cannot be removed.
-pub fn leave_plan_room(project: &Path) -> Result<bool, String> {
-    let site = Site::open(project, None).map_err(|e| e.to_string())?;
-    if !nightshift_infra::plan_room::is_open(&site) {
-        return Ok(false);
-    }
-    nightshift_infra::plan_room::leave(&site, "left it in the app")
-        .map(|renamed| {
-            for line in renamed {
-                eprintln!("ns ui: plan {line}");
-            }
-            true
-        })
-        .map_err(|e| format!("leaving the plan room of {}: {e}", project.display()))
-}
-
 /// Start the plan once its agent is known to start a shift, with the environment its
 /// connection needs; the shift it became.
 ///
@@ -463,9 +439,6 @@ pub fn checked_start(project: &Path, request: &Start) -> Result<Started, StartEr
         if let Some(wrong) = branch_problem(project, name).map_err(StartError::Unavailable)? {
             return Err(StartError::Branch(wrong));
         }
-    }
-    if Site::open(project, None).is_ok_and(|site| nightshift_infra::plan_room::is_open(&site)) {
-        return Err(StartError::PlanRoomOpen);
     }
     if let Some(why) = crate::host_registry::worker_unavailable(&request.host) {
         return Err(StartError::Unavailable(why));
@@ -519,7 +492,7 @@ pub fn resume(project: &Path, shift: &Shift, request: Resume) -> Result<Started,
     let goes_on = || {
         let said = site
             .path("punch-list")
-            .and_then(|list| std::fs::read_to_string(list).ok())
+            .and_then(|list| nightshift_infra::punch_file::read(&list).ok())
             .and_then(|list| Team::of(&list).coordinator?.seat);
         goes_on_with(
             said,

@@ -2,7 +2,7 @@ import type { HeldCall } from "@contracts/catalog";
 import { APPROVAL_MODES, ASK_ANSWERS } from "@contracts/catalog";
 import type { AnswerAskRequest } from "@contracts/chat";
 import { NAMESPACES } from "@core/constants";
-import { getDefaultZIndex, Group, Stack, Text } from "@mantine/core";
+import { getDefaultZIndex, Stack, Text } from "@mantine/core";
 import { aboutOf } from "@shared/approval/about";
 import { useApprovalAnswers } from "@shared/approval/ApprovalAnswers";
 import { answerHeld, useOutsideAsks } from "@shared/approval/asks";
@@ -11,6 +11,7 @@ import type { PendingApproval } from "@shared/catalog/catalog";
 import { useCatalog, usePendingApprovals } from "@shared/catalog/context";
 import { OnBehalfLines } from "@shared/delegation/OnBehalf";
 import { Dialog } from "@shared/ui/Dialog";
+import { DialogFooter } from "@shared/ui/DialogFooter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
@@ -27,8 +28,7 @@ const Prompt = ({ ask, sendAnswer }: Readonly<{ ask: HeldCall; sendAnswer: (answ
         <Text size="sm" c="dimmed">{draft ? tDelegation("draft.body") : t("askedOutside")}</Text>
         <ChangeDetails ask={ask} />
         {ask.onBehalf?.representative != null && <OnBehalfLines onBehalf={ask.onBehalf} />}
-        <Group justify="flex-end" gap="xs">{answers}</Group>
-        {foot}
+        <DialogFooter below={foot}>{answers}</DialogFooter>
       </Stack>
     </Dialog>
   );

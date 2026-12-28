@@ -1,4 +1,4 @@
-import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
@@ -9,6 +9,7 @@ import type { DecisionResponse, PlanResponse } from "../contracts/plans.js";
 import type { ProjectsOverview } from "../contracts/projects.js";
 import { PROJECT_PATHS } from "../contracts/projects.js";
 import { fakeCommand, pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
+import { readList } from "./support/lists.js";
 
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
 
@@ -95,9 +96,17 @@ describe("drafts over HTTP", () => {
     expect(overview.projects[0]?.draftsWaiting).toMatchObject({ ideas: 1, orders: 1 });
     expect(overview.projects[0]?.lastShift?.link).toContain("/shifts/");
 
+    // What changed last is when the project did, however long ago the rest of it was made.
+    const later = "2031-05-04T10:00:00Z";
+    await utimes(join(project, lamp.path), new Date(later), new Date(later));
+    expect((await read()).drafts.find((draft) => draft.id === lamp.id)).toMatchObject({ created: lamp.created, updated: later });
+    const [moved] = ((await (await fetch(`${server.url}${PROJECT_PATHS.overview}`, { headers })).json()) as ProjectsOverview).projects;
+    expect(moved?.updated).toBe(later);
+    expect(Date.parse(moved?.created ?? "")).toBeLessThan(Date.parse(later));
+
     const planned = (await (await post("/drafts-to-plan", { drafts: [lamp.id], plan: "Lights" })).json()) as DraftsResponse;
     expect(planned.drafts.find((draft) => draft.id === lamp.id)).toMatchObject({ state: "planned" });
-    expect(await readFile(join(project, ".nightshift/plans/lights/punch-list.md"), "utf8")).toContain("- [ ] **Fix the lamp.**");
+    expect(await readList(join(project, ".nightshift/plans/lights"))).toContain("- [ ] **Fix the lamp.**");
     expect((await post("/drafts-to-plan", { drafts: [lamp.id], plan: "Lights" })).status).toBe(409);
     // A draft named by its title is refused with the drafts there are, each by its id.
     const byTitle = await post("/drafts-to-plan", { drafts: ["Make it glow"], plan: "Lights" });

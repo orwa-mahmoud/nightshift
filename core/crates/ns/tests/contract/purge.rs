@@ -43,7 +43,7 @@ fn every_shift_goes_with_its_worktree_and_every_branch_stays() {
     let project = app.0.path("app");
     app.plan(".nightshift", "first", "aa11");
     app.start(".nightshift", "first");
-    let second = "app/.nightshift/shifts/second/punch-list.md";
+    let second = "app/.nightshift/shifts/second/contract.md";
     app.0.write(second, &list("bb22"));
     let worktree = app.worktrees("app/.nightshift")[0].clone();
     let branch = branch_of(&worktree);
@@ -75,7 +75,7 @@ fn a_clone_is_purged_with_a_shift_another_one_started() {
     app.done(&["stop-shift", "--shift", &shift]);
     app.0.commit("app");
     git(&app.0.path(""), &["clone", "-q", "app", "copy"]);
-    let list = format!("copy/.nightshift/shifts/{shift}/punch-list.md");
+    let list = format!("copy/.nightshift/shifts/{shift}/contract.md");
     assert!(app.0.path(&list).is_file());
 
     let (said, code) = purge(&app.0, "copy", "copy/.nightshift");
@@ -103,7 +103,7 @@ fn a_worktree_outside_the_records_stays_and_is_named() {
         "path={at}\nbranch=aside\ncheckout={}\nshift={shift}\n",
         project.display()
     );
-    fs::write(others.join("web"), record).expect("the record is written");
+    crate::support::write_record(others.join("web"), record).expect("the record is written");
 
     let (said, code) = purge(&app.0, "app", "app/.nightshift");
     assert_eq!(code, 0, "{said}");
@@ -200,7 +200,7 @@ fn records_stay_while_the_list_that_may_share_them_cannot_be_read() {
     let (said, code) = purge(&app.0, "app", "app/.nightshift");
     mode(0o644);
     assert_eq!(code, 1, "{said}");
-    assert_eq!(app.0.read("app/.nightshift/state-version"), "4\n");
+    assert_eq!(app.0.read("app/.nightshift/state-version"), "5\n");
 }
 
 #[cfg(unix)]
@@ -229,7 +229,7 @@ fn a_purge_that_was_cut_short_is_finished_by_the_next() {
     mode(0o755);
     assert_eq!(code, 1, "{said}");
     assert!(said.contains(&b.shown("app/notes/plans/later")), "{said}");
-    assert!(held.join("punch-list.md").is_file());
+    assert!(crate::support::has_record(held.join("punch-list.md")));
     assert_eq!(b.read("person/nightshift/projects.md"), choice);
     assert_eq!(b.read(&format!("app/{LINK_FILE}")), link);
     assert!(b.uses("app", "app/notes"), "they are still its records");

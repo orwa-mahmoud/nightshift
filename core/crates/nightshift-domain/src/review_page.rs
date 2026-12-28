@@ -11,6 +11,10 @@ use crate::line_ends::one_line;
 
 pub const FINDINGS: &str = "## Findings";
 const VERDICT: &str = "- Verdict: ";
+/// The line of a page that says who reviews.
+pub const REVIEWER: &str = "- Reviewer: ";
+const FIXED: &str = "fixed, as review ";
+const SET_ASIDE: &str = "set aside by the Coordinator: ";
 const SERIOUS: &str = "serious";
 const MINOR: &str = "minor";
 
@@ -64,6 +68,33 @@ impl Verdict {
     }
 }
 
+/// What became of a finding that was settled.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Settled {
+    /// The work changed, and review `u32` read it again.
+    Fixed(u32),
+    /// The Coordinator let it stand, for this reason.
+    SetAside(String),
+}
+
+impl Settled {
+    #[must_use]
+    pub fn words(&self) -> String {
+        match self {
+            Self::Fixed(review) => format!("{FIXED}{review} read it"),
+            Self::SetAside(why) => format!("{SET_ASIDE}{why}"),
+        }
+    }
+
+    fn parse(words: &str) -> Option<Self> {
+        if let Some(why) = words.strip_prefix(SET_ASIDE) {
+            return Some(Self::SetAside(why.to_owned()));
+        }
+        let review = words.strip_prefix(FIXED)?.strip_suffix(" read it")?;
+        review.parse().ok().map(Self::Fixed)
+    }
+}
+
 /// One finding.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Finding {
@@ -86,6 +117,20 @@ impl Finding {
         )
     }
 
+    /// What was found, and what became of it where the page says so.
+    #[must_use]
+    pub fn outcome(&self) -> (&str, Option<Settled>) {
+        if self.settled {
+            for (at, _) in self.what.match_indices(" · ") {
+                let words = &self.what[at + " · ".len()..];
+                if let Some(settled) = Settled::parse(words) {
+                    return (&self.what[..at], Some(settled));
+                }
+            }
+        }
+        (&self.what, None)
+    }
+
     #[must_use]
     pub fn weight(&self) -> &'static str {
         if self.serious {
@@ -99,8 +144,12 @@ impl Finding {
 /// What a page says.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Page {
+    /// Who reviews, as the page names it; empty where it does not.
+    pub reviewer: String,
     /// `None` while the review gave none.
     pub verdict: Option<Verdict>,
+    /// When it was given, as the page writes it; empty where it does not.
+    pub decided: String,
     pub findings: Vec<Finding>,
     /// The lines under the findings that cannot be read as one.
     pub unread: Vec<String>,
@@ -226,20 +275,30 @@ fn tidy(text: &str) -> String {
         })
 }
 
-fn verdict(line: &str) -> Option<Verdict> {
+/// The verdict a line gives, and when.
+fn verdict(line: &str) -> Option<(Verdict, &str)> {
     let said = line.strip_prefix(VERDICT)?;
     [Verdict::Approved, Verdict::ChangesRequested]
         .into_iter()
-        .find(|v| {
-            said.strip_prefix(v.words())
-                .is_some_and(|rest| rest.trim().is_empty() || rest.starts_with(" \u{b7} "))
+        .find_map(|v| {
+            let rest = said.strip_prefix(v.words())?;
+            if rest.trim().is_empty() {
+                return Some((v, ""));
+            }
+            Some((v, rest.strip_prefix(" \u{b7} ")?.trim()))
         })
 }
 
 #[must_use]
 pub fn parse(text: &str) -> Page {
+    let (verdict, decided) = text.lines().find_map(verdict).unzip();
     let mut page = Page {
-        verdict: text.lines().find_map(verdict),
+        reviewer: text
+            .lines()
+            .find_map(|line| line.strip_prefix(REVIEWER))
+            .map_or_default(|who| who.trim().to_owned()),
+        verdict,
+        decided: decided.map_or_default(str::to_owned),
         ..Page::default()
     };
     for (line, kind) in lines(text) {
@@ -352,8 +411,34 @@ mod tests {
 
         let text = settle(&text, 1, "set aside: it is meant so").expect("finding 1");
         assert!(settle(&text, 1, "again").is_none());
+        let text = settle(
+            &text,
+            2,
+            &Settled::SetAside("it · is meant".to_owned()).words(),
+        )
+        .expect("finding 2");
         let page = parse(&text);
-        assert_eq!(page.open().map(|f| f.number).collect::<Vec<_>>(), [2]);
+        assert_eq!(
+            (page.reviewer.as_str(), page.decided.as_str()),
+            ("codex", "2026-12-20 05:00")
+        );
+        assert_eq!(
+            page.findings[0].outcome(),
+            ("It loses the file · set aside: it is meant so", None),
+            "words somebody wrote by hand stay in the finding"
+        );
+        assert_eq!(
+            page.findings[1].outcome(),
+            (
+                "A name",
+                Some(Settled::SetAside("it · is meant".to_owned()))
+            )
+        );
+        assert_eq!(
+            Settled::parse(&Settled::Fixed(3).words()),
+            Some(Settled::Fixed(3))
+        );
+        assert_eq!(page.open().count(), 0);
         assert!(text.contains("- [x] 1. serious · It loses the file · set aside: it is meant so\n"));
     }
 

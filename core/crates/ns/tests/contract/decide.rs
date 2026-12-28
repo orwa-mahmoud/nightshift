@@ -18,7 +18,7 @@ fn repo() -> PathBuf {
 }
 
 fn site(f: &Fixture) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file(
         "shifts/night/punch-list.md",
         "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n",
@@ -37,12 +37,16 @@ fn site(f: &Fixture) {
 }
 
 fn normal(text: &str) -> String {
-    let time =
-        Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} \(UTC[+-][0-9]{2}:[0-9]{2}\)")
-            .expect("compiles");
+    let time = Regex::new(
+        r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}(:[0-9]{2})? \(UTC[+-][0-9]{2}:[0-9]{2}\)",
+    )
+    .expect("compiles");
     let id = Regex::new(r"<!-- id: [a-z0-9]{4} -->").expect("compiles");
     let linked = Regex::new(r"\.md#[a-z0-9]{4}\)").expect("compiles");
     let text = linked.replace_all(text, ".md#<id>)");
+    let of_item =
+        Regex::new(r"((?:items/|\()[0-9]+-[a-z0-9-]+-)[a-z0-9]{4}\.md").expect("compiles");
+    let text = of_item.replace_all(&text, "${1}<id>.md");
     id.replace_all(&time.replace_all(&text, "<time>"), "<!-- id: <id> -->")
         .into_owned()
 }
@@ -59,18 +63,14 @@ fn tree(root: &Path) -> Vec<(String, String)> {
             if path.is_dir() {
                 stack.push(path);
             } else if !path.to_string_lossy().contains(".lock") {
-                let rel = path
-                    .strip_prefix(root)
-                    .expect("inside")
-                    .display()
-                    .to_string();
+                let rel = crate::support::fixture_path(path.strip_prefix(root).expect("inside"));
                 let text = std::fs::read_to_string(&path).unwrap_or_default();
                 let text = if rel.ends_with(".plan-id") {
                     crate::support::plan_identity_read_as_one(&text)
                 } else {
                     text
                 };
-                out.push((rel, normal(&crate::support::dated(&text))));
+                out.push((normal(&rel), normal(&crate::support::dated(&text))));
             }
         }
     }
@@ -171,7 +171,7 @@ fn decisions_are_answered_as_the_shell_answers_them() {
             "{args:?}"
         );
     }
-    let plan = std::fs::read_to_string(
+    let plan = crate::support::read_record(
         theirs
             .project
             .join(".nightshift/plans/later-work/punch-list.md"),
@@ -236,7 +236,7 @@ fn an_answer_on_several_lines_keeps_its_words() {
     let answer = ["qq11", "answer", "--by", "Ana", "--note", words];
     let (out, err, code) = native(&f, "decide", &answer);
     assert_eq!(code, 0, "{out}{err}");
-    let text = std::fs::read_to_string(
+    let text = crate::support::read_record(
         f.project
             .join(".nightshift/shifts/night/inbox/decisions/which-db-qq11.md"),
     )
@@ -258,7 +258,7 @@ fn a_decision_with_a_damaged_byte_is_found_and_kept() {
         .join(".nightshift/shifts/night/inbox/decisions/which-db-qq11.md");
     let mut damaged = std::fs::read(&file).expect("the decision reads");
     damaged.extend_from_slice(b"caf\xe9\n");
-    std::fs::write(&file, &damaged).expect("written");
+    crate::support::write_record(&file, &damaged).expect("written");
     let (out, err, code) = native(&f, "decide", &["qq11", "approve", "--by", "Ana"]);
     assert_eq!(code, 1, "{out}{err}");
     assert!(out.contains("save it again as UTF-8 text"), "{out}{err}");
@@ -272,7 +272,7 @@ fn a_decision_with_a_damaged_byte_is_found_and_kept() {
 #[test]
 fn an_old_decision_takes_an_answer_once_it_has_a_file() {
     let f = Fixture::new("decide-filed");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     let place = "archive/2026-01-08-night";
     f.file(
         &format!("{place}/inbox/parking-lot.md"),
@@ -299,19 +299,19 @@ fn an_old_decision_takes_an_answer_once_it_has_a_file() {
     assert_eq!(code, 0, "{out}{err}");
     let texts: Vec<String> = std::fs::read_dir(shift.join("inbox/decisions"))
         .expect("the decisions list")
-        .map(|e| std::fs::read_to_string(e.expect("an entry").path()).expect("it reads"))
+        .map(|e| crate::support::read_record(e.expect("an entry").path()).expect("it reads"))
         .collect();
     let [text] = texts.as_slice() else {
         panic!("one decision, one file: {texts:?}");
     };
     assert_eq!(standing(text), State::Approved, "{text}");
     assert_eq!(record::get(text, "by"), "Ana", "{text}");
-    let page = std::fs::read_to_string(&list).expect("the page reads");
+    let page = crate::support::read_record(&list).expect("the page reads");
     assert!(page.contains("| Ana |"), "the page has the answer: {page}");
 }
 
 fn decision_file(f: &Fixture, name: &str) -> String {
-    std::fs::read_to_string(
+    crate::support::read_record(
         f.project
             .join(".nightshift/shifts/night/inbox/decisions")
             .join(name),
@@ -330,7 +330,7 @@ fn drafts_of(f: &Fixture) -> Vec<(String, String)> {
                 .map(|e| {
                     (
                         e.file_name().to_string_lossy().into_owned(),
-                        std::fs::read_to_string(e.path()).unwrap_or_default(),
+                        crate::support::read_record(e.path()).unwrap_or_default(),
                     )
                 })
                 .collect()
@@ -401,7 +401,7 @@ fn later_and_a_follow_up_carry_the_note() {
     );
     assert_eq!(code, 0, "{out}{err}");
     let plan =
-        std::fs::read_to_string(f.project.join(".nightshift/plans/later-work/punch-list.md"))
+        crate::support::read_record(f.project.join(".nightshift/plans/later-work/punch-list.md"))
             .unwrap_or_default();
     assert!(plan.contains("**Note:** Same plan."), "{plan}");
     assert!(plan.contains("Decision: [uu55]"), "{plan}");
@@ -457,7 +457,7 @@ fn reject_of_a_finished_shift_asks_where_the_correction_goes() {
     assert_eq!(code, 0, "{out}{err}");
     assert!(!out.contains("ask where the correction goes"), "{out}");
     let plan =
-        std::fs::read_to_string(f.project.join(".nightshift/plans/later-work/punch-list.md"))
+        crate::support::read_record(f.project.join(".nightshift/plans/later-work/punch-list.md"))
             .unwrap_or_default();
     assert!(plan.contains("The default was rejected."), "{plan}");
     assert!(plan.contains("**Note:** Not this week."), "{plan}");
@@ -514,7 +514,7 @@ fn reject_of_a_running_shift_asks_nothing() {
     assert_eq!(code, 0, "{out}{err}");
     assert!(!out.contains("ask where the correction goes"), "{out}");
     let told =
-        std::fs::read_to_string(f.project.join(".nightshift/shifts/night/inbox/messages.md"))
+        crate::support::read_record(f.project.join(".nightshift/shifts/night/inbox/messages.md"))
             .unwrap_or_default();
     assert!(told.contains("rr22") && told.contains("rejected"), "{told}");
     assert_eq!(drafts_of(&f).len(), 0);

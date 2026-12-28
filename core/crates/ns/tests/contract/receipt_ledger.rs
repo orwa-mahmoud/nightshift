@@ -141,7 +141,7 @@ fn sessions_are_recorded_as_the_shell_records_them() {
                 site.file(".git/HEAD", "ref: refs/heads/main\n");
                 site.file(".gitignore", "run/\n");
             } else {
-                site.file("state-version", "4\n");
+                site.file("state-version", "5\n");
                 site.file("shifts/night/punch-list.md", "# Punch List — night\n");
             }
             site.file(&format!("{receipts}/03-old-cc33.md"), LEGACY);
@@ -187,7 +187,7 @@ fn receipts_follow_their_items_renames_as_the_shell_moves_them() {
     let list = "# Punch List — night\n\n## Items\n\n- [ ] **1. Renamed first.** <!-- id: aa11 -->\n- [x] **2. Second.** <!-- id: bb22 -->\n- [ ] **3. Third, now longer.** <!-- id: cc33 -->\n- [ ] **4. Taken.** <!-- id: dd44 -->\n";
     let sites = [Fixture::new("rename-shell"), Fixture::new("rename-native")];
     for site in &sites {
-        site.file("state-version", "4\n");
+        site.file("state-version", "5\n");
         site.file("shifts/night/punch-list.md", list);
         site.file(
             "shifts/night/receipts/01-first-aa11.md",

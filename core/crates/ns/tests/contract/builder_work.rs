@@ -125,10 +125,12 @@ fn a_private_file_git_ignores_is_kept_and_reported() {
     let f = started("work-ignored", ITEM);
     let (api, _) = built(&f);
     let exclude = git(&api, &["rev-parse", "--git-path", "info/exclude"]);
-    fs::write(api.join(exclude), "notes.local\ntarget/\n").expect("what Git ignores");
+    crate::support::write_record(api.join(exclude), "notes.local\ntarget/\n")
+        .expect("what Git ignores");
     fs::create_dir_all(api.join("target")).expect("build output");
-    fs::write(api.join("target/app.o"), "made again\n").expect("build output");
-    fs::write(api.join("notes.local"), "the only copy\n").expect("a private file");
+    crate::support::write_record(api.join("target/app.o"), "made again\n").expect("build output");
+    crate::support::write_record(api.join("notes.local"), "the only copy\n")
+        .expect("a private file");
 
     let (said, code) = integrate(&f);
     assert_eq!(code, 0, "{said}");
@@ -140,7 +142,9 @@ fn a_private_file_git_ignores_is_kept_and_reported() {
     assert_eq!(code, 0, "{said}");
     assert!(!said.contains("ended with no work"), "{said}");
     assert_eq!(
-        fs::read_to_string(api.join("notes.local")).ok().as_deref(),
+        crate::support::read_record(api.join("notes.local"))
+            .ok()
+            .as_deref(),
         Some("the only copy\n")
     );
     ended(&runtime(&f, "builder-aa11"));
@@ -237,11 +241,11 @@ fn the_receipt_gives_each_commit_to_whoever_made_it() {
     let receipt = f
         .project
         .join(".nightshift/shifts/later/receipts/01-one-aa11.md");
-    fs::write(&receipt, "# 1. One\n\nBuilt.\n").expect("the receipt");
+    crate::support::write_record(&receipt, "# 1. One\n\nBuilt.\n").expect("the receipt");
     let (said, code) = integrate(&f);
     assert_eq!(code, 0, "{said}");
     assert!(said.contains("into feat/later, 2 commit(s)\n"), "{said}");
-    let text = fs::read_to_string(&receipt).expect("the receipt");
+    let text = crate::support::read_record(&receipt).expect("the receipt");
     let row = |what: &str| -> Vec<&str> {
         text.lines()
             .filter(|l| l.contains(&format!("` {what} |")))
@@ -283,10 +287,9 @@ fn a_branch_open_in_another_worktree_is_named_before_the_plan_moves() {
         "{said}"
     );
     assert!(!said.contains("moved to"), "{said}");
-    assert!(f
-        .project
-        .join(".nightshift/plans/later/punch-list.md")
-        .is_file());
+    assert!(crate::support::has_record(
+        f.project.join(".nightshift/plans/later/punch-list.md")
+    ));
 }
 
 #[test]
@@ -317,10 +320,9 @@ fn a_project_with_one_repository_names_a_branch_open_elsewhere_before_the_plan_m
         out.contains("refuse branch feat/held is checked out in"),
         "{out}{err}"
     );
-    assert!(f
-        .project
-        .join(".nightshift/plans/later/punch-list.md")
-        .is_file());
+    assert!(crate::support::has_record(
+        f.project.join(".nightshift/plans/later/punch-list.md")
+    ));
 }
 
 #[test]

@@ -20,7 +20,7 @@ const UNAVAILABLE_MARK: &str = "<!-- nightshift:evidence-unavailable -->";
 fn punch_text(site: &Site) -> Option<String> {
     site.path("punch-list")
         .filter(|p| is_plain_file(p))
-        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|p| crate::punch_file::read(&p).ok())
 }
 
 fn shift_value(site: &Site, key: &str) -> String {
@@ -403,7 +403,7 @@ pub fn park_unreadable(site: &Site) -> Result<String, String> {
 #[must_use]
 pub fn unavailable(site: &Site, label: &str, reason: &str) -> Option<String> {
     let punch_file = site.path("punch-list").filter(|p| is_plain_file(p))?;
-    let text = fs::read_to_string(&punch_file).ok()?;
+    let text = crate::punch_file::read(&punch_file).ok()?;
     if !punch::items(&text).iter().any(|i| i.label == label) {
         return None;
     }
@@ -415,7 +415,8 @@ pub fn unavailable(site: &Site, label: &str, reason: &str) -> Option<String> {
     }
     match mode.as_str() {
         "hold" => {
-            crate::write::replace(&punch_file, &punch::set_box(&text, label, '-')).ok()?;
+            crate::punch_file::change(&punch_file, &text, &punch::set_box(&text, label, '-'))
+                .ok()?;
             log_tradeoff(site, label, &reason)?;
         }
         "park" => {
@@ -428,7 +429,8 @@ pub fn unavailable(site: &Site, label: &str, reason: &str) -> Option<String> {
                 return None;
             }
         }
-        _ => crate::write::replace(&punch_file, &punch::set_box(&text, label, 'x')).ok()?,
+        _ => crate::punch_file::change(&punch_file, &text, &punch::set_box(&text, label, 'x'))
+            .ok()?,
     }
     Some(mode)
 }

@@ -417,7 +417,7 @@ pub fn rename_receipts(site: &Site) -> io::Result<()> {
     if !crate::state_dir::is_plain_folder(&dir) {
         return Ok(());
     }
-    let text = fs::read_to_string(punch)?;
+    let text = crate::punch_file::read(&punch)?;
     let mut result = Ok(());
     for item in nightshift_domain::punch::items(&text) {
         if item.id.is_empty() {

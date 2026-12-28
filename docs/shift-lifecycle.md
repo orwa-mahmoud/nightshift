@@ -22,8 +22,9 @@ shift id instead.
 
 ```text
 .nightshift/shifts/night-work/
-├── punch-list.md        the contract and the items
-├── README.md            the shift's own page
+├── README.md            the home page: the contract, then every item with its state and its receipt
+├── contract.md          the rules of the work, the shift's settings in words and the gates
+├── items/               one file for each item, 01-<title>-<id>.md
 ├── plan-record.md       who proposed, approved and started it
 ├── discussion.md        the planning discussion, with decisions/ beside it
 ├── receipts/            what each item delivered, the index and the morning receipt
@@ -32,6 +33,14 @@ shift id instead.
 ├── rules.json           the rules that hold for this shift alone
 └── runtime/             the deadline, the shift log, usage, evidence and the runtime's own files
 ```
+
+Start reading at `README.md`. It links the contract and every item in order; an item links to the contract, the
+items before and after it and its receipt, and the receipt links back. The links lead to the files beside them,
+so they work in an editor, on GitHub, and in every place the folder moves to. A waiting plan has the same three.
+
+Those files are the punch list. The number in an item's file name is its place, and the id after the title never
+changes. Edit any of them by hand, then run `ns pages`: it renames the files that follow a new title or place and
+mends the links between them.
 
 A file appears when something needs it. `ns path <key>` prints where one is, and `ns path --list` names
 every key. What the shifts of a project share stays at the top of `.nightshift/`: the rules, the drafts,

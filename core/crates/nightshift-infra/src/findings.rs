@@ -2,7 +2,6 @@
 //! own. Each stays in its log: closing one writes its disposition there, and one kept for later
 //! becomes a draft that its bullet links.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -56,7 +55,7 @@ fn logs(site: &Site) -> Vec<(String, PathBuf)> {
 
 /// The item numbered `number` in the shift's list: its id and title.
 fn item_of(site: &Site, run: &str, number: usize) -> Option<(String, String)> {
-    let list = fs::read_to_string(site.for_shift(run).path("punch-list")?).ok()?;
+    let list = crate::punch_file::read(&site.for_shift(run).path("punch-list")?).ok()?;
     let items = punch::items(&list);
     let item = items
         .iter()
@@ -124,10 +123,10 @@ fn place_of(site: &Site, id: &str) -> Option<String> {
     plans
         .chain(shifts)
         .find(|list| {
-            fs::read_to_string(list)
+            crate::punch_file::read(list)
                 .is_ok_and(|text| punch::items(&text).iter().any(|i| i.id == id))
         })
-        .map(|list| format!("{}#{id}", list.display()))
+        .map(|list| crate::punch_file::item_place(&list, id))
 }
 
 /// `why`, read in the folder `here`, with each draft and plan item it names by id linked.

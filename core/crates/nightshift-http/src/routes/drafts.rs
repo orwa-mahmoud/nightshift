@@ -19,7 +19,7 @@ fn draft_json(listed: &Listed) -> Value {
     json!({
         "id": d.id, "kind": d.kind.word(), "state": d.state.word(), "title": d.title,
         "body": d.body, "priority": (!d.priority.is_empty()).then_some(&d.priority),
-        "tags": d.tags, "after": d.after, "from": d.from, "created": d.created,
+        "tags": d.tags, "after": d.after, "from": d.from, "created": d.created, "updated": listed.updated,
         "plan": d.plan, "closed": d.closed, "path": listed.path,
         "archivedShift": listed.archived_shift,
     })

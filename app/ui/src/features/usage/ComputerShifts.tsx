@@ -1,3 +1,4 @@
+import { useListColumns } from "@shared/table/list-columns";
 import type { ColumnInput } from "@adapttable/mantine";
 import type { ComputerFigures, ProjectComputerUse, ShiftComputerUse } from "@contracts/computer-use";
 import { SHIFT_STATES } from "@contracts/shifts";
@@ -109,28 +110,31 @@ const highestCell = (measure: Measure) => (shift: ShiftComputerUse) => <HighestC
 const ShiftList = ({ projectId, shifts }: Readonly<{ projectId: string; shifts: readonly ShiftComputerUse[] }>) => {
   const { t } = useTranslation(NAMESPACES.usage);
   const { name } = useFigureWords();
+  const { name: heading } = useListColumns();
   const lastMeasured = useLastMeasured();
   const navigate = useNavigate();
   const columns = useMemo<ColumnInput<ShiftComputerUse>[]>(
     () => [
-      { key: "title", header: t("board.shift"), sortable: true, sortValue: (shift) => shift.title, accessor: titleCell },
+      { key: "title", header: heading, sortable: true, sortValue: (shift) => shift.title, accessor: titleCell },
       { key: "now", header: t("computer.nowColumn"), sortable: true, sortValue: ({ now }) => now?.memory, accessor: nowCell },
       ...MEASURES.map((measure) => ({
         key: measure,
         header: name(measure),
         sortable: true,
         sortValue: (shift: ShiftComputerUse) => figureOf(shift.highest, measure),
+        align: "end" as const,
         accessor: highestCell(measure),
       })),
       { key: "last", header: t("computer.last"), sortable: true, sortValue: (shift) => shift.lastAt, accessor: lastMeasured },
     ],
-    [t, name, lastMeasured],
+    [t, name, heading, lastMeasured],
   );
   const open = useCallback((shift: ShiftComputerUse) => void navigate(shiftComputerPath(projectId, shift.shiftId)), [navigate, projectId]);
   return (
     <CatalogTable<ShiftComputerUse>
       tableId={`computer-use-${projectId}`}
       label={t("computer.list")}
+      title={t("computer.highest")}
       rows={shifts}
       rowKey={(shift) => shift.shiftId}
       onRowClick={open}
@@ -154,9 +158,6 @@ export const ComputerShifts = ({ projectId, use }: Readonly<{ projectId: string;
   return (
     <Stack gap="sm">
       {!use.recording && <RecordingOff words={t("computer.off")} to={settingPath} />}
-      <Text size="sm" c="dimmed">
-        {t("computer.highest")}
-      </Text>
       <ShiftList projectId={projectId} shifts={use.shifts} />
     </Stack>
   );

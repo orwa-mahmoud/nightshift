@@ -212,7 +212,10 @@ pub fn answer_message(title: &str, id: &str, status: &str, note: &str, late: boo
         text.push(' ');
         text.push_str(note.trim());
     }
-    if late {
+    let stands = note.trim().is_empty() && matches!(status, "approved" | "ignored");
+    if late && stands {
+        text.push_str(" Your default stands: there is nothing to rework.");
+    } else if late {
         text.push_str(" This answer came after the default was applied: it is a follow-up. Rework what the default touched where the answer differs, and say so in the item's receipt.");
     }
     text

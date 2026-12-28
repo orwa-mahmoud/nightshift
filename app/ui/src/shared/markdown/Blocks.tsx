@@ -2,12 +2,14 @@ import { Anchor, Blockquote, Code, Divider, List, Stack, Table, Text, ThemeIcon 
 import { IconSquare, IconSquareCheck } from "@tabler/icons-react";
 import { memo, type ReactNode } from "react";
 import { Link } from "react-router";
+import { Diagram, Source } from "./Diagram";
 import type { Block, Inline, ListItem } from "./parse";
 import { plainText } from "./parse";
+import { type RecordFile, RecordFileLink } from "@shared/records/RecordFileLink";
 import { withKeys } from "@shared/ui/keys";
 
-/** Where a link a record writes leads: an address the browser opens, a page of the app, or something the app does. */
-type LinkTarget = { readonly href: string } | { readonly path: string; readonly onFollow: () => void } | { readonly onClick: () => void };
+/** Where a link a record writes leads: an address the browser opens, a record's file, a page of the app, or something the app does. */
+type LinkTarget = { readonly href: string } | { readonly file: RecordFile } | { readonly path: string; readonly onFollow: () => void } | { readonly onClick: () => void };
 
 /** What a record's surroundings give its text: how its images are drawn and where its links lead. */
 export interface BlockContext {
@@ -19,6 +21,8 @@ export interface BlockContext {
   readonly softBreaks?: boolean;
 }
 
+/** The language of a code block that describes a diagram. */
+const MERMAID = "mermaid";
 const WEB_ADDRESS = /^https?:\/\//i;
 const MIN_TABLE_WIDTH = 480;
 /** A heading inside a record's part is one step smaller than the part's own title. */
@@ -61,6 +65,7 @@ const InlineRun = ({ run, context }: Readonly<{ run: Inline; context: BlockConte
           </Anchor>
         );
       }
+      if ("file" in target) return <RecordFileLink inherit {...target.file}>{label}</RecordFileLink>;
       if ("path" in target) {
         return (
           <Anchor inherit component={Link} to={target.path} onClick={target.onFollow}>
@@ -155,7 +160,7 @@ const BlockView = ({ block, context }: Readonly<{ block: Block; context: BlockCo
     case "table":
       return (
         <Table.ScrollContainer minWidth={MIN_TABLE_WIDTH}>
-          <Table withTableBorder withColumnBorders striped fz="sm">
+          <Table>
             <Table.Thead>
               <Table.Tr>
                 {withKeys(block.header, plainText).map(({ key, item: cell }, index) => (
@@ -184,11 +189,7 @@ const BlockView = ({ block, context }: Readonly<{ block: Block; context: BlockCo
         </Table.ScrollContainer>
       );
     case "code":
-      return (
-        <Code block dir="ltr" style={{ whiteSpace: "pre-wrap" }}>
-          {block.text}
-        </Code>
-      );
+      return block.language === MERMAID ? <Diagram text={block.text} /> : <Source text={block.text} />;
     case "quote":
       return (
         <Blockquote p="sm" radius="md">

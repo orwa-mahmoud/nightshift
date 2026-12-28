@@ -810,9 +810,9 @@ mod tests {
         }
         let ns = root.join(".nightshift");
         std::fs::create_dir_all(ns.join("shifts/night/runtime")).unwrap();
-        std::fs::write(ns.join("state-version"), "4\n").unwrap();
-        std::fs::write(
-            ns.join("shifts/night/punch-list.md"),
+        std::fs::write(ns.join("state-version"), "5\n").unwrap();
+        nightshift_infra::punch_file::create(
+            &ns.join("shifts/night/contract.md"),
             "# Punch List — night\n\n## Items\n\n- [x] **1. Done.** <!-- id: aa11 -->\n",
         )
         .unwrap();

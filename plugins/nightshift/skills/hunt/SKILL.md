@@ -195,8 +195,8 @@ it; the owner's words become their own sub-bullet:
 The entry's rules stay above it untouched. They enforce the shift contract — assert behaviour
 rather than counts, gate green at every commit or artifact receipt, never silence instead of
 fixing — and owner text adds constraints rather than replacing them. When an entry says what
-`## Gates` contains, write that into the plan. When its item closes the plan, paste that item
-last under `## Items`, so the plan shows it.
+`## Gates` contains, write that into the plan. When its item closes the plan, make that item
+the last one, so the plan shows it.
 
 ## 6. Review or cut
 
@@ -239,8 +239,8 @@ question and always starts now; choosing it was already explicit authorization.
 
 On **now** — start the shift yourself, here, without making the owner type another command. **Cut** the
 order as the Start skill's "Start drafts or an order" says: the whole `## Work order` section leaves
-`$NS/staging/work-orders.md` (heading, hours, and item), and its item goes under `## Items` of the shift's
-punch list, with its deadline — a cut, never a copy. Then follow Start exactly from its preflight to the
+`$NS/staging/work-orders.md` (heading, hours, and item), and its item goes into the shift's
+punch list as a file of its own, with its deadline — a cut, never a copy. Then follow Start exactly from its preflight to the
 armed watchman, with the unsupported-permission report described in `execution-modes.md`. Never begin item
 work before Start's step 7.
 

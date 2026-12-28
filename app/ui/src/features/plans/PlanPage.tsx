@@ -22,11 +22,10 @@ import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router";
 import { usePlan, usePlanAgents, usePlanWork } from "./api";
 import { PlanView } from "@shared/records/PlanView";
-import { OpenFileLink, READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
+import { READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
 import { BoardSection } from "./board/BoardSection";
 import { CouncilsSection } from "./council/CouncilsSection";
 
-import { AssignedAgents, assignedInAll } from "./assignments/AssignedAgents";
 import { PlanInHandProvider } from "./assignments/context";
 import { PlanProblems, type ProblemPlace, usePlanProblems } from "./assignments/PlanProblems";
 import { planSeatOf } from "./assignments/start-seat";
@@ -173,11 +172,6 @@ const OnePlan = () => {
               <PrimaryButton label={t("start.label")} icon={<IconPlayerPlay size={16} />} onClick={() => { setStarting(true); }} />
             </Group>
           </InPageBar>
-          <Group gap="lg" align="center">
-            {/* The Coordinator alone is no news: who works says the rest. */}
-            {assignedInAll(plan.data.plan.assigned) > 1 && <AssignedAgents assigned={plan.data.plan.assigned} />}
-            {plan.data.plan.path !== null && <OpenFileLink projectId={projectId} path={plan.data.plan.path} />}
-          </Group>
           {assigned.error !== null && <StateView state={{ kind: "failed", message: t("agents.unreadable"), onRetry: () => void assigned.refetch() }} />}
           <ProblemsSection misread={assigned.data?.misread ?? []} onPick={pickLine} />
           <ViewSwitch label={plan.data.plan.name} value={view} onChange={show} options={Object.values(VIEWS).map((value) => ({ value, label: t(`views.${value}`), icon: VIEW_ICONS[value] }))} />

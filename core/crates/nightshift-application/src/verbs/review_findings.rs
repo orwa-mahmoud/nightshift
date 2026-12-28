@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use nightshift_domain::fits;
 use nightshift_domain::punch;
-use nightshift_domain::review_page::{self, Verdict};
+use nightshift_domain::review_page::{self, Settled, Verdict};
 use nightshift_domain::review_step::Step;
 use nightshift_domain::shift_records::{agent_name, AgentRole};
 use nightshift_infra::clock::{local_now, Precision};
@@ -243,7 +243,7 @@ impl Review {
                     left.push(format!("{} of review {earlier}", f.number));
                     continue;
                 }
-                let why = format!("fixed, as review {} read it", self.number);
+                let why = Settled::Fixed(self.number).words();
                 self.edit(earlier, |text| {
                     Some((review_page::settle(text, f.number, &why)?, ()))
                 })?;
@@ -303,7 +303,7 @@ impl Review {
 
     fn set_aside(&self, a: &Args) -> Result<(), u8> {
         let done = self.edit(self.number, |text| {
-            let why = format!("set aside by the Coordinator: {}", a.why);
+            let why = Settled::SetAside(a.why.clone()).words();
             Some((review_page::settle(text, a.finding, &why)?, ()))
         })?;
         if done.is_some() {

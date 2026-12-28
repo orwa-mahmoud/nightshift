@@ -14,7 +14,7 @@ vi.mock("./item-title", { spy: true });
 
 const COUNT = 30;
 const PLAN: Plan = {
-  key: "alpha", name: "Alpha", path: ".nightshift/staging/plans/alpha.md", contract: "# Alpha\n", gates: [], roles: NO_ROLES, record: null, ...NOTHING_LACKS,
+  key: "alpha", name: "Alpha", path: ".nightshift/staging/plans/alpha.md", updated: null, contract: "# Alpha\n", gates: [], roles: NO_ROLES, record: null, ...NOTHING_LACKS,
   items: Array.from({ length: COUNT }, (_, index) => ({ id: `i${String(index)}`, number: index + 1, title: `Item ${String(index)}`, body: "", state: "open", builder: null, review: null, fallback: [], competition: null, ...NO_PARTS, priority: null })),
 };
 const SEAT = { host: "", model: "", effort: "" };

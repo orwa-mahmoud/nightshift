@@ -12,7 +12,7 @@ const PUNCH: &str = "# Punch List — night\n\nUse no helper.\n\n## Items\n\n- [
 const FALLBACK: &str = r#"[{"host": "claude", "connection": "work", "model": "opus"}, {"host": "claude", "connection": "bedrock"}, {"host": "codex", "effort": "high"}]"#;
 
 fn site(f: &Fixture, workers: &str) -> Site {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("shifts/night/punch-list.md", PUNCH);
     f.file("shifts/night/runtime/.shift-armed", "");
     f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\nclaude\n");
@@ -168,9 +168,9 @@ fn a_failed_launch_is_judged_by_its_own_words_alone() {
     assert_eq!(moved(coordinator::launch_failed(&s, &out, from)), None);
     let both = format!(
         "{}model not found\n",
-        std::fs::read_to_string(&out).expect("it reads")
+        crate::support::read_record(&out).expect("it reads")
     );
-    std::fs::write(&out, both).expect("the second launch's words");
+    crate::support::write_record(&out, both).expect("the second launch's words");
     assert_eq!(moved(coordinator::launch_failed(&s, &out, from)), None);
     assert!(moved(coordinator::launch_failed(&s, &out, 0)).is_some());
 }
@@ -204,7 +204,7 @@ fn two_sterile_launches_move_it_and_a_productive_one_starts_the_count_again() {
         cooled[0].1
     );
     coordinator::announce(&s, "claude", &dest, why, Some(cooled[0].1));
-    let log = std::fs::read_to_string(
+    let log = crate::support::read_record(
         f.project
             .join(".nightshift/shifts/night/runtime/shift-log.md"),
     )
@@ -284,7 +284,7 @@ fn lost_network(f: &Fixture) -> std::path::PathBuf {
 
 fn empty_record(f: &Fixture) -> std::path::PathBuf {
     let record = f.project.join("conversation.jsonl");
-    std::fs::write(&record, "").expect("the record is written");
+    crate::support::write_record(&record, "").expect("the record is written");
     record
 }
 
@@ -372,7 +372,7 @@ fn a_warning_about_a_connection_does_not_hide_the_error_that_ended_the_launch() 
     let s = site(&f, &with_fallback(""));
     let words = "MCP server failed to connect: connection refused\nCredit balance is too low\n";
     let out = output(&f, words, true, 0, Some(0), 500);
-    let said = std::fs::read_to_string(&out).expect("it reads");
+    let said = crate::support::read_record(&out).expect("it reads");
     let (dest, why) = moved(launch_failed(&s, &out)).unwrap_or_else(|| panic!("it moves: {said}"));
     assert_eq!((dest.entry, why), (0, "terminal"));
 }
@@ -464,7 +464,7 @@ fn a_fresh_session_starts_from_the_runs_records_and_nothing_of_the_conversation(
         "{short}"
     );
     assert!(short.contains("02-open-two-bb22.md"), "{short}");
-    assert!(short.contains("shifts/night/punch-list.md"), "{short}");
+    assert!(short.contains("shifts/night/contract.md"), "{short}");
     // Not the session, not its transcript, not a word of what was said.
     for private in ["s1.jsonl", "/Users/someone", "session s1", "--resume"] {
         assert!(!short.contains(private), "{private} in {short}");
@@ -543,7 +543,7 @@ fn one_excerpt_of_the_runs_own_earlier_session_is_read_only_when_asked_for() {
     };
     let filler = said(&"nothing to do with it. ".repeat(40)).repeat(400);
     let ours = f.project.join("ours.jsonl");
-    std::fs::write(
+    crate::support::write_record(
         &ours,
         format!(
             "{filler}{}{filler}",
@@ -556,15 +556,17 @@ fn one_excerpt_of_the_runs_own_earlier_session_is_read_only_when_asked_for() {
     )
     .expect("a transcript");
     let theirs = f.project.join("theirs.jsonl");
-    std::fs::write(
+    crate::support::write_record(
         &theirs,
         said("In another run entirely: Redis was rejected, use the SECRET-OTHER-RUN store."),
     )
     .expect("a transcript");
     let sessions = f.project.join(".local/share/nightshift/sessions");
     std::fs::create_dir_all(&sessions).expect("the folder");
-    std::fs::write(sessions.join("s1"), ours.display().to_string()).expect("where ours is");
-    std::fs::write(sessions.join("other"), theirs.display().to_string()).expect("where theirs is");
+    crate::support::write_record(sessions.join("s1"), ours.display().to_string())
+        .expect("where ours is");
+    crate::support::write_record(sessions.join("other"), theirs.display().to_string())
+        .expect("where theirs is");
 
     let before = crate::support::tree(&f.project.join(".nightshift"), &f.project);
     let found = recall(&f, "redis");

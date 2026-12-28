@@ -1,3 +1,4 @@
+import { useListColumns } from "@shared/table/list-columns";
 import type { ColumnInput } from "@adapttable/mantine";
 import type { ScheduleRun, ScheduleStart, ScheduleSummary } from "@contracts/schedules";
 import { START_OUTCOMES } from "@contracts/schedules";
@@ -9,6 +10,7 @@ import { useFormat } from "@shared/format";
 import { projectShiftPath } from "@shared/project-tabs";
 import { CardTitle } from "@shared/table/CardTitle";
 import { CatalogTable } from "@shared/table/CatalogTable";
+import { lineCell, momentCell } from "@shared/table/cells";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import type { TFunction } from "i18next";
@@ -74,7 +76,7 @@ const RunLink = ({ run, projectId, onLeave }: Readonly<{ run: ScheduleStart; pro
 
 /** The columns every list of runs has. `onLeave` closes what covers the page before a run's conversation opens beside it. */
 const runColumnsOf = <Run extends ScheduleStart>(t: SchedulesT, format: Format, projectOf: (run: Run) => string | null, onLeave?: () => void): ColumnInput<Run>[] => [
-  { key: "started", header: t("starts.started"), sortable: true, accessor: (run) => format.dateTime(run.started) },
+  { key: "started", header: t("starts.started"), sortable: true, accessor: momentCell((run) => format.dateTime(run.started)) },
   {
     key: "outcome",
     header: t("starts.outcome"),
@@ -83,8 +85,8 @@ const runColumnsOf = <Run extends ScheduleStart>(t: SchedulesT, format: Format, 
     filter: { type: "select", external: true, options: [{ value: UNFINISHED, label: t("starts.unfinished") }, ...Object.values(START_OUTCOMES).map((outcome) => ({ value: outcome, label: t(`outcome.${outcome}`) }))], getValue: (run) => run.outcome ?? UNFINISHED },
     accessor: (run) => <RunOutcome run={run} />,
   },
-  { key: "took", header: t("starts.took"), sortable: true, sortValue: tookSeconds, accessor: (run) => format.duration(tookSeconds(run)) },
-  { key: "tokens", header: t("starts.tokens"), sortable: true, sortValue: (run) => run.tokens, accessor: (run) => format.number(run.tokens) },
+  { key: "took", align: "end", header: t("starts.took"), sortable: true, sortValue: tookSeconds, accessor: lineCell((run) => format.duration(tookSeconds(run))) },
+  { key: "tokens", align: "end", header: t("starts.tokens"), sortable: true, sortValue: (run) => run.tokens, accessor: (run) => format.number(run.tokens) },
   { key: "link", header: t("starts.link"), accessor: (run) => <RunLink run={run} projectId={projectOf(run)} onLeave={onLeave} /> },
 ];
 
@@ -140,17 +142,18 @@ const RunCard = ({ run, where }: Readonly<{ run: ScheduleRun; where: string }>) 
 export const EveryRun = ({ whereOf, onOpen }: Readonly<{ whereOf: (schedule: ScheduleRun["schedule"]) => string; onOpen: (scheduleKey: string) => void }>) => {
   const { t } = useTranslation(NAMESPACES.schedules);
   const format = useFormat();
+  const { name } = useListColumns();
   const read = useScheduleRuns();
   const runs = useMemo(() => read.data?.runs ?? [], [read.data]);
   const columns = useMemo<ColumnInput<ScheduleRun>[]>(() => {
     const schedules = new Map(runs.map(({ schedule }) => [scheduleKeyOf(schedule), schedule.name]));
     const places = [...new Set(runs.map(({ schedule }) => whereOf(schedule)))].sort((left, right) => left.localeCompare(right));
     return [
-      { key: "name", header: t("columns.name"), sortable: true, sortValue: (run) => run.schedule.name, filter: { type: "select", external: true, options: [...schedules].map(([value, label]) => ({ value, label })), getValue: (run) => scheduleKeyOf(run.schedule) }, accessor: (run) => run.schedule.name },
+      { key: "name", header: name, sortable: true, sortValue: (run) => run.schedule.name, filter: { type: "select", external: true, options: [...schedules].map(([value, label]) => ({ value, label })), getValue: (run) => scheduleKeyOf(run.schedule) }, accessor: (run) => run.schedule.name },
       { key: "where", header: t("columns.where"), sortable: true, sortValue: (run) => whereOf(run.schedule), filter: { type: "select", external: true, options: places.map((place) => ({ value: place, label: place })), getValue: (run) => whereOf(run.schedule) }, accessor: (run) => whereOf(run.schedule) },
       ...runColumnsOf<ScheduleRun>(t, format, (run) => run.schedule.projectId),
     ];
-  }, [t, format, runs, whereOf]);
+  }, [t, format, name, runs, whereOf]);
   const card = useCallback((run: ScheduleRun) => <RunCard run={run} where={whereOf(run.schedule)} />, [whereOf]);
   const unread = read.data?.unread ?? [];
   return (

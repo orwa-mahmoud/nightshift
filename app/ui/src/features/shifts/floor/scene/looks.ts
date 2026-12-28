@@ -33,7 +33,10 @@ const LOOKS: Readonly<Record<string, (head: Group, color: string) => void>> = {
     }
   },
   antigravity: (head, color) => {
-    head.add(ball(0.27, MATERIALS.shell, SHELL));
+    // Round from the front, and shallow enough for the visor to cover it.
+    const skull = ball(0.27, MATERIALS.shell, SHELL);
+    skull.scale.setZ(0.88);
+    head.add(skull);
     // A ring that floats over it.
     head.add(at(post(0.2, 0.2, 0.035, color, { emissive: new Color(color), emissiveIntensity: 0.4 }), 0, 0.33, 0));
   },

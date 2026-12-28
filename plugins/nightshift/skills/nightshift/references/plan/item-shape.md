@@ -1,8 +1,9 @@
 # An item of a plan or a punch list
 
-One top-level checkbox per item; all detail as indented plain `-` sub-bullets. Never a nested
-checkbox: only the top line is a box, so the gate counts one open item per task. A draft holds the
-same lines under its title, with no box and no indentation.
+Each item is a file of its own in `items/`, beside the `contract.md` of its plan or shift: its title,
+one box, then the item's lines. Never a second checkbox among them: the box under the title is the
+item's state, so the gate counts one open item per task. A draft holds the same lines under its
+title, with no box.
 
 An item is its title and what the person wants, including what done looks like. The checks every
 item must pass belong in the plan's `## Gates`, and what shows the work belongs in its evidence. Done
@@ -10,11 +11,23 @@ may be plain words, or a `Done when:` sub-bullet with numbered criteria the rece
 one.
 
 ```text
-- [ ] **1. <title>.**
-  - <what to build, plainly>
-  - Done when:
-    1. <what someone could see or check once it is done>
+# 1. <title>.
+
+- [ ] Done
+
+- <what to build, plainly>
+- Done when:
+  1. <what someone could see or check once it is done>
 ```
+
+**Writing one.** The number a file's name opens with is its place: write the item as
+`items/<NN>-<title>.md`, then run `ns pages`. It names the file, links it to the items around it, the
+contract and the home page, and says which file holds no item it can read. An item printed as
+`- [ ] **1. <title>.**` with its lines indented under it, as the catalogs and `ns punch-list` print
+it, may be pasted whole into such a file; `ns pages` gives it the shape above. To move items, give their
+files the numbers of the new order; to drop one, delete its file; then run `ns pages` again, which
+closes any gap. The runtime
+adds the id, which never changes. A title's own number is yours to keep in step with its place.
 
 **The template in use.** The parts an item takes are the ones the plan item template in use lists
 under its `## Parts` heading: the `recommended` entry of the plan-items catalog, which the owner's own

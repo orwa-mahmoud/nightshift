@@ -1,12 +1,16 @@
-//! The plan room: open while the owner designs work with the model, closed by the owner alone.
+//! The plan room: open while the owner designs work with the model, closed by the owner alone. Each
+//! planning conversation has a room of its own; the marker file keeps three lines for each, the
+//! conversation, its host and when it opened, and is gone when no room is open.
 //! Entering it lists what the owner resumes from: the plan record, open decision threads, the plans
 //! waiting their turn and what waits for review.
 
+use std::fmt::Write as _;
 use std::fs;
 use std::io;
 
 use nightshift_domain::inbox;
 use nightshift_domain::punch::{is_blank_box, item_lines, items_section, shift_name};
+use nightshift_domain::put;
 
 use crate::shift_page::{parking_entries, REVIEW_DISPOSITIONS};
 use crate::site::Site;
@@ -15,73 +19,179 @@ use crate::state_dir::{is_plain_file, is_plain_folder};
 /// The dispositions that close a plan-record or decision-thread entry.
 pub const RECORD_CLOSED: &str = "captured|dropped";
 
-/// Whether the room is open.
-#[must_use]
-pub fn is_open(site: &Site) -> bool {
-    site.path("plan-room").is_some_and(|p| is_plain_file(&p))
+/// One open room.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Room {
+    /// The conversation it holds; empty until its opening is seen in one.
+    conversation: String,
+    host: String,
+    since: String,
 }
 
-/// The conversation the room is bound to; empty while it waits for its probe.
-#[must_use]
-pub fn bound(site: &Site) -> String {
-    site.path("plan-room")
-        .filter(|p| is_plain_file(p))
-        .and_then(|p| crate::records::first_line(&p))
-        .unwrap_or_default()
-        .replace('\r', "")
+/// Whose rooms to close.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Whose<'a> {
+    /// The room of this conversation, or the one no conversation holds yet when it has none.
+    Conversation(&'a str),
+    /// Every open room, for an exit made outside any conversation.
+    Everyone,
 }
 
-/// The words `ns plan-enter` prints about the open room while no conversation holds it. They name
-/// this opening, so a hook that finds them in a command's answer knows the command entered it.
-#[must_use]
-pub fn opening(site: &Site) -> String {
-    let since = site
+fn rooms(site: &Site) -> Vec<Room> {
+    let text = site
         .path("plan-room")
+        .filter(|p| is_plain_file(p))
         .and_then(|p| fs::read_to_string(p).ok())
-        .and_then(|t| t.lines().nth(2).map(|l| l.trim_end().to_owned()))
         .unwrap_or_default();
-    format!("open since {since}")
+    let lines: Vec<&str> = text.lines().map(str::trim_end).collect();
+    lines
+        .chunks(3)
+        .map(|room| {
+            let line = |at: usize| room.get(at).map_or_default(|l| (*l).to_owned());
+            Room {
+                conversation: line(0),
+                host: line(1),
+                since: line(2),
+            }
+        })
+        .collect()
 }
 
-/// Open the room for `host`, unbound. An open room is left as it is.
-///
-/// # Errors
-/// The marker is a link or could not be written.
-pub fn enter(site: &Site, host: &str) -> io::Result<()> {
-    if is_open(site) {
-        return Ok(());
-    }
+/// Change the open rooms under the site lock; the marker goes with the last of them.
+fn change<T>(site: &Site, with: impl FnOnce(&mut Vec<Room>) -> io::Result<T>) -> io::Result<T> {
     let file = site
         .path("plan-room")
         .ok_or_else(|| io::Error::other("this layout keeps no plan room"))?;
     if fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_symlink()) {
         return Err(io::Error::other(format!("{} is a link", file.display())));
     }
+    let lock = site
+        .path("lock")
+        .ok_or_else(|| io::Error::other("this layout keeps no lock"))?;
+    let _held = crate::lock::PidLock::acquire(&lock, 20)
+        .ok_or_else(|| io::Error::other("the project's records are busy"))?;
+    let before = rooms(site);
+    let mut now = before.clone();
+    let out = with(&mut now)?;
+    if now == before {
+        return Ok(out);
+    }
+    if now.is_empty() {
+        fs::remove_file(&file)?;
+        return Ok(out);
+    }
     if let Some(dir) = file.parent() {
         fs::create_dir_all(dir)?;
     }
-    fs::write(&file, format!("\n{host}\n{}\n", crate::clock::epoch_now()))
+    let mut text = String::new();
+    for r in &now {
+        put!(text, "{}\n{}\n{}\n", r.conversation, r.host, r.since);
+    }
+    crate::write::replace(&file, &text)?;
+    Ok(out)
 }
 
-/// Close the room, logging who closed it and how. Planning is over, so each waiting plan's folder
-/// takes the name its title gives, keeping its identity; the renames are returned as
-/// `<old> -> <new>`, and a rename that could not be made keeps its folder and is returned with why.
+/// Whether any room is open.
+#[must_use]
+pub fn is_open(site: &Site) -> bool {
+    site.path("plan-room").is_some_and(|p| is_plain_file(&p))
+}
+
+/// Whether a room is open that no conversation holds yet.
+#[must_use]
+pub fn is_waiting(site: &Site) -> bool {
+    rooms(site).iter().any(|r| r.conversation.is_empty())
+}
+
+/// The conversations that are in a room, in the order they entered.
+#[must_use]
+pub fn conversations(site: &Site) -> Vec<String> {
+    rooms(site)
+        .into_iter()
+        .map(|r| r.conversation)
+        .filter(|c| !c.is_empty())
+        .collect()
+}
+
+/// Whether `session` is in a room of its own.
+#[must_use]
+pub fn holds(site: &Site, session: &str) -> bool {
+    !session.is_empty() && rooms(site).iter().any(|r| r.conversation == session)
+}
+
+fn opened(room: &Room) -> String {
+    format!("open since {}", room.since)
+}
+
+/// The words `ns plan-enter` prints about the room that waits for its conversation. They name this
+/// opening, so a hook that finds them in a command's answer knows the command entered it.
+#[must_use]
+pub fn opening(site: &Site) -> Option<String> {
+    rooms(site)
+        .iter()
+        .find(|r| r.conversation.is_empty())
+        .map(opened)
+}
+
+/// Whether `answer` holds the words of an opening of any room of the project.
+#[must_use]
+pub fn names_an_opening(site: &Site, answer: &str) -> bool {
+    rooms(site).iter().any(|r| answer.contains(&opened(r)))
+}
+
+/// Open a room for `host` that waits for its conversation; whether it is new. One that waits
+/// already is left as it is.
 ///
 /// # Errors
-/// The room is not open, or its marker could not be removed.
-pub fn leave(site: &Site, how: &str) -> io::Result<Vec<String>> {
-    if !is_open(site) {
+/// The marker is a link or could not be written.
+pub fn enter(site: &Site, host: &str) -> io::Result<bool> {
+    change(site, |rooms| {
+        let new = rooms.iter().all(|r| !r.conversation.is_empty());
+        if new {
+            rooms.push(Room {
+                conversation: String::new(),
+                host: host.to_owned(),
+                since: crate::clock::epoch_now().to_string(),
+            });
+        }
+        Ok(new)
+    })
+}
+
+/// Close the rooms of `whose`, logging who closed them and how. Once no room is open, planning is
+/// over, so each waiting plan's folder takes the name its title gives, keeping its identity; the
+/// renames are returned as `<old> -> <new>`, and a rename that could not be made keeps its folder and
+/// is returned with why.
+///
+/// # Errors
+/// None of those rooms is open, or the marker could not be changed.
+pub fn leave(site: &Site, whose: Whose<'_>, how: &str) -> io::Result<Vec<String>> {
+    let closed = change(site, |rooms| {
+        let goes = |r: &Room| match whose {
+            Whose::Everyone => true,
+            Whose::Conversation(session) if rooms.iter().any(|r| r.conversation == session) => {
+                r.conversation == session
+            }
+            Whose::Conversation(_) => r.conversation.is_empty(),
+        };
+        let (closed, open): (Vec<Room>, Vec<Room>) = rooms.iter().cloned().partition(goes);
+        *rooms = open;
+        Ok(closed)
+    })?;
+    if closed.is_empty() {
         return Err(io::Error::other("the plan room is not open"));
     }
-    let bound = bound(site);
-    let file = site.path("plan-room").unwrap_or_default();
-    fs::remove_file(&file)?;
-    let tail = if bound.is_empty() {
-        String::new()
-    } else {
-        format!(" (conversation {bound})")
-    };
-    crate::shift_log::append(site, &format!("plan room closed by the owner: {how}{tail}"))?;
+    for room in &closed {
+        let tail = if room.conversation.is_empty() {
+            String::new()
+        } else {
+            format!(" (conversation {})", room.conversation)
+        };
+        crate::shift_log::append(site, &format!("plan room closed by the owner: {how}{tail}"))?;
+    }
+    if is_open(site) {
+        return Ok(Vec::new());
+    }
     let (mut renamed, mut moves) = (Vec::new(), Vec::new());
     for w in crate::plans::waiting(site) {
         match crate::plans::follow_title(site, &w) {
@@ -207,7 +317,7 @@ pub fn plans(site: &Site) -> Vec<(String, String, usize)> {
     let mut out: Vec<(String, String, usize)> = crate::plans::waiting(site)
         .into_iter()
         .map(|w| {
-            let text = fs::read_to_string(w.list(site)).unwrap_or_default();
+            let text = crate::punch_file::read(&w.list(site)).unwrap_or_default();
             let title = shift_name(&text);
             let title = if title.is_empty() {
                 w.key.clone()
@@ -258,7 +368,7 @@ pub fn review(site: &Site) -> Vec<String> {
     if !armed || ended {
         let text = site
             .path("punch-list")
-            .and_then(|p| fs::read_to_string(p).ok())
+            .and_then(|p| crate::punch_file::read(&p).ok())
             .unwrap_or_default();
         out.extend(
             item_lines(&text)
@@ -303,43 +413,59 @@ mod tests {
     }
 }
 
-/// Bind the open room to `session` of `host`, under the site lock; a room already bound answers
-/// whether it is bound to this session.
+/// Bind the room that waits to `session` of `host`; whether the session is in a room. One already in
+/// a room keeps it, and the room that waits goes.
 #[must_use]
 pub fn bind(site: &Site, session: &str, host: &str) -> bool {
     if session.is_empty() {
         return false;
     }
-    let Some(lock) = site.path("lock") else {
-        return false;
-    };
-    let Some(_held) = crate::lock::PidLock::acquire(&lock, 20) else {
-        return false;
-    };
-    if !is_open(site) {
-        return false;
-    }
-    let current = bound(site);
-    if !current.is_empty() {
-        return current == session;
-    }
-    let file = site.path("plan-room").unwrap_or_default();
-    let third = fs::read_to_string(&file)
-        .ok()
-        .and_then(|t| t.lines().nth(2).map(|l| l.replace('\r', "")))
-        .unwrap_or_default();
-    crate::write::replace(&file, &format!("{session}\n{host}\n{third}\n")).is_ok()
+    change(site, |rooms| {
+        let held = rooms.iter().any(|r| r.conversation == session);
+        if held {
+            rooms.retain(|r| !r.conversation.is_empty());
+        } else if let Some(waits) = rooms.iter_mut().find(|r| r.conversation.is_empty()) {
+            session.clone_into(&mut waits.conversation);
+            host.clone_into(&mut waits.host);
+        } else {
+            return Err(io::Error::other("no plan room waits for a conversation"));
+        }
+        Ok(())
+    })
+    .is_ok()
 }
 
-/// Withdraw a room no conversation bound yet, because `session` is working the shift.
+/// Open a room for `session` of `host`, whose own command entered at the same moment as another
+/// conversation's, which took the room they both found.
 ///
 /// # Errors
-/// The room is bound, or its marker could not be removed.
+/// The marker could not be written.
+pub fn open_beside(site: &Site, session: &str, host: &str) -> io::Result<()> {
+    change(site, |rooms| {
+        if rooms.iter().all(|r| r.conversation != session) {
+            rooms.push(Room {
+                conversation: session.to_owned(),
+                host: host.to_owned(),
+                since: crate::clock::epoch_now().to_string(),
+            });
+        }
+        Ok(())
+    })
+}
+
+/// Withdraw the room no conversation holds yet, because `session` is working the shift.
+///
+/// # Errors
+/// No room waits, or the marker could not be changed.
 pub fn withdraw(site: &Site, session: &str) -> io::Result<()> {
-    if !bound(site).is_empty() {
-        return Err(io::Error::other("the plan room is bound"));
-    }
-    fs::remove_file(site.path("plan-room").unwrap_or_default())?;
+    change(site, |rooms| {
+        let open = rooms.len();
+        rooms.retain(|r| !r.conversation.is_empty());
+        if rooms.len() == open {
+            return Err(io::Error::other("no plan room waits for a conversation"));
+        }
+        Ok(())
+    })?;
     crate::shift_log::append(
         site,
         &format!("plan room not opened: conversation {session} is working the shift"),

@@ -11,7 +11,9 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, PoisonError};
 
-use nightshift_domain::layout::{shift_dir, LAYOUT_VERSION};
+use nightshift_domain::layout::{
+    layout_version, shift_dir, Row as LayoutRow, RowKind, LAYOUT_VERSION,
+};
 use nightshift_domain::punch::{digest, digest_bytes};
 use nightshift_domain::rules::{overlay, scan, Kind, Row};
 use nightshift_domain::state_kind::StateKind;
@@ -172,7 +174,10 @@ pub fn ingest(path: &Path) -> Result<Vec<Row>, String> {
 /// The rows of one of `site`'s rules files. A project on an earlier layout still names some settings
 /// as that version did, until it is moved.
 fn ingest_of(site: &Site, path: &Path) -> Result<Vec<Row>, String> {
-    if kind(site.workspace()) == StateKind::Legacy {
+    let version = layout_version(site.state());
+    let renamed_since = |r: &LayoutRow| r.kind == RowKind::Field && r.since > version;
+    if kind(site.workspace()) == StateKind::Legacy && site.table().rows().iter().any(renamed_since)
+    {
         let current = fs::read_to_string(path)
             .ok()
             .and_then(|text| crate::migrate::current_rules(site.table().rows(), &text));

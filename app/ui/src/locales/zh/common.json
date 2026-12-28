@@ -6,7 +6,7 @@
   },
   "runRefused": "Nightshift 没有执行。{{why}}",
   "errors": {
-    "unauthorized": "这个浏览器还没有登录应用。请用启动应用时终端显示的链接打开它。",
+    "unauthorized": "这个浏览器还没有登录 Nightshift。",
     "forbidden-origin": "这个请求来自另一个网站，应用拒绝了它。",
     "forbidden-host": "应用只响应来自这台电脑本机地址的请求。",
     "not-found": "页面不存在。",
@@ -24,7 +24,6 @@
     "shift-action-failed": "Nightshift 没有执行。原因见运行应用的终端。",
     "shift-file-open": "未归档：此班次有文件正在其他程序中打开。没有移动任何内容。请关闭该文件，然后再次点击“归档”。",
     "folder-untrusted": "智能体只在你信任的文件夹中工作，而这个项目的文件夹还没有被信任。请在开始计划时信任它。",
-    "plan-room-open": "这个项目的计划室还开着，此时无法开始班次。请先离开计划室，再开始计划。",
     "decision-answered": "这个决定已先采用了另一个回答。",
     "plan-changed": "计划的这一部分在打开后已被更改。",
     "line-changed": "等待发送的消息已在另一个窗口中更改。",
@@ -170,13 +169,17 @@
       }
     }
   },
+  "chooseAll": "全选（{{count}} 个）",
   "longText": {
     "more": "全部显示",
     "less": "收起",
     "all": "全部显示（{{count}}）"
   },
   "columns": {
-    "actions": "操作"
+    "actions": "操作",
+    "name": "名称",
+    "created": "创建时间",
+    "updated": "更新时间"
   },
   "confirm": {
     "title": "{{action}}？",
@@ -229,17 +232,19 @@
   },
   "personAt": "{{name}} ({{computer}})",
   "connection": {
+    "copy": "复制",
+    "copied": "已复制",
     "down": {
       "title": "Nightshift 没有在运行",
       "run": "要重新启动它，请在终端里运行：",
       "orAsk": "也可以让智能体打开 Nightshift。这个页面会自动重新连接。",
-      "body": "要重新启动它，请让智能体打开 Nightshift。这个页面会自动重新连接。",
-      "copy": "复制",
-      "copied": "已复制"
+      "body": "要重新启动它，请让智能体打开 Nightshift。这个页面会自动重新连接。"
     },
     "signed-out": {
       "title": "这个浏览器还没有登录",
-      "body": "Nightshift 每次启动都会在终端里显示一个新链接。在这个浏览器中打开它，这个页面就会自动继续。"
+      "run": "要登录，请在终端里运行：",
+      "orAsk": "浏览器会以已登录状态打开。也可以让智能体打开 Nightshift。",
+      "body": "要登录，请让智能体打开 Nightshift。浏览器会以已登录状态打开。"
     }
   },
   "difference": {
@@ -310,5 +315,10 @@
     "body": "有人在编辑器或另一个窗口中更改了它。现在的内容是：",
     "theirs": "采用当前内容",
     "mine": "保留我的内容"
+  },
+  "diagram": {
+    "alt": "图",
+    "open": "以完整大小打开图",
+    "failed": "无法绘制这张图，因此显示它的文本。"
   }
 }

@@ -8,7 +8,7 @@ use nightshift_infra::work_target;
 
 use super::defaults::agent_defaults;
 use super::{folder, list_file, site, PlansError};
-use crate::app::records::{has_extension, text};
+use crate::app::records::{has_extension, list_text};
 
 /// The repositories a person chose for a project that holds several, by name; none for any other.
 #[must_use]
@@ -44,8 +44,6 @@ pub struct StartOptions {
     /// The names `ns start-shift --settings` takes.
     pub settings: Vec<String>,
     pub coordinator: records::RoleSeat,
-    /// The project's plan room is open, and a shift never starts while it is.
-    pub plan_room_open: bool,
     /// The shared rules, and the files of the plan, that others changed since the person's last
     /// start here.
     pub changed: Vec<String>,
@@ -57,7 +55,7 @@ pub struct StartOptions {
 /// The settings folder or the rules cannot be read.
 pub fn start_options(project: &Path, key: &str) -> Result<StartOptions, PlansError> {
     let site = site(project)?;
-    let list = text(&list_file(project, key)?)?.unwrap_or_default();
+    let list = list_text(&list_file(project, key)?)?.unwrap_or_default();
     let mut settings: Vec<String> =
         crate::app::records::file_names(&folder(project, "settings")?, |n| {
             has_extension(n, "json") && !n.starts_with('.')
@@ -83,7 +81,6 @@ pub fn start_options(project: &Path, key: &str) -> Result<StartOptions, PlansErr
         branches,
         settings,
         coordinator,
-        plan_room_open: nightshift_infra::plan_room::is_open(&site),
         changed,
     })
 }

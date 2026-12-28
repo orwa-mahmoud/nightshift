@@ -36,16 +36,16 @@ impl Bench {
     pub fn write(&self, rel: &str, text: &str) {
         let path = self.path(rel);
         fs::create_dir_all(path.parent().expect("a file has a folder")).expect("its folder");
-        fs::write(path, text).expect("the file is written");
+        crate::support::write_record(path, text).expect("the file is written");
     }
 
     pub fn read(&self, rel: &str) -> String {
-        fs::read_to_string(self.path(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
+        crate::support::read_record(self.path(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
     }
 
     /// Make a records folder at `rel`.
     pub fn records(&self, rel: &str) {
-        self.write(&format!("{rel}/state-version"), "4\n");
+        self.write(&format!("{rel}/state-version"), "5\n");
     }
 
     /// Make a repository of `rel` that holds everything in it.

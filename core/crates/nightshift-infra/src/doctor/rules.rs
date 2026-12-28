@@ -304,6 +304,7 @@ fn evidence_rule(name: &str, val: &str) -> Option<(bool, Said, Said)> {
         "receipts.evidence.fileMap"
         | "receipts.evidence.architecture"
         | "receipts.evidence.commands"
+        | "receipts.evidence.ownPictures"
         | "receipts.evidence.review" => (
             matches!(val, "\"off\"" | "\"on\""),
             said!("mustBeOnOff", "must be off or on"),

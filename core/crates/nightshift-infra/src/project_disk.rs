@@ -549,7 +549,7 @@ mod tests {
         for folder in [&inside, &outside] {
             fs::create_dir_all(folder).expect("it is made");
         }
-        fs::write(site.path("state-version").expect("a place"), "4\n").expect("it is written");
+        fs::write(site.path("state-version").expect("a place"), "5\n").expect("it is written");
         assert_eq!(ask_nobody(&site), Known::Unmeasured);
 
         // Two live shifts and a filed one, with one worktree inside the records and one outside.
@@ -590,7 +590,7 @@ mod tests {
         let project = root.join("harbor");
         let site = Site::open(&project, None).expect("the site opens");
         fs::create_dir_all(site.state().root()).expect("the records");
-        fs::write(site.path("state-version").expect("a place"), "4\n").expect("it is written");
+        fs::write(site.path("state-version").expect("a place"), "5\n").expect("it is written");
         let worktree = site.state().root().join("worktrees/night");
         fs::create_dir_all(worktree.join("target/evidence")).expect("the worktree");
         fs::write(worktree.join("Cargo.toml"), "[package]\nname = \"n\"\n").expect("a build file");

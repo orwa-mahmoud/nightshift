@@ -1,6 +1,6 @@
 /*
  * The app draws the list's tools itself, so the table's own toolbar stays out of sight. Every list
- * sits straight on the page: in the table layout the rows sit on one glass panel, and in the cards
+ * sits straight on the page: in the table layout the rows sit on one panel, and in the cards
  * layout each card is its own surface.
  */
 .root {
@@ -14,37 +14,33 @@
   display: none;
 }
 
-.root :global([data-adapttable-part="scroll-box"]:has([data-adapttable-part="table"])) {
-  border-radius: var(--mantine-radius-lg);
-  background: var(--surface-card);
-  backdrop-filter: var(--surface-blur);
-  -webkit-backdrop-filter: var(--surface-blur);
-  border: var(--surface-border);
-  box-shadow: var(--surface-shadow);
-  overflow: auto;
+/* The table and its title stand on one panel, which brings the room round them. */
+.panel .root { padding: 0 !important; }
+
+/* In a section of a page the table stands on the section's own panel. */
+[data-panel] .panel {
+  padding: 0;
+  background: none;
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+/* The column that names a row, the first or the one after its tick box or number. */
+.panel[data-name-at="1"] :global([data-adapttable-part="table"] tbody td:nth-child(1)),
+.panel[data-name-at="2"] :global([data-adapttable-part="table"] tbody td:nth-child(2)),
+.panel[data-name-at="1"] :global([data-adapttable-part="table"] tbody td:nth-child(1) .mantine-Text-root),
+.panel[data-name-at="2"] :global([data-adapttable-part="table"] tbody td:nth-child(2) .mantine-Text-root) {
+  font-weight: 600;
 }
 
 .root :global([data-adapttable-part="table"]) {
   background: transparent;
 }
 
-/* A sortable header draws its name in a button of its own, so the header's type reaches inside it too. */
-.root :global([data-adapttable-part="table"] thead th),
-.root :global([data-adapttable-part="table"] thead th *) {
-  font-size: var(--mantine-font-size-xs);
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--mantine-color-dimmed);
-}
-
 /* A name on two lines leaves the mark beside it its whole size. */
 .root :global([data-adapttable-part="table"] thead th button) { text-align: start; }
 .root :global([data-adapttable-part="table"] thead th button svg) { flex: none; }
-
-.root :global([data-adapttable-part="table"] :is(th, td)) {
-  padding-inline: var(--mantine-spacing-md);
-}
 
 .root :global([data-adapttable-part="table"] tbody tr:last-child td) {
   border-block-end: none;
@@ -98,18 +94,6 @@
   padding: var(--mantine-spacing-md);
 }
 
-/* The title's button stretches over the whole card; the card's other controls stay above it. */
-.cardBody[data-opens="true"] .cardTitle::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-}
-
-.cardBody[data-opens="true"] :is(button, a, input, select, textarea, label, [role="button"], [role="checkbox"], [role="menuitem"]):not(.cardTitle) {
-  position: relative;
-  z-index: 1;
-}
-
 .cardBody[data-opens="true"] {
   cursor: pointer;
 }
@@ -121,6 +105,8 @@
   min-width: 0;
   max-width: 100%;
   text-align: start;
+  /* A button's words cannot be selected unless it says so. */
+  user-select: text;
 }
 
 /* The title is the card's button: the ring goes round the whole card it opens, inside its edge so a scrolling list never clips it. */

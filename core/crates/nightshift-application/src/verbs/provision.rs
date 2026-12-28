@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use super::is_link;
 use nightshift_domain::layout::STATE_FOLDER;
+use nightshift_domain::list_files::{CONTRACT_FILE, ONE_FILE_LIST};
 use nightshift_domain::punch::digest_bytes;
 use nightshift_infra::provision::{self, malformed_reply, Settled, Surface};
 use nightshift_infra::site::Site;
@@ -17,8 +18,9 @@ const PROVISION_USAGE: &str = include_str!("../../usage/provision.txt");
 const RECOVER_USAGE: &str = include_str!("../../usage/provision-recover.txt");
 
 /// The owner's state files, never a write surface.
-const LOCKED: [&str; 8] = [
-    "punch-list.md",
+const LOCKED: [&str; 9] = [
+    CONTRACT_FILE,
+    ONE_FILE_LIST,
     "parking-lot.md",
     "drafting-table.md",
     "work-orders.md",

@@ -43,9 +43,12 @@ done and what remains. The closing paragraph replaces that when the item finishe
 An item that changes a database writes `database.md` in its receipt folder: one table of the
 tables and columns it added, removed, changed or renamed, with types, details and references.
 Nightshift draws the item's `database.svg` from it, and the receipt's Database changes section,
-after Verification, shows that diagram. A new table is green and marked ＋, a removed one red and
+after Verification, shows that diagram. The agent looks at it, and where it does not explain the change
+well, draws its own `database-picture.svg`, shown first with the drawn diagram one link away; Nightshift
+never writes over that file. Set `receipts.evidence.ownPictures` to `off` to always show the drawn one. A new table is green and marked ＋, a removed one red and
 dashed and marked －, a changed one amber and marked ～, and an existing table it relates to is grey
-and dashed, with only its keys. Columns carry the same marks; a rename shows the old name removed
+and dashed, with only its keys. Primary keys, unique columns and
+columns that point at another table are marked `PK`, `UQ` and `FK`. Columns carry the same marks; a rename shows the old name removed
 and the new name added, and a changed column shows the old value beside the new one. Indexes, enum
 values, views and functions are listed under the diagram, and a dropped table or column, a narrowed
 type, or a not-null column added without a default gets a ⚠ line. A data-only migration gets one
@@ -54,7 +57,8 @@ line and no diagram.
 `receipts/database.svg` is the whole shift's net change, drawn from every item's `database.md` each
 time the index is written. The index shows it under the item table and links every receipt with the
 section, marking one whose `database.md` is missing; the clock-out evidence check counts that file
-as missing too. A shift that changes no database has no section anywhere. An owner's receipt
+as missing too. `ns pages` draws them all again, filed
+shifts included. A shift that changes no database has no section anywhere. An owner's receipt
 template decides its own sections.
 
 A decision is its own file, under the shift's `inbox/decisions/`. `ns pages` rebuilds that shift's
@@ -70,11 +74,14 @@ and evidence summary, linked from the top of the index. The
 An item can say what done means as numbered criteria:
 
 ```markdown
-- [ ] **4. Keep the export's heading.** <!-- id: k7q2 -->
-  - Done when:
-    1. The export keeps its heading.
-    2. A reader finds the column by name.
-    3. The old file still opens.
+# 4. Keep the export's heading.
+
+- [ ] Done <!-- id: k7q2 -->
+
+- Done when:
+  1. The export keeps its heading.
+  2. A reader finds the column by name.
+  3. The old file still opens.
 ```
 
 The shift is told how many criteria the item lists when it starts the item, and its receipt opens

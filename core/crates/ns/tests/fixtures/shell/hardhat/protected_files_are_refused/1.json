@@ -15,39 +15,50 @@
   "changes": [
     {
       "root": 0,
-      "dir": ".nightshift/run"
+      "dir": ".home/.config"
+    },
+    {
+      "root": 0,
+      "dir": ".home/.config/nightshift"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/runtime"
+    },
+    {
+      "root": 0,
+      "path": ".home/.config/nightshift/hooks-seen",
+      "bytes": {
+        "text": "claude\t0.68.0\n"
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/runtime/hook-copies",
       "bytes": {
-        "text": "1797086483\tclaude\ts1\t<repo.c>/plugins/nightshift\t<plugin-version>\n"
-      },
-      "keptTime": false
+        "text": "1798406616\tclaude\ts1\t<repo.c>/plugins/nightshift\t0.68.0\n"
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/.shift-lease",
       "bytes": {
-        "text": "s1\nclaude\n1\n\n15876\nSat Dec 12 15:42:57 2026\n"
-      },
-      "keptTime": false
+        "text": "s1\nclaude\n1\n\n9590\nFri Dec 25 05:42:03 2026\n"
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/.shift-session",
       "bytes": {
-        "text": "s1\n\n15876\nSat Dec 12 15:42:57 2026\nclaude\n"
-      },
-      "keptTime": false
+        "text": "s1\n\n9590\nFri Dec 25 05:42:03 2026\nclaude\n"
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/last-rules.json",
       "bytes": {
         "text": "{\"forbiddenCommands\":\"git .*push\",\"toolDeny\":{\"AskUserQuestion\":\"BLOCKED: park the question instead.\",\"WebFetch\":\"\"}}"
-      },
-      "keptTime": false
+      }
     }
   ]
 }

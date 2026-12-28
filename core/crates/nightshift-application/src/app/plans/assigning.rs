@@ -10,7 +10,7 @@ use nightshift_domain::worker_seats::Role;
 use serde_json::{Map, Value};
 
 use super::{base, list_file, object, plan, plans, run, site, PlansError};
-use crate::app::records::text;
+use crate::app::records::list_text;
 
 pub(super) const ROLES: [&str; 3] = ["coordinator", "builder", "reviewer"];
 
@@ -103,7 +103,7 @@ pub fn assign_ids(project: &Path, key: &str) -> Result<Plan, PlansError> {
     let site = site(project)?;
     let _held = site.hold(SHORT_WAIT).ok_or(PlansError::Refused(None))?;
     // Read again under the lock: the list may have changed while the lock was awaited.
-    let Some(markdown) = text(&file)? else {
+    let Some(markdown) = list_text(&file)? else {
         return Err(PlansError::NotFound);
     };
     let need = nightshift_domain::punch::items_without_id(&markdown);
@@ -122,7 +122,7 @@ pub fn assign_ids(project: &Path, key: &str) -> Result<Plan, PlansError> {
             fresh.push(id);
         }
         let next = nightshift_domain::punch::assign_ids(&markdown, &fresh);
-        nightshift_infra::write::replace(&file, &next)
+        nightshift_infra::punch_file::change(&file, &markdown, &next)
             .map_err(|e| PlansError::NotSaved(format!("{}: {e}", file.display())))?;
     }
     plan(project, key)

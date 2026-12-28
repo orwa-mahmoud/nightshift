@@ -1,10 +1,11 @@
 import type { CatalogEntry } from "@contracts/catalogs";
 import { SESSION_PURPOSES } from "@contracts/chat";
 import { NAMESPACES } from "@core/constants";
-import { Button, Group, Stack } from "@mantine/core";
+import { Button, Stack } from "@mantine/core";
 import type { CatalogPlace } from "@shared/catalogs/scopes";
 import { useProjectSession } from "@shared/chat/use-project-session";
 import { Dialog } from "@shared/ui/Dialog";
+import { DialogFooter } from "@shared/ui/DialogFooter";
 import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
 import { ProjectSelect, useChosenProject } from "./ProjectSelect";
@@ -18,15 +19,14 @@ export const HuntDialog = ({ place, entry, onClose, onStarted }: Readonly<{ plac
     <Dialog opened onClose={onClose} title={t("hunt.title", { title: entry.title })} centered data-testid="hunt-dialog">
       <Stack gap="sm">
         <ProjectSelect label={t("dialog.project")} chosen={chosen} />
-        {failure !== null && <StateView state={{ kind: "failed", message: failure }} />}
-        <Group justify="flex-end" gap="xs">
+        <DialogFooter note={failure !== null && <StateView state={{ kind: "failed", message: failure }} />}>
           <Button variant="default" onClick={onClose} disabled={start.isPending}>
             {t("dialog.cancel")}
           </Button>
           <Button disabled={chosen.projectId === null} loading={start.isPending} onClick={() => { start.mutate(t("hunt.message", { key: entry.key }), { onSuccess: onStarted }); }}>
             {t("hunt.go")}
           </Button>
-        </Group>
+        </DialogFooter>
       </Stack>
     </Dialog>
   );

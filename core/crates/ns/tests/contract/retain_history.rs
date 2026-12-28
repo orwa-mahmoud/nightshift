@@ -50,7 +50,7 @@ fn rules(f: &Fixture, retention: &str) {
 
 /// A filed shift `name` with one receipt and its evidence; `open` leaves its item unticked.
 fn shift(f: &Fixture, name: &str, open: bool) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     let run = format!("archive/{name}");
     f.file(
         &format!("{run}/punch-list.md"),
@@ -117,7 +117,7 @@ fn approve(f: &Fixture, p: &Value, rel: &str) -> String {
 }
 
 fn log(f: &Fixture) -> String {
-    std::fs::read_to_string(at(f, "archive/retention-log.md")).unwrap_or_default()
+    crate::support::read_record(at(f, "archive/retention-log.md")).unwrap_or_default()
 }
 
 #[test]
@@ -142,8 +142,13 @@ fn a_preview_writes_nothing_and_shows_each_candidate_with_its_facts() {
     assert_eq!(c["category"], "filedShifts");
     assert_eq!(c["rule"], "archiveDays=30");
     assert_eq!(c["ageFrom"], "name", "a dated folder is as old as its date");
-    assert_eq!(c["bytes"], DONE.len() + RECEIPT.len() + 3);
-    assert_eq!(c["files"], 3);
+    let held: Vec<_> = before
+        .iter()
+        .filter(|(rel, _)| rel.starts_with("archive/2024-01-01/"))
+        .collect();
+    let bytes: usize = held.iter().map(|(_, text)| text.len()).sum();
+    assert_eq!(c["bytes"], bytes);
+    assert_eq!(c["files"], held.len());
     assert_eq!(c["tracked"], false);
     assert_eq!(c["exported"], false);
     assert!(c["collaborators"]
@@ -422,7 +427,7 @@ fn condensed_shifts_are_candidates_without_a_policy_and_only_the_approved_ones_g
     );
     assert_eq!(named(&f, &p["protected"]), ["archive/2024-03-01"]);
     let first = find(&f, &p["candidates"], "archive/2024-01-01");
-    assert_eq!(first["contents"].as_array().map(Vec::len), Some(3));
+    assert_eq!(first["contents"].as_array().map(Vec::len), Some(5));
     assert_eq!(preview(&f)["candidates"], serde_json::json!([]));
     let approved = approve(&f, &p, "archive/2024-01-01");
     let (_, err, code) = ns(&f, &["--condensed", "--apply", "--approve", &approved], &[]);
@@ -722,7 +727,7 @@ fn an_export_verifies_before_it_counts_and_restores_into_a_fresh_clone() {
     let done: Value = serde_json::from_str(&out).unwrap();
     let archive = done["export"]["archive"].as_str().unwrap().to_owned();
     assert_eq!(done["export"]["verified"], true);
-    assert_eq!(done["export"]["files"], 3);
+    assert_eq!(done["export"]["files"], 5);
     assert!(archive.ends_with(".tar.gz") && Path::new(&archive).is_file());
     let left: Vec<String> = std::fs::read_dir(&dir)
         .unwrap()
@@ -734,20 +739,20 @@ fn an_export_verifies_before_it_counts_and_restores_into_a_fresh_clone() {
     assert!(crate::support::spelled(&log(&f)).contains(&format!("exported to {archive_path}")));
 
     let clone = Fixture::new("rh-export-clone");
-    clone.file("state-version", "4\n");
+    clone.file("state-version", "5\n");
     let (out, err, code) = ns(&clone, &["--restore", &archive, "--json"], &[]);
     assert_eq!(code, 0, "{err}");
     let restored: Value = serde_json::from_str(&out).unwrap();
-    assert_eq!(restored["restored"].as_array().unwrap().len(), 3);
+    assert_eq!(restored["restored"].as_array().unwrap().len(), 5);
     assert_eq!(
-        std::fs::read_to_string(at(&clone, "archive/2024-01-01/punch-list.md")).unwrap(),
+        crate::support::read_record(at(&clone, "archive/2024-01-01/punch-list.md")).unwrap(),
         DONE
     );
     assert!(log(&clone).contains("· restored · archive/2024-01-01 · from "));
     let (out, _, code) = ns(&clone, &["--restore", &archive], &[]);
     assert_eq!(code, 0);
     assert!(
-        out.contains("restored 0 of 3") && out.contains("already there, unchanged"),
+        out.contains("restored 0 of 5") && out.contains("already there, unchanged"),
         "{out}"
     );
 }
@@ -772,10 +777,10 @@ fn a_partial_or_altered_export_is_never_trusted() {
 
     // Cut short: the archive no longer has the size it was verified at, and does not restore.
     let bytes = std::fs::read(&archive).unwrap();
-    std::fs::write(&archive, &bytes[..bytes.len() / 2]).unwrap();
+    crate::support::write_record(&archive, &bytes[..bytes.len() / 2]).unwrap();
     assert_eq!(preview(&f)["candidates"][0]["exported"], false);
     let clone = Fixture::new("rh-partial-clone");
-    clone.file("state-version", "4\n");
+    clone.file("state-version", "5\n");
     let (_, err, code) = ns(&clone, &["--restore", &archive], &[]);
     assert_eq!(code, 3, "{err}");
     assert!(
@@ -786,7 +791,7 @@ fn a_partial_or_altered_export_is_never_trusted() {
     // Altered: a file that no longer matches its manifest refuses the whole restore.
     let work = f.project.join("work");
     std::fs::create_dir_all(&work).unwrap();
-    std::fs::write(&archive, &bytes).unwrap();
+    crate::support::write_record(&archive, &bytes).unwrap();
     assert!(Command::new("tar")
         .arg("-xzf")
         .arg(&archive)
@@ -795,7 +800,8 @@ fn a_partial_or_altered_export_is_never_trusted() {
         .status()
         .unwrap()
         .success());
-    std::fs::write(work.join("archive/2024-01-01/punch-list.md"), "forged\n").unwrap();
+    crate::support::write_record(work.join("archive/2024-01-01/punch-list.md"), "forged\n")
+        .unwrap();
     let forged = dir.join("forged.tar.gz");
     assert!(Command::new("tar")
         .arg("-czf")
@@ -987,7 +993,7 @@ fn removal_is_local_and_never_touches_git() {
         "nothing staged"
     );
     assert!(
-        git(&f.project, &["ls-files"]).contains(".nightshift/archive/2024-01-01/punch-list.md"),
+        git(&f.project, &["ls-files"]).contains(".nightshift/archive/2024-01-01/contract.md"),
         "the index still has it: no git rm"
     );
 }
@@ -1003,7 +1009,7 @@ fn raw(f: &Fixture) -> Value {
 const FILED: &str = "archive/2024-01-01-shift-words-in-the-app";
 
 fn with_raw_data(f: &Fixture) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file(&format!("{FILED}/.shift-id"), "0123456789abcdef\n");
     f.file(&format!("{FILED}/punch-list.md"), DONE);
     f.file(
@@ -1127,7 +1133,12 @@ fn raw_data_is_offered_the_biggest_first_and_no_written_record_with_it() {
     assert_eq!(code, 0, "{err}");
     assert!(out.contains("--restore brings it back"), "{out}");
     assert!(!at(&f, &output).exists());
-    for kept in ["punch-list.md", "runtime/shift-log.md", "runtime/events"] {
+    for kept in [
+        "contract.md",
+        "items/01-done-aa11.md",
+        "runtime/shift-log.md",
+        "runtime/events",
+    ] {
         assert!(at(&f, &format!("{FILED}/{kept}")).exists(), "{kept}");
     }
     let (_, err, code) = ns(&f, &["--raw", "--apply", "--approve", &token], &[]);
@@ -1172,7 +1183,8 @@ fn logs_are_offered_without_evidence_or_a_written_record() {
     assert_eq!(code, 0, "{err}");
     assert!(!at(&f, &output).exists());
     for kept in [
-        "punch-list.md",
+        "contract.md",
+        "items/01-done-aa11.md",
         "runtime/shift-log.md",
         "runtime/events",
         "receipts/01-done-aa11.md",

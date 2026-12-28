@@ -1,0 +1,25 @@
+/* The one look of every table in the app, the lists' tables and the small ones inside a page alike. */
+.table {
+  font-variant-numeric: tabular-nums;
+  font-size: var(--mantine-font-size-md);
+}
+
+/* What a cell holds asks for the small size wherever it stands; in a table that is the table's own. */
+.table td { --mantine-font-size-sm: var(--mantine-font-size-md); }
+
+.table :is(th, td) { padding: 12px; }
+.table :is(th, td):first-child { padding-inline-start: 6px; }
+.table :is(th, td):last-child { padding-inline-end: 6px; }
+.table .head { padding-block: 0 10px; }
+
+.head,
+.head * {
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mantine-color-dimmed);
+}
+
+/* Code reads as it is written. */
+.head code { text-transform: none; }

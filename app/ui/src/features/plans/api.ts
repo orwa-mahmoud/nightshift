@@ -55,9 +55,6 @@ export const useBranchProblem = (projectId: string, name: string | null) =>
     enabled: name !== null && name !== "",
   });
 
-/** The person leaves the project's plan room; whether it was open. */
-export const leavePlanRoom = (projectId: string) => sendJson<{ left: boolean }>(fillPath(SHIFT_PATHS.leavePlanRoom, { projectId }), "POST", {});
-
 /** The choices a start is made with: the seat that coordinates (its agent, and the connection, model and effort chosen with it), and the branch and member settings when one is chosen. */
 interface StartChoices {
   readonly seat: StartSeat;

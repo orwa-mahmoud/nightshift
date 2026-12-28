@@ -1,7 +1,22 @@
 # Install
 
-Nightshift installs as a native plugin from this repository's marketplace, with no separate app,
-service, or API key. Install it once, then run [your first shift](../README.md#your-first-shift).
+Run this command and Nightshift opens in your browser. It needs Node 22.22 or later, and no
+account, service or API key of its own:
+
+```bash
+npx nightshift-agents@latest
+```
+
+Then, in the app:
+
+1. **Add Nightshift to each agent, once.** The **Agents** page lists the agents on your computer and says which
+   have Nightshift. **Install Nightshift** runs the agent's own plugin commands in Claude Code, Codex and
+   Antigravity. For Cursor, the page shows the steps to follow inside Cursor. Codex holds a plugin's hooks until
+   you trust them, and the page shows where.
+2. **Add your project's folder** and set it up there.
+3. **Write a plan**, by hand or with an agent, and start [your first shift](../README.md#your-first-shift).
+
+The sections below add the plugin to an agent by hand. The app shows an agent as ready either way.
 
 ## Claude Code
 
@@ -83,8 +98,8 @@ Antigravity.
 
 ## The core
 
-The plugin runs one native program, the Nightshift core, and brings none of it along. Install the
-core once, and again when an update names a newer one:
+The plugin runs one native program, the Nightshift core, and brings none of it along. The command that opens
+the app installs it. Run it once, and again when an update names a newer core:
 
 ```bash
 npx nightshift-agents@latest

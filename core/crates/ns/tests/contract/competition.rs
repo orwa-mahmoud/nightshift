@@ -23,14 +23,14 @@ pub fn shift(name: &str, items: &str) -> Fixture {
 /// and the worktree as its arguments.
 pub fn shift_with(name: &str, items: &str, workers: &[(&str, &str)]) -> Fixture {
     let f = Fixture::new(name);
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     // The slow worker is a script, since a worker's command is its words, not a shell line.
     let slow = f.project.join("slow.sh");
-    fs::write(&slow, "sleep 30\n").expect("the slow worker");
+    crate::support::write_record(&slow, "sleep 30\n").expect("the slow worker");
     let mut more = String::new();
     for (name, script) in workers {
         let file = f.project.join(format!("{name}.sh"));
-        fs::write(&file, script).expect("a worker's script");
+        crate::support::write_record(&file, script).expect("a worker's script");
         write!(
             more,
             ", \"{name}\": {{\"command\": \"sh {} {{prompt}} {{workdir}}\"}}",
@@ -57,8 +57,9 @@ pub fn shift_with(name: &str, items: &str, workers: &[(&str, &str)]) -> Fixture 
         "shifts/night/punch-list.md",
         &format!("# Punch List — night\n\n## Items\n\n{items}"),
     );
-    fs::write(f.project.join(".gitignore"), ".nightshift/\n").expect("an ignore");
-    fs::write(f.project.join("a.txt"), "one\n").expect("a file");
+    crate::support::write_record(f.project.join(".gitignore"), ".nightshift/\n")
+        .expect("an ignore");
+    crate::support::write_record(f.project.join("a.txt"), "one\n").expect("a file");
     for args in [
         vec!["init", "-q", "-b", "main"],
         vec!["add", "a.txt", ".gitignore"],
@@ -137,7 +138,8 @@ fn a_custom_agent_finds_its_project_and_its_shift_for_the_commands_it_is_told_to
         let (out, err, code) = ns(&f, &args);
         assert_eq!(code, 0, "{out}{err}");
         let deadline = Instant::now() + Duration::from_secs(30);
-        let read = |name: &str| fs::read_to_string(f.project.join(name)).unwrap_or_default();
+        let read =
+            |name: &str| crate::support::read_record(f.project.join(name)).unwrap_or_default();
         let site = nightshift_infra::site::Site::open(&f.project, Some("night".to_owned()))
             .expect("the site opens");
         // How it ended is the last thing written of it, after its own ending and the shift's log.
@@ -206,7 +208,7 @@ fn worker_records(f: &Fixture) -> String {
             if path.is_dir() {
                 stack.push(path);
             } else if name.starts_with("worker-") {
-                let text = fs::read_to_string(&path).unwrap_or_default();
+                let text = crate::support::read_record(&path).unwrap_or_default();
                 out.push_str("\n--- ");
                 out.push_str(&path.display().to_string());
                 out.push('\n');
@@ -304,7 +306,8 @@ fn the_verdict_lands_in_the_receipt(f: &Fixture) {
         "{}",
         account.display()
     );
-    fs::write(&account, "# Candidate 2\n\nBuilt it the short way.\n").expect("the account");
+    crate::support::write_record(&account, "# Candidate 2\n\nBuilt it the short way.\n")
+        .expect("the account");
     let base = account
         .parent()
         .and_then(Path::parent)
@@ -313,7 +316,7 @@ fn the_verdict_lands_in_the_receipt(f: &Fixture) {
         .to_string_lossy()
         .into_owned();
     let receipt = receipts(f).join(format!("{base}.md"));
-    fs::write(&receipt, "# 1. Speed up the export.\n\n## Progress\n\nFour candidates made.\n\n<!-- item: 1. Speed up the export. -->\n").expect("the receipt");
+    crate::support::write_record(&receipt, "# 1. Speed up the export.\n\n## Progress\n\nFour candidates made.\n\n<!-- item: 1. Speed up the export. -->\n").expect("the receipt");
 
     let (_, err, code) = competition(f, &["judge", "--candidate", "2"]);
     assert_eq!(code, 1, "a verdict needs its reason: {err}");
@@ -334,7 +337,7 @@ fn the_verdict_lands_in_the_receipt(f: &Fixture) {
         section.starts_with("## Competition\n\nCandidate 2 was taken, by the coordinator, "),
         "{section}"
     );
-    let text = fs::read_to_string(&receipt).expect("the receipt");
+    let text = crate::support::read_record(&receipt).expect("the receipt");
     assert!(text.contains("## Progress\n\nFour candidates made.\n\n## Competition\n\nCandidate 2 was taken, by the coordinator, "), "{text}");
     assert!(
         text.contains("The only one that passes the bench."),
@@ -358,8 +361,8 @@ fn the_verdict_lands_in_the_receipt(f: &Fixture) {
             .ends_with("<!-- item: 1. Speed up the export. -->"),
         "{text}"
     );
-    let record =
-        fs::read_to_string(receipts(f).join(&base).join("competition.md")).expect("the record");
+    let record = crate::support::read_record(receipts(f).join(&base).join("competition.md"))
+        .expect("the record");
     assert!(
         record.contains("- take: 2\n- with: \n- by: the coordinator\n- standing: chosen\n"),
         "{record}"
@@ -534,7 +537,7 @@ fn ended(f: &Fixture, agent: &str) {
                 if path.is_dir() {
                     seen.push(path);
                 } else if entry.file_name() == "worker-result" {
-                    found |= fs::read_to_string(&path)
+                    found |= crate::support::read_record(&path)
                         .is_ok_and(|text| text.lines().any(|l| l.starts_with("exit=")));
                 }
             }

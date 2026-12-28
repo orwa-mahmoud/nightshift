@@ -6,6 +6,8 @@ use std::process::{Command, Output};
 
 use nightshift_domain::nav::without;
 
+mod lists;
+
 struct Place {
     root: PathBuf,
 }
@@ -47,7 +49,7 @@ impl Place {
             std::fs::remove_dir_all(&root).unwrap();
         }
         let place = Self { root };
-        place.file("state-version", "4\n");
+        place.file("state-version", "5\n");
         place.file("archive/old/handover.md", "# Handover\n");
         place
     }
@@ -59,11 +61,11 @@ impl Place {
     fn file(&self, rel: &str, text: &str) {
         let file = self.state().join(rel);
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-        std::fs::write(file, text).unwrap();
+        lists::write_record(file, text).unwrap();
     }
 
     fn read(&self, rel: &str) -> String {
-        std::fs::read_to_string(self.state().join(rel)).unwrap()
+        lists::read_record(self.state().join(rel)).unwrap()
     }
 
     fn command(&self, args: &[&str]) -> Command {
@@ -293,7 +295,8 @@ fn drafts_join_a_plan_that_is_started_for_them_whole_and_linked_both_ways() {
     let draft = place.read(&format!("staging/drafts/{back}"));
     assert!(
         draft.contains("status: planned\n")
-            && draft.contains("plan: [Next week](../../plans/next-week/punch-list.md#"),
+            && draft
+                .contains("plan: [Next week](../../plans/next-week/items/01-test-native-windows-"),
         "{draft}"
     );
     assert_eq!(place.titles(), ["A place for ideas"]);
@@ -301,7 +304,7 @@ fn drafts_join_a_plan_that_is_started_for_them_whole_and_linked_both_ways() {
     let (code, out) = place.ns(&["draft", "plan", &windows, "--plan", "Another"]);
     assert_eq!(code, 1);
     assert!(out.contains("is in [Next week]"), "{out}");
-    assert!(!place.state().join("plans/another/punch-list.md").exists());
+    assert!(!place.state().join("plans/another/contract.md").exists());
 }
 
 #[test]
@@ -388,7 +391,7 @@ fn drafts_go_straight_into_the_run_in_hand_when_asked() {
     );
     assert!(place
         .done(&["draft", "show", &id])
-        .contains("plan: [shift night](../../shifts/night/punch-list.md#"));
+        .contains("plan: [shift night](../../shifts/night/items/01-fix-the-resolver-"));
 }
 
 #[test]

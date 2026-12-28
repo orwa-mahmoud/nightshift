@@ -6,7 +6,7 @@
     "bb22"
   ],
   "stdout": {
-    "text": "## Gates\r\n\nItem gate: `make test`\n- `npm run lint`\n\n- [ ] **2. Next one** — why <!-- id: bb22 -->\n  - Verify: it works\n\n  ```\n  code\n  ```\n"
+    "text": "## Gates\n\nItem gate: `make test`\n- `npm run lint`\n\n- [ ] **2. Next one** — why <!-- id: bb22 -->\n  - Verify: it works\n\n  ```\n  code\n  ```\n"
   },
   "stderr": {
     "text": ""

@@ -34,7 +34,7 @@ fn normal(text: &str) -> String {
 const LIST: &str = "# Punch List — night\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n- [ ] **2. Two.** <!-- id: bb22 -->\n  - [ ] a sub-box\n";
 
 fn armed(f: &Fixture) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("shifts/night/punch-list.md", LIST);
     f.file("shifts/night/runtime/.shift-armed", "");
     f.file("shifts/night/runtime/deadline", "1797000000\n");

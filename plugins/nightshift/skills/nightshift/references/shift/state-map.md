@@ -3,7 +3,7 @@
 What each file under `.nightshift/` holds, who writes it, and where it goes. `ns path <key>` prints where
 one is, and `ns path --list` names every key.
 
-- `shifts/<shift>/punch-list.md` → owner-approved work active in this shift.
+- `shifts/<shift>/contract.md` and `shifts/<shift>/items/` → the punch list: owner-approved work active in this shift.
 - `staging/drafts/<slug>-<id>.md` → one draft or idea: known work for a later shift.
 - `staging/drafting-table.md` → the table of the drafts and ideas still open.
 - `shifts/<shift>/inbox/parking-lot.md` → unresolved owner decisions, as a table of the decision files, plus the default chosen so work continues.
@@ -23,7 +23,8 @@ A plan gets its folder at its first planning session, `plans/<key>/`. Start move
 `archive/<name>/`. Its name comes from the plan's title, unless `shifts.layout` or `archive.layout` says
 otherwise. Inside a shift's folder:
 
-- `punch-list.md`, and `README.md`, the shift's own page;
+- `README.md`, the shift's home page, which links everything below in order;
+- `contract.md` and `items/`, the punch list: what binds the shift, and one file for each item;
 - what the plan brought: `plan-record.md`, `discussion.md`, `decisions/`, `.plan-id`;
 - `receipts/` — what it delivered; `inbox/` — what waits for the owner;
 - `agents/<role>-<item>/` — the record and output of each Builder, Reviewer and Judge;
@@ -34,10 +35,10 @@ A file of one shift is found through `NIGHTSHIFT_SHIFT`, or is that of the only 
 shifts share stays at the top: `rules.json`, `state-version`, the index of decisions, `inbox/`, `staging/`,
 `plans/`, `product/`, `catalogs/`, `schedules/`, `archive/`, and `runtime/` for what belongs to no shift.
 
-This is `state-version` `4`. An older workspace keeps its files elsewhere (`runs/` and `run/` at `3`, the
-top of `.nightshift/` before that). Start refuses one with the migration command: `ns migrate-state`
+This is `state-version` `5`. An older workspace keeps its files elsewhere (contract and items together in
+one `punch-list.md` at `4`, `runs/` and `run/` at `3`, the top of `.nightshift/` before that). Start refuses one with the migration command: `ns migrate-state`
 previews the move, and `--apply` makes it on the owner's yes. When a newer version has changes to make
-within layout `4`, Start names the same command in one line and starts the shift.
+within layout `5`, Start names the same command in one line and starts the shift.
 
 ## Every file, and who writes it
 
@@ -50,8 +51,10 @@ order, the deadline, the policy and the other markers below.
 
 | File | Written by | What to know |
 |---|---|---|
-| `shifts/<shift>/punch-list.md` | The owner; the agent through Plan, Start, Hunt or Quality, and to tick | The contract, the gates and the items. The runtime adds each item's `<!-- id: … -->`. While armed, only boxes change unless the owner asks |
-| `plans/<key>/` | The planning conversation, each item on the owner's yes; `ns plan-new` makes it | `discussion.md` is the plan's notebook and `decisions/<thread>.md` one open question each. A topic closes with ` · captured: punch-list.md` or ` · dropped: <why>` |
+| `shifts/<shift>/contract.md` | The owner; the agent through Plan, Start, Hunt or Quality | The contract, the shift's settings in words and the gates. While armed, it changes only when the owner asks |
+| `shifts/<shift>/items/<NN>-<title>-<id>.md` | The same, and the agent to tick | One item: its title, its box, and all it says. The number is its place; the runtime adds the id, which never changes. `ns pages` puts names and links in order after an edit by hand |
+| `shifts/<shift>/README.md` | Rebuilt, from the files beside it | Home: the contract, then every item in order with its state and its receipt. A waiting plan has the same page |
+| `plans/<key>/` | The planning conversation, each item on the owner's yes; `ns plan-new` makes it | `discussion.md` is the plan's notebook and `decisions/<thread>.md` one open question each. A topic closes with ` · captured: contract.md` or ` · dropped: <why>` |
 | `plans/<key>/plan-record.md` | `ns plan-record` and `ns start-shift` only | One line per action: who, when, and the revision it names |
 | `staging/plan-record.md`, `staging/records/`, `staging/decisions/` | An earlier layout | Planning records outside a plan's folder. Read, never written for a new plan; Archive and `ns repair archive` file those that are proven to be a shift's |
 | `staging/drafts/<slug>-<id>.md` | The owner, in the file, in the app or with `ns draft`; Archive, for the unfinished items of a shift filed for good | A planned or dropped draft keeps its file and its `status` |
@@ -76,7 +79,8 @@ order, the deadline, the policy and the other markers below.
 | `shifts/<shift>/receipts/<NN>-<slug>-<id>/` | The agent; reviews and competitions, by their commands | The item's evidence, `reviews/review-<n>.md`, and the owner's comments |
 | `shifts/<shift>/receipts/<NN>-<slug>-<id>/commands.md` | The runtime, while `receipts.evidence.commands` is on | What ran for the item; the receipt links it |
 | `shifts/<shift>/receipts/README.md` | Rebuilt | The index, with `timeline.svg` |
-| `shifts/<shift>/receipts/architecture.md` | The agent, while `receipts.evidence.architecture` is on | One diagram of what the shift touched |
+| `shifts/<shift>/receipts/architecture.md` | The agent, while `receipts.evidence.architecture` is on | One diagram of what the shift touched, with the agent's own `architecture.svg` beside it when it drew one |
+| `shifts/<shift>/receipts/database.svg`, and one in an item's folder | Rebuilt from each item's `database.md` | The database changes; `database-picture.svg` beside it is the agent's own and is never written over |
 | `shifts/<shift>/receipts/shift-map.md` | Rebuilt at each tick, while `receipts.evidence.fileMap` is on | The files the shift changed |
 | `shifts/<shift>/receipts/morning-<date>-<shiftId>.md` | The clock-out gate, unless the agent wrote the owner's own page first | One per ending |
 
@@ -123,5 +127,5 @@ None is edited by hand, and those of a filed shift go with the filing.
 | `shifts/<shift>/STOP` | A stop-work order, with its reason. Stop writes it; Start clears it |
 | `shifts/<shift>/runtime/.ended` | When the shift ended, and the archive folder claimed for it |
 | `shifts/<shift>/runtime/.pending-filing` | `archive.automatic` is on and this finished shift waits to be filed |
-| `runtime/plan-room` | The plan room is open. Only the owner closes it |
+| `runtime/plan-room` | The open plan rooms, three lines for each planning conversation. Only the owner closes one |
 | Other names beginning with a dot in `runtime/` | Locks, counters and notices the runtime clears itself |

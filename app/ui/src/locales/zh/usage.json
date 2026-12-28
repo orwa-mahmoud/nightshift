@@ -25,16 +25,12 @@
     "outputNote": "由智能体写出"
   },
   "board": {
+    "order": "最长在前",
     "projects": "按项目的工作时长",
     "models": "按模型的工作时长",
     "teammates": "按团队成员的工作时长",
-    "order": "最长在前",
     "share": "与最长的相比",
-    "project": "项目",
-    "model": "模型",
-    "teammate": "团队成员",
-    "shifts": "按班次的工作时长",
-    "shift": "班次"
+    "shifts": "按班次的工作时长"
   },
   "notRecorded": "未记录",
   "modelNotRecorded": "未记录模型",
@@ -63,7 +59,8 @@
     "noTeammate": "没有这个名字的人",
     "pickDays": "请选择开始日期和结束日期。"
   },
-  "nothingYet": "还没有任何记录。班次运行后，此页面会显示其智能体工作了多长时间、用了多少词元。",
+  "nothingYetTitle": "第一个班次之后，这里就有数据了",
+  "nothingYet": "你会看到智能体工作了多长时间、用了多少词元。",
   "noUsage": "此项目还没有记录工作时长或词元。",
   "computer": {
     "list": "每个班次占用的电脑资源",

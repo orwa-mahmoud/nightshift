@@ -28,7 +28,7 @@ pub(super) fn notice(site: &Site) -> String {
     }
     let punch = site
         .path("punch-list")
-        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|p| crate::punch_file::read(&p).ok())
         .unwrap_or_default();
     gone.iter()
         .map(|(agent, said)| {

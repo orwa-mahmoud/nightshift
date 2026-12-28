@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use nightshift_domain::list_files::CONTRACT_FILE;
 use nightshift_domain::migrate::{carried, Record};
 
 use super::moves::{carried_first, under, Moves};
@@ -101,7 +102,10 @@ impl Plan<'_> {
         ) else {
             return false;
         };
-        if !is_plain_file(&self.abs(&list)) {
+        // A teammate's clone may have brought the plan on this layout or on the one before.
+        let brought = |rel: &str| is_plain_file(&self.abs(rel));
+        let first = under(list.rsplit_once('/').map_or("", |(d, _)| d), CONTRACT_FILE);
+        if !brought(&list) && !brought(&first) {
             return false;
         }
         match self.judge(from, &to, &[]) {

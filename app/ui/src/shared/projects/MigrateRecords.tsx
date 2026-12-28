@@ -2,12 +2,13 @@ import { ACTION_KINDS } from "@contracts/catalog";
 import { type MigrateRequest, type MigrateResponse, PROJECT_PATHS, type ProjectSummary } from "@contracts/projects";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { leftToRight } from "@core/direction";
-import { Alert, Button, Code, Group, List, Stack, Text } from "@mantine/core";
+import { Alert, Button, Code, List, Stack, Text } from "@mantine/core";
 import { sendJson } from "@shared/api/client";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { useProjectNames } from "@shared/project-names";
 import { Dialog } from "@shared/ui/Dialog";
+import { DialogFooter } from "@shared/ui/DialogFooter";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useQuery } from "@tanstack/react-query";
@@ -21,7 +22,7 @@ const migrateProject = (request: MigrateRequest) => sendJson<MigrateResponse>(PR
 const Preview = ({ preview }: Readonly<{ preview: MigrateResponse }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
   const [listed, setListed] = useState(false);
-  const counts = (["moves", "settings", "links", "decisions"] as const).filter((kind) => preview[kind] > 0);
+  const counts = (["moves", "lists", "settings", "links", "decisions"] as const).filter((kind) => preview[kind] > 0);
   return (
     <Stack gap="sm">
       {preview.atWork.length > 0 && (
@@ -87,12 +88,11 @@ export const MigrateRecords = ({ project, description, onDone }: Readonly<Props>
           <QueryState isPending={preview.isPending} error={preview.error} hasData={preview.data !== undefined} onRetry={() => void preview.refetch()}>
             {preview.data !== undefined && <Preview preview={preview.data} />}
           </QueryState>
-          {error !== null && <StateView state={{ kind: "failed", message: error }} />}
-          <Group justify="flex-end">
+          <DialogFooter note={error !== null && <StateView state={{ kind: "failed", message: error }} />}>
             {preview.data?.able === false && <Button variant="default" loading={preview.isFetching} onClick={() => void preview.refetch()}>{t("migrate.again")}</Button>}
             <Button variant="default" onClick={() => { setAsking(false); }}>{t("migrate.notNow")}</Button>
             <Button loading={busy !== null} disabled={preview.data?.able !== true} onClick={() => { void click(key, {}).then((ran) => { if (!ran) void preview.refetch(); }); }}>{t("migrate.label")}</Button>
-          </Group>
+          </DialogFooter>
         </Stack>
       </Dialog>
     </>

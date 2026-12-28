@@ -31,7 +31,7 @@ struct Night(Fixture);
 impl Night {
     fn new(name: &str, list: &str) -> Self {
         let f = Fixture::new(name);
-        f.file("state-version", "4\n");
+        f.file("state-version", "5\n");
         f.file("rules.json", RULES);
         f.file("runtime/work-mode", "artifact\n");
         f.file("shifts/night/punch-list.md", list);
@@ -54,7 +54,8 @@ impl Night {
     }
 
     fn text(&self, rel: &str) -> String {
-        fs::read_to_string(self.0.project.join(".nightshift").join(rel)).unwrap_or_default()
+        crate::support::read_record(self.0.project.join(".nightshift").join(rel))
+            .unwrap_or_default()
     }
 
     fn there(&self, rel: &str) -> bool {
@@ -231,7 +232,7 @@ impl Night {
             .path("events")
             .expect("this layout keeps events");
         for log in fs::read_dir(logs).into_iter().flatten().flatten() {
-            let moved = fs::read_to_string(log.path())
+            let moved = crate::support::read_record(log.path())
                 .expect("an event log")
                 .lines()
                 .fold(String::new(), |all, line| {
@@ -241,7 +242,7 @@ impl Night {
                     event["at"] = (at - seconds).into();
                     all + &event.to_string() + "\n"
                 });
-            fs::write(log.path(), moved).expect("the event log");
+            crate::support::write_record(log.path(), moved).expect("the event log");
         }
     }
 

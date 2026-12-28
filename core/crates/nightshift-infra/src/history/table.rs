@@ -24,7 +24,9 @@ fn put(file: &Path, text: &str) -> io::Result<()> {
     write::replace(file, text)
 }
 
-fn filed_indexes(root: &Path) -> Vec<PathBuf> {
+/// Every filed shift's receipts index under the archive.
+#[must_use]
+pub fn filed_indexes(root: &Path) -> Vec<PathBuf> {
     files_below(root)
         .map(|entry| entry.path())
         .filter(|path| path.ends_with("receipts/README.md") && is_plain_file(path))

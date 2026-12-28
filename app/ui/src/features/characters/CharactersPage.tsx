@@ -1,6 +1,7 @@
+import { IconMasksTheater } from "@tabler/icons-react";
 import { type Character, CHARACTER_EXAMPLES } from "@contracts/characters";
 import { NAMESPACES } from "@core/constants";
-import { Stack, Text } from "@mantine/core";
+import { Alert, Stack } from "@mantine/core";
 import { Dialog } from "@shared/ui/Dialog";
 import { useAgentTitle } from "@shared/agents/use-agents";
 import { useCharacters } from "@shared/characters/api";
@@ -60,19 +61,18 @@ export const CharactersPage = () => {
     <QueryState isPending={characters.isPending} error={characters.error} hasData={response !== undefined} onRetry={() => void characters.refetch()}>
       {response !== undefined && (
         <Stack gap="lg">
-          <PageHeading name={t("title")} trail={trail} />
-          <Text size="sm">{t("intro")}</Text>
+          <PageHeading name={t("title")} trail={trail} info={t("intro")} />
           {plain && (
-            <Text size="sm" c="dimmed" role="status" data-testid="plain-notice">
+            <Alert color="gray" variant="light" role="status" data-testid="plain-notice">
               {t("plainNotice")}
-            </Text>
+            </Alert>
           )}
           <PagePrimary label={t("new.blank")} onClick={() => { setEditing({ kind: "new", draft: EMPTY_DRAFT }); }} />
           {EXAMPLE_KEYS.map((key) => (
             <PageAction key={key} group={t("new.fromExample")} label={t(`examples.${key}.name`)} onClick={() => { fromExample(key); }} />
           ))}
           {response.characters.length === 0 ? (
-            <StateView state={{ kind: "empty", message: t("list.empty"), action: { label: t("new.blank"), onClick: () => { setEditing({ kind: "new", draft: EMPTY_DRAFT }); } } }} />
+            <StateView state={{ kind: "empty", icon: IconMasksTheater, title: t("list.emptyTitle"), message: t("list.empty"), action: { label: t("new.blank"), onClick: () => { setEditing({ kind: "new", draft: EMPTY_DRAFT }); } } }} />
           ) : (
             <CharacterList characters={response.characters} changes={changes} onEdit={edit} onWork={setWorkOf} />
           )}

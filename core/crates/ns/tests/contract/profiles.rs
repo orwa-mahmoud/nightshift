@@ -10,7 +10,7 @@ const RULES: &str = r#"{"forbiddenCommands":"git tag","shift":{"verificationProf
 
 fn project(name: &str) -> Fixture {
     let f = Fixture::new(name);
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("rules.json", RULES);
     f
 }
@@ -62,7 +62,7 @@ fn new_plan(f: &Fixture, name: &str, rest: &[&str]) -> String {
         ".nightshift/plans/{}/punch-list.md",
         name.to_lowercase()
     ));
-    std::fs::read_to_string(list).expect("the plan's list")
+    crate::support::read_record(list).expect("the plan's list")
 }
 
 #[test]
@@ -182,7 +182,8 @@ fn what_a_profile_keeps_from_the_agent_joins_what_the_project_keeps() {
 fn a_profile_whose_pattern_the_guard_cannot_read_is_not_saved() {
     let f = project("profile-bad-pattern");
     let text = f.project.join("bad.md");
-    std::fs::write(&text, "# Bad\n\nCommands it may not run: `git (push`\n").expect("written");
+    crate::support::write_record(&text, "# Bad\n\nCommands it may not run: `git (push`\n")
+        .expect("written");
     let folder = f.project.display().to_string();
     let file = text.display().to_string();
     let (out, err, code) = native(
@@ -229,7 +230,7 @@ fn a_waiting_plan_takes_the_checks_of_the_profile_it_is_given_and_keeps_its_own(
             "plan-settings",
             &["--plan", name, "--profile", "careful"],
         );
-        let list = std::fs::read_to_string(
+        let list = crate::support::read_record(
             f.project
                 .join(format!(".nightshift/plans/{name}/punch-list.md")),
         )
@@ -300,7 +301,7 @@ fn a_start_says_what_the_shift_may_do_and_who_says_so_and_the_shift_runs_that_wa
         let shift = std::fs::read_dir(f.project.join(".nightshift/shifts"))
             .expect("the shifts")
             .filter_map(Result::ok)
-            .find(|e| e.path().join("punch-list.md").is_file())
+            .find(|e| crate::support::has_record(e.path().join("punch-list.md")))
             .expect("the shift")
             .file_name();
         let shift = shift.to_string_lossy();

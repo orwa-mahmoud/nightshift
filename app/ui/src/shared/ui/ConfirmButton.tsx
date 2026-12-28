@@ -1,5 +1,6 @@
-import { Button, type ButtonProps, Group, type ModalProps, Stack, Text } from "@mantine/core";
+import { Button, type ButtonProps, type ModalProps, Stack, Text } from "@mantine/core";
 import { Dialog } from "./Dialog";
+import { DialogFooter } from "./DialogFooter";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -8,6 +9,8 @@ interface DialogProps {
   readonly title: string;
   /** What will happen, when there is more to say than that it cannot be undone. */
   readonly body?: ReactNode;
+  /** What stays beside the buttons while a long body scrolls. */
+  readonly foot?: ReactNode;
   /** The words on the button that does it. */
   readonly action: string;
   /** Whether it can be done yet; false while the body still asks for something. */
@@ -20,7 +23,7 @@ interface DialogProps {
 }
 
 /** Asks once before something that cannot be taken back, or that stops work: the same question, in the same place, everywhere. */
-export const ConfirmDialog = ({ opened, title, body, action, ready = true, size, onClose, onConfirm }: Readonly<DialogProps>) => {
+export const ConfirmDialog = ({ opened, title, body, foot, action, ready = true, size, onClose, onConfirm }: Readonly<DialogProps>) => {
   const { t } = useTranslation();
   return (
     <Dialog opened={opened} onClose={() => { onClose(); }} title={title} {...(size === undefined ? {} : { size })}>
@@ -28,7 +31,7 @@ export const ConfirmDialog = ({ opened, title, body, action, ready = true, size,
         <Text component="div" size="sm">
           {body ?? t("confirm.irreversible")}
         </Text>
-        <Group justify="flex-end" gap="xs">
+        <DialogFooter note={foot}>
           <Button variant="default" onClick={() => { onClose(); }}>
             {t("actions.cancel")}
           </Button>
@@ -44,7 +47,7 @@ export const ConfirmDialog = ({ opened, title, body, action, ready = true, size,
           >
             {action}
           </Button>
-        </Group>
+        </DialogFooter>
       </Stack>
     </Dialog>
   );

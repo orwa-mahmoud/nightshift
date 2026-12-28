@@ -49,7 +49,7 @@ const PUNCH: &str = "# Punch List — night\n\n## Items\n\n- [x] **1. Done one.*
 
 /// An armed run owned by conversation `s1`, its ticked item already marked.
 fn armed(f: &Fixture) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("rules.json", RULES);
     f.file("shifts/night/punch-list.md", PUNCH);
     f.file("shifts/night/runtime/.shift-armed", "");
@@ -80,7 +80,7 @@ fn the_gate_holds_open_work_and_releases_the_rest() {
     let env = claude;
     compare_hook(
         "gate-unarmed",
-        |f| f.file("state-version", "4\n"),
+        |f| f.file("state-version", "5\n"),
         &gate("claude", S1, &env),
         &normal,
     );
@@ -442,9 +442,9 @@ fn a_coordinator_that_only_directs_waits_while_its_builders_are_all_it_may_have(
     let started = |name: &str, lines: &str| {
         let f = helped(name, FREE);
         let list = f.project.join(".nightshift/shifts/night/punch-list.md");
-        let text = std::fs::read_to_string(&list).expect("the list");
+        let text = crate::support::read_record(&list).expect("the list");
         let with = text.replacen("## Items", &format!("{}## Items", shift(lines)), 1);
-        std::fs::write(&list, with).expect("the list is written");
+        crate::support::write_record(&list, with).expect("the list is written");
         f
     };
     let one = "- Builders: at most 1 at once";
@@ -711,6 +711,23 @@ fn a_done_shift_ends_only_once_its_ticked_items_closing_records_are_there() {
     }
 }
 
+/// What the owner wrote after the shift's last tool call is heard before the shift ends: the stop is
+/// held once with the words, and the next one ends it.
+#[test]
+fn a_done_shift_hears_the_owners_last_message_before_it_ends() {
+    let f = Fixture::new("gate-last-message");
+    done_shift(&f, case("both-settings-off"), &one_ticked());
+    f.file(
+        "shifts/night/inbox/messages.md",
+        "# Messages\n\n## Owner · 2026-12-28 03:00:00 (UTC+04:00)\n\nUse the second store.\n",
+    );
+    let held = stop_answer(&f).expect("the stop is held");
+    assert!(held.contains("Use the second store."), "{held}");
+    assert!(!ended(&f));
+    assert_eq!(stop_answer(&f), None);
+    assert!(ended(&f));
+}
+
 /// A copy of the shift's folder, made while it was at work, never holds the conversation of the
 /// shift that ended; another shift of the same conversation still does.
 #[test]
@@ -756,11 +773,12 @@ fn a_done_shift_whose_records_cannot_be_read_as_text_ends() {
 fn a_shift_whose_list_is_damaged_is_held_and_told_which_line() {
     let f = Fixture::new("gate-damaged-list");
     done_shift(&f, written(), &one_ticked());
-    let list = f.project.join(".nightshift/shifts/night/punch-list.md");
-    let mut bytes = one_ticked().into_bytes();
+    let list = f.project.join(".nightshift/shifts/night/contract.md");
+    let item = nightshift_infra::punch_file::files(&list).remove(1);
+    let mut bytes = std::fs::read(&item).expect("the item's file");
     let line = bytes.split(|b| *b == b'\n').count();
     bytes.push(0xe2);
-    std::fs::write(list, bytes).expect("the damaged list");
+    std::fs::write(item, bytes).expect("the damaged list");
     let held = stop_answer(&f).expect("the shift is held");
     assert!(
         held.contains(&format!("line {line} holds bytes that are not UTF-8")),

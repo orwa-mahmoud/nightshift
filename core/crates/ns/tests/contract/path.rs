@@ -9,11 +9,11 @@ fn path_matches_the_shell_runtime_on_every_layout() {
     legacy.file("punch-list.md", "# Punch List\n");
 
     let one = Fixture::new("one-run");
-    one.file("state-version", "4\n");
+    one.file("state-version", "5\n");
     one.file("shifts/night/punch-list.md", "# Punch List — night\n");
 
     let several = Fixture::new("several");
-    several.file("state-version", "4\n");
+    several.file("state-version", "5\n");
     several.file("shifts/night/punch-list.md", "x\n");
     several.file("shifts/day/punch-list.md", "x\n");
     several.file(
@@ -55,7 +55,7 @@ fn path_refuses_a_link_it_cannot_trust_as_the_shell_does() {
 #[test]
 fn the_only_shift_is_meant_while_its_agents_work_and_none_is_once_there_are_two() {
     let f = Fixture::new("path-agents");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("shifts/night/punch-list.md", "# Punch List — night\n");
     f.file(
         "shifts/night/agents/builder-ab12/runtime/agent",
@@ -74,7 +74,7 @@ fn the_only_shift_is_meant_while_its_agents_work_and_none_is_once_there_are_two(
     let (out, _, code) = path();
     assert_eq!(code, 0);
     assert!(
-        out.ends_with(".nightshift/shifts/night/punch-list.md\n"),
+        out.ends_with(".nightshift/shifts/night/contract.md\n"),
         "{out}"
     );
     f.file("shifts/day/punch-list.md", "# Punch List — day\n");

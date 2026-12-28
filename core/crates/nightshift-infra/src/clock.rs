@@ -1,6 +1,7 @@
 //! Times as a person at this computer reads them: local date and time with the computer's own UTC
 //! offset, `2026-10-08 07:12 (UTC+04:00)`. Fields a program reads back keep UTC epochs.
 
+use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use chrono::{DateTime, Local, TimeZone};
@@ -197,6 +198,12 @@ pub fn utc_moment_at(seconds: i64) -> Option<String> {
 pub fn epoch_of(time: SystemTime) -> Option<i64> {
     let since = time.duration_since(UNIX_EPOCH).ok()?;
     i64::try_from(since.as_secs()).ok()
+}
+
+/// When `file` last changed, as a UNIX epoch; `None` when its folder does not say.
+#[must_use]
+pub fn changed_at(file: &Path) -> Option<i64> {
+    epoch_of(std::fs::metadata(file).ok()?.modified().ok()?)
 }
 
 /// The UTC moment to the millisecond, `2026-12-06T05:00:00.000Z`: how the app stamps a chat's

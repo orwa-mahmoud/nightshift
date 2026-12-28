@@ -57,7 +57,7 @@ impl Shift {
 
     fn with(name: &str, rules: &str) -> Self {
         let f = Fixture::new(&format!("progress-{name}"));
-        f.file("state-version", "4\n");
+        f.file("state-version", "5\n");
         f.file("rules.json", rules);
         f.file("shifts/night/punch-list.md", LIST);
         f.file("shifts/night/runtime/.shift-armed", "");
@@ -112,7 +112,8 @@ impl Shift {
     }
 
     fn read(&self, rel: &str) -> String {
-        fs::read_to_string(self.f.project.join(".nightshift").join(rel)).unwrap_or_default()
+        crate::support::read_record(self.f.project.join(".nightshift").join(rel))
+            .unwrap_or_default()
     }
 
     fn append(&self, rel: &str, text: &str) {

@@ -8,7 +8,7 @@
     "night"
   ],
   "stdout": {
-    "text": "wrote .nightshift/plans/night-work/punch-list.md\n"
+    "text": "wrote .nightshift/plans/night-work/contract.md\n"
   },
   "stderr": {
     "text": ""
@@ -25,24 +25,78 @@
     },
     {
       "root": 0,
+      "dir": ".nightshift/plans/night-work/items"
+    },
+    {
+      "root": 0,
       "path": ".nightshift/plans/night-work/.plan-id",
       "bytes": {
-        "text": "id=e68d2d71c16a69ad\n"
+        "text": "id=2c9b6a8f02f5a14f\ncreated=2026-12-27T22:07:39Z\n"
       }
     },
     {
       "root": 0,
-      "path": ".nightshift/plans/night-work/punch-list.md",
+      "path": ".nightshift/plans/night-work/README.md",
       "bytes": {
-        "text": "# Punch List — Night work\n\n## Shift contract\n\nBe careful.\n\n## Items\n\n- [ ] **2. Open one.** <!-- id: bb22 -->\n  - [link](../../shifts/night/x.md)\n- [ ] **4. Open two.** <!-- id: dd44 -->\n\n## Notes\n\nAfter the items.\n"
+        "text": "# Night work\n\n- Items: 0 done, 2 total\n\n[Contract](contract.md): the rules, the settings and the gates.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [2. Open one.](items/01-open-one-bb22.md) | open |  |\n| [4. Open two.](items/02-open-two-dd44.md) | open |  |\n"
       }
     },
     {
       "root": 0,
-      "path": ".nightshift/shifts/night/punch-list.md",
+      "path": ".nightshift/plans/night-work/contract.md",
       "bytes": {
-        "text": "# Punch List — Night work\n\n## Shift contract\n\nBe careful.\n\n## Items\n\n- [x] **1. Done.** <!-- id: aa11 -->\n  - a note\n- [-] **3. Stopped.** <!-- id: cc33 -->\n\n## Notes\n\nAfter the items.\n"
+        "text": "# Punch List — Night work\n\n<!-- nightshift:nav -->\n[Home](README.md) · [First item: 2. Open one.](items/01-open-one-bb22.md)\n<!-- /nightshift:nav -->\n\n## Shift contract\n\nBe careful.\n\n## Notes\n\nAfter the items.\n"
       }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/plans/night-work/items/01-open-one-bb22.md",
+      "bytes": {
+        "text": "# 2. Open one.\n\n<!-- nightshift:nav -->\n[Home](../README.md) · [Contract](../contract.md) · [4. Open two. →](02-open-two-dd44.md)\n<!-- /nightshift:nav -->\n\n- [ ] Done <!-- id: bb22 -->\n\n- [link](../../../shifts/night/x.md)\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/plans/night-work/items/02-open-two-dd44.md",
+      "bytes": {
+        "text": "# 4. Open two.\n\n<!-- nightshift:nav -->\n[Home](../README.md) · [Contract](../contract.md) · [← 2. Open one.](01-open-one-bb22.md)\n<!-- /nightshift:nav -->\n\n- [ ] Done <!-- id: dd44 -->\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/README.md",
+      "bytes": {
+        "text": "# Night work\n\n- Items: 1 done, 2 total\n\n[Contract](contract.md): the rules, the settings and the gates.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [1. Done.](items/01-done-aa11.md) | done |  |\n| [3. Stopped.](items/02-stopped-cc33.md) | stopped |  |\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/items/01-done-aa11.md",
+      "bytes": {
+        "text": "# 1. Done.\n\n<!-- nightshift:nav -->\n[Home](../README.md) · [Contract](../contract.md) · [3. Stopped. →](02-stopped-cc33.md)\n<!-- /nightshift:nav -->\n\n- [x] Done <!-- id: aa11 -->\n\n- a note\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/items/02-stopped-cc33.md",
+      "bytes": {
+        "text": "# 3. Stopped.\n\n<!-- nightshift:nav -->\n[Home](../README.md) · [Contract](../contract.md) · [← 1. Done.](01-done-aa11.md)\n<!-- /nightshift:nav -->\n\n- [-] Stopped <!-- id: cc33 -->\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/items/02-open-one-bb22.md",
+      "removed": true
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/items/03-stopped-cc33.md",
+      "removed": true
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/items/04-open-two-dd44.md",
+      "removed": true
     }
   ]
 }

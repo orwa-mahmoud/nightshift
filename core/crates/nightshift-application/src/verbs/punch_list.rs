@@ -2,7 +2,6 @@
 //! the settings the shift works under now.
 
 use std::fmt::Display;
-use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -89,7 +88,7 @@ fn read(project: &Path, shift: Option<String>) -> Result<(Site, String), u8> {
     let punch = site.path("punch-list").unwrap_or_default();
     let shown = punch.display();
     let text = is_plain_file(&punch)
-        .then(|| fs::read_to_string(&punch).ok())
+        .then(|| nightshift_infra::punch_file::read(&punch).ok())
         .flatten();
     match text {
         Some(text) => Ok((site, text)),

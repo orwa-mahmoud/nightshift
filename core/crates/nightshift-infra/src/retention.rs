@@ -17,6 +17,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::layout::{shifts, STATE_FOLDER};
+use nightshift_domain::list_files::{CONTRACT_FILE, ONE_FILE_LIST};
 use nightshift_domain::punch::count_boxes;
 use nightshift_domain::retention::{self as rules, Category, Item, LogLine, Logged, LOG_FILE};
 
@@ -65,7 +66,7 @@ pub fn armed_shift(site: &Site) -> Option<String> {
 /// Whether the plain file `list` holds an open box; one that cannot be read is taken to hold one,
 /// so nothing is removed on a guess.
 fn holds_open_box(list: &Path) -> bool {
-    match crate::record_files::text(list) {
+    match crate::punch_file::shown_if_there(list) {
         Ok(text) => text.is_some_and(|t| count_boxes(&t, ' ') > 0),
         Err(e) => {
             eprintln!("retain-history: {} cannot be read: {e}", list.display());
@@ -87,7 +88,7 @@ pub fn has_open_work(dir: &Path) -> bool {
     if is_plain_file(&dir.join(".shift-id")) {
         return false;
     }
-    ["punch-list.md", "shipped.md"]
+    [CONTRACT_FILE, ONE_FILE_LIST, "shipped.md"]
         .iter()
         .any(|name| holds_open_box(&dir.join(name)))
 }
@@ -133,9 +134,12 @@ fn filed_name(dir: &Path, name: &str) -> bool {
     }
     let claimed = |shift: &Path| is_plain_file(&shift.join(".shift-id"));
     claimed(dir)
-        || grouped_shifts(dir)
-            .iter()
-            .any(|shift| claimed(shift) || is_plain_file(&shift.join("punch-list.md")))
+        || grouped_shifts(dir).iter().any(|shift| {
+            claimed(shift)
+                || [CONTRACT_FILE, ONE_FILE_LIST]
+                    .iter()
+                    .any(|list| is_plain_file(&shift.join(list)))
+        })
 }
 
 /// Why retention keeps an item a policy would expire.

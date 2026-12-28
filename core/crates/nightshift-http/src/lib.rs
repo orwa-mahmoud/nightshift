@@ -27,8 +27,10 @@ use nightshift_application::app::schedules::Scheduler;
 use nightshift_application::app::skills::Skills;
 use nightshift_application::app::{catalog, connectors, contract, find, plans, projects, settings};
 use nightshift_domain::fits::{titled, PLAN};
+use nightshift_domain::state_kind::StateKind;
 use nightshift_infra::migrate;
 use nightshift_infra::site::Site;
+use nightshift_infra::state_dir;
 use nightshift_infra::workspace::{self, WorkspaceError};
 use tiny_http::{Request, Server};
 
@@ -78,7 +80,7 @@ const USAGE_EXIT: u8 = 2;
 
 fn help() -> String {
     format!(
-        "Usage: ns ui [--project <folder>] [--plan <name>] [--port <number>] [--no-open]\n             [--screens <version>] [--list-screens] [--isolated | --schedules]\n\nOpens the Nightshift app in your browser, at the project of this folder when it holds one.\nOne app serves all your projects: when it is running already, this opens that one.\nOpening a page starts no work.\nAn agent on the same computer uses the catalog over MCP at {}, with the\nheader {} and the key the command prints.\n\n  --project <folder>\n                   open this project; a project not in the app yet is added to its list\n  --plan <name>    open this waiting plan of the project\n  --port <number>  the first port to try (the next free one is used when it is taken)\n  --no-open        print the link without opening the browser\n  --screens <version>\n                   serve that installed version of the screens for this start, over the\n                   pinned one and the newest that fits this core\n  --list-screens   print the installed screens and the ones this core serves, then exit\n  --isolated       start an app of its own beside the one that is running, which later starts\n                   do not find and which leaves your schedules alone; for tests\n  --schedules      an isolated app that runs your schedules while no other app does\n  --help           show this help\n",
+        "Usage: ns ui [--project <folder>] [--plan <name>] [--port <number>] [--no-open]\n             [--screens <version>] [--list-screens] [--isolated | --schedules]\n\nOpens the Nightshift app in your browser, at your projects, or at the one you name.\nOne app serves all your projects: when it is running already, this opens that one.\nOpening a page starts no work.\nAn agent on the same computer uses the catalog over MCP at {}, with the\nheader {} and the key the command prints.\n\n  --project <folder>\n                   open this project; a project not in the app yet is added to its list\n  --plan <name>    open this waiting plan of the project named, or of\n                   this folder's\n  --port <number>  the first port to try (the next free one is used when it is taken)\n  --no-open        print the link without opening the browser\n  --screens <version>\n                   serve that installed version of the screens for this start, over the\n                   pinned one and the newest that fits this core\n  --list-screens   print the installed screens and the ones this core serves, then exit\n  --isolated       start an app of its own beside the one that is running, which later starts\n                   do not find and which leaves your schedules alone; for tests\n  --schedules      an isolated app that runs your schedules while no other app does\n  --help           show this help\n",
         contract::text("CATALOG_MCP_PATH"),
         contract::value("AUTH", "headerName")
     )
@@ -220,29 +222,25 @@ fn print_screens(screens: Option<&str>) -> u8 {
     }
 }
 
-/// The page a start opens: the waiting plan asked for, the project of the folder asked for or of the
-/// one it was run in, else the app's first page. A project the app does not list yet is listed, so
+/// The page a start opens: the waiting plan asked for, of the project named or of the folder it was run
+/// in, or the project named; else the app's first page, whatever folder it was run in. A project the app does not list yet is listed, so
 /// its page is there.
 fn page_to_open(options: &Options) -> Result<String, String> {
-    let home = || Ok("/".to_owned());
     let folder = match options.project {
         Some(named) => PathBuf::from(named),
-        // A start of its own, such as a test's, opens what it is told and nothing around it.
-        None if options.server != Own::Shared => return home(),
+        None if options.plan.is_none() => return Ok("/".to_owned()),
         None => std::env::current_dir().map_err(|e| format!("this folder cannot be read: {e}"))?,
     };
     let held = match workspace::folders(&folder) {
-        Ok(found) => found.records.is_dir().then_some(found.workspace),
+        Ok(found) => {
+            (state_dir::kind_of(&found.records) != StateKind::Absent).then_some(found.workspace)
+        }
         Err(WorkspaceError::Project(_)) => None,
         // Its page says why its records folder cannot be used, and puts it right.
         Err(_) => nightshift_infra::paths::resolved(&folder).ok(),
     };
     let Some(root) = held else {
-        return if options.project.is_some() || options.plan.is_some() {
-            Err(format!("{} holds no Nightshift project", folder.display()))
-        } else {
-            home()
-        };
+        return Err(format!("{} holds no Nightshift project", folder.display()));
     };
     let path = root.to_string_lossy();
     let project = if let Some(project) = projects::at(&path)? {

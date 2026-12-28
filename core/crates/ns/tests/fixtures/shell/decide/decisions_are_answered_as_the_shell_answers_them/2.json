@@ -42,7 +42,14 @@
       "root": 0,
       "path": ".nightshift/shifts/night/inbox/decisions/rename-ss33.md",
       "bytes": {
-        "text": "---\nkind: decision\nrun: night\nstatus: ignored\ncreated: 2026-12-10 09:00 (UTC+04:00)\nby: Bo\nanswered: 2026-12-12 01:17 (UTC+04:00)\n---\n# Rename the flag?\n\n<!-- nightshift:nav -->\n[Index](../../../../decisions.md)\n<!-- /nightshift:nav -->\n\nSome context.\n\n## Answer\n\nignored by Bo\n"
+        "text": "---\nkind: decision\nrun: night\nstatus: ignored\ncreated: 2026-12-10 09:00 (UTC+04:00)\nby: Bo\nanswered: 2026-12-12 03:12 (UTC+04:00)\n---\n# Rename the flag?\n\n<!-- nightshift:nav -->\n[Index](../../../../decisions.md)\n<!-- /nightshift:nav -->\n\nSome context.\n\n## Answer\n\nignored by Bo\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/inbox/messages.md",
+      "bytes": {
+        "text": "# Messages\n\n## Owner · 2026-12-12 03:12:09 (UTC+04:00)\n\nAnswer to the decision 'Which database?' (qq11): approved. Your default stands: there is nothing to rework.\n\n## Owner · 2026-12-12 03:12:09 (UTC+04:00)\n\nAnswer to the decision 'Ship it?' (rr22): rejected. Not this week. This answer came after the default was applied: it is a follow-up. Rework what the default touched where the answer differs, and say so in the item's receipt.\n\n## Owner · 2026-12-12 03:12:10 (UTC+04:00)\n\nAnswer to the decision 'Rename the flag?' (ss33): ignored. Your default stands: there is nothing to rework.\n"
       }
     },
     {

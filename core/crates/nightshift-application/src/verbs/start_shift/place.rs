@@ -29,7 +29,7 @@ pub(super) fn place(r: &Run) -> Result<(), u8> {
     let text = r
         .site
         .path("punch-list")
-        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|p| nightshift_infra::punch_file::read(&p).ok())
         .unwrap_or_default();
     own_rules(r, &text)
 }
@@ -62,12 +62,18 @@ fn place_punch_list(r: &Run) -> Result<(), u8> {
     if let Some(from) = &r.moved_from {
         let active = rendered(r, from);
         if active != r.snapshot {
-            nightshift_infra::write::replace(&punch, &active).map_err(|e| {
+            nightshift_infra::punch_file::change(&punch, &r.snapshot, &active).map_err(|e| {
                 crate::verbs::refuse(
                     &format!("punch-list could not write {name}: {e}"),
                     Some(&crate::verbs::write_again(&r.site)),
                 )
             })?;
+        }
+        // A plan written by hand starts with its items' names and links in order.
+        if let Err(e) = nightshift_infra::punch_file::tidy(&punch) {
+            eprintln!(
+                "start-shift: the links between the items were not written; run ns pages: {e}"
+            );
         }
         ok(&format!("punch-list the plan is active as {name}"));
         return Ok(());
@@ -93,7 +99,7 @@ pub(super) fn list_in_place(r: &Run) -> Result<(), u8> {
             Some(damage.repair),
         ));
     }
-    let held = fs::read_to_string(&punch).unwrap_or_default();
+    let held = nightshift_infra::punch_file::read(&punch).unwrap_or_default();
     if is_plain_file(&punch) && slug(&shift_name(&held)) == r.key {
         return Ok(());
     }

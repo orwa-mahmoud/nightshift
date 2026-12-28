@@ -1,7 +1,7 @@
 {
   "table": "Open findings",
-  "about": "Things shifts noticed and did not fix. Close the ones that are settled, or keep one for later as a draft.",
-  "empty": "No finding is open. When a shift notices something it does not fix, it leaves it here for you.",
+  "emptyTitle": "No loose ends",
+  "empty": "When a shift notices something it does not fix, it leaves it here for you.",
   "project": "Carried over from a finished shift",
   "found": "Found {{when}}",
   "kept": "Kept as a draft, linked to its log.",
@@ -9,10 +9,8 @@
   "seeDrafts": "See the drafts",
   "columns": {
     "pick": "Choose",
-    "finding": "Finding",
     "evidence": "What was seen",
-    "shift": "Shift and item",
-    "day": "Found"
+    "shift": "Shift and item"
   },
   "actions": {
     "close": "Close",

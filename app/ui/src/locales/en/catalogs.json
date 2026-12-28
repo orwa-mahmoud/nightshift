@@ -254,7 +254,7 @@
   "sort": {
     "order": "As ordered",
     "label": "Order",
-    "name": "By name",
+    "name": "Name",
     "source": "Yours and the team's first"
   },
   "editor": {

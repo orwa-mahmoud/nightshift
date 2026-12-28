@@ -77,7 +77,7 @@ fn the_archive_root_matches_the_shell() {
     ];
     for (name, rules, policy, ended) in cases {
         let site = Fixture::new(&format!("archive-{name}"));
-        site.file("state-version", "4\n");
+        site.file("state-version", "5\n");
         site.file("shifts/night/punch-list.md", "# Punch List\n");
         if let Some(rules) = rules {
             site.file("rules.json", rules);

@@ -2,6 +2,11 @@ ns pages — rebuild the pages built from the records.
 
   ns pages [--project DIR]
 
+It also puts in order what somebody wrote by hand in a waiting plan or a live shift: each item gets a
+file of its own, with the name its place, title and id give it, and the links between the items,
+their contract and their home page follow. An item's words stay as they were written. A list with a
+file that holds no item is left as it is, and the file is named with what to write in it.
+
 Running it again writes the same bytes.
 
-Exit: 0 written or nothing to write, 1 usage, 2 refused
+Exit: 0 written or nothing to write, 1 usage or a page that could not be written, 2 refused

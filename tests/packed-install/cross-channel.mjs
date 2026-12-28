@@ -63,8 +63,9 @@ const plan = (path, name) => {
   const made = ns(path, ["plan-new", "--project", path, "--name", name]);
   const wrote = /^wrote (.+)$/m.exec(made.text)?.[1];
   check(`the plugin writes the plan ${name}`, made.status === 0 && wrote !== undefined, made.text);
-  const file = join(path, wrote);
-  writeFileSync(file, `${readFileSync(file, "utf8").trimEnd()}\n\n- [ ] **1. Say hello.**\n  - Verify: the greeting is printed.\n  - Commit: \`feat: say hello\`\n`);
+  const items = join(path, dirname(wrote), "items");
+  mkdirSync(items, { recursive: true });
+  writeFileSync(join(items, "01-say-hello.md"), "# 1. Say hello.\n\n- [ ] Done\n\n- Verify: the greeting is printed.\n- Commit: `feat: say hello`\n");
 };
 
 /** The app, started on a free port; resolves once it prints its link. */

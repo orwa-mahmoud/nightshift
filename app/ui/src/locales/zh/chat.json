@@ -15,7 +15,8 @@
     "review": "智能体会阅读这个项目中已结束的班次，告诉你哪些可靠、哪些有问题。",
     "setup": "智能体会在这个项目中设置 Nightshift，并向你询问所需的信息。"
   },
-  "noSessions": "还没有对话。",
+  "noSessionsTitle": "想聊点什么？",
+  "noSessions": "开始一段对话，之后可以在这里继续。",
   "placeholder": "写一条消息",
   "send": "发送",
   "working": "正在工作…",
@@ -67,10 +68,8 @@
     "gone": "它已不存在，因此不会交给智能体。请取消它，或将其放回原处。"
   },
   "columns": {
-    "title": "对话",
     "host": "智能体",
-    "state": "状态",
-    "started": "开始时间"
+    "state": "状态"
   },
   "projectSession": {
     "start": "开始对话",

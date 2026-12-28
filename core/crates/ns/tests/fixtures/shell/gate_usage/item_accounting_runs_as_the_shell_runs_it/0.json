@@ -33,7 +33,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/receipts/01-one-aa11.md",
       "bytes": {
-        "text": "# 1. One\n\n<!-- nightshift:nav -->\n[Index](./README.md)\n<!-- /nightshift:nav -->\n\nWorking on it.\n"
+        "text": "# 1. One\n\n<!-- nightshift:nav -->\n[Index](./README.md) · [Item](../items/01-one-aa11.md)\n<!-- /nightshift:nav -->\n\nWorking on it.\n"
       },
       "keptTime": true
     },

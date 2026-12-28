@@ -10,8 +10,9 @@ const PLAN: &str = "# Punch List — Night Work\n\n## Items\n\n- [ ] **1. One.**
 fn project(name: &str) -> Fixture {
     git_identity();
     let f = Fixture::new(name);
-    f.file("state-version", "4\n");
-    std::fs::write(f.project.join(".gitignore"), ".nightshift/\n.home/\n").expect("an ignore");
+    f.file("state-version", "5\n");
+    crate::support::write_record(f.project.join(".gitignore"), ".nightshift/\n.home/\n")
+        .expect("an ignore");
     for args in [
         &["init", "-q", "-b", "main"][..],
         &["add", ".gitignore"],

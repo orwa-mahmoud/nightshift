@@ -20,7 +20,8 @@ Setup creates a local `.nightshift/` workspace. Each shift keeps one folder in i
 `shifts/<shift>/`, [from planning to the archive](shift-lifecycle.md#one-folder). Its important files are plain
 Markdown:
 
-- `punch-list.md` — the work and its completion state;
+- `README.md` — the home page, which links the contract and every item in order, with its state and its receipt;
+- `contract.md` and `items/` — the punch list: what binds the work, and one file for each item with its box;
 - `receipts/` — live item progress, results, verification, and measured token usage and duration;
 - `inbox/decisions/` — one file per decision made without blocking the shift; `inbox/parking-lot.md` is the table of them, and `.nightshift/decisions.md` lists every decision of the project;
 - `inbox/snag-log.md` — problems found and their disposition;
@@ -70,17 +71,18 @@ through Git, everyone needs this version of Nightshift to see the drafts in full
 the table, and a line typed there with one becomes a draft the next time a newer version reads it.
 
 Completion lives in checkboxes, not in a conversational claim. Normal clock-out is reached only
-when every open `- [ ]` under `## Items` is ticked; checkboxes elsewhere in the file do not belong
+when the box of every item in `items/` is ticked; checkboxes anywhere else do not belong
 to the gate. A crash or compaction can discard conversation detail without discarding the
 objective, completed items, open work, or verification still due. Product-evolution and
 owner-walkthrough shifts also keep the active unit's completed work, decisions, rejected paths,
 exact next action, and remaining verification in `opportunity-map.md`.
 
-Only checkboxes under `## Items` in `punch-list.md` belong to the active contract. A list alone does
+Only the items of the shift's own folder belong to the active contract. A list alone does
 not activate hooks: Start, or a Hunt or Quality path that starts immediately, creates
 `.shift-armed` after preflight. The clock-out gate and owner rules are active while that marker
 exists and the shift has not ended. A `STOP` order keeps hardhat on until clock-out writes
-`.nightshift/shifts/<shift>/runtime/.ended`; open boxes stay as the record. Reset is the manual escape.
+`.nightshift/shifts/<shift>/runtime/.ended`; when no conversation is at work on the shift, Stop clocks it
+out at once. Open boxes stay as the record. Reset is the manual escape.
 
 **A finished shift stays finished.** Adding an unchecked item afterwards does not put you back on
 shift: the gate releases, your rules stop applying, and the watchman will not revive it — the
@@ -116,11 +118,13 @@ its host (`claude` or `codex`); legacy records without that line belong to Claud
 
 Start also refuses to place a second agent beside a live shift. It returns the recorded session
 handoff instead. Another conversation remains outside the gate, but it is not
-permission to start another shift on the same contract. It is outside the shift command guards too:
-it can chat and ask freely, but it is not a safe channel for commands the shift rules deny.
+permission to start another shift on the same contract. It is outside the shift command guards too,
+whatever state the shift or its records are in: no call of it is refused and no end of its turn is held.
+It can chat and ask freely, but it is not a safe channel for commands the shift rules deny. Two commands
+alone, `ns extend` and `ns set-rule`, run there only when you asked for the change.
 
 `rules.json` contains the owner-controlled hooks configuration. `runtime/work-target` records what
-receives code changes when state lives in a parent workspace. `state-version` names the layout, now `4`. A
+receives code changes when state lives in a parent workspace. `state-version` names the layout, now `5`. A
 project on an earlier one is refused by Start until `ns migrate-state` [moves](migrate.md#migrate-an-existing-project)
 it, preview first. Changes that wait within the current layout never hold a shift: Start names the command and goes
 on. Newer or malformed state fails closed rather than being read by older hooks.
@@ -238,25 +242,26 @@ conversation runs.
 
 **State.** `/nightshift:plan` runs `ns plan-enter`, which writes `.nightshift/runtime/plan-room`. The
 command's answer names this opening, and the hook that runs after the command binds the room to the
-conversation that ran it, however the host wrapped the command. A subagent's call binds nothing. Only
-the bound conversation is fenced; every other conversation in the project works normally, and one that
-tries to enter is refused. The conversation working an armed shift cannot enter either: the command is
-refused and says why, because a fenced shift could neither work nor clock out.
+conversation that ran it, however the host wrapped the command. A subagent's call binds nothing. Each
+planning conversation has a room of its own, three lines in that file, and is fenced by it alone; every
+other conversation in the project works normally. The conversation working an armed shift cannot enter:
+the command is refused and says why, because a fenced shift could neither work nor clock out.
 
 **Reminder and limits.** While the room binds a conversation, each message you send carries a
 planning reminder on Claude Code and Codex. The edit tools write only the plan's own folder and the
 drafts, and the decisions and snag log for review answers. The tools and commands on your `planRoom` lists in `rules.json` are blocked, by
 default `git commit`, `git push` and `git tag`; reading, search, the web, questions and every other
 tool run. A denial tells the agent to tell you that the plan room is open, that nothing was changed,
-and how to leave. No conversation may touch the marker or run `plan-exit`.
+and how to leave. The planning conversation may not touch the marker, run `plan-exit` or start a shift.
 
-**Leaving is yours.** The marker is removed only by something you typed. On Claude Code that is the
+**Leaving is yours.** A room is closed only by something you typed in its conversation. On Claude Code that is the
 `UserPromptExpansion` hook, which fires only for a command you type, on `/nightshift:plan-exit` or
 `/nightshift:start`. On Codex it is the `UserPromptSubmit` hook, on a message that starts with
 one of those commands. On Cursor it is `beforeSubmitPrompt`, on the same
 commands. On Antigravity it is `PreInvocation`, on the last message you typed. A skill the agent invokes reaches none of these. `ns plan-exit` in a terminal works
-everywhere, and it is the exit wherever a host's prompt hook does not run. Start refuses while the
-room is open, and `/nightshift:start` clears the room before Start's preflight runs. The
+everywhere, closes every open room of the project, and is the exit wherever a host's prompt hook does
+not run. `/nightshift:start` closes the room before Start's preflight runs. A room open in one
+conversation never holds back a shift that another conversation, the app or a terminal starts. The
 [host references](../plugins/nightshift/skills/nightshift/references/hosts/) record what each host's
 prompt payload carries.
 
@@ -298,8 +303,8 @@ The lease is scoped to the shift, not the project. Unrelated tabs and conversati
 work normally, while a second Start still refuses because an armed shift already exists. Normal
 completion, a processed stop-work order, quitting time, or an opted-in stall ending releases the
 lease. It is transient, excluded from receipts, and its capability is omitted from support output.
-While the shift is active, hooks deny agent tools in any conversation from targeting the lease
-itself; ownership changes only through Start, the watchman, or clock-out.
+While the shift is active, hooks deny its own conversation and agents any call that targets the lease;
+ownership changes only through Start, the watchman, or clock-out.
 
 One narrow fail-closed window exists when recovery began before any session identity could be
 recorded. Until the recovered child's first observed call binds its new identity, Nightshift cannot

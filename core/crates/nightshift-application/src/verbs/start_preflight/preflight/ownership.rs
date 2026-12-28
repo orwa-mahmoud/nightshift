@@ -1,8 +1,8 @@
 //! One shift, one agent: a live session, a live lease holder or a recovering watchman refuse.
 
 use super::{
-    control, count_boxes, exists_or_link, fence, fs, lease, recorded, shift_records, state_dir,
-    Alive, Fence, Main, Occupant, Verdicts,
+    control, count_boxes, exists_or_link, fence, lease, recorded, shift_records, state_dir, Alive,
+    Fence, Main, Occupant, Verdicts,
 };
 
 impl Main<'_> {
@@ -83,7 +83,7 @@ impl Main<'_> {
         let open = site
             .path("punch-list")
             .filter(|p| state_dir::is_plain_file(p))
-            .and_then(|p| fs::read_to_string(p).ok())
+            .and_then(|p| nightshift_infra::punch_file::read(&p).ok())
             .map_or(0, |t| count_boxes(&t, ' '));
         let watchman_live = site
             .path("watchman")

@@ -103,7 +103,7 @@ impl PlanFiles for NsPlans {
 
     fn read(&self, project: &Path, key: &str) -> Result<PlanText, String> {
         let rel = plans::plan_path(project, key).map_err(|e| format!("{e:?}"))?;
-        let text = std::fs::read_to_string(project.join(&rel))
+        let text = nightshift_infra::punch_file::read(&project.join(&rel))
             .map_err(|e| format!("reading the plan {rel} failed: {e}"))?;
         Ok(PlanText {
             revision: nightshift_infra::plan_record::revision(&text),

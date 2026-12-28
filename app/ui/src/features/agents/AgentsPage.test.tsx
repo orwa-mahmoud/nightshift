@@ -155,7 +155,7 @@ describe("the agents screen", () => {
     agents = agents.filter((entry) => entry.host === "antigravity");
     overview = overviewOf(["antigravity"], { titles: TITLES });
     start();
-    expect(await screen.findByText("No agent is connected yet. Add one to start.")).toBeInTheDocument();
+    expect(await screen.findByText("Add one, and it can plan and work on your projects.")).toBeInTheDocument();
   });
 
   it("shows an agent installed meanwhile once the person comes back to the page", async () => {

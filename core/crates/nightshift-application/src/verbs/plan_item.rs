@@ -9,7 +9,6 @@
 //! Prints `moved <id> <path>` or `copied <id> <new-id> <path>`. Exit 0 done, 1 usage, resolve or
 //! write, 2 refused.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::naming::{same_title, slug};
@@ -123,7 +122,7 @@ fn live_run(site: &Site, name: &str) -> Option<String> {
     let title = |s: &Site| {
         s.path("punch-list")
             .filter(|p| s.is_live() && is_plain_file(p))
-            .and_then(|p| fs::read_to_string(p).ok())
+            .and_then(|p| nightshift_infra::punch_file::read(&p).ok())
             .map(|t| shift_name(&t))
     };
     if site.keeps_shifts() {
@@ -151,8 +150,8 @@ fn refuse_live(name: &str, live: &str) -> Die {
     )
 }
 
-fn write(path: &Path, text: &str, what: &str) -> Result<(), Die> {
-    nightshift_infra::write::replace(path, text).map_err(|_| die(1, what.to_owned()))
+fn write(path: &Path, before: &str, text: &str, what: &str) -> Result<(), Die> {
+    nightshift_infra::punch_file::change(path, before, text).map_err(|_| die(1, what.to_owned()))
 }
 
 /// The two plans an item moves between: the source, and the target when it is there already.
@@ -213,7 +212,8 @@ fn resolve(a: &Args) -> Result<Plans, Die> {
 /// one.
 fn source(p: &Plans, a: &Args) -> Result<(String, String), Die> {
     let shown = p.shown(&p.src);
-    let text = fs::read_to_string(&p.src).map_err(|_| die(1, format!("could not read {shown}")))?;
+    let text = nightshift_infra::punch_file::read(&p.src)
+        .map_err(|_| die(1, format!("could not read {shown}")))?;
     let block = split_items(&text, Split::One(&a.id));
     if block.is_empty() {
         return Err(die(2, no_item(&text, &a.id)));
@@ -243,7 +243,7 @@ fn target(p: &Plans, a: &Args) -> Result<(PathBuf, String), Die> {
             .file()
             .to_path_buf()
     };
-    let text = fs::read_to_string(&file)
+    let text = nightshift_infra::punch_file::read(&file)
         .map_err(|_| die(1, format!("could not read {}", p.shown(&file))))?;
     Ok((file, text))
 }
@@ -283,7 +283,12 @@ fn move_item(a: &Args) -> Result<String, Die> {
         if next.is_empty() {
             return Err(die(1, format!("could not write {dst_rel}")));
         }
-        write(&dst, &next, &format!("could not write {dst_rel}"))?;
+        write(
+            &dst,
+            &dst_text,
+            &next,
+            &format!("could not write {dst_rel}"),
+        )?;
     }
     if a.copy {
         return Ok(format!("copied {} {new} {}", a.id, dst_rel));
@@ -299,7 +304,7 @@ fn move_item(a: &Args) -> Result<String, Die> {
     if rest.is_empty() {
         return Err(both());
     }
-    nightshift_infra::write::replace(&p.src, &rest).map_err(|_| both())?;
+    nightshift_infra::punch_file::change(&p.src, &src_text, &rest).map_err(|_| both())?;
     let to = Some(shift_name(&dst_text))
         .filter(|title| !title.is_empty())
         .unwrap_or_else(|| a.to.clone());

@@ -53,7 +53,7 @@ fn native_check(project: &Path, run: Option<&str>) -> String {
 #[test]
 fn layered_rules_read_as_the_shell_reads_them() {
     let site = Fixture::new("layers");
-    site.file("state-version", "4\n");
+    site.file("state-version", "5\n");
     site.file(
         "rules.json",
         "{\n  \"shift\": {\"hours\": 2, \"copyIn\": [\".env\", \"a\"]},\n  \"receipts\": {\"progressMinutes\": 20},\n  \"agents\": {\"coordinator\": {\"model\": \"\", \"fallback\": [{\"host\": \"cursor\"}]}}\n}\n",

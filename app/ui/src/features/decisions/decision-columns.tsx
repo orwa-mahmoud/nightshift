@@ -7,7 +7,7 @@ import { DecisionStateBadge, FullView, type OpensDecision, QuickAnswers } from "
 import { DecisionLabels } from "@shared/decisions/DecisionLabels";
 import { itemWords, type ProjectDecision } from "@shared/decisions/answer";
 import { useFormat } from "@shared/format";
-import { lineCell, wordsCell } from "@shared/table/cells";
+import { momentCell, wordsCell } from "@shared/table/cells";
 import { useWho } from "@shared/who";
 import { useTranslation } from "react-i18next";
 import { SORT_COLUMNS, type sortValuesOf } from "./decision-order";
@@ -56,20 +56,20 @@ export const useDecisionColumns = ({ shown, state, sortValues, labelsOf, showPro
   const someHave = (field: "shift" | "answer"): boolean => shown.some((decision) => decision[field] !== "");
   const sortedBy = (sort: Sort) => ({ key: SORT_COLUMNS[sort], sortable: true, sortValue: sortValues[sort] });
   return [
-    { ...sortedBy("title"), header: t("columns.title"), accessor: titleCell },
+    { ...sortedBy("title"), header: tCommon("columns.name"), accessor: titleCell },
     { ...sortedBy("state"), header: t("columns.status"), accessor: stateCell },
     { ...sortedBy("priority"), header: t("columns.labels"), accessor: labelsCell(labelsOf) },
     ...(showProject ? [{ ...sortedBy("project"), header: t("columns.project"), accessor: ({ projectName }: ProjectDecision) => projectName }] : []),
     ...(someHave("shift") ? [{ ...sortedBy("shift"), header: t("columns.shift"), accessor: shiftCell }] : []),
     ...(shown.some((decision) => itemWords(decision) !== "") ? [{ ...sortedBy("item"), header: t("columns.item"), accessor: itemCell }] : []),
-    { ...sortedBy("parked"), header: t("columns.created"), accessor: lineCell((decision: ProjectDecision) => (decision.created === "" ? "" : format.dateTime(decision.created))) },
+    { ...sortedBy("parked"), header: tCommon("columns.created"), accessor: momentCell((decision: ProjectDecision) => (decision.created === "" ? "" : format.dateTime(decision.created))) },
     // Open decisions have no answer, so its columns come only with a list that holds answered ones.
     ...(state === DECISION_STATES.open
       ? []
       : [
           ...(someHave("answer") ? [{ ...sortedBy("answer"), header: t("card.answer"), accessor: answerCell }] : []),
           { ...sortedBy("by"), header: t("card.by"), accessor: who },
-          { ...sortedBy("answered"), header: t("card.answered"), accessor: lineCell((decision: ProjectDecision) => (decision.answeredAt === "" ? "" : format.dateTime(decision.answeredAt))) },
+          { ...sortedBy("answered"), header: t("sort.answered"), accessor: momentCell((decision: ProjectDecision) => (decision.answeredAt === "" ? "" : format.dateTime(decision.answeredAt))) },
         ]),
     {
       key: "actions",

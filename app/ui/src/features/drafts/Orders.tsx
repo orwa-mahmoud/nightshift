@@ -1,17 +1,16 @@
 import type { WorkOrder } from "@contracts/drafts";
 import { NAMESPACES } from "@core/constants";
-import { Accordion, Anchor, Badge, Group, Stack, Text, Title } from "@mantine/core";
+import { Accordion, Badge, Group, Stack, Text, Title } from "@mantine/core";
 import { InlineText } from "@shared/markdown/InlineText";
 import { Blocks } from "@shared/markdown/Blocks";
 import { parseBlocks } from "@shared/markdown/parse";
-import { recordFileUrl } from "@shared/records/paths";
+import { OpenFileLink } from "@shared/records/RecordReader";
 import { IconClockHour4 } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
 /** The timed orders Hunt left for later: how long each runs, what it says, and what starts them. */
 export const Orders = ({ projectId, orders, path }: Readonly<{ projectId: string; orders: readonly WorkOrder[]; path: string }>) => {
   const { t } = useTranslation(NAMESPACES.drafts);
-  const { t: tCommon } = useTranslation();
   if (orders.length === 0) return null;
   return (
     <Stack gap="xs" component="section" aria-label={t("orders.title")} data-testid="work-orders">
@@ -19,9 +18,7 @@ export const Orders = ({ projectId, orders, path }: Readonly<{ projectId: string
         <Title order={2} size="h4">
           {t("orders.title")}
         </Title>
-        <Anchor href={recordFileUrl(projectId, path)} target="_blank" rel="noreferrer" size="sm">
-          {tCommon("record.openFile")}
-        </Anchor>
+        <OpenFileLink projectId={projectId} path={path} />
       </Group>
       <Text size="sm" c="dimmed">
         {t("orders.starts")}

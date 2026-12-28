@@ -50,10 +50,12 @@ fn run(project: &Path, name: &str, title: &str, item: (&str, &str), at: i64, pas
     let dir = project.join(".nightshift/shifts").join(name);
     let (id, item_title) = item;
     let mark = if passed { "x" } else { " " };
-    write(
-        &dir.join("punch-list.md"),
+    std::fs::create_dir_all(&dir).expect("the shift's folder is made");
+    nightshift_infra::punch_file::create(
+        &dir.join(nightshift_domain::list_files::CONTRACT_FILE),
         &format!("# Punch List — {title}\n\n## Items\n\n- [{mark}] **1. {item_title}.** <!-- id: {id} -->\n"),
-    );
+    )
+    .expect("the list is written");
     let stamp = |s: i64| clock::local_time(s, Precision::Minute).expect("a moment");
     write(
         &dir.join(format!("receipts/01-{name}-{id}.md")),
@@ -74,7 +76,7 @@ fn run(project: &Path, name: &str, title: &str, item: (&str, &str), at: i64, pas
 
 fn plant(folder: &Folder) -> Sources {
     let project = folder.0.join("plant");
-    write(&project.join(".nightshift/state-version"), "4\n");
+    write(&project.join(".nightshift/state-version"), "5\n");
     run(
         &project,
         "nightly-inspection",

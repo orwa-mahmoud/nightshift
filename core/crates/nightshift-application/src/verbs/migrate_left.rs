@@ -3,16 +3,26 @@
 //! that the migration is complete.
 
 use std::fmt::Write as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use nightshift_domain::migrate::Record;
-use nightshift_infra::older_records;
 use nightshift_infra::site::Site;
+use nightshift_infra::{older_records, plugin};
 
 use crate::app::history;
 
-const GUIDE: &str = "Bring old records up to date: follow the \"Bring old records up to date\" section of the Archive skill. It lists what to fill in and where each fact may come from.";
+/// The page that says how to finish, in the plugin's folder.
+const PAGE: &str = "skills/nightshift/references/history/old-records.md";
 const COMPLETE: &str = "The migration is complete: every filed shift has its history entry, and every record has its place.";
+
+/// Where an agent reads how to finish what is left.
+fn guide() -> String {
+    let page = plugin::root().map_or_else(|| PathBuf::from(PAGE), |root| root.join(PAGE));
+    format!(
+        "Bring old records up to date: follow the \"Bring old records up to date\" section of the Archive skill, whose page is {}. It says how to settle each record named above, what to fill in and where each fact may come from.",
+        page.display()
+    )
+}
 
 /// The work an apply left.
 #[derive(Default)]
@@ -89,9 +99,9 @@ impl Left {
         ];
         let counts: Vec<String> = counts.into_iter().flatten().collect();
         if !counts.is_empty() {
-            put!(out, "Work is left: {}. {GUIDE}\n", counts.join(", "));
+            put!(out, "Work is left: {}. {}\n", counts.join(", "), guide());
         } else if self.rewrote {
-            put!(out, "{GUIDE}\n");
+            put!(out, "{}\n", guide());
         } else {
             put!(out, "{COMPLETE}\n");
         }

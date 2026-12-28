@@ -35,7 +35,7 @@ const PUNCH: &str =
 
 /// An armed run owned by conversation `s1`.
 fn armed(f: &Fixture) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("rules.json", RULES);
     f.file("shifts/night/punch-list.md", PUNCH);
     f.file("shifts/night/runtime/.shift-armed", "");
@@ -89,7 +89,7 @@ fn ordinary_work_passes() {
     );
     case(
         "hh-unarmed",
-        |f| f.file("state-version", "4\n"),
+        |f| f.file("state-version", "5\n"),
         &bash("s1", "rm -rf .nightshift"),
     );
     case(
@@ -160,7 +160,7 @@ fn protected_files_are_refused() {
     case(
         "hh-punch-delete",
         armed,
-        &bash("s1", "rm .nightshift/shifts/night/punch-list.md"),
+        &bash("s1", "rm .nightshift/shifts/night/contract.md"),
     );
     case(
         "hh-lease-read",
@@ -267,7 +267,7 @@ fn a_spent_hard_budget_leaves_only_wrap_up() {
 #[test]
 fn the_plan_room_holds_its_conversation() {
     let room = |f: &Fixture| {
-        f.file("state-version", "4\n");
+        f.file("state-version", "5\n");
         f.file("runtime/plan-room", "s1\nclaude\n1797000000\n");
     };
     case(
@@ -283,7 +283,7 @@ fn the_plan_room_holds_its_conversation() {
         &bash("s1", "rm .nightshift/runtime/plan-room"),
     );
     let unbound = |f: &Fixture| {
-        f.file("state-version", "4\n");
+        f.file("state-version", "5\n");
         f.file("runtime/plan-room", "\nclaude\n1797000000\n");
     };
     case(

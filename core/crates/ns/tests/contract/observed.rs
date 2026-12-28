@@ -24,7 +24,7 @@ fn made_up_key() -> String {
 }
 
 fn armed(f: &Fixture) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("shifts/night/punch-list.md", PUNCH);
     f.file("shifts/night/runtime/.shift-armed", "");
     f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\nclaude\n");
@@ -79,7 +79,7 @@ fn events(f: &Fixture) -> String {
     let dir = f.project.join(".nightshift/shifts/night/runtime/events");
     let mut text = String::new();
     for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
-        text.push_str(&std::fs::read_to_string(entry.path()).expect("a stream reads"));
+        text.push_str(&crate::support::read_record(entry.path()).expect("a stream reads"));
     }
     text
 }
@@ -322,7 +322,7 @@ fn the_command_that_closes_an_item_stands_under_that_item() {
         let receipt = nightshift_infra::receipts::path(&site, LABEL, None);
         std::fs::create_dir_all(receipt.parent().expect("a folder")).expect("the receipts folder");
         let body = format!("# {LABEL}\n\nDone.\n\n<!-- item: {LABEL} -->\n");
-        std::fs::write(&receipt, body).expect("the receipt is written");
+        crate::support::write_record(&receipt, body).expect("the receipt is written");
         f.file(
             "shifts/night/punch-list.md",
             &list.replace("- [ ] **2.", "- [x] **2."),
@@ -336,7 +336,7 @@ fn the_command_that_closes_an_item_stands_under_that_item() {
             .collect();
         assert_eq!(items, [LABEL, LABEL, then], "{name}");
         let page = receipt.with_extension("").join("commands.md");
-        let drawn = std::fs::read_to_string(&page).expect("the page reads");
+        let drawn = crate::support::read_record(&page).expect("the page reads");
         assert!(drawn.contains("| `cargo test` |"), "{name}: {drawn}");
         assert!(drawn.contains("| `git commit -m "), "{name}: {drawn}");
         assert!(!drawn.contains("git status"), "{name}: {drawn}");
@@ -361,7 +361,8 @@ fn the_command_that_takes_up_another_open_item_stands_under_that_one() {
     let site = Site::open(&f.project, Some("night".into())).expect("the site opens");
     let receipt = nightshift_infra::receipts::path(&site, "3. Open three.", None);
     std::fs::create_dir_all(receipt.parent().expect("a folder")).expect("the receipts folder");
-    std::fs::write(&receipt, "# 3. Open three.\n\nStarted.\n").expect("the receipt is written");
+    crate::support::write_record(&receipt, "# 3. Open three.\n\nStarted.\n")
+        .expect("the receipt is written");
     // Plainly after the item in hand began, whatever the file system's clock can tell apart.
     set_modified(&receipt, SystemTime::now() + Duration::from_secs(1));
     run("t2", "cp draft.md receipt.md");
@@ -382,7 +383,7 @@ fn the_page_beside_a_receipt_reads_the_attempts_and_flags_a_contradicted_claim()
     let receipt = nightshift_infra::receipts::path(&site, LABEL, None);
     std::fs::create_dir_all(receipt.parent().expect("a folder")).expect("the receipts folder");
     let body = format!("# {LABEL}\n\n## Verification\n\n- `cargo test a::one` passes.\n- `API_TOKEN=… cargo test` failed on the last run.\n\n<!-- item: {LABEL} -->\n");
-    std::fs::write(&receipt, &body).expect("the receipt is written");
+    crate::support::write_record(&receipt, &body).expect("the receipt is written");
     let written = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_120);
     set_modified(&receipt, written);
     nightshift_infra::observed::redraw(&site, &receipt, LABEL).expect("it is drawn");
@@ -392,7 +393,7 @@ fn the_page_beside_a_receipt_reads_the_attempts_and_flags_a_contradicted_claim()
         written,
         "the time still says when somebody wrote in it"
     );
-    let linked = std::fs::read_to_string(&receipt).expect("it reads");
+    let linked = crate::support::read_record(&receipt).expect("it reads");
     let page = receipt.with_extension("").join("commands.md");
     let folder = receipt.file_stem().expect("a name").to_string_lossy();
     assert_eq!(
@@ -403,7 +404,7 @@ fn the_page_beside_a_receipt_reads_the_attempts_and_flags_a_contradicted_claim()
         ),
         "the receipt holds the link and nothing of the list"
     );
-    let drawn = std::fs::read_to_string(&page).expect("the page reads");
+    let drawn = crate::support::read_record(&page).expect("the page reads");
     // The suite leads with how it stands and its attempts; the narrower rerun is its own line and
     // clears nothing.
     assert!(drawn.contains("| `API_TOKEN=… cargo test` | core | passed after 5 failed attempts | 6 | test result: ok. 3 passed; 0 failed; 0 ignored |"), "{drawn}");
@@ -429,8 +430,8 @@ fn the_page_beside_a_receipt_reads_the_attempts_and_flags_a_contradicted_claim()
     nightshift_infra::observed::redraw(&site, &receipt, LABEL).expect("it is drawn again");
     assert_eq!(
         (
-            std::fs::read_to_string(&receipt).expect("it reads"),
-            std::fs::read_to_string(&page).expect("the page reads")
+            crate::support::read_record(&receipt).expect("it reads"),
+            crate::support::read_record(&page).expect("the page reads")
         ),
         (linked, drawn),
         "drawing again changes nothing"
@@ -446,9 +447,13 @@ fn a_receipt_lists_nothing_that_ran_unless_the_owner_asks() {
     let body = format!("# {LABEL}\n\nDone.\n\n<!-- item: {LABEL} -->\n");
     // The list an earlier version wrote into the receipt goes with the next stretch of work.
     let list = "<!-- commands -->\n## What ran\n\n| Command | Stands |\n| --- | --- |\n| `make` | passed |\n<!-- /commands -->\n\n<!-- item:";
-    std::fs::write(&receipt, body.replace("<!-- item:", list)).expect("the receipt is written");
+    crate::support::write_record(&receipt, body.replace("<!-- item:", list))
+        .expect("the receipt is written");
     nightshift_infra::observed::redraw(&site, &receipt, LABEL).expect("it is drawn");
-    assert_eq!(std::fs::read_to_string(&receipt).expect("it reads"), body);
+    assert_eq!(
+        crate::support::read_record(&receipt).expect("it reads"),
+        body
+    );
     assert!(!receipt.with_extension("").exists(), "no page is written");
     assert_eq!(commands(&f).len(), 7, "the record of what ran stays");
 }
@@ -463,10 +468,13 @@ fn a_host_that_reports_no_commands_leaves_the_receipt_as_it_is() {
     let body = format!(
         "# {LABEL}\n\n## Verification\n\n- `cargo test` passes.\n\n<!-- item: {LABEL} -->\n"
     );
-    std::fs::write(&receipt, &body).expect("the receipt is written");
+    crate::support::write_record(&receipt, &body).expect("the receipt is written");
     nightshift_infra::observed::redraw(&site, &receipt, LABEL).expect("nothing to draw");
     // Nothing observed is no verdict: no section, and no claim is called into question.
-    assert_eq!(std::fs::read_to_string(&receipt).expect("it reads"), body);
+    assert_eq!(
+        crate::support::read_record(&receipt).expect("it reads"),
+        body
+    );
 }
 
 #[test]
@@ -474,7 +482,7 @@ fn output_is_read_from_the_session_in_portions_or_is_unavailable() {
     let f = Fixture::new("observed-output");
     let transcript = f.project.join("session.jsonl");
     let long = "x".repeat(5_000);
-    std::fs::write(
+    crate::support::write_record(
         &transcript,
         format!(
             "{}\n{}\n{}\n",

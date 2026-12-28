@@ -25,7 +25,7 @@ const COORDINATOR: &str = "conversation-one";
 fn project() -> (Fixture, i64) {
     let f = Fixture::new("owner-changes");
     let ends = epoch_now() + HOUR;
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file(
         "rules.json",
         r#"{"elevation": {"daemons": {"policy": "deny"}, "sudo": {"policy": "deny"}}, "forbiddenCommands": "", "stallMax": 0}"#,
@@ -126,8 +126,8 @@ fn recorded(f: &Fixture, session: &str, role: &str, text: &str) {
         "message": { "role": role, "content": [{ "type": "text", "text": text }] },
     });
     let file = record(f, session);
-    let before = fs::read_to_string(&file).unwrap_or_default();
-    fs::write(file, format!("{before}{line}\n")).expect("the record is written");
+    let before = crate::support::read_record(&file).unwrap_or_default();
+    crate::support::write_record(file, format!("{before}{line}\n")).expect("the record is written");
 }
 
 /// The payload field that names the record, when there is one.
@@ -174,7 +174,7 @@ fn log(f: &Fixture, shift: &str) -> String {
     let file = f
         .project
         .join(format!(".nightshift/shifts/{shift}/runtime/shift-log.md"));
-    fs::read_to_string(file).unwrap_or_default()
+    crate::support::read_record(file).unwrap_or_default()
 }
 
 fn path(f: &Fixture, rel: &str) -> std::path::PathBuf {
@@ -202,10 +202,10 @@ fn deadline_is(f: &Fixture, shift: &str, at: i64) {
     );
     let policy = path(f, &format!("shifts/{shift}/runtime/shift-policy.json"));
     let mut doc: Value =
-        serde_json::from_str(&fs::read_to_string(&policy).expect("the policy reads"))
+        serde_json::from_str(&crate::support::read_record(&policy).expect("the policy reads"))
             .expect("the policy parses");
     doc["deadlineEpoch"] = at.into();
-    fs::write(policy, doc.to_string()).expect("the policy is written");
+    crate::support::write_record(policy, doc.to_string()).expect("the policy is written");
 }
 
 #[test]
@@ -262,7 +262,7 @@ fn old_of_other(f: &Fixture) -> i64 {
 
 fn policy(f: &Fixture, shift: &str) -> Value {
     let file = path(f, &format!("shifts/{shift}/runtime/shift-policy.json"));
-    serde_json::from_str(&fs::read_to_string(file).expect("the policy reads"))
+    serde_json::from_str(&crate::support::read_record(file).expect("the policy reads"))
         .expect("the policy parses")
 }
 
@@ -478,7 +478,7 @@ fn a_rule_the_owner_allows_mid_shift_holds_for_that_shift_and_its_agents_alone()
     );
     assert!(lines.contains("allow daemons for this shift"), "{lines}");
     assert!(!log(&f, "other").contains("rule changed"));
-    let shared = fs::read_to_string(path(&f, "rules.json")).expect("the rules read");
+    let shared = crate::support::read_record(path(&f, "rules.json")).expect("the rules read");
     assert!(shared.contains("\"deny\""), "the project's rule stays");
 }
 
@@ -514,7 +514,7 @@ fn a_rule_changed_for_the_project_reaches_every_shift_and_outlives_this_one() {
         assert!(log(&f, shift).contains("for the project"), "{shift}");
     }
     fs::remove_dir_all(path(&f, "shifts/night")).expect("the shift is filed");
-    let shared = fs::read_to_string(path(&f, "rules.json")).expect("the rules read");
+    let shared = crate::support::read_record(path(&f, "rules.json")).expect("the rules read");
     assert!(shared.contains("git push|git tag$"));
 }
 
@@ -527,7 +527,7 @@ fn a_choice_the_policy_froze_follows_the_rule_and_a_spent_allowance_goes() {
         { "category": "daemons", "scope": "category", "provenance": "one-shift" },
         { "category": "sudo", "scope": "category", "provenance": "one-shift" }
     ]);
-    fs::write(&file, doc.to_string()).expect("the policy is written");
+    crate::support::write_record(&file, doc.to_string()).expect("the policy is written");
     let set = |rule: &str, value: &str| {
         agent_runs(
             &f,
@@ -635,7 +635,7 @@ mv status.part status"#;
     }
     fs::create_dir_all(&home).expect("a folder");
     std::os::unix::fs::symlink("/bin/sh", home.join("codex")).expect("linked");
-    fs::write(home.join("payload"), payload.to_string()).expect("the payload");
+    crate::support::write_record(home.join("payload"), payload.to_string()).expect("the payload");
     let mut opener = Command::new("/bin/sh");
     opener.args(["-c", "OPENER=$$ ./codex -c \"$HOST\" &"]);
     for (name, value) in command(f, &[], env).get_envs() {
@@ -655,7 +655,7 @@ mv status.part status"#;
         .status()
         .expect("the host opens");
     assert!(left.success());
-    let read = |name: &str| fs::read_to_string(home.join(name)).unwrap_or_default();
+    let read = |name: &str| crate::support::read_record(home.join(name)).unwrap_or_default();
     let end = std::time::Instant::now() + std::time::Duration::from_secs(60);
     while !home.join("status").exists() {
         let said = read("err");
@@ -715,9 +715,9 @@ fn a_message_counts_when_a_person_wrote_it_and_for_an_hour() {
         .flatten()
         .filter(|e| e.path().is_file())
     {
-        let text = fs::read_to_string(entry.path()).expect("the record reads");
+        let text = crate::support::read_record(entry.path()).expect("the record reads");
         let aged = format!("\"at\":{}", epoch_now() - 2 * HOUR);
-        fs::write(entry.path(), old.replace_all(&text, aged.as_str()).as_ref())
+        crate::support::write_record(entry.path(), old.replace_all(&text, aged.as_str()).as_ref())
             .expect("the record is written");
     }
     assert!(heard("late").is_err(), "two hours later");
@@ -908,7 +908,7 @@ fn a_request_in_the_message_that_starts_the_shift_counts() {
         for shift in ["night", "other"] {
             let at = path(&f, &format!("shifts/{shift}/runtime/.shift-armed"));
             if yes {
-                fs::write(at, "").expect("armed");
+                crate::support::write_record(at, "").expect("armed");
             } else {
                 fs::remove_file(at).expect("not armed");
             }
@@ -991,11 +991,11 @@ fn a_command_that_only_reads_is_refused_for_nothing_it_names() {
     ] {
         assert!(told(runs).contains("only the host runs the hook"), "{runs}");
     }
-    // The plan room holds with nothing at work too.
+    // The plan room of this conversation holds with nothing at work too.
     disarm(&f);
     f.file(
         "runtime/plan-room",
-        "another-conversation\nclaude\n1797000000\n",
+        &format!("{COORDINATOR}\nclaude\n1797000000\n"),
     );
     for reads in [
         "rg --files -g '.nightshift/**' | head -40",
@@ -1101,7 +1101,7 @@ fn with_no_shift_armed_a_rule_is_written_directly() {
     let (f, _) = project();
     disarm(&f);
     run(&f, &["set-rule", "stallMax", "4", "--scope", "project"]).expect("written");
-    let shared = fs::read_to_string(path(&f, "rules.json")).expect("the rules read");
+    let shared = crate::support::read_record(path(&f, "rules.json")).expect("the rules read");
     assert!(shared.contains("\"stallMax\": 4"), "{shared}");
 }
 
@@ -1130,7 +1130,7 @@ fn a_catalog_folder_that_cannot_be_read_is_said_when_it_is_set() {
 fn a_waiting_plan_keeps_a_rule_of_its_own_while_other_shifts_are_armed() {
     let (f, _) = project();
     f.file("plans/later/punch-list.md", PUNCH);
-    let shared = fs::read_to_string(path(&f, "rules.json")).expect("the rules read");
+    let shared = crate::support::read_record(path(&f, "rules.json")).expect("the rules read");
     let set = |plan: &str, rule: &str, value: &str| {
         agent_runs(
             &f,
@@ -1141,13 +1141,14 @@ fn a_waiting_plan_keeps_a_rule_of_its_own_while_other_shifts_are_armed() {
     // No shift works by it yet, so it is made as any other line of the plan is.
     let said = set("later", "shift.prepare", "make ready").expect("set");
     assert!(said.contains("plan later"), "{said}");
-    let own = fs::read_to_string(path(&f, "plans/later/rules.json")).expect("the plan's rules");
+    let own =
+        crate::support::read_record(path(&f, "plans/later/rules.json")).expect("the plan's rules");
     assert_eq!(
         serde_json::from_str::<Value>(&own).expect("JSON"),
         json!({ "shift": { "prepare": "make ready" } })
     );
     assert_eq!(
-        fs::read_to_string(path(&f, "rules.json")).expect("the rules read"),
+        crate::support::read_record(path(&f, "rules.json")).expect("the rules read"),
         shared
     );
 
@@ -1194,7 +1195,8 @@ fn what_a_running_shift_would_not_read_is_refused_and_an_old_value_can_be_taken_
     )
     .expect_err("it has started");
     assert!(block.contains("shift.prepareBuilder"), "{block}");
-    let own = || fs::read_to_string(path(&f, "shifts/night/rules.json")).expect("its rules");
+    let own =
+        || crate::support::read_record(path(&f, "shifts/night/rules.json")).expect("its rules");
     assert!(own().contains("make ready"), "the value it had stays");
 
     fs::remove_file(path(&f, "shifts/night/runtime/.shift-armed")).expect("disarmed");
@@ -1231,7 +1233,7 @@ fn a_message_the_rules_must_have_goes_back_to_the_one_setup_writes() {
     ] {
         let set = |value: &str| {
             run(&f, &["set-rule", rule, value, "--scope", "project"]).expect("it is set");
-            let text = fs::read_to_string(path(&f, "rules.json")).expect("the rules read");
+            let text = crate::support::read_record(path(&f, "rules.json")).expect("the rules read");
             serde_json::from_str::<Value>(&text).expect("JSON")[rule].clone()
         };
         assert_eq!(set(own), own);
@@ -1242,7 +1244,7 @@ fn a_message_the_rules_must_have_goes_back_to_the_one_setup_writes() {
 #[test]
 fn a_change_to_the_value_in_force_is_answered_without_a_question() {
     let (f, _) = project();
-    let rules = || fs::read_to_string(path(&f, "rules.json")).expect("the rules read");
+    let rules = || crate::support::read_record(path(&f, "rules.json")).expect("the rules read");
     let before = rules();
     let set = |args: &[&str]| {
         let mut all = vec!["set-rule"];
@@ -1280,7 +1282,7 @@ fn a_change_to_the_value_in_force_is_answered_without_a_question() {
         "category": "daemons", "scope": "shift", "reason": "once", "expiry": "shift-end",
         "targets": ["postgres"], "source": "owner-confirmed",
     }]);
-    fs::write(&policy_file, held.to_string()).expect("the policy");
+    crate::support::write_record(&policy_file, held.to_string()).expect("the policy");
     let refused = set(&[daemons, "deny", "--scope", "shift", "--shift", "night"])
         .expect_err("the allowance would go");
     assert!(refused.contains("Forbid daemons"), "{refused}");
@@ -1310,7 +1312,7 @@ fn a_question_about_an_unset_rule_has_no_word_of_another_language() {
 #[test]
 fn how_the_owner_is_asked_is_changed_for_an_armed_shift_by_the_owner_alone() {
     let (f, _) = project();
-    let rules = || fs::read_to_string(path(&f, "rules.json")).expect("the rules read");
+    let rules = || crate::support::read_record(path(&f, "rules.json")).expect("the rules read");
     let before = rules();
     for args in [
         &["ask-owner", "--shift", "night", "--on-timeout", "defer"][..],
@@ -1374,7 +1376,7 @@ fn set_rule(f: &Fixture, args: &[&str]) -> Result<String, String> {
 }
 
 fn shared_rules(f: &Fixture) -> String {
-    fs::read_to_string(path(f, "rules.json")).expect("the rules read")
+    crate::support::read_record(path(f, "rules.json")).expect("the rules read")
 }
 
 #[test]
@@ -1747,7 +1749,8 @@ fn the_tool_lists_are_checked_only_for_a_change_of_the_tool_selection() {
         "{why}"
     );
     let own: Value = serde_json::from_str(
-        &fs::read_to_string(path(&f, "plans/delta/rules.json")).expect("the plan's rules read"),
+        &crate::support::read_record(path(&f, "plans/delta/rules.json"))
+            .expect("the plan's rules read"),
     )
     .expect("the plan's rules parse");
     assert_eq!(own, json!({ "shift": { "hours": 5 } }));
@@ -1795,7 +1798,7 @@ fn a_value_the_rules_would_not_load_with_can_be_set_right() {
             if let Err(why) = set_rule(&f, &[&[name, value], scope].concat()) {
                 panic!("{file}: {name}: {why}");
             }
-            let text = fs::read_to_string(path(&f, file)).expect("the rules read");
+            let text = crate::support::read_record(path(&f, file)).expect("the rules read");
             let rules: Value = serde_json::from_str(&text).expect("the rules parse");
             assert_eq!(rules, right, "{file}");
         }
@@ -1842,7 +1845,8 @@ fn the_settings_screen_refuses_a_tool_list_as_set_rule_does() {
     }
     let body = json!({ "name": CLAUDE_TOOLS, "value": ["Skill", "Bash", "PowerShell"] });
     settings(&f.project, &Place::Plan("delta".to_owned()), Some(&body)).expect("written");
-    let full = fs::read_to_string(path(&f, "plans/delta/rules.json")).expect("the rules read");
+    let full =
+        crate::support::read_record(path(&f, "plans/delta/rules.json")).expect("the rules read");
 
     // The plan's own list answers before the project's, which holds every needed tool.
     let body = json!({ "name": CLAUDE_TOOLS, "value": ["Skill", "Bash", "PowerShell", "Read"] });
@@ -1853,7 +1857,7 @@ fn the_settings_screen_refuses_a_tool_list_as_set_rule_does() {
         other => panic!("{other:?}"),
     }
     assert_eq!(
-        fs::read_to_string(path(&f, "plans/delta/rules.json")).expect("the rules read"),
+        crate::support::read_record(path(&f, "plans/delta/rules.json")).expect("the rules read"),
         full
     );
 }

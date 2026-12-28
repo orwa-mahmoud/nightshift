@@ -1,6 +1,5 @@
 //! Who already works the shift, and whether it can be started again.
 
-use std::fs;
 use std::time::{Duration, Instant};
 
 use nightshift_domain::naming::slug;
@@ -150,7 +149,7 @@ pub(super) fn going_on(site: &Site, shift: &str) -> Result<(String, String, Held
     let text = site
         .for_shift(shift)
         .path("punch-list")
-        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|p| nightshift_infra::punch_file::read(&p).ok())
         .unwrap_or_default();
     something_to_do(shift, &text)?;
     // Found by its identity or its name: the shift's own title is the plan's key, or is no key.

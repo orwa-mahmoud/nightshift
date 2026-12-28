@@ -736,6 +736,7 @@ pub fn edit(project: &Path, key: &str, body: &Value) -> Result<Edited, PlansErro
         let next = plan_edit::apply(&now.text, &edit).map_err(refusal)?;
         let item = item_of(edit);
         if next != now.text {
+            super::plugin::found().map_err(PlansError::NoCopy)?;
             match NsPlans
                 .write(project, key, &now.revision, &next)
                 .map_err(PlansError::NotSaved)?

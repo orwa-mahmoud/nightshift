@@ -1,0 +1,75 @@
+.small {
+  padding: var(--mantine-spacing-xl) var(--mantine-spacing-md);
+}
+
+/* A page's own empty state: a calm surface of its own, clear of the page's pattern. */
+.page {
+  composes: glass from "./surfaces.module.css";
+  width: min(100%, 500px);
+  margin: clamp(16px, 8vh, 88px) auto 0;
+  padding: 44px clamp(20px, 6vw, 56px) 40px;
+  border-radius: calc(28px * var(--app-corner-scale, 1));
+}
+
+.title,
+.message {
+  text-wrap: balance;
+}
+
+.picture {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+.tile {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: calc(14px * var(--app-corner-scale, 1));
+  color: var(--mantine-primary-color-light-color);
+  background: var(--mantine-primary-color-light);
+}
+
+.page .picture {
+  width: 132px;
+  height: 92px;
+}
+
+.page .tile {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  border-radius: calc(22px * var(--app-corner-scale, 1));
+  color: var(--mantine-primary-color-contrast);
+  background: linear-gradient(145deg, color-mix(in srgb, var(--mantine-primary-color-filled) 82%, white), var(--mantine-primary-color-filled));
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--mantine-primary-color-filled) 32%, transparent);
+  animation: drift 5s ease-in-out infinite;
+}
+
+/* Two sheets fanned out behind the picture, waiting to be filled. */
+.back,
+.behind {
+  position: absolute;
+  width: 60px;
+  height: 66px;
+  border-radius: calc(16px * var(--app-corner-scale, 1));
+  background: color-mix(in srgb, var(--mantine-primary-color-filled) 16%, var(--mantine-color-body));
+}
+
+.back {
+  transform: translateX(-32px) rotate(-14deg);
+}
+
+.behind {
+  transform: translateX(32px) rotate(14deg);
+}
+
+@keyframes drift {
+  50% { transform: translateY(-5px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page .tile { animation: none; }
+}

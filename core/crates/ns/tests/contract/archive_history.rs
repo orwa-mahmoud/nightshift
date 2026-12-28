@@ -36,7 +36,7 @@ fn ns(f: &Fixture, args: &[&str]) -> (String, i32) {
 
 fn finished(name: &str) -> Fixture {
     let f = Fixture::new(name);
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("rules.json", "{}\n");
     f.file("shifts/night/punch-list.md", LIST);
     f.file(
@@ -59,7 +59,8 @@ fn finished(name: &str) -> Fixture {
 }
 
 fn index(f: &Fixture) -> String {
-    fs::read_to_string(f.project.join(".nightshift/archive/history-index.md")).unwrap_or_default()
+    crate::support::read_record(f.project.join(".nightshift/archive/history-index.md"))
+        .unwrap_or_default()
 }
 
 fn entries(text: &str) -> usize {
@@ -71,7 +72,7 @@ fn filed_folder(f: &Fixture) -> String {
     let mut names: Vec<String> = fs::read_dir(&archive)
         .expect("the archive")
         .filter_map(Result::ok)
-        .filter(|e| e.path().join("punch-list.md").is_file())
+        .filter(|e| crate::support::has_record(e.path().join("punch-list.md")))
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .collect();
     names.sort();
@@ -122,7 +123,7 @@ fn an_entry_already_there_keeps_its_text() {
 #[test]
 fn a_paused_shift_is_not_filed_and_gets_no_entry() {
     let f = Fixture::new("history-paused");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("rules.json", "{}\n");
     f.file("shifts/night/punch-list.md", OPEN);
     f.file(
@@ -146,7 +147,7 @@ fn a_paused_shift_is_not_filed_and_gets_no_entry() {
 #[test]
 fn index_missing_writes_an_entry_for_a_filed_folder_that_has_none() {
     let f = Fixture::new("history-index-missing");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("rules.json", "{}\n");
     f.file("archive/night/punch-list.md", LIST);
     f.file("archive/night/.shift-id", "abcdef0123456789\n");

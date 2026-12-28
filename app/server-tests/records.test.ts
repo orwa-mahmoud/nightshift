@@ -10,6 +10,7 @@ import type { ReceiptDocument, ShiftDetail, ShiftsResponse } from "../contracts/
 import { CHECK_RESULTS, FINDING_KINDS, RECEIPT_KINDS, SHIFT_PLACES, AGENT_ROLES } from "../contracts/shifts.js";
 import type { TimelineResponse } from "../contracts/timeline.js";
 import { pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
+import { CONTRACT, readList, writeList } from "./support/lists.js";
 
 const run = promisify(execFile);
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
@@ -40,7 +41,7 @@ const filedOnDisk = async (project: string): Promise<string[]> => {
   const ids: string[] = [];
   for (const folder of await readdir(archive, { withFileTypes: true })) {
     if (!folder.isDirectory()) continue;
-    if ((await readdir(join(archive, folder.name))).includes("punch-list.md")) ids.push(`${folder.name}~${folder.name}`);
+    if ((await readdir(join(archive, folder.name))).includes(CONTRACT)) ids.push(`${folder.name}~${folder.name}`);
   }
   return ids.sort();
 };
@@ -80,6 +81,10 @@ describe("records over HTTP", () => {
       await writeFile(receipt, `${await readFile(receipt, "utf8")}\n## Evidence\n\nFiled in ${folder}.\n\n![The shot](./${FIRST_RECEIPT}/shot.svg)\n`);
       await mkdir(join(dir, "receipts", FIRST_RECEIPT), { recursive: true });
       await writeFile(join(dir, "receipts", FIRST_RECEIPT, "shot.svg"), shotOf(folder));
+      // The page of what ran is shown with the commands, and is no evidence; a review's page is.
+      await mkdir(join(dir, "receipts", FIRST_RECEIPT, "reviews"), { recursive: true });
+      await writeFile(join(dir, "receipts", FIRST_RECEIPT, "commands.md"), "# What ran\n");
+      await writeFile(join(dir, "receipts", FIRST_RECEIPT, "reviews", "review-1.md"), "# Review 1\n");
       await writeFile(join(dir, "receipts", "timeline.svg"), shotOf(`timeline of ${folder}`));
     }
     await mkdir(state(`archive/${PARTIAL}/runtime/usage`), { recursive: true });
@@ -87,6 +92,21 @@ describe("records over HTTP", () => {
     await mkdir(state(`archive/${PARTIAL}/receipts`), { recursive: true });
     await cp(state(`${FILED}/receipts/README.md`), state(`archive/${PARTIAL}/receipts/README.md`));
   };
+
+  it("lists and opens each shift of an archive folder that holds several", async () => {
+    for (const name of ["flood", "shop"]) {
+      await cp(state(FILED), state(`archive/2026-10-18/${name}`), { recursive: true });
+      await mkdir(state(`archive/2026-10-18/${name}/run`), { recursive: true });
+      await writeFile(state(`archive/2026-10-18/${name}/.shift-id`), `${name}\n`);
+    }
+    const list = (await (await get(`/api/projects/${projectId}/shifts`)).json()) as ShiftsResponse;
+    const grouped = list.shifts.filter((entry) => entry.archive === "2026-10-18" && entry.role === AGENT_ROLES.coordinator);
+    expect(grouped.map((entry) => entry.id).sort()).toEqual(["2026-10-18~flood", "2026-10-18~shop"]);
+    for (const { id } of grouped) {
+      const opened = (await (await get(runPath(id))).json()) as ShiftDetail;
+      expect(opened.items.map((item) => item.id)).toEqual(["w1ex", "n2co"]);
+    }
+  });
 
   it("lists every filed run whatever layout named its archive folder, and opens each one's own records from the list and from a saved link", async () => {
     await fileInEveryLayout();
@@ -116,7 +136,7 @@ describe("records over HTTP", () => {
         expect(detail.archive).toBe(folder);
         expect(detail.items.map((item) => item.id)).toEqual(["w1ex", "n2co"]);
         expect(detail.receipts.find((receipt) => receipt.id === FIRST_RECEIPT)?.path).toBe(`.nightshift/archive/${folder}/receipts/${FIRST_RECEIPT}.md`);
-        expect(detail.evidence.map((file) => file.path)).toContain(`.nightshift/archive/${folder}/receipts/${FIRST_RECEIPT}/shot.svg`);
+        expect(detail.evidence.map((file) => file.path).filter((path) => path.includes(`/${FIRST_RECEIPT}/`))).toEqual(["reviews/review-1.md", "shot.svg"].map((file) => `.nightshift/archive/${folder}/receipts/${FIRST_RECEIPT}/${file}`));
         expect(detail.agents.map((helper) => helper.id)).toEqual([`${folder}~${folder}-builder-n2co`]);
         // Whatever the folder is called, the helper's sessions and the decision carried on from the shift are still its own.
         expect(detail.agents[0]?.time).toEqual({ workingSeconds: 2700, pausedSeconds: 1200 });
@@ -181,9 +201,9 @@ describe("records over HTTP", () => {
 
   it("reports each gate check from the run's event log with every attempt, and never a check that did not run as passed", async () => {
     const dir = state("shifts/tidy-logs");
-    const punch = await readFile(join(dir, "punch-list.md"), "utf8");
-    await writeFile(join(dir, "punch-list.md"), punch.replace(/## Gates\n[\s\S]*?(?=\n## )/, "## Gates\n\nItem gate: `npm run lint` and `npm test`\n"));
-    expect(await readFile(join(dir, "punch-list.md"), "utf8")).toContain("`npm run lint`");
+    const punch = await readList(dir);
+    await writeList(dir, punch.replace(/## Gates\n[\s\S]*?(?=\n## )/, "## Gates\n\nItem gate: `npm run lint` and `npm test`\n"));
+    expect(await readList(dir)).toContain("`npm run lint`");
     await mkdir(join(dir, "runtime/events"), { recursive: true });
     const event = (id: string, at: number, item: string, command: string, exit: number) => JSON.stringify({ id, at, kind: "check", item, reason: "item gate", data: { command, exit } });
     await writeFile(
@@ -217,9 +237,13 @@ describe("records over HTTP", () => {
     expect(live.review.recordedOrder).toBe(false);
   });
 
-  const UNTAGGED = `# Punch List — Draft\n\n## Gates\n\nItem gate: \`npm test\`\n\n## Items\n\n${Array.from({ length: 26 }, (_, index) => `- [ ] **${String(index + 1)}. Staged item ${String(index + 1)}.**\n  - Verify: it holds`).join("\n\n")}\n`;
+  const UNTAGGED = `# Punch List — Draft\n\n## Gates\n\nItem gate: \`npm test\`\n\n## Items\n\n${Array.from({ length: 26 }, (_, index) => `- [ ] **${String(index + 1)}. Staged item ${String(index + 1)}.**\n  - Verify: it holds`).join("\n")}\n`;
   const MIXED = [
     "# Punch List — Mixed",
+    "",
+    "## Notes",
+    "",
+    "- [ ] not an item",
     "",
     "## Items",
     "",
@@ -231,10 +255,6 @@ describe("records over HTTP", () => {
     "- [ ] **Read the list.**",
     "  - Fallback: codex; cursor model grok",
     "",
-    "## Notes",
-    "",
-    "- [ ] not an item",
-    "",
   ].join("\n");
 
   const planOf = async (key: string): Promise<Plan> => ((await (await get(`/api/projects/${projectId}/plans/${key}`)).json()) as { plan: Plan }).plan;
@@ -242,22 +262,22 @@ describe("records over HTTP", () => {
 
   it("shows a staged draft's items before any has an id, and leaves the file as it was", async () => {
     await mkdir(state("plans/draft"), { recursive: true });
-    await writeFile(state("plans/draft/punch-list.md"), UNTAGGED);
+    await writeList(state("plans/draft"), UNTAGGED);
     const draft = await planOf("draft");
     expect(draft.items).toHaveLength(26);
     expect(draft.items.every((item) => item.id === null)).toBe(true);
     expect(draft.items.map((item) => item.number)).toEqual(Array.from({ length: 26 }, (_, index) => index + 1));
     expect(draft.items[25]?.title).toBe("26. Staged item 26.");
     expect(draft.gates).toEqual(["npm test"]);
-    expect(draft.path).toBe(".nightshift/plans/draft/punch-list.md");
+    expect(draft.path).toBe(`.nightshift/plans/draft/${CONTRACT}`);
     const listed = (await (await get(`/api/projects/${projectId}/plans`)).json()) as { plans: Plan[] };
     expect(listed.plans.find((plan) => plan.key === "draft")?.items).toHaveLength(26);
-    expect(await readFile(state("plans/draft/punch-list.md"), "utf8")).toBe(UNTAGGED);
+    expect(await readList(state("plans/draft"))).toBe(UNTAGGED);
   });
 
   it("keeps a mixed draft's order, state and assignments across giving ids and reopening, and writes to an item by its id", async () => {
     await mkdir(state("plans/mixed"), { recursive: true });
-    await writeFile(state("plans/mixed/punch-list.md"), MIXED);
+    await writeList(state("plans/mixed"), MIXED);
     const before = await planOf("mixed");
     expect(before.items.map((item) => item.id)).toEqual(["aa11", null, "cc33", null]);
     expect(shape(before)).toEqual([
@@ -266,7 +286,7 @@ describe("records over HTTP", () => {
       [3, "Name the file.", "stopped", null, null, []],
       [4, "Read the list.", "open", null, null, [{ host: "codex" }, { host: "cursor", model: "grok" }]],
     ]);
-    expect(await readFile(state("plans/mixed/punch-list.md"), "utf8")).toBe(MIXED);
+    expect(await readList(state("plans/mixed"))).toBe(MIXED);
 
     const given = await post(`/api/projects/${projectId}/plans/mixed/item-ids`, {});
     expect(given.status).toBe(200);
@@ -278,14 +298,14 @@ describe("records over HTTP", () => {
     expect(new Set(ids).size).toBe(4);
     expect(shape(after)).toEqual(shape(before));
     // Only the id marks were added: every other line of the file is as it was.
-    const written = await readFile(state("plans/mixed/punch-list.md"), "utf8");
+    const written = await readList(state("plans/mixed"));
     expect(written.replaceAll(/ <!-- id: [a-z0-9]+ -->/g, "")).toBe(MIXED.replaceAll(/ <!-- id: [a-z0-9]+ -->/g, ""));
     expect(written).toContain("- [ ] not an item\n");
 
     // Reopened, and given ids a second time: nothing moves.
     expect((await planOf("mixed")).items.map((item) => item.id)).toEqual(ids);
     await post(`/api/projects/${projectId}/plans/mixed/item-ids`, {});
-    expect(await readFile(state("plans/mixed/punch-list.md"), "utf8")).toBe(written);
+    expect(await readList(state("plans/mixed"))).toBe(written);
 
     // The last of three items with one title is changed by its own id; the other two keep theirs.
     const assigned = await post(`/api/projects/${projectId}/plans/mixed/items/${ids[3] ?? ""}/assignment`, { builder: { host: "cursor" } });
@@ -302,7 +322,7 @@ describe("records over HTTP", () => {
     const early = await post(`/api/projects/${projectId}/shifts`, request);
     expect(early.status).toBe(409);
     expect(await readdir(state("shifts"))).toEqual(["tidy-logs"]);
-    expect(await readdir(state("plans/label-the-folders"))).toContain("punch-list.md");
+    expect(await readdir(state("plans/label-the-folders"))).toContain(CONTRACT);
 
     for (const args of [["init", "-q", "-b", "main"], ["-c", "user.name=Mina", "-c", "user.email=mina@example.com", "commit", "-q", "--allow-empty", "-m", "start"]]) await run("git", args, { cwd: project });
     await writeFile(state("runtime/work-target"), `${await realpath(project)}\n`);

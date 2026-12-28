@@ -240,6 +240,11 @@ pub fn set_settings(site: &Site, key: &str, set: &Choices, off: &[Setting]) -> R
 #[must_use]
 pub fn item_template(site: &Site, key: &str) -> Option<String> {
     let (_, rules) = plan_rules(site, key).ok()?;
+    template_taken(&rules)
+}
+
+/// The plan item template `rules` name; `None` when they name none.
+fn template_taken(rules: &Map<String, Value>) -> Option<String> {
     rules
         .get(BLOCK)?
         .get(ITEM_TEMPLATE)?
@@ -255,6 +260,23 @@ pub fn item_template_file(site: &Site, key: Option<&str>) -> Option<PathBuf> {
     pick(site, catalog::PLAN_ITEMS, asked.as_deref())
         .ok()
         .map(|o| o.file)
+}
+
+/// The file of the plan item template the items of the shift in `folder` were written by: the one
+/// its plan took, which its rules file still names, else the one in use.
+///
+/// # Errors
+/// The shift's rules file cannot be read.
+pub fn shift_item_template_file(site: &Site, folder: &Path) -> Result<Option<PathBuf>, String> {
+    let name = folder.file_name().unwrap_or_default().to_string_lossy();
+    let rules = rules_file(site, &name)
+        .and_then(|file| Some(folder.join(file.file_name()?)))
+        .map_or_else(|| Ok(Map::new()), |file| read_rules(&file))?;
+    let taken = template_taken(&rules);
+    Ok(pick(site, catalog::PLAN_ITEMS, taken.as_deref())
+        .or_else(|_| pick(site, catalog::PLAN_ITEMS, None))
+        .ok()
+        .map(|o| o.file))
 }
 
 /// Records in the plan `key`'s own rules the catalog entries it took, and the profile it chose

@@ -18,7 +18,6 @@ use nightshift_domain::watch_reason;
 use crate::clock::{epoch_now, seconds_since};
 use crate::evidence::Lacking;
 use crate::policy_view::{settings, table_line};
-use crate::records::first_line;
 use crate::said::{said, Said};
 use crate::shift_page::{parking_entries, EVIDENCE_MISSING, REVIEW_DISPOSITIONS};
 use crate::site::Site;
@@ -471,13 +470,14 @@ pub fn report(site: &Site) -> String {
         put!(out, "Punch list:  cannot be read: {}\n", damage.why);
     }
     put!(out, "evidence:    {}\n", evidence_counts(site));
-    if let Some(room) = site.path("plan-room").filter(|p| is_plain_file(p)) {
-        let bound = first_line(&room).unwrap_or_default().replace('\r', "");
-        if bound.is_empty() {
-            out.push_str("Plan room:   open, waiting for its conversation\n");
-        } else {
-            put!(out, "Plan room:   open, bound to conversation {bound}\n");
-        }
+    for conversation in crate::plan_room::conversations(site) {
+        put!(
+            out,
+            "Plan room:   open, bound to conversation {conversation}\n"
+        );
+    }
+    if crate::plan_room::is_waiting(site) {
+        out.push_str("Plan room:   open, waiting for its conversation\n");
     }
     put!(out, "liveness:    {}\n", liveness(site));
     if let Some(idle) = idle_sentence(site) {

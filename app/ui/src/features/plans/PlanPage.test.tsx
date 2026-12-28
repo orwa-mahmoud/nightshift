@@ -18,7 +18,7 @@ const PLAN: Plan = {
   key: "alpha",
   name: "Alpha",
   path: ".nightshift/staging/plans/alpha.md",
-  contract: "# Punch List — Alpha\n\nKeep the contract.\n",
+  updated: null, contract: "# Punch List — Alpha\n\nKeep the contract.\n",
   gates: [], roles: NO_ROLES,
   items: [{ id: "aa11", number: 1, title: "Keep this.", body: "Keep it short.", state: "open", builder: { host: "claude", model: "opus" }, review: "none", fallback: [{ host: "codex" }], competition: null, ...NO_PARTS, priority: null }],
   record: null, ...NOTHING_LACKS,
@@ -104,7 +104,7 @@ describe("the plan screen", () => {
       if (url === "/api/agents/claude") return json(agentOf("claude", claudeModels));
       if (url === "/api/settings") return json({ settings: { models: modelChoices }, hasOwnBackground: false });
       if (url === "/api/agents/codex") return json(agentOf("codex", ["gpt-5"]));
-      if (url.endsWith("/start-options")) return json({ branch: "main", branches: ["main", "shift/alpha"], settings: ["mina"], coordinator: workers.coordinator, planRoomOpen: false, changed: [] });
+      if (url.endsWith("/start-options")) return json({ branch: "main", branches: ["main", "shift/alpha"], settings: ["mina"], coordinator: workers.coordinator, changed: [] });
       if (url.endsWith("/work")) return json({ work: NO_WORK });
       if (url.endsWith("/agent-defaults")) {
         return workerDefaultsAvailable ? json({ agents: workers }) : json({ error: ERROR_CODES.internal }, HTTP_STATUS.internalError);

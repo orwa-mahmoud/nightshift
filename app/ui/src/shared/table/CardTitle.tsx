@@ -1,22 +1,27 @@
-import { Paper, Text, type TextProps, UnstyledButton } from "@mantine/core";
+import { Box, Paper, Text, type TextProps, UnstyledButton } from "@mantine/core";
 import { createContext, type ReactNode, useContext } from "react";
 import { classNames } from "@core/class-names";
 import surfaces from "../ui/surfaces.module.css";
 import classes from "./catalog-table.module.css";
+import { isCopying, pressesCard } from "./row-press";
 
 /** What opening the card being drawn does; null when its list opens nothing. */
 const CardOpen = createContext<(() => void) | null>(null);
 
 /**
- * A card of a list that opens its row. Its title is the card's button and stretches over the whole
- * card, so a press anywhere on it opens the row and the keyboard reaches it as one Tab stop; the
- * card's own controls sit above it and keep their own behaviour.
+ * A card of a list that opens its row. A press anywhere on it opens the row, and its title is the
+ * button the keyboard reaches, as one Tab stop: the surface is no control of its own. The card's own controls keep their own behaviour,
+ * and its words can be selected and copied.
  */
 export const OpenableCard = ({ onOpen, children }: Readonly<{ onOpen: (() => void) | undefined; children: ReactNode }>) => (
   <CardOpen.Provider value={onOpen ?? null}>
-    <div className={classes.cardBody} data-opens={onOpen !== undefined}>
+    <Box
+      className={classes.cardBody}
+      data-opens={onOpen !== undefined}
+      onClick={(event) => { if (pressesCard(event.currentTarget, event.target)) onOpen?.(); }}
+    >
       {children}
-    </div>
+    </Box>
   </CardOpen.Provider>
 );
 
@@ -47,7 +52,7 @@ export const CardTitle = ({ opens = true, children, ...text }: Readonly<TextProp
       onClick={(event) => {
         // The list's own row press would open the row a second time.
         event.stopPropagation();
-        open();
+        if (!isCopying()) open();
       }}
     >
       {/* The button is the block; the text keeps its own display, so a line clamp it asks for holds. */}

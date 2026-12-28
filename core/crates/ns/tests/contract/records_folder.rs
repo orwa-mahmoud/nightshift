@@ -70,7 +70,7 @@ impl Project {
             records,
             _outside: outside,
         };
-        p.record("state-version", "4\n");
+        p.record("state-version", "5\n");
         let mut rules: Value = serde_json::from_str(RULES).expect("the template");
         rules["receipts"]["evidence"]["architecture"] = "off".into();
         p.record("rules.json", &rules.to_string());
@@ -86,19 +86,19 @@ impl Project {
 
     /// Write `text` at `rel` in the project.
     fn file(&self, rel: &str, text: &str) {
-        fs::write(self.at.project.join(rel), text).expect("the file is written");
+        crate::support::write_record(self.at.project.join(rel), text).expect("the file is written");
     }
 
     /// Write `text` at `rel` in the records folder.
     pub fn record(&self, rel: &str, text: &str) {
         let path = self.records.join(rel);
         fs::create_dir_all(path.parent().expect("a file has a folder")).expect("its folder");
-        fs::write(path, text).expect("the record is written");
+        crate::support::write_record(path, text).expect("the record is written");
     }
 
     fn read(&self, rel: &str) -> String {
         let path = self.records.join(rel);
-        fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+        crate::support::read_record(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
     }
 
     /// The records folder as a command prints its path.
@@ -181,7 +181,7 @@ fn a_shift_runs_from_its_plan_to_the_archive_wherever_the_records_are() {
         assert!(receipt.starts_with(&p.records), "{}", receipt.display());
         let folder = receipt.parent().expect("the receipts folder");
         fs::create_dir_all(folder).expect("the receipts folder is made");
-        fs::write(
+        crate::support::write_record(
             &receipt,
             "# 1. One.\n\n## What was delivered\n\nIt works.\n",
         )
@@ -194,7 +194,7 @@ fn a_shift_runs_from_its_plan_to_the_archive_wherever_the_records_are() {
         assert!(said.contains(&format!("stopped {}", p.shown())), "{said}");
         p.done(&["archive-receipts", "--shift", &shift, "--carry-forward"]);
         let archive = [p.records.join("archive")];
-        let filed = files_under(&archive, &|f| f.ends_with("punch-list.md"));
+        let filed = files_under(&archive, &|f| f.ends_with("contract.md"));
         assert_eq!(filed.len(), 1, "{kept:?}: {filed:?}");
         assert!(!p.records.join("shifts").join(&shift).exists(), "{kept:?}");
         p.done(&["doctor"]);
@@ -221,7 +221,8 @@ fn a_shifts_worktree_leaves_the_repositorys_link_as_git_has_it() {
 
     let site = Site::open(&p.at.project, None).expect("the site opens");
     let worktree = shift_worktree_current(&site).expect("the shift has a worktree");
-    let link = fs::read_to_string(worktree.join(LINK_FILE)).expect("the link in the worktree");
+    let link =
+        crate::support::read_record(worktree.join(LINK_FILE)).expect("the link in the worktree");
     assert_eq!(link, "notes/night\n");
     git(&worktree, &["diff", "--quiet", "--exit-code"]);
     // The path counts from the main checkout, so the worktree finds the one records folder.
@@ -273,7 +274,7 @@ fn share_follows_a_link_between_records_outside_the_project() {
         // A record that names another by the project's path opens with the default folder's name.
         p.record(
             "shifts/night/receipts/01-one-aa11.md",
-            "# 1. One\n\n[the list](../punch-list.md), [the rules](.nightshift/rules.json), [the page](read-me.md) and [one that is gone](gone.md)\n",
+            "# 1. One\n\n[the list](../contract.md), [the rules](.nightshift/rules.json), [the page](read-me.md) and [one that is gone](gone.md)\n",
         );
         let said = p.done(&["share", "--json"]);
         let state: Value = serde_json::from_str(said.trim()).expect("the answer is JSON");
@@ -309,7 +310,7 @@ fn a_purge_deletes_the_records_folder_it_names_and_nothing_beside_it() {
         let p = Project::new("records-purge", kept);
         p.record("shifts/night/punch-list.md", LIST);
         let beside = p.records.with_file_name("beside.md");
-        fs::write(&beside, "mine\n").expect("a file beside the records");
+        crate::support::write_record(&beside, "mine\n").expect("a file beside the records");
 
         let (said, code) = p.ns(&["purge-workspace"]);
         assert_eq!(code, 1, "{said}");

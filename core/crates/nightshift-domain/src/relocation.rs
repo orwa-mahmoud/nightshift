@@ -20,9 +20,11 @@ use crate::sharing::covers;
 const WHOLE_LINKS: [&str; 3] = ["", "file:///", "file://"];
 
 /// The lists whose lines hold orders and paths to run or paste.
-const LISTS: [&str; 6] = [
+const LISTS: [&str; 8] = [
     "punch-list",
+    "shift-items",
     "plan-list",
+    "plan-items",
     "drafting-table",
     "work-orders",
     "opportunity-map",

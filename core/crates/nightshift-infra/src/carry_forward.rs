@@ -153,7 +153,7 @@ fn text_of(path: Option<&Path>) -> Result<String, Unfiled> {
             "it is not a plain file, so what it leaves open cannot be read",
         ));
     }
-    fs::read_to_string(path).map_err(|e| {
+    crate::punch_file::read(path).map_err(|e| {
         Unfiled::new(
             path.display().to_string(),
             format!("it cannot be read: {e}"),
@@ -312,6 +312,13 @@ fn take_back<T>(dest: &Path, made: bool) -> Result<Attempt<T>, String> {
 /// added to it stay, after the new text.
 pub(crate) fn put_over(path: &Path, seen: &str, now: &str) -> Result<bool, String> {
     revise(path, seen.as_bytes(), Some(now.as_bytes()))
+        .map(|revised| revised == Revised::Done)
+        .map_err(|e| format!("{} was not written: {e}", path.display()))
+}
+
+/// As [`put_over`], for the list at `path`.
+pub(crate) fn put_list_over(path: &Path, seen: &str, now: &str) -> Result<bool, String> {
+    crate::punch_file::revise(path, seen, now)
         .map(|revised| revised == Revised::Done)
         .map_err(|e| format!("{} was not written: {e}", path.display()))
 }

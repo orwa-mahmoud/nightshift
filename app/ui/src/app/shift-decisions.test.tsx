@@ -126,14 +126,15 @@ describe("a shift's decisions", () => {
     expect(waitingCount()).toBe("1");
   });
 
-  it("opens a decision from its moment on the timeline, answered or not, and opens nothing for a missing one", async () => {
+  it("opens an answered decision from its moment on the timeline with the item it came up in, and opens nothing for a missing one", async () => {
     open("/projects/p1/shifts/export-notes?section=timeline");
     const [parked] = await screen.findAllByRole("button", { name: "Ship the export" });
     if (parked === undefined) throw new Error("the decision's moment opens nothing");
     await userEvent.click(parked);
-    expect(await screen.findByTestId("decision-view")).toHaveTextContent("Mina");
+    const item = await screen.findByTestId("item-window");
+    expect(within(item).getAllByTestId("decision-card").some((card) => card.textContent.includes("Ship the export") && card.textContent.includes("Mina"))).toBe(true);
     await userEvent.keyboard("{Escape}");
-    await waitFor(() => { expect(screen.queryByTestId("decision-view")).toBeNull(); });
+    await waitFor(() => { expect(screen.queryByTestId("item-window")).toBeNull(); });
     expect(screen.getByTestId("moment-missing")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Which folder?" })).toBeNull();
   });

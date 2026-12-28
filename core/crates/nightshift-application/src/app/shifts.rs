@@ -17,6 +17,7 @@ pub use carried::{carried, Carried};
 use nightshift_domain::fits::SHIFT;
 use nightshift_domain::layout::{LayoutTable, SEGMENTS_FILE};
 use nightshift_domain::leaving::Why;
+use nightshift_domain::plan_edit;
 use nightshift_domain::plan_records::Decision;
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::shift_records::{
@@ -24,21 +25,24 @@ use nightshift_domain::shift_records::{
 };
 use nightshift_domain::shift_review as review;
 use nightshift_infra::gate_usage::InHand;
+use nightshift_infra::plan_choice;
 use nightshift_infra::process::Processes;
 use nightshift_infra::record_files;
 use nightshift_infra::settings_view::Place;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::records_folder;
 pub use pages::{clip, clip_type, image, image_type, receipt, receipt_file, ClipSent};
-pub use reviewed::{competitions, reviews, Competitor, ItemCompetition, ItemReview};
+pub use reviewed::{
+    agent_reviews, competitions, reviews, AgentReview, Competitor, ItemCompetition, ItemReview,
+};
 use serde_json::{json, Value};
 use telling::tell_now;
 
 use super::contract::value;
 pub use super::records::RecordError;
 use super::records::{
-    agents_of, current_id, filed_shifts, in_folder, layout, present, relative, shared, text,
-    unreadable, Filed,
+    agents_of, current_id, filed_shifts, in_folder, layout, list_text, present, relative, shared,
+    text, unreadable, Filed,
 };
 use papers::{evidence_of, last_work_in, receipt_links, receipts_of};
 use past::event_streams;
@@ -140,6 +144,8 @@ pub struct Shift {
     pub subagents: usize,
     pub title: String,
     pub items: Vec<ShiftItem>,
+    /// Its punch list, inside the project; none when it has none.
+    pub punch_list: Option<String>,
     pub receipts: Vec<ReceiptLink>,
     pub evidence: Vec<EvidenceLink>,
     pub snags: Option<Snags>,
@@ -222,6 +228,44 @@ impl Shift {
     }
 }
 
+/// The text of the shift's punch list. None when it has none, or when it cannot be read, which is
+/// logged.
+#[must_use]
+pub fn punch_text(project: &Path, shift: &Shift) -> Option<String> {
+    let file = project.join(shift.punch_list.as_ref()?);
+    nightshift_infra::punch_file::read(&file)
+        .map_err(|e| {
+            eprintln!(
+                "ns ui: the punch list {} could not be read: {e:?}",
+                file.display()
+            );
+        })
+        .ok()
+}
+
+/// The names of the parts the shift's items may carry beyond the ones every item can: those the
+/// plan item template they were written by adds. None when there is no template, or when it cannot
+/// be read, which is logged and leaves those lines with the rest of what the item says.
+#[must_use]
+pub fn item_parts(project: &Path, shift: &Shift) -> Vec<String> {
+    let read = || -> Result<Vec<String>, String> {
+        let site = Site::open(project, None).map_err(|e| format!("the layout table: {e:?}"))?;
+        let Some(file) = plan_choice::shift_item_template_file(&site, &shift.dir)? else {
+            return Ok(Vec::new());
+        };
+        let text = std::fs::read_to_string(&file)
+            .map_err(|e| format!("{} could not be read: {e:?}", file.display()))?;
+        Ok(plan_edit::template_own_parts(&text))
+    };
+    read().unwrap_or_else(|why| {
+        eprintln!(
+            "ns ui: the plan item template of the shift {}: {why}",
+            shift.live_name
+        );
+        Vec::new()
+    })
+}
+
 /// Who a shift folder is before its records are read.
 struct Identity {
     id: String,
@@ -245,8 +289,16 @@ fn load(
     let receipts = receipts_of(table, project, dir)?;
     let evidence = evidence_of(table, project, dir, &receipts)?;
 
-    let punch = text(&at("punch-list")?)?;
+    let punch_file = at("punch-list")?;
+    let punch = list_text(&punch_file)?;
     let mut items = records::items(punch.as_deref());
+    // The list read as one text holds its items in the order of their files.
+    for (item, file) in items
+        .iter_mut()
+        .zip(nightshift_infra::punch_file::item_files(&punch_file))
+    {
+        item.path = Some(relative(project, &file));
+    }
     let receipt_links = receipt_links(table, dir, &who.live_name, &receipts, &mut items)?;
 
     let segments = text(&at("usage")?.join(SEGMENTS_FILE))?;
@@ -313,6 +365,7 @@ fn load(
         in_hand: Vec::new(),
         subagents: 0,
         items,
+        punch_list: punch.as_ref().map(|_| relative(project, &punch_file)),
         receipts: receipt_links,
         evidence,
         snags,
@@ -542,7 +595,7 @@ fn open_decisions(project: &Path, shift: &Shift) -> Result<Vec<review::OpenDecis
 /// The shift's records cannot be read.
 pub fn checking(project: &Path, shift: &Shift) -> Result<Option<Value>, RecordError> {
     let table = layout()?;
-    let punch = text(&in_folder(&table, &shift.dir, "punch-list")?)?.unwrap_or_default();
+    let punch = list_text(&in_folder(&table, &shift.dir, "punch-list")?)?.unwrap_or_default();
     let gates = nightshift_domain::morning_read::gate_commands(&punch);
     let site = site_of(project, shift)?;
     let Some(checks) = nightshift_infra::pulse::checks::checks_of(&site, &punch) else {

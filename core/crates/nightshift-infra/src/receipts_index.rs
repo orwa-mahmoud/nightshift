@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use chrono::{Local, NaiveDateTime, TimeZone};
 
 use nightshift_domain::database;
+use nightshift_domain::list_files::{CONTRACT_FILE, ONE_FILE_LIST};
 use nightshift_domain::receipt_cells::{time_cell, Cells};
 use nightshift_domain::receipts_index::{self as index, Interval, Row};
 use nightshift_domain::timeline::{timeline, Colours};
@@ -27,6 +28,11 @@ pub const TIMELINE_FILE: &str = "timeline.svg";
 const COLOURS: &str = include_str!("../../../../plugins/nightshift/lib/model-colours.tsv");
 /// The file an item that changes a database fills in its receipt's folder.
 pub const DATABASE_FACTS: &str = "database.md";
+/// The picture Nightshift draws from those facts, for an item and for the shift.
+pub const DATABASE_PICTURE: &str = "database.svg";
+/// The picture an agent drew itself because it explains the change better. Nightshift shows it in
+/// place of its own and never writes it.
+const OWN_DATABASE_PICTURE: &str = "database-picture.svg";
 
 fn is_link(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink())
@@ -46,7 +52,7 @@ pub fn shift_date(site: &Site) -> String {
 /// As [`shift_date`], from a shift's punch list, policy and usage folder wherever they are kept.
 #[must_use]
 pub fn shift_date_of(punch: Option<&Path>, policy: Option<&Path>, usage: Option<&Path>) -> String {
-    if let Some(text) = punch.and_then(|p| fs::read_to_string(p).ok()) {
+    if let Some(text) = punch.and_then(|p| crate::punch_file::read(p).ok()) {
         if let Some(day) = text.lines().find_map(|l| l.strip_prefix("Date:")) {
             let day = day.trim_start_matches([' ', '\t']);
             let day = day.split(['\r', '\n']).next().unwrap_or("");
@@ -135,6 +141,41 @@ fn first_line(path: &Path) -> String {
     line.strip_prefix("# ").unwrap_or(line).to_owned()
 }
 
+/// The number of a receipt's item: the one its file is named by, else the one its heading starts
+/// with, else the heading itself.
+fn item_of(receipt: &Path) -> String {
+    let leading = |text: &str| {
+        let digits = text.chars().take_while(char::is_ascii_digit).count();
+        text[..digits].trim_start_matches('0').to_owned()
+    };
+    let title = first_line(receipt);
+    let named = receipt
+        .file_stem()
+        .map_or_default(|n| leading(&n.to_string_lossy()));
+    [named, leading(&title)]
+        .into_iter()
+        .find(|n| !n.is_empty())
+        .unwrap_or(title)
+}
+
+/// Draw the database pictures of a filed shift's receipts folder again, from the facts it keeps.
+/// Nothing else in the folder is touched.
+pub fn redraw_filed(dir: &Path) {
+    let receipts: Vec<PathBuf> = filed_receipts(dir).into_iter().map(|(_, r)| r).collect();
+    database_draw(dir, &receipts);
+}
+
+/// Whether the picture an agent drew of the whole shift is newer than every item's facts.
+fn own_picture_is_current(dir: &Path, nav: &[PathBuf]) -> bool {
+    let changed = |path: &Path| fs::metadata(path).and_then(|m| m.modified()).ok();
+    let own = dir.join(OWN_DATABASE_PICTURE);
+    is_plain_file(&own)
+        && nav
+            .iter()
+            .filter_map(|receipt| changed(&receipt.with_extension("").join(DATABASE_FACTS)))
+            .all(|facts| changed(&own).is_some_and(|drawn| drawn >= facts))
+}
+
 /// Draw each item's `database.svg` from its `database.md`, and the shift's from every item's.
 fn database_draw(dir: &Path, nav: &[PathBuf]) {
     let mut all: Vec<database::Fact> = Vec::new();
@@ -146,19 +187,15 @@ fn database_draw(dir: &Path, nav: &[PathBuf]) {
             continue;
         }
         any = true;
-        let title = first_line(receipt);
-        let digits: String = title.chars().take_while(char::is_ascii_digit).collect();
-        let item = if digits.is_empty() {
-            receipt.display().to_string()
-        } else {
-            digits
-        };
-        let rows = database::rows(&item, &record_files::shown(&facts));
+        let rows = database::rows(&item_of(receipt), &record_files::shown(&facts));
         all.extend(rows.iter().cloned());
-        put_svg(&base.join("database.svg"), database::diagram(&rows, false));
+        put_svg(
+            &base.join(DATABASE_PICTURE),
+            database::diagram(&rows, false),
+        );
     }
     if any {
-        put_svg(&dir.join("database.svg"), database::diagram(&all, true));
+        put_svg(&dir.join(DATABASE_PICTURE), database::diagram(&all, true));
     }
 }
 
@@ -175,6 +212,8 @@ fn remove_stale(path: &Path) {
 
 fn put_svg(path: &Path, svg: Option<String>) {
     let written = match svg {
+        // One already drawn so is left alone, so a redraw never looks like a change.
+        Some(text) if fs::read_to_string(path).is_ok_and(|drawn| drawn == text) => Ok(()),
         Some(text) => write::replace(path, &text),
         None => Err(io::Error::other("nothing to draw")),
     };
@@ -184,36 +223,50 @@ fn put_svg(path: &Path, svg: Option<String>) {
     }
 }
 
+/// The line of a receipt that tells of a database change; `None` for one that tells of none.
+fn database_line(receipt: &Path) -> Option<String> {
+    let tells = is_plain_file(receipt)
+        && record_files::shown(receipt)
+            .lines()
+            .any(|l| l.strip_suffix('\r').unwrap_or(l) == "## Database changes");
+    if !tells {
+        return None;
+    }
+    let name = receipt
+        .file_name()
+        .map_or_default(|n| n.to_string_lossy().into_owned());
+    let mark = if receipt.with_extension("").join(DATABASE_FACTS).is_file() {
+        String::new()
+    } else {
+        format!(" — no `{DATABASE_FACTS}`, so no diagram")
+    };
+    let title = first_line(receipt);
+    Some(format!("- [{title}](./{name}){mark}\n"))
+}
+
 fn database_lines(dir: &Path, nav: &[PathBuf]) -> String {
     database_draw(dir, nav);
-    let svg = is_plain_file(&dir.join("database.svg"));
-    let mut listed = String::new();
-    for receipt in nav.iter().filter(|p| is_plain_file(p)) {
-        let text = record_files::shown(receipt);
-        if !text
-            .lines()
-            .any(|l| l.strip_suffix('\r').unwrap_or(l) == "## Database changes")
-        {
-            continue;
-        }
-        let name = receipt
-            .file_name()
-            .map_or_default(|n| n.to_string_lossy().into_owned());
-        let mark = if receipt.with_extension("").join(DATABASE_FACTS).is_file() {
-            String::new()
-        } else {
-            format!(" — no `{DATABASE_FACTS}`, so no diagram")
-        };
-        for part in ["- [", &first_line(receipt), "](./", &name, ")", &mark, "\n"] {
-            listed.push_str(part);
-        }
-    }
+    let svg = is_plain_file(&dir.join(DATABASE_PICTURE));
+    let listed: String = nav.iter().filter_map(|p| database_line(p)).collect();
     if !svg && listed.is_empty() {
         return String::new();
     }
     let mut out = "\n## Database changes\n\n".to_owned();
     if svg {
-        out.push_str("![Database changes](./database.svg)\n\n");
+        let drawn = format!("(./{DATABASE_PICTURE})\n\n");
+        if own_picture_is_current(dir, nav) {
+            for part in [
+                "![Database changes](./",
+                OWN_DATABASE_PICTURE,
+                ")\n\n[Every table and column]",
+                &drawn,
+            ] {
+                out.push_str(part);
+            }
+        } else {
+            out.push_str("![Database changes]");
+            out.push_str(&drawn);
+        }
     }
     out + &listed
 }
@@ -630,7 +683,7 @@ pub fn timeline_now(site: &Site) -> Option<String> {
 
 fn punch_text(site: &Site) -> String {
     site.path("punch-list")
-        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|p| crate::punch_file::read(&p).ok())
         .unwrap_or_default()
 }
 
@@ -712,6 +765,11 @@ pub fn write_archive_index(site: &Site, dir: &Path, date: &str, open: &[String])
         );
         return Ok(());
     }
-    let list = dir.parent().map(|group| group.join("punch-list.md"));
+    let list = dir.parent().and_then(|group| {
+        [CONTRACT_FILE, ONE_FILE_LIST]
+            .map(|list| group.join(list))
+            .into_iter()
+            .find(|list| list.is_file())
+    });
     stamp_nav(dir, &g.nav, list.as_deref())
 }

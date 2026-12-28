@@ -73,7 +73,7 @@ esac
 
 fn write(at: &std::path::Path, text: &str) {
     fs::create_dir_all(at.parent().expect("its folder")).expect("the folder is made");
-    fs::write(at, text).expect("the file is written");
+    crate::support::write_record(at, text).expect("the file is written");
 }
 
 /// A project whose armed shift `night` is worked in the Codex chat [`CHAT`], which ended its turn.
@@ -87,7 +87,7 @@ impl Night {
     fn new(name: &str, is_open: bool) -> Self {
         let f = Fixture::new(name);
         let ended = epoch_now() - 3600;
-        f.file("state-version", "4\n");
+        f.file("state-version", "5\n");
         f.file("rules.json", RULES);
         f.file("runtime/work-mode", "artifact\n");
         f.file("shifts/night/punch-list.md", LIST);
@@ -126,7 +126,7 @@ impl Night {
     }
 
     fn text(&self, rel: &str) -> String {
-        fs::read_to_string(self.f.project.join(".nightshift/shifts/night").join(rel))
+        crate::support::read_record(self.f.project.join(".nightshift/shifts/night").join(rel))
             .unwrap_or_default()
     }
 
@@ -135,7 +135,7 @@ impl Night {
     }
 
     fn calls(&self) -> String {
-        fs::read_to_string(self.home("calls")).unwrap_or_default()
+        crate::support::read_record(self.home("calls")).unwrap_or_default()
     }
 
     fn session(&self) -> Vec<String> {
@@ -154,7 +154,7 @@ impl Night {
                 "LIST",
                 self.f
                     .project
-                    .join(".nightshift/shifts/night/punch-list.md")
+                    .join(".nightshift/shifts/night/items/01-fix-it-aa11.md")
                     .display()
                     .to_string(),
             ),
@@ -321,14 +321,14 @@ fn an_agent_that_ends_wakes_the_chat_that_waited_for_it() {
     let a_minute_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
     set_modified(&n.f.project.join(".nightshift").join(result), a_minute_ago);
     n.watch();
-    let said = fs::read_to_string(n.home("said")).unwrap_or_default();
+    let said = crate::support::read_record(n.home("said")).unwrap_or_default();
     assert!(said.contains("Builder of item aa11 finished"), "{said}");
     assert!(!n.calls().contains("exec"), "{}", n.calls());
     assert!(n.log().contains("goes on"), "{}", n.log());
 
     // The chat ends its turn: it has heard of that end.
     let rollout = n.home(&format!(".codex/sessions/rollout-1-{CHAT}.jsonl"));
-    let turns = fs::read_to_string(&rollout).expect("the rollout");
+    let turns = crate::support::read_record(&rollout).expect("the rollout");
     let ended = epoch_now();
     write(
         &rollout,
@@ -358,7 +358,7 @@ fn the_owner_is_told_that_codex_holds_the_hooks_of_an_updated_plugin() {
     n.watch();
     let notices = fs::read_dir(n.f.project.join(".nightshift/shifts/night/inbox/decisions"))
         .expect("the notices")
-        .filter_map(|e| fs::read_to_string(e.ok()?.path()).ok())
+        .filter_map(|e| crate::support::read_record(e.ok()?.path()).ok())
         .filter(|t| t.contains("The plugin changed since its hooks were last allowed"))
         .count();
     assert_eq!(notices, 1, "{}", n.log());

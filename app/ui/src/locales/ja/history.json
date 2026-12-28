@@ -30,7 +30,8 @@
       "recordGaps": "記録の欠落"
     }
   },
-  "nothingCondensed": "まだ要約はありません。{{archive}}で ⋯（{{more}}）を開き、「{{summarize}}」を選んでください。",
+  "nothingCondensedTitle": "ここから記録が始まります",
+  "nothingCondensed": "{{archive}}で ⋯（{{more}}）を開き、「{{summarize}}」を選ぶと、作ったものと決めたことが見られます。",
   "openArchive": "アーカイブを開く",
   "delivery": {
     "coverage": "完了項目 {{completed}} 件中 {{covered}} 件を収録",

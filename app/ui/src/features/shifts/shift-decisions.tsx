@@ -1,3 +1,4 @@
+import { useListColumns } from "@shared/table/list-columns";
 import type { ColumnInput } from "@adapttable/mantine";
 import { DECISION_STATES } from "@contracts/plans";
 import { FINDING_KINDS, type ShiftDetail } from "@contracts/shifts";
@@ -15,7 +16,7 @@ import { priorityRank, useLabels } from "@shared/labels/use-labels";
 import { InlineText } from "@shared/markdown/InlineText";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardGrid, ListCard } from "@shared/table/CardTitle";
-import { lineCell, wordsCell } from "@shared/table/cells";
+import { momentCell, NAME_WIDTH, wordsCell } from "@shared/table/cells";
 import { Section } from "@shared/ui/Section";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
@@ -103,6 +104,8 @@ interface Props {
   readonly onFull: (decision: ProjectDecision) => void;
   /** Cards or a table, when the page chooses; left out, the list stays cards. */
   readonly layout?: ListView | undefined;
+  /** Keeps the layout the person picks in the list. */
+  readonly onLayout?: ((view: string) => void) | undefined;
 }
 
 /** One row of a shift's decisions: a record that is there, or one the shift names whose record is not. */
@@ -142,7 +145,7 @@ const actionsCell = ({ onOpen, onFull }: Readonly<Pick<Props, "onOpen" | "onFull
   ) : null;
 
 /** A shift's decisions on the project's own decision cards, or as a table; one whose record is missing says so. */
-export const ShiftDecisionCards = ({ projectId, found, only, empty, onOpen, onFull, layout }: Readonly<Props>) => {
+export const ShiftDecisionCards = ({ projectId, found, only, empty, onOpen, onFull, layout, onLayout }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const { t: tDecisions } = useTranslation(NAMESPACES.decisions);
   const { t: tCommon } = useTranslation();
@@ -159,14 +162,15 @@ export const ShiftDecisionCards = ({ projectId, found, only, empty, onOpen, onFu
     ],
     [decisions, missing],
   );
+  const shared = useListColumns();
   const columns = useMemo<ColumnInput<DecisionRow>[]>(
     () => [
       {
         key: "title",
-        header: tDecisions("columns.title"),
+        header: shared.name,
         sortable: true,
         sortValue: (row) => (row.kind === "decision" ? row.decision.title : (row.title ?? null)),
-        accessor: (row) => (row.kind === "decision" ? wordsCell((one: DecisionRow) => (one.kind === "decision" ? one.decision.title : (one.title ?? "")), 220)(row) : (row.title ?? t("floor.decision"))),
+        accessor: (row) => (row.kind === "decision" ? wordsCell((one: DecisionRow) => (one.kind === "decision" ? one.decision.title : (one.title ?? "")), NAME_WIDTH)(row) : (row.title ?? t("floor.decision"))),
       },
       {
         key: "state",
@@ -183,13 +187,7 @@ export const ShiftDecisionCards = ({ projectId, found, only, empty, onOpen, onFu
         sortValue: (row) => (row.kind === "decision" ? itemWords(row.decision) || null : null),
         accessor: wordsCell((row: DecisionRow) => (row.kind === "decision" ? itemWords(row.decision) : "")),
       },
-      {
-        key: "created",
-        header: tDecisions("columns.created"),
-        sortable: true,
-        sortValue: (row) => (row.kind === "decision" ? row.decision.created || null : null),
-        accessor: lineCell((row: DecisionRow) => (row.kind === "decision" && row.decision.created !== "" ? format.dateTime(row.decision.created) : "")),
-      },
+      shared.created({ at: (row) => (row.kind === "decision" ? row.decision.created : null) }),
       {
         key: "answer",
         header: tDecisions("card.answer"),
@@ -200,10 +198,10 @@ export const ShiftDecisionCards = ({ projectId, found, only, empty, onOpen, onFu
       { key: "by", header: tDecisions("card.by"), sortable: true, sortValue: (row) => (row.kind === "decision" ? who(row.decision) || null : null), accessor: (row) => (row.kind === "decision" ? who(row.decision) : "") },
       {
         key: "answeredAt",
-        header: tDecisions("card.answered"),
+        header: tDecisions("sort.answered"),
         sortable: true,
         sortValue: (row) => (row.kind === "decision" ? row.decision.answeredAt || null : null),
-        accessor: lineCell((row: DecisionRow) => (row.kind === "decision" && row.decision.answeredAt !== "" ? format.dateTime(row.decision.answeredAt) : "")),
+        accessor: momentCell((row: DecisionRow) => (row.kind === "decision" && row.decision.answeredAt !== "" ? format.dateTime(row.decision.answeredAt) : "")),
       },
       {
         key: "actions",
@@ -211,7 +209,7 @@ export const ShiftDecisionCards = ({ projectId, found, only, empty, onOpen, onFu
         accessor: actionsCell({ onOpen, onFull }),
       },
     ],
-    [format, labels, onFull, onOpen, t, tCommon, tDecisions, who],
+    [format, labels, onFull, onOpen, shared, t, tCommon, tDecisions, who],
   );
   const card = (row: DecisionRow) =>
     row.kind === "decision" ? (
@@ -219,20 +217,17 @@ export const ShiftDecisionCards = ({ projectId, found, only, empty, onOpen, onFu
     ) : (
       <MissingDecision title={row.title} />
     );
+  /** What a press on a row's card opens; nothing for a decision whose record is missing. */
+  const openOf = (row: DecisionRow) => (row.kind === "decision" ? () => { onOpen(row.decision); } : undefined);
+  const layoutChange = onLayout === undefined ? {} : { onLayout };
   const list =
     layout === undefined ? (
       <CardGrid wide>
-        {rows.map((row) =>
-          row.kind === "decision" ? (
-            <ListCard key={row.key} onOpen={() => { onOpen(row.decision); }}>
-              {card(row)}
-            </ListCard>
-          ) : (
-            <ListCard key={row.key}>
-              {card(row)}
-            </ListCard>
-          ),
-        )}
+        {rows.map((row) => (
+          <ListCard key={row.key} onOpen={openOf(row)}>
+            {card(row)}
+          </ListCard>
+        ))}
       </CardGrid>
     ) : (
       <CatalogTable<DecisionRow>
@@ -247,6 +242,7 @@ export const ShiftDecisionCards = ({ projectId, found, only, empty, onOpen, onFu
         card={card}
         toolsIn="list"
         layout={layout}
+        {...layoutChange}
       />
     );
   return (

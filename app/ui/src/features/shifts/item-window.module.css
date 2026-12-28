@@ -1,0 +1,4 @@
+/* The window is as wide as the screen allows; a line of text stays short enough to read. */
+.window :is(p, ul, ol, blockquote) {
+  max-width: 100ch;
+}

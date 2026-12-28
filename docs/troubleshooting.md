@@ -192,7 +192,7 @@ those of the shift you intend to repair. Inspect the marker names and timestamps
 | Marker | Meaning |
 |---|---|
 | `STOP` | Stop-work order. The gate releases at the **next stop attempt**; open boxes stay open. Site rules stay armed until then. |
-| `.shift-armed` | A shift was started. Without it, `punch-list.md` is only a to-do file. |
+| `.shift-armed` | A shift was started. Without it, the punch list is only a to-do list. |
 | `.ended` | The gate already clocked the shift out. |
 | `.session-end` | Owner closed the session (Claude, Cursor `aborted`/`user_close`, Codex reason `other`). Watchman stands down; Start re-arms. |
 | `.shift-pulse` | Overwrite-only liveness from the bound session. Fresh pulse keeps watchman standing by. |

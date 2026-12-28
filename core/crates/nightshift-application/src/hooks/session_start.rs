@@ -36,7 +36,7 @@ pub fn run(hook: &Hook) -> u8 {
         }
     }
     let mut line = String::from(
-        "nightshift: context was compacted — reload the nightshift skill, the contract in punch-list.md, and the active receipt under receipts/ before continuing.",
+        "nightshift: context was compacted — reload the nightshift skill, the contract of the punch list, and the active receipt under receipts/ before continuing.",
     );
     if let Some(item) = active::item(&site) {
         nightshift_domain::put!(

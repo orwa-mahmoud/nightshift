@@ -1,8 +1,9 @@
 import type { NotArmed } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
-import { Button, Group, Stack, Text } from "@mantine/core";
+import { Button, Stack, Text } from "@mantine/core";
 import { Unwatched } from "@shared/shifts/Unwatched";
 import { Dialog } from "@shared/ui/Dialog";
+import { DialogFooter } from "@shared/ui/DialogFooter";
 import { useTranslation } from "react-i18next";
 
 /** A shift a start started while its watchman could not be armed. */
@@ -20,11 +21,11 @@ export const StartedUnwatched = ({ projectId, started, onDone }: Readonly<{ proj
       <Stack gap="sm" data-testid="started-unwatched">
         <Text size="sm">{tShifts("watch.started")}</Text>
         <Unwatched projectId={projectId} shiftId={started.shiftId} why={started.why} onWatched={onDone} />
-        <Group justify="flex-end">
+        <DialogFooter>
           <Button variant="default" onClick={onDone}>
             {tShifts("watch.openShift")}
           </Button>
-        </Group>
+        </DialogFooter>
       </Stack>
     </Dialog>
   );

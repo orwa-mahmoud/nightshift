@@ -89,6 +89,6 @@ Stage each issue as a draft of its own, with its lines on standard input:
 ```
 
 Never create, edit, comment, label, assign, or close GitHub issues. Never push, open a PR, or
-promote the drafts into `$SHIFT/punch-list.md` from this command. If work mode is artifact, still
+promote the drafts into a punch list from this command. If work mode is artifact, still
 stage the drafts; Hunt's GitHub issue hunt will not consume them until the work target is a
 matching git repository.

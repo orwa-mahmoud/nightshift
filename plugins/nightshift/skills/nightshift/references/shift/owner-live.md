@@ -73,9 +73,16 @@ says which applies: an answer reaches you as a message from the owner, and you a
 answer in time you are told to apply your default, to leave the decision undecided and carry on
 with work that does not depend on it, or that the shift waits, in which case you work other items
 and, with none left, run `ns decide <id> wait` until it returns the answer. An answer that comes
-after a default was applied arrives as a follow-up message: rework what the default touched where
-it differs, and say so in the item's receipt. A reject of a decision whose shift has finished asks
+after a default was applied arrives as a follow-up message, as below. A reject of a decision whose shift has finished asks
 once where the correction goes: a plan, or the drafts.
+
+## An answer to a decision that went on with its default
+
+Whatever `askOwner.mode` is, an answer the owner gives while the shift is open reaches you as a message from
+them. Carry it out in this same shift, whether its item is ticked or not: rework what the default touched where
+the answer differs, for a reject what they say is wrong with it, and commit that as its own change. Then say in
+the item's receipt what the answer changed. A default they approved asks for nothing. An answer that comes as
+you end the last turn holds the shift once, for the same work.
 
 ## Comments on a receipt
 

@@ -65,7 +65,7 @@ fn transcript() -> String {
 
 /// One site holding the rollout and the session, read through the shell's own writers.
 fn readings(site: &Fixture, model: &str) {
-    site.file("state-version", "4\n");
+    site.file("state-version", "5\n");
     site.file("shifts/night/punch-list.md", "# Punch List — night\n");
     site.file("rollout.jsonl", &rollout());
     site.file("session.jsonl", &transcript());
@@ -196,7 +196,7 @@ fn windows_and_late_ticks_match_the_shell() {
 #[test]
 fn host_helpers_match_the_shell() {
     let site = Fixture::new("host-helpers");
-    site.file("state-version", "4\n");
+    site.file("state-version", "5\n");
     let base = "codex/gpt:input=5;claude/opus:input=1";
     for (key, add) in [
         ("claude/opus", "input=2,output=1"),

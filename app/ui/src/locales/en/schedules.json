@@ -2,10 +2,10 @@
   "table": "Schedules",
   "onlyWhileOpen": "Schedules run only while this app is running. A time that passes while it is closed is recorded as missed.",
   "problems": "These schedule files could not be read:",
-  "empty": "No schedules yet. A schedule gives an agent a prompt, or starts a plan, at the times you choose.",
+  "emptyTitle": "Set it once, let it run",
+  "empty": "A schedule gives an agent a prompt, or starts a plan, at the times you choose.",
   "add": "Add a schedule",
   "columns": {
-    "name": "Schedule",
     "where": "Belongs to",
     "kind": "Does",
     "repeats": "Repeats",
@@ -50,7 +50,7 @@
   "starts": {
     "title": "Last runs",
     "none": "It has not run yet.",
-    "started": "When",
+    "started": "Started",
     "outcome": "Ended",
     "took": "Took",
     "tokens": "Tokens",

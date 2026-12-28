@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::archive::{has_scheme, links, resolve};
 use nightshift_domain::layout::shift_of;
+use nightshift_domain::list_files::{CONTRACT_FILE, ITEMS_FOLDER, ONE_FILE_LIST};
 use nightshift_domain::migrate::relative;
 use nightshift_domain::naming::keys;
 use nightshift_domain::nav;
@@ -35,6 +36,8 @@ enum Kind {
     Receipt,
     /// A plan, or a shift's punch list, by how far its items have come: staged, filed, running.
     List(u8),
+    /// The file of one item of such a list.
+    Item(u8),
     /// A page that lists decisions or drafts.
     Index,
     Other,
@@ -52,6 +55,9 @@ struct Page {
 /// Where an item of a list is, and the records its lines link to.
 struct Item {
     list: String,
+    /// The item's own file, and nothing after it; else the list, and the item's place in it.
+    file: String,
+    place_in_file: String,
     /// What people call the list.
     place: String,
     from: Vec<String>,
@@ -191,10 +197,19 @@ impl Places {
         let filed = rel
             .strip_prefix(&self.archive)
             .is_some_and(|r| r.starts_with('/'));
-        if folder_of(folder) == self.plans && name_of(rel) == "punch-list.md" {
-            Kind::List(0)
-        } else if name_of(rel) == "punch-list.md" {
-            Kind::List(if filed { 1 } else { 2 })
+        let stage = |shift: &str| {
+            if folder_of(shift) == self.plans {
+                0
+            } else if filed {
+                1
+            } else {
+                2
+            }
+        };
+        if [CONTRACT_FILE, ONE_FILE_LIST].contains(&name_of(rel)) {
+            Kind::List(stage(folder))
+        } else if name_of(folder) == ITEMS_FOLDER {
+            Kind::Item(stage(folder_of(folder)))
         } else if self.indexes.iter().any(|i| i == rel) || rel.ends_with("inbox/parking-lot.md") {
             Kind::Index
         } else if folder == self.drafts || filed && name_of(folder) == self.filed_drafts {
@@ -303,7 +318,9 @@ impl Records {
 
     /// Where a list is and the items it holds, unless one further along holds them already.
     fn index_list(&mut self, places: &Places, page: &Page, stage: u8) {
-        let called = punch::shift_name(&page.text);
+        let list = self.root.join(&page.rel);
+        let text = crate::punch_file::shown(&list);
+        let called = punch::shift_name(&text);
         let place = if called.is_empty() {
             name_of(folder_of(&page.rel)).to_owned()
         } else {
@@ -317,7 +334,7 @@ impl Records {
                 self.lists.insert(plan, (stage, page.rel.clone()));
             }
         }
-        for id in punch::item_ids(&page.text) {
+        for id in punch::item_ids(&text) {
             if self
                 .items
                 .get(&id)
@@ -325,9 +342,19 @@ impl Records {
             {
                 continue;
             }
-            let lines = punch::item_text(&page.text, Some(&id)).unwrap_or_default();
+            let lines = punch::item_text(&text, Some(&id)).unwrap_or_default();
+            let own = crate::punch_file::item_file(&list, &id);
+            let file = own
+                .strip_prefix(&self.root)
+                .map_or_else(|_| page.rel.clone(), crate::paths::shown);
             let item = Item {
                 list: page.rel.clone(),
+                place_in_file: if file == page.rel {
+                    id.clone()
+                } else {
+                    String::new()
+                },
+                file,
                 place: place.clone(),
                 from: records_in(&lines),
                 stage,
@@ -354,14 +381,17 @@ impl Records {
             return target.to_owned();
         };
         let outside = path.starts_with("..");
-        let found = if !outside && self.root.join(&path).exists() {
-            self.item_gone_from(&path, &fragment)
-        } else if outside {
+        let found = if outside {
             None
+        } else if self.root.join(&path).exists() {
+            self.item_gone_from(&path, &fragment)
         } else {
-            self.went_to(page, &path, &fragment, moves)
+            self.item_named(&path, &fragment).or_else(|| {
+                self.went_to(page, &path, moves)
+                    .map(|rel| (rel, fragment.clone()))
+            })
         };
-        let Some(rel) = found else {
+        let Some((rel, fragment)) = found else {
             return target.to_owned();
         };
         let path = relative(folder_of(&page.rel), &rel)
@@ -375,27 +405,35 @@ impl Records {
         }
     }
 
-    /// The list that holds the item `id` now, when the list at `path` is still there and holds it
-    /// no longer.
-    fn item_gone_from(&self, path: &str, id: &str) -> Option<String> {
+    /// Where the item that a link to nothing names is now: the one its fragment names, or the one
+    /// whose own file `path` was.
+    fn item_named(&self, path: &str, fragment: &str) -> Option<(String, String)> {
+        if let Some(item) = self.items.get(fragment) {
+            return Some((item.file.clone(), item.place_in_file.clone()));
+        }
+        let id = (name_of(folder_of(path)) == ITEMS_FOLDER)
+            .then(|| decision::file_id(name_of(path)))??;
+        let item = self.items.get(&id)?;
+        let within = if item.place_in_file.is_empty() {
+            fragment
+        } else {
+            &item.place_in_file
+        };
+        Some((item.file.clone(), within.to_owned()))
+    }
+
+    /// Where the item `id` is now, when the list at `path` is still there and holds it no longer.
+    fn item_gone_from(&self, path: &str, id: &str) -> Option<(String, String)> {
         let item = self.items.get(id).filter(|item| item.list != path)?;
         let page = self.pages.iter().find(|p| p.rel == path)?;
         let gone = matches!(page.kind, Kind::List(_))
-            && !punch::item_ids(&page.text).contains(&id.to_owned());
-        gone.then(|| item.list.clone())
+            && !punch::item_ids(&crate::punch_file::shown(&self.root.join(path)))
+                .contains(&id.to_owned());
+        gone.then(|| (item.file.clone(), item.place_in_file.clone()))
     }
 
     /// Where what a link of `page` names is now, when nothing is at `path` any more.
-    fn went_to(
-        &self,
-        page: &Page,
-        path: &str,
-        fragment: &str,
-        moves: &[(String, String)],
-    ) -> Option<String> {
-        if let Some(item) = self.items.get(fragment) {
-            return Some(item.list.clone());
-        }
+    fn went_to(&self, page: &Page, path: &str, moves: &[(String, String)]) -> Option<String> {
         // A receipt is found by its item's id when its name followed the item's title. A folder of
         // the same name holds the item's evidence, and the receipt is not that.
         let renamed = || {
@@ -503,7 +541,7 @@ impl Records {
                 continue;
             }
             let place = format!("In {}", item.place);
-            out.push(Self::link(page, &place, &item.list, id));
+            out.push(Self::link(page, &place, &item.file, &item.place_in_file));
             if let Some(rel) = self.receipt_of(id) {
                 out.push(Self::link(page, "Receipt", rel, ""));
             }
@@ -547,11 +585,11 @@ impl Listed {
     }
 }
 
-/// Whether the list at `rel` belongs to a shift that has started: its contract and items are on
+/// Whether the list in the folder `rel` belongs to a shift that has started: its contract and items are on
 /// record then, and only its boxes change.
 fn started(root: &Path, rel: &str) -> bool {
     let run = root
-        .join(folder_of(rel))
+        .join(rel)
         .join(nightshift_domain::layout::RUNTIME_FOLDER);
     ["shift-policy.json", ".shift-armed"]
         .iter()
@@ -684,7 +722,12 @@ pub fn refresh_held(site: &Site, moves: &[(String, String)]) -> Result<(), Strin
             })
     };
     for page in &records.pages {
-        if theirs(&page.rel) || page.kind == Kind::List(2) && started(&records.root, &page.rel) {
+        let of_started = match page.kind {
+            Kind::List(2) => started(&records.root, folder_of(&page.rel)),
+            Kind::Item(2) => started(&records.root, folder_of(folder_of(&page.rel))),
+            _ => false,
+        };
+        if theirs(&page.rel) || of_started {
             continue;
         }
         let listed = match page.kind {
@@ -711,10 +754,12 @@ pub fn refresh(site: &Site, moves: &[(String, String)]) -> Result<(), String> {
 }
 
 /// The links a receipt carries back to what its item came from: the item in `list`, the draft it
-/// was and the decision behind it. Nothing for an item that came from neither.
+/// was and the decision behind it. Nothing for an item of an earlier layout's list that came from
+/// neither.
 #[must_use]
 pub fn behind(list: &Path, receipt: &Path, id: &str) -> Vec<String> {
-    let Ok(text) = fs::read_to_string(list) else {
+    let own = crate::punch_file::item_file(list, id);
+    let Ok(text) = crate::punch_file::read(list) else {
         return Vec::new();
     };
     let lines = punch::item_text(&text, Some(id)).unwrap_or_default();
@@ -741,11 +786,17 @@ pub fn behind(list: &Path, receipt: &Path, id: &str) -> Vec<String> {
         let from = fs::read_to_string(draft).map_or_default(|t| record::get(&t, "from"));
         decisions.extend(linked(draft, &from, "decisions"));
     }
-    if drafts.is_empty() && decisions.is_empty() {
+    let in_the_list = own == Path::new(&list);
+    if lines.is_empty() || in_the_list && drafts.is_empty() && decisions.is_empty() {
         return Vec::new();
     }
     let dir = folder_of(&receipt);
-    let mut out = vec![nav::link("Item", &format!("{}#{id}", relative(dir, &list)))];
+    let item = if in_the_list {
+        format!("{}#{id}", relative(dir, &list))
+    } else {
+        relative(dir, &shown(&own))
+    };
+    let mut out = vec![nav::link("Item", &item)];
     let each = [("Draft", drafts), ("Decision", decisions)];
     for (label, paths) in each {
         out.extend(paths.iter().map(|p| nav::link(label, &relative(dir, p))));
@@ -789,7 +840,7 @@ pub fn elsewhere(site: &Site, page: &Path) -> String {
             .collect()
     };
     for plan in plans {
-        let name = fs::read_to_string(&plan).map_or_default(|t| punch::shift_name(&t));
+        let name = crate::punch_file::read(&plan).map_or_default(|t| punch::shift_name(&t));
         if !name.is_empty() {
             to(&format!("Plan: {name}"), &plan);
         }

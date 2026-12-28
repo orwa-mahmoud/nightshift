@@ -1,8 +1,6 @@
 //! A draft made of an archived shift's unfinished item and closed on that shift: it leaves the
 //! project's drafts for the shift's folder, and the shift's item says how it was closed.
 
-use std::fs;
-
 use nightshift_application::app::shifts;
 use nightshift_domain::draft::State;
 use nightshift_domain::item_closing::Closing;
@@ -37,7 +35,10 @@ fn a_draft_closed_on_its_archived_shift_goes_there_and_its_item_says_how() {
     let f = night("filed-draft");
     git(&f.project, &["init", "-q", "-b", "main"]);
     let rules = plugin_root().join("skills/nightshift/references/templates/gitignore.txt");
-    f.file(".gitignore", &fs::read_to_string(rules).expect("the rules"));
+    f.file(
+        ".gitignore",
+        &crate::support::read_record(rules).expect("the rules"),
+    );
     let (out, code) = archive(&f);
     assert_eq!(code, 0, "{out}");
     let (second, third) = (draft_of(&f, 2), draft_of(&f, 3));
@@ -88,7 +89,7 @@ fn a_draft_closed_on_its_archived_shift_goes_there_and_its_item_says_how() {
         read(&f, &format!("archive/{group}/drafts/{}", name_of(&second)))
             .contains("Painted by hand")
     );
-    links_open(&f, &format!("archive/{group}/punch-list.md"), &[]);
+    links_open(&f, &format!("archive/{group}/items/02-paint-bb22.md"), &[]);
 
     let filed = shifts::all(&f.project).expect("the shifts read");
     let shift = filed.iter().find(|s| s.archive.is_some()).expect("filed");

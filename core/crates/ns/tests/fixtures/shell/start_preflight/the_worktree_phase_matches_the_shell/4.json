@@ -45,7 +45,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/.shift-log-own",
       "bytes": {
-        "text": "6014a082db38ce12\n"
+        "text": "345644b8b348b9f0\n"
       }
     },
     {
@@ -66,7 +66,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/shift-log.md",
       "bytes": {
-        "text": "2026-12-12 14:02:53 (UTC+04:00) · worktree: shift/2026-12-12-night-work-ünïcode-more or <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63 already exists - using <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63-2 on shift/2026-12-12-night-work-ünïcode-more-2 and leaving the old work in place\n"
+        "text": "2026-12-12 02:07:48 (UTC+04:00) · worktree: shift/2026-12-12-night-work-ünïcode-more or <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63 already exists - using <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63-2 on shift/2026-12-12-night-work-ünïcode-more-2 and leaving the old work in place\n"
       }
     },
     {

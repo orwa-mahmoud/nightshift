@@ -6,6 +6,7 @@ use std::fs;
 use std::path::Path;
 
 use nightshift_domain::layout::LAYOUT_3_SHIFTS_FOLDER;
+use nightshift_domain::list_files::{CONTRACT_FILE, ONE_FILE_LIST};
 use nightshift_domain::migrate::{
     carried, ordered_homes, relative, resolve, Change, Links, Record, Whole,
 };
@@ -16,6 +17,7 @@ use super::documents::is_md;
 use super::moves::{before, inside_of, Moves};
 use super::old_lists::{List, NewFiles};
 use super::place::{is_evidence, samples};
+use super::split::{followed, Split};
 use super::steps::{Line, Step};
 use super::{walk, Plan};
 use crate::state_dir::kind;
@@ -43,6 +45,48 @@ pub(super) struct Landing<'a> {
     samples: Vec<String>,
 }
 
+/// The two places of a record whose copy stays where it is.
+fn stays_a_copy(record: &Record) -> Option<(String, String)> {
+    match record {
+        Record::Leave(from, to, how) if how == "same" => Some((from.clone(), to.clone())),
+        Record::Conflict(from, to, why) if why.is_empty() => Some((from.clone(), to.clone())),
+        _ => None,
+    }
+}
+
+/// The lines that get other words, as each was and as it is to be, by the file they stand in.
+fn lines_by_file(records: &[Record]) -> BTreeMap<String, Vec<(String, String)>> {
+    let mut lines: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
+    for record in records {
+        if let Record::Line(file, old, new) = record {
+            let named = lines.entry(file.clone()).or_default();
+            named.push((old.clone(), new.clone()));
+        }
+    }
+    lines
+}
+
+/// What is said of a piece of evidence that keeps `stale` links to places that move.
+fn stale_evidence(now: &str, stale: usize) -> Option<Record> {
+    let links = if stale == 1 { "link" } else { "links" };
+    (stale > 0).then(|| {
+        Record::Note(format!(
+            "{now} is evidence and stays as it was found, with {stale} {links} to a place that moves"
+        ))
+    })
+}
+
+/// The record of one change made in the file `now`.
+fn recorded(now: &str, change: Change) -> Record {
+    match change {
+        Change::Plain(a, b) => Record::Path(now.to_owned(), a, b),
+        Change::Link(a, b) => Record::Link(now.to_owned(), a, b),
+        Change::Lost(a) => Record::Note(format!(
+            "{now} links to {a}, a folder the moves leave empty; the link stays as it is"
+        )),
+    }
+}
+
 impl Landing<'_> {
     /// Whether something is at `path` before any move; a path may climb out of the state folder.
     fn was(&self, path: &str) -> bool {
@@ -57,6 +101,12 @@ impl Landing<'_> {
         // Outside the state folder, or inside a repository of its own, which is not walked.
         let first = before(self.map, path);
         !self.pruned.contains(path) && carried(self.map, &first) == path && self.was(&first)
+    }
+
+    /// Take the list that `split` writes as files for gone once the moves are made, and them for there.
+    fn split(&mut self, split: &Split) {
+        self.pruned.insert(split.now.clone());
+        self.after.extend(split.files.iter().cloned());
     }
 
     /// Whether the record at `rel`, before the moves, is kept as it was found.
@@ -143,43 +193,59 @@ impl Plan<'_> {
     /// `line` records of `out`, and each link, plain-text path of a live shift's own lists and
     /// symbolic link that names a place the moves of `map` empty. Evidence, and a project saved in
     /// a record, stay as they were found, and are named when a link of theirs no longer opens.
-    /// `earlier` holds the places records had before, for a link an earlier move broke. `home` is
-    /// the project's folder as a punch list writes it. A filed shift's list that holds
+    /// `earlier` holds the places records had before, for a link an earlier move broke. With `splits_lists` each
+    /// list kept in one file is written as files of its own. A filed shift's list that holds
     /// decisions as entries becomes their page, and `new` holds their files.
     ///
     /// # Errors
-    /// The records of a shift such a list belongs to cannot be read.
+    /// The records of a shift such a list belongs to cannot be read, or Git cannot say what it shares.
     pub(super) fn rewrites(
         &self,
         (map, earlier): (&Moves, &Moves),
-        home: &str,
+        splits_lists: bool,
         new: &mut NewFiles,
         out: &mut Vec<Record>,
     ) -> Result<Vec<Step>, String> {
-        let landing = self.landing(map, out);
+        let mut landing = self.landing(map, out);
+        let splits = if splits_lists {
+            self.splits(&landing.files, map, out)
+        } else {
+            Vec::new()
+        };
+        let written = if splits_lists {
+            self.already_split(&landing.files, map)
+        } else {
+            Vec::new()
+        };
+        for split in &splits {
+            landing.split(split);
+            let made = split.files.iter().map(|f| (split.rel.clone(), f.clone()));
+            new.made.extend(made);
+        }
+        let home = if map.is_empty() && splits.is_empty() {
+            String::new()
+        } else {
+            self.written_home()?
+        };
         let archive = self.archive_root();
         // A link to a copy that stays follows the record at the current place, the one in use.
-        let mut made = map.to_vec();
-        made.extend(out.iter().filter_map(|r| match r {
-            Record::Leave(from, to, how) if how == "same" => Some((from.clone(), to.clone())),
-            Record::Conflict(from, to, why) if why.is_empty() => Some((from.clone(), to.clone())),
-            _ => None,
-        }));
+        // A list that is split is found at its contract, wherever a record names it from.
+        let mut made: Vec<(String, String)> = splits
+            .iter()
+            .flat_map(|s| [&s.rel, &s.now].map(|place| (place.clone(), s.contract())))
+            .collect();
+        made.extend_from_slice(map);
+        made.extend(out.iter().filter_map(stays_a_copy));
         let mut carry = made.clone();
         carry.extend_from_slice(earlier);
-        let mut lines: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
-        for r in out.iter() {
-            if let Record::Line(file, old, new) = r {
-                let named = lines.entry(file.clone()).or_default();
-                named.push((old.clone(), new.clone()));
-            }
-        }
+        let mut lines = lines_by_file(out);
         let homes = self.homes(&landing, &archive);
         let whole = Whole {
             homes: &homes,
-            home,
+            home: &home,
             moves: &carry,
         };
+        let lists: Vec<&Split> = splits.iter().chain(&written).collect();
         let mut steps = Vec::new();
         for rel in &landing.files {
             let now = carried(map, rel);
@@ -187,15 +253,12 @@ impl Plan<'_> {
             let named = lines.remove(&now).unwrap_or_default();
             let text = fs::read_to_string(self.abs(rel)).unwrap_or_default();
             let written = with_lines(&text, &named);
-            let (written, changes) = self.linked(&written, (rel, &now), (&landing, &made, &whole));
+            let (written, mut changes) =
+                self.linked(&written, (rel, &now), (&landing, &made, &whole));
+            let dir = now.rsplit_once('/').map_or("", |(dir, _)| dir);
+            let written = followed(&written, dir, &lists, &mut changes);
             if untouched {
-                let stale = changes.len();
-                if stale > 0 {
-                    out.push(Record::Note(format!(
-                        "{now} is evidence and stays as it was found, with {stale} {} to a place that moves",
-                        if stale == 1 { "link" } else { "links" }
-                    )));
-                }
+                out.extend(stale_evidence(&now, changes.len()));
                 continue;
             }
             let list = List {
@@ -206,19 +269,14 @@ impl Plan<'_> {
             };
             let page = self.old_list(&list, &landing.files, new, out)?;
             steps.extend(page.or_else(|| edit(&now, &text, &written)));
-            out.extend(changes.into_iter().map(|c| match c {
-                Change::Plain(a, b) => Record::Path(now.clone(), a, b),
-                Change::Link(a, b) => Record::Link(now.clone(), a, b),
-                Change::Lost(a) => Record::Note(format!(
-                    "{now} links to {a}, a folder the moves leave empty; the link stays as it is"
-                )),
-            }));
+            out.extend(changes.into_iter().map(|c| recorded(&now, c)));
         }
         for (now, named) in lines {
             let text = fs::read_to_string(self.abs(&before(map, &now))).unwrap_or_default();
             steps.extend(edit(&now, &text, &with_lines(&text, &named)));
         }
         steps.extend(self.points(&landing, &archive, out));
+        steps.extend(splits.iter().map(Split::step));
         Ok(steps)
     }
 
@@ -257,7 +315,7 @@ impl Plan<'_> {
     /// Whether `now` is the current place of one of the records `keys`, in any shift or plan.
     fn is_kept_at(&self, now: &str, keys: &[&str]) -> bool {
         keys.iter().any(|key| {
-            let path = self.site.table().path_at(super::LAYOUT_VERSION, key);
+            let path = self.place_of(key);
             path.is_some_and(|p| super::glob_match(p, now))
         })
     }
@@ -272,7 +330,10 @@ impl Plan<'_> {
             .map(crate::paths::shown)
             .collect();
         for rel in &landing.files {
-            if !rel.ends_with("punch-list.md") || landing.untouched(rel, archive) {
+            let is_list = [ONE_FILE_LIST, CONTRACT_FILE]
+                .iter()
+                .any(|name| rel.ends_with(name));
+            if !is_list || landing.untouched(rel, archive) {
                 continue;
             }
             homes.extend(ordered_homes(
@@ -291,7 +352,7 @@ impl Plan<'_> {
         let lists: Vec<String> = self
             .shift_folders()
             .iter()
-            .map(|f| format!("{f}/punch-list.md"))
+            .flat_map(|f| [ONE_FILE_LIST, CONTRACT_FILE].map(|name| format!("{f}/{name}")))
             .collect();
         Ok(if self.shares(&lists)? {
             ".".to_owned()

@@ -42,6 +42,13 @@ export const formatDateTime = (language: string, value: Date | string, timeZone?
   return written(value, momentOf(value), new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short", ...(timeZone === undefined ? {} : { timeZone }), ...LATIN_DIGITS }));
 };
 
+/** A day and time where there is little room: the year is said only when it is not the one of `now`. */
+export const formatShortDateTime = (language: string, value: Date | string, now: Date = new Date()): string => {
+  const at = momentOf(value);
+  if (at.getFullYear() !== now.getFullYear()) return formatDateTime(language, value);
+  return written(value, at, new Intl.DateTimeFormat(language, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", ...LATIN_DIGITS }));
+};
+
 /** A day as a heading reads it, such as Thursday, Dec 11, 2026. */
 export const formatDay = (language: string, value: Date | string): string =>
   written(value, momentOf(value), new Intl.DateTimeFormat(language, { weekday: "long", year: "numeric", month: "short", day: "numeric", ...LATIN_DIGITS }));

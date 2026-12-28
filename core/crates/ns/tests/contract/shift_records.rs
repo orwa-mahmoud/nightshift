@@ -30,7 +30,7 @@ fn shell(site: &Fixture, call: &str, args: &[&str]) -> String {
 const LIST: &str = "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n  - Budget: soft 30m, hard 1h\n\n  - note\n- [ ] **2. Two.** <!-- id: bb22 -->\n- [ ] **3. Old.**\n";
 
 fn site(f: &Fixture) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("rules.json", "{\"receipts\": {\"enabled\": true, \"usage\": \"off\"}, \"shift\": {\"itemBudget\": \"soft 2h\"}}\n");
     f.file("shifts/night/punch-list.md", LIST);
     f.file("shifts/night/runtime/budget.tsv", "1. One.\tsoft\t1797000000\taa11\n3. Old.\thard\t1797000100\t\n2. Two.\tsoft\t1797000200\tbb22\n");

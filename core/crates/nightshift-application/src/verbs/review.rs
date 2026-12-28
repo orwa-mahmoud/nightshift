@@ -18,7 +18,7 @@ use nightshift_infra::lock::SHORT_WAIT;
 use nightshift_infra::paths::relative;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::{check_writable, workspace_root};
-use nightshift_infra::{ids, person, reviews, write};
+use nightshift_infra::{ids, person, punch_file, reviews, write};
 
 use super::review_findings;
 
@@ -137,7 +137,7 @@ fn item(a: &Args) -> Result<Item, Stop> {
     let run = site.selected_shift().unwrap_or_default();
     let punch = site
         .path("punch-list")
-        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|p| nightshift_infra::punch_file::read(&p).ok())
         .ok_or_else(|| {
             refuse(
                 format!("shift {run} has no punch list"),
@@ -310,7 +310,13 @@ fn revise(a: &Args, it: &Item, by: &Actor) -> Result<(String, String), Stop> {
         }
     }
     let (file, place_name) = destination(a, it)?;
-    let text = write::text_to_change(&file).map_err(|e| unreadable(&file, &e))?;
+    let into_list = matches!(a.to.as_str(), "plan" | "now");
+    let text = if into_list {
+        punch_file::read(&file)
+    } else {
+        write::text_to_change(&file)
+    }
+    .map_err(|e| unreadable(&file, &e))?;
     let taken = punch::item_ids(&text);
     let id = ids::fresh(&it.site, &taken)
         .ok_or_else(|| refuse("id no free item id", "run this again"))?;
@@ -334,7 +340,7 @@ fn revise(a: &Args, it: &Item, by: &Actor) -> Result<(String, String), Stop> {
             let table = if text.is_empty() {
                 "# Drafting Table\n\n---\n".to_owned()
             } else {
-                text
+                text.clone()
             };
             placed(&table, |l| l == "---", &add, 1)
                 .or_else(|| Some(format!("{table}\n---\n\n{add}")))
@@ -354,7 +360,12 @@ fn revise(a: &Args, it: &Item, by: &Actor) -> Result<(String, String), Stop> {
             )
         })?;
     }
-    write::replace(&file, &next).map_err(|e| {
+    if into_list {
+        punch_file::change(&file, &text, &next)
+    } else {
+        write::replace(&file, &next)
+    }
+    .map_err(|e| {
         refuse(
             format!("file {} was not written: {e}", file.display()),
             check_writable(it.site.workspace()),

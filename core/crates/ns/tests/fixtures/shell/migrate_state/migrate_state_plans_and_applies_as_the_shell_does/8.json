@@ -7,7 +7,7 @@
     "--apply"
   ],
   "stdout": {
-    "text": "migrate-state: <root0.c>/.nightshift is state-version 2; version 4 is the current layout\n  move      runs/night -> shifts/night\n  prune     runs/ (left empty by the moves above)\n  move      staging/records/p.md -> shifts/night/plan-record.md\n  link      shifts/night/README.md: ../../staging/records/p.md -> plan-record.md\n  marker    state-version 2 -> 4\nApplied. No file was deleted or overwritten.\nBring old records up to date: follow the \"Bring old records up to date\" section of the Archive skill. It lists what to fill in and where each fact may come from.\n"
+    "text": "migrate-state: <root0.c>/.nightshift is state-version 2; version 5 is the current layout\n  move      runs/night -> shifts/night\n  prune     runs/ (left empty by the moves above)\n  move      staging/records/p.md -> shifts/night/plan-record.md\n  split     shifts/night/punch-list.md -> shifts/night/contract.md\n              shifts/night/README.md\n  link      shifts/night/README.md: ../../staging/records/p.md -> plan-record.md\n  marker    state-version 2 -> 5\nApplied. No file was deleted or overwritten, apart from each punch-list.md, which goes once its new files hold every line of it.\nBring old records up to date: follow the \"Bring old records up to date\" section of the Archive skill, whose page is <repo.c>/plugins/nightshift/skills/nightshift/references/history/old-records.md. It says how to settle each record named above, what to fill in and where each fact may come from.\n"
   },
   "stderr": {
     "text": ""
@@ -26,7 +26,14 @@
       "root": 0,
       "path": ".nightshift/shifts/night/README.md",
       "bytes": {
-        "text": "# night\n\n- [plan record](plan-record.md)\n"
+        "text": "# night\n\n- [plan record](plan-record.md)\n\n[Contract](contract.md): the rules, the settings and the gates.\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/contract.md",
+      "bytes": {
+        "text": "# Punch List — p\n\n<!-- nightshift:nav -->\n[Home](README.md)\n<!-- /nightshift:nav -->\n\n"
       }
     },
     {
@@ -38,16 +45,9 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/shifts/night/punch-list.md",
-      "bytes": {
-        "text": "# Punch List — p\n"
-      }
-    },
-    {
-      "root": 0,
       "path": ".nightshift/state-version",
       "bytes": {
-        "text": "4\n"
+        "text": "5\n"
       }
     },
     {

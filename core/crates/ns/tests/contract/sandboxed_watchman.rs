@@ -24,7 +24,8 @@ const SESSION: &str = "0e6b6f0e-1111-4222-8333-444455556666";
 fn program(dir: &Path, name: &str, body: &str) {
     fs::create_dir_all(dir).expect("the folder is made");
     let file = dir.join(name);
-    fs::write(&file, format!("#!/bin/sh\n{body}")).expect("the program is written");
+    crate::support::write_record(&file, format!("#!/bin/sh\n{body}"))
+        .expect("the program is written");
     fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).expect("it is made runnable");
 }
 
@@ -38,7 +39,7 @@ struct Night {
 impl Night {
     fn new(name: &str) -> Self {
         let f = Fixture::new(name);
-        f.file("state-version", "4\n");
+        f.file("state-version", "5\n");
         f.file("rules.json", RULES);
         f.file("runtime/work-mode", "artifact\n");
         f.file(
@@ -88,7 +89,7 @@ impl Night {
     /// The pid of the recorded watchman.
     fn watchman(&self) -> Option<String> {
         let file = ".nightshift/shifts/night/runtime/.watchman";
-        let text = fs::read_to_string(self.f.project.join(file)).ok()?;
+        let text = crate::support::read_record(self.f.project.join(file)).ok()?;
         text.lines().next().map(str::to_owned)
     }
 
@@ -175,9 +176,9 @@ fn a_stop_from_inside_the_sandbox_is_obeyed_and_start_goes_on() {
 #[test]
 fn a_shift_is_not_filed_from_inside_the_sandbox_while_its_agent_may_still_work() {
     let n = Night::new("sandbox-filing");
-    let list = n.f.project.join(".nightshift/shifts/night/punch-list.md");
-    let done = fs::read_to_string(&list).expect("the list is read");
-    fs::write(&list, done.replace("- [ ]", "- [x]")).expect("its item is done");
+    let list = n.f.project.join(".nightshift/shifts/night/contract.md");
+    let done = crate::support::read_record(&list).expect("the list is read");
+    crate::support::write_record(&list, done.replace("- [ ]", "- [x]")).expect("its item is done");
     n.f.file("shifts/night/STOP", "stopped by owner\n");
     fs::remove_file(list.with_file_name("runtime/.shift-armed")).expect("it is off shift");
     let mut worker = sleeper();
@@ -220,7 +221,7 @@ fn goes_on_in(name: &str, started: &str) -> PathBuf {
     let rollout = project.join("rollout.jsonl");
     let cwd = project.join(started);
     let first = serde_json::json!({"type": "session_meta", "payload": {"cwd": cwd}});
-    fs::write(&rollout, format!("{first}\n")).expect("the rollout is written");
+    crate::support::write_record(&rollout, format!("{first}\n")).expect("the rollout is written");
     n.f.file(
         "shifts/night/runtime/.shift-session",
         &format!("{SESSION}\n{}\n\n\ncodex\n", rollout.display()),
@@ -253,7 +254,7 @@ fn goes_on_in(name: &str, started: &str) -> PathBuf {
         env: &env,
     };
     let (_, err, _) = native_watchman(&n.f, &call);
-    let went_on = fs::read_to_string(project.join(".home/went-on"))
+    let went_on = crate::support::read_record(project.join(".home/went-on"))
         .unwrap_or_else(|e| panic!("the conversation is not resumed: {e}: {err}"));
     Path::new(went_on.trim())
         .strip_prefix(project)

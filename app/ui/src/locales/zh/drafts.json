@@ -14,14 +14,13 @@
   },
   "columns": {
     "pick": "选择",
-    "title": "草稿",
     "labels": "类型和标签",
-    "after": "需先完成",
-    "created": "写于"
+    "after": "需先完成"
   },
-  "empty": "这里没有等待处理的草稿。把已知的工作或想法记下来，就不会在班次之间遗漏。",
+  "emptyTitle": "有什么以后想做的吗？",
+  "empty": "写在这里，就不会在班次之间遗漏。",
   "emptyFound": "这里没有草稿。",
-  "created": "写于 {{when}}",
+  "created": "创建于 {{when}}",
   "waitsFor": "需先完成：{{titles}}",
   "pick": {
     "one": "选择{{title}}",
@@ -87,7 +86,7 @@
   "view": {
     "holds": "内容",
     "empty": "目前只有标题。",
-    "created": "写于",
+    "created": "创建时间",
     "after": "需先完成",
     "before": "在等它的",
     "from": "来自",

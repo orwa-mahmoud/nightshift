@@ -15,6 +15,39 @@
   touch-action: auto;
 }
 
+/* Before and after stand beside each other, each clipped to its own half, so a zoomed picture never covers the other. */
+.stage[data-pair="true"] {
+  align-items: stretch;
+  gap: var(--mantine-spacing-md);
+  padding: var(--mantine-spacing-md);
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  gap: var(--mantine-spacing-xs);
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+}
+
+.sideName {
+  color: var(--mantine-color-gray-1);
+  font-size: var(--mantine-font-size-md);
+  font-weight: 600;
+  text-align: center;
+}
+
+.sideStage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .stage[data-zoomed="true"] {
   cursor: grab;
 }
@@ -109,6 +142,10 @@
 }
 
 @media (max-width: 640px) {
+  .stage[data-pair="true"] {
+    flex-direction: column;
+  }
+
   .step {
     top: auto;
     bottom: 80px;

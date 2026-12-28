@@ -156,7 +156,7 @@ pub(super) fn begin(
 ) -> Result<Option<Begun>, u8> {
     let list = w.list(site);
     let read = || {
-        fs::read_to_string(&list)
+        nightshift_infra::punch_file::read(&list)
             .ok()
             .filter(|_| is_plain_file(&list))
     };
@@ -297,11 +297,12 @@ fn links_follow(site: &Site, w: &Waiting, shift: &str) {
 /// it moved goes back where it waited and Start is refused, so no revision is lost. A shift that
 /// starts gets its `.shift-id` record, its id not known yet.
 fn settled(o: &Opts, w: &Waiting, list: &Path, dest: &Path, snapshot: &str) -> Result<(), u8> {
-    let moved_list = dest.join(
-        list.strip_prefix(&w.dir)
-            .unwrap_or_else(|_| Path::new("punch-list.md")),
-    );
-    if fs::read_to_string(&moved_list).ok().as_deref() != Some(snapshot) {
+    let moved_list = dest.join(list.file_name().unwrap_or_default());
+    if nightshift_infra::punch_file::read(&moved_list)
+        .ok()
+        .as_deref()
+        != Some(snapshot)
+    {
         let back = fs::rename(dest, &w.dir);
         return Err(crate::verbs::refuse(
             &format!(

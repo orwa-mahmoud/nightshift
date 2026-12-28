@@ -7,7 +7,7 @@ use crate::support::{compare, compare_writes, Fixture};
 const HISTORY: &str = "# History\n\nEvery filed shift.\n\n## 2026-12-01 — First shift\n\nduration: 2h 10m on 2026-12-01\nusage: 1.2M tokens\noutcome: 3 of 3 done\nending: finished\n\n## 2026-12-03 — Second | shift\n\noutcome: 1 of 2 done\n\n## Condensed history\n\nOlder shifts.\n";
 
 fn site(f: &Fixture) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("archive/history-index.md", HISTORY);
     f.file(
         "archive/2026-12-01/receipts/README.md",
@@ -78,4 +78,122 @@ fn the_shell_fixture_really_rebuilds_pages() {
     );
     assert!(read("shifts/a/inbox/parking-lot.md").contains("| Decision |"));
     assert!(read("decisions.md").contains("A carried choice"));
+}
+
+#[test]
+fn a_plan_edited_by_hand_gets_its_files_names_and_links_in_order() {
+    let f = Fixture::new("pages-by-hand");
+    f.file("state-version", "5\n");
+    f.file(
+        "plans/night/punch-list.md",
+        "# Punch List — Night\n\n## Items\n\n- [ ] **1. Dig.** <!-- id: aa11 -->\n- [ ] **2. Fill.** <!-- id: bb22 -->\n- [ ] **3. Rake.** <!-- id: cc33 -->\n",
+    );
+    let plan = f.project.join(".nightshift/plans/night");
+    let items = plan.join("items");
+    // One item goes, one gets another title, and a new one stands before the last.
+    std::fs::remove_file(items.join("01-dig-aa11.md")).expect("the item goes");
+    let fill = std::fs::read_to_string(items.join("02-fill-bb22.md")).expect("the item");
+    std::fs::write(
+        items.join("02-fill-bb22.md"),
+        fill.replace("# 2. Fill.", "# 2. Fill the hole."),
+    )
+    .expect("its title");
+    std::fs::write(
+        items.join("02-plant.md"),
+        "# Plant a tree.\n\n- [ ] Done\n\n- Verify: it stands.\n",
+    )
+    .expect("a new item");
+    std::fs::write(
+        plan.join("discussion.md"),
+        "See [the hole](items/02-fill-bb22.md).\n",
+    )
+    .expect("a page that links to an item");
+    let done = std::process::Command::new(env!("CARGO_BIN_EXE_ns"))
+        .args(["pages", "--project"])
+        .arg(&f.project)
+        .output()
+        .expect("ns runs");
+    assert!(done.status.success(), "{done:?}");
+    let mut names: Vec<String> = std::fs::read_dir(&items)
+        .expect("the items")
+        .map(|e| {
+            e.expect("an item")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    names.sort();
+    assert_eq!(
+        names,
+        [
+            "01-fill-the-hole-bb22.md",
+            "02-plant-a-tree.md",
+            "03-rake-cc33.md"
+        ]
+    );
+    let text = |rel: &str| std::fs::read_to_string(plan.join(rel)).expect("the page");
+    let home = text("README.md");
+    let places: Vec<Option<usize>> = names.iter().map(|n| home.find(n.as_str())).collect();
+    assert!(
+        places.iter().all(Option::is_some) && places.is_sorted(),
+        "{home}"
+    );
+    assert!(!home.contains("dig"), "{home}");
+    let new = text("items/02-plant-a-tree.md");
+    assert!(new.contains("(01-fill-the-hole-bb22.md)"), "{new}");
+    assert!(new.contains("(03-rake-cc33.md)"), "{new}");
+    assert!(new.ends_with("- Verify: it stands.\n"), "{new}");
+    assert_eq!(
+        text("discussion.md"),
+        "See [the hole](items/01-fill-the-hole-bb22.md).\n"
+    );
+}
+
+/// An item pasted into a file as its line in one list takes the shape of an item's file, and a file
+/// that holds no box is named, with every other item left as it was.
+#[test]
+fn a_pasted_item_takes_the_shape_of_a_file_and_one_without_a_box_is_named() {
+    let f = Fixture::new("pages-pasted");
+    f.file("state-version", "5\n");
+    f.file(
+        "plans/night/punch-list.md",
+        "# Punch List — Night\n\n## Items\n\n- [ ] **1. Dig.** <!-- id: aa11 -->\n",
+    );
+    let items = f.project.join(".nightshift/plans/night/items");
+    std::fs::write(
+        items.join("02-plant.md"),
+        "- [ ] **2. Plant a tree.** <!-- id: bb22 -->\n  - Verify: it stands.\n",
+    )
+    .expect("a pasted item");
+    let pages = || {
+        std::process::Command::new(env!("CARGO_BIN_EXE_ns"))
+            .args(["pages", "--project"])
+            .arg(&f.project)
+            .output()
+            .expect("ns runs")
+    };
+    let done = pages();
+    assert!(done.status.success(), "{done:?}");
+    let shaped = std::fs::read_to_string(items.join("02-plant-a-tree-bb22.md")).expect("the item");
+    assert!(shaped.starts_with("# 2. Plant a tree.\n"), "{shaped}");
+    assert!(
+        shaped.contains("\n- [ ] Done <!-- id: bb22 -->\n"),
+        "{shaped}"
+    );
+    assert!(shaped.contains("\n- Verify: it stands.\n"), "{shaped}");
+
+    std::fs::write(items.join("03-note.md"), "Water it daily.\n").expect("a file with no box");
+    let refused = pages();
+    assert_eq!(refused.status.code(), Some(1), "{refused:?}");
+    let said = String::from_utf8_lossy(&refused.stderr);
+    assert!(said.contains("03-note.md"), "{said}");
+    assert_eq!(
+        std::fs::read_to_string(items.join("02-plant-a-tree-bb22.md")).expect("the item"),
+        shaped
+    );
+    assert_eq!(
+        std::fs::read_to_string(items.join("03-note.md")).expect("the note"),
+        "Water it daily.\n"
+    );
 }

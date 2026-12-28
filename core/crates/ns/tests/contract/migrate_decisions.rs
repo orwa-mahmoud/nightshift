@@ -142,9 +142,11 @@ fn each_decision_of_a_filed_list_gets_a_file_once_and_only_when_applied() {
         let applied = migrate(&f, &["--apply"]);
         let after = records(&f);
         let was: BTreeSet<&String> = before.iter().map(|(rel, _)| rel).collect();
+        let of_the_list = [format!("{SHIFT}/contract.md"), format!("{SHIFT}/items/")];
         let (listing, files): (Vec<_>, Vec<_>) = after
             .iter()
             .filter(|(rel, _)| !was.contains(rel))
+            .filter(|(rel, _)| !of_the_list.iter().any(|at| rel.starts_with(at)))
             .partition(|(rel, _)| rel == "decisions.md");
         assert_eq!(
             listing.len(),

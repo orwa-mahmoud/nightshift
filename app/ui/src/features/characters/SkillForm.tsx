@@ -1,12 +1,13 @@
 import type { Skill, SkillSummary } from "@contracts/skills";
 import { PERSONAL_SKILL_SOURCE, SKILL_DESCRIPTION_MAX, SKILL_KEY_MAX } from "@contracts/skills";
 import { NAMESPACES } from "@core/constants";
-import { Button, Group, Stack, Text, Textarea, TextInput } from "@mantine/core";
+import { Button, Stack, Text, Textarea, TextInput } from "@mantine/core";
 import { changeSkill, createSkill, refreshSkills, useSkill } from "@shared/skills/api";
 import { useWhileShown } from "@shared/hooks/use-while-shown";
 import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
+import { DialogFooter } from "@shared/ui/DialogFooter";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -80,15 +81,14 @@ const OwnSkillFields = ({ initial, creating, taken, onTyped, onDone, onCancel }:
           dir="auto"
         />
         <Textarea label={t("skills.instructions")} description={t("skills.instructionsHint")} value={draft.instructions} onChange={(event) => { setDraft({ ...draft, instructions: event.currentTarget.value }); }} readOnly={call.pending} dir="auto" autosize minRows={8} maxRows={24} />
-        {call.error !== null && <StateView state={{ kind: "failed", message: call.error }} />}
-        <Group justify="flex-end" gap="xs">
+        <DialogFooter note={call.error !== null && <StateView state={{ kind: "failed", message: call.error }} />}>
           <Button variant="default" onClick={onCancel} disabled={call.pending}>
             {t("form.cancel")}
           </Button>
           <Button type="submit" loading={call.pending}>
             {creating ? t("skills.create") : t("form.save")}
           </Button>
-        </Group>
+        </DialogFooter>
       </Stack>
     </form>
   );

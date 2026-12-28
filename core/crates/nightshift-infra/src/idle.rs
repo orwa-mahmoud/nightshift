@@ -596,7 +596,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("ns-idle-{name}-{}", std::process::id()));
         let state = root.join(nightshift_domain::layout::STATE_FOLDER);
         fs::create_dir_all(state.join("shifts/night/runtime")).expect("the shift's folder is made");
-        fs::write(state.join("state-version"), "4\n").expect("the layout is written");
+        fs::write(state.join("state-version"), "5\n").expect("the layout is written");
         let site = Site::open(&root, Some("night".to_owned())).expect("the site opens");
         (root, site)
     }

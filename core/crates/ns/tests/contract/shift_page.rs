@@ -101,7 +101,7 @@ fn broken_links(at: &Path) -> Vec<String> {
 #[test]
 fn an_open_decisions_links_open_from_the_shifts_page_live_and_filed() {
     let f = crate::support::Fixture::new("page-decision-links");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file(
         "shifts/night/punch-list.md",
         "# Punch List — night\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n",
@@ -110,7 +110,7 @@ fn an_open_decisions_links_open_from_the_shifts_page_live_and_filed() {
     f.file("inbox/snag-log.md", "# Snag Log\n\n---\n");
     f.file(
         "shifts/night/inbox/decisions/2026-12-19-which-pump-d1p1.md",
-        "---\nkind: decision\nshift: night\nitem: aa11\nstatus: open\ncreated: 2026-12-19 02:00\n---\n# Which pump, as [the list](../../punch-list.md) and [the log](../../../../inbox/snag-log.md) ask?\n\n- Default: the small one, see [its receipt](../../receipts/01-one-aa11.md).\n",
+        "---\nkind: decision\nshift: night\nitem: aa11\nstatus: open\ncreated: 2026-12-19 02:00\n---\n# Which pump, as [the list](../../contract.md) and [the log](../../../../inbox/snag-log.md) ask?\n\n- Default: the small one, see [its receipt](../../receipts/01-one-aa11.md).\n",
     );
     f.file(
         "shifts/night/runtime/.ended",

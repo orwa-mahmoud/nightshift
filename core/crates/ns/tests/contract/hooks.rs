@@ -36,14 +36,14 @@ const PUNCH: &str = "# Punch List — night\n\n## Items\n\n- [ ] **1. Open one.*
 
 /// An armed run whose session record names conversation `s1`.
 fn armed(f: &Fixture) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("shifts/night/punch-list.md", PUNCH);
     f.file("shifts/night/runtime/.shift-armed", "");
     f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\nclaude\n");
 }
 
 fn room(f: &Fixture, bound: &str) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file(
         "runtime/plan-room",
         &format!("{bound}\nclaude\n1797000000\n"),
@@ -169,7 +169,7 @@ fn a_compaction_reloads_the_contract() {
     );
     compare_hook(
         "start-unarmed",
-        |f| f.file("state-version", "4\n"),
+        |f| f.file("state-version", "5\n"),
         &call(
             "claude",
             "session-start",

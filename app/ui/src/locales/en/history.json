@@ -30,7 +30,8 @@
       "recordGaps": "Record gaps"
     }
   },
-  "nothingCondensed": "Nothing is summarized yet. In the {{archive}}, open ⋯ ({{more}}) and choose \"{{summarize}}\".",
+  "nothingCondensedTitle": "The story starts here",
+  "nothingCondensed": "In the {{archive}}, open ⋯ ({{more}}) and choose \"{{summarize}}\" to see what was built and decided.",
   "openArchive": "Open the Archive",
   "delivery": {
     "coverage": "{{covered}} of {{completed}} completed items covered",

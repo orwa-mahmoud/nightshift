@@ -1,9 +1,10 @@
 import { NAMESPACES } from "@core/constants";
-import { Alert, Button, Group, Progress, ScrollArea, Stack, Text } from "@mantine/core";
+import { Alert, Button, Progress, ScrollArea, Stack, Text } from "@mantine/core";
 import { useFailureText } from "@shared/api/failure";
 import { ANSWER_COLOURS, decisionKey, type ProjectDecision } from "@shared/decisions/answer";
-import { InlineText } from "@shared/markdown/InlineText";
 import { Dialog } from "@shared/ui/Dialog";
+import { DialogFooter } from "@shared/ui/DialogFooter";
+import { LongTitle } from "@shared/ui/LongTitle";
 import { useTranslation } from "react-i18next";
 import type { answerEach, BulkAnswer } from "./answer-each";
 
@@ -18,15 +19,10 @@ const CoveredDecisions = ({ decisions }: Readonly<{ decisions: readonly ProjectD
     <ScrollArea.Autosize mah={LIST_HEIGHT} type="auto" offsetScrollbars="present">
       <Stack gap="xs">
         {decisions.map((decision) => (
-          <Text key={decisionKey(decision)} size="sm" fw={600}>
-            <InlineText text={decision.title} />
-            {projects.size > 1 && (
-              <Text span size="xs" c="dimmed" fw={400}>
-                {" "}
-                · {decision.projectName}
-              </Text>
-            )}
-          </Text>
+          <Stack key={decisionKey(decision)} gap={0}>
+            <LongTitle text={decision.title} fw={600} />
+            {projects.size > 1 && <Text size="xs" c="dimmed">{decision.projectName}</Text>}
+          </Stack>
         ))}
       </Stack>
     </ScrollArea.Autosize>
@@ -57,20 +53,25 @@ export const BulkAnswerDialog = ({ answer, decisions, pending, done, result, onC
         <Stack gap="md">
           <Text size="sm">{t(`bulk.hints.${answer}`)}</Text>
           <CoveredDecisions decisions={decisions} />
-          {pending && <Progress value={(done / Math.max(1, count)) * PERCENT} color={ANSWER_COLOURS[answer]} aria-label={t(`bulk.${answer}`)} />}
-          {result !== undefined && result.failed > 0 && (
-            <Alert color="red" variant="light" role="alert">
-              {t("bulk.failed", { number: result.failed })} {failureText(result.why)}
-            </Alert>
-          )}
-          <Group justify="flex-end" gap="xs">
+          <DialogFooter
+            note={
+              <>
+                {pending && <Progress value={(done / Math.max(1, count)) * PERCENT} color={ANSWER_COLOURS[answer]} aria-label={t(`bulk.${answer}`)} />}
+                {result !== undefined && result.failed > 0 && (
+                  <Alert color="red" variant="light" role="alert">
+                    {t("bulk.failed", { number: result.failed })} {failureText(result.why)}
+                  </Alert>
+                )}
+              </>
+            }
+          >
             <Button variant="default" disabled={pending} onClick={onClose}>
               {tCommon("actions.cancel")}
             </Button>
             <Button color={ANSWER_COLOURS[answer]} loading={pending} disabled={count === 0} onClick={() => { onConfirm(answer); }}>
               {t(`answer.do.${answer}`)} · {count}
             </Button>
-          </Group>
+          </DialogFooter>
         </Stack>
       )}
     </Dialog>

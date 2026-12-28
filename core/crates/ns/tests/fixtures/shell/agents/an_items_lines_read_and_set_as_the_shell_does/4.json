@@ -25,9 +25,9 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/plans/later/punch-list.md",
+      "path": ".nightshift/plans/later/items/01-one-aa11.md",
       "bytes": {
-        "text": "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n  - Builder: codex\n  - Done when: it works.\n- [ ] **2. Two.** <!-- id: bb22 -->\n"
+        "text": "# 1. One.\n\n<!-- nightshift:nav -->\n[Home](../README.md) · [Contract](../contract.md) · [2. Two. →](02-two-bb22.md)\n<!-- /nightshift:nav -->\n\n- [ ] Done <!-- id: aa11 -->\n\n- Builder: codex\n- Done when: it works.\n"
       }
     }
   ]

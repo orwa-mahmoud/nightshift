@@ -198,7 +198,11 @@ impl Records {
             let asked = format!("# Question {n}?\n");
             let decision = format!("---\nkind: decision\nstatus: open\n---\n{asked}");
             if n % 20 == 0
-                && fs::write(self.decisions.join(format!("asked-{n}q.md")), decision).is_ok()
+                && crate::support::write_record(
+                    self.decisions.join(format!("asked-{n}q.md")),
+                    decision,
+                )
+                .is_ok()
             {
                 written.push(asked);
             }
@@ -313,7 +317,7 @@ fn what_came_along_with_the_folder_is_carried_from_the_archive() {
     assert_eq!(asked.len(), 1, "{asked:?}");
     let site = Site::open(&f.project, None).expect("the site opens");
     assert_eq!(drafts::open(&site).len(), 3);
-    for page in ["punch-list.md", "inbox/snag-log.md"] {
+    for page in ["contract.md", "items/02-paint-bb22.md", "inbox/snag-log.md"] {
         links_open(&f, &format!("archive/night/{page}"), &[]);
     }
     let after = all(&f);

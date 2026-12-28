@@ -36,11 +36,14 @@ The Coordinator works too, beside its Builders, and merges each one's work as so
 On one item, or for every item when the line stands in the contract:
 
 ```text
-- [ ] **1. Stream the export endpoint.**
-  - Touches: `src/export/`
-  - Builder: cursor model grok
-  - Review: claude as "Ada" (k3x9)
-  - Fallback: claude; codex
+# 1. Stream the export endpoint.
+
+- [ ] Done
+
+- Touches: `src/export/`
+- Builder: cursor model grok
+- Review: claude as "Ada" (k3x9)
+- Fallback: claude; codex
 ```
 
 Each line takes a host, then an optional `model`, `effort`, character and skills. `Touches:` names the files

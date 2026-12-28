@@ -6,6 +6,7 @@
 //! hold a record under one name are the two put together, file by file: what the archive has the same of leaves, what it lacks
 //! moves, and two records that differ both stay and are named.
 
+mod lists;
 mod markers;
 mod merging;
 
@@ -20,11 +21,12 @@ use nightshift_domain::migrate::OLD_RECORDS_GUIDE;
 use crate::carry_forward::Unfiled;
 use crate::filed_copies::Copies;
 use crate::filing_links::{is_link, link_on_the_way, moving, place};
-use crate::receipts_index::TIMELINE_FILE;
+use crate::receipts_index::{DATABASE_PICTURE, TIMELINE_FILE};
 use crate::revise::{recover, revise, Revised};
 use crate::site::Site;
 use crate::state_dir::{folders_in, is_plain_file, is_plain_folder};
-use crate::{filing_git, folder_move, receipt_ledger, write};
+use crate::{filing_git, folder_move, punch_file, receipt_ledger, write};
+use lists::Lists;
 use markers::retire;
 use merging::{ignore_pattern, merged_entries, merged_list};
 
@@ -145,7 +147,14 @@ pub fn settle_receipts(receipts: &Path) -> Vec<Unfiled> {
 pub fn recover_records(site: &Site, live: &Path, filed: &Path) -> io::Result<()> {
     let mut dirs: Vec<PathBuf> = Vec::new();
     for root in [live, filed] {
-        let keys = ["punch-list", "snag-log", "shift-log", "receipts", "parked"];
+        let keys = [
+            "punch-list",
+            "shift-items",
+            "snag-log",
+            "shift-log",
+            "receipts",
+            "parked",
+        ];
         for at in keys.into_iter().filter_map(|key| tail(site, key)) {
             let at = root.join(at);
             let dir = if at.extension().is_some() {
@@ -175,7 +184,7 @@ pub fn recover_records(site: &Site, live: &Path, filed: &Path) -> io::Result<()>
 /// index, the timeline, and the shift's and each item's database diagram. Two of them are one
 /// drawing at two times.
 pub(crate) fn is_drawn(rel: &Path) -> bool {
-    const CHARTS: [&str; 2] = [TIMELINE_FILE, "database.svg"];
+    const CHARTS: [&str; 2] = [TIMELINE_FILE, DATABASE_PICTURE];
     let name = file_name(rel);
     match rel.components().count() {
         1 => name == "README.md" || CHARTS.contains(&&*name),
@@ -503,6 +512,9 @@ impl Filing<'_> {
     /// How the file `rel` stands on the two sides.
     #[must_use]
     pub fn pair(&self, rel: &Path) -> Pair {
+        if let Some(lists) = self.lists().filter(|_| self.is_of_list(rel)) {
+            return lists.pair();
+        }
         let (live, filed) = (self.live.join(rel), self.filed.join(rel));
         let Ok(there) = fs::symlink_metadata(&filed) else {
             return Pair::Missing;
@@ -524,6 +536,23 @@ impl Filing<'_> {
             return Pair::Earlier;
         }
         stands
+    }
+
+    /// The two lists, when each side holds one with a file for each item: they are one list again as
+    /// a whole, for the same item can have another number, and so another file, on the other side.
+    fn lists(&self) -> Option<Lists> {
+        let rel = Path::new(tail(self.site, "punch-list")?);
+        let (live, filed) = (self.live.join(rel), self.filed.join(rel));
+        let both = punch_file::has_item_files(rel) && is_plain_file(&live) && is_plain_file(&filed);
+        let texts = |a: &str, b: &str| self.read_from_the_archive(rel, a, b);
+        both.then(|| Lists::read(live, filed, texts))
+    }
+
+    /// Whether `rel` is a file of a list that has one for each item.
+    fn is_of_list(&self, rel: &Path) -> bool {
+        tail(self.site, "punch-list").is_some_and(|t| {
+            punch_file::list_of(rel) == Path::new(t) && punch_file::has_item_files(Path::new(t))
+        })
     }
 
     /// How two contents of the file `rel` stand, the live one `a` and the filed one `b`.
@@ -557,10 +586,16 @@ impl Filing<'_> {
         )
     }
 
-    /// Whether `rel` is the receipts index, which is written again from the receipts once they are
-    /// all in one place.
+    /// Whether `rel` is the receipts index or the home page, which are written again from the records
+    /// once they are all in one place.
     fn is_index(&self, rel: &Path) -> bool {
-        tail(self.site, "receipts-index").is_some_and(|t| Path::new(t) == rel)
+        let is = |key: &str| tail(self.site, key).is_some_and(|t| Path::new(t) == rel);
+        is("receipts-index") || is("shift-page") && self.lists_have_files()
+    }
+
+    /// Whether the shift's list has a file for each item, and so a home page written from them.
+    fn lists_have_files(&self) -> bool {
+        tail(self.site, "punch-list").is_some_and(|t| punch_file::has_item_files(Path::new(t)))
     }
 
     /// The two texts as one: the filed text with what only the live one holds added, for the
@@ -586,8 +621,18 @@ impl Filing<'_> {
 
     /// Put what is left of the live folder into the part the archive holds.
     fn merge(&self) -> Vec<Unfiled> {
-        let files = match entries(self.live) {
-            Ok(files) => files,
+        let mut left: Vec<Unfiled> = Vec::new();
+        let list = self.lists().map(Lists::merge);
+        let list_stays = matches!(list, Some(Err(_)));
+        if let Some(Err(why)) = list {
+            let rel = tail(self.site, "punch-list").unwrap_or_default();
+            left.push(Unfiled::new(Self::shown(&self.live.join(rel)), why));
+        }
+        let files: Vec<PathBuf> = match entries(self.live) {
+            Ok(files) => files
+                .into_iter()
+                .filter(|rel| !(list_stays && self.is_of_list(rel)))
+                .collect(),
             Err(e) => {
                 return vec![Unfiled::new(
                     Self::shown(self.live),
@@ -595,13 +640,19 @@ impl Filing<'_> {
                 )]
             }
         };
-        let mut left: Vec<Unfiled> = files
-            .iter()
-            .filter_map(|rel| {
-                let why = self.merge_one(rel).err()?;
-                Some(Unfiled::new(Self::shown(&self.live.join(rel)), why))
-            })
-            .collect();
+        left.extend(files.iter().filter_map(|rel| {
+            let why = self.merge_one(rel).err()?;
+            Some(Unfiled::new(Self::shown(&self.live.join(rel)), why))
+        }));
+        if let Some(rel) = tail(self.site, "punch-list") {
+            let list = self.filed.join(rel);
+            if let Err(e) = punch_file::link(&list) {
+                left.push(Unfiled::new(
+                    Self::shown(&list),
+                    format!("the links between its items were not written: {e}"),
+                ));
+            }
+        }
         if let Err(e) = remove_empty(self.live) {
             left.push(Unfiled::new(
                 Self::shown(self.live),

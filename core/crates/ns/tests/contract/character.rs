@@ -73,7 +73,7 @@ fn snapshot(f: &Fixture) -> String {
 }
 
 fn home(f: &Fixture, file: &str) -> String {
-    fs::read_to_string(f.project.join(".home").join(file)).unwrap_or_default()
+    crate::support::read_record(f.project.join(".home").join(file)).unwrap_or_default()
 }
 
 /// What the agent whose folder is `agent` keeps as `file`, once it has ended.
@@ -84,11 +84,13 @@ fn ended(f: &Fixture, agent: &str, file: &str) -> String {
         .join(agent)
         .join("runtime");
     let deadline = Instant::now() + Duration::from_secs(40);
-    while !fs::read_to_string(runtime.join("worker-result")).is_ok_and(|t| t.contains("exit=")) {
+    while !crate::support::read_record(runtime.join("worker-result"))
+        .is_ok_and(|t| t.contains("exit="))
+    {
         assert!(Instant::now() < deadline, "{agent} never ended");
         std::thread::sleep(Duration::from_millis(100));
     }
-    fs::read_to_string(runtime.join(file)).unwrap_or_default()
+    crate::support::read_record(runtime.join(file)).unwrap_or_default()
 }
 
 fn start(f: &Fixture, rest: &[&str]) -> String {
@@ -115,7 +117,7 @@ fn reads_itself(f: &Fixture, agent: &str, told: &str) {
 }
 
 fn asks(f: &Fixture, script: &str) {
-    fs::write(f.project.join(".home/asks"), script).expect("what it asks");
+    crate::support::write_record(f.project.join(".home/asks"), script).expect("what it asks");
 }
 
 #[test]
@@ -170,7 +172,7 @@ NIGHTSHIFT_SHIFT=night "$NS_BIN" character --project "$CLAUDE_PROJECT_DIR"; echo
     // Its history names the character and the skills, and nothing private.
     let acts = r#"as "Ada" (k3x9) with personal/pdf"#;
     assert!(record.contains(&format!("acts={acts}\n")), "{record}");
-    let log = fs::read_to_string(
+    let log = crate::support::read_record(
         f.project
             .join(".nightshift/shifts/night/runtime/shift-log.md"),
     )
@@ -227,7 +229,7 @@ fn a_shift_goes_on_with_what_it_took_through_an_edit_a_lost_source_a_resume_and_
         );
     }
     let log = || {
-        fs::read_to_string(
+        crate::support::read_record(
             f.project
                 .join(".nightshift/shifts/night/runtime/shift-log.md"),
         )
@@ -328,12 +330,12 @@ fn a_builder_of_the_shift_and_a_subagent_work_as_their_lines_say() {
 fn another_host_never_gets_the_model_of_the_first() {
     let (f, _) = night("character-other-host");
     let rules = f.project.join(".nightshift/rules.json");
-    let text = fs::read_to_string(&rules).expect("the rules").replacen(
+    let text = crate::support::read_record(&rules).expect("the rules").replacen(
         "\"agents\": {",
         "\"agents\": {\"builder\": {\"host\": \"codex\", \"model\": \"codex-default\", \"effort\": \"high\", \"fallback\": []}, ",
         1,
     );
-    fs::write(&rules, text).expect("the rules");
+    crate::support::write_record(&rules, text).expect("the rules");
     let (said, code) = ns(&f, &["start-agent", "--item", "cc33", "--host", "claude"]);
     assert_eq!(code, 0, "{said}");
     ended(&f, "builder-cc33", "agent");
@@ -404,10 +406,9 @@ fn a_background_start_on_an_agent_that_is_not_there_leaves_the_plan_where_it_wai
     let (out, err, code) = ns_with(&f, &args, &env);
     assert_eq!(code, 1, "{out}{err}");
     assert!(out.contains("not installed"), "{out}{err}");
-    assert!(f
-        .project
-        .join(".nightshift/plans/later/punch-list.md")
-        .is_file());
+    assert!(crate::support::has_record(
+        f.project.join(".nightshift/plans/later/punch-list.md")
+    ));
 }
 
 #[test]
@@ -436,7 +437,7 @@ fn a_coordinator_in_the_background_is_told_who_it_acts_as() {
         "{told}"
     );
     // The list it reads lies in the owner's folder, so its own copy is named before the list.
-    let record = fs::read_to_string(
+    let record = crate::support::read_record(
         f.project
             .join(".nightshift/shifts/later/runtime/shift-worktree"),
     )
@@ -446,7 +447,7 @@ fn a_coordinator_in_the_background_is_told_who_it_acts_as() {
         .find_map(|l| l.strip_prefix("path="))
         .expect("where it is");
     let names = |what: &str| told.find(what).expect("named in what it is told");
-    assert!(names(own) < names("punch-list.md"), "{told}");
+    assert!(names(own) < names("contract.md"), "{told}");
     assert!(!home(&f, "args.later").contains("codex-only"));
     let shown = home(&f, "shown.later");
     assert!(
@@ -463,7 +464,7 @@ fn a_revived_coordinator_is_reminded_and_one_started_fresh_is_told_again() {
     snapshot(&f);
     person.character("m0m0", "Mo", "Mo forgot.", &json!([]));
     f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\nclaude\n");
-    fs::write(
+    crate::support::write_record(
         f.project.join(".home/bin/claude"),
         "#!/bin/sh\n[ \"$1\" = agents ] && { echo '[]'; exit 0; }\nprintf '%s\\n' \"$@\" >> \"$HOME/launched\"\nprintf '%s\\n===\\n' \"$(cat)\" >> \"$HOME/orders\"\nexit 1\n",
     )
@@ -575,7 +576,7 @@ fn a_refused_start_changes_nothing_whatever_it_named() {
         .join(".nightshift/shifts/night/agents/builder-cc33/runtime");
     let records = || {
         ["agent", ".ended", "follow-ups.md", "worker-result"]
-            .map(|name| fs::read_to_string(runtime.join(name)).ok())
+            .map(|name| crate::support::read_record(runtime.join(name)).ok())
     };
     let before = records();
     let (said, code, _) = go(&f, &["--host", "codex", "--follow-up", "Never asked."]);
@@ -583,7 +584,8 @@ fn a_refused_start_changes_nothing_whatever_it_named() {
     assert_eq!(records(), before, "{said}");
     // So does one whose CLI is there and leaves at once.
     let cli = f.project.join(".home/bin/claude");
-    fs::write(&cli, "#!/bin/sh\necho 'no such model' >&2\nexit 1\n").expect("a broken one");
+    crate::support::write_record(&cli, "#!/bin/sh\necho 'no such model' >&2\nexit 1\n")
+        .expect("a broken one");
     let (said, code, _) = go(&f, &["--model", "sonnet", "--follow-up", "Never asked."]);
     assert_eq!(code, 1, "{said}");
     assert_eq!(records()[..3], before[..3], "{said}");
@@ -710,7 +712,8 @@ fn a_launch_that_fails_leaves_its_error_in_the_log() {
     let output = runtime.join("worker-output.log");
     fs::remove_file(&output).expect("the output goes");
     fs::create_dir(&output).expect("a folder where the output belongs");
-    let records = || ["agent", "worker-result"].map(|n| fs::read_to_string(runtime.join(n)).ok());
+    let records =
+        || ["agent", "worker-result"].map(|n| crate::support::read_record(runtime.join(n)).ok());
     let before = records();
     let (said, code) = ns(&f, &["start-agent", "--item", "aa11"]);
     assert_eq!(code, 1, "{said}");
@@ -722,7 +725,7 @@ fn a_launch_that_fails_leaves_its_error_in_the_log() {
             .any(|e| e.file_name().to_string_lossy().starts_with("worker-prompt")),
         "its prompt is taken away"
     );
-    let log = fs::read_to_string(
+    let log = crate::support::read_record(
         f.project
             .join(".nightshift/shifts/night/runtime/shift-log.md"),
     )

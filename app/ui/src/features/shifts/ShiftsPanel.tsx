@@ -1,13 +1,14 @@
+import { useListColumns } from "@shared/table/list-columns";
 import type { ShiftSummary } from "@contracts/shifts";
 import { AGENT_ROLES, SHIFT_PLACES, SHIFT_STATES } from "@contracts/shifts";
 import { ACTION_KINDS } from "@contracts/catalog";
 import type { ColumnInput } from "@adapttable/mantine";
 import { NAMESPACES } from "@core/constants";
 import { toggled } from "@core/lists";
-import { Anchor, Badge, Button, Checkbox, Group, Stack, Text } from "@mantine/core";
+import { Badge, Button, Checkbox, Group, Stack, Text } from "@mantine/core";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import type { TFunction } from "i18next";
-import { IconArchive } from "@tabler/icons-react";
+import { IconArchive, IconListCheck } from "@tabler/icons-react";
 import { useCallback, useMemo, useState } from "react";
 import { fillPath } from "@shared/api/paths";
 import { useAction } from "@shared/catalog/context";
@@ -18,7 +19,7 @@ import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { StayedWorktrees } from "@shared/worktrees/StayedWorktrees";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { AgentsAtWork } from "./AgentsAtWork";
 import { ArchiveButton } from "./ArchiveShift";
 import { useArchiving } from "./use-archiving";
@@ -27,7 +28,7 @@ import { type AtWork, atWork } from "./at-work";
 import { SHIFTS_PAGE_PATHS } from "./paths";
 import { PauseLine } from "./PausedShift";
 import { byStanding, withAgents } from "./shift-insights";
-import { DATE_COLUMNS, ShiftCard, shiftColumns } from "./shift-list";
+import { ShiftCard, shiftColumns } from "./shift-list";
 import { isArchivable, isPaused, isUnended, LIVE_STANDINGS, placeInList, standingKey, STANDING_COLOURS, standingOf } from "@shared/shifts/standing";
 import { enumOf, projectIdField } from "@shared/catalog/arguments";
 import { plainWords } from "@shared/markdown/parse";
@@ -98,13 +99,14 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   );
   // A paused shift is there to go on with: its own page and the tick beside it archive it.
   const archiveOne = useCallback((shift: ShiftSummary) => isPaused(shift) ? null : <ArchiveButton shift={shift} size="xs" loading={busy && asked.some((one) => one.id === shift.id)} onArchive={() => { ask([shift]); }} />, [ask, asked, busy]);
+  const shared = useListColumns();
   const columns = useMemo(
     () => [
       { key: "pick", header: t("archiving.pick"), accessor: pick },
-      ...shiftColumns(t, format, standingColumn(t, works)),
+      ...shiftColumns(t, format, shared, standingColumn(t, works)),
       { key: "actions", header: tCommon("columns.actions"), accessor: archiveOne },
     ],
-    [t, tCommon, format, works, pick, archiveOne],
+    [t, tCommon, format, shared, works, pick, archiveOne],
   );
   const openShift = useCallback((shift: ShiftSummary) => void navigate(fillPath(SHIFTS_PAGE_PATHS.shift, { projectId, shiftId: shift.id })), [navigate, projectId]);
   const shiftCard = useCallback(
@@ -144,14 +146,16 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
     <QueryState isPending={read.isPending} error={read.error} hasData={read.data !== undefined} onRetry={() => void read.refetch()}>
       <StayedWorktrees projectId={projectId} shiftIds={filed} />
       {shifts.length === 0 ? (
-        <Stack gap="xs" align="center">
-          <StateView state={{ kind: "empty", message: whole.length === 0 ? t("empty") : t("emptyArchived"), action: { label: t("openPlans"), onClick: () => void navigate(projectTabPath(projectId, "plans")) } }} />
-          {whole.length > 0 && (
-            <Anchor component={Link} to={projectTabPath(projectId, "archive")} size="sm">
-              {t("openArchive")}
-            </Anchor>
-          )}
-        </Stack>
+        <StateView
+          state={{
+            kind: "empty",
+            icon: IconListCheck,
+            ...(whole.length === 0
+              ? { title: t("emptyTitle"), message: t("empty") }
+              : { title: t("emptyArchivedTitle"), message: t("emptyArchived"), link: { label: t("openArchive"), to: projectTabPath(projectId, "archive") } }),
+            action: { label: t("openPlans"), to: projectTabPath(projectId, "plans") },
+          }}
+        />
       ) : (
         <Stack gap="sm">
           {finished.length > 0 && <PageAction label={t("archiving.allFinished")} icon={<IconArchive size={16} />} disabled={busy} onClick={() => { ask(finished); }} />}
@@ -180,7 +184,6 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
           onRowClick={openShift}
           columns={columns}
           card={shiftCard}
-          highestFirst={DATE_COLUMNS}
         />
         </Stack>
       )}

@@ -1,3 +1,4 @@
+import { type ListColumns, useListColumns } from "@shared/table/list-columns";
 import type { ColumnInput } from "@adapttable/mantine";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { ConfirmButton } from "@shared/ui/ConfirmButton";
@@ -24,7 +25,7 @@ import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
 import { useUnsaved } from "@shared/ui/use-unsaved";
-import { IconPencil } from "@tabler/icons-react";
+import { IconPencil, IconShieldCheck } from "@tabler/icons-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -176,7 +177,7 @@ const DelegationCard = ({ delegation, words, onEdit }: Readonly<{ delegation: De
   );
 };
 
-const delegationColumns = (t: TFunction<typeof NAMESPACES.delegation>, actions: string, words: Words, onEdit: (delegation: Delegation) => void): ColumnInput<Delegation>[] => [
+const delegationColumns = (t: TFunction<typeof NAMESPACES.delegation>, actions: string, shared: ListColumns, words: Words, onEdit: (delegation: Delegation) => void): ColumnInput<Delegation>[] => [
   { key: "who", header: t("list.columns.who"), sortable: true, sortValue: words.who, accessor: words.who },
   { key: "level", header: t("list.columns.level"), sortable: true, sortValue: (delegation) => delegation.level, accessor: (delegation) => <Badge>{words.level(delegation)}</Badge> },
   { key: "projects", header: t("list.columns.projects"), sortable: true, sortValue: words.projects, accessor: words.projects },
@@ -191,6 +192,7 @@ const delegationColumns = (t: TFunction<typeof NAMESPACES.delegation>, actions: 
     filter: { type: "select", external: true, options: STANDINGS.map((standing) => ({ value: standing, label: t(`list.standings.${standing}`) })), getValue: standsNow },
     accessor: (delegation) => <DelegationStanding delegation={delegation} words={words} />,
   },
+  shared.created({ at: (delegation) => delegation.createdAt }),
   { key: "actions", header: actions, accessor: (delegation) => <DelegationActions delegation={delegation} words={words} onEdit={onEdit} /> },
 ];
 
@@ -219,7 +221,8 @@ export const DelegationsPage = () => {
     save.clear();
   });
   const onEdit = useCallback((delegation: Delegation) => { setEditing({ kind: "change", delegation }); }, []);
-  const columns = useMemo(() => delegationColumns(t, tCommon("columns.actions"), words, onEdit), [t, tCommon, words, onEdit]);
+  const shared = useListColumns();
+  const columns = useMemo(() => delegationColumns(t, tCommon("columns.actions"), shared, words, onEdit), [t, tCommon, shared, words, onEdit]);
   const card = useCallback((delegation: Delegation) => <DelegationCard delegation={delegation} words={words} onEdit={onEdit} />, [words, onEdit]);
   // The ones in force come first; one that ended or was revoked stays listed for what it once allowed.
   const rows = useMemo(() => [...(list ?? [])].sort((left, right) => Number(standsNow(left) !== DELEGATION_STANDINGS.active) - Number(standsNow(right) !== DELEGATION_STANDINGS.active)), [list, minute]);
@@ -229,13 +232,12 @@ export const DelegationsPage = () => {
   };
   return (
     <Stack gap="lg">
-      <PageHeading name={t("title")} trail={trail} />
+      <PageHeading name={t("title")} trail={trail} info={t("intro")} />
       <PagePrimary label={t("actions.grantNew")} onClick={() => { setEditing({ kind: "grant" }); }} />
-      <Text size="sm">{t("intro")}</Text>
       <QueryState isPending={delegations.isPending} error={delegations.error} hasData={list !== undefined} onRetry={() => void delegations.refetch()}>
         {list !== undefined &&
           (rows.length === 0 ? (
-            <StateView state={{ kind: "empty", message: t("list.empty"), action: { label: t("actions.grantNew"), onClick: () => { setEditing({ kind: "grant" }); } } }} />
+            <StateView state={{ kind: "empty", icon: IconShieldCheck, title: t("list.emptyTitle"), message: t("list.empty"), action: { label: t("actions.grantNew"), onClick: () => { setEditing({ kind: "grant" }); } } }} />
           ) : (
             <CatalogTable<Delegation> tableId="delegations" label={t("list.label")} rows={rows} rowKey={(delegation) => delegation.id} columns={columns} card={card} />
           ))}
@@ -245,18 +247,16 @@ export const DelegationsPage = () => {
       </Section>
       <Dialog opened={editing !== null} onClose={close} title={editing?.kind === "change" ? t("actions.changeOf", { name: words.who(editing.delegation) }) : t("actions.grantNew")} size="lg">
         {editing !== null && (
-          <Stack gap="sm">
-            <DelegationForm
-              initial={editing.kind === "change" ? draftOf(editing.delegation) : EMPTY_DRAFT}
-              granting={editing.kind === "grant"}
-              busy={save.pending}
-              onTyped={setTyped}
-              onSave={submit}
-              onSaved={done}
-              onCancel={close}
-            />
-            {save.error !== null && <StateView state={{ kind: "failed", message: save.error }} />}
-          </Stack>
+          <DelegationForm
+            initial={editing.kind === "change" ? draftOf(editing.delegation) : EMPTY_DRAFT}
+            granting={editing.kind === "grant"}
+            busy={save.pending}
+            problem={save.error !== null && <StateView state={{ kind: "failed", message: save.error }} />}
+            onTyped={setTyped}
+            onSave={submit}
+            onSaved={done}
+            onCancel={close}
+          />
         )}
       </Dialog>
       {question}

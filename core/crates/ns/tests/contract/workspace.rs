@@ -53,8 +53,8 @@ pub fn workspace(name: &str) -> (Fixture, String) {
         repository(&f.project.join(dir));
     }
     fs::create_dir_all(f.project.join("notes")).expect("the notes folder");
-    fs::write(f.project.join("notes/private.md"), "mine\n").expect("a note");
-    f.file("state-version", "4\n");
+    crate::support::write_record(f.project.join("notes/private.md"), "mine\n").expect("a note");
+    f.file("state-version", "5\n");
     let at = f.project.display().to_string();
     (f, at)
 }
@@ -147,7 +147,7 @@ fn a_choice_that_cannot_be_worked_on_is_refused_and_the_recorded_one_stays() {
         &["worktree", "add", "-q", "-b", "side", &copy],
     );
     let record = f.project.join(".nightshift").join("runtime/work-target");
-    let before = fs::read_to_string(&record).expect("the record");
+    let before = crate::support::read_record(&record).expect("the record");
     for (given, why) in [
         (&["gone"][..], "is not there"),
         (&["notes"], "is not the top folder of a Git repository"),
@@ -163,7 +163,10 @@ fn a_choice_that_cannot_be_worked_on_is_refused_and_the_recorded_one_stays() {
         assert_eq!(code, 1, "{given:?}: {said}");
         assert!(said.contains(why), "{given:?}: {said}");
     }
-    assert_eq!(fs::read_to_string(&record).expect("the record"), before);
+    assert_eq!(
+        crate::support::read_record(&record).expect("the record"),
+        before
+    );
     // A linked worktree of a repository is not offered beside it.
     let (offer, _) = ns(&f, &["work-mode", "--project", &at]);
     assert!(!offer.contains("api-copy"), "{offer}");
@@ -236,7 +239,8 @@ fn doctor_explains_an_open_choice_and_an_artifact_folder_of_repositories() {
         said.contains("work mode is artifact and this folder holds"),
         "{said}"
     );
-    let mode = fs::read_to_string(f.project.join(".nightshift/runtime/work-mode")).expect("mode");
+    let mode =
+        crate::support::read_record(f.project.join(".nightshift/runtime/work-mode")).expect("mode");
     assert_eq!(mode, "artifact\n");
 
     // A folder of files chosen inside it is the owner's plain choice, and is not questioned.

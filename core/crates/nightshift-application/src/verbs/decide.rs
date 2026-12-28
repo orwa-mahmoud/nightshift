@@ -158,24 +158,23 @@ fn give(c: &Call) -> Result<(), u8> {
     let status = asked(c)?;
     let (site, ns, by) = answering(c)?;
     let lock = hold(&site)?;
-    let Some(file) = find(&site, &ns, &c.id) else {
-        return Err(no_file(&site, &ns, &c.id));
-    };
+    let file = find(&site, &ns, &c.id).ok_or_else(|| no_file(&site, &ns, &c.id))?;
     let text = to_change(&file)?;
     if let Some(code) = settled(&text, c) {
         return Err(code);
     }
     let note = kept(&site, &file, &c.note);
-    if status == ask::PUT_OFF {
-        if let Some(draft) = put_off(&site, &text, &c.id) {
-            return put_off_again((site, &ns, &file), &text, c, (draft, &note), lock);
-        }
+    let waiting = (status == ask::PUT_OFF)
+        .then(|| put_off(&site, &text, &c.id))
+        .flatten();
+    if let Some(draft) = waiting {
+        return put_off_again((site, &ns, &file), &text, c, (draft, &note), lock);
     }
     let card = Card::of(&text);
-    // Put off, the default simply stands: there is nothing for the shift to rework.
-    let late = status != ask::PUT_OFF && card.is_some_and(|card| card.default_shipped(epoch_now()));
     let title = title_of(&text, &c.id);
     let finished = asks_where(&site, &ns, &file);
+    // Put off, the default simply stands: there is nothing for the shift to rework.
+    let late = status != ask::PUT_OFF && card.is_some_and(|card| card.default_shipped(epoch_now()));
     let placed = c.draft || !c.plan.trim().is_empty();
     check_place(c, finished, placed)?;
     let link = taken_up(c, &site, &file, &text, &note, finished)?;
@@ -187,19 +186,20 @@ fn give(c: &Call) -> Result<(), u8> {
         submission: &c.submission,
         late,
     };
-    if answer(&file, &given).is_err() {
-        return Err(refuse(
+    answer(&file, &given).map_err(|()| {
+        refuse(
             &format!("decision {} was not updated", c.id),
             &super::write_again(&site),
-        ));
-    }
+        )
+    })?;
     drop(lock);
     let pages_site = pages_site(site, &ns, &file);
     // A finished shift has nobody to send the reject to; a running or paused one still hears it.
     let reaches_shift =
         !(c.answer == "reject" && finished) && filed_home(&pages_site, &file).is_none();
-    if reaches_shift && is_news(&pages_site, &text, card.is_some(), c) {
-        let message = ask::answer_message(&title, &c.id, status, &c.note, late);
+    if reaches_shift && is_news(&pages_site, &text, card.is_some() || !finished, c) {
+        // A shift that does not ask live went on with its default at once.
+        let message = ask::answer_message(&title, &c.id, status, &c.note, late || card.is_none());
         tell_shift(&pages_site, &message);
     }
     let drafted = status == ask::PUT_OFF || (c.answer == "reject" && c.draft && finished);
@@ -247,12 +247,12 @@ fn check_place(c: &Call, finished: bool, placed: bool) -> Result<(), u8> {
     Ok(())
 }
 
-/// Whether the shift has not heard this answer: to a live `card` it did not relay itself, or one
-/// that takes the place of an answer its agents may have read.
-fn is_news(site: &Site, text: &str, card: bool, c: &Call) -> bool {
+/// Whether the shift has not heard this answer: one it `waits` for, or has gone on without, and did
+/// not relay itself, or one that takes the place of an answer its agents may have read.
+fn is_news(site: &Site, text: &str, waits: bool, c: &Call) -> bool {
     let answered = !decision::State::of(&record::get(text, "status")).is_open();
     let armed = || site.path("armed").is_some_and(|marker| marker.is_file());
-    answered && armed() || card && !relayed(site, c)
+    answered && armed() || waits && !relayed(site, c)
 }
 
 /// Writes the pages that list the decision at `file` again, or prints that they were not.
@@ -285,7 +285,7 @@ fn relayed(site: &Site, c: &Call) -> bool {
     c.submission.is_empty() && !caller.is_empty() && caller == shift_records::session_line(site, 1)
 }
 
-/// Sends an answer to a live card to the shift, as the owner's message.
+/// Sends an answer to the shift, as the owner's message.
 fn tell_shift(site: &Site, message: &str) {
     use nightshift_infra::messages::{append, Author};
     if let Err(e) = append(site, Author::Owner, message) {
@@ -908,21 +908,27 @@ fn follow(
     super::note_new_plan(site, name);
     let started = start_named(site, name)?;
     let plan_file = started.file();
-    let text = fs::read_to_string(plan_file).map_err(|e| format!("it cannot be read: {e}"))?;
+    let text = nightshift_infra::punch_file::read(plan_file)
+        .map_err(|e| format!("it cannot be read: {e}"))?;
     let taken = punch::item_ids(&text);
     let item = ids::fresh(site, &taken).ok_or("no item id is free")?;
     let dir = |p: &Path| p.parent().map_or_default(|d| d.display().to_string());
     let href = relative(&dir(plan_file), &file.display().to_string());
-    let back = relative(&dir(file), &plan_file.display().to_string());
     let mut asked = draft_of_answer(decision, note, rejected);
     if let (Some(from), Some(to)) = (file.parent(), plan_file.parent()) {
         asked.body = trail::moved(site, &asked.body, from, to);
     }
     let added = asked.item(&item, &[format!("Decision: [{id}]({href})")]);
     let added = kept(site, plan_file, &added);
-    write::replace(plan_file, &plan::insert_items(&text, &added))
+    nightshift_infra::punch_file::change(plan_file, &text, &plan::insert_items(&text, &added))
         .map_err(|e| format!("it cannot be written: {e}"))?;
-    Ok(format!("[{name}]({back}#{item})"))
+    let own = nightshift_infra::punch_file::item_file(plan_file, &item);
+    let back = relative(&dir(file), &own.display().to_string());
+    Ok(if own == plan_file {
+        format!("[{name}]({back}#{item})")
+    } else {
+        format!("[{name}]({back})")
+    })
 }
 
 /// `ns decide <id> wait`: return once the decision has an answer, or after `--seconds`, saying

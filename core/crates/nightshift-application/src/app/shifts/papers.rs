@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::layout::{LayoutTable, FINDINGS_FILE, MARKS_FILE, RESUMES_FILE};
+use nightshift_domain::observed;
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::receipt_cells::{self, usage_cells as cells_of};
 use nightshift_domain::receipt_sessions;
@@ -177,6 +178,13 @@ pub(super) fn receipts_of(
     Ok(out)
 }
 
+/// Whether `file`, in a receipt's `folder`, is the page Nightshift writes there of what ran for the
+/// item. The receipt shows it as a part of its own.
+fn is_own_page(folder: &Path, file: &Path) -> bool {
+    file.strip_prefix(folder)
+        .is_ok_and(|inside| inside == Path::new(observed::PAGE))
+}
+
 /// The files a shift kept as evidence, under its receipts' folders and its evidence folder, and the
 /// findings its findings file names, by id.
 pub(super) fn evidence_of(
@@ -191,7 +199,11 @@ pub(super) fn evidence_of(
     let findings_file = evidence_dir.join(FINDINGS_FILE);
     let mut evidence = Vec::new();
     for (id, _, _) in receipts {
-        for file in files_under(&receipts_dir.join(id))? {
+        let folder = receipts_dir.join(id);
+        for file in files_under(&folder)?
+            .into_iter()
+            .filter(|f| !is_own_page(&folder, f))
+        {
             evidence.push(EvidenceLink {
                 id: records::evidence_file_id(&relative(dir, &file)),
                 path: relative(project, &file),

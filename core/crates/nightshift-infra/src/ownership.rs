@@ -178,6 +178,26 @@ pub fn unbound(site: &Site, c: &Caller, mode: Mode, probe: bool) -> Verdict {
     Verdict::Pass
 }
 
+/// Whether the call is made by the shift's own side: the conversation or worker that has it, one that
+/// could be its revival, a Start that would take it (`probe`), or one that names no conversation. Every other
+/// conversation in the project is none of the shift's business. Nothing is claimed or written.
+#[must_use]
+pub fn is_shifts_own(site: &Site, c: &Caller, probe: bool) -> bool {
+    let record = session_line(site, 1);
+    if record.is_empty() {
+        return unbound(site, c, Mode::Hardhat, probe) != Verdict::Pass;
+    }
+    probe || c.revival || !another_conversation(site, c, &record)
+}
+
+/// Whether the process `pid` is the one recorded for the shift's conversation, still running.
+#[must_use]
+pub fn is_shifts_process(site: &Site, pid: &str) -> bool {
+    !pid.is_empty()
+        && session_pid(site) == pid
+        && process::recorded(pid, &session_line(site, 4)) == Alive::Yes
+}
+
 /// Before the first claim, while a recovery holds the lease `l`: only the revival it was issued
 /// to owns the shift, and the guard refuses the recorded conversation meanwhile.
 fn recovering(site: &Site, c: &Caller, mode: Mode, l: &lease::Lease) -> Verdict {
@@ -268,7 +288,7 @@ fn watchman_clear(site: &Site, c: &Caller) -> bool {
 }
 
 /// The pid the conversation record names, blanks removed.
-fn session_pid(site: &Site) -> String {
+pub(crate) fn session_pid(site: &Site) -> String {
     session_line(site, 3)
         .chars()
         .filter(|ch| !ch.is_whitespace())
@@ -533,7 +553,7 @@ mod tests {
         let scratch = crate::scratch::Scratch::new(&std::env::temp_dir()).expect("a folder");
         let state = scratch.path().join(nightshift_domain::layout::STATE_FOLDER);
         fs::create_dir_all(state.join("shifts/night/runtime")).expect("the shift's folder");
-        fs::write(state.join("state-version"), "4\n").expect("the layout");
+        fs::write(state.join("state-version"), "5\n").expect("the layout");
         let site = Site::open(scratch.path(), Some("night".to_owned())).expect("the site opens");
         let pid = std::process::id().to_string();
         let asked = std::process::Command::new("ps")

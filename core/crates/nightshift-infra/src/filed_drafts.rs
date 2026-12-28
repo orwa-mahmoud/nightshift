@@ -15,7 +15,7 @@ use nightshift_domain::draft::CLOSED;
 use nightshift_domain::item_closing::Closing;
 use nightshift_domain::record;
 
-use crate::carry_forward::{plain_store, put, put_over};
+use crate::carry_forward::{plain_store, put, put_list_over};
 use crate::clock::{local_now, today, Precision};
 use crate::drafts::{closed_at, Kept};
 use crate::filing_links::place;
@@ -51,12 +51,12 @@ pub fn origin(site: &Site, kept: &Kept) -> Result<Option<Origin>, String> {
     let (Some((list, identity)), Some(folder)) = (kept.draft.left_by(), folder) else {
         return Ok(None);
     };
-    let list = root.join(resolve(&place(folder), &list));
+    let list = crate::punch_file::list_of(&root.join(resolve(&place(folder), &list)));
     let archived = archive::root(site).is_some_and(|archive| list.starts_with(archive));
     let Some(shift) = list.parent().filter(|_| archived).map(Path::to_path_buf) else {
         return Ok(None);
     };
-    let text = match fs::read_to_string(&list) {
+    let text = match crate::punch_file::read(&list) {
         Ok(text) => text,
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(format!("{} cannot be read: {e}", list.display())),
@@ -158,11 +158,11 @@ fn close_item(origin: &Origin, kept: &Kept, dest: &Path, closing: Closing) -> Re
     );
     let gave_up = format!("{} changed each time it was read", list.display());
     attempted(gave_up, || {
-        let text = fs::read_to_string(list)
+        let text = crate::punch_file::read(list)
             .map_err(|e| format!("{} cannot be read: {e}", list.display()))?;
         let now = carry::closed_item(&text, &origin.identity, (closing, &today()), &link)
             .ok_or_else(|| format!("{} no longer holds the item", list.display()))?;
-        Ok(if now == text || put_over(list, &text, &now)? {
+        Ok(if now == text || put_list_over(list, &text, &now)? {
             Attempt::Done(())
         } else {
             Attempt::Again

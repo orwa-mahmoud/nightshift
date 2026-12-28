@@ -3,12 +3,11 @@
 //! left, and a stopped or unknown item, a name more than one item answers to, or an item missing
 //! its records, is refused with the repair.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::punch::{self, Item, ItemState};
 use nightshift_infra::closing;
-use nightshift_infra::revise::{attempted, Attempt};
+use nightshift_infra::revise::{attempted, Attempt, Revised};
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::workspace::workspace_root;
@@ -91,7 +90,7 @@ fn open_item(site: &Site, want: &str) -> Result<(Item, PathBuf, String, usize), 
 /// The punch list at `file`, or the refusal already printed.
 fn read_list(site: &Site, file: &Path) -> Result<String, u8> {
     let text = is_plain_file(file)
-        .then(|| fs::read_to_string(file).ok())
+        .then(|| nightshift_infra::punch_file::read(file).ok())
         .flatten();
     let Some(text) = text else {
         if let Some(damage) = nightshift_infra::punch_file::unread(file) {
@@ -124,7 +123,7 @@ fn the_one_named(site: &Site, text: &str, want: &str) -> Result<(usize, Item), u
         return Err(refuse(
             &format!(
                 "item {want} names more than one item in {}: {}",
-                site.name("punch-list"),
+                nightshift_infra::punch_file::items_name(site),
                 each.join(", ")
             ),
             &format!(
@@ -135,7 +134,10 @@ fn the_one_named(site: &Site, text: &str, want: &str) -> Result<(usize, Item), u
     }
     let Some((nth, item)) = named.into_iter().next() else {
         return Err(refuse(
-            &format!("item no item {want} in {}", site.name("punch-list")),
+            &format!(
+                "item no item {want} in {}",
+                nightshift_infra::punch_file::items_name(site)
+            ),
             &format!(
                 "name an open item by its number, its id or its whole label: {}",
                 open_names(text)
@@ -201,12 +203,14 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
 /// Tick the `nth` item of the list that read as `text`, and say so. One that somebody else wrote
 /// since is left as they wrote it.
 fn write_tick(file: &std::path::Path, text: &str, nth: usize, item: &Item) -> Attempt<u8> {
-    if fs::read(file).is_ok_and(|now| now != text.as_bytes()) {
-        return Attempt::Again;
-    }
-    if let Err(e) = nightshift_infra::write::replace(file, &punch::with_item_ticked(text, nth)) {
-        eprintln!("tick: {} was not written: {e}", file.display());
-        return Attempt::Done(2);
+    let ticked = punch::with_item_ticked(text, nth);
+    match nightshift_infra::punch_file::put(file, text, &ticked) {
+        Ok(Revised::Done) => {}
+        Ok(Revised::Changed) => return Attempt::Again,
+        Err(e) => {
+            eprintln!("tick: {} was not written: {e}", file.display());
+            return Attempt::Done(2);
+        }
     }
     println!("ticked {}", item.label);
     Attempt::Done(0)
@@ -252,6 +256,8 @@ fn refuse(what: &str, repair: &str) -> u8 {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     #[test]

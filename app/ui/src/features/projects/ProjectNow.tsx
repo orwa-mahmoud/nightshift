@@ -39,11 +39,11 @@ const NeedsRepair = ({ projectId, children }: Readonly<{ projectId: string; chil
   </IconLine>
 );
 
-/** The shifts running in a project. */
-export const ProjectShifts = ({ now }: Readonly<{ now: ProjectOverview }>) => {
+/** The shifts running in a project; with `wraps`, on as many lines as their names need. */
+export const ProjectShifts = ({ now, wraps = false }: Readonly<{ now: ProjectOverview; wraps?: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
   return now.running.map((shift) => (
-    <IconLine key={shift.link} strong count={t("now.itemsDone", { done: shift.itemsDone, total: shift.items })} icon={shift.nobodyAtWork ? <IconUserOff size={LINE_ICON} color="var(--mantine-color-red-6)" style={{ flex: "none" }} /> : <IconPlayerPlay size={LINE_ICON} color="var(--mantine-color-teal-6)" style={{ flex: "none" }} />}>
+    <IconLine key={shift.link} strong wraps={wraps} count={t("now.itemsDone", { done: shift.itemsDone, total: shift.items })} icon={shift.nobodyAtWork ? <IconUserOff size={LINE_ICON} color="var(--mantine-color-red-6)" style={{ flex: "none" }} /> : <IconPlayerPlay size={LINE_ICON} color="var(--mantine-color-teal-6)" style={{ flex: "none" }} />}>
       <span title={shift.shift}>{t(shift.nobodyAtWork ? "now.deserted" : "now.running", { shift: shift.shift })}</span>
     </IconLine>
   ));

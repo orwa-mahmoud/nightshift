@@ -1,7 +1,7 @@
 # 1. Sort the index by title.
 
 <!-- nightshift:nav -->
-[Index](./README.md)
+[Index](./README.md) · [Item](../items/01-sort-the-index-by-title-s0rt.md)
 <!-- /nightshift:nav -->
 
 <!-- usage -->

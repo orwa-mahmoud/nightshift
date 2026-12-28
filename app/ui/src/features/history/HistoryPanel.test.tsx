@@ -18,7 +18,7 @@ afterEach(() => vi.unstubAllGlobals());
 it("when nothing is summarized, names Summarize history in the Archive and leads there", async () => {
   stubFetch(() => Response.json(HISTORY));
   renderWithProviders(<MemoryRouter initialEntries={["/projects/p1?tab=history"]}><HistoryPanel projectId="p1" /></MemoryRouter>);
-  expect(await screen.findByText('Nothing is summarized yet. In the Archive, open ⋯ (More actions) and choose "Summarize history".')).toBeInTheDocument();
+  expect(await screen.findByText('In the Archive, open ⋯ (More actions) and choose "Summarize history" to see what was built and decided.')).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Open the Archive" })).toHaveAttribute("href", "/projects/p1?tab=archive");
   expect(screen.queryByRole("radio", { name: "By shift" })).toBeNull();
   expect(screen.queryByRole("link", { name: "tidy" })).toBeNull();

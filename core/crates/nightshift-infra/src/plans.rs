@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::fits;
 use nightshift_domain::layout::shift_name_ok;
+use nightshift_domain::list_files::{CONTRACT_FILE, HOME_FILE, ITEMS_FOLDER};
 use nightshift_domain::naming::{is_device, keys, same_title, slug};
 use nightshift_domain::normal_form::composed;
 use nightshift_domain::plan::{self, Split};
@@ -119,16 +120,21 @@ pub fn identity_at(file: &Path) -> Option<Identity> {
         .and_then(|t| Identity::parse(&t))
 }
 
-/// The earliest date the files in the folder `dir` still show, as a UNIX epoch. The folder's own
-/// date counts too: it stays when a save replaces a file. Folders inside it do not.
-fn earliest_date(dir: &Path) -> Option<i64> {
-    let files = fs::read_dir(dir)
+/// The files in the folder `dir` itself.
+fn files_in(dir: &Path) -> impl Iterator<Item = PathBuf> {
+    fs::read_dir(dir)
         .into_iter()
         .flatten()
         .filter_map(|e| Some(e.ok()?.path()))
-        .filter(|p| is_plain_file(p));
+        .filter(|p| is_plain_file(p))
+}
+
+/// The earliest date the files in the folder `dir` still show, as a UNIX epoch. The folder's own
+/// date counts too: it stays when a save replaces a file. Folders inside it do not.
+#[must_use]
+pub fn earliest_date(dir: &Path) -> Option<i64> {
     std::iter::once(dir.to_path_buf())
-        .chain(files)
+        .chain(files_in(dir))
         .filter_map(|p| fs::metadata(p).ok())
         // Some file systems keep no date of creation.
         .flat_map(|m| [m.created().ok(), m.modified().ok()])
@@ -153,10 +159,10 @@ pub fn path_in(site: &Site, key: &str, folder: &str) -> Option<PathBuf> {
 }
 
 impl Waiting {
-    /// The plan document, which becomes the shift's punch list in place.
+    /// The first file of the plan's list, which becomes the shift's punch list in place.
     #[must_use]
     pub fn list(&self, site: &Site) -> PathBuf {
-        path_in(site, "plan-list", &self.key).unwrap_or_else(|| self.dir.join("punch-list.md"))
+        path_in(site, "plan-list", &self.key).unwrap_or_else(|| self.dir.join(CONTRACT_FILE))
     }
 
     /// The plan's folder, inside the records folder.
@@ -200,6 +206,21 @@ impl Waiting {
             .or_else(|| earliest_date(&self.dir))
     }
 
+    /// When somebody last changed the plan, as a UNIX epoch: its contract, its items, or what is
+    /// written beside them. Its home page is made from those, and its identity says nothing new.
+    #[must_use]
+    pub fn updated(&self) -> Option<i64> {
+        files_in(&self.dir)
+            .chain(files_in(&self.dir.join(ITEMS_FOLDER)))
+            .filter(|file| {
+                file.file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| name != HOME_FILE && !name.starts_with('.'))
+            })
+            .filter_map(|file| clock::changed_at(&file))
+            .max()
+    }
+
     /// Keeps the name of the plan's folder with its identity, for the folder is about to get another:
     /// what named the plan by it still finds it. A record that does not say when the plan was made
     /// says it from then on, for writing it changes the dates of the plan's files.
@@ -221,7 +242,7 @@ impl Waiting {
     /// The plan's title, or its folder's name when the plan names none.
     #[must_use]
     pub fn title(&self, site: &Site) -> String {
-        fs::read_to_string(self.list(site))
+        crate::punch_file::read(&self.list(site))
             .map_or_else(|_| self.key.clone(), |t| shift_name_or(&t, &self.key))
     }
 }
@@ -398,7 +419,7 @@ pub fn create(site: &Site, key: &str, text: &str, source: Option<String>) -> io:
         };
         write::replace(&id, &identity.text())?;
         let list = w.list(site);
-        write::replace(&list, &kept(site, &list, text))
+        crate::punch_file::create(&list, &kept(site, &list, text))
     })();
     if let Err(e) = wrote {
         if let Err(cleanup) = fs::remove_dir_all(&dir) {
@@ -551,7 +572,7 @@ fn from_shift(site: &Site, run: &str) -> Result<(PathBuf, String, Option<String>
         .path("punch-list")
         .filter(|l| is_plain_file(l) && fs::metadata(l).is_ok_and(|m| m.len() > 0));
     let list = list.ok_or_else(|| refused(2, &format!("{run} has no punch list")))?;
-    let name = shift_name(&fs::read_to_string(&list).unwrap_or_default());
+    let name = shift_name(&crate::punch_file::read(&list).unwrap_or_default());
     let name = if name.is_empty() {
         run.to_owned()
     } else {
@@ -632,7 +653,7 @@ pub fn start_with(site: &Site, source: &Source<'_>, picks: &Picks) -> Result<Sta
         return Err(refused(1, &why));
     }
     if let (Origin::List(list, _), Source::Run(run)) = (origin, source) {
-        let before = fs::read_to_string(&list).unwrap_or_default();
+        let before = crate::punch_file::read(&list).unwrap_or_default();
         take_items(site, &list, &w)?;
         close_drafts(site, (run, &before), &name, &w.list(site));
     }
@@ -731,7 +752,7 @@ fn of_project(site: &Site) -> Option<nightshift_domain::profile::Profile> {
 /// template filled in.
 fn plan_text(site: &Site, origin: &Origin, name: &str, dir: &Path) -> io::Result<String> {
     match origin {
-        Origin::List(list, _) => fs::read_to_string(list).map(|t| {
+        Origin::List(list, _) => crate::punch_file::read(list).map(|t| {
             let open = plan::split_items(&t, Split::Open);
             match list.parent() {
                 Some(from) => crate::trail::moved(site, &open, from, dir),
@@ -781,8 +802,9 @@ fn carry_rules(site: &Site, list: &Path, key: &str) -> Result<(), String> {
 /// # Errors
 /// The shift's list could not be updated.
 fn take_items(site: &Site, list: &Path, w: &Waiting) -> Result<(), Refusal> {
-    let rest = fs::read_to_string(list).map(|t| plan::split_items(&t, Split::Rest));
-    if rest.is_ok_and(|t| write::replace(list, &t).is_ok()) {
+    let left = crate::punch_file::read(list)
+        .and_then(|t| crate::punch_file::change(list, &t, &plan::split_items(&t, Split::Rest)));
+    if left.is_ok() {
         return Ok(());
     }
     if let Err(e) = fs::remove_dir_all(&w.dir) {

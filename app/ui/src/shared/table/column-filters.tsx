@@ -39,5 +39,5 @@ export const useColumnFilters = <TRow,>(link: TableLink<TRow>, keys: readonly st
     };
     return { active, clear: active.length === 0 ? undefined : clear };
   }, [keys, told, clearSearch]);
-  return { filters, readers: keys.map((key) => <ColumnFilter key={key} link={link} filterKey={key} onTold={onTold} />) };
+  return { filters, isNarrowed: filters.active.length > 0 || search.value.trim() !== "", readers: keys.map((key) => <ColumnFilter key={key} link={link} filterKey={key} onTold={onTold} />) };
 };

@@ -26,7 +26,7 @@ const OPEN: &str = "# Punch List — day\n\n## Items\n\n- [ ] **1. Open.** <!-- 
 
 /// A finished run, a working run, a stopped run, each with scratch, and the finished one's records.
 fn site(f: &Fixture) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("shifts/night/punch-list.md", DONE);
     f.file("shifts/night/runtime/.shift-pulse", "pulse\n");
     f.file("shifts/night/runtime/.list-seen", "seen\n");
@@ -52,7 +52,7 @@ fn clean_takes_only_settled_scratch_and_a_second_sweep_finds_nothing() {
     let f = Fixture::new("clean");
     site(&f);
     let link_target = f.project.join("elsewhere.txt");
-    std::fs::write(&link_target, "not Nightshift's").unwrap();
+    crate::support::write_record(&link_target, "not Nightshift's").unwrap();
     symlink(&link_target, &at(&f, "shifts/night/runtime/.stall"));
     let before = tree(&f.project.join(".nightshift"), &f.project);
 
@@ -117,7 +117,7 @@ fn clean_takes_only_settled_scratch_and_a_second_sweep_finds_nothing() {
         link_target.exists()
             && std::fs::symlink_metadata(at(&f, "shifts/night/runtime/.stall")).is_ok()
     );
-    let log = std::fs::read_to_string(at(&f, "shifts/night/runtime/shift-log.md")).unwrap();
+    let log = crate::support::read_record(at(&f, "shifts/night/runtime/shift-log.md")).unwrap();
     assert!(log.contains("cleaner: removed 2 leftover(s)"), "{log}");
 
     // Again: nothing more to reclaim, and nothing else changes.
@@ -180,7 +180,10 @@ fn clean_never_applies_history_retention() {
     f.file("archive/2020-01-01/shift-log.md", "# Shift log\n");
     let (out, code) = clean(&f, &["--apply"]);
     assert_eq!(code, 0, "{out}");
-    assert!(at(&f, "archive/2020-01-01/punch-list.md").exists(), "{out}");
+    assert!(
+        crate::support::has_record(at(&f, "archive/2020-01-01/punch-list.md")),
+        "{out}"
+    );
     assert!(
         !out.contains("archive/2020-01-01"),
         "filed history is never a candidate: {out}"

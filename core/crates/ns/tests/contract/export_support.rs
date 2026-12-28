@@ -51,7 +51,7 @@ fn project(p: &Path) -> Vec<String> {
 }
 
 fn full(f: &Fixture) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file(
         "rules.json",
         &TEMPLATE.replacen(
@@ -141,7 +141,7 @@ fn a_bundle_made_outside_every_shift_tells_of_each() {
         .lines()
         .find_map(|l| l.strip_prefix("Support bundle: "))
         .expect("the bundle's path");
-    let text = std::fs::read_to_string(file).expect("the bundle");
+    let text = crate::support::read_record(file).expect("the bundle");
     let told: Vec<&str> = text
         .lines()
         .filter(|l| l.starts_with("armed: ") || l.starts_with("== shift "))

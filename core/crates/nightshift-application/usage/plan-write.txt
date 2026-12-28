@@ -3,7 +3,8 @@ ns plan-write — replace a waiting plan's text, only from the revision it was r
   ns plan-write [--project DIR] --plan NAME --revision REV --from FILE
 
 Reads the plan again under the site lock. When it is still at REV (the revision ns plan-record
-prints), its text becomes FILE's; otherwise nothing is written and the plan's current revision is
+prints), its text becomes FILE's: the contract, then `## Items`, then each item as a box with its
+lines under it, which are kept as `contract.md` and a file for each item; otherwise nothing is written and the plan's current revision is
 printed, so the writer reads it again and makes its change there. Two writers on one revision:
 the first is written, the second is refused as stale.
 

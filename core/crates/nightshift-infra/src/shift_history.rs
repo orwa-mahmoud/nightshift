@@ -28,7 +28,7 @@ pub fn unfinished(site: &Site) -> Option<bool> {
     }
     let list = site.path("punch-list").filter(|p| p.is_file())?;
     // A list that cannot be read is not a finished one.
-    let Ok(text) = fs::read_to_string(list) else {
+    let Ok(text) = crate::punch_file::read(&list) else {
         return Some(true);
     };
     shift_records::unfinished(punch::items(&text).iter().map(|i| i.state))

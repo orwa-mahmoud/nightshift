@@ -46,7 +46,7 @@ fn shell(f: &Fixture, call: &str, args: &[&str]) {
 }
 
 fn site(f: &Fixture, mode: &str) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file(
         "rules.json",
         "{\"receipts\": {\"evidence\": {\"fileMap\": \"on\"}}}\n",

@@ -128,7 +128,7 @@ describe("locale files", () => {
     const problems: string[] = [];
     const allowed = (text: string): boolean => {
       if (SAME_EVERYWHERE.has(text)) return true;
-      const rest = text.replace(/\{\{[^}]+\}\}/g, "").replace(/[\s.,:·()—–\-/?!؛،。、]+/g, "");
+      const rest = text.replace(/\{\{[^}]+\}\}/g, "").replace(/[\s.,:·×()—–\-/?!؛،。、]+/g, "");
       return rest === "" || SAME_EVERYWHERE.has(rest);
     };
     for (const file of files) {

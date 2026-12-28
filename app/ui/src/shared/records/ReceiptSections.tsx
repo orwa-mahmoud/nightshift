@@ -7,7 +7,7 @@ import { InlineRuns } from "@shared/markdown/InlineText";
 import type { Block, ListItem } from "@shared/markdown/parse";
 import { plainText } from "@shared/markdown/parse";
 import { withKeys } from "@shared/ui/keys";
-import { IconFile, IconGitCommit } from "@tabler/icons-react";
+import { IconCircleCheckFilled, IconCircleDashed, IconCircleXFilled, IconFile, IconGitCommit } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { byCategory } from "./check-categories";
 import { CheckBadge } from "./GateChecks";
@@ -128,9 +128,46 @@ export const Outputs = ({ blocks, context }: Readonly<{ blocks: readonly Block[]
 
 const CRITERION_COLOURS = { [CRITERION_ANSWERS.met]: "teal", [CRITERION_ANSWERS.notMet]: "red", [CRITERION_ANSWERS.notChecked]: "gray" } as const;
 
+const CRITERION_ICONS = { [CRITERION_ANSWERS.met]: IconCircleCheckFilled, [CRITERION_ANSWERS.notMet]: IconCircleXFilled, [CRITERION_ANSWERS.notChecked]: IconCircleDashed } as const;
+
+const useCriterionText = () => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  return ({ number, text }: AnsweredCriterion): string => (text === "" ? t("receipt.criteria.numbered", { number }) : `${String(number)}. ${text}`);
+};
+
+/** What the item promised as a checklist: a mark and the criterion, and for one that is not met also why. What shows the met ones is in the receipt. */
+export const CriteriaList = ({ criteria, context }: Readonly<{ criteria: readonly AnsweredCriterion[]; context: BlockContext }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const textOf = useCriterionText();
+  return (
+    <Stack gap="sm" component="ul" m={0} p={0} style={{ listStyle: "none" }}>
+      {criteria.map((criterion) => {
+        const Icon = CRITERION_ICONS[criterion.answer];
+        const answer = t(`receipt.criteria.${criterion.answer}`);
+        const isMet = criterion.answer === CRITERION_ANSWERS.met;
+        return (
+          <Group key={criterion.number} component="li" gap="sm" wrap="nowrap" align="flex-start" data-testid="receipt-criterion" data-answer={criterion.answer}>
+            <Icon size={20} color={`var(--mantine-color-${CRITERION_COLOURS[criterion.answer]}-6)`} style={{ flex: "none" }} role="img" aria-label={answer} />
+            <Stack gap={2} miw={0}>
+              <Text size="sm" style={{ overflowWrap: "anywhere" }}><bdi>{textOf(criterion)}</bdi></Text>
+              {!isMet && (
+                <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
+                  {answer}
+                  {criterion.proof.length > 0 && <>{" · "}<InlineRuns inline={criterion.proof} context={context} /></>}
+                </Text>
+              )}
+            </Stack>
+          </Group>
+        );
+      })}
+    </Stack>
+  );
+};
+
 /** What the item promised, one line for each criterion: the answer, the criterion, and what shows it. The section's other words, its `notes`, stand below. */
 export const Criteria = ({ criteria, notes, context }: Readonly<{ criteria: readonly AnsweredCriterion[]; notes: readonly Block[]; context: BlockContext }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
+  const textOf = useCriterionText();
   return (
     <Stack gap="xs" data-testid="receipt-criteria">
       {criteria.map((criterion) => (
@@ -140,7 +177,7 @@ export const Criteria = ({ criteria, notes, context }: Readonly<{ criteria: read
           </Badge>
           <Stack gap={2} style={{ minWidth: 0 }}>
             <Text size="sm" style={{ overflowWrap: "anywhere" }}>
-              {criterion.text === "" ? t("receipt.criteria.numbered", { number: criterion.number }) : <bdi>{`${String(criterion.number)}. ${criterion.text}`}</bdi>}
+              <bdi>{textOf(criterion)}</bdi>
             </Text>
             {criterion.proof.length > 0 && (
               <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }} data-testid="criterion-proof">

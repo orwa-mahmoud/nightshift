@@ -21,7 +21,7 @@ fn injected_paths_expand_as_the_shell_expands_them() {
     ];
     for run in [Some("night"), None] {
         let f = Fixture::new("expand");
-        f.file("state-version", "4\n");
+        f.file("state-version", "5\n");
         f.file("shifts/night/punch-list.md", "# Punch List — night\n");
         if run.is_none() {
             f.file("shifts/day/punch-list.md", "# Punch List — day\n");

@@ -1,7 +1,7 @@
 import type { ProjectSummary, SetupChoice, SetupRequest, SetupResponse } from "@contracts/projects";
 import { RECORDS_WAYS, SETUP_CHOICES } from "@contracts/projects";
 import { NAMESPACES } from "@core/constants";
-import { Alert, Button, Code, Collapse, Group, NumberInput, Select, Stack, Switch, Text } from "@mantine/core";
+import { Alert, Button, Code, Collapse, NumberInput, Select, Stack, Switch, Text } from "@mantine/core";
 import { useClick } from "@shared/catalog/use-click";
 import { useFolderCheck } from "@shared/projects/folder-check";
 import { FolderField } from "@shared/projects/FolderField";
@@ -9,6 +9,7 @@ import { useRecordsFolder } from "@shared/projects/RecordsFolder";
 import { recordsOf } from "@shared/projects/use-projects";
 import { usePathInWords } from "@shared/projects/use-shown-path";
 import { Dialog } from "@shared/ui/Dialog";
+import { DialogFooter } from "@shared/ui/DialogFooter";
 import { StateView } from "@shared/ui/StateView";
 import { IconChevronDown } from "@tabler/icons-react";
 import { useState } from "react";
@@ -158,22 +159,27 @@ export const SetupDialog = ({ project, onClose, onChat }: SetupDialogProps) => {
                 />
               </Stack>
             </Collapse>
-            {answer?.done === false && (
-              <Alert color="red" variant="light" role="alert" title={t("setup.refused")}>
-                <Code block dir="ltr" data-testid="project-setup-refused">
-                  {answer.said}
-                </Code>
-              </Alert>
-            )}
-            {error !== null && <StateView state={{ kind: "failed", message: error }} />}
-            <Group justify="space-between" wrap="wrap">
+            <DialogFooter justify="space-between"
+              note={
+                <>
+                  {answer?.done === false && (
+                    <Alert color="red" variant="light" role="alert" title={t("setup.refused")}>
+                      <Code block dir="ltr" data-testid="project-setup-refused">
+                        {answer.said}
+                      </Code>
+                    </Alert>
+                  )}
+                  {error !== null && <StateView state={{ kind: "failed", message: error }} />}
+                </>
+              }
+            >
               <Button variant="subtle" onClick={() => { onChat(project); onClose(); }}>
                 {t("setup.chat")}
               </Button>
               <Button type="submit" loading={busy !== null} disabled={check.problem !== null}>
                 {t("setup.go")}
               </Button>
-            </Group>
+            </DialogFooter>
           </Stack>
         </form>
       )}

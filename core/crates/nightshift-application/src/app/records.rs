@@ -9,9 +9,9 @@ use nightshift_domain::layout::{
 };
 use nightshift_domain::shift_records::{self as records, AgentRole, ShiftId};
 use nightshift_infra::filed_shift::{self as in_archive, RECORD_EXTENSION};
-use nightshift_infra::record_files;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::{records_folder, records_name};
+use nightshift_infra::{punch_file, record_files};
 
 /// Why an operation on a shift did not answer with it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -155,6 +155,14 @@ pub fn text(path: &Path) -> Result<Option<String>, RecordError> {
     record_files::text(path).map_err(|e| unreadable(path, &e))
 }
 
+/// The punch list whose first file is `path`, as one text.
+///
+/// # Errors
+/// A file of it is there but cannot be read.
+pub fn list_text(path: &Path) -> Result<Option<String>, RecordError> {
+    punch_file::shown_if_there(path).map_err(|e| unreadable(path, &e))
+}
+
 /// # Errors
 /// The marker is there but cannot be read.
 pub fn present(path: &Path) -> Result<bool, RecordError> {
@@ -254,13 +262,22 @@ fn filed_in(
     }
     let folder = root.join(archive);
     let grouped = folder.join(LAYOUT_3_SHIFTS_FOLDER).join(name);
-    let own = (name == archive).then_some(folder);
+    let own = (name == archive).then(|| folder.clone());
     for dir in own.into_iter().chain([grouped]) {
         if is_folder(&dir)? && present(&in_folder(table, &dir, "punch-list")?)? {
             return Ok(Some(dir));
         }
     }
-    Ok(None)
+    let beside = folder.join(name);
+    Ok((name != archive && is_shift_of_a_group(table, &beside)?).then_some(beside))
+}
+
+/// Whether the folder `dir`, straight inside an archive folder that groups several shifts, is one of
+/// them: it keeps a shift's identity beside its punch list.
+fn is_shift_of_a_group(table: &LayoutTable, dir: &Path) -> Result<bool, RecordError> {
+    Ok(is_folder(dir)?
+        && present(&dir.join(SHIFT_ID_FILE))?
+        && present(&in_folder(table, dir, "punch-list")?)?)
 }
 
 /// Every filed shift of the project, by archive folder and name: the one discovery the shifts
@@ -274,6 +291,13 @@ pub fn filed_shifts(table: &LayoutTable, project: &Path) -> Result<Vec<Filed>, R
     let mut out = Vec::new();
     for archive in folder_names(&root)? {
         let mut names = folder_names(&root.join(&archive).join(LAYOUT_3_SHIFTS_FOLDER))?;
+        for name in folder_names(&root.join(&archive))? {
+            if !names.contains(&name)
+                && is_shift_of_a_group(table, &root.join(&archive).join(&name))?
+            {
+                names.push(name);
+            }
+        }
         names.retain(|n| *n != archive);
         names.push(archive.clone());
         for name in names {
@@ -319,7 +343,7 @@ pub fn listed_decisions(project: &Path, dir: &Path) -> Result<Vec<(String, Strin
 /// # Errors
 /// The list is there but cannot be read.
 pub fn title_at(table: &LayoutTable, dir: &Path) -> Result<Option<String>, RecordError> {
-    let list = text(&in_folder(table, dir, "punch-list")?)?;
+    let list = list_text(&in_folder(table, dir, "punch-list")?)?;
     Ok(records::punch_title(list.as_deref()))
 }
 
@@ -602,10 +626,11 @@ const EVERY_SUBFOLDER: &str = "*";
 
 /// The folders under a records folder where records live, relative to it, `*` each subfolder.
 /// Only these are watched: worktrees and saved evidence can hold whole code trees.
-pub const RECORD_FOLDERS: [&str; 28] = [
+pub const RECORD_FOLDERS: [&str; 31] = [
     "",
     "shifts",
     "shifts/*",
+    "shifts/*/items",
     "shifts/*/inbox",
     "shifts/*/inbox/decisions",
     "shifts/*/receipts",
@@ -615,12 +640,14 @@ pub const RECORD_FOLDERS: [&str; 28] = [
     "shifts/*/agents/*/runtime/events",
     "plans",
     "plans/*",
+    "plans/*/items",
     "plans/*/decisions",
     "staging",
     "inbox",
     "inbox/decisions",
     "archive",
     "archive/*",
+    "archive/*/items",
     "archive/*/inbox",
     "archive/*/inbox/decisions",
     "archive/*/receipts",
@@ -775,7 +802,7 @@ mod tests {
             fs::create_dir_all(at.parent().expect("a folder")).expect("the folder is made");
             fs::write(at, text).expect("the record is written");
         };
-        put("state-version", "4\n");
+        put("state-version", "5\n");
         put("rules.json", r#"{"archive": {"root": "history/shifts"}}"#);
         put(
             "history/shifts/night/punch-list.md",
@@ -811,7 +838,7 @@ mod tests {
                 fs::create_dir_all(at.parent().expect("a folder")).expect("the folder is made");
                 fs::write(at, text).expect("the record is written");
             };
-            put("state-version", "4\n");
+            put("state-version", "5\n");
             put("plans/night/plan.md", "# Night\n");
             put("shifts/live/punch-list.md", "# Punch List — Live\n");
             put("archive/filed/punch-list.md", "# Punch List — Filed\n");

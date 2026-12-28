@@ -10,7 +10,7 @@ use nightshift_infra::shift_history;
 
 use super::papers::receipts_of;
 use super::{one, open_decisions, Role, Shift};
-use crate::app::records::{in_folder, layout, text, RecordError};
+use crate::app::records::{in_folder, layout, list_text, text, RecordError};
 
 const EVENT_STREAM_SUFFIX: &str = ".jsonl";
 
@@ -53,7 +53,7 @@ pub fn insight(
             shift.id
         );
     }
-    let punch = text(&in_folder(&table, &shift.dir, "punch-list")?)?;
+    let punch = list_text(&in_folder(&table, &shift.dir, "punch-list")?)?;
     let checks = review::checks(punch.as_deref(), &shift.items, &merged.events);
     let receipts: Vec<(String, String)> = receipts_of(&table, project, &shift.dir)?
         .into_iter()

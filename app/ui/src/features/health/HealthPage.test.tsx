@@ -166,7 +166,7 @@ describe("the Health page", () => {
     fireEvent.click(within(details).getByText("Show details"));
     expect(done).toHaveTextContent("ok hooks the plugin is installed for claude");
     // The fix cleared it: nothing is broken any more.
-    await waitFor(() => { expect(screen.getByTestId("health-counts")).toHaveTextContent("Broken: 0 · Need attention: 1 · Working: 2"); });
+    await waitFor(() => { expect(screen.getByTestId("health-counts")).toHaveTextContent("Broken · 0Needs attention · 1Works · 2"); });
     expect(screen.getAllByTestId("health-finding").map((row) => row.getAttribute("data-level"))).toEqual(["attention"]);
   });
 

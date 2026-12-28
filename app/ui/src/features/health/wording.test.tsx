@@ -65,11 +65,11 @@ const finding = (over: Partial<HealthFinding>): HealthFinding => ({ level: HEALT
 const RECORD = finding({
   level: HEALTH_LEVELS.broken,
   area: HEALTH_AREAS.records,
-  text: ".nightshift/shifts/night/punch-list.md cannot be read as text",
-  words: { key: "recordNotText", values: { path: ".nightshift/shifts/night/punch-list.md" } },
-  action: "keep its bytes and put it back from a surviving copy with ns repair record --file .nightshift/shifts/night/punch-list.md; nothing is put back when the copies disagree",
-  advice: { key: "recordNotText", values: { command: "ns repair record --file .nightshift/shifts/night/punch-list.md" } },
-  fix: ["repair", "record", "--file", ".nightshift/shifts/night/punch-list.md"],
+  text: ".nightshift/shifts/night/contract.md cannot be read as text",
+  words: { key: "recordNotText", values: { path: ".nightshift/shifts/night/contract.md" } },
+  action: "keep its bytes and put it back from a surviving copy with ns repair record --file .nightshift/shifts/night/contract.md; nothing is put back when the copies disagree",
+  advice: { key: "recordNotText", values: { command: "ns repair record --file .nightshift/shifts/night/contract.md" } },
+  fix: ["repair", "record", "--file", ".nightshift/shifts/night/contract.md"],
 });
 const SCHEDULE = finding({
   level: HEALTH_LEVELS.attention,
@@ -92,7 +92,7 @@ const health = (findings: readonly HealthFinding[]): ProjectHealth => ({ project
 const open = async (language: string, findings: readonly HealthFinding[]) => {
   await i18n.changeLanguage(language);
   stubFetch(({ url, method }) => {
-    if (method === "POST") return Response.json({ done: false, outcome: REPAIR_OUTCOMES.refused, heldBy: null, said: "refuse record night/punch-list.md: no surviving copy", health: health(findings) });
+    if (method === "POST") return Response.json({ done: false, outcome: REPAIR_OUTCOMES.refused, heldBy: null, said: "refuse record night/contract.md: no surviving copy", health: health(findings) });
     return url === "/api/projects/p1/health" ? Response.json(health(findings)) : new Response(null, { status: 404 });
   });
   renderWithProviders(
@@ -124,11 +124,11 @@ describe("Doctor's findings in the app's language", () => {
       if (typeof template !== "string") throw new Error(`${language} has no ${key}`);
       return template.replaceAll(/\{\{(\w+)\}\}/g, (_, name: string) => values[name] ?? "");
     };
-    const path = `${LEFT_TO_RIGHT}.nightshift/shifts/night/punch-list.md${END_ISOLATE}`;
+    const path = `${LEFT_TO_RIGHT}.nightshift/shifts/night/contract.md${END_ISOLATE}`;
     expect(record).toHaveTextContent(wordsOf("doctor.found.recordNotText", { path }));
     expect(record).not.toHaveTextContent("cannot be read as text");
     expect(record).not.toHaveTextContent("surviving copy");
-    expect(record?.textContent).toContain(`${LEFT_TO_RIGHT}ns repair record --file .nightshift/shifts/night/punch-list.md${END_ISOLATE}`);
+    expect(record?.textContent).toContain(`${LEFT_TO_RIGHT}ns repair record --file .nightshift/shifts/night/contract.md${END_ISOLATE}`);
     // A sentence made of phrases is worded phrase by phrase.
     // Backticks mark code, which shows without them.
     expect(schedule).toHaveTextContent(wordsOf("doctor.phrase.callsRenamed", { old: `${LEFT_TO_RIGHT}start-run${END_ISOLATE}`, now: `${LEFT_TO_RIGHT}start-shift${END_ISOLATE}` }).replaceAll("`", ""));

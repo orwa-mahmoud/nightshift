@@ -501,9 +501,14 @@ fn start_line(site: &Site, label: &str) -> String {
     }
     if receipts(site, "templatePath").is_empty() {
         strip_dot(&mut sections);
+        let look = if architecture::own_pictures(site) {
+            " when you run `ns pages`: look at yours, and draw your own where it does not explain the change well"
+        } else {
+            ""
+        };
         nightshift_domain::put!(
             sections,
-            "; if this item changes a database, write database.md in its receipt folder under {} and add a Database changes section after Verification, as the database-changes guide of the nightshift skill says; Nightshift draws the diagrams from that file.",
+            "; if this item changes a database, write database.md in its receipt folder under {} and add a Database changes section after Verification, as the database-changes guide of the nightshift skill says; Nightshift draws the diagrams from that file{look}.",
             site.name("receipts")
         );
     }
@@ -742,6 +747,17 @@ fn stop_notice(site: &Site, session: &str, host: &str) -> String {
         return String::new();
     }
     "A stop-work order is in place for this shift. Start nothing new: commit the work in hand as a wip: commit (in artifact mode, mark the item's receipt in progress), add one handover line to the shift log, and end your turn.".into()
+}
+
+/// The owner's messages the shift has not read when it is about to end, with what to do about them,
+/// and marks them read; empty when there are none.
+#[must_use]
+pub fn last_messages(site: &Site) -> String {
+    let notice = message_notice(site);
+    if notice.is_empty() {
+        return notice;
+    }
+    format!("DO NOT STOP — {notice} Carry out what they ask in this shift, then end your turn.")
 }
 
 /// What this pulse tells this session: a standing stop-work order first, then, for the session

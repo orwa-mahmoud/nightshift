@@ -40,9 +40,12 @@ describe("accepting finished items together", () => {
     renderWithProviders(<AcceptItems projectId="p1" shift={SHIFT} />);
     await userEvent.click(await screen.findByRole("button", { name: "Accept all" }));
     const dialog = await screen.findByRole("dialog");
-    const boxes = within(dialog).getAllByRole("checkbox");
+    const boxes = within(dialog).getAllByRole("checkbox", { name: /^\d+\./ });
     expect(boxes).toHaveLength(2);
     expect(boxes[0]).toBe(within(dialog).getByRole("checkbox", { name: "2. Wire" }));
+    await userEvent.click(within(dialog).getByRole("checkbox", { name: "Choose all 2" }));
+    expect(within(dialog).getByRole("button", { name: "Accept (0)" })).toBeDisabled();
+    await userEvent.click(within(dialog).getByRole("checkbox", { name: "Choose all 2" }));
     expect(dialog).toHaveTextContent("the fuse box");
     await userEvent.click(within(dialog).getByRole("checkbox", { name: "2. Wire" }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Accept (1)" }));

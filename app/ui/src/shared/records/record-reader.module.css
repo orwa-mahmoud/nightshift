@@ -5,6 +5,25 @@
   padding: var(--mantine-spacing-lg);
 }
 
+/* A record that sets its own line lengths takes the room of a large screen, clear of the arrows. */
+.page[data-wide="true"] {
+  max-width: 1720px;
+  padding-inline: 100px;
+}
+
+/* The title, and the record's parts under it. */
+.head {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--mantine-spacing-xs);
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+/* A window with a diagram in it is wide enough to read the diagram. */
+.window:has([data-diagram]) {
+  flex-basis: 1200px;
+}
+
 /* What stands above the record keeps the record's own width. */
 .above {
   max-width: 1100px;
@@ -69,7 +88,8 @@
 /* Where the page is as wide as the record, the arrows are smaller and the record keeps clear of them. */
 @media (max-width: 1300px) {
   .above,
-  .page {
+  .page,
+  .page[data-wide="true"] {
     padding-inline: 72px;
   }
 
@@ -89,7 +109,8 @@
 
 @media (max-width: 640px) {
   .above,
-  .page {
+  .page,
+  .page[data-wide="true"] {
     padding-inline: var(--mantine-spacing-sm);
   }
 

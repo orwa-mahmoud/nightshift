@@ -1,6 +1,6 @@
 import type { Seat } from "./agents.js";
 import type { HealthWords } from "./health.js";
-import type { ShiftChecks } from "./plans.js";
+import type { Assignment, PlanBuilders, PlanCompetition, PlanRoles, ShiftChecks } from "./plans.js";
 import type { ItemClosing, ItemState } from "./punch-list.js";
 import { ITEM_CLOSINGS } from "./punch-list.js";
 import type { Ballot, Decider, LeaveReason, Outcome, Revisions, Strategy } from "./timeline.js";
@@ -12,8 +12,6 @@ export const SHIFT_PATHS = {
   shifts: "/api/projects/:projectId/shifts",
   /** GET `?name=`: a `BranchNameResponse`, whether a shift can start on that branch. */
   branchName: "/api/projects/:projectId/branch-name",
-  /** POST: the person leaves the project's plan room, so a shift may start. */
-  leavePlanRoom: "/api/projects/:projectId/plan-room/leave",
   shift: "/api/projects/:projectId/shifts/:shiftId",
   receipt: "/api/projects/:projectId/shifts/:shiftId/receipts/:receiptId",
   /** The commands observed for the item a receipt belongs to. */
@@ -162,8 +160,6 @@ export const SHIFT_ERROR_CODES = {
   actionFailed: "shift-action-failed",
   /** Archiving moved nothing: another program has a file of the shift open. The detail is its name, when the system tells. */
   fileOpen: "shift-file-open",
-  /** The project's plan room is open, and a shift never starts over it. */
-  planRoomOpen: "plan-room-open",
   /** The agent works only in folders the person trusts, and nobody trusted this one yet; a start with `trustFolder` says they do. */
   folderUntrusted: "folder-untrusted",
   /** Only the person's own click does this. */
@@ -271,6 +267,18 @@ export interface ShiftTime {
   readonly pausedSeconds: number;
 }
 
+/** The sections an item can have: what to build, one its template adds, how it is checked, what shows it, how it is committed, and where it is worked. */
+export const ITEM_SECTIONS = { what: "what", own: "own", verify: "verify", evidence: "evidence", commit: "commit", setup: "setup" } as const;
+export type ItemSectionPart = (typeof ITEM_SECTIONS)[keyof typeof ITEM_SECTIONS];
+
+export interface ItemSection {
+  readonly part: ItemSectionPart;
+  /** The name the item's template gives a section it adds; null for every other one. */
+  readonly name: string | null;
+  /** What it says, as Markdown. */
+  readonly text: string;
+}
+
 export interface ShiftItem {
   readonly number: number;
   readonly id: string;
@@ -279,10 +287,29 @@ export interface ShiftItem {
   /** How it was closed without being worked; null for one that was not. */
   readonly closing: ItemClosing | null;
   readonly receiptId: string | null;
+  /** Its own file, relative to the project; left out in a list that is one file. */
+  readonly path?: string;
   /** Its definition of done as numbered criteria, in order; empty for an item written as prose. */
   readonly criteria: readonly string[];
+  /** What the list says under its line, by its sections, without its numbered criteria and who works it. Only when it says something. */
+  readonly sections?: readonly ItemSection[];
   /** Who the list says builds it; null when it leaves that to the Coordinator. */
   readonly builder: Seat | null;
+}
+
+/** Who an item's own lines plan to work on it. */
+export interface PlannedItem extends PlanRoles {
+  /** Null for an item with no id yet. */
+  readonly id: string | null;
+  readonly competition: PlanCompetition | null;
+}
+
+/** Who a shift's list plans to work: its Coordinator and Builders, the roles it gives every item, and those each item names itself. */
+export interface PlannedWork {
+  readonly coordinator: Assignment | null;
+  readonly builders: PlanBuilders | null;
+  readonly roles: PlanRoles;
+  readonly items: readonly PlannedItem[];
 }
 
 /** What a comment on a receipt is: a note is kept and answered by nobody, a question is answered by the agent, a request is work on the item. */
@@ -342,6 +369,40 @@ export interface ItemReview {
   readonly open: number;
   readonly comments: readonly ReceiptComment[];
   readonly verdicts: readonly ReviewVerdict[];
+}
+
+/** What a review by another agent came to. */
+export const AGENT_VERDICTS = { approved: "approved", changesRequested: "changes-requested" } as const;
+export type AgentVerdict = (typeof AGENT_VERDICTS)[keyof typeof AGENT_VERDICTS];
+
+/** One finding of a Reviewer, and what became of it. */
+export interface AgentFinding {
+  readonly number: number;
+  readonly serious: boolean;
+  readonly text: string;
+  /** Whether it is closed: fixed and read again, let stand, or ticked by hand. */
+  readonly settled: boolean;
+  /** The review that read the fix; null when no review did. */
+  readonly fixedIn: number | null;
+  /** Why the Coordinator let it stand; null when it did not. */
+  readonly setAside: string | null;
+}
+
+/** One review another agent made of an item's work. */
+export interface AgentReview {
+  readonly itemId: string;
+  readonly number: number;
+  /** Its page, relative to the project. */
+  readonly path: string;
+  /** Who reviews, as the page names it. */
+  readonly reviewer: string;
+  /** Null while the review goes on. */
+  readonly verdict: AgentVerdict | null;
+  /** When the verdict was given, as the page writes it; empty before. */
+  readonly at: string;
+  readonly findings: readonly AgentFinding[];
+  /** The lines among the findings that cannot be read as one. */
+  readonly unread: readonly string[];
 }
 
 /** One review action on a receipt's item. `by` names who acts; left out, the person's own name does. */
@@ -638,6 +699,10 @@ export interface ShiftDetail extends ShiftSummary {
   /** When a running shift stops, as an ISO time; left out for one with no deadline, and for any other shift. */
   readonly deadline?: string;
   readonly items: readonly ShiftItem[];
+  /** The file its contract is in, relative to the project, with the items too in a list that is one file; left out when it has none. */
+  readonly punchList?: string;
+  /** Who its list plans to work; left out when it has none. */
+  readonly planned?: PlannedWork;
   readonly receipts: readonly ReceiptLink[];
   readonly evidence: readonly EvidenceLink[];
   readonly snags: SnagLog | null;
@@ -651,6 +716,8 @@ export interface ShiftDetail extends ShiftSummary {
   readonly review: ShiftReview;
   /** The review record of each item that has a receipt: its comments, and whether it was accepted or sent back. */
   readonly reviews: readonly ItemReview[];
+  /** The reviews other agents made, by item and then oldest first. */
+  readonly agentReviews: readonly AgentReview[];
   /** The competition of each item that has one: its candidates, its Judges and every verdict. */
   readonly competitions: readonly ItemCompetition[];
   /** The changes of the shift that wait for the person's click. */

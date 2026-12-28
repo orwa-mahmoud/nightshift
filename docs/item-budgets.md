@@ -12,10 +12,13 @@ offers one only for an item with a real chance of getting stuck, says why, and p
 your past receipts. You can also add a `Budget:` line to any item yourself:
 
 ```text
-- [ ] **3. Migrate the session store to the new schema.**
-  - Budget: soft 30m / 1M tokens, hard 45m / 2M tokens
-  - Done when:
-    1. WHEN the migration runs on the fixture THEN every session survives with its expiry
+# 3. Migrate the session store to the new schema.
+
+- [ ] Done
+
+- Budget: soft 30m / 1M tokens, hard 45m / 2M tokens
+- Done when:
+  1. WHEN the migration runs on the fixture THEN every session survives with its expiry
 ```
 
 Each limit takes a time (`45m`, `1h 30m`, `90s`), a token count (`500k tokens`, `2.5M tokens`), or

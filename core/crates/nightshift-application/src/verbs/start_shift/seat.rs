@@ -1,6 +1,5 @@
 //! The agent a start runs on: what the command names over what the plan says.
 
-use std::fs;
 use std::path::PathBuf;
 
 use nightshift_domain::assignment::Assignment;
@@ -20,7 +19,7 @@ use crate::verbs::start_agent::CHOICE_REPAIR;
 /// The punch list the start is about, and the site that keeps its characters: the waiting plan's,
 /// or the started shift's own.
 fn named_list(site: &Site, o: &Opts) -> Option<(Site, String)> {
-    let read = |file: PathBuf| fs::read_to_string(file).ok();
+    let read = |file: PathBuf| nightshift_infra::punch_file::read(&file).ok();
     if let Some(text) = plans::list_of(site, &o.plan).and_then(read) {
         return Some((site.for_shift(""), text));
     }

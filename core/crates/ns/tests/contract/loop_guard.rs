@@ -12,7 +12,7 @@ const WARNING: &str = "has now failed the same way";
 const SECRET: &str = "cargo test --token hunter2secret";
 
 fn armed(f: &Fixture, rules: &str) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("shifts/night/punch-list.md", PUNCH);
     f.file("shifts/night/runtime/.shift-armed", "");
     f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\nclaude\n");
@@ -100,14 +100,14 @@ fn twenty_identical_failures_warn_once_and_refuse_nothing() {
     );
     assert_eq!(asked(&f, SECRET), "", "the shipped rules never refuse");
     // What was kept and what was said hold nothing of the command.
-    let log = std::fs::read_to_string(
+    let log = crate::support::read_record(
         f.project
             .join(".nightshift/shifts/night/runtime/shift-log.md"),
     )
     .unwrap_or_default();
     assert!(log.contains("loop guard: the same Bash call failed the same way 6 times in a row during 2. Open two."), "{log}");
     let streak =
-        std::fs::read_to_string(f.project.join(".local/share/nightshift/sessions/s1.streak"))
+        crate::support::read_record(f.project.join(".local/share/nightshift/sessions/s1.streak"))
             .expect("the streak is kept");
     for text in [&log, &streak, &replies.concat()] {
         assert!(
@@ -142,7 +142,7 @@ fn a_set_threshold_refuses_the_identical_request_once_and_lets_a_different_one_t
         "",
         "the same request runs when it is sent again"
     );
-    let log = std::fs::read_to_string(
+    let log = crate::support::read_record(
         f.project
             .join(".nightshift/shifts/night/runtime/shift-log.md"),
     )

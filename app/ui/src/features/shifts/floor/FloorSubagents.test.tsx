@@ -58,6 +58,7 @@ const SHIFT = {
   checks: [], checking: null,
   review: { findings: [], first: [], recordedOrder: false },
   reviews: [],
+  agentReviews: [],
   competitions: [],
   waitingChanges: [],
 } satisfies ShiftDetail;

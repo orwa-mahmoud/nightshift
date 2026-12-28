@@ -15,87 +15,176 @@
   "changes": [
     {
       "root": 0,
-      "dir": ".nightshift/run"
+      "dir": ".home/.config"
+    },
+    {
+      "root": 0,
+      "dir": ".home/.config/nightshift"
+    },
+    {
+      "root": 0,
+      "dir": ".home/.local"
+    },
+    {
+      "root": 0,
+      "dir": ".home/.local/share"
+    },
+    {
+      "root": 0,
+      "dir": ".home/.local/share/nightshift"
+    },
+    {
+      "root": 0,
+      "dir": ".home/.local/share/nightshift/sessions"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/runtime"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/shifts/night/runtime/computer-use"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/shifts/night/runtime/computer-use/.lock.1374-0"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/shifts/night/runtime/events"
+    },
+    {
+      "root": 0,
+      "path": ".home/.config/nightshift/hooks-seen",
+      "bytes": {
+        "text": "claude\t0.68.0\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".home/.config/nightshift/machine-id",
+      "bytes": {
+        "text": "ej1o\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".home/.local/share/nightshift/sessions/s1",
+      "bytes": {
+        "text": "<root0.c>/.nightshift/t.jsonl"
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/runtime/hook-copies",
       "bytes": {
-        "text": "1797086509\tclaude\ts1\t<repo.c>/plugins/nightshift\t<plugin-version>\n"
-      },
-      "keptTime": false
+        "text": "1798409260\tclaude\ts1\t<repo.c>/plugins/nightshift\t0.68.0\n"
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/.receipt-due",
       "bytes": {
         "text": "receipts: progress update due for 2. Open two. — refresh the progress paragraph in .nightshift/shifts/night/receipts/02-open-two-bb22.md: where it stands, what is left."
-      },
-      "keptTime": false
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/.shift-log-own",
+      "bytes": {
+        "text": "14a732b0701c4c1a\n52e85e348629f8f3\n"
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/.shift-pulse",
       "bytes": {
-        "text": "1797086509 s1\n"
-      },
-      "keptTime": false
+        "text": "1798409260 s1\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/computer-use/.lock.1374-0/pid",
+      "bytes": {
+        "text": "1374"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/computer-use/computer",
+      "bytes": {
+        "text": "memory=68719476736\ncores=10\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/computer-use/reading",
+      "bytes": {
+        "text": ""
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/events/allowance-ej1o.jsonl",
+      "bytes": {
+        "text": "{\"id\":\"dcea1de352f77cc04a7fce7d333c2edf\",\"at\":1798409260,\"kind\":\"allowance\",\"worker\":\"s1\",\"data\":{\"host\":\"claude\",\"account\":\"70a7eacd43d5e32a\",\"origin\":\"tool-call\",\"availability\":\"unknown\"}}\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/events/session-s1-ej1o.jsonl",
+      "bytes": {
+        "text": "{\"id\":\"gzri\",\"at\":1798409260,\"kind\":\"activity\",\"worker\":\"s1\"}\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/shift-log.md",
+      "bytes": {
+        "text": "2026-12-12 02:07:40 (UTC+04:00) · item 2 started\n2026-12-12 02:07:40 (UTC+04:00) · settings in force: Questions: use the default and go on; Checks: never; Length: no limit, the shift ends when every item is done; Commit: commit your work, as many commits as you judge unless the contract says; Push: do not push, except where an item says to\n"
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/usage/active",
       "bytes": {
         "text": "2. Open two.\n"
-      },
-      "keptTime": false
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/usage/first-written.tsv",
+      "bytes": {
+        "text": ""
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/usage/previous-pulse",
       "bytes": {
         "text": "active\t2. Open two.\nticked\t1\n"
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/usage/previous-ticked",
       "bytes": {
         "text": "1. Done one.\n"
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/usage/segments.tsv",
       "bytes": {
         "text": "<root0.c>/.nightshift/t.jsonl\tclaude\topus\ttranscript-incremental\t166\tinput=0,cache_write=0,cache_read=0,output=0,reasoning=0\tinput=10,cache_write=0,cache_read=0,output=2,reasoning=0\tr1\n"
-      },
-      "keptTime": false
-    },
-    {
-      "root": 0,
-      "path": ".nightshift/shifts/night/runtime/shift-log.md",
-      "bytes": {
-        "text": "2026-12-14 03:30:00 (UTC+04:00) · item 2 started\n2026-12-14 03:30:00 (UTC+04:00) · settings in force: Questions: use the default and go on; Checks: never; Length: no limit, the shift ends when every item is done; Commit: commit your work, as many commits as you judge unless the contract says; Push: do not push, except where an item says to\n"
-      },
-      "keptTime": false
-    },
-    {
-      "root": 0,
-      "path": ".nightshift/shifts/night/runtime/.shift-log-own",
-      "bytes": {
-        "text": "e269fc827a36decc\nfeb0692b48485aa4\n"
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/usage/settings-told",
       "bytes": {
         "text": "Questions: use the default and go on\nChecks: never\nLength: no limit, the shift ends when every item is done\nCommit: commit your work, as many commits as you judge unless the contract says\nPush: do not push, except where an item says to\n"
-      },
-      "keptTime": false
+      }
     }
   ]
 }

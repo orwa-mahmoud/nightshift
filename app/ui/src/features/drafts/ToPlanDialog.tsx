@@ -1,9 +1,10 @@
 import type { Draft } from "@contracts/drafts";
 import { DRAFT_KINDS, DRAFT_STATES } from "@contracts/drafts";
 import { NAMESPACES } from "@core/constants";
-import { Alert, Button, Group, List, Stack, Text } from "@mantine/core";
+import { Alert, Button, List, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { Dialog } from "@shared/ui/Dialog";
+import { DialogFooter } from "@shared/ui/DialogFooter";
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { InlineText } from "@shared/markdown/InlineText";
 import { PlanPicker } from "@shared/plans/PlanPicker";
@@ -41,12 +42,17 @@ export const ToPlanDialog = ({ projectId, chosen, drafts, onClose, onDone }: Rea
           {ideas.length > 0 && <Text size="sm">{t("toPlan.ideas", { count: ideas.length })}</Text>}
           {missing.length > 0 && <Text size="sm">{t("toPlan.waits", { titles: format.names(missing.map((draft) => plainWords(draft.title))) })}</Text>}
           <PlanPicker projectId={projectId} label={t("toPlan.plan")} value={plan} onChange={setPlan} />
-          {adding.problem !== null && (
-            <Alert color="red" variant="light" role="alert">
-              {adding.problem}
-            </Alert>
-          )}
-          <Group justify="flex-end" gap="xs">
+          <DialogFooter
+            note={
+              <>
+                {adding.problem !== null && (
+                  <Alert color="red" variant="light" role="alert">
+                    {adding.problem}
+                  </Alert>
+                )}
+              </>
+            }
+          >
             {!isNamed && (
               <Text size="xs" c="dimmed">
                 {t("toPlan.planNeeded")}
@@ -58,7 +64,7 @@ export const ToPlanDialog = ({ projectId, chosen, drafts, onClose, onDone }: Rea
             <Button type="submit" loading={adding.pending} disabled={!isNamed}>
               {t("toPlan.add")}
             </Button>
-          </Group>
+          </DialogFooter>
         </Stack>
       </form>
     </Dialog>

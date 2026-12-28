@@ -21,7 +21,7 @@ use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::waiting::{self, Agents};
 use nightshift_infra::{
     allowance, clock, closing, evidence, gate_usage, hook_io, hosts, list_history, progress, pulse,
-    shift_log, status, usage, worker_block, worktree_choice, worktree_cleanup,
+    shift_log, status, turn, usage, worker_block, worktree_choice, worktree_cleanup,
 };
 
 use super::Hook;
@@ -174,21 +174,7 @@ impl Gate<'_> {
     }
 
     fn honor_stop(&self) -> Answer {
-        let reason = self
-            .path("stop")
-            .and_then(|s| fs::read_to_string(s).ok())
-            .and_then(|t| t.lines().next().map(|l| l.trim().to_owned()))
-            .unwrap_or_default();
-        let reason = if reason.is_empty() {
-            String::new()
-        } else {
-            format!(" ({reason})")
-        };
-        self.end_and_stop(&format!(
-            "shift ended{reason}: {}/{} done",
-            self.ticked,
-            self.total()
-        ))
+        self.end_and_stop(&shift_end::stopped_summary(&self.site))
     }
 
     /// The earlier of the deadline file and the shift policy's `deadlineEpoch`; a mismatch
@@ -258,14 +244,14 @@ impl Gate<'_> {
     fn open_item(&self) -> String {
         let text = self
             .path("punch-list")
-            .and_then(|p| fs::read_to_string(p).ok())
+            .and_then(|p| nightshift_infra::punch_file::read(&p).ok())
             .unwrap_or_default();
         punch::first_open(&text)
     }
 
     fn list_fingerprint(&self) -> String {
         self.path("punch-list")
-            .and_then(|p| fs::read_to_string(p).ok())
+            .and_then(|p| nightshift_infra::punch_file::read(&p).ok())
             .map_or_default(|t| punch::digest(&punch::list_view(&t)))
     }
 
@@ -544,19 +530,52 @@ fn punch_counts(punch_file: Option<&Path>) -> Option<(usize, usize)> {
     ))
 }
 
+/// End each shift of the project under a stop-work order that nobody is left to clock out of. The
+/// turn that ends now may be of any conversation, except the one that has the shift: that one
+/// clocks out itself.
+fn end_left_behind(base: &Site, session: &str) {
+    for shift in base.each_shift() {
+        let stopped = shift.is_live() && shift.path("stop").is_some_and(|s| s.is_file());
+        if stopped && !pulse::holds(&shift, session) && turn::unattended(&shift) {
+            let _held = shift
+                .path("lock")
+                .and_then(|l| PidLock::acquire(&l, SHORT_WAIT));
+            if !crate::verbs::stop_shift::end_unattended(&shift) {
+                shift_log::note(&shift, "the stopped shift could not be clocked out");
+            }
+        }
+    }
+}
+
+/// The answer for records that this version cannot read; `None` when it can. Only the shift's own
+/// conversation is held for them.
+fn unusable(kind: StateKind, own: bool) -> Option<Answer> {
+    if !matches!(kind, StateKind::Malformed | StateKind::Future) {
+        return None;
+    }
+    Some(if own {
+        Answer::Hold(format!("DO NOT STOP — {}", refuse_message(kind)))
+    } else {
+        Answer::Release
+    })
+}
+
 fn decide(hook: &Hook) -> Answer {
     let workspace = match hook.guarded() {
         Ok(Some(workspace)) => workspace,
         Ok(None) => return Answer::Release,
         Err(e) => return Answer::Hold(format!("DO NOT STOP — {e}")),
     };
-    let kind = nightshift_infra::state_dir::kind(&workspace);
-    if matches!(kind, StateKind::Malformed | StateKind::Future) {
-        return Answer::Hold(format!("DO NOT STOP — {}", refuse_message(kind)));
-    }
     let Some(base) = hook.site(&workspace) else {
         return Answer::Release;
     };
+    // Only the shift's own conversation is ever held.
+    let own = super::on_shift(hook, &base, false);
+    let kind = nightshift_infra::state_dir::kind(&workspace);
+    if let Some(answer) = unusable(kind, own) {
+        return answer;
+    }
+    end_left_behind(&base, &hook.input.session_id);
     let stands_down = hook.adapter.stands_down(&base, &hook.input.transcript);
     if !stands_down {
         super::note_copy(hook, &base);
@@ -587,7 +606,7 @@ fn decide(hook: &Hook) -> Answer {
     gate.message = gate.site.expand(&raw_message);
     let caller = super::caller(hook, &gate.site);
     // An ended shift the owner asked to have filed is held once so the model can file it.
-    if gate.filing_due() {
+    if (super::revival() || pulse::holds(&gate.site, &caller.session)) && gate.filing_due() {
         gate.log("archive.automatic is on - holding once so this shift can be filed before the session ends");
         return Answer::Hold(gate.filing_message());
     }
@@ -601,8 +620,11 @@ fn decide(hook: &Hook) -> Answer {
     }
     let lock_path = gate.path("lock");
     let stop_present = || gate.path("stop").is_some_and(|s| s.is_file());
-    // STOP is an owner capability: any stop event carries an owner-issued order through.
+    // STOP is an owner capability: the shift's own conversation always clocks out on it.
     if stop_present() {
+        if !own {
+            return Answer::Release;
+        }
         let _held = lock_path
             .as_ref()
             .filter(|_| gate.site.state().root().is_dir())
@@ -728,6 +750,13 @@ fn clock_out_done(gate: &Gate<'_>) -> Answer {
         return answer;
     }
     if !gate.deadline_passed() {
+        let messages = pulse::last_messages(&gate.site);
+        if !messages.is_empty() {
+            gate.log(
+                "the owner wrote as the shift was ending — the done clock-out is held once for it",
+            );
+            return Answer::Hold(messages);
+        }
         if let Some(hold) = worktree_choice::before_the_end(&gate.site) {
             gate.log(
                 "a merged worktree waits for a decision — the done clock-out is held once for it",
@@ -980,7 +1009,7 @@ fn keep_working(gate: &Gate<'_>) -> Answer {
     if message.is_empty() {
         message = gate.site.expand(&format!(
             "DO NOT STOP — the punch list ({}) still has open items. Work them one at a time per its contract, run each item's gate, and tick only after completion; park owner decisions in {} and keep working. (nightshift: the full contract reinjection lives in {} clockOutMessage — unreadable here; run Setup again: /nightshift:setup on Claude Code, or ask Nightshift to set up on Codex.)",
-            gate.site.name("punch-list"),
+            nightshift_infra::punch_file::items_name(&gate.site),
             gate.site.name("parking-lot"),
             gate.site.name("rules")
         ));

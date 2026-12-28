@@ -52,19 +52,46 @@ const tableAddress = (first: string) => {
   };
 };
 
+/** The order a list opens in, until a head is pressed. */
+export interface StartOrder {
+  readonly column: string;
+  readonly direction: SortDirection;
+  /** The columns the list can be sorted by: an order by any other, as another list of the page left it, is not its own. */
+  readonly columns: readonly string[];
+  /** The order in a few words, said beside the list's title while it holds. */
+  readonly note: string;
+}
+
+/** The address with the order a list starts in, where it names none of the list's own. */
+const startingIn = (params: URLSearchParams, start: StartOrder | undefined): URLSearchParams => {
+  if (start === undefined || start.columns.includes(params.get(COLUMN_PARAM) ?? "")) return params;
+  const filled = new URLSearchParams(params);
+  filled.set(COLUMN_PARAM, start.column);
+  filled.set(DIRECTION_PARAM, start.direction);
+  return filled;
+};
+
 /**
  * Where a table keeps its sorting, search and filters: the page's address, read and written through
  * the router as the page's own choices are. A choice of the page then never drops one of the table,
  * nor the other way round, and Back, a link or the page's Clear reach the table.
  */
-export const useTableAddress = (): UrlStateAdapter => {
+export const useTableAddress = (start?: StartOrder): UrlStateAdapter => {
   const [params, change] = useAddressParams();
-  const search = params.toString();
+  const search = startingIn(params, start).toString();
   const [address] = useState(() => tableAddress(search));
   useLayoutEffect(() => {
-    address.sendWith((next, isStep) => { change(() => new URLSearchParams(next), { replace: !isStep }); });
+    address.sendWith((next, isStep) => {
+      const chosen = new URLSearchParams(next);
+      // Letting go of the order it starts in turns it round, or a press on its head would change nothing.
+      if (start !== undefined && chosen.get(COLUMN_PARAM) === null) {
+        chosen.set(COLUMN_PARAM, start.column);
+        chosen.set(DIRECTION_PARAM, reversed(start.direction));
+      }
+      change(() => chosen, { replace: !isStep });
+    });
     return () => { address.sendWith(null); };
-  }, [address, change]);
+  }, [address, change, start]);
   useLayoutEffect(() => { address.arrive(search); }, [address, search]);
   return address.adapter;
 };

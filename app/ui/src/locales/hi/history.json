@@ -30,7 +30,8 @@
       "recordGaps": "रिकॉर्ड में कमी"
     }
   },
-  "nothingCondensed": "अभी कोई सारांश नहीं है। {{archive}} में ⋯ ({{more}}) खोलें और \"{{summarize}}\" चुनें।",
+  "nothingCondensedTitle": "कहानी यहीं से शुरू होती है",
+  "nothingCondensed": "क्या बना और क्या तय हुआ, यह देखने के लिए {{archive}} में ⋯ ({{more}}) खोलें और \"{{summarize}}\" चुनें।",
   "openArchive": "आर्काइव खोलें",
   "delivery": {
     "coverage": "{{completed}} में से {{covered}} पूरे आइटम सार में शामिल",

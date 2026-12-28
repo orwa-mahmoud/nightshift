@@ -2,8 +2,8 @@
 
 ## When to use
 
-Every shift that works while the owner is away. Its sections are the contract a plan carries above
-its items, and the agent keeps them for the whole shift. How the shift's questions, checks and
+Every shift that works while the owner is away. Its sections are the contract a plan carries
+beside its items, and the agent keeps them for the whole shift. How the shift's questions, checks and
 length go, and whether its work is committed and pushed, is not part of it: those are settings, sent
 to the agent with each item.
 
@@ -23,7 +23,7 @@ to the agent with each item.
 
 ## How the shift ends (and only these ways)
 
-- **Done** — every box in the Items list is `- [x]`, or `- [-]` for an item stopped at its hard
+- **Done** — the box of every item in `items/` is `- [x]`, or `- [-]` for an item stopped at its hard
   budget, which is never ticked. The ticks are the truth; no magic phrase ends it.
 - **Stop-work order** — `STOP` exists (the Nightshift Stop skill, or
   `touch "$SHIFT/STOP"` on POSIX, or
@@ -62,6 +62,5 @@ to the agent with each item.
 
 ## Immutable
 
-Everything above the Items heading is the contract. It binds the agent for the shift — never
-modify, trim, or reword it. The owner may edit the `## Gates` block anytime, so re-read it each
-item. Only the Items list changes.
+This file is the contract. It binds the agent for the shift — never modify, trim, or reword it. The
+owner may edit the `## Gates` block anytime, so re-read it each item. Only the items change.

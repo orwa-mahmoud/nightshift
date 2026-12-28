@@ -1,3 +1,4 @@
+import type { ListColumns } from "@shared/table/list-columns";
 import type { ScheduleSummary } from "@contracts/schedules";
 import { NAMESPACES } from "@core/constants";
 import { Group, Stack, Text } from "@mantine/core";
@@ -42,8 +43,8 @@ export const ScheduleCard = ({ schedule, where }: Readonly<{ schedule: ScheduleS
 };
 
 /** The columns of the schedules table. */
-export const scheduleColumnsOf = (t: SchedulesT, format: Format, projectName: (schedule: ScheduleSummary) => string): ColumnInput<ScheduleSummary>[] => [
-  { key: "name", header: t("columns.name"), sortable: true },
+export const scheduleColumnsOf = (t: SchedulesT, format: Format, shared: ListColumns, projectName: (schedule: ScheduleSummary) => string): ColumnInput<ScheduleSummary>[] => [
+  { key: "name", header: shared.name, sortable: true },
   { key: "where", header: t("columns.where"), sortable: true, sortValue: projectName, accessor: projectName },
   { key: "kind", header: t("columns.kind"), sortable: true, sortValue: (schedule) => kindText(t, schedule), accessor: (schedule) => kindText(t, schedule) },
   { key: "cadence", header: t("columns.repeats"), sortable: true, sortValue: (schedule) => listedWhenText(t, format, schedule), accessor: (schedule) => listedWhenText(t, format, schedule) },
@@ -56,4 +57,6 @@ export const scheduleColumnsOf = (t: SchedulesT, format: Format, projectName: (s
     filter: { type: "select", external: true, options: SCHEDULE_STATES.map((state) => ({ value: state, label: t(`state.${state}`) })), getValue: scheduleStateOf },
     accessor: (schedule) => <ScheduleState schedule={schedule} />,
   },
+  shared.created({ at: (schedule) => schedule.created }),
+  shared.updated({ at: (schedule) => schedule.updated }),
 ];

@@ -1,8 +1,10 @@
 import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TourSection } from "@features/settings/TourSection";
+import { Dialog } from "@shared/ui/Dialog";
 import { renderWithProviders } from "../../../test/render";
 import { stubFetch } from "../../../test/fetch-stub";
 import { Tour } from "./Tour";
@@ -58,6 +60,23 @@ describe("the tour of the app", () => {
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
     await waitFor(() => { expect(screen.queryByRole("dialog")).not.toBeInTheDocument(); });
     expect(saves).toEqual([{ tourSeen: true }, { tourSeen: false }, { tourSeen: true }]);
+  });
+
+  it("waits while another window is open, and shows once that is closed", async () => {
+    const Page = () => {
+      const [open, setOpen] = useState(true);
+      return (
+        <>
+          <Tour />
+          <Dialog opened={open} onClose={() => { setOpen(false); }} title="An item">Its plan</Dialog>
+        </>
+      );
+    };
+    renderWithProviders(<Page />);
+    await waitFor(() => { expect(screen.getByRole("dialog", { name: "An item" })).toBeVisible(); });
+    await waitFor(() => { expect(screen.queryByTestId("tour")).not.toBeInTheDocument(); });
+    await userEvent.keyboard("{Escape}");
+    expect(await screen.findByTestId("tour")).toBeVisible();
   });
 
   it("keeps the focus in the tour when Back returns to the first stop, where Back is gone", async () => {

@@ -60,9 +60,10 @@ fn the_samples_are_projects_nightshift_reads_and_lists() {
         .expect("decisions")
         .count();
     assert_eq!(decisions, 10);
-    let plan =
-        std::fs::read_to_string(to.join("tidepool/.nightshift/plans/evening-notes/punch-list.md"))
-            .expect("a plan");
+    let plan = nightshift_infra::punch_file::read(
+        &to.join("tidepool/.nightshift/plans/evening-notes/contract.md"),
+    )
+    .expect("a plan");
     assert_eq!(plan.matches("\n- [ ] ").count(), 3, "{plan}");
     for project in ["harborlight", "tidepool", "breakwater", "beacon"] {
         let passed = Command::new("python3")

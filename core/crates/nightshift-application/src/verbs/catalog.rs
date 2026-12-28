@@ -16,7 +16,7 @@ use nightshift_infra::catalog_shape::{self as shape, Stop};
 use nightshift_infra::labels::{PRIORITIES, TAGS};
 use nightshift_infra::lock::LONG_WAIT;
 use nightshift_infra::site::Site;
-use nightshift_infra::{ids, write};
+use nightshift_infra::{ids, punch_file};
 
 const USAGE: &str = include_str!("../../usage/catalog.txt");
 const PREFIX: &str = "catalog";
@@ -269,7 +269,8 @@ fn use_in_plan(a: &Args, g: &Ground) -> Result<String, Stop> {
     let started = nightshift_infra::plans::start_named(site, &a.plan)
         .map_err(|why| Stop::Refused(format!("plan {} cannot take the item: {why}", a.plan)))?;
     let file = started.file().to_path_buf();
-    let text = read(&file)?;
+    let text = punch_file::read(&file)
+        .map_err(|e| Stop::Refused(format!("reading {} failed: {e}", file.display())))?;
     let id = ids::fresh(site, &punch::item_ids(&text))
         .ok_or_else(|| Stop::Refused("no free item id; run this again".into()))?;
     let item = cat::shift_item(&source, &id).ok_or_else(|| {
@@ -278,7 +279,7 @@ fn use_in_plan(a: &Args, g: &Ground) -> Result<String, Stop> {
             entry.file.display()
         ))
     })?;
-    write::replace(&file, &plan::insert_items(&text, &item))
+    punch_file::change(&file, &text, &plan::insert_items(&text, &item))
         .map_err(|e| Stop::Refused(format!("writing {} failed: {e}", file.display())))?;
     Ok(format!("added {id} {}", file.display()))
 }

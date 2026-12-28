@@ -6,7 +6,7 @@
     "hardhat"
   ],
   "stdout": {
-    "text": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"BLOCKED: the hook payload is unreadable while a shift is active. Retry after the host can provide valid hook JSON.\"}}\n"
+    "text": ""
   },
   "stderr": {
     "text": ""
@@ -15,19 +15,25 @@
   "changes": [
     {
       "root": 0,
-      "path": ".nightshift/shifts/night/runtime/last-rules.json",
-      "bytes": {
-        "text": "{\"forbiddenCommands\":\"git .*push\",\"toolDeny\":{\"AskUserQuestion\":\"BLOCKED: park the question instead.\",\"WebFetch\":\"\"}}"
-      },
-      "keptTime": false
+      "dir": ".home/.config"
     },
     {
       "root": 0,
-      "path": ".nightshift/shifts/night/runtime/shift-log.md",
+      "dir": ".home/.config/nightshift"
+    },
+    {
+      "root": 0,
+      "path": ".home/.config/nightshift/hooks-seen",
       "bytes": {
-        "text": "2026-12-12 18:41:29 (UTC+04:00) · hardhat: the host sent a hook payload that is not a JSON object, and the call was refused\n"
-      },
-      "keptTime": false
+        "text": "claude\t0.68.0\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/last-rules.json",
+      "bytes": {
+        "text": "{\"forbiddenCommands\":\"git .*push\",\"toolDeny\":{\"AskUserQuestion\":\"BLOCKED: park the question instead.\",\"WebFetch\":\"\"}}"
+      }
     }
   ]
 }

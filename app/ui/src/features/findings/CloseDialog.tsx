@@ -1,10 +1,11 @@
 import type { FindingDisposition, OpenFinding } from "@contracts/findings";
 import { FINDING_DISPOSITIONS } from "@contracts/findings";
 import { NAMESPACES } from "@core/constants";
-import { Alert, Button, Group, Radio, Stack, Text, TextInput } from "@mantine/core";
+import { Alert, Button, Radio, Stack, TextInput } from "@mantine/core";
 import { Dialog } from "@shared/ui/Dialog";
+import { DialogFooter } from "@shared/ui/DialogFooter";
+import { LongTitle } from "@shared/ui/LongTitle";
 import { useActionClick } from "@shared/catalog/use-action-click";
-import { InlineText } from "@shared/markdown/InlineText";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FINDING_ACTIONS } from "./FindingActions";
@@ -44,9 +45,7 @@ export const CloseDialog = ({ projectId, findings, open, onClose, onDone }: Read
         <Stack gap="md" data-testid="close-finding">
           <Stack gap={4} mah={160} style={{ overflow: "auto" }}>
             {findings.map((finding) => (
-              <Text key={finding.id} size="sm" fw={600}>
-                <InlineText text={finding.title} />
-              </Text>
+              <LongTitle key={finding.id} text={finding.title} fw={600} />
             ))}
           </Stack>
           <Radio.Group label={t("close.as")} value={as} onChange={(value) => { setAs(FINDING_DISPOSITIONS.find((each) => each === value) ?? "fixed"); }}>
@@ -57,19 +56,24 @@ export const CloseDialog = ({ projectId, findings, open, onClose, onDone }: Read
             </Stack>
           </Radio.Group>
           <TextInput label={as === "fixed" ? t("close.commit") : t("close.why")} description={hint()} required={as !== "ignored"} error={tried && missing && (as === "fixed" ? t("close.commitNeeded") : t("close.whyNeeded"))} value={note} onChange={(event) => { setNote(event.currentTarget.value); }} readOnly={closing.pending} data-autofocus />
-          {closing.problem !== null && (
-            <Alert color="red" variant="light" role="alert">
-              {closing.problem}
-            </Alert>
-          )}
-          <Group justify="flex-end" gap="xs">
+          <DialogFooter
+            note={
+              <>
+                {closing.problem !== null && (
+                  <Alert color="red" variant="light" role="alert">
+                    {closing.problem}
+                  </Alert>
+                )}
+              </>
+            }
+          >
             <Button variant="default" onClick={onClose} disabled={closing.pending}>
               {tCommon("actions.cancel")}
             </Button>
             <Button type="submit" loading={closing.pending}>
               {findings.length === 1 ? t("close.do") : t("close.doMany", { number: findings.length })}
             </Button>
-          </Group>
+          </DialogFooter>
         </Stack>
       </form>
     </Dialog>

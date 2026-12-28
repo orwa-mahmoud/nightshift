@@ -75,7 +75,7 @@ body:
       label: Sanitized state (which markers existed — not their contents)
       description: "Tick what was present under `.nightshift/` when the failure was noticed. Do not paste the files."
       options:
-        - label: "punch-list.md had open `- [ ]` items"
+        - label: "the punch list had open `- [ ]` items"
         - label: ".shift-armed"
         - label: ".shift-session"
         - label: "STOP"

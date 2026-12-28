@@ -638,7 +638,7 @@ pub fn status_line(site: &Site, agent: &str) -> String {
         }
         let text = run
             .path("punch-list")
-            .and_then(|p| std::fs::read_to_string(p).ok())
+            .and_then(|p| crate::punch_file::read(&p).ok())
             .unwrap_or_default();
         let open = nightshift_domain::punch::items(&text)
             .iter()

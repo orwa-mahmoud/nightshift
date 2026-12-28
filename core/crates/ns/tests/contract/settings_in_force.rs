@@ -11,7 +11,7 @@ use crate::support::{execute, Fixture};
 const LIST: &str = "# Punch List — night\n\n## Never idle\n\n- Keep going.\n\n## Gates\n\n- `npm test`\n\n## Items\n\n- [ ] **1. Light the lamp.** <!-- id: aa11 -->\n";
 
 fn shift(f: &Fixture) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file(
         "rules.json",
         r#"{ "shift": { "verificationProfile": "balanced", "push": true } }"#,
@@ -112,7 +112,7 @@ fn the_agent_is_told_the_settings_in_force_and_each_change_is_kept_with_its_time
         "{told}"
     );
 
-    let log = std::fs::read_to_string(
+    let log = crate::support::read_record(
         f.project
             .join(".nightshift/shifts/night/runtime/shift-log.md"),
     )
@@ -132,7 +132,7 @@ fn the_agent_is_told_the_settings_in_force_and_each_change_is_kept_with_its_time
         "{log}"
     );
     assert!(
-        !std::fs::read_to_string(f.project.join(".nightshift/shifts/night/punch-list.md"))
+        !crate::support::read_record(f.project.join(".nightshift/shifts/night/punch-list.md"))
             .expect("the list reads")
             .contains("Length"),
         "the punch list never holds them"

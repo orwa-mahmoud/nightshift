@@ -142,7 +142,7 @@ describe("a receipt laid out by its parts", () => {
 
     const evidence = part("evidence");
     const pair = within(evidence.getByTestId("evidence-pair")).getAllByTestId("evidence-image");
-    expect(pair.map((image) => image.textContent)).toEqual([expect.stringContaining("login-before.png"), expect.stringContaining("login-after.png")]);
+    expect(pair.map((image) => [image.textContent, image.querySelector("img")?.getAttribute("src")])).toEqual([["Before", expect.stringContaining("login-before.png")], ["After", expect.stringContaining("login-after.png")]]);
     expect(within(evidence.getByTestId("evidence-gallery")).getAllByTestId("evidence-image")).toHaveLength(1);
     const files = evidence.getAllByTestId("evidence-file");
     expect(files.map((file) => [file.textContent.includes("trace.json"), file.getAttribute("data-present")])).toEqual([[false, "true"], [false, "true"], [true, "false"]]);

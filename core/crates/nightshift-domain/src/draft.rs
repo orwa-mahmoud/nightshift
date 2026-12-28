@@ -147,13 +147,19 @@ impl Draft {
         })
     }
 
-    /// The list that took it, from the link its record keeps: the name people call it, its file as the
-    /// link says it, and the item's id there.
+    /// The list that took it, from the link its record keeps: the name people call it, its file, or
+    /// the item's own, as the link says it, and the item's id there.
     #[must_use]
     pub fn taken_by(&self) -> Option<(&str, &str, &str)> {
         let (name, to) = linked(&self.plan)?;
-        let (file, id) = to.split_once('#')?;
-        Some((name, file, id))
+        if let Some((file, id)) = to.split_once('#') {
+            return Some((name, file, id));
+        }
+        // The item's own file, which its id ends the name of.
+        let file = to.rsplit('/').next()?.strip_suffix(".md")?;
+        decision::file_id(file)?;
+        let id = file.rsplit_once('-').map_or(file, |(_, id)| id);
+        Some((name, to, id))
     }
 
     /// The list of the shift that left it unfinished, as its record links it, and the identity its

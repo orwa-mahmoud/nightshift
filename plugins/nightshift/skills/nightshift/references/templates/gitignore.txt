@@ -23,7 +23,7 @@
 #!/staging/drafts/
 #!/staging/drafting-table.md
 
-# Each shift's punch list and the plan's record, discussion, decision threads and identity that
+# Each shift's punch list (its contract and its items) and the plan's record, discussion, decision threads and identity that
 # moved with it, its rules, receipts, parking lot, snag log and overview. Raw evidence beside a
 # receipt, private messages, the shift's runtime folder and its agents' folders stay with the
 # runner.
@@ -32,7 +32,8 @@
 !/shifts/*/README.md
 !/shifts/*/.shift-id
 !/shifts/*/.plan-id
-!/shifts/*/punch-list.md
+!/shifts/*/contract.md
+!/shifts/*/items/
 !/shifts/*/plan-record.md
 !/shifts/*/discussion.md
 !/shifts/*/decisions/

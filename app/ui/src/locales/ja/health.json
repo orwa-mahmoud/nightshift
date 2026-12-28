@@ -49,7 +49,6 @@
     "templates": "テンプレート",
     "versions": "バージョン"
   },
-  "counts": "問題 {{broken}} · 注意 {{attention}} · 正常 {{works}}",
   "allWorks": "チェックしたものはすべて正常です。",
   "ofComputer": "このコンピューターのエージェント（{{count}}）",
   "ofComputerHint": "どのプロジェクトでも同じです。「健全性」ページで、すべてのプロジェクト分をまとめて確認できます。",
@@ -138,7 +137,7 @@
       "preflightNoGaps": "今夜のポリシーは未完了の項目が必要とする権限をすべて許可しています。",
       "preflightGaps": "ポリシーが許可しない権限: {{gaps}}。",
       "noShift": "プロジェクトにシフトがありません。",
-      "punchListMissing": "パンチリスト punch-list.md がありません。",
+      "punchListMissing": "パンチリスト contract.md がありません。",
       "punchList": "パンチリスト: 未完了 {{open}}、完了 {{ticked}}。",
       "punchListStopped": "パンチリスト: 未完了 {{open}}、完了 {{ticked}}、上限で停止 {{stopped}}。",
       "receiptsOff": "このプロジェクトではレシートがオフです。",
@@ -377,7 +376,7 @@
       "deadlineDiffers": "シフトを再び起動する前に、期限ファイルとポリシーをそろえてください。Doctor はどちらも変えません。",
       "clockOutDue": "Nightshift に状態を尋ねるか開始して、監視役がシフトを終了できるようにしてください。",
       "doneNotEnded": "エージェントが次の一手で終了させます。エージェントがいなくなっていれば、シフトをもう一度開始すると終了します。",
-      "inheritsContract": "次のシフトを計画する前に、punch-list.md の契約とゲートを確認してください。Archive は完了した項目を保管し、リセットはしません。",
+      "inheritsContract": "次のシフトを計画する前に、contract.md の契約とゲートを確認してください。Archive は完了した項目を保管し、リセットはしません。",
       "stopPending": "すぐに止めるには {{command}} --project {{path}} を実行してください。STOP ファイルだけでは次の停止を待ちます。STOP を手作業で削除しないでください。",
       "toldToStop": "何もする必要はありません。すぐに止めるには、シフトのページで停止してください。",
       "stopLeftover": "必要なときに新しいシフトを開始してください。開始すると古い停止指示は消えます。",
@@ -613,7 +612,6 @@
       "path": "自分のコンピューターのパス",
       "conversations_other": "会話 {{count}} 件",
       "choose": "{{path}} を整理",
-      "all": "すべて選択（{{count}}）",
       "clean": "選択したものを整理",
       "cleaned": "整理しました。今の内容で共有するには、ファイルをコミットしてください。",
       "fixed": {
@@ -916,6 +914,7 @@
     "failed": "削除できなかったもの:",
     "nothing": "何も消去しませんでした。"
   },
+  "notSetUpTitle": "あと一歩です",
   "notSetUp": "このプロジェクトはまだセットアップされていません。",
   "setUp": "セットアップ",
   "unread": "このプロジェクトの健全性を読み取れませんでした。もう一度お試しください。変わらない場合は、プロジェクトのフォルダーにアクセスできない可能性があります。"

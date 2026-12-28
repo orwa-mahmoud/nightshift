@@ -164,7 +164,7 @@ pub(super) fn file_set_aside_closed(
 }
 
 pub(super) fn open_count(punch: &Path) -> Option<(usize, usize)> {
-    let text = fs::read_to_string(punch).ok()?;
+    let text = nightshift_infra::punch_file::read(punch).ok()?;
     Some((count_boxes(&text, ' '), count_boxes(&text, '-')))
 }
 

@@ -36,7 +36,7 @@ pub fn planned(name: &str, items: &str) -> (Fixture, String) {
     let (f, at) = workspace(name);
     chosen(&f, &at);
     let slow = f.project.join(".slow.sh");
-    fs::write(&slow, "sleep 30\n").expect("the slow worker");
+    crate::support::write_record(&slow, "sleep 30\n").expect("the slow worker");
     f.file(
         "rules.json",
         &TEMPLATE.replacen(
@@ -60,7 +60,7 @@ pub fn planned(name: &str, items: &str) -> (Fixture, String) {
         let remote = f.project.join(".remotes").join(dir);
         fs::create_dir_all(&remote).expect("the remote");
         git(&remote, &["init", "-q", "--bare", "-b", "trunk"]);
-        fs::write(top.join("a.txt"), "theirs\n").expect("a file");
+        crate::support::write_record(top.join("a.txt"), "theirs\n").expect("a file");
         git(&top, &["add", "a.txt"]);
         git(&top, &["commit", "-q", "-m", "on the remote"]);
         let at = remote.display().to_string();
@@ -70,7 +70,7 @@ pub fn planned(name: &str, items: &str) -> (Fixture, String) {
         git(&top, &["reset", "-q", "--hard", "HEAD~1"]);
         git(&top, &["fetch", "-q"]);
         git(&top, &["remote", "set-head", "origin", "--delete"]);
-        fs::write(top.join("mine.txt"), "unsaved\n").expect("the owner's file");
+        crate::support::write_record(top.join("mine.txt"), "unsaved\n").expect("the owner's file");
     }
     git(
         &f.project.join("api"),
@@ -173,7 +173,7 @@ pub fn hand_out(f: &Fixture, item: &str, rest: &[&str]) -> (String, i32) {
 }
 
 pub fn commit(wt: &Path, file: &str, text: &str) {
-    fs::write(wt.join(file), text).expect("a change");
+    crate::support::write_record(wt.join(file), text).expect("a change");
     git(wt, &["add", file]);
     git(wt, &["commit", "-q", "-m", text]);
 }
@@ -201,7 +201,7 @@ fn a_repository_the_workspace_does_not_have_is_named_before_the_plan_moves() {
         &ITEMS.replace("Repositories: web", "Repositories: web, gone"),
     );
     known(&f);
-    let waits = f.project.join(".nightshift/plans/later/punch-list.md");
+    let waits = f.project.join(".nightshift/plans/later/contract.md");
     let (said, code) = start(&f);
     assert_eq!(code, 1, "{said}");
     assert!(
@@ -217,9 +217,9 @@ fn a_repository_the_workspace_does_not_have_is_named_before_the_plan_moves() {
         (offered.branch, offered.branches),
         (None, vec!["feature/free".to_owned()])
     );
-    fs::write(
+    crate::support::write_record(
         &waits,
-        fs::read_to_string(&waits)
+        crate::support::read_record(&waits)
             .expect("the plan")
             .replace(", gone", ""),
     )
@@ -241,10 +241,9 @@ fn a_base_that_is_not_known_is_named_before_anything_is_made() {
         only.contains("web") && only.contains("other, trunk") && only.contains("set-head"),
         "{said}"
     );
-    assert!(f
-        .project
-        .join(".nightshift/plans/later/punch-list.md")
-        .is_file());
+    assert!(crate::support::has_record(
+        f.project.join(".nightshift/plans/later/contract.md")
+    ));
     assert_eq!(worktrees(&f.project.join("api")), 1);
 
     known(&f);
@@ -256,7 +255,8 @@ fn a_base_that_is_not_known_is_named_before_anything_is_made() {
 fn a_file_to_copy_is_found_by_the_folder_of_its_repository() {
     let (f, _) = planned("shift-copies", ITEMS);
     known(&f);
-    let rules = fs::read_to_string(f.project.join(".nightshift/rules.json")).expect("the rules");
+    let rules =
+        crate::support::read_record(f.project.join(".nightshift/rules.json")).expect("the rules");
     let named = rules.replace("\"copyIn\": []", "\"copyIn\": [\"web app/mine.txt\"]");
     assert_ne!(named, rules, "the rules name no file to copy");
     f.file("rules.json", &named);
@@ -264,7 +264,7 @@ fn a_file_to_copy_is_found_by_the_folder_of_its_repository() {
     assert_eq!(code, 0, "{said}");
     // The repository in the folder `web app` is called `web`.
     assert_eq!(
-        fs::read_to_string(place(&f, "", "web").join("mine.txt"))
+        crate::support::read_record(place(&f, "", "web").join("mine.txt"))
             .ok()
             .as_deref(),
         Some("unsaved\n"),
@@ -289,7 +289,9 @@ fn the_shift_and_its_builders_work_in_worktrees_of_the_repositories_in_scope() {
         );
         assert_eq!(git(&top, &["branch", "--show-current"]), "main");
         assert_eq!(
-            fs::read_to_string(top.join("mine.txt")).ok().as_deref(),
+            crate::support::read_record(top.join("mine.txt"))
+                .ok()
+                .as_deref(),
             Some("unsaved\n")
         );
     }
@@ -314,7 +316,7 @@ fn the_shift_and_its_builders_work_in_worktrees_of_the_repositories_in_scope() {
         git(&api, &["rev-parse", "HEAD"]),
         "from the shift's commit there now"
     );
-    let told = fs::read_to_string(runtime(&f, "builder-bb22").join("worker-output.log"))
+    let told = crate::support::read_record(runtime(&f, "builder-bb22").join("worker-output.log"))
         .expect("its output");
     let folder = theirs.parent().expect("a folder").display().to_string();
     assert!(told.trim_end().ends_with(&folder), "{told}");
@@ -341,7 +343,7 @@ fn a_start_cut_short_goes_on_from_the_worktrees_it_made() {
     let f = started("shift-resumed", ITEMS);
     let (api, web) = (place(&f, "", "api"), place(&f, "", "web"));
     commit(&api, "b.txt", "kept");
-    fs::write(api.join("half.txt"), "half\n").expect("unfinished work");
+    crate::support::write_record(api.join("half.txt"), "half\n").expect("unfinished work");
     // The second repository's worktree never came to be.
     let top = f.project.join("web app");
     git(
@@ -350,8 +352,9 @@ fn a_start_cut_short_goes_on_from_the_worktrees_it_made() {
     );
     git(&top, &["branch", "-D", "feat/later"]);
     let record = runtime(&f, "").join("repository-worktrees/web");
-    let written = fs::read_to_string(&record).expect("its record");
-    fs::write(&record, written.replace("ready=yes\n", "")).expect("not ready yet");
+    let written = crate::support::read_record(&record).expect("its record");
+    crate::support::write_record(&record, written.replace("ready=yes\n", ""))
+        .expect("not ready yet");
     let head = git(&api, &["rev-parse", "HEAD"]);
     let (said, code) = start(&f);
     assert_eq!(code, 0, "{said}");
@@ -432,7 +435,7 @@ fn a_review_reads_every_repository_of_the_item_where_it_was_built() {
 #[test]
 fn a_builder_that_never_started_leaves_nothing_in_any_repository() {
     let f = started("shift-undone", ITEMS);
-    fs::write(f.project.join(".refuse"), "").expect("the preparation fails");
+    crate::support::write_record(f.project.join(".refuse"), "").expect("the preparation fails");
     let (said, code) = hand_out(&f, "bb22", &["--custom", "quick"]);
     assert_eq!(code, 1, "{said}");
     assert!(said.contains("prepare exited 3"), "{said}");
@@ -494,8 +497,9 @@ fn each_builder_has_an_index_and_resources_that_are_torn_down_once() {
 
     // Stopped, the shift lets everything go that its own assignments made. A teardown that fails
     // stays on record for the next time.
-    fs::write(f.project.join("db-9-other"), "someone else's\n").expect("not the shift's");
-    fs::write(f.project.join(".stuck"), "").expect("the teardown fails");
+    crate::support::write_record(f.project.join("db-9-other"), "someone else's\n")
+        .expect("not the shift's");
+    crate::support::write_record(f.project.join(".stuck"), "").expect("the teardown fails");
     let (said, code) = ns(&f, &["stop-shift"]);
     assert_eq!(code, 2, "{said}");
     assert_eq!(databases(&f).len(), 7);
@@ -510,7 +514,7 @@ fn each_builder_has_an_index_and_resources_that_are_torn_down_once() {
         assert_eq!(code, 0, "{said}");
         assert_eq!(databases(&f), ["db-9-other"]);
     }
-    let torn = fs::read_to_string(f.project.join(".torn")).expect("what was torn down");
+    let torn = crate::support::read_record(f.project.join(".torn")).expect("what was torn down");
     assert_eq!(torn.lines().count(), 6, "each once: {torn}");
 
     // Started again, the shift has its resources back.
@@ -524,13 +528,13 @@ fn each_builder_has_an_index_and_resources_that_are_torn_down_once() {
 fn the_plans_limit_on_builders_holds_across_repositories_and_for_one_that_is_starting() {
     let (f, _) = planned("shift-limit", ITEMS);
     known(&f);
-    let plan = f.project.join(".nightshift/plans/later/punch-list.md");
-    let text = fs::read_to_string(&plan).expect("the plan");
+    let plan = f.project.join(".nightshift/plans/later/contract.md");
+    let text = crate::support::read_record(&plan).expect("the plan");
     let limited = text.replace(
         "## Items",
         "## Run\n\n- Builders: at most 1 at once\n\n## Items",
     );
-    fs::write(&plan, limited).expect("the limit");
+    crate::support::write_record(&plan, limited).expect("the limit");
     let (said, code) = start(&f);
     assert_eq!(code, 0, "{said}");
     f.file("shifts/later/runtime/.shift-armed", "");
@@ -573,9 +577,10 @@ fn a_filed_shift_lets_each_repositorys_worktrees_go_by_themselves() {
     let web = place(&f, "", "web");
     let theirs = place(&f, "builder-bb22", "api");
     let list = f.project.join(".nightshift/shifts/later/punch-list.md");
-    let text = fs::read_to_string(&list).expect("the list");
-    fs::write(&list, text.replace("- [ ]", "- [x]")).expect("ticked");
-    let policy = fs::read_to_string(runtime(&f, "").join("shift-policy.json")).expect("the policy");
+    let text = crate::support::read_record(&list).expect("the list");
+    crate::support::write_record(&list, text.replace("- [ ]", "- [x]")).expect("ticked");
+    let policy =
+        crate::support::read_record(runtime(&f, "").join("shift-policy.json")).expect("the policy");
     let policy: serde_json::Value = serde_json::from_str(&policy).expect("it reads");
     let id = policy["shiftId"].as_str().expect("an id").to_owned();
     fs::remove_file(runtime(&f, "").join(".shift-armed")).expect("disarmed");
@@ -601,10 +606,10 @@ fn a_filed_shift_lets_each_repositorys_worktrees_go_by_themselves() {
 fn each_repositorys_own_gates_are_tried_in_it_before_the_shift() {
     let (f, _) = planned("shift-baseline", ITEMS);
     known(&f);
-    let plan = f.project.join(".nightshift/plans/later/punch-list.md");
-    let text = fs::read_to_string(&plan).expect("the plan");
+    let plan = f.project.join(".nightshift/plans/later/contract.md");
+    let text = crate::support::read_record(&plan).expect("the plan");
     let gates = "## Gates\n\n- api: `git rev-parse --verify main`\n- web: `git rev-parse --verify nothing`\n\n## Items";
-    fs::write(&plan, text.replace("## Items", gates)).expect("the gates");
+    crate::support::write_record(&plan, text.replace("## Items", gates)).expect("the gates");
     let (said, code) = start(&f);
     assert_eq!(code, 0, "{said}");
     // PowerShell, which runs a gate on Windows, says 1 for a program that failed with any status.

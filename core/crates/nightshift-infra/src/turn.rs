@@ -10,6 +10,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::clock::{epoch_now, seconds_since};
+use crate::process::{self, Alive};
 use crate::shift_records::{pulse_epoch, session_line};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
@@ -114,6 +115,33 @@ pub fn over(site: &Site, host: &str, session: &str) -> bool {
         return true;
     }
     epoch_now() >= last + patience(site, said)
+}
+
+/// Whether nobody is there to clock the shift out: no background worker of it still runs, and no
+/// conversation has it, or the one that does is gone, closed or between two turns.
+#[must_use]
+pub fn unattended(site: &Site) -> bool {
+    let lease = crate::lease::load(site);
+    // A worker leaves by itself as its turn ends, and its shift waits for that.
+    if lease
+        .as_ref()
+        .is_some_and(|l| !l.nonce.is_empty() && crate::fence::lease_pid_live(l))
+    {
+        return false;
+    }
+    let recorded = session_line(site, 1);
+    let (host, session, pid, start) = if recorded.is_empty() {
+        lease.map_or_default(|l| (l.host, l.session, l.pid, l.start))
+    } else {
+        (
+            crate::shift_records::session_host(site),
+            recorded,
+            crate::ownership::session_pid(site),
+            session_line(site, 4),
+        )
+    };
+    let gone = !pid.is_empty() && process::recorded(&pid, &start) == Alive::No;
+    session.is_empty() || gone || over(site, &host, &session)
 }
 
 /// How long a silent turn counts as at work, in seconds, when the transcript says `said` of it. One

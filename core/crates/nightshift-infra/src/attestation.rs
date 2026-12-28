@@ -636,7 +636,7 @@ fn record_of(site: &Site, target: &str) -> Found {
             let mark = format!("<!-- id: {id} -->");
             plan_files(site)
                 .into_iter()
-                .find(|p| fs::read_to_string(p).is_ok_and(|t| t.contains(&mark)))
+                .find(|p| crate::punch_file::read(p).is_ok_and(|t| t.contains(&mark)))
                 .map(Found::Plan)
         }
         "file" if !id.split(['/', '\\']).any(|part| part == "..") => {
@@ -667,7 +667,7 @@ pub fn revision_of(site: &Site, target: &str) -> Revision {
     let read = match record_of(site, target) {
         Found::NotARecord => return Revision::NotARecord,
         Found::Missing => None,
-        Found::Plan(p) => fs::read_to_string(p)
+        Found::Plan(p) => crate::punch_file::read(&p)
             .ok()
             .map(|t| crate::plan_record::revision(&t)),
         Found::File(p) => fs::read(p)

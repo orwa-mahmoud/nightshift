@@ -13,7 +13,7 @@ JSON in the skill; do not ask the owner to install `jq` or Python). List each mi
 touch a value the owner already has. A missing native question key is a configuration error, not
 permission to invent a fallback.
 
-Same posture for the contract: if the shipped punch-list template's contract (the text above
+Same posture for the contract: if the shipped punch-list template's contract (its text above
 `## Items`) has changed since the owner's copy was scaffolded, or the owner's contract is
 leftover campaign text (a finished branch, release, or issue-close list), put one line on the defaults
 screen that shows the diff and offers to restore the template contract. The owner's

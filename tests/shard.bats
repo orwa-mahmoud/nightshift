@@ -291,14 +291,19 @@ EOF2
 #!/bin/bash
 printf '%s\n' "$1" >>"$BATS_SEEN"
 printf 'begin %s\n' "$1"
-sleep 1
+# Every file waits for the others to begin, so one after another none would get further.
+tries=0
+until [ "$(wc -l <"$BATS_SEEN")" -ge 4 ]; do
+  tries=$((tries + 1))
+  [ "$tries" -lt 300 ] || exit 9
+  sleep 0.1
+done
 printf 'end %s\n' "$1"
 [ "$1" = tests/b.bats ] && exit 3
 exit 0
 EOF2
   chmod +x "$bin/bats"
   printf '%s\n' tests/a.bats tests/b.bats tests/c.bats tests/d.bats >"$tmp/files.txt"
-  SECONDS=0
   run env PATH="$bin:$PATH" \
     BATS_SEEN="$tmp/seen" \
     NIGHTSHIFT_SHARD_JOBS=4 \
@@ -308,7 +313,6 @@ EOF2
     NIGHTSHIFT_SHARD_RECORD=0 \
     "$REPO_ROOT/tests/run-shard.sh" 1 1
   [ "$status" -eq 3 ]
-  [ "$SECONDS" -lt 4 ]
   [ "$(LC_ALL=C sort "$tmp/seen" | tr '\n' ' ')" = "tests/a.bats tests/b.bats tests/c.bats tests/d.bats " ]
   for f in a b c d; do
     printf '%s\n' "$output" | grep -A2 -x "=== tests/$f.bats" | tail -2 | tr '\n' ' ' \

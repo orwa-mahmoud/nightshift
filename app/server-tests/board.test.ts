@@ -1,4 +1,4 @@
-import { cp, readdir, readFile, writeFile } from "node:fs/promises";
+import { cp, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -9,6 +9,7 @@ import type { CouncilDetail } from "../contracts/council.js";
 import { COUNCIL_PATHS } from "../contracts/council.js";
 import { PERSON_CLICK_HEADER } from "../contracts/delegation.js";
 import { fakeAgentPath, pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
+import { readList, writeList } from "./support/lists.js";
 
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
 const PLAN = "label-the-folders";
@@ -24,7 +25,7 @@ describe("a plan's proposal board over HTTP", () => {
   let root: string;
   let project: string;
   let app: RunningServer;
-  const planFile = () => join(project, ".nightshift", "plans", PLAN, "punch-list.md");
+  const plan = () => join(project, ".nightshift", "plans", PLAN);
   const boardPath = () => BOARD_PATHS.board.replace(":projectId", projectIdOf(project)).replace(":planKey", PLAN);
   const headers = (extra: Record<string, string> = {}) => ({ [AUTH.headerName]: app.key, "content-type": "application/json", ...extra });
   const read = async () => (await (await fetch(`${app.url}${boardPath()}`, { headers: headers() })).json()) as BoardDetail;
@@ -93,7 +94,7 @@ describe("a plan's proposal board over HTTP", () => {
     expect(reviewed?.disagreement).toBe(true);
 
     const accepted = await made({ op: "accept", id, planRevision: (await read()).planRevision ?? "" });
-    const written = await readFile(planFile(), "utf8");
+    const written = await readList(plan());
     expect(written).toContain("<!-- id: f1nm -->");
     expect(written).toContain("<!-- id: s2kp -->");
     const item = accepted.proposals[0]?.itemId ?? "";
@@ -102,7 +103,7 @@ describe("a plan's proposal board over HTTP", () => {
 
     await made({ op: "approve", planRevision: accepted.planRevision ?? "" });
     // An edit after the approval: the dispatch names what changed and starts nothing.
-    await writeFile(planFile(), written.replace("in lower case", "in lower case, trimmed"));
+    await writeList(plan(), written.replace("in lower case", "in lower case, trimmed"));
     const outdated = await change({ op: "dispatch", planRevision: (await read()).planRevision ?? "", host: "claude" }, BY_PERSON);
     expect(outdated.status).toBe(HTTP_STATUS.conflict);
     const changed = (await outdated.json()) as BoardRefusal;

@@ -5,7 +5,7 @@ import { Badge, Stack, Text, ThemeIcon, UnstyledButton } from "@mantine/core";
 import { ApiError } from "@shared/api/client";
 import { useCatalogs } from "@shared/catalogs/api";
 import { profilePath } from "@shared/catalogs/profile-path";
-import { CATALOG_NAMES, useCatalogTitle } from "@shared/catalogs/words";
+import { CATALOG_NAMES, isCatalogName, useCatalogTitle } from "@shared/catalogs/words";
 import { useViewParam } from "@shared/hooks/use-view-param";
 import { PageHeading } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
@@ -66,7 +66,7 @@ export const CatalogsPage = () => {
   if (params.get(KIND_PARAM) === PROFILES_CATALOG) return <Navigate to={profilePath()} replace />;
   return (
     <Stack gap="lg" data-testid="catalogs-page">
-      <PageHeading name={t("title")} info={t("page.intro")} />
+      <PageHeading name={t("title")} info={isCatalogName(name) ? <>{t("page.intro")}<br /><br />{t(`about.${name}`)}</> : t("page.intro")} />
       <QueryState isPending={catalogs.isPending} error={catalogs.error} hasData={catalogs.data !== undefined} onRetry={() => void catalogs.refetch()} {...(pluginMissing ? { failureMessage: t("pluginMissing") } : {})}>
         <div className={classes.layout}>
           <KindRail catalogs={kinds} name={name} onName={show} />

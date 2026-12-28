@@ -26,7 +26,7 @@ fn shell(f: &Fixture, call: &str, args: &[&str]) -> String {
 }
 
 fn site(f: &Fixture) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file(
         "rules.json",
         "{\"receipts\": {\"evidence\": {\"architecture\": \"on\"}}}\n",

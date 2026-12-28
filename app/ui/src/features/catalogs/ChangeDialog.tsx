@@ -1,7 +1,7 @@
 import { type Catalog, type CatalogScope, CATALOG_SCOPES } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
 import { isShortName, shortNameOf } from "@core/short-name";
-import { Button, Group, Select, Stack, Text, TextInput } from "@mantine/core";
+import { Button, Select, Stack, Text, TextInput } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { useCatalogChange } from "@shared/catalogs/api";
 import { Refusal } from "@shared/catalogs/Refusal";
@@ -9,6 +9,7 @@ import { type CatalogPlace, DEFAULT_SCOPE, scopeOf, scopesFor } from "@shared/ca
 import { ScopeSelect } from "@shared/catalogs/ScopeSelect";
 import { PlanPicker } from "@shared/plans/PlanPicker";
 import { Dialog } from "@shared/ui/Dialog";
+import { DialogFooter } from "@shared/ui/DialogFooter";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ProjectSelect, useChosenProject } from "./ProjectSelect";
@@ -123,15 +124,14 @@ export const ChangeDialog = ({ place, catalog, catalogs, ask, onClose, onDone }:
           {ask.kind === "deleteEntry" && <Text size="sm">{shipped ? t("dialog.deleteShippedBody") : t("dialog.deleteEntryBody", { scope: t(`scopes.${scopeOf(ask.entry.source) ?? CATALOG_SCOPES.team}`) })}</Text>}
           {ask.kind === "deleteFolder" && <Text size="sm">{held === 0 ? t("dialog.deleteFolderBody") : t("dialog.folderHolds", { count: held })}</Text>}
           {leftWithout.length > 0 && <Text size="sm">{t("dialog.namedBy", { profiles: format.names(leftWithout) })}</Text>}
-          <Refusal error={send.error} />
-          <Group justify="flex-end" gap="xs">
+          <DialogFooter note={<Refusal error={send.error} />}>
             <Button variant="default" onClick={onClose} disabled={send.isPending}>
               {t("dialog.cancel")}
             </Button>
             <Button type="submit" {...(destructive && !shipped ? { color: "red" } : {})} disabled={!canConfirm} loading={send.isPending}>
               {confirmLabelOf(t, ask, shipped)}
             </Button>
-          </Group>
+          </DialogFooter>
         </Stack>
       </form>
     </Dialog>

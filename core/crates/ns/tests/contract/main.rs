@@ -3,6 +3,8 @@
 
 mod codex_chat;
 mod competition;
+#[path = "../lists/mod.rs"]
+mod lists;
 mod support;
 
 mod active;
@@ -73,6 +75,7 @@ mod naming;
 mod normalize_output;
 mod observed;
 mod older_records;
+mod other_conversations;
 mod owner_changes;
 mod pages;
 mod path;

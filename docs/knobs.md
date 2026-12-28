@@ -4,7 +4,7 @@ The scaffolded rules file carries every supported key. Optional guards are off u
 the three explicit question-tool entries default to parking so an unattended shift does not wait
 for the owner.
 
-The contract is yours too: the punch-list text above `## Items` and the rules file's
+The contract is yours too: the shift's `contract.md` and the rules file's
 `clockOutMessage` are your words. Whether the agent commits and pushes its work is a setting,
 `shift.commit` and `shift.push`, not a sentence of the contract: by default it commits, as many
 commits as the work calls for unless your contract says, and pushes nothing. Turn `commit` off and
@@ -423,7 +423,8 @@ This needs a host that reaches your phone and carries the reply back, which toda
 ```
 
 `askOwner.mode` is `default` unless you change it: a decision is parked with its default, and the
-default ships. With `ask`, every decision a shift parks also opens a card in the app, on every
+default ships. Your answer still counts while the shift is open: it reaches the shift as a message at
+its next step, and the shift reworks what the default touched. With `ask`, every decision a shift parks also opens a card in the app, on every
 host: its question, its default, Approve, Reject, an answer in your own words, and the time left.
 The browser shows its own notification when the app is in the background and you allowed it, and
 the phone ping still goes out where the host has one. Your answer is written by `ns decide` and
@@ -494,7 +495,7 @@ the default in the table.
 A new workspace verifies nothing, because the gates a new owner has not written yet should not fail
 a shift. Set a profile once you have commands worth running.
 
-A plan keeps how its own shift works in its own `rules.json`, beside its `punch-list.md`, never in the
+A plan keeps how its own shift works in its own `rules.json`, beside its `contract.md`, never in the
 plan's text. The app's plan page and Start window write it, and so does `ns plan-settings`:
 
 ```bash
@@ -679,6 +680,7 @@ plus a runtime-written index. It never reaches a public commit message.
 | `evidence.default` | `""` | Evidence every item should carry when its own `Evidence:` line says nothing, such as `before/after screenshots for UI items`. Empty asks for none |
 | `evidence.fileMap` | `off` | `on` writes, at each tick, the item's changed files as a tree in its receipt and the whole shift's in `.nightshift/shifts/<shift>/receipts/shift-map.md`, built from git |
 | `evidence.architecture` | `on` | Keeps one Mermaid diagram of the components the shift touched, `.nightshift/shifts/<shift>/receipts/architecture.md`, written by the first item ticked and updated by a later item that changes the structure. `off` keeps none |
+| `evidence.ownPictures` | `on` | The agent looks at the database diagram Nightshift draws, and at its own Mermaid architecture diagram, and draws a better picture where that one does not explain the change. The picture is shown first, and the table it was drawn from stays one link away. It costs tokens and time; `off` always shows the drawn diagram |
 | `evidence.commands` | `off` | `on` lists what ran for each item on a page of its own, `.nightshift/shifts/<shift>/receipts/<item>/commands.md`, and the receipt links it. `off` writes no list |
 | `evidence.check` | `off` | What a missing named evidence file does to the tick. `off` leaves the tick alone. `report` lists each missing file on the receipt and the morning receipt, and the tick stands. `block` counts that ticked item as open until the files are present |
 | `evidence.review` | `off` | `on` means the agent opens the evidence it produced, compares it with the item and its catalog entry, fixes it, and says in the receipt what it saw. It never affects the tick |
@@ -925,7 +927,7 @@ history, after previewing the exact paths and asking. See [Archive and continue]
 |---|---|---|
 | `automatic` | `false` | `true` files a finished shift when it ends; a paused one stays. It never implies pruning |
 | `root` | `archive` | Directory the shift folders live in, relative to `.nightshift/`. The name is yours; where it sits is not — an absolute path, a path containing `..`, or a symlink is refused when it is set, and Archive refuses one a rules file already holds. So is a folder of records in use, such as `shifts`. Writing outside the state area is an unsupported request, not a setting |
-| `layout` | `name` | `name` uses the name on the punch list's title line (`# Punch List — Archive follow-ups` files under `archive-follow-ups`); `date` files the first shift of a day under `YYYY-MM-DD` and each later one under `YYYY-MM-DD-shift-2`, `-shift-3` and so on; `shift` gives each shift a `shift-<id>` directory; `date-name` uses both (`YYYY-MM-DD-archive-follow-ups`). A shift with no name files by date, and a name another shift holds takes `-shift-2`, `-shift-3`. Every way, the shift's whole folder moves in, its punch list, receipts, agents and runtime files directly inside, and filing a shift again returns to the folder its id claimed |
+| `layout` | `name` | `name` uses the name on the contract's title line (`# Punch List — Archive follow-ups` files under `archive-follow-ups`); `date` files the first shift of a day under `YYYY-MM-DD` and each later one under `YYYY-MM-DD-shift-2`, `-shift-3` and so on; `shift` gives each shift a `shift-<id>` directory; `date-name` uses both (`YYYY-MM-DD-archive-follow-ups`). A shift with no name files by date, and a name another shift holds takes `-shift-2`, `-shift-3`. Every way, the shift's whole folder moves in, its punch list, receipts, agents and runtime files directly inside, and filing a shift again returns to the folder its id claimed |
 | `templatePath` | `""` | A Markdown template for the summary Archive prints: wording and layout only, on the same terms as the handoff template |
 | `historyTemplatePath` | `""` | A Markdown file saying what `/nightshift:organize-history` and `/nightshift:history-cleanup` keep and drop, relative to the workspace. It is read only from inside the project, so a path anywhere else is refused. Empty uses the plugin's [`keep-drop.md`](../plugins/nightshift/skills/nightshift/references/history/keep-drop.md). Read the rules in use, change them or go back to the built-in ones in the app's Settings, or with `ns history-rules`; the first change makes your copy, `.nightshift/settings/history-rules.md`, and sets this. Extra rules on top of them need no setting: they are in `.nightshift/settings/extra-history-rules.md`, written in Settings or with `ns history-rules save-extra`, and win where the two disagree. All of them shape the condensed history, never authorize a deletion and never drop a `Removed:` line |
 
@@ -978,7 +980,7 @@ Changing `root` never moves or hides what is already filed: an older history und
 root stays exactly where it is, and stays readable.
 
 Every rule above is **shift-scoped**: it applies to the bound session while `.shift-armed` exists,
-its punch list has an open `- [ ]` or every box is ticked but a receipt, the diagram or blocking
+one of its items is open (`- [ ] Done` in the item's file) or every box is ticked but a receipt, the diagram or blocking
 evidence the gate asks for is missing, and the gate has not ended the shift. With no armed shift,
 or once every box is ticked and nothing holds the shift, your session is ordinary again and none of
 them are watching. They are site rules for the night, not a background scanner.

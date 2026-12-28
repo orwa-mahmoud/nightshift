@@ -38,7 +38,7 @@ pub(super) const FINDINGS_TAB: &str = "?tab=findings";
 /// The project page's tab that shows its health.
 pub(super) const HEALTH_TAB: &str = "?tab=health";
 /// The shift page's section that lists its evidence.
-const EVIDENCE_SECTION: &str = "?section=receipts";
+const EVIDENCE_SECTION: &str = "?section=evidence";
 
 /// Why nothing can be done in the project whose id is `id`: the person's list holds none of that id,
 /// with the ones it does, or its folder is gone, not set up or kept by an earlier version.

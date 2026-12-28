@@ -3,7 +3,7 @@ import { Group, SegmentedControl, Tooltip } from "@mantine/core";
 import { type ReactNode, useEffect, useRef } from "react";
 import classes from "./view-switch.module.css";
 
-interface ViewOption<V extends string> {
+export interface ViewOption<V extends string> {
   readonly value: V;
   readonly label: string;
   readonly icon?: ReactNode;
@@ -14,7 +14,7 @@ interface Props<V extends string> {
   readonly value: V;
   readonly options: readonly ViewOption<V>[];
   readonly onChange: (value: V) => void;
-  /** Flat, for inside the page bar: only the open view shows its name, the others their icon. */
+  /** Flat, for inside a bar: only the open view shows its name, the others their icon. */
   readonly inBar?: boolean;
   /** Each view as its icon alone, named on hover and to a screen reader. */
   readonly iconsOnly?: boolean;
@@ -44,22 +44,23 @@ const optionLabel = <V extends string>(option: ViewOption<V>, iconsOnly: boolean
   );
 };
 
+/** The nearest row around `element` that scrolls sideways. */
+const rowAround = (element: HTMLElement | null): HTMLElement | null => {
+  for (let row = element?.parentElement ?? null; row !== null; row = row.parentElement) if (["auto", "scroll"].includes(getComputedStyle(row).overflowX)) return row;
+  return null;
+};
+
 /** One view of a page at a time: a switch between its views, each with its icon. */
 export const ViewSwitch = <V extends string>({ label, value, options, onChange, inBar = false, iconsOnly = false }: Readonly<Props<V>>) => {
   const root = useRef<HTMLDivElement>(null);
-  // Where there is no room for every view, the chosen one is brought into sight. A switch of icons is a tool beside them, and pulls nothing.
+  // Where there is no room for every view, the chosen one is brought into sight: only the row around the views scrolls, never the page. A switch of icons is a tool beside them, and pulls nothing.
   useEffect(() => {
-    const row = root.current?.parentElement;
+    const row = rowAround(root.current);
     const chosen = root.current?.querySelector("[data-active]");
-    if (iconsOnly || !row || !chosen) return;
-    if (inBar) {
-      chosen.scrollIntoView({ block: "nearest", inline: "center" });
-      return;
-    }
-    // On a page only the glass around the views scrolls, never the page.
+    if (iconsOnly || row === null || !chosen) return;
     const [all, one] = [row.getBoundingClientRect(), chosen.getBoundingClientRect()];
     row.scrollLeft += one.left + one.width / 2 - (all.left + all.width / 2);
-  }, [inBar, iconsOnly, value]);
+  }, [iconsOnly, value]);
   const views = (
     <SegmentedControl
       ref={root}

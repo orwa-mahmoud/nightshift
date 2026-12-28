@@ -8,7 +8,7 @@ PLUGIN="$ROOT/plugins/nightshift"
 SKILLS="$PLUGIN/skills"
 
 # Files under .nightshift/ that the owner's workspace holds, not the plugin.
-STATE_FILES="punch-list.md drafting-table.md parking-lot.md work-orders.md snag-log.md
+STATE_FILES="contract.md punch-list.md drafting-table.md parking-lot.md work-orders.md snag-log.md
 shift-log.md shift-report.md product-research.md opportunity-map.md shipped.md history-index.md
 index.md database.md retention-log.md discussion.md"
 
@@ -535,9 +535,10 @@ LINES
 
 @test "no skill passes --project: the dispatcher resolves the workspace" {
   for f in "$SKILLS"/*/SKILL.md; do
-    # Two commands take a path as their subject rather than their location: Setup links a
-    # different workspace, and Purge targets the task root so the host link goes with it.
-    case "$f" in */setup/SKILL.md | */purge/SKILL.md) continue ;; esac
+    # Three commands take a path as their subject rather than their location: Setup links a
+    # different workspace, Purge targets the task root so the host link goes with it, and Open
+    # names the project whose page it opens.
+    case "$f" in */setup/SKILL.md | */purge/SKILL.md | */open/SKILL.md) continue ;; esac
     if grep -nE -- '--project([^-]|$)|-Project ' "$f"; then
       echo "$f still passes the project"
       return 1
@@ -787,7 +788,7 @@ LINES
 @test "the state map is one file; the skills that stage, promote or file point at it" {
   map="$SKILLS/nightshift/references/shift/state-map.md"
   [ -f "$map" ]
-  for f in 'shifts/<shift>/punch-list.md' staging/drafting-table.md 'shifts/<shift>/inbox/parking-lot.md' staging/work-orders.md; do
+  for f in 'shifts/<shift>/items/' staging/drafting-table.md 'shifts/<shift>/inbox/parking-lot.md' staging/work-orders.md; do
     grep -qF "\`$f\` →" "$map" || { echo "state-map.md omits $f"; return 1; }
   done
   for name in archive doctor import-issues setup; do

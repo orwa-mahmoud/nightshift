@@ -17,10 +17,5 @@
     "text": "refuse plan-item there is no waiting plan named gone; plans: later, other\n"
   },
   "code": 2,
-  "changes": [
-    {
-      "root": 0,
-      "dir": ".nightshift/runtime"
-    }
-  ]
+  "changes": []
 }

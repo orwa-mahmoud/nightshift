@@ -112,13 +112,13 @@ target. `$NS/runtime/capabilities.json` is a cache the model may update after a 
 only; no detector is required.
 
 **Permission gaps are parked, never asked.** Run
-`"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" preflight-needs` against every item now in
-`## Items`. When it shows a gap, run
+`"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" preflight-needs` against every item of the
+punch list. When it shows a gap, run
 `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" park-needs` to record each missing category as a decision,
 then append one `$SHIFT/runtime/shift-log.md` line listing
 every gapped item. Work everything else.
 
-If the shift's punch list has at least one open `- [ ]` under `## Items`, that is the work — go to step 3.
+If the shift's punch list has at least one open item, that is the work — go to step 3.
 Do not promote, cut, or add anything: waiting plans, orders and drafts stay exactly where the owner left
 them.
 
@@ -229,8 +229,8 @@ An order is **cut — moved, never copied**. It goes into the shift Hunt made fo
 one; with neither, make one: `NIGHTSHIFT_SHIFT=<short-name> "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" scaffold`,
 and end its list's title line with that name. Where Git shares the records (`ns share` prints
 `category plans shared`), end the folder's name in six random hex digits, `<short-name>-3f9a1c`, so it
-never meets a teammate's. Put the item under
-`## Items` of the list `ns path punch-list` prints for that shift, and remove the whole `## Work order`
+never meets a teammate's. Paste the
+item into a file of its own in that shift's `items/`, run `ns pages`, and remove the whole `## Work order`
 section (heading, hours, and item) from `$NS/staging/work-orders.md`. An order with hours gets a deadline: write
 `now + hours*3600` as a UNIX epoch (`date +%s` on POSIX,
 `[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()` on native Windows) to the file `ns path deadline` prints;
@@ -384,7 +384,7 @@ shift can receive.
 
 ## 7. Work
 
-Read `$SHIFT/punch-list.md` in full, then begin item 1 and follow the nightshift skill, which owns the
+Read the contract, the file `ns path punch-list` prints, in full, then begin item 1 and follow the nightshift skill, which owns the
 loop, the gates, the receipts and cited research. From here the clock-out gate
 owns the session — it will not let you stop while an item is open for you to work. When
 `$SHIFT/runtime/shift-log.md` records `morning receipt render failed`, write the morning page by hand from

@@ -184,10 +184,7 @@ impl Plan<'_> {
     /// The state-relative path of the per-plan key `key` inside the plan folder `plan`, in the
     /// current layout.
     pub(super) fn plan_path(&self, key: &str, plan: &str) -> Option<String> {
-        self.site
-            .table()
-            .path_at(LAYOUT_VERSION, key)
-            .map(|p| p.replacen('*', plan, 1))
+        self.place_of(key).map(|p| p.replacen('*', plan, 1))
     }
 
     /// The decision threads an earlier layout kept in staging that belong to exactly one staged

@@ -9,14 +9,14 @@ import { isNotThere } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { PageHeading } from "@shared/ui/PageActions";
 import { useShiftTrail } from "./shift-trail";
-import { IconAdjustments, IconBug, IconChecklist, IconDeviceDesktopAnalytics, IconFileText, IconGavel, IconGitCompare, IconLayoutGrid, IconReceipt, IconTable, IconTimelineEvent } from "@tabler/icons-react";
+import { IconAdjustments, IconBug, IconChecklist, IconDeviceDesktopAnalytics, IconFileText, IconGavel, IconGitCompare, IconLayoutGrid, IconPaperclip, IconReceipt, IconTimelineEvent } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams } from "react-router";
 import { useViewParam } from "@shared/hooks/use-view-param";
 import { FormsGoWith, GONE_WITH } from "@shared/ui/held-words";
-import { ViewSwitch } from "@shared/ui/ViewSwitch";
+import { SectionBar } from "@shared/ui/SectionBar";
 import { StayedWorktrees } from "@shared/worktrees/StayedWorktrees";
 import { projectShiftPath, SETTING_PARAM, SHIFT_SECTION_PARAM } from "@shared/project-tabs";
 import { SHIFTS_PAGE_PATHS } from "./paths";
@@ -33,22 +33,23 @@ import { FloorButton } from "./FloorButton";
 import { ArchiveShift } from "./ArchiveShift";
 import { PausedShift } from "./PausedShift";
 import { PauseHistory } from "./PauseHistory";
-import { AgentLine } from "./AgentLine";
 import { StandingBadge } from "./shift-list";
 import { isOver } from "@shared/shifts/standing";
 import { WaitingChanges } from "./WaitingChanges";
 import { ShiftGone } from "./ShiftGone";
 import { ShiftHero } from "./ShiftHero";
-import { ShiftMeta } from "./ShiftMeta";
 import { ShiftActions } from "./shift-panels";
-import { type LogRecord, LogReader, ReceiptReader } from "./shift-records";
+import { type LogRecord, LogReader } from "./shift-records";
+import { ITEM_TABS, itemOfDecisions, type OpensItem } from "./item-records";
+import { OPEN_KINDS, openedByReceipt, type OpenRecord, ShiftReader } from "./ShiftReader";
 import { FindingsDialog, ShiftReviewCard } from "./shift-review";
 import { useShiftDecisions } from "./shift-decisions";
+import { DECISION_STATES } from "@contracts/plans";
+import type { ProjectDecision } from "@shared/decisions/answer";
 import type { OpensDecision } from "@shared/decisions/DecisionCard";
 import { DecisionReader } from "@shared/decisions/DecisionView";
 import { useOpenedDecision } from "@shared/decisions/use-opened-decision";
 import { Unwatched } from "@shared/shifts/Unwatched";
-import { useListView } from "./list-view";
 import { SECTIONS, type ShiftSection } from "./shift-sections";
 import { useShiftPageActions } from "./use-shift-page-actions";
 import { ShiftSectionView } from "./ShiftSectionView";
@@ -61,6 +62,7 @@ const SECTION_ICONS: Readonly<Record<ShiftSection, ReactNode>> = {
   [SECTIONS.timeline]: <IconTimelineEvent size={16} />,
   [SECTIONS.decisions]: <IconGavel size={16} />,
   [SECTIONS.receipts]: <IconReceipt size={16} />,
+  [SECTIONS.evidence]: <IconPaperclip size={16} />,
   [SECTIONS.gates]: <IconChecklist size={16} />,
   [SECTIONS.changes]: <IconGitCompare size={16} />,
   [SECTIONS.computer]: <IconDeviceDesktopAnalytics size={16} />,
@@ -72,7 +74,7 @@ const SECTION_ICONS: Readonly<Record<ShiftSection, ReactNode>> = {
 /**
  * One shift: its name and state, then the night at a glance (items done, the time it took, who worked
  * it) and its summary (what failed, what waits, what to read first), then one section at a time: its
- * items, moments, decisions, receipts, gates, changes, use of the computer, findings and log. Receipts and logs open filling the screen, a decision as a dialog.
+ * items, moments, decisions, receipts, evidence, gates, changes, use of the computer, findings and log. An item opens filling the screen with all that is recorded of it, a waiting decision as a dialog.
  */
 export const ShiftPage = () => {
   const { t } = useTranslation(NAMESPACES.shifts);
@@ -91,28 +93,30 @@ export const ShiftPage = () => {
   const worked = shift.data !== undefined && !ofAgent && !neverWorked(shift.data);
   const computer = useComputerUse(projectId, shiftId, { enabled: worked, live: shift.data?.state === SHIFT_STATES.armed });
   const hasComputer = worked && computer.data !== null;
+  const hasEvidence = shift.data !== undefined && shift.data.evidence.length > 0;
   const sections = useMemo(
-    () => Object.values(SECTIONS).filter((each) => !(ofAgent && each === SECTIONS.items) && !((ofAgent || over) && each === SECTIONS.settings) && (hasComputer || each !== SECTIONS.computer)),
-    [ofAgent, over, hasComputer],
+    () => Object.values(SECTIONS).filter((each) => !(ofAgent && each === SECTIONS.items) && !((ofAgent || over) && each === SECTIONS.settings) && (hasComputer || each !== SECTIONS.computer) && (hasEvidence || each !== SECTIONS.evidence)),
+    [ofAgent, over, hasComputer, hasEvidence],
   );
   const [section, show] = useViewParam<ShiftSection>(SHIFT_SECTION_PARAM, sections, SETTING_PARAM);
-  const [listView, showListView] = useListView();
-  const listsWithView = section === SECTIONS.items || section === SECTIONS.decisions || section === SECTIONS.receipts || section === SECTIONS.findings;
   // What is open belongs to the shift it was opened in: another shift starts with nothing open.
-  const [opened, setOpened] = useState<{ readonly shiftId: string; readonly receiptId: string | null; readonly log: LogRecord | null }>({ shiftId, receiptId: null, log: null });
-  const here = opened.shiftId === shiftId ? opened : { shiftId, receiptId: null, log: null };
+  const [opened, setOpened] = useState<{ readonly shiftId: string; readonly record: OpenRecord | null; readonly log: LogRecord | null }>({ shiftId, record: null, log: null });
+  const here = opened.shiftId === shiftId ? opened : { shiftId, record: null, log: null };
   const { opened: openedDecision, openCard, openFull, onOpen: onOpenDecision } = useOpenedDecision(`${projectId}/${shiftId}`);
-  const setReceiptId = useCallback((receiptId: string | null) => {
-    setOpened({ shiftId, receiptId, log: null });
+  const openRecord = useCallback((record: OpenRecord | null) => {
+    setOpened({ shiftId, record, log: null });
     onOpenDecision(null);
   }, [shiftId, onOpenDecision]);
-  const setLog = useCallback((log: LogRecord | null) => { setOpened({ shiftId, receiptId: null, log }); }, [shiftId]);
+  const current = shift.data;
+  const openReceipt = useCallback((id: string) => { if (current !== undefined) openRecord(openedByReceipt(current, id)); }, [current, openRecord]);
+  const openItem = useCallback<OpensItem>((id, tab) => { openRecord({ kind: OPEN_KINDS.item, id, tab }); }, [openRecord]);
+  const setLog = useCallback((log: LogRecord | null) => { setOpened({ shiftId, record: null, log }); }, [shiftId]);
   // The review list opened last; null until one is.
   const [listed, setListed] = useState<{ readonly shiftId: string; readonly kind: FindingGroup | null } | null>(null);
   const listedHere = listed?.shiftId === shiftId ? listed : null;
   const listHeading = useRef<HTMLDivElement>(null);
   const receiptIds = shift.data?.receipts.map((receipt) => receipt.id) ?? [];
-  useShiftPageActions({ projectId, shiftId, floorPath, isRead: shift.data !== undefined, sections, show, receiptIds, openReceipt: setReceiptId, hasComputer });
+  useShiftPageActions({ projectId, shiftId, floorPath, isRead: shift.data !== undefined, sections, show, receiptIds, openReceipt, hasComputer });
   // A refresh that is still answering for the shift just left never shows under this shift's address.
   const data = shift.data?.id === shiftId ? shift.data : undefined;
   const night = useShiftNight(data, timeline.data);
@@ -125,6 +129,17 @@ export const ShiftPage = () => {
     else void navigate(movedTo);
   };
   const openDecision = openOr(openCard);
+  const itemOfDecision = useMemo(() => (data === undefined ? new Map<string, string>() : itemOfDecisions(data, night.own, decisions.decisions)), [data, night.own, decisions.decisions]);
+  /** Opens a decision from the page's own lists: one that waits, to be answered; one that is answered, with its item. */
+  const showDecision: OpensDecision = (decision, answer) => {
+    const itemId = itemOfDecision.get(decision.id);
+    if (decision.state === DECISION_STATES.open || answer !== undefined || itemId === undefined) openDecision(decision, answer);
+    else openItem(itemId, ITEM_TABS.decisions);
+  };
+  const itemOf = useCallback((decision: ProjectDecision) => {
+    const itemId = itemOfDecision.get(decision.id);
+    return itemId === undefined ? undefined : () => { openItem(itemId, ITEM_TABS.plan); };
+  }, [itemOfDecision, openItem]);
   const openDecisionFull = openOr(openFull);
   // An earlier id of a filed shift answers with the one it has now, and the address follows it.
   const movedTo = shift.data !== undefined && !shift.isPlaceholderData && data === undefined ? shift.data.id : null;
@@ -133,11 +148,14 @@ export const ShiftPage = () => {
   }, [movedTo, projectId, navigate, search]);
   const letGo = useNamedRecord((kind, id) => {
     if (data === undefined) return NAMED.unread;
-    const receiptId = kind === DESTINATION_KINDS.item ? (data.items.find((item) => item.id === id)?.receiptId ?? null) : id;
-    if (kind !== DESTINATION_KINDS.receipt && kind !== DESTINATION_KINDS.item) return NAMED.unread;
-    // An item with no receipt yet is on the page itself.
-    if (!data.receipts.some((receipt) => receipt.id === receiptId)) return kind === DESTINATION_KINDS.receipt && !shift.isFetching ? NAMED.gone : NAMED.unread;
-    setReceiptId(receiptId);
+    if (kind === DESTINATION_KINDS.item) {
+      if (!data.items.some((item) => item.id === id)) return NAMED.unread;
+      openItem(id, ITEM_TABS.plan);
+      return NAMED.opened;
+    }
+    if (kind !== DESTINATION_KINDS.receipt) return NAMED.unread;
+    if (!data.receipts.some((receipt) => receipt.id === id)) return shift.isFetching ? NAMED.unread : NAMED.gone;
+    openReceipt(id);
     return NAMED.opened;
   });
   const sectionLabels: Readonly<Record<ShiftSection, string>> = {
@@ -145,6 +163,7 @@ export const ShiftPage = () => {
     [SECTIONS.timeline]: t("tabs.timeline"),
     [SECTIONS.decisions]: t("tabs.decisions"),
     [SECTIONS.receipts]: t("sections.receipts"),
+    [SECTIONS.evidence]: t("sections.evidence"),
     [SECTIONS.gates]: t("sections.gates"),
     [SECTIONS.changes]: t("sections.changes"),
     [SECTIONS.computer]: t("sections.computer"),
@@ -165,10 +184,8 @@ export const ShiftPage = () => {
             }
           />
           <NamedRecordGone letGo={letGo} />
-          <AgentLine projectId={projectId} agent={data} />
-          <ShiftMeta shift={data} pace={pace} />
           <FloorButton onClick={() => void navigate(floorPath)} />
-          <ShiftHero shift={data} pace={pace} work={work} cast={cast} />
+          <ShiftHero projectId={projectId} shift={data} pace={pace} work={work} cast={cast} />
           <div className={layout.split}>
             {/* What holds the shift until the person acts. */}
             <div className={layout.needs}>
@@ -180,35 +197,22 @@ export const ShiftPage = () => {
               <WaitingChanges shift={data} projectId={projectId} />
             </div>
             <Stack gap="lg" className={layout.main}>
-              <div className={layout.tabs}>
-                <ViewSwitch label={plainWords(data.title)} value={section} onChange={show} options={sections.map((value) => ({ value, label: sectionLabels[value], icon: SECTION_ICONS[value] }))} />
-                {listsWithView && (
-                  <ViewSwitch
-                    iconsOnly
-                    label={t("view.layout")}
-                    value={listView}
-                    onChange={showListView}
-                    options={[
-                      { value: "cards", label: t("view.cards"), icon: <IconLayoutGrid size={16} /> },
-                      { value: "table", label: t("view.table"), icon: <IconTable size={16} /> },
-                    ]}
-                  />
-                )}
-              </div>
-              <ShiftSectionView
-                section={section}
-                listView={listView}
-                projectId={projectId}
-                shift={data}
-                night={night}
-                timeline={timeline}
-                computer={computer}
-                decisions={decisions}
-                onOpenReceipt={setReceiptId}
-                onOpenLog={setLog}
-                onOpenDecision={openDecision}
-                onFullDecision={openDecisionFull}
-              />
+              <SectionBar label={plainWords(data.title)} value={section} onChange={show} options={sections.map((value) => ({ value, label: sectionLabels[value], icon: SECTION_ICONS[value] }))}>
+                <ShiftSectionView
+                  section={section}
+                  projectId={projectId}
+                  shift={data}
+                  night={night}
+                  timeline={timeline}
+                  computer={computer}
+                  decisions={decisions}
+                  onOpenItem={openItem}
+                  onOpenReceipt={openReceipt}
+                  onOpenLog={setLog}
+                  onOpenDecision={showDecision}
+                  onFullDecision={openDecisionFull}
+                />
+              </SectionBar>
             </Stack>
             <FormsGoWith value={GONE_WITH.page}>
               <aside className={layout.aside}>
@@ -217,7 +221,7 @@ export const ShiftPage = () => {
                 {/* What a person can say to a running shift stands before what it has done so far; once it is over, what it did comes first. */}
                 {!over && <ShiftActions shift={data} projectId={projectId} work={work} />}
                 {/* Nothing to review, no review; one whose list was opened stays, so the focus can return to it once its last card is gone. */}
-                {(data.review.findings.length > 0 || data.review.first.length > 0 || listedHere !== null) && <ShiftReviewCard projectId={projectId} shift={data} onOpenReceipt={setReceiptId} onList={(kind) => { setListed({ shiftId, kind }); }} />}
+                {(data.review.findings.length > 0 || data.review.first.length > 0 || listedHere !== null) && <ShiftReviewCard projectId={projectId} shift={data} onOpenReceipt={openReceipt} onList={(kind) => { setListed({ shiftId, kind }); }} />}
                 {over && <ShiftActions shift={data} projectId={projectId} work={work} />}
                 <CarriedWork projectId={projectId} carried={data.carried} />
                 {data.place === SHIFT_PLACES.filed && <StayedWorktrees projectId={projectId} shiftIds={[data.id]} />}
@@ -233,14 +237,15 @@ export const ShiftPage = () => {
               onClose={() => { setListed({ shiftId, kind: null }); }}
               projectId={projectId}
               decisions={decisions}
-              onOpenReceipt={setReceiptId}
+              onOpenReceipt={openReceipt}
+              onOpenItem={openItem}
               onOpenDecision={openDecision}
               onFullDecision={openDecisionFull}
               listHeading={listHeading}
             />
-            <ReceiptReader projectId={projectId} shift={data} receiptId={here.receiptId} onOpen={setReceiptId} />
+            <ShiftReader projectId={projectId} shift={data} timeline={timeline.data} decisions={decisions} itemOfDecision={itemOfDecision} onOpenReceipt={openReceipt} onOpenDecision={openDecision} onFullDecision={openDecisionFull} open={here.record} onOpen={openRecord} />
             <LogReader projectId={projectId} shift={data} open={here.log} onOpen={setLog} />
-            <DecisionReader decisions={decisions.decisions.filter(({ id }) => !decisions.moved.has(id))} {...openedDecision} onOpen={onOpenDecision} focusInstead={() => listHeading.current} />
+            <DecisionReader decisions={decisions.decisions.filter(({ id }) => !decisions.moved.has(id))} {...openedDecision} onOpen={onOpenDecision} focusInstead={() => listHeading.current} itemOf={itemOf} />
           </FormsGoWith>
         </Stack>
       )}

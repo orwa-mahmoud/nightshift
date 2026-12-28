@@ -1,6 +1,6 @@
 # Shift modes
 
-Already have an approved task list? Put it under `## Items` in a plan and Start works it.
+Already have an approved task list? Give each task a file in a plan's [`items/`](shift-lifecycle.md#one-folder) and Start works it.
 Use Hunt when you want help choosing or composing the work. Use Quality when the objective is
 project quality debt. Run Setup first in the Git repository or persistent folder you want changed.
 

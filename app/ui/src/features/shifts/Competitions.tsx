@@ -1,9 +1,9 @@
 import { type CompetitionAgent, type CompetitionVerdict, type ItemCompetition, type ShiftDetail, CANDIDATE_STATES, SHIFT_PLACES, VERDICT_STANDINGS } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
-import { Anchor, Badge, Code, Group, Paper, Stack, Table, Text, VisuallyHidden } from "@mantine/core";
+import { Badge, Code, Group, Paper, Stack, Table, Text, VisuallyHidden } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { InlineText } from "@shared/markdown/InlineText";
-import { recordFileUrl } from "@shared/records/paths";
+import { RecordFileLink } from "@shared/records/RecordFileLink";
 import { SortHead } from "@shared/table/SortHead";
 import { useRowOrder } from "@shared/table/use-row-order";
 import { withKeys } from "@shared/ui/keys";
@@ -79,9 +79,9 @@ const CandidateRow = ({ projectId, candidate, taken }: Readonly<{ projectId: str
             {t("competition.noAccount")}
           </Text>
         ) : (
-          <Anchor size="sm" href={recordFileUrl(projectId, candidate.account)} target="_blank" rel="noreferrer">
+          <RecordFileLink projectId={projectId} path={candidate.account} size="sm">
             {t("competition.account")}
-          </Anchor>
+          </RecordFileLink>
         )}
       </Table.Td>
     </Table.Tr>
@@ -138,7 +138,7 @@ const CANDIDATE_COLUMNS = ["candidate", "by", "state", "branch", "commits", "acc
 const ACCOUNT_COLUMN = "account";
 
 /** One item's competition: what it asked for, each candidate, the judges, the verdict in force and the ones before it. */
-const ItemCompetitionCard = ({ projectId, shift, competition }: Readonly<{ projectId: string; shift: ShiftDetail; competition: ItemCompetition }>) => {
+export const ItemCompetitionCard = ({ projectId, shift, competition }: Readonly<{ projectId: string; shift: ShiftDetail; competition: ItemCompetition }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const judgeWords = useJudgeWords(projectId);
   const seatWords = useSeatWords(projectId);
@@ -175,7 +175,7 @@ const ItemCompetitionCard = ({ projectId, shift, competition }: Readonly<{ proje
             {asked}
           </Text>
         </Group>
-        <Table verticalSpacing={4} withRowBorders={false} className={classes.candidates}>
+        <Table className={classes.candidates}>
           <Table.Thead>
             <Table.Tr>
               {CANDIDATE_COLUMNS.map((column) =>

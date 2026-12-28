@@ -93,7 +93,11 @@ fn a_command_on_the_records_is_refused_wherever_they_are() {
             "touch <records>/shifts/night/STOP",
             "(cd <records>; touch shifts/night/STOP)",
             "cd <records>/shifts/night && touch STOP",
-            "rm <records>/shifts/night/punch-list.md",
+            "rm <records>/shifts/night/contract.md",
+            "rm <records>/shifts/night/items/01-one-aa11.md",
+            "rm <records>/shifts/night/items/*.md",
+            "rm -rf <records>/shifts/night/items",
+            "cd <records>/shifts/night/items && rm *.md",
         ] {
             let command = command.replace("<records>", &records);
             assert!(stopped(&p, &command), "{kept:?}: {command}");
@@ -263,17 +267,18 @@ fn the_default_folder_stays_protected_while_the_records_are_elsewhere() {
         let left = p.at.project.join(".nightshift");
         fs::create_dir_all(left.join("shifts/old")).expect("the default folder");
         for (rel, text) in [
-            ("state-version", "4\n"),
+            ("state-version", "5\n"),
             ("rules.json", "{}\n"),
             ("shifts/old/punch-list.md", LIST),
         ] {
-            fs::write(left.join(rel), text).expect("its file is written");
+            crate::support::write_record(left.join(rel), text).expect("its file is written");
         }
         for command in [
             "rm -rf .nightshift",
             "echo x > .nightshift/rules.json",
             "rm -rf .nightshift/shifts",
-            "rm .nightshift/shifts/old/punch-list.md",
+            "rm .nightshift/shifts/old/contract.md",
+            "rm -r .nightshift/shifts/old/items",
             "touch .nightshift/shifts/old/STOP",
         ] {
             assert!(stopped(&p, command), "{kept:?}: {command}");
@@ -288,10 +293,10 @@ fn an_open_plan_room_is_kept_wherever_the_records_are() {
         p.record("runtime/plan-room", "s1\nclaude\n1797000000\n");
         p.record("plans/night-work/punch-list.md", LIST);
         let records = way(&p, &p.records);
-        // Another conversation may work, and still not end the room.
-        let other = |command: &str| {
+        // The planning conversation cannot end its room; the room is no business of another one.
+        let runs = |session: &str, command: &str| {
             let input = json!({"command": command.replace("<records>", &records)});
-            refused(&p, "s2", &p.at.project, "Bash", &input)
+            refused(&p, session, &p.at.project, "Bash", &input)
         };
         for command in [
             "rm <records>/runtime/plan-room",
@@ -300,9 +305,10 @@ fn an_open_plan_room_is_kept_wherever_the_records_are() {
             "rm -rf <records>/runtime",
             "mv <records> kept",
         ] {
-            assert!(other(command), "{kept:?}: {command}");
+            assert!(runs("s1", command), "{kept:?}: {command}");
+            assert!(!runs("s2", command), "{kept:?}: {command}");
         }
-        assert!(!other("rm -rf build"), "{kept:?}");
+        assert!(!runs("s1", "rm -rf build"), "{kept:?}");
 
         let written = |path: &Path| {
             let input = json!({"file_path": path, "content": "x"});
@@ -319,7 +325,7 @@ fn the_stop_hook_holds_open_work_and_says_where_the_list_is() {
     for kept in Kept::BOTH {
         let p = armed(kept);
         let said = answer(&p, "clock-out-gate", &json!({"session_id": "s1"}));
-        let list = format!("{}/shifts/night/punch-list.md", p.shown());
+        let list = format!("{}/shifts/night/contract.md", p.shown());
         assert!(said.contains(&list), "{kept:?}: {said}");
         assert!(!names_the_default(&said), "{kept:?}: {said}");
     }

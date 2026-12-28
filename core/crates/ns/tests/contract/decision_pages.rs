@@ -72,7 +72,7 @@ fn decision_pages_match_the_shell() {
     let shell_site = Fixture::new("pages-shell");
     let native_site = Fixture::new("pages-native");
     for site in [&shell_site, &native_site] {
-        site.file("state-version", "4\n");
+        site.file("state-version", "5\n");
         site.file("shifts/night/punch-list.md", LIST);
         site.file("shifts/night/inbox/parking-lot.md", LOT);
         site.file(
@@ -124,7 +124,7 @@ fn decision_pages_match_the_shell() {
 #[test]
 fn a_decision_answered_after_a_blank_line_or_under_its_own_heading_is_one_answered_row() {
     let f = Fixture::new("pages-answered-below");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("shifts/night/punch-list.md", LIST);
     f.file(
         "shifts/night/inbox/parking-lot.md",
@@ -149,7 +149,7 @@ fn a_decision_answered_after_a_blank_line_or_under_its_own_heading_is_one_answer
 #[test]
 fn notices_of_a_restart_are_one_row_of_information_and_never_a_decision() {
     let f = Fixture::new("pages-restarts");
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("shifts/night/punch-list.md", LIST);
     for (at, said) in ["revived it", "started a fresh session", "revived it"]
         .iter()

@@ -8,16 +8,19 @@ shows the work belongs in its evidence.
 
 ## Parts
 
-- **Title** — the item's checkbox line: its number and what it delivers, in bold.
-- **What to build** — one or more sub-bullets saying plainly what the person wants, including what
+- **Title** — the heading of the item's file: its number and what it delivers.
+- **What to build** — one or more bullets saying plainly what the person wants, including what
   done looks like: in plain words, or as a `Done when:` sub-bullet with numbered criteria the
   receipt answers one by one.
 
 ## Example
 
 ```text
-- [ ] **1. Keep the chosen theme across reloads.**
-  - Settings saves the theme as soon as it changes.
-  - Done when:
-    1. Reopening the page shows the theme last chosen.
+# 1. Keep the chosen theme across reloads.
+
+- [ ] Done
+
+- Settings saves the theme as soon as it changes.
+- Done when:
+  1. Reopening the page shows the theme last chosen.
 ```

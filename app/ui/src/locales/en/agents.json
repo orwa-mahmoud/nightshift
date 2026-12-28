@@ -253,7 +253,8 @@
       "gone": "This model does not list the effort {{effort}}. Pick another, or clear it."
     }
   },
-  "noneYet": "No agent is connected yet. Add one to start.",
+  "noneYetTitle": "Connect your first agent",
+  "noneYet": "Add one, and it can plan and work on your projects.",
   "looking": "Looking for more agents on this computer…",
   "unread": "{{agent}} could not be read.",
   "standing": {

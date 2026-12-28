@@ -74,7 +74,7 @@ pub fn assess(site: &Site) -> Assessment {
     let mut scan = Scan::default();
     if let Some(text) = site
         .path("punch-list")
-        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|p| crate::punch_file::read(&p).ok())
     {
         scan.add("punch-list", &items_section(&text));
     }

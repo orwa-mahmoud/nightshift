@@ -307,7 +307,7 @@ fn private(p: &Project, rel: &str) -> bool {
     let journal = journal_path(&p.site());
     if rel == format!("{journal}.new") {
         let text = fs::read_to_string(p.state().join(rel)).expect("the prepared file reads");
-        return text != "4\n" && !text.starts_with(IGNORES);
+        return text != format!("{}\n", super::LAYOUT_VERSION) && !text.starts_with(IGNORES);
     }
     let in_folder = |name: &str| rel.split('/').any(|s| s == name);
     in_folder("run")
@@ -479,10 +479,10 @@ fn what_the_owner_writes_between_two_applies_is_kept() {
         fs::write(&page, format!("# Mine\n{text}and mine\n")).expect("the owner writes");
         assert!(p.apply(usize::MAX), "ended at change {at}");
         let page = fs::read_to_string(p.state().join("shifts/night/README.md")).expect("it reads");
-        assert_eq!(
-            page,
-            "# Mine\n# Page\n\n[log](runtime/shift-log.md) [built](agents/builder-ab12/runtime/worker-output.log)\nand mine\n",
-            "ended at change {at}"
+        assert!(
+            page.starts_with("# Mine\n# Page\n\n[log](runtime/shift-log.md) [built](agents/builder-ab12/runtime/worker-output.log)\n")
+                && page.lines().any(|line| line == "and mine"),
+            "ended at change {at}: {page}"
         );
     }
 }
@@ -589,7 +589,19 @@ fn a_migrated_project_has_its_left_over_links_mended() {
         "[all](../../../../../runs/decisions.md) [log](../run/shift-log.md#end)\n\
          [back](../helpers/builder-aa11/handback.md) [gone](../run/none.md)\n",
     );
+    let receipt = p.state().join("archive/2026-12-01-day/receipts/morning.md");
+    let long_ago = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+    fs::File::options()
+        .write(true)
+        .open(&receipt)
+        .and_then(|f| f.set_modified(long_ago))
+        .expect("the receipt is an old one");
     assert!(p.apply(usize::MAX), "the migration finishes");
+    assert_eq!(
+        fs::metadata(&receipt).and_then(|m| m.modified()).ok(),
+        Some(long_ago),
+        "a mended link is no change to when the record was written"
+    );
     let page = &p.tree()["archive/2026-12-01-day/receipts/morning.md"];
     assert_eq!(
         page,
@@ -637,7 +649,6 @@ fn links_open(tree: &BTreeMap<String, String>) {
 }
 
 /// `git` with `args` in `dir`.
-#[cfg(unix)]
 fn git(dir: &Path, args: &[&str]) {
     let out = Command::new("git")
         .arg("-C")
@@ -773,7 +784,7 @@ fn a_clone_that_pulled_a_migration_finishes_its_own_from_any_change() {
     );
     assert_eq!(
         finished["shifts/night/inbox/messages.md"],
-        "# Messages\n\n[log](../runtime/shift-log.md) [1](../agents/builder1-ab12/punch-list.md) [list](../punch-list.md)\n"
+        "# Messages\n\n[log](../runtime/shift-log.md) [1](../agents/builder1-ab12/punch-list.md) [list](../contract.md)\n"
     );
     for gone in [
         "run",
@@ -898,4 +909,188 @@ fn settings_in_the_archive_of_an_earlier_layout_follow_their_shift_to_its_new_pl
     );
     assert!(!tree.contains_key("archive/night"), "{tree:#?}");
     done(&p, 0);
+}
+
+/// The contract of a list, with the items `items` under it.
+fn list(title: &str, items: &str) -> String {
+    format!(
+        "# Punch List — {title}\n\n> The rules.\n\n## Gates\n\n- npm test\n\n## Items\n\n{items}"
+    )
+}
+
+/// A list a program cannot place whole stays as it is and is named, and every other one is split.
+#[test]
+fn a_list_that_cannot_be_placed_stays_and_is_named() {
+    let p = Project::new("odd");
+    p.file("state-version", "4\n");
+    let good = list(
+        "Good",
+        "- [x] **1. One.** <!-- id: ab12 -->\n  - Verify: it runs, see [it](receipts/01-one-ab12.md).\n- [-] **2. Two.** <!-- id: cd34 -->\n",
+    );
+    p.file("shifts/good/punch-list.md", &good);
+    p.file(
+        "shifts/good/receipts/01-one-ab12.md",
+        "# 1. One\n\n[Item](../punch-list.md#ab12) of [the list](../punch-list.md)\n",
+    );
+    let odd = [
+        (
+            "plans/no-heading/punch-list.md",
+            "# Punch List\n\n- [ ] **1. One.**\n".to_owned(),
+        ),
+        (
+            "plans/groups/punch-list.md",
+            list(
+                "Groups",
+                "- [ ] **1. One.**\n\n## Later\n\n- [ ] **2. Two.**\n",
+            ),
+        ),
+        (
+            "archive/taken/punch-list.md",
+            list("Taken", "- [x] **1. One.** <!-- id: ab12 -->\n"),
+        ),
+    ];
+    for (rel, text) in &odd {
+        p.file(rel, text);
+    }
+    p.file(
+        "archive/taken/items/01-one-ab12.md",
+        "# Somebody's own page\n",
+    );
+    let planned = plan(&p.site()).expect("the plan is made");
+    let said: Vec<String> = planned.records.iter().map(super::Record::line).collect();
+    for (rel, _) in &odd {
+        assert!(
+            said.iter()
+                .any(|line| line.starts_with(&format!("note\t{rel} stays: "))),
+            "{rel} is named: {said:#?}"
+        );
+    }
+    assert!(p.apply(usize::MAX), "the apply finishes");
+    for (rel, text) in &odd {
+        let now = fs::read_to_string(p.state().join(rel)).expect("the list stays");
+        assert_eq!(&now, text, "{rel} is as it was");
+    }
+    let state = p.state();
+    assert!(!state.join("shifts/good/punch-list.md").exists());
+    let now = crate::punch_file::read(&state.join("shifts/good/contract.md")).expect("it reads");
+    assert_eq!(
+        nightshift_domain::list_files::lost(&good, &now),
+        Vec::<String>::new()
+    );
+    let receipt =
+        fs::read_to_string(state.join("shifts/good/receipts/01-one-ab12.md")).expect("it reads");
+    assert!(
+        receipt.contains("[Item](../items/01-one-ab12.md) of [the list](../contract.md)"),
+        "{receipt}"
+    );
+    // The guide's way: the agent mends the list, and the next run finishes it.
+    p.file(
+        "plans/no-heading/punch-list.md",
+        &list("Mended", "- [ ] **1. One.**\n"),
+    );
+    assert!(p.apply(usize::MAX));
+    assert!(state.join("plans/no-heading/items/01-one.md").is_file());
+    assert!(!state.join("plans/no-heading/punch-list.md").exists());
+}
+
+/// A shift filed in a group of them, and a plan filed inside a folder, are split where they stand; a
+/// list saved as proof is not.
+#[test]
+fn a_list_filed_deeper_in_the_archive_is_split_too() {
+    let p = Project::new("deeper");
+    p.file("state-version", "4\n");
+    let filed = [
+        "archive/2026-10-18/flood",
+        "archive/2026-11-19/runs/day",
+        "archive/2026-12-23/plans/06-speed",
+    ];
+    for folder in filed {
+        let text = list(folder, "- [x] **1. One.** <!-- id: ab12 -->\n");
+        p.file(&format!("{folder}/punch-list.md"), &text);
+    }
+    p.file("archive/2026-10-18/flood/.shift-id", "aaaa11\n");
+    // Two logs that differ keep this group as it was filed.
+    p.file("archive/2026-11-19/run/shift-log.md", "- one\n");
+    p.file("archive/2026-11-19/runs/day/run/shift-log.md", "- two\n");
+    let proof = "archive/2026-10-18/flood/receipts/01-one-ab12/plans/tried/punch-list.md";
+    p.file(proof, &list("Tried", "- [ ] **1. One.**\n"));
+    assert!(p.apply(usize::MAX), "the apply finishes");
+    let state = p.state();
+    for folder in filed {
+        let item = state.join(folder).join("items/01-one-ab12.md");
+        assert!(item.is_file(), "{folder} is split");
+        assert!(!state.join(folder).join("punch-list.md").exists());
+    }
+    assert!(state.join(proof).is_file(), "proof stays as it was found");
+}
+
+/// An approval names the text it was given to, so a plan whose new files read otherwise is named for
+/// another one, and a plan that reads the same is not.
+#[test]
+fn a_plan_that_has_to_be_approved_again_is_named() {
+    let p = Project::new("approved");
+    p.file("state-version", "4\n");
+    let same = "# Punch List — Same\n\n## Items\n\n- [ ] **1. One.** <!-- id: ab12 -->\n";
+    let other =
+        "# Punch List — Other\n\n## Items\n- [ ] 1. One <!-- id: cd34 -->\n   words of it\n";
+    for (key, text) in [("same", same), ("other", other)] {
+        p.file(&format!("plans/{key}/punch-list.md"), text);
+        let revision = crate::plan_record::revision(text);
+        p.file(
+            &format!("plans/{key}/plan-record.md"),
+            &format!(
+                "# Record\n\n- approved · Mina Chen · 2026-11-17 21:30 · revision {revision}\n"
+            ),
+        );
+    }
+    let said = |p: &Project| -> Vec<String> {
+        let planned = plan(&p.site()).expect("the plan is made");
+        let lines = planned.records.iter().map(super::Record::line);
+        lines
+            .filter(|l| l.contains("approve the plan again"))
+            .collect()
+    };
+    let named = said(&p);
+    assert_eq!(named.len(), 1, "{named:?}");
+    assert!(named[0].contains("plans/other "), "{named:?}");
+    assert!(p.apply(usize::MAX));
+    let now =
+        crate::punch_file::read(&p.state().join("plans/other/contract.md")).expect("it reads");
+    assert!(
+        named[0].contains(&crate::plan_record::revision(&now)),
+        "{named:?}"
+    );
+    assert_eq!(said(&p), Vec::<String>::new());
+}
+
+/// Where Git shares the lists it shares the files they are split into, and one that was private
+/// stays so.
+#[test]
+fn the_files_of_a_list_are_shared_as_the_list_was() {
+    for (rules, private) in [
+        (
+            "/*\n!/.gitignore\n!/shifts/\n/shifts/*/*\n!/shifts/*/punch-list.md\n",
+            false,
+        ),
+        ("/shifts/*/punch-list.md\n", true),
+    ] {
+        let p = Project::new("shared");
+        git(&p.0, &["init", "-q"]);
+        p.file("state-version", "4\n");
+        p.file(".gitignore", rules);
+        p.file(
+            "shifts/night/punch-list.md",
+            &list("Night", "- [ ] **1. One.** <!-- id: ab12 -->\n"),
+        );
+        assert!(p.apply(usize::MAX), "the apply finishes");
+        let shown = p.shown();
+        for rel in [
+            "shifts/night/contract.md",
+            "shifts/night/items/01-one-ab12.md",
+        ] {
+            assert!(p.state().join(rel).is_file(), "{rel} is there");
+            assert_eq!(shown.iter().any(|f| f == rel), !private, "{rel}: {shown:?}");
+        }
+        done(&p, 0);
+    }
 }

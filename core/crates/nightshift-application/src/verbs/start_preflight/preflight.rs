@@ -408,7 +408,6 @@ pub fn run(site: Site, host_root: PathBuf, o: &Opts, v: &mut Verdicts) -> u8 {
     if let Err(code) = m.state(v) {
         return code;
     }
-    m.plan_room(v);
     if let Err(code) = m.select_shift(v) {
         return code;
     }

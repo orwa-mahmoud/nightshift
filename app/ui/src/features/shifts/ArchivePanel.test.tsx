@@ -22,7 +22,7 @@ const historyOf = (summaries: DeliverySummary[], entries: FiledShift[] = []): Pr
   projectId: "p1", name: "harbor", indexPath: ".nightshift/archive/history-index.md", entries, summaries, condensed: summaries.length === 0 ? null : "history", subjects: [],
   usage: { total: TOTALS, byProject: [], byShift: [], byModel: [], byTeammate: [], models: [], projects: [], teammates: [] },
 });
-const recordsOf = (folder: string, bytes: number) => ({ folder, path: `/w/.nightshift/archive/${folder}`, fingerprint: `fp-${folder}`, tracked: false, bytes, contents: [`/w/.nightshift/archive/${folder}/punch-list.md`, `/w/.nightshift/archive/${folder}/receipts/01-done-aa11.md`] });
+const recordsOf = (folder: string, bytes: number) => ({ folder, path: `/w/.nightshift/archive/${folder}`, fingerprint: `fp-${folder}`, tracked: false, bytes, contents: [`/w/.nightshift/archive/${folder}/contract.md`, `/w/.nightshift/archive/${folder}/receipts/01-done-aa11.md`] });
 const logOf = (folder: string, bytes: number) => ({ folder, path: `/w/.nightshift/archive/${folder}/agents/builder/runtime/worker-output.log`, fingerprint: `fp-log-${folder}`, tracked: false, bytes, contents: [`/w/.nightshift/archive/${folder}/agents/builder/runtime/worker-output.log`] });
 const preview = (candidates: readonly object[], armed: string | null = null) => ({ armed, candidates, protected: [] });
 
@@ -61,7 +61,7 @@ describe("an archived shift's card", () => {
     await userEvent.click(screen.getByRole("button", { name: "Close" }));
     await userEvent.click(card.getByRole("button", { name: "Delete records" }));
     const dialog = within(await screen.findByRole("dialog"));
-    expect(await dialog.findByTestId("originals-files")).toHaveTextContent("night/punch-list.md");
+    expect(await dialog.findByTestId("originals-files")).toHaveTextContent("night/contract.md");
     expect(sent).toEqual([]);
     await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
     expect(sent).toEqual([]);
@@ -111,7 +111,7 @@ describe("an archived shift's card", () => {
     await userEvent.click(card.getByRole("button", { name: "Delete logs" }));
     const dialog = within(await screen.findByRole("dialog"));
     expect(await dialog.findByTestId("originals-files")).toHaveTextContent("worker-output.log");
-    expect(dialog.getByTestId("originals-files")).not.toHaveTextContent("punch-list.md");
+    expect(dialog.getByTestId("originals-files")).not.toHaveTextContent("contract.md");
     expect(dialog.getByTestId("originals-files")).not.toHaveTextContent("receipts");
     expect(sent).toEqual([]);
     await userEvent.click(dialog.getByRole("button", { name: "Delete these files" }));

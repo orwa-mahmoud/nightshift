@@ -17,7 +17,7 @@ An item with an `Evidence:` line also gets an `## Evidence` section after Verifi
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/evidence/receipt-evidence.md` when you start such an item.
 
 An item that changes a database also gets a `## Database changes` section after Verification, with
-its diagram, and redraws the shift's `receipts/database.svg`; read
+its diagram; read
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/evidence/database-changes.md` when you start such an item.
 When the owner's template names its own sections, the template decides.
 

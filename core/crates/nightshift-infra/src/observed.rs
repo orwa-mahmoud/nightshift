@@ -148,7 +148,7 @@ pub fn of_item(site: &Site, label: &str) -> Vec<Observation> {
     let mut found = sorted(&crate::events::read(site).events, label);
     let punch = site
         .path("punch-list")
-        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|p| crate::punch_file::read(&p).ok())
         .unwrap_or_default();
     let id = nightshift_domain::punch::items(&punch)
         .into_iter()

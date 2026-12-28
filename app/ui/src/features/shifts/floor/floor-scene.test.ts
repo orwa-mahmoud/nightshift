@@ -55,8 +55,8 @@ const desk = (id: string, place: number, near = 1, far = 0): StandingDesk => ({ 
 const [LEAD, SHARED] = [desk(LEAD_DESK, 0), desk(ITEM, 1)];
 const CAST: Cast = { figures: [OPUS, GROK], turns: [], seating: { moments: [], places: [{ near: 1, far: 0, contested: false }, { near: 3, far: 2, contested: true }] } };
 const chair = (deskId: string) => ({ deskId, side: "near", index: 0, since: 0 }) as const;
-const opus = (papers: readonly string[]): Actor => ({ reads: false, figureId: OPUS.id, workerId: "coordinator", role: "coordinator", number: null, character: null, coordinates: true, seat: chair(papers[0] ?? LEAD_DESK), papers, asleep: papers.length === 0, waits: false });
-const onBench = (figureId: string): Actor => ({ reads: false, figureId, workerId: null, role: null, number: null, character: null, coordinates: false, seat: null, papers: [], asleep: true, waits: false });
+const opus = (papers: readonly string[]): Actor => ({ reads: false, figureId: OPUS.id, workerId: "coordinator", role: "coordinator", number: null, character: null, coordinates: true, seat: chair(papers[0] ?? LEAD_DESK), papers, asleep: papers.length === 0, waits: false, bandaged: false });
+const onBench = (figureId: string): Actor => ({ reads: false, figureId, workerId: null, role: null, number: null, character: null, coordinates: false, seat: null, papers: [], asleep: true, waits: false, bandaged: false });
 const builds = (figureId: string): Actor => ({ ...onBench(figureId), workerId: `builder-${ITEM}`, role: "builder", seat: chair(ITEM), papers: [ITEM], asleep: false });
 /** Opus has the second item in hand and Grok sleeps on the bench. */
 const ALONE: Stage = { decisionIds: [], notedBy: new Map(), departures: [], papers: [FIRST, { ...SECOND, state: STATION_STATES.working, holders: [OPUS.id] }], actors: [opus([ITEM]), onBench(GROK.id)], desks: [SHARED], paused: false };
@@ -299,6 +299,33 @@ describe("the floor scene", () => {
     expect(scene.busy).toBe(false);
     expect(screens()).toBe(1);
     expect(placeOf("builder-b2").distanceTo(seat)).toBeLessThan(0.05);
+    scene.dispose();
+  });
+
+  it.each([["crashed", true], ["out-of-usage", false]] as const)("bandages the head of a helper that comes back after it left (%s): %s", (reason, bandaged) => {
+    const departure = { id: "left", workerId: "builder-b2", itemId: ITEM, reason, said: null, at: 1, figureId: GROK.id, chair: chair(ITEM), takenBy: null };
+    const left: Stage = { ...HELPED, papers: [FIRST, { ...SECOND, state: STATION_STATES.working, left: { figureId: GROK.id, chair: chair(ITEM) } }], actors: [opus([]), { ...onBench(GROK.id), bandaged }], departures: [departure] };
+    const bandages = (): number => {
+      let seen = 0;
+      rendered.scene?.traverse((node) => { if (node.name === "bandage" && isSeen(node)) seen += 1; });
+      return seen;
+    };
+    const { scene } = open();
+    scene.build(HELPED.papers, CAST, (figure) => figure.name ?? "");
+    scene.show(HELPED, false);
+    nextFrame();
+    scene.show(left, true);
+    nextFrame();
+    expect(bandages()).toBe(0);
+    for (let frame = 0; frame < 1200 && scene.busy; frame += 1) nextFrame();
+    nextFrame();
+    expect(bandages()).toBe(bandaged ? 1 : 0);
+    scene.show(HELPED, false);
+    nextFrame();
+    expect(bandages()).toBe(0);
+    scene.show(left, false);
+    nextFrame();
+    expect(bandages()).toBe(bandaged ? 1 : 0);
     scene.dispose();
   });
 

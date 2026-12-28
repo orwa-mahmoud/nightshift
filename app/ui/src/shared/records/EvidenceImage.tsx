@@ -38,6 +38,10 @@ interface Props {
   readonly label: string;
   /** The file the record names, as the record writes it; left out for a picture no record names. */
   readonly fileName?: string;
+  /** Whether the file's path stands beside the label; if not, it is said only when there is no picture to see. */
+  readonly namesFile?: boolean;
+  /** Which side of a before and after it is, said above the picture in place of a caption under it. */
+  readonly side?: ReactNode;
   /** An image the record may rightly go without: when its file is not there, nothing is wrong. */
   readonly optional?: boolean;
   /** For a picture that is drawn anew while its shift runs: each other number loads it again, and the last one stays until it is there. */
@@ -72,7 +76,7 @@ const Problem = ({ isMissing, onRetry }: Readonly<{ isMissing: boolean; onRetry:
   );
 };
 
-const Frame = ({ src, label, fileName = "", optional = false, version, onOpen, openLabel }: Readonly<Props>) => {
+const Frame = ({ src, label, fileName = "", namesFile = true, side, optional = false, version, onOpen, openLabel }: Readonly<Props>) => {
   const [state, setState] = useState<ImageState>(IMAGE_STATES.loading);
   const [attempt, setAttempt] = useState(0);
   // A picture that was not made yet may be there once its shift has moved on.
@@ -94,6 +98,7 @@ const Frame = ({ src, label, fileName = "", optional = false, version, onOpen, o
   return (
     <Paper withBorder radius="md" p="sm" component="figure" m={0} data-testid="evidence-image" data-state={state}>
       <Stack gap="xs">
+        {side}
         {!broken && (
           <Paper radius="sm" p="xs" bg="white" style={{ overflowX: "auto" }}>
             <Opener onOpen={onOpen} label={openLabel ?? name} isWide>
@@ -113,14 +118,14 @@ const Frame = ({ src, label, fileName = "", optional = false, version, onOpen, o
           </Paper>
         )}
         {broken && <Problem isMissing={isMissing} onRetry={retry} />}
-        <Group component="figcaption" gap="xs" justify="space-between" wrap="nowrap">
+        {(side === undefined || broken) && <Group component="figcaption" gap="xs" justify="space-between" wrap="nowrap">
           <Opener onOpen={broken ? onOpen : undefined} label={openLabel ?? name}>
             <Text size="sm" fw={500} truncate>
               {name}
             </Text>
           </Opener>
-          {fileName !== "" && <PathText path={fileName} size="xs" c="dimmed" />}
-        </Group>
+          {fileName !== "" && (namesFile || broken) && <PathText path={fileName} size="xs" c="dimmed" />}
+        </Group>}
       </Stack>
     </Paper>
   );

@@ -22,7 +22,7 @@ fn plugin() {
 }
 
 fn site(f: &Fixture) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("plans/later/punch-list.md", PLAN);
     f.file("plans/other/punch-list.md", OTHER);
     f.file(
@@ -37,9 +37,11 @@ fn normal(t: &str) -> String {
     let t = Regex::new(r"copied cc33 [a-z0-9]+")
         .expect("compiles")
         .replace_all(t, "copied cc33 <id>");
-    Regex::new(r"Open two\.\*\* <!-- id: [a-z0-9]+ -->\n$")
+    let t = crate::support::item_files_read_as_one(&t);
+    // The copy's own file: `other`'s second item.
+    Regex::new(r"(?s)^(# 3\. Open two\..*\[← [^\n]*theirs-<id>\.md\).*<!-- id: )[a-z0-9]+")
         .expect("compiles")
-        .replace_all(&t, "Open two.** <!-- id: <id> -->\n")
+        .replace_all(&t, "$1<id>")
         .into_owned()
 }
 

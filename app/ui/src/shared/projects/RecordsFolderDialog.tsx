@@ -1,10 +1,11 @@
 import type { ProjectRecords, ProjectSummary, RecordsResponse, RecordsWay } from "@contracts/projects";
 import { PROJECT_STATES, RECORDS_WAYS } from "@contracts/projects";
 import { NAMESPACES } from "@core/constants";
-import { Alert, Button, Code, Group, Radio, Stack, Switch, Text } from "@mantine/core";
+import { Alert, Button, Code, Radio, Stack, Switch, Text } from "@mantine/core";
 import { useFailureText } from "@shared/api/failure";
 import { useClick } from "@shared/catalog/use-click";
 import { Dialog } from "@shared/ui/Dialog";
+import { DialogFooter } from "@shared/ui/DialogFooter";
 import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
@@ -102,7 +103,7 @@ const Changed = ({ answer, change, onClose }: Readonly<{ answer: RecordsResponse
         </Stack>
       </Alert>
       <Lines said={answer.said} />
-      <Group justify="flex-end"><Button onClick={onClose}>{t("actions.close")}</Button></Group>
+      <DialogFooter><Button onClick={onClose}>{t("actions.close")}</Button></DialogFooter>
     </Stack>
   );
 };
@@ -150,12 +151,11 @@ const Change = ({ project, start, onClose }: ChangeProps) => {
         <QueryState isPending={preview.isPending} error={preview.error} hasData={preview.data !== undefined} onRetry={() => void preview.refetch()} {...(preview.error === null ? {} : { failureMessage: failure(preview.error) })}>
           {preview.data !== undefined && <Preview answer={preview.data} change={change} records={records} />}
         </QueryState>
-        {error !== null && !isSaid && <StateView state={{ kind: "failed", message: error }} />}
-        <Group justify="flex-end">
+        <DialogFooter note={error !== null && !isSaid && <StateView state={{ kind: "failed", message: error }} />}>
           <Button variant="default" disabled={busy !== null} onClick={() => { setLooking(false); }}>{tCommon("actions.back")}</Button>
           {preview.data?.able === false && <Button variant="default" loading={preview.isFetching} onClick={() => void preview.refetch()}>{t("migrate.again")}</Button>}
           <Button loading={busy !== null} disabled={preview.data?.able !== true} onClick={() => void make()}>{t(`records.ways.${way}.go`)}</Button>
-        </Group>
+        </DialogFooter>
       </Stack>
     );
   }
@@ -181,9 +181,9 @@ const Change = ({ project, start, onClose }: ChangeProps) => {
         <FolderField label={t(`records.ways.${way}.folder`)} hint={t("records.folderHint")} value={folder} check={check} required autoFocus onChange={setFolder} />
         <Switch label={t("records.share.label")} description={t("records.share.hint")} checked={shareLink} onChange={(event) => { setShareLink(event.currentTarget.checked); }} />
         <Text size="xs" c="dimmed">{t("records.nothingYet")}</Text>
-        <Group justify="flex-end">
+        <DialogFooter>
           <Button type="submit" disabled={change.folder === ""}>{t("records.look")}</Button>
-        </Group>
+        </DialogFooter>
       </Stack>
     </form>
   );

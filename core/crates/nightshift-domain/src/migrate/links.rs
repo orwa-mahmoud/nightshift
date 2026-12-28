@@ -415,7 +415,12 @@ impl Links<'_> {
             return token.to_owned();
         }
         let (path, slash) = path.strip_suffix('/').map_or((path, ""), |p| (p, "/"));
+        let named = |p: &str| p.rsplit('/').next().unwrap_or_default().to_owned();
         let new = match self.lead_plain(path) {
+            // A file's name alone, where the file goes by another now, is a word about it.
+            Some(new) if slash.is_empty() && !path.contains('/') && named(&new) != path => {
+                return token.to_owned()
+            }
             Some(new) => format!("{new}{slash}{frag}"),
             None => return token.to_owned(),
         };

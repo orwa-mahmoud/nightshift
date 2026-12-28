@@ -18,7 +18,7 @@ const LIST: &str = "# Punch List — night\n\n## Shift contract\n\nWork it.\n\n#
 const RULE: &str = "\n---\n\n";
 
 fn site(f: &Fixture, list: &str) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("shifts/night/punch-list.md", list);
     f.file("shifts/night/receipts/03-three-cc33.md", "# 3. Three\n");
     f.file(
@@ -110,7 +110,7 @@ fn tree(root: &Path) -> Vec<(String, String)> {
             let p = e.path();
             if p.is_dir() {
                 stack.push(p);
-            } else {
+            } else if !crate::support::of_a_list(&p) {
                 out.push((
                     p.strip_prefix(root).expect("inside").display().to_string(),
                     std::fs::read_to_string(&p).unwrap_or_default(),
@@ -128,6 +128,7 @@ fn twin(name: &str, list: &str) {
         Fixture::new(&format!("{name}-native")),
     );
     site(&theirs, list);
+    crate::support::as_one_file(&theirs.project.join(".nightshift/shifts/night"));
     site(&ours, list);
     assert_eq!(native(&ours), shell(&theirs), "statuses of {name}");
     let (a, b) = (
@@ -138,6 +139,11 @@ fn twin(name: &str, list: &str) {
         assert_eq!(x, y, "{name}");
     }
     assert_eq!(a.len(), b.len(), "{name}");
+    for folder in ["shifts/night", "archive/g"] {
+        let held =
+            |f: &Fixture| crate::support::list_in(&f.project.join(".nightshift").join(folder));
+        assert_eq!(held(&ours), held(&theirs), "{name}");
+    }
 }
 
 #[test]
@@ -152,7 +158,7 @@ fn filing_matches_the_shell() {
 fn only_missing_filed_review_links_are_flagged() {
     let f = Fixture::new("filed-review-links");
     let log = "shifts/night/inbox/snag-log.md";
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("archive/g/snags.md", "# Filed snags\n");
     f.file(
         log,

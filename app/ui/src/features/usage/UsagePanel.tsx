@@ -1,6 +1,7 @@
 import type { ProjectHistory, UsageTotals } from "@contracts/history";
 import { NAMESPACES } from "@core/constants";
 import { Stack } from "@mantine/core";
+import { useProjectComputerUse } from "@shared/computer-use/project-use";
 import { useFormat } from "@shared/format";
 import { useViewParam } from "@shared/hooks/use-view-param";
 import { HISTORY_COMPUTER_VIEW, HISTORY_VIEW_PARAM, projectShiftPath } from "@shared/project-tabs";
@@ -9,9 +10,8 @@ import { QueryState } from "@shared/ui/QueryState";
 import { StatTile, StatTiles } from "@shared/ui/StatTile";
 import { StateView } from "@shared/ui/StateView";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
-import { IconArrowUpRight, IconClock, IconDeviceDesktopAnalytics, IconListCheck, IconPlayerPause, IconSparkles } from "@tabler/icons-react";
+import { IconArrowUpRight, IconClock, IconDeviceDesktopAnalytics, IconListCheck, IconPlayerPause, IconSparkles, IconChartBar } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
-import { useProjectComputerUse } from "./api";
 import { ComputerShifts } from "./ComputerShifts";
 import { ComputerTiles } from "./ComputerTiles";
 import { UsageBoard } from "./UsageBoard";
@@ -56,13 +56,13 @@ export const UsagePanel = ({ projectId, running = false }: Readonly<{ projectId:
   const nothingUsed = data?.usage.byShift.length === 0;
   // A first shift that has only just begun can have figures of the computer before anything else.
   const undecided = nothingUsed && computer.isPending;
-  const board = (title: string, nameHeader: string, unnamed: string, entries: readonly UsageEntry[]) =>
-    entries.length === 0 ? <StateView state={{ kind: "empty", message: t("noUsage") }} /> : <UsageBoard title={title} nameHeader={nameHeader} unnamed={unnamed} entries={entries} />;
+  const board = (title: string, unnamed: string, entries: readonly UsageEntry[]) =>
+    entries.length === 0 ? <StateView state={{ kind: "empty", message: t("noUsage") }} /> : <UsageBoard key={view} tableId={`usage-${view}-${projectId}`} title={title} unnamed={unnamed} entries={entries} />;
   if (nothingUsed && !undecided && (computer.data?.shifts.length ?? 0) === 0) {
     return (
       <Stack gap="lg">
         <ViewSwitch label={t("title")} value={view} onChange={show} options={views.map((value) => ({ value, label: t(`views.${value}`), icon: icons[value] }))} />
-        <StateView state={{ kind: "empty", message: t("nothingYet") }} />
+        <StateView state={{ kind: "empty", icon: IconChartBar, title: t("nothingYetTitle"), message: t("nothingYet") }} />
       </Stack>
     );
   }
@@ -72,8 +72,8 @@ export const UsagePanel = ({ projectId, running = false }: Readonly<{ projectId:
         <Stack gap="lg">
           <ViewSwitch label={t("title")} value={view} onChange={show} options={views.map((value) => ({ value, label: t(`views.${value}`), icon: icons[value] }))} />
           {view === VIEWS.computer ? computer.data != null && <ComputerTiles use={computer.data} running={running} /> : <UsageTiles total={data.usage.total} />}
-          {view === VIEWS.time && board(t("board.shifts"), t("board.shift"), t("unnamed"), shiftEntries(data))}
-          {view === VIEWS.models && board(t("board.models"), t("board.model"), t("modelNotRecorded"), modelEntries(data.usage.byModel))}
+          {view === VIEWS.time && board(t("board.shifts"), t("unnamed"), shiftEntries(data))}
+          {view === VIEWS.models && board(t("board.models"), t("modelNotRecorded"), modelEntries(data.usage.byModel))}
           {view === VIEWS.computer && (
             <QueryState isPending={computer.isPending} error={computer.error} hasData={computer.data !== undefined} onRetry={() => void computer.refetch()}>
               {computer.data != null && <ComputerShifts projectId={projectId} use={computer.data} />}

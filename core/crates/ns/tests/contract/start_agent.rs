@@ -19,7 +19,7 @@ fn normal(t: &str) -> String {
 }
 
 fn site(f: &Fixture) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     f.file("rules.json", &TEMPLATE.replacen('{', "{\n  \"agents\": {\"custom\": {\"echoer\": {\"command\": \"echo {prompt} {workdir}\"}}},", 1));
     f.file("shifts/night/punch-list.md", "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n- [x] **2. Two.** <!-- id: bb22 -->\n");
     f.file("shifts/night/runtime/.shift-armed", "");
@@ -40,8 +40,9 @@ fn an_item_added_in_the_shift_gets_the_id_an_agent_is_started_by() {
     let f = Fixture::new("start-agent-added");
     site(&f);
     let list = f.project.join(".nightshift/shifts/night/punch-list.md");
-    let text = std::fs::read_to_string(&list).expect("the list");
-    std::fs::write(&list, format!("{text}- [ ] **Water the roses**\n")).expect("the added item");
+    let text = crate::support::read_record(&list).expect("the list");
+    crate::support::write_record(&list, format!("{text}- [ ] **Water the roses**\n"))
+        .expect("the added item");
     let (out, _, code) = ns_with(
         &f,
         &[
@@ -54,7 +55,7 @@ fn an_item_added_in_the_shift_gets_the_id_an_agent_is_started_by() {
         &[],
     );
     assert_eq!(code, 1, "{out}");
-    let now = std::fs::read_to_string(&list).expect("the list");
+    let now = crate::support::read_record(&list).expect("the list");
     let line = now.lines().last().expect("the added item");
     let id = nightshift_domain::punch::item_id(line);
     assert!(!id.is_empty(), "{now}");

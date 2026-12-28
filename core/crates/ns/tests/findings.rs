@@ -5,6 +5,8 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+mod lists;
+
 struct Place {
     root: PathBuf,
 }
@@ -30,7 +32,7 @@ impl Place {
             writeln!(log, "- Closed number {n} · seen · {end} · 2026-12-01").unwrap();
         }
         log.push_str("- The lamp of item 2 flickers · see [the log](../receipts/02-lamp-bb22.md) · 2026-12-10\n- A door sticks · only at night · 2026-12-11\n");
-        place.file("state-version", "4\n");
+        place.file("state-version", "5\n");
         place.file("shifts/night/inbox/snag-log.md", &log);
         place.file("shifts/night/punch-list.md", "# Punch List — night\n\n## Items\n\n- [x] **1. Paint.** <!-- id: aa11 -->\n- [ ] **2. Fix the lamp.** <!-- id: bb22 -->\n");
         place.file(
@@ -50,11 +52,11 @@ impl Place {
 
     fn file(&self, rel: &str, text: &str) {
         std::fs::create_dir_all(self.at(rel).parent().unwrap()).unwrap();
-        std::fs::write(self.at(rel), text).unwrap();
+        lists::write_record(self.at(rel), text).unwrap();
     }
 
     fn read(&self, rel: &str) -> String {
-        std::fs::read_to_string(self.at(rel)).unwrap()
+        lists::read_record(self.at(rel)).unwrap()
     }
 
     fn command(&self, args: &[&str]) -> Command {
@@ -148,7 +150,7 @@ fn a_finding_closed_into_a_plan_links_the_item_that_holds_it() {
     let log = place.read("shifts/night/inbox/snag-log.md");
     assert!(
         log.contains(
-            "· answered: moved to the plan night, [item bb22](../punch-list.md#bb22) · 20"
+            "· answered: moved to the plan night, [item bb22](../items/02-fix-the-lamp-bb22.md) · 20"
         ),
         "{log}"
     );

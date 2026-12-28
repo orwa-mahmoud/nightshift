@@ -1,11 +1,12 @@
 import type { ScheduleSummary } from "@contracts/schedules";
 import { MODEL_ROLES } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
-import { Button, Group, Stack } from "@mantine/core";
+import { Button, Stack } from "@mantine/core";
 import { AGENT_FLAGS, useSeatOffer } from "@shared/agents/use-seat-offer";
 import { useClick } from "@shared/catalog/use-click";
 import { ConfirmDialog } from "@shared/ui/ConfirmButton";
 import { Dialog } from "@shared/ui/Dialog";
+import { DialogFooter } from "@shared/ui/DialogFooter";
 import { useHeldWords } from "@shared/ui/held-words";
 import { StateView } from "@shared/ui/StateView";
 import { useEffect, useRef, useState } from "react";
@@ -80,12 +81,11 @@ export const ScheduleDialogForm = ({ opened, onClose, preset = null, schedule = 
             <WhenFields values={values} problems={problems} onChange={change} />
             <WhatFields {...part} />
             <MoreFields {...part} offer={offer} opened={more} onToggle={() => { setMore((value) => !value); }} />
-            {error !== null && <StateView state={{ kind: "failed", message: error }} />}
-            <Group justify="flex-end">
+            <DialogFooter note={error !== null && <StateView state={{ kind: "failed", message: error }} />}>
               <Button type="submit" loading={busy !== null}>
                 {t(schedule === null ? "form.save" : "form.saveChanges")}
               </Button>
-            </Group>
+            </DialogFooter>
           </Stack>
         </form>
       </Dialog>

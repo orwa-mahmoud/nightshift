@@ -49,7 +49,6 @@
     "templates": "它的模板",
     "versions": "版本"
   },
-  "counts": "已损坏 {{broken}} · 需要留意 {{attention}} · 正常 {{works}}",
   "allWorks": "检查的项目全部正常。",
   "ofComputer": "这台计算机上的智能体（{{count}}）",
   "ofComputerHint": "每个项目都一样。“健康状况”页面会一次显示所有项目的情况。",
@@ -138,7 +137,7 @@
       "preflightNoGaps": "今晚的策略授予了未完成条目所需的全部权限。",
       "preflightGaps": "策略未授予的权限：{{gaps}}。",
       "noShift": "项目中没有班次。",
-      "punchListMissing": "任务清单 punch-list.md 不存在。",
+      "punchListMissing": "任务清单 contract.md 不存在。",
       "punchList": "任务清单：未完成 {{open}}，已完成 {{ticked}}。",
       "punchListStopped": "任务清单：未完成 {{open}}，已完成 {{ticked}}，到达上限而停止 {{stopped}}。",
       "receiptsOff": "此项目已关闭回执。",
@@ -377,7 +376,7 @@
       "deadlineDiffers": "在再次启动班次之前，让截止时间文件与策略一致。Doctor 两者都不会改。",
       "clockOutDue": "向 Nightshift 查询状态，或开始，让看守能为班次收班。",
       "doneNotEnded": "它的智能体会在下一步结束它。如果它的智能体已经不在，重新开始班次，它就会结束。",
-      "inheritsContract": "在规划下一个班次之前，检查 punch-list.md 的约定和检查。Archive 会归档已完成条目，但从不重置它们。",
+      "inheritsContract": "在规划下一个班次之前，检查 contract.md 的约定和检查。Archive 会归档已完成条目，但从不重置它们。",
       "stopPending": "运行 {{command}} --project {{path}} 立即停止；单独的 STOP 文件会等待下一次停止。不要手动删除 STOP。",
       "toldToStop": "无需任何操作。如要立即停止，请在班次页面上停止。",
       "stopLeftover": "需要时开始新班次即可；开始会清除旧的停工指令。",
@@ -613,7 +612,6 @@
       "path": "你电脑上的路径",
       "conversations_other": "{{count}} 个对话",
       "choose": "清理 {{path}}",
-      "all": "全选（{{count}} 个）",
       "clean": "清理所选",
       "cleaned": "已清理。提交这些文件，即可共享它们现在的内容。",
       "fixed": {
@@ -916,6 +914,7 @@
     "failed": "以下内容无法删除：",
     "nothing": "什么都没有清除。"
   },
+  "notSetUpTitle": "还差一步",
   "notSetUp": "这个项目还没有设置。",
   "setUp": "设置项目",
   "unread": "无法读取这个项目的健康状况。请重试；如果仍然如此，可能是无法访问项目的文件夹。"

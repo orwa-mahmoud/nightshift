@@ -22,7 +22,7 @@ pub struct Trees {
 impl Trees {
     pub fn new(name: &str) -> Self {
         let fixture = Fixture::new(name);
-        fixture.file("state-version", "4\n");
+        fixture.file("state-version", "5\n");
         let plugin = fixture.project.join("plugin");
         let user = fixture.project.join("user-config");
         fs::create_dir_all(plugin.join("skills/nightshift/references/compose/gates"))
@@ -36,7 +36,7 @@ impl Trees {
 
     fn write(path: &Path, text: &str) {
         fs::create_dir_all(path.parent().expect("a file has a folder")).expect("the folder");
-        fs::write(path, text).expect("the file is written");
+        crate::support::write_record(path, text).expect("the file is written");
     }
 
     pub fn shipped(&self, rel: &str, text: &str) {
@@ -278,7 +278,7 @@ fn migrate_state_moves_a_top_level_gate_into_its_folder_and_names_one_it_cannot_
     assert_eq!(code, 0, "{out}{err}");
     let moved = t.project_gates().join("languages/php/general.md");
     assert_eq!(
-        fs::read_to_string(&moved).expect("the gate moved"),
+        crate::support::read_record(&moved).expect("the gate moved"),
         format!("# PHP — the team's{GATE}")
     );
     assert!(!t.project_gates().join("php.md").exists());

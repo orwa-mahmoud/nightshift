@@ -1,12 +1,9 @@
 {
   "table": "シフト",
   "columns": {
-    "title": "シフト",
     "state": "状態",
     "items": "項目",
     "waiting": "回答待ち",
-    "started": "開始日時",
-    "lastActive": "最終作業",
     "working": "作業",
     "tokens": "トークン",
     "models": "モデル",
@@ -23,6 +20,7 @@
     "gone": "作業者なし"
   },
   "item": {
+    "notStarted": "未着手",
     "open": "未完了",
     "ticked": "完了",
     "stopped": "停止",
@@ -30,12 +28,67 @@
     "moved": "下書きへ移動済み",
     "since": "{{time}} から"
   },
+  "itemView": {
+    "who": "担当",
+    "list": "計画の各部分",
+    "forAll": "シフトの全項目に共通",
+    "candidates": "候補",
+    "times": "{{count}} × {{agent}}",
+    "you": "あなた",
+    "pace": "{{count}} 件、{{pace}}",
+    "done": "完了の条件",
+    "setup": "作業の進め方",
+    "titleOnly": "リストにはこの項目のタイトルしかありません。"
+  },
+  "itemWindow": {
+    "label": "この項目について",
+    "tabs": {
+      "plan": "計画",
+      "receipt": "レシート",
+      "evidence": "証拠",
+      "review": "レビュー",
+      "decisions": "判断",
+      "findings": "指摘",
+      "ran": "実行したコマンド",
+      "usage": "使用量"
+    },
+    "evidence": {
+      "notAsked": "この項目には証拠が求められていません。",
+      "notYet": "この項目には証拠が求められています。まだ追加されていません。",
+      "missing": "この項目には証拠が求められていましたが、追加されていません。",
+      "lacking": "この項目に求められた証拠の一部がありません。"
+    },
+    "none": {
+      "review": "この項目をレビューまたは判定したエージェントはほかにいません。",
+      "decisions": "この項目で生じた判断はありません。",
+      "findings": "この項目に触れた指摘はありません。",
+      "ran": "この項目のコマンドの記録はありません。",
+      "usage": "この項目の時間とトークンの記録はありません。"
+    }
+  },
+  "itemReviews": {
+    "review": "レビュー {{number}}",
+    "serious": "重大",
+    "minor": "軽微",
+    "fixedIn": "修正済み（レビュー {{number}} で確認）",
+    "setAside": "コーディネーターがそのままにしました: {{why}}",
+    "closed": "完了",
+    "open": "未対応",
+    "noVerdict": "まだ判定なし",
+    "verdicts": {
+      "approved": "承認",
+      "changes-requested": "修正依頼"
+    },
+    "nothingFound": "レビュアーは直すべき点を見つけませんでした。",
+    "page": "レビュー全文を読む"
+  },
   "itemCount": "{{total}} 件中 {{ticked}} 件完了",
   "notFiled": "未アーカイブ",
   "notEnded": "まだ終了されていません",
-  "timeAndTokens": "作業 {{time}} · {{tokens}} トークン",
-  "timeNoTokens": "作業 {{time}} · トークン未記録",
-  "empty": "このプロジェクトにはまだシフトがありません。計画を開始すると、そのシフトがここに出ます。",
+  "duration": "所要時間",
+  "agentsWorked": "エージェントの作業時間",
+  "emptyTitle": "最初のシフトを始めましょう",
+  "empty": "計画を選んで開始してください。作業の様子はここで見られます。",
   "sections": {
     "items": "項目",
     "receipts": "レシート",
@@ -89,8 +142,6 @@
   },
   "archived": "アーカイブ済み",
   "filed": "{{date}} にアーカイブ",
-  "startedOn": "{{date}} に開始",
-  "lastActiveOn": "最終作業 {{date}}",
   "none": "なし",
   "floor": {
     "word": "フロア",
@@ -320,14 +371,19 @@
     "noTime": "記録なし",
     "noAgent": "まだどのエージェントも作業していません。",
     "noAgentRecorded": "エージェントの作業記録はありません。",
-    "startToFinish": "開始から終了まで"
+    "startToFinish": "開始から終了まで",
+    "agent": "エージェント"
   },
-  "meta": {
-    "decisions_other": "{{count}} 件中 {{answered}} 件の判断に回答済み",
+  "facts": {
+    "when": "期間",
     "branch": "ブランチ",
     "branchDefault": "既定の名前",
-    "watchman": "監視役が付いています: {{agent}} が止まると再開し、{{minutes}} 分ごとに確認します",
-    "watchmanOff": "監視役は設定でオフになっています"
+    "watchman": "監視役",
+    "watchmanOn": "オン、{{minutes}} 分ごとに確認",
+    "watchmanDoes": "{{agent}} が止まると再開します",
+    "watchmanOff": "設定でオフ",
+    "answered": "{{total}} 件中 {{answered}} 件に回答済み",
+    "noDate": "日付の記録なし"
   },
   "tabs": {
     "timeline": "タイムライン",
@@ -346,7 +402,8 @@
     "ended": "終了 {{when}}",
     "soFar": "これまでの {{time}}",
     "usage": "{{tokens}} トークン",
-    "page": "ページ"
+    "page": "ページ",
+    "evidence": "証拠: {{names}}"
   },
   "findingCard": {
     "open": "未対応",
@@ -354,7 +411,6 @@
   },
   "listColumns": {
     "number": "番号",
-    "title": "題名",
     "item": "項目",
     "state": "状態",
     "who": "担当",
@@ -363,10 +419,8 @@
     "ended": "終了",
     "time": "時間",
     "usage": "使用量",
-    "finding": "指摘",
     "evidence": "根拠",
-    "settled": "結果",
-    "day": "日付"
+    "settled": "結果"
   },
   "noDecisions": "このシフトで保留された判断はありません。",
   "decisionMissing": "この判断の記録が見つかりません。移動または削除された可能性があります。",
@@ -393,7 +447,8 @@
       "gates": "ゲートの結果",
       "sessions": "時間とトークン",
       "ran": "実行したコマンド",
-      "criteria": "完了の条件"
+      "criteria": "完了の条件",
+      "list": "レシートの各部分"
     },
     "evidence": {
       "before": "前",
@@ -406,13 +461,10 @@
       "previous": "前へ",
       "next": "次へ",
       "place": "{{total}} 件中 {{position}} 件目",
-      "pair": "前と後",
       "zoomIn": "拡大",
       "zoomOut": "縮小",
       "zoomReset": "拡大を戻す",
-      "empty": "このシフトには表示できる画像も動画もありません。",
-      "reading": "証拠を読み込んでいます…",
-      "unread": "読み取れなかったレシートがあるため、その証拠はここに表示されていません。"
+      "empty": "このシフトには表示できる画像も動画もありません。"
     },
     "ran": {
       "show": "実行したものを表示",
@@ -446,7 +498,8 @@
       "met": "達成",
       "not-met": "未達成",
       "not-checked": "未確認",
-      "numbered": "基準 {{number}}"
+      "numbered": "基準 {{number}}",
+      "metOf": "{{total}} 件中 {{met}} 件達成"
     },
     "ended": {
       "ticked": "完了",
@@ -674,6 +727,7 @@
     "ended": "終了",
     "not-armed": "未開始"
   },
+  "emptyArchivedTitle": "すべて片付いています",
   "emptyArchived": "このプロジェクトのシフトはすべてアーカイブにあります。",
   "openArchive": "アーカイブを開く",
   "gone": {
@@ -749,7 +803,8 @@
   },
   "archive": {
     "table": "アーカイブ済みのシフト",
-    "empty": "アーカイブ済みのシフトはまだありません。完了したシフトは、アーカイブすると記録と一緒にここに入ります。",
+    "emptyTitle": "終わった仕事はここに残ります",
+    "empty": "完了したシフトをアーカイブすると、すべての記録と一緒にここに残ります。",
     "summaryOnly": "記録は削除済み",
     "recordsGone": "このシフト自身の記録はもうありません。この要約は、履歴の索引に残っている内容です。",
     "noDay": "アーカイブ日の記録なし",
@@ -788,7 +843,10 @@
     "decisions": "未決の判断。プロジェクトで未決のまま残すか、今回答してください:",
     "keep": "プロジェクトで未決のまま残す",
     "answer": "今回答する",
-    "chooseFirst": "すべての項目と判断を選ぶと、アーカイブできます。",
+    "allToDrafts": "すべて下書きへ移す",
+    "keepAll": "すべてプロジェクトで未決のまま残す",
+    "left": "未選択: {{all}} 件中 {{number}} 件。",
+    "kept": "プロジェクトで未決のまま残る判断: {{number}} 件。",
     "choices": "未完了の作業",
     "findings": "未解決の指摘（{{number}}）は、プロジェクトの指摘へ移ります。",
     "nothingOpen": "未完了のものはありません。そのままアーカイブへ移ります。",

@@ -22,7 +22,7 @@ const useStopWords = (projectId: string, shift: ShiftDetail, work: AtWork) => {
   const { who } = useAgentPlace(projectId, shift);
   const counts = useRoleCounts();
   if (shift.role !== AGENT_ROLES.coordinator) return { label: t("actions.stopAgent"), title: t("actions.stopAgentTitle", { who }), body: t("actions.stopAgentBody") };
-  const others = headcount(work) === 0 ? [] : [t("actions.stopsWith", { agents: counts(work) })];
+  const others = headcount(work) === 0 ? [] : [t("actions.stopsWith", { agents: counts(work).join(" · ") })];
   return { label: t("actions.stop"), title: t("actions.stopTitle", { title: plainWords(shift.title) }), body: [t(isUnended(shift) ? "actions.stopClosedBody" : "actions.stopBody"), ...others].join(" ") };
 };
 

@@ -22,7 +22,7 @@ fn receipt(work: &str, tokens: Option<(u64, u64)>) -> String {
 }
 
 fn site(f: &Fixture, n: usize) {
-    f.file("state-version", "4\n");
+    f.file("state-version", "5\n");
     let mut list = String::from("## Items\n\n");
     for i in 1..=n {
         nightshift_domain::put!(list, "- [x] **{i}. Item {i}.** <!-- id: a{i:03} -->\n");
