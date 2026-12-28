@@ -15,6 +15,7 @@ mod shifts;
 use std::collections::BTreeSet;
 use std::fs;
 
+use nightshift_domain::archive::links;
 use nightshift_domain::fits::OLDER_RECORD;
 use nightshift_domain::inbox;
 use nightshift_domain::layout::LAYOUT_VERSION;
@@ -222,13 +223,15 @@ fn entries(site: &Site) -> Result<Vec<Older>, String> {
 
 impl Older {
     /// What a command names it by: its file, and for an entry of the notebook a digest of its
-    /// text, which no longer names it once the entry is edited.
+    /// words, which no longer names it once the entry is edited. Where its links point is no part of
+    /// the name, since a migration points them at the new place of a record.
     #[must_use]
     pub fn name(&self) -> String {
         match self.place {
             Place::Record => self.file.clone(),
             Place::Entry { .. } => {
-                let digest = digest_bytes(self.text.trim_end().as_bytes());
+                let words = links(&self.text, |_| String::new());
+                let digest = digest_bytes(words.trim_end().as_bytes());
                 format!("{}#{}", self.file, &digest[..ENTRY_DIGITS])
             }
         }

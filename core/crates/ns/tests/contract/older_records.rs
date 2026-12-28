@@ -335,12 +335,16 @@ fn left_to_the_team(team: &Fixture, repository: &Path) {
     let entry = format!(
         "staging/plan-record.md#{}",
         &nightshift_domain::punch::digest_bytes(
-            book()
-                .split("---\n\n")
-                .nth(1)
-                .and_then(|t| t.split("\n\n").next())
-                .expect("the first entry")
-                .as_bytes()
+            nightshift_domain::archive::links(
+                book()
+                    .split("---\n\n")
+                    .nth(1)
+                    .and_then(|t| t.split("\n\n").next())
+                    .expect("the first entry"),
+                |_| String::new(),
+            )
+            .trim_end()
+            .as_bytes()
         )[..8]
     );
     for name in ["staging/records/night.md", entry.as_str()] {
@@ -651,6 +655,42 @@ fn a_migration_moves_a_started_plans_record_and_names_the_rest() {
         assert!(out.contains("nothing to do"), "{out}");
         assert_eq!(all(&f), after);
     }
+}
+
+/// The command an apply prints for an entry files it afterwards, though the apply itself pointed the
+/// entry's link at the new place of the shift's list.
+#[test]
+fn the_command_a_migration_offers_still_names_the_entry_after_it() {
+    let f = Fixture::new("older-offered");
+    f.file("state-version", "4\n");
+    f.file("rules.json", "{}\n");
+    let night = state(&f).join("archive/night");
+    fs::create_dir_all(&night).expect("a filed shift");
+    fs::write(night.join(".shift-id"), "abcdef0123456789\n").expect("its id");
+    fs::write(
+        night.join("punch-list.md"),
+        "# Punch List — Night\n\n## Items\n\n- [x] **1. One** <!-- id: aa11 -->\n",
+    )
+    .expect("the one file");
+    f.file(
+        "staging/plan-record.md",
+        "# Plan Record\n\n---\n\n- **Night tools** · merged into [Night](../archive/night/punch-list.md).\n",
+    );
+    let (out, code) = ns(&f, &["migrate-state", "--apply"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        read(&f, "staging/plan-record.md").contains("(../archive/night/contract.md)"),
+        "{out}"
+    );
+    let line = out
+        .lines()
+        .find(|l| l.contains("\"Night tools\"") && l.contains("--file"))
+        .unwrap_or_else(|| panic!("the entry is named: {out}"));
+    let command = offered(line);
+    let args: Vec<&str> = command.iter().map(String::as_str).collect();
+    let (said, code) = repair(&f, &args);
+    assert_eq!(code, 0, "{said}");
+    assert!(read(&f, "archive/night/discussion.md").contains("**Night tools**"));
 }
 
 /// The last line an apply ends with, on a project where it has no record to move.
