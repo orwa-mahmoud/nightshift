@@ -227,6 +227,11 @@ const PlacedTools = <TRow,>({ link, place, children }: Readonly<{ link: TableLin
   );
 };
 
+/** Draws a row as its card, which opens the row where the list opens its rows. */
+const openableCard = <TRow,>(card: (row: TRow) => ReactNode, onRowClick: Props<TRow>["onRowClick"]) => (row: TRow): ReactNode => (
+  <OpenableCard onOpen={onRowClick === undefined ? undefined : () => { onRowClick(row); }}>{card(row)}</OpenableCard>
+);
+
 /** The ways through a list whose rows come in pages. */
 const Pager = ({ pages: { defaultLimit, total, ...pages }, labels }: Readonly<{ pages: ReturnType<typeof usePagination>; labels: TableLabels | undefined }>) => (
   <Paper className={classes.pager} px="md" py="xs" data-testid="list-pager">
@@ -273,7 +278,7 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
   // A card opens through its own title button, so every card is a Tab stop; the table's rows keep its row press.
   const cardsShown = card !== undefined && layouts.mode === CARDS;
   const rowPress = onRowClick === undefined || cardsShown ? {} : { onRowClick: (row: TRow) => { if (!isCopying()) onRowClick(row); } };
-  const renderCard = card === undefined ? undefined : (row: TRow) => <OpenableCard onOpen={onRowClick === undefined ? undefined : () => { onRowClick(row); }}>{card(row)}</OpenableCard>;
+  const renderCard = card === undefined ? undefined : openableCard(card, onRowClick);
   const listTools = <ListTools link={link} keys={filterKeys} filters={narrowed.filters} highestFirst={highestFirst} layouts={layouts} choice={choice} />;
   return (
     <Stack gap="sm">

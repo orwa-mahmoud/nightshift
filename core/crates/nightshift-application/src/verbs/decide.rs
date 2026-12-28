@@ -164,10 +164,11 @@ fn give(c: &Call) -> Result<(), u8> {
         return Err(code);
     }
     let note = kept(&site, &file, &c.note);
-    if status == ask::PUT_OFF {
-        if let Some(draft) = put_off(&site, &text, &c.id) {
-            return put_off_again((site, &ns, &file), &text, c, (draft, &note), lock);
-        }
+    let waiting = (status == ask::PUT_OFF)
+        .then(|| put_off(&site, &text, &c.id))
+        .flatten();
+    if let Some(draft) = waiting {
+        return put_off_again((site, &ns, &file), &text, c, (draft, &note), lock);
     }
     let card = Card::of(&text);
     let title = title_of(&text, &c.id);

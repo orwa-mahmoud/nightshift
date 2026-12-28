@@ -1,4 +1,4 @@
-import { Paper, Text, type TextProps, UnstyledButton } from "@mantine/core";
+import { Box, Paper, Text, type TextProps, UnstyledButton } from "@mantine/core";
 import { createContext, type ReactNode, useContext } from "react";
 import { classNames } from "@core/class-names";
 import surfaces from "../ui/surfaces.module.css";
@@ -10,20 +10,18 @@ const CardOpen = createContext<(() => void) | null>(null);
 
 /**
  * A card of a list that opens its row. A press anywhere on it opens the row, and its title is the
- * button the keyboard reaches, as one Tab stop. The card's own controls keep their own behaviour,
+ * button the keyboard reaches, as one Tab stop: the surface is no control of its own. The card's own controls keep their own behaviour,
  * and its words can be selected and copied.
  */
 export const OpenableCard = ({ onOpen, children }: Readonly<{ onOpen: (() => void) | undefined; children: ReactNode }>) => (
   <CardOpen.Provider value={onOpen ?? null}>
-    // The press on the surface repeats what the title's button does, so it is no control of its own.
-    <div
-      role="presentation"
+    <Box
       className={classes.cardBody}
       data-opens={onOpen !== undefined}
       onClick={(event) => { if (pressesCard(event.currentTarget, event.target)) onOpen?.(); }}
     >
       {children}
-    </div>
+    </Box>
   </CardOpen.Provider>
 );
 

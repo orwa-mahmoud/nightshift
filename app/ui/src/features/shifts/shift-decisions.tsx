@@ -219,6 +219,7 @@ export const ShiftDecisionCards = ({ projectId, found, only, empty, onOpen, onFu
     );
   /** What a press on a row's card opens; nothing for a decision whose record is missing. */
   const openOf = (row: DecisionRow) => (row.kind === "decision" ? () => { onOpen(row.decision); } : undefined);
+  const layoutChange = onLayout === undefined ? {} : { onLayout };
   const list =
     layout === undefined ? (
       <CardGrid wide>
@@ -241,7 +242,7 @@ export const ShiftDecisionCards = ({ projectId, found, only, empty, onOpen, onFu
         card={card}
         toolsIn="list"
         layout={layout}
-        {...(onLayout === undefined ? {} : { onLayout })}
+        {...layoutChange}
       />
     );
   return (

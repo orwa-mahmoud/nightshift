@@ -114,7 +114,7 @@ const FromReceipt = ({ item, records: { receipt, parts }, without, children }: R
     </QueryState>
   );
 
-const PlanTab = ({ item, from: { projectId, shift, timeline } }: TabProps) => <ItemView projectId={projectId} shift={shift} item={item} timeline={timeline} />;
+const PlanTab = ({ item, from: { projectId, shift, timeline } }: Omit<TabProps, "records">) => <ItemView projectId={projectId} shift={shift} item={item} timeline={timeline} />;
 
 const ReceiptTab = ({ item, from: { projectId, shift, onOpenReceipt }, records }: TabProps) => (
   <FromReceipt item={item} records={records} without={<Nothing tab={ITEM_TABS.receipt} />}>
@@ -130,13 +130,13 @@ const EvidenceTab = ({ item, from: { projectId, shift }, records }: TabProps) =>
 const ReviewTab = ({ item, from: { projectId, shift }, records: { review } }: TabProps) =>
   review.reviews.length === 0 && review.competition === undefined ? <Nothing tab={ITEM_TABS.review} /> : <ItemReviews projectId={projectId} shift={shift} item={item} />;
 
-const DecisionsTab = ({ from: { projectId, decisions, onOpenDecision, onFullDecision }, records: { decisionIds } }: TabProps) => {
+const DecisionsTab = ({ from: { projectId, decisions, onOpenDecision, onFullDecision }, records: { decisionIds } }: Omit<TabProps, "item">) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   if (decisionIds.size === 0) return <Nothing tab={ITEM_TABS.decisions} />;
   return <ShiftDecisionCards projectId={projectId} found={decisions} only={decisionIds} empty={t("itemWindow.none.decisions")} onOpen={onOpenDecision} onFull={onFullDecision} />;
 };
 
-const FindingsTab = ({ from: { projectId, shift }, records: { findings } }: TabProps) =>
+const FindingsTab = ({ from: { projectId, shift }, records: { findings } }: Omit<TabProps, "item">) =>
   findings.length === 0 ? <Nothing tab={ITEM_TABS.findings} /> : <Snags projectId={projectId} shift={shift} only={findings} />;
 
 /** The checks the runtime recorded, then the commands the item's receipt holds. */
@@ -163,7 +163,7 @@ const RanTab = ({ item, from: { projectId, shift }, records }: TabProps) => {
   );
 };
 
-const UsageTab = ({ item, records }: TabProps) => {
+const UsageTab = ({ item, records }: Omit<TabProps, "from">) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const { parts, context } = records;
   const nothing = <Nothing tab={ITEM_TABS.usage} />;
