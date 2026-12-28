@@ -1,3 +1,4 @@
+import { placeOf, useHostName } from "../agents/use-host-name";
 import type { ItemState, ReceiptDocument, ShiftDetail } from "@contracts/shifts";
 import { EVIDENCE_KINDS, FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS, SHIFT_STATES } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
@@ -63,7 +64,7 @@ interface Props {
 /** The receipt's header: which item it is, how it stands, when and how long, and who worked it. */
 const Header = ({ parts, projectId, receipt, shift }: Readonly<{ parts: ReceiptParts } & Pick<Props, "projectId" | "receipt" | "shift">>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
-  const { t: tAgents } = useTranslation(NAMESPACES.agents);
+  const hostName = useHostName();
   const format = useFormat();
   const item = shift?.items.find((candidate) => candidate.id === receipt.itemId);
   const number = item?.number ?? parts.number;
@@ -71,12 +72,9 @@ const Header = ({ parts, projectId, receipt, shift }: Readonly<{ parts: ReceiptP
   const paused = parts.sessions.reduce((sum, session) => sum + session.pausedSeconds, 0);
   const start = parts.sessions.length === 0 ? null : Math.min(...parts.sessions.map((session) => session.start));
   const end = parts.sessions.length === 0 ? null : Math.max(...parts.sessions.map((session) => session.end));
-  const workers = [...new Map(parts.sessions.filter((session) => session.host !== null).map((session) => [`${session.host ?? ""}/${session.model ?? ""}`, session])).values()];
-  const worker = (session: ReceiptSession): string => {
-    const host = session.host ?? "";
-    const hostName = tAgents(`hosts.${host}`, { defaultValue: host });
-    return `${hostName} · ${modelNameOf(session.model ?? "") ?? t("modelNotRecorded")}`;
-  };
+  const placeIn = (session: ReceiptSession): string => placeOf({ ...session, host: session.host ?? "" });
+  const workers = [...new Map(parts.sessions.filter((session) => session.host !== null).map((session) => [`${placeIn(session)}/${session.model ?? ""}`, session])).values()];
+  const worker = (session: ReceiptSession): string => `${hostName(placeIn(session))} · ${modelNameOf(session.model ?? "") ?? t("modelNotRecorded")}`;
   return (
     <Paper withBorder radius="md" p="md" data-part="header" component="header">
       <Stack gap="sm">

@@ -282,7 +282,8 @@ Review: claude
 Fallback: claude; antigravity
 ```
 
-Start it with `ns start-shift --plan <name> --host codex --background`. An item's own lines replace these
+`claude/work` names one account or key of an agent, and the shift moves to it only when its Fallback line
+names it. Start it with `ns start-shift --plan <name> --host codex --background`. An item's own lines replace these
 for that item. The project's defaults, read when no line says otherwise, are the `agents` block of the
 rules: `ns agents` prints them, and `ns agents --role builder --host cursor --model some-id` sets one while
 no shift is armed. [Owner knobs](https://github.com/orwa-mahmoud/nightshift/blob/main/docs/knobs.md#workers)

@@ -707,12 +707,13 @@ is a filled example.
 | Key | Default | What it records |
 |---|---|---|
 | `host` | `""` | One of `claude`, `codex`, `cursor`, `antigravity`; for a Builder and a Reviewer also a name under `agents.custom`, with `model` and `effort` left empty |
+| `connection` | `""` | One of the host's connections, such as a second account; empty is its default one |
 | `model` | `""` | A model id from `ns hosts` for that host |
 | `effort` | `""` | An effort, in that host's own spelling |
 | `fallback` | `[]` | Later choices, in order. Each entry has its own `host`, `model` and `effort` |
 
 `agents.coordinator` is the role the resolved table shows for the shift. `ns start-shift` starts the
-host its own `--host` names; `--model` and `--effort` there apply to the headless agent
+host its own `--host` names, with one of its connections as `claude/work`; `--model` and `--effort` there apply to the headless agent
 `--background` starts. The watchman reads `agents.coordinator.fallback` when that host cannot
 continue, walks it forward, and starts the next entry. An entry with an empty host, or a host other
 than the four names, is skipped. When the host that owns the shift is absent from the list, the

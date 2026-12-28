@@ -5,9 +5,10 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::agent_identity::Seat;
 use crate::carry::{self, Reference};
 use crate::item_closing::Closing;
-use crate::plan_records::{worker_in, worker_of_all, HostSeat};
+use crate::plan_records::{worker_in, worker_of_all};
 use crate::punch::{item_line, shift_name, ItemState};
 
 /// The mark between a filed shift's archive folder and its name, `2026-11-18~export-notes`. Neither
@@ -409,7 +410,7 @@ pub struct ShiftItem {
     /// The numbers of the items it comes after, as a line under it says; empty when none does.
     pub after: Vec<u64>,
     /// Who the list says builds it; `None` when it leaves that to the coordinator.
-    pub worker: Option<HostSeat>,
+    pub worker: Option<Seat>,
 }
 
 impl ShiftItem {

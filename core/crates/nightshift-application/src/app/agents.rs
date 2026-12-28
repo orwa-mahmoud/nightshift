@@ -5,12 +5,14 @@
 
 use crate::system::fs::OnDisk as _;
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
 use crate::crew::agents_config;
+use crate::host::accounts;
 use crate::host::host_adapter::HooksState;
 use crate::host::hosts;
 use crate::installed::installs::Integration;
@@ -101,6 +103,18 @@ fn no_connection(host: &str, id: &str, have: &[Connection]) -> String {
     )
 }
 
+/// That `host` has a connection called `id`.
+///
+/// # Errors
+/// It has none, and the ones it has.
+pub fn has_connection(host: &str, id: &str) -> Result<(), String> {
+    let all = connections(host, &agents_config::read()?);
+    if all.iter().any(|c| c.id == id) {
+        return Ok(());
+    }
+    Err(no_connection(host, id, &all))
+}
+
 /// The connection `id` of `host`, as `config` describes it.
 fn connection_named(host: &str, id: &str, config: &Config) -> Result<Connection, AgentError> {
     let mut have = connections(host, config);
@@ -144,20 +158,10 @@ pub fn environment_for(
         }
     }
     if found.kind != Kind::SignIn {
-        env.extend(sign_in_kept(host));
+        env.extend(hosts::emptied(host, "KEEPS_SIGN_IN_ENV"));
     }
+    env.extend(accounts::environment(host, &id, &config));
     Ok(env)
-}
-
-/// The variables this process carries that would make `host` run on its own sign-in although it is
-/// given a key, each emptied.
-fn sign_in_kept(host: &str) -> Vec<(String, String)> {
-    hosts::field(host, "KEEPS_SIGN_IN_ENV")
-        .unwrap_or_default()
-        .split_whitespace()
-        .filter(|name| crate::system::env::var_os(name).is_some_and(|value| !value.is_empty()))
-        .map(|name| (name.to_owned(), String::new()))
-        .collect()
 }
 
 /// [`environment_for`] for a launch that becomes a shift's worker, with the connection named, so
@@ -208,6 +212,23 @@ fn remembered(note: &HostNote) -> Vec<&str> {
         .collect()
 }
 
+/// What the person calls each connection they named, by the text a seat names it with.
+fn labels(config: &Config) -> serde_json::Map<String, Value> {
+    config
+        .hosts
+        .iter()
+        .flat_map(|(host, note)| {
+            let named = |(id, c): &(String, ConnectionNote)| {
+                Some((format!("{host}/{id}"), json!(c.label.as_ref()?)))
+            };
+            note.connections
+                .iter()
+                .filter_map(named)
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
 /// Which agents there are, the connections added before, whether a keychain answers, the app's own
 /// runtime, and what a schedule that names no agent runs on.
 #[must_use]
@@ -219,6 +240,7 @@ pub fn overview() -> Value {
     json!({
         "hosts": hosts(),
         "titles": hosts().into_iter().map(|h| (h.to_owned(), json!(host_registry::title(h)))).collect::<serde_json::Map<String, Value>>(),
+        "labels": labels(&config),
         "remembered": config.hosts.iter().map(|(h, note)| (h.clone(), json!(remembered(note)))).collect::<serde_json::Map<String, Value>>(),
         "keychainAvailable": keychain::available().is_ok(),
         "runtime": runtime_json(),
@@ -256,9 +278,10 @@ fn plugin_commands(host: &str, update: bool) -> Vec<Vec<String>> {
         .collect()
 }
 
-/// What `host` has of Nightshift: the copy, whether its runtime can run, and its hooks.
-fn plugin_json(host: &str) -> Value {
-    let found = crate::installed::installs::integration(host);
+/// What `host` has of Nightshift, in the settings folder `account` when one is named: the copy,
+/// whether its runtime can run, and its hooks.
+fn plugin_json(host: &str, account: Option<&Path>) -> Value {
+    let found = crate::installed::installs::integration_in(host, account);
     let version = found
         .root()
         .map(|root| crate::installed::plugin::version(root, Some(host)))
@@ -274,7 +297,9 @@ fn plugin_json(host: &str) -> Value {
         _ => (None, None),
     };
     let hooks = match &found {
-        Integration::Installed { root } => crate::host::host_adapter::hooks_state(host, root),
+        Integration::Installed { root } => {
+            crate::host::host_adapter::hooks_state_in(host, account, root)
+        }
         Integration::SkillsOnly { .. } | Integration::Unusable { .. } | Integration::Absent => {
             HooksState::Off
         }
@@ -337,7 +362,7 @@ pub fn agent(host: &str) -> Result<Value, AgentError> {
         // While its sign-in is open in the browser only that can change, and its CLI is left alone.
         if super::agent_sign_in::running(host) {
             let mut answer = answer.clone();
-            answer["signingIn"] = super::agent_sign_in::standing(host);
+            mark_sign_ins(host, &mut answer);
             return Ok(answer);
         }
     }
@@ -440,6 +465,20 @@ fn mark_entries(host: &str, agent: &mut Value, note: Option<&HostNote>) {
     }
 }
 
+/// Say in `agent` how each sign-in started from the app stands: the host's own, and each account's.
+fn mark_sign_ins(host: &str, agent: &mut Value) {
+    agent["signingIn"] = super::agent_sign_in::standing(host, SIGN_IN);
+    for each in agent["connections"].as_array_mut().into_iter().flatten() {
+        if each["account"].is_object() {
+            let id = each["id"].as_str().unwrap_or_default().to_owned();
+            let account = &mut each["account"];
+            account["signingIn"] = super::agent_sign_in::standing(host, &id);
+            account["signInCommand"] = json!(accounts::sign_in_command(host, Some(&id)));
+            account["terminalPrefix"] = json!(accounts::terminal_prefix(host, Some(&id)));
+        }
+    }
+}
+
 fn read_agent(host: &str) -> Result<Value, AgentError> {
     let host = known(host)?;
     let config = config()?;
@@ -454,8 +493,11 @@ fn read_agent(host: &str) -> Result<Value, AgentError> {
         .and_then(|all| all.iter().find(|c| c["id"] == json!(default)));
     let default_has_key = default_one.is_some_and(|c| c["hasKey"] == json!(true));
     let is_key = default_one.is_some_and(|c| c["kind"] == json!(Kind::ApiKey.key()));
-    let connection = if default == SIGN_IN {
-        if agent["signedIn"] == json!(value("SIGN_IN_STATES", "yes")) {
+    // An account has a sign-in of its own; the agent's stands for the usual one.
+    let own_sign_in = default_one.map(|c| &c["account"]).filter(|a| a.is_object());
+    let connection = if default == SIGN_IN || own_sign_in.is_some() {
+        let signed_in = &own_sign_in.unwrap_or(&agent)["signedIn"];
+        if *signed_in == json!(value("SIGN_IN_STATES", "yes")) {
             value("CONNECTIONS", "subscription")
         } else {
             value("CONNECTIONS", "none")
@@ -471,12 +513,19 @@ fn read_agent(host: &str) -> Result<Value, AgentError> {
     };
     agent["connection"] = json!(connection);
     mark_entries(host, &mut agent, config.host(host));
-    agent["plugin"] = plugin_json(host);
+    agent["plugin"] = plugin_json(host, None);
+    for each in agent["connections"].as_array_mut().into_iter().flatten() {
+        if each["account"].is_object() {
+            let id = each["id"].as_str().unwrap_or_default();
+            let folder = accounts::in_config(host, id, &config);
+            each["account"]["plugin"] = plugin_json(host, folder.as_deref());
+        }
+    }
     agent["triable"] = json!(hosts::field(host, "ASK_ARGS").is_some_and(|a| !a.is_empty()));
     agent["lastTry"] = last_try(host, &default);
     agent["takesApiKey"] = json!(key_variable(host).is_some());
     agent["signInCommand"] = json!(hosts::sign_in_command(host));
-    agent["signingIn"] = super::agent_sign_in::standing(host);
+    mark_sign_ins(host, &mut agent);
     agent["guideUrl"] = json!(hosts::field(host, "GUIDE_URL").unwrap_or_default());
     Ok(agent)
 }
@@ -582,16 +631,40 @@ pub fn try_agent(host: &str, body: &Value) -> Result<Value, AgentError> {
     agent(host)
 }
 
-/// Start `host`'s own sign-in, which opens the browser, and answer with the agent as it stands:
-/// its next readings say when the sign-in has ended. Runs only on the person's own click.
+/// The id of the account of `host` that `body` names, and what an environment gains to run on it;
+/// the host's own sign-in and nothing when it names none.
+fn account_in(host: &str, body: &Value) -> Result<(String, Vec<(String, String)>), AgentError> {
+    let named = body["connection"].as_str().filter(|id| !id.is_empty());
+    let Some(id) = named.filter(|id| *id != SIGN_IN) else {
+        return Ok((SIGN_IN.to_owned(), Vec::new()));
+    };
+    let config = config()?;
+    if !connection_named(host, id, &config)?.is_account() {
+        return Err(AgentError::Invalid(
+            refusal("unknownConnection"),
+            format!(
+                "the {id} connection of {} has no sign-in of its own",
+                host_registry::title(host)
+            ),
+        ));
+    }
+    accounts::make(host, id)
+        .map_err(|e| AgentError::Failed(format!("no settings folder for the account {id}: {e}")))?;
+    Ok((id.to_owned(), accounts::environment(host, id, &config)))
+}
+
+/// Start the sign-in of `host`, or of the account of it that `body` names as `connection`, which
+/// opens the browser, and answer with the agent as it stands: its next readings say when the
+/// sign-in has ended. Runs only on the person's own click.
 ///
 /// # Errors
-/// No such agent, a CLI with no sign-in command, or one that could not start.
-pub fn sign_in(host: &str) -> Result<Value, AgentError> {
+/// No such agent or account, a CLI with no sign-in command, or one that could not start.
+pub fn sign_in(host: &str, body: &Value) -> Result<Value, AgentError> {
     let host = known(host)?;
-    super::agent_sign_in::start(host, |host| {
+    let (id, env) = account_in(host, body)?;
+    super::agent_sign_in::start(host, &id, &env, |host, id| {
         // What it answered before it was signed in says nothing now.
-        forget_try(host, SIGN_IN);
+        forget_try(host, id);
         forget_answers();
     })
     .map_err(|why| {
@@ -603,13 +676,17 @@ pub fn sign_in(host: &str) -> Result<Value, AgentError> {
     agent(host)
 }
 
-/// Install the plugin into `host` with its own commands, or update the copy it has.
+/// Install the plugin into `host`, or into the account of it that `body` names as `connection`,
+/// with its own commands, or update the copy it has.
 ///
 /// # Errors
-/// No such agent, one the app cannot install into, or a command that fails.
-pub fn install_plugin(host: &str) -> Result<Value, AgentError> {
+/// No such agent or account, one the app cannot install into, or a command that fails.
+pub fn install_plugin(host: &str, body: &Value) -> Result<Value, AgentError> {
     let host = known(host)?;
-    let installed = crate::installed::installs::current(host).is_some();
+    let (id, env) = account_in(host, body)?;
+    let account = accounts::of(host, &id);
+    let account = account.as_deref();
+    let installed = crate::installed::installs::current_in(host, account).is_some();
     let commands = plugin_commands(host, installed);
     let cli = hosts::field(host, "BIN").unwrap_or_default();
     if commands.is_empty() || cli.is_empty() {
@@ -623,7 +700,7 @@ pub fn install_plugin(host: &str) -> Result<Value, AgentError> {
     }
     for args in commands {
         let mut cmd = crate::system::process::Command::new(crate::system::process::invocable(&cli));
-        cmd.args(&args);
+        cmd.args(&args).envs(env.iter().map(|(k, v)| (k, v)));
         let done = crate::system::process::run_bounded(cmd, COMMAND_TIMEOUT, OUTPUT_LIMIT)
             .map_err(|e| {
                 AgentError::Failed(format!("{cli} {} could not start: {e}", args.join(" ")))
@@ -636,7 +713,7 @@ pub fn install_plugin(host: &str) -> Result<Value, AgentError> {
             )));
         }
     }
-    fetch_core(host)?;
+    fetch_core(host, account)?;
     agent(host)
 }
 
@@ -649,8 +726,8 @@ pub fn updates_plugin(host: &str) -> bool {
 /// Install, into the copy just installed into `host`, the core this app runs, so its hooks run from
 /// the next session on: from this core's own file, checked against the digest that copy pins, with
 /// nothing downloaded. A copy that pins another core says so.
-fn fetch_core(host: &str) -> Result<(), AgentError> {
-    let copy = crate::installed::installs::integration(host);
+fn fetch_core(host: &str, account: Option<&Path>) -> Result<(), AgentError> {
+    let copy = crate::installed::installs::integration_in(host, account);
     let Some(root) = copy.root() else {
         return Ok(());
     };
@@ -804,6 +881,9 @@ pub fn put_connection(host: &str, connection: &str, body: &Value) -> Result<Valu
     let body = &body;
     let mut note = ConnectionNote::from_json(body)
         .map_err(|why| AgentError::Invalid(connection_refusal(body), why))?;
+    if note.account {
+        make_account(host, connection)?;
+    }
     if let Some(key) = key.as_ref().and_then(Value::as_str) {
         let key = savable_key(key)?;
         let mut asked = config()?;
@@ -826,6 +906,27 @@ pub fn put_connection(host: &str, connection: &str, body: &Value) -> Result<Valu
         settle_default(host, config);
         Ok(())
     })
+}
+
+/// Make the settings folder of the account `id` a person adds to `host`.
+fn make_account(host: &'static str, id: &str) -> Result<(), AgentError> {
+    if accounts::variable(host).is_none() {
+        return Err(AgentError::Invalid(
+            refusal("oneAccount"),
+            format!(
+                "{} keeps one sign-in for the whole computer, so it takes no second account",
+                host_registry::title(host)
+            ),
+        ));
+    }
+    if [SIGN_IN, API_KEY].contains(&id) {
+        return Err(AgentError::Invalid(
+            refusal("connectionId"),
+            format!("{id} is a connection the agent has itself: give the account another name"),
+        ));
+    }
+    accounts::make(host, id)
+        .map_err(|e| AgentError::Failed(format!("no settings folder for the account {id}: {e}")))
 }
 
 /// Give a host whose default connection is none of the person's the first of theirs that can run,
@@ -852,7 +953,8 @@ fn settle_default(host: &str, config: &mut Config) {
 
 /// Take `connection` off the person's connections of `host`. One with a key goes with its key and
 /// what was written about it. The host's own sign-in stays signed in on the computer, and what
-/// runs on it goes on; it is offered nowhere until the person adds it again.
+/// runs on it goes on; it is offered nowhere until the person adds it again. An account's settings
+/// folder stays too, signed in: added again under the same name, it goes on from there.
 ///
 /// # Errors
 /// No such agent, or a keychain or a file that refuses.

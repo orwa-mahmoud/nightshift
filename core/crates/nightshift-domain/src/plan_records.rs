@@ -6,11 +6,12 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::agent_identity::Seat;
 use crate::assignment::Assignment;
 use crate::fits::titled;
 use crate::person::{Actor, COMPUTER};
 use crate::punch::{item_line, ItemState};
-use crate::worker_seats::{self, Seat, EARLIER_BUILDER};
+use crate::worker_seats::{self, Who, EARLIER_BUILDER};
 
 static PLAN_TITLE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^#\s+Punch List\s*[\u{2014}\u{2013}:-](.*)$").expect("compiles"));
@@ -32,27 +33,19 @@ static FIELD: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^([A-Za-z][A-Za-z-]*):(.*)$").expect("compiles"));
 static ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-z0-9]+$").expect("compiles"));
 
-/// A seat as an item line names it: a host and, when given, its model and effort.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HostSeat {
-    pub host: String,
-    pub model: Option<String>,
-    pub effort: Option<String>,
-}
-
 /// A review seat: a host, or `none` for no review.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Review {
     None,
-    Seat(HostSeat),
+    Seat(Seat),
 }
 
 /// Who builds, who reviews and what takes over, as a plan's lines name them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Roles {
-    pub worker: Option<HostSeat>,
+    pub worker: Option<Seat>,
     pub review: Option<Review>,
-    pub fallback: Vec<HostSeat>,
+    pub fallback: Vec<Seat>,
 }
 
 /// One item of a plan and who it names.
@@ -124,27 +117,8 @@ fn any(_: &str) -> bool {
     true
 }
 
-fn seat(spec: &str) -> Option<Seat> {
+fn seat(spec: &str) -> Option<Who> {
     worker_seats::parse(spec, &any, &any)
-}
-
-impl HostSeat {
-    /// The host a seat names; `None` for a seat that names nobody.
-    #[must_use]
-    pub fn of(seat: Seat) -> Option<Self> {
-        match seat {
-            Seat::None => None,
-            Seat::Host {
-                host,
-                model,
-                effort,
-            } => Some(Self {
-                host,
-                model: Some(model).filter(|m| !m.is_empty()),
-                effort: Some(effort).filter(|e| !e.is_empty()),
-            }),
-        }
-    }
 }
 
 /// Reads one `Builder:`, `Review:` or `Fallback:` line that `field` matches into `roles`.
@@ -158,11 +132,11 @@ fn apply_field(roles: &mut Roles, field: &Regex, line: &str) {
         return;
     }
     match &c[1] {
-        "Builder" | EARLIER_BUILDER => roles.worker = seat(value).and_then(HostSeat::of),
+        "Builder" | EARLIER_BUILDER => roles.worker = seat(value).and_then(Who::seat),
         "Review" => {
             roles.review = seat(value).map(|s| match s {
-                Seat::None => Review::None,
-                host @ Seat::Host { .. } => HostSeat::of(host).map_or(Review::None, Review::Seat),
+                Who::Nobody => Review::None,
+                Who::Agent(seat) => Review::Seat(seat),
             });
         }
         _ => {
@@ -232,13 +206,13 @@ pub fn review_wanted(markdown: &str, id: &str) -> bool {
 
 /// Who the contract says builds every item, when it names someone.
 #[must_use]
-pub fn worker_of_all(markdown: &str) -> Option<HostSeat> {
+pub fn worker_of_all(markdown: &str) -> Option<Seat> {
     contract_roles(&split(markdown).0).worker
 }
 
 /// Who an item's own lines say builds it.
 #[must_use]
-pub fn worker_in(body: &[&str]) -> Option<HostSeat> {
+pub fn worker_in(body: &[&str]) -> Option<Seat> {
     let mut roles = Roles::default();
     for line in body {
         apply_field(&mut roles, &ITEM_FIELD, line);
@@ -537,23 +511,21 @@ pub fn linked_receipt(
         .map(|p| (*p).clone())
 }
 
-/// A role's default seat in the rules: host, model and effort, each empty when unset.
-pub type RoleSeat = [String; 3];
-
 /// The Coordinator's, Builder's and Reviewer's defaults from the rules' `agents`; a missing or
-/// unreadable rules file gives three empty seats.
+/// unreadable rules file gives three seats that name nothing. One without a host is for whichever
+/// host runs.
 #[must_use]
-pub fn role_defaults(rules: Option<&str>) -> [RoleSeat; 3] {
+pub fn role_defaults(rules: Option<&str>) -> [Seat; 3] {
     let parsed: Option<serde_json::Value> = rules.and_then(|t| serde_json::from_str(t).ok());
     let workers = parsed
         .as_ref()
         .and_then(|v| v.get(crate::rules::AGENTS_BLOCK));
     ["coordinator", crate::shift_records::BUILDER, "reviewer"].map(|role| {
         let seat = workers.and_then(|w| w.get(role));
-        ["host", "model", "effort"].map(|f| {
-            seat.and_then(|s| s.get(f))
+        Seat::of_parts(|part| {
+            seat.and_then(|s| s.get(part))
                 .and_then(serde_json::Value::as_str)
-                .unwrap_or("")
+                .unwrap_or_default()
                 .to_owned()
         })
     })
@@ -563,7 +535,7 @@ pub fn role_defaults(rules: Option<&str>) -> [RoleSeat; 3] {
 mod tests {
     use super::{
         decision, linked_receipt, names_workers, plan, receipt_item_id, review_wanted,
-        role_defaults, HostSeat, Review,
+        role_defaults, Review, Seat,
     };
 
     #[test]
@@ -603,7 +575,8 @@ mod tests {
         );
         assert_eq!(
             p.items[0].roles.worker,
-            Some(HostSeat {
+            Some(Seat {
+                connection: None,
                 host: "cursor".into(),
                 model: Some("grok".into()),
                 effort: Some("xhigh".into())
@@ -631,7 +604,7 @@ mod tests {
     fn the_contracts_role_lines_name_who_works_every_item() {
         let text = "# Punch List — Word tools\n\n## Workers\n\nWorker: codex model gpt-6.2-sol\nFallback: cursor model composer-2.5; antigravity\nReview: cursor model composer-2.5\n\n## Items\n\n- [ ] **1. Add it.**\n  - Worker: claude\n";
         let p = plan("word-tools", text, None);
-        let host = |s: Option<&HostSeat>| s.map(|s| s.host.clone());
+        let host = |s: Option<&Seat>| s.map(|s| s.host.clone());
         assert_eq!(host(p.roles.worker.as_ref()).as_deref(), Some("codex"));
         assert_eq!(
             p.roles.worker.as_ref().and_then(|s| s.model.as_deref()),
@@ -695,11 +668,8 @@ mod tests {
         let [_, agent, _] = role_defaults(Some(
             r#"{"agents":{"builder":{"host":"cursor","model":"g"}}}"#,
         ));
-        assert_eq!(agent, ["cursor".to_owned(), "g".to_owned(), String::new()]);
-        assert_eq!(
-            role_defaults(None)[0],
-            [String::new(), String::new(), String::new()]
-        );
+        assert_eq!(agent, Seat::legacy("cursor", Some("g"), None));
+        assert_eq!(role_defaults(None)[0], Seat::default());
     }
 
     #[test]

@@ -53,6 +53,14 @@ pub fn read_or_empty() -> Config {
     })
 }
 
+/// How a record names the connection `id` of `host`; `None` for one that a seat which names none
+/// runs on too.
+#[must_use]
+pub fn told(host: &str, id: &str) -> Option<String> {
+    let config = read_or_empty();
+    config.host(host).cloned().unwrap_or_default().told(id)
+}
+
 /// Keep `config`, in place of what was kept.
 ///
 /// # Errors

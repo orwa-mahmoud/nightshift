@@ -5,6 +5,7 @@ use crate::system::fs;
 use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
+use crate::host::accounts::{self, Settings};
 use crate::host::hosts;
 use crate::project::site::Site;
 
@@ -223,12 +224,18 @@ fn broken(root: &Path) -> Option<Integration> {
 /// usable copy, else the first copy that cannot run, else nothing or unknown.
 #[must_use]
 pub fn integration(host: &str) -> Integration {
-    let (Some(adapter), Some(home)) = (hosts::adapter(host), crate::project::paths::home()) else {
+    integration_in(host, None)
+}
+
+/// [`integration`] in the settings folder `account`, else in the one this process uses.
+#[must_use]
+pub fn integration_in(host: &str, account: Option<&Path>) -> Integration {
+    let (Some(adapter), Some(at)) = (hosts::adapter(host), Settings::of(account)) else {
         return Integration::Unknown {
             verify: String::new(),
         };
     };
-    let places = adapter.install_places(&home);
+    let places = adapter.install_places(&at);
     if let Some(root) = places.candidates.iter().find(|p| usable(p, host)) {
         return Integration::Installed {
             root: canonical(root),
@@ -237,7 +244,8 @@ pub fn integration(host: &str) -> Integration {
     if let Some(found) = places.candidates.iter().find_map(|p| broken(p)) {
         return found;
     }
-    if places.inspected {
+    // Nightshift makes an account's folder, so one with no record of plugins has none.
+    if places.inspected || account.and_then(accounts::holder).is_some() {
         Integration::Absent
     } else {
         Integration::Unknown {
@@ -249,7 +257,13 @@ pub fn integration(host: &str) -> Integration {
 /// The usable copy `host` has installed now, under the user's home; `None` when there is none.
 #[must_use]
 pub fn current(host: &str) -> Option<PathBuf> {
-    match integration(host) {
+    current_in(host, None)
+}
+
+/// [`current`] in the settings folder `account`, else in the one this process uses.
+#[must_use]
+pub fn current_in(host: &str, account: Option<&Path>) -> Option<PathBuf> {
+    match integration_in(host, account) {
         Integration::Installed { root } => Some(root),
         _ => None,
     }
@@ -259,8 +273,7 @@ pub fn current(host: &str) -> Option<PathBuf> {
 /// an update that brought the plugin alone leaves it; `None` when its core is there.
 #[must_use]
 pub fn lacks_core(host: &str) -> Option<PathBuf> {
-    let home = crate::project::paths::home()?;
-    let places = hosts::adapter(host)?.install_places(&home);
+    let places = hosts::adapter(host)?.install_places(&Settings::of(None)?);
     let root = canonical(places.candidates.iter().find(|p| p.holds_folder())?);
     let names_one = root.join("runtime/install-core").holds_file()
         && crate::installed::core_release::read(&root).is_ok();

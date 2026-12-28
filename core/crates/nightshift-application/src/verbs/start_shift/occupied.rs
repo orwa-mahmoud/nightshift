@@ -47,14 +47,19 @@ pub(super) fn not_applied(r: &Run) -> Vec<String> {
     let (o, site) = (r.o, &r.site);
     let mut out = Vec::new();
     let runs_on = shift_records::session_host(site);
+    // The host's default connection is the one a worker started on none goes on with.
+    let told = |id: &str| crate::crew::agents_config::told(&runs_on, id).unwrap_or_default();
+    let connection = crate::crew::worker::connection(site, &runs_on).unwrap_or_default();
     let settings = first_line(&site.path("member-settings").unwrap_or_default());
     for (what, asked, has) in [
-        ("host", &o.host, runs_on),
+        ("host", &o.host, runs_on.clone()),
+        ("connection", &o.connection, told(&connection)),
         ("model", &o.model, shift_records::launch_model(site)),
         ("effort", &o.effort, shift_records::launch_effort(site)),
         ("settings", &o.settings, settings),
     ] {
-        if !asked.is_empty() && *asked != has {
+        let same = *asked == has || (what == "connection" && told(asked) == has);
+        if !asked.is_empty() && !same {
             let has = if has.is_empty() {
                 "what it was started with".to_owned()
             } else {

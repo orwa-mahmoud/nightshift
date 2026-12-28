@@ -1,6 +1,7 @@
 //! One rule of `rules.json`, found by its dotted name in the schema the plugin ships, and a value
 //! for it read and checked before anything is written.
 
+use crate::agent_identity::SEAT_PARTS;
 use regex::Regex;
 use serde_json::{Map, Value};
 
@@ -212,7 +213,7 @@ impl Rule<'_> {
         self.path.join(".")
     }
 
-    /// Whether the rule is a block whose [`SEAT`] parts together say who works.
+    /// Whether the rule is a block whose [`SEAT_PARTS`] parts together say who works.
     #[must_use]
     pub fn is_seat(&self) -> bool {
         is_seat(self.schema)
@@ -267,7 +268,7 @@ impl Rule<'_> {
         if !self.is_seat() {
             return Some(held.clone());
         }
-        let parts: Map<String, Value> = SEAT
+        let parts: Map<String, Value> = SEAT_PARTS
             .iter()
             .filter_map(|part| Some(((*part).to_owned(), held.get(*part)?.clone())))
             .collect();
@@ -309,8 +310,8 @@ impl Rule<'_> {
             .into_iter()
             .flat_map(Map::keys)
             .map(String::as_str)
-            .filter(|key| !SEAT.contains(key));
-        for part in SEAT.into_iter().chain(others) {
+            .filter(|key| !SEAT_PARTS.contains(key));
+        for part in SEAT_PARTS.into_iter().chain(others) {
             let mut path = self.path.clone();
             path.push(part.to_owned());
             put(doc, &path, given.and_then(|v| v.get(part))).map_err(not_a_block)?;
@@ -322,7 +323,7 @@ impl Rule<'_> {
 /// `value`, the parts of a seat, with each part it leaves out as none.
 fn whole_seat(mut value: Value) -> Value {
     if let Some(parts) = value.as_object_mut() {
-        for part in SEAT {
+        for part in SEAT_PARTS {
             parts
                 .entry(part)
                 .or_insert_with(|| Value::String(String::new()));
@@ -378,7 +379,7 @@ pub enum Kind {
     Picks,
     /// A list of folders or files.
     Paths,
-    /// An agent with its model and effort: the [`SEAT`] parts of a block, set together.
+    /// An agent with its model and effort: the [`SEAT_PARTS`] parts of a block, set together.
     Seat,
     /// A list of agents, each with its model and effort.
     Seats,
@@ -407,9 +408,6 @@ impl Kind {
         }
     }
 }
-
-/// The parts that together say who works: an agent, its model and its effort.
-pub const SEAT: [&str; 3] = ["host", "model", "effort"];
 
 /// One field of a row or of a named entry.
 #[derive(Debug, Clone, PartialEq)]
@@ -478,7 +476,7 @@ fn description(schema: &Value) -> String {
 /// Whether a block of this schema says who works.
 fn is_seat(schema: &Value) -> bool {
     let named = schema.get("properties");
-    named.is_some_and(|p| SEAT.iter().all(|part| p.get(part).is_some()))
+    named.is_some_and(|p| SEAT_PARTS.iter().all(|part| p.get(part).is_some()))
 }
 
 /// How a value of `schema` is given for the setting `name`; `None` for one no screen can draw.
@@ -579,7 +577,7 @@ fn walk(schema: &Value, at: &str, skip: &[&str], out: &mut Vec<Leaf>) {
         } else {
             format!("{at}.{key}")
         };
-        let part = seat && SEAT.contains(&key.as_str());
+        let part = seat && SEAT_PARTS.contains(&key.as_str());
         if part || key.starts_with('$') || skip.contains(&name.as_str()) {
             continue;
         }
@@ -604,7 +602,7 @@ pub fn no_rule(schema: &Value, said: &str) -> String {
     let mut names = Vec::new();
     for leaf in leaves(schema, &[]) {
         if leaf.kind == Kind::Seat {
-            names.extend(SEAT.map(|part| format!("{}.{part}", leaf.name)));
+            names.extend(SEAT_PARTS.map(|part| format!("{}.{part}", leaf.name)));
         }
         names.push(leaf.name);
     }
@@ -815,7 +813,7 @@ mod tests {
             // The three parts of a seat are given together, under the block's name.
             let seat = name
                 .rsplit_once('.')
-                .filter(|(_, part)| SEAT.contains(part))
+                .filter(|(_, part)| SEAT_PARTS.contains(part))
                 .and_then(|(block, _)| of(block));
             assert!(
                 of(&name).or(seat).is_some(),
@@ -882,7 +880,7 @@ mod tests {
         let project = doc(
             r#"{"agents": {"coordinator": {"host": "claude", "model": "opus", "fallback": [{"host": "codex"}]}}}"#,
         );
-        let seat = |host: &str, model: &str| serde_json::json!({ "host": host, "model": model, "effort": "" });
+        let seat = |host: &str, model: &str| serde_json::json!({ "host": host, "connection": "", "model": model, "effort": "" });
         let mut changed = project.clone();
         let cursor = rule.read(r#"{"host": "cursor"}"#).expect("a seat");
         rule.put(&mut changed, Some(&cursor)).expect("set");

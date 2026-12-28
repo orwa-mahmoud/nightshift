@@ -15,8 +15,8 @@ use crate::project::site::Site;
 use crate::shift::control;
 use crate::shift::gate_usage;
 use crate::shift::recovery;
+use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::agent_line;
-use nightshift_domain::plan_records::HostSeat;
 use nightshift_domain::shift_records::AgentRole;
 
 use super::options::Opts;
@@ -27,8 +27,8 @@ pub(super) fn launch(
     h: &Agent,
     custom: Option<&worker::Custom>,
     work: &Path,
-    scope: &str,
-    program: &str,
+    (scope, program): (&str, &str),
+    connection: &[(String, String)],
 ) -> Result<u32, u8> {
     let o = h.o;
     let exe = crate::system::env::current_exe().unwrap_or_default();
@@ -40,11 +40,12 @@ pub(super) fn launch(
             Some(&format!("run this again; {left}")),
         )
     })?;
-    let env: Vec<(String, String)> = h
+    let mut env: Vec<(String, String)> = h
         .serves()
         .map(|index| (resources::INDEX.to_owned(), index.to_string()))
         .into_iter()
         .collect();
+    env.extend(connection.iter().cloned());
     // The log keeps why, since nothing else is left of an agent that never ran.
     let refused = |why: &str, repair: &str| {
         h.log(&agent_line::line(
@@ -80,7 +81,7 @@ pub(super) fn launch(
         effort: &h.effort,
         extra: &o.extra,
         env: &env,
-        connection: "",
+        connection: &o.connection,
     };
     let pid = worker::start_background(&h.site, &spec).map_err(|e| {
         let (why, repair) = e.words(&o.host, program);
@@ -156,8 +157,9 @@ fn settle(h: &Agent, pid: u32, before: &[Option<String>]) -> Result<(), u8> {
         .unwrap_or_default();
     let retry = crate::verbs::cli_repair(&h.o.host, &msg, &h.retry());
     let asked = |said: &str| Some(said.to_owned()).filter(|s| !s.is_empty());
-    let was = HostSeat {
+    let was = Seat {
         host: h.o.host.clone(),
+        connection: asked(&h.o.connection),
         model: asked(&h.model),
         effort: asked(&h.effort),
     };

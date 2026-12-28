@@ -19,6 +19,8 @@ pub(super) struct Opts {
     pub(super) project: PathBuf,
     pub(super) item: String,
     pub(super) host: String,
+    /// The provider connection of that host; empty for its default one.
+    pub(super) connection: String,
     pub(super) parent: String,
     review: bool,
     /// The candidate of the item's competition this agent builds, from 1; 0 for none.
@@ -42,7 +44,7 @@ impl Opts {
         match flag {
             "--project" => self.project = PathBuf::from(v),
             "--item" => self.item = v,
-            "--host" => self.host = v,
+            "--host" => crate::verbs::take_place(&v, &mut self.host, &mut self.connection),
             "--shift" => self.parent = v,
             "--model" => self.model = v,
             "--effort" => self.effort = v,
@@ -197,6 +199,12 @@ pub(super) fn take_named(site: &Site, o: &mut Opts) -> Result<(), u8> {
     if let Some(why) = cast::no_agent(site, &o.host) {
         return Err(usage_error(&why));
     }
+    if !o.connection.is_empty() {
+        return Err(usage_error(&format!(
+            "{} is an agent of the project's own, which has no connections",
+            o.host
+        )));
+    }
     o.custom = std::mem::take(&mut o.host);
     check_custom(o)
 }
@@ -224,7 +232,7 @@ pub(super) fn retry(o: &Opts, model: &str, effort: &str) -> String {
         format!(
             "ns start-agent --item {} --host {}",
             quoted(&o.item),
-            quoted(&o.host)
+            quoted(&crate::verbs::place(&o.host, &o.connection))
         )
     } else {
         format!(

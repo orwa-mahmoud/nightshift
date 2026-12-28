@@ -64,7 +64,7 @@ impl Page<'_> {
         let mut seen: Vec<String> = Vec::new();
         for f in files {
             for line in session_data(&f).unwrap_or_default().split('\n') {
-                let host = extra(line, "host");
+                let host = nightshift_domain::session_words::ran_on(line);
                 if line.is_empty() || host.is_empty() {
                     continue;
                 }

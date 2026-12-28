@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::checkout::work_target;
+use crate::host::accounts;
 use crate::planning::plan_choice;
 use crate::project::site::Site;
 use crate::record::records;
@@ -17,6 +18,9 @@ use crate::rules::rules_loader;
 use crate::rules::verdicts::Verdicts;
 use crate::shift::shifts;
 
+/// Claude Code's descriptor name.
+const CLAUDE: &str = "claude";
+
 /// The text that grants a session its permissions in a Claude Code settings file.
 fn grants(text: &str) -> bool {
     text.contains("bypassPermissions") || text.contains("\"allow\"")
@@ -25,16 +29,7 @@ fn grants(text: &str) -> bool {
 /// Claude Code's configuration folder.
 #[must_use]
 pub fn claude_config_dir() -> PathBuf {
-    crate::system::env::var_os("CLAUDE_CONFIG_DIR")
-        .filter(|v| !v.is_empty())
-        .map_or_else(
-            || {
-                crate::project::paths::home()
-                    .unwrap_or_default()
-                    .join(".claude")
-            },
-            PathBuf::from,
-        )
+    accounts::settings_folder(CLAUDE)
 }
 
 /// The owner's Claude Code user settings.
@@ -60,12 +55,8 @@ pub fn claude_repo_root(dir: &Path) -> Option<String> {
 /// The file Claude Code keeps its own state in, with the account it is signed in to.
 #[must_use]
 pub fn claude_state() -> Option<Value> {
-    let base = crate::system::env::var_os("CLAUDE_CONFIG_DIR")
-        .filter(|v| !v.is_empty())
-        .map_or_else(
-            || crate::project::paths::home().unwrap_or_default(),
-            PathBuf::from,
-        );
+    let base = accounts::carried(CLAUDE)
+        .unwrap_or_else(|| crate::project::paths::home().unwrap_or_default());
     serde_json::from_str(&fs::read_to_string(base.join(".claude.json")).ok()?).ok()
 }
 

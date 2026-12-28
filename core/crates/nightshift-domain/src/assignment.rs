@@ -16,10 +16,9 @@ use std::fmt;
 
 use serde_json::{json, Value};
 
-use crate::plan_records::HostSeat;
+use crate::agent_identity::{Seat, SEAT_PARTS};
 use crate::skill::SkillRef;
 use crate::team;
-use crate::worker_seats::{self, Seat};
 
 const MODEL: &str = "model";
 const EFFORT: &str = "effort";
@@ -51,7 +50,7 @@ pub struct Switch {
 /// What one line says about its agent.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Assignment {
-    pub seat: Option<HostSeat>,
+    pub seat: Option<Seat>,
     pub character: Option<Chosen>,
     /// In the order written, each skill once.
     pub skills: Vec<Switch>,
@@ -314,12 +313,8 @@ impl Assignment {
             Token::Word(w @ (MODEL | EFFORT)) => {
                 return Err(Unreadable::WithoutAgent((*w).to_owned()))
             }
-            Token::Word(host) if known(host) => {
-                out.seat = Some(HostSeat {
-                    host: (*host).to_owned(),
-                    model: None,
-                    effort: None,
-                });
+            Token::Word(word) if Seat::on(word).is_some_and(|s| known(&s.host)) => {
+                out.seat = Seat::on(word);
                 words.next();
             }
             other => return Err(Unreadable::UnknownAgent(other.text().to_owned())),
@@ -420,9 +415,9 @@ impl Assignment {
             out.switch(SkillRef { source, key }, on)
                 .map_err(|e| e.to_string())?;
         }
-        let names_a_seat = ["host", MODEL, EFFORT].iter().any(|k| !v[*k].is_null());
+        let names_a_seat = SEAT_PARTS.iter().any(|k| !v[*k].is_null());
         if names_a_seat || out == Self::default() {
-            out.seat = HostSeat::of(team::seat_of(v)?);
+            out.seat = Some(team::seat_of(v)?);
         }
         Ok(out)
     }
@@ -433,7 +428,7 @@ impl Assignment {
         let mut out = self
             .seat
             .as_ref()
-            .map_or_else(|| json!({}), |s| team::seat_json(&Seat::from(s)));
+            .map_or_else(|| json!({}), team::seat_json);
         match &self.character {
             None => {}
             Some(Chosen::NoCharacter) => out["character"] = json!("none"),
@@ -455,7 +450,7 @@ impl Assignment {
 impl fmt::Display for Assignment {
     /// The words its line holds after the colon, which read back as the same assignment.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let seat = self.seat.as_ref().map(|s| worker_seats::render(&s.into()));
+        let seat = self.seat.as_ref().map(Seat::text);
         let character = self.character.as_ref().map(|c| match c {
             Chosen::NoCharacter => format!("{AS} {}", NO_CHARACTER.join(" ")),
             Chosen::Character { id, name } => format!("{AS} {} ({id})", quoted(name)),

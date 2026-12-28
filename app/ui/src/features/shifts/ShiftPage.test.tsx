@@ -34,7 +34,7 @@ const SHIFT: ShiftDetail = {
   closed: 0,
   openItemId: "r0un",
   tokens: { input: 500, cacheWrite: 0, cacheRead: 0, output: 200, reasoning: 0 },
-  models: [{ host: "claude", model: "claude-haiku" }],
+  models: [{ host: "claude", connection: null, model: "claude-haiku" }],
   time: { workingSeconds: 1800, pausedSeconds: 0 }, itemTitles: [], pause: null, leaves: null, carried: [],
   items: [
     { number: 1, id: "t1dy", title: "Drop empty log lines.", state: ITEM_STATES.ticked, closing: null, receiptId: "01-drop-empty-log-lines-t1dy", criteria: [], builder: null },

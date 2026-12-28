@@ -11,6 +11,7 @@ use serde_json::{json, Value};
 use crate::crew::agents_config;
 use crate::crew::offered_models;
 use crate::crew::tool_selection;
+use crate::host::accounts;
 use crate::host::host_adapter::HostAdapter;
 use crate::host::hosts::{self, Listing, Registration};
 use crate::system::keychain;
@@ -430,6 +431,7 @@ fn offers_json(host: &str) -> Value {
     offers(host).map_or(Value::Null, |o| {
         json!({
             "chat": o.chat, "shift": o.worker, "schedule": o.schedule,
+            "accounts": accounts::variable(host).is_some(),
             "signInProbe": set("AUTH_ARGS"), "apiKey": set("KEY_ENV"),
             "pluginInstall": set("PLUGIN_INSTALL"),
             "chatEffort": o.chat_effort.key(), "shiftEffort": o.worker_effort.key(),
@@ -450,6 +452,7 @@ pub fn report(host: &str, config: &Config, keys: bool) -> Option<Value> {
     let mut all = connections(host, config);
     let environment = |c: &Connection| {
         let mut env = c.environment.clone();
+        env.extend(accounts::environment(host, &c.id, config));
         if let (true, Some(variable)) = (keychain_ok, &c.key_variable) {
             if let Ok(Some(key)) = keychain::read(&agents_config::key_account(host, &c.id)) {
                 env.push((variable.clone(), key));
@@ -508,6 +511,11 @@ pub fn report(host: &str, config: &Config, keys: bool) -> Option<Value> {
         .map(|(c, key)| {
             let mut v = c.to_json();
             v["hasKey"] = json!(key);
+            v["account"] = Value::Null;
+            if c.is_account() {
+                let (signed_in, until) = hosts::sign_in_with(host, &environment(c));
+                v["account"] = json!({ "signedIn": signed_in, "signedInUntil": until });
+            }
             v
         })
         .collect();

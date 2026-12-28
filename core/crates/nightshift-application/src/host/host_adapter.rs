@@ -19,6 +19,7 @@ use nightshift_domain::allowance::Reading;
 use nightshift_domain::conversation_size::ConversationSize;
 
 use crate::crew::worker::{Ask, Refused};
+use crate::host::accounts::Settings;
 use crate::host::hosts::{Listing, Registration};
 use crate::host::usage;
 use crate::project::site::Site;
@@ -29,7 +30,6 @@ use crate::shift::shift_records::session_line;
 pub use antigravity::Antigravity;
 pub(crate) use claude::read_transcript;
 pub use claude::{Claude, CLAUDE_STREAM_ARGS};
-pub(crate) use codex::codex_home;
 pub use codex::{codex_outside_git, Codex, CODEX_READS_INPUT};
 
 /// Hook-time behaviour that differs between hosts. Every method has the behaviour most hosts
@@ -162,16 +162,15 @@ pub trait HostAdapter {
         None
     }
 
-    /// Where this host keeps the Nightshift copies it installed for the person whose home is
-    /// `home`, best first, and whether those places could be looked at. A host that says nothing
+    /// Where this host keeps the Nightshift copies it installed with the settings `at`, best first, and whether those places could be looked at. A host that says nothing
     /// cannot be inspected.
-    fn install_places(&self, _home: &Path) -> Places {
+    fn install_places(&self, _at: &Settings) -> Places {
         Places::default()
     }
 
     /// Whether this host runs the hooks of the copy at `root`, from the host's own record for
     /// that copy; another host's copy and a cache the host no longer uses say nothing.
-    fn hooks(&self, _home: &Path, _root: &Path) -> HooksState {
+    fn hooks(&self, _at: &Settings, _root: &Path) -> HooksState {
         HooksState::Unknown
     }
 
@@ -274,13 +273,17 @@ pub enum HooksState {
 /// it keeps none this can read, whether a copy of that version was seen to answer one.
 #[must_use]
 pub fn hooks_state(host: &str, root: &Path) -> HooksState {
-    let (Some(adapter), Some(home)) = (
-        crate::host::hosts::adapter(host),
-        crate::project::paths::home(),
-    ) else {
+    hooks_state_in(host, None, root)
+}
+
+/// [`hooks_state`] in the settings folder `account`, else in the one this process uses.
+#[must_use]
+pub fn hooks_state_in(host: &str, account: Option<&Path>, root: &Path) -> HooksState {
+    let (Some(adapter), Some(at)) = (crate::host::hosts::adapter(host), Settings::of(account))
+    else {
         return HooksState::Unknown;
     };
-    match adapter.hooks(&home, root) {
+    match adapter.hooks(&at, root) {
         HooksState::Unknown
             if crate::host::hooks_seen::ran(
                 host,

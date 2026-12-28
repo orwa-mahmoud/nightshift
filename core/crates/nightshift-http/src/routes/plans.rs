@@ -13,10 +13,11 @@ use nightshift_application::host_registry;
 use nightshift_application::rules::rule_change::StatedBy;
 use nightshift_application::rules::settings_view::{By, Choosing, Place, Row};
 use nightshift_application::system::record_index::{Query, Sort};
+use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::assignment_places::{self, Assigned, Written};
 use nightshift_domain::competition::{Pace, Plan as Competition};
 use nightshift_domain::plan_edit;
-use nightshift_domain::plan_records::{self, Decision, HostSeat, Plan, RoleSeat};
+use nightshift_domain::plan_records::{self, Decision, Plan};
 use nightshift_domain::repositories;
 use nightshift_domain::rule_effect::{Names, Need};
 use nightshift_domain::rule_schema::Field;
@@ -69,8 +70,11 @@ pub(super) fn project(id: &str) -> Result<PathBuf, Answer> {
     }
 }
 
-pub(super) fn seat_json(s: &HostSeat) -> Value {
+pub(super) fn seat_json(s: &Seat) -> Value {
     let mut out = json!({ "host": s.host });
+    if let Some(c) = &s.connection {
+        out["connection"] = json!(c);
+    }
     if let Some(m) = &s.model {
         out["model"] = json!(m);
     }
@@ -282,8 +286,14 @@ fn decision_query(url: &str) -> Option<Query> {
     })
 }
 
-fn role_seat_json(s: &RoleSeat) -> Value {
-    json!({ "host": s[0], "model": s[1], "effort": s[2] })
+fn role_seat_json(s: &Seat) -> Value {
+    let said = |part: &Option<String>| part.clone().unwrap_or_default();
+    json!({
+        "host": s.host,
+        "connection": said(&s.connection),
+        "model": said(&s.model),
+        "effort": said(&s.effort),
+    })
 }
 
 fn start_options_json(o: &plans::StartOptions) -> Value {
@@ -617,13 +627,14 @@ fn work_answer(call: &Call, p: &Path, id: &str, key: &str) -> Answer {
 }
 
 /// The agent a start is asked to run on, as a request's address names it.
-fn asked_seat(url: &str) -> Option<HostSeat> {
+fn asked_seat(url: &str) -> Option<Seat> {
     let part = |key: &str| {
         nightshift_domain::url_text::query_value(url, value("PLAN_AGENTS_QUERY", key))
             .filter(|v| !v.is_empty())
     };
-    Some(HostSeat {
+    Some(Seat {
         host: part("host")?,
+        connection: part("connection"),
         model: part("model"),
         effort: part("effort"),
     })

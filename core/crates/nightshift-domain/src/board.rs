@@ -349,6 +349,7 @@ pub enum Change {
     Dispatch {
         plan_revision: String,
         host: String,
+        connection: Option<String>,
         model: Option<String>,
         effort: Option<String>,
         /// The representative a dispatch not clicked by the person is made for.

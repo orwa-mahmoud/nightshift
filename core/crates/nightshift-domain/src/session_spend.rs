@@ -2,7 +2,7 @@
 //! A receipt carries its lines in its `<!-- session-data` block; an item's session ledger is the
 //! lines alone.
 
-use crate::session_words::{EARLIER_SHIFT_FIELD, SHIFT_FIELD};
+use crate::session_words::{CONNECTION_FIELD, EARLIER_SHIFT_FIELD, SHIFT_FIELD};
 use crate::shift_records::{agent_name_parts, spent_by_model, Model, Tokens};
 use crate::usage_read::STAND_IN_MODEL;
 use crate::usage_turns::same_turn;
@@ -18,6 +18,8 @@ pub const UNNAMED: &str = "-";
 pub struct Spend {
     pub shift: Option<String>,
     pub host: Option<String>,
+    /// The connection of the host it ran on; `None` when the line names none.
+    pub connection: Option<String>,
     pub model: Option<String>,
     pub checkpoint: Option<String>,
     pub started_at: Option<u64>,
@@ -37,7 +39,74 @@ pub struct Spend {
     pub turns: Vec<(String, Tokens)>,
 }
 
+/// A host, the connection of it and the model an agent ran on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RanOn {
+    pub host: String,
+    /// `None` where no session names one, which is the host's default one.
+    pub connection: Option<String>,
+    pub model: String,
+}
+
+impl RanOn {
+    /// Each of `models` on every connection the session `lines` name for it; one whose model no
+    /// session names is on those of its host.
+    #[must_use]
+    pub fn of(models: Vec<Model>, lines: &[&str]) -> Vec<Self> {
+        let sessions: Vec<Spend> = lines.iter().filter_map(|l| parse(l)).collect();
+        let on = |host: &str, model: Option<&str>| {
+            let mut found: Vec<Option<String>> = Vec::new();
+            for s in sessions.iter().filter(|s| s.ran(host, model)) {
+                if !found.contains(&s.connection) {
+                    found.push(s.connection.clone());
+                }
+            }
+            found
+        };
+        let mut out = Vec::new();
+        for (host, model) in models {
+            let named = on(&host, Some(&model));
+            let mut connections = if named.is_empty() {
+                on(&host, None)
+            } else {
+                named
+            };
+            if connections.is_empty() {
+                connections.push(None);
+            }
+            out.extend(connections.into_iter().map(|connection| Self {
+                host: host.clone(),
+                connection,
+                model: model.clone(),
+            }));
+        }
+        out
+    }
+}
+
 impl Spend {
+    /// The agent and model it names. One that changed model part way names each; the last is the one
+    /// it ended on.
+    #[must_use]
+    pub fn agent(&self) -> Option<Model> {
+        if let (Some(host), Some(model)) = (&self.host, &self.model) {
+            return Some((host.clone(), model.clone()));
+        }
+        let last = self.model.as_deref()?.rsplit('+').next()?;
+        let (host, model) = last.split_once('/').unwrap_or((last, ""));
+        (!host.is_empty()).then(|| (host.to_owned(), model.to_owned()))
+    }
+
+    /// Whether it was on `host`, and on `model` when one is named.
+    fn ran(&self, host: &str, model: Option<&str>) -> bool {
+        self.agent().is_some_and(|(own, _)| own == host)
+            && model.is_none_or(|model| {
+                let all = self.model.as_deref().unwrap_or_default();
+                all.split('+')
+                    .any(|m| m == model || m.split_once('/') == Some((host, model)))
+            })
+    }
+
     /// Its figures, one it did not report as none.
     fn tokens(&self) -> Tokens {
         Tokens {
@@ -148,6 +217,7 @@ pub fn parse(line: &str) -> Option<Spend> {
             .or_else(|| extra(EARLIER_SHIFT_FIELD))
             .map(str::to_owned),
         host,
+        connection: extra(CONNECTION_FIELD).map(str::to_owned),
         model,
         checkpoint: extra("checkpoint").map(str::to_owned),
         started_at: count(Some(fields[1])),

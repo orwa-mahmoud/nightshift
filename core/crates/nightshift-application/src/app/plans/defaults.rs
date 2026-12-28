@@ -4,6 +4,7 @@ use std::path::Path;
 
 use crate::crew::cast;
 use crate::project::site::Site;
+use nightshift_domain::agent_identity::{Seat, SEAT_PARTS};
 use nightshift_domain::assignment_places::Place;
 use nightshift_domain::plan_records as records;
 use serde_json::Value;
@@ -15,7 +16,7 @@ use crate::app::records::text;
 /// Who works for a project where a plan names nobody.
 pub struct AgentDefaults {
     /// The Coordinator, the Builder and the Reviewer its rules name.
-    pub seats: [records::RoleSeat; 3],
+    pub seats: [Seat; 3],
     /// The agents the project added, which can be a Builder and a Reviewer.
     pub added: Vec<String>,
 }
@@ -94,12 +95,12 @@ pub fn templates(project: &Path) -> Result<Value, PlansError> {
     }))
 }
 
-/// Set a role's default host, model or effort.
+/// Set a role's default host, connection, model or effort.
 ///
 /// # Errors
 /// The request is not one, no plugin, or the verb refused.
 pub fn set_agent_defaults(project: &Path, body: &Value) -> Result<AgentDefaults, PlansError> {
-    let f = object(body, &["role", "host", "model", "effort"])?;
+    let f = object(body, &["role", "host", "connection", "model", "effort"])?;
     let role = f
         .get("role")
         .and_then(Value::as_str)
@@ -108,7 +109,7 @@ pub fn set_agent_defaults(project: &Path, body: &Value) -> Result<AgentDefaults,
     let mut args = base("agents", project);
     args.extend(["--role".to_owned(), role.to_owned()]);
     let mut named = false;
-    for key in ["host", "model", "effort"] {
+    for key in SEAT_PARTS {
         if let Some(v) = f.get(key) {
             args.extend([format!("--{key}"), line(v)?]);
             named = true;

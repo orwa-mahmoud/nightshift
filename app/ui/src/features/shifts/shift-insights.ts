@@ -1,3 +1,4 @@
+import { placeOf } from "@shared/agents/use-host-name";
 import type { ShiftDetail, ShiftModel, ShiftSummary, TokenCount } from "@contracts/shifts";
 import { SHIFT_STATES } from "@contracts/shifts";
 import type { TimelineEvent, TimelineResponse } from "@contracts/timeline";
@@ -190,7 +191,7 @@ interface CrewGroup {
   readonly output: number;
 }
 
-const modelKey = (model: ShiftModel): string => `${model.host}/${model.model}`;
+const modelKey = (model: ShiftModel): string => `${placeOf(model)}/${model.model}`;
 const NO_MODEL_COLOUR = modelColourOf("");
 
 const namesOf = (models: readonly ShiftModel[]): string | null => {
@@ -216,7 +217,7 @@ export const crewOf = (shift: ShiftDetail): readonly CrewGroup[] => {
     key: "coordinator",
     name: namesOf(ownModels),
     colour: ownModels[0] === undefined ? NO_MODEL_COLOUR : modelColourOf(ownModels[0].model),
-    hosts: [...new Set(ownModels.map((model) => model.host))],
+    hosts: [...new Set(ownModels.map(placeOf))],
     agents: 0,
     seconds: Math.max(0, shift.time.workingSeconds - agentSeconds),
     output: shift.tokens.output,
@@ -229,14 +230,14 @@ export const crewOf = (shift: ShiftDetail): readonly CrewGroup[] => {
       groups.set(name ?? "", {
         name,
         colour: agent.models[0] === undefined ? NO_MODEL_COLOUR : modelColourOf(agent.models[0].model),
-        hosts: new Set(agent.models.map((model) => model.host)),
+        hosts: new Set(agent.models.map(placeOf)),
         agents: 1,
         seconds: agent.time.workingSeconds,
         output: agent.tokens.output,
       });
       continue;
     }
-    for (const model of agent.models) seen.hosts.add(model.host);
+    for (const model of agent.models) seen.hosts.add(placeOf(model));
     seen.agents += 1;
     seen.seconds += agent.time.workingSeconds;
     seen.output += agent.tokens.output;

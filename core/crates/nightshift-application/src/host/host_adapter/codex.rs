@@ -3,13 +3,14 @@
 use crate::system::fs;
 use crate::system::fs::OnDisk as _;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use nightshift_domain::allowance::{self as said, Reading};
 use nightshift_domain::conversation_size::ConversationSize;
 
 use super::{cli, codex_trust, record_line, HooksState, HostAdapter, Places, PLUGIN_KEY};
 use crate::crew::worker::{Ask, Refused};
+use crate::host::accounts::{self, Settings};
 use crate::host::hosts::Listing;
 use crate::host::usage;
 use crate::project::site::Site;
@@ -60,14 +61,14 @@ impl HostAdapter for Codex {
     }
 
     fn conversation_size(&self) -> Option<ConversationSize> {
-        let home = codex_home(&crate::project::paths::home()?);
+        let home = accounts::settings_folder(self.name());
         crate::host::conversation_size::codex(&home, &self.conversation()?)
     }
 
     /// The newest version under `plugins/cache` of each marketplace `config.toml` enables, the
     /// last enabled marketplace first.
-    fn install_places(&self, home: &Path) -> Places {
-        let root = codex_home(home);
+    fn install_places(&self, at: &Settings) -> Places {
+        let root = at.folder(self.name());
         let config = root.join("config.toml");
         let mut candidates = Vec::new();
         for market in crate::installed::installs::codex_markets(&config)
@@ -90,7 +91,7 @@ impl HostAdapter for Codex {
     /// and marketplace, with the fingerprint of the plugin folder it trusted. A copy whose
     /// marketplace has no such record has hooks nobody allowed yet, and a copy whose folder no
     /// longer has the fingerprint, an update, is asked about again.
-    fn hooks(&self, home: &Path, root: &Path) -> HooksState {
+    fn hooks(&self, at: &Settings, root: &Path) -> HooksState {
         let Some(market) = root
             .parent()
             .and_then(Path::parent)
@@ -99,7 +100,7 @@ impl HostAdapter for Codex {
         else {
             return HooksState::Unknown;
         };
-        let Ok(config) = fs::read_to_string(codex_home(home).join("config.toml")) else {
+        let Ok(config) = fs::read_to_string(at.folder(self.name()).join("config.toml")) else {
             return HooksState::Unknown;
         };
         let opening = format!("[hooks.state.\"{PLUGIN_KEY}{market}:");
@@ -172,8 +173,8 @@ impl HostAdapter for Codex {
         if crate::system::env::var_os("CODEX_API_KEY").is_some_and(|key| !key.is_empty()) {
             return None;
         }
-        let home = crate::project::paths::home().unwrap_or_default();
-        let text = fs::read_to_string(codex_home(&home).join("auth.json")).ok()?;
+        let home = accounts::settings_folder(self.name());
+        let text = fs::read_to_string(home.join("auth.json")).ok()?;
         said::codex_account(&serde_json::from_str(&text).ok()?)
     }
 
@@ -207,13 +208,6 @@ pub fn codex_outside_git(dir: &Path) -> Option<String> {
     crate::checkout::git::toplevel(dir)
         .is_none()
         .then(|| "--skip-git-repo-check".to_owned())
-}
-
-/// Where Codex keeps its configuration and plugins.
-pub(crate) fn codex_home(home: &Path) -> PathBuf {
-    crate::system::env::var_os("CODEX_HOME")
-        .filter(|v| !v.is_empty())
-        .map_or_else(|| home.join(".codex"), PathBuf::from)
 }
 
 /// The models Codex's own picker lists, from its catalog.

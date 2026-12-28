@@ -217,6 +217,35 @@ pub const SHIFT_FIELD: &str = "shift";
 /// The field that names the person, with their computer, who worked the session; only where Git
 /// shares the records.
 pub const BY_FIELD: &str = "by";
+/// The field that names the connection of the host the session ran on, such as a second account;
+/// only where it is known.
+pub const CONNECTION_FIELD: &str = "connection";
+/// What the session line `line` says it ran on, `host/model` joined by `+`, with the connection it
+/// names beside the host it is one of: `claude (work)/opus`.
+#[must_use]
+pub fn ran_on(line: &str) -> String {
+    let (hosts, connection) = (extra(line, "host"), extra(line, CONNECTION_FIELD));
+    if connection.is_empty() {
+        return hosts.to_owned();
+    }
+    let parts = |entry: &str| {
+        let (host, model) = entry.split_once('/').unwrap_or((entry, ""));
+        (host.to_owned(), model.to_owned())
+    };
+    // The session's own host is the one it ended on.
+    let own = hosts.rsplit('+').next().map(|entry| parts(entry).0);
+    hosts
+        .split('+')
+        .map(|entry| match parts(entry) {
+            (host, model) if Some(&host) == own.as_ref() => {
+                format!("{host} ({connection})/{model}")
+            }
+            _ => entry.to_owned(),
+        })
+        .collect::<Vec<_>>()
+        .join("+")
+}
+
 /// What lines written before layout 4 call that field.
 pub const EARLIER_SHIFT_FIELD: &str = "run";
 

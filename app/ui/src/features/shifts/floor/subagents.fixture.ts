@@ -41,6 +41,7 @@ const seat = (from: string, to: string | null, itemId: string, subagent: boolean
   role: "builder",
   number: null,
   host: "claude",
+  connection: null,
   model: MODEL,
   subagent,
   character: null,

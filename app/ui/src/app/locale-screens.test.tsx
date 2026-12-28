@@ -41,7 +41,7 @@ const word = (language: string, namespace: string, key: string): string => {
 
 const TOTALS = { workingSeconds: null, pausedSeconds: null, pauses: [], input: null, cacheWrite: null, cacheRead: null, output: null, reasoning: null };
 const USAGE = { total: TOTALS, byProject: [{ projectId: "p1", name: "harbor", totals: TOTALS }], byShift: [], byModel: [], byTeammate: [], models: [], projects: [], teammates: [] };
-const SEAT = { host: "claude", model: "", effort: "" };
+const SEAT = { host: "claude", connection: null, model: "", effort: "" };
 const SHIFT: ShiftDetail = {
   id: "tidy-logs",
   place: SHIFT_PLACES.live,
@@ -59,7 +59,7 @@ const SHIFT: ShiftDetail = {
   closed: 0,
   openItemId: "r0un",
   tokens: { input: 500, cacheWrite: 0, cacheRead: 0, output: 200, reasoning: 0 },
-  models: [{ host: "claude", model: "opus" }],
+  models: [{ host: "claude", connection: null, model: "opus" }],
   time: { workingSeconds: 1800, pausedSeconds: 0 }, itemTitles: [], pause: null, leaves: null, carried: [],
   items: [
     { number: 1, id: "t1dy", title: "Drop empty log lines.", state: ITEM_STATES.ticked, closing: null, receiptId: null, criteria: [], builder: null },

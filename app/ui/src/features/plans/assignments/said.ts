@@ -11,7 +11,7 @@ type CharacterChoice = NamedCharacter | typeof NO_CHARACTER;
 
 /** The agent a line names; null when it leaves that to a wider one. */
 export const seatSaid = (said: Assignment | null | undefined): Seat | null =>
-  said?.host === undefined ? null : { host: said.host, ...(said.model === undefined ? {} : { model: said.model }), ...(said.effort === undefined ? {} : { effort: said.effort }) };
+  said?.host === undefined ? null : { host: said.host, ...(said.connection === undefined ? {} : { connection: said.connection }), ...(said.model === undefined ? {} : { model: said.model }), ...(said.effort === undefined ? {} : { effort: said.effort }) };
 
 /** The character a choice names; null for no character and for no choice. */
 export const namedIn = (choice: CharacterChoice | undefined | null): NamedCharacter | null => (choice === undefined || choice === null || choice === NO_CHARACTER ? null : choice);

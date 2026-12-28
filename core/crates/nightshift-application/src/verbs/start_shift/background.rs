@@ -21,6 +21,7 @@ use crate::shift::deadline::Ask;
 use crate::shift::shift_log;
 use nightshift_domain::punch;
 
+use super::moving::asked;
 use super::place::lasts;
 use super::{ok, quoted, warn, Opts, Run};
 
@@ -95,7 +96,7 @@ fn retry_run(o: &Opts) -> String {
         } else {
             &o.shift
         }),
-        quoted(&o.host)
+        quoted(&crate::verbs::place(&o.host, &o.connection))
     );
     if o.background {
         cmd.push_str(" --background");
@@ -152,9 +153,8 @@ fn launch(
     };
     let out = site.path("worker-output").unwrap_or_default();
     let exe = crate::system::env::current_exe().unwrap_or_default();
-    // The record names the connection; an agent this worker starts may run on another one.
-    let connection = crate::system::env::var(worker::CONNECTION_ENV).unwrap_or_default();
-    crate::system::env::remove_var(worker::CONNECTION_ENV);
+    let mut env = vec![(resources::INDEX.to_owned(), "0".to_owned())];
+    env.extend(o.environment.iter().cloned());
     let spec = worker::Spec {
         ns: &exe,
         host: &o.host,
@@ -166,8 +166,8 @@ fn launch(
         model: &o.model,
         effort: &o.effort,
         extra: &o.extra,
-        env: &[(resources::INDEX.to_owned(), "0".to_owned())],
-        connection: &connection,
+        env: &env,
+        connection: &o.connection,
     };
     let pid = match worker::start_background(site, &spec) {
         Ok(pid) => pid,
@@ -223,7 +223,7 @@ pub(super) fn background(r: &Run) -> Result<(), u8> {
         site,
         with_opening(worker::coordinator_prompt(site, &prompt)),
     );
-    let (scope, program) = crate::verbs::host_ready(site, &o.host, "then run this again")?;
+    let (scope, program) = crate::verbs::host_ready(site, &asked(o), "then run this again")?;
     let Ok(work) = work_target::work_target(site) else {
         return Err(crate::verbs::refuse(
             "worktree the folder the shift would work in cannot be found",

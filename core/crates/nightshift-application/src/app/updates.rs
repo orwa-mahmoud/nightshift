@@ -15,7 +15,7 @@ use crate::installed::updates::{self, Published};
 use crate::project::scratch::Scratch;
 use crate::system::clock;
 
-use crate::host_registry;
+use crate::host::accounts;
 
 use super::{agents, contract, settings};
 
@@ -133,7 +133,8 @@ pub fn report(serving: &Serving, look: Look) -> Value {
             "newest": newest,
             "old": old.iter().map(|copy| json!({
                 "host": copy.host,
-                "title": host_registry::title(copy.host),
+                "connection": copy.connection,
+                "title": accounts::title(copy.host, copy.connection.as_deref()),
                 "version": copy.version,
                 "updatable": agents::updates_plugin(copy.host),
             })).collect::<Vec<_>>(),

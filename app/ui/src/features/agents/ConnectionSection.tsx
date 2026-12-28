@@ -12,6 +12,7 @@ import { OpenArrow } from "@shared/ui/reading-arrows";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { removeConnection, removeModel, setDefaultConnection } from "./api";
+import { AccountForm } from "./AccountForm";
 import { ConnectionForm } from "./ConnectionForm";
 import { ModelForm } from "./ModelForm";
 import { isWritten } from "./model-rules";
@@ -175,11 +176,14 @@ export const ConnectionSection = ({ agent, connection, keychainAvailable, isEdit
   const change = useAgentChange();
   const connectionName = useConnectionName();
   const [adding, setAdding] = useState(false);
-  const isSubscription = connection.kind === CONNECTION_KINDS.signIn;
+  const isAccount = connection.account !== null;
+  const isSubscription = connection.kind === CONNECTION_KINDS.signIn && !isAccount;
   const [editing, setEditing] = useAskedForm(isEditAsked && !isSubscription, onEditOpen);
   const addButton = useOpenerFocus(adding);
   const editButton = useOpenerFocus(editing);
   const name = connectionName(connection);
+  const plainly = isSubscription ? "connections.removeSignInBody" : "connections.removeBody";
+  const removing = isAccount ? "account.removeBody" : plainly;
   const settings = Object.keys(connection.environment);
   const usable = agent.connections.filter((each) => (isAdded(each) && isOffered(each)) || each.id === agent.defaultConnection);
   return (
@@ -212,13 +216,14 @@ export const ConnectionSection = ({ agent, connection, keychainAvailable, isEdit
               variant="subtle"
               loading={change.busy}
               label={t("connections.remove")}
-              body={t(isSubscription ? "connections.removeSignInBody" : "connections.removeBody", { connection: name, agent: agent.title })}
+              body={t(removing, { connection: name, agent: agent.title })}
               onConfirm={() => { change.run(() => removeConnection(agent.host, connection.id), onRemoved); }}
             />
           </Group>
         )}
       </Group>
-      {editing && <ConnectionForm agent={agent} connection={connection} keychainAvailable={keychainAvailable} onDone={() => { setEditing(false); }} />}
+      {editing && isAccount && <AccountForm agent={agent} connection={connection} onDone={() => { setEditing(false); }} />}
+      {editing && !isAccount && <ConnectionForm agent={agent} connection={connection} keychainAvailable={keychainAvailable} onDone={() => { setEditing(false); }} />}
       <ModelList agent={agent} connection={connection} />
       {adding ? (
         <ModelForm agent={agent} connection={connection} model={null} onDone={() => { setAdding(false); }} />

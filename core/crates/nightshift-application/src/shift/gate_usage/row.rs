@@ -4,11 +4,14 @@ use crate::system::fs;
 use std::fmt::Write as _;
 use std::path::Path;
 
-use nightshift_domain::session_words::{decode, encode, extra, host_words, BY_FIELD, SHIFT_FIELD};
+use nightshift_domain::session_words::{
+    decode, encode, extra, host_words, ran_on, BY_FIELD, CONNECTION_FIELD, SHIFT_FIELD,
+};
 use nightshift_domain::usage::{field, span_hosts};
 use nightshift_domain::usage_turns::span_fields;
 
 use super::{accounting, marks_text};
+use crate::host::accounts;
 use crate::host::usage;
 use crate::project::site::Site;
 use crate::receipt::receipt_ledger;
@@ -300,6 +303,10 @@ fn context_extras(
     if !effort.is_empty() {
         put!(extras, " effort={effort}");
     }
+    let host = records::session_host(site);
+    if let Some(connection) = accounts::told_of_shift(site, &host) {
+        put!(extras, " {CONNECTION_FIELD}={connection}");
+    }
     let commits = commits(site, start, end);
     if !commits.is_empty() {
         put!(extras, " commits={commits}");
@@ -393,7 +400,7 @@ pub fn session_row(site: &Site, label: &str, ended: &str) {
             receipt.display()
         );
     }
-    handoff_log(site, label, &prev, &sp.hosts);
+    handoff_log(site, label, &prev, &row);
 }
 
 fn bound_source(site: &Site, host: &str) -> String {
@@ -417,12 +424,9 @@ fn bound_source(site: &Site, host: &str) -> String {
 
 /// When the session that just closed ran on another host or model than the one before it, the
 /// shift log records the handoff and what the outgoing session left.
-pub fn handoff_log(site: &Site, label: &str, prev: &str, hosts: &str) {
-    if prev.is_empty() || hosts.is_empty() {
-        return;
-    }
-    let was = extra(prev, "host");
-    if was.is_empty() || was == hosts {
+pub fn handoff_log(site: &Site, label: &str, prev: &str, row: &str) {
+    let (was, now) = (ran_on(prev), ran_on(row));
+    if was.is_empty() || now.is_empty() || was == now {
         return;
     }
     let commits = extra(prev, "commits");
@@ -434,8 +438,8 @@ pub fn handoff_log(site: &Site, label: &str, prev: &str, hosts: &str) {
     };
     let mut line = format!(
         "handoff · {label} · {} → {} · outgoing commits: {commits}",
-        host_words(was),
-        host_words(hosts)
+        host_words(&was),
+        host_words(&now)
     );
     if !note.is_empty() {
         put!(line, " · last note: {note}");

@@ -30,14 +30,15 @@ enum Standing {
     Failed(Option<String>),
 }
 
-/// Each agent whose sign-in was started from the app and did not end well yet.
-static STARTED: LazyLock<Mutex<HashMap<String, Standing>>> = LazyLock::new(Mutex::default);
+/// Each agent and account of it whose sign-in was started from the app and did not end well yet.
+static STARTED: LazyLock<Mutex<HashMap<(String, String), Standing>>> =
+    LazyLock::new(Mutex::default);
 
-fn note(host: &str, standing: Option<Standing>) {
+fn note(on: &(String, String), standing: Option<Standing>) {
     let mut all = STARTED.lock().unwrap_or_else(PoisonError::into_inner);
     match standing {
-        Some(standing) => all.insert(host.to_owned(), standing),
-        None => all.remove(host),
+        Some(standing) => all.insert(on.clone(), standing),
+        None => all.remove(on),
     };
 }
 
@@ -47,16 +48,17 @@ fn command_of(host: &str) -> Option<(String, String)> {
     Some((set("BIN")?, set("LOGIN_ARGS")?))
 }
 
-/// Whether `host`'s sign-in, started from the app, is still open.
+/// Whether a sign-in of `host`, started from the app, is still open.
 pub(super) fn running(host: &str) -> bool {
     let all = STARTED.lock().unwrap_or_else(PoisonError::into_inner);
-    matches!(all.get(host), Some(Standing::Running))
+    all.iter()
+        .any(|((on, _), standing)| on == host && matches!(standing, Standing::Running))
 }
 
-/// How signing `host` in stands, as the contract's `AgentSignIn`.
-pub(super) fn standing(host: &str) -> Value {
+/// How signing `host` in on `connection` stands, as the contract's `AgentSignIn`.
+pub(super) fn standing(host: &str, connection: &str) -> Value {
     let all = STARTED.lock().unwrap_or_else(PoisonError::into_inner);
-    let (state, said) = match all.get(host) {
+    let (state, said) = match all.get(&(host.to_owned(), connection.to_owned())) {
         None => ("idle", None),
         Some(Standing::Running) => ("running", None),
         Some(Standing::Failed(said)) => ("failed", said.clone()),
@@ -68,43 +70,49 @@ pub(super) fn standing(host: &str) -> Value {
     })
 }
 
-/// Start `host`'s own sign-in, and return at once: `done` is called when it has ended well. One
-/// already at work goes on.
+/// Start `host`'s own sign-in with `env` for its `connection`, and return at once: `done` is called
+/// when it has ended well. One already at work goes on.
 ///
 /// # Errors
 /// The CLI has no sign-in command, or it could not start.
-pub(super) fn start(host: &'static str, done: fn(&str)) -> Result<(), String> {
+pub(super) fn start(
+    host: &'static str,
+    connection: &str,
+    env: &[(String, String)],
+    done: fn(&str, &str),
+) -> Result<(), String> {
+    let on = (host.to_owned(), connection.to_owned());
     let (cli, args) = command_of(host).ok_or("its CLI has no command that signs it in")?;
     {
         let mut all = STARTED.lock().unwrap_or_else(PoisonError::into_inner);
-        if matches!(all.get(host), Some(Standing::Running)) {
+        if matches!(all.get(&on), Some(Standing::Running)) {
             return Ok(());
         }
-        all.insert(host.to_owned(), Standing::Running);
+        all.insert(on.clone(), Standing::Running);
     }
     let printed = crate::system::env::temp_dir().join(format!(
         "nightshift-sign-in-{}",
         crate::crew::worker::new_uuid()
     ));
-    let child = match launch(&cli, &args, &printed) {
+    let child = match launch(&cli, &args, env, &printed) {
         Ok(child) => child,
         Err(why) => {
-            note(host, Some(Standing::Failed(Some(why.clone()))));
+            note(&on, Some(Standing::Failed(Some(why.clone()))));
             return Err(why);
         }
     };
     std::thread::spawn(move || {
         let ended = wait(child);
         if ended {
-            note(host, None);
-            done(host);
+            note(&on, None);
+            done(&on.0, &on.1);
         } else {
             let said = last_line(&printed);
             eprintln!(
                 "ns ui: signing {host} in did not finish: {}",
                 said.as_deref().unwrap_or("it said nothing")
             );
-            note(host, Some(Standing::Failed(said)));
+            note(&on, Some(Standing::Failed(said)));
         }
         if let Err(e) = fs::remove_file(&printed) {
             eprintln!("ns ui: {} was not removed: {e}", printed.display());
@@ -113,13 +121,19 @@ pub(super) fn start(host: &'static str, done: fn(&str)) -> Result<(), String> {
     Ok(())
 }
 
-fn launch(cli: &str, args: &str, printed: &Path) -> Result<Child, String> {
+fn launch(
+    cli: &str,
+    args: &str,
+    env: &[(String, String)],
+    printed: &Path,
+) -> Result<Child, String> {
     let failed = |e: std::io::Error| format!("{cli} {args} could not start: {e}");
     let out = fs::File::create(printed).map_err(failed)?;
     let err = out.try_clone().map_err(failed)?;
     let mut command = Command::new(crate::system::process::invocable(cli));
     command
         .args(args.split_whitespace())
+        .envs(env.iter().map(|(k, v)| (k, v)))
         .current_dir(crate::project::paths::home().unwrap_or_else(|| PathBuf::from(".")))
         // Held open while it runs: some ask for a pasted code, and end when nobody could answer.
         .stdin(Stdio::piped())

@@ -119,7 +119,7 @@ pub(super) fn summary(project: &Path, shift: &Shift) -> Value {
             "output": shift.tokens.output,
             "reasoning": shift.tokens.reasoning,
         },
-        "models": shift.models.iter().map(|(host, model)| json!({ "host": host, "model": model })).collect::<Vec<_>>(),
+        "models": shift.models.iter().map(|m| json!({ "host": m.host, "connection": m.connection, "model": m.model })).collect::<Vec<_>>(),
         "time": { "workingSeconds": shift.working_seconds, "pausedSeconds": shift.paused_seconds },
         "itemTitles": shift.items.iter().map(|i| &i.title).collect::<Vec<_>>(),
         // A pause that cannot be read leaves the shift readable: it then says no reason.

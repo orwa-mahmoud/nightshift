@@ -8,7 +8,7 @@ import { NAMESPACES } from "@core/constants";
 import { Alert, Badge, Group, Loader, Skeleton, Stack, Text } from "@mantine/core";
 import { HostMark } from "@shared/agents/HostMark";
 import { agentNamed, connectionsSaid } from "@shared/agents/named-agent";
-import { AGENT_STANDINGS, type AgentEntry, connectionStanding, isAdded, useAgents } from "@shared/agents/use-agents";
+import { AGENT_STANDINGS, type AgentEntry, agentOn, connectionStanding, isAdded, useAgents } from "@shared/agents/use-agents";
 import { useFailureText } from "@shared/api/failure";
 import { useReason } from "@shared/api/reason";
 import { ADD_PARAM, AGENT_PARAM, CONNECTION_PARAM, EDIT_PARAM } from "@shared/agents/paths";
@@ -49,8 +49,13 @@ const entriesOf = (agent: AgentEntry, remembered: AgentsOverview["remembered"]):
 const answered = ({ agent, connection }: Entry): { readonly agent: AgentInfo; readonly connection: AgentConnection } | null =>
   agent.query.data === undefined || connection === undefined ? null : { agent: agent.query.data, connection };
 
+/** An account beside the agent's own sign-in. */
+const ACCOUNT = "account" as const;
+
 /** How a connection reaches its provider, as its badge and the table's filter say it. */
 const KIND_WORDS = { [CONNECTION_KINDS.signIn]: CONNECTIONS.subscription, [CONNECTION_KINDS.apiKey]: CONNECTIONS.apiKey, [CONNECTION_KINDS.custom]: CONNECTIONS.custom } as const;
+/** What a connection is called by kind: an account is a sign-in like the agent's own, named apart. */
+const wordOf = (connection: AgentConnection): (typeof KIND_WORDS)[keyof typeof KIND_WORDS] | typeof ACCOUNT => (connection.account === null ? KIND_WORDS[connection.kind] : ACCOUNT);
 const KIND_COLORS = { [CONNECTION_KINDS.signIn]: "teal", [CONNECTION_KINDS.apiKey]: "blue", [CONNECTION_KINDS.custom]: "grape" } as const;
 
 /** What kind of connection it is, and beside it what stands against using it now. */
@@ -65,7 +70,7 @@ const ConnectionBadges = ({ agent, connection }: Readonly<{ agent: AgentInfo; co
   const words = against();
   return (
     <Group gap={6} data-testid="agent-connection">
-      <Badge variant="light" color={KIND_COLORS[connection.kind]}>{t(`connection.${KIND_WORDS[connection.kind]}`)}</Badge>
+      <Badge variant="light" color={KIND_COLORS[connection.kind]}>{t(`connection.${wordOf(connection)}`)}</Badge>
       {words !== null && (
         <Badge variant="light" color={standing === AGENT_STANDINGS.unknown ? "gray" : "orange"} data-standing={standing}>{t(`standing.${words}`)}</Badge>
       )}
@@ -122,7 +127,7 @@ const EntryCard = ({ entry }: Readonly<{ entry: Entry }>) => {
       <Group gap="xs">
         <EntryCell entry={entry}>{(info, own) => <ConnectionBadges agent={info} connection={own} />}</EntryCell>
         {/* An agent that is not on the computer has no Nightshift to speak of. */}
-        {agent.query.data?.installed === true && <PluginState agent={agent.query.data} />}
+        {agent.query.data?.installed === true && <PluginState agent={agent.query.data} connection={connection} />}
       </Group>
     </Stack>
   );
@@ -131,7 +136,7 @@ const EntryCard = ({ entry }: Readonly<{ entry: Entry }>) => {
 /** The table's columns; each cell waits for its own agent's answer. */
 const entryColumns = (t: AgentsT, nameHeader: string, nameOf: ReturnType<typeof useEntryName>): ColumnInput<Entry>[] => {
   const named = ({ agent, id, connection }: Entry) => nameOf(agent.host, id, connection);
-  const kindOf = ({ connection }: Entry) => (connection === undefined ? undefined : KIND_WORDS[connection.kind]);
+  const kindOf = ({ connection }: Entry) => (connection === undefined ? undefined : wordOf(connection));
   return [
     { key: "host", header: nameHeader, sortable: true, sortValue: named, accessor: named },
     {
@@ -149,13 +154,13 @@ const entryColumns = (t: AgentsT, nameHeader: string, nameOf: ReturnType<typeof 
       filter: {
         type: "select",
         external: true,
-        options: Object.values(KIND_WORDS).map((kind) => ({ value: kind, label: t(`connection.${kind}`) })),
+        options: ([...Object.values(KIND_WORDS), ACCOUNT] as const).map((kind) => ({ value: kind, label: t(`connection.${kind}`) })),
         getValue: kindOf,
       },
       accessor: (entry) => <EntryCell entry={entry}>{(agent, connection) => <ConnectionBadges agent={agent} connection={connection} />}</EntryCell>,
     },
     { key: "models", header: t("columns.models"), sortable: true, sortValue: ({ connection }) => connection?.models.length ?? 0, accessor: (entry) => <EntryCell entry={entry}>{(agent, connection) => modelsText(t, agent, connection)}</EntryCell> },
-    { key: "plugin", header: t("columns.plugin"), sortable: true, sortValue: ({ agent }) => agent.query.data?.plugin.version, accessor: (entry) => <EntryCell entry={entry}>{(agent) => <PluginState agent={agent} />}</EntryCell> },
+    { key: "plugin", header: t("columns.plugin"), sortable: true, sortValue: ({ agent, connection }) => (agent.query.data === undefined ? undefined : agentOn(agent.query.data, connection).plugin.version), accessor: (entry) => <EntryCell entry={entry}>{(agent, connection) => <PluginState agent={agent} connection={connection} />}</EntryCell> },
   ];
 };
 
@@ -197,9 +202,10 @@ export const AgentsPage = () => {
   const hosts = agentEntries.map((entry) => entry.host);
   const keyHosts = list.filter((agent) => agent.installed && agent.takesApiKey).map((agent) => agent.host);
   const keysOf = (agent: AgentInfo) => agent.connections.filter((connection) => isAdded(connection) && connection.kind !== CONNECTION_KINDS.signIn);
+  const lacksCopy = ({ plugin }: Pick<AgentInfo, "plugin">): boolean => plugin.installable && !(plugin.installed && plugin.compatible);
   const savedKeyHosts = list.filter((agent) => keysOf(agent).length > 0).map((agent) => agent.host);
   const savedKeys = list.flatMap((agent) => keysOf(agent).map((connection) => modelConnectionKey(agent.host, connection.id)));
-  const installHosts = list.filter((agent) => agent.installed && agent.plugin.installable && !(agent.plugin.installed && agent.plugin.compatible)).map((agent) => agent.host);
+  const installHosts = list.filter((agent) => agent.installed && [agent, ...agent.connections.flatMap(({ account }) => account ?? [])].some(lacksCopy)).map((agent) => agent.host);
   const show = (named: Readonly<Record<string, string>>, options?: NavigateOptions) => {
     setParams((current) => {
       const others = [...current].filter(([name]) => !WINDOW_PARAMS.includes(name));
@@ -285,16 +291,16 @@ export const AgentsPage = () => {
         description: "Install the latest Nightshift into an agent, or update an older one, through the agent's own plugin command.",
         arguments: {
           type: "object",
-          properties: { host: { type: "string", enum: enumOf(installHosts), description: "The agent." } },
+          properties: { host: { type: "string", enum: enumOf(installHosts), description: "The agent." }, connection: { type: "string", description: "The account to install it into, by its id; left out, the agent's own settings." } },
           required: ["host"],
           additionalProperties: false,
         },
       },
       isAvailable: () => installHosts.length > 0,
       run: async (args) => {
-        const agent = await installPlugin(String(args.host));
+        const agent = await installPlugin(String(args.host), args.connection === undefined ? undefined : requiredTextArgument(args, "connection"));
         store(agent);
-        return agent.plugin;
+        return agentOn(agent, agent.connections.find(({ id }) => id === args.connection)).plugin;
       },
     }),
     [installHosts.join("|")],

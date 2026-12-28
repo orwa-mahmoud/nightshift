@@ -1,3 +1,4 @@
+import { placeOf } from "@shared/agents/use-host-name";
 import type { TimelineEvent, TimelineSeat } from "@contracts/timeline";
 import { TIMELINE_KINDS } from "@contracts/timeline";
 import { AGENT_ROLES } from "@contracts/shifts";
@@ -11,6 +12,8 @@ import { type SeatingHistory, seatingOf } from "./seating";
 export interface Figure {
   readonly id: string;
   readonly host: string;
+  /** The connection of the host it ran on; null when the records name none. */
+  readonly connection: string | null;
   /** The model as a person names it; null when the records never named one. */
   readonly name: string | null;
   readonly colour: string;
@@ -49,7 +52,7 @@ export interface Cast {
   readonly seating: SeatingHistory;
 }
 
-type Agent = Pick<TimelineSeat, "host" | "model"> & { readonly subagent?: boolean; readonly character?: CharacterTag | null };
+type Agent = Pick<TimelineSeat, "host" | "connection" | "model"> & { readonly subagent?: boolean; readonly character?: CharacterTag | null };
 interface Stretch {
   readonly workerId: string;
   readonly agent: Agent;
@@ -57,9 +60,9 @@ interface Stretch {
   readonly to: number;
 }
 
-const UNKNOWN: Agent = { host: "", model: "" };
+const UNKNOWN: Agent = { host: "", connection: null, model: "" };
 /** A subagent is a figure of its own, apart from a worker of the same model. */
-const keyOf = (agent: Agent): string => `${agent.host}/${modelNameOf(agent.model) ?? ""}${agent.subagent === true ? "/subagent" : ""}`;
+const keyOf = (agent: Agent): string => `${placeOf(agent)}/${modelNameOf(agent.model) ?? ""}${agent.subagent === true ? "/subagent" : ""}`;
 
 /** Who it is and the character it plays; another of either begins a new stretch. */
 const partOf = (agent: Agent): string => JSON.stringify([keyOf(agent), agent.character?.name ?? null]);
@@ -127,7 +130,7 @@ export const castOf = (events: readonly TimelineEvent[], seats: readonly CastSea
     let figure = figures.find((candidate) => candidate.id.startsWith(prefix) && (busyUntil.get(candidate.id) ?? -Infinity) <= stretch.from);
     if (figure === undefined) {
       const alike = figures.filter((candidate) => candidate.id.startsWith(prefix)).length;
-      figure = { id: `${prefix}${String(alike + 1)}`, host: stretch.agent.host, name: modelNameOf(stretch.agent.model), colour: modelColourOf(stretch.agent.model), subagent: stretch.agent.subagent === true, twin: null };
+      figure = { id: `${prefix}${String(alike + 1)}`, host: stretch.agent.host, connection: stretch.agent.connection, name: modelNameOf(stretch.agent.model), colour: modelColourOf(stretch.agent.model), subagent: stretch.agent.subagent === true, twin: null };
       figures.push(figure);
     }
     busyUntil.set(figure.id, stretch.to);

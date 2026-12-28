@@ -66,6 +66,10 @@ struct Opts {
     /// Go on here, however big the conversation is, without offering a fresh session.
     no_offer: bool,
     host: String,
+    /// The provider connection of that host; empty for its default one.
+    connection: String,
+    /// What the worker's environment gains for that connection.
+    environment: Vec<(String, String)>,
     settings: String,
     branch: String,
     /// How the Coordinator should name the branch, in the owner's words.
@@ -95,7 +99,6 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
             "--effort" => Some(&mut o.effort),
             "--plan" => Some(&mut o.plan),
             "--shift" => Some(&mut o.shift),
-            "--host" => Some(&mut o.host),
             "--settings" => Some(&mut o.settings),
             "--branch" => Some(&mut o.branch),
             "--branch-instruction" => Some(&mut o.instruction),
@@ -110,6 +113,13 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
             continue;
         }
         match a {
+            "--host" => {
+                let Some(v) = args.get(i + 1) else {
+                    return Err(usage_error("--host needs a value"));
+                };
+                super::take_place(v, &mut o.host, &mut o.connection);
+                i += 2;
+            }
             "--project" => {
                 let Some(v) = args.get(i + 1) else {
                     return Err(usage_error("--project needs a value"));

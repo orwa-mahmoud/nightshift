@@ -257,6 +257,7 @@ fn record_text(h: &Agent) -> String {
     };
     for (field, value) in [
         (cast::HOST_FIELD, runs_on),
+        (cast::CONNECTION_FIELD, &h.o.connection),
         (cast::MODEL_FIELD, &h.model),
         (cast::EFFORT_FIELD, &h.effort),
         (cast::ACTS_FIELD, &h.acts),

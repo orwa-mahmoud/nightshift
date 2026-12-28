@@ -449,6 +449,7 @@ fn an_offer_for_a_shift_with_no_main_line_names_the_conversations_model_beside_a
 const RECORDING_CLAUDE: &str = "[ \"$1\" = --version ] && exit 0
 cp -R \"$HOME/../.nightshift/shifts\" \"$HOME/shifts-at-start\"
 cat > \"$HOME/worker-prompt\"
+printf '%s' \"$CLAUDE_CONFIG_DIR\" > \"$HOME/worker-settings\"
 printf '%s\\n' \"$@\" > \"$HOME/worker-args\"
 sleep 3
 ";
@@ -523,6 +524,43 @@ fn a_fresh_session_in_the_background_runs_on_the_model_and_effort_start_passes()
         args.contains("--model\nclaude-opus-5-5\n") && args.contains("--effort\nhigh\n"),
         "{args}"
     );
+}
+
+/// A shift whose plan names an account works in that account's own settings folder, where the agent
+/// signed in to it, and one that names none in the person's usual one.
+#[cfg(unix)]
+#[test]
+fn a_shift_works_in_the_settings_folder_of_the_account_its_plan_names() {
+    for (seat, account) in [("claude/work", true), ("claude", false)] {
+        let f = ready_for_the_background(&format!("account-{account}"));
+        let own = home(&f).join(".config/nightshift");
+        let folder = own.join("accounts/claude/work");
+        fs::create_dir_all(&folder).expect("the account's folder");
+        for (file, text) in [
+            (folder.join("settings.json"), GRANTED),
+            (
+                own.join("agents.json"),
+                r#"{"version":1,"hosts":{"claude":{"connections":{"work":{"account":true,"label":"Work"}}}}}"#,
+            ),
+        ] {
+            crate::support::write_record(file, text).expect("a file of the person's");
+        }
+        f.file(
+            "plans/bank-file/punch-list.md",
+            &format!("# Punch List — Bank file\n\n## Shift\n\n- Main: {seat}\n\n## Items\n\n- [ ] **1. Import the bank file.** <!-- id: bb22 -->\n"),
+        );
+        let (said, code) = start_in_the_background(&f, &["--plan", "bank-file"]);
+        assert_eq!(code, 0, "{said}");
+        worker_args(&f);
+        let given =
+            crate::support::read_record(home(&f).join("worker-settings")).expect("the folder");
+        let wanted = if account {
+            folder.display().to_string()
+        } else {
+            String::new()
+        };
+        assert_eq!(given, wanted, "{said}");
+    }
 }
 
 /// The character Mo, who prefers no seat, kept in the app of the person `f` belongs to.

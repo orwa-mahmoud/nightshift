@@ -831,16 +831,19 @@ fn hooks(a: &Args) -> Result<String, Stop> {
     if a.host.is_empty() {
         return Err(Stop::Usage("hooks needs --host".into()));
     }
-    match crate::app::agents::install_plugin(&a.host) {
+    let (mut host, mut connection) = (String::new(), String::new());
+    super::take_place(&a.host, &mut host, &mut connection);
+    let account = serde_json::json!({ "connection": connection });
+    match crate::app::agents::install_plugin(&host, &account) {
         Ok(agent) => {
-            let hooks = agent["plugin"]["hooks"]
-                .as_str()
-                .unwrap_or("unknown")
-                .to_owned();
-            let hint = agent["plugin"]["hooksHint"]
-                .as_str()
-                .unwrap_or("")
-                .to_owned();
+            let of_account = agent["connections"]
+                .as_array()
+                .and_then(|all| all.iter().find(|c| c["id"] == account["connection"]))
+                .map(|c| &c["account"]["plugin"])
+                .filter(|plugin| plugin.is_object());
+            let plugin = of_account.unwrap_or(&agent["plugin"]);
+            let hooks = plugin["hooks"].as_str().unwrap_or("unknown").to_owned();
+            let hint = plugin["hooksHint"].as_str().unwrap_or("").to_owned();
             let mut out = format!(
                 "ok hooks the plugin is installed for {}; its hooks read {hooks}\n",
                 a.host

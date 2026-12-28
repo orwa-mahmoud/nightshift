@@ -28,9 +28,9 @@ export const usePlanChoices = (projectId: string, plan: Plan | undefined, agents
   ];
   // Each role lists the models in its own order, and the project's where it has one. The agents the project added work items and review them.
   const added = (workers.data?.added ?? []).map((name) => ({ value: name, label: name }));
-  const choices = [...useModelChoices({ role: MODEL_ROLES.builder, projectId, keep }), ...added];
-  const reviewChoices = [...useModelChoices({ role: MODEL_ROLES.reviewer, projectId, keep }), ...added];
-  const coordinatorChoices = useModelChoices({ role: MODEL_ROLES.coordinator, projectId, keep });
+  const choices = [...useModelChoices({ connections: true, role: MODEL_ROLES.builder, projectId, keep }), ...added];
+  const reviewChoices = [...useModelChoices({ connections: true, role: MODEL_ROLES.reviewer, projectId, keep }), ...added];
+  const coordinatorChoices = useModelChoices({ connections: true, role: MODEL_ROLES.coordinator, projectId, keep });
   const roleChoices = { coordinator: coordinatorChoices, builder: choices, reviewer: reviewChoices } as const;
   /** A plan starts only on an agent that works unattended, on any of its connections. */
   const startChoices = useModelChoices({ connections: true, needs: "shift", role: MODEL_ROLES.coordinator, projectId });

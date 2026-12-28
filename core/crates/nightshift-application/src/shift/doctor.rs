@@ -18,6 +18,7 @@ use nightshift_domain::template_copy::{self, Line};
 use crate::checkout::provision;
 use crate::checkout::repositories;
 use crate::checkout::work_target;
+use crate::host::accounts;
 use crate::host::hosts;
 use crate::installed::installs;
 use crate::installed::plugin;
@@ -518,7 +519,7 @@ pub fn examine(site: &Site, origin: &Origin) -> (String, Vec<Finding>) {
     (out, findings)
 }
 
-/// How Nightshift stands in each host whose CLI is on this computer: whether a copy with a
+/// How Nightshift stands in each host whose CLI is on this computer, and in each account of it: whether a copy with a
 /// runtime is installed and its hooks are loaded. A host without them runs a shift that nothing
 /// guards or records.
 #[must_use]
@@ -532,7 +533,16 @@ pub fn host_hooks() -> Vec<Finding> {
     hosts::names()
         .into_iter()
         .filter(|host| on_path(&hosts::field(host, "BIN").unwrap_or_default()))
-        .map(hooks_finding)
+        .flat_map(|host| {
+            let accounts = accounts::added(host);
+            std::iter::once(hooks_finding(host, None))
+                .chain(
+                    accounts
+                        .into_iter()
+                        .map(|(id, folder)| hooks_finding(host, Some((&id, &folder)))),
+                )
+                .collect::<Vec<_>>()
+        })
         .collect()
 }
 
@@ -557,13 +567,20 @@ fn host_said(key: &str, host: &str, text: String) -> Said {
 /// whether installing the plugin is the fix.
 type Standing = (Level, Said, Option<Said>, bool);
 
-fn hooks_finding(host: &str) -> Finding {
-    let title = hosts::field(host, "TITLE")
-        .filter(|t| !t.is_empty())
-        .unwrap_or_else(|| host.to_owned());
-    let (level, said, action, installs) = standing(host, &title);
+/// `account` is the id and the settings folder of the account it is about; left out, the host itself.
+fn hooks_finding(host: &str, account: Option<(&str, &Path)>) -> Finding {
+    let title = accounts::title(host, account.map(|(id, _)| id));
+    let (level, said, action, installs) = standing(host, &title, account.map(|(_, folder)| folder));
     let installable = hosts::field(host, "PLUGIN_INSTALL").is_some_and(|c| !c.is_empty());
     let (action, fix) = match (installs, installable) {
+        (true, true) if account.is_some() => (
+            Some(said!(
+                "installPluginInAccount",
+                "open {agent} on the app's Agents page and press Install Nightshift",
+                agent = title
+            )),
+            None,
+        ),
         (true, true) => (
             Some(said!(
                 "installPlugin",
@@ -611,14 +628,14 @@ fn hooks_finding(host: &str) -> Finding {
 }
 
 /// How `host`, which a person knows as `title`, stands with Nightshift.
-fn standing(host: &str, title: &str) -> Standing {
+fn standing(host: &str, title: &str, account: Option<&Path>) -> Standing {
     use crate::host::host_adapter::HooksState;
     use crate::installed::installs::Integration;
     let works = |said: Said| (Level::Works, said, None, false);
     let install = |said: Said| (Level::Broken, said, None, true);
-    match installs::integration(host) {
+    match installs::integration_in(host, account) {
         Integration::Installed { root } => {
-            match crate::host::host_adapter::hooks_state(host, &root) {
+            match crate::host::host_adapter::hooks_state_in(host, account, &root) {
                 HooksState::On => works(said!(
                     "hooksOn",
                     "{agent}'s Nightshift hooks are loaded",

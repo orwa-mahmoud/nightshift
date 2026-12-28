@@ -1,3 +1,4 @@
+import { useHostName } from "@shared/agents/use-host-name";
 import { scaledText, TYPE_SCALE } from "@core/theme";
 import { AGENT_ROLES, SHIFT_STATES, type ShiftDetail } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
@@ -61,7 +62,7 @@ const WorkingNow = ({ shift, work, cast }: Readonly<{ shift: ShiftDetail; work: 
 /** The shift at a glance: its items done and what is known of it, the time it took against one after another, and who worked it. */
 export const ShiftHero = ({ projectId, shift, pace, work, cast }: Readonly<{ projectId: string; shift: ShiftDetail; pace: ShiftPace; work: AtWork; cast: Cast }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
-  const { t: tAgents } = useTranslation(NAMESPACES.agents);
+  const hostName = useHostName();
   const workerName = useWorkerName();
   const format = useFormat();
   const total = shift.items.length;
@@ -173,7 +174,7 @@ export const ShiftHero = ({ projectId, shift, pace, work, cast }: Readonly<{ pro
                   {group.name ?? t("modelNotRecorded")}
                 </Text>
                 <Text size="xs" c="dimmed" truncate>
-                  {format.names(group.hosts.map((host) => tAgents(`hosts.${host}`, { defaultValue: host })))}
+                  {format.names(group.hosts.map(hostName))}
                   {group.agents > 0 ? ` ×${format.number(group.agents)}` : ` · ${roleSaid}`}
                 </Text>
               </Group>

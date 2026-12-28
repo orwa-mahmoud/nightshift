@@ -73,6 +73,7 @@ limit. Its tokens, time and commands are read from its transcript and charged to
 the Coordinator. Sent a message after its end, it takes the item up again at its next tool call.
 --model and --effort name the model it runs.
 
+--host claude/work names one of the host's connections, such as a second account of the agent.
 --model and --effort are the common spelling. Each host puts them on its own command line.
 Anything after -- is passed to the host CLI as written, just before its prompt, and wins over
 that spelling. What the command omits, the host included, comes from the item's own line for this

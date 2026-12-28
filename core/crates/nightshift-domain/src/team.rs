@@ -9,12 +9,12 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde_json::{json, Value};
 
+use crate::agent_identity::{Seat, SEAT_PARTS};
 use crate::assignment::{Assignment, Unreadable};
 use crate::assignment_places::written_json;
 use crate::plan_edit::{self, Edit, ShiftLine};
-use crate::plan_records::HostSeat;
 use crate::shift_choices::{said, HEADING};
-use crate::worker_seats::{self, Seat};
+use crate::worker_seats::{self, Who};
 use crate::written_list;
 
 pub(crate) const MAIN: &str = "Main";
@@ -61,11 +61,11 @@ fn any(_: &str) -> bool {
 
 /// A seat that names a host; `none` is not one.
 fn seat(words: &str) -> Option<Seat> {
-    worker_seats::parse(words, &any, &any).filter(|s| *s != Seat::None)
+    worker_seats::parse(words, &any, &any).and_then(Who::seat)
 }
 
 /// The seat of `said` when it is on `host`.
-fn on<'a>(said: &'a Assignment, host: &str) -> Option<&'a HostSeat> {
+fn on<'a>(said: &'a Assignment, host: &str) -> Option<&'a Seat> {
     said.seat.as_ref().filter(|s| s.host == host)
 }
 
@@ -286,33 +286,25 @@ pub fn seat_of(v: &Value) -> Result<Seat, String> {
         Value::String(s) if !s.contains(char::is_whitespace) => Ok(s.clone()),
         _ => Err(format!("{key} is one word")),
     };
-    let words = worker_seats::render(&Seat::Host {
-        host: part("host")?,
-        model: part("model")?,
-        effort: part("effort")?,
+    let mut words = Vec::new();
+    for key in SEAT_PARTS {
+        words.push((key, part(key)?));
+    }
+    let said = Seat::of_parts(|key| {
+        let found = words.iter().find(|(name, _)| *name == key);
+        found.map_or_default(|(_, said)| said.clone())
     });
-    seat(&words).ok_or_else(|| {
+    seat(&said.text()).ok_or_else(|| {
         "name an agent, and the model and effort it runs with: an effort needs a model".to_owned()
     })
 }
 
-/// A seat as the app's contract shapes it; null for none.
+/// A seat as the app's contract shapes it: a part it does not name is not said.
 #[must_use]
 pub fn seat_json(s: &Seat) -> Value {
-    let Seat::Host {
-        host,
-        model,
-        effort,
-    } = s
-    else {
-        return Value::Null;
-    };
-    let mut out = json!({ "host": host });
-    if !model.is_empty() {
-        out["model"] = json!(model);
-    }
-    if !effort.is_empty() {
-        out["effort"] = json!(effort);
+    let mut out = s.to_json();
+    if let Some(parts) = out.as_object_mut() {
+        parts.retain(|_, said| !said.is_null());
     }
     out
 }
@@ -387,10 +379,7 @@ impl Team {
         let coordinator =
             said(&section, MAIN).and_then(|words| Assignment::read(words, &any, &any).ok());
         Self {
-            main: coordinator
-                .as_ref()
-                .and_then(|said| said.seat.as_ref())
-                .map(Seat::from),
+            main: coordinator.as_ref().and_then(|said| said.seat.clone()),
             coordinator,
             builders: builders_said(&section).and_then(Builders::parse),
             only_directs: said(&section, COORDINATOR).is_some_and(|words| {
@@ -482,7 +471,7 @@ mod tests {
         assert_eq!(
             team.main
                 .as_ref()
-                .map(crate::worker_seats::render)
+                .map(crate::agent_identity::Seat::text)
                 .as_deref(),
             Some("claude model opus")
         );

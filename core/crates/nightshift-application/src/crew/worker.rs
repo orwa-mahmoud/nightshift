@@ -12,10 +12,12 @@ use std::fmt::Write as _;
 use std::path::Path;
 use std::time::Duration;
 
+use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::assignment_resolve::Unready;
 use nightshift_domain::worker_choice::{extra_value, launch_choice, Choice, Kind};
 
 use crate::crew::tool_selection;
+use crate::host::accounts;
 use crate::host::prompt;
 use crate::host::prompt::Prompt;
 use crate::project::site::Site;
@@ -176,6 +178,8 @@ pub struct Ask<'a> {
     pub scope: &'a str,
     pub project: &'a Path,
     pub plan: bool,
+    /// The settings folder of the account it runs on; `None` for the one this process uses.
+    pub account: Option<&'a Path>,
     pub model: &'a str,
     pub effort: &'a str,
 }
@@ -192,6 +196,7 @@ pub fn command(site: &Site, ask: &Ask) -> Result<Launch, Refused> {
         plan,
         model,
         effort,
+        account,
         ..
     } = *ask;
     let choice = launch_choice(&crate::host::hosts::spelling(host), model, effort, &[])
@@ -200,7 +205,7 @@ pub fn command(site: &Site, ask: &Ask) -> Result<Launch, Refused> {
         crate::host::hosts::adapter(host).ok_or_else(|| Refused::NoCommand(String::new()))?;
     let (mut argv, session) = adapter.worker_command(site, ask)?;
     if !plan {
-        load_plugin(host, &mut argv)?;
+        load_plugin(host, account, &mut argv)?;
     }
     argv.extend(choice.flags.iter().cloned());
     Ok(Launch {
@@ -220,6 +225,7 @@ pub fn plannable(adapter: &dyn crate::host::host_adapter::HostAdapter) -> bool {
         scope: "host-default",
         project: nowhere,
         plan: true,
+        account: None,
         model: "",
         effort: "",
     };
@@ -233,13 +239,19 @@ pub fn plannable(adapter: &dyn crate::host::host_adapter::HostAdapter) -> bool {
 ///
 /// # Errors
 /// The host has no copy installed and no session loader.
-fn load_plugin(host: &str, argv: &mut Vec<String>) -> Result<(), Refused> {
-    loads_plugin(host, crate::installed::plugin::root().as_deref(), argv)
+fn load_plugin(host: &str, account: Option<&Path>, argv: &mut Vec<String>) -> Result<(), Refused> {
+    let plugin = crate::installed::plugin::root();
+    loads_plugin(host, account, plugin.as_deref(), argv)
 }
 
 /// [`load_plugin`] with the copy at `plugin` as the launching one.
-fn loads_plugin(host: &str, plugin: Option<&Path>, argv: &mut Vec<String>) -> Result<(), Refused> {
-    let found = crate::installed::installs::integration(host);
+fn loads_plugin(
+    host: &str,
+    account: Option<&Path>,
+    plugin: Option<&Path>,
+    argv: &mut Vec<String>,
+) -> Result<(), Refused> {
+    let found = crate::installed::installs::integration_in(host, account);
     if matches!(
         found,
         crate::installed::installs::Integration::Installed { .. }
@@ -341,6 +353,7 @@ pub fn program(site: &Site, host: &str, scope: &str) -> Result<String, String> {
             scope,
             project: site.workspace(),
             plan: true,
+            account: None,
             model: "",
             effort: "",
         },
@@ -350,11 +363,13 @@ pub fn program(site: &Site, host: &str, scope: &str) -> Result<String, String> {
     .ok_or_else(|| format!("{host} has no headless launch at launch scope {scope}"))
 }
 
-/// Why `host` cannot be given an agent of a shift of `site`: its program is not there, nothing can
-/// be launched on it, or it has no plugin that can run a shift. `plugin` is the copy that would
+/// Why the host of `seat` cannot be given an agent of a shift of `site`: its program is not there,
+/// nothing can be launched on it, it has no connection the seat names, or it has no plugin that can
+/// run a shift. `plugin` is the copy that would
 /// launch it. `None` when it can.
 #[must_use]
-pub fn unready(site: &Site, host: &str, plugin: Option<&Path>) -> Option<Unready> {
+pub fn unready(site: &Site, seat: &Seat, plugin: Option<&Path>) -> Option<Unready> {
+    let host = seat.host.as_str();
     if !crate::host::hosts::known(host) {
         return custom_load(site, host).err().map(Unready::NoLaunch);
     }
@@ -365,10 +380,15 @@ pub fn unready(site: &Site, host: &str, plugin: Option<&Path>) -> Option<Unready
     if crate::system::process::on_path(&program).is_none() {
         return Some(Unready::NotInstalled(program));
     }
+    let connection = seat.connection.as_deref();
+    if let Some(Err(why)) = connection.map(|id| crate::app::agents::has_connection(host, id)) {
+        return Some(Unready::NoLaunch(why));
+    }
     if !owner_agent(site).is_empty() {
         return None;
     }
-    match loads_plugin(host, plugin, &mut vec![program]) {
+    let account = connection.and_then(|id| accounts::of(host, id));
+    match loads_plugin(host, account.as_deref(), plugin, &mut vec![program]) {
         Err(Refused::NoPlugin(why)) => Some(Unready::NoPlugin(why)),
         _ => None,
     }
@@ -469,6 +489,7 @@ fn line(site: &Site, spec: &Spec) -> Result<Line, Refused> {
                 scope: spec.scope,
                 project: site.workspace(),
                 plan: false,
+                account: accounts::of(spec.host, spec.connection).as_deref(),
                 model: &model,
                 effort: &effort,
             },

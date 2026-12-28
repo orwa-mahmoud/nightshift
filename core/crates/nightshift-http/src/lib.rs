@@ -368,6 +368,8 @@ fn start(options: &Options) -> Result<(), u8> {
     } else {
         None
     };
+    // The app is the person's own, whichever account of an agent it was opened from.
+    nightshift_application::host::accounts::leave();
     let screens = ui::prepare(options.screens).map_err(stopped)?;
     let server = listen(options.port).map_err(not_started)?;
     let port = server

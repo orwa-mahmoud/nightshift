@@ -8,9 +8,10 @@ use crate::system::fs::OnDisk as _;
 use std::io::{self, Write as _};
 use std::path::Path;
 
+use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::inbox;
-use nightshift_domain::plan_records::HostSeat;
 use nightshift_domain::punch;
+use nightshift_domain::session_words::CONNECTION_FIELD;
 
 use crate::project::site::Site;
 use crate::project::state_dir::is_plain_file;
@@ -198,15 +199,18 @@ pub fn recorded_host(site: &Site) -> Option<String> {
     held.then(|| session_host(site))
 }
 
-/// What the Coordinator of the shift runs on: the host that holds it, with the model and the effort
-/// it was launched with there. `None` for a shift nobody has held.
+/// What the Coordinator of the shift runs on: the host that holds it, with the connection, the model
+/// and the effort it was launched with there. `None` for a shift nobody has held.
 #[must_use]
-pub fn coordinator_seat(site: &Site) -> Option<HostSeat> {
+pub fn coordinator_seat(site: &Site) -> Option<Seat> {
     let host = recorded_host(site)?;
     let is_its = launched_with(site, "host") == host;
     let part = |v: String| Some(v).filter(|v| is_its && !v.is_empty());
-    Some(HostSeat {
+    let connection = part(launched_with(site, CONNECTION_FIELD))
+        .and_then(|id| crate::crew::agents_config::told(&host, &id));
+    Some(Seat {
         host,
+        connection,
         model: part(launch_model(site)),
         effort: part(launch_effort(site)),
     })

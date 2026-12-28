@@ -314,6 +314,7 @@
       "projectHooks": "{{path}} हटाएँ: इंस्टॉल {{agent}} प्लगइन पहले से ये हुक चलाता है। Doctor फ़ाइल नहीं मिटाता।",
       "hooksOff": "{{agent}} की प्लगइन सेटिंग में Nightshift प्लगइन चालू करें। Doctor किसी एजेंट की सेटिंग नहीं बदलता।",
       "installPlugin": "{{agent}} में Nightshift प्लगइन इंस्टॉल करें, या उसकी कॉपी अपडेट करें, `ns repair hooks --host {{host}}` से।",
+      "installPluginInAccount": "एजेंट पेज पर {{agent}} खोलें और Nightshift इंस्टॉल करें दबाएँ।",
       "installPluginByHand": "{{agent}} में Nightshift प्लगइन उसकी अपनी गाइड से इंस्टॉल करें; Doctor इसे इंस्टॉल नहीं करता।",
       "hooksTrust": {
         "claude": "Claude Code को फिर से शुरू करें ताकि इंस्टॉल प्लगइन के हुक लोड हों।",

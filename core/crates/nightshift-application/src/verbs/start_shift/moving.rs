@@ -17,8 +17,8 @@ use crate::shift::shift_log;
 use crate::shift::shifts;
 use crate::system::clock;
 use crate::system::lock::{PidLock, SHORT_WAIT};
+use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::layout::SHIFTS_FOLDER;
-use nightshift_domain::plan_records::HostSeat;
 use nightshift_domain::punch::{shift_name, ItemState};
 
 use super::offer::may_move;
@@ -123,7 +123,7 @@ fn agents_ready(site: &Site, o: &Opts, w: &Waiting, list: &str) -> Result<(), u8
     if o.background {
         crate::verbs::host_ready(
             site,
-            &o.host,
+            &asked(o),
             "then run this again; the plan stays where it waits",
         )?;
     }
@@ -134,10 +134,11 @@ fn agents_ready(site: &Site, o: &Opts, w: &Waiting, list: &str) -> Result<(), u8
 }
 
 /// The agent the command asks for, once the plan's own line has filled in what it leaves out.
-pub(super) fn asked(o: &Opts) -> HostSeat {
+pub(super) fn asked(o: &Opts) -> Seat {
     let some = |v: &String| Some(v.clone()).filter(|v| !v.is_empty());
-    HostSeat {
+    Seat {
         host: o.host.clone(),
+        connection: some(&o.connection),
         model: some(&o.model),
         effort: some(&o.effort),
     }

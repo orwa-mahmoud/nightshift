@@ -206,7 +206,10 @@ pub fn command(site: &Site, root: Option<&Path>) -> String {
     }
     let installed = root
         .is_none()
-        .then(|| crate::installed::installs::current(&host))
+        .then(|| {
+            let account = crate::host::accounts::of_shift(site, &host);
+            crate::installed::installs::current_in(&host, account.as_deref())
+        })
         .flatten();
     let shift = site
         .selected_shift()

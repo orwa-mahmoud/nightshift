@@ -1,3 +1,4 @@
+import { useHostName } from "@shared/agents/use-host-name";
 import { useListColumns } from "@shared/table/list-columns";
 import type { ColumnInput } from "@adapttable/mantine";
 import { LAYOUT, NAMESPACES } from "@core/constants";
@@ -29,7 +30,7 @@ const FIGURE_OF: Readonly<Record<FigureColumn, (entry: UsageEntry) => number | n
 
 /** Whose usage a row is: its name, leading to its page where it has one, and the agents it ran in. */
 const Name = ({ entry, unnamed }: Readonly<{ entry: UsageEntry; unnamed: string }>) => {
-  const { t } = useTranslation(NAMESPACES.agents);
+  const hostName = useHostName();
   const format = useFormat();
   const name = entry.name ?? unnamed;
   const text = { size: "sm", fw: 600, dir: "auto", miw: NAME_WIDTH, style: { overflowWrap: "anywhere" } } as const;
@@ -39,7 +40,7 @@ const Name = ({ entry, unnamed }: Readonly<{ entry: UsageEntry; unnamed: string 
       {entry.to === undefined ? <Text {...text}>{name}</Text> : <Anchor component={Link} to={entry.to} c="inherit" {...text}>{name}</Anchor>}
       {entry.hosts.length > 0 && (
         <Text size="xs" c="dimmed" fw={400} truncate>
-          {format.names(entry.hosts.map((host) => t(`hosts.${host}`, { defaultValue: host })))}
+          {format.names(entry.hosts.map(hostName))}
         </Text>
       )}
     </Group>

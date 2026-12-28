@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::screens::Version;
 
+use crate::host::accounts;
 use crate::host::hosts;
 use crate::installed::core_release;
 use crate::installed::installs;
@@ -76,10 +77,10 @@ fn versions_in(store: &Path) -> Vec<String> {
 /// agent keeps the versions before an update beside the one it installed, and a conversation that
 /// was open then goes on with its own.
 fn named_by_copies() -> BTreeSet<String> {
-    let home = crate::project::paths::home();
     hosts::names()
         .into_iter()
-        .filter_map(|host| Some(hosts::adapter(host)?.install_places(home.as_deref()?)))
+        .filter_map(|host| Some((hosts::adapter(host)?, accounts::settings_of_all(host))))
+        .flat_map(|(adapter, all)| all.into_iter().map(move |at| adapter.install_places(&at)))
         .flat_map(|places| places.candidates)
         .chain(crate::installed::plugin::root())
         .flat_map(|root| cores_beside(&root))

@@ -11,6 +11,7 @@ use std::path::{Component, Path, PathBuf};
 
 use serde_json::{json, Map, Value};
 
+use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::agent_line;
 use nightshift_domain::assignment::{Assignment, Unreadable};
 use nightshift_domain::assignment_pick::character_id;
@@ -19,8 +20,7 @@ use nightshift_domain::assignment_resolve::{Available, Effective, Offer, Origin,
 use nightshift_domain::character::{shift_brief, Book, Character};
 use nightshift_domain::fits;
 use nightshift_domain::layout::AGENT_RECORD;
-use nightshift_domain::plan_records::{self, HostSeat, RoleSeat};
-use nightshift_domain::rule_schema::SEAT;
+use nightshift_domain::plan_records;
 use nightshift_domain::rules::AGENTS_BLOCK;
 use nightshift_domain::skill::{Package, SkillRef, SKILL_FILE};
 use nightshift_domain::worker_choice::name_ok;
@@ -49,6 +49,7 @@ pub const ACTS_FIELD: &str = "acts";
 /// The fields of an agent's record that name what it was given when it was started: its host or the
 /// name of a custom agent, its model and effort, and the plan's words its place came from.
 pub const HOST_FIELD: &str = "host";
+pub use nightshift_domain::session_words::CONNECTION_FIELD;
 pub const MODEL_FIELD: &str = "model";
 pub const EFFORT_FIELD: &str = "effort";
 pub const PLACE_FIELD: &str = "place";
@@ -242,8 +243,8 @@ pub fn shapes_its_agent(placed: &Placed) -> bool {
 
 /// The project's default agent for `role`, as its rules name it: each part empty when they do not.
 #[must_use]
-pub fn project_seat(site: &Site, role: &str) -> RoleSeat {
-    SEAT.map(|field| {
+pub fn project_seat(site: &Site, role: &str) -> Seat {
+    Seat::of_parts(|field| {
         let v = prefs::pref(site, AGENTS_BLOCK, &format!("{role}.{field}"));
         if v == "null" {
             String::new()
@@ -256,15 +257,13 @@ pub fn project_seat(site: &Site, role: &str) -> RoleSeat {
 /// The default agent for `role` of a plan that waits, when `own`, its own rules, name one: a part
 /// they leave out is the project's.
 #[must_use]
-pub fn plan_seat(site: &Site, own: &Map<String, Value>, role: &str) -> Option<RoleSeat> {
+pub fn plan_seat(site: &Site, own: &Map<String, Value>, role: &str) -> Option<Seat> {
     let said = own.get(AGENTS_BLOCK)?.get(role)?;
-    let mut seat = project_seat(site, role);
-    for (part, name) in seat.iter_mut().zip(SEAT) {
-        if let Some(value) = said.get(name) {
-            value.as_str().unwrap_or_default().clone_into(part);
-        }
-    }
-    Some(seat)
+    let projects = project_seat(site, role).to_json();
+    Some(Seat::of_parts(|name| {
+        let part = said.get(name).unwrap_or(&projects[name]);
+        part.as_str().unwrap_or_default().to_owned()
+    }))
 }
 
 /// The rules' word for the agents of `place`.
@@ -285,10 +284,10 @@ pub fn rules_role(place: Place) -> &'static str {
 #[must_use]
 pub fn effective(
     lines: &[(Origin, Assignment)],
-    project: &RoleSeat,
+    project: &Seat,
     book: &Book,
     skill: &dyn Fn(&SkillRef) -> Result<(), Unusable>,
-    offer: &dyn Fn(&HostSeat) -> Offer,
+    offer: &dyn Fn(&Seat) -> Offer,
 ) -> Effective {
     Effective::of(
         lines,
@@ -413,7 +412,7 @@ pub fn acts(site: &Site) -> Result<Option<(Assignment, Kept)>, String> {
                 let offered = |s: &SkillRef| kept.offers(s);
                 let who = effective(
                     &own.lines,
-                    &RoleSeat::default(),
+                    &Seat::default(),
                     &book,
                     &offered,
                     // It is at work already: whether its host runs is no question here.

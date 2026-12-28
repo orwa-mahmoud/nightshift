@@ -10,6 +10,7 @@ use nightshift_domain::conversation_size::ConversationSize;
 
 use super::{cli, record_line, HooksState, HostAdapter, Places, PLUGIN_KEY};
 use crate::crew::worker::{Ask, Refused};
+use crate::host::accounts::Settings;
 use crate::host::hosts::Listing;
 use crate::host::usage;
 use crate::project::site::Site;
@@ -106,8 +107,8 @@ impl HostAdapter for Claude {
     }
 
     /// The install paths `installed_plugins.json` records, the last recorded first.
-    fn install_places(&self, home: &Path) -> Places {
-        let root = claude_plugins(home);
+    fn install_places(&self, at: &Settings) -> Places {
+        let root = claude_plugins(at);
         let file = root.join("installed_plugins.json");
         let mut candidates = crate::installed::installs::claude_paths(&file);
         candidates.reverse();
@@ -120,11 +121,8 @@ impl HostAdapter for Claude {
 
     /// Claude Code runs the hooks of every enabled plugin; `enabledPlugins` in the person's
     /// settings turns one off.
-    fn hooks(&self, home: &Path, _root: &Path) -> HooksState {
-        let settings = crate::system::env::var_os("CLAUDE_CONFIG_DIR")
-            .filter(|v| !v.is_empty())
-            .map_or_else(|| home.join(".claude"), PathBuf::from)
-            .join("settings.json");
+    fn hooks(&self, at: &Settings, _root: &Path) -> HooksState {
+        let settings = at.folder(self.name()).join("settings.json");
         let Ok(text) = fs::read_to_string(&settings) else {
             return HooksState::On;
         };
@@ -290,10 +288,10 @@ const CLAUDE_CREDENTIALS: [&str; 5] = [
 ];
 
 /// Where Claude Code keeps its plugins.
-fn claude_plugins(home: &Path) -> PathBuf {
+fn claude_plugins(at: &Settings) -> PathBuf {
     crate::system::env::var_os("CLAUDE_CODE_PLUGIN_CACHE_DIR")
         .filter(|v| !v.is_empty())
-        .map_or_else(|| home.join(".claude/plugins"), PathBuf::from)
+        .map_or_else(|| at.folder("claude").join("plugins"), PathBuf::from)
 }
 
 /// The arguments that make Claude Code print its conversation as it goes, one JSON object a line.

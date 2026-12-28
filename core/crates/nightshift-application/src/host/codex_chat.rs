@@ -14,10 +14,9 @@ use std::time::Duration;
 use nightshift_domain::session_words::codex_identity_kind;
 use serde_json::{json, Value};
 
+use crate::host::accounts;
 use crate::host::chat_wire::codex as wire;
 use crate::host::conversation_size;
-use crate::host::host_adapter::codex_home;
-use crate::project::paths;
 use crate::system::process;
 
 /// How long Codex may take to answer one command or request.
@@ -25,8 +24,8 @@ const ANSWERS_WITHIN: Duration = Duration::from_secs(20);
 /// The most of a command's answer that is kept, in bytes.
 const ANSWER_KEPT: usize = 64 * 1024;
 
-fn home() -> Option<PathBuf> {
-    Some(codex_home(&paths::home()?))
+fn home() -> PathBuf {
+    accounts::settings_folder("codex")
 }
 
 /// Whether `thread` is a conversation Codex can be asked for by its id.
@@ -38,7 +37,7 @@ fn named(thread: &str) -> bool {
 #[must_use]
 pub fn rollout(thread: &str) -> Option<PathBuf> {
     named(thread)
-        .then(|| conversation_size::codex_rollout(&home()?, thread))
+        .then(|| conversation_size::codex_rollout(&home(), thread))
         .flatten()
 }
 
@@ -49,8 +48,10 @@ pub fn is_open(thread: &str) -> bool {
     if !named(thread) {
         return false;
     }
-    let lock = home().map(|h| h.join("thread-writer-locks").join(format!("{thread}.lock")));
-    let Some(file) = lock.and_then(|l| fs::File::open(l).ok()) else {
+    let lock = home()
+        .join("thread-writer-locks")
+        .join(format!("{thread}.lock"));
+    let Ok(file) = fs::File::open(lock) else {
         return false;
     };
     // The lock, when it is free, is let go as the file closes.

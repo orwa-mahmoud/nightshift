@@ -79,11 +79,14 @@ export const EffortField = ({ seat, disabled = false, placeholder, ...field }: O
   );
 };
 
-/** `to` with the effort of `from`, while it is the same agent and the new model takes it; else the new model's own. */
+/** Whether two seats are on one connection of one agent. */
+const isSamePlace = (left: Seat, right: Seat): boolean => left.host === right.host && left.connection === right.connection;
+
+/** `to` with the effort of `from`, while it is the same agent and connection and the new model takes it; else the new model's own. */
 export const useKeptEffort = (): ((from: Seat | null, to: Seat) => Seat) => {
   const { agents } = useAgents();
   return (from, to) => {
-    if (from?.effort === undefined || from.host !== to.host || to.model === undefined) return to;
+    if (from?.effort === undefined || !isSamePlace(from, to) || to.model === undefined) return to;
     return takesEffort(effortsOf(agents, to, "shift"), from.effort) ? { ...to, effort: from.effort } : to;
   };
 };

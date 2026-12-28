@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::progress::Snapshot;
 
-use crate::host::host_adapter::{hooks_state, HooksState};
+use crate::host::accounts;
+use crate::host::host_adapter::{hooks_state_in, HooksState};
 use crate::installed::installs;
 use crate::installed::plugin;
 use crate::project::site::Site;
@@ -142,7 +143,8 @@ pub fn install_plan(site: &Site, host: &str, own_root: &Path) -> Install {
     if installs::usable(&own, host) {
         return Install::Stay;
     }
-    if let Some(reg) = installs::current(host).map(|r| canon_dir(&r)) {
+    let account = accounts::of_shift(site, host);
+    if let Some(reg) = installs::current_in(host, account.as_deref()).map(|r| canon_dir(&r)) {
         if reg != own && installs::usable(&reg, host) {
             return Install::Reexec {
                 message: format!(
@@ -310,8 +312,11 @@ fn hooks_trust(host: &str) -> String {
 /// started now runs without them; `None` when it does not, or the notice stands already.
 #[must_use]
 pub fn hooks_held(site: &Site, host: &str) -> Option<String> {
-    let root = installs::current(host)?;
-    if hooks_state(host, &root) != HooksState::Held || stands(site, HOOKS_SILENT_MARK) {
+    let account = accounts::of_shift(site, host);
+    let root = installs::current_in(host, account.as_deref())?;
+    if hooks_state_in(host, account.as_deref(), &root) != HooksState::Held
+        || stands(site, HOOKS_SILENT_MARK)
+    {
         return None;
     }
     Some(format!("The plugin changed since its hooks were last allowed, so a session started since then {HOOKS_SILENT_MARK}: the gate, the guards and live receipts are off in it. {}", hooks_trust(host)))

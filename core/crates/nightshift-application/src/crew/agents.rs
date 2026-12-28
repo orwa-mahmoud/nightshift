@@ -3,10 +3,11 @@
 use crate::system::fs::OnDisk as _;
 use std::fmt::Write as _;
 
+use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::agent_line::AgentLine;
 use nightshift_domain::layout::shifts;
 use nightshift_domain::leaving::{Left, Why};
-use nightshift_domain::plan_records::{self, HostSeat};
+use nightshift_domain::plan_records;
 
 use crate::host::hosts;
 use crate::project::site::Site;
@@ -253,8 +254,8 @@ pub(crate) fn last_said(log: &str, agent: &str) -> Option<AgentLine> {
 }
 
 /// The options that name a seat to `ns start-agent`.
-fn flags(seat: &HostSeat) -> String {
-    let mut out = format!("--host {}", seat.host);
+fn flags(seat: &Seat) -> String {
+    let mut out = format!("--host {}", seat.place());
     for (flag, value) in [("--model", &seat.model), ("--effort", &seat.effort)] {
         if let Some(value) = value {
             write!(out, " {flag} {value}").expect("a String takes any text");
@@ -263,30 +264,34 @@ fn flags(seat: &HostSeat) -> String {
     out
 }
 
-/// The host an agent was started on, with the model and the effort it was asked to use.
+/// The host and the connection an agent was started on, with the model and the effort it was asked
+/// to use.
 #[must_use]
-pub fn seat(site: &Site, agent: &str) -> HostSeat {
+pub fn seat(site: &Site, agent: &str) -> Seat {
     let field = |key| site.layout().agent_field(agent, key);
-    HostSeat {
-        host: worker_result(site, agent, "host")
-            .or_else(|| field("host"))
-            .unwrap_or_default(),
+    let host = worker_result(site, agent, "host")
+        .or_else(|| field("host"))
+        .unwrap_or_default();
+    Seat {
+        connection: field(crate::crew::cast::CONNECTION_FIELD),
+        host,
         model: field("model"),
         effort: field("effort"),
     }
 }
 
-/// Whether `entry` of a fallback order is the seat `was`: a model or an effort it leaves open is any.
-fn names(entry: &HostSeat, was: &HostSeat) -> bool {
+/// Whether `entry` of a fallback order is the seat `was`: what it leaves open is any.
+fn names(entry: &Seat, was: &Seat) -> bool {
     let same = |said: Option<&str>, used: Option<&str>| said.is_none() || said == used;
     entry.host == was.host
+        && same(entry.connection.as_deref(), was.connection.as_deref())
         && same(entry.model.as_deref(), was.model.as_deref())
         && same(entry.effort.as_deref(), was.effort.as_deref())
 }
 
 /// Who takes the item over after `was` dropped out: the entry after it in the item's order, or the
 /// first when it is none of them. The contract's order stands for an item that names none.
-fn next(punch: &str, item: &str, was: &HostSeat) -> Option<HostSeat> {
+fn next(punch: &str, item: &str, was: &Seat) -> Option<Seat> {
     let plan = plan_records::plan("", punch, None);
     let roles = &plan
         .items
@@ -308,7 +313,7 @@ fn next(punch: &str, item: &str, was: &HostSeat) -> Option<HostSeat> {
 /// The command that hands `item` to who takes it over after `was` dropped out, as the punch list
 /// says; `None` when it names nobody more.
 #[must_use]
-pub fn taken_over_by(punch: &str, item: &str, was: &HostSeat) -> Option<String> {
+pub fn taken_over_by(punch: &str, item: &str, was: &Seat) -> Option<String> {
     next(punch, item, was).map(|seat| format!("ns start-agent --item {item} {}", flags(&seat)))
 }
 
@@ -664,10 +669,9 @@ mod tests {
     fn an_item_goes_to_the_next_model_of_the_same_host_and_then_on() {
         let punch = "## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n  - Builder: claude model opus\n  - Fallback: claude model sonnet; claude model haiku; codex\n";
         let after = |model: &str| {
-            let was = HostSeat {
-                host: "claude".to_owned(),
+            let was = Seat {
                 model: Some(model.to_owned()),
-                effort: None,
+                ..Seat::legacy("claude", None, None)
             };
             next(punch, "aa11", &was).map(|seat| flags(&seat))
         };

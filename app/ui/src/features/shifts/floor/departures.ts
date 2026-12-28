@@ -1,3 +1,4 @@
+import { placeOf, useHostName } from "@shared/agents/use-host-name";
 import type { ShiftDetail } from "@contracts/shifts";
 import type { TimelineResponse } from "@contracts/timeline";
 import { NAMESPACES } from "@core/constants";
@@ -10,12 +11,12 @@ import { type Departure, stageAt } from "./stage";
 /** A figure by its model, else by its agent, with its number when several are alike. */
 export const useFigureName = (): ((figure: Figure) => string) => {
   const { t } = useTranslation(NAMESPACES.shifts);
-  const { t: tAgents } = useTranslation(NAMESPACES.agents);
+  const hostName = useHostName();
   return useCallback((figure) => {
-    const agent = figure.name ?? (figure.host === "" ? t("modelNotRecorded") : tAgents(`hosts.${figure.host}`, { defaultValue: figure.host }));
+    const agent = figure.name ?? (figure.host === "" ? t("modelNotRecorded") : hostName(placeOf(figure)));
     const name = figure.subagent ? t("floor.subagent", { name: agent }) : agent;
     return figure.twin === null ? name : `${name} · ${String(figure.twin)}`;
-  }, [t, tAgents]);
+  }, [t, hostName]);
 };
 
 /** Who left an item, why, and who took it over, as a person reads it. */

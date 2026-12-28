@@ -12,7 +12,7 @@ use std::sync::LazyLock;
 use crate::host::hosts;
 use crate::project::site::Site;
 use crate::record::said::Said;
-use nightshift_domain::plan_records::HostSeat;
+use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::shift_records::ShiftState;
 use nightshift_domain::team::Team;
@@ -486,11 +486,7 @@ pub fn resume(project: &Path, shift: &Shift, request: Resume) -> Result<Started,
     let site = Site::open(project, None)
         .map_err(|e| refused(&format!("the project's records cannot be read: {e}")))?
         .for_shift(&shift.live_name);
-    let of_host = |host: String| HostSeat {
-        host,
-        model: None,
-        effort: None,
-    };
+    let of_host = |host: String| Seat::legacy(&host, None, None);
     // The shift's own list says who works it, as its owner last wrote it; its records say who did.
     let goes_on = || {
         let said = site
@@ -498,11 +494,14 @@ pub fn resume(project: &Path, shift: &Shift, request: Resume) -> Result<Started,
             .and_then(|list| crate::shift::punch_file::read(&list).ok())
             .and_then(|list| Team::of(&list).coordinator?.seat);
         goes_on_with(said, crate::shift::shift_records::coordinator_seat(&site))
-            .or_else(|| shift.models.first().map(|(host, _)| of_host(host.clone())))
+            .or_else(|| shift.models.first().map(|ran| of_host(ran.host.clone())))
     };
     let as_before = || {
         let seat = goes_on()?;
-        let connection = crate::crew::worker::connection(&site, &seat.host);
+        let connection = seat
+            .connection
+            .clone()
+            .or_else(|| crate::crew::worker::connection(&site, &seat.host));
         Some((seat, connection))
     };
     let named = request.host.map(|host| (of_host(host), None));

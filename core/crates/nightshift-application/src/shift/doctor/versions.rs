@@ -2,9 +2,11 @@
 //! older copy. Nothing is asked over the network: what is published is the app's last answer.
 
 use crate::record::said::said;
+use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::screens::{choose, Origin as Place, Pin, Screens};
 
 use super::{command, Act, Origin, Report};
+use crate::host::accounts;
 use crate::host::hosts;
 use crate::installed::core_release;
 use crate::installed::plugin;
@@ -115,9 +117,12 @@ fn copies(r: &mut Report) {
         }
     };
     for copy in updates::behind(published.as_deref()) {
-        let title = hosts::field(copy.host, "TITLE")
-            .filter(|t| !t.is_empty())
-            .unwrap_or_else(|| copy.host.to_owned());
+        let title = accounts::title(copy.host, copy.connection.as_deref());
+        let place = Seat {
+            connection: copy.connection.clone(),
+            ..Seat::legacy(copy.host, None, None)
+        }
+        .place();
         r.warn(said!(
             "pluginBehind",
             "{agent} has Nightshift {version}, and {newest} is out",
@@ -132,10 +137,10 @@ fn copies(r: &mut Report) {
                     "pluginBehind",
                     "update it with {command} --host {host}",
                     command = command("repair hooks"),
-                    host = copy.host
+                    host = place
                 ),
             );
-            r.fix(&["repair", "hooks", "--host", copy.host]);
+            r.fix(&["repair", "hooks", "--host", &place]);
         } else {
             r.act(
                 Act::Confirm,

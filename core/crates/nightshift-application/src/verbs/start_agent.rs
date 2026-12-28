@@ -31,6 +31,7 @@ use crate::receipt::receipts;
 use crate::rules::policy_write;
 use crate::shift::shift_log;
 use crate::shift::shift_records;
+use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::agent_line;
 use nightshift_domain::commit_policy::Commits;
 use nightshift_domain::punch::{items, no_open_item, ItemState};
@@ -284,11 +285,7 @@ impl Agent<'_> {
 
     /// The agent, model and effort it runs on, as a `Builder:` line writes them.
     fn seat_words(&self) -> String {
-        nightshift_domain::worker_seats::render(&nightshift_domain::worker_seats::Seat::Host {
-            host: self.o.host.clone(),
-            model: self.model.clone(),
-            effort: self.effort.clone(),
-        })
+        seat::named(self.o, &self.model, &self.effort).text()
     }
 
     /// Who it is: the custom agent, or the host with its model and effort.
@@ -442,12 +439,7 @@ fn room_for(h: &Agent, list: &str) -> Result<(), u8> {
         })
         .count();
     if count(same) >= wanted {
-        let seat =
-            nightshift_domain::worker_seats::render(&nightshift_domain::worker_seats::Seat::Host {
-                host: h.o.host.clone(),
-                model: h.model.clone(),
-                effort: String::new(),
-            });
+        let seat = Seat::legacy(&h.o.host, Some(&h.model), None).text();
         return full(&format!("{same} of {wanted} on {seat} are at work"));
     }
     Ok(())
@@ -590,6 +582,27 @@ fn named_list(parent: &Site) -> Result<String, u8> {
     Ok(crate::shift::punch_file::text(parent))
 }
 
+/// Work on the connection the agent of `parent` runs on from here on: what its worker's environment
+/// gains. A subagent runs where its session does, and an agent that names no connection on its
+/// host's default one, as its host finds it.
+fn takes_on(parent: &Site, o: &mut Opts) -> Result<Vec<(String, String)>, u8> {
+    if !o.custom.is_empty() {
+        return Ok(Vec::new());
+    }
+    if !o.subagent.is_empty() {
+        o.connection = shift_records::coordinator_seat(parent)
+            .and_then(|seat| seat.connection)
+            .unwrap_or_default();
+        return Ok(Vec::new());
+    }
+    super::take_on(&o.host, &mut o.connection).map_err(|why| {
+        super::refuse(
+            &format!("worker {why}"),
+            Some("name another connection with --host, then run this again"),
+        )
+    })
+}
+
 fn start(mut o: Opts) -> Result<(), u8> {
     let parent = parent_site(&o)?;
     take_named(&parent, &mut o)?;
@@ -617,6 +630,7 @@ fn start(mut o: Opts) -> Result<(), u8> {
         super::check_model(&o.host, &o.model, &o.effort)
             .map_err(|why| super::refuse(&format!("worker {why}"), Some(CHOICE_REPAIR)))?;
     }
+    let connection = takes_on(&parent, &mut o)?;
     let o = &o;
     let custom = if o.custom.is_empty() {
         None
@@ -669,7 +683,7 @@ fn start(mut o: Opts) -> Result<(), u8> {
         return declare(&h, &work);
     };
     let before = h.holds();
-    let pid = launch(&h, custom.as_ref(), &work, &scope, &program)?;
+    let pid = launch(&h, custom.as_ref(), &work, (&scope, &program), &connection)?;
     finish(&h, custom.is_some(), pid, &work, &before)
 }
 

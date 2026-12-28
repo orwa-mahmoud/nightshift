@@ -11,13 +11,14 @@ use crate::system::fs::OnDisk as _;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use crate::crew::cast;
+use crate::crew::cast::{self, CONNECTION_FIELD};
 use crate::host::hosts::{known, worker_name_ok};
 use crate::project::site::Site;
 use crate::project::state_dir::is_plain_file;
 use crate::project::workspace::{no_records, records_folder, workspace_root};
 use crate::rules::rule_change;
 use crate::system::lock::{PidLock, SHORT_WAIT};
+use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::assignment::{Assignment, Unreadable};
 use nightshift_domain::assignment_places::Place;
 use nightshift_domain::plan_edit::{self, Edit, Refused};
@@ -46,6 +47,7 @@ struct Args {
     project: Option<PathBuf>,
     role: String,
     host: Option<String>,
+    connection: Option<String>,
     model: Option<String>,
     effort: Option<String>,
     plan: String,
@@ -80,6 +82,7 @@ fn parse(args: &[String]) -> Result<Args, Die> {
             "--project",
             "--role",
             "--host",
+            "--connection",
             "--model",
             "--effort",
             "--plan",
@@ -102,6 +105,7 @@ fn parse(args: &[String]) -> Result<Args, Die> {
             "--project" => a.project = Some(PathBuf::from(value)),
             "--role" => a.role = value,
             "--host" => a.host = Some(value),
+            "--connection" => a.connection = Some(value),
             "--model" => a.model = Some(value),
             "--effort" => a.effort = Some(value),
             "--plan" => a.plan = value,
@@ -202,19 +206,25 @@ fn field<'a>(role: Option<&'a Value>, key: &str) -> &'a str {
         .unwrap_or("")
 }
 
+/// What `role` is set to, in one line; the connection only when one is named.
+fn role_words(role: &str, seat: &Seat) -> String {
+    let said = |part: &Option<String>| part.clone().unwrap_or_default();
+    format!(
+        "role {role} host {} model {} effort {}",
+        seat.place(),
+        said(&seat.model),
+        said(&seat.effort)
+    )
+}
+
 fn print_roles(site: &Site) -> Result<String, Die> {
     let doc = read_rules(&rules_file(site)?)?;
     let agents = doc.get(nightshift_domain::rules::AGENTS_BLOCK);
     let mut out = String::new();
     for name in ROLES {
         let role = agents.and_then(|w| w.get(name));
-        let (host, model, effort) = (
-            field(role, "host"),
-            field(role, "model"),
-            field(role, "effort"),
-        );
-        writeln!(out, "role {name} host {host} model {model} effort {effort}")
-            .expect("a String takes any text");
+        let seat = Seat::of_parts(|key| field(role, key).to_owned());
+        writeln!(out, "{}", role_words(name, &seat)).expect("a String takes any text");
     }
     Ok(out)
 }
@@ -231,8 +241,11 @@ fn set_role(site: &Site, a: &Args) -> Result<String, Die> {
     if !ROLES.contains(&a.role.as_str()) {
         return Err(die(1, "--role is coordinator, builder or reviewer"));
     }
-    if a.host.is_none() && a.model.is_none() && a.effort.is_none() {
-        return Err(die(1, "name a host, model or effort"));
+    if [&a.host, &a.connection, &a.model, &a.effort]
+        .iter()
+        .all(|part| part.is_none())
+    {
+        return Err(die(1, "name a host, connection, model or effort"));
     }
     let rules = rules_file(site)?;
     let _held = site_lock(site)?;
@@ -250,17 +263,13 @@ fn set_role(site: &Site, a: &Args) -> Result<String, Die> {
     set_choices(site, role, a)?;
     let set = choices(role);
     check_choices(&set, set != before)?;
-    let [host, model, effort] = &set;
     let next = nightshift_domain::json::pretty(&Value::Object(doc)) + "\n";
     if let Err(e) = nightshift_domain::rules::scan(&next) {
         return Err(die(1, format!("rules.json would not load: {e}")));
     }
     crate::system::write::replace(&rules, &next)
         .map_err(|_| die(1, "could not write rules.json"))?;
-    Ok(format!(
-        "ok role {} host {host} model {model} effort {effort}\n",
-        a.role
-    ))
+    Ok(format!("ok {}\n", role_words(&a.role, &set)))
 }
 
 /// The rules' entry for `role` under `agents`, made empty when it is not there yet.
@@ -284,7 +293,9 @@ fn role_entry<'a>(
 
 /// Refuses a model and an effort that do not go with the host beside them. What the role has already
 /// stays, unless it is `new`.
-fn check_choices([host, model, effort]: &[String; 3], new: bool) -> Result<(), Die> {
+fn check_choices(seat: &Seat, new: bool) -> Result<(), Die> {
+    let said = |part: &Option<String>| part.clone().unwrap_or_default();
+    let (host, model, effort) = (&seat.host, &said(&seat.model), &said(&seat.effort));
     if !effort.is_empty() && model.is_empty() {
         return Err(Die(
             2,
@@ -298,30 +309,44 @@ fn check_choices([host, model, effort]: &[String; 3], new: bool) -> Result<(), D
     if let Some(why) = cast::takes_no_model(host, model, effort) {
         return Err(Die(2, why, Some("clear them: add --model '' --effort ''")));
     }
+    if let Some(id) = &seat.connection {
+        crate::app::agents::has_connection(host, id).map_err(|why| die(2, why))?;
+    }
     super::check_model(host, model, effort).map_err(|why| die(2, why))
 }
 
-/// The host, model and effort the role has, each empty when it says none.
-fn choices(role: &Map<String, Value>) -> [String; 3] {
-    ["host", "model", "effort"].map(|key| {
-        role.get(key)
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned()
+/// The agent the role has; its host is empty when it says none.
+fn choices(role: &Map<String, Value>) -> Seat {
+    Seat::of_parts(|key| {
+        let said = role.get(key).and_then(Value::as_str);
+        said.unwrap_or_default().to_owned()
     })
 }
 
-/// Sets the host, model and effort `a` names on the role; an empty one clears it. An agent that
+/// Sets the host, connection, model and effort `a` names on the role; an empty one clears it, and
+/// another host starts on its own default connection. An agent that
 /// cannot take the role, or a name no host accepts, is refused; the agent it has already stays.
 fn set_choices(site: &Site, role: &mut Map<String, Value>, a: &Args) -> Result<(), Die> {
     if let Some(host) = &a.host {
-        let [has, ..] = choices(role);
+        let has = choices(role).host;
+        if *host != has {
+            role.remove(CONNECTION_FIELD);
+        }
         if !host.is_empty() && *host != has {
             if let Some(why) = cast::cannot_be(site, &a.role, host) {
                 return Err(die(2, why));
             }
         }
         role.insert("host".into(), Value::String(host.clone()));
+    }
+    match a.connection.as_deref() {
+        Some("") => {
+            role.remove(CONNECTION_FIELD);
+        }
+        Some(id) => {
+            role.insert(CONNECTION_FIELD.into(), id.into());
+        }
+        None => {}
     }
     for (key, value) in [("model", &a.model), ("effort", &a.effort)] {
         let Some(value) = value else {

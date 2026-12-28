@@ -316,6 +316,7 @@
       "projectHooks": "Удалите {{path}}: установленный плагин {{agent}} уже запускает эти хуки. Doctor не удаляет файл.",
       "hooksOff": "Включите плагин Nightshift в настройках плагинов {{agent}}. Doctor не меняет настройки агентов.",
       "installPlugin": "Установите плагин Nightshift в {{agent}} или обновите имеющуюся копию командой `ns repair hooks --host {{host}}`.",
+      "installPluginInAccount": "Откройте {{agent}} на странице агентов и нажмите Установить Nightshift.",
       "installPluginByHand": "Установите плагин Nightshift в {{agent}} по его собственному руководству; Doctor его не устанавливает.",
       "hooksTrust": {
         "claude": "Перезапустите Claude Code, чтобы загрузились хуки установленного плагина.",

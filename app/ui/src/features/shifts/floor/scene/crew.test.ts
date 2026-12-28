@@ -36,7 +36,7 @@ describe("the stretcher crew", () => {
   beforeEach(() => { vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null); });
 
   it.each(CASES)("carries somebody on its back within the stretcher all the way out, $name at pace $pace", ({ way, pace }) => {
-    const patient = new Robot({ id: "gemini", host: "antigravity", name: "Gemini", colour: "#2f8f5b", subagent: false, twin: null }, "Gemini");
+    const patient = new Robot({ id: "gemini", host: "antigravity", connection: null, name: "Gemini", colour: "#2f8f5b", subagent: false, twin: null }, "Gemini");
     patient.group.position.copy(way.at(-1) ?? DOOR).setY(0.2).z -= 0.85;
     patient.pose(POSES.slump, true);
     const crew = new Crew(patient, way, 0);

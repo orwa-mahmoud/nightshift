@@ -5,9 +5,11 @@ import type { Strategy } from "./timeline.js";
 
 export { ITEM_STATES, type ItemState } from "./punch-list.js";
 
-/** A host, and the model and effort a shift reads after it. */
+/** A host, and the connection, model and effort a shift reads after it. */
 export interface Seat {
   readonly host: string;
+  /** The connection of the host, such as a second account; left out for the host's default one. */
+  readonly connection?: string;
   readonly model?: string;
   readonly effort?: string;
 }
@@ -33,6 +35,8 @@ export interface SkillSwitch extends SkillRef {
  */
 export interface Assignment {
   readonly host?: string;
+  /** The connection of the host, such as a second account; left out for the host's default one. */
+  readonly connection?: string;
   readonly model?: string;
   readonly effort?: string;
   readonly character?: NamedCharacter | typeof NO_CHARACTER;
@@ -226,6 +230,7 @@ export interface PlanAgent {
   /** The item's place in the list; null for the shift's own agents. */
   readonly item: number | null;
   readonly host: Chosen<string> | null;
+  readonly connection: Chosen<string> | null;
   readonly model: Chosen<string> | null;
   readonly effort: Chosen<string> | null;
   readonly character: Chosen<NamedCharacter | typeof NO_CHARACTER> | null;
@@ -249,7 +254,7 @@ export interface MisreadLine {
 }
 
 /** The query parameters of {@link PLAN_PATHS.planAgents}: the agent a start is asked to run on, over the plan's own. */
-export const PLAN_AGENTS_QUERY = { host: "host", model: "model", effort: "effort" } as const;
+export const PLAN_AGENTS_QUERY = { host: "host", connection: "connection", model: "model", effort: "effort" } as const;
 
 /** Every agent the open work of a plan names, as each would work. */
 export interface PlanAgentsResponse {
@@ -760,6 +765,8 @@ export type SeatRole = (typeof SEAT_ROLES)[keyof typeof SEAT_ROLES];
 
 export interface AgentSeat {
   readonly host: string;
+  /** Empty for the host's default connection. */
+  readonly connection: string;
   readonly model: string;
   readonly effort: string;
 }

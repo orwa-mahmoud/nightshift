@@ -13,6 +13,8 @@ export interface ReceiptSession {
   readonly pausedSeconds: number;
   readonly pauseReason: string | null;
   readonly host: string | null;
+  /** The connection of the host it ran on; null when the line names none. */
+  readonly connection: string | null;
   readonly model: string | null;
   /** How the session ended, as the record says: ticked, usage limit, stopped. */
   readonly ended: string;
@@ -80,6 +82,7 @@ const sessionOf = (line: string): ReceiptSession | null => {
     pausedSeconds: Number(extras.get("paused") ?? 0) || 0,
     pauseReason: why === undefined ? null : decodeURIComponent(why),
     host: host === "" ? null : host,
+    connection: extras.get("connection") ?? null,
     model: model.length === 0 ? null : model.join("/"),
     ended: decodeURIComponent(ended),
   };

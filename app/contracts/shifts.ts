@@ -262,6 +262,8 @@ export interface TokenCount {
 
 export interface ShiftModel {
   readonly host: string;
+  /** The connection of the host it ran on; null when the records name none, which is the host's default one. */
+  readonly connection: string | null;
   readonly model: string;
 }
 

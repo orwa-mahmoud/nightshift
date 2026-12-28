@@ -23,8 +23,8 @@ const PLAN: Plan = {
   items: [{ id: "aa11", number: 1, title: "Keep this.", body: "Keep it short.", state: "open", builder: { host: "claude", model: "opus" }, review: "none", fallback: [{ host: "codex" }], competition: null, ...NO_PARTS, priority: null }],
   record: null, ...NOTHING_LACKS,
 };
-const SEAT = { host: "", model: "", effort: "" };
-const WORKERS: AgentDefaults = { coordinator: { host: "claude", model: "opus", effort: "" }, builder: SEAT, reviewer: SEAT };
+const SEAT = { host: "", connection: "", model: "", effort: "" };
+const WORKERS: AgentDefaults = { coordinator: { host: "claude", connection: "", model: "opus", effort: "" }, builder: SEAT, reviewer: SEAT };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 let posts: { url: string; body: unknown }[];
@@ -203,23 +203,23 @@ describe("the plan screen", () => {
     await userEvent.click(within(coordinator).getByRole("combobox", { name: "Coordinator" }));
     await userEvent.click(await screen.findByRole("option", { name: "codex · gpt-5" }));
     await userEvent.click(save);
-    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/agent-defaults", body: { role: "coordinator", host: "codex", model: "gpt-5", effort: "" } }]); });
+    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/agent-defaults", body: { role: "coordinator", host: "codex", connection: "", model: "gpt-5", effort: "" } }]); });
     expect(await within(coordinator).findByText("Saved")).toBeInTheDocument();
     expect(save).toBeDisabled();
     await userEvent.click(within(coordinator).getByRole("button", { name: "Clear Coordinator" }));
     await userEvent.click(save);
-    await waitFor(() => { expect(posts[1]).toEqual({ url: "/api/projects/p1/agent-defaults", body: { role: "coordinator", host: "", model: "", effort: "" } }); });
+    await waitFor(() => { expect(posts[1]).toEqual({ url: "/api/projects/p1/agent-defaults", body: { role: "coordinator", host: "", connection: "", model: "", effort: "" } }); });
   });
 
   it("shows a project default's effort and keeps it when only the model changes", async () => {
-    workers = { ...WORKERS, coordinator: { host: "claude", model: "opus", effort: "high" } };
+    workers = { ...WORKERS, coordinator: { host: "claude", connection: "", model: "opus", effort: "high" } };
     claudeModels = ["opus", "haiku"];
     const coordinator = (await openDefaults())("Coordinator");
     expect(within(coordinator).getByRole("combobox", { name: "Effort of Coordinator" })).toHaveValue("high");
     await userEvent.click(within(coordinator).getByRole("combobox", { name: "Coordinator" }));
     await userEvent.click(await screen.findByRole("option", { name: "claude · haiku" }));
     await userEvent.click(within(coordinator).getByRole("button", { name: "Save" }));
-    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/agent-defaults", body: { role: "coordinator", host: "claude", model: "haiku", effort: "high" } }]); });
+    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/agent-defaults", body: { role: "coordinator", host: "claude", connection: "", model: "haiku", effort: "high" } }]); });
   });
 
   it("keeps the plan visible and retries when the project defaults cannot be loaded", async () => {
@@ -255,7 +255,7 @@ describe("the plan screen", () => {
     await catalog.execute(clickCall("plan.start", { seat: "codex model gpt-5" }));
     await waitFor(() => { expect(posts[1]).toEqual({ url: "/api/projects/p1/shifts", body: { plan: "alpha", host: "codex", background: true, model: "gpt-5" } }); });
     await catalog.execute(clickCall("agents.set", { role: "reviewer", seat: "codex" }));
-    await waitFor(() => { expect(posts[2]).toEqual({ url: "/api/projects/p1/agent-defaults", body: { role: "reviewer", host: "codex", model: "", effort: "" } }); });
+    await waitFor(() => { expect(posts[2]).toEqual({ url: "/api/projects/p1/agent-defaults", body: { role: "reviewer", host: "codex", connection: "", model: "", effort: "" } }); });
     expect(router.state.location.pathname).toBe("/projects/p1/plans/alpha");
   });
 });

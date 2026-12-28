@@ -393,19 +393,65 @@ fn check_shift(site: &crate::project::site::Site) -> Result<(), String> {
     }
 }
 
-/// The launch scope and the program of the agent of `host` that coordinates the shift of `site`, once
-/// that host can run one; else a refusal that says what keeps it from it, with `instead` as what to
+/// Takes the place `--host` names: a host, and one of its connections after a `/`.
+fn take_place(word: &str, host: &mut String, connection: &mut String) {
+    match nightshift_domain::agent_identity::Seat::on(word) {
+        Some(seat) => {
+            *host = seat.host;
+            *connection = seat.connection.unwrap_or_default();
+        }
+        // No place at all: the check of the host names what was written.
+        None => word.clone_into(host),
+    }
+}
+
+/// `host` and its `connection`, as `--host` takes them.
+fn place(host: &str, connection: &str) -> String {
+    if connection.is_empty() {
+        host.to_owned()
+    } else {
+        format!("{host}/{connection}")
+    }
+}
+
+/// Work on `connection` of `host` from here on, in its account's settings folder when it is one, and
+/// answer with what a worker's environment gains for it. An empty one is the host's default: named
+/// when the person chose an account or a connection of their own for that, else left to the host.
+///
+/// # Errors
+/// The host has no such connection, or it cannot be used, and what to do.
+fn take_on(host: &str, connection: &mut String) -> Result<Vec<(String, String)>, String> {
+    use crate::app::agents;
+    use crate::crew::agents_config;
+    if connection.is_empty() {
+        let chosen = agents_config::read()?
+            .host(host)
+            .and_then(|note| note.default_connection.clone());
+        if let Some(own) = chosen.and_then(|id| agents_config::told(host, &id)) {
+            *connection = own;
+        }
+    }
+    crate::host::accounts::take_on(host, connection);
+    if connection.is_empty() {
+        return Ok(Vec::new());
+    }
+    agents::environment_for(host, Some(connection.as_str()))
+}
+
+/// The launch scope and the program of the agent on `seat` that coordinates the shift of `site`, once
+/// its host can run one; else a refusal that says what keeps it from it, with `instead` as what to
 /// do then.
 fn host_ready(
     site: &crate::project::site::Site,
-    host: &str,
+    seat: &nightshift_domain::agent_identity::Seat,
     instead: &str,
 ) -> Result<(String, String), u8> {
     use crate::crew::worker;
     use crate::installed::plugin;
     use crate::shift::recovery;
+    let host = seat.host.as_str();
     let scope = recovery::effective_scope(site, host);
-    let Some(why) = worker::unready(site, host, plugin::root().as_deref()) else {
+    let Some(why) = worker::unready(site, seat, plugin::root().as_deref()) else {
         return match worker::program(site, host, &scope) {
             Ok(program) => Ok((scope, program)),
             Err(why) => Err(refuse(&format!("worker {why}"), Some(instead))),

@@ -28,6 +28,7 @@ export const connectionOf = (id: string, overrides: Partial<AgentConnection> = {
   origin: "discovered",
   entry: id === "api-key" && overrides.hasKey !== true ? "absent" : "added",
   lastTry: null,
+  account: null,
   ...overrides,
 });
 
@@ -61,7 +62,7 @@ export const agentOf = (host: string, models: readonly string[] = [], overrides:
   defaultConnection: "sign-in",
   connections: [connectionOf("sign-in", { models: models.map((id) => modelOf(id)) }), connectionOf("api-key", { keyVariable: "AGENT_API_KEY", hasKey: false })],
   models,
-  capabilities: { chat: true, shift: true, schedule: true, signInProbe: true, apiKey: true, pluginInstall: true, chatEffort: "native", shiftEffort: "native", chatCompact: false, toolSelection: false },
+  capabilities: { chat: true, shift: true, schedule: true, signInProbe: true, apiKey: true, pluginInstall: true, chatEffort: "native", shiftEffort: "native", chatCompact: false, toolSelection: false, accounts: false },
   plugin: pluginOf(),
   triable: true,
   lastTry: null,
@@ -76,6 +77,7 @@ export const agentOf = (host: string, models: readonly string[] = [], overrides:
 export const overviewOf = (hosts: readonly string[], overrides: Partial<AgentsOverview> = {}): AgentsOverview => ({
   hosts,
   titles: Object.fromEntries(hosts.map((host) => [host, host])),
+  labels: {},
   remembered: {},
   keychainAvailable: true,
   runtime: { state: "usable", source: "environment", root: "/plugins/nightshift", version: "0.53.0", detail: null },

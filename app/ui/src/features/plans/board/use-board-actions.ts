@@ -201,13 +201,12 @@ const usePlanActions = (board: BoardDetail | undefined, change: BoardChanger, st
         kind: write,
         ...on,
         description: "Dispatch the approved revision of the plan once, through its Start, on the seat named. Refused when the plan changed since the approval; a repeat answers the shift already started.",
-        arguments: objectSchema({ seat: { type: "string", enum: enumOf(startValues), description: "`host`, then `model <id>` and `effort <level>` when chosen; the shift runs on the agent's default connection." } }, ["seat"]),
+        arguments: objectSchema({ seat: { type: "string", enum: enumOf(startValues), description: "`host` or `host/connection`, then `model <id>` and `effort <level>` when chosen." } }, ["seat"]),
       },
       isAvailable: () => board?.approved !== null && known,
       run: (args, _signal, onBehalf) => {
         const seat = startSeatOfChoice(textArgument(args.seat));
         if (seat.host === "") throw new Error("seat must name the agent the shift starts on");
-        if (seat.connection !== undefined) throw new Error("a dispatch runs on the agent's default connection; name the seat without one");
         // A representative's dispatch names it, so the board weighs it against the delegations; the person's own needs none.
         const representative = onBehalf.representative;
         // The person's own call stands behind no agent; an agent's is weighed against the delegations.
@@ -216,6 +215,7 @@ const usePlanActions = (board: BoardDetail | undefined, change: BoardChanger, st
             op: "dispatch",
             planRevision: needsPlan(),
             host: seat.host,
+            ...(seat.connection === undefined ? {} : { connection: seat.connection }),
             ...(seat.model === undefined ? {} : { model: seat.model }),
             ...(seat.effort === undefined ? {} : { effort: seat.effort }),
             ...(representative === null ? {} : { representative }),

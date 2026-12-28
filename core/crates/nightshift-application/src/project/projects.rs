@@ -10,6 +10,7 @@
 //! `# records before<TAB><project><TAB><folder>`. A release that knows neither reads them as remarks
 //! and keeps them.
 
+use crate::host::accounts;
 use crate::project::paths::home_text;
 use crate::system::fs;
 use crate::system::fs::OnDisk as _;
@@ -649,14 +650,11 @@ fn cwd_in(text: &str) -> Option<String> {
 /// Each Claude Code project's working folder, from the newest of its three latest sessions that
 /// names one.
 pub(crate) fn claude_folders() -> Vec<String> {
-    let root = crate::system::env::var_os("CLAUDE_CONFIG_DIR")
-        .map_or_else(|| PathBuf::from(home_text()).join(".claude"), PathBuf::from)
-        .join("projects");
-    let Ok(dirs) = fs::read_dir(&root) else {
-        return Vec::new();
-    };
     let mut out = Vec::new();
-    for dir in dirs
+    for dir in accounts::settings_folders("claude")
+        .into_iter()
+        .filter_map(|settings| fs::read_dir(settings.join("projects")).ok())
+        .flatten()
         .filter_map(Result::ok)
         .filter(|d| d.path().holds_folder())
     {
@@ -682,11 +680,10 @@ pub(crate) fn claude_folders() -> Vec<String> {
 
 /// The folder each Codex session ran in, from its first line.
 pub(crate) fn codex_folders() -> Vec<String> {
-    let root = crate::system::env::var_os("CODEX_HOME")
-        .map_or_else(|| PathBuf::from(home_text()).join(".codex"), PathBuf::from);
-    [root.join("sessions"), root.join("archived_sessions")]
+    accounts::settings_folders("codex")
         .iter()
-        .flat_map(|dir| files_below(dir))
+        .flat_map(|root| [root.join("sessions"), root.join("archived_sessions")])
+        .flat_map(|dir| files_below(&dir))
         .filter_map(|entry| rollout_cwd(&entry.path()))
         .collect()
 }

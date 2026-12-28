@@ -165,7 +165,7 @@ export type BoardChange =
   | { readonly op: "approve"; readonly planRevision: string; readonly boardRevision: number }
   /** Dispatch the approved revision once, through the plan's Start; refused when the plan moved on since the approval. */
   /** A dispatch the person did not click is made for `representative` and needs a delegation that runs it. */
-  | { readonly op: "dispatch"; readonly planRevision: string; readonly host: string; readonly model?: string; readonly effort?: string; readonly representative?: string | null; readonly boardRevision: number };
+  | { readonly op: "dispatch"; readonly planRevision: string; readonly host: string; readonly connection?: string; readonly model?: string; readonly effort?: string; readonly representative?: string | null; readonly boardRevision: number };
 
 /** The catalog action a representative's dispatch is weighed as by the delegations. */
 export const BOARD_DISPATCH_ACTION = "board.dispatch" as const;

@@ -57,6 +57,26 @@ Builders need Git commits, so a plain folder is worked by the Coordinator alone.
 of its own on the host its line names. On Claude Code the Coordinator may use a subagent of its session
 instead; the subagent has the same worktree, limit, review and records, and ends when the session does.
 
+## Two accounts of one agent
+
+Claude Code and Codex can be signed in more than once. On the Agents page, **Add a connection →
+Another account** gives the second one a name, and the agent's own sign-in opens for it. Each account
+has a settings folder of its own, in your Nightshift folder under `accounts/`, where the agent keeps
+its sign-in; Nightshift never reads or copies it. The plugin is installed in each account's folder,
+and that account's sessions, usage and limits are read from there. Cursor keeps one sign-in for the
+whole computer, so it stays at one account.
+
+A line of a plan names an account after the agent, wherever it names an agent:
+
+```markdown
+- Main: claude model opus
+- Builder: claude/work model sonnet
+- Fallback: claude/work; codex
+```
+
+An agent without a name after it runs on that agent's default connection. A shift moves to another account
+only when its fallback list names it.
+
 ## From a Builder to the shift
 
 1. The Coordinator starts the Builder (`ns start-agent --item <id>`), and the Builder commits on its branch.

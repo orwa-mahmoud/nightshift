@@ -1,31 +1,30 @@
 //! Who does an item's work: its `Builder`, `Review` and `Fallback` lines. A seat is a host with an
-//! optional model and effort (`cursor model grok effort xhigh`); a review may be `none`; a
+//! optional model and effort (`cursor model grok effort xhigh`), and `claude/work` is an agent on one of
+//! its connections; a review may be `none`; a
 //! fallback is one or more seats joined by `;` or the word `then`. A line can also name the
 //! character and the skills its agent works with, as [`Assignment`] reads them.
 
 use std::ops::Range;
 
+use crate::agent_identity::Seat;
 use crate::assignment::{Assignment, Unreadable};
-use crate::plan_records::HostSeat;
 use crate::written_list;
 
-/// One seat, as written after its line's colon.
+/// Who a line names after its colon.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Seat {
-    None,
-    Host {
-        host: String,
-        model: String,
-        effort: String,
-    },
+pub enum Who {
+    /// The word `none`.
+    Nobody,
+    Agent(Seat),
 }
 
-impl From<&HostSeat> for Seat {
-    fn from(seat: &HostSeat) -> Self {
-        Self::Host {
-            host: seat.host.clone(),
-            model: seat.model.clone().unwrap_or_default(),
-            effort: seat.effort.clone().unwrap_or_default(),
+impl Who {
+    /// The agent it names.
+    #[must_use]
+    pub fn seat(self) -> Option<Seat> {
+        match self {
+            Self::Nobody => None,
+            Self::Agent(seat) => Some(seat),
         }
     }
 }
@@ -37,35 +36,20 @@ pub fn parse(
     spec: &str,
     known: &dyn Fn(&str) -> bool,
     name_ok: &dyn Fn(&str) -> bool,
-) -> Option<Seat> {
+) -> Option<Who> {
     if spec.trim() == "none" {
-        return Some(Seat::None);
+        return Some(Who::Nobody);
     }
     let said = Assignment::read(spec, known, name_ok).ok()?;
-    said.seat.as_ref().map(Seat::from)
+    said.seat.map(Who::Agent)
 }
 
-/// The seat as its line writes it.
+/// The words its line holds after the colon.
 #[must_use]
-pub fn render(seat: &Seat) -> String {
-    match seat {
-        Seat::None => "none".to_owned(),
-        Seat::Host {
-            host,
-            model,
-            effort,
-        } => {
-            let mut line = host.clone();
-            if !model.is_empty() {
-                line.push_str(" model ");
-                line.push_str(model);
-            }
-            if !effort.is_empty() {
-                line.push_str(" effort ");
-                line.push_str(effort);
-            }
-            line
-        }
+pub fn render(who: &Who) -> String {
+    match who {
+        Who::Nobody => "none".to_owned(),
+        Who::Agent(seat) => seat.text(),
     }
 }
 
@@ -86,7 +70,7 @@ pub fn canon_review(
     name_ok: &dyn Fn(&str) -> bool,
 ) -> Option<String> {
     if spec.trim() == "none" {
-        return Some(render(&Seat::None));
+        return Some(render(&Who::Nobody));
     }
     canon_builder(spec, known, name_ok)
 }

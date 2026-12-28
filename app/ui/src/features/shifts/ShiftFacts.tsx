@@ -1,3 +1,4 @@
+import { useHostName } from "@shared/agents/use-host-name";
 import { BRANCH_NAMED_BY, SHIFT_PLACES, SHIFT_STATES, SHIFT_WATCH, type ShiftDetail } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { Text } from "@mantine/core";
@@ -31,9 +32,8 @@ const Fact = ({ icon, name, note, children, ...data }: Readonly<{ icon: ReactNod
 /** When a shift ran, its branch, its watchman, its decisions and when it was archived, each under its own name; nothing for one that has none of them. */
 export const ShiftFacts = ({ shift, pace }: Readonly<{ shift: ShiftDetail; pace: ShiftPace }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
-  const { t: tAgents } = useTranslation(NAMESPACES.agents);
   const format = useFormat();
-  const host = (name: string) => tAgents(`hosts.${name}`, { defaultValue: name });
+  const hostName = useHostName();
   const decisions = pace.decisionsParked;
   const running = shift.state === SHIFT_STATES.armed && shift.gone === undefined;
   return (
@@ -49,7 +49,7 @@ export const ShiftFacts = ({ shift, pace }: Readonly<{ shift: ShiftDetail; pace:
         </Fact>
       )}
       {shift.watchman !== undefined && (
-        <Fact icon={<IconEye size={FACT_ICON} />} name={t("facts.watchman")} note={t("facts.watchmanDoes", { agent: host(shift.watchman.host) })} data-testid="shift-watchman">
+        <Fact icon={<IconEye size={FACT_ICON} />} name={t("facts.watchman")} note={t("facts.watchmanDoes", { agent: hostName(shift.watchman.host) })} data-testid="shift-watchman">
           {t("facts.watchmanOn", { minutes: shift.watchman.everyMinutes })}
         </Fact>
       )}

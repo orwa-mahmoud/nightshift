@@ -305,6 +305,9 @@ Who works the shift goes under a `## Shift` heading above
 - Builders: at most 3 at once: 2 × cursor model <name>; 1 × codex
 ```
 
+An agent the owner signed in to more than once is named with the account, `claude/work`, wherever a line
+names an agent; `ns agents --help` shows more.
+
 The Coordinator works too, unless you add `- Coordinator: directs only`. Give each item a
 `Touches: <file>, <folder>/` line: items that share no file are handed out together. Builders commit on
 their own branches; `- Commits: coordinator` leaves that to the Coordinator, once reviewed.

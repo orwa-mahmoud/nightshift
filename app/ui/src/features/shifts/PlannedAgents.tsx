@@ -3,6 +3,7 @@ import type { ShiftDetail, ShiftItem } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { Group, Stack, Text } from "@mantine/core";
 import { HostMark } from "@shared/agents/HostMark";
+import { seatFrom } from "@shared/agents/seat-from";
 import { useAssignmentName } from "@shared/agents/use-assignment-name";
 import { Fact } from "@shared/records/RecordPart";
 import { withKeys } from "@shared/ui/keys";
@@ -41,7 +42,8 @@ export const usePlannedRoles = (projectId: string, shift: ShiftDetail, item: Shi
   /** Who builds when no line names a Builder: any of the shift's, else the Coordinator. */
   const unnamed = (): Omit<PlannedRole, "label"> => {
     if (builders !== null && builders.atOnce > 0) return { agents: builders.seats.map(({ seat }) => agent(seat)), note: tPlans("agents.oneOfTheBuilders") };
-    const main = planned.coordinator ?? coordinatorModels(shift)[0];
+    const [ran] = coordinatorModels(shift);
+    const main = planned.coordinator ?? (ran === undefined ? undefined : seatFrom({ ...ran, effort: null }));
     return { agents: main === undefined ? [] : [agent(main)], note: tPlans("agents.coordinatorBuilds") };
   };
   const builder = said(own.builder, roles.builder);

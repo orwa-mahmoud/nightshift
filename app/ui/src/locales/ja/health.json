@@ -313,6 +313,7 @@
       "projectHooks": "{{path}} を削除してください。インストール済みの {{agent}} プラグインがすでにこれらのフックを実行しています。Doctor はファイルを削除しません。",
       "hooksOff": "{{agent}} のプラグイン設定で Nightshift プラグインをオンにしてください。Doctor はどのエージェントの設定も変えません。",
       "installPlugin": "`ns repair hooks --host {{host}}` で {{agent}} に Nightshift プラグインをインストールするか、既存のコピーを更新してください。",
+      "installPluginInAccount": "エージェントのページで {{agent}} を開き、Nightshift をインストール を押してください。",
       "installPluginByHand": "{{agent}} 自身のガイドに従って Nightshift プラグインをインストールしてください。Doctor はインストールしません。",
       "hooksTrust": {
         "claude": "インストールしたプラグインのフックが読み込まれるよう、Claude Code を再起動してください。",

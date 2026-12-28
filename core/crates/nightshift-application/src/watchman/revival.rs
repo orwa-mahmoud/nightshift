@@ -2,6 +2,7 @@
 //! resumed sessions, moving to the next coordinator, and telling the owner when nothing revives it.
 
 use crate::crew::coordinator;
+use crate::host::accounts;
 use crate::host::prompt::Prompt;
 use crate::host::usage;
 use crate::shift::idle;
@@ -65,14 +66,18 @@ pub(super) fn switch_coordinator(
     // The new session starts from the shift's records alone: nothing of the old conversation,
     // on whatever host or connection it was held, goes with it.
     let prompt = fresh_prompt(w);
+    let account = accounts::carried(&dest.host);
     let failed = |w: &Watch, why: &str| {
+        accounts::go_back(&dest.host, account.clone());
         lease::report("restored", lease::restore_interactive(&w.site));
         w.tell(&format!(
             "watchman: could not start the Coordinator on {}: {why}",
             dest.host
         ));
     };
-    // A destination on another provider connection runs with that connection's own settings.
+    // A destination on another provider connection runs with that connection's own settings, and the
+    // watchman that takes over reads what it says there.
+    accounts::take_on(&dest.host, &dest.connection);
     let connection_env = if dest.connection.is_empty() {
         Vec::new()
     } else {
@@ -424,8 +429,9 @@ fn signed_out(w: &Watch, h: &dyn WatchHost, pace: &mut Pace, tries: usize) {
     // Whether an idle episode was open decides nothing: the session was never reached.
     let _ = idle::after_revival(&w.site, false);
     w.note("signed-out", "");
-    let title = crate::host_registry::title(w.host);
-    let how = crate::host::hosts::sign_in_command(w.host).map_or_else(
+    let account = accounts::told_of_shift(&w.site, w.host);
+    let title = accounts::title(w.host, account.as_deref());
+    let how = accounts::sign_in_command(w.host, account.as_deref()).map_or_else(
         || "sign it in".to_owned(),
         |command| format!("run `{command}`"),
     );

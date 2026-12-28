@@ -59,6 +59,8 @@ export interface TimelineSeat {
   readonly role: TimelineEvent["role"];
   readonly number: number | null;
   readonly host: string;
+  /** The connection of the host it ran on; null when the record names none, which is the host's default one. */
+  readonly connection: string | null;
   /** Empty when the record names only the agent. */
   readonly model: string;
   /** A subagent of the Coordinator's own session held it, not an agent with records of its own. */
@@ -205,6 +207,8 @@ export type Availability = (typeof AVAILABILITY)[keyof typeof AVAILABILITY];
 /** What a host said of an allowance, or that an agent draws on it. */
 export interface AllowanceReading {
   readonly host: string;
+  /** The connection the agent it was told to ran on; null when the records name none, which is the host's default one. */
+  readonly connection: string | null;
   /** A digest that is the same for everyone signed in to one account; null when the host does not name one. */
   readonly account: string | null;
   /** Which of the account's independent limits it is; empty for the general one. */

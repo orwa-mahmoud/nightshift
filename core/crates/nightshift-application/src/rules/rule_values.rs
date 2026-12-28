@@ -4,8 +4,9 @@
 
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::agent_identity::{connection_id_ok, SEAT_PARTS};
 use nightshift_domain::ask::{Mode, OnTimeout};
-use nightshift_domain::rule_schema::{Rule, SEAT};
+use nightshift_domain::rule_schema::Rule;
 use nightshift_domain::rules::AGENTS_BLOCK;
 use nightshift_domain::{gate, launch, loop_guard, resolve, shift_choices};
 use serde_json::{json, Map, Value};
@@ -233,14 +234,18 @@ fn word_ok(name: &str, part: &str, word: &str) -> Result<(), String> {
 
 /// The model and the effort of `seat` are names its agent can be given, and the effort has its model.
 fn choices(name: &str, seat: &Value) -> Result<(), String> {
-    let [host, model, effort] = SEAT.map(|key| part(seat, key));
+    let [host, connection, model, effort] = SEAT_PARTS.map(|key| part(seat, key));
     if let Some(why) = cast::takes_no_model(host, model, effort) {
         return Err(format!("{why} ({name})"));
     }
-    for key in SEAT.into_iter().filter(|key| *key != "host") {
-        word_ok(name, key, part(seat, key))?;
+    if !connection.is_empty() && !connection_id_ok(connection) {
+        return Err(format!(
+            "{connection} is not the name of a connection ({name}): use lower-case letters, digits, - _ and ."
+        ));
     }
-    if !part(seat, "effort").is_empty() && part(seat, "model").is_empty() {
+    word_ok(name, "model", model)?;
+    word_ok(name, "effort", effort)?;
+    if !effort.is_empty() && model.is_empty() {
         return Err(format!(
             "{name} names an effort and no model; name the model too, or leave the effort out"
         ));

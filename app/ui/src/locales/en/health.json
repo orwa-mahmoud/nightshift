@@ -314,6 +314,7 @@
       "projectHooks": "Remove {{path}}: the installed {{agent}} plugin already runs these hooks. Doctor does not delete the file.",
       "hooksOff": "Turn the Nightshift plugin on in {{agent}}'s plugin settings. Doctor changes no agent's settings.",
       "installPlugin": "Install the Nightshift plugin into {{agent}}, or update the copy it has, with `ns repair hooks --host {{host}}`.",
+      "installPluginInAccount": "Open {{agent}} on the Agents page and press Install Nightshift.",
       "installPluginByHand": "Install the Nightshift plugin into {{agent}} from its own guide; Doctor does not install it.",
       "hooksTrust": {
         "claude": "Restart Claude Code so the installed plugin's hooks load.",

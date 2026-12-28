@@ -802,16 +802,44 @@ pub fn facts(host: &str, env: &[(String, String)], list: ListModels<'_>) -> Opti
     let program = path.display().to_string();
     let version = version_token(&probe_with(&program, &version_args, true, env));
     facts.version = Some(version).filter(|v| !v.is_empty());
-    let probed = !auth_args.is_empty();
-    let auth = if probed {
-        probe_with(&program, &auth_args, true, env)
-    } else {
-        String::new()
-    };
-    facts.signed_in = signed_in(&auth, probed);
-    facts.signed_in_until = sign_in_ends(&auth);
+    (facts.signed_in, facts.signed_in_until) = sign_in_state(&program, &auth_args, env);
     facts.listing = list(adapter, &path, env);
     Some(facts)
+}
+
+/// What the CLI at `program` says of its sign-in with `env`, asked with `auth_args`, and when that
+/// sign-in ends.
+fn sign_in_state(
+    program: &str,
+    auth_args: &str,
+    env: &[(String, String)],
+) -> (&'static str, Option<String>) {
+    if auth_args.is_empty() {
+        return (signed_in("", false), None);
+    }
+    let auth = probe_with(program, auth_args, true, env);
+    (signed_in(&auth, true), sign_in_ends(&auth))
+}
+
+/// [`sign_in_state`] of the CLI of `host`.
+#[must_use]
+pub fn sign_in_with(host: &str, env: &[(String, String)]) -> (&'static str, Option<String>) {
+    let auth_args = field(host, "AUTH_ARGS").unwrap_or_default();
+    match field(host, "BIN").and_then(|bin| process::on_path(&bin)) {
+        Some(path) => sign_in_state(&path.display().to_string(), &auth_args, env),
+        None => (signed_in("", false), None),
+    }
+}
+
+/// The variables that `naming` of `host`'s descriptor names and this process carries, each emptied.
+#[must_use]
+pub fn emptied(host: &str, naming: &str) -> Vec<(String, String)> {
+    field(host, naming)
+        .unwrap_or_default()
+        .split_whitespace()
+        .filter(|name| crate::system::env::var_os(name).is_some_and(|value| !value.is_empty()))
+        .map(|name| (name.to_owned(), String::new()))
+        .collect()
 }
 
 fn env_set(host: &str) -> bool {
@@ -846,7 +874,9 @@ pub fn installing_host(root: &std::path::Path) -> String {
             }
         }
     }
-    ANY_HOST.to_owned()
+    crate::host::accounts::holder(&root)
+        .unwrap_or(ANY_HOST)
+        .to_owned()
 }
 
 /// The refusal a state-changing verb prints from a copy installed for another host: the copy and

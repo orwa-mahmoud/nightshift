@@ -7,8 +7,8 @@ import { useTranslation } from "react-i18next";
 import type { LineRef } from "./lines";
 
 /** The seat an agent works on in the end; null when it is the Coordinator's to choose. */
-export const seatOfAgent = ({ host, model, effort }: PlanAgent): Seat | null =>
-  host === null ? null : { host: host.value, ...(model === null ? {} : { model: model.value }), ...(effort === null ? {} : { effort: effort.value }) };
+export const seatOfAgent = ({ host, connection, model, effort }: PlanAgent): Seat | null =>
+  host === null ? null : { host: host.value, ...(connection === null ? {} : { connection: connection.value }), ...(model === null ? {} : { model: model.value }), ...(effort === null ? {} : { effort: effort.value }) };
 
 /** What a person reads about an agent of a plan: its role, where its model comes from, and what stands in its way. */
 export const useAgentWords = (projectId: string) => {

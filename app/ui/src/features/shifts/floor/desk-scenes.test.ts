@@ -36,7 +36,7 @@ const WORDS: SceneWords = { energy: { remaining: String, unknown: "unknown", sta
 const FRAME_MS = 50;
 const RECORDED = [...TOLD_EVENTS, ...TOLD_RECORDS];
 const TIMES = [...new Set(RECORDED.map((each) => Date.parse(each.at)))].sort((left, right) => left - right);
-const CAST = castOf(TOLD_EVENTS, TOLD_SEATS, { host: "claude", model: "claude-opus-5-5" });
+const CAST = castOf(TOLD_EVENTS, TOLD_SEATS, { host: "claude", connection: null, model: "claude-opus-5-5" });
 const ACTIVITY = activityOf(TOLD_EVENTS, TOLD_RECORDS);
 const stageOf = (at: number) => stageAt(floorAt(TOLD_ITEMS, TOLD_EVENTS, at), CAST, at);
 

@@ -1081,6 +1081,10 @@
               "type": "string",
               "description": "Host recorded for this role. Empty records none."
             },
+            "connection": {
+              "type": "string",
+              "description": "Provider connection of the host for this role, such as a second account. Empty or missing is the host's default one."
+            },
             "model": {
               "type": "string",
               "description": "Model recorded for this role. Empty records none."
@@ -1131,6 +1135,10 @@
               "type": "string",
               "description": "Host recorded for this role. Empty records none."
             },
+            "connection": {
+              "type": "string",
+              "description": "Provider connection of the host for this role, such as a second account. Empty or missing is the host's default one."
+            },
             "model": {
               "type": "string",
               "description": "Model recorded for this role. Empty records none."
@@ -1175,6 +1183,10 @@
             "host": {
               "type": "string",
               "description": "Host recorded for this role. Empty records none."
+            },
+            "connection": {
+              "type": "string",
+              "description": "Provider connection of the host for this role, such as a second account. Empty or missing is the host's default one."
             },
             "model": {
               "type": "string",

@@ -318,6 +318,7 @@
       "projectHooks": "احذف {{path}}: إضافة {{agent}} المثبّتة تشغّل هذه الخطافات بالفعل. لا يحذف Doctor الملف.",
       "hooksOff": "فعّل إضافة Nightshift في إعدادات إضافات {{agent}}. لا يغيّر Doctor إعدادات أي وكيل.",
       "installPlugin": "ثبّت إضافة Nightshift في {{agent}}، أو حدّث النسخة التي لديه، بـ `ns repair hooks --host {{host}}`.",
+      "installPluginInAccount": "افتح {{agent}} في صفحة الوكلاء واضغط تثبيت Nightshift.",
       "installPluginByHand": "ثبّت إضافة Nightshift في {{agent}} من دليله الخاص؛ لا يثبّتها Doctor.",
       "hooksTrust": {
         "claude": "أعد تشغيل Claude Code لتُحمّل خطافات الإضافة المثبّتة.",

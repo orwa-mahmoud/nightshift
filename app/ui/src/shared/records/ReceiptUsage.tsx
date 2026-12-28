@@ -1,3 +1,4 @@
+import { placeOf, useHostName } from "../agents/use-host-name";
 import type { TokenCount } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { Group, Stack, Text, Tooltip } from "@mantine/core";
@@ -45,13 +46,13 @@ const TokenChart = ({ tokens }: Readonly<{ tokens: TokenCount }>) => {
 /** The receipt's sessions on one bar, each placed by when it ran and coloured by its model. */
 const SessionsBar = ({ sessions }: Readonly<{ sessions: readonly ReceiptSession[] }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
-  const { t: tAgents } = useTranslation(NAMESPACES.agents);
+  const hostName = useHostName();
   const format = useFormat();
   const from = Math.min(...sessions.map((session) => session.start));
   const to = Math.max(...sessions.map((session) => session.end));
   const span = Math.max(1, to - from);
   const who = (session: ReceiptSession) =>
-    [session.host === null ? null : tAgents(`hosts.${session.host}`, { defaultValue: session.host }), modelNameOf(session.model ?? "") ?? t("modelNotRecorded")].filter((part) => part !== null).join(" · ");
+    [session.host === null ? null : hostName(placeOf({ ...session, host: session.host })), modelNameOf(session.model ?? "") ?? t("modelNotRecorded")].filter((part) => part !== null).join(" · ");
   const pausedText = (session: ReceiptSession): string => {
     const reason = session.pauseReason === null ? "" : ` (${session.pauseReason})`;
     return ` · ${t("receipt.paused", { time: format.duration(session.pausedSeconds) })}${reason}`;

@@ -30,9 +30,9 @@ export const lookNow = async (client: QueryClient): Promise<UpdatesReport> => ke
 /** The new screens show on the next page load. */
 export const updateScreens = (): Promise<UpdatesReport> => sendJson<UpdatesReport>(UPDATE_PATHS.screens, "POST");
 
-/** Updates the plugin in one agent, through that agent's own command. */
-export const updatePlugin = async (client: QueryClient, host: string): Promise<AgentInfo> => {
-  const agent = await sendJson<AgentInfo>(AGENT_PATHS.plugin(host), "POST");
+/** Updates the plugin in one agent, or in the account of it that `connection` names, through that agent's own command. */
+export const updatePlugin = async (client: QueryClient, host: string, connection?: string): Promise<AgentInfo> => {
+  const agent = await sendJson<AgentInfo>(AGENT_PATHS.plugin(host), "POST", connection === undefined ? {} : { connection });
   takeAnswer(client, QUERY_KEYS.agent(host), agent);
   keep(client, await getJson<UpdatesReport>(UPDATE_PATHS.updates));
   return agent;

@@ -9,14 +9,14 @@ use serde_json::{json, Map, Value};
 
 use crate::host::hosts;
 use crate::system::app_store::{AppStore, Records};
+use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::assignment_places::{words, Written};
 use nightshift_domain::fits::OPEN_ITEM;
-use nightshift_domain::plan_records::{HostSeat, Plan, PlanItem};
+use nightshift_domain::plan_records::{Plan, PlanItem};
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::review::Verdict;
 use nightshift_domain::shift_estimate::{median, MIN_READINGS};
 use nightshift_domain::side_by_side::{self, SideBySide};
-use nightshift_domain::worker_seats::Seat;
 use nightshift_domain::{plan_edit, session_spend, team};
 
 use super::council::{NsPlans, PlanFiles};
@@ -349,7 +349,7 @@ fn take(project: &Path, key: &str, s: &Suggestion) -> Result<(), PlansError> {
         let mut said = now
             .and_then(|i| words(&Written::by_item(i).builder))
             .unwrap_or_default();
-        said.seat = HostSeat::of(seat.clone());
+        said.seat = Some(seat.clone());
         plans::assign(project, key, &s.item, &json!({ "builder": said.to_json() }))?;
     }
     touches(project, key, s)

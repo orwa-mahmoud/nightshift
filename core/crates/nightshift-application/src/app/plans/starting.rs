@@ -4,7 +4,7 @@ use std::path::Path;
 
 use crate::checkout::work_target;
 use crate::project::work_mode::WorkMode;
-use nightshift_domain::plan_records as records;
+use nightshift_domain::agent_identity::Seat;
 
 use super::defaults::agent_defaults;
 use super::{folder, list_file, site, PlansError};
@@ -43,7 +43,7 @@ pub struct StartOptions {
     pub branches: Vec<String>,
     /// The names `ns start-shift --settings` takes.
     pub settings: Vec<String>,
-    pub coordinator: records::RoleSeat,
+    pub coordinator: Seat,
     /// The shared rules, and the files of the plan, that others changed since the person's last
     /// start here.
     pub changed: Vec<String>,

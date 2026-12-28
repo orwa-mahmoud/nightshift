@@ -21,23 +21,21 @@ interface SeatProps {
   readonly label: string;
   /** What no agent means, said while there is none. */
   readonly empty: string;
-  /** Whether an agent's other connections can be picked too. */
-  readonly connections: boolean;
   /** The agents the project added that can take the seat. */
   readonly added: readonly string[];
   readonly disabled: boolean;
   readonly onChange: (seat: SeatParts) => void;
 }
 
-const useOffer = ({ projectId, name, seat, connections, added }: Pick<SeatProps, "projectId" | "name" | "seat" | "connections" | "added">) => {
+const useOffer = ({ projectId, name, seat, added }: Pick<SeatProps, "projectId" | "name" | "seat" | "added">) => {
   const role = roleOf(name);
-  return useSeatOffer(seat, { use: "shift", projectId, connections, added, ...(role === undefined ? {} : { role }) });
+  return useSeatOffer(seat, { use: "shift", projectId, added, ...(role === undefined ? {} : { role }) });
 };
 
 /** The agent of a seat, then a model it has, then an effort that model takes. One the project added has neither. */
-const OneSeat = ({ projectId, name, seat, label, empty, connections, added, disabled, onChange }: SeatProps) => {
+const OneSeat = ({ projectId, name, seat, label, empty, added, disabled, onChange }: SeatProps) => {
   const { t } = useTranslation(NAMESPACES.plans);
-  const offer = useOffer({ projectId, name, seat, connections, added });
+  const offer = useOffer({ projectId, name, seat, added });
   const field = { offer, onChange, size: "xs", w: FIELD_WIDTH, disabled } as const;
   return (
     <Group gap="xs" align="flex-start">
@@ -55,13 +53,13 @@ const OneSeat = ({ projectId, name, seat, label, empty, connections, added, disa
 /** The agent, model and effort of one role. */
 export const SeatField = ({ projectId, setting, label, disabled, onSave }: FieldProps) => {
   const { emptyOf } = useRuleWords();
-  return <OneSeat projectId={projectId} name={setting.name} seat={partsIn(setting.value)} label={label} empty={emptyOf(setting)} connections={false} added={setting.choices} disabled={disabled} onChange={onSave} />;
+  return <OneSeat projectId={projectId} name={setting.name} seat={partsIn(setting.value)} label={label} empty={emptyOf(setting)} added={setting.choices} disabled={disabled} onChange={onSave} />;
 };
 
 /** Adds a seat to a list by its agent; its model and effort are picked in its own line. */
 const AddSeat = ({ projectId, name, label, added, disabled, onAdd }: Readonly<{ projectId: string; name: string; label: string; added: readonly string[]; disabled: boolean; onAdd: (seat: SeatParts) => void }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
-  const offer = useOffer({ projectId, name, seat: NO_SEAT, connections: true, added });
+  const offer = useOffer({ projectId, name, seat: NO_SEAT, added });
   return <AgentSelect offer={offer} onChange={onAdd} aria-label={t("rules.seat.addTo", { name: label })} placeholder={t("rules.seat.add")} empty="" cannot={t("rules.seat.cannot")} size="xs" w={FIELD_WIDTH} disabled={disabled} />;
 };
 
@@ -84,7 +82,7 @@ export const SeatList = ({ projectId, setting, label, disabled, onSave }: FieldP
       empty={emptyOf(setting)}
       disabled={disabled}
       onChange={save}
-      renderLine={(seat, index) => <OneSeat projectId={projectId} name={setting.name} seat={seat} label={said(seat)} empty="" connections added={setting.choices} disabled={disabled} onChange={(changed) => { save(seats.map((each, at) => (at === index ? changed : each))); }} />}
+      renderLine={(seat, index) => <OneSeat projectId={projectId} name={setting.name} seat={seat} label={said(seat)} empty="" added={setting.choices} disabled={disabled} onChange={(changed) => { save(seats.map((each, at) => (at === index ? changed : each))); }} />}
     >
       <AddSeat projectId={projectId} name={setting.name} label={label} added={setting.choices} disabled={disabled} onAdd={(seat) => { save([...seats, seat]); }} />
     </ListLines>

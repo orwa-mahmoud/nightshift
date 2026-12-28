@@ -4,6 +4,7 @@ import type { Assignment, PlanAgent, ReviewAssignment, Seat } from "@contracts/p
 import { NO_CHARACTER, REVIEW_CHOICES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Button, Collapse, Group, Select, SimpleGrid, Stack, Switch, Text } from "@mantine/core";
+import { seatFrom } from "@shared/agents/seat-from";
 import { ModelFlag } from "@shared/agents/ModelFlag";
 import type { ModelChoice } from "@shared/agents/use-agents";
 import { useCharacters } from "@shared/characters/api";
@@ -16,11 +17,11 @@ import { useClearButton } from "@shared/ui/use-clear-button";
 import { IconChevronDown } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { choiceOfSeat, seatOfChoice } from "../api";
+import { atEffort, choiceOfSeat, seatOfChoice } from "../api";
 import { reviewerSaid } from "./lines";
 import { actingAs, characterSaid, namedIn, onSeat, type SaidLines, seatSaid, type ShownSkill, skillsShown, switching } from "./said";
 import { EffortField, SeatSelect, useKeptEffort } from "./SeatPick";
-import { useAgentWords } from "./use-words";
+import { seatOfAgent, useAgentWords } from "./use-words";
 
 /** Writes the model chosen for this line with the effort `keepEffort` leaves it, or that nobody reviews. */
 const modelPicked = (value: string | null, own: Assignment | null, keepEffort: (from: Seat | null, to: Seat) => Seat, onChange: (next: ReviewAssignment | null) => void): void => {
@@ -30,12 +31,12 @@ const modelPicked = (value: string | null, own: Assignment | null, keepEffort: (
 
 /** Writes the effort chosen for the model this line names. */
 const effortPicked = (effort: string | null, seat: ReturnType<typeof seatSaid>, own: Assignment | null, onChange: (next: ReviewAssignment | null) => void): void => {
-  if (seat !== null) onChange(onSeat(own, { host: seat.host, ...(seat.model === undefined ? {} : { model: seat.model }), ...(effort === null ? {} : { effort }) }));
+  if (seat !== null) onChange(onSeat(own, atEffort(seat, effort)));
 };
 
 /** The choice of the agent and model that will really work here. */
 const choiceOfAgent = (agent: PlanAgent) =>
-  choiceOfSeat({ ...(agent.host === null ? {} : { host: agent.host.value }), ...(agent.model === null ? {} : { model: agent.model.value }) });
+  choiceOfSeat(seatOfAgent(agent));
 
 /** Puts the character's preferred seat on this line, when the plan can name it. */
 const preferredUsed = (preferred: CharacterSeat | undefined, own: Assignment | null, onChange: (next: ReviewAssignment | null) => void): void => {
@@ -136,8 +137,8 @@ export const AssignmentFields = ({ projectId, name, said, wider, agent, choices,
   const character = lookup(inForce?.id ?? null);
   const inheritedCharacter = characterSaid(wider);
   const skills = skillsShown(lines, character);
-  // The first seat the character prefers that this plan can name and the agent offers.
-  const preferred = character?.preferredSeats.find((each) => each.connection === null && choices.some((offered) => offered.value === seatChoiceOf(each)));
+  // The first seat the character prefers that the agent offers.
+  const preferred = character?.preferredSeats.find((each) => choices.some((offered) => offered.value === seatChoiceOf(each)));
   const worksOn = seat === null && agent !== undefined ? choiceOfAgent(agent) : choice;
   const suggests = preferred !== undefined && worksOn !== seatChoiceOf(preferred);
   const changedHere = changedOnThisLine(inForce, own, seat, needsAgent, named);
@@ -200,7 +201,7 @@ export const AssignmentFields = ({ projectId, name, said, wider, agent, choices,
           </Button>
           {suggests && character !== undefined && (
             <Button size="compact-xs" variant="light" disabled={disabled} onClick={usePreferred} data-testid="use-preferred">
-              {t("agents.usePreferred", { character: character.name, agent: words.nameOf({ host: preferred.host, ...(preferred.model === null ? {} : { model: preferred.model }) }) })}
+              {t("agents.usePreferred", { character: character.name, agent: words.nameOf(seatFrom({ ...preferred, effort: null })) })}
             </Button>
           )}
           {changedHere && inForce !== null && (

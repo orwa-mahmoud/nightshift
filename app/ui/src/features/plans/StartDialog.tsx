@@ -99,7 +99,7 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, onPick
               />
               <ModelFlag seat={chosen} />
             </Stack>
-            {chosen !== null && <HooksMissing host={chosen.host} />}
+            {chosen !== null && <HooksMissing host={chosen.host} connection={chosen.connection} />}
             <PlanInHandProvider value={{ ...inHand, agents: working.data?.agents }}>
               {assignedInAll(plan.assigned) > 1 && <Roster />}
               <PlanProblems misread={working.data?.misread ?? []} onPick={onPick} />

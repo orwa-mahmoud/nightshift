@@ -1,3 +1,4 @@
+import { placeOf, useHostName } from "@shared/agents/use-host-name";
 import { ITEM_STATES, SHIFT_STATES, type ShiftDetail, type ShiftItem } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { useFormat } from "@shared/format";
@@ -13,13 +14,13 @@ import { coordinatorModels, type ShiftPace } from "./shift-insights";
 /** The chips of an item: who works on it now; once nobody does, every agent that did; before that, who it is meant for. */
 export const useChips = (shift: ShiftDetail, cast: Cast) => {
   const { t } = useTranslation(NAMESPACES.shifts);
-  const { t: tAgents } = useTranslation(NAMESPACES.agents);
+  const hostName = useHostName();
   const workerName = useWorkerName();
   const agentName = useAgentName(cast);
-  const chip = (key: string, model: string | null, host: string, role?: string) => ({
+  const chip = (key: string, model: string | null, ran: Parameters<typeof placeOf>[0], role?: string) => ({
     key,
-    label: [...(role === undefined ? [] : [role]), ...(model === null ? [] : [modelNameOf(model) ?? t("modelNotRecorded")]), tAgents(`hosts.${host}`, { defaultValue: host })].join(" · "),
-    colour: modelColourOf(model ?? host),
+    label: [...(role === undefined ? [] : [role]), ...(model === null ? [] : [modelNameOf(model) ?? t("modelNotRecorded")]), hostName(placeOf(ran))].join(" · "),
+    colour: modelColourOf(model ?? ran.host),
   });
   /** The candidates an item's own line plans, those alike as one chip with their number. */
   const candidatesOf = (item: ShiftItem) => {
@@ -29,7 +30,7 @@ export const useChips = (shift: ShiftDetail, cast: Cast) => {
     const own = planned?.roles.builder ?? planned?.coordinator ?? coordinatorModels(shift)[0] ?? null;
     const planning = competition.candidates.flatMap((line) => {
       const seat = line ?? item.builder ?? own;
-      return seat?.host === undefined ? [] : [chip("", seat.model ?? null, seat.host)];
+      return seat?.host === undefined ? [] : [chip("", seat.model ?? null, { ...seat, host: seat.host })];
     });
     const first = planning.filter(({ label }, at) => planning.findIndex((other) => other.label === label) === at);
     return first.map(({ label, colour }) => {
@@ -47,16 +48,16 @@ export const useChips = (shift: ShiftDetail, cast: Cast) => {
     if (now.length > 0) return now;
     const worked = shift.agents.filter((agent) => agent.itemId === item.id).flatMap((agent) => {
       const role = workerName(agent);
-      return agent.models.map((model) => chip(`${agent.id}-${model.model}`, model.model, model.host, role));
+      return agent.models.map((model) => chip(`${agent.id}-${model.model}`, model.model, model, role));
     });
     if (worked.length > 0) return worked;
     const candidates = item.state === ITEM_STATES.open ? candidatesOf(item) : [];
     if (candidates.length > 0) return candidates;
-    if (item.state === ITEM_STATES.open && item.builder !== null) return [chip("planned", item.builder.model ?? null, item.builder.host)];
+    if (item.state === ITEM_STATES.open && item.builder !== null) return [chip("planned", item.builder.model ?? null, item.builder)];
     // One left to the Coordinator names it where others work too; alone, it would be on every card.
     if (alone) return [];
     const [own] = coordinatorModels(shift);
-    return own === undefined ? [] : [chip("planned", own.model, own.host)];
+    return own === undefined ? [] : [chip("planned", own.model, own)];
   };
 };
 

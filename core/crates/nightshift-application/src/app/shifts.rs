@@ -27,7 +27,7 @@ use nightshift_domain::leaving::Why;
 use nightshift_domain::plan_edit;
 use nightshift_domain::plan_records::Decision;
 use nightshift_domain::punch::ItemState;
-use nightshift_domain::session_spend;
+use nightshift_domain::session_spend::{self, RanOn};
 use nightshift_domain::shift_records::{
     self as records, AgentRole, Sender, SessionTime, ShiftItem, ShiftState, Tokens,
 };
@@ -153,7 +153,7 @@ pub struct Shift {
     pub messages: Option<Thread>,
     pub shift_log: Option<Log>,
     pub tokens: Tokens,
-    pub models: Vec<records::Model>,
+    pub models: Vec<RanOn>,
     pub working_seconds: u64,
     pub paused_seconds: u64,
     /// When the first session its receipts record began.
@@ -407,7 +407,7 @@ fn load(
         messages,
         shift_log,
         tokens,
-        models,
+        models: RanOn::of(models, &own),
         working_seconds: worked.working,
         paused_seconds: worked.paused,
         first_session: worked.first,

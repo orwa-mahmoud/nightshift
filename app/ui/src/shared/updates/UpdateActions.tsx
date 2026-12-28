@@ -1,5 +1,5 @@
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
-import { enumOf } from "../catalog/arguments";
+import { enumOf, requiredTextArgument } from "../catalog/arguments";
 import { useAction } from "../catalog/context";
 import { useUpdateSettings } from "../settings/use-settings";
 import { lookNow, UPDATE_ACTIONS, updatePlugin, updateScreens, useUpdates } from "./use-updates";
@@ -48,13 +48,13 @@ export const UpdateActions = () => {
         description: "Update an agent's older copy of the Nightshift plugin, through the agent's own plugin command.",
         arguments: {
           type: "object",
-          properties: { host: { type: "string", enum: enumOf(hosts), description: "The agent." } },
+          properties: { host: { type: "string", enum: enumOf(hosts), description: "The agent." }, connection: { type: "string", description: "The account whose copy it is, by its id; left out, the agent's own." } },
           required: ["host"],
           additionalProperties: false,
         },
       },
       isAvailable: () => hosts.length > 0,
-      run: async (args) => (await updatePlugin(client, String(args.host))).plugin,
+      run: async (args) => (await updatePlugin(client, String(args.host), args.connection === undefined ? undefined : requiredTextArgument(args, "connection"))).plugin,
     }),
     [client, hosts.join("|")],
   );

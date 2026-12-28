@@ -3,14 +3,16 @@
 use std::path::PathBuf;
 
 use crate::crew::cast;
+use crate::crew::worker::CONNECTION_ENV;
+use crate::host::accounts;
 use crate::host::hosts;
 use crate::planning::plans;
 use crate::project::site::Site;
 use crate::shift::shift_records;
+use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::assignment::Assignment;
 use nightshift_domain::assignment_places::{Misread, Place, Placed};
 use nightshift_domain::assignment_resolve::Origin;
-use nightshift_domain::plan_records::HostSeat;
 
 use super::find::{find, live_copies, live_shift};
 use super::moving::{asked, unread};
@@ -48,10 +50,13 @@ fn chosen_agent(by: ChosenBy, o: &Opts) -> Option<ChosenAgent> {
 /// The agent a shift goes on with when nobody names another now: `said`, the one its list names, else
 /// `ran`, the one that worked it. A list that names a host alone leaves that host the model and the
 /// effort it worked on.
-pub(crate) fn goes_on_with(said: Option<HostSeat>, ran: Option<HostSeat>) -> Option<HostSeat> {
+pub(crate) fn goes_on_with(said: Option<Seat>, ran: Option<Seat>) -> Option<Seat> {
     match (said, ran) {
         (Some(said), Some(ran))
-            if said.model.is_none() && said.effort.is_none() && said.host == ran.host =>
+            if said.model.is_none()
+                && said.effort.is_none()
+                && said.host == ran.host
+                && (said.connection.is_none() || said.connection == ran.connection) =>
         {
             Some(ran)
         }
@@ -64,7 +69,10 @@ pub(crate) fn goes_on_with(said: Option<HostSeat>, ran: Option<HostSeat>) -> Opt
 /// that agent and what chose it.
 pub(super) fn chosen(o: Opts) -> Result<(Opts, Option<ChosenAgent>), u8> {
     let names_model = !o.model.is_empty() || !o.effort.is_empty();
-    let (o, agent) = with_main(o)?;
+    let (mut o, agent) = with_main(o)?;
+    if o.background {
+        connects(&mut o)?;
+    }
     if !o.background && (names_model || !o.extra.is_empty()) {
         warn("worker --model, --effort and what follows -- are for a worker in the background, and this start has none: the conversation that works the shift keeps its own; add --background to start one with them");
     } else if names_model {
@@ -72,6 +80,26 @@ pub(super) fn chosen(o: Opts) -> Result<(Opts, Option<ChosenAgent>), u8> {
             .map_err(|why| crate::verbs::refuse(&format!("worker {why}"), Some(CHOICE_REPAIR)))?;
     }
     Ok((o, agent))
+}
+
+/// Work on the connection the shift's worker runs on from here on: the one the start came to, else
+/// the one the app hands over with its environment in place, else the host's default. An agent this
+/// worker starts may run on another one, so what the app handed over ends here.
+fn connects(o: &mut Opts) -> Result<(), u8> {
+    let handed = crate::system::env::var(CONNECTION_ENV).unwrap_or_default();
+    crate::system::env::remove_var(CONNECTION_ENV);
+    if o.connection.is_empty() && !handed.is_empty() {
+        accounts::take_on(&o.host, &handed);
+        o.connection = handed;
+        return Ok(());
+    }
+    o.environment = crate::verbs::take_on(&o.host, &mut o.connection).map_err(|why| {
+        crate::verbs::refuse(
+            &format!("worker {why}"),
+            Some("name another connection with --host, then run this again"),
+        )
+    })?;
+    Ok(())
 }
 
 /// The start with the agent the plan's own `Main:` line comes to: the host, the model and the effort
@@ -183,9 +211,10 @@ fn with_main(mut o: Opts) -> Result<(Opts, Option<ChosenAgent>), u8> {
 }
 
 /// The start on `seat`, with the model and the effort the command names over the seat's own.
-fn runs_on(o: &mut Opts, seat: &HostSeat) {
+fn runs_on(o: &mut Opts, seat: &Seat) {
     o.host.clone_from(&seat.host);
     let seat = over(&asked(o), seat);
+    o.connection = seat.connection.unwrap_or_default();
     o.model = seat.model.unwrap_or_default();
     o.effort = seat.effort.unwrap_or_default();
 }

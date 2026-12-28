@@ -41,6 +41,7 @@ fn seat_json(s: &Seat) -> Value {
         "role": s.role.map(|r| Role::Agent(r).word()),
         "number": s.role.and_then(nightshift_domain::shift_records::AgentRole::number),
         "host": s.host,
+        "connection": s.connection,
         "model": s.model,
         "subagent": s.subagent,
         "character": s.character.as_ref().map(|c| json!({ "id": c.id, "name": c.name })),
@@ -79,7 +80,7 @@ fn review_json(t: &review_steps::Told) -> Value {
 
 /// What a host said of an allowance as the contract shapes it. An account is the digest its record
 /// holds; the session that spoke stays in the records, since the agent's role and item name it.
-fn allowance_json(t: &AllowanceTold) -> Value {
+fn allowance_json(t: &AllowanceTold, seats: &[Seat]) -> Value {
     let Observation {
         at,
         source,
@@ -87,6 +88,13 @@ fn allowance_json(t: &AllowanceTold) -> Value {
         ..
     } = &t.said;
     let role = t.agent.as_ref().map(|(role, _)| *role);
+    // The connection the agent was on when its host said it.
+    let connection = seats
+        .iter()
+        .filter(|s| s.role == role && s.host == source.host && s.from <= *at)
+        .filter(|s| t.agent.as_ref().is_none_or(|(_, item)| *item == s.item_id))
+        .max_by_key(|s| s.from)
+        .and_then(|s| s.connection.as_deref());
     let resets = reading.as_ref().and_then(|r| r.resets_at);
     let availability = reading
         .as_ref()
@@ -100,6 +108,7 @@ fn allowance_json(t: &AllowanceTold) -> Value {
         "kind": value("RECORD_KINDS", "allowance"),
         "reading": {
             "host": source.host,
+            "connection": connection,
             "account": source.account,
             "limit": reading.as_ref().map_or("", |r| r.limit.as_str()),
             "window": reading.as_ref().map(|r| r.window.word()),
@@ -113,7 +122,10 @@ fn allowance_json(t: &AllowanceTold) -> Value {
 /// Everything the shift recorded besides its moments, oldest first.
 fn records_json(t: &Timeline) -> Vec<Value> {
     let steps = t.steps.iter().map(|s| (s.at, step_json(s)));
-    let said = t.allowances.iter().map(|a| (a.said.at, allowance_json(a)));
+    let said = t
+        .allowances
+        .iter()
+        .map(|a| (a.said.at, allowance_json(a, &t.seats)));
     let reviews = t.reviews.iter().map(|s| (s.at, review_json(s)));
     let mut all: Vec<(i64, Value)> = steps.chain(said).chain(reviews).collect();
     all.sort_by_key(|(at, _)| *at);

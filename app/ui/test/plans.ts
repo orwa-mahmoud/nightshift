@@ -23,6 +23,7 @@ export const planAgent = (place: PlanPlace, host: string | null, over: Partial<P
   count: 1,
   item: null,
   host: host === null ? null : { value: host, from: ASSIGNMENT_ORIGINS.assignment },
+  connection: null,
   model: null,
   effort: null,
   character: null,

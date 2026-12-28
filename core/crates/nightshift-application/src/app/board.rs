@@ -634,6 +634,7 @@ impl Boards {
         let Change::Dispatch {
             plan_revision,
             host,
+            connection,
             model,
             effort,
             representative,
@@ -690,11 +691,14 @@ impl Boards {
         }
         self.current_plan(key, &board, Some(now_plan), plan_revision)?;
         let mut asked = json!({ "plan": key.called, "host": host, "background": true });
-        if let Some(m) = model {
-            asked["model"] = json!(m);
-        }
-        if let Some(e) = effort {
-            asked["effort"] = json!(e);
+        for (part, said) in [
+            ("connection", connection),
+            ("model", model),
+            ("effort", effort),
+        ] {
+            if let Some(said) = said {
+                asked[part] = json!(said);
+            }
         }
         let start = shift_actions::parse_start(&asked)
             .map_err(|f| BoardError::Invalid(format!("the dispatch's {} is not one", f.0)))?;

@@ -1,3 +1,4 @@
+import { placeOf } from "@shared/agents/use-host-name";
 import { AGENT_ROLES } from "@contracts/shifts";
 import { type AllowanceReading, AVAILABILITY, RECORD_KINDS, type RecordStamp, REVIEW_STEPS, type TimelineEvent, TIMELINE_KINDS, type TimelineRecord, type TimelineResponse, type TimelineSeat } from "@contracts/timeline";
 import { lettersOf } from "@shared/agents/host-look";
@@ -182,8 +183,8 @@ export const activityOf = (events: readonly TimelineEvent[], records: readonly T
 
 /** The words of the allowances, in the reader's language. */
 export interface AllowanceNames {
-  /** A host's allowance, with its number among several of that host; null for the only one. */
-  readonly allowance: (host: string, number: number | null) => string;
+  /** The allowance of a place, `host` or `host/connection`, with its number among several of that place; null for the only one. */
+  readonly allowance: (place: string, number: number | null) => string;
   readonly window: (limit: string, window: string) => string;
 }
 
@@ -283,13 +284,15 @@ export const energyAt = (activity: FloorActivity, at: number, names: AllowanceNa
   const past = settled(activity.readings.filter((reading) => reading.at <= at));
   const sources = [...gathered(past, ({ source }) => source)];
   const counts = new Map<string, number>();
-  const several = new Set(sources.map(([, readings]) => readings[0]?.host ?? "").filter((host, index, hosts) => hosts.indexOf(host) !== index));
+  const placeIn = (readings: readonly TimedReading[]): string => (readings[0] === undefined ? "" : placeOf(readings[0]));
+  const several = new Set(sources.map(([, readings]) => placeIn(readings)).filter((place, index, places) => places.indexOf(place) !== index));
   const dispensers = sources.map(([id, readings]): EnergyDispenser => {
     const host = readings[0]?.host ?? "";
-    const count = (counts.get(host) ?? 0) + 1;
-    counts.set(host, count);
-    const number = several.has(host) ? count : null;
-    return { id, provider: host, label: names.allowance(host, number), mark: `${lettersOf(host)}${number === null ? "" : String(number)}`, windows: windowsOf(readings, at, names) };
+    const place = placeIn(readings);
+    const count = (counts.get(place) ?? 0) + 1;
+    counts.set(place, count);
+    const number = several.has(place) ? count : null;
+    return { id, provider: host, label: names.allowance(place, number), mark: `${lettersOf(host)}${number === null ? "" : String(number)}`, windows: windowsOf(readings, at, names) };
   });
   const draws = new Map<string, Draw>();
   for (const { agentId, source } of past) draws.set(agentId, { dispenserId: source, waitsSince: waitOf(activity, agentId, at) });

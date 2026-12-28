@@ -12,7 +12,7 @@ import { PlanActions } from "./PlanActions";
 import { PlanPage } from "./PlanPage";
 import { NOTHING_LACKS, NO_PARTS, NO_ROLES, NO_WORK } from "../../../test/plans";
 
-const SEAT = { host: "", model: "", effort: "" };
+const SEAT = { host: "", connection: "", model: "", effort: "" };
 const CONTRACT = "# Punch List — Draft\n\n> The enforced to-do for this shift.\n\n## Gates\n\nItem gate: `npm run lint` and `npm test`\n\n## Plan\n\nWhy: a morning that reads itself.\n\n| Part | Owner |\n| --- | --- |\n| Records | Mina |\n";
 
 const item = (number: number, title: string, over: Partial<PlanItem> = {}): PlanItem => ({ id: null, number, title, body: "", state: ITEM_STATES.open, builder: null, review: null, fallback: [], competition: null, ...NO_PARTS, priority: null, ...over });
@@ -71,7 +71,7 @@ describe("a plan's view", () => {
     codexHooks = HOOK_STATES.on;
     team = NOTHING_LACKS.team;
     branch = "shift/2026-12-06-a-local-ui";
-    workers = { coordinator: { host: "claude", model: "opus", effort: "high" }, builder: SEAT, reviewer: SEAT };
+    workers = { coordinator: { host: "claude", connection: "", model: "opus", effort: "high" }, builder: SEAT, reviewer: SEAT };
     stubFetch(({ url, method, body }) => {
       if (url.includes("/permissions?")) return json(NO_PERMISSIONS);
       if (url.endsWith("/labels")) return json(NO_LABELS);
@@ -261,7 +261,7 @@ describe("a plan's view", () => {
 
   it("starts on the plan's own Coordinator with its effort, which the window shows by name", async () => {
     items = MIXED;
-    team = { coordinator: { host: "codex", model: "gpt-5", effort: "high" }, builders: null, commits: { value: "builders", source: "built-in" } };
+    team = { coordinator: { host: "codex", connection: "", model: "gpt-5", effort: "high" }, builders: null, commits: { value: "builders", source: "built-in" } };
     start();
     await screen.findAllByTestId("plan-item");
     await userEvent.click(screen.getByRole("button", { name: "Start this plan" }));

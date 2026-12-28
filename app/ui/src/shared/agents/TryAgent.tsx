@@ -44,7 +44,7 @@ export const TryAgent = ({ agent, connection, seat }: Readonly<{ agent: AgentInf
           {lastTry.said}
         </Text>
       )}
-      {needsSignIn && <Box ps={30}><SignInAgent agent={agent} /></Box>}
+      {needsSignIn && <Box ps={30}><SignInAgent agent={agent} connection={connection} /></Box>}
       {trying.problem !== null && <StateView state={{ kind: "failed", message: trying.problem }} />}
     </Stack>
   );

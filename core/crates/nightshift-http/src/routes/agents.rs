@@ -138,7 +138,7 @@ fn routed(call: &Call) -> Option<Answer> {
     ) {
         return Some(answered(
             "installing the plugin",
-            agents::install_plugin(&h[0]),
+            agents::install_plugin(&h[0], &body(call)),
         ));
     }
     if let (true, Some(h)) = (
@@ -154,7 +154,10 @@ fn routed(call: &Call) -> Option<Answer> {
         call.method == "POST",
         path_match(value("AGENT_PATHS", "signIn"), path),
     ) {
-        return Some(answered("signing an agent in", agents::sign_in(&h[0])));
+        return Some(answered(
+            "signing an agent in",
+            agents::sign_in(&h[0], &body(call)),
+        ));
     }
     if let (true, Some(h)) = (
         call.method == "GET",

@@ -2,6 +2,7 @@
 //! core, and the hosts whose copy is behind. `runtime/updates.tsv` names where to ask. The answer
 //! is kept in the per-user folder, so Doctor reads it without the network.
 
+use crate::host::accounts;
 use crate::system::network;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -199,6 +200,8 @@ pub fn named_screens(root: &Path) -> Option<NamedScreens> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Behind {
     pub host: &'static str,
+    /// The account whose settings hold it; `None` for the person's usual ones.
+    pub connection: Option<String>,
     pub version: String,
     pub newest: String,
 }
@@ -206,22 +209,36 @@ pub struct Behind {
 /// The hosts whose copy is older than `published`, or than the newest copy another host has.
 #[must_use]
 pub fn behind(published: Option<&str>) -> Vec<Behind> {
-    let copies: Vec<(&'static str, String)> = crate::host::hosts::names()
+    let copies: Vec<Copy> = crate::host::hosts::names()
         .into_iter()
-        .filter_map(|host| {
-            let root = crate::installed::installs::integration(host)
-                .root()?
-                .to_path_buf();
-            Some((host, crate::installed::plugin::version(&root, Some(host))))
+        .flat_map(|host| {
+            let accounts = accounts::added(host).into_iter();
+            std::iter::once((host, None, None))
+                .chain(accounts.map(move |(id, folder)| (host, Some(id), Some(folder))))
+        })
+        .filter_map(|(host, connection, account)| {
+            let found = crate::installed::installs::integration_in(host, account.as_deref());
+            Some(Copy {
+                host,
+                connection,
+                version: crate::installed::plugin::version(found.root()?, Some(host)),
+            })
         })
         .collect();
     older(&copies, published)
 }
 
-fn older(copies: &[(&'static str, String)], published: Option<&str>) -> Vec<Behind> {
+/// A copy of the plugin one of the hosts has.
+struct Copy {
+    host: &'static str,
+    connection: Option<String>,
+    version: String,
+}
+
+fn older(copies: &[Copy], published: Option<&str>) -> Vec<Behind> {
     let newest = copies
         .iter()
-        .map(|(_, v)| v.as_str())
+        .map(|copy| copy.version.as_str())
         .chain(published)
         .filter_map(|v| Version::parse(v).map(|parsed| (parsed, v)))
         .max()
@@ -231,10 +248,11 @@ fn older(copies: &[(&'static str, String)], published: Option<&str>) -> Vec<Behi
     };
     copies
         .iter()
-        .filter(|(_, version)| newer(newest, version))
-        .map(|(host, version)| Behind {
-            host,
-            version: version.clone(),
+        .filter(|copy| newer(newest, &copy.version))
+        .map(|copy| Behind {
+            host: copy.host,
+            connection: copy.connection.clone(),
+            version: copy.version.clone(),
             newest: newest.to_owned(),
         })
         .collect()
@@ -244,8 +262,12 @@ fn older(copies: &[(&'static str, String)], published: Option<&str>) -> Vec<Behi
 mod tests {
     use super::*;
 
-    fn copy(host: &'static str, version: &str) -> (&'static str, String) {
-        (host, version.to_owned())
+    fn copy(host: &'static str, version: &str) -> Copy {
+        Copy {
+            host,
+            connection: None,
+            version: version.to_owned(),
+        }
     }
 
     #[test]

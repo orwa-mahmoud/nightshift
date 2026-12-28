@@ -26,6 +26,7 @@ use nightshift_application::app::schedules::{self, Launcher as _, Wanted};
 use nightshift_application::app::{agents, plugin};
 use nightshift_application::crew::tool_selection;
 use nightshift_application::crew::worker;
+use nightshift_application::host::accounts::Settings;
 use nightshift_application::host::host_adapter::{HostAdapter, Places};
 use nightshift_application::host::hosts::{self, Registration};
 use nightshift_application::host_registry::{self, Capabilities, EffortSupport};
@@ -72,8 +73,8 @@ impl HostAdapter for ProbeAdapter {
     fn name(&self) -> &'static str {
         PROBE
     }
-    fn install_places(&self, home: &Path) -> Places {
-        probe_places(home, PROBE)
+    fn install_places(&self, at: &Settings) -> Places {
+        probe_places(&at.home, PROBE)
     }
 }
 
@@ -113,8 +114,8 @@ impl HostAdapter for ProbeTwoAdapter {
     fn name(&self) -> &'static str {
         PROBE_TWO
     }
-    fn install_places(&self, home: &Path) -> Places {
-        probe_places(home, PROBE_TWO)
+    fn install_places(&self, at: &Settings) -> Places {
+        probe_places(&at.home, PROBE_TWO)
     }
 }
 
@@ -568,6 +569,7 @@ fn every_registered_host_does_what_it_offers_and_refuses_the_rest() {
                 scope: "host-default",
                 project: &computer.root,
                 plan: true,
+                account: None,
                 model: "",
                 effort: "",
             },
@@ -672,7 +674,7 @@ fn a_host_registered_alone_works_for_what_it_registered_and_nothing_else_breaks(
         why.contains("Probe Host") && why.contains("unattended"),
         "{why}"
     );
-    let refused = agents::install_plugin(PROBE).expect_err("no plugin commands");
+    let refused = agents::install_plugin(PROBE, &Value::Null).expect_err("no plugin commands");
     assert!(
         format!("{refused:?}").contains("cannot install"),
         "{refused:?}"
@@ -1267,6 +1269,7 @@ fn a_scheduled_plan_carries_its_model_and_effort_in_the_hosts_own_spelling() {
                 scope: "host-default",
                 project: &computer.root,
                 plan: true,
+                account: None,
                 model: seat.model.as_deref().unwrap_or_default(),
                 effort: seat.effort.as_deref().unwrap_or_default(),
             },

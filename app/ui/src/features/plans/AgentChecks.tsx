@@ -1,3 +1,4 @@
+import { placeOf } from "@shared/agents/use-host-name";
 import type { AgentInfo } from "@contracts/agents";
 import type { Plan, PlanAgent, Seat } from "@contracts/plans";
 import { RECEIPT_STATUSES } from "@contracts/catalog";
@@ -18,9 +19,9 @@ import { choiceOfSeat, usePlanWork } from "./api";
 import { usePlanInHand } from "./assignments/context";
 import { seatOfAgent } from "./assignments/use-words";
 
-/** Every agent of a plan's shift, each with the first seat that names it, as they would work in the end. */
+/** Every agent of a plan's shift, on each of its connections, each with the first seat that names it, as they would work in the end. */
 const seatsOf = (agents: readonly PlanAgent[]): readonly Seat[] =>
-  [...new Map(agents.flatMap((agent) => { const seat = seatOfAgent(agent); return seat === null ? [] : [[seat.host, seat] as const]; }).reverse()).values()].reverse();
+  [...new Map(agents.flatMap((agent) => { const seat = seatOfAgent(agent); return seat === null ? [] : [[placeOf(seat), seat] as const]; }).reverse()).values()].reverse();
 
 /** Every agent a plan names, with the settings file that has it ask before each command, and whether there is something to say about it. */
 export const useAgentChecks = (projectId: string, plan: Plan): readonly { readonly agent: AgentInfo; readonly seat: Seat; readonly asksIn: string | null; readonly unsure: boolean }[] => {
@@ -62,7 +63,7 @@ export const AgentChecks = ({ projectId, plan, all = false }: Readonly<{ project
   if (shown.length === 0 && asking.length === 0 && !(all && triable.length > 0)) return null;
   return (
     <Stack gap="xs" data-testid="agent-checks">
-      {shown.map(({ agent, seat }) => <TryAgent key={agent.host} agent={agent} seat={seat} />)}
+      {shown.map(({ agent, seat }) => <TryAgent key={placeOf(seat)} agent={agent} seat={seat} />)}
       {asking.map(({ host, file }) => <AsksFirst key={host} host={host} file={file} />)}
       {all && triable.length > 0 && (
         <Group>

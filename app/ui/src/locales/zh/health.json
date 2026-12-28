@@ -313,6 +313,7 @@
       "projectHooks": "删除 {{path}}：已安装的 {{agent}} 插件已经在运行这些钩子。Doctor 不会删除该文件。",
       "hooksOff": "在 {{agent}} 的插件设置中开启 Nightshift 插件。Doctor 不会更改任何智能体的设置。",
       "installPlugin": "用 `ns repair hooks --host {{host}}` 将 Nightshift 插件安装到 {{agent}}，或更新它已有的副本。",
+      "installPluginInAccount": "在智能体页面打开 {{agent}}，然后按 安装 Nightshift。",
       "installPluginByHand": "按照 {{agent}} 自己的指南安装 Nightshift 插件；Doctor 不会安装它。",
       "hooksTrust": {
         "claude": "重启 Claude Code，让已安装插件的钩子加载。",

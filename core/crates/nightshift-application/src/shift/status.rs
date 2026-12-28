@@ -19,6 +19,7 @@ use nightshift_domain::watch_reason;
 use crate::checkout::work_target;
 use crate::crew::agents;
 use crate::crew::worker;
+use crate::host::accounts;
 use crate::installed::installs;
 use crate::installed::plugin;
 use crate::project::site::Site;
@@ -255,7 +256,8 @@ pub fn removed_install(site: &Site, file: &Path, pid: &str) -> Option<Said> {
     if !crate::host::hosts::known(&host) {
         crate::host::hosts::legacy_default().clone_into(&mut host);
     }
-    let Some(current) = installs::current(&host) else {
+    let Some(current) = installs::current_in(&host, accounts::of_shift(site, &host).as_deref())
+    else {
         return Some(said!(
             "watchmanFromRemovedNone",
             "watchman running from a removed install (version {version}); current install is none. Replace it: kill {pid}; {command}",

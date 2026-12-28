@@ -47,9 +47,9 @@ const paper = (itemId: string, number: number): Paper => ({ itemId, number, titl
 const FIRST = paper("a1", 1);
 const SECOND = paper("b2", 2);
 
-const OPUS = { id: "claude/Opus#1", host: "claude", name: "Opus", colour: "#aa3300", subagent: false, twin: null };
-const GROK = { id: "cursor/Grok#1", host: "cursor", name: "Grok", colour: "#0033aa", subagent: false, twin: null };
-const GPT = { id: "codex/GPT#1", host: "codex", name: "GPT", colour: "#11aa77", subagent: false, twin: null };
+const OPUS = { id: "claude/Opus#1", host: "claude", connection: null, name: "Opus", colour: "#aa3300", subagent: false, twin: null };
+const GROK = { id: "cursor/Grok#1", host: "cursor", connection: null, name: "Grok", colour: "#0033aa", subagent: false, twin: null };
+const GPT = { id: "codex/GPT#1", host: "codex", connection: null, name: "GPT", colour: "#11aa77", subagent: false, twin: null };
 const ITEM = "b2";
 const desk = (id: string, place: number, near = 1, far = 0): StandingDesk => ({ id, itemId: id === LEAD_DESK ? null : id, place, near, far, chairs: new Map() });
 const [LEAD, SHARED] = [desk(LEAD_DESK, 0), desk(ITEM, 1)];
@@ -368,7 +368,7 @@ describe("the floor scene", () => {
 
   it("acts a whole shift out moment by moment, and ends each one as a jump to it shows it", () => {
     const at = (event: { readonly at: string }) => Date.parse(event.at);
-    const cast = castOf(SIX_EVENTS, [], { host: "claude", model: "claude-opus-5-5" });
+    const cast = castOf(SIX_EVENTS, [], { host: "claude", connection: null, model: "claude-opus-5-5" });
     const moments = [...new Set(SIX_EVENTS.map(at))].map((time) => stageAt(floorAt(SIX_ITEMS, SIX_EVENTS, time), cast, time));
     const [played, jumped] = [open(), open()];
     const [first] = moments;

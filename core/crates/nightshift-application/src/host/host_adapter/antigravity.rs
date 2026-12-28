@@ -7,6 +7,7 @@ use nightshift_domain::allowance::{self as said, Reading};
 
 use super::{cli, HostAdapter, Places};
 use crate::crew::worker::{Ask, Refused};
+use crate::host::accounts::Settings;
 use crate::project::site::Site;
 use crate::rules::verdicts::Verdicts;
 
@@ -19,9 +20,10 @@ impl HostAdapter for Antigravity {
     }
 
     /// The one folder Antigravity installs a plugin into, under its plugins folder.
-    fn install_places(&self, home: &Path) -> Places {
-        let base =
-            home.join(crate::host::hosts::field(self.name(), "PLUGIN_DIR").unwrap_or_default());
+    fn install_places(&self, at: &Settings) -> Places {
+        let base = at
+            .home
+            .join(crate::host::hosts::field(self.name(), "PLUGIN_DIR").unwrap_or_default());
         Places {
             candidates: vec![base.join("nightshift")],
             inspected: base.holds_folder()

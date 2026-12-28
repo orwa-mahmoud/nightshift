@@ -12,6 +12,7 @@ use serde_json::Value;
 
 use super::{cli, record_line, Cursor, HostAdapter, Places};
 use crate::crew::worker::{Ask, Refused};
+use crate::host::accounts::Settings;
 use crate::host::usage;
 use crate::project::site::Site;
 use crate::project::state_dir::is_plain_file;
@@ -40,9 +41,10 @@ impl HostAdapter for Cursor {
     /// The copies under Cursor's plugin cache, then its local plugin folder, the newest of each
     /// first. Cursor's CLI lists no installed plugins, so these folders are the only record: when
     /// neither is there, nothing is known.
-    fn install_places(&self, home: &Path) -> Places {
-        let base =
-            home.join(crate::host::hosts::field(self.name(), "PLUGIN_DIR").unwrap_or_default());
+    fn install_places(&self, at: &Settings) -> Places {
+        let base = at
+            .home
+            .join(crate::host::hosts::field(self.name(), "PLUGIN_DIR").unwrap_or_default());
         let kinds = [base.join("cache"), base.join("local")];
         let mut candidates = Vec::new();
         for kind in kinds.iter().filter(|k| k.holds_folder()) {
