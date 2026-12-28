@@ -1,5 +1,5 @@
-//! The disk a whole project takes: its records folder, and every worktree of its shifts and agents
-//! wherever it is. Nothing measures it by itself. Whoever asks gets the last figure at once, and
+//! The disk a whole project takes: its records folder, and every worktree of its shifts, agents and
+//! sessions wherever it is. Nothing measures it by itself. Whoever asks gets the last figure at once, and
 //! one that is out of date is measured again by a process beside the caller, one for a project.
 
 use crate::system::fs;
@@ -12,8 +12,8 @@ use nightshift_domain::bytes::size;
 use nightshift_domain::layout::{is_per_shift, layout_version, shift_tail, shifts, LAYOUT_VERSION};
 use nightshift_domain::lifecycle::{Lifecycle, Writer};
 
-use crate::checkout::checkouts;
-use crate::checkout::worktree_aside;
+use crate::checkout::project_worktrees::{self, Place};
+use crate::checkout::session_worktrees;
 use crate::checkout::worktree_build::Build;
 use crate::checkout::worktree_contents;
 use crate::filing::archive;
@@ -77,7 +77,7 @@ pub struct Tree {
     pub bytes: u64,
     /// The build output in it.
     pub build: u64,
-    /// The shift it belongs to, by the name its folder has.
+    /// The shift it belongs to, by the name its folder has; empty when no shift is known.
     pub shift: String,
 }
 
@@ -144,6 +144,9 @@ pub fn measure(site: &Site) -> Result<(), String> {
     // The one before this may have finished meanwhile.
     if !is_due(&folder) {
         return Ok(());
+    }
+    if let Err(why) = session_worktrees::keep_unclaimed(site) {
+        eprintln!("nightshift: the worktrees that sessions made were not looked for: {why}");
     }
     let measured = figure(site);
     let text = match &measured {
@@ -232,7 +235,7 @@ fn trees_of(told: &impl Fn(&str) -> Option<String>) -> Vec<Tree> {
                 path: PathBuf::from(told(&format!("tree{i}.path"))?),
                 bytes: told(&format!("tree{i}.bytes"))?.parse().ok()?,
                 build: told(&format!("tree{i}.build"))?.parse().ok()?,
-                shift: told(&format!("tree{i}.shift"))?,
+                shift: told(&format!("tree{i}.shift")).unwrap_or_default(),
             })
         })
         .collect()
@@ -268,7 +271,7 @@ struct Figure {
 
 /// One walk of the records folder and every worktree, each counted path put in one part.
 fn figure(site: &Site) -> Result<Figure, String> {
-    let trees = named_worktrees(site).map_err(|e| e.to_string())?;
+    let trees = project_worktrees::all(site).map_err(|e| e.to_string())?;
     let logs = log_places(site).map_err(|e| e.to_string())?;
     let folders = folders_of(site, &trees);
     let mut parts = Parts::default();
@@ -328,33 +331,12 @@ fn builds_of(trees: &[Place]) -> BTreeMap<PathBuf, Build> {
         .collect()
 }
 
-fn with_slashes(path: &Path) -> String {
-    let parts: Vec<_> = path
-        .components()
-        .map(|c| c.as_os_str().to_string_lossy())
-        .collect();
-    parts.join("/")
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Part {
     Worktrees,
     Build,
     Logs,
     Records,
-}
-
-/// One worktree the records name.
-#[derive(Debug, Clone)]
-pub struct Place {
-    /// Where it really is, links followed.
-    path: PathBuf,
-    /// Its path as the records give it.
-    pub shown: PathBuf,
-    /// The record that names it.
-    pub record: PathBuf,
-    /// The shift it belongs to, by the name its folder has.
-    pub shift: String,
 }
 
 fn owner<'a>(path: &Path, trees: &'a [Place]) -> Option<&'a Place> {
@@ -374,7 +356,7 @@ fn part_of(
         let made = builds
             .get(&tree.path)
             .zip(path.strip_prefix(&tree.path).ok())
-            .is_some_and(|(build, within)| build.holds(&with_slashes(within)));
+            .is_some_and(|(build, within)| build.holds(&paths::shown(within)));
         return if made { Part::Build } else { Part::Worktrees };
     }
     if logs.iter().any(|log| path == log || path.starts_with(log)) {
@@ -384,85 +366,11 @@ fn part_of(
     }
 }
 
-/// The records folder and every worktree that a live or a filed shift, or one of its agents, names.
+/// The records folder and every worktree of the project.
 fn folders_of(site: &Site, trees: &[Place]) -> Vec<PathBuf> {
     std::iter::once(site.state().root().to_path_buf())
         .chain(trees.iter().map(|tree| tree.shown.clone()))
         .collect()
-}
-
-/// Every record of a worktree that a live or a filed shift, or one of its agents, has, with the name
-/// of the shift's folder.
-fn records_by_shift(site: &Site) -> io::Result<Vec<(String, PathBuf)>> {
-    let mut out = Vec::new();
-    let mut add = |shift: &str, records: Vec<PathBuf>| {
-        out.extend(records.into_iter().map(|record| (shift.to_owned(), record)));
-    };
-    let live = |of: &Site| checkouts::records(of).into_iter().map(|(_, r)| r).collect();
-    if site.keeps_shifts() {
-        for name in shifts(site.state()) {
-            let of = site.for_shift(&name);
-            add(&of.parent_shift().unwrap_or(name), live(&of));
-        }
-    } else {
-        add("", live(site));
-    }
-    for (shift, dir) in filed_named(site)? {
-        // Every record of a worktree is in one folder, the one that holds the only one's.
-        let only = filed_shift::in_folder(site.table(), &dir, "shift-worktree");
-        let runtime = only.as_deref().and_then(Path::parent);
-        add(&shift, runtime.map_or_default(checkouts::records_in));
-    }
-    Ok(out)
-}
-
-/// Every record of a worktree that a live or a filed shift, or one of its agents, has.
-///
-/// # Errors
-/// A folder of the records cannot be read.
-pub fn worktree_records(site: &Site) -> io::Result<Vec<PathBuf>> {
-    let all = records_by_shift(site)?;
-    Ok(all.into_iter().map(|(_, record)| record).collect())
-}
-
-/// Every worktree those records name.
-///
-/// # Errors
-/// A folder of the records cannot be read.
-pub fn named_worktrees(site: &Site) -> io::Result<Vec<Place>> {
-    let all = records_by_shift(site)?;
-    Ok(all
-        .into_iter()
-        .filter_map(|(shift, record)| {
-            let shown = worktree_aside::named_by(&record)?;
-            Some(Place {
-                path: paths::resolved_as_far(&shown),
-                shown,
-                record,
-                shift,
-            })
-        })
-        .collect())
-}
-
-/// The folder of every shift filed in the project's archive, and of each of its agents, with the
-/// name of the shift each belongs to.
-fn filed_named(site: &Site) -> io::Result<Vec<(String, PathBuf)>> {
-    let Some(root) = archive::root(site) else {
-        return Ok(Vec::new());
-    };
-    let mut out = Vec::new();
-    for shift in filed_shift::folders(&root)? {
-        let name = shift
-            .file_name()
-            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-        let agents = filed_shift::agents_folder(&shift);
-        let (names, _) = record_files::entries(&agents)
-            .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", agents.display())))?;
-        out.extend(names.iter().map(|agent| (name.clone(), agents.join(agent))));
-        out.push((name, shift));
-    }
-    Ok(out)
 }
 
 /// The logs retention counts as what programs wrote: each shift's and agent's, and the shared ones.
@@ -662,6 +570,94 @@ mod tests {
             .expect("the worktree");
         assert_eq!(tree.bytes, tree.build + (tree.bytes - tree.build));
         assert!(tree.build > 0 && tree.bytes > tree.build, "{tree:?}");
+        write::drop_path(&root).expect("the folder is removed");
+    }
+
+    #[test]
+    fn a_worktree_a_session_made_counts_as_one_and_is_the_shifts_that_works_in_it() {
+        let root = std::env::temp_dir().join(format!("ns-session-tree-{}", std::process::id()));
+        write::drop_path(&root).expect("the folder is clear");
+        let project = root.join("harbor");
+        let site = Site::open(&project, None).expect("the site opens");
+        fs::create_dir_all(site.state().root()).expect("the records");
+        fs::write(site.path("state-version").expect("a place"), "5\n").expect("it is written");
+        let worktree = site.state().root().join("worktrees/own");
+        let at = worktree.display().to_string();
+        let git = |args: &[&str]| {
+            crate::checkout::git::exchange(&project, args, b"", |code| code == 0)
+                .expect("git answers");
+        };
+        git(&["init", "-q"]);
+        let one = "user.email=n@example.com";
+        git(&[
+            "-c",
+            "user.name=n",
+            "-c",
+            one,
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "one",
+        ]);
+        git(&["worktree", "add", "-q", "-b", "own", &at]);
+        fs::write(worktree.join("package.json"), "{}").expect("written");
+        fs::write(worktree.join(".gitignore"), "node_modules/\n").expect("written");
+        fs::create_dir_all(worktree.join("node_modules/one")).expect("the packages");
+        file(&worktree.join("own"));
+        file(&worktree.join("node_modules/one/index.js"));
+        let measured = || {
+            outdate(&site).expect("it is due");
+            measure(&site).expect("it is measured");
+            let Known::Measured {
+                parts: Some(parts),
+                trees,
+                ..
+            } = ask_nobody(&site)
+            else {
+                panic!("a figure with parts");
+            };
+            let [tree] = <[Tree; 1]>::try_from(trees).expect("one worktree");
+            (parts, tree)
+        };
+
+        let (parts, tree) = measured();
+        assert!(
+            is_about(parts.worktrees, 1) && is_about(parts.build, 1),
+            "{parts:?}"
+        );
+        assert_eq!(
+            (tree.path.as_path(), tree.shift.as_str()),
+            (worktree.as_path(), "")
+        );
+
+        // Another shift only looked at it.
+        let call = |command: &str| crate::host::hook_io::HookInput {
+            tool: "Bash".to_owned(),
+            command: command.to_owned(),
+            cwd: project.display().to_string(),
+            ..Default::default()
+        };
+        for (shift, command) in [
+            ("dusk", format!("ls {at}")),
+            ("dawn", format!("touch {at}-other")),
+            ("night", format!("cd {at} && npm install")),
+        ] {
+            let list = site.for_shift(shift).path("punch-list").expect("a place");
+            fs::create_dir_all(list.parent().expect("a folder")).expect("it is made");
+            fs::write(list, "# Punch List\n").expect("it is written");
+            session_worktrees::note(&site.for_shift(shift), "claude", &call(&command))
+                .expect("it is noted");
+        }
+        let (_, tree) = measured();
+        assert_eq!(tree.shift, "night");
+        assert_eq!(session_worktrees::unclaimed(&site), Vec::<PathBuf>::new());
+
+        let cleared = crate::left_worktrees::clear_build(&project, &worktree)
+            .expect("it is found")
+            .expect("nothing is in it");
+        assert!(is_about(cleared.bytes, 1), "{cleared:?}");
+        assert!(worktree.join("own").exists() && !worktree.join("node_modules").exists());
         write::drop_path(&root).expect("the folder is removed");
     }
 

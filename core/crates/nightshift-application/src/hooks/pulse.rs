@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use crate::checkout::session_worktrees;
 use crate::checkout::worktree_cleanup;
 use crate::crew::agent_edits;
 use crate::crew::subagent_work;
@@ -227,6 +228,9 @@ fn tick(hook: &Hook, site: &Site, draws: &str, ran: bool) {
     let repeated = observe(hook, site, session);
     if site.is_live() && pulse::owner_ok(site, session) {
         agent_edits::note(site, hook.host, &hook.input);
+        if let Err(why) = session_worktrees::note(site, hook.host, &hook.input) {
+            eprintln!("nightshift: the worktree of this call was not recorded: {why}");
+        }
         worktree_cleanup::start(site, false);
         computer_use::start(site);
     }

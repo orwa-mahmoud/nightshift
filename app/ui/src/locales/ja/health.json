@@ -922,6 +922,7 @@
       "alert": "注意の限度を超えています"
     },
     "open": "このシフトは終わっていないため、アーカイブするまでフォルダーは残ります。",
+    "noShift": "セッションがGitで直接作ったフォルダーで、どのシフトのものかNightshiftにはわかりません。Nightshiftが削除することはありません。git worktree removeで削除できます。",
     "archive": "シフトをアーカイブ",
     "logsLink": "アーカイブを開く",
     "again": "新しい値を計測中です。",
@@ -952,7 +953,8 @@
       "atWork": "作業中",
       "open": "未完了",
       "finished": "完了",
-      "archived": "アーカイブ済み"
+      "archived": "アーカイブ済み",
+      "noShift": "シフト不明"
     },
     "folders_other": "{{count}} 個のフォルダー",
     "remove": "フォルダーを削除",

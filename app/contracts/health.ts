@@ -46,7 +46,7 @@ export const STORAGE_COLOURS = { none: "none", warn: "warn", alert: "alert" } as
 export type StorageColour = (typeof STORAGE_COLOURS)[keyof typeof STORAGE_COLOURS];
 
 /** Where the shift of a worktree stands, for the tip that names what clears it. */
-export const STORAGE_STANDING = { atWork: "atWork", open: "open", finished: "finished", archived: "archived" } as const;
+export const STORAGE_STANDING = { atWork: "atWork", open: "open", finished: "finished", archived: "archived", noShift: "noShift" } as const;
 export type StorageStanding = (typeof STORAGE_STANDING)[keyof typeof STORAGE_STANDING];
 
 /** Why Cleaner may take a leftover, or leaves it. */

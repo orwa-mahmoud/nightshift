@@ -140,6 +140,7 @@ shift-worktree	2	run/shift-worktree	file
 shift-worktree	3	runs/*/run/shift-worktree	file
 shift-worktree	4	shifts/*/runtime/shift-worktree	file
 repository-worktrees	4	shifts/*/runtime/repository-worktrees	dir
+session-worktrees	4	shifts/*/runtime/session-worktrees	dir
 reading	4	shifts/*/runtime/reading	file
 resources	4	shifts/*/runtime/resources	dir
 worktree-cleanup	4	shifts/*/runtime/.worktree-cleanup.d	dir

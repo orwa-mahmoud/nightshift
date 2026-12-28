@@ -253,7 +253,7 @@ fn settle_worktrees(
     }
     let site = Site::open(project, None)
         .map_err(|e| format!("the records of {} cannot be read: {e}", project.display()))?;
-    let trees = crate::checkout::project_disk::named_worktrees(&site)
+    let trees = crate::checkout::project_worktrees::made(&site)
         .map_err(|e| format!("the worktrees of {} cannot be read: {e}", project.display()))?;
     let own = |choice: &WorktreeChoice| {
         trees

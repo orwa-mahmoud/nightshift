@@ -16,6 +16,7 @@ use nightshift_domain::computer_use::{
 use nightshift_domain::layout::shift_dir;
 
 use crate::checkout::checkouts;
+use crate::checkout::session_worktrees;
 use crate::checkout::worktree_aside;
 use crate::crew::agents;
 use crate::host::hosts;
@@ -59,9 +60,12 @@ const MEMORY: &str = "memory";
 const CORES: &str = "cores";
 /// Set when memory that programs share is counted once; a record without it counted it in each.
 const SHARED_ONCE: &str = "sharedOnce";
-/// Set once a worktree was measured with the shift's folder.
+/// Whether a worktree was measured with the shift's folder: [`YES`] once one was, [`NO`] while the
+/// shift is known to have none, and [`UNKNOWN`] while the project has one of no known shift.
 const WORKTREES: &str = "worktrees";
 const YES: &str = "yes";
+const NO: &str = "no";
+const UNKNOWN: &str = "unknown";
 
 /// How often a watchman takes a sample.
 const EVERY: Duration = Duration::from_secs(30);
@@ -112,8 +116,9 @@ pub struct Kept {
     pub computer: Computer,
     /// Memory that programs share was counted once, not in each of them.
     pub shared_once: bool,
-    /// The disk held a worktree too, and not the records alone. An older record does not say.
-    pub had_worktree: bool,
+    /// The shift is known to have worked in no worktree, so the disk is that of its records alone. An
+    /// older record does not say.
+    pub had_no_worktree: bool,
 }
 
 /// The record in `folder`; an empty one when nothing was recorded.
@@ -131,7 +136,7 @@ pub fn kept(folder: &Path) -> io::Result<Kept> {
             cores: part(CORES),
         },
         shared_once: is_set(&of_computer, SHARED_ONCE),
-        had_worktree: is_set(&of_computer, WORKTREES),
+        had_no_worktree: records::field(&of_computer, WORKTREES).is_some_and(|value| value == NO),
     })
 }
 
@@ -333,8 +338,9 @@ pub fn close(site: &Site) -> Result<(), String> {
     let Some(record) = Record::of(site) else {
         return Ok(());
     };
+    let folders = folders(site);
     let measured = if recording(site) {
-        disk_use::of(&folders(site).all()).map(Some)
+        disk_use::of(&folders.all()).map(Some)
     } else {
         Ok(None)
     };
@@ -350,7 +356,10 @@ pub fn close(site: &Site) -> Result<(), String> {
     };
     let disk = measured.map_err(|e| e.to_string());
     if let Ok(Some(bytes)) = disk {
-        record.tell_disk(bytes).map_err(|e| record.failed(&e))?;
+        record
+            .tell_disk(bytes)
+            .and_then(|()| record.tell_worktrees(has_worktree(site, &folders)))
+            .map_err(|e| record.failed(&e))?;
     }
     write::drop_path(&record.folder.join(READING)).map_err(|e| record.failed(&e))?;
     disk.map(drop)
@@ -387,7 +396,7 @@ impl Record {
                     }
                 }
                 if crate::system::memory::own(crate::system::env::process_id()).is_some() {
-                    self.set(SHARED_ONCE)?;
+                    records::set(&self.folder.join(COMPUTER), SHARED_ONCE, YES)?;
                 }
                 Ok(true)
             }
@@ -397,13 +406,14 @@ impl Record {
         }
     }
 
-    /// Says of the whole record what `name` stands for.
-    fn set(&self, name: &str) -> io::Result<()> {
+    /// Says whether the shift has a worktree. Once it had one, that stays.
+    fn tell_worktrees(&self, said: &str) -> io::Result<()> {
         let file = self.folder.join(COMPUTER);
-        if records::field(&file, name).is_some() {
+        let before = records::field(&file, WORKTREES);
+        if before.is_some_and(|before| before == YES || before == said) {
             return Ok(());
         }
-        records::set(&file, name, YES)
+        records::set(&file, WORKTREES, said)
     }
 
     /// Whether no sample was taken or asked for lately.
@@ -467,12 +477,27 @@ fn measure_when_due(site: &Site, record: &Record, next: &mut Reading) -> Result<
     let wait = disk_use::EVERY.max(crate::system::clock::since(began) * DISK_SHARE);
     next.disk_due = next.at + i64::try_from(wait.as_millis()).unwrap_or(i64::MAX - next.at);
     next.disk = measured.as_ref().ok().copied();
-    if !folders.worktrees.is_empty() {
-        record.set(WORKTREES).map_err(|e| record.failed(&e))?;
-    }
+    record
+        .tell_worktrees(has_worktree(site, &folders))
+        .map_err(|e| record.failed(&e))?;
     measured
         .map(drop)
         .map_err(|e| format!("its disk could not be measured: {e}"))
+}
+
+/// Whether the shift, whose folders are `folders`, has a worktree, as its record says it.
+fn has_worktree(site: &Site, folders: &Folders) -> &'static str {
+    if !folders.worktrees.is_empty() {
+        return YES;
+    }
+    match session_worktrees::is_any_unclaimed(site) {
+        Ok(false) => NO,
+        Ok(true) => UNKNOWN,
+        Err(why) => {
+            eprintln!("ns: whether the shift has a worktree is not known: {why}");
+            UNKNOWN
+        }
+    }
 }
 
 /// What a shift's disk is made of.
@@ -499,7 +524,9 @@ fn folders(site: &Site) -> Folders {
     let worktrees = std::iter::once(site.clone())
         .chain(agents)
         .flat_map(|run| checkouts::records(&run))
-        .filter_map(|(_, record)| worktree_aside::named_by(&record))
+        .map(|(_, record)| record)
+        .chain(session_worktrees::claimed(site))
+        .filter_map(|record| worktree_aside::named_by(&record))
         .collect();
     Folders { own, worktrees }
 }
@@ -817,21 +844,21 @@ mod tests {
     }
 
     #[test]
-    fn a_new_record_says_how_its_memory_counts_and_that_the_shift_had_a_worktree() {
+    fn a_new_record_says_how_its_memory_counts_and_whether_the_shift_had_a_worktree() {
         let (root, site) = shift("told", "{}");
         let record = Record::of(&site).expect("a record");
         assert!(record.made().expect("the folder is made"));
         let told = kept(&record.folder).expect("the record reads");
-        assert!(told.shared_once && !told.had_worktree);
+        assert!(told.shared_once && !told.had_no_worktree);
         let mut next = Reading::default();
         measure_when_due(&site, &record, &mut next).expect("the disk is measured");
-        assert!(!kept(&record.folder).expect("it reads").had_worktree);
+        assert!(kept(&record.folder).expect("it reads").had_no_worktree);
         let worktree = root.join("worktree");
         fs::create_dir_all(&worktree).expect("it is made");
         let named = site.path("shift-worktree").expect("the layout has it");
         fs::write(named, format!("path={}\n", worktree.display())).expect("it is written");
         measure_when_due(&site, &record, &mut Reading::default()).expect("it is measured again");
-        assert!(kept(&record.folder).expect("it reads").had_worktree);
+        assert!(!kept(&record.folder).expect("it reads").had_no_worktree);
         write::drop_path(&root).expect("the folder is removed");
     }
 

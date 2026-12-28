@@ -13,8 +13,9 @@ use nightshift_domain::layout::{AGENTS_FOLDER, RUNTIME_FOLDER};
 use nightshift_domain::made_again::{filled, Filled};
 use serde_json::Value;
 
+use crate::checkout::session_worktrees;
 use crate::checkout::worktree_release::resolved;
-use crate::host::hardhat::{Guard, READONLY_TOOLS};
+use crate::host::hardhat::{only_reads_files, Guard};
 use crate::host::hook_io::HookInput;
 use crate::project::site::Site;
 use crate::record::records::field;
@@ -38,9 +39,8 @@ fn in_build_output(path: &Path) -> bool {
 /// Keep which files the tool call `input` wrote into a folder with the name of build output.
 pub fn note(site: &Site, host: &str, input: &HookInput) {
     let tool = input.tool.as_str();
-    let reads = READONLY_TOOLS.contains(&tool) || tool.to_ascii_lowercase().contains("read");
     let guard = Guard::new(site, &input.cwd, host);
-    if tool.is_empty() || reads || guard.shell_tool(tool) {
+    if tool.is_empty() || only_reads_files(tool) || guard.shell_tool(tool) {
         return;
     }
     let wrote = RefCell::new(Vec::<PathBuf>::new());
@@ -71,8 +71,12 @@ pub fn note(site: &Site, host: &str, input: &HookInput) {
 }
 
 /// The folders with the event logs of the agent whose worktree `record` names, and of its shift, for
-/// which a subagent works in the shift's own session.
+/// which a subagent works in the shift's own session. A worktree of no known shift may be of any, so
+/// it has the logs of every one.
 fn logs(record: &Path) -> Vec<PathBuf> {
+    if let Some(runs) = session_worktrees::could_be_of(record) {
+        return runs.iter().map(|run| run.runtime.join(EVENTS)).collect();
+    }
     let named = |dir: &&Path, name: &str| dir.file_name().is_some_and(|n| n == name);
     let Some(runtime) = record.ancestors().find(|d| named(d, RUNTIME_FOLDER)) else {
         return Vec::new();

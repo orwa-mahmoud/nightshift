@@ -189,7 +189,7 @@ fn tree_json(tree: &project_disk::Tree, shifts: &[Shift]) -> Value {
     let found = shifts
         .iter()
         .find(|shift| left_worktrees::is_named(shift, &tree.shift));
-    let standing = found.map_or("open", |shift| match shift.standing() {
+    let standing = found.map_or("noShift", |shift| match shift.standing() {
         _ if shift.archive.is_some() => "archived",
         ShiftState::Armed => "atWork",
         ShiftState::Ended => "finished",

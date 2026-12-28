@@ -160,14 +160,16 @@ const ShiftCard = ({ room, archivable, leaves, keepsFolders, busy, isMeasuring, 
 }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const format = useFormat();
+  const isKnown = room.standing !== STORAGE_STANDING.noShift;
+  const title = isKnown ? room.title : t("storage.standing.noShift");
   return (
     <ListRow testId="storage-shift">
       <Stack gap="sm">
         <Group justify="space-between" wrap="nowrap" align="flex-start" gap="sm">
           <Stack gap={4} miw={0}>
-            <Text size="sm" fw={600} style={{ overflowWrap: "anywhere" }}><bdi>{room.title}</bdi></Text>
+            <Text size="sm" fw={600} style={{ overflowWrap: "anywhere" }}><bdi>{title}</bdi></Text>
             <Group gap="xs">
-              <Badge size="sm" variant="light" color="gray" tt="none">{t(`storage.standing.${room.standing}`)}</Badge>
+              {isKnown && <Badge size="sm" variant="light" color="gray" tt="none">{t(`storage.standing.${room.standing}`)}</Badge>}
               <Text size="xs" c="dimmed">{t("storage.folders", { count: room.folders })}</Text>
             </Group>
           </Stack>
@@ -176,14 +178,14 @@ const ShiftCard = ({ room, archivable, leaves, keepsFolders, busy, isMeasuring, 
         {isMeasuring && <Text size="xs" c="dimmed" role="status">{t("storage.again")}</Text>}
         {!isMeasuring && room.clearable.length > 0 && (
           <Deed
-            button={<Button size="compact-sm" variant="light" leftSection={<IconEraser size={ICON} />} loading={busy} aria-label={t("storage.clearOf", { shift: room.title })} onClick={onClear}>{t("storage.clear")}</Button>}
+            button={<Button size="compact-sm" variant="light" leftSection={<IconEraser size={ICON} />} loading={busy} aria-label={t("storage.clearOf", { shift: title })} onClick={onClear}>{t("storage.clear")}</Button>}
             frees={t("storage.upTo", { size: format.bytes(room.build) })}
             says={t("storage.clearSays")}
           />
         )}
         {archivable && (
           <Deed
-            button={<Button size="compact-sm" variant="light" leftSection={<IconArchive size={ICON} />} aria-label={t("storage.archiveOf", { shift: room.title })} onClick={onArchive}>{t("storage.archive")}</Button>}
+            button={<Button size="compact-sm" variant="light" leftSection={<IconArchive size={ICON} />} aria-label={t("storage.archiveOf", { shift: title })} onClick={onArchive}>{t("storage.archive")}</Button>}
             frees={leaves}
             says={<ArchiveSays room={room} keepsFolders={keepsFolders} />}
           />
@@ -196,7 +198,7 @@ const ShiftCard = ({ room, archivable, leaves, keepsFolders, busy, isMeasuring, 
             says={worktree.stays === null ? t("storage.removeSays") : t(`worktrees.stays.${worktree.stays}`)}
           />
         ))}
-        {(room.standing === STORAGE_STANDING.atWork || room.standing === STORAGE_STANDING.open) && <Text size="xs" c="dimmed">{t(`storage.${room.standing}`)}</Text>}
+        {(room.standing === STORAGE_STANDING.atWork || room.standing === STORAGE_STANDING.open || room.standing === STORAGE_STANDING.noShift) && <Text size="xs" c="dimmed">{t(`storage.${room.standing}`)}</Text>}
       </Stack>
     </ListRow>
   );

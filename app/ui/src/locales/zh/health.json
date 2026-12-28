@@ -922,6 +922,7 @@
       "alert": "超过警告限度"
     },
     "open": "这个班次尚未结束，因此归档之前它的文件夹会留下。",
+    "noShift": "这些文件夹由会话直接用 Git 创建，Nightshift 不知道它们属于哪个班次。它从不删除它们；你可以用 git worktree remove 删除。",
     "archive": "归档班次",
     "logsLink": "打开归档",
     "again": "正在测量新的数值。",
@@ -952,7 +953,8 @@
       "atWork": "工作中",
       "open": "未结束",
       "finished": "已结束",
-      "archived": "已归档"
+      "archived": "已归档",
+      "noShift": "班次未知"
     },
     "folders_other": "{{count}} 个文件夹",
     "remove": "移除文件夹",

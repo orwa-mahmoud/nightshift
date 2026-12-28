@@ -62,15 +62,21 @@ pub fn record(site: &Site, repository: &str) -> Option<PathBuf> {
 /// The folder of the records by repository, and the record of a project's only one, as both are
 /// called in a runtime folder.
 const BY_REPOSITORY: &str = "repository-worktrees";
-const ONLY: &str = "shift-worktree";
+pub const ONLY: &str = "shift-worktree";
 
 /// Every worktree record in the runtime folder `runtime`, of a shift or an agent.
 #[must_use]
 pub fn records_in(runtime: &Path) -> Vec<PathBuf> {
     let mut all = vec![runtime.join(ONLY)];
-    all.extend(named(&runtime.join(BY_REPOSITORY)).into_iter().map(|r| r.1));
+    all.extend(records_of(&runtime.join(BY_REPOSITORY)));
     all.retain(|record| is_plain_file(record));
     all
+}
+
+/// The records in the folder `dir`, one for each worktree.
+#[must_use]
+pub fn records_of(dir: &Path) -> Vec<PathBuf> {
+    named(dir).into_iter().map(|(_, record)| record).collect()
 }
 
 /// The records in the folder `dir`, each with the name of its repository.

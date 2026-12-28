@@ -4,7 +4,7 @@ use crate::system::fs::OnDisk as _;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 
-use crate::checkout::project_disk;
+use crate::checkout::project_worktrees;
 use crate::host::running_programs::{self, Address, Ended, Kind, Running};
 use crate::project::site::Site;
 use serde_json::{json, Value};
@@ -29,7 +29,7 @@ pub(super) struct At {
 pub(super) fn all(path: &Path) -> Result<Vec<At>, String> {
     let site = Site::open(path, None)
         .map_err(|e| format!("the records of {} cannot be read: {e}", path.display()))?;
-    let mut trees = project_disk::named_worktrees(&site)
+    let mut trees = project_worktrees::made(&site)
         .map_err(|e| format!("the worktrees of {} cannot be read: {e}", path.display()))?;
     trees.retain(|tree| tree.shown.holds_folder());
     trees.sort_by(|a, b| a.shown.cmp(&b.shown));

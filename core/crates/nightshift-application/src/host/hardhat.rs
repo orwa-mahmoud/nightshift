@@ -67,6 +67,12 @@ pub const READONLY_TOOLS: &[&str] = &[
     "Skill",
 ];
 
+/// Whether the tool `tool` leaves every file as it is, as far as its name says.
+#[must_use]
+pub fn only_reads_files(tool: &str) -> bool {
+    READONLY_TOOLS.contains(&tool) || tool.to_ascii_lowercase().contains("read")
+}
+
 static CONTROL_PREFILTER: LazyLock<Regex> = LazyLock::new(|| {
     pattern(
         r"(STOP|\.shift-armed|\.ended|\.shift-session|\.shift-worker|work-target|work-mode|shift-policy\.json|shift-defaults\.json|deadline|punch-list\.md|contract\.md|items|owner-requests|\.?budget\.tsv|\.?item-sessions)",
@@ -843,7 +849,7 @@ impl<'a> Guard<'a> {
     /// Whether a tool call writes the rules file. A note appended to the parking lot is not.
     #[must_use]
     pub fn targets_rules(&self, tool: &str, raw: &str, cmd: &str) -> bool {
-        if READONLY_TOOLS.contains(&tool) || tool.contains("read") || tool.contains("Read") {
+        if only_reads_files(tool) {
             return false;
         }
         if self.inert_parking_write(tool, raw, cmd) {
@@ -871,22 +877,7 @@ impl<'a> Guard<'a> {
     /// Whether a tool call forges or deletes a shift control file.
     #[must_use]
     pub fn targets_control(&self, tool: &str, raw: &str, cmd: &str) -> bool {
-        if self.question_tool(tool)
-            || matches!(
-                tool,
-                "Read"
-                    | "Grep"
-                    | "Glob"
-                    | "LS"
-                    | "WebFetch"
-                    | "WebSearch"
-                    | "Task"
-                    | "TodoWrite"
-                    | "NotebookRead"
-            )
-            || tool.contains("read")
-            || tool.contains("Read")
-        {
+        if self.question_tool(tool) || tool == "Task" || only_reads_files(tool) {
             return false;
         }
         self.payload_any(tool, raw, cmd, &|t| self.control_targeted(t))

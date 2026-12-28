@@ -101,6 +101,7 @@ order, the deadline, the policy and the other markers below.
 | File | Written by | What to know |
 |---|---|---|
 | `shifts/<shift>/runtime/shift-worktree`, `runtime/repository-worktrees/` | Start's worktree phase | Each worktree's path, branch and base. It goes when the worktree is released; the branch stays |
+| `shifts/<shift>/runtime/session-worktrees/` | The runtime | Each worktree under `worktrees/` that a session of the shift made with Git itself and works in, so its size counts as the shift's. Nightshift never removes such a worktree |
 | `shifts/<shift>/keep/<role>-<item>/`, `keep/coordinator/` | The agent of that worktree | What must outlast its worktree and is no code, such as the result of an experiment. A Builder's worktree is deleted whole once merged, the shift's own at Archive; this folder is filed with the shift. Git does not share it |
 | `shifts/<shift>/agents/<role>-<item>/runtime/` | `ns start-agent` | `agent` (whose agent it is), `worker-output.log` and `worker-result` (its output, exit and times), `reading` (what a Reviewer or a Judge reads), and what it was asked later. Its receipt, snags, decisions and log lines go into the shift's own records |
 | `shifts/<shift>/runtime/resources/` | The worktree phase | What `shift.prepare` made for each worktree, for `shift.teardown` |
@@ -113,7 +114,7 @@ order, the deadline, the policy and the other markers below.
 | `runtime/scheduled.log` | Scheduled starts | The output of each |
 | `runtime/capabilities.json` | The agent, after a tooling commit | A cache; the manifests decide |
 | `runtime/conversations` | The runtime, while the records are shared | The conversation behind each short label a shared record names. `ns conversation <label>` prints how to open it |
-| `runtime/project-disk/` | The runtime, when someone asks for the project's figures | The disk its records and worktrees take, as last measured, with the parts worktrees, build output, logs and records. Read it with `ns computer-use --project-total` |
+| `runtime/project-disk/` | The runtime, when someone asks for the project's figures | The disk its records and worktrees take, as last measured, with the parts worktrees, build output, logs and records, and in `worktrees/` a record of each worktree no shift is known for. Read it with `ns computer-use --project-total` |
 | `archive/` | Archive | Filed shifts, `history-index.md`, and `history/` from History cleanup. Only `ns retain-history --apply` removes from it |
 
 ### Markers the runtime keeps

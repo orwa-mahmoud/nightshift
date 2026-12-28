@@ -120,6 +120,7 @@ schedule-starts	historical	core	kept until the owner removes the schedule	schedu
 schedules	personal	owner	the owner's own folder	-	kept
 session	operational	core	removed when the shift ends	-	kept
 session-end	temporary	core	the next session starts	-	shift-ended
+session-worktrees	operational	core	filed with the shift by Archive	-	kept
 settings	personal	owner	the owner's own folder	-	kept
 shift-branch	operational	core	the shift is filed	-	kept
 shift-defaults	personal	owner	the owner's own file	-	kept

@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use crate::checkout::checkouts;
 use crate::checkout::project_disk;
+use crate::checkout::project_worktrees;
 use crate::checkout::worktree_aside;
 use crate::checkout::worktree_build::Cleared;
 use crate::checkout::worktree_choice;
@@ -347,7 +348,7 @@ pub fn is_named(shift: &Shift, folder: &str) -> bool {
 pub fn clear_build(project: &Path, path: &Path) -> Result<Result<Cleared, Keep>, String> {
     let site = Site::open(project, None)
         .map_err(|e| format!("the records of {} cannot be read: {e}", project.display()))?;
-    let tree = project_disk::named_worktrees(&site)
+    let tree = project_worktrees::all(&site)
         .map_err(|e| format!("the worktrees of {} cannot be read: {e}", project.display()))?
         .into_iter()
         .find(|tree| tree.shown == path)
@@ -357,8 +358,11 @@ pub fn clear_build(project: &Path, path: &Path) -> Result<Result<Cleared, Keep>,
                 path.display()
             )
         })?;
+    // One of no known shift may be of any that is at work.
     let at_work = coordinators(project)?.into_iter().find(|shift| {
-        is_named(shift, &tree.shift) && shift.archive.is_none() && shift.state == ShiftState::Armed
+        (tree.shift.is_empty() || is_named(shift, &tree.shift))
+            && shift.archive.is_none()
+            && shift.state == ShiftState::Armed
     });
     if let Some(shift) = at_work {
         let who = format!("the shift \"{}\", which is at work", shift.title);

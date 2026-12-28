@@ -944,6 +944,7 @@
       "alert": "Over the alert limit"
     },
     "open": "This shift is not finished, so its folders stay until it is archived.",
+    "noShift": "A session made these folders with Git itself, and Nightshift does not know which shift they are of. It never removes them; you can with git worktree remove.",
     "archive": "Archive the shift",
     "logsLink": "Open the Archive",
     "again": "A new figure is being measured.",
@@ -968,7 +969,8 @@
       "atWork": "At work",
       "open": "Not finished",
       "finished": "Finished",
-      "archived": "Archived"
+      "archived": "Archived",
+      "noShift": "No shift known"
     },
     "folders_one": "{{count}} folder",
     "folders_other": "{{count}} folders",

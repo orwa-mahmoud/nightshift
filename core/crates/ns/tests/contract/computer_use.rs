@@ -7,7 +7,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
-use crate::support::{native_hook, run, Fixture, HookCall};
+use crate::support::{git_identity, native_hook, run, Fixture, HookCall};
+use crate::workspace::{git, repository};
 
 /// How long a sample may take to come: its processor figure is made of two readings, seconds
 /// apart, by a process the call only starts.
@@ -110,6 +111,76 @@ fn a_project_without_shifts_has_a_disk_and_no_other_figure() {
     assert_eq!((&used["now"], &used["shifts"]), (&Value::Null, &json!([])));
 }
 
+/// What the only shift uses, asked for until a sample came.
+fn sampled(f: &Fixture) -> Value {
+    let from = Instant::now();
+    loop {
+        let told = ns(f, &["computer-use", "--json"]);
+        let used: Value = serde_json::from_str(&told).expect("the answer is JSON");
+        if used["now"].is_object() {
+            return used;
+        }
+        assert!(from.elapsed() < SOON, "no sample came: {used}");
+        std::thread::sleep(Duration::from_millis(250));
+    }
+}
+
+/// Has the session `s1` of the only shift end the shell call `command`.
+fn ran(f: &Fixture, command: &str) {
+    let payload = json!({
+        "session_id": "s1", "tool_name": "Bash", "tool_input": { "command": command },
+    });
+    let (out, err, code) = native_hook(
+        f,
+        &HookCall {
+            host: "claude",
+            hook: "pulse",
+            payload: &payload.to_string(),
+            env: &|project| vec![("CLAUDE_PROJECT_DIR".into(), project.display().to_string())],
+        },
+    );
+    assert_eq!(code, 0, "{out}{err}");
+}
+
+/// Has the shift `night` of `f` at work without a worktree of Nightshift's.
+fn at_work_in_place(f: &Fixture) {
+    f.file("state-version", "5\n");
+    f.file("shifts/night/punch-list.md", &list("night"));
+    f.file("shifts/night/runtime/.shift-armed", "");
+    f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\nclaude\n");
+    let policy = json!({ "shift": { "isolation": "none" } }).to_string();
+    f.file("shifts/night/runtime/shift-policy.json", &policy);
+}
+
+#[test]
+fn a_shift_that_made_its_worktree_with_git_has_its_size_and_one_without_only_its_records() {
+    const SIZE: usize = 3_000_000;
+    let made = Fixture::new("computer-use-own-worktree");
+    at_work_in_place(&made);
+    git_identity();
+    repository(&made.project);
+    let add = [
+        "worktree",
+        "add",
+        "-q",
+        "-b",
+        "own",
+        ".nightshift/worktrees/own",
+    ];
+    git(&made.project, &add);
+    made.file("worktrees/own/large.txt", &"x".repeat(SIZE));
+    ran(&made, &format!("git {}", add.join(" ")));
+    let used = sampled(&made);
+    let disk = used["highest"]["disk"].as_u64();
+    assert!(disk.is_some_and(|bytes| bytes >= SIZE as u64), "{used}");
+    assert_eq!(used["limits"]["recordsOnly"], false);
+
+    let none = Fixture::new("computer-use-no-worktree");
+    at_work_in_place(&none);
+    ran(&none, "ls");
+    assert_eq!(sampled(&none)["limits"]["recordsOnly"], true);
+}
+
 #[test]
 fn a_tool_call_has_what_the_shift_uses_recorded_when_no_watchman_does() {
     let f = Fixture::new("computer-use");
@@ -135,16 +206,7 @@ fn a_tool_call_has_what_the_shift_uses_recorded_when_no_watchman_does() {
     );
     assert_eq!(code, 0, "{out}{err}");
 
-    let from = Instant::now();
-    let used = loop {
-        let told = ns(&f, &["computer-use", "--json"]);
-        let used: Value = serde_json::from_str(&told).expect("the answer is JSON");
-        if used["now"].is_object() {
-            break used;
-        }
-        assert!(from.elapsed() < SOON, "no sample came: {used}");
-        std::thread::sleep(Duration::from_millis(250));
-    };
+    let used = sampled(&f);
     assert_eq!(used["recording"], true);
     assert!(
         used["highest"]["memory"].as_u64().is_some_and(|m| m > 0),

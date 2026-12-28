@@ -40,7 +40,7 @@ impl Limits {
         Ok(Self {
             memory_at_most: has_memory && !kept.shared_once,
             memory_in_part: figures::memory_read_in_part(&kept.samples),
-            records_only: has_disk && !kept.had_worktree && worked_in_place(table, dir)?,
+            records_only: has_disk && kept.had_no_worktree && worked_in_place(table, dir)?,
         })
     }
 
@@ -445,7 +445,13 @@ mod tests {
             ("exact", &whole[..], "worktree", "sharedOnce=yes\n"),
             ("old", &whole[..], "worktree", ""),
             ("part", &in_part[..], "worktree", "sharedOnce=yes\n"),
-            ("place", &whole[..], "none", "sharedOnce=yes\n"),
+            (
+                "place",
+                &whole[..],
+                "none",
+                "sharedOnce=yes\nworktrees=no\n",
+            ),
+            ("untold", &whole[..], "none", "sharedOnce=yes\n"),
             (
                 "helped",
                 &whole[..],
@@ -469,6 +475,7 @@ mod tests {
         let none = Limits::default();
         assert_eq!(limits("exact"), none);
         assert_eq!(limits("helped"), none);
+        assert_eq!(limits("untold"), none);
         assert!(limits("old").memory_at_most && !limits("old").records_only);
         assert!(limits("part").memory_in_part && !limits("part").memory_at_most);
         assert!(limits("place").records_only);

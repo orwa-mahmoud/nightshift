@@ -21,7 +21,7 @@ use nightshift_domain::layout::{STATE_FOLDER, STATE_VERSION_FILE};
 use nightshift_domain::path_text::is_absolute;
 
 use crate::checkout::git::{self, GIT_FOLDER};
-use crate::checkout::project_disk;
+use crate::checkout::project_worktrees;
 use crate::checkout::revision;
 use crate::checkout::work_target::Worktree;
 use crate::checkout::worktree_aside;
@@ -458,7 +458,7 @@ impl Found {
         }
         Site::open(&self.workspace, None)
             .map_err(|e| e.to_string())
-            .and_then(|site| project_disk::worktree_records(&site).map_err(|e| e.to_string()))
+            .and_then(|site| project_worktrees::records(&site).map_err(|e| e.to_string()))
             .unwrap_or_else(|why| {
                 self.log("the records of its worktrees were not read", &why);
                 Vec::new()
