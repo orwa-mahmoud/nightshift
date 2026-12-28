@@ -20,6 +20,12 @@ impl Councils {
         all.iter().map(|(c, busy)| self.summary(c, *busy)).collect()
     }
 
+    /// The settings a council starts with where its start names none.
+    #[must_use]
+    pub fn default_settings() -> Value {
+        domain::Settings::default().to_json()
+    }
+
     /// The councils `wanted` picks as they stand, each with whether a round is going on.
     pub(super) fn those(&self, wanted: impl Fn(&Council) -> bool) -> Vec<(Council, bool)> {
         self.lock()

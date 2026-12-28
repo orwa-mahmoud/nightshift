@@ -4,7 +4,14 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 /** One part of a form on a line: what holds now, and on demand the fields that change it. A part with a problem stays open. */
-export const Fold = ({ label, says, problem = false, children }: Readonly<{ label: string; says: ReactNode; problem?: boolean; children: ReactNode }>) => {
+export const Fold = ({ label, name = label, says, problem = false, children }: Readonly<{
+  label: string;
+  /** What its button names for a screen reader, where several parts share a label. */
+  name?: string;
+  says: ReactNode;
+  problem?: boolean;
+  children: ReactNode;
+}>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { t: tCommon } = useTranslation();
   const [opened, setOpened] = useState(false);
@@ -23,7 +30,7 @@ export const Fold = ({ label, says, problem = false, children }: Readonly<{ labe
             </Text>
           )}
         </Stack>
-        <Button size="compact-xs" variant="subtle" style={{ flex: "none" }} aria-expanded={shown} disabled={problem} aria-label={`${press}: ${label}`} onClick={() => { setOpened(!shown); }}>
+        <Button size="compact-xs" variant="subtle" style={{ flex: "none" }} aria-expanded={shown} disabled={problem} aria-label={`${press}: ${name}`} onClick={() => { setOpened(!shown); }}>
           {press}
         </Button>
       </Group>

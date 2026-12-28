@@ -28,9 +28,12 @@ const ChosenSkill = ({ skill, about, source, onRemove }: Readonly<{ skill: Skill
   );
 };
 
-/** The skills of one conversation, for the person to choose, with the way to import one that is not in the list yet. */
-export const ChosenSkills = ({ skills, onSkills, onImport, inPopover = false, busy = false }: Readonly<{
+/** The skills of one conversation, or of what it is told they are for, for the person to choose, with the way to import one that is not in the list yet. */
+export const ChosenSkills = ({ skills, title, about, onSkills, onImport, inPopover = false, busy = false }: Readonly<{
   skills: readonly SkillRef[];
+  /** What the skills are asked for, when it is not the conversation, and what a line under it says. */
+  title?: string;
+  about?: string;
   onSkills: (skills: readonly SkillRef[]) => void;
   onImport: () => void;
   inPopover?: boolean;
@@ -46,7 +49,10 @@ export const ChosenSkills = ({ skills, onSkills, onImport, inPopover = false, bu
   const aboutOf = (skill: SkillRef) => listing?.skills.find((each) => sameSkill(each, skill))?.description ?? null;
   return (
     <Stack gap={6} data-testid="chosen-skills">
-      <Text size="sm" fw={500}>{t("skills.title")}</Text>
+      <Stack gap={0}>
+        <Text size="sm" fw={500}>{title ?? t("skills.title")}</Text>
+        {about !== undefined && <Text size="xs" c="dimmed">{about}</Text>}
+      </Stack>
       {skills.length > 0 && (
         <Stack component="ul" gap={6} m={0} p={0} style={{ listStyle: "none" }}>
           {skills.map((skill) => (

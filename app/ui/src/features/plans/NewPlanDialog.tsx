@@ -1,7 +1,7 @@
 import type { PlanProfile, PlanTemplate } from "@contracts/plans";
 import type { SkillRef } from "@contracts/skills";
 import { NAMESPACES } from "@core/constants";
-import { Alert, Button, Group, NumberInput, Paper, SegmentedControl, Select, Stack, Text, TextInput } from "@mantine/core";
+import { Alert, Button, Radio, Select, SimpleGrid, Stack, Text, TextInput, ThemeIcon } from "@mantine/core";
 import { isRecord } from "@shared/catalog/arguments";
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { TeammatesLack } from "@shared/catalogs/TeammatesLack";
@@ -12,11 +12,14 @@ import { withSkill } from "@shared/skills/api";
 import { ChosenSkills } from "@shared/skills/ChosenSkills";
 import { ImportSkillDialog } from "@shared/skills/ImportSkillDialog";
 import { Dialog } from "@shared/ui/Dialog";
+import { DialogFooter } from "@shared/ui/DialogFooter";
 import { StateView } from "@shared/ui/StateView";
-import { IconMessages, IconSparkles } from "@tabler/icons-react";
-import { type ReactNode, useState } from "react";
+import { IconMessages, IconPencil, IconSparkles } from "@tabler/icons-react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PLAN_ACTIONS } from "./action-keys";
+import { FindFields, type FindRequest, NOTHING_SOUGHT, requestOf } from "./FindFields";
+import styles from "./new-plan.module.css";
 
 /** What a new plan takes, by catalog key; the profile only when it is not the one in use. */
 export interface PlanPicks {
@@ -25,17 +28,17 @@ export interface PlanPicks {
   readonly profile: string | null;
 }
 
-/** What an agent may look for on its own: anything that improves the project, or its quality alone. */
-const SOUGHT = { anything: "anything", quality: "quality" } as const;
+/** The ways to begin a plan, in the order they are offered. */
+const WAYS = { agent: "agent", hand: "hand", find: "find" } as const;
+type Way = keyof typeof WAYS;
+const ICONS = { agent: IconMessages, hand: IconPencil, find: IconSparkles } as const;
 
-/** The work an agent is to find, and the hours it is for. */
-export interface FindRequest {
-  readonly sought: keyof typeof SOUGHT;
-  readonly hours: number;
-}
-
-/** The fewest hours an agent can look for work and do it. */
-const FEWEST_HOURS = 1;
+/** The window's width; a narrower screen takes it all. */
+const WIDTH = "60rem";
+/** The window's own width at which the ways stand side by side. */
+const WAYS_BESIDE = { base: 1, "44rem": 3 } as const;
+/** The window's own width at which what a way asks stands beside what its shift may do. */
+const ASKED_BESIDE = { base: 1, "44rem": 2 } as const;
 
 /** The key of the entry in use, the one offered first; empty when the catalog holds none. */
 const inUse = (all: readonly { key: string; inUse: boolean }[]): string => (all.find((entry) => entry.inUse) ?? all[0])?.key ?? "";
@@ -44,74 +47,72 @@ const inUse = (all: readonly { key: string; inUse: boolean }[]): string => (all.
 const held = (all: readonly PlanTemplate[], wanted: string | null, fallback: string): string =>
   wanted !== null && all.some((entry) => entry.key === wanted) ? wanted : fallback;
 
-/** One way to begin a plan: what it is, and the button that takes it. */
-const Way = ({ title, about, children }: Readonly<{ title: string; about: string; children: ReactNode }>) => (
-  <Paper withBorder radius="md" p="md">
-    <Stack gap="sm">
-      <Stack gap={2}>
-        <Text fw={600}>{title}</Text>
-        <Text size="sm" c="dimmed">
-          {about}
-        </Text>
-      </Stack>
-      {children}
-    </Stack>
-  </Paper>
-);
+const choices = (all: readonly { key: string; title: string }[]) => all.map((entry) => ({ value: entry.key, label: entry.title }));
 
-/** The way that leaves the choice of work to an agent: what it looks for, and for how many hours. */
-const FindWay = ({ about, busy, failure, onFind }: Readonly<{ about: string; busy: boolean; failure: string | null; onFind: (request: FindRequest) => void }>) => {
+/** The ways as cards, one of them chosen. */
+const WayCards = ({ way, onWay }: Readonly<{ way: Way; onWay: (way: Way) => void }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
-  const [sought, setSought] = useState<FindRequest["sought"]>(SOUGHT.anything);
-  const [hours, setHours] = useState<number | null>(null);
-  const isForHours = hours !== null && hours >= FEWEST_HOURS;
+  const id = useId();
   return (
-    <Way title={t("new.find.title")} about={about}>
-      <form onSubmit={(event) => { event.preventDefault(); if (isForHours) onFind({ sought, hours }); }}>
-        <Stack gap="sm">
-          <SegmentedControl
-            aria-label={t("new.find.sought")}
-            value={sought}
-            onChange={setSought}
-            data={Object.values(SOUGHT).map((value) => ({ value, label: t(`new.find.${value}`) }))}
-          />
-          {failure !== null && <StateView state={{ kind: "failed", message: failure }} />}
-          <Group align="flex-end" gap="xs">
-            <NumberInput style={{ flex: 1 }} label={t("new.find.hours")} required value={hours ?? ""} onChange={(value) => { setHours(typeof value === "number" ? value : null); }} min={FEWEST_HOURS} allowDecimal={false} allowNegative={false} />
-            <Button type="submit" variant="light" leftSection={<IconSparkles size={16} />} loading={busy} disabled={!isForHours}>
-              {t("new.find.go")}
-            </Button>
-          </Group>
-        </Stack>
-      </form>
-    </Way>
-  );
-};
-
-/** The way that talks the plan through with an agent, and the skills that conversation works with. */
-const AgentWay = ({ busy, failure, onStart }: Readonly<{ busy: boolean; failure: string | null; onStart: (skills: readonly SkillRef[]) => void }>) => {
-  const { t } = useTranslation(NAMESPACES.plans);
-  const [skills, setSkills] = useState<readonly SkillRef[]>([]);
-  const [importing, setImporting] = useState(false);
-  return (
-    <Way title={t("new.agent.title")} about={t("new.agent.about")}>
-      <ChosenSkills skills={skills} busy={busy} onSkills={setSkills} onImport={() => { setImporting(true); }} />
-      <ImportSkillDialog opened={importing} onClose={() => { setImporting(false); }} onImported={(skill) => { setSkills((now) => withSkill(now, skill)); }} />
-      {failure !== null && <StateView state={{ kind: "failed", message: failure }} />}
-      <Group justify="flex-end">
-        <Button leftSection={<IconMessages size={16} />} loading={busy} onClick={() => { onStart(skills); }}>
-          {t("new.agent.go")}
-        </Button>
-      </Group>
-    </Way>
+    <Radio.Group value={way} onChange={onWay} aria-label={t("new.choose.title")}>
+      <SimpleGrid type="container" cols={WAYS_BESIDE} spacing="sm">
+        {Object.values(WAYS).map((each) => {
+          const Icon = ICONS[each];
+          return (
+            <Radio.Card key={each} value={each} radius="md" className={styles.way} aria-label={t(`new.${each}.title`)} aria-describedby={`${id}-${each}`}>
+              <ThemeIcon size={38} radius="md" variant={each === way ? "filled" : "light"} aria-hidden>
+                <Icon size={20} />
+              </ThemeIcon>
+              <Stack gap={2}>
+                <Text fw={600}>{t(`new.${each}.title`)}</Text>
+                <Text id={`${id}-${each}`} size="sm" c="dimmed">{t(`new.${each}.about`)}</Text>
+              </Stack>
+            </Radio.Card>
+          );
+        })}
+      </SimpleGrid>
+    </Radio.Group>
   );
 };
 
 /**
- * The ways to begin: talking a plan through with an agent, writing it by hand from a name, or
- * letting an agent find the work. A plan starts from the profile, plan contract and plan item
- * template in use; a catalog with more than one entry offers the others. Choosing a profile chooses
- * the contract and item template it picks, which can still be changed.
+ * What a new plan takes from the catalogs. It starts from the profile, plan contract and plan item template in use. Choosing
+ * a profile chooses the contract and item template it picks, which can still be changed.
+ */
+const usePicks = (contracts: readonly PlanTemplate[], items: readonly PlanTemplate[], profiles: readonly PlanProfile[]) => {
+  // What the person picked; until then, what the catalogs have in use, which may be read after the window opened.
+  const [picked, setPicked] = useState<{ readonly profile?: string; readonly contract?: string; readonly itemTemplate?: string }>({});
+  const projectProfile = inUse(profiles);
+  const templatesOf = (key: string) => {
+    const of = profiles.find((entry) => entry.key === key);
+    return { contract: held(contracts, of?.contract ?? null, inUse(contracts)), itemTemplate: held(items, of?.itemTemplate ?? null, inUse(items)) };
+  };
+  const profile = picked.profile ?? projectProfile;
+  const { contract, itemTemplate } = { ...templatesOf(projectProfile), ...picked };
+  const chosen = profiles.find((entry) => entry.key === profile);
+  const lacks = (all: readonly PlanTemplate[], wanted: string | null | undefined) => wanted != null && !all.some((entry) => entry.key === wanted);
+  const asks = contracts.length > 1 || items.length > 1 || profiles.length > 1;
+  const picks: PlanPicks | null = asks ? { contract, itemTemplate, profile: profile === projectProfile ? null : profile } : null;
+  return {
+    profile,
+    contract,
+    itemTemplate,
+    picks,
+    missing: lacks(contracts, chosen?.contract) || lacks(items, chosen?.itemTemplate),
+    chooseProfile: (key: string) => { setPicked({ profile: key, ...templatesOf(key) }); },
+    chooseContract: (key: string) => { setPicked({ ...picked, contract: key }); },
+    chooseItemTemplate: (key: string) => { setPicked({ ...picked, itemTemplate: key }); },
+  };
+};
+
+/** One choice among a catalog's entries; nothing where the catalog leaves none. */
+const Pick = ({ label, about, all, value, onPick }: Readonly<{ label: string; about?: string; all: readonly { key: string; title: string }[]; value: string; onPick: (key: string) => void }>) =>
+  all.length > 1 && <Select label={label} description={about} data={choices(all)} value={value} onChange={(key) => { if (key !== null) onPick(key); }} allowDeselect={false} />;
+
+/**
+ * Begins a plan. The person picks one of the ways: talking it through with an agent, writing it by hand from a name, or
+ * letting an agent find the work. The window then asks only what that way needs, beside what its shift may do. What was
+ * filled in stays when another way is looked at.
  */
 export const NewPlanDialog = ({ projectId, onClose, contracts, items, profiles = [], onReadAgain, onStart, onFind, onCreated, busy, failure }: Readonly<{
   projectId: string;
@@ -132,72 +133,66 @@ export const NewPlanDialog = ({ projectId, onClose, contracts, items, profiles =
   failure: string | null;
 }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
+  const [way, setWay] = useState<Way>(WAYS.agent);
+  /** The way whose conversation was asked for last, which `busy` and `failure` speak of. */
+  const [asked, setAsked] = useState<Way | null>(null);
+  const [skills, setSkills] = useState<readonly SkillRef[]>([]);
+  const [importing, setImporting] = useState(false);
   const [name, setName] = useState("");
-  /** Whether the conversation asked for is the one that finds the work. */
-  const [finding, setFinding] = useState(false);
+  const [finding, setFinding] = useState(NOTHING_SOUGHT);
+  const { profile, contract, itemTemplate, picks, missing, chooseProfile, chooseContract, chooseItemTemplate } = usePicks(contracts, items, profiles);
   const creating = useActionClick(PLAN_ACTIONS.create, (made) => { if (isRecord(made)) onCreated(String(made.planKey)); });
   const taken = useNameTaken(projectId, name) && !creating.pending;
-  const projectProfile = inUse(profiles);
-  const firstProfile = profiles.find((entry) => entry.key === projectProfile);
-  // What the person picked; until then, what the catalogs have in use, which may be read after the window opened.
-  const [picked, setPicked] = useState<{ readonly profile?: string; readonly contract?: string; readonly itemTemplate?: string }>({});
-  const profile = picked.profile ?? projectProfile;
-  const contract = picked.contract ?? held(contracts, firstProfile?.contract ?? null, inUse(contracts));
-  const itemTemplate = picked.itemTemplate ?? held(items, firstProfile?.itemTemplate ?? null, inUse(items));
-  const choices = (all: readonly { key: string; title: string }[]) => all.map((entry) => ({ value: entry.key, label: entry.title }));
-  const chooseProfile = (key: string) => {
-    const next = profiles.find((entry) => entry.key === key);
-    setPicked({ profile: key, contract: held(contracts, next?.contract ?? null, inUse(contracts)), itemTemplate: held(items, next?.itemTemplate ?? null, inUse(items)) });
+  const request = requestOf(finding, picks?.profile ?? null, skills);
+  const begin: Readonly<Record<Way, { readonly ready: boolean; readonly go: () => void }>> = {
+    agent: { ready: true, go: () => { onStart(picks, skills); } },
+    hand: { ready: name.trim() !== "" && !taken, go: () => { creating.send({ projectId, name: name.trim(), ...picks, ...(skills.length === 0 ? {} : { skills }) }); } },
+    find: { ready: request !== null, go: () => { if (request !== null) onFind(request); } },
   };
-  const chosen = profiles.find((entry) => entry.key === profile);
-  const lacks = (all: readonly PlanTemplate[], wanted: string | null | undefined) => wanted != null && !all.some((entry) => entry.key === wanted);
-  const missing = lacks(contracts, chosen?.contract) || lacks(items, chosen?.itemTemplate);
-  const asks = contracts.length > 1 || items.length > 1 || profiles.length > 1;
-  const picks = asks ? { contract, itemTemplate, profile: profile === projectProfile ? null : profile } : null;
-  const create = () => { creating.send({ projectId, name: name.trim(), ...(picks === null ? {} : { ...picks, profile: picks.profile ?? "" }) }); };
+  const isByHand = way === WAYS.hand;
+  const isAsked = asked === way;
+  const problem = isByHand ? creating.problem : isAsked ? failure : null;
+  const Icon = ICONS[way];
   return (
-    <Dialog opened onClose={onClose} title={t("new.choose.title")} radius="lg">
-      <Stack gap="md" data-testid="new-plan-dialog">
-        {onReadAgain !== undefined && <StateView state={{ kind: "failed", message: t("new.choose.unread"), onRetry: onReadAgain }} />}
-        {profiles.length > 1 && (
-          <>
-            <Select label={t("new.choose.profile")} data={choices(profiles)} value={profile} onChange={(value) => { if (value !== null) chooseProfile(value); }} allowDeselect={false} />
-            <PermissionsNote projectId={projectId} place={PROJECT_SETTINGS} asked={{ profile }} />
-            <TeammatesLack projectId={projectId} profile={profile} />
-          </>
-        )}
-        {contracts.length > 1 && (
-          <Select label={t("new.choose.contract")} data={choices(contracts)} value={contract} onChange={(value) => { if (value !== null) setPicked({ ...picked, contract: value }); }} allowDeselect={false} />
-        )}
-        {items.length > 1 && (
-          <Select label={t("new.choose.items")} data={choices(items)} value={itemTemplate} onChange={(value) => { if (value !== null) setPicked({ ...picked, itemTemplate: value }); }} allowDeselect={false} />
-        )}
-        {missing && (
-          <Alert color="orange" variant="light" data-testid="template-missing">
-            {t("new.choose.missing")}
-          </Alert>
-        )}
-        <AgentWay busy={busy && !finding} failure={finding ? null : failure} onStart={(skills) => { setFinding(false); onStart(picks, skills); }} />
-        <Way title={t("new.hand.title")} about={t("new.hand.about")}>
-          <form onSubmit={(event) => { event.preventDefault(); if (name.trim() !== "" && !taken) create(); }}>
-            <Stack gap="sm">
-              <TextInput label={t("new.hand.name")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} error={taken ? t("pick.taken") : undefined} required dir="auto" data-autofocus />
-              <Group justify="flex-end">
-                <Button type="submit" variant="light" loading={creating.pending} disabled={name.trim() === "" || taken}>
-                  {t("new.hand.go")}
-                </Button>
-              </Group>
+    <Dialog opened onClose={onClose} title={t("new.choose.title")} radius="lg" size={WIDTH}>
+      <form data-testid="new-plan-dialog" onSubmit={(event) => { event.preventDefault(); if (!begin[way].ready) return; setAsked(way); begin[way].go(); }}>
+        <Stack gap="lg">
+          <WayCards way={way} onWay={setWay} />
+          <SimpleGrid type="container" cols={ASKED_BESIDE} spacing="lg">
+            <Stack gap="md">
+              {isByHand && <TextInput label={t("new.hand.name")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} error={taken ? t("pick.taken") : undefined} required dir="auto" />}
+              {way === WAYS.find && <FindFields projectId={projectId} finding={finding} onFinding={setFinding} />}
+              {onReadAgain !== undefined && <StateView state={{ kind: "failed", message: t("new.choose.unread"), onRetry: onReadAgain }} />}
+              {/* A shift an agent puts together has no plan to take a contract and an item template. */}
+              {way !== WAYS.find && (
+                <>
+                  <Pick label={t("new.choose.contract")} all={contracts} value={contract} onPick={chooseContract} />
+                  <Pick label={t("new.choose.items")} all={items} value={itemTemplate} onPick={chooseItemTemplate} />
+                  {missing && (
+                    <Alert color="orange" variant="light" data-testid="template-missing">
+                      {t("new.choose.missing")}
+                    </Alert>
+                  )}
+                </>
+              )}
+              <ChosenSkills title={t("new.skills.ask")} about={t("new.skills.about")} skills={skills} busy={busy} onSkills={setSkills} onImport={() => { setImporting(true); }} />
             </Stack>
-          </form>
-          {creating.problem !== null && <StateView state={{ kind: "failed", message: creating.problem }} />}
-        </Way>
-        <FindWay
-          about={asks ? `${t("new.find.about")} ${t("new.find.ownProfile")}` : t("new.find.about")}
-          busy={busy && finding}
-          failure={finding ? failure : null}
-          onFind={(request) => { setFinding(true); onFind(request); }}
-        />
-      </Stack>
+            <Stack gap="md">
+              <Pick label={t("new.choose.profile")} about={t("new.choose.profileAbout")} all={profiles} value={profile} onPick={chooseProfile} />
+              {profiles.length > 1 && <TeammatesLack projectId={projectId} profile={profile} />}
+              <div className={styles.may}>
+                <PermissionsNote projectId={projectId} place={PROJECT_SETTINGS} {...(profiles.length < 2 ? {} : { asked: { profile } })} />
+              </div>
+            </Stack>
+          </SimpleGrid>
+          <DialogFooter note={problem !== null && <StateView state={{ kind: "failed", message: problem }} />}>
+            <Button type="submit" leftSection={<Icon size={16} aria-hidden />} loading={isByHand ? creating.pending : busy && isAsked} disabled={!begin[way].ready}>
+              {t(`new.${way}.go`)}
+            </Button>
+          </DialogFooter>
+        </Stack>
+      </form>
+      <ImportSkillDialog opened={importing} onClose={() => { setImporting(false); }} onImported={(skill) => { setSkills((now) => withSkill(now, skill)); }} />
     </Dialog>
   );
 };

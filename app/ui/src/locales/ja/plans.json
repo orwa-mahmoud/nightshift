@@ -92,21 +92,21 @@
   "read": "ここで計画を読む",
   "council": {
     "label": "計画の評議会",
-    "intro": "複数のモデルと一緒に計画できます。決めるのはあなたです。",
+    "intro": "複数のモデルにこのプランについてまとめて質問できます。モデル同士が答え、互いに返答し、決めるのはあなたです。",
     "none": "この計画を扱った評議会はまだありません。",
     "listFailed": "このプロジェクトの評議会を読み取れませんでした。",
-    "busy": "ラウンド進行中",
+    "busy": "回答中",
     "discussion": "議論",
-    "followsCouncil": "評議会と同じ",
     "start": {
       "label": "評議会を開く",
       "title": "計画の評議会を開く",
-      "hint": "参加者ごとにエージェント、接続、モデルを選びます。1 つのエージェントが複数の参加者を担当することもできます。ラベルとグループは任意で、グループ宛てのメッセージはその全員に届きます。参加者は後から追加したり外したりできます。",
+      "hint": "参加者はそれぞれ独自のモデルを使うエージェントです。あなたが質問し、参加者が答えて互いに返答し、あなたが決めます。参加者は後から追加や削除ができます。",
       "addSeat": "参加者を追加",
       "removeSeat": "参加者 {{index}} を外す",
       "go": "評議会を開く",
       "seatName": "参加者 {{index}}",
-      "pickEach": "先に参加者ごとにエージェントを選んでください。"
+      "pickEach": "先に参加者ごとにエージェントを選んでください。",
+      "seatTitle": "参加者 {{index}}"
     },
     "seat": {
       "model": "エージェントとモデル",
@@ -116,161 +116,180 @@
       "effortOf": "{{name}} の推論強度",
       "default": "既定",
       "effortInModel": "モデルに含まれる設定",
-      "label": "ラベル",
-      "labelOf": "{{name}} のラベル",
-      "labelPlaceholder": "任意",
+      "label": "名前",
+      "labelOf": "{{name}}の名前",
+      "labelPlaceholder": "モデルの名前",
       "groups": "グループ",
       "groupsOf": "{{name}} のグループ",
-      "context": "伝える内容",
-      "contextOf": "{{name}} に伝える内容",
+      "context": "ほかの参加者から読む内容",
+      "contextOf": "{{name}}がほかの参加者から読む内容",
       "character": "キャラクター",
       "characterOf": "{{name}} のキャラクター",
-      "groupsPlaceholder": "名前を入力",
+      "groupsPlaceholder": "グループなし。名前を入力",
       "groupsNone": "グループはまだありません。名前を入力すると作れます。",
       "newGroup": "新しいグループ: {{name}}",
       "groupLeft": "「{{name}}」は追加されていません。もう一度入力し、一覧からグループを選ぶか、新しく作る行を選んでください。",
-      "noCharacters": "キャラクターはまだありません。「キャラクター」ページで作れます。"
+      "noCharacters": "キャラクターはまだありません。「キャラクター」ページで作れます。",
+      "labelHint": "回答に表示されます。@ とこの名前を書くと、この参加者だけに送れます。",
+      "groupsHint": "複数の参加者を reviewers のような一つの名前にまとめます。@reviewers と書けば全員に一度に届きます。",
+      "contextHint": "順番の前に、前回以降の新しい内容を受け取ります。あなたの質問と判断は必ず含まれます。",
+      "asCouncil": "評議会と同じ",
+      "asCouncilNow": "評議会と同じ（{{what}}）",
+      "characterHint": "回答に使う役割とスキルです。",
+      "noCharacter": "プロジェクトの設定に従う",
+      "more": "その他のオプション",
+      "moreOf": "{{name}}のその他のオプション",
+      "moreHint": "グループ、ほかの参加者から読む内容、キャラクター",
+      "moreHintPlain": "グループと、ほかの参加者から読む内容"
     },
     "settings": {
-      "label": "評議会の設定",
-      "councilDefault": "評議会の既定",
+      "label": "評議会の進め方",
       "notSet": "未設定",
-      "context": "参加者に伝える内容",
-      "contextHint": "参加者ごとに設定することもできます。",
+      "context": "各参加者がほかの参加者から読む内容",
+      "contextHint": "毎回の順番の前に読みます。参加者ごとに変えられます。",
       "contexts": {
-        "changes": "前回の発言以降の変更点",
-        "transcript": "発言の全文"
+        "changes": "最新の回答",
+        "transcript": "すべての回答を一語一句"
       },
-      "autonomy": "自律性",
-      "autonomyHint": "参加者が確認を求めずに、どこまで進めるかを決めます。",
+      "autonomy": "どこまで話し合うか",
+      "autonomyHint": "質問してから、あなたに戻ってくるまでの進み方です。",
       "autonomies": {
-        "manual": "手動: やり取りのたびに指示する",
-        "collaborative": "協働: 一度やり取りしてから、判断を求める",
-        "autonomous": "自律: どの立場も変わらなくなるまで、見直しと修正を続ける"
+        "manual": "答えたら、あなたを待つ",
+        "collaborative": "答えたら、互いに一度返答する",
+        "autonomous": "誰も答えを変えなくなるまで返答を続ける"
       },
-      "independentFirst": "最初の回答は独立して出す",
+      "independentFirst": "最初の回答は各自で行う",
       "independentFirstHint": "自分の最初の回答を出すまで、ほかの参加者の回答は見えません。",
-      "pace": "ペース",
-      "paceHint": "同時に回答する人数です。",
+      "pace": "同時に答える人数",
+      "paceHint": "全員一緒が最も速く、一人ずつがこのコンピューターへの負担が最も軽くなります。",
       "paces": {
-        "together": "指名した全員が同時に",
+        "together": "全員同時",
         "groups": "1 グループずつ",
         "sequential": "1 人ずつ順番に"
       },
       "capacity": "このコンピューターのプロセッサ数: {{cpus}}。",
       "nothingRunning": "現在、アプリで進行中のエージェントとの会話はありません。",
       "running": "進行中: {{running}}。",
-      "ownerDecides": "自分で決めること",
-      "ownerDecidesHint": "自分の言葉で書いてください。参加者はこれらを決めずに、判断を求めます。",
+      "ownerDecides": "あなただけが決めること",
+      "ownerDecidesHint": "自分の言葉で書きます。参加者は自分たちで決めずに、あなたに持ってきます。",
       "ownerDecidesPlaceholder": "判断を入力して Enter を押す",
-      "editing": "計画を編集する人",
+      "editing": "プランを変更する人",
       "editings": {
         "one": "参加者 1 人",
-        "named": "指定した参加者",
+        "named": "自分で選ぶ",
         "owner": "自分だけ",
-        "all": "全員"
+        "all": "参加者全員"
       },
-      "editor": "編集する参加者",
+      "editor": "どの参加者か",
       "firstParticipant": "最初の参加者",
-      "editors": "編集者",
-      "verifying": "編集後に内容を確認する人",
+      "editors": "変更できる参加者",
+      "verifying": "プランの変更を確認する人",
       "verifyings": {
         "off": "なし",
-        "others": "編集者以外の指定人数",
-        "named": "指定した参加者"
+        "others": "ほかの参加者",
+        "named": "自分で選ぶ"
       },
-      "verifierCount": "参加者の人数",
-      "verifiers": "確認する人",
+      "verifierCount": "そのうち何人か",
+      "verifiers": "確認する参加者",
       "warnAtTokens": "警告するトークン数",
-      "warnAtTokensHint": "参加者の使用量がこの値に達すると警告します。空欄にすると警告しません。",
-      "budgetTokens": "トークンの予算",
-      "budgetTokensHint": "この値に達した参加者は、それ以上発言しません。空欄にすると予算を設けません。",
-      "turns": "発言の順序",
-      "ownOrder": "評議会の既定の順序を使う",
+      "warnAtTokensHint": "参加者がこの数を使ったときに知らせます。空欄なら警告しません。",
+      "budgetTokens": "参加者を止めるトークン数",
+      "budgetTokensHint": "この数を使うと、それ以上答えません。空欄なら上限はありません。",
+      "turns": "順番",
+      "ownOrder": "順番を元に戻す",
       "earlier": "{{label}} を前へ",
       "later": "{{label}} を後へ",
-      "changed": "変更: {{number}}",
-      "namedLater": "評議会が始まると、ここで参加者を指定できます。",
+      "namedLater": "評議会が始まると、参加者を名前で選べます。",
       "atLeastOne": "1 人以上選んでください。選ぶまで設定は元のままです。",
-      "whoLeft": "{{label}}（退出）"
+      "whoLeft": "{{label}}（退出）",
+      "parts": {
+        "talk": "話し合い",
+        "plan": "判断とプランの変更",
+        "limits": "参加者ごとの上限"
+      },
+      "editingHint": "ほかの参加者は変更を提案するだけです。",
+      "verifyingHint": "変更後のプランを読み、抜けや矛盾を伝えます。",
+      "turnsHint": "一人ずつ答えるときに誰が先か、変更の確認を誰に先に頼むかを決めます。"
     },
     "actions": {
-      "ask": "質問",
-      "challenge": "異議を出す",
-      "verify": "独立して検証",
-      "compare": "回答を比較",
-      "apply": "計画に適用"
+      "ask": "答える",
+      "challenge": "問題を探す",
+      "verify": "事実を確かめる",
+      "compare": "回答を比べる",
+      "apply": "プランを変更する"
     },
     "composer": {
-      "label": "評議会へのメッセージ",
-      "hint": "@all、@label、@group で相手を指定するか、下で宛先を選びます。どちらもなければ全員に届きます。",
+      "label": "あなたのメッセージ",
+      "hint": "@ と名前を書くか、下で相手を選ばないかぎり、全員に届きます。",
       "to": "宛先",
-      "toAll": "全員、または @ で指定した相手",
+      "toAll": "全員",
       "participants": "参加者",
       "groups": "グループ",
-      "stop": "ラウンドを停止",
-      "busy": "ラウンドが進行中です。終わってからもう一度送信するか、停止してください。",
+      "stop": "止める",
+      "busy": "まだ回答中です。終わってから送信するか、止めてください。",
       "writeFirst": "先にメッセージを書いてください。",
       "nobody": "この評議会には誰もいません。先に参加者を追加してください。",
-      "noEditor": "送り先に計画を編集する人がいないため、適用できません。下の設定で編集する人を選んでください。"
+      "noEditor": "送り先にプランを変更できる参加者がいません。「評議会の進め方」で変更する人を選んでください。",
+      "want": "何をしてほしいですか？",
+      "send": "送信"
     },
     "participants": {
       "label": "参加者",
-      "edits": "計画を編集",
+      "edits": "プランを変更",
       "states": {
-        "idle": "発言待ち",
+        "idle": "待機中",
         "answering": "回答中",
-        "stopped": "予算に到達",
+        "stopped": "上限に到達",
         "left": "退出"
       },
       "noUsage": "使用量はまだ報告されていません",
       "usage": "{{tokens}} トークンを使用",
-      "labelOf": "{{label}} のラベル",
+      "labelOf": "{{label}}の名前",
       "groupsOf": "{{label}} のグループ",
-      "contextOf": "{{label}} に伝える内容",
-      "open": "会話を開く",
+      "contextOf": "{{label}}がほかの参加者から読む内容",
+      "open": "チャットを開く",
       "leave": "外す",
-      "leaveOf": "{{label}} を評議会から外す",
+      "leaveOf": "{{label}}を評議会から外す",
       "add": "評議会に加える",
       "newSeat": "新しい参加者",
       "characterOf": "{{label}} のキャラクター",
       "inGroups": "グループ: {{groups}}",
-      "told": "伝える内容: {{what}}",
-      "leaveTitle": "{{label}} を評議会から外しますか？",
-      "leaveBody": "これ以上発言せず、戻すこともできません。発言した内容は議論に残ります。",
-      "labelNeeded": "参加者には名前が必要です。"
+      "leaveTitle": "{{label}}を評議会から外しますか？",
+      "leaveBody": "以後は答えず、戻ることもできません。発言は話し合いに残ります。",
+      "labelNeeded": "参加者には名前が必要です。",
+      "reads": "読む内容: {{what}}"
     },
     "entries": {
-      "none": "まだ発言はありません。下から評議会に質問してください。",
+      "none": "まだ発言はありません。下に最初の質問を書いてください。",
       "owner": "あなた",
       "everyone": "全員",
-      "asked": "{{by}} が {{to}} に質問 {{question}} をしました",
-      "answeredAlone": "{{participant}} が質問 {{question}} に単独で回答しました",
-      "answered": "{{participant}} がほかの参加者の後に質問 {{question}} に回答しました",
-      "changed": "立場を変更",
-      "kept": "立場を維持",
-      "edited": "{{participant}} が計画を編集しました",
-      "editRefused": "{{participant}} の編集は拒否されました。古い計画をもとにしていたためです",
-      "editRefusedHint": "参加者が読んだ後に計画が変更されました。編集する前にもう一度読み直します。",
-      "verified": "{{participant}} が計画を検証しました",
+      "asked": "質問 {{question}}: {{by}} → {{to}}",
+      "answeredAlone": "{{participant}}: 最初の回答",
+      "answered": "{{participant}}: ほかの参加者への返答",
+      "changed": "答えを変えた",
+      "kept": "答えを維持",
+      "edited": "{{participant}}がプランを変更しました",
+      "editRefused": "{{participant}}の変更は保存されませんでした。その間にプランが変わっていました",
+      "editRefusedHint": "変更する前に、プランを読み直す必要があります。",
+      "verified": "{{participant}}が変更後のプランを確認しました",
       "decided": "{{by}} が質問 {{question}} を決定しました",
-      "stopped": "{{by}} がラウンドを停止しました",
+      "stopped": "{{by}}が話し合いを止めました",
       "joined": "{{participant}} が評議会に参加しました",
       "left": "{{participant}} が評議会から退出しました",
       "warning": "{{participant}} の使用量が {{tokens}} トークンになり、警告の値を超えました",
-      "budget": "{{participant}} は {{tokens}} トークンで予算に達したため、これ以上発言しません",
+      "budget": "{{participant}}は {{tokens}} トークンで上限に達し、以後は答えません",
       "unanswered": "{{participant}} は回答しませんでした",
       "unansweredHint": "回答のないまま発言の番が終わりました。何が起きたかは会話で確認できます。"
     },
     "decide": {
-      "label": "決定",
+      "label": "自分の判断を書く",
       "text": "質問 {{question}} への判断",
-      "hint": "各参加者の立場と一緒に、計画の記録に残ります。",
-      "go": "判断を記録",
+      "hint": "各参加者の回答とともに、プランの記録に保存されます。",
+      "go": "判断を保存",
       "cancel": "キャンセル"
     },
     "problems": {
-      "busy": "この評議会でラウンドが進行中です。終わるまで待つか、停止してください。",
+      "busy": "まだ回答中です。終わるまで待つか、止めてください。",
       "refused": "評議会が拒否しました: {{detail}}"
     },
     "delete": {
@@ -281,10 +300,17 @@
       "title": "「{{title}}」を削除しますか？",
       "titleMany": "{{number}} 件の評議会を削除しますか？",
       "body": "評議会と参加者の会話が削除されます。計画と、そこで決まったことは残ります。元に戻せません。",
-      "stopFirst": "削除する前に、進行中のラウンドを停止してください。"
+      "stopFirst": "まだ回答中です。止めてから削除してください。"
     },
     "planGone": "計画「{{title}}」はもう待機中ではありません。開始、移動、または削除されました。議論は残りますが、判断を計画の記録に加えることはできません。",
-    "gone": "このプロジェクトに、このアドレスの計画の評議会はありません。削除された可能性があります。"
+    "gone": "このプロジェクトに、このアドレスの計画の評議会はありません。削除された可能性があります。",
+    "actionsAbout": {
+      "ask": "あなたの質問や依頼に答えます。",
+      "challenge": "間違い、抜け、根拠のない点を探します。",
+      "verify": "各参加者がプランとプロジェクトのファイルに照らして個別に確かめます。",
+      "compare": "回答の一致点と違い、どれが正しいかを述べます。",
+      "apply": "プランを変更する参加者が、合意した内容を書き込みます。"
+    }
   },
   "board": {
     "label": "提案ボード",
@@ -472,6 +498,7 @@
     "choose": {
       "title": "新しい計画を始める",
       "profile": "プロファイル",
+      "profileAbout": "シフトの進め方です。チェック、レシート、許可されることを決めます。",
       "contract": "計画の契約",
       "items": "計画の項目のテンプレート",
       "missing": "このプロファイルが指定するテンプレートはカタログにないため、計画では別のテンプレートを使います。",
@@ -479,6 +506,11 @@
     },
     "picks": "計画の契約 {{contract}} と計画の項目のテンプレート {{itemTemplate}} で始めてください。ns plan-new に --contract と --item-template として渡してください。",
     "pickedProfile": "プロファイルは {{profile}} です。ns plan-new に --profile として渡してください。",
+    "skills": {
+      "ask": "このシフトで使うスキルはありますか？",
+      "about": "シフトのエージェントが作業中に使えます。不要なら空のままにしてください。",
+      "message": "このシフトは、私が選んだスキルを使います。始める前に、`## Shift` の `- Main:` の行と、名前のある Builder それぞれの行に、次のとおり書いてください: `{{words}}`。"
+    },
     "agent": {
       "title": "エージェントと一緒に計画する",
       "about": "作りたいものを伝えてください。エージェントがプロジェクトを読み、必要なことを質問し、一緒に計画を書きます。",
@@ -492,16 +524,35 @@
     },
     "find": {
       "title": "エージェントに仕事を探してもらう",
-      "about": "用意されたシフトからこのプロジェクトに合うものを探し、指定した時間のシフトを組み立てます。始める前に、そのシフトを見せます。",
-      "ownProfile": "上で選んだものは計画に使います。このシフトはプロジェクト自身のプロファイルを使います。",
-      "sought": "探すもの",
-      "anything": "役立つことなら何でも",
-      "quality": "品質だけ",
+      "about": "時間数を指定してください。このプロジェクトに合う仕事を選び、始める前にシフトを見せます。",
+      "sought": "何に取り組みますか？",
+      "choice": {
+        "anything": {
+          "name": "エージェントに任せる",
+          "about": "機能、デザイン、速度、ドキュメント、品質など、プロジェクトに合う仕事を選びます。"
+        },
+        "quality": {
+          "name": "品質だけ",
+          "about": "今あるものを整えます。テスト、リント、カバレッジ、不要なコード、ドキュメント、依存関係、セキュリティが対象で、機能は追加しません。"
+        },
+        "ready": {
+          "name": "用意されたシフトから自分で選ぶ",
+          "about": "テストカバレッジの向上やアクセシビリティの修正など、仕事を一つ以上選びます。"
+        }
+      },
+      "ready": "用意されたシフト",
+      "search": "用意されたシフトを検索",
+      "unread": "用意されたシフトを読み込めませんでした。",
       "hours": "何時間分か",
+      "untilDone": "空のままにすると、すべて終わるまで作業します。",
       "go": "仕事を探す",
       "message": {
-        "anything": "Nightshift Hunt スキルを使い、このプロジェクトを改善してください。時間数: {{hours}}。始める前に、そのシフトを見せてください。",
-        "quality": "Nightshift Quality スキルを使い、このプロジェクトにたまった品質の問題を片付けてください。時間数: {{hours}}。始める前に、そのシフトを見せてください。"
+        "anything": "Nightshift Hunt スキルを使い、このプロジェクトを改善してください。",
+        "quality": "Nightshift Quality スキルを使い、このプロジェクトにたまった品質の問題を片付けてください。",
+        "ready": "Nightshift Hunt スキルを使い、次のカタログのエントリからこのプロジェクトのシフトを組み立ててください: {{keys}}。",
+        "hours": "時間数: {{hours}}。",
+        "profile": "プロファイルは {{profile}} です。シフトのフォルダーができたら、始める前に、そのシフトに対して ns set-rule plan.profile {{profile}} --scope shift を実行してください。",
+        "show": "始める前に、そのシフトを見せてください。"
       }
     }
   },
@@ -1762,7 +1813,6 @@
       "host-grant": "エージェントが許す範囲",
       "host-default": "エージェント自身の設定"
     },
-    "more": "その他の設定",
     "ended": "このシフトは終了しました。これらは当時有効だった設定で、もう変わりません。",
     "profileDecides": "これはプロジェクトのプロファイルが決めます。変えるには別のプロファイルを選んでください。",
     "profileAdds": "プロジェクトのプロファイルが {{value}} を加えます。シフトは両方に従います。",
@@ -1824,7 +1874,10 @@
       },
       "pickPath": "ディスクから選ぶ: {{name}}"
     },
-    "shown": "設定"
+    "shown": "設定",
+    "first": "よく変えるもの",
+    "rest": "その他、テーマごと",
+    "changed_other": "{{count}} 件変更"
   },
   "historyRules": {
     "title": "使用中のルール",

@@ -1,0 +1,32 @@
+/* A way to begin, as a card: its mark, then what it is. The chosen one takes the app's colour. */
+.way {
+  display: flex;
+  gap: var(--mantine-spacing-sm);
+  align-items: flex-start;
+  height: 100%;
+  padding: var(--mantine-spacing-md);
+  text-align: start;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+
+.way:hover {
+  border-color: var(--mantine-primary-color-filled);
+}
+
+.way[data-checked] {
+  background: var(--mantine-primary-color-light);
+  border-color: var(--mantine-primary-color-filled);
+}
+
+/* What the shift may do is there to be read, so it stands apart from what is asked. */
+.may {
+  padding: var(--mantine-spacing-md);
+  background: var(--mantine-color-default-hover);
+  border-radius: var(--mantine-radius-md);
+}
+
+.may:empty {
+  display: none;
+}

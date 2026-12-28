@@ -22,13 +22,13 @@ const DETAIL: CouncilDetail = {
     context: "changes",
     independentFirst: true,
     turns: [],
-    pace: "sequential",
+    pace: "together",
     autonomy: "collaborative",
     ownerDecides: ["architecture"],
     editing: { mode: "one", editors: [] },
     verifying: { mode: "others", count: 1, verifiers: [] },
     warnAtTokens: null,
-    budgetTokens: 5000,
+    budgetTokens: null,
   },
   participants: [],
   entries: [],
@@ -65,7 +65,7 @@ describe("starting a planning council from the plan", () => {
         posts.push({ url, body });
         return json(DETAIL, 201);
       }
-      if (url.startsWith("/api/councils")) return json({ councils: [summaryOf("c1", "alpha", "Which store"), summaryOf("c2", "beta", "Another plan's council")] });
+      if (url.startsWith("/api/councils")) return json({ councils: [summaryOf("c1", "alpha", "Which store"), summaryOf("c2", "beta", "Another plan's council")], defaults: DETAIL.settings });
       if (url === "/api/projects") return json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
       if (url === "/api/agents") return json(overviewOf(["claude", "codex"]));
       if (url === "/api/agents/claude") return json(agentOf("claude", ["opus"]));
@@ -92,15 +92,15 @@ describe("starting a planning council from the plan", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Start a council" }));
     const dialog = await screen.findByTestId("start-council");
     await waitFor(async () => { await pick("Agent and model of participant 1", "claude · opus"); });
-    await userEvent.type(within(dialog).getByRole("textbox", { name: "Label of participant 1" }), "Ana");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Add a participant" }));
+    await userEvent.type(within(dialog).getByRole("textbox", { name: "Name of participant 1" }), "Ana");
     await pick("Agent and model of participant 2", "claude · opus");
     await userEvent.click(within(dialog).getByRole("button", { name: "Add a participant" }));
     await pick("Agent and model of participant 3", "codex · gpt-5");
-    await userEvent.type(within(dialog).getByRole("combobox", { name: "Groups of participant 3" }), "red{Enter}");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Change: Council settings" }));
-    await pick("Pace", "One after another");
-    const budget = within(dialog).getByRole("textbox", { name: /Budget in tokens/ });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Change: more options of participant 3" }));
+    await userEvent.type(await within(dialog).findByRole("combobox", { name: "Groups of participant 3" }), "red{Enter}");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Change: How the council works" }));
+    await pick("How many answer at a time", "One after another");
+    const budget = within(dialog).getByRole("textbox", { name: /Stop a participant at/ });
     await userEvent.type(budget, "5000");
     await userEvent.tab();
     await userEvent.click(within(dialog).getByRole("button", { name: "Start the council" }));

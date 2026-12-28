@@ -4,3 +4,45 @@
   padding-inline-start: var(--mantine-spacing-sm);
   border-inline-start: 2px solid var(--mantine-color-default-border);
 }
+
+/* Settings side by side where there is room, so each control stays close to its words. */
+.settings {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+  column-gap: var(--mantine-spacing-xl);
+}
+
+.setting {
+  min-width: 0;
+  padding-block: 4px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+
+  &[data-wide="true"] {
+    grid-column: 1 / -1;
+  }
+
+  /* One that counts because of the setting above it belongs to that setting's block. */
+  .under & {
+    border-bottom: 0;
+  }
+}
+
+.under .settings {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* The groups as cards; an open one takes the whole width. */
+.groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: var(--mantine-spacing-sm);
+  align-items: stretch;
+
+  & > * {
+    margin: 0;
+  }
+
+  & > [data-active] {
+    grid-column: 1 / -1;
+  }
+}

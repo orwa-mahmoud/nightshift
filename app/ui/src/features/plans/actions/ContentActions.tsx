@@ -1,13 +1,21 @@
-import { ACTION_KINDS } from "@contracts/catalog";
-import { nullableTextArgument, projectIdField, requiredTextArgument, textArgument, textListArgument } from "@shared/catalog/arguments";
+import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
+import type { SkillRef } from "@contracts/skills";
+import { isRecord, nullableTextArgument, projectIdField, requiredTextArgument, textArgument, textListArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useQueryClient } from "@tanstack/react-query";
-import { createPlan, readPlan } from "../api";
+import { createPlan, editPlan, readPlan } from "../api";
 import { PLAN_ACTIONS } from "../action-keys";
 import { ITEM, refOf } from "../item-ref";
 import { PLAN, REVISION, PARTS, partsOf, revisionOf } from "./plan-arguments";
 import { toldOf } from "./told";
 import { usePlanChanged, usePlanEdit } from "./use-plan-edits";
+
+/** The skills an argument names, each by its source and its key; none when it is left out. */
+const skillsArgument = (value: unknown): readonly SkillRef[] => {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || !value.every(isRecord)) throw new Error("skills must be a list, each with its source and key");
+  return value.map((skill) => ({ source: requiredTextArgument(skill, "source"), key: requiredTextArgument(skill, "key") }));
+};
 
 /** Starting and reading a plan, and changing its items, its gates and its contract. */
 export const ContentActions = () => {
@@ -21,7 +29,8 @@ export const ContentActions = () => {
         kind: ACTION_KINDS.write,
         description: "Start a new plan with a name and no items yet, on a plan contract, a plan item template and a profile from the catalogs; each left out is the one in use.",
         projectArgument: "projectId",
-        arguments: {
+        arguments: NO_ARGUMENTS,
+        jsonSchema: {
           type: "object",
           properties: {
             projectId: projectIdField(),
@@ -29,6 +38,7 @@ export const ContentActions = () => {
             contract: { type: "string", description: "The key of the plan contract it takes, from the plan-contracts catalog." },
             itemTemplate: { type: "string", description: "The key of the plan item template its items take, from the plan-items catalog." },
             profile: { type: "string", description: "The key of the profile its shift works on, from the profiles catalog." },
+            skills: { type: "array", items: { type: "object", properties: { source: { type: "string" }, key: { type: "string" } }, required: ["source", "key"], additionalProperties: false }, description: "The skills its shift's Coordinator works with." },
           },
           required: ["projectId", "name"],
           additionalProperties: false,
@@ -39,14 +49,20 @@ export const ContentActions = () => {
         const contract = nullableTextArgument(args.contract, "contract");
         const itemTemplate = nullableTextArgument(args.itemTemplate, "itemTemplate");
         const profile = nullableTextArgument(args.profile, "profile");
-        const { plan } = await createPlan(projectId, {
+        const skills = skillsArgument(args.skills);
+        const made = await createPlan(projectId, {
           name: requiredTextArgument(args, "name").trim(),
           ...(contract === null ? {} : { contract }),
           ...(itemTemplate === null ? {} : { itemTemplate }),
           ...(profile === null ? {} : { profile }),
         });
-        await changed(projectId);
-        return toldOf(projectId, plan);
+        try {
+          const { plan } = skills.length === 0 ? made : await editPlan(projectId, made.plan.key, { op: "team", coordinator: { ...made.plan.team.coordinator, skills: skills.map((skill) => ({ ...skill, on: true })) } });
+          return toldOf(projectId, plan);
+        } finally {
+          // The plan is there even when its skills could not be written on it.
+          await changed(projectId);
+        }
       },
     }),
     [client],

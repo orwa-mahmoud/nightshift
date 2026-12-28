@@ -4,7 +4,7 @@
 use serde_json::{json, Value};
 
 use nightshift_application::app::contract::{error, path_match, status, value};
-use nightshift_application::app::council::{CouncilError, Joining, Message, Renaming};
+use nightshift_application::app::council::{CouncilError, Councils, Joining, Message, Renaming};
 use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::council::{context_of, Action, Context};
 
@@ -189,7 +189,7 @@ pub fn route(shared: &Shared, call: &Call) -> Option<Answer> {
                 let project = nightshift_domain::url_text::query_value(call.url, "projectId");
                 Some(Answer::json(
                     status("ok"),
-                    &json!({ "councils": shared.councils.list(project.as_deref()) }),
+                    &json!({ "councils": shared.councils.list(project.as_deref()), "defaults": Councils::default_settings() }),
                 ))
             }
             "POST" => Some(start(shared, call)),

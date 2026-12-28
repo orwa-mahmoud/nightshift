@@ -13,19 +13,7 @@ import { HISTORY_RULES_SETTING } from "./history-rules";
 import { HistoryRules } from "./HistoryRules";
 import { useRuleWords } from "./rule-words";
 import type { SettingsPlace } from "./rules";
-import type { SettingsTree } from "./settings-tree";
-
-/** What stands for a kind of value nothing sets: off, or no words. */
-const emptyOf = (value: unknown): unknown => {
-  if (typeof value === "boolean") return false;
-  return typeof value === "string" ? "" : null;
-};
-
-/** Whether a file writes the value that would stand anyway: nothing to mark, and nothing to go back to. */
-const standsAnyway = (value: unknown, otherwise: unknown): boolean => {
-  if ((value ?? null) === null) return (otherwise ?? null) === null || otherwise === "";
-  return JSON.stringify(value) === JSON.stringify(otherwise ?? emptyOf(value));
-};
+import { type SettingsTree, standsAnyway } from "./settings-tree";
 
 /** The choice that has to be made before a setting counts, in one line. */
 const NeedLine = ({ tree, setting }: Readonly<{ tree: SettingsTree; setting: RuleSetting }>) => {

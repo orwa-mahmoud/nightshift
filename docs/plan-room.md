@@ -43,10 +43,11 @@ stops there. The plan waits for your review, and it can be started at any time.
 
 ## Skills for a planning conversation
 
-**Plans → New plan** in the app starts a planning conversation with an agent. The window, and the light bulb
-beside the message box once you are talking, choose the skills it works with: add any of
-[your skills](characters.md#skills), or **Import** one you do not have here yet. They work with every agent, beside
-what the plan room asks.
+**Plans → New plan** in the app asks for the skills of the shift, whichever way you begin: add any of
+[your skills](characters.md#skills), or **Import** one you do not have here yet. They are written on the plan's
+`- Main:` line, so the shift's Coordinator has them while it works. An agent you plan with has them in the
+conversation too, and the light bulb beside the message box changes the ones of that conversation alone. They
+work with every agent, beside what the plan room asks.
 
 The agent gets each skill's instructions with your next message, and is told when you take one off. Where
 a skill says to write a plan of its own, to commit or to build, the agent writes what you agreed into the Nightshift
@@ -78,6 +79,21 @@ option again only with new evidence, named next to the original reason.
 Before the first approach for a question, the agent searches what earlier shifts and plans of the project
 decided, tried and rejected on it, the condensed history included, reads only what touches the question, and
 tells you what it found.
+
+## Ask several models about a plan
+
+On a plan's page, **Plan together → Start a council** puts the same question to several agents. Pick an agent and
+a model for each participant, and give each a name, a character or a group if you like. Every participant has its
+own conversation, which you can open.
+
+They first answer alone, so nobody follows the first voice. Then each reads what the others said and keeps or
+changes its answer. **How the council works** sets how long they discuss, whether they answer together or in turn,
+which decisions they must leave to you, who may change the plan and who checks the change, and how many tokens a
+participant may use.
+
+Under each message you choose what they do with it: answer, find problems, check the facts, compare the
+answers, or change the plan. It goes to everyone, or to those you name with `@`. **Write my decision** keeps what
+you decided beside the answers, and the participants work from it afterwards.
 
 ## Stress-test the plan
 

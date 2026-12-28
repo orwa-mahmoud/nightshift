@@ -20,6 +20,21 @@ export interface SettingsTree {
   readonly chainOf: (setting: RuleSetting) => readonly RuleSetting[];
 }
 
+/** What stands for a kind of value nothing sets: off, or no words. */
+const emptyOf = (value: unknown): unknown => {
+  if (typeof value === "boolean") return false;
+  return typeof value === "string" ? "" : null;
+};
+
+/** Whether a file writes the value that would stand anyway: nothing to mark, and nothing to go back to. */
+export const standsAnyway = (value: unknown, otherwise: unknown): boolean => {
+  if ((value ?? null) === null) return (otherwise ?? null) === null || otherwise === "";
+  return JSON.stringify(value) === JSON.stringify(otherwise ?? emptyOf(value));
+};
+
+/** Whether the project's own settings change a setting from what Nightshift ships. */
+export const isChangedByProject = ({ source, value, builtIn }: RuleSetting): boolean => source === "project" && !standsAnyway(value, builtIn);
+
 /** One spelling for each value, so two that say the same compare equal. */
 const spelled = (value: unknown): string => JSON.stringify(value ?? null);
 

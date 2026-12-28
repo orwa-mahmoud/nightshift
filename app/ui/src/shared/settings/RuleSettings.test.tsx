@@ -74,7 +74,7 @@ describe("the settings of one place", () => {
     vi.unstubAllGlobals();
   });
 
-  it("shows the first ones, a setting only while the choice it counts with is made, and the rest on demand", async () => {
+  it("shows the first ones, a setting only while the choice it counts with is made, and the rest in their groups", async () => {
     let chosen = ON;
     const answer = () => settingsAnswer([ruleSetting("shift.commit"), cadence("", chosen), checks(chosen), ruleSetting("archive.auto")], { first: ["shift.verificationProfile", "shift.commit"] });
     const sent = serveChanges(answer, (change) => { if ("value" in change && typeof change.value === "string") chosen = change.value; });
@@ -87,7 +87,6 @@ describe("the settings of one place", () => {
     await waitFor(() => { expect(names()).toEqual(["shift.verificationProfile", "shift.verificationEvery", "shift.commit"]); });
     expect(sent).toEqual([{ name: "shift.verificationProfile", value: "custom" }]);
 
-    fireEvent.click(screen.getByRole("button", { name: "More settings" }));
     fireEvent.click(await screen.findByRole("button", { name: /Archive and history/ }));
     await waitFor(() => { expect(names()).toContain("archive.auto"); });
   });
@@ -142,7 +141,6 @@ describe("a worker's tools in the settings", () => {
   const agentsGroupFor = async (hosts: readonly string[]) => {
     const sent = serveChanges(() => settingsAnswer(TOOL_SELECTION, { first: [], hostsWithoutToolSelection: hosts }));
     renderWithProviders(<RuleSettings projectId="p1" place={PROJECT_SETTINGS} />);
-    fireEvent.click(await screen.findByRole("button", { name: "More settings" }));
     fireEvent.click(await screen.findByRole("button", { name: /Agents and schedules/ }));
     await waitFor(() => { expect(names()).toEqual(TOOL_SELECTION.map(({ name }) => name)); });
     return sent;

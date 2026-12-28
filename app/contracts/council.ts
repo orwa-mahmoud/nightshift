@@ -189,6 +189,12 @@ export interface CouncilDecisionRequest {
   readonly text: string;
 }
 
+/** What the list answers: the councils, and the settings one starts with where its start names none. */
+export interface CouncilList {
+  readonly councils: readonly CouncilSummary[];
+  readonly defaults: CouncilSettings;
+}
+
 export const COUNCIL_PATHS = {
   councils: "/api/councils",
   /** GET a council, PATCH its settings, DELETE it with its participants' conversations. */

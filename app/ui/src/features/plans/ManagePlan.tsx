@@ -41,7 +41,7 @@ const NameDialog = ({ projectId, plan, op, onClose }: Readonly<{ projectId: stri
 };
 
 /** Deletes the plan after naming its open items, which become drafts unless the person says otherwise. */
-const DeleteDialog = ({ projectId, plan, onClose }: Readonly<{ projectId: string; plan: Plan; onClose: () => void }>) => {
+export const DeleteDialog = ({ projectId, plan, onClose }: Readonly<{ projectId: string; plan: Plan; onClose: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { t: tCommon } = useTranslation();
   const open = plan.items.filter((item) => item.state === ITEM_STATES.open);
