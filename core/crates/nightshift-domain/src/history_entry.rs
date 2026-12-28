@@ -3,6 +3,8 @@
 
 use std::fmt::Write as _;
 
+use crate::sharing::links;
+
 /// What a field reads when the records do not hold it.
 pub const UNAVAILABLE: &str = "unavailable";
 
@@ -97,7 +99,8 @@ pub fn names_folder(text: &str, folder: &str) -> bool {
 }
 
 /// Whether `index` already holds an entry for `folder`: its heading, its evidence, or a link in
-/// that entry names the folder. A condensed-history section is no entry.
+/// that entry names the folder. Its other words, a date in a sentence among them, name no folder, and
+/// a condensed-history section is no entry.
 #[must_use]
 pub fn covers(index: &str, folder: &str) -> bool {
     let mut parts = index.split("\n## ");
@@ -108,7 +111,11 @@ pub fn covers(index: &str, folder: &str) -> bool {
         if head == "Condensed history" || head.starts_with("Condensed history ") {
             continue;
         }
-        if names_folder(part, folder) {
+        let evidence = part.lines().filter(|line| line.starts_with("evidence:"));
+        if names_folder(head, folder)
+            || evidence.into_iter().any(|line| names_folder(line, folder))
+            || links(part).iter().any(|link| names_folder(link, folder))
+        {
             return true;
         }
     }
@@ -201,6 +208,16 @@ mod tests {
         assert!(covers(index, "2026-09-24"));
         assert!(!covers(index, "2026-12-26"));
         assert!(!covers(index, "2026-12-26-one-shift-2"));
+    }
+
+    #[test]
+    fn a_link_covers_a_folder_and_a_date_in_a_sentence_does_not() {
+        let index = "# Archived shifts\n\n## night — Night (0.1.0)\n\nevidence: night/\nearlier: [first](2026-12-14/)\nrecord gaps: kept the 2026-12-16 rule\n";
+        assert!(covers(index, "2026-12-14"));
+        assert!(!covers(index, "2026-12-16"));
+        assert!(
+            append(index, "2026-12-16", "## 2026-12-16 — Day (0.1.0)").contains("## 2026-12-16")
+        );
     }
 
     #[test]
