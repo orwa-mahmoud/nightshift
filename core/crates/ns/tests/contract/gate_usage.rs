@@ -324,3 +324,32 @@ fn unhooked_items_are_read_back_as_the_shell_reads_them() {
         "the shell closed both spans: {marks}"
     );
 }
+
+#[test]
+fn an_agent_no_hook_recorded_is_named_in_the_work_it_did() {
+    for (model, named) in [
+        ("", "host=codex/-"),
+        ("model=gpt-6.3-astra\n", "host=codex/gpt-6.3-astra"),
+    ] {
+        let f = Fixture::new("gate-usage-unrecorded-agent");
+        site(&f);
+        let run = "shifts/night-builder-aa11/runtime";
+        f.file(
+            &format!("{run}/agent"),
+            &format!("parent=night\nitem=aa11\nhost=codex\n{model}"),
+        );
+        f.file(
+            &format!("{run}/usage/marks.tsv"),
+            "1798437167\tarm\t\t\t\tb3d370fc9a5f5deb\n1798437534\t1. One.\t\tswitch\t\n",
+        );
+        let agent =
+            Site::open(&f.project, Some("night-builder-aa11".to_owned())).expect("the site");
+        gate_usage::session_row(&agent, "1. One.", "switched-away");
+        let receipt = std::fs::read_to_string(
+            f.project
+                .join(".nightshift/shifts/night/receipts/01-one-aa11.md"),
+        )
+        .expect("the receipt");
+        assert!(receipt.contains(named), "{named} in {receipt}");
+    }
+}

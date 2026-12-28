@@ -94,6 +94,20 @@ fn bound_hosts(site: &Site) -> (String, String) {
     (format!("{host}/{model}"), source)
 }
 
+/// The host and model an agent was started on, for one whose conversation no hook recorded; empty
+/// for a run that is no agent.
+fn started_on(site: &Site) -> String {
+    let run = site.selected_shift().unwrap_or_default();
+    if !crate::agents::is_agent(site) {
+        return String::new();
+    }
+    let seat = crate::agents::seat(site, &run);
+    if seat.host.is_empty() {
+        return String::new();
+    }
+    format!("{}/{}", seat.host, seat.model.as_deref().unwrap_or("-"))
+}
+
 fn span(site: &Site) -> Option<Span> {
     let last = usage::last_item(site)?;
     let mut cells = last.split('\t');
@@ -131,10 +145,14 @@ fn span_figures(
 ) -> (String, String) {
     let mut hosts = span_hosts(earlier, later);
     let mut source = hosts.clone();
-    if hosts.is_empty() && records::session_present(site) {
-        (hosts, source) = bound_hosts(site);
-        if source.is_empty() {
-            fields.clear();
+    if hosts.is_empty() {
+        if records::session_present(site) {
+            (hosts, source) = bound_hosts(site);
+            if source.is_empty() {
+                fields.clear();
+            }
+        } else {
+            hosts = started_on(site);
         }
     }
     if !format!("{earlier}{later}").is_empty() && (!source.is_empty() || hosts.is_empty()) {
