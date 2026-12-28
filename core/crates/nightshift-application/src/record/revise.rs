@@ -13,6 +13,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use crate::project::state_dir::is_plain_file;
+use crate::system::clock;
 use crate::system::open_files::patiently;
 use crate::system::process::{pid_alive, Alive};
 
@@ -23,8 +24,14 @@ const NEXT: &str = "next";
 /// What another writer put at the record's name in between.
 const MEANWHILE: &str = "meanwhile";
 
-/// How long a writer that had opened the record before it was set aside has to finish its line.
+/// How long a writer that had opened the record before it was set aside has to finish its line, at
+/// least and at most.
 const LINGER: Duration = Duration::from_millis(25);
+const LINGER_AT_MOST: Duration = Duration::from_secs(1);
+/// On a busy computer that writer is as slow as this one, so it gets this many times what the change
+/// itself took.
+const AS_SLOW: u32 = 40;
+
 /// How often another writer may take the record's name before this one gives up.
 const TRIES: u8 = 50;
 
@@ -159,10 +166,10 @@ fn place(
 }
 
 /// Give the writers that had one of `asides` open the time to finish, add what they wrote to the
-/// record at `path`, and remove what was set aside. Only a page gets lines added to it.
-fn settle(path: &Path, mut asides: Vec<Aside>) -> io::Result<()> {
+/// record at `path`, and remove what was set aside. The change `took` that long so far. Only a page gets lines added to it.
+fn settle(path: &Path, mut asides: Vec<Aside>, took: Duration) -> io::Result<()> {
     if path.extension().is_some_and(|x| x == "md") {
-        crate::system::clock::sleep(LINGER);
+        clock::sleep((took * AS_SLOW).clamp(LINGER, LINGER_AT_MOST));
     }
     let mut late = Vec::new();
     for aside in &mut asides {
@@ -200,6 +207,7 @@ pub fn revise(path: &Path, seen: &[u8], now: Option<&[u8]>) -> io::Result<Revise
         ));
     }
     let _held = IN_TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let began = clock::instant();
     let was = beside(path, WAS)?;
     fs::write(beside(path, NEXT)?, b"")?;
     patiently(|| fs::rename(path, &was))?;
@@ -223,7 +231,7 @@ pub fn revise(path: &Path, seen: &[u8], now: Option<&[u8]>) -> io::Result<Revise
         place(path, old.clone(), &old, &mut asides)?;
         Revised::Changed
     };
-    settle(path, asides)?;
+    settle(path, asides, clock::since(began))?;
     Ok(revised)
 }
 
