@@ -25,7 +25,7 @@
       "root": 0,
       "path": ".home/.config/nightshift/hooks-seen",
       "bytes": {
-        "text": "claude\t0.68.0\n"
+        "text": "claude\t<plugin-version>\n"
       }
     }
   ]
