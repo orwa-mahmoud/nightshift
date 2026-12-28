@@ -232,9 +232,8 @@ export const DelegationsPage = () => {
   };
   return (
     <Stack gap="lg">
-      <PageHeading name={t("title")} trail={trail} />
+      <PageHeading name={t("title")} trail={trail} info={t("intro")} />
       <PagePrimary label={t("actions.grantNew")} onClick={() => { setEditing({ kind: "grant" }); }} />
-      <Text size="sm">{t("intro")}</Text>
       <QueryState isPending={delegations.isPending} error={delegations.error} hasData={list !== undefined} onRetry={() => void delegations.refetch()}>
         {list !== undefined &&
           (rows.length === 0 ? (

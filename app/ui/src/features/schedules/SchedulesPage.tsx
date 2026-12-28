@@ -54,7 +54,7 @@ export const SchedulesPage = () => {
   const opened = list.find((schedule) => scheduleKeyOf(schedule) === openKey) ?? null;
   return (
     <Stack gap="lg">
-      <PageHeading name={t("table")} />
+      <PageHeading name={t("table")} info={t("onlyWhileOpen")} />
       <InPageBar slot="sections">
         <ViewSwitch inBar label={t("table")} value={view} onChange={show} options={VIEWS.map((value) => ({ value, label: t(`tabs.${value}`), icon: value === "runs" ? <IconHistory size={16} /> : <IconCalendarRepeat size={16} /> }))} />
       </InPageBar>
@@ -69,9 +69,6 @@ export const SchedulesPage = () => {
           ))}
         </Alert>
       )}
-      <Text size="sm" c="dimmed">
-        {t("onlyWhileOpen")}
-      </Text>
       {view === "runs" && <EveryRun whereOf={projectName} onOpen={setOpenKey} />}
       {view === "schedules" && (
       <QueryState isPending={schedules.isPending} error={schedules.error} hasData={schedules.data !== undefined} onRetry={() => void schedules.refetch()}>

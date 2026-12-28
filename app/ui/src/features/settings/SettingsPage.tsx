@@ -15,7 +15,7 @@ import {
 } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
 import { LANGUAGES } from "@core/languages";
-import { Button, FileButton, Group, Radio, SegmentedControl, Select, Stack, Text, Title } from "@mantine/core";
+import { Button, FileButton, Group, Radio, SegmentedControl, Select, Stack, Title } from "@mantine/core";
 import { errorCodeOf } from "@shared/api/client";
 import { useClick } from "@shared/catalog/use-click";
 import { useRemoveBackground, useAskBefore, useSetBackground, useSettings } from "@shared/settings/use-settings";
@@ -101,12 +101,9 @@ const FoundGroups = memo(function FoundGroups({ parts, problem, group, search }:
       <div className={classes.groups} data-searching={searching}>
         {Object.values(GROUPS).filter((each) => searching || each === group).map((each) => (
           <section key={each} className={classes.group} aria-label={t(`groups.${each}.name`)} data-testid="settings-group" data-group={each}>
-            <div>
-              <Title order={2} size="h4">
-                {t(`groups.${each}.name`)}
-              </Title>
-              <Text size="sm">{t(`groups.${each}.about`)}</Text>
-            </div>
+            <Title order={2} size="h4">
+              {t(`groups.${each}.name`)}
+            </Title>
             <Stack gap="lg">
               {/* A group still waiting for its words leaves the field and the others on show. */}
               <Suspense fallback={null}>{parts[each]}</Suspense>
@@ -136,6 +133,7 @@ const SearchedGroups = (groups: GroupsProps) => {
   const found = useDeferredValue(search);
   return (
     <>
+      <PageHeading name={t("title")} info={t(`groups.${group}.about`)} />
       <InPageBar slot="search">
         <SearchField label={t("search.label")} value={search} onChange={setSearch} />
       </InPageBar>
@@ -329,7 +327,6 @@ export const SettingsPage = () => {
     <QueryState isPending={settings.isPending} error={settings.error} hasData={settings.data !== undefined} onRetry={() => void settings.refetch()}>
       {parts !== null && (
         <div className={classes.layout}>
-          <PageHeading name={t("title")} />
           <SearchedGroups parts={parts} problem={callProblem} />
         </div>
       )}

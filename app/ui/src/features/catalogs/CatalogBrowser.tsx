@@ -1,6 +1,6 @@
 import { type Catalog, type CatalogEntry, CATALOG_ACTIONS, PROFILES_CATALOG } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
-import { Menu, Stack, Text } from "@mantine/core";
+import { Menu, Stack } from "@mantine/core";
 import { useCatalogChange } from "@shared/catalogs/api";
 import type { EntryDraft } from "@shared/catalogs/EntryForm";
 import { Problems } from "@shared/catalogs/Problems";
@@ -8,7 +8,6 @@ import { profilePath } from "@shared/catalogs/profile-path";
 import { Refusal } from "@shared/catalogs/Refusal";
 import { type CatalogPlace, DEFAULT_SCOPE, scopesFor } from "@shared/catalogs/scopes";
 import { useCatalogActions } from "@shared/catalogs/use-catalog-actions";
-import { isCatalogName } from "@shared/catalogs/words";
 import { YourFolders } from "@shared/catalogs/YourFolders";
 import { type RecordEntry, RecordReader, READER_SURFACES } from "@shared/records/RecordReader";
 import { ConfirmDialog } from "@shared/ui/ConfirmButton";
@@ -189,7 +188,6 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
         catalog !== undefined &&
         root !== null && (
           <Stack gap="lg" data-testid="catalog-tree" data-catalog={catalog.name}>
-            {isCatalogName(catalog.name) && <Text size="sm">{t(`about.${catalog.name}`)}</Text>}
             <YourFolders catalog={catalog.name} projectId={chosen.projectId} project={<ProjectSelect label={t("dialog.project")} chosen={chosen} />} />
             <Problems problems={catalog.problems} onOpen={(key) => { openNow({ catalog: catalog.name, key }); }} />
             {root.entries.length === 0 && root.folders.length === 0 ? (

@@ -371,14 +371,19 @@
     "noTime": "記録なし",
     "noAgent": "まだどのエージェントも作業していません。",
     "noAgentRecorded": "エージェントの作業記録はありません。",
-    "startToFinish": "開始から終了まで"
+    "startToFinish": "開始から終了まで",
+    "agent": "エージェント"
   },
-  "meta": {
-    "decisions_other": "{{count}} 件中 {{answered}} 件の判断に回答済み",
+  "facts": {
+    "when": "期間",
     "branch": "ブランチ",
     "branchDefault": "既定の名前",
-    "watchman": "監視役が付いています: {{agent}} が止まると再開し、{{minutes}} 分ごとに確認します",
-    "watchmanOff": "監視役は設定でオフになっています"
+    "watchman": "監視役",
+    "watchmanOn": "オン、{{minutes}} 分ごとに確認",
+    "watchmanDoes": "{{agent}} が止まると再開します",
+    "watchmanOff": "設定でオフ",
+    "answered": "{{total}} 件中 {{answered}} 件に回答済み",
+    "noDate": "日付の記録なし"
   },
   "tabs": {
     "timeline": "タイムライン",

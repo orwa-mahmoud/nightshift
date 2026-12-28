@@ -1,6 +1,7 @@
 import type { Catalog, CatalogEntry, CatalogScope, CatalogSource } from "@contracts/catalogs";
 import { CATALOG_SCOPES, CATALOG_SOURCES } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
+import { classNames } from "@core/class-names";
 import { REMOVES } from "@core/theme";
 import { ActionIcon, Badge, Button, Group, Menu, Paper, Stack, Text, ThemeIcon, Title, UnstyledButton } from "@mantine/core";
 import { hidingKey, hidingStep } from "@shared/catalogs/hiding";
@@ -8,6 +9,7 @@ import { SourceBadge } from "@shared/catalogs/SourceBadge";
 import { COLOUR_FACT, isFactChoice, useFactWords } from "@shared/catalogs/words";
 import { InlineText } from "@shared/markdown/InlineText";
 import { OpenArrow } from "@shared/ui/reading-arrows";
+import surfaces from "@shared/ui/surfaces.module.css";
 import { IconArrowDown, IconArrowUp, IconClipboardPlus, IconDots, IconFolder } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import classes from "./catalogs.module.css";
@@ -144,7 +146,7 @@ const FolderSection = ({ catalog, node, depth, sort, folded, onToggle, onOpen, o
   const ask = (made: Ask) => { onAsk(catalog.name, made); };
   return (
     <section className={classes.folder} data-depth={depth} data-testid="catalog-folder" data-key={node.key}>
-      <Group gap="xs" wrap="nowrap" className={classes.folderHead}>
+      <Group gap="xs" wrap="nowrap" className={classNames(classes.folderHead, surfaces.glass)}>
         <UnstyledButton onClick={() => { onToggle(node.key); }} aria-expanded={open} className={classes.folderToggle} data-testid="folder-toggle">
           <Group gap="xs" wrap="nowrap">
             <OpenArrow open={open} size={ICON} />

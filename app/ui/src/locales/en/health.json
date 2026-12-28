@@ -50,7 +50,6 @@
     "templates": "Its templates",
     "versions": "Versions"
   },
-  "counts": "Broken: {{broken}} · Need attention: {{attention}} · Working: {{works}}",
   "allWorks": "Everything checked works.",
   "ofComputer": "Agents on this computer ({{count}})",
   "ofComputerHint": "The same in every project. The Health page shows them for all projects at once.",

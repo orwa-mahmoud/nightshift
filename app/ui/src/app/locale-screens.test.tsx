@@ -155,7 +155,7 @@ const SCREENS: readonly {
   { name: "decisions", pattern: "/decisions", entry: "/decisions", element: <DecisionsPage />, namespace: "decisions", key: "empty", english: "When only you can answer a question, the shift goes on with a default and leaves the question here." },
   { name: "usage", pattern: "/usage", entry: "/usage", element: <UsagePage />, namespace: "usage", key: "board.projects", english: "Working time by project" },
   { name: "agents", pattern: "/agents", entry: "/agents", element: <AgentsPage />, namespace: "agents", key: "table", english: "Agents" },
-  { name: "schedules", pattern: "/schedules", entry: "/schedules", element: <SchedulesPage />, namespace: "schedules", key: "onlyWhileOpen", english: "Schedules run only while this app is running. A time that passes while it is closed is recorded as missed." },
+  { name: "schedules", pattern: "/schedules", entry: "/schedules", element: <SchedulesPage />, namespace: "schedules", key: "emptyTitle", english: "Set it once, let it run" },
   { name: "sessions", pattern: "/sessions", entry: "/sessions", element: <SessionsPage />, namespace: "chat", key: "noSessions", english: "No conversations yet." },
   { name: "session", pattern: "/sessions/:sessionId", entry: "/sessions/s1", element: <SessionPage />, namespace: "chat", key: "placeholder", english: "Write a message", role: "textbox" },
   { name: "session window", pattern: "/window/sessions/:sessionId", entry: "/window/sessions/s1", element: <SessionWindow />, namespace: "chat", key: "placeholder", english: "Write a message", role: "textbox" },

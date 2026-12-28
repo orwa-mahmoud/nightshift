@@ -374,15 +374,19 @@
     "noTime": "दर्ज नहीं",
     "noAgent": "अभी तक किसी एजेंट ने इस पर काम नहीं किया।",
     "noAgentRecorded": "किसी एजेंट का काम दर्ज नहीं है।",
-    "startToFinish": "शुरू से अंत तक"
+    "startToFinish": "शुरू से अंत तक",
+    "agent": "एजेंट"
   },
-  "meta": {
-    "decisions_one": "{{count}} में से {{answered}} निर्णय का जवाब दिया गया",
-    "decisions_other": "{{count}} में से {{answered}} निर्णयों का जवाब दिया गया",
+  "facts": {
+    "when": "समय",
     "branch": "ब्रांच",
     "branchDefault": "डिफ़ॉल्ट नाम",
-    "watchman": "पहरेदार चालू है: {{agent}} रुक जाए तो उसे फिर शुरू करता है, और हर {{minutes}} मिनट पर देखता है",
-    "watchmanOff": "पहरेदार सेटिंग में बंद है"
+    "watchman": "पहरेदार",
+    "watchmanOn": "चालू, हर {{minutes}} मिनट पर देखता है",
+    "watchmanDoes": "{{agent}} रुक जाए तो उसे फिर शुरू करता है",
+    "watchmanOff": "सेटिंग में बंद है",
+    "answered": "{{total}} में से {{answered}} का जवाब दिया गया",
+    "noDate": "तारीख़ दर्ज नहीं"
   },
   "tabs": {
     "timeline": "टाइमलाइन",

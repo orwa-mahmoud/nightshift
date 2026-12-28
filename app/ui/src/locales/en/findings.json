@@ -1,6 +1,5 @@
 {
   "table": "Open findings",
-  "about": "Things shifts noticed and did not fix. Close the ones that are settled, or keep one for later as a draft.",
   "emptyTitle": "No loose ends",
   "empty": "When a shift notices something it does not fix, it leaves it here for you.",
   "project": "Carried over from a finished shift",

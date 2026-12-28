@@ -33,13 +33,11 @@ import { FloorButton } from "./FloorButton";
 import { ArchiveShift } from "./ArchiveShift";
 import { PausedShift } from "./PausedShift";
 import { PauseHistory } from "./PauseHistory";
-import { AgentLine } from "./AgentLine";
 import { StandingBadge } from "./shift-list";
 import { isOver } from "@shared/shifts/standing";
 import { WaitingChanges } from "./WaitingChanges";
 import { ShiftGone } from "./ShiftGone";
 import { ShiftHero } from "./ShiftHero";
-import { ShiftMeta } from "./ShiftMeta";
 import { ShiftActions } from "./shift-panels";
 import { type LogRecord, LogReader } from "./shift-records";
 import { ITEM_TABS, itemOfDecisions, type OpensItem } from "./item-records";
@@ -186,10 +184,8 @@ export const ShiftPage = () => {
             }
           />
           <NamedRecordGone letGo={letGo} />
-          <AgentLine projectId={projectId} agent={data} />
-          <ShiftMeta shift={data} pace={pace} />
           <FloorButton onClick={() => void navigate(floorPath)} />
-          <ShiftHero shift={data} pace={pace} work={work} cast={cast} />
+          <ShiftHero projectId={projectId} shift={data} pace={pace} work={work} cast={cast} />
           <div className={layout.split}>
             {/* What holds the shift until the person acts. */}
             <div className={layout.needs}>

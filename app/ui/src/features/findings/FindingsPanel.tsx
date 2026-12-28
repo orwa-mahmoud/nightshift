@@ -124,25 +124,20 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
   return (
     <Stack gap="md">
       <NamedRecordGone letGo={letGo} />
-      <Group justify="space-between" gap="xs" mih={32}>
-        <Text size="sm" c="dimmed">
-          {t("about")}
-        </Text>
-        {picked.length > 0 && (
-          <Group gap="xs" data-testid="picked">
-            <Text size="sm">{t("pick.count", { number: picked.length })}</Text>
-            <Button size="compact-sm" variant="subtle" onClick={() => { setChosen([]); }}>
-              {t("pick.clear")}
-            </Button>
-            <Button size="compact-sm" variant="light" leftSection={<IconClockPause size={14} />} loading={pending} onClick={() => { keep(picked.map((finding) => finding.id)); }}>
-              {t("actions.keep")}
-            </Button>
-            <Button size="compact-sm" color="teal" leftSection={<IconCheck size={14} />} onClick={() => { setClosing(picked); }}>
-              {t("actions.close")}
-            </Button>
-          </Group>
-        )}
-      </Group>
+      {picked.length > 0 && (
+        <Group gap="xs" justify="flex-end" data-testid="picked">
+          <Text size="sm">{t("pick.count", { number: picked.length })}</Text>
+          <Button size="compact-sm" variant="subtle" onClick={() => { setChosen([]); }}>
+            {t("pick.clear")}
+          </Button>
+          <Button size="compact-sm" variant="light" leftSection={<IconClockPause size={14} />} loading={pending} onClick={() => { keep(picked.map((finding) => finding.id)); }}>
+            {t("actions.keep")}
+          </Button>
+          <Button size="compact-sm" color="teal" leftSection={<IconCheck size={14} />} onClick={() => { setClosing(picked); }}>
+            {t("actions.close")}
+          </Button>
+        </Group>
+      )}
       {kept > 0 && (
         <Alert color="teal" variant="light" role="status" withCloseButton onClose={() => { setKept(0); }}>
           {kept === 1 ? t("kept") : t("keptMany", { number: kept })}{" "}

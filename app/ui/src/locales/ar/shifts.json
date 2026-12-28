@@ -386,19 +386,19 @@
     "noTime": "غير مسجّل",
     "noAgent": "لم يعمل عليها أي وكيل بعد.",
     "noAgentRecorded": "لا يوجد عمل مسجّل لأي وكيل.",
-    "startToFinish": "من البداية إلى النهاية"
+    "startToFinish": "من البداية إلى النهاية",
+    "agent": "الوكيل"
   },
-  "meta": {
-    "decisions_zero": "لا قرارات",
-    "decisions_one": "أُجيب عن {{answered}} من قرار واحد",
-    "decisions_two": "أُجيب عن {{answered}} من قرارين",
-    "decisions_few": "أُجيب عن {{answered}} من {{count}} قرارات",
-    "decisions_many": "أُجيب عن {{answered}} من {{count}} قرارًا",
-    "decisions_other": "أُجيب عن {{answered}} من {{count}} قرار",
+  "facts": {
+    "when": "الوقت",
     "branch": "الفرع",
     "branchDefault": "الاسم الافتراضي",
-    "watchman": "الحارس يعمل: يعيد تشغيل {{agent}} إذا توقّف، ويتفقّده كل {{minutes}} د",
-    "watchmanOff": "الحارس متوقف في الإعدادات"
+    "watchman": "الحارس",
+    "watchmanOn": "يعمل، ويتفقّد كل {{minutes}} د",
+    "watchmanDoes": "يعيد تشغيل {{agent}} إذا توقّف",
+    "watchmanOff": "متوقف في الإعدادات",
+    "answered": "أُجيب عن {{answered}} من {{total}}",
+    "noDate": "التاريخ غير مسجّل"
   },
   "tabs": {
     "timeline": "الخط الزمني",

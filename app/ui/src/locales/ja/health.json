@@ -49,7 +49,6 @@
     "templates": "テンプレート",
     "versions": "バージョン"
   },
-  "counts": "問題 {{broken}} · 注意 {{attention}} · 正常 {{works}}",
   "allWorks": "チェックしたものはすべて正常です。",
   "ofComputer": "このコンピューターのエージェント（{{count}}）",
   "ofComputerHint": "どのプロジェクトでも同じです。「健全性」ページで、すべてのプロジェクト分をまとめて確認できます。",

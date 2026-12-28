@@ -371,14 +371,19 @@
     "noTime": "未记录",
     "noAgent": "还没有智能体处理过它。",
     "noAgentRecorded": "没有智能体的工作记录。",
-    "startToFinish": "从开始到结束"
+    "startToFinish": "从开始到结束",
+    "agent": "智能体"
   },
-  "meta": {
-    "decisions_other": "已回答 {{answered}}/{{count}} 个决定",
+  "facts": {
+    "when": "时间",
     "branch": "分支",
     "branchDefault": "默认名称",
-    "watchman": "看守已开启：{{agent}} 停止时会重新启动它，每 {{minutes}} 分钟检查一次",
-    "watchmanOff": "看守已在设置中关闭"
+    "watchman": "看守",
+    "watchmanOn": "已开启，每 {{minutes}} 分钟检查一次",
+    "watchmanDoes": "{{agent}} 停止时会重新启动它",
+    "watchmanOff": "已在设置中关闭",
+    "answered": "已回答 {{answered}}/{{total}}",
+    "noDate": "未记录日期"
   },
   "tabs": {
     "timeline": "时间线",

@@ -6,12 +6,14 @@ import { useFormat } from "@shared/format";
 import { Section } from "@shared/ui/Section";
 import { IconBolt } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
+import { AgentLine } from "./AgentLine";
 import { AgentsAtWork } from "./AgentsAtWork";
 import type { AtWork } from "./at-work";
 import { useAgentName } from "./floor/agent-name";
 import type { Cast } from "./floor/cast";
 import { useWorkerName } from "./floor/FloorGlance";
 import type { FloorWorker } from "./floor/replay";
+import { ShiftFacts } from "./ShiftFacts";
 import { neverWorked, type ShiftPace, workersOf } from "./shift-insights";
 import { isDoneUnrecorded } from "@shared/shifts/standing";
 import { countMoved } from "./moved-work";
@@ -56,8 +58,8 @@ const WorkingNow = ({ shift, work, cast }: Readonly<{ shift: ShiftDetail; work: 
   );
 };
 
-/** The shift at a glance: its items done, the time it took against one after another, and who worked it. */
-export const ShiftHero = ({ shift, pace, work, cast }: Readonly<{ shift: ShiftDetail; pace: ShiftPace; work: AtWork; cast: Cast }>) => {
+/** The shift at a glance: its items done and what is known of it, the time it took against one after another, and who worked it. */
+export const ShiftHero = ({ projectId, shift, pace, work, cast }: Readonly<{ projectId: string; shift: ShiftDetail; pace: ShiftPace; work: AtWork; cast: Cast }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const { t: tAgents } = useTranslation(NAMESPACES.agents);
   const workerName = useWorkerName();
@@ -83,7 +85,7 @@ export const ShiftHero = ({ shift, pace, work, cast }: Readonly<{ shift: ShiftDe
   const saysRest = left.stopped > 0 || (left.moved > 0 && left.open > 0);
   return (
     <div className={classes.hero}>
-      {shift.parentId === null && (
+      {shift.parentId === null ? (
         <Section title={t("hero.items")}>
           <Group gap="lg" wrap="nowrap">
             <RingProgress
@@ -113,6 +115,12 @@ export const ShiftHero = ({ shift, pace, work, cast }: Readonly<{ shift: ShiftDe
               )}
             </Stack>
           </Group>
+          <ShiftFacts shift={shift} pace={pace} />
+        </Section>
+      ) : (
+        <Section title={t("hero.agent")}>
+          <AgentLine projectId={projectId} agent={shift} parentId={shift.parentId} />
+          <ShiftFacts shift={shift} pace={pace} />
         </Section>
       )}
       <Section title={t("hero.time")}>

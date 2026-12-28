@@ -374,15 +374,19 @@
     "noTime": "Not recorded",
     "noAgent": "No agent has worked on it yet.",
     "noAgentRecorded": "No agent's work is on record.",
-    "startToFinish": "From start to finish"
+    "startToFinish": "From start to finish",
+    "agent": "Agent"
   },
-  "meta": {
-    "decisions_one": "{{answered}} of {{count}} decision answered",
-    "decisions_other": "{{answered}} of {{count}} decisions answered",
+  "facts": {
+    "when": "When",
     "branch": "Branch",
     "branchDefault": "default name",
-    "watchman": "Watchman on: it starts {{agent}} again if it stops, and looks every {{minutes}} min",
-    "watchmanOff": "Watchman turned off in the settings"
+    "watchman": "Watchman",
+    "watchmanOn": "On, looks every {{minutes}} min",
+    "watchmanDoes": "Starts {{agent}} again if it stops",
+    "watchmanOff": "Off in the settings",
+    "answered": "{{answered}} of {{total}} answered",
+    "noDate": "Date not recorded"
   },
   "tabs": {
     "timeline": "Timeline",

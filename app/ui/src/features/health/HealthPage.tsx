@@ -80,13 +80,12 @@ export const HealthPage = () => {
     <Stack gap="lg">
       <PageHeading name={t("title")} info={t("intro")} />
       <PageAction label={t("refresh")} icon={<IconRefresh size={16} />} disabled={health.isFetching} onClick={again} />
-      {calm ? (
+      {calm && (
         <Alert color="teal" variant="light" icon={<IconCircleCheck size={18} />} role="status" data-testid="health-calm" py="xs" style={{ alignSelf: "flex-start" }}>{t("calm")}</Alert>
-      ) : (
-        <Text size="sm" role="status">{checking ? t("checking") : t("summary", { problems, projects: troubled })}</Text>
       )}
       <Section title={t("nightshift.title")}>
         <Stack gap="md" data-testid="health-nightshift">
+          {!calm && <Text size="sm" fw={500} role="status">{checking ? t("checking") : t("summary", { problems, projects: troubled })}</Text>}
           <SimpleGrid cols={{ base: 1, xs: 3 }} spacing="md">
             <Version name={t("nightshift.plugin")} version={agents.overview.data?.runtime.version} reading={agents.overview.isPending} />
             <Version name={t("nightshift.core")} version={report?.core} reading={updates.isPending} />

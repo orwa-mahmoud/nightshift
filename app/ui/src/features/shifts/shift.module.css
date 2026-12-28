@@ -1,13 +1,63 @@
 /* A shift at a glance: three summary panels, then one section at a time. */
 .hero {
   display: grid;
-  grid-template-columns: minmax(220px, 1fr) minmax(260px, 1.2fr) minmax(320px, 1.7fr);
+  grid-template-columns: minmax(300px, 1.3fr) minmax(240px, 1fr) minmax(320px, 1.6fr);
   gap: var(--mantine-spacing-md);
 }
 
 .panel {
   border-radius: var(--mantine-radius-lg);
   padding: var(--mantine-spacing-md) var(--mantine-spacing-lg);
+}
+
+/* What is known of the shift besides its items: each fact on a line of its own, under a line that parts it from the count. */
+.facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 10px 14px;
+  margin: 0;
+  font-size: var(--mantine-font-size-sm);
+}
+
+.facts:empty { display: none; }
+
+.facts:not(:first-child) {
+  margin-top: 4px;
+  padding-top: var(--mantine-spacing-sm);
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+.fact {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: start;
+}
+
+.fact > dt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+  color: var(--mantine-color-dimmed);
+}
+
+.fact > dd {
+  margin: 0;
+  padding-top: 3px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.factIcon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border-radius: var(--mantine-radius-md);
+  color: var(--mantine-primary-color-light-color);
+  background: var(--mantine-primary-color-light);
 }
 
 .compare {

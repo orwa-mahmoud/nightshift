@@ -134,7 +134,8 @@ describe("the schedules screen", () => {
 
   it("says schedules run only while the app runs, and shows each one where it belongs", async () => {
     start();
-    expect(await screen.findByText(/Schedules run only while this app is running/)).toBeInTheDocument();
+    await userEvent.hover(await screen.findByRole("button", { name: "About this page" }));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(/Schedules run only while this app is running/);
     const tidy = (await screen.findByText("Tidy twice a week")).closest<HTMLElement>('[role="listitem"], tr');
     const morning = screen.getByText("Morning summary").closest<HTMLElement>('[role="listitem"], tr');
     if (tidy === null || morning === null) throw new Error("rows missing");
