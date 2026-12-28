@@ -22,44 +22,47 @@ For Claude Code, Codex, Cursor (Grok Build) and Antigravity
 
 </div>
 
-<table>
-<tr>
-<td width="50%" valign="top">
-<p align="center"><strong><a href="#plan">Plan</a></strong></p>
-<p>Take your plan further. Before the first write, bring the <strong>hard questions</strong> into the <strong>plan room</strong>. <strong>Compare approaches</strong>, <strong>set the boundaries</strong>, and <strong>choose the evidence</strong> for each task. Record decisions and a <strong>clear definition of done</strong> so your agent carries the agreed plan into execution.</p>
-</td>
-<td width="50%" valign="top">
-<p align="center"><strong><a href="#execute">Execute</a></strong></p>
-<p>Step away while Nightshift keeps your agent on the job. You choose when to start. It <strong>keeps your agent working</strong> through the <strong>punch list</strong> until <strong>every item is checked off</strong>. Decisions don’t block progress. The agent picks a default answer and records it in the <strong>parking lot</strong> for you to review.</p>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-<p align="center"><strong><a href="#orchestrate">Orchestrate</a></strong></p>
-<p>Hand independent items to <strong>Builders</strong> that work <strong>side by side</strong>, each in <strong>its own worktree</strong>, on Claude Code, Codex, Cursor or Antigravity. A <strong>Coordinator</strong> merges, checks and ticks their work, and a <strong>Reviewer</strong> can read each finished item. One shift finished <strong>31 items in 11h 36m instead of 39h 50m</strong>.</p>
-</td>
-<td width="50%" valign="top">
-<p align="center"><strong><a href="#review">Review</a></strong></p>
-<p>Get reviewable results, not a marathon chat. <strong>Each item gets its own receipt.</strong> See what the agent <strong>delivered</strong>, what it <strong>tried and rejected</strong>, and which <strong>checks ran</strong>, alongside <strong>evidence</strong>, <strong>duration</strong>, and <strong>token usage</strong>. Decisions come back with <strong>the default chosen and why</strong>.</p>
-</td>
-</tr>
-</table>
+## Five stages, from an idea to its history
 
-[![The Projects page of the Nightshift app: each project's planned shifts, waiting decisions, open findings and size on disk](docs/assets/app-projects.webp)](docs/assets/app-projects.webp)
+<p align="center"><strong><a href="#1-plan">1. Plan</a> → <a href="#2-execute">2. Execute</a> → <a href="#3-review">3. Review</a> → <a href="#4-archive">4. Archive</a> → <a href="#5-history">5. History</a></strong></p>
 
-[![Timeline of a 31-item shift: Claude Code (Opus 5.5) coordinating and Cursor (Grok 4.7) building up to 15 items at once, 11h 36m instead of 39h 50m](docs/assets/parallel-shift-timeline.svg)](docs/assets/parallel-shift-timeline.svg)
+### 1. Plan
 
-[![A finished shift in the app: 39 of 39 items done in 5 hr 25 min, who worked it, each item's time and tokens, and what to review first](docs/assets/app-shift.webp)](docs/assets/app-shift.webp)
+**Think first.** Save ideas as drafts. When one is ready, define the plan: what to build, how it is checked, and what will show it. The **orchestration** is planned here too: who **builds**, who **reviews** and who **takes over** each item.
 
-[![A decision in the app: the question, the default the shift used, and the answers a person can give](docs/assets/app-decision.webp)](docs/assets/app-decision.webp)
+[![A plan in the app: each item says what to build, how to verify it and what evidence it owes, with its Builder on Cursor and its Reviewer on Claude Code](docs/assets/app-plan.webp)](docs/assets/app-plan.webp)
 
-## Shipped with Nightshift
+### 2. Execute
 
-**Nightshift built Nightshift.** Its initial shift produced the plugin’s clock-out gate, hooks, and commands. The build record pairs the original punch list with the commits. A later Codex shift completed **11 maintenance items** on one branch, with **one commit per item**, and shipped in **v0.9.2**. [Original build and commits](examples/self-build.md) · [Maintenance receipts](examples/codex-hardening-shift.md) · [Merged PR #53](https://github.com/orwa-mahmoud/nightshift/pull/53)
+**Start the shift when you have the time and the tokens.** The **Coordinator** hands out the items, then merges, checks and ticks them. The timeline shows who worked on what, and how much time working side by side saved.
 
-**Two agents worked the same plan.** When the Claude Code session ran out of allowance, the maintainer stopped it. **Ten minutes later**, Cursor resumed on the same branch with the same punch list. The shift spanned **45 elapsed hours**. After review and further fixes, the maintainer merged **67 commits** and closed **57 issues**. [Handoff timeline](examples/adapttable-continuity.md) · [Merged PR #353](https://github.com/orwa-mahmoud/adapttable/pull/353)
+[![The timeline of a shift in the app: Claude Code coordinating and 26 Cursor Builders, up to 11 items at once, 6 hr 20 min instead of 20 hr 7 min](docs/assets/app-shift-timeline.gif)](docs/assets/app-shift-timeline.gif)
 
-For a smaller shift, follow the **nine-item shift** that shipped inline editing and row grouping in **AdaptTable v1.2.0**. [Overnight punch list](examples/adapttable-overnight.md) · [Merged PR #75](https://github.com/orwa-mahmoud/adapttable/pull/75)
+### 3. Review
+
+**Look at results, not at a chat.** A decision does not stop the work: it waits for you, with the **default** the shift used.
+
+[![From the project list into a finished shift and to its open decision: the question, the default the shift used, and the answers a person can give](docs/assets/app-way-into-a-shift.gif)](docs/assets/app-way-into-a-shift.gif)
+
+Each item has a **receipt** with its **evidence**.
+
+[![The receipt of an item in the app: what was delivered, who worked on it, and tabs for its evidence, review, decisions, commands and usage](docs/assets/app-receipt.webp)](docs/assets/app-receipt.webp)
+
+[![The evidence of an item in the app: the same screen before and after the change, side by side](docs/assets/app-evidence.webp)](docs/assets/app-evidence.webp)
+
+### 4. Archive
+
+**Nothing learned is lost.** What was decided, tried and rejected stays as lessons for you and your agents, your team and their agents.
+
+[![The Archive in the app: each filed shift with its objective, its outcome, its duration and its tokens](docs/assets/app-archive.webp)](docs/assets/app-archive.webp)
+
+### 5. History
+
+**Old shifts are summed up to their key points:** what was built, and which decisions still hold.
+
+[![The History in the app: the decisions still in force, by subject, taken from the summarized shifts](docs/assets/app-history.webp)](docs/assets/app-history.webp)
+
+[Real shifts, with their receipts and merged pull requests](examples/README.md#real-shifts)
 
 ## Install
 
@@ -134,6 +137,8 @@ Pick any or none. What you pick is applied as each item takes shape; with none, 
 
 Each plan is its own folder, a complete punch list with its own contract and checks, so plans never mix. Its `README.md` links the contract and a file for each item, so you can read the whole plan by following links. Each item is written to it as soon as you agree with it, and edited in place as the discussion moves. The plan's **discussion** keeps **decisions, rejected options, and open questions**, so a new day or a closed tab picks up exactly where you stopped. [Inside the plan room](docs/plan-room.md)
 
+An item can name who builds it, who reviews it, and what takes over when that agent gets stuck, errors, or runs out of usage, in `Builder:`, `Review:` and `Fallback:` lines, each a host with an optional model and effort. When an item names a Reviewer, or the contract asks for a review of each finished item, a **Reviewer** reads the work where it is, before it is merged, with its receipt and evidence. It changes nothing, and the work goes in once its findings are settled. Where the best way isn't clear, ask for a **competition**: several candidates for one item, judged by the Coordinator, by **majority vote** or by **ranked voting**, with the final say yours if you want it. Any of these agents can act as a **character** of yours, with your own instructions and skills. [Agents and competitions](docs/agents.md) · [Characters](docs/characters.md)
+
 ### Execute
 
 When you’re ready, run `/nightshift:start`. If a shift has open items, the agent works those. Otherwise Start offers your **plans** by name, and any drafts, and the one you pick becomes a shift. Its folder moves whole, from planning to work to the archive. Prepare several plans, then start them one after another. [A shift from plan to archive](docs/shift-lifecycle.md)
@@ -145,27 +150,23 @@ A shift runs one of **two ways**:
 
 You don't need a **backlog** to start. Nightshift ships **ready-made shifts**: **open-ended** ones (coverage hunt, defect hunt, product evolution, and your own objective) and **finite** ones such as dependency upgrades, vulnerability sweeps, flaky-test repair, accessibility repair, documentation drift, and release readiness. Pick entries yourself or let **Hunt** choose them for your goal, and review the composed shift first or run it directly. `/nightshift:quality` surveys tests, accessibility, dependencies, and other **quality debt**, and you choose what to **fix now** or **draft for later**. [Ready-made shifts](docs/shift-modes.md#ready-made-shifts) · [Shift modes](docs/shift-modes.md)
 
+Let a shift work several items at once by allowing Builders in the shift's contract, for example "use at most three Builders". The agent then becomes the **Coordinator**. It hands an item that touches different files, and needs nothing from the work in hand, to a **Builder** with `ns start-agent --item <id> --host <host>`. Each Builder gets its own **worktree**, branched from the Coordinator's commit, and a headless agent on a host you allow: **Claude Code, Codex, Cursor, or Antigravity**, or a CLI you add. The Coordinator keeps working, then merges each Builder's branch, runs the item's gates on the combined tree, and ticks the item when they pass. A merged Builder's worktree **leaves by itself**; its branch stays. One shift can work **several repositories**, with a branch and a worktree in each. [Several repositories](docs/repositories.md)
+
 While the shift runs, `/nightshift:status` shows the open item, the deadline, parked decisions, snags, and whether the watchman is on duty. Decisions go in the **parking lot** with the default the agent used and its reason. Use `/nightshift:stop` to pause: the shift keeps its folder, worktrees and open items, and Start **resumes it in place**. Want it to go on longer, or to change a rule? **Say so** while it runs: *“two more hours”* is enough. `/nightshift:doctor` diagnoses the workspace and changes nothing. [Preparing for an unattended shift](docs/first-night-checklist.md)
-
-### Orchestrate
-
-Let a shift work several items at once by allowing Builders in the shift's contract, for example "use at most three Builders". The agent then becomes the **Coordinator**. It hands an item that touches different files, and needs nothing from the work in hand, to a **Builder** with `ns start-agent --item <id> --host <host>`. Each Builder gets its own **worktree**, branched from the Coordinator's commit, and a headless agent on a host you allow: **Claude Code, Codex, Cursor, or Antigravity**, or a CLI you add. The Coordinator keeps working, then merges each Builder's branch, runs the item's gates on the combined tree, and ticks the item when they pass. A merged Builder's worktree **leaves by itself**; its branch stays. One shift can work **several repositories**, with a branch and a worktree in each.
-
-An item can name who builds it, who reviews it, and what takes over when that agent gets stuck, errors, or runs out of usage, in `Builder:`, `Review:` and `Fallback:` lines, each a host with an optional model and effort. When an item names a Reviewer, or the contract asks for a review of each finished item, a **Reviewer** reads the work where it is, before it is merged, with its receipt and evidence. It changes nothing, and the work goes in once its findings are settled. Where the best way isn't clear, ask for a **competition**: several candidates for one item, judged by the Coordinator, by **majority vote** or by **ranked voting**, with the final say yours if you want it. Any of these agents can act as a **character** of yours, with your own instructions and skills. Every receipt names who built and who reviewed its item, and the index draws the whole shift on one timeline, a bar per session in each model's colour. [Agents and competitions](docs/agents.md) · [Several repositories](docs/repositories.md) · [Characters](docs/characters.md) · [Receipts and the timeline](docs/receipts.md)
 
 ### Review
 
-Open the **morning receipt** to see how the shift ended, which changes to inspect first, which **decisions** need your attention, and what the whole shift cost: **working time**, **paused time**, and **tokens**. Follow an item to see what the agent **delivered**, what it **tried and rejected**, which **checks ran**, any checks it couldn’t run, and the **time and tokens that item took**, session by session. Both come from the host’s own records, never the agent’s estimate. Prefer to watch? [The app](docs/app.md) opens every project in one place and replays a shift on its **3D Floor**. [Example receipts](examples/receipts.md) · [Reading the morning receipt](docs/morning-receipt.md) · [How usage is measured](docs/receipts.md#token-usage-is-measured-by-the-runtime)
-
-[![An item's receipt in the app, with tabs for its evidence, decisions, findings, commands and usage](docs/assets/app-receipt.webp)](docs/assets/app-receipt.webp)
+Open the **morning receipt** to see how the shift ended, which changes to inspect first, which **decisions** need your attention, and what the whole shift cost: **working time**, **paused time**, and **tokens**. Follow an item to see what the agent **delivered**, what it **tried and rejected**, which **checks ran**, any checks it couldn’t run, and the **time and tokens that item took**, session by session. Every receipt names who built and who reviewed its item, and the receipts' index draws the shift's timeline, a bar per session in each model's colour. Time and tokens come from the host’s own records, never the agent’s estimate. Prefer to watch? [The app](docs/app.md) opens every project in one place and replays a shift on its **3D Floor**. [Example receipts](examples/receipts.md) · [Reading the morning receipt](docs/morning-receipt.md) · [How usage is measured](docs/receipts.md#token-usage-is-measured-by-the-runtime)
 
 You choose the **evidence** and judge the result. For a layout change, open the screenshot and check the interaction yourself. For a performance change, compare the before-and-after measurements. With `check: block`, normal clock-out waits for the required evidence to pass its file checks. [Evidence options](docs/evidence.md)
 
-[![An item's evidence in the app: the same screen before and after the change, side by side](docs/assets/app-evidence.webp)](docs/assets/app-evidence.webp)
+### Archive
 
 Run `/nightshift:archive` to file a finished shift's whole folder, with its **receipts** and **evidence**. Open decisions and findings go to the project for the next shift, and a paused shift stays where it is. [Archive and continue](docs/archive.md)
 
-[![The Archive in the app: finished shifts with their outcome, duration, agents' time and tokens](docs/assets/app-archive.webp)](docs/assets/app-archive.webp)
+### History
+
+Run `/nightshift:organize-history` when the archive grows. It turns the filed shifts into a short summary and detail files by subject: every **decision** still in force, what it replaced, the options that were **rejected**, and the questions still open, each linked to its original record. Nothing is deleted. `/nightshift:history-cleanup` shows what takes room and, on your yes, removes the raw data, such as logs and screenshots, and leaves what was written. [Keep or prune history](docs/archive.md#keep-or-prune-history)
 
 ## What else Nightshift handles
 
