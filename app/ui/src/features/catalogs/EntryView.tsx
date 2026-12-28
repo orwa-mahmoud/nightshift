@@ -55,13 +55,15 @@ interface Props {
   /** What was typed into its form and not saved, which the form opens with again. */
   readonly kept: EntryDraft | null;
   readonly onTyped: (draft: EntryDraft | null) => void;
+  /** Shows the page at the project an entry was just saved for. */
+  readonly onPlace: (place: CatalogPlace) => void;
 }
 
 /**
  * One catalog entry, open: where it comes from, what Nightshift reads from it, its text laid out,
  * and everything the person can do with it. Edit turns the same view into a form.
  */
-export const EntryView = ({ place, catalog, entryKey, fresh, onAsk, notice, kept, onTyped }: Readonly<Props>) => {
+export const EntryView = ({ place, catalog, entryKey, fresh, onAsk, notice, kept, onTyped, onPlace }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
   const format = useFormat();
   const words = useFactWords();
@@ -138,7 +140,7 @@ export const EntryView = ({ place, catalog, entryKey, fresh, onAsk, notice, kept
             </Alert>
           )}
           {editing ? (
-            <EntryForm place={place} catalog={catalog} entry={entry} text={detail.data.text} kept={kept} onTyped={onTyped} onDone={() => { setEditing(false); void detail.refetch(); }} />
+            <EntryForm place={place} catalog={catalog} entry={entry} text={detail.data.text} kept={kept} onTyped={onTyped} onDone={(savedAt) => { setEditing(false); if (savedAt === undefined) void detail.refetch(); else onPlace(savedAt); }} />
           ) : (
             <>
               <EntrySections catalog={catalog} text={splitHeading(detail.data.text).after} location={entry.location} />

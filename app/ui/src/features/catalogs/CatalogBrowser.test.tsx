@@ -93,6 +93,9 @@ const serve = (refuse?: (body: unknown) => Response | null, all: CatalogsRespons
   return { sent, read };
 };
 
+/** The gates as one project reads them, its own entries among them. */
+const showOfProject = () => show(undefined, `/?catalog=gates&project=${PROJECT}`);
+
 /** Stands for the settings page: says which address the app went to. */
 const WentToSettings = () => <p data-testid="went-to">{useLocation().search}</p>;
 
@@ -101,8 +104,8 @@ const showAt = (at: string, catalog = new ActionCatalog()) => {
   renderWithProviders(<RouterProvider router={router} />, { catalog });
 };
 
-const show = async (catalog = new ActionCatalog()) => {
-  showAt("/?catalog=gates", catalog);
+const show = async (catalog = new ActionCatalog(), at = "/?catalog=gates") => {
+  showAt(at, catalog);
   await screen.findByTestId("catalog-tree");
   return catalog;
 };
@@ -238,7 +241,7 @@ describe("the catalogs page", () => {
 
   it("edits an entry in place as a form and its text, and saves it through one change", async () => {
     const { sent } = serve();
-    await show();
+    await showOfProject();
     const view = await openEntry("House lint");
     fireEvent.click(view.getByRole("button", { name: "Edit" }));
     const form = within(await screen.findByTestId("entry-form"));
@@ -246,8 +249,8 @@ describe("the catalogs page", () => {
     // The text is edited section by section, each under its own heading.
     expect(form.getByRole("textbox", { name: "Heading" })).toHaveValue("Detect");
     expect(form.getByRole("textbox", { name: "Text of Detect" })).toHaveValue("\nA lint config at the top level.\n\nMatch: stack\n");
-    // The team's own entry is saved where it is: nothing asks which catalog.
-    expect(form.queryByRole("combobox", { name: "Save to" })).toBeNull();
+    // The project's own entry is saved where it is: nothing asks who it is for.
+    expect(form.queryByTestId("keep-for")).toBeNull();
     fireEvent.change(form.getByRole("textbox", { name: "Title" }), { target: { value: "Lint" } });
     fireEvent.change(form.getByRole("textbox", { name: "Text of Detect" }), { target: { value: "\nMatch: stack\n" } });
     fireEvent.click(form.getByRole("button", { name: "Save" }));
@@ -265,11 +268,12 @@ describe("the catalogs page", () => {
         sent.push(body);
         return Response.json({ said: "wrote it" });
       }
+      if (url === "/api/projects") return Response.json({ listPath: "/list", projects: [{ id: PROJECT, name: "harbor", path: "/work/harbor", state: "ready" }] });
       if (url.endsWith("/catalogs")) return Response.json(all());
       if (url.includes("/entry?")) return Response.json({ catalog: "gates", entry: all().catalogs.flatMap((each) => each.entries).find((one) => one.key === "house/lint"), text: TEXT.replace("House lint", title), problems: [] });
       return new Response(null, { status: 404 });
     });
-    await show();
+    await showOfProject();
     fireEvent.click((await openEntry("House lint")).getByRole("button", { name: "Edit" }));
     const form = within(await screen.findByTestId("entry-form"));
     const text = form.getByRole("textbox", { name: "Text of Detect" });
@@ -411,7 +415,7 @@ describe("the catalogs page", () => {
     serve(() =>
       new Response(JSON.stringify({ error: ERROR_CODES.catalogBroken, problems: [{ key: null, source: null, location: null, line: 3, text: "invalid match: it is stack, plugin or fallback" }] }), { status: 400 }),
     );
-    await show();
+    await showOfProject();
     const view = await openEntry("House lint");
     fireEvent.click(view.getByRole("button", { name: "Edit" }));
     const form = within(await screen.findByTestId("entry-form"));
@@ -428,8 +432,8 @@ describe("the catalogs page", () => {
     const view = await openEntry("No gates");
     fireEvent.click(view.getByRole("button", { name: "Edit" }));
     const form = within(await screen.findByTestId("entry-form"));
-    // Outside a project there is one catalog to write, so nothing is asked.
-    expect(form.queryByRole("combobox", { name: "Save to" })).toBeNull();
+    // It asks who the change is for, and every project is the answer unless the person gives another.
+    expect(form.getByRole("radio", { name: "All my projects" })).toBeChecked();
     fireEvent.click(form.getByRole("button", { name: "Save" }));
     await waitFor(() => { expect(sent).toHaveLength(1); });
     expect(sent[0]).toMatchObject({ action: "save", scope: CATALOG_SCOPES.person, key: "none" });
@@ -450,7 +454,7 @@ describe("the catalogs page", () => {
     await show();
     const shipped = await openEntry("No gates");
     // One that ships is hidden for the person; Move and Delete are not offered.
-    const hide = await chooses(shipped, "No gates", "Hide: Your own catalog");
+    const hide = await chooses(shipped, "No gates", "Hide: All my projects");
     expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: "Move or rename" })).toBeNull();
     fireEvent.click(hide);
@@ -461,7 +465,7 @@ describe("the catalogs page", () => {
     const { sent } = serve();
     await show();
     const view = await openEntry("House lint");
-    await chooses(view, "House lint", "Hide: Your own catalog");
+    await chooses(view, "House lint", "Hide: All my projects");
     fireEvent.click(await screen.findByTestId("entry-hide-me"));
     await waitFor(() => { expect(sent).toEqual([{ action: "hide", scope: CATALOG_SCOPES.person, key: "house/lint" }]); });
 

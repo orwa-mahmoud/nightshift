@@ -8,7 +8,7 @@ import { Dialog } from "@shared/ui/Dialog";
 import { DialogFooter } from "@shared/ui/DialogFooter";
 import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
-import { ProjectSelect, useChosenProject } from "./ProjectSelect";
+import { ProjectSelect, useChosenProject } from "@shared/catalogs/ProjectSelect";
 
 /** Asks which project a hunt from a ready shift is for, then has an agent compose it in a conversation of its own. */
 export const HuntDialog = ({ place, entry, onClose, onStarted }: Readonly<{ place: CatalogPlace; entry: CatalogEntry; onClose: () => void; onStarted: () => void }>) => {

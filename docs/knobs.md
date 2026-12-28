@@ -487,7 +487,7 @@ the default in the table.
 | `copyIn` | `[]` | Ignored files, relative to the work target, copied into a new shift worktree, such as `.env.test`. Nothing else ignored is copied. Where a shift works in several repositories, a path that starts with a repository's name or folder is that repository's file, and any other is copied in each repository that has it |
 | `commit` | `true` | `true`: the agent commits its work, as many commits as it judges unless the contract says. `false` leaves every change uncommitted in the work tree for you to review |
 | `push` | `false` | `false` keeps every commit local; the agent pushes only where an item says to. `true` pushes the shift's commits to the branch's remote as they are made, never with force |
-| `autoRemoveMergedWorktrees` | `true` | `true` deletes a Builder's worktree [whole](agents.md#worktrees-leave-by-themselves) once its item is ticked and its work is reviewed, merged in every repository and checked, and the shift's own at Archive once its branch is merged. `false` keeps them all. Branches, commits, receipts, reviews and votes stay either way, and `teardown` runs either way |
+| `autoRemoveMergedWorktrees` | `true` | `true` deletes a Builder's worktree [whole](agents.md#worktrees-leave-by-themselves) once its item is ticked and its work is reviewed, merged in every repository and checked, and the shift's own at Archive once a branch holds its commits, no file is only there and no program runs from it. `false` keeps them all. Branches, commits, receipts, reviews and votes stay either way, and `teardown` runs either way |
 | `recordComputerUse` | `true` | Records what the shift [uses of the computer](app.md#what-a-shift-uses-of-the-computer): its memory, processor, disk and agents at work. `false` records nothing, for the project or for one shift with `ns set-rule shift.recordComputerUse false --scope shift`. A change holds from the next sample |
 | `worktreeRoot` | `.nightshift/worktrees` | The folder that holds shift worktrees, relative to the workspace |
 | `freshSessionAboveTokens` | `150000` | How many tokens the conversation Start runs in may hold before Start offers, before anything else, to start the shift in a fresh session: in the background, or in a new chat when no worker can be started in the background or it would stop at its first prompt, as Codex's own worker may. Start reads the size from the host's own record of the conversation, on Claude Code and Codex. `0` never offers. Read each time Start runs, so a shift's policy keeps no copy |
@@ -618,7 +618,7 @@ With `isolation` set to `worktree`, and for every plan that does not set it to `
 Status and a revived session all follow it. A session that already runs in a linked worktree of the
 work target, as a host-made worktree does, is used as it is. The morning page names the branch, what
 it changed, and the command that merges it; merging stays yours. Archive deletes the shift's worktree
-once its branch is merged and never deletes the branch. Builders' worktrees
+once a branch holds its commits, no file is only there and no program runs from it. It never deletes the branch. Builders' worktrees
 [leave by themselves](agents.md#worktrees-leave-by-themselves) during the shift, unless
 `autoRemoveMergedWorktrees` is `false`. In a workspace of
 [several repositories](repositories.md#branches-and-worktrees), each repository has a worktree of its own. Hunt and Start can set `isolation` for one
@@ -813,6 +813,9 @@ precedence first:
    (`~/.config` when unset), `%APPDATA%\nightshift\catalogs\<catalog>\` on Windows
 4. the shipped catalog
 
+One set serves every project: the shipped entries and your own in place 3. A project holds a copy only of an
+entry changed for it alone.
+
 Every place holds the same tree. Folders group entries, to any depth, and a folder's `README.md`
 names its group. An entry is <name>.md, or a folder `<name>/` holding general.md with one more
 file per concern beside it. An entry's key is its path below the catalog folder, such as
@@ -839,6 +842,12 @@ folder, out of what `ns catalog-index` lists: for the team, or with `--for me` f
 keys are kept in a `.hidden` file in that folder, one a line; the entry stays where it is and
 `ns catalog show` brings it back, by the key that was hidden: the entry, or its folder. A shipped entry cannot be deleted, only hidden. The app does all
 of this with the same command: profiles in Settings, every other catalog on the Catalogs page.
+
+The Catalogs page shows the set for all your projects, or, for the project you pick, that set with the
+project's own entries in it. Saving an entry asks who your version is for: all your projects, or one. When
+projects hold copies that say the same as the common entry, or the same as each other, the page offers to keep
+one for all your projects and remove the copies. A copy a team gets through Git starts unselected, and an entry
+with other words is never listed.
 
 | Key | Default | Values |
 |---|---|---|

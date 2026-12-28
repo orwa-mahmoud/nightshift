@@ -24,8 +24,10 @@ const pathFor = (route: keyof typeof ROUTES, place: CatalogPlace, params: Readon
   place === null ? fillPath(ROUTES[route].common, params) : fillPath(ROUTES[route].project, { ...params, projectId: place });
 
 /** Every catalog, each as its tree. */
-export const useCatalogs = (place: CatalogPlace) =>
-  useQuery({ queryKey: QUERY_KEYS.catalogs(placeKey(place)), queryFn: ({ signal }) => getJson<CatalogsResponse>(pathFor("catalogs", place), signal) });
+export const catalogsQuery = (place: CatalogPlace) =>
+  queryOptions({ queryKey: QUERY_KEYS.catalogs(placeKey(place)), queryFn: ({ signal }) => getJson<CatalogsResponse>(pathFor("catalogs", place), signal) });
+
+export const useCatalogs = (place: CatalogPlace, enabled = true) => useQuery({ ...catalogsQuery(place), enabled });
 
 /** One entry's text and fields, as its file holds them now. */
 export const readCatalogEntry = (place: CatalogPlace, catalog: string, key: string, signal?: AbortSignal) =>

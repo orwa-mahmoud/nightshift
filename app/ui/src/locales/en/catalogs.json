@@ -28,19 +28,19 @@
   },
   "sources": {
     "shipped": "Shipped",
-    "team": "The team's",
+    "team": "This project's own",
     "person": "Yours",
     "folder": "From a folder"
   },
   "sourceHelp": {
     "shipped": "Comes with Nightshift. Copy it to change it, or hide it.",
-    "team": "Kept in the project, shared through Git.",
-    "person": "Kept on your computer, for every project of yours.",
+    "team": "Changed for this project only, and kept in it. It is used here in place of the one for all your projects.",
+    "person": "Kept on your computer, for all your projects.",
     "folder": "From the folder {{name}} the project's rules name."
   },
   "scopes": {
-    "team": "The team's catalog",
-    "me": "Your own catalog"
+    "team": "This project only",
+    "me": "All my projects"
   },
   "filter": {
     "sources": "Show",
@@ -58,8 +58,8 @@
   "count_other": "{{count}} entries",
   "replaces": "Replaces the {{sources}} entry",
   "hiddenFor": {
-    "team": "Hidden for the team",
-    "me": "Hidden for you"
+    "team": "Hidden in this project",
+    "me": "Hidden in all your projects"
   },
   "card": {
     "open": "Open {{title}}",
@@ -172,8 +172,7 @@
     "title": "Title",
     "description": "What it is for",
     "text": "The entry's text",
-    "saveTo": "Save to",
-    "copyNote": "This entry is not yours to change where it is. Saving writes a copy that takes its place.",
+    "copyNote": "This entry comes with Nightshift. Your version is used in its place, and you can delete it to go back.",
     "save": "Save",
     "cancel": "Cancel",
     "choose": "Choose one",
@@ -182,7 +181,6 @@
     "halfCheck": "Fill this in too. The files, how many and their kind go together; empty all three to ask for no file."
   },
   "dialog": {
-    "where": "Where",
     "folderKey": "Inside",
     "title": "Title",
     "name": "Short name",
@@ -243,7 +241,7 @@
   },
   "pluginMissing": "The catalogs come with the Nightshift plugin, and no copy of it is installed. Install it from the Agents page.",
   "page": {
-    "intro": "Everything a shift draws on, in one place for every project: ready work, what to collect, the checks to pass, the cases worth a test and the shapes receipts take. A plan takes what it needs from here.",
+    "intro": "Everything a shift draws on: ready work, what to collect, the checks to pass, the cases worth a test and the shapes receipts take. One set serves all your projects. A project keeps an entry of its own only when you change one for it alone.",
     "kinds": "Kinds of catalog"
   },
   "search": {
@@ -297,5 +295,38 @@
     "copy": "Copy it to the project",
     "copied": "The project has its own copy now. Your teammates get it once it is committed and pushed.",
     "unread": "Whether your teammates have this profile could not be read."
+  },
+  "keep": {
+    "for": "Use your version for",
+    "all": "All my projects",
+    "allSays": "One version, kept on your computer and read by every project.",
+    "one": "One project only",
+    "this": "This project only",
+    "oneSays": "A copy kept inside that project. Your other projects do not change.",
+    "hasItsOwn": "This project already has a version of its own. Show that project above and change it there."
+  },
+  "place": {
+    "label": "Show the catalogs of",
+    "every": "All my projects",
+    "everySays": "What every project uses. A change here reaches all of them.",
+    "noneOwn": "This project uses the same set as your other projects. It has no entry of its own.",
+    "ownSays_one": "The common set, with {{count}} entry changed for this project only.",
+    "ownSays_other": "The common set, with {{count}} entries changed for this project only.",
+    "withOwn_one": "{{project}} · {{count}} of its own",
+    "withOwn_other": "{{project}} · {{count}} of its own"
+  },
+  "copies": {
+    "found_one": "{{count}} copy inside your projects is not needed",
+    "found_other": "{{count}} copies inside your projects are not needed",
+    "foundSays": "These projects hold copies that say the same thing. One set for all your projects can take their place.",
+    "look": "Look at them",
+    "title": "Keep one, remove the copies",
+    "body": "Each project then uses the one entry for all your projects. Entries that differ are not listed and stay as they are.",
+    "same": "The same as the entry for all your projects.",
+    "gathered": "The same in these projects. It is written once for all your projects first, then the copies go.",
+    "forTeam": "Your team gets this copy through Git.",
+    "teamNote": "Once you commit the removal, people who work on that project with you no longer get the copy. They do not have your own catalogs.",
+    "remove_one": "Remove {{count}} copy",
+    "remove_other": "Remove {{count}} copies"
   }
 }

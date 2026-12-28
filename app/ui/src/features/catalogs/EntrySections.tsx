@@ -10,7 +10,7 @@ import { PROJECT_SETTINGS, useRuleSettings, useSetRuleSetting } from "@shared/se
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import classes from "./catalogs.module.css";
-import { ProjectSelect, useChosenProject } from "./ProjectSelect";
+import { ProjectSelect, useChosenProject } from "@shared/catalogs/ProjectSelect";
 
 /** Catalog entries are wrapped in their source; read here, their lines flow as paragraphs. */
 const PROSE: BlockContext = { softBreaks: true };

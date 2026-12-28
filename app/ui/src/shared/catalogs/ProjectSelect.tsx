@@ -1,6 +1,6 @@
 import { NAMESPACES } from "@core/constants";
 import { Anchor, Select, Skeleton, Text } from "@mantine/core";
-import type { CatalogPlace } from "@shared/catalogs/scopes";
+import type { CatalogPlace } from "./scopes";
 import { projectChoices, useProjectNames } from "@shared/project-names";
 import { PROJECTS_LIST_PATH } from "@shared/project-tabs";
 import { readyProjects, useProjects } from "@shared/projects/use-projects";
@@ -14,9 +14,9 @@ const FIELD_HEIGHT = 60;
 /** The ready project something from the catalogs goes to: the page's own, or the one chosen; null when there is none. */
 export const useChosenProject = (place: CatalogPlace) => {
   const projects = useProjects();
-  const [chosen, setChosen] = useState<string | null>(place);
+  const [chosen, setChosen] = useState<string | null>(null);
   const ready = readyProjects(projects.data);
-  return { projects, ready, projectId: chosen ?? ready[0]?.id ?? null, choose: setChosen };
+  return { projects, ready, projectId: chosen ?? place ?? ready[0]?.id ?? null, choose: setChosen };
 };
 
 /** Asks which project, among the ready ones; where there is none, it says so and where to set one up. */

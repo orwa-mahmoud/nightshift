@@ -1,18 +1,19 @@
-import { type Catalog, type CatalogScope, CATALOG_SCOPES } from "@contracts/catalogs";
+import { type Catalog, CATALOG_SCOPES } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
 import { isShortName, shortNameOf } from "@core/short-name";
 import { Button, Select, Stack, Text, TextInput } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { useCatalogChange } from "@shared/catalogs/api";
 import { Refusal } from "@shared/catalogs/Refusal";
-import { type CatalogPlace, DEFAULT_SCOPE, scopeOf, scopesFor } from "@shared/catalogs/scopes";
-import { ScopeSelect } from "@shared/catalogs/ScopeSelect";
+import { type CatalogPlace, DEFAULT_SCOPE, scopeOf } from "@shared/catalogs/scopes";
+import { KeepFor } from "@shared/catalogs/KeepFor";
+import { useKeeping } from "@shared/catalogs/use-keeping";
 import { PlanPicker } from "@shared/plans/PlanPicker";
 import { Dialog } from "@shared/ui/Dialog";
 import { DialogFooter } from "@shared/ui/DialogFooter";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ProjectSelect, useChosenProject } from "./ProjectSelect";
+import { ProjectSelect, useChosenProject } from "@shared/catalogs/ProjectSelect";
 import type { TakenBy } from "./Taken";
 import { joinKey, leafOf, parentOf } from "./tree";
 import { type Ask, TOP, KEPT_NAMES, subjectKey, titleOf, changeOf, foldersFor, confirmLabelOf, profilesLeftWithout, isTaken, heldIn, isComplete, PLACES, TITLES, MOVES } from "./change";
@@ -24,8 +25,8 @@ interface Props {
   readonly catalogs: readonly Catalog[];
   readonly ask: Ask;
   readonly onClose: () => void;
-  /** Called once the change is made, with the key the thing now has when it has one, and the plan that took its item. */
-  readonly onDone: (ask: Ask, key: string | null, taken: TakenBy | null) => void;
+  /** Called once the change is made, with the key the thing now has when it has one, the plan that took its item, and the place it was made for. */
+  readonly onDone: (ask: Ask, key: string | null, taken: TakenBy | null, place: CatalogPlace) => void;
 }
 
 /** One question before a change: where a new or moved thing goes, which plan takes an item, or whether to delete. */
@@ -35,13 +36,13 @@ export const ChangeDialog = ({ place, catalog, catalogs, ask, onClose, onDone }:
   // An item goes into a project's plan: the page's project, or, on the catalogs every project reads, the one chosen in the dialog.
   const chosen = useChosenProject(place);
   const planProject = chosen.projectId;
-  const send = useCatalogChange(ask.kind === "use" ? planProject : place, catalog.name);
+  const keeping = useKeeping(place, catalog, "scope" in ask ? ask.scope : DEFAULT_SCOPE);
+  const { scope } = keeping;
+  const send = useCatalogChange(ask.kind === "use" ? planProject : keeping.place, catalog.name);
   const key = subjectKey(ask);
   const creating = ask.kind === "newFolder" || ask.kind === "newEntry";
   const [inside, setInside] = useState(creating ? ask.inside : parentOf(key));
   const [name, setName] = useState(creating ? "" : leafOf(key));
-  const scopes = scopesFor(place);
-  const [scope, setScope] = useState<CatalogScope>("scope" in ask ? ask.scope : DEFAULT_SCOPE);
   const [title, setTitle] = useState(ask.kind === "copy" ? ask.entry.title : "");
   /** The short name follows the title until the person writes one. */
   const [named, setNamed] = useState(false);
@@ -60,14 +61,14 @@ export const ChangeDialog = ({ place, catalog, catalogs, ask, onClose, onDone }:
     if (!placed || unmoved) return undefined;
     if (short === "") return titled && title.trim() === "" ? undefined : t("dialog.nameNeeded");
     if (!isShortName(short) || KEPT_NAMES.has(short)) return t("dialog.nameWrong");
-    return isTaken(catalog, scope, target, ask.kind === "newFolder" || ask.kind === "moveFolder") ? t("refused.taken") : undefined;
+    return isTaken(keeping.catalog ?? catalog, scope, target, ask.kind === "newFolder" || ask.kind === "moveFolder") ? t("refused.taken") : undefined;
   };
   const nameWrong = nameProblem();
   const held = heldIn(catalog, ask);
-  const canConfirm = ask.kind === "use" ? plan.trim() !== "" && planProject !== null : isComplete(ask, { short, isRefused: nameWrong !== undefined || unmoved, title, held });
+  const canConfirm = ask.kind === "use" ? plan.trim() !== "" && planProject !== null : keeping.ready && isComplete(ask, { short, isRefused: nameWrong !== undefined || unmoved, title, held });
   const confirm = () => {
     const taken = ask.kind === "use" && planProject !== null ? { entry: key, projectId: planProject, plan: plan.trim() } : null;
-    send.mutate(changeOf(ask, { scope, key, target, title, groupDescription, plan, shipped }), { onSuccess: () => { onDone(ask, placed ? target : null, taken); } });
+    send.mutate(changeOf(ask, { scope, key, target, title, groupDescription, plan, shipped }), { onSuccess: () => { onDone(ask, placed ? target : null, taken, keeping.place); } });
   };
   const destructive = ask.kind === "deleteEntry" || ask.kind === "deleteFolder";
   const folders = foldersFor(t, catalog, ask, key);
@@ -95,7 +96,7 @@ export const ChangeDialog = ({ place, catalog, catalogs, ask, onClose, onDone }:
             />
           )}
           {ask.kind === "newFolder" && <TextInput label={t("dialog.groupDescription")} value={groupDescription} onChange={(event) => { setGroupDescription(event.currentTarget.value); }} dir="auto" />}
-          {titled && <ScopeSelect label={t("dialog.where")} scopes={scopes} value={scope} onChange={setScope} />}
+          {titled && <KeepFor keeping={keeping} />}
           {placed && (
             <>
               <Select label={t("dialog.folderKey")} value={inside === "" ? TOP : inside} onChange={(value) => { setInside(value === null || value === TOP ? "" : value); }} data={folders} allowDeselect={false} searchable />

@@ -51,3 +51,15 @@ export const wholeNumberArgument = (args: Readonly<Record<string, unknown>>, nam
 /** A whole-number argument an action may leave out. */
 export const optionalWholeNumberArgument = (args: Readonly<Record<string, unknown>>, name: string): number | undefined =>
   args[name] === undefined ? undefined : wholeNumberArgument(args, name);
+
+/** The arguments of an action that names the open project and nothing else. */
+export const projectArguments = (projectId: string) => ({ type: "object" as const, properties: { projectId: projectIdField(projectId) }, required: ["projectId"], additionalProperties: false as const });
+
+/** A list of known paths from an assistant's call. */
+export const pathsArgument = (value: unknown, known: readonly string[]): string[] => {
+  if (!Array.isArray(value) || value.length === 0) throw new Error("paths must be a non-empty list of text");
+  return value.map((entry: unknown, index) => {
+    if (typeof entry !== "string" || !known.includes(entry)) throw new Error(`paths[${String(index)}] must be one of ${known.join(", ")}`);
+    return entry;
+  });
+};

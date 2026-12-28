@@ -35,7 +35,7 @@ and it copies the template into this project's `.nightshift/catalogs/<catalog>/`
 folder for every project.
 `ns catalog new --catalog <catalog> --key <folder>/<name>` does the same from a terminal, with
 `--for me` for your user folder, and the app does it too: a profile in Settings, any other entry
-on the Catalogs page. Your entry wins over a shipped one at the same path.
+on the Catalogs page, which asks whether it is for all your projects or one. Your entry wins over a shipped one at the same path.
 [Owner knobs](knobs.md#catalogs) lists every place an entry can live, and how to use your own
 template.
 

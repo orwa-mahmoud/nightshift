@@ -1,7 +1,6 @@
-import type { Catalog, CatalogEntry, CatalogScope } from "@contracts/catalogs";
-import { CATALOG_ACTIONS } from "@contracts/catalogs";
+import { CATALOG_ACTIONS, CATALOG_SCOPES, type Catalog, type CatalogEntry } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
-import { Button, convertHsvaTo, isColorValid, parseColor, SimpleGrid, Stack, Text, TextInput } from "@mantine/core";
+import { Alert, Button, convertHsvaTo, isColorValid, parseColor, SimpleGrid, Stack, Text, TextInput } from "@mantine/core";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChangedSince } from "../ui/ChangedSince";
@@ -9,11 +8,12 @@ import type { Choice } from "../ui/choices";
 import { useHeldWords } from "../ui/held-words";
 import { useCatalogSave } from "./api";
 import { FactField } from "./FactField";
+import { KeepFor } from "./KeepFor";
 import { Refusal } from "./Refusal";
-import { type CatalogPlace, DEFAULT_SCOPE, scopeOf, scopesFor } from "./scopes";
-import { ScopeSelect } from "./ScopeSelect";
+import { type CatalogPlace, DEFAULT_SCOPE, scopeOf } from "./scopes";
 import { joinHeading, splitHeading } from "./sections";
 import { SectionsEditor } from "./SectionsEditor";
+import { useKeeping } from "./use-keeping";
 import { useSections } from "./use-sections";
 import { CHECK_FACT_NAMES, COLOUR_FACT } from "./words";
 import { DialogFooter } from "@shared/ui/DialogFooter";
@@ -45,7 +45,8 @@ interface Props {
   readonly catalog: Catalog;
   readonly entry: CatalogEntry;
   readonly text: string;
-  readonly onDone: () => void;
+  /** Closes the form; told where the entry was saved when that is another place than the page's. */
+  readonly onDone: (savedAt?: CatalogPlace) => void;
   /** The facts the form asks for; the catalog's own unless the page shows some itself. */
   readonly facts?: readonly string[];
   /** What a fact is picked from, when the page knows more than the words of its kind; null for any other. */
@@ -75,16 +76,18 @@ const sentFacts = (changed: Facts, checkLeft: number): Facts => {
 /** An entry open for editing in place: its fields as a form, its text beside them. Saving checks it first. An entry that changes meanwhile is said, and saved over only on the person's word. */
 export const EntryForm = ({ place, catalog, entry, text, onDone, facts: asked = catalog.factNames, options, intro = true, kept = null, onTyped }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
-  const send = useCatalogSave(place, catalog.name, entry.key);
   const own = scopeOf(entry.source);
+  const keeping = useKeeping(place, catalog, own ?? DEFAULT_SCOPE);
+  const { scope } = keeping;
+  const send = useCatalogSave(keeping.place, catalog.name, entry.key);
+  /** The project chosen has an entry of its own at this key, which a save from here would write over. */
+  const hasItsOwn = keeping.place !== place && keeping.catalog?.entries.some((each) => each.key === entry.key && scopeOf(each.source) === CATALOG_SCOPES.team) === true;
   const now: Started = { title: entry.title, description: entry.description, text };
   const [from, setFrom] = useState<Started>(kept?.from ?? now);
   const split = splitHeading(from.text);
   const [title, setTitle] = useState(kept?.title ?? entry.title);
   const [description, setDescription] = useState(kept?.description ?? entry.description);
   const sections = useSections(kept?.below ?? split.after);
-  const scopes = scopesFor(place);
-  const [scope, setScope] = useState<CatalogScope>(own ?? DEFAULT_SCOPE);
   /** The facts the person changed in their fields. The text holds every other one, and may be edited there. */
   const [facts, setFacts] = useState<Facts>(kept?.facts ?? {});
   /** Whether Save was pressed while something was missing, so the fields say what. */
@@ -119,19 +122,19 @@ export const EntryForm = ({ place, catalog, entry, text, onDone, facts: asked = 
     setFrom(now);
   };
   if (changedSince && !isTyped) startAgain();
-  const done = () => {
+  const done = (savedAt?: CatalogPlace) => {
     onTyped?.(null);
-    onDone();
+    onDone(savedAt);
   };
   const save = () => {
     setPressed(true);
-    if (changedSince || untitled || halfCheck || sections.unnamed) return;
+    if (changedSince || untitled || halfCheck || sections.unnamed || hasItsOwn || !keeping.ready) return;
     send.mutate(
       {
         change: { action: CATALOG_ACTIONS.save, scope, key: entry.key, title: title.trim(), description: description.trim(), facts: sentFacts(facts, checkLeft), text: joinHeading({ ...split, after: sections.text }) },
         over: from.text,
       },
-      { onSuccess: (isSaved) => { if (isSaved) done(); } },
+      { onSuccess: (isSaved) => { if (isSaved) done(keeping.place === place ? undefined : keeping.place); } },
     );
   };
   return (
@@ -160,22 +163,26 @@ export const EntryForm = ({ place, catalog, entry, text, onDone, facts: asked = 
                 onChange={(next) => { setFacts((current) => ({ ...current, [name]: next })); }}
               />
             ))}
-            {own === null ? (
+            {/* An entry kept for one project is saved where it is. */}
+            {own !== CATALOG_SCOPES.team && (
               <>
-                <ScopeSelect label={t("form.saveTo")} scopes={scopes} value={scope} onChange={setScope} />
-                <Text size="xs" c="dimmed">
-                  {t("form.copyNote")}
-                </Text>
+                <KeepFor keeping={keeping} />
+                {hasItsOwn && <Alert color="orange" variant="light" role="status">{t("keep.hasItsOwn")}</Alert>}
+                {own === null && (
+                  <Text size="xs" c="dimmed">
+                    {t("form.copyNote")}
+                  </Text>
+                )}
               </>
-            ) : null}
+            )}
           </Stack>
           <SectionsEditor edited={sections} intro={intro} checked={pressed} locked={send.isPending} />
         </SimpleGrid>
         <DialogFooter note={<Refusal error={send.error} />}>
-          <Button variant="default" onClick={done} disabled={send.isPending}>
+          <Button variant="default" onClick={() => { done(); }} disabled={send.isPending}>
             {t("form.cancel")}
           </Button>
-          <Button type="submit" loading={send.isPending} disabled={changedSince}>
+          <Button type="submit" loading={send.isPending} disabled={changedSince || hasItsOwn || !keeping.ready}>
             {t("form.save")}
           </Button>
         </DialogFooter>
