@@ -179,10 +179,10 @@ interface Props<TRow> {
 const NO_COLUMNS: readonly string[] = [];
 
 /** The keys a list gives the column that names its rows. */
-const NAME_COLUMNS: readonly string[] = ["title", "name"];
+const NAME_COLUMNS: ReadonlySet<string> = new Set(["title", "name"]);
 
 /** Where the column that names a row stands, counted from one: the first, where no column says it is the name. */
-const nameAt = <TRow,>(columns: readonly ColumnInput<TRow>[]): number => Math.max(0, columns.findIndex((column) => "key" in column && NAME_COLUMNS.includes(column.key))) + 1;
+const nameAt = <TRow,>(columns: readonly ColumnInput<TRow>[]): number => Math.max(0, columns.findIndex((column) => "key" in column && NAME_COLUMNS.has(column.key))) + 1;
 
 /** A list's title, with the order it opens in said beside it while that holds. */
 const ListTitle = <TRow,>({ link, title, start }: Readonly<{ link: TableLink<TRow>; title: string; start: StartOrder | undefined }>) => {
@@ -193,6 +193,37 @@ const ListTitle = <TRow,>({ link, title, start }: Readonly<{ link: TableLink<TRo
       <Text fw={600}>{title}</Text>
       {start !== undefined && sort.value === start.column && sort.direction === start.direction && <Text size="sm" c="dimmed">{start.note}</Text>}
     </Group>
+  );
+};
+
+/** A list's tools and its search, in the page's bar or in the head of its own section. */
+const PlacedTools = <TRow,>({ link, place, children }: Readonly<{ link: TableLink<TRow>; place: NonNullable<Props<TRow>["toolsIn"]>; children: ReactNode }>) => {
+  if (place === "none") return null;
+  const search = <SearchTool link={link} />;
+  if (place === "bar") {
+    return (
+      <>
+        <InPageBar slot="tools">{children}</InPageBar>
+        <InPageBar slot="search">{search}</InPageBar>
+      </>
+    );
+  }
+  const own = (
+    <Group gap="xs" wrap="nowrap">
+      {children}
+      {search}
+    </Group>
+  );
+  return (
+    <InSectionBar
+      alone={
+        <Group justify="flex-end" gap="xs">
+          {own}
+        </Group>
+      }
+    >
+      {own}
+    </InSectionBar>
   );
 };
 
@@ -244,34 +275,10 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
   const rowPress = onRowClick === undefined || cardsShown ? {} : { onRowClick: (row: TRow) => { if (!isCopying()) onRowClick(row); } };
   const renderCard = card === undefined ? undefined : (row: TRow) => <OpenableCard onOpen={onRowClick === undefined ? undefined : () => { onRowClick(row); }}>{card(row)}</OpenableCard>;
   const listTools = <ListTools link={link} keys={filterKeys} filters={narrowed.filters} highestFirst={highestFirst} layouts={layouts} choice={choice} />;
-  const ownTools = (
-    <Group gap="xs" wrap="nowrap">
-      {listTools}
-      <SearchTool link={link} />
-    </Group>
-  );
   return (
     <Stack gap="sm">
       {narrowed.readers}
-      {toolsIn === "bar" && (
-        <>
-          <InPageBar slot="tools">{listTools}</InPageBar>
-          <InPageBar slot="search">
-            <SearchTool link={link} />
-          </InPageBar>
-        </>
-      )}
-      {toolsIn === "list" && (
-        <InSectionBar
-          alone={
-            <Group justify="flex-end" gap="xs">
-              {ownTools}
-            </Group>
-          }
-        >
-          {ownTools}
-        </InSectionBar>
-      )}
+      <PlacedTools link={link} place={toolsIn}>{listTools}</PlacedTools>
       {toolsIn !== "none" && <ActiveFilters filters={narrowed.filters} />}
       {choosing !== undefined && !narrowed.isNarrowed && <ChooseAll {...choosing} />}
       <Box {...(cardsShown ? {} : { className: classNames(classes.panel, page.board, surfaces.solid), "data-name-at": nameAt(columns) })}>

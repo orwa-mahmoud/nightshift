@@ -217,20 +217,16 @@ export const ShiftDecisionCards = ({ projectId, found, only, empty, onOpen, onFu
     ) : (
       <MissingDecision title={row.title} />
     );
+  /** What a press on a row's card opens; nothing for a decision whose record is missing. */
+  const openOf = (row: DecisionRow) => (row.kind === "decision" ? () => { onOpen(row.decision); } : undefined);
   const list =
     layout === undefined ? (
       <CardGrid wide>
-        {rows.map((row) =>
-          row.kind === "decision" ? (
-            <ListCard key={row.key} onOpen={() => { onOpen(row.decision); }}>
-              {card(row)}
-            </ListCard>
-          ) : (
-            <ListCard key={row.key}>
-              {card(row)}
-            </ListCard>
-          ),
-        )}
+        {rows.map((row) => (
+          <ListCard key={row.key} onOpen={openOf(row)}>
+            {card(row)}
+          </ListCard>
+        ))}
       </CardGrid>
     ) : (
       <CatalogTable<DecisionRow>

@@ -85,8 +85,26 @@ export const filesOf = (entry: EvidenceEntry): readonly [EvidenceFile, ...Eviden
 /** The number a file name opens with to keep its place in the folder. */
 const PLACE_MARK = /^\d{1,2}[-_.\s]+/;
 const SIDE_WORD = /\b(?:before|after)\b/gi;
-/** The side a caption opens or ends with, and what parts it from the rest. */
-const SIDE_AT_AN_END = /^(?:before|after)\b[\s:,–—-]*|[\s:,(–—-]*\b(?:before|after)\)?$/gi;
+/** The side a caption opens with, with what parts it from the rest, and the side it ends with. */
+const SIDE_AT_THE_START = /^(?:before|after)\b[\s:,–—-]*/i;
+const SIDE_AT_THE_END = /\b(?:before|after)\)?$/i;
+/** What may part a caption's last side from the words before it, and the words of a file name from each other. */
+const CAPTION_MARK = /[\s:,(–—-]/;
+const NAME_MARK = /[-_.\s]/;
+
+/** A text without the marks it ends with. */
+const withoutMarksAtTheEnd = (text: string, mark: RegExp): string => {
+  let end = text.length;
+  while (end > 0 && mark.test(text.charAt(end - 1))) end -= 1;
+  return text.slice(0, end);
+};
+
+/** A caption without the side it opens or ends with. */
+const withoutSideAtAnEnd = (caption: string): string => {
+  const opened = caption.replace(SIDE_AT_THE_START, "");
+  const closed = opened.replace(SIDE_AT_THE_END, "");
+  return closed === opened ? opened : withoutMarksAtTheEnd(closed, CAPTION_MARK);
+};
 
 /** A file name as words: `19-answer-buttons.png` as `Answer buttons`. */
 const wordsOfFile = (path: string): string => {
@@ -99,14 +117,15 @@ const wordsOfFile = (path: string): string => {
 const isFileName = (label: string): boolean => label === "" || (!label.includes(" ") && formOf(label) !== "file");
 
 /** What a person reads for one file: the caption it was given, or its file name as words. */
-export const fileTitle = ({ label, path }: EvidenceFile): string => (isFileName(label) ? wordsOfFile(label === "" ? path : label) : label);
+export const fileTitle = ({ label, path }: EvidenceFile): string => (isFileName(label) ? wordsOfFile(label || path) : label);
 
 /** What a before and after both show, without the side; empty when their names say nothing more than the side. */
 export const pairTitle = ({ before }: EvidencePair): string => {
-  const caption = isFileName(before.label) ? "" : before.label.replaceAll(SIDE_AT_AN_END, "").trim();
+  const caption = isFileName(before.label) ? "" : withoutSideAtAnEnd(before.label).trim();
   // A caption with the side inside its sentence does not read without it, so the file name speaks.
   if (caption !== "" && caption.search(SIDE_WORD) < 0) return caption;
-  const name = before.path.slice(before.path.lastIndexOf("/") + 1).replace(/\.[^.]+$/, "").replaceAll(SIDE_WORD, "").replaceAll(/^[-_.\s]+|[-_.\s]+$/g, "");
+  const sideless = before.path.slice(before.path.lastIndexOf("/") + 1).replace(/\.[^.]+$/, "").replaceAll(SIDE_WORD, "");
+  const name = withoutMarksAtTheEnd(sideless, NAME_MARK).replace(/^[-_.\s]+/, "");
   return name === "" ? "" : wordsOfFile(`${name}.png`);
 };
 

@@ -97,6 +97,11 @@ const ReceiptCard = ({ projectId, shift, receipt, evidence }: Readonly<{ project
   );
 };
 
+/** Draws a receipt of the shift as its card. */
+const receiptCard = (projectId: string, shift: ShiftDetail, evidence: ReadonlyMap<string, string>) => (receipt: ReceiptLink): ReactNode => (
+  <ReceiptCard projectId={projectId} shift={shift} receipt={receipt} evidence={evidence.get(receipt.id) ?? ""} />
+);
+
 /** The shift's receipts in reading order, each opening in full view. */
 export const ReceiptList = ({ shift, projectId, work, cast, pace, layout, onLayout, onOpen }: Readonly<{ shift: ShiftDetail; projectId: string; work: AtWork; cast: Cast; pace: ShiftPace; layout: ListView; onLayout: (view: string) => void; onOpen: (receiptId: string) => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
@@ -174,7 +179,7 @@ export const ReceiptList = ({ shift, projectId, work, cast, pace, layout, onLayo
           rowKey={(receipt) => receipt.id}
           onRowClick={(receipt) => { onOpen(receipt.id); }}
           columns={columns}
-          card={(receipt) => <ReceiptCard projectId={projectId} shift={shift} receipt={receipt} evidence={evidence.get(receipt.id) ?? ""} />}
+          card={receiptCard(projectId, shift, evidence)}
           toolsIn="list"
           layout={layout}
           onLayout={onLayout}

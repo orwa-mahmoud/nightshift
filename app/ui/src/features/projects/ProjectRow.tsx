@@ -74,8 +74,21 @@ export const COMPUTER_COLUMN = "computer";
 /** What runs in a project now, or ran last; it sorts by how many run. */
 export const SHIFTS_COLUMN = "shifts";
 
+/** What the projects table's columns read and say. */
+interface ProjectColumnsOf {
+  readonly t: TFunction<typeof NAMESPACES.projects>;
+  readonly nextHeader: string;
+  readonly shared: ListColumns;
+  readonly tools: ProjectTools;
+  readonly nowOf: (projectId: string) => ProjectOverview | undefined;
+  readonly bytesOf: (projectId: string) => number | null;
+  readonly highestOf: (projectId: string) => ComputerFigures | null;
+  /** The folder that tells projects of one name apart, by project. */
+  readonly apart: ReadonlyMap<string, string>;
+}
+
 /** The projects table's columns. */
-export const projectsColumnsOf = (t: TFunction<typeof NAMESPACES.projects>, nextHeader: string, shared: ListColumns, tools: ProjectTools, nowOf: (projectId: string) => ProjectOverview | undefined, bytesOf: (projectId: string) => number | null, highestOf: (projectId: string) => ComputerFigures | null, apart: ReadonlyMap<string, string>): ColumnInput<ProjectSummary>[] => [
+export const projectsColumnsOf = ({ t, nextHeader, shared, tools, nowOf, bytesOf, highestOf, apart }: ProjectColumnsOf): ColumnInput<ProjectSummary>[] => [
   { key: "name", header: shared.name, sortable: true, sortValue: (project) => project.name, accessor: (project) => <Text size="sm" style={{ whiteSpace: "nowrap" }}><ProjectName name={project.name} above={apart.get(project.id)} /></Text> },
   {
     key: SHIFTS_COLUMN,

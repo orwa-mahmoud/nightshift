@@ -51,6 +51,10 @@ const Share = ({ entry, longest }: Readonly<{ entry: UsageEntry; longest: number
   </div>
 );
 
+/** The cells of a row's name and of its bar. */
+const nameCell = (unnamed: string) => (entry: UsageEntry): ReactNode => <Name entry={entry} unnamed={unnamed} />;
+const shareCell = (longest: number) => (entry: UsageEntry): ReactNode => <Share entry={entry} longest={longest} />;
+
 /** One ranked view of usage: each row's working time as a bar against the longest, then its figures. The longest comes first until a head is pressed. On a phone each row is a card. */
 export const UsageBoard = ({ tableId, title, unnamed, entries, footer }: Readonly<{ tableId: string; title: string; unnamed: string; entries: readonly UsageEntry[]; footer?: ReactNode }>) => {
   const { t } = useTranslation(NAMESPACES.usage);
@@ -64,8 +68,8 @@ export const UsageBoard = ({ tableId, title, unnamed, entries, footer }: Readonl
   const { name } = useListColumns();
   const columns = useMemo<ColumnInput<UsageEntry>[]>(
     () => [
-      { key: "name", header: name, sortable: true, sortValue: (entry) => entry.name ?? unnamed, accessor: (entry) => <Name entry={entry} unnamed={unnamed} /> },
-      { key: "share", header: t("board.share"), accessor: (entry) => <Share entry={entry} longest={longest} /> },
+      { key: "name", header: name, sortable: true, sortValue: (entry) => entry.name ?? unnamed, accessor: nameCell(unnamed) },
+      { key: "share", header: t("board.share"), accessor: shareCell(longest) },
       ...FIGURES.map((column) => ({
         key: column,
         header: t(`columns.${column}`),

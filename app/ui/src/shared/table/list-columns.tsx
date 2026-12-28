@@ -34,21 +34,24 @@ export interface ListColumns {
   readonly updated: <TRow>(time: TimeOf<TRow>) => ColumnInput<TRow>;
 }
 
+/** Makes the column of one of a row's times, for a list of anything. */
+const timeColumn = (language: string, key: string, header: string) => <TRow,>({ at, cell }: TimeOf<TRow>): ColumnInput<TRow> => ({
+  key,
+  header,
+  sortable: true,
+  sortValue: (row) => momentValue(at(row)),
+  accessor: cell ?? momentCell((row: TRow) => (momentValue(at(row)) === null ? "" : formatDateTime(language, at(row) ?? ""))),
+});
+
 export const useListColumns = (): ListColumns => {
   const { t, i18n } = useTranslation();
   const language = i18n.language;
-  return useMemo(() => {
-    const timeColumn = (key: string, header: string) => <TRow,>({ at, cell }: TimeOf<TRow>): ColumnInput<TRow> => ({
-      key,
-      header,
-      sortable: true,
-      sortValue: (row) => momentValue(at(row)),
-      accessor: cell ?? momentCell((row: TRow) => (momentValue(at(row)) === null ? "" : formatDateTime(language, at(row) ?? ""))),
-    });
-    return {
+  return useMemo(
+    () => ({
       name: t("columns.name"),
-      created: timeColumn(CREATED_COLUMN, t("columns.created")),
-      updated: timeColumn(UPDATED_COLUMN, t("columns.updated")),
-    };
-  }, [t, language]);
+      created: timeColumn(language, CREATED_COLUMN, t("columns.created")),
+      updated: timeColumn(language, UPDATED_COLUMN, t("columns.updated")),
+    }),
+    [t, language],
+  );
 };

@@ -15,7 +15,9 @@ const CardOpen = createContext<(() => void) | null>(null);
  */
 export const OpenableCard = ({ onOpen, children }: Readonly<{ onOpen: (() => void) | undefined; children: ReactNode }>) => (
   <CardOpen.Provider value={onOpen ?? null}>
+    // The press on the surface repeats what the title's button does, so it is no control of its own.
     <div
+      role="presentation"
       className={classes.cardBody}
       data-opens={onOpen !== undefined}
       onClick={(event) => { if (pressesCard(event.currentTarget, event.target)) onOpen?.(); }}

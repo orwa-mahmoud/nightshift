@@ -10,11 +10,16 @@ export type ItemTab = (typeof ITEM_TABS)[keyof typeof ITEM_TABS];
 export type OpensItem = (itemId: string, tab: ItemTab) => void;
 
 /** How a finding names items: "item 3", "items 3, 4 and 7". A log has no field for it. */
-const NAMED_ITEMS = /\bitems?\s+(#?\d+(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*)#?\d+)*)/gi;
+const NAMED_ITEMS = /\bitems?\s((?:[#\d\s,&]|and\b)+)/gi;
+/** What stands between the numbers of one such list. */
+const BETWEEN_NUMBERS = /[,&]|\band\b/i;
+
+/** The numbers in the words after "items"; a number that follows another with nothing between them is no part of the list. */
+const numbersIn = (named: string): readonly number[] => named.split(BETWEEN_NUMBERS).flatMap((part) => (/\d+/.exec(part) ?? []).map(Number));
 
 /** The items of the shift a finding names by number. */
 export const itemsNamed = ({ text }: Pick<SnagEntry, "text">, items: readonly ShiftItem[]): readonly ShiftItem[] => {
-  const numbers = new Set([...text.matchAll(NAMED_ITEMS)].flatMap(([, named = ""]) => (named.match(/\d+/g) ?? []).map(Number)));
+  const numbers = new Set([...text.matchAll(NAMED_ITEMS)].flatMap(([, named = ""]) => numbersIn(named)));
   return items.filter((item) => numbers.has(item.number));
 };
 

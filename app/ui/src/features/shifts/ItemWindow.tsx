@@ -17,7 +17,7 @@ import { RecordedCommands } from "@shared/records/WhatRan";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { IconBug, IconChartBar, IconEyeCheck, IconGavel, IconListDetails, IconPaperclip, IconReceipt, IconTerminal2 } from "@tabler/icons-react";
-import { type ReactNode, useMemo } from "react";
+import { type ComponentType, type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { evidenceOfItem, ItemEvidence } from "./ItemEvidence";
 import { ITEM_TABS, itemsNamed, type ItemTab } from "./item-records";
@@ -93,55 +93,109 @@ export const ItemTabs = ({ item, tab, onTab, ...from }: ItemWindowProps & Readon
   );
 };
 
-/** The open tab of an item: what the list asks for, its receipt, or one kind of record of it. */
-export const ItemWindow = ({ item, tab, ...from }: ItemWindowProps & Readonly<{ item: ShiftItem; tab: ItemTab }>) => {
+/** What each tab of an open item is drawn from. */
+interface TabProps {
+  readonly item: ShiftItem;
+  readonly from: ItemWindowProps;
+  readonly records: ReturnType<typeof useItemRecords>;
+}
+
+/** What a tab says when the item has nothing for it. */
+const Nothing = ({ tab }: Readonly<{ tab: Exclude<ItemTab, "plan" | "evidence"> }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
-  const { projectId, shift, timeline, decisions, onOpenReceipt, onOpenDecision, onFullDecision } = from;
-  const { receipt, parts, context, evidence, review, decisionIds, findings, checks } = useItemRecords(from, item);
-  const { receiptId } = item;
-  const nothing = (tabWithout: Exclude<ItemTab, "plan" | "evidence">) => <StateView state={{ kind: "empty", message: tabWithout === ITEM_TABS.receipt ? t("floor.noReceipt") : t(`itemWindow.none.${tabWithout}`) }} />;
-  /** A tab drawn from the receipt, once it is read. */
-  const fromReceipt = (drawn: () => ReactNode, without: ReactNode) =>
-    receiptId === null ? without : (
-      <QueryState isPending={receipt.isPending} error={receipt.error} hasData={parts !== undefined} onRetry={() => void receipt.refetch()}>
-        {drawn()}
-      </QueryState>
-    );
-  const drawTab: Readonly<Record<ItemTab, () => ReactNode>> = {
-    [ITEM_TABS.plan]: () => <ItemView projectId={projectId} shift={shift} item={item} timeline={timeline} />,
-    [ITEM_TABS.receipt]: () => fromReceipt(() => receipt.data !== undefined && <ReceiptView projectId={projectId} shiftId={shift.id} receipt={receipt.data} shift={shift} onOpenReceipt={onOpenReceipt} inItem />, nothing(ITEM_TABS.receipt)),
-    [ITEM_TABS.evidence]: () => {
-      const shown = <ItemEvidence projectId={projectId} shift={shift} item={item} evidence={evidence} parts={parts} context={context} />;
-      return fromReceipt(() => shown, shown);
-    },
-    [ITEM_TABS.review]: () => (review.reviews.length === 0 && review.competition === undefined ? nothing(ITEM_TABS.review) : <ItemReviews projectId={projectId} shift={shift} item={item} />),
-    [ITEM_TABS.decisions]: () => (decisionIds.size === 0 ? nothing(ITEM_TABS.decisions) : <ShiftDecisionCards projectId={projectId} found={decisions} only={decisionIds} empty={t("itemWindow.none.decisions")} onOpen={onOpenDecision} onFull={onFullDecision} />),
-    [ITEM_TABS.findings]: () => (findings.length === 0 ? nothing(ITEM_TABS.findings) : <Snags projectId={projectId} shift={shift} only={findings} />),
-    [ITEM_TABS.ran]: () => (
-      <Stack gap="md">
-        {checks.length > 0 && (
-          <RecordPart title={t("receipt.parts.gates")} part="gates">
-            <GateChecks checks={checks} />
+  return <StateView state={{ kind: "empty", message: tab === ITEM_TABS.receipt ? t("floor.noReceipt") : t(`itemWindow.none.${tab}`) }} />;
+};
+
+/** A tab drawn from the receipt, once it is read; `without` for an item that has none. */
+const FromReceipt = ({ item, records: { receipt, parts }, without, children }: Readonly<Omit<TabProps, "from"> & { without: ReactNode; children: ReactNode }>) =>
+  item.receiptId === null ? without : (
+    <QueryState isPending={receipt.isPending} error={receipt.error} hasData={parts !== undefined} onRetry={() => void receipt.refetch()}>
+      {children}
+    </QueryState>
+  );
+
+const PlanTab = ({ item, from: { projectId, shift, timeline } }: TabProps) => <ItemView projectId={projectId} shift={shift} item={item} timeline={timeline} />;
+
+const ReceiptTab = ({ item, from: { projectId, shift, onOpenReceipt }, records }: TabProps) => (
+  <FromReceipt item={item} records={records} without={<Nothing tab={ITEM_TABS.receipt} />}>
+    {records.receipt.data !== undefined && <ReceiptView projectId={projectId} shiftId={shift.id} receipt={records.receipt.data} shift={shift} onOpenReceipt={onOpenReceipt} inItem />}
+  </FromReceipt>
+);
+
+const EvidenceTab = ({ item, from: { projectId, shift }, records }: TabProps) => {
+  const shown = <ItemEvidence projectId={projectId} shift={shift} item={item} evidence={records.evidence} parts={records.parts} context={records.context} />;
+  return <FromReceipt item={item} records={records} without={shown}>{shown}</FromReceipt>;
+};
+
+const ReviewTab = ({ item, from: { projectId, shift }, records: { review } }: TabProps) =>
+  review.reviews.length === 0 && review.competition === undefined ? <Nothing tab={ITEM_TABS.review} /> : <ItemReviews projectId={projectId} shift={shift} item={item} />;
+
+const DecisionsTab = ({ from: { projectId, decisions, onOpenDecision, onFullDecision }, records: { decisionIds } }: TabProps) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  if (decisionIds.size === 0) return <Nothing tab={ITEM_TABS.decisions} />;
+  return <ShiftDecisionCards projectId={projectId} found={decisions} only={decisionIds} empty={t("itemWindow.none.decisions")} onOpen={onOpenDecision} onFull={onFullDecision} />;
+};
+
+const FindingsTab = ({ from: { projectId, shift }, records: { findings } }: TabProps) =>
+  findings.length === 0 ? <Nothing tab={ITEM_TABS.findings} /> : <Snags projectId={projectId} shift={shift} only={findings} />;
+
+/** The checks the runtime recorded, then the commands the item's receipt holds. */
+const RanTab = ({ item, from: { projectId, shift }, records }: TabProps) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const { checks, parts, context } = records;
+  const ran = parts?.ran ?? null;
+  const written = ran === null ? <Text size="sm" c="dimmed">{t("itemWindow.none.ran")}</Text> : <Blocks blocks={ran} context={context} />;
+  return (
+    <Stack gap="md">
+      {checks.length > 0 && (
+        <RecordPart title={t("receipt.parts.gates")} part="gates">
+          <GateChecks checks={checks} />
+        </RecordPart>
+      )}
+      <FromReceipt item={item} records={records} without={checks.length === 0 && <Nothing tab={ITEM_TABS.ran} />}>
+        {item.receiptId !== null && (
+          <RecordPart title={t("receipt.parts.ran")} part="ran">
+            <RecordedCommands projectId={projectId} shiftId={shift.id} receiptId={item.receiptId} written={written} />
           </RecordPart>
         )}
-        {fromReceipt(
-          () => receiptId !== null && (
-            <RecordPart title={t("receipt.parts.ran")} part="ran">
-              <RecordedCommands projectId={projectId} shiftId={shift.id} receiptId={receiptId} written={parts === undefined || parts.ran === null ? <Text size="sm" c="dimmed">{t("itemWindow.none.ran")}</Text> : <Blocks blocks={parts.ran} context={context} />} />
-            </RecordPart>
-          ),
-          checks.length === 0 && nothing(ITEM_TABS.ran),
-        )}
-      </Stack>
-    ),
-    [ITEM_TABS.usage]: () => fromReceipt(
-      () => parts !== undefined && (hasUsage(parts) ? (
+      </FromReceipt>
+    </Stack>
+  );
+};
+
+const UsageTab = ({ item, records }: TabProps) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const { parts, context } = records;
+  const nothing = <Nothing tab={ITEM_TABS.usage} />;
+  return (
+    <FromReceipt item={item} records={records} without={nothing}>
+      {parts !== undefined && hasUsage(parts) ? (
         <RecordPart title={t("receipt.parts.sessions")} part="sessions">
           <ReceiptUsage parts={parts} context={context} />
         </RecordPart>
-      ) : nothing(ITEM_TABS.usage)),
-      nothing(ITEM_TABS.usage),
-    ),
-  };
-  return <div className={classes.window} data-testid="item-window" data-tab={tab}>{drawTab[tab]()}</div>;
+      ) : nothing}
+    </FromReceipt>
+  );
+};
+
+const TABS: Readonly<Record<ItemTab, ComponentType<TabProps>>> = {
+  [ITEM_TABS.plan]: PlanTab,
+  [ITEM_TABS.receipt]: ReceiptTab,
+  [ITEM_TABS.evidence]: EvidenceTab,
+  [ITEM_TABS.review]: ReviewTab,
+  [ITEM_TABS.decisions]: DecisionsTab,
+  [ITEM_TABS.findings]: FindingsTab,
+  [ITEM_TABS.ran]: RanTab,
+  [ITEM_TABS.usage]: UsageTab,
+};
+
+/** The open tab of an item: what the list asks for, its receipt, or one kind of record of it. */
+export const ItemWindow = ({ item, tab, ...from }: ItemWindowProps & Readonly<{ item: ShiftItem; tab: ItemTab }>) => {
+  const records = useItemRecords(from, item);
+  const Tab = TABS[tab];
+  return (
+    <div className={classes.window} data-testid="item-window" data-tab={tab}>
+      <Tab item={item} from={from} records={records} />
+    </div>
+  );
 };

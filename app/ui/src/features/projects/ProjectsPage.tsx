@@ -114,7 +114,7 @@ const ProjectsList = () => {
   const written = usePathInWords();
   const apart = useMemo(() => foldersApart(projects.data?.projects ?? [], home), [projects.data, home]);
   const shared = useListColumns();
-  const projectsColumns = useMemo(() => projectsColumnsOf(t, tCommon("columns.actions"), shared, tools, now.of, bytesOf, highestOf, apart), [t, tCommon, shared, tools, now.of, bytesOf, highestOf, apart]);
+  const projectsColumns = useMemo(() => projectsColumnsOf({ t, nextHeader: tCommon("columns.actions"), shared, tools, nowOf: now.of, bytesOf, highestOf, apart }), [t, tCommon, shared, tools, now.of, bytesOf, highestOf, apart]);
   const projectCard = useCallback((project: ProjectSummary) => <ProjectCard project={project} above={apart.get(project.id)} tools={tools} />, [tools, apart]);
   const openReady = useCallback((project: ProjectSummary) => { if (project.state === PROJECT_STATES.ready) void open(project.id); }, [open]);
 
