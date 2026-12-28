@@ -1,10 +1,8 @@
 {
   "table": "योजनाएँ",
   "columns": {
-    "name": "योजना",
     "items": "आइटम",
-    "agents": "एजेंट",
-    "created": "बनाई गई"
+    "agents": "एजेंट"
   },
   "created": "{{when}} को बनाई गई",
   "emptyTitle": "आप क्या बनाना चाहते हैं?",

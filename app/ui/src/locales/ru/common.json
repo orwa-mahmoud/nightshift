@@ -176,7 +176,10 @@
     "all": "Показать все ({{count}})"
   },
   "columns": {
-    "actions": "Действия"
+    "actions": "Действия",
+    "name": "Название",
+    "created": "Создано",
+    "updated": "Обновлено"
   },
   "confirm": {
     "title": "{{action}}?",

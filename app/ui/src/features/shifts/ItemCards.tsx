@@ -1,3 +1,4 @@
+import { useListColumns } from "@shared/table/list-columns";
 import type { ColumnInput } from "@adapttable/mantine";
 import type { CarriedRecord, ShiftDetail, ShiftItem } from "@contracts/shifts";
 import type { TimelineResponse } from "@contracts/timeline";
@@ -105,10 +106,11 @@ export const ItemCards = ({ projectId, shift, work, cast, timeline, pace, layout
       })),
     [shift, drafts, factsOf, changes, words],
   );
+  const { name } = useListColumns();
   const columns = useMemo<ColumnInput<ItemRow>[]>(
     () => [
       { key: "number", header: t("listColumns.number"), sortable: true, sortValue: (row) => row.item.number, accessor: (row) => String(row.item.number) },
-      { key: "title", header: t("listColumns.title"), sortable: true, sortValue: (row) => row.item.title, accessor: wordsCell((row: ItemRow) => row.item.title, NAME_WIDTH) },
+      { key: "title", header: name, sortable: true, sortValue: (row) => row.item.title, accessor: wordsCell((row: ItemRow) => row.item.title, NAME_WIDTH) },
       {
         key: "state",
         header: t("columns.state"),

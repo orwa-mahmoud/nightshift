@@ -1,3 +1,4 @@
+import { type ListColumns, useListColumns } from "@shared/table/list-columns";
 import type { ColumnInput } from "@adapttable/mantine";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { ConfirmButton } from "@shared/ui/ConfirmButton";
@@ -176,7 +177,7 @@ const DelegationCard = ({ delegation, words, onEdit }: Readonly<{ delegation: De
   );
 };
 
-const delegationColumns = (t: TFunction<typeof NAMESPACES.delegation>, actions: string, words: Words, onEdit: (delegation: Delegation) => void): ColumnInput<Delegation>[] => [
+const delegationColumns = (t: TFunction<typeof NAMESPACES.delegation>, actions: string, shared: ListColumns, words: Words, onEdit: (delegation: Delegation) => void): ColumnInput<Delegation>[] => [
   { key: "who", header: t("list.columns.who"), sortable: true, sortValue: words.who, accessor: words.who },
   { key: "level", header: t("list.columns.level"), sortable: true, sortValue: (delegation) => delegation.level, accessor: (delegation) => <Badge>{words.level(delegation)}</Badge> },
   { key: "projects", header: t("list.columns.projects"), sortable: true, sortValue: words.projects, accessor: words.projects },
@@ -191,6 +192,7 @@ const delegationColumns = (t: TFunction<typeof NAMESPACES.delegation>, actions: 
     filter: { type: "select", external: true, options: STANDINGS.map((standing) => ({ value: standing, label: t(`list.standings.${standing}`) })), getValue: standsNow },
     accessor: (delegation) => <DelegationStanding delegation={delegation} words={words} />,
   },
+  shared.created({ at: (delegation) => delegation.createdAt }),
   { key: "actions", header: actions, accessor: (delegation) => <DelegationActions delegation={delegation} words={words} onEdit={onEdit} /> },
 ];
 
@@ -219,7 +221,8 @@ export const DelegationsPage = () => {
     save.clear();
   });
   const onEdit = useCallback((delegation: Delegation) => { setEditing({ kind: "change", delegation }); }, []);
-  const columns = useMemo(() => delegationColumns(t, tCommon("columns.actions"), words, onEdit), [t, tCommon, words, onEdit]);
+  const shared = useListColumns();
+  const columns = useMemo(() => delegationColumns(t, tCommon("columns.actions"), shared, words, onEdit), [t, tCommon, shared, words, onEdit]);
   const card = useCallback((delegation: Delegation) => <DelegationCard delegation={delegation} words={words} onEdit={onEdit} />, [words, onEdit]);
   // The ones in force come first; one that ended or was revoked stays listed for what it once allowed.
   const rows = useMemo(() => [...(list ?? [])].sort((left, right) => Number(standsNow(left) !== DELEGATION_STANDINGS.active) - Number(standsNow(right) !== DELEGATION_STANDINGS.active)), [list, minute]);

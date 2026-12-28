@@ -1,3 +1,4 @@
+import type { ListColumns } from "@shared/table/list-columns";
 import type { ComputerFigures } from "@contracts/computer-use";
 import { PROJECT_STATES, type ProjectOverview, type ProjectState, type ProjectSummary } from "@contracts/projects";
 import { NAMESPACES } from "@core/constants";
@@ -70,15 +71,17 @@ const NowCell = ({ now, children }: Readonly<{ now: ProjectOverview | undefined;
 
 /** What a project's shifts use of the computer, sorted by memory: what a computer runs short of first. */
 export const COMPUTER_COLUMN = "computer";
+/** What runs in a project now, or ran last; it sorts by how many run. */
+export const SHIFTS_COLUMN = "shifts";
 
 /** The projects table's columns. */
-export const projectsColumnsOf = (t: TFunction<typeof NAMESPACES.projects>, nextHeader: string, tools: ProjectTools, nowOf: (projectId: string) => ProjectOverview | undefined, bytesOf: (projectId: string) => number | null, highestOf: (projectId: string) => ComputerFigures | null, apart: ReadonlyMap<string, string>): ColumnInput<ProjectSummary>[] => [
-  { key: "name", header: t("columns.name"), sortable: true, sortValue: (project) => project.name, accessor: (project) => <Text size="sm" style={{ whiteSpace: "nowrap" }}><ProjectName name={project.name} above={apart.get(project.id)} /></Text> },
+export const projectsColumnsOf = (t: TFunction<typeof NAMESPACES.projects>, nextHeader: string, shared: ListColumns, tools: ProjectTools, nowOf: (projectId: string) => ProjectOverview | undefined, bytesOf: (projectId: string) => number | null, highestOf: (projectId: string) => ComputerFigures | null, apart: ReadonlyMap<string, string>): ColumnInput<ProjectSummary>[] => [
+  { key: "name", header: shared.name, sortable: true, sortValue: (project) => project.name, accessor: (project) => <Text size="sm" style={{ whiteSpace: "nowrap" }}><ProjectName name={project.name} above={apart.get(project.id)} /></Text> },
   {
-    key: "shifts",
+    key: SHIFTS_COLUMN,
     header: t("columns.shifts"),
     sortable: true,
-    sortValue: (project) => nowOf(project.id)?.running[0]?.lastActivityAt ?? nowOf(project.id)?.lastShift?.lastActivityAt ?? null,
+    sortValue: (project) => nowOf(project.id)?.running.length ?? null,
     accessor: (project) => <NowCell now={nowOf(project.id)}>{(now) => <ShiftsCell now={now} />}</NowCell>,
   },
   { key: COMPUTER_COLUMN, header: t("columns.computer"), sortable: true, sortValue: (project) => (nowOf(project.id)?.computer ?? highestOf(project.id))?.memory ?? null, accessor: (project) => <NowCell now={nowOf(project.id)}>{(now) => <ComputerCell now={now} highest={highestOf(project.id)} />}</NowCell> },
@@ -97,6 +100,8 @@ export const projectsColumnsOf = (t: TFunction<typeof NAMESPACES.projects>, next
       </Badge>
     ),
   },
+  shared.created({ at: (project) => nowOf(project.id)?.created }),
+  shared.updated({ at: (project) => nowOf(project.id)?.updated }),
   { key: "next", header: nextHeader, accessor: (project) => <Group gap="xs" wrap="nowrap" justify="flex-end"><NextStep project={project} tools={tools} />{project.state !== PROJECT_STATES.missing && <ProjectMenu project={project} onRemove={tools.remove} />}</Group> },
 ];
 

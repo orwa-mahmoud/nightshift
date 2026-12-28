@@ -1,11 +1,9 @@
 {
   "table": "Decisions",
   "columns": {
-    "title": "Decision",
     "project": "Project",
     "shift": "Shift",
     "item": "Item",
-    "created": "Parked",
     "status": "Status",
     "labels": "Priority and tags"
   },
@@ -110,10 +108,10 @@
     "gone": "Not in the list any more"
   },
   "sort": {
-    "parked": "When parked",
-    "answered": "When answered",
+    "parked": "Created",
+    "answered": "Answered",
     "shift": "Shift",
-    "title": "Title",
+    "title": "Name",
     "state": "State",
     "priority": "Priority",
     "project": "Project",

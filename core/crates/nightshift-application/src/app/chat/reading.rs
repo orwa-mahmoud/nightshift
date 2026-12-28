@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use nightshift_domain::chat::{self as domain, QUESTION_TOOL};
+use nightshift_infra::app_store::AppStore;
 use serde_json::{json, Value};
 
 use super::{Chat, ChatError, Summary};
@@ -18,6 +19,26 @@ impl Chat {
             .collect();
         all.sort_by(|a, b| b.created_at.cmp(&a.created_at));
         all
+    }
+
+    /// The sessions as [`Self::list`] orders them, each with when it last changed where its events
+    /// say so.
+    ///
+    /// # Errors
+    /// The store cannot be read.
+    pub fn listed(&self) -> Result<Vec<Value>, ChatError> {
+        let last = self.with_store(AppStore::last_times)?;
+        Ok(self
+            .list()
+            .iter()
+            .map(|summary| {
+                let mut told = summary.to_json();
+                if let Some(at) = last.get(&summary.id) {
+                    told["updatedAt"] = json!(at);
+                }
+                told
+            })
+            .collect())
     }
 
     /// The session.

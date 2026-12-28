@@ -8,6 +8,7 @@ use nightshift_domain::draft::{Draft, State};
 use nightshift_domain::item_closing::Closing;
 use nightshift_domain::punch::is_item_id as is_id;
 use nightshift_domain::work_order::{self, WorkOrder};
+use nightshift_infra::clock;
 use nightshift_infra::drafts::Kept;
 use nightshift_infra::filed_drafts;
 use nightshift_infra::labels::{Labels, PRIORITIES, TAGS};
@@ -26,6 +27,8 @@ pub struct Listed {
     pub path: String,
     /// The id of the archived shift whose unfinished item it is, and on which it can be closed.
     pub archived_shift: Option<String>,
+    /// When its file last changed, in UTC.
+    pub updated: Option<String>,
 }
 
 /// The archived shifts the project's drafts came from, by the folder of each.
@@ -88,6 +91,7 @@ pub fn waiting(project: &Path) -> Result<Waiting, PlansError> {
     let listed = |kept: Kept| Listed {
         path: relative(project, &kept.file),
         archived_shift: origins.shift(&kept),
+        updated: clock::changed_at(&kept.file).and_then(clock::utc_moment_at),
         draft: kept.draft,
     };
     let mut drafts: Vec<Listed> = nightshift_infra::drafts::listed(&site)

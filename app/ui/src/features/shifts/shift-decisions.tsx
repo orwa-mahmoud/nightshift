@@ -1,3 +1,4 @@
+import { useListColumns } from "@shared/table/list-columns";
 import type { ColumnInput } from "@adapttable/mantine";
 import { DECISION_STATES } from "@contracts/plans";
 import { FINDING_KINDS, type ShiftDetail } from "@contracts/shifts";
@@ -161,11 +162,12 @@ export const ShiftDecisionCards = ({ projectId, found, only, empty, onOpen, onFu
     ],
     [decisions, missing],
   );
+  const shared = useListColumns();
   const columns = useMemo<ColumnInput<DecisionRow>[]>(
     () => [
       {
         key: "title",
-        header: tDecisions("columns.title"),
+        header: shared.name,
         sortable: true,
         sortValue: (row) => (row.kind === "decision" ? row.decision.title : (row.title ?? null)),
         accessor: (row) => (row.kind === "decision" ? wordsCell((one: DecisionRow) => (one.kind === "decision" ? one.decision.title : (one.title ?? "")), NAME_WIDTH)(row) : (row.title ?? t("floor.decision"))),
@@ -185,13 +187,7 @@ export const ShiftDecisionCards = ({ projectId, found, only, empty, onOpen, onFu
         sortValue: (row) => (row.kind === "decision" ? itemWords(row.decision) || null : null),
         accessor: wordsCell((row: DecisionRow) => (row.kind === "decision" ? itemWords(row.decision) : "")),
       },
-      {
-        key: "created",
-        header: tDecisions("columns.created"),
-        sortable: true,
-        sortValue: (row) => (row.kind === "decision" ? row.decision.created || null : null),
-        accessor: momentCell((row: DecisionRow) => (row.kind === "decision" && row.decision.created !== "" ? format.dateTime(row.decision.created) : "")),
-      },
+      shared.created({ at: (row) => (row.kind === "decision" ? row.decision.created : null) }),
       {
         key: "answer",
         header: tDecisions("card.answer"),
@@ -202,7 +198,7 @@ export const ShiftDecisionCards = ({ projectId, found, only, empty, onOpen, onFu
       { key: "by", header: tDecisions("card.by"), sortable: true, sortValue: (row) => (row.kind === "decision" ? who(row.decision) || null : null), accessor: (row) => (row.kind === "decision" ? who(row.decision) : "") },
       {
         key: "answeredAt",
-        header: tDecisions("card.answered"),
+        header: tDecisions("sort.answered"),
         sortable: true,
         sortValue: (row) => (row.kind === "decision" ? row.decision.answeredAt || null : null),
         accessor: momentCell((row: DecisionRow) => (row.kind === "decision" && row.decision.answeredAt !== "" ? format.dateTime(row.decision.answeredAt) : "")),
@@ -213,7 +209,7 @@ export const ShiftDecisionCards = ({ projectId, found, only, empty, onOpen, onFu
         accessor: actionsCell({ onOpen, onFull }),
       },
     ],
-    [format, labels, onFull, onOpen, t, tCommon, tDecisions, who],
+    [format, labels, onFull, onOpen, shared, t, tCommon, tDecisions, who],
   );
   const card = (row: DecisionRow) =>
     row.kind === "decision" ? (

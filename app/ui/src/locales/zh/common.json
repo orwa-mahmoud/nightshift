@@ -176,7 +176,10 @@
     "all": "全部显示（{{count}}）"
   },
   "columns": {
-    "actions": "操作"
+    "actions": "操作",
+    "name": "名称",
+    "created": "创建时间",
+    "updated": "更新时间"
   },
   "confirm": {
     "title": "{{action}}？",

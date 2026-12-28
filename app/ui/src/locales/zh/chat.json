@@ -68,10 +68,8 @@
     "gone": "它已不存在，因此不会交给智能体。请取消它，或将其放回原处。"
   },
   "columns": {
-    "title": "对话",
     "host": "智能体",
-    "state": "状态",
-    "started": "开始时间"
+    "state": "状态"
   },
   "projectSession": {
     "start": "开始对话",

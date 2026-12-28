@@ -417,6 +417,32 @@ describe("the projects screen", () => {
     });
   });
 
+  it("sorts by when a project was made and last changed, the newest first and one whose records do not say last", async () => {
+    const fetched = globalThis.fetch;
+    const none = { total: 0, link: "" };
+    const on = (projectId: string, created: string | null, updated: string | null) => ({ projectId, running: [], openDecisions: none, openFindings: none, draftsWaiting: { drafts: 0, ideas: 0, orders: 0, link: "" }, plansWaiting: [], lastShift: null, settingsDamaged: false, computer: null, created, updated });
+    const ready = (id: string, name: string): ProjectSummary => ({ id, name, path: `/work/${name}`, records: ".nightshift", state: "ready" });
+    listed = { ...PROJECTS, projects: [ready("a", "attic"), ready("b", "bridge"), ready("c", "cellar")] };
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+      input === PROJECT_PATHS.overview
+        ? Promise.resolve(Response.json({ projects: [on("a", null, null), on("b", "2026-01-01T08:00:00Z", "2026-12-20T08:00:00Z"), on("c", "2026-05-01T08:00:00Z", "2026-06-01T08:00:00Z")], unreadable: [] }))
+        : fetched(input, init),
+    );
+    start();
+    await userEvent.click(await screen.findByRole("radio", { name: "Table" }));
+    const names = () => screen.getAllByRole("row").slice(1).map((row) => /attic|bridge|cellar/.exec(row.textContent)?.[0]);
+    const by = async (words: string) => {
+      await userEvent.click(screen.getByRole("button", { name: "Sort" }));
+      await userEvent.click(await screen.findByRole("menuitem", { name: words }));
+    };
+    await by("Created");
+    await waitFor(() => { expect(names()).toEqual(["cellar", "bridge", "attic"]); });
+    await by("Updated");
+    await waitFor(() => { expect(names()).toEqual(["bridge", "cellar", "attic"]); });
+    await by("Ascending");
+    await waitFor(() => { expect(names()).toEqual(["cellar", "bridge", "attic"]); });
+  });
+
   it("says on a project's card what runs, what waits for the person and which plans are ready", async () => {
     const fetched = globalThis.fetch;
     vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>

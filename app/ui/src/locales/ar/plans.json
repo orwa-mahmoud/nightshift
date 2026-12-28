@@ -1,10 +1,8 @@
 {
   "table": "الخطط",
   "columns": {
-    "name": "الخطة",
     "items": "البنود",
-    "agents": "الوكلاء",
-    "created": "أُنشئت"
+    "agents": "الوكلاء"
   },
   "created": "أُنشئت {{when}}",
   "emptyTitle": "ماذا تريد أن تبني؟",

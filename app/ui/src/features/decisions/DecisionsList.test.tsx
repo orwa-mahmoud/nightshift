@@ -625,8 +625,8 @@ describe("the decisions list", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Sort" }));
     expect(await screen.findByRole("menuitem", { name: "Priority" })).toHaveAttribute("aria-current", "true");
-    await userEvent.click(screen.getByRole("menuitem", { name: "Title" }));
-    await waitFor(() => { expect(screen.getAllByRole("columnheader", { name: /^Decision/ }).map((head) => head.getAttribute("aria-sort"))).toEqual(["ascending", "ascending"]); });
+    await userEvent.click(screen.getByRole("menuitem", { name: "Name" }));
+    await waitFor(() => { expect(screen.getAllByRole("columnheader", { name: /^Name/ }).map((head) => head.getAttribute("aria-sort"))).toEqual(["ascending", "ascending"]); });
   });
 
   it.each(["cards", "table"])("closes a group from its heading, which keeps its count, and opens it again, in %s", async (view) => {

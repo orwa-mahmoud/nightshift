@@ -139,7 +139,6 @@
     "install": "如何安装"
   },
   "columns": {
-    "name": "项目",
     "state": "状态",
     "shifts": "班次",
     "waiting": "等待你处理",

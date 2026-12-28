@@ -14,15 +14,13 @@
   },
   "columns": {
     "pick": "Choose",
-    "title": "Draft",
     "labels": "Kind and labels",
-    "after": "Waits for",
-    "created": "Written"
+    "after": "Waits for"
   },
   "emptyTitle": "Got an idea for later?",
   "empty": "Write it down here, so it is not lost between shifts.",
   "emptyFound": "No draft here.",
-  "created": "Written {{when}}",
+  "created": "Created {{when}}",
   "waitsFor": "After: {{titles}}",
   "pick": {
     "one": "Choose {{title}}",
@@ -89,7 +87,7 @@
   "view": {
     "holds": "What it holds",
     "empty": "Only its title so far.",
-    "created": "Written",
+    "created": "Created",
     "after": "Waits for",
     "before": "Waiting for this",
     "from": "Came from",

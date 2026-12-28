@@ -30,11 +30,7 @@
     "models": "按模型的工作时长",
     "teammates": "按团队成员的工作时长",
     "share": "与最长的相比",
-    "project": "项目",
-    "model": "模型",
-    "teammate": "团队成员",
-    "shifts": "按班次的工作时长",
-    "shift": "班次"
+    "shifts": "按班次的工作时长"
   },
   "notRecorded": "未记录",
   "modelNotRecorded": "未记录模型",

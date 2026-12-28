@@ -10,10 +10,8 @@
   "seeDrafts": "下書きを見る",
   "columns": {
     "pick": "選択",
-    "finding": "指摘",
     "evidence": "見つかった内容",
-    "shift": "シフトと項目",
-    "day": "発見日"
+    "shift": "シフトと項目"
   },
   "actions": {
     "close": "閉じる",

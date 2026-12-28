@@ -26,6 +26,8 @@ export interface ChatSessionSummary {
   readonly title: string;
   readonly state: SessionState;
   readonly createdAt: string;
+  /** In a list of conversations, when its last message or event was; left out for one that keeps none, and everywhere else. */
+  readonly updatedAt?: string;
   /** The character that applies to this session, and where it was chosen; none by default. */
   readonly character: EffectiveCharacter;
   /** Which of its agent's changes to Nightshift's records the person is asked about first; the person's setting as it stood when the conversation began, until they choose for this one. */

@@ -1,3 +1,4 @@
+import { type ListColumns, useListColumns } from "@shared/table/list-columns";
 import { useShown } from "@shared/hooks/use-shown";
 import { freshPage } from "@shared/ui/fresh-page";
 import { CardTitle } from "@shared/table/CardTitle";
@@ -13,7 +14,6 @@ import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { useFormat } from "@shared/format";
 import { CatalogTable } from "@shared/table/CatalogTable";
-import { momentCell } from "@shared/table/cells";
 import { PageHeading, PagePrimary } from "@shared/ui/PageActions";
 import { ConfirmDialog } from "@shared/ui/ConfirmButton";
 import { Dialog } from "@shared/ui/Dialog";
@@ -137,9 +137,9 @@ const SessionCard = ({ session, names, tools }: Readonly<{ session: ChatSessionS
 };
 
 /** The sessions table's columns. */
-const sessionsColumnsOf = (t: TFunction<typeof NAMESPACES.chat>, format: ReturnType<typeof useFormat>, names: SeatNames, tools: SessionTools): ColumnInput<ChatSessionSummary>[] => [
+const sessionsColumnsOf = (t: TFunction<typeof NAMESPACES.chat>, shared: ListColumns, names: SeatNames, tools: SessionTools): ColumnInput<ChatSessionSummary>[] => [
   { key: "pick", header: t("manage.choose"), accessor: (session) => <Pick session={session} tools={tools} /> },
-  { key: "title", header: t("columns.title"), sortable: true },
+  { key: "title", header: shared.name, sortable: true },
   {
     key: "host",
     header: t("columns.host"),
@@ -154,7 +154,8 @@ const sessionsColumnsOf = (t: TFunction<typeof NAMESPACES.chat>, format: ReturnT
     filter: { type: "select", external: true, options: Object.values(SESSION_STATES).map((state) => ({ value: state, label: t(`state.${state}`) })) },
     accessor: (session) => <Stands session={session} />,
   },
-  { key: "createdAt", header: t("columns.started"), sortable: true, accessor: momentCell((session) => format.dateTime(session.createdAt)) },
+  shared.created({ at: (session) => session.createdAt }),
+  shared.updated({ at: (session) => session.updatedAt }),
   { key: "actions", header: t("manage.actions"), accessor: (session) => <More session={session} tools={tools} /> },
 ];
 
@@ -187,7 +188,6 @@ const RenameDialog = ({ session, onClose }: Readonly<{ session: ChatSessionSumma
 /** Every conversation kept in the person's app folder, newest first; one opens in the panel, beside the list. */
 export const SessionsPage = () => {
   const { t } = useTranslation(NAMESPACES.chat);
-  const format = useFormat();
   const agent = useAgentTitle();
   const connection = useConnectionLabel();
   const model = useModelName();
@@ -206,7 +206,8 @@ export const SessionsPage = () => {
     rename: setRenaming,
     remove: (session) => { setRemoving([session]); },
   }), [chosen]);
-  const sessionsColumns = useMemo(() => sessionsColumnsOf(t, format, names, tools), [t, format, names, tools]);
+  const shared = useListColumns();
+  const sessionsColumns = useMemo(() => sessionsColumnsOf(t, shared, names, tools), [t, shared, names, tools]);
   const sessionCard = useCallback((session: ChatSessionSummary) => <SessionCard session={session} names={names} tools={tools} />, [names, tools]);
   const queryClient = useQueryClient();
   const deleting = useClick();

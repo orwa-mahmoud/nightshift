@@ -1,3 +1,4 @@
+import { useListColumns } from "@shared/table/list-columns";
 import type { ColumnInput } from "@adapttable/mantine";
 import type { ScheduleRun, ScheduleStart, ScheduleSummary } from "@contracts/schedules";
 import { START_OUTCOMES } from "@contracts/schedules";
@@ -141,17 +142,18 @@ const RunCard = ({ run, where }: Readonly<{ run: ScheduleRun; where: string }>) 
 export const EveryRun = ({ whereOf, onOpen }: Readonly<{ whereOf: (schedule: ScheduleRun["schedule"]) => string; onOpen: (scheduleKey: string) => void }>) => {
   const { t } = useTranslation(NAMESPACES.schedules);
   const format = useFormat();
+  const { name } = useListColumns();
   const read = useScheduleRuns();
   const runs = useMemo(() => read.data?.runs ?? [], [read.data]);
   const columns = useMemo<ColumnInput<ScheduleRun>[]>(() => {
     const schedules = new Map(runs.map(({ schedule }) => [scheduleKeyOf(schedule), schedule.name]));
     const places = [...new Set(runs.map(({ schedule }) => whereOf(schedule)))].sort((left, right) => left.localeCompare(right));
     return [
-      { key: "name", header: t("columns.name"), sortable: true, sortValue: (run) => run.schedule.name, filter: { type: "select", external: true, options: [...schedules].map(([value, label]) => ({ value, label })), getValue: (run) => scheduleKeyOf(run.schedule) }, accessor: (run) => run.schedule.name },
+      { key: "name", header: name, sortable: true, sortValue: (run) => run.schedule.name, filter: { type: "select", external: true, options: [...schedules].map(([value, label]) => ({ value, label })), getValue: (run) => scheduleKeyOf(run.schedule) }, accessor: (run) => run.schedule.name },
       { key: "where", header: t("columns.where"), sortable: true, sortValue: (run) => whereOf(run.schedule), filter: { type: "select", external: true, options: places.map((place) => ({ value: place, label: place })), getValue: (run) => whereOf(run.schedule) }, accessor: (run) => whereOf(run.schedule) },
       ...runColumnsOf<ScheduleRun>(t, format, (run) => run.schedule.projectId),
     ];
-  }, [t, format, runs, whereOf]);
+  }, [t, format, name, runs, whereOf]);
   const card = useCallback((run: ScheduleRun) => <RunCard run={run} where={whereOf(run.schedule)} />, [whereOf]);
   const unread = read.data?.unread ?? [];
   return (

@@ -1,11 +1,15 @@
 //! Schedules: the list with each one's next due time, a schedule's starts, and the changes, which go
 //! through the plugin's `ns schedule`.
 
+use std::path::Path;
+
 use serde_json::{json, Map, Value};
 
 use nightshift_application::app::contract::{error, path_match, status, value};
 use nightshift_application::app::schedules::{self, ScheduleError, Summary};
+use nightshift_domain::calendar::utc_text;
 use nightshift_domain::scheduled::Start;
+use nightshift_infra::clock::changed_at;
 
 use super::{internal, no_copy, Call};
 use crate::{Answer, Shared};
@@ -41,6 +45,8 @@ fn summary_json(s: &Summary) -> Value {
         "effort": k.effort,
         "access": k.access,
         "nextDue": s.next_due,
+        "created": utc_text(k.created_at),
+        "updated": changed_at(Path::new(&k.file)).map(utc_text),
         "running": s.running,
         "file": k.file,
         // As they were set, for the form that changes them.

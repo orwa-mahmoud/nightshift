@@ -139,7 +139,6 @@
     "install": "インストール方法"
   },
   "columns": {
-    "name": "プロジェクト",
     "state": "状態",
     "shifts": "シフト",
     "waiting": "回答待ち",

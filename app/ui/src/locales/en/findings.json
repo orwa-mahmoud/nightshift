@@ -10,10 +10,8 @@
   "seeDrafts": "See the drafts",
   "columns": {
     "pick": "Choose",
-    "finding": "Finding",
     "evidence": "What was seen",
-    "shift": "Shift and item",
-    "day": "Found"
+    "shift": "Shift and item"
   },
   "actions": {
     "close": "Close",

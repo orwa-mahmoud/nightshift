@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::fits;
 use nightshift_domain::layout::shift_name_ok;
-use nightshift_domain::list_files::CONTRACT_FILE;
+use nightshift_domain::list_files::{CONTRACT_FILE, HOME_FILE, ITEMS_FOLDER};
 use nightshift_domain::naming::{is_device, keys, same_title, slug};
 use nightshift_domain::normal_form::composed;
 use nightshift_domain::plan::{self, Split};
@@ -120,16 +120,21 @@ pub fn identity_at(file: &Path) -> Option<Identity> {
         .and_then(|t| Identity::parse(&t))
 }
 
-/// The earliest date the files in the folder `dir` still show, as a UNIX epoch. The folder's own
-/// date counts too: it stays when a save replaces a file. Folders inside it do not.
-fn earliest_date(dir: &Path) -> Option<i64> {
-    let files = fs::read_dir(dir)
+/// The files in the folder `dir` itself.
+fn files_in(dir: &Path) -> impl Iterator<Item = PathBuf> {
+    fs::read_dir(dir)
         .into_iter()
         .flatten()
         .filter_map(|e| Some(e.ok()?.path()))
-        .filter(|p| is_plain_file(p));
+        .filter(|p| is_plain_file(p))
+}
+
+/// The earliest date the files in the folder `dir` still show, as a UNIX epoch. The folder's own
+/// date counts too: it stays when a save replaces a file. Folders inside it do not.
+#[must_use]
+pub fn earliest_date(dir: &Path) -> Option<i64> {
     std::iter::once(dir.to_path_buf())
-        .chain(files)
+        .chain(files_in(dir))
         .filter_map(|p| fs::metadata(p).ok())
         // Some file systems keep no date of creation.
         .flat_map(|m| [m.created().ok(), m.modified().ok()])
@@ -199,6 +204,21 @@ impl Waiting {
         self.identity(site)
             .and_then(|i| i.created)
             .or_else(|| earliest_date(&self.dir))
+    }
+
+    /// When somebody last changed the plan, as a UNIX epoch: its contract, its items, or what is
+    /// written beside them. Its home page is made from those, and its identity says nothing new.
+    #[must_use]
+    pub fn updated(&self) -> Option<i64> {
+        files_in(&self.dir)
+            .chain(files_in(&self.dir.join(ITEMS_FOLDER)))
+            .filter(|file| {
+                file.file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| name != HOME_FILE && !name.starts_with('.'))
+            })
+            .filter_map(|file| clock::changed_at(&file))
+            .max()
     }
 
     /// Keeps the name of the plan's folder with its identity, for the folder is about to get another:

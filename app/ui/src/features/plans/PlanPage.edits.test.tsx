@@ -53,7 +53,7 @@ describe("writing a plan on its page", () => {
     edits = [];
     changes = [];
     plan = {
-      key: "evening", name: "Evening", path: null, contract: "# Evening\n\n## Gates\n\n_None configured._\n", gates: [], roles: NO_ROLES, record: null, ...NOTHING_LACKS,
+      key: "evening", name: "Evening", path: null, updated: null, contract: "# Evening\n\n## Gates\n\n_None configured._\n", gates: [], roles: NO_ROLES, record: null, ...NOTHING_LACKS,
       items: [item(1, "la1p", "Light the lamp.", { what: "- Make it shine." }), item(2, "be2l", "Ring the bell.", { builder: { host: "codex" } })],
       sections: [{ heading: "Gates", text: "_None configured._", revision: "g1" }],
       lacks: [{ kind: "missing", items: [2], waitsFor: 9 }, { kind: "evidence", items: [1, 2] }, { kind: "gates", items: [] }],

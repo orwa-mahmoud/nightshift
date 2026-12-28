@@ -26,7 +26,7 @@ const summary = (overrides: Partial<ScheduleSummary> & Pick<ScheduleSummary, "id
   model: null,
   effort: null,
   access: null,
-  nextDue: "2026-12-07T03:00:00.000Z",
+  nextDue: "2026-12-07T03:00:00.000Z", created: "2026-12-01T06:00:00Z", updated: null,
   running: false,
   file: `${overrides.id}.md`,
   fields: { every: null, time: "07:00", weekdays: ["mon", "thu"], monthday: null, date: null, timezone: null, prompt: "Tidy up.", plan: null, skill: null, context: null, overlap: "skip", missed: "run", limit: 30 },

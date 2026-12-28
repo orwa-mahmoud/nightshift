@@ -1,3 +1,4 @@
+import { useListColumns } from "@shared/table/list-columns";
 import type { ShiftSummary } from "@contracts/shifts";
 import { AGENT_ROLES, SHIFT_PLACES, SHIFT_STATES } from "@contracts/shifts";
 import { ACTION_KINDS } from "@contracts/catalog";
@@ -27,7 +28,7 @@ import { type AtWork, atWork } from "./at-work";
 import { SHIFTS_PAGE_PATHS } from "./paths";
 import { PauseLine } from "./PausedShift";
 import { byStanding, withAgents } from "./shift-insights";
-import { DATE_COLUMNS, ShiftCard, shiftColumns } from "./shift-list";
+import { ShiftCard, shiftColumns } from "./shift-list";
 import { isArchivable, isPaused, isUnended, LIVE_STANDINGS, placeInList, standingKey, STANDING_COLOURS, standingOf } from "@shared/shifts/standing";
 import { enumOf, projectIdField } from "@shared/catalog/arguments";
 import { plainWords } from "@shared/markdown/parse";
@@ -98,13 +99,14 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   );
   // A paused shift is there to go on with: its own page and the tick beside it archive it.
   const archiveOne = useCallback((shift: ShiftSummary) => isPaused(shift) ? null : <ArchiveButton shift={shift} size="xs" loading={busy && asked.some((one) => one.id === shift.id)} onArchive={() => { ask([shift]); }} />, [ask, asked, busy]);
+  const shared = useListColumns();
   const columns = useMemo(
     () => [
       { key: "pick", header: t("archiving.pick"), accessor: pick },
-      ...shiftColumns(t, format, standingColumn(t, works)),
+      ...shiftColumns(t, format, shared, standingColumn(t, works)),
       { key: "actions", header: tCommon("columns.actions"), accessor: archiveOne },
     ],
-    [t, tCommon, format, works, pick, archiveOne],
+    [t, tCommon, format, shared, works, pick, archiveOne],
   );
   const openShift = useCallback((shift: ShiftSummary) => void navigate(fillPath(SHIFTS_PAGE_PATHS.shift, { projectId, shiftId: shift.id })), [navigate, projectId]);
   const shiftCard = useCallback(
@@ -182,7 +184,6 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
           onRowClick={openShift}
           columns={columns}
           card={shiftCard}
-          highestFirst={DATE_COLUMNS}
         />
         </Stack>
       )}

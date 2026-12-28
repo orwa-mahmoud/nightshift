@@ -176,7 +176,10 @@
     "all": "すべて表示（{{count}}）"
   },
   "columns": {
-    "actions": "操作"
+    "actions": "操作",
+    "name": "名前",
+    "created": "作成日",
+    "updated": "更新日"
   },
   "confirm": {
     "title": "{{action}}しますか？",

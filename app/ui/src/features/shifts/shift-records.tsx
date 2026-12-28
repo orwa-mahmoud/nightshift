@@ -1,3 +1,4 @@
+import { useListColumns } from "@shared/table/list-columns";
 import type { ColumnInput } from "@adapttable/mantine";
 import type { ReceiptLink, ShiftDetail, ShiftItem, SnagEntry } from "@contracts/shifts";
 import { DESTINATION_KINDS } from "@contracts/delegation";
@@ -288,15 +289,16 @@ export const Snags = ({ projectId, shift, only, onOpenItem, layout, onLayout }: 
   const itemsOf = useMemo(() => (onOpenItem === undefined ? NO_ITEMS : itemsCell(shift.items, onOpenItem)), [shift.items, onOpenItem]);
   const path = shift.snags?.path ?? null;
   const links = useMemo(() => recordLinks(projectId, path), [projectId, path]);
+  const shared = useListColumns();
   const columns = useMemo<ColumnInput<SnagEntry>[]>(
     () => [
-      { key: "finding", header: t("listColumns.finding"), sortable: true, sortValue: (entry) => entry.title, accessor: wordsCell((entry: SnagEntry) => entry.title, NAME_WIDTH) },
+      { key: "finding", header: shared.name, sortable: true, sortValue: (entry) => entry.title, accessor: wordsCell((entry: SnagEntry) => entry.title, NAME_WIDTH) },
       { key: "evidence", header: t("listColumns.evidence"), sortable: true, sortValue: (entry) => entry.evidence || null, accessor: evidenceCell(links) },
       { key: "settled", header: t("listColumns.settled"), sortable: true, sortValue: (entry) => entry.disposition ?? null, accessor: wordsCell((entry: SnagEntry) => entry.disposition ?? t("findingCard.open"), 160) },
-      { key: "day", header: t("listColumns.day"), sortable: true, sortValue: (entry) => entry.day || null, accessor: lineCell((entry: SnagEntry) => (entry.day === "" ? "" : format.calendarDate(entry.day))) },
+      shared.created({ at: (entry) => entry.day, cell: lineCell((entry: SnagEntry) => (entry.day === "" ? "" : format.calendarDate(entry.day))) }),
       { key: "items", header: t("sections.items"), accessor: itemsOf },
     ],
-    [format, links, itemsOf, t],
+    [format, links, itemsOf, shared, t],
   );
   // Two entries can read the same, so a row's key is not its text alone.
   const keys = useMemo(() => new Map(withKeys(entries, (entry) => entry.text).map(({ key, item }) => [item, key])), [entries]);

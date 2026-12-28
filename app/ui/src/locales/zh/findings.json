@@ -10,10 +10,8 @@
   "seeDrafts": "查看草稿",
   "columns": {
     "pick": "选择",
-    "finding": "发现项",
     "evidence": "看到了什么",
-    "shift": "班次和条目",
-    "day": "发现于"
+    "shift": "班次和条目"
   },
   "actions": {
     "close": "关闭",

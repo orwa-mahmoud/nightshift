@@ -176,7 +176,10 @@
     "all": "Show all {{count}}"
   },
   "columns": {
-    "actions": "Actions"
+    "actions": "Actions",
+    "name": "Name",
+    "created": "Created",
+    "updated": "Updated"
   },
   "confirm": {
     "title": "{{action}}?",

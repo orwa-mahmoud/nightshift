@@ -1,3 +1,4 @@
+import { useListColumns } from "@shared/table/list-columns";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { SESSION_PURPOSES } from "@contracts/chat";
 import { DESTINATION_KINDS } from "@contracts/delegation";
@@ -18,7 +19,7 @@ import { priorityRank, useLabels } from "@shared/labels/use-labels";
 import type { RecordEntry } from "@shared/records/RecordReader";
 import { READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
 import { CatalogTable } from "@shared/table/CatalogTable";
-import { momentCell, wordsCell } from "@shared/table/cells";
+import { wordsCell } from "@shared/table/cells";
 import { PageAction, PagePrimary } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView, type ViewState } from "@shared/ui/StateView";
@@ -128,16 +129,18 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
     [actionsOf, every, labels, pick, rankOf],
   );
 
+  const shared = useListColumns();
   const columns = useMemo<ColumnInput<Draft>[]>(
     () => [
       { key: "pick", header: t("columns.pick"), accessor: pick },
-      { key: "title", header: t("columns.title"), sortable: true, accessor: titleCell },
+      { key: "title", header: shared.name, sortable: true, accessor: titleCell },
       { key: "priority", header: t("columns.labels"), sortable: true, sortValue: (draft) => priorityRank(labels.priorities, draft.priority), accessor: badgesCell(labels, rankOf) },
       { key: "after", header: t("columns.after"), sortable: true, sortValue: (draft) => format.names(waitsFor(draft, every).map((other) => other.title)) || null, accessor: wordsCell((draft) => format.names(waitsFor(draft, every).map((other) => other.title))) },
-      { key: "created", header: t("columns.created"), sortable: true, accessor: momentCell((draft) => format.dateTime(draft.created)) },
+      shared.created({ at: (draft) => draft.created }),
+      shared.updated({ at: (draft) => draft.updated }),
       { key: "actions", header: tCommon("columns.actions"), accessor: actionsOf },
     ],
-    [actionsOf, every, format, labels, pick, rankOf, t, tCommon],
+    [actionsOf, every, format, labels, pick, rankOf, shared, t, tCommon],
   );
 
   /** Why the last thing pressed for a draft did not go through; said in its reader too, which covers the page. */

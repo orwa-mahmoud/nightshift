@@ -1,12 +1,9 @@
 {
   "table": "シフト",
   "columns": {
-    "title": "シフト",
     "state": "状態",
     "items": "項目",
     "waiting": "回答待ち",
-    "started": "開始日時",
-    "lastActive": "最終作業",
     "working": "作業",
     "tokens": "トークン",
     "models": "モデル",
@@ -409,7 +406,6 @@
   },
   "listColumns": {
     "number": "番号",
-    "title": "題名",
     "item": "項目",
     "state": "状態",
     "who": "担当",
@@ -418,10 +414,8 @@
     "ended": "終了",
     "time": "時間",
     "usage": "使用量",
-    "finding": "指摘",
     "evidence": "根拠",
-    "settled": "結果",
-    "day": "日付"
+    "settled": "結果"
   },
   "noDecisions": "このシフトで保留された判断はありません。",
   "decisionMissing": "この判断の記録が見つかりません。移動または削除された可能性があります。",

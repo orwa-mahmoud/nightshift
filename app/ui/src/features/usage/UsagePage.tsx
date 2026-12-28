@@ -73,7 +73,6 @@ export const UsagePage = () => {
   const views: View[] = teammates ? [VIEWS.projects, VIEWS.models, VIEWS.teammates] : [VIEWS.projects, VIEWS.models];
   const [view, show] = useViewParam("by", views);
   const icons = { [VIEWS.projects]: <IconStack2 size={16} />, [VIEWS.models]: <IconSparkles size={16} />, [VIEWS.teammates]: <IconUsers size={16} /> };
-  const names = { [VIEWS.projects]: t("board.project"), [VIEWS.models]: t("board.model"), [VIEWS.teammates]: t("board.teammate") };
   const entries = data === undefined ? [] : entriesOf(view, data, projectNames);
   return (
     <Stack gap="lg">
@@ -102,7 +101,6 @@ export const UsagePage = () => {
                   key={view}
                   tableId={`usage-${view}`}
                   title={t(`board.${view}`)}
-                  nameHeader={names[view]}
                   unnamed={view === VIEWS.models ? t("modelNotRecorded") : t("unnamed")}
                   entries={entries}
                   footer={

@@ -176,7 +176,10 @@
     "all": "सभी {{count}} दिखाएँ"
   },
   "columns": {
-    "actions": "कार्रवाइयाँ"
+    "actions": "कार्रवाइयाँ",
+    "name": "नाम",
+    "created": "बनाया गया",
+    "updated": "अपडेट किया गया"
   },
   "confirm": {
     "title": "{{action}}?",

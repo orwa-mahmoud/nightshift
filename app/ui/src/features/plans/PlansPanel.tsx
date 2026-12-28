@@ -1,3 +1,4 @@
+import { useListColumns } from "@shared/table/list-columns";
 import { ITEM_STATES } from "@contracts/plans";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
@@ -8,7 +9,6 @@ import { RecordReader } from "@shared/records/RecordReader";
 import type { Plan } from "@contracts/plans";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardTitle } from "@shared/table/CardTitle";
-import { momentCell } from "@shared/table/cells";
 import { useFormat } from "@shared/format";
 import type { ColumnInput } from "@adapttable/mantine";
 import { useCallback, useMemo, useState } from "react";
@@ -30,8 +30,6 @@ import { PagePrimary } from "@shared/ui/PageActions";
 import { type FirstMessage, useProjectSession } from "@shared/chat/use-project-session";
 
 const PERCENT = 100;
-/** The columns the sort menu starts with the newest of. */
-const NEWEST_FIRST = ["created"];
 
 const createdOf = (plan: Plan): string => plan.created ?? "";
 
@@ -103,7 +101,6 @@ const PlanCard = ({ plan, onRead }: Readonly<{ plan: Plan; onRead: (plan: Plan) 
 export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { t: tCommon } = useTranslation();
-  const format = useFormat();
   const plans = usePlans(projectId);
   const rows = useMemo(() => newestFirst(plans.data?.plans ?? []), [plans.data]);
   const { start, failure } = useProjectSession(projectId, SESSION_PURPOSES.plan, t("new.needsAgent"));
@@ -135,15 +132,17 @@ export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
     () => rows.map((plan) => ({ key: plan.key, title: plan.name, filePath: plan.path, render: () => <PlanView plan={plan} /> })),
     [rows],
   );
+  const shared = useListColumns();
   const planColumns = useMemo<ColumnInput<Plan>[]>(
     () => [
-      { key: "name", header: t("columns.name"), sortable: true },
+      { key: "name", header: shared.name, sortable: true },
       { key: "items", header: t("columns.items"), sortable: true, sortValue: (plan) => plan.items.length, accessor: itemsCell },
       { key: "agents", header: t("columns.agents"), sortable: true, sortValue: (plan) => assignedInAll(plan.assigned), accessor: agentsCell },
-      { key: "created", header: t("columns.created"), sortable: true, sortValue: createdOf, accessor: momentCell((plan) => format.dateTime(plan.created)) },
+      shared.created({ at: (plan) => plan.created }),
+      shared.updated({ at: (plan) => plan.updated }),
       { key: "actions", header: tCommon("columns.actions"), accessor: readCell(readPlan) },
     ],
-    [t, tCommon, readPlan, format],
+    [t, tCommon, readPlan, shared],
   );
 
   useAction(
@@ -185,7 +184,6 @@ export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
             onRowClick={(plan) => { openPlan(plan.key); }}
             columns={planColumns}
             card={planCard}
-            highestFirst={NEWEST_FIRST}
           />
         )}
       </QueryState>

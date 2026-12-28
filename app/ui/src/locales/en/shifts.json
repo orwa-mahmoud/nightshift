@@ -1,12 +1,9 @@
 {
   "table": "Shifts",
   "columns": {
-    "title": "Shift",
     "state": "State",
     "items": "Items",
     "waiting": "Waiting for you",
-    "started": "Started",
-    "lastActive": "Last active",
     "working": "Working",
     "tokens": "Tokens",
     "models": "Models",
@@ -413,7 +410,6 @@
   },
   "listColumns": {
     "number": "No.",
-    "title": "Title",
     "item": "Item",
     "state": "State",
     "who": "Who",
@@ -422,10 +418,8 @@
     "ended": "Ended",
     "time": "Time",
     "usage": "Usage",
-    "finding": "Finding",
     "evidence": "Evidence",
-    "settled": "Settled",
-    "day": "Date"
+    "settled": "Settled"
   },
   "noDecisions": "No decision was parked in this shift.",
   "decisionMissing": "The record of this decision cannot be found. It may have been moved or deleted.",

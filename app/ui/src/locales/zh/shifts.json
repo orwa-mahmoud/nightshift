@@ -1,12 +1,9 @@
 {
   "table": "班次",
   "columns": {
-    "title": "班次",
     "state": "状态",
     "items": "条目",
     "waiting": "等待你处理",
-    "started": "开始时间",
-    "lastActive": "最近活动",
     "working": "工作时长",
     "tokens": "词元",
     "models": "模型",
@@ -409,7 +406,6 @@
   },
   "listColumns": {
     "number": "序号",
-    "title": "标题",
     "item": "条目",
     "state": "状态",
     "who": "负责人",
@@ -418,10 +414,8 @@
     "ended": "结束",
     "time": "用时",
     "usage": "用量",
-    "finding": "发现",
     "evidence": "依据",
-    "settled": "处理结果",
-    "day": "日期"
+    "settled": "处理结果"
   },
   "noDecisions": "本班次没有搁置任何决定。",
   "decisionMissing": "找不到这个决定的记录。它可能已被移动或删除。",

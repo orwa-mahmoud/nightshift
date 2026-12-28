@@ -7,7 +7,6 @@
     "emptyTitle": "Give your agents a character",
     "empty": "Make one from nothing, or start from an example.",
     "columns": {
-      "name": "Character",
       "instructions": "How it works",
       "skills": "Skills",
       "state": "State"

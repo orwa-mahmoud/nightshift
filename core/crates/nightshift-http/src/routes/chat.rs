@@ -607,10 +607,12 @@ pub fn route(shared: &Shared, call: &Call) -> Option<Answer> {
     let path = crate::path_of(call.url);
     if path == value("CHAT_PATHS", "sessions") {
         return match call.method {
-            "GET" => Some(Answer::json(
-                status("ok"),
-                &json!({ "hosts": nightshift_application::app::chat::Chat::hosts(), "sessions": shared.chat.list().iter().map(nightshift_application::app::chat::Summary::to_json).collect::<Vec<_>>() }),
-            )),
+            "GET" => Some(shared.chat.listed().map_or_else(failed, |sessions| {
+                Answer::json(
+                    status("ok"),
+                    &json!({ "hosts": nightshift_application::app::chat::Chat::hosts(), "sessions": sessions }),
+                )
+            })),
             "POST" => Some(start(shared, call)),
             _ => None,
         };

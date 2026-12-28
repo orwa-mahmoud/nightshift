@@ -1,11 +1,9 @@
 {
   "table": "判断",
   "columns": {
-    "title": "判断",
     "project": "プロジェクト",
     "shift": "シフト",
     "item": "項目",
-    "created": "保留した日時",
     "status": "状態",
     "labels": "優先度とタグ"
   },
@@ -110,10 +108,10 @@
     "gone": "一覧にもうありません"
   },
   "sort": {
-    "parked": "保留した日時",
+    "parked": "作成日",
     "answered": "回答した日時",
     "shift": "シフト",
-    "title": "タイトル",
+    "title": "名前",
     "state": "状態",
     "priority": "優先度",
     "project": "プロジェクト",

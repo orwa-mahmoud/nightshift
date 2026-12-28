@@ -176,7 +176,10 @@
     "all": "عرض الكل ({{count}})"
   },
   "columns": {
-    "actions": "الإجراءات"
+    "actions": "الإجراءات",
+    "name": "الاسم",
+    "created": "أُنشئ",
+    "updated": "آخر تحديث"
   },
   "confirm": {
     "title": "{{action}}؟",

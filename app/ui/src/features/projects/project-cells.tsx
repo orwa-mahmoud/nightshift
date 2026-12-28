@@ -17,7 +17,7 @@ import { ProjectStorageLine } from "./ProjectStorageLine";
 import { storageHealthTo } from "./StorageBadge";
 
 /** The most room the words of one cell take before they go on over a new line, in pixels. */
-const WORDS_WIDTH = 220;
+const WORDS_WIDTH = 180;
 
 /** A cell of words, as wide as they are up to `WORDS_WIDTH`. */
 const Words = ({ children }: Readonly<{ children: ReactNode }>) => <Box w="max-content" maw={WORDS_WIDTH}>{children}</Box>;

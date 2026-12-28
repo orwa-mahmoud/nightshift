@@ -11,7 +11,7 @@ import { renderWithProviders } from "../../../test/render";
 import { DraftActions } from "./DraftActions";
 import { DraftsPanel } from "./DraftsPanel";
 
-const LAMP: Draft = { id: "la1p", kind: "draft", state: "open", title: "Fix the lamp", body: "- Verify: it lights.", priority: "high", tags: ["bug"], after: [], from: "", created: "2026-12-16 10:00 (UTC+04:00)", plan: "", closed: "", path: ".nightshift/staging/drafts/fix-the-lamp-la1p.md", archivedShift: null };
+const LAMP: Draft = { id: "la1p", kind: "draft", state: "open", title: "Fix the lamp", body: "- Verify: it lights.", priority: "high", tags: ["bug"], after: [], from: "", created: "2026-12-16 10:00 (UTC+04:00)", updated: "2026-12-17T08:00:00Z", plan: "", closed: "", path: ".nightshift/staging/drafts/fix-the-lamp-la1p.md", archivedShift: null };
 const GLOW: Draft = { ...LAMP, id: "gl2w", kind: "idea", title: "Make it glow", body: "", priority: null, tags: [], after: ["la1p"], path: ".nightshift/staging/drafts/make-it-glow-gl2w.md" };
 const DONE: Draft = { ...LAMP, id: "do3n", state: "planned", title: "Paint the door", plan: "[Spring](../plans/spring.md#ab12)" };
 const WAITING: DraftsResponse = { drafts: [LAMP, GLOW, DONE], orders: [{ title: "Bug hunt", body: "- Only the API.", created: "2026-12-10T21:00", hours: "5" }], ordersPath: ".nightshift/staging/work-orders.md" };
@@ -87,7 +87,7 @@ describe("a project's drafts", () => {
     const router = show();
     await card(LAMP);
     await userEvent.click(screen.getByRole("button", { name: "Sort" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Draft" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Name" }));
     await userEvent.click(screen.getByRole("button", { name: "Filter" }));
     await userEvent.click(await screen.findByRole("radio", { name: "All" }));
     await card(DONE);

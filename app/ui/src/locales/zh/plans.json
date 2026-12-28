@@ -1,10 +1,8 @@
 {
   "table": "计划",
   "columns": {
-    "name": "计划",
     "items": "条目",
-    "agents": "智能体",
-    "created": "创建时间"
+    "agents": "智能体"
   },
   "created": "创建于 {{when}}",
   "emptyTitle": "你想构建什么？",

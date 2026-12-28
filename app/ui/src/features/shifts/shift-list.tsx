@@ -1,5 +1,6 @@
+import type { ListColumns } from "@shared/table/list-columns";
 import type { ColumnInput } from "@adapttable/mantine";
-import { lineCell, momentCell } from "@shared/table/cells";
+import { lineCell } from "@shared/table/cells";
 import type { ShiftSummary } from "@contracts/shifts";
 import { SHIFT_STATES } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
@@ -73,6 +74,7 @@ const lastActiveOf = (shift: ShiftSummary): string | undefined => (standingOf(sh
 /** When a shift started and was last active, how long that took by the clock, up to now while it runs, and what its agents worked in all and their tokens: each on a row of its own, the names in one column and the values in the next. */
 const ShiftTimes = ({ shift }: Readonly<{ shift: ShiftSummary }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
+  const { t: tCommon } = useTranslation();
   const format = useFormat();
   const { startedAt } = shift;
   const worked = shift.time.workingSeconds;
@@ -81,8 +83,8 @@ const ShiftTimes = ({ shift }: Readonly<{ shift: ShiftSummary }>) => {
   const lastActive = lastActiveOf(shift);
   const until = runs || lastActive === undefined ? now : Date.parse(lastActive);
   const facts: { readonly name: string; readonly value: string }[] = [];
-  if (startedAt !== undefined) facts.push({ name: t("columns.started"), value: format.shortDateTime(startedAt) });
-  if (lastActive !== undefined) facts.push({ name: t("columns.lastActive"), value: format.shortDateTime(lastActive) });
+  if (startedAt !== undefined) facts.push({ name: tCommon("columns.created"), value: format.shortDateTime(startedAt) });
+  if (lastActive !== undefined) facts.push({ name: tCommon("columns.updated"), value: format.shortDateTime(lastActive) });
   if (startedAt !== undefined && (runs || lastActive !== undefined)) facts.push({ name: t("duration"), value: format.duration(Math.max(0, until - Date.parse(startedAt)) / SECOND_MS) });
   if (!isDoneUnrecorded(shift)) {
     // A shift that worked and counted no tokens kept no usage record; it did not work for free.
@@ -101,33 +103,15 @@ const ShiftTimes = ({ shift }: Readonly<{ shift: ShiftSummary }>) => {
   );
 };
 
-/** One moment in a cell of a table; a dash when there is none. */
-const MomentCell = ({ at }: Readonly<{ at: string | undefined }>) => momentCell(useFormat().dateTime)(at);
-
-const STARTED_COLUMN = "started";
-const LAST_ACTIVE_COLUMN = "lastActive";
-
-/** The columns of a shift's dates, which a list sorts with the newest first. */
-export const DATE_COLUMNS: readonly string[] = [STARTED_COLUMN, LAST_ACTIVE_COLUMN];
-
-/** When each row's shift started and was last active; `shiftOf` finds the shift, null for a row that has none. */
-export const dateColumns = <TRow,>(t: Words, shiftOf: (row: TRow) => ShiftSummary | null): ColumnInput<TRow>[] => [
-  { key: STARTED_COLUMN, header: t("columns.started"), sortable: true, sortValue: (row) => shiftOf(row)?.startedAt ?? null, accessor: (row) => <MomentCell at={shiftOf(row)?.startedAt} /> },
-  {
-    key: LAST_ACTIVE_COLUMN,
-    header: t("columns.lastActive"),
-    sortable: true,
-    sortValue: (row) => shiftOf(row)?.lastActiveAt ?? null,
-    accessor: (row) => {
-      const shift = shiftOf(row);
-      return <MomentCell at={shift === null ? undefined : lastActiveOf(shift)} />;
-    },
-  },
+/** When each row's shift started, which is when it came to be, and was last active; `shiftOf` finds the shift, null for a row that has none. */
+export const dateColumns = <TRow,>(shared: ListColumns, shiftOf: (row: TRow) => ShiftSummary | null): ColumnInput<TRow>[] => [
+  shared.created({ at: (row) => shiftOf(row)?.startedAt }),
+  shared.updated({ at: (row) => shiftOf(row)?.lastActiveAt }),
 ];
 
 /** The columns every list of shifts has, around the ones of its own. */
-export const shiftColumns = (t: Words, format: Format, own: ColumnInput<ShiftSummary>): ColumnInput<ShiftSummary>[] => [
-  { key: "title", header: t("columns.title"), sortable: true, sortValue: (shift) => shift.title, accessor: (shift) => <InlineText text={shift.title} /> },
+export const shiftColumns = (t: Words, format: Format, shared: ListColumns, own: ColumnInput<ShiftSummary>): ColumnInput<ShiftSummary>[] => [
+  { key: "title", header: shared.name, sortable: true, sortValue: (shift) => shift.title, accessor: (shift) => <InlineText text={shift.title} /> },
   own,
   {
     key: "ticked",
@@ -142,7 +126,7 @@ export const shiftColumns = (t: Words, format: Format, own: ColumnInput<ShiftSum
     ),
   },
   { key: "waiting", header: t("columns.waiting"), sortable: true, sortValue: waitingOf, accessor: (shift) => <ShiftWaiting shift={shift} /> },
-  ...dateColumns<ShiftSummary>(t, (shift) => shift),
+  ...dateColumns<ShiftSummary>(shared, (shift) => shift),
   { key: "working", align: "end", header: t("columns.working"), sortable: true, sortValue: (shift) => shift.time.workingSeconds, accessor: lineCell((shift) => format.duration(shift.time.workingSeconds)) },
   { key: "tokens", align: "end", header: t("columns.tokens"), sortable: true, sortValue: tokensOf, accessor: (shift) => (tokensOf(shift) === 0 ? "—" : format.compact(tokensOf(shift))) },
   { key: "models", header: t("columns.models"), sortable: true, sortValue: modelsText, accessor: (shift) => <ShiftModels shift={shift} /> },

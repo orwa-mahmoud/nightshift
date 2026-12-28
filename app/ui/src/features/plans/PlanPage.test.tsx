@@ -18,7 +18,7 @@ const PLAN: Plan = {
   key: "alpha",
   name: "Alpha",
   path: ".nightshift/staging/plans/alpha.md",
-  contract: "# Punch List — Alpha\n\nKeep the contract.\n",
+  updated: null, contract: "# Punch List — Alpha\n\nKeep the contract.\n",
   gates: [], roles: NO_ROLES,
   items: [{ id: "aa11", number: 1, title: "Keep this.", body: "Keep it short.", state: "open", builder: { host: "claude", model: "opus" }, review: "none", fallback: [{ host: "codex" }], competition: null, ...NO_PARTS, priority: null }],
   record: null, ...NOTHING_LACKS,

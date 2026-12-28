@@ -1,3 +1,4 @@
+import { useListColumns } from "@shared/table/list-columns";
 import type { ColumnInput } from "@adapttable/mantine";
 import { LAYOUT, NAMESPACES } from "@core/constants";
 import { Anchor, Group, Stack, Text } from "@mantine/core";
@@ -51,7 +52,7 @@ const Share = ({ entry, longest }: Readonly<{ entry: UsageEntry; longest: number
 );
 
 /** One ranked view of usage: each row's working time as a bar against the longest, then its figures. The longest comes first until a head is pressed. On a phone each row is a card. */
-export const UsageBoard = ({ tableId, title, nameHeader, unnamed, entries, footer }: Readonly<{ tableId: string; title: string; nameHeader: string; unnamed: string; entries: readonly UsageEntry[]; footer?: ReactNode }>) => {
+export const UsageBoard = ({ tableId, title, unnamed, entries, footer }: Readonly<{ tableId: string; title: string; unnamed: string; entries: readonly UsageEntry[]; footer?: ReactNode }>) => {
   const { t } = useTranslation(NAMESPACES.usage);
   const format = useFormat();
   const phone = useMediaQuery(`(max-width: ${String(LAYOUT.phoneMaxWidth)}px)`);
@@ -60,9 +61,10 @@ export const UsageBoard = ({ tableId, title, nameHeader, unnamed, entries, foote
     const count = (value: number | null) => (value === null ? t("notRecorded") : format.number(value));
     return { working: format.duration, paused: format.duration, input: count, output: count };
   }, [t, format]);
+  const { name } = useListColumns();
   const columns = useMemo<ColumnInput<UsageEntry>[]>(
     () => [
-      { key: "name", header: nameHeader, sortable: true, sortValue: (entry) => entry.name ?? unnamed, accessor: (entry) => <Name entry={entry} unnamed={unnamed} /> },
+      { key: "name", header: name, sortable: true, sortValue: (entry) => entry.name ?? unnamed, accessor: (entry) => <Name entry={entry} unnamed={unnamed} /> },
       { key: "share", header: t("board.share"), accessor: (entry) => <Share entry={entry} longest={longest} /> },
       ...FIGURES.map((column) => ({
         key: column,
@@ -73,7 +75,7 @@ export const UsageBoard = ({ tableId, title, nameHeader, unnamed, entries, foote
         accessor: lineCell((entry: UsageEntry) => say[column](FIGURE_OF[column](entry)), (entry) => column === "paused" || FIGURE_OF[column](entry) === null),
       })),
     ],
-    [nameHeader, unnamed, t, longest, say],
+    [name, unnamed, t, longest, say],
   );
   const card = (entry: UsageEntry) => (
     <Stack gap="xs">

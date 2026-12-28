@@ -39,6 +39,10 @@ export interface ScheduleSummary {
   readonly access: ScheduleAccess | null;
   /** The next time it runs, while the app is open; null when paused or never again. */
   readonly nextDue: string | null;
+  /** When it was made, in UTC. */
+  readonly created: string;
+  /** When its file last changed, in UTC; null when the file does not say. */
+  readonly updated: string | null;
   readonly running: boolean;
   readonly file: string;
   readonly fields: ScheduleSet;

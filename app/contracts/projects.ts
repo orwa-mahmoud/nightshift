@@ -115,6 +115,9 @@ export interface ProjectOverview {
   readonly settingsDamaged: boolean;
   /** What its running shifts use of the computer together, as `ProjectComputerUse.now` tells it. */
   readonly computer: Omit<ComputerFigures, "disk"> | null;
+  /** The earliest time its records give, and the latest one of a shift, a plan, a draft or a decision, in UTC; null when none gives any. */
+  readonly created: string | null;
+  readonly updated: string | null;
 }
 
 export interface ProjectsOverview {

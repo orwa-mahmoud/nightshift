@@ -1,3 +1,4 @@
+import { useListColumns } from "@shared/table/list-columns";
 import type { ColumnInput } from "@adapttable/mantine";
 import { DESTINATION_KINDS } from "@contracts/delegation";
 import type { FindingDisposition, OpenFinding } from "@contracts/findings";
@@ -89,13 +90,14 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
 
   const card = useCallback((finding: OpenFinding) => <FindingCard projectId={projectId} finding={finding} pick={pick(finding)} actions={actions(finding)} />, [actions, pick, projectId]);
 
+  const shared = useListColumns();
   const columns = useMemo<ColumnInput<OpenFinding>[]>(
     () => [
       { key: "pick", header: t("columns.pick"), accessor: pick },
-      { key: "title", header: t("columns.finding"), sortable: true, accessor: titleCell },
+      { key: "title", header: shared.name, sortable: true, accessor: titleCell },
       { key: "evidence", header: t("columns.evidence"), sortable: true, sortValue: (finding) => finding.evidence || null, accessor: evidenceCell },
       { key: "shift", header: t("columns.shift"), sortable: true, accessor: placeCell(projectId) },
-      { key: "day", header: t("columns.day"), sortable: true, accessor: lineCell(day) },
+      shared.created({ at: (finding) => finding.day, cell: lineCell(day) }),
       { key: "actions", header: tCommon("columns.actions"), accessor: actions },
     ],
     [actions, day, pick, projectId, t, tCommon],

@@ -1,4 +1,4 @@
-import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
@@ -95,6 +95,14 @@ describe("drafts over HTTP", () => {
     const overview = (await (await fetch(`${server.url}${PROJECT_PATHS.overview}`, { headers })).json()) as ProjectsOverview;
     expect(overview.projects[0]?.draftsWaiting).toMatchObject({ ideas: 1, orders: 1 });
     expect(overview.projects[0]?.lastShift?.link).toContain("/shifts/");
+
+    // What changed last is when the project did, however long ago the rest of it was made.
+    const later = "2031-05-04T10:00:00Z";
+    await utimes(join(project, lamp.path), new Date(later), new Date(later));
+    expect((await read()).drafts.find((draft) => draft.id === lamp.id)).toMatchObject({ created: lamp.created, updated: later });
+    const [moved] = ((await (await fetch(`${server.url}${PROJECT_PATHS.overview}`, { headers })).json()) as ProjectsOverview).projects;
+    expect(moved?.updated).toBe(later);
+    expect(Date.parse(moved?.created ?? "")).toBeLessThan(Date.parse(later));
 
     const planned = (await (await post("/drafts-to-plan", { drafts: [lamp.id], plan: "Lights" })).json()) as DraftsResponse;
     expect(planned.drafts.find((draft) => draft.id === lamp.id)).toMatchObject({ state: "planned" });

@@ -589,7 +589,19 @@ fn a_migrated_project_has_its_left_over_links_mended() {
         "[all](../../../../../runs/decisions.md) [log](../run/shift-log.md#end)\n\
          [back](../helpers/builder-aa11/handback.md) [gone](../run/none.md)\n",
     );
+    let receipt = p.state().join("archive/2026-12-01-day/receipts/morning.md");
+    let long_ago = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+    fs::File::options()
+        .write(true)
+        .open(&receipt)
+        .and_then(|f| f.set_modified(long_ago))
+        .expect("the receipt is an old one");
     assert!(p.apply(usize::MAX), "the migration finishes");
+    assert_eq!(
+        fs::metadata(&receipt).and_then(|m| m.modified()).ok(),
+        Some(long_ago),
+        "a mended link is no change to when the record was written"
+    );
     let page = &p.tree()["archive/2026-12-01-day/receipts/morning.md"];
     assert_eq!(
         page,

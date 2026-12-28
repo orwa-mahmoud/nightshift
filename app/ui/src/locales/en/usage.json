@@ -30,11 +30,7 @@
     "models": "Working time by model",
     "teammates": "Working time by teammate",
     "share": "Against the longest",
-    "project": "Project",
-    "model": "Model",
-    "teammate": "Teammate",
-    "shifts": "Working time by shift",
-    "shift": "Shift"
+    "shifts": "Working time by shift"
   },
   "notRecorded": "not recorded",
   "modelNotRecorded": "Model not recorded",

@@ -1,10 +1,8 @@
 {
   "table": "計画",
   "columns": {
-    "name": "計画",
     "items": "項目",
-    "agents": "エージェント",
-    "created": "作成日"
+    "agents": "エージェント"
   },
   "created": "{{when}}に作成",
   "emptyTitle": "何を作りますか？",

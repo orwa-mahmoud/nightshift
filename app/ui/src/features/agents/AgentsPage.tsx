@@ -1,3 +1,4 @@
+import { useListColumns } from "@shared/table/list-columns";
 import { IconRobot } from "@tabler/icons-react";
 import type { AgentConnection, AgentInfo, AgentsOverview } from "@contracts/agents";
 import { CONNECTION_IDS, CONNECTION_KINDS, CONNECTIONS, RUNTIME_STATES } from "@contracts/agents";
@@ -128,11 +129,11 @@ const EntryCard = ({ entry }: Readonly<{ entry: Entry }>) => {
 };
 
 /** The table's columns; each cell waits for its own agent's answer. */
-const entryColumns = (t: AgentsT, nameOf: ReturnType<typeof useEntryName>): ColumnInput<Entry>[] => {
+const entryColumns = (t: AgentsT, nameHeader: string, nameOf: ReturnType<typeof useEntryName>): ColumnInput<Entry>[] => {
   const named = ({ agent, id, connection }: Entry) => nameOf(agent.host, id, connection);
   const kindOf = ({ connection }: Entry) => (connection === undefined ? undefined : KIND_WORDS[connection.kind]);
   return [
-    { key: "host", header: t("columns.agent"), sortable: true, sortValue: named, accessor: named },
+    { key: "host", header: nameHeader, sortable: true, sortValue: named, accessor: named },
     {
       key: "version",
       header: t("columns.installed"),
@@ -306,7 +307,8 @@ export const AgentsPage = () => {
   const isLooking = agentEntries.some(({ host, query }) => query.isPending && (remembered?.[host] ?? []).length === 0);
   /** An agent that cannot be read and of which nothing is remembered has no entry to say so on. */
   const silent = agentEntries.filter(({ host, query }) => query.isError && query.data === undefined && (remembered?.[host] ?? []).length === 0);
-  const columns = useMemo(() => entryColumns(t, nameOf), [t, overview.data]);
+  const { name: nameHeader } = useListColumns();
+  const columns = useMemo(() => entryColumns(t, nameHeader, nameOf), [t, nameHeader, overview.data]);
   const entryCard = useCallback((entry: Entry) => <EntryCard entry={entry} />, []);
   const openedAgent = agentEntries.find((entry) => entry.host === openHost);
   const add = () => { show({ [ADD_PARAM]: "" }); };

@@ -333,14 +333,26 @@ impl Step {
                 }
                 Ok(())
             }
-            Self::Settings { file, .. } | Self::Edit { file, .. } | Self::Schema { file, .. } => {
-                match disk.text(file)? {
-                    Some(text) => self
-                        .written(&text)?
-                        .map_or(Ok(()), |now| disk.write(file, &now)),
-                    None => Ok(()),
-                }
+            Self::Edit { file, .. } => {
+                let Some(now) = disk.text(file)?.map_or(Ok(None), |t| self.written(&t))? else {
+                    return Ok(());
+                };
+                let changed = fs::metadata(disk.abs(file))?.modified()?;
+                disk.write(file, &now)?;
+                // A link pointed at a new place is no change to what the record says.
+                disk.change(|| {
+                    fs::File::options()
+                        .write(true)
+                        .open(disk.abs(file))?
+                        .set_modified(changed)
+                })
             }
+            Self::Settings { file, .. } | Self::Schema { file, .. } => match disk.text(file)? {
+                Some(text) => self
+                    .written(&text)?
+                    .map_or(Ok(()), |now| disk.write(file, &now)),
+                None => Ok(()),
+            },
             Self::Page { file, text, .. } => {
                 let Some(found) = disk.text(file)? else {
                     return Ok(());

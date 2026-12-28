@@ -7,7 +7,6 @@
     "emptyTitle": "给你的智能体一个角色",
     "empty": "可以从头创建，或从示例开始。",
     "columns": {
-      "name": "角色",
       "instructions": "工作方式",
       "skills": "技能",
       "state": "状态"

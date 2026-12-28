@@ -1,3 +1,4 @@
+import { useListColumns } from "@shared/table/list-columns";
 import type { ScheduleSummary } from "@contracts/schedules";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Stack, Text } from "@mantine/core";
@@ -28,6 +29,7 @@ const VIEWS = ["schedules", "runs"] as const;
 /** Every schedule, the person's and each project's, with when it runs next, and in its own view every run of them all. */
 export const SchedulesPage = () => {
   const { t } = useTranslation(NAMESPACES.schedules);
+  const shared = useListColumns();
   const format = useFormat();
   const schedules = useSchedules();
   const [params, setParams] = useSearchParams();
@@ -82,7 +84,7 @@ export const SchedulesPage = () => {
             rows={list}
             rowKey={scheduleKeyOf}
             onRowClick={(schedule) => { setOpenKey(scheduleKeyOf(schedule)); }}
-            columns={scheduleColumnsOf(t, format, projectName)}
+            columns={scheduleColumnsOf(t, format, shared, projectName)}
             card={scheduleCard}
           />
         )}

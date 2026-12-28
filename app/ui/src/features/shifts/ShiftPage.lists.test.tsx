@@ -341,10 +341,10 @@ describe("a shift's lists as cards and as a table", () => {
     expect(card).toHaveTextContent("2026");
     await userEvent.click(within(page).getByRole("radio", { name: "Table" }));
     const table = await within(page).findByRole("table");
-    expect(table).toHaveTextContent("Finding");
+    expect(table).toHaveTextContent("Name");
     expect(table).toHaveTextContent("Evidence");
     expect(table).toHaveTextContent("Settled");
-    expect(table).toHaveTextContent("Date");
+    expect(table).toHaveTextContent("Created");
     expect(table).toHaveTextContent("The lamp flickers");
     expect(table).toHaveTextContent("fixed in abc1234");
   });

@@ -139,7 +139,6 @@
     "install": "How to install it"
   },
   "columns": {
-    "name": "Project",
     "state": "State",
     "shifts": "Shifts",
     "waiting": "Waiting for you",

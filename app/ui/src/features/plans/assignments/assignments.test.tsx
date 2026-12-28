@@ -57,7 +57,7 @@ describe("who works on an item of a plan", () => {
     agents = [];
     askedAgents = [];
     effortsOfClaude = [];
-    plan = { key: "tides", name: "Tides", path: null, contract: "", gates: [], roles: NO_ROLES, record: null, ...NOTHING_LACKS, items: [item()] };
+    plan = { key: "tides", name: "Tides", path: null, updated: null, contract: "", gates: [], roles: NO_ROLES, record: null, ...NOTHING_LACKS, items: [item()] };
     stubFetch(({ url, method, body }) => {
       if (url.includes("/permissions?")) return Response.json(NO_PERMISSIONS);
       if (method === "POST") {

@@ -1,11 +1,9 @@
 {
   "table": "决定",
   "columns": {
-    "title": "决定",
     "project": "项目",
     "shift": "班次",
     "item": "条目",
-    "created": "搁置时间",
     "status": "状态",
     "labels": "优先级和标签"
   },
@@ -110,10 +108,10 @@
     "gone": "已不在列表中"
   },
   "sort": {
-    "parked": "搁置时间",
+    "parked": "创建时间",
     "answered": "回答时间",
     "shift": "班次",
-    "title": "标题",
+    "title": "名称",
     "state": "状态",
     "priority": "优先级",
     "project": "项目",

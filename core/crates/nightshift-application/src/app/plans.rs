@@ -129,6 +129,7 @@ pub fn plans(project: &Path) -> Result<Vec<Plan>, PlansError> {
         };
         out.push(Plan {
             created: w.created(&site).and_then(clock::utc_moment_at),
+            updated: w.updated().and_then(clock::utc_moment_at),
             ..records::plan(&w.key, &markdown, record)
         });
     }

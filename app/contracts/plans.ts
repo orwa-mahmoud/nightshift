@@ -130,6 +130,8 @@ export interface Plan {
   readonly name: string;
   /** When the plan was made, in UTC; for a plan that does not record it, the earliest date its files show. Null when no date can be read. */
   readonly created: string | null;
+  /** When the plan's contract, its items or what stands beside them last changed, in UTC, as their files show. Null when no date can be read. */
+  readonly updated: string | null;
   readonly contract: string;
   /** The commands the contract's gates block names, each once. */
   readonly gates: readonly string[];

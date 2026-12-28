@@ -202,11 +202,11 @@ describe("a project's shifts", () => {
     );
     const cards = await screen.findAllByTestId("shift-card");
     const said = new Map(cards.map((card) => [card.getAttribute("data-shift"), within(card).queryByTestId("shift-times")?.textContent ?? ""]));
-    expect(said.get("tonight")).toMatch(/Started.*Dec 1[89].*Duration\d+/);
-    expect(said.get("tonight")).not.toMatch(/Last active/);
-    expect(said.get("halted")).toMatch(/Started.*Dec 1[89].*Last active.*Dec 19.*Duration10\D/);
-    expect(said.get("done")).toMatch(/Started.*Dec 1[89].*Last active.*Dec 19.*Duration10\D/);
-    expect(said.get("waiting")).not.toMatch(/Started|Last active|Duration/);
+    expect(said.get("tonight")).toMatch(/Created.*Dec 1[89].*Duration\d+/);
+    expect(said.get("tonight")).not.toMatch(/Updated/);
+    expect(said.get("halted")).toMatch(/Created.*Dec 1[89].*Updated.*Dec 19.*Duration10\D/);
+    expect(said.get("done")).toMatch(/Created.*Dec 1[89].*Updated.*Dec 19.*Duration10\D/);
+    expect(said.get("waiting")).not.toMatch(/Created|Updated|Duration/);
   });
 
   it("sorts by when a shift was last active, the newest first", async () => {
@@ -226,7 +226,7 @@ describe("a project's shifts", () => {
     );
     await screen.findAllByTestId("shift-card");
     await userEvent.click(await screen.findByRole("button", { name: "Sort" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Last active" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Updated" }));
     await waitFor(() => { expect(screen.getAllByTestId("shift-card").map((card) => card.getAttribute("data-shift"))).toEqual(["a-newer", "z-older", "m-never"]); });
   });
 

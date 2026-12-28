@@ -1,3 +1,4 @@
+import { TIME_COLUMNS } from "./list-columns";
 import { type SortDirection, type TableLink, useFilter, useSearch, useSort } from "@adapttable/react/features";
 import { ActionIcon, Button, CloseButton, Indicator, Menu, Popover, Stack, TextInput, Tooltip } from "@mantine/core";
 import { IconArrowsSort, IconCheck, IconFilter, IconSearch, IconSortAscending, IconSortDescending, IconX } from "@tabler/icons-react";
@@ -127,12 +128,12 @@ export const SortMenu = ({ options, value, direction, onChange, group }: Readonl
   );
 };
 
-/** The sort of a table, over its own columns. One of `highestFirst` starts with its highest on top; any other takes the order the list is in. */
+/** The sort of a table, over its own columns. One of `highestFirst` starts with its highest on top, and a time with the newest; any other takes the order the list is in. */
 export const SortTool = <TRow,>({ link, highestFirst }: Readonly<{ link: TableLink<TRow>; highestFirst: readonly string[] }>) => {
   const sort = useSort(link);
   if (!sort.ready || sort.options.length === 0) return null;
   // The column already chosen comes with the order the person picked for it.
-  const choose = (value: string, direction: SortDirection) => { sort.set(value, value !== sort.value && highestFirst.includes(value) ? SORT_DESCENDING : direction); };
+  const choose = (value: string, direction: SortDirection) => { sort.set(value, value !== sort.value && [...TIME_COLUMNS, ...highestFirst].includes(value) ? SORT_DESCENDING : direction); };
   return <SortMenu options={sort.options} value={sort.value} direction={sort.direction ?? SORT_ASCENDING} onChange={choose} />;
 };
 

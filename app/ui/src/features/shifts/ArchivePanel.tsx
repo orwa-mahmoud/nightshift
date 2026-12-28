@@ -1,3 +1,4 @@
+import { type ListColumns, useListColumns } from "@shared/table/list-columns";
 import { IconArchive } from "@tabler/icons-react";
 import type { ColumnInput } from "@adapttable/mantine";
 import type { DeliverySummary, FiledShift } from "@contracts/history";
@@ -30,7 +31,7 @@ import { type ArchiveRow, archiveRows } from "./archive";
 import { SHIFTS_PAGE_PATHS } from "./paths";
 import { withAgents } from "./shift-insights";
 import { standingKey } from "@shared/shifts/standing";
-import { DATE_COLUMNS, dateColumns, doneShare, itemsOf, modelsText, ShiftCard, ShiftModels, ShiftProgress, StandingBadge } from "./shift-list";
+import { dateColumns, doneShare, itemsOf, modelsText, ShiftCard, ShiftModels, ShiftProgress, StandingBadge } from "./shift-list";
 
 const NO_SHIFTS: readonly ShiftSummary[] = [];
 const NO_ENTRIES: readonly FiledShift[] = [];
@@ -135,9 +136,12 @@ const ArchiveWorking = ({ shift }: Readonly<{ shift: ShiftSummary | null }>) => 
 /** The models a filed shift used; a dash when only its summary remains. */
 const ArchiveModels = ({ shift }: Readonly<{ shift: ShiftSummary | null }>) => (shift === null ? "—" : <ShiftModels shift={shift} />);
 
+/** The day a shift was archived sorts with the newest first, as its other times do. */
+const ARCHIVED_FIRST = ["day"];
+
 /** The table's columns for filed shifts. */
-const archiveColumns = (t: TFunction<typeof NAMESPACES.shifts>, summaryOf: (row: ArchiveRow) => DeliverySummary | null): ColumnInput<ArchiveRow>[] => [
-  { key: "title", header: t("columns.title"), sortable: true, sortValue: (row) => row.title, accessor: (row) => <ArchiveTitle title={row.title} /> },
+const archiveColumns = (t: TFunction<typeof NAMESPACES.shifts>, shared: ListColumns, summaryOf: (row: ArchiveRow) => DeliverySummary | null): ColumnInput<ArchiveRow>[] => [
+  { key: "title", header: shared.name, sortable: true, sortValue: (row) => row.title, accessor: (row) => <ArchiveTitle title={row.title} /> },
   { key: "day", header: t("columns.when"), sortable: true, sortValue: (row) => row.orderedOn ?? null, accessor: (row) => <ArchiveWhen day={row.archivedOn} /> },
   { key: "details", header: t("columns.state"), sortable: true, sortValue: (row) => detailsText(t, row, summaryOf(row)), accessor: (row) => <Details row={row} summary={summaryOf(row)} /> },
   {
@@ -147,7 +151,7 @@ const archiveColumns = (t: TFunction<typeof NAMESPACES.shifts>, summaryOf: (row:
     sortValue: (row) => (row.shift === null ? null : doneShare(row.shift)),
     accessor: ({ shift, entry }) => <ArchiveDone shift={shift} entry={entry} />,
   },
-  ...dateColumns<ArchiveRow>(t, (row) => row.shift),
+  ...dateColumns<ArchiveRow>(shared, (row) => row.shift),
   { key: "working", align: "end", header: t("columns.working"), sortable: true, sortValue: (row) => row.shift?.time.workingSeconds ?? null, accessor: ({ shift }) => <ArchiveWorking shift={shift} /> },
   { key: "models", header: t("columns.models"), sortable: true, sortValue: ({ shift }) => (shift === null ? null : modelsText(shift)), accessor: ({ shift }) => <ArchiveModels shift={shift} /> },
 ];
@@ -306,7 +310,8 @@ export const ArchivePanel = ({ projectId }: Readonly<{ projectId: string }>) => 
     },
     [navigate, projectId],
   );
-  const columns = useMemo(() => archiveColumns(t, summaryOf), [t, summaryOf]);
+  const shared = useListColumns();
+  const columns = useMemo(() => archiveColumns(t, shared, summaryOf), [t, shared, summaryOf]);
   const lookOf = useCallback(
     (row: ArchiveRow): CardLook => {
       const folder = folderOf(row);
@@ -343,7 +348,7 @@ export const ArchivePanel = ({ projectId }: Readonly<{ projectId: string }>) => 
       {rows.length === 0 ? (
         <StateView state={{ kind: "empty", icon: IconArchive, title: t("archive.emptyTitle"), message: t("archive.empty") }} />
       ) : (
-        <CatalogTable<ArchiveRow> tableId={`archive-${projectId}`} label={t("archive.table")} rows={rows} rowKey={(row) => row.key} onRowClick={open} columns={columns} card={card} highestFirst={DATE_COLUMNS} />
+        <CatalogTable<ArchiveRow> tableId={`archive-${projectId}`} label={t("archive.table")} rows={rows} rowKey={(row) => row.key} onRowClick={open} columns={columns} card={card} highestFirst={ARCHIVED_FIRST} />
       )}
       <RecordReader projectId={projectId} entries={gone} openKey={openEntry} onOpen={setOpenEntry} surface={READER_SURFACES.dialog} />
       {opened !== null && (
