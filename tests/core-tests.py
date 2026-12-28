@@ -141,6 +141,8 @@ def main():
     ask.add_argument("--list", action="store_true")
     ask.add_argument("--record", type=Path, metavar="FILE")
     given = ask.parse_args()
+    # What a test says holds signs that the code page of a Windows console may not have.
+    sys.stdout.reconfigure(encoding="utf-8")
     jobs = int(os.environ.get("NIGHTSHIFT_CORE_TEST_JOBS") or JOBS_PER_PROCESSOR * (os.cpu_count() or 1))
 
     programs = sorted(built())
