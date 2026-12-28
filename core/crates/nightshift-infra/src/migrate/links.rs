@@ -45,6 +45,48 @@ pub(super) struct Landing<'a> {
     samples: Vec<String>,
 }
 
+/// The two places of a record whose copy stays where it is.
+fn stays_a_copy(record: &Record) -> Option<(String, String)> {
+    match record {
+        Record::Leave(from, to, how) if how == "same" => Some((from.clone(), to.clone())),
+        Record::Conflict(from, to, why) if why.is_empty() => Some((from.clone(), to.clone())),
+        _ => None,
+    }
+}
+
+/// The lines that get other words, as each was and as it is to be, by the file they stand in.
+fn lines_by_file(records: &[Record]) -> BTreeMap<String, Vec<(String, String)>> {
+    let mut lines: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
+    for record in records {
+        if let Record::Line(file, old, new) = record {
+            let named = lines.entry(file.clone()).or_default();
+            named.push((old.clone(), new.clone()));
+        }
+    }
+    lines
+}
+
+/// What is said of a piece of evidence that keeps `stale` links to places that move.
+fn stale_evidence(now: &str, stale: usize) -> Option<Record> {
+    let links = if stale == 1 { "link" } else { "links" };
+    (stale > 0).then(|| {
+        Record::Note(format!(
+            "{now} is evidence and stays as it was found, with {stale} {links} to a place that moves"
+        ))
+    })
+}
+
+/// The record of one change made in the file `now`.
+fn recorded(now: &str, change: Change) -> Record {
+    match change {
+        Change::Plain(a, b) => Record::Path(now.to_owned(), a, b),
+        Change::Link(a, b) => Record::Link(now.to_owned(), a, b),
+        Change::Lost(a) => Record::Note(format!(
+            "{now} links to {a}, a folder the moves leave empty; the link stays as it is"
+        )),
+    }
+}
+
 impl Landing<'_> {
     /// Whether something is at `path` before any move; a path may climb out of the state folder.
     fn was(&self, path: &str) -> bool {
@@ -193,20 +235,10 @@ impl Plan<'_> {
             .flat_map(|s| [&s.rel, &s.now].map(|place| (place.clone(), s.contract())))
             .collect();
         made.extend_from_slice(map);
-        made.extend(out.iter().filter_map(|r| match r {
-            Record::Leave(from, to, how) if how == "same" => Some((from.clone(), to.clone())),
-            Record::Conflict(from, to, why) if why.is_empty() => Some((from.clone(), to.clone())),
-            _ => None,
-        }));
+        made.extend(out.iter().filter_map(stays_a_copy));
         let mut carry = made.clone();
         carry.extend_from_slice(earlier);
-        let mut lines: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
-        for r in out.iter() {
-            if let Record::Line(file, old, new) = r {
-                let named = lines.entry(file.clone()).or_default();
-                named.push((old.clone(), new.clone()));
-            }
-        }
+        let mut lines = lines_by_file(out);
         let homes = self.homes(&landing, &archive);
         let whole = Whole {
             homes: &homes,
@@ -226,13 +258,7 @@ impl Plan<'_> {
             let dir = now.rsplit_once('/').map_or("", |(dir, _)| dir);
             let written = followed(&written, dir, &lists, &mut changes);
             if untouched {
-                let stale = changes.len();
-                if stale > 0 {
-                    out.push(Record::Note(format!(
-                        "{now} is evidence and stays as it was found, with {stale} {} to a place that moves",
-                        if stale == 1 { "link" } else { "links" }
-                    )));
-                }
+                out.extend(stale_evidence(&now, changes.len()));
                 continue;
             }
             let list = List {
@@ -243,13 +269,7 @@ impl Plan<'_> {
             };
             let page = self.old_list(&list, &landing.files, new, out)?;
             steps.extend(page.or_else(|| edit(&now, &text, &written)));
-            out.extend(changes.into_iter().map(|c| match c {
-                Change::Plain(a, b) => Record::Path(now.clone(), a, b),
-                Change::Link(a, b) => Record::Link(now.clone(), a, b),
-                Change::Lost(a) => Record::Note(format!(
-                    "{now} links to {a}, a folder the moves leave empty; the link stays as it is"
-                )),
-            }));
+            out.extend(changes.into_iter().map(|c| recorded(&now, c)));
         }
         for (now, named) in lines {
             let text = fs::read_to_string(self.abs(&before(map, &now))).unwrap_or_default();

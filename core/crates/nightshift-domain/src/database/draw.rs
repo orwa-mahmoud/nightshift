@@ -334,6 +334,20 @@ fn legend(dbs: &[&Database], y: i64) -> (String, i64) {
     (out, x)
 }
 
+/// One database at its place: its links first, so that its tables stand over them.
+fn database(body: &mut String, db: &Database, l: &Layout, (x, y): (i64, i64)) {
+    put!(body, "<g transform=\"translate({x} {y})\">\n");
+    for n in &l.nets {
+        net(body, db, l, n);
+    }
+    for (t, at) in db.tables.iter().zip(&l.at) {
+        if let Some((tx, ty)) = at {
+            table(body, t, *tx, *ty);
+        }
+    }
+    body.push_str("</g>\n");
+}
+
 /// The picture of `dbs`, or none when no table is left to draw.
 pub(super) fn picture(dbs: &[Database]) -> Option<String> {
     let dbs: Vec<&Database> = dbs
@@ -368,21 +382,7 @@ pub(super) fn picture(dbs: &[Database]) -> Option<String> {
                 escape(&db.name)
             );
         }
-        put!(
-            body,
-            "<g transform=\"translate({} {})\">\n",
-            x + inset,
-            y + inset + name
-        );
-        for n in &l.nets {
-            net(&mut body, db, l, n);
-        }
-        for (t, at) in db.tables.iter().zip(&l.at) {
-            if let Some((tx, ty)) = at {
-                table(&mut body, t, *tx, *ty);
-            }
-        }
-        body.push_str("</g>\n");
+        database(&mut body, db, l, (x + inset, y + inset + name));
         x += w + BETWEEN;
         width = width.max(x - BETWEEN);
         deep = deep.max(h);

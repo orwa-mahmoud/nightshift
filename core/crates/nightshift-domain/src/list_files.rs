@@ -365,6 +365,33 @@ pub fn composed(files: &ListFiles) -> String {
     out
 }
 
+/// What a line below the items' heading is, outside a code block.
+enum Below {
+    /// The box that opens an item.
+    Item,
+    /// The heading of a section after the items.
+    Section,
+    /// The items' heading once more, or a box with nothing in it.
+    Nothing,
+    /// Words of what stands above it.
+    Words,
+}
+
+impl Below {
+    fn of(line: &str) -> Self {
+        let blank_box = punch::is_blank_box(line);
+        if opens_items(line) || (blank_box && !line.starts_with(char::is_whitespace)) {
+            Self::Nothing
+        } else if line.starts_with("## ") {
+            Self::Section
+        } else if punch::box_state(line).is_some() && !blank_box {
+            Self::Item
+        } else {
+            Self::Words
+        }
+    }
+}
+
 /// The parts of a list written as one text: its contract, and each item as its own file has it. What
 /// stands under `## Items` before the first item, and the words of a section after the items, belong to the
 /// contract; a box is an item wherever below that heading it stands, but for the lines of a code block,
@@ -383,27 +410,25 @@ pub fn parts(text: &str) -> (String, Vec<Page>) {
     let below = without_guidance(below);
     let fences = Fences::of(&below);
     for (at, line) in below.iter().copied().enumerate() {
-        if fences.covers(at) {
-            match items.last_mut().filter(|_| in_item) {
+        let line_is = if fences.covers(at) {
+            Below::Words
+        } else {
+            Below::of(line)
+        };
+        match line_is {
+            Below::Words => match items.last_mut().filter(|_| in_item) {
                 Some(item) => item.push(line),
                 None => kept.push(line),
+            },
+            Below::Item => {
+                in_item = true;
+                items.push(vec![line]);
             }
-        } else if opens_items(line) {
-            in_item = false;
-        } else if line.starts_with("## ") {
-            in_item = false;
-            kept.push(line);
-        } else if punch::box_state(line).is_some() && !punch::is_blank_box(line) {
-            in_item = true;
-            items.push(vec![line]);
-        } else if punch::is_blank_box(line) && !line.starts_with(char::is_whitespace) {
-            in_item = false;
-        } else if in_item {
-            if let Some(item) = items.last_mut() {
-                item.push(line);
+            Below::Section => {
+                in_item = false;
+                kept.push(line);
             }
-        } else {
-            kept.push(line);
+            Below::Nothing => in_item = false,
         }
     }
     let mut contract = above.join("\n").trim_end().to_owned();

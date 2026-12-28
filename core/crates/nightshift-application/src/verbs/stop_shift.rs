@@ -334,22 +334,25 @@ pub fn run_stop(argv: &[String]) -> u8 {
         .ok()
         .and_then(|r| Site::choose(&r.workspace, value(&pairs, "--shift")).ok())
         .is_some_and(|site| turn::unattended(&site));
-    let (mut rc, done) = stop(Path::new(&project), &reason, value(&pairs, "--shift"));
-    if let Some((_, site)) = done {
-        // Nobody is left to clock out, so the order is carried through here.
-        if unattended && site.parent_shift().is_none() && site.is_live() {
-            if end_unattended(&site) {
-                println!("clocked out no conversation was at work on it");
-            } else {
-                rc = fail("stop-shift", "the shift could not be ended, so it stays armed until a conversation of the project ends its turn", 2);
-            }
+    let (rc, done) = stop(Path::new(&project), &reason, value(&pairs, "--shift"));
+    done.map_or(rc, |(_, site)| carried_out(&site, &reason, unattended, rc))
+}
+
+/// What follows a stop-work order that is written: the clock-out where nobody is left to do it, and the
+/// end of the agent the order names. `rc` is how the order went so far; the answer is how it all went.
+fn carried_out(site: &Site, reason: &str, unattended: bool, mut rc: u8) -> u8 {
+    if unattended && site.parent_shift().is_none() && site.is_live() {
+        if end_unattended(site) {
+            println!("clocked out no conversation was at work on it");
+        } else {
+            rc = fail("stop-shift", "the shift could not be ended, so it stays armed until a conversation of the project ends its turn", 2);
         }
-        if shift_history::paused(&site) {
-            println!("paused its folder stays whole; Start resumes it there");
-        }
-        if (rc == 0 || rc == 2) && !stop_named_agent(&site, &reason) {
-            rc = 2;
-        }
+    }
+    if shift_history::paused(site) {
+        println!("paused its folder stays whole; Start resumes it there");
+    }
+    if (rc == 0 || rc == 2) && !stop_named_agent(site, reason) {
+        rc = 2;
     }
     rc
 }

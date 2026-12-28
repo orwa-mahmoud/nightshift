@@ -471,23 +471,25 @@ impl Change {
             return Some(out);
         }
         // One that somebody added meanwhile follows the others.
-        for (at, item) in held.iter().enumerate() {
-            if !kept.contains(&at) {
-                order.push((Some(at), item));
-            }
-        }
-        for (place, (file, item)) in order.into_iter().enumerate() {
+        let added = held.iter().enumerate().filter(|(at, _)| !kept.contains(at));
+        order.extend(added.map(|(at, item)| (Some(at), item)));
+        out.name_in_order(now, &order);
+        Some(out)
+    }
+
+    /// The names the files get in `order`, each with its item; an item with no file yet gets one.
+    fn name_in_order(&mut self, now: &ListFiles, order: &[(Option<usize>, &Page)]) {
+        for (place, (file, item)) in order.iter().enumerate() {
             let name = item.file_name(place + 1);
             match file.map(|at| &now.items[at].name) {
-                Some(old) if *old != name => out.names.push((old.clone(), name)),
+                Some(old) if *old != name => self.names.push((old.clone(), name)),
                 Some(_) => {}
-                None => out.new.push(ItemFile {
+                None => self.new.push(ItemFile {
                     name,
                     text: item.text(),
                 }),
             }
         }
-        Some(out)
     }
 
     fn make(self, path: &Path, now: &ListFiles) -> io::Result<Revised> {

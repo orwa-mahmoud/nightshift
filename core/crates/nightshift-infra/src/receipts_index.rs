@@ -223,30 +223,31 @@ fn put_svg(path: &Path, svg: Option<String>) {
     }
 }
 
+/// The line of a receipt that tells of a database change; `None` for one that tells of none.
+fn database_line(receipt: &Path) -> Option<String> {
+    let tells = is_plain_file(receipt)
+        && record_files::shown(receipt)
+            .lines()
+            .any(|l| l.strip_suffix('\r').unwrap_or(l) == "## Database changes");
+    if !tells {
+        return None;
+    }
+    let name = receipt
+        .file_name()
+        .map_or_default(|n| n.to_string_lossy().into_owned());
+    let mark = if receipt.with_extension("").join(DATABASE_FACTS).is_file() {
+        String::new()
+    } else {
+        format!(" — no `{DATABASE_FACTS}`, so no diagram")
+    };
+    let title = first_line(receipt);
+    Some(format!("- [{title}](./{name}){mark}\n"))
+}
+
 fn database_lines(dir: &Path, nav: &[PathBuf]) -> String {
     database_draw(dir, nav);
     let svg = is_plain_file(&dir.join(DATABASE_PICTURE));
-    let mut listed = String::new();
-    for receipt in nav.iter().filter(|p| is_plain_file(p)) {
-        let text = record_files::shown(receipt);
-        if !text
-            .lines()
-            .any(|l| l.strip_suffix('\r').unwrap_or(l) == "## Database changes")
-        {
-            continue;
-        }
-        let name = receipt
-            .file_name()
-            .map_or_default(|n| n.to_string_lossy().into_owned());
-        let mark = if receipt.with_extension("").join(DATABASE_FACTS).is_file() {
-            String::new()
-        } else {
-            format!(" — no `{DATABASE_FACTS}`, so no diagram")
-        };
-        for part in ["- [", &first_line(receipt), "](./", &name, ")", &mark, "\n"] {
-            listed.push_str(part);
-        }
-    }
+    let listed: String = nav.iter().filter_map(|p| database_line(p)).collect();
     if !svg && listed.is_empty() {
         return String::new();
     }

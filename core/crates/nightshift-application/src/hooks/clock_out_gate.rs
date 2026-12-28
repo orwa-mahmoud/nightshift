@@ -547,6 +547,19 @@ fn end_left_behind(base: &Site, session: &str) {
     }
 }
 
+/// The answer for records that this version cannot read; `None` when it can. Only the shift's own
+/// conversation is held for them.
+fn unusable(kind: StateKind, own: bool) -> Option<Answer> {
+    if !matches!(kind, StateKind::Malformed | StateKind::Future) {
+        return None;
+    }
+    Some(if own {
+        Answer::Hold(format!("DO NOT STOP — {}", refuse_message(kind)))
+    } else {
+        Answer::Release
+    })
+}
+
 fn decide(hook: &Hook) -> Answer {
     let workspace = match hook.guarded() {
         Ok(Some(workspace)) => workspace,
@@ -559,12 +572,8 @@ fn decide(hook: &Hook) -> Answer {
     // Only the shift's own conversation is ever held.
     let own = super::on_shift(hook, &base, false);
     let kind = nightshift_infra::state_dir::kind(&workspace);
-    if matches!(kind, StateKind::Malformed | StateKind::Future) {
-        return if own {
-            Answer::Hold(format!("DO NOT STOP — {}", refuse_message(kind)))
-        } else {
-            Answer::Release
-        };
+    if let Some(answer) = unusable(kind, own) {
+        return answer;
     }
     end_left_behind(&base, &hook.input.session_id);
     let stands_down = hook.adapter.stands_down(&base, &hook.input.transcript);

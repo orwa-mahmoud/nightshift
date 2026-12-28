@@ -158,9 +158,7 @@ fn give(c: &Call) -> Result<(), u8> {
     let status = asked(c)?;
     let (site, ns, by) = answering(c)?;
     let lock = hold(&site)?;
-    let Some(file) = find(&site, &ns, &c.id) else {
-        return Err(no_file(&site, &ns, &c.id));
-    };
+    let file = find(&site, &ns, &c.id).ok_or_else(|| no_file(&site, &ns, &c.id))?;
     let text = to_change(&file)?;
     if let Some(code) = settled(&text, c) {
         return Err(code);
@@ -187,12 +185,12 @@ fn give(c: &Call) -> Result<(), u8> {
         submission: &c.submission,
         late,
     };
-    if answer(&file, &given).is_err() {
-        return Err(refuse(
+    answer(&file, &given).map_err(|()| {
+        refuse(
             &format!("decision {} was not updated", c.id),
             &super::write_again(&site),
-        ));
-    }
+        )
+    })?;
     drop(lock);
     let pages_site = pages_site(site, &ns, &file);
     // A finished shift has nobody to send the reject to; a running or paused one still hears it.
