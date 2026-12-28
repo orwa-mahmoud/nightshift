@@ -175,6 +175,7 @@ pub mod shift_history;
 pub mod shift_log;
 pub mod shift_page;
 pub mod shift_records;
+pub mod shift_spend;
 pub mod shifts;
 pub mod site;
 pub mod skills;

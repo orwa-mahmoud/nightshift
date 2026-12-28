@@ -110,7 +110,7 @@ pub fn worked(shift: &Shift) -> Result<Worked, RecordError> {
     }
     let paused = history.open().map_or(i64::MAX, |pause| pause.from);
     Ok(Worked {
-        started: history.started.or(shift.first_session),
+        started: history.started.into_iter().chain(shift.first_session).min(),
         last: shift
             .last_work
             .or(history.finished)

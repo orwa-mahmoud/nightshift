@@ -239,8 +239,16 @@ pub struct Files<'a> {
     pub usage: &'a Path,
     pub policy: &'a Path,
     pub ended: &'a Path,
-    /// Whether the shift is done: its end is then when it finished.
+    /// Whether the shift is done: its end is then when it finished, or when its readings end.
     pub finished: bool,
+}
+
+/// When the last of the `marks` was made.
+fn last_mark(marks: &str) -> Option<i64> {
+    marks
+        .lines()
+        .filter_map(|line| line.split('\t').next()?.parse().ok())
+        .max()
 }
 
 /// The history the records at `files` tell.
@@ -269,7 +277,8 @@ pub fn read_files(files: &Files<'_>) -> History {
         .finished
         .then(|| records::field(files.ended, "endedAt"))
         .flatten()
-        .and_then(|at| at.trim().parse().ok());
+        .and_then(|at| at.trim().parse().ok())
+        .or_else(|| last_mark(&text(MARKS_FILE)).filter(|_| files.finished));
     let mut history = History::read(
         &text(MARKS_FILE),
         &text(RESUMES_FILE),

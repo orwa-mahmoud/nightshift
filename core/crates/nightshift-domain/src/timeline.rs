@@ -233,7 +233,10 @@ pub fn timeline(
             tout,
         });
     }
-    let summary = summary(&mut items);
+    for it in &mut items {
+        it.e = it.e.max(it.s + MINUTE);
+    }
+    let summary = summary(&valid);
     if pieces.is_empty() {
         return Some((None, summary));
     }
@@ -308,30 +311,42 @@ impl Model {
     }
 }
 
-fn summary(items: &mut [Item]) -> String {
-    for it in items.iter_mut() {
-        if it.e <= it.s {
-            it.e = it.s + 60;
-        }
-    }
-    let total: i64 = items.iter().map(|it| it.e - it.s).sum();
-    let spans: Vec<(i64, i64)> = items.iter().map(|it| (it.s, it.e)).collect();
-    let took = crate::spans::covered(&spans);
-    let peak = items
+/// How long the sessions took by the clock, and, where several worked at once, how long they worked
+/// in all and how many there were at most.
+fn summary(rows: &[&Interval]) -> String {
+    let worked: Vec<(i64, i64, i64)> = rows
         .iter()
-        .map(|a| items.iter().filter(|b| b.s <= a.s && b.e > a.s).count())
+        .filter_map(|r| {
+            Some((
+                count(&r.start)?,
+                count(&r.end)?,
+                count(&r.work).unwrap_or(0),
+            ))
+        })
+        .collect();
+    let spans: Vec<(i64, i64)> = worked.iter().map(|(s, e, _)| (*s, *e)).collect();
+    let took = crate::spans::covered(&spans);
+    let total: i64 = worked.iter().map(|(_, _, work)| work).sum();
+    let peak = worked
+        .iter()
+        .filter(|(s, e, work)| *work > 0 && e > s)
+        .map(|(at, _, _)| {
+            worked
+                .iter()
+                .filter(|(s, e, work)| *work > 0 && s <= at && e > at)
+                .count()
+        })
         .max()
-        .unwrap_or(1)
-        .max(1);
-    let mut out = format!(
-        "Took {}. One after another it would have taken {}.",
-        dur(took),
-        dur(total)
-    );
+        .unwrap_or(0);
+    let mut out = format!("Took {}.", dur(took));
     if peak > 1 {
-        put!(out, " At most {peak} at once.");
+        put!(
+            out,
+            " The sessions worked {} in all, at most {peak} at once.",
+            dur(total)
+        );
     }
-    out.push_str("\nIn includes cached context re-read on every turn.");
+    out.push_str("\nOn the chart, in includes cached context re-read on every turn.");
     out
 }
 

@@ -20,8 +20,9 @@ use nightshift_domain::leaving::Why;
 use nightshift_domain::plan_edit;
 use nightshift_domain::plan_records::Decision;
 use nightshift_domain::punch::ItemState;
+use nightshift_domain::session_spend;
 use nightshift_domain::shift_records::{
-    self as records, AgentRole, Sender, Session, SessionTime, ShiftItem, ShiftState, Tokens,
+    self as records, AgentRole, Sender, SessionTime, ShiftItem, ShiftState, Tokens,
 };
 use nightshift_domain::shift_review as review;
 use nightshift_infra::gate_usage::InHand;
@@ -278,12 +279,49 @@ struct Identity {
     live_name: String,
 }
 
+/// Where the first layout kept the snag log, in the folder it was filed in.
+const FIRST_SNAG_LOG: &str = "snag-log.md";
+
+/// The snag log of the shift `who` in `dir`; `None` when it keeps none.
+fn snags_in(
+    table: &LayoutTable,
+    project: &Path,
+    dir: &Path,
+    who: &Identity,
+) -> Result<Option<Snags>, RecordError> {
+    let mut file = in_folder(table, dir, "snag-log")?;
+    let mut log = text(&file)?;
+    if log.is_none() && who.archive.is_some() {
+        // A folder filed before the inbox existed keeps its snag log beside its list.
+        file = dir.join(FIRST_SNAG_LOG);
+        log = text(&file)?;
+    }
+    Ok(log.map(|t| {
+        let (_, filed) = records::snags(&t);
+        let entries = nightshift_domain::finding::logged(&who.live_name, &t)
+            .into_iter()
+            .map(|one| SnagEntry {
+                text: one.text,
+                title: one.finding.title,
+                evidence: one.finding.evidence,
+                disposition: one.disposition,
+                day: one.finding.day,
+            })
+            .collect();
+        Snags {
+            path: relative(project, &file),
+            entries,
+            filed,
+        }
+    }))
+}
+
 fn load(
     table: &LayoutTable,
     project: &Path,
     dir: &Path,
     who: Identity,
-    sessions: &[Session],
+    lines: &[&str],
 ) -> Result<Shift, RecordError> {
     let at = |key: &str| -> Result<PathBuf, RecordError> { in_folder(table, dir, key) };
     let receipts = receipts_of(table, project, dir)?;
@@ -302,7 +340,7 @@ fn load(
     let receipt_links = receipt_links(table, dir, &who.live_name, &receipts, &mut items)?;
 
     let segments = text(&at("usage")?.join(SEGMENTS_FILE))?;
-    let (tokens, mut models) = records::segments(segments.as_deref());
+    let (_, mut models) = records::segments(segments.as_deref());
     if models.is_empty() {
         models = records::worker_model(text(&at("worker-result")?)?.as_deref());
     }
@@ -310,24 +348,7 @@ fn load(
         let file = at(key)?;
         Ok(text(&file)?.map(|t| (t, relative(project, &file))))
     };
-    let snags = read_with_path("snag-log")?.map(|(t, path)| {
-        let (_, filed) = records::snags(&t);
-        let entries = nightshift_domain::finding::logged(&who.live_name, &t)
-            .into_iter()
-            .map(|one| SnagEntry {
-                text: one.text,
-                title: one.finding.title,
-                evidence: one.finding.evidence,
-                disposition: one.disposition,
-                day: one.finding.day,
-            })
-            .collect();
-        Snags {
-            path,
-            entries,
-            filed,
-        }
-    });
+    let snags = snags_in(table, project, dir, &who)?;
     let messages = read_with_path("messages")?.map(|(t, path)| Thread {
         path,
         messages: records::messages(&t),
@@ -342,11 +363,25 @@ fn load(
         armed: present(&at("armed")?)?,
     };
     let state = records::shift_state(markers, who.archive.is_some(), records::work_left(&items));
+    let sessions = records::sessions(lines);
     let worked = match who.role {
-        Role::Shift => SessionTime::by_shift(sessions),
-        Role::Agent(_) => SessionTime::by_agent(sessions, &who.live_name),
+        Role::Shift => SessionTime::by_shift(&sessions),
+        Role::Agent(_) => SessionTime::by_agent(&sessions, &who.live_name),
     };
-    let last_work = last_work_in(table, dir)?.or(worked.last);
+    let own: Vec<&str> = lines
+        .iter()
+        .copied()
+        .filter(|line| session_spend::is_of(line, &who.live_name))
+        .collect();
+    let kept: Vec<String> = segments.into_iter().collect();
+    let tokens = session_spend::whole(&kept, &own);
+    let recorded = last_work_in(table, dir)?;
+    // A finished shift also worked up to where its last session ends, whatever closed it.
+    let last_work = if state == ShiftState::Ended {
+        recorded.max(worked.last)
+    } else {
+        recorded.or(worked.last)
+    };
     Ok(Shift {
         title: records::punch_title(punch.as_deref())
             .or_else(|| who.item_id.clone())
@@ -402,7 +437,11 @@ fn shift_and_agents(
     let id = records::listed_shift_id(archive, name);
     // An agent writes its sessions into its shift's receipts, so both read them from there.
     let receipts = receipts_of(table, project, dir)?;
-    let sessions = records::sessions(receipts.iter().map(|(_, _, text)| text.as_str()));
+    let lines: Vec<String> = receipts
+        .iter()
+        .map(|(_, _, text)| nightshift_domain::receipt_sessions::session_data(text))
+        .collect();
+    let lines: Vec<&str> = lines.iter().flat_map(|data| data.lines()).collect();
     let who = Identity {
         id: id.clone(),
         archive: archive.map(str::to_owned),
@@ -413,7 +452,7 @@ fn shift_and_agents(
         item_id: None,
         live_name: called.clone(),
     };
-    let mut shift = load(table, project, dir, who, &sessions)?;
+    let mut shift = load(table, project, dir, who, &lines)?;
     let mut its_agents = Vec::new();
     for (role, item, folder) in agents_of(dir)? {
         let live_name = records::agent_name(&called, role, &item);
@@ -427,7 +466,7 @@ fn shift_and_agents(
             item_id: Some(item),
             live_name,
         };
-        let agent = load(table, project, &folder, who, &sessions)?;
+        let agent = load(table, project, &folder, who, &lines)?;
         shift.last_work = shift.last_work.max(agent.last_work);
         its_agents.push(agent);
     }

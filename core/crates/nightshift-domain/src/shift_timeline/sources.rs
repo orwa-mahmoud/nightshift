@@ -49,9 +49,6 @@ static REVIVED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)revived").ex
 static RECEIPT_SUFFIX: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"-([a-z0-9]+)$").expect("compiles"));
 
-static FILE_ID: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^[a-z][a-z0-9]{3}$").expect("compiles"));
-
 static FRONT_MATTER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^---\r?\n((?s:.*?))\r?\n---\r?\n?").expect("compiles"));
 
@@ -365,12 +362,6 @@ fn heading(body: &str) -> String {
         .map_or_default(|h| h.trim().to_owned())
 }
 
-fn file_id(name: &str) -> Option<String> {
-    let base = name.strip_suffix(".md").unwrap_or(name);
-    let suffix = base.rsplit_once('-').map_or(base, |(_, s)| s);
-    FILE_ID.is_match(suffix).then(|| suffix.to_owned())
-}
-
 /// The event a notice record marks, by its title: a revival or a usage limit.
 fn notice_kind(title: &str) -> Option<Kind> {
     if REVIVED.is_match(title) || crate::decision::is_revival_title(title) {
@@ -400,7 +391,7 @@ pub(super) fn from_decisions(decisions: &[(String, String)], idx: &Index, into: 
         let Some(id) = Some(field("id"))
             .filter(|i| !i.is_empty())
             .map(str::to_owned)
-            .or_else(|| file_id(name))
+            .or_else(|| crate::decision::file_id(name))
         else {
             continue;
         };

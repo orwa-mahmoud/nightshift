@@ -3,7 +3,7 @@
 
 use std::cmp::Ordering;
 
-use crate::session_spend::Spend;
+use crate::session_spend::{Spend, UNNAMED};
 
 /// Figures summed from sessions.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -153,8 +153,8 @@ pub struct Overview {
     pub teammates: Vec<String>,
 }
 
-/// The sessions added up. A session with no model counts in the totals and stays out of the
-/// model list, so the list never names a model no line did.
+/// The sessions added up. What sessions with no model spent is a row of its own, [`UNNAMED`], so the
+/// models add up to the total; the models to choose from never name one no line did.
 #[must_use]
 pub fn roll_up(sessions: &[Placed]) -> Overview {
     let mut o = Overview {
@@ -169,9 +169,7 @@ pub fn roll_up(sessions: &[Placed]) -> Overview {
         o.total = o.total.plus(&s.totals);
         add_project(&mut o, s);
         add_run(&mut o, s);
-        if let Some(model) = &s.model {
-            add_model(&mut o, model, s);
-        }
+        add_model(&mut o, s.model.as_deref().unwrap_or(UNNAMED), s);
         match &s.teammate {
             None => unassigned = Some(unassigned.unwrap_or_default().plus(&s.totals)),
             Some(t) => add_teammate(&mut teammates, t, s),
@@ -212,12 +210,12 @@ fn add_project(o: &mut Overview, s: &Placed) {
     }
 }
 
-/// Adds a session to its shift's totals.
+/// Adds a session to its shift's totals. Two shifts may have had the same name.
 fn add_run(o: &mut Overview, s: &Placed) {
     match o
         .by_shift
         .iter_mut()
-        .find(|r| r.project_id == s.project_id && r.shift == s.shift)
+        .find(|r| r.project_id == s.project_id && r.shift_id == s.shift_id)
     {
         Some(r) => r.totals = r.totals.plus(&s.totals),
         None => o.by_shift.push(ShiftTotals {

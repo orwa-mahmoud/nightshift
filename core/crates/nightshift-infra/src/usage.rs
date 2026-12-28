@@ -279,7 +279,7 @@ pub fn last_mark_at(site: &Site) -> Option<i64> {
     digits(marks_text(site).lines().last()?.split('\t').next()?)
 }
 
-/// The subagent transcripts beside a session transcript, in byte order.
+/// The subagent transcripts beside a session transcript, a workflow's among them, in byte order.
 #[must_use]
 pub fn subagents(transcript: &Path) -> Vec<PathBuf> {
     let (Some(dir), Some(name)) = (transcript.parent(), transcript.file_name()) else {
@@ -292,23 +292,30 @@ pub fn subagents(transcript: &Path) -> Vec<PathBuf> {
     if fs::symlink_metadata(&sub).map_or(true, |m| !m.is_dir()) {
         return Vec::new();
     }
-    let mut out: Vec<PathBuf> = fs::read_dir(&sub).map_or_default(|e| {
+    let mut out = agent_transcripts(&sub);
+    let workflows = fs::read_dir(sub.join("workflows"));
+    for run in workflows.into_iter().flatten().filter_map(Result::ok) {
+        if run.file_type().is_ok_and(|t| t.is_dir()) {
+            out.extend(agent_transcripts(&run.path()));
+        }
+    }
+    out.sort();
+    out
+}
+
+/// The transcripts of agents that `dir` holds.
+fn agent_transcripts(dir: &Path) -> Vec<PathBuf> {
+    fs::read_dir(dir).map_or_default(|e| {
         e.filter_map(Result::ok)
             .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
             .map(|e| e.path())
             .filter(|p| {
-                p.file_name().is_some_and(|n| {
-                    let n = n.to_string_lossy();
-                    n.starts_with("agent-")
-                        && Path::new(n.as_ref())
-                            .extension()
-                            .is_some_and(|x| x == "jsonl")
-                })
+                p.extension().is_some_and(|x| x == "jsonl")
+                    && p.file_name()
+                        .is_some_and(|n| n.to_string_lossy().starts_with("agent-"))
             })
             .collect()
-    });
-    out.sort();
-    out
+    })
 }
 
 fn is_link(path: &Path) -> bool {

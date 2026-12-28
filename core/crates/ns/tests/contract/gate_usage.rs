@@ -297,6 +297,13 @@ fn unhooked_items_are_read_back_as_the_shell_reads_them() {
     );
     rebuild_site(&theirs);
     rebuild_site(&ours);
+    // The conversation of a shift that ended before its next tick went on to other work.
+    let over = Fixture::new("rebuild-ended");
+    crate::support::copy_tree(&ours.project, &over.project, &|_| false);
+    let ended = nightshift_domain::usage_scan::epoch_of("2026-11-30T10:05:00").expect("a moment");
+    over.file("shifts/night/runtime/.ended", &format!("endedAt={ended}\n"));
+    let site = Site::open(&over.project, Some("night".to_owned())).expect("the site opens");
+    assert!(!gate_usage::rebuild_unhooked(&site).expect("the rebuild runs"));
     shell(&theirs, "ns_usage_rebuild_unhooked \"$1\" \"$2\"", &[]);
     let native = Site::open(&ours.project, Some("night".to_owned())).expect("the site opens");
     assert!(

@@ -427,3 +427,23 @@ fn a_subagent_stopped_with_the_shift_keeps_its_figures() {
     assert_eq!(rows.len(), 1, "{rows:#?}");
     assert_eq!(row(&rows[0]).1, truth(&one));
 }
+
+#[test]
+fn the_agents_of_a_workflow_are_read_with_the_other_subagents() {
+    let n = Night::new("subagent-workflow");
+    let one = n.transcript("a1");
+    write(&one, &[asked(1, "Work.")]);
+    let folder = one.parent().expect("the subagents folder");
+    let run = folder.join("workflows/wf_1");
+    std::fs::create_dir_all(&run).expect("the folder of the run");
+    std::fs::write(run.join("agent-b2.jsonl"), "{}\n").expect("written");
+    std::fs::write(run.join("journal.jsonl"), "{}\n").expect("written");
+    let transcript = folder
+        .parent()
+        .expect("the session")
+        .with_extension("jsonl");
+    assert_eq!(
+        usage::subagents(&transcript),
+        [one, run.join("agent-b2.jsonl")]
+    );
+}

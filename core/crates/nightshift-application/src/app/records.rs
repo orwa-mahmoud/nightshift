@@ -13,6 +13,11 @@ use nightshift_infra::site::Site;
 use nightshift_infra::workspace::{records_folder, records_name};
 use nightshift_infra::{punch_file, record_files};
 
+use super::timeline;
+
+/// Where the first layout kept the shift log, in the folder it was filed in.
+const FIRST_SHIFT_LOG: &str = "shift-log.md";
+
 /// Why an operation on a shift did not answer with it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RecordError {
@@ -312,6 +317,39 @@ pub fn filed_shifts(table: &LayoutTable, project: &Path) -> Result<Vec<Filed>, R
     }
     out.sort_by(|a, b| (&a.archive, &a.name).cmp(&(&b.archive, &b.name)));
     Ok(out)
+}
+
+/// How many folders of the archive hold a shift's records and no list of its items, as the first
+/// shifts were filed, and how many receipts those keep.
+///
+/// # Errors
+/// A folder cannot be listed, or the layout keeps no archive.
+pub fn filed_without_list(project: &Path) -> Result<(usize, usize), RecordError> {
+    let table = layout()?;
+    let root = archive_root(&table, project)?;
+    let listed = filed_shifts(&table, project)?;
+    let (mut folders, mut receipts) = (0, 0);
+    for archive in folder_names(&root)? {
+        if listed.iter().any(|filed| filed.archive == archive) {
+            continue;
+        }
+        let dir = root.join(archive);
+        let pages = in_folder(&table, &dir, "receipts")?;
+        let kept = is_folder(&pages)?;
+        if !kept && !present(&dir.join(FIRST_SHIFT_LOG))? {
+            continue;
+        }
+        folders += 1;
+        if kept {
+            let (_, files) = record_files::entries(&pages).map_err(|e| unreadable(&pages, &e))?;
+            let other = timeline::receipts_pages(&table)?;
+            let its = files
+                .iter()
+                .filter(|name| timeline::is_receipt(name, &other));
+            receipts += its.count();
+        }
+    }
+    Ok((folders, receipts))
 }
 
 /// The decisions the parking lot of the filed shift in `dir` still holds as entries, each the

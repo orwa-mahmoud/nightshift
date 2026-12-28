@@ -4,12 +4,13 @@ use std::fs;
 use std::path::PathBuf;
 
 use nightshift_domain::session_words::{dim_label, duration, extra, scale};
-use nightshift_domain::usage::{field as usage_field, DIMENSIONS};
+use nightshift_domain::shift_records::Tokens;
+use nightshift_domain::usage::field as usage_field;
 
 use super::{ended_field, local, some, Page, Section, MIDDOT, NONE};
 use crate::receipt_ledger::{overlap, session_data};
 use crate::state_dir::{is_plain_file, is_plain_folder};
-use crate::{conversation_size, shift_records, usage};
+use crate::{conversation_size, shift_records, shift_spend, usage};
 
 impl Page<'_> {
     pub(super) fn session_host(&self) -> String {
@@ -130,7 +131,8 @@ impl Page<'_> {
         sec.push(format!("- Wall: {}", duration(&wall.to_string())));
     }
 
-    /// The token table, then the hosts and segments the shift ran on.
+    /// The token table, the shift's agents counted with it, then the hosts and segments its own
+    /// session ran on.
     fn token_lines(&self, sec: &mut Vec<String>) {
         let fields = usage::total(self.site).unwrap_or_default();
         let host = usage::hosts(self.site)
@@ -140,10 +142,22 @@ impl Page<'_> {
         sec.push(String::new());
         sec.push("| Tokens | Amount |".to_owned());
         sec.push("| --- | ---: |".to_owned());
-        for dim in DIMENSIONS {
-            let v = usage_field(&fields, dim)
-                .filter(|v| !v.is_empty())
-                .map_or_else(|| "unavailable".to_owned(), scale);
+        let whole = self.receipts.parent().map_or_default(|dir| {
+            shift_spend::whole(self.site.table(), dir).unwrap_or_else(|e| {
+                eprintln!(
+                    "ns: what the shift in {} spent could not be read: {e}",
+                    dir.display()
+                );
+                Tokens::default()
+            })
+        });
+        for (dim, spent) in whole.named() {
+            let measured = spent > 0 || usage_field(&fields, dim).is_some_and(|v| !v.is_empty());
+            let v = if measured {
+                scale(&spent.to_string())
+            } else {
+                "unavailable".to_owned()
+            };
             sec.push(format!("| {} | {v} |", dim_label(dim)));
         }
         sec.push(String::new());

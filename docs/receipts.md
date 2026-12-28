@@ -25,7 +25,7 @@ The legend sits in the top-right corner. It lists every model that worked, a swa
 colour, and that model's total working time and tokens. Working time reads as hours and minutes
 (`1h 25m`). Input and output are shown when the host reported them (`19.7k in`, `90 out`). Input
 includes cached context that was re-read on every turn. The line under the table says so:
-"In includes cached context re-read on every turn." The model that read the most is listed
+"On the chart, in includes cached context re-read on every turn." The model that read the most is listed
 first; a tie goes by name. Colours are fixed by model family:
 Opus, Sonnet, Haiku, Grok, Gemini, GPT and Composer, and a grey for any other name. The longest
 family name found in the model id wins, so two Claude models of the same family share a colour
@@ -159,14 +159,15 @@ own figures read `not attributable`, and the index counts it once.
 Duration is working time first: wall clock minus pauses the runtime recorded (owner stop, Esc, a
 usage-limit wait, a session that ended and was revived). A pause ends when work is next seen,
 which is the first tool call after it or the next mark. The wall span, the pauses, and the from/to
-times stay listed so the subtraction is checkable. The index Usage column lists input, cache write,
+times stay listed so the subtraction is checkable. When several sessions worked at once, the index also
+says how long they worked in all and how many ran together. The index Usage column lists input, cache write,
 cache read, output, and reasoning. Time lists working and paused time; the totals row sums both.
 
 | Host | Measurement source | How to read the figures |
 | --- | --- | --- |
 | Claude Code | Session transcript, and the transcript of each subagent that works an item, charged to that item | Repeated response records are deduplicated. Cache reads and cache writes are separate from input. |
-| Codex | Rollout token counter | Cached input is already included in input; reasoning is already included in output. |
-| Cursor | IDE stop payload, once per agent turn | Input overlaps cache figures. A turn covering several items is shared, not split. Reasoning and subagent usage are not reported; recovered CLI segments have no per-turn usage source. |
+| Codex | Rollout token counter | Cached input is taken out of input and listed as cache read; reasoning is already included in output. |
+| Cursor | IDE stop payload, once per agent turn | In the editor, input includes the cache figures, which the app takes out again when it adds up usage; on the command line they are separate. A turn covering several items is shared, not split. Reasoning and subagent usage are not reported; recovered CLI segments have no per-turn usage source. |
 
 Input, output, cache reads, cache writes, and reasoning retain their names and host-specific
 meaning. Missing measurements are marked `unavailable`. Recovery, model changes, and counter

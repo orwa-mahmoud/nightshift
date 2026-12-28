@@ -235,6 +235,9 @@ pub fn evidence_file_id(run_relative: &str) -> String {
     run_relative.replace('/', &FILED_SEPARATOR.to_string())
 }
 
+/// The name the records give Cursor.
+const CURSOR: &str = "cursor";
+
 /// Tokens as the usage segments record them.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Tokens {
@@ -265,13 +268,53 @@ impl Tokens {
         t
     }
 
-    fn spent_since(self, start: Self) -> Self {
+    /// What `host` recorded in `fields`, with the text read from the cache or written to it taken out
+    /// of the input. Cursor's editor counts that text in its input, and reports no reasoning;
+    /// its command line, like the other hosts, reports the input without it.
+    #[must_use]
+    pub fn recorded(host: &str, fields: &str) -> Self {
+        let mut t = Self::from_field(fields);
+        let cached = t.cache_read + t.cache_write;
+        if host == CURSOR && crate::usage::field(fields, "reasoning").is_none() && t.input >= cached
+        {
+            t.input -= cached;
+        }
+        t
+    }
+
+    /// What is left of these once `start` is taken off, never below zero.
+    #[must_use]
+    pub fn spent_since(self, start: Self) -> Self {
         Self {
             input: self.input.saturating_sub(start.input),
             cache_write: self.cache_write.saturating_sub(start.cache_write),
             cache_read: self.cache_read.saturating_sub(start.cache_read),
             output: self.output.saturating_sub(start.output),
             reasoning: self.reasoning.saturating_sub(start.reasoning),
+        }
+    }
+
+    /// Each figure by the name the records give it.
+    #[must_use]
+    pub fn named(self) -> [(&'static str, u64); 5] {
+        [
+            ("input", self.input),
+            ("cache_write", self.cache_write),
+            ("cache_read", self.cache_read),
+            ("output", self.output),
+            ("reasoning", self.reasoning),
+        ]
+    }
+
+    /// The smaller of both, figure by figure.
+    #[must_use]
+    pub fn at_most(self, other: Self) -> Self {
+        Self {
+            input: self.input.min(other.input),
+            cache_write: self.cache_write.min(other.cache_write),
+            cache_read: self.cache_read.min(other.cache_read),
+            output: self.output.min(other.output),
+            reasoning: self.reasoning.min(other.reasoning),
         }
     }
 
@@ -291,20 +334,36 @@ impl Tokens {
 /// A host and the model it ran.
 pub type Model = (String, String);
 
-/// What the usage segments add up to: each segment's spend after its start line, and every host
-/// and model in the order they first appear.
+/// What each host and model spent by the usage segments, in the order they first appear: each
+/// segment's spend after its start line.
 #[must_use]
-pub fn segments(text: Option<&str>) -> (Tokens, Vec<Model>) {
-    let (mut tokens, mut models) = (Tokens::default(), Vec::<Model>::new());
+pub fn spent_by_model(text: Option<&str>) -> Vec<(Model, Tokens)> {
+    let mut all = Vec::<(Model, Tokens)>::new();
     for line in text.unwrap_or("").lines().filter(|l| !l.is_empty()) {
         let cols: Vec<&str> = line.split('\t').collect();
         let col = |i: usize| cols.get(i).copied().unwrap_or("");
-        tokens = tokens.plus(Tokens::from_field(col(6)).spent_since(Tokens::from_field(col(5))));
+        let spent = Tokens::recorded(col(1), &crate::usage::sub(col(6), col(5)));
         let model = (col(1).to_owned(), col(2).to_owned());
-        if !model.0.is_empty() && !model.1.is_empty() && !models.contains(&model) {
-            models.push(model);
+        match all.iter_mut().find(|(known, _)| *known == model) {
+            Some((_, sum)) => *sum = sum.plus(spent),
+            None => all.push((model, spent)),
         }
     }
+    all
+}
+
+/// What the usage segments add up to, and every host and model they name.
+#[must_use]
+pub fn segments(text: Option<&str>) -> (Tokens, Vec<Model>) {
+    let all = spent_by_model(text);
+    let tokens = all
+        .iter()
+        .fold(Tokens::default(), |sum, (_, spent)| sum.plus(*spent));
+    let models = all
+        .into_iter()
+        .map(|(model, _)| model)
+        .filter(|(host, model)| !host.is_empty() && !model.is_empty())
+        .collect();
     (tokens, models)
 }
 
@@ -457,8 +516,8 @@ pub fn punch_title(markdown: Option<&str>) -> Option<String> {
     (!heading.is_empty() && !heading.eq_ignore_ascii_case("punch list")).then(|| heading.to_owned())
 }
 
-/// Link each item to its first receipt, a receipt whose name ends in the item's id; every receipt
-/// with the item it belongs to, when it belongs to one.
+/// Link each item to its first receipt: the one whose name ends in the item's id or, for an item that
+/// has none, starts with its number. Every receipt with the item it belongs to, when it belongs to one.
 #[must_use]
 pub fn link_receipts(
     items: &mut [ShiftItem],
@@ -469,7 +528,9 @@ pub fn link_receipts(
         let item = RECEIPT_ITEM
             .captures(receipt)
             .map(|c| c[1].to_owned())
-            .filter(|id| items.iter().any(|i| i.id == *id));
+            .into_iter()
+            .chain(leading_number(receipt))
+            .find(|id| items.iter().any(|i| i.id == *id));
         if let Some(id) = &item {
             if let Some(i) = items
                 .iter_mut()
@@ -483,6 +544,12 @@ pub fn link_receipts(
     links
 }
 
+/// The number the name of a receipt starts with, which is the id of an item that has none of its own.
+fn leading_number(receipt: &str) -> Option<String> {
+    let (number, _) = receipt.split_once('-')?;
+    number.parse::<u64>().ok().map(|n| n.to_string())
+}
+
 /// One session line of a receipt: whose it is, when it began and ended, and how it passed.
 pub struct Session {
     /// The name the line gives after `shift=`, and that name taken apart when it is an agent's.
@@ -493,18 +560,10 @@ pub struct Session {
     paused: u64,
 }
 
-/// The sessions a shift's receipts record, its agents' among them.
+/// The sessions a shift's receipts record in `lines`, its agents' among them.
 #[must_use]
-pub fn sessions<'a>(receipts: impl IntoIterator<Item = &'a str>) -> Vec<Session> {
-    receipts
-        .into_iter()
-        .flat_map(|text| {
-            crate::receipt_sessions::session_data(text)
-                .lines()
-                .filter_map(session)
-                .collect::<Vec<_>>()
-        })
-        .collect()
+pub fn sessions(lines: &[&str]) -> Vec<Session> {
+    lines.iter().filter_map(|line| session(line)).collect()
 }
 
 fn session(line: &str) -> Option<Session> {
@@ -923,7 +982,7 @@ mod tests {
     #[test]
     fn an_agents_time_counts_sessions_recorded_under_its_earlier_name() {
         let receipt = "<!-- usage -->\n<!-- session-data\ns-1 10 20 10 0 0 ticked paused=0 run=night\ns-2 20 50 30 0 0 ticked paused=5 run=night-helper-ab12\n-->\n<!-- /usage -->";
-        let sessions = sessions([receipt]);
+        let sessions = sessions(&receipt.lines().collect::<Vec<_>>());
         let time = |worked: SessionTime| (worked.working, worked.paused);
         let agent = |name: &str| time(SessionTime::by_agent(&sessions, name));
         assert_eq!(agent("night-builder-ab12"), (30, 5));
@@ -935,11 +994,25 @@ mod tests {
     fn a_shift_spans_all_its_sessions_and_an_agent_its_own() {
         let later = "<!-- usage -->\n<!-- session-data\ns-2 20 50 30 0 0 ticked run=night-builder-ab12\n-->\n<!-- /usage -->";
         let earlier = "<!-- usage -->\n<!-- session-data\ns-1 10 20 10 0 0 ticked run=night\n-->\n<!-- /usage -->";
-        let sessions = sessions([later, earlier]);
+        let sessions = sessions(&later.lines().chain(earlier.lines()).collect::<Vec<_>>());
         let span = |worked: SessionTime| (worked.first, worked.last);
         let agent = |name: &str| span(SessionTime::by_agent(&sessions, name));
         assert_eq!(span(SessionTime::by_shift(&sessions)), (Some(10), Some(50)));
         assert_eq!(agent("night-builder-ab12"), (Some(20), Some(50)));
         assert_eq!(agent("night-review-ab12"), (None, None));
+    }
+
+    #[test]
+    fn a_receipt_is_of_the_item_its_name_ends_in_or_of_the_numbered_one_it_starts_with() {
+        let mut items = super::items(Some(
+            "## Items\n\n- [x] **1. One.**\n- [x] **2. Two.** <!-- id: b2bb -->\n",
+        ));
+        let names = ["1-check-the-list", "02-two-b2bb", "morning-2026-09-24"].map(str::to_owned);
+        let of: Vec<_> = super::link_receipts(&mut items, &names)
+            .into_iter()
+            .map(|(_, item)| item)
+            .collect();
+        assert_eq!(of, [Some("1".to_owned()), Some("b2bb".to_owned()), None]);
+        assert_eq!(items[0].receipt_id.as_deref(), Some("1-check-the-list"));
     }
 }

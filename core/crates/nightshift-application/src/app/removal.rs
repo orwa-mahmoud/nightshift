@@ -19,6 +19,7 @@ use super::contract::value;
 use super::look_up::{decisions_of, plain, shifts, unreadable};
 use super::plans;
 use super::projects::{self, State, Summary, TroubleKind};
+use super::records::filed_without_list;
 use super::shifts::{ReceiptKind, Shift};
 
 /// Why a purge did not run, or did not get to its end with an answer.
@@ -165,13 +166,17 @@ impl Project {
                 .filter(|d| d.state == Standing::Open && !d.archived)
                 .count()
         });
+        let bare =
+            said(filed_without_list(folder).map_err(|e| unreadable(&self.summary, "archive", e)));
+        let with_bare =
+            |listed: Option<usize>, more: fn((usize, usize)) -> usize| Some(listed? + more(bare?));
         json!({
             "shifts": sum(|shift| usize::from(shift.archive.is_none())),
-            "archived": sum(|shift| usize::from(shift.archive.is_some())),
+            "archived": with_bare(sum(|shift| usize::from(shift.archive.is_some())), |(folders, _)| folders),
             "plans": said(plans).map(|all| all.len()),
             "drafts": said(drafts_in(site)),
             "decisions": said(open),
-            "receipts": sum(receipts_of),
+            "receipts": with_bare(sum(receipts_of), |(_, receipts)| receipts),
         })
     }
 

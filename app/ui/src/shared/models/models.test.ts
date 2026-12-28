@@ -10,6 +10,12 @@ describe("a model's name and colour", () => {
     expect(modelNameOf("-")).toBeNull();
     expect(modelNameOf("claude/opus")).toBe("Opus");
     expect(modelNameOf("claude/claude")).toBeNull();
+    expect(modelNameOf("claude/<synthetic>+claude/claude-opus-5-5")).toBe("Opus 5.5");
+  });
+
+  it("names each model of a session that changed its model, and one spelled two ways once", () => {
+    expect(modelNameOf("claude/claude-opus-5-5+cursor/grok-4.7-xhigh")).toBe("Opus 5.5 + Grok 4.7");
+    expect(modelNameOf("cursor/grok-4.7-xhigh+cursor/grok-4.7-xhigh-fast")).toBe("Grok 4.7");
   });
 
   it("takes the colour of the longest family the plugin's table names", () => {

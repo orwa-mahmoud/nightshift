@@ -40,12 +40,15 @@ fn blank(line: &str) -> bool {
     line.chars().all(char::is_whitespace)
 }
 
-/// The session lines a receipt's first runtime section carries.
+/// The session lines a receipt's first runtime section carries. An earlier version's receipt has no
+/// mark where the section begins.
 #[must_use]
 pub fn session_data(text: &str) -> String {
+    const SECTION: &str = "<!-- usage -->";
+    let marked = lines(text).any(|l| l == SECTION);
     lines(text)
-        .skip_while(|l| *l != "<!-- usage -->")
-        .skip(1)
+        .skip_while(|l| marked && *l != SECTION)
+        .skip(usize::from(marked))
         .take_while(|l| *l != "<!-- usage -->" && *l != "<!-- /usage -->")
         .skip_while(|l| *l != "<!-- session-data")
         .skip(1)
@@ -589,5 +592,20 @@ fn token_figures(tok: &str) -> Vec<String> {
             v.resize(5, String::new());
             v
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::session_data;
+
+    #[test]
+    fn the_sessions_of_a_receipt_older_than_its_marks_are_read() {
+        let old = "# One\n\n**Usage:** input 5\n\n<!-- session-data\na 1 2 1 5 6 ticked\n-->\n";
+        assert_eq!(session_data(old), "a 1 2 1 5 6 ticked\n");
+        let marked = format!(
+            "<!-- usage -->\n<!-- session-data\nb 1 2 1 5 6 ticked\n-->\n<!-- /usage -->\n{old}"
+        );
+        assert_eq!(session_data(&marked), "b 1 2 1 5 6 ticked\n");
     }
 }

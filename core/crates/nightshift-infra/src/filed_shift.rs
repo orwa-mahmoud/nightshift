@@ -131,12 +131,22 @@ pub fn agents_folder(dir: &Path) -> PathBuf {
 /// # Errors
 /// A record is there but cannot be read; the message names it.
 pub fn live_name(table: &LayoutTable, dir: &Path) -> io::Result<String> {
+    let is_agents = |item: &str| -> bool {
+        let suffix = format!("-{item}.md");
+        in_folder(table, dir, "receipts")
+            .and_then(|receipts| records(&receipts).ok())
+            .is_some_and(|names| names.iter().any(|n| n.ends_with(&suffix)))
+    };
     let newest = sessions(table, dir)?
         .into_iter()
         .filter(|s| s.shift.is_some())
         .max_by_key(|s| s.ended_at)
         .and_then(|s| s.shift)
-        .map(|shift| agent_name_parts(&shift).map_or(shift, |(shift, _, _)| shift));
+        .map(|shift| match agent_name_parts(&shift) {
+            // A shift's own name may end as an agent's does; an agent's ends in the item it worked.
+            Some((of, _, item)) if is_agents(&item) => of,
+            _ => shift,
+        });
     if let Some(name) = newest {
         return Ok(name);
     }

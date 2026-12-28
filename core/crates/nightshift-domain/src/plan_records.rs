@@ -31,8 +31,6 @@ static PRIORITY_LINE: LazyLock<Regex> =
 static FIELD: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^([A-Za-z][A-Za-z-]*):(.*)$").expect("compiles"));
 static ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-z0-9]+$").expect("compiles"));
-static FILE_ID: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^[a-z][a-z0-9]{3}$").expect("compiles"));
 
 /// A seat as an item line names it: a host and, when given, its model and effort.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -376,18 +374,6 @@ pub enum ShiftStands {
     Finished,
 }
 
-/// The id at the end of a decision's file name, `keep-the-name-k7qm.md` → `k7qm`.
-fn decision_file_id(path: &str) -> String {
-    let base = path.rsplit('/').next().unwrap_or(path);
-    let base = base.strip_suffix(".md").unwrap_or(base);
-    let id = base.rsplit('-').next().unwrap_or(base);
-    if FILE_ID.is_match(id) {
-        id.to_owned()
-    } else {
-        String::new()
-    }
-}
-
 /// One decision file; `None` for one without front matter or an id.
 #[must_use]
 pub fn decision(path: &str, markdown: &str) -> Option<Decision> {
@@ -412,7 +398,7 @@ pub fn decision(path: &str, markdown: &str) -> Option<Decision> {
     };
     let id = Some(field("id"))
         .filter(|i| !i.is_empty())
-        .unwrap_or_else(|| decision_file_id(path));
+        .or_else(|| crate::decision::file_id(path))?;
     if !ID.is_match(&id) {
         return None;
     }

@@ -10,22 +10,23 @@ use nightshift_domain::delivery::{self, Coverage, Delivery};
 use nightshift_domain::history_index::{self, FiledShift};
 use nightshift_domain::layout::{
     LayoutTable, HISTORY_DELIVERY_FOLDER, HISTORY_INDEX_FILE, HISTORY_SUBJECTS_FOLDER,
-    LEGACY_HISTORY_HEADING, LEGACY_HISTORY_INDEX_FILE, SEGMENTS_FILE,
+    LEGACY_HISTORY_HEADING, LEGACY_HISTORY_INDEX_FILE,
 };
 use nightshift_domain::naming::{keys, short_name};
 use nightshift_domain::session_spend;
-use nightshift_domain::shift_records::{punch_title, segments, Tokens};
+use nightshift_domain::shift_records::{punch_title, Model, Tokens};
 use nightshift_domain::usage_rollup::{self, Filter, Overview, Place, Placed};
 use nightshift_infra::plan_record;
 
 use nightshift_infra::gate_usage;
+use nightshift_infra::shift_spend;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::records_folder;
 
 use super::projects::{self, State, Summary};
 use super::records::{
-    agents_of, archive_root, file_names, filed_shifts, folder_names, has_extension, head,
-    in_folder, layout, list_text, shared, Filed, RecordError,
+    archive_root, file_names, filed_shifts, folder_names, has_extension, head, in_folder, layout,
+    list_text, shared, unreadable, Filed, RecordError,
 };
 use super::timeline::is_receipt;
 
@@ -114,16 +115,11 @@ fn session_lines(table: &LayoutTable, dir: &Path) -> Vec<String> {
     kept(&format!("the sessions of {}", dir.display()), read())
 }
 
-/// All that the shift in `dir` and its agents spent, on its items and beside them.
-fn spent(table: &LayoutTable, dir: &Path) -> Tokens {
-    let own = |folder: &Path| {
-        let usage = in_folder(table, folder, "usage");
-        let read = usage.and_then(|usage| head(&usage.join(SEGMENTS_FILE)));
-        segments(kept("a shift's usage", read).as_deref()).0
-    };
-    kept("a shift's agents", agents_of(dir))
-        .iter()
-        .fold(own(dir), |all, (_, _, agent)| all.plus(own(agent)))
+/// All that the shift in `dir` and its agents spent, on its items and beside them, by host and
+/// model; `lines` are their sessions.
+fn spent(table: &LayoutTable, dir: &Path, lines: &[&str]) -> Vec<(Model, Tokens)> {
+    let read = shift_spend::by_model(table, dir, lines);
+    kept("a shift's usage", read.map_err(|e| unreadable(dir, &e)))
 }
 
 /// The lines of what the live shift `name` and its agents have in hand.
@@ -156,7 +152,7 @@ fn sessions_of(project: &Summary) -> Vec<Placed> {
                 .unwrap_or_else(|| filed.name.clone());
             dirs.push((name, filed.id(), filed.dir, true));
         }
-        let mut out = Vec::new();
+        let mut worked = Vec::new();
         // A shift part of which is filed already has the same sessions in both places.
         let mut counted = HashSet::new();
         for (name, id, dir, filed) in dirs {
@@ -179,11 +175,29 @@ fn sessions_of(project: &Summary) -> Vec<Placed> {
             let is_whole = lines.len() == found;
             counted.extend(lines.iter().map(|line| (at.shift.clone(), line.clone())));
             let refs: Vec<&str> = lines.iter().map(String::as_str).collect();
-            let mut sessions = session_spend::dedupe(&refs);
-            if is_whole {
-                sessions.extend(session_spend::beside_items(spent(&table, &dir), &sessions));
-            }
-            out.extend(sessions.iter().map(|s| usage_rollup::place(s, &at)));
+            let sessions = session_spend::dedupe(&refs);
+            let all = if is_whole {
+                spent(&table, &dir, &refs)
+            } else {
+                Vec::new()
+            };
+            worked.push((at, sessions, all));
+        }
+        let mut out = Vec::new();
+        for (at, sessions, all) in &worked {
+            // An item another shift took over has its receipt, and its earlier sessions, there.
+            let elsewhere = worked
+                .iter()
+                .filter(|(other, _, _)| other.shift != at.shift)
+                .map(|(_, theirs, _)| session_spend::spent_by(&at.shift, theirs))
+                .fold(Tokens::default(), Tokens::plus);
+            let beside = session_spend::beside_items(&at.shift, all, sessions, elsewhere);
+            out.extend(
+                sessions
+                    .iter()
+                    .chain(&beside)
+                    .map(|s| usage_rollup::place(s, at)),
+            );
         }
         Ok(out)
     };

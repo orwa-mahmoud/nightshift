@@ -249,16 +249,16 @@ pub fn title(text: &str) -> String {
     first.strip_prefix("# ").unwrap_or(first).to_owned()
 }
 
-/// The id at the end of a decision file's name: a letter then three letters or digits.
+/// The id at the end of a decision file's name: four letters or digits, a letter among them, so that a
+/// year is none.
 #[must_use]
 pub fn file_id(name: &str) -> Option<String> {
     let base = name.strip_suffix(".md").unwrap_or(name);
     let id = base.rsplit_once('-').map_or(base, |(_, id)| id);
     let b = id.as_bytes();
     (b.len() == 4
-        && b[0].is_ascii_lowercase()
-        && b[1..]
-            .iter()
+        && b.iter().any(u8::is_ascii_lowercase)
+        && b.iter()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()))
     .then(|| id.to_owned())
 }
@@ -728,5 +728,14 @@ mod tests {
             (String::new(), "by the owner, in chat".into())
         );
         assert_eq!(answered_parts(""), (String::new(), String::new()));
+    }
+
+    #[test]
+    fn an_id_may_start_with_a_digit_and_a_year_is_none() {
+        assert_eq!(
+            super::file_id("2026-10-23-3c99.md").as_deref(),
+            Some("3c99")
+        );
+        assert_eq!(super::file_id("plans-for-2026.md"), None);
     }
 }

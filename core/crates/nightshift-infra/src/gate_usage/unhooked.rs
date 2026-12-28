@@ -129,6 +129,13 @@ pub fn rebuild_unhooked(site: &Site) -> std::io::Result<bool> {
                 .map(|at| (at, item.label))
         })
         .collect();
+    // The conversation may have gone on to other work since the shift ended.
+    let ended = site
+        .path("ended")
+        .and_then(|file| crate::records::field(&file, "endedAt"))
+        .and_then(|at| at.trim().parse().ok())
+        .unwrap_or(i64::MAX);
+    events.retain(|(at, _)| *at <= ended);
     events.sort();
     let mut wrote = false;
     for (end, label) in events {
@@ -138,7 +145,9 @@ pub fn rebuild_unhooked(site: &Site) -> std::io::Result<bool> {
         wrote |= tick_span(site, &marks_file, &label, (start, end), &mut totals)?;
         start = end;
     }
-    wrote |= pause_active(site, &marks_file, &paths, start, &totals)?;
+    if ended == i64::MAX {
+        wrote |= pause_active(site, &marks_file, &paths, start, &totals)?;
+    }
     if wrote {
         if let Err(e) = receipts_index::write_index(site, false) {
             eprintln!("ns: the receipts index was not rewritten: {e}");

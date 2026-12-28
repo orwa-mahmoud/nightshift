@@ -7,14 +7,14 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::history_entry::{self, Facts};
 use nightshift_domain::layout::{
-    HISTORY_INDEX_FILE, HISTORY_SUBJECTS_FOLDER, LEGACY_HISTORY_INDEX_FILE, SEGMENTS_FILE,
+    HISTORY_INDEX_FILE, HISTORY_SUBJECTS_FOLDER, LEGACY_HISTORY_INDEX_FILE,
 };
 use nightshift_domain::outage;
 use nightshift_domain::policy::ShiftPolicy;
 use nightshift_domain::punch::{self, ItemState};
 use nightshift_domain::session_words::{dim_label, scale};
-use nightshift_domain::shift_records::{self, punch_title};
-use nightshift_domain::usage::{self, DIMENSIONS};
+use nightshift_domain::shift_records::{self, punch_title, Tokens};
+use nightshift_domain::usage::DIMENSIONS;
 
 use crate::archive;
 use crate::filed_shift;
@@ -145,20 +145,37 @@ fn usage_from_morning(page: &str) -> Option<String> {
     }
 }
 
-fn usage_from_segments(
-    dir: &Path,
+/// How long the shift worked, by its `morning` page, and what it and its agents spent, by their
+/// records, or by that page when they kept none.
+fn usage_of(
     table: &nightshift_domain::layout::LayoutTable,
-) -> Option<String> {
-    let usage_dir = record(table, dir, "usage")?;
-    let segments = text(&usage_dir.join(SEGMENTS_FILE))?;
-    let fields = usage::total(&segments)?;
-    let parts: Vec<String> = DIMENSIONS
+    dir: &Path,
+    morning: Option<&str>,
+) -> String {
+    let spent = crate::shift_spend::whole(table, dir).unwrap_or_else(|e| {
+        eprintln!(
+            "ns: what the shift in {} spent could not be read: {e}",
+            dir.display()
+        );
+        Tokens::default()
+    });
+    if spent == Tokens::default() {
+        return morning.and_then(usage_from_morning).unwrap_or_default();
+    }
+    let spent: Vec<String> = spent
+        .named()
         .iter()
-        .filter_map(|dim| {
-            usage::field(&fields, dim).map(|v| format!("{} {}", dim_label(dim), scale(v)))
-        })
+        .filter(|(_, n)| *n > 0)
+        .map(|(dim, n)| format!("{} {}", dim_label(dim), scale(&n.to_string())))
         .collect();
-    (!parts.is_empty()).then(|| parts.join(", "))
+    let spent = spent.join(", ");
+    match morning
+        .and_then(|page| section(page, "## Time and tokens"))
+        .and_then(|block| line_value(block, "Working"))
+    {
+        Some(work) => format!("working {work}; {spent}"),
+        None => spent,
+    }
 }
 
 fn duration_of(
@@ -432,11 +449,7 @@ fn facts_of(site: &Site, root: &Path, dir: &Path, folders: &[PathBuf]) -> Facts 
         Some(PathBuf::from(&work_target))
     };
     let unfinished = !open.is_empty();
-    let usage = morning
-        .as_deref()
-        .and_then(usage_from_morning)
-        .or_else(|| usage_from_segments(dir, table))
-        .unwrap_or_default();
+    let usage = usage_of(table, dir, morning.as_deref());
     let duration = duration_of(table, dir, morning.as_deref());
     let commits = commits_of(morning.as_deref(), work.as_deref(), &branch, &base);
     let outcome = if items.is_empty() {

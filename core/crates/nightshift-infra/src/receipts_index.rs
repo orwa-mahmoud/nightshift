@@ -112,7 +112,16 @@ pub fn morning_names(dir: &Path) -> Vec<String> {
             })
             .collect()
     });
-    out.sort();
+    out.sort_by_cached_key(|name| {
+        let page = record_files::shown(&dir.join(name));
+        let ended = page
+            .lines()
+            .find_map(|l| l.strip_prefix("- Ended: "))
+            .map(str::to_owned);
+        // An earlier page says no end; its name opens with its day.
+        let day = name.strip_prefix("morning-").unwrap_or(name).to_owned();
+        (ended.unwrap_or(day), name.clone())
+    });
     out
 }
 
@@ -694,7 +703,7 @@ fn shift_page(site: &Site) {
     }
 }
 
-/// The item receipts filed in `dir`, by their first heading, in item order.
+/// The item receipts filed in `dir`, by the item each names, in item order.
 fn filed_receipts(dir: &Path) -> Vec<(String, PathBuf)> {
     let skip = |n: &str| {
         n == "README.md"
@@ -716,10 +725,16 @@ fn filed_receipts(dir: &Path) -> Vec<(String, PathBuf)> {
         })
         .filter_map(|p| {
             let text = record_files::shown(&p);
+            // An earlier version's receipt names its item in a comment, with no heading.
             let label = text
                 .lines()
-                .find_map(|l| l.strip_prefix("# "))?
-                .trim_end_matches('\r')
+                .map(str::trim_end)
+                .find_map(|l| {
+                    l.strip_prefix("# ")
+                        .or_else(|| l.strip_prefix("<!-- item: ")?.strip_suffix(" -->"))
+                })?
+                .split(" <!-- ")
+                .next()?
                 .to_owned();
             (!label.is_empty()).then(|| {
                 let key = format!("{}\t{label}\t{}", index::order_key(&label), p.display());
@@ -741,7 +756,11 @@ pub fn write_archive_index(site: &Site, dir: &Path, date: &str, open: &[String])
     if !is_plain_folder(dir) || is_link(&index_file) {
         return Ok(());
     }
-    let owner = owner_shift(dir);
+    let filed = dir.parent().unwrap_or(dir);
+    let owner = match owner_shift(dir) {
+        owner if owner.is_empty() => crate::filed_shift::live_name(site.table(), filed)?,
+        owner => owner,
+    };
     let mut g = Gathered::new(private_evidence(site, dir));
     for (label, receipt) in filed_receipts(dir) {
         let name = receipt
