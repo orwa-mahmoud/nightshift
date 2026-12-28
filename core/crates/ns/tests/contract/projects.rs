@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use nightshift_infra::workspace::LINK_FILE;
+use nightshift_application::project::workspace::LINK_FILE;
 
 use crate::records_choice::Bench;
 

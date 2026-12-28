@@ -5,9 +5,10 @@ use std::path::PathBuf;
 
 use serde_json::{json, Value};
 
+use crate::checkout::git;
+use crate::project::paths;
+use crate::project::person::{self, Nameless, Setting};
 use nightshift_domain::json::optional_text_field;
-use nightshift_infra::person::{self, Nameless, Setting};
-use nightshift_infra::{git, paths};
 
 /// Why the names were not read or changed.
 #[derive(Debug, Clone, PartialEq, Eq)]

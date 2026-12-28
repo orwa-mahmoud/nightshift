@@ -102,9 +102,7 @@ impl TakenUp {
 }
 
 pub(super) fn lines(text: Option<&str>) -> impl Iterator<Item = &str> {
-    text.unwrap_or("")
-        .lines()
-        .map(|l| l.strip_suffix('\r').unwrap_or(l))
+    text.unwrap_or("").lines().map(crate::line_ends::bare)
 }
 
 /// What a line of the shift log about an agent tells; `None` when it tells nothing of its work.

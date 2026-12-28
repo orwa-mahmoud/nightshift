@@ -1,14 +1,15 @@
 //! The person's projects: the folders on their project list, each with its state.
 
+use crate::system::fs::OnDisk as _;
 use std::path::Path;
 
+use crate::project::paths::shown;
+use crate::project::projects::{self, Change, Did, Listed, Project};
+use crate::project::site::Site;
+use crate::project::workspace::{self, records_name, ChosenBy, WorkspaceError};
+use crate::record::records_move::{self, Way};
+use crate::record::said::Words;
 use nightshift_domain::state_kind::StateKind;
-use nightshift_infra::paths::shown;
-use nightshift_infra::projects::{self, Change, Did, Listed, Project};
-use nightshift_infra::records_move::{self, Way};
-use nightshift_infra::said::Words;
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::{self, records_name, ChosenBy, WorkspaceError};
 use serde_json::Value;
 
 use super::contract::value;
@@ -199,7 +200,7 @@ fn state_of(folder: &Path, records: &Records) -> State {
     match records.trouble.as_ref().map(|t| t.kind) {
         Some(TroubleKind::Unaccepted) => State::LinkWaits,
         Some(TroubleKind::Gone | TroubleKind::BadLink) => State::RecordsGone,
-        None => match nightshift_infra::state_dir::kind(folder) {
+        None => match crate::project::state_dir::kind(folder) {
             StateKind::Absent => State::NotSetUp,
             StateKind::Legacy => State::Older,
             _ => State::Ready,
@@ -216,7 +217,7 @@ fn summary(project: &Project) -> Summary {
     let path = &project.path;
     let folder = Path::new(path);
     let mut records = Records::of(folder);
-    let state = if folder.is_dir() {
+    let state = if folder.holds_folder() {
         state_of(folder, &records)
     } else {
         // The project itself is what has to come back; nothing is wrong with its choice until then.
@@ -384,7 +385,7 @@ fn typed_folder(project: &Summary, body: &Value, field: &str) -> Result<Option<S
         Some(Value::String(typed)) => typed,
         Some(other) => return Err(format!("{field} is a folder, not {other}")),
     };
-    let home = nightshift_infra::paths::home().unwrap_or_default();
+    let home = crate::project::paths::home().unwrap_or_default();
     folders::resolve_in(Path::new(&project.path), typed, &home)
         .map(|folder| Some(folder.display().to_string()))
 }
@@ -430,7 +431,7 @@ pub fn migrate(id: &str, apply: bool) -> Result<Migrated, String> {
     let site = Site::open(root, None)
         .map_err(|e| format!("the records of {} cannot be read: {e}", project.name))?;
     let at_work = working(&site);
-    let records = nightshift_infra::migrate::plan(&site)?.records;
+    let records = crate::record::migrate::plan(&site)?.records;
     let count = |of: fn(&Record) -> bool| records.iter().filter(|r| of(r)).count();
     let mut args = vec![
         "migrate-state".to_owned(),
@@ -502,9 +503,9 @@ fn working(site: &Site) -> Vec<String> {
             site.for_shift(shift)
         }
     };
-    nightshift_infra::migrate::at_work(site)
+    crate::record::migrate::at_work(site)
         .into_iter()
-        .filter(|shift| !nightshift_infra::fence::site_paused(&of(shift)))
+        .filter(|shift| !crate::shift::fence::site_paused(&of(shift)))
         .collect()
 }
 

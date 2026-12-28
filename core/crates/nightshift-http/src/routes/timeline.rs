@@ -5,11 +5,11 @@ use serde_json::{json, Value};
 use nightshift_application::app::contract::{status, value};
 use nightshift_application::app::shifts::Role;
 use nightshift_application::app::timeline::{self, AllowanceTold, Timeline};
+use nightshift_application::crew::judging::Told;
+use nightshift_application::crew::review_steps;
 use nightshift_domain::allowance::{Availability, Observation};
 use nightshift_domain::shift_records::AgentRole;
 use nightshift_domain::shift_timeline::{format_at, Moment, Seat};
-use nightshift_infra::judging::Told;
-use nightshift_infra::review_steps;
 
 use super::shifts::{ready_project, record_error};
 use crate::Answer;

@@ -3,8 +3,8 @@
 use std::path::Path;
 use std::process::Command;
 
-use nightshift_infra::architecture;
-use nightshift_infra::site::Site;
+use nightshift_application::project::site::Site;
+use nightshift_application::receipt::architecture;
 
 use crate::support::Fixture;
 

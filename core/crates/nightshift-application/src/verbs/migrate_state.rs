@@ -5,11 +5,12 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::project::site::Site;
+use crate::project::workspace::{workspace_root, WorkspaceError};
+use crate::record::decision_pages;
+use crate::record::migrate;
 use nightshift_domain::layout::LAYOUT_VERSION;
 use nightshift_domain::migrate::{render, Record};
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::{workspace_root, WorkspaceError};
-use nightshift_infra::{decision_pages, migrate};
 
 use super::migrate_left::Left;
 

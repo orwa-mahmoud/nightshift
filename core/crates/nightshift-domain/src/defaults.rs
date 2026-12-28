@@ -109,7 +109,7 @@ fn apply_rules(d: &mut Defaults, rules: &dyn ShiftBlock) {
     }
     match rules.get("hours").as_deref() {
         Some("null") => d.hours = "null".into(),
-        Some(h) if !h.is_empty() && h.bytes().all(|b| b.is_ascii_digit()) => {
+        Some(h) if crate::words::is_digits(h) => {
             h.clone_into(&mut d.hours);
         }
         _ => {}

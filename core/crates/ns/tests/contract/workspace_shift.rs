@@ -2,7 +2,7 @@
 //! that repository's own remote, Builders with worktrees only where their item works, and nothing
 //! else in the folder touched.
 
-use nightshift_infra::paths::shown;
+use nightshift_application::project::paths::shown;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -326,7 +326,7 @@ fn the_shift_and_its_builders_work_in_worktrees_of_the_repositories_in_scope() {
         format!("worktree api {} branch feat/later\n", shown(&api)),
         format!(
             "worktree web {} branch feat/later\n",
-            nightshift_infra::paths::shown(&web)
+            nightshift_application::project::paths::shown(&web)
         ),
     ] {
         assert!(status.contains(&line), "{status}");
@@ -394,20 +394,21 @@ fn work_in_one_repository_alone_is_progress_of_the_shift() {
     let f = started("shift-progress", ITEMS);
     hand_out(&f, "bb22", &["--custom", "quick"]);
     ended(&runtime(&f, "builder-bb22"));
-    let site = nightshift_infra::site::Site::open(&f.project, Some("later".to_owned()))
-        .expect("the site opens");
-    let mut before = nightshift_infra::progress::read(&site);
+    let site =
+        nightshift_application::project::site::Site::open(&f.project, Some("later".to_owned()))
+            .expect("the site opens");
+    let mut before = nightshift_application::shift::progress::read(&site);
     for (agent, repository) in [
         ("", "web"),
         ("builder-bb22", "web"),
         ("builder-bb22", "api"),
     ] {
         commit(&place(&f, agent, repository), "d.txt", "more");
-        let now = nightshift_infra::progress::read(&site);
+        let now = nightshift_application::shift::progress::read(&site);
         assert!(now.since(&before.snapshot).moved(), "{agent} {repository}");
         before = now;
     }
-    let now = nightshift_infra::progress::read(&site);
+    let now = nightshift_application::shift::progress::read(&site);
     assert!(now.since(&before.snapshot).proven_still());
 }
 

@@ -130,9 +130,10 @@ fn merged_worktrees_are_kept_when_setup_is_told_so() {
     };
     let (out, err, code) = choose("no");
     assert_eq!(code, 0, "{out}{err}");
-    let site = nightshift_infra::site::Site::open(&f.project, None).expect("the site opens");
+    let site = nightshift_application::project::site::Site::open(&f.project, None)
+        .expect("the site opens");
     assert_eq!(
-        nightshift_infra::worktree_cleanup::enabled(&site),
+        nightshift_application::checkout::worktree_cleanup::enabled(&site),
         Ok(false)
     );
     let (_, err, code) = choose("maybe");

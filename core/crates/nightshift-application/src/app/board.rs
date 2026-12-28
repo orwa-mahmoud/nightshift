@@ -12,12 +12,12 @@ use std::sync::{Arc, Mutex, MutexGuard, Weak};
 
 use serde_json::{json, Value};
 
+use crate::system::app_store::Lazy;
 use nightshift_domain::board::{
     self as domain, Board, Change, Made, Markers, Mode, Refusal, Request, Scope, Stage, State,
 };
 use nightshift_domain::council::{Action, Pace};
 use nightshift_domain::delegation::{self as delegation, ActionKind, Authority};
-use nightshift_infra::app_store::{AppStore, Lazy};
 
 use super::catalog::Sink;
 use super::contract::{text, value};
@@ -73,10 +73,6 @@ impl Starts for NsStarts {
     }
 }
 
-fn now() -> String {
-    nightshift_infra::clock::utc_millis()
-}
-
 fn markers() -> Markers {
     Markers {
         find: value("BOARD_EDIT_MARKERS", "find").to_owned(),
@@ -105,7 +101,7 @@ fn action_of(stage: Stage) -> Action {
 /// A fresh id that `taken` does not hold.
 fn fresh(taken: &[String]) -> String {
     loop {
-        let id = nightshift_infra::ids::random_id();
+        let id = crate::record::ids::random_id();
         if !taken.contains(&id) {
             return id;
         }
@@ -168,7 +164,13 @@ impl Heard for Listener {
     fn answer(&self, participant: &str, said: &str) {
         if let Some(boards) = self.boards.upgrade() {
             boards.update(&self.key, |b| {
-                b.answered(&self.proposal, self.route, participant, said, &now());
+                b.answered(
+                    &self.proposal,
+                    self.route,
+                    participant,
+                    said,
+                    &crate::system::clock::utc_millis(),
+                );
             });
         }
     }
@@ -205,7 +207,7 @@ impl Boards {
     pub fn load(&self) -> Result<(), BoardError> {
         for (project_id, plan) in self
             .store
-            .with(AppStore::boards)
+            .with(|store| store.boards())
             .map_err(BoardError::Store)?
         {
             let read = self
@@ -315,7 +317,7 @@ impl Boards {
             .insert((key.project_id.clone(), key.plan.clone()), board.clone());
         self.sink.publish(&json!({
             "type": value("EVENT_TYPES", "boardChanged"),
-            "projectId": key.project_id, "planKey": plan_key, "at": now(),
+            "projectId": key.project_id, "planKey": plan_key, "at": crate::system::clock::utc_millis(),
         }));
         Ok(())
     }
@@ -401,7 +403,7 @@ impl Boards {
         let taken: Vec<String> = board.proposals.iter().map(|p| p.id.clone()).collect();
         let made = Made {
             by: by.clone(),
-            at: now(),
+            at: crate::system::clock::utc_millis(),
             plan_revision: plan.as_ref().map(|p| p.revision.clone()),
             new_id: fresh(&taken),
         };
@@ -438,7 +440,12 @@ impl Boards {
             }
             Change::Approve { plan_revision } => {
                 let now_plan = self.current_plan(&key, &board, plan, plan_revision)?;
-                board.approve(&now_plan.revision, &now_plan.text, &by, &now());
+                board.approve(
+                    &now_plan.revision,
+                    &now_plan.text,
+                    &by,
+                    &crate::system::clock::utc_millis(),
+                );
                 self.keep(&key, &board)?;
                 Some(now_plan)
             }
@@ -502,7 +509,13 @@ impl Boards {
             .map(|p| p.routes.len())
             .map_err(|_| BoardError::Unknown(id.to_owned()))?;
         board
-            .route(id, stage, &reached, mode, &now())
+            .route(
+                id,
+                stage,
+                &reached,
+                mode,
+                &crate::system::clock::utc_millis(),
+            )
             .map_err(|r| match r {
                 Refusal::Unknown(id) => BoardError::Unknown(id),
                 Refusal::Invalid(why) => BoardError::Invalid(why),
@@ -693,7 +706,11 @@ impl Boards {
                 key.project.display()
             );
         }
-        board.dispatch(&approved.revision, started, &now());
+        board.dispatch(
+            &approved.revision,
+            started,
+            &crate::system::clock::utc_millis(),
+        );
         self.keep(key, &board)?;
         let after = self.plans.read(&key.project, &key.plan).ok();
         Ok(self.detail_of(key, &board, after.as_ref()))

@@ -4,15 +4,16 @@ use std::collections::hash_map::Entry;
 use std::collections::HashMap;
 use std::path::Path;
 
+use crate::filing::filed_shift;
+use crate::project::site::Site;
+use crate::project::workspace::records_folder;
+use crate::system::record_index;
+use crate::system::record_index::{Index, Query, Stamp};
 use nightshift_domain::fits;
 use nightshift_domain::layout::LayoutTable;
 use nightshift_domain::old_list::shift_folder;
 use nightshift_domain::plan_records::{self as records, Decision, ShiftStands};
 use nightshift_domain::punch::{is_item_id, items, Item};
-use nightshift_infra::record_index::{Index, Query, Stamp};
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::records_folder;
-use nightshift_infra::{filed_shift, record_index};
 use serde_json::Value;
 
 use super::{base, destination, line, object, run, site, PlansError};
@@ -155,7 +156,7 @@ fn shift_finished(site: &Site, d: &Decision) -> bool {
     }) else {
         return true;
     };
-    nightshift_infra::shift_history::finished(&site.for_shift(name))
+    crate::shift::shift_history::finished(&site.for_shift(name))
 }
 
 /// Where a project keeps its decisions, and the receipts they link to; every path is relative to
@@ -218,7 +219,7 @@ impl Places {
         self.decisions
             .iter()
             .filter_map(|path| {
-                let meta = std::fs::metadata(root.join(path)).ok()?;
+                let meta = crate::system::fs::metadata(root.join(path)).ok()?;
                 let modified_ns = meta
                     .modified()
                     .ok()
@@ -263,7 +264,7 @@ pub fn decisions(project: &Path, query: &Query) -> Result<Vec<Decision>, PlansEr
         eprintln!("ns ui: the decisions of {}: {why}", project.display());
         PlansError::Unreadable(why)
     };
-    let file = record_index::path(project).ok_or_else(|| {
+    let file = crate::installed::core_release::record_index(project).ok_or_else(|| {
         unreadable("no per-user data folder for the record index: set HOME".to_owned())
     })?;
     let read = |path: &str| -> Result<Vec<Decision>, String> {

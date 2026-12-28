@@ -4,9 +4,9 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::support::{lib_shell_on, Fixture};
+use nightshift_application::host::usage;
+use nightshift_application::project::site::Site;
 use nightshift_domain::usage_turns::{bound_source, dec, enc, span_fields};
-use nightshift_infra::site::Site;
-use nightshift_infra::usage;
 
 fn read(site: &Fixture, name: &str) -> String {
     std::fs::read_to_string(

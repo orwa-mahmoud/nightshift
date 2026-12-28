@@ -5,8 +5,8 @@
 use std::path::Path;
 use std::process::Command;
 
-use nightshift_infra::archive_files as files;
-use nightshift_infra::site::Site;
+use nightshift_application::filing::archive_files as files;
+use nightshift_application::project::site::Site;
 
 use crate::support::{plugin_root, Fixture};
 

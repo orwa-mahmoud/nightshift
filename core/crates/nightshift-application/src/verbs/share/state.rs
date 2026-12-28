@@ -1,19 +1,20 @@
 //! What Git shares of the project's records now, category by category, and what a link in one leads to.
 
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
 use std::path::Path;
 
+use crate::project::paths::tidy;
+use crate::project::site::Site;
+use crate::project::workspace::workspace_root;
+use crate::record::shared_records;
+use crate::record::shared_records::{Fixed, Holding};
+use crate::record::sharing::{self as git_sharing, OwnCommits, Repo, Tree};
 use nightshift_domain::layout::{layout_version, RowKind};
 use nightshift_domain::lifecycle::FileClass;
 use nightshift_domain::sharing;
 use nightshift_domain::sharing::{Category, Choice, Choices, Sensitive, Target};
-use nightshift_infra::paths::tidy;
-use nightshift_infra::shared_records;
-use nightshift_infra::shared_records::{Fixed, Holding};
-use nightshift_infra::sharing::{self as git_sharing, OwnCommits, Repo, Tree};
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
 use serde_json::{json, Value};
 
 use super::instructions::instructions;
@@ -34,11 +35,11 @@ impl Project {
     /// # Errors
     /// The folder or its records cannot be read.
     pub fn open(project: &Path) -> Result<Self, String> {
-        let host = nightshift_infra::paths::resolved(project)
+        let host = crate::system::fs::resolved(project)
             .map_err(|e| format!("cannot cd to {}: {e}", project.display()))?;
         let workspace = workspace_root(&host).map_err(|e| e.to_string())?;
         let site = Site::open(&workspace, None).map_err(|e| e.to_string())?;
-        if !site.state().root().is_dir() {
+        if !site.state().root().holds_folder() {
             return Err(format!(
                 "{} has no {}/ folder; run Setup first",
                 workspace.display(),
@@ -47,7 +48,7 @@ impl Project {
         }
         let repo = Repo::of(&workspace);
         let tree = git_sharing::tree(site.state().root())?;
-        let classes = nightshift_infra::lifecycle_table().map_err(|e| e.to_string())?;
+        let classes = crate::project::tables::lifecycle_table().map_err(|e| e.to_string())?;
         let version = layout_version(site.state());
         Ok(Self {
             site,
@@ -336,13 +337,13 @@ enum Resolved {
 
 /// `path` as Git spells it.
 fn slashed(path: &Path) -> String {
-    nightshift_infra::paths::shown(path)
+    crate::project::paths::shown(path)
 }
 
 /// What the link `target` of `record` names; `around` is the repository the workspace is in. A
 /// record is one of the project's wherever the project keeps its records.
 fn resolve_link(p: &Project, around: &Repo, record: &str, target: &str) -> Resolved {
-    let workspace = nightshift_infra::paths::resolved(p.site.workspace())
+    let workspace = crate::system::fs::resolved(p.site.workspace())
         .unwrap_or_else(|_| p.site.workspace().to_path_buf());
     let state = p.site.state().root();
     let from = state.join(record);
@@ -356,10 +357,7 @@ fn resolve_link(p: &Project, around: &Repo, record: &str, target: &str) -> Resol
     if candidates.iter().all(|c| !inside(c)) {
         return Resolved::Outside;
     }
-    let Some(found) = candidates
-        .iter()
-        .find(|c| inside(c) && fs::symlink_metadata(c).is_ok())
-    else {
+    let Some(found) = candidates.iter().find(|c| inside(c) && c.is_named()) else {
         return if inside(&candidates[0]) {
             Resolved::Missing
         } else {
@@ -537,8 +535,8 @@ fn links(
 /// has named: their content differs from the revision recorded in the person's room, and not by what was
 /// written on this computer alone.
 pub(super) fn pulled(p: &Project, tracked: &BTreeSet<String>) -> Result<Vec<Value>, String> {
-    let accepted = match nightshift_infra::room::folder(p.site.workspace()) {
-        Some(room) => nightshift_infra::room::accepted(&room)?,
+    let accepted = match crate::planning::room::folder(p.site.workspace()) {
+        Some(room) => crate::planning::room::accepted(&room)?,
         None => BTreeMap::new(),
     };
     let changed: Vec<_> = instructions(p, tracked)?
@@ -552,7 +550,7 @@ pub(super) fn pulled(p: &Project, tracked: &BTreeSet<String>) -> Result<Vec<Valu
     let mut out = Vec::new();
     for (rel, category, revision) in changed {
         let before = accepted.get(&rel);
-        let known = |text: &[u8]| before == Some(&sharing::revision(text));
+        let known = |text: &[u8]| before == Some(&nightshift_domain::digest::sha256_hex(text));
         if !own.wrote(&p.repo, &rel, known)? {
             out.push(json!({ "path": rel, "category": category.word(), "revision": revision, "before": before }));
         }

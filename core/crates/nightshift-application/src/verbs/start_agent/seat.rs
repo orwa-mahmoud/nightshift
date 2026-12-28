@@ -1,15 +1,18 @@
 //! Who the agent being started is: its host, model and effort, the character it acts as and its
 //! skills, from the item's lines, what the command names and the project's defaults.
 
+use crate::crew::agents;
+use crate::crew::cast::{self, EFFORT_FIELD, HOST_FIELD, MODEL_FIELD, PLACE_FIELD};
+use crate::crew::reading;
+use crate::host::hosts;
+use crate::project::site::Site;
+use crate::shift::shift_records;
 use nightshift_domain::assignment::Assignment;
 use nightshift_domain::assignment_pick::{character_id, words, Asked, Before};
 use nightshift_domain::assignment_places::{Misread, Place, Placed};
 use nightshift_domain::assignment_resolve::Effective;
 use nightshift_domain::plan_records::HostSeat;
 use nightshift_domain::shift_records::{agent_name, AgentRole, BUILDER};
-use nightshift_infra::cast::{self, EFFORT_FIELD, HOST_FIELD, MODEL_FIELD, PLACE_FIELD};
-use nightshift_infra::site::Site;
-use nightshift_infra::{agents, hosts, reading, shift_records};
 
 use super::options::Opts;
 use crate::casting::{self, Casting};
@@ -74,7 +77,7 @@ impl Settled {
     pub(super) fn keep(&self, site: &Site) -> Result<(), String> {
         for note in Casting::of(site)?.keep(&self.who)? {
             println!("warn character-kept {note}");
-            nightshift_infra::shift_log::note_once(site, &note);
+            crate::shift::shift_log::note_once(site, &note);
         }
         Ok(())
     }

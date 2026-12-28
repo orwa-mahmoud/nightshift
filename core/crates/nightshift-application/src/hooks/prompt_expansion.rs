@@ -4,7 +4,8 @@
 //! the model runs through a tool never reaches it. What the owner typed after the command is their message, kept as the prompt hook
 //! keeps one. The command always expands.
 
-use nightshift_infra::{hook_io, plan_room};
+use crate::host::hook_io;
+use crate::planning::plan_room;
 
 use super::{plan_room_exit_word, plan_room_left_context, Hook};
 

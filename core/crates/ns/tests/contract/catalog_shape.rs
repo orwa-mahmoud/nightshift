@@ -298,7 +298,7 @@ fn a_key_cannot_leave_the_folder() {
 #[test]
 fn a_shift_entrys_ready_item_goes_into_a_plan_and_a_new_entry_starts_from_the_template() {
     let t = Trees::new("shape-use");
-    let real = nightshift_infra::paths::resolved(
+    let real = nightshift_application::system::fs::resolved(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift"),
     )
     .expect("the plugin");

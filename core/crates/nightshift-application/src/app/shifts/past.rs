@@ -2,11 +2,11 @@
 
 use std::path::Path;
 
+use crate::shift::shift_history;
 use nightshift_domain::layout::LayoutTable;
 use nightshift_domain::shift_history::{History, Pause};
 use nightshift_domain::shift_records::ShiftState;
 use nightshift_domain::shift_review as review;
-use nightshift_infra::shift_history;
 
 use super::papers::receipts_of;
 use super::{one, open_decisions, Role, Shift};

@@ -1,12 +1,12 @@
 //! A conversation's events: what reaches the screen, what is kept in its record and transcript,
 //! and how its state moves as the agent works.
 
-use nightshift_infra::agent_process;
-use nightshift_infra::app_store::KeptEvent;
+use crate::crew::agent_process;
+use crate::system::app_store::KeptEvent;
 
 use std::sync::mpsc;
 
-use super::{domain, json, now, value, Chat, Event, Instant, State, Summary, Value};
+use super::{domain, json, value, Chat, Event, State, Summary, Value};
 
 impl Chat {
     pub(super) fn event_json(event: &Event) -> Value {
@@ -132,7 +132,7 @@ impl Chat {
             self.take_state(id, *s);
             return;
         }
-        let at = now();
+        let at = crate::system::clock::utc_millis();
         let (summary, seq, turn) = {
             let mut s = self.lock();
             let Some(l) = s.get_mut(id) else { return };
@@ -250,13 +250,19 @@ impl Chat {
         let changed = {
             let mut s = self.lock();
             let Some(l) = s.get_mut(id) else { return };
-            l.idle_since = (state == State::Idle && l.agent.is_some()).then(Instant::now);
+            l.idle_since =
+                (state == State::Idle && l.agent.is_some()).then(crate::system::clock::instant);
             if l.stored.summary.state == state {
                 return;
             }
             l.stored.summary.state = state;
             l.stored.summary.clone()
         };
-        self.publish(&changed, &Event::State(state), None, &now());
+        self.publish(
+            &changed,
+            &Event::State(state),
+            None,
+            &crate::system::clock::utc_millis(),
+        );
     }
 }

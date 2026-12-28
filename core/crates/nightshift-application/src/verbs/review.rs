@@ -3,22 +3,27 @@
 //! never touched. Sending an item back opens a linked revision as a new open item where the
 //! person chose. Exit 0 done, 1 refused, 2 usage.
 
-use std::fs;
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
+use crate::crew::reviews;
+use crate::planning::drafts;
+use crate::project::paths::relative;
+use crate::project::person;
+use crate::project::site::Site;
+use crate::project::workspace::{check_writable, workspace_root};
+use crate::record::ids;
+use crate::shift::punch_file;
+use crate::system::clock::{local_now, Precision};
+use crate::system::lock::SHORT_WAIT;
+use crate::system::write;
 use nightshift_domain::draft::Draft;
 use nightshift_domain::fits;
 use nightshift_domain::person::Actor;
 use nightshift_domain::punch::{self, ItemState};
 use nightshift_domain::review::{self, Comment, Kind, Reply, Verdict};
 use nightshift_domain::{done_criteria, plan};
-use nightshift_infra::clock::{local_now, Precision};
-use nightshift_infra::drafts;
-use nightshift_infra::lock::SHORT_WAIT;
-use nightshift_infra::paths::relative;
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::{check_writable, workspace_root};
-use nightshift_infra::{ids, person, punch_file, reviews, write};
 
 use super::review_findings;
 
@@ -137,7 +142,7 @@ fn item(a: &Args) -> Result<Item, Stop> {
     let run = site.selected_shift().unwrap_or_default();
     let punch = site
         .path("punch-list")
-        .and_then(|p| nightshift_infra::punch_file::read(&p).ok())
+        .and_then(|p| crate::shift::punch_file::read(&p).ok())
         .ok_or_else(|| {
             refuse(
                 format!("shift {run} has no punch list"),
@@ -153,9 +158,9 @@ fn item(a: &Args) -> Result<Item, Stop> {
                 "name the item by the id on its line",
             )
         })?;
-    let base = nightshift_infra::receipts::base(&site, &found.label, Some(&found.id));
+    let base = crate::receipt::receipts::base(&site, &found.label, Some(&found.id));
     Ok(Item {
-        receipt: nightshift_infra::receipts::dir(&site).join(format!("{base}.md")),
+        receipt: crate::receipt::receipts::dir(&site).join(format!("{base}.md")),
         record: reviews::file(&site, &base),
         label: found.label,
         state: found.state,
@@ -230,7 +235,7 @@ fn destination(a: &Args, it: &Item) -> Result<(PathBuf, String), Stop> {
             }
             super::note_new_plan(&it.site, &a.plan);
             let started =
-                nightshift_infra::plans::start_named(&it.site, &a.plan).map_err(|why| {
+                crate::planning::plans::start_named(&it.site, &a.plan).map_err(|why| {
                     refuse(
                         format!("plan {} cannot take the item: {why}", a.plan),
                         "run ns plan-new --name and read the reason",
@@ -239,8 +244,8 @@ fn destination(a: &Args, it: &Item) -> Result<(PathBuf, String), Stop> {
             Ok((started.file().to_path_buf(), format!("plan {}", a.plan)))
         }
         "now" => {
-            let on = it.site.path("armed").is_some_and(|f| f.is_file())
-                && !it.site.path("ended").is_some_and(|f| f.is_file());
+            let on = it.site.path("armed").is_some_and(|f| f.holds_file())
+                && !it.site.path("ended").is_some_and(|f| f.holds_file());
             if !on {
                 return Err(refuse(
                     format!("shift {} is not running", a.run),

@@ -2,9 +2,9 @@
 
 use std::path::Path;
 
+use crate::checkout::work_target;
+use crate::project::work_mode::WorkMode;
 use nightshift_domain::plan_records as records;
-use nightshift_infra::work_mode::WorkMode;
-use nightshift_infra::work_target;
 
 use super::defaults::agent_defaults;
 use super::{folder, list_file, site, PlansError};
@@ -19,7 +19,7 @@ pub fn repositories(project: &Path) -> Vec<String> {
     if work_target::work_mode(&site) != Some(WorkMode::Workspace) {
         return Vec::new();
     }
-    match nightshift_infra::repositories::selected(&site) {
+    match crate::checkout::repositories::selected(&site) {
         Ok(all) => all.into_iter().map(|r| r.name).collect(),
         Err(why) => {
             eprintln!(
@@ -70,7 +70,7 @@ pub fn start_options(project: &Path, key: &str) -> Result<StartOptions, PlansErr
     settings.sort();
     let [coordinator, _, _] = agent_defaults(project)?.seats;
     let (branch, branches) = crate::verbs::start_preflight::branches(&site, &list);
-    let place = nightshift_infra::plans::waiting(&site)
+    let place = crate::planning::plans::waiting(&site)
         .into_iter()
         .find(|w| w.key == key)
         .map_or_default(|w| w.folder(&site));

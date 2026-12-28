@@ -5,11 +5,11 @@
 use std::path::PathBuf;
 
 use crate::support::lib_shell;
+use nightshift_application::host::hosts;
+use nightshift_application::system::clock::{local_time, Precision};
 use nightshift_domain::budget;
 use nightshift_domain::session_words as words;
 use nightshift_domain::usage_section::{section, Context};
-use nightshift_infra::clock::{local_time, Precision};
-use nightshift_infra::hosts;
 
 fn native(data: &str) -> String {
     let lt = |e: &str| {

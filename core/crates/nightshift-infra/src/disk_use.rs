@@ -3,54 +3,35 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 use std::{fs, io};
 
-/// How often the disk of a shift or of a project is measured at most: walking it is slow.
-pub const EVERY: Duration = Duration::from_mins(10);
+use nightshift_domain::ports::disk::DiskUse;
 
-/// The bytes `folders` take together, each found where its path leads and a folder inside another
-/// counted with it. What is removed while it is being read counts as gone.
-///
-/// # Errors
-/// A file or a folder cannot be read; the message names it.
-pub fn of(folders: &[PathBuf]) -> io::Result<u64> {
-    let mut bytes = 0;
-    walk(folders, |_, room| bytes += room)?;
-    Ok(bytes)
-}
+/// The adapter for the room things take: the blocks the disk gives a file.
+pub struct Blocks;
 
-/// Gives `each` everything at and below `path`, in the order of the names, a link as itself.
-///
-/// # Errors
-/// A file or a folder cannot be read; the message names it.
-pub fn entries(path: &Path, mut each: impl FnMut(&Path, &fs::Metadata)) -> io::Result<()> {
-    let named =
-        |at: &Path, e: io::Error| io::Error::new(e.kind(), format!("{}: {e}", at.display()));
-    let mut waiting = vec![path.to_path_buf()];
-    while let Some(at) = waiting.pop() {
-        let found = fs::symlink_metadata(&at).map_err(|e| named(&at, e))?;
-        each(&at, &found);
-        if found.is_dir() {
-            let mut inside = fs::read_dir(&at)
-                .and_then(|all| all.map(|e| Ok(e?.path())).collect::<io::Result<Vec<_>>>())
-                .map_err(|e| named(&at, e))?;
-            inside.sort();
-            waiting.extend(inside);
-        }
+impl DiskUse for Blocks {
+    fn walk(&self, folders: &[PathBuf], each: &mut dyn FnMut(&Path, u64)) -> io::Result<()> {
+        walk(folders, each)
     }
-    Ok(())
+
+    fn freed_by(&self, path: &Path) -> io::Result<u64> {
+        let found = fs::symlink_metadata(path)?;
+        let named_again = found.is_file() && sys::one_of_several(path, &found).is_some();
+        Ok(if named_again { 0 } else { sys::room(&found) })
+    }
 }
 
-/// Walks `folders` as [`of`] does, and gives `each` every file and folder that counts, with the
-/// room it takes. A file with several names is given once, the first time it is found.
+/// Gives `each` every file and folder under `folders`, with the room it takes, each folder found where
+/// its path leads and one inside another counted with it. What is removed while it is being read counts
+/// as gone. A file with several names is given once, the first time it is found.
 ///
 /// # Errors
 /// A file or a folder cannot be read; the message names it.
-pub fn walk(folders: &[PathBuf], mut each: impl FnMut(&Path, u64)) -> io::Result<()> {
+fn walk(folders: &[PathBuf], each: &mut dyn FnMut(&Path, u64)) -> io::Result<()> {
     let mut places = BTreeSet::new();
     for folder in folders {
-        places.extend(still_there(folder, crate::paths::resolved(folder))?);
+        places.extend(still_there(folder, crate::files::resolved(folder))?);
     }
     let inside_another = |folder: &PathBuf| {
         places
@@ -84,16 +65,6 @@ pub fn walk(folders: &[PathBuf], mut each: impl FnMut(&Path, u64)) -> io::Result
         each(&path, sys::room(&found));
     }
     Ok(())
-}
-
-/// The room that removing the file or folder at `path` gives back: none while a file has another name.
-#[must_use]
-pub fn freed_by(path: &Path, found: &fs::Metadata) -> u64 {
-    if found.is_file() && sys::one_of_several(path, found).is_some() {
-        0
-    } else {
-        sys::room(found)
-    }
 }
 
 /// What reading `path` found; `None` when it is gone.
@@ -159,11 +130,13 @@ mod sys {
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
     use std::fs;
     use std::path::{Path, PathBuf};
 
-    use super::of;
+    use nightshift_domain::ports::disk::DiskUse as _;
+
+    use super::Blocks;
 
     const SIZE: usize = 200_000;
 
@@ -175,7 +148,7 @@ pub(crate) mod tests {
     }
 
     /// A file whose room is given out: a disk may put that off until the file is flushed.
-    pub(crate) fn file(path: &Path) {
+    fn file(path: &Path) {
         fs::write(path, vec![7_u8; SIZE]).expect("the file is written");
         let written = fs::OpenOptions::new().append(true).open(path);
         written
@@ -185,7 +158,7 @@ pub(crate) mod tests {
 
     /// `bytes` is that of `files` of the test's files and of no more: a disk hands out its room in
     /// blocks, and folders and small files take some too.
-    pub(crate) fn is_about(bytes: u64, files: u64) -> bool {
+    fn is_about(bytes: u64, files: u64) -> bool {
         let whole = files * SIZE as u64;
         (whole..whole + SIZE as u64).contains(&bytes)
     }
@@ -195,9 +168,13 @@ pub(crate) mod tests {
         let dir = folder("names");
         file(&dir.join("one"));
         fs::hard_link(dir.join("one"), dir.join("inside/same")).expect("a second name");
-        let bytes = of(&[dir.join("inside"), dir.clone(), dir.clone()]).expect("the size reads");
+        let bytes = Blocks
+            .of(&[dir.join("inside"), dir.clone(), dir.clone()])
+            .expect("the size reads");
         assert!(is_about(bytes, 1), "{bytes}");
-        let gone = of(&[dir.join("never")]).expect("a folder that is gone takes nothing");
+        let gone = Blocks
+            .of(&[dir.join("never")])
+            .expect("a folder that is gone takes nothing");
         assert_eq!(gone, 0);
         crate::write::drop_path(&dir).expect("the folder is removed");
     }
@@ -209,10 +186,14 @@ pub(crate) mod tests {
         file(&dir.join("own"));
         file(&elsewhere.join("other"));
         std::os::unix::fs::symlink(&elsewhere, dir.join("inside/out")).expect("a link");
-        let bytes = of(std::slice::from_ref(&dir)).expect("the size reads");
+        let bytes = Blocks
+            .of(std::slice::from_ref(&dir))
+            .expect("the size reads");
         assert!(is_about(bytes, 1), "{bytes}");
         // A folder that is named by a link to it is the folder.
-        let named = of(&[dir.clone(), dir.join("inside/out")]).expect("the size reads");
+        let named = Blocks
+            .of(&[dir.clone(), dir.join("inside/out")])
+            .expect("the size reads");
         assert!(is_about(named, 2), "{named}");
         for made in [dir, elsewhere] {
             crate::write::drop_path(&made).expect("the folder is removed");

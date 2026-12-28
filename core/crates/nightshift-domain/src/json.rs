@@ -216,6 +216,12 @@ mod pretty_tests {
     }
 }
 
+/// What `v` holds under `key`; null when it holds nothing there.
+#[must_use]
+pub fn field<'a>(v: &'a Value, key: &str) -> &'a Value {
+    v.get(key).unwrap_or(&Value::Null)
+}
+
 /// The text field `field` of `v`, which must be there.
 ///
 /// # Errors

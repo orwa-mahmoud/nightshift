@@ -2,13 +2,13 @@
 
 use std::path::Path;
 
+use crate::rules::labels;
+use crate::rules::labels::{Labels, PRIORITIES, TAGS};
+use crate::system::clock::recorded_at;
+use crate::system::process::Processes;
 use nightshift_domain::decision::State as Standing;
 use nightshift_domain::fits;
 use nightshift_domain::shift_records::ShiftState;
-use nightshift_infra::clock::recorded_at;
-use nightshift_infra::labels;
-use nightshift_infra::labels::{Labels, PRIORITIES, TAGS};
-use nightshift_infra::process::Processes;
 use serde_json::{json, Map, Value};
 
 use super::answers::{

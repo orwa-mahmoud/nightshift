@@ -6,27 +6,28 @@
 //! named for the owner to review. A preview changes nothing; an apply checks every candidate
 //! again under the site lock just before it goes, and records the pass in each shift log.
 
-use std::collections::BTreeSet;
+use crate::system::disk_use;
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use crate::checkout::checkouts;
+use crate::checkout::provision;
+use crate::host::hosts::may_run;
+use crate::project::site::Site;
+use crate::project::workspace::workspace_root;
+use crate::rules::rules_loader::{ingest, json_text};
+use crate::shift::unfinished::{self, Unfinished};
+use crate::shift::watchman_start::{watching, Watching};
+use crate::system::lock::{PidLock, SHORT_WAIT};
 use nightshift_domain::cleanup::{judge, Facts, Guard, Standing, Verdict};
 use nightshift_domain::lifecycle::{FileClass, Lifecycle as Kind, Release};
 use nightshift_domain::shift_records::ShiftState;
-use nightshift_infra::checkouts;
-use nightshift_infra::lock::{PidLock, SHORT_WAIT};
-use nightshift_infra::process::may_run;
-use nightshift_infra::provision;
-use nightshift_infra::rules_loader::{ingest, json_text};
-use nightshift_infra::site::Site;
-use nightshift_infra::unfinished::{self, Unfinished};
-use nightshift_infra::watchman_start::{watching, Watching};
-use nightshift_infra::workspace::workspace_root;
 
 use crate::app::shifts::{self, Shift};
-use crate::ports::Lifecycle as _;
 
 const USAGE: &str = include_str!("../../usage/clean.txt");
 const DAY_SECONDS: u64 = 86_400;
@@ -77,7 +78,7 @@ impl Settings {
     pub fn of(site: &Site) -> Self {
         let rows = site
             .path("rules")
-            .filter(|p| p.is_file())
+            .filter(|p| p.holds_file())
             .and_then(|p| ingest(&p).ok())
             .unwrap_or_default();
         let list = |key: &str| -> Vec<String> {
@@ -156,19 +157,6 @@ fn standing(run: &Shift) -> Standing {
     }
 }
 
-/// The size of a file, or of everything under a folder; a link counts as itself.
-fn size(path: &Path) -> u64 {
-    let Ok(meta) = fs::symlink_metadata(path) else {
-        return 0;
-    };
-    if !meta.is_dir() {
-        return meta.len();
-    }
-    fs::read_dir(path).map_or(0, |entries| {
-        entries.flatten().map(|e| size(&e.path())).sum()
-    })
-}
-
 /// Whether the process a lock folder names still runs, or may; `None` when it names none.
 fn holder(path: &Path) -> Option<bool> {
     let pid = fs::read_to_string(path.join("pid")).ok()?;
@@ -209,10 +197,10 @@ struct Scan {
 impl Scan {
     /// Looks at every record of `run` the lifecycle names, and at its worktree once the shift is
     /// finished or filed.
-    fn look_run(&mut self, table: &[FileClass], site: &Site, run: &Shift) {
+    fn look_run(&mut self, table: &BTreeMap<String, FileClass>, site: &Site, run: &Shift) {
         let s = standing(run);
         self.watchman = watchman_runs(site);
-        for class in table {
+        for class in table.values() {
             if let Some(path) = run_path(site, run, &class.key) {
                 self.look(class, path, s, vec![run.live_name.clone()]);
             }
@@ -230,13 +218,13 @@ impl Scan {
     /// Looks at every record the shifts share, outside the shifts folder, as settled as `settled`.
     fn look_shared(
         &mut self,
-        table: &[FileClass],
+        table: &BTreeMap<String, FileClass>,
         shared_site: &Site,
         settled: Standing,
         covered: &[String],
     ) {
         let runs_folder = shared_site.path("shifts");
-        for class in table {
+        for class in table.values() {
             let Some(path) = shared_site.path(&class.key) else {
                 continue;
             };
@@ -280,7 +268,7 @@ impl Scan {
             keep_days: self.settings.keep_days,
         });
         self.pass.found.push(Found {
-            bytes: size(&path),
+            bytes: disk_use::taken_by(&path),
             path,
             key: class.key.clone(),
             modified,
@@ -336,7 +324,7 @@ impl Scan {
                 keep_days: self.settings.keep_days,
             });
             self.pass.found.push(Found {
-                bytes: meta.len(),
+                bytes: disk_use::taken_by(&one.path),
                 path: one.path.clone(),
                 key: UNFINISHED.to_owned(),
                 modified,
@@ -355,7 +343,7 @@ impl Scan {
 /// # Errors
 /// The lifecycle or layout table cannot be read, or the shifts cannot be.
 pub fn find(workspace: &Path, named: Option<&str>) -> Result<Pass, String> {
-    let table = crate::ports::ShippedLifecycle.classes()?;
+    let table = crate::project::tables::lifecycle_table().map_err(|e| e.to_string())?;
     let shared_site = Site::open(workspace, None).map_err(|e| e.to_string())?;
     let all = shifts::all(workspace).map_err(|e| format!("the shifts cannot be read: {e:?}"))?;
     let chosen: Vec<&Shift> = match named {
@@ -366,7 +354,7 @@ pub fn find(workspace: &Path, named: Option<&str>) -> Result<Pass, String> {
         settings: Settings::of(&shared_site),
         watchman: false,
         provision: provision::is_open(&shared_site),
-        now: SystemTime::now(),
+        now: crate::system::clock::now(),
         seen: BTreeSet::new(),
         protected_keys: BTreeSet::new(),
         pass: Pass::default(),
@@ -392,11 +380,11 @@ pub fn find(workspace: &Path, named: Option<&str>) -> Result<Pass, String> {
 
 /// The worktree `record` names, that a done shift left, with its branch and the changes still in it.
 fn worktree(record: &Path) -> Option<Worktree> {
-    let path = nightshift_infra::records::field(record, "path")?;
-    if !Path::new(&path).is_dir() {
+    let path = crate::record::records::field(record, "path")?;
+    if !Path::new(&path).holds_folder() {
         return None;
     }
-    let git = |args: &[&str]| nightshift_infra::git::said(Path::new(&path), args);
+    let git = |args: &[&str]| crate::checkout::git::said(Path::new(&path), args);
     Some(Worktree {
         branch: git(&["rev-parse", "--abbrev-ref", "HEAD"])
             .unwrap_or_default()
@@ -452,7 +440,7 @@ pub fn apply(workspace: &Path, named: Option<&str>, preview: &Pass) -> Result<Ap
         }
         logs.extend(before.runs.iter().cloned());
         let gone = before.unfinished.as_ref().map_or_else(
-            || nightshift_infra::write::drop_path(&before.path),
+            || crate::system::write::drop_path(&before.path),
             Unfinished::settle,
         );
         match gone {
@@ -469,7 +457,7 @@ pub fn apply(workspace: &Path, named: Option<&str>, preview: &Pass) -> Result<Ap
     .to_string();
     for run in logs {
         let run_site = Site::open(workspace, Some(run.clone())).map_err(|e| e.to_string())?;
-        if let Err(e) = nightshift_infra::shift_log::append(&run_site, &line) {
+        if let Err(e) = crate::shift::shift_log::append(&run_site, &line) {
             eprintln!("clean: the shift log of {run} was not written: {e}");
         }
     }
@@ -511,7 +499,7 @@ pub fn after(workspace: &Path, run: &str, moment: After) {
     }
     .to_string();
     if let Ok(run_site) = Site::open(workspace, Some(run.to_owned())) {
-        if let Err(e) = nightshift_infra::shift_log::append(&run_site, &line) {
+        if let Err(e) = crate::shift::shift_log::append(&run_site, &line) {
             eprintln!("clean: the shift log of {run} was not written: {e}");
         }
     }
@@ -722,7 +710,7 @@ pub fn run(args: &[String]) -> u8 {
         Ok(a) => a,
         Err(code) => return code,
     };
-    let Ok(host) = nightshift_infra::paths::resolved(&project) else {
+    let Ok(host) = crate::system::fs::resolved(&project) else {
         return fail(&format!("cannot cd to {}", project.display()), 1);
     };
     let workspace = match workspace_root(&host) {
@@ -811,7 +799,7 @@ mod tests {
         let ns = root.join(".nightshift");
         std::fs::create_dir_all(ns.join("shifts/night/runtime")).unwrap();
         std::fs::write(ns.join("state-version"), "5\n").unwrap();
-        nightshift_infra::punch_file::create(
+        crate::shift::punch_file::create(
             &ns.join("shifts/night/contract.md"),
             "# Punch List — night\n\n## Items\n\n- [x] **1. Done.** <!-- id: aa11 -->\n",
         )

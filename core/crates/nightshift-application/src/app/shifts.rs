@@ -12,6 +12,13 @@ mod telling;
 
 use std::path::{Path, PathBuf};
 
+use crate::planning::plan_choice;
+use crate::project::site::Site;
+use crate::project::workspace::records_folder;
+use crate::record::record_files;
+use crate::rules::settings_view::Place;
+use crate::shift::gate_usage::InHand;
+use crate::system::process::Processes;
 pub use branch::{branch, diff, Branch, Diff, NoDiff};
 pub use carried::{carried, Carried};
 use nightshift_domain::fits::SHIFT;
@@ -25,13 +32,6 @@ use nightshift_domain::shift_records::{
     self as records, AgentRole, Sender, SessionTime, ShiftItem, ShiftState, Tokens,
 };
 use nightshift_domain::shift_review as review;
-use nightshift_infra::gate_usage::InHand;
-use nightshift_infra::plan_choice;
-use nightshift_infra::process::Processes;
-use nightshift_infra::record_files;
-use nightshift_infra::settings_view::Place;
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::records_folder;
 pub use pages::{clip, clip_type, image, image_type, receipt, receipt_file, ClipSent};
 pub use reviewed::{
     agent_reviews, competitions, reviews, AgentReview, Competitor, ItemCompetition, ItemReview,
@@ -234,7 +234,7 @@ impl Shift {
 #[must_use]
 pub fn punch_text(project: &Path, shift: &Shift) -> Option<String> {
     let file = project.join(shift.punch_list.as_ref()?);
-    nightshift_infra::punch_file::read(&file)
+    crate::shift::punch_file::read(&file)
         .map_err(|e| {
             eprintln!(
                 "ns ui: the punch list {} could not be read: {e:?}",
@@ -254,7 +254,7 @@ pub fn item_parts(project: &Path, shift: &Shift) -> Vec<String> {
         let Some(file) = plan_choice::shift_item_template_file(&site, &shift.dir)? else {
             return Ok(Vec::new());
         };
-        let text = std::fs::read_to_string(&file)
+        let text = crate::system::fs::read_to_string(&file)
             .map_err(|e| format!("{} could not be read: {e:?}", file.display()))?;
         Ok(plan_edit::template_own_parts(&text))
     };
@@ -333,7 +333,7 @@ fn load(
     // The list read as one text holds its items in the order of their files.
     for (item, file) in items
         .iter_mut()
-        .zip(nightshift_infra::punch_file::item_files(&punch_file))
+        .zip(crate::shift::punch_file::item_files(&punch_file))
     {
         item.path = Some(relative(project, &file));
     }
@@ -637,7 +637,7 @@ pub fn checking(project: &Path, shift: &Shift) -> Result<Option<Value>, RecordEr
     let punch = list_text(&in_folder(&table, &shift.dir, "punch-list")?)?.unwrap_or_default();
     let gates = nightshift_domain::morning_read::gate_commands(&punch);
     let site = site_of(project, shift)?;
-    let Some(checks) = nightshift_infra::pulse::checks::checks_of(&site, &punch) else {
+    let Some(checks) = crate::host::pulse::checks::checks_of(&site, &punch) else {
         return Ok(None);
     };
     // With no check named there is no cadence to tell, except that none was asked for.
@@ -650,7 +650,7 @@ pub fn checking(project: &Path, shift: &Shift) -> Result<Option<Value>, RecordEr
         .filter(|i| i.state == ItemState::Ticked)
         .map(|i| i.label)
         .collect();
-    let now = nightshift_infra::clock::epoch_now();
+    let now = crate::system::clock::epoch_now();
     // The first thing the log says happened: a background start records none of its own.
     let started = events.iter().map(|e| e.at).min().unwrap_or(now);
     let at =

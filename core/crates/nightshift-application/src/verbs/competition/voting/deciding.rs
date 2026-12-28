@@ -2,15 +2,15 @@
 
 use std::fmt::Write as _;
 
+use crate::crew::competition::{AgentNow, AgentState};
+use crate::crew::judging;
+use crate::system::clock::{local_now, Precision};
 use nightshift_domain::competition::{Plan, Record, Standing, Verdict};
 use nightshift_domain::fits;
 use nightshift_domain::judging::{
     listed, numbered, Authority, Finding, Judging, Recommended, Settled, Without,
 };
 use nightshift_domain::shift_records::{agent_name, AgentRole};
-use nightshift_infra::clock::{local_now, Precision};
-use nightshift_infra::competition::{AgentNow, AgentState};
-use nightshift_infra::judging;
 
 use super::ballots::speaks_for;
 use super::{asking, default_command, on_offer, strategy_of, Round, FOR_A_JUDGE, NO_CHOICE};

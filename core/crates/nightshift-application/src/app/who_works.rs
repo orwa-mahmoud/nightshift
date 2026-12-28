@@ -7,6 +7,8 @@ use std::path::Path;
 
 use serde_json::{json, Map, Value};
 
+use crate::host::hosts;
+use crate::system::app_store::{AppStore, Records};
 use nightshift_domain::assignment_places::{words, Written};
 use nightshift_domain::fits::OPEN_ITEM;
 use nightshift_domain::plan_records::{HostSeat, Plan, PlanItem};
@@ -16,8 +18,6 @@ use nightshift_domain::shift_estimate::{median, MIN_READINGS};
 use nightshift_domain::side_by_side::{self, SideBySide};
 use nightshift_domain::worker_seats::Seat;
 use nightshift_domain::{plan_edit, session_spend, team};
-use nightshift_infra::app_store::AppStore;
-use nightshift_infra::hosts;
 
 use super::council::{NsPlans, PlanFiles};
 use super::plan_edits::{self, revision, Edited};
@@ -186,13 +186,13 @@ fn suggested(
 ) -> Result<Vec<Suggestion>, PlansError> {
     let id = store_key(project, project_id, key)?;
     let mut rows: BTreeMap<String, String> = store()?
-        .plan_suggestions()
+        .all(Records::PlanSuggestions)
         .map_err(PlansError::Unreadable)?
         .into_iter()
         .collect();
     // An earlier release kept them by the plan's folder, which may have another name since.
     let site = plans::site(project)?;
-    let left = nightshift_infra::plans::exact(&site, key).and_then(|w| w.identity(&site));
+    let left = crate::planning::plans::exact(&site, key).and_then(|w| w.identity(&site));
     let folders = left.map_or_default(|i| i.folders);
     let kept = std::iter::once(id.clone())
         .chain(
@@ -220,7 +220,11 @@ fn suggested(
 fn keep(project: &Path, project_id: &str, key: &str, all: &[Suggestion]) -> Result<(), PlansError> {
     let record: Value = all.iter().map(Suggestion::to_json).collect();
     store()?
-        .put_plan_suggestions(&store_key(project, project_id, key)?, &record.to_string())
+        .put(
+            Records::PlanSuggestions,
+            &store_key(project, project_id, key)?,
+            &record.to_string(),
+        )
         .map_err(PlansError::Unreadable)
 }
 
@@ -271,7 +275,7 @@ pub fn of(project: &Path, project_id: &str, key: &str) -> Result<Value, PlansErr
             "files": s.files,
         })).collect::<Vec<_>>(),
         "asksFirst": hosts::names().into_iter().filter_map(|host| {
-            let file = nightshift_infra::host_adapter::for_host(host)?.asks_first(project)?;
+            let file = crate::host::host_adapter::for_host(host)?.asks_first(project)?;
             Some(json!({ "host": host, "file": file.display().to_string() }))
         }).collect::<Vec<_>>(),
     }))

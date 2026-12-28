@@ -4,10 +4,10 @@
 use std::path::Path;
 use std::process::Command;
 
+use nightshift_application::planning::plan_record;
 use nightshift_domain::person::Actor;
 use nightshift_domain::review::{self, Verdict};
 use nightshift_domain::{decision, record};
-use nightshift_infra::plan_record;
 
 use crate::support::{native, Fixture};
 

@@ -1,13 +1,14 @@
 //! Starting a program: detached, after another one, supervised, as an owner's command, or for a bounded time.
 
 use std::path::Path;
-use std::process::{Child, Command, Output, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use super::sys;
+use nightshift_domain::ports::processes::Signal;
+use nightshift_domain::ports::programs::{Finished, Given, Supervised};
 
-use super::{signal, Signal};
+use super::{signal, sys};
 
 /// Start `argv` detached in `dir`: its own session or process group, no terminal, with `env`
 /// added, output appended to `out` or dropped without one.
@@ -65,51 +66,6 @@ pub fn detach_after(
         .spawn()
 }
 
-/// The owner's command `text` (a gate, a prepare step, a notification), run by the platform's
-/// shell: `sh -c` on Unix with `args` as its positional parameters, PowerShell on Windows, where
-/// `args` reach the command only through the environment the caller sets.
-#[must_use]
-pub fn owner_command(text: &str, args: &[&str]) -> Command {
-    sys::owner_command(text, args, false)
-}
-
-/// The owner's command `text` with its error stream joined to its output.
-#[must_use]
-pub fn owner_command_merged(text: &str) -> Command {
-    sys::owner_command(text, &[], true)
-}
-
-/// Stands for the program's exit status in the `then` of [`supervised`].
-pub const EXIT_STATUS: &str = "{exit-status}";
-
-/// What [`supervised`] runs, and what it is given beside its arguments.
-#[derive(Clone, Copy, Default)]
-pub struct Given<'a> {
-    /// What the program's environment gains.
-    pub env: &'a [(String, String)],
-    /// The variables dropped before it runs.
-    pub unset: &'a [&'a str],
-    /// The file it reads as its standard input; taken away as the program starts.
-    pub input: Option<&'a Path>,
-}
-
-/// A trampoline: its command line, and what its own environment holds for the program.
-pub struct Supervised {
-    pub(super) argv: Vec<String>,
-    pub(super) env: Vec<(String, String)>,
-}
-
-impl Supervised {
-    /// Start it as [`detach`] does.
-    ///
-    /// # Errors
-    /// As [`detach`].
-    pub fn detach(&self, dir: &Path, out: &Path) -> std::io::Result<Child> {
-        let env: Vec<_> = self.env.iter().map(|(k, v)| (&**k, &**v)).collect();
-        detach(dir, Some(out), &self.argv, &env)
-    }
-}
-
 /// The variable the trampoline is handed the `at`th value of the program's environment in. The
 /// process list shows every argument, so a value is never one.
 pub(super) fn handed(at: usize) -> String {
@@ -129,27 +85,6 @@ pub fn supervised(run: &[String], given: Given<'_>, then: &[String]) -> Supervis
             .map(|(at, (_, value))| (handed(at), value.clone()))
             .collect(),
     }
-}
-
-/// Everything a finished command printed: its output, then its errors.
-#[must_use]
-pub fn all_it_said(out: &Output) -> String {
-    [&out.stdout, &out.stderr]
-        .map(|part| String::from_utf8_lossy(part))
-        .concat()
-}
-
-/// How a bounded command ended.
-#[derive(Debug)]
-pub struct Finished {
-    /// The exit code; `None` when a signal or the time limit ended it.
-    pub code: Option<i32>,
-    pub stdout: Vec<u8>,
-    pub stderr: Vec<u8>,
-    /// The output passed its limit, was cut there, and the command was stopped.
-    pub cut: bool,
-    /// The command ran past its time and was stopped.
-    pub timed_out: bool,
 }
 
 /// The most of a command's error output a bounded run keeps.
@@ -260,20 +195,6 @@ pub fn end_gently(
         }
     }
     child.wait()
-}
-
-/// How `child` ends, told once it does: a thread of its own waits for it, so whoever listens can
-/// look at other things meanwhile, or stop listening.
-#[must_use]
-pub fn awaited(
-    mut child: std::process::Child,
-) -> std::sync::mpsc::Receiver<std::io::Result<std::process::ExitStatus>> {
-    let (tell, ended) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        // It is waited for all the same when nobody listens any more.
-        let _ = tell.send(child.wait());
-    });
-    ended
 }
 
 /// The status of `child` once it exits, `None` when it has not by `limit`.

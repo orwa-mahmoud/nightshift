@@ -3,6 +3,8 @@
 
 use std::fmt;
 
+use crate::line_ends::bare;
+use crate::words::is_space;
 use sha2::{Digest, Sha256};
 
 use crate::fits;
@@ -44,14 +46,6 @@ impl fmt::Display for Item {
         }
         f.write_str(&fits::titled(&self.id, &self.label))
     }
-}
-
-fn is_space(c: char) -> bool {
-    matches!(c, ' ' | '\t' | '\n' | '\r' | '\u{b}' | '\u{c}')
-}
-
-fn strip_cr(line: &str) -> &str {
-    line.strip_suffix('\r').unwrap_or(line)
 }
 
 /// The checkbox at the start of an item line, `- [ ]`, `- [x]`, `- [X]` or `- [-]`.
@@ -101,7 +95,7 @@ pub fn without_id(line: &str) -> &str {
 /// The id an item line carries, or empty.
 #[must_use]
 pub fn item_id(line: &str) -> String {
-    id_comment(strip_cr(line)).map_or_default(|(_, id)| id)
+    id_comment(bare(line)).map_or_default(|(_, id)| id)
 }
 
 /// An item line's state, id and title: the text after its checkbox, without the id comment or
@@ -194,7 +188,7 @@ fn bold_end(text: &str) -> Option<usize> {
 /// a dash.
 #[must_use]
 pub fn item_label(line: &str) -> String {
-    let mut line = strip_cr(line).to_owned();
+    let mut line = bare(line).to_owned();
     if let Some((start, _)) = id_comment(&line) {
         line.truncate(start);
     }
@@ -277,7 +271,7 @@ pub fn with_item_ticked(text: &str, nth: usize) -> String {
     let (mut on, mut seen) = (false, 0);
     for line in text.split_inclusive('\n') {
         // The line as `str::lines` gives it, which is how `items` reads the list.
-        let bare = line.strip_suffix('\n').map_or(line, strip_cr);
+        let bare = line.strip_suffix('\n').map_or(line, bare);
         on = on || opens_items(bare);
         let item = on && is_item(bare);
         if item && seen == nth {
@@ -348,7 +342,7 @@ pub fn item_lines(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut on = false;
     for line in text.lines() {
-        let line = strip_cr(line);
+        let line = bare(line);
         if !on {
             on = is_items_heading(line);
             continue;
@@ -368,7 +362,7 @@ pub fn contract_lines(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut skip = false;
     for line in text.lines() {
-        let line = strip_cr(line);
+        let line = bare(line);
         let heading_rest = |name: &str| {
             line.strip_prefix("## ")
                 .and_then(|t| t.strip_prefix(name))
@@ -462,7 +456,7 @@ pub fn item_text(text: &str, want: Option<&str>) -> Option<String> {
     // To the end of the file, as the clock-out gate counts its open items.
     let lines: Vec<&str> = text
         .lines()
-        .map(strip_cr)
+        .map(bare)
         .skip_while(|line| !is_items_heading(line))
         .collect();
     let wanted = |line: &str| {
@@ -502,7 +496,7 @@ fn holds_an_open_box(lines: &[&str]) -> Option<usize> {
 #[must_use]
 pub fn item_title_for(text: &str, id: &str) -> Option<String> {
     for line in text.lines() {
-        let line = strip_cr(line);
+        let line = bare(line);
         if checkbox(line).is_none() {
             continue;
         }
@@ -523,18 +517,6 @@ pub fn item_title_for(text: &str, id: &str) -> Option<String> {
     None
 }
 
-/// The SHA-256 of bytes, as 64 lowercase hex characters.
-#[must_use]
-pub fn digest_bytes(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .fold(String::with_capacity(64), |mut out, byte| {
-            use std::fmt::Write as _;
-            put!(out, "{byte:02x}");
-            out
-        })
-}
-
 /// The SHA-256 of lines, each ended by a newline, as 64 lowercase hex characters.
 #[must_use]
 pub fn digest(lines: &[String]) -> String {
@@ -543,14 +525,7 @@ pub fn digest(lines: &[String]) -> String {
         hasher.update(line.as_bytes());
         hasher.update(b"\n");
     }
-    hasher
-        .finalize()
-        .iter()
-        .fold(String::with_capacity(64), |mut out, byte| {
-            use std::fmt::Write as _;
-            put!(out, "{byte:02x}");
-            out
-        })
+    crate::digest::hex(&hasher.finalize())
 }
 
 /// Whether each item under `## Items` needs an id, in list order: it has none, or it is a copy of
@@ -681,7 +656,7 @@ pub fn titled(text: &str, name: &str) -> String {
 fn first_words(text: &str) -> Option<&str> {
     let mut in_comment = false;
     for line in crate::line_ends::without_mark(text).split('\n') {
-        let line = line.strip_suffix('\r').unwrap_or(line);
+        let line = crate::line_ends::bare(line);
         if in_comment {
             in_comment = !line.contains("-->");
             continue;
@@ -789,7 +764,7 @@ pub fn item_field(text: &str, label: &str, name: &str) -> String {
 
 /// The value of a `- <tag>` bullet line, at any indent.
 fn bullet_value(line: &str, tag: &str) -> Option<String> {
-    let plain = line.strip_suffix('\r').unwrap_or(line);
+    let plain = crate::line_ends::bare(line);
     let rest = plain.trim_start().strip_prefix('-')?;
     if !rest.starts_with(|c: char| c.is_whitespace()) {
         return None;

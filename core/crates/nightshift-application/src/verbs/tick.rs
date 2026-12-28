@@ -5,12 +5,12 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::project::site::Site;
+use crate::project::state_dir::is_plain_file;
+use crate::project::workspace::workspace_root;
+use crate::record::revise::{attempted, Attempt, Revised};
+use crate::shift::closing;
 use nightshift_domain::punch::{self, Item, ItemState};
-use nightshift_infra::closing;
-use nightshift_infra::revise::{attempted, Attempt, Revised};
-use nightshift_infra::site::Site;
-use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::workspace::workspace_root;
 
 const USAGE: &str = include_str!("../../usage/tick.txt");
 
@@ -90,10 +90,10 @@ fn open_item(site: &Site, want: &str) -> Result<(Item, PathBuf, String, usize), 
 /// The punch list at `file`, or the refusal already printed.
 fn read_list(site: &Site, file: &Path) -> Result<String, u8> {
     let text = is_plain_file(file)
-        .then(|| nightshift_infra::punch_file::read(file).ok())
+        .then(|| crate::shift::punch_file::read(file).ok())
         .flatten();
     let Some(text) = text else {
-        if let Some(damage) = nightshift_infra::punch_file::unread(file) {
+        if let Some(damage) = crate::shift::punch_file::unread(file) {
             let name = site.name("punch-list");
             return Err(refuse(
                 &format!("item {name} cannot be read: {}", damage.why),
@@ -123,7 +123,7 @@ fn the_one_named(site: &Site, text: &str, want: &str) -> Result<(usize, Item), u
         return Err(refuse(
             &format!(
                 "item {want} names more than one item in {}: {}",
-                nightshift_infra::punch_file::items_name(site),
+                crate::shift::punch_file::items_name(site),
                 each.join(", ")
             ),
             &format!(
@@ -136,7 +136,7 @@ fn the_one_named(site: &Site, text: &str, want: &str) -> Result<(usize, Item), u
         return Err(refuse(
             &format!(
                 "item no item {want} in {}",
-                nightshift_infra::punch_file::items_name(site)
+                crate::shift::punch_file::items_name(site)
             ),
             &format!(
                 "name an open item by its number, its id or its whole label: {}",
@@ -204,7 +204,7 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
 /// since is left as they wrote it.
 fn write_tick(file: &std::path::Path, text: &str, nth: usize, item: &Item) -> Attempt<u8> {
     let ticked = punch::with_item_ticked(text, nth);
-    match nightshift_infra::punch_file::put(file, text, &ticked) {
+    match crate::shift::punch_file::put(file, text, &ticked) {
         Ok(Revised::Done) => {}
         Ok(Revised::Changed) => return Attempt::Again,
         Err(e) => {

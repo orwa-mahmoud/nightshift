@@ -3,7 +3,6 @@
 use std::collections::BTreeMap;
 
 use nightshift_domain::chat::{self as domain, QUESTION_TOOL};
-use nightshift_infra::app_store::AppStore;
 use serde_json::{json, Value};
 
 use super::{Chat, ChatError, Summary};
@@ -27,7 +26,7 @@ impl Chat {
     /// # Errors
     /// The store cannot be read.
     pub fn listed(&self) -> Result<Vec<Value>, ChatError> {
-        let last = self.with_store(AppStore::last_times)?;
+        let last = self.with_store(|store| store.last_times())?;
         Ok(self
             .list()
             .iter()

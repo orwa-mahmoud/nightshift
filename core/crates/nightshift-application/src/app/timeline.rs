@@ -2,6 +2,11 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::checkout::project_disk;
+use crate::filing::filed_shift::MORNING;
+use crate::host::allowance;
+use crate::project::workspace::{records_folder, records_name};
+use crate::receipt::computer_use;
 use nightshift_domain::allowance::Observation;
 use nightshift_domain::layout::{
     LayoutTable, ACTIVE_FILE, AGENTS_FOLDER, LAYOUT_3_SHIFTS_FOLDER, MARKS_FILE, PAUSES_FILE,
@@ -10,14 +15,11 @@ use nightshift_domain::layout::{
 use nightshift_domain::record;
 use nightshift_domain::shift_records::{self as records, AgentRole};
 use nightshift_domain::shift_timeline::{self, Moment, Records};
-use nightshift_infra::filed_shift::MORNING;
-use nightshift_infra::workspace::{records_folder, records_name};
-use nightshift_infra::{allowance, computer_use, project_disk};
 
 use super::contract::value;
 use super::records::{
     agents_of, archive_folder, current_id, file_names, filed_shift, filed_shifts, has_extension,
-    head, in_folder, in_shift, layout, list_text, listed_decisions, shared, shift_dir, Filed,
+    in_folder, in_shift, layout, list_text, listed_decisions, shared, shift_dir, text, Filed,
     RecordError,
 };
 
@@ -68,14 +70,13 @@ pub(super) fn receipts_pages(table: &LayoutTable) -> Result<Vec<String>, RecordE
 }
 
 fn folder(path: &Path) -> Result<bool, RecordError> {
-    nightshift_infra::record_files::is_folder(path)
-        .map_err(|e| super::records::unreadable(path, &e))
+    crate::record::record_files::is_folder(path).map_err(|e| super::records::unreadable(path, &e))
 }
 
 fn read_all(dir: &Path, names: Vec<String>) -> Result<Vec<(String, String)>, RecordError> {
     let mut out = Vec::new();
     for name in names {
-        if let Some(text) = head(&dir.join(&name))? {
+        if let Some(text) = text(&dir.join(&name))? {
             out.push((name, text));
         }
     }
@@ -102,7 +103,7 @@ fn shift_of(
 
 /// A live shift's log with a line for each agent whose process is gone before anyone said so.
 fn with_gone(project: &Path, name: &str, dir: &Path, mut log: String) -> String {
-    let Ok(site) = nightshift_infra::site::Site::open(project, Some(name.to_owned())) else {
+    let Ok(site) = crate::project::site::Site::open(project, Some(name.to_owned())) else {
         return log;
     };
     // A filed shift of the same name has nobody at work.
@@ -110,7 +111,7 @@ fn with_gone(project: &Path, name: &str, dir: &Path, mut log: String) -> String 
     if live.is_none_or(|l| !l.starts_with(dir)) {
         return log;
     }
-    for (_, line) in nightshift_infra::agents::gone_unsaid(&site, name, &log) {
+    for (_, line) in crate::crew::agents::gone_unsaid(&site, name, &log) {
         if !log.ends_with('\n') {
             log.push('\n');
         }
@@ -147,7 +148,7 @@ fn read_shift(
             .collect();
     let mut workers = Vec::new();
     for (role, item, folder) in agents_of(dir)? {
-        if let Some(text) = head(&in_folder(table, &folder, "worker-result")?)? {
+        if let Some(text) = text(&in_folder(table, &folder, "worker-result")?)? {
             workers.push((format!("{}-{item}", role.word()), text));
         }
     }
@@ -155,12 +156,12 @@ fn read_shift(
     Ok(Records {
         shift_id: id,
         punch_list: list_text(&at("punch-list")?)?,
-        shift_log: head(&at("shift-log")?)?.map(|log| with_gone(project, name, dir, log)),
-        ended: head(&at("ended")?)?,
-        pauses: head(&usage.join(PAUSES_FILE))?,
-        resumes: head(&usage.join(RESUMES_FILE))?,
-        marks: head(&usage.join(MARKS_FILE))?,
-        in_hand: head(&usage.join(ACTIVE_FILE))?,
+        shift_log: text(&at("shift-log")?)?.map(|log| with_gone(project, name, dir, log)),
+        ended: text(&at("ended")?)?,
+        pauses: text(&usage.join(PAUSES_FILE))?,
+        resumes: text(&usage.join(RESUMES_FILE))?,
+        marks: text(&usage.join(MARKS_FILE))?,
+        in_hand: text(&usage.join(ACTIVE_FILE))?,
         mornings: read_all(&receipts_dir, file_names(&receipts_dir, is_morning)?)?
             .into_iter()
             .map(|(_, t)| t)
@@ -207,9 +208,9 @@ pub struct Timeline {
     /// Who held each item and when.
     pub seats: Vec<shift_timeline::Seat>,
     /// The steps of its items' competitions, in the order they happened.
-    pub steps: Vec<nightshift_infra::judging::Told>,
+    pub steps: Vec<crate::crew::judging::Told>,
     /// The steps of its items' reviews, in the order they happened.
-    pub reviews: Vec<nightshift_infra::review_steps::Told>,
+    pub reviews: Vec<crate::crew::review_steps::Told>,
     /// What each agent's host said is left of its allowance, oldest first.
     pub allowances: Vec<AllowanceTold>,
 }
@@ -257,8 +258,8 @@ pub fn counted(project: &Path, shift_id: &str) -> Result<Timeline, RecordError> 
         decisions: DecisionCounts { parked, answered },
         after: shift_timeline::order(records.punch_list.as_deref()),
         seats: shift_timeline::seats(&records),
-        steps: nightshift_infra::judging::steps_in(&in_folder(&table, &dir, "events")?),
-        reviews: nightshift_infra::review_steps::steps_in(&in_folder(&table, &dir, "events")?),
+        steps: crate::crew::judging::steps_in(&in_folder(&table, &dir, "events")?),
+        reviews: crate::crew::review_steps::steps_in(&in_folder(&table, &dir, "events")?),
         allowances: allowances(&table, &dir)?,
         shift_id: id,
     })
@@ -289,7 +290,7 @@ fn carried_touched(
     file: &str,
 ) -> Result<Vec<String>, RecordError> {
     let root = records_folder(project);
-    let Some(text) = head(&root.join(carried).join(file))? else {
+    let Some(text) = text(&root.join(carried).join(file))? else {
         return Ok(Vec::new());
     };
     let shift = shift_field(&text);
@@ -370,8 +371,8 @@ pub fn is_silent(path: &str) -> Result<bool, RecordError> {
     if folder.ends_with(&format!("/{events}")) {
         let told = [
             allowance::STREAM,
-            nightshift_infra::judging::STREAM,
-            nightshift_infra::review_steps::STREAM,
+            crate::crew::judging::STREAM,
+            crate::crew::review_steps::STREAM,
         ];
         return Ok(!told.iter().any(|stream| name.starts_with(stream)));
     }

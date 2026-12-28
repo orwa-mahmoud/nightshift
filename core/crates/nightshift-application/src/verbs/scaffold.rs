@@ -1,12 +1,16 @@
 //! `ns scaffold`: copy the state templates into the workspace, never over an existing file.
 
+use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
-use nightshift_infra::scaffold::{scaffold, TEMPLATES};
-use nightshift_infra::sharing::{self, Repo};
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::{records_name, workspace_regardless, WorkspaceError};
-use nightshift_infra::{control, receipts_ignore, records_move, setup};
+use crate::project::scaffold::{scaffold, TEMPLATES};
+use crate::project::setup;
+use crate::project::site::Site;
+use crate::project::workspace::{records_name, workspace_regardless, WorkspaceError};
+use crate::receipt::receipts_ignore;
+use crate::record::records_move;
+use crate::record::sharing::{self, Repo};
+use crate::shift::control;
 
 const USAGE: &str = include_str!("../../usage/scaffold.txt");
 /// The file that says what others get of the records.
@@ -106,7 +110,7 @@ fn complete_ignores(site: &Site) -> Result<(), u8> {
 
 /// The project at `project` with its records folder made, in the folder `records` when it names one.
 fn opened(project: &Path, records: Option<&Path>) -> Result<Site, u8> {
-    if !project.is_dir() {
+    if !project.holds_folder() {
         return Err(fail(&format!("cannot cd to {}", project.display()), 1));
     }
     if let Some(folder) = records {
@@ -134,7 +138,7 @@ fn opened(project: &Path, records: Option<&Path>) -> Result<Site, u8> {
 
 /// Whether the project at `project` has a records folder.
 pub(super) fn has_records(project: &Path) -> bool {
-    workspace_regardless(project).is_ok_and(|workspace| Repo::of(&workspace).state.exists())
+    workspace_regardless(project).is_ok_and(|workspace| Repo::of(&workspace).state.is_there())
 }
 
 /// Keep a records folder that was just made out of Git, until the person shares from it. A Git

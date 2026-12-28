@@ -1,6 +1,6 @@
 //! Who works a plan's items: the agent of one item or of a role, and the ids the items need for it.
 
-use nightshift_infra::lock::SHORT_WAIT;
+use crate::system::lock::SHORT_WAIT;
 use std::path::Path;
 
 use nightshift_domain::assignment_places;
@@ -111,7 +111,7 @@ pub fn assign_ids(project: &Path, key: &str) -> Result<Plan, PlansError> {
         let mut taken: Vec<String> = nightshift_domain::punch::item_ids(&markdown);
         let mut fresh = Vec::with_capacity(need);
         for _ in 0..need {
-            let id = nightshift_infra::ids::fresh(&site, &taken).ok_or_else(|| {
+            let id = crate::record::ids::fresh(&site, &taken).ok_or_else(|| {
                 eprintln!(
                     "ns ui: no free item id was found for the plan {}",
                     file.display()
@@ -122,7 +122,7 @@ pub fn assign_ids(project: &Path, key: &str) -> Result<Plan, PlansError> {
             fresh.push(id);
         }
         let next = nightshift_domain::punch::assign_ids(&markdown, &fresh);
-        nightshift_infra::punch_file::change(&file, &markdown, &next)
+        crate::shift::punch_file::change(&file, &markdown, &next)
             .map_err(|e| PlansError::NotSaved(format!("{}: {e}", file.display())))?;
     }
     plan(project, key)

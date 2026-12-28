@@ -87,7 +87,7 @@ fn ns(place: &Place, args: &[String]) -> Result<String, ScheduleError> {
     let cwd = place
         .project
         .clone()
-        .or_else(nightshift_infra::paths::home)
+        .or_else(crate::project::paths::home)
         .unwrap_or_default();
     Ok(verbs::run_accepted(&cwd, &full, &[], |c| c == 0)?)
 }
@@ -190,18 +190,18 @@ fn key(s: &Schedule) -> String {
 }
 
 /// The file `turn` held for this app; `None` while another app holds it.
-fn take_turn(turn: &Path) -> Option<std::fs::File> {
-    let held = std::fs::OpenOptions::new()
+fn take_turn(turn: &Path) -> Option<crate::system::fs::File> {
+    let held = crate::system::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
         .open(turn)
-        .map_err(std::fs::TryLockError::Error)
+        .map_err(crate::system::fs::TryLockError::Error)
         .and_then(|file| file.try_lock().map(|()| file));
     match held {
         Ok(file) => Some(file),
-        Err(std::fs::TryLockError::WouldBlock) => None,
-        Err(std::fs::TryLockError::Error(e)) => {
+        Err(crate::system::fs::TryLockError::WouldBlock) => None,
+        Err(crate::system::fs::TryLockError::Error(e)) => {
             eprintln!(
                 "ns ui: your schedules do not run: {} cannot be used: {e}",
                 turn.display()
@@ -212,7 +212,7 @@ fn take_turn(turn: &Path) -> Option<std::fs::File> {
 }
 
 fn zone_of(s: &Schedule) -> Option<Box<dyn scheduled::Zone>> {
-    nightshift_infra::zones::zone(s.timezone.as_deref())
+    crate::system::zones::zone(s.timezone.as_deref())
         .map_err(|e| {
             eprintln!(
                 "ns ui: the schedule {} names a zone the app cannot read: {e}",
@@ -224,9 +224,9 @@ fn zone_of(s: &Schedule) -> Option<Box<dyn scheduled::Zone>> {
 
 /// When the record of `s` was last written, in epoch seconds: made, changed, paused or resumed.
 fn changed_at(s: &Schedule) -> Option<i64> {
-    let written = std::fs::metadata(&s.file).and_then(|m| m.modified());
+    let written = crate::system::fs::metadata(&s.file).and_then(|m| m.modified());
     match written {
-        Ok(at) => nightshift_infra::clock::epoch_of(at),
+        Ok(at) => crate::system::clock::epoch_of(at),
         Err(e) => {
             eprintln!(
                 "ns ui: when the schedule {} changed cannot be read: {e}",
@@ -235,10 +235,6 @@ fn changed_at(s: &Schedule) -> Option<i64> {
             None
         }
     }
-}
-
-fn now() -> i64 {
-    nightshift_infra::clock::epoch_now()
 }
 
 /// One schedule as the screens list it.
@@ -280,7 +276,7 @@ impl Scheduler {
         }
         let (me, turn) = (Arc::clone(self), turn.to_path_buf());
         std::thread::spawn(move || loop {
-            std::thread::sleep(TICK);
+            crate::system::clock::sleep(TICK);
             if mine.is_none() {
                 mine = take_turn(&turn);
                 if mine.is_none() {
@@ -299,14 +295,14 @@ impl Scheduler {
         self.reload();
         let me = Arc::clone(self);
         std::thread::spawn(move || loop {
-            std::thread::sleep(TICK);
+            crate::system::clock::sleep(TICK);
             me.close_plans();
         });
     }
 
     /// The next due time of `s` that no pause holds, from now.
     fn next_free(s: &Schedule) -> Option<i64> {
-        scheduled::next_start(s, now(), zone_of(s)?.as_ref())
+        scheduled::next_start(s, crate::system::clock::epoch_now(), zone_of(s)?.as_ref())
     }
 
     fn rearm_all(&self) {
@@ -324,7 +320,7 @@ impl Scheduler {
 
     fn tick(self: &Arc<Self>) {
         self.close_plans();
-        let t = now();
+        let t = crate::system::clock::epoch_now();
         let due: Vec<(Schedule, i64)> = {
             let inner = self.lock();
             let due_at = |s: &Schedule| inner.due.get(&key(s)).copied().filter(|at| *at <= t);
@@ -368,7 +364,9 @@ impl Scheduler {
             let print = format!("{s:?}");
             if inner.fingerprints.get(&key(s)) != Some(&print) {
                 inner.fingerprints.insert(key(s), print);
-                if zone_of(s).is_none_or(|z| scheduled::paused_at(s, now(), z.as_ref())) {
+                if zone_of(s).is_none_or(|z| {
+                    scheduled::paused_at(s, crate::system::clock::epoch_now(), z.as_ref())
+                }) {
                     inner.queued.remove(&key(s));
                 }
                 match Self::next_free(s) {
@@ -385,7 +383,7 @@ impl Scheduler {
     #[must_use]
     pub fn summaries(&self) -> Vec<Summary> {
         let inner = self.lock();
-        let t = now();
+        let t = crate::system::clock::epoch_now();
         let plans: BTreeSet<String> = inner.plans.iter().map(PlanRun::schedule_key).collect();
         inner
             .schedules

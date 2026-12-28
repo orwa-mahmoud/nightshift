@@ -8,7 +8,7 @@ use nightshift_domain::council::{Context, Participant, Settings};
 use nightshift_domain::punch::shift_name_or;
 use serde_json::Value;
 
-use super::{now, Council, CouncilError, Councils, Live, Member};
+use super::{Council, CouncilError, Councils, Live, Member};
 
 /// Checks that `label` is not empty and that no member but `participant` is called it.
 pub(super) fn label_free(
@@ -105,7 +105,7 @@ impl Councils {
                 return Err(e);
             }
         };
-        let id = nightshift_infra::ids::random_id();
+        let id = crate::record::ids::random_id();
         let council = Council {
             id: id.clone(),
             project_id: project.id,
@@ -113,7 +113,7 @@ impl Councils {
             plan_key: plan_key.to_owned(),
             plan: identity,
             title,
-            created_at: now(),
+            created_at: crate::system::clock::utc_millis(),
             settings,
             members,
             entries: Vec::new(),

@@ -1,9 +1,9 @@
 //! An agent whose process is gone is told as gone to whoever reads the run, before anyone logs it.
 
-use nightshift_infra::agents::{dropped_out, gone_unsaid, of};
+use nightshift_application::crew::agents::{dropped_out, gone_unsaid, of};
 #[cfg(unix)]
-use nightshift_infra::agents::{surely_ended, worker_result};
-use nightshift_infra::site::Site;
+use nightshift_application::crew::agents::{surely_ended, worker_result};
+use nightshift_application::project::site::Site;
 
 use crate::support::{agent_at_work, Fixture};
 
@@ -105,7 +105,7 @@ fn the_coordinator_is_told_once_who_takes_over() {
     put(&site, "armed", "");
     put(&site, "session", "s1\nclaude\n");
     put(&site, "shift-log", STARTED);
-    let told = || nightshift_infra::pulse::notices_for(&site, "s1", "claude");
+    let told = || nightshift_application::host::pulse::notices_for(&site, "s1", "claude");
     assert!(!told().contains("is gone"), "still at work");
     sleeper.kill().expect("the sleeper is stopped");
     sleeper.wait().expect("the sleeper is reaped");
@@ -279,7 +279,7 @@ fn an_agent_that_ends_before_its_start_is_written_is_told_as_left_after_it() {
     let mut done = done.spawn().expect("it starts");
     std::thread::sleep(std::time::Duration::from_millis(500));
     let site = Site::open(&fixture.project, Some("night".to_owned())).expect("the site opens");
-    nightshift_infra::shift_log::append(&site, "Builder of item aa11 started (pid 1)")
+    nightshift_application::shift::shift_log::append(&site, "Builder of item aa11 started (pid 1)")
         .expect("the start is written");
     assert!(done.wait().expect("it ends").success());
     starter.kill().expect("the starter is stopped");

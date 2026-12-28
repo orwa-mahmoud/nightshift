@@ -195,7 +195,7 @@ fn a_finished_shifts_worktree_is_named_and_left() {
     let f = Fixture::new("clean-worktree");
     site(&f);
     crate::workspace::repository(&f.project.join("app"));
-    let path = nightshift_infra::paths::shown(&f.project.join("app"));
+    let path = nightshift_application::project::paths::shown(&f.project.join("app"));
     f.file(
         "shifts/night/runtime/shift-worktree",
         &format!("path={path}\nbranch=main\ncheckout={path}\nshift=x\n"),

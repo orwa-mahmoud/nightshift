@@ -1,6 +1,6 @@
 //! npm audit's JSON report: each vulnerable package as a row.
 
-use super::{cl, field, number_text, or, plural, row, Stream, Value, JSON};
+use super::{cl, counted, field, number_text, or, row, Stream, Value, JSON};
 
 pub(super) fn audit(doc: &Value) -> Result<Stream, String> {
     let Value::Object(report) = doc else {
@@ -67,7 +67,7 @@ pub(super) fn audit(doc: &Value) -> Result<Stream, String> {
     Ok(Stream {
         headline: format!(
             "npm-audit: {}: {critical} critical, {high} high, {moderate} moderate, {low} low, {slot} info",
-            plural(total, "vulnerable package")
+            counted(total, "vulnerable package")
         ),
         counts: vec![
             ("critical".into(), f64::from(critical)),

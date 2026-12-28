@@ -2,11 +2,12 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::checkout::checkouts;
+use crate::checkout::git::PLAIN_DIFF;
+use crate::checkout::work_target::Worktree;
+use crate::shift::shift_branch;
+use crate::shift::shift_branch::NamedBy;
 use nightshift_domain::shift_records as records;
-use nightshift_infra::git::PLAIN_DIFF;
-use nightshift_infra::shift_branch::NamedBy;
-use nightshift_infra::work_target::Worktree;
-use nightshift_infra::{checkouts, shift_branch};
 
 use super::{one, Role, Shift};
 use crate::app::records::{in_folder, layout, text, RecordError};
@@ -147,7 +148,7 @@ fn diff_of(project: &Path, at: &records::ShiftBranch, repository: &str) -> Resul
         .map_or_else(|| project.to_path_buf(), PathBuf::from);
     // The whole of each answer: the person reads the full patch and an agent pages through it.
     let git = |args: &[&str]| -> Result<String, String> {
-        nightshift_infra::git::exchange(&cwd, args, &[], |code| code == 0)
+        crate::checkout::git::exchange(&cwd, args, &[], |code| code == 0)
             .map(|(_, out)| String::from_utf8_lossy(&out).into_owned())
     };
     let read = || -> Result<Diff, String> {

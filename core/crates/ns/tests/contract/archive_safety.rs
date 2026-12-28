@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use nightshift_infra::drafts;
-use nightshift_infra::site::Site;
+use nightshift_application::planning::drafts;
+use nightshift_application::project::site::Site;
 
 use crate::archive_whole::{
     all, archive, filed_once, git, links_open, night, ns, read, repair, state, there, INCOMPLETE,
@@ -75,7 +75,7 @@ fn nothing_is_filed_and_no_worktree_is_touched_while_any_agent_works() {
         let f = night(&format!("safety-busy-{kind}"));
         let mut worker = sleeper();
         let pid = worker.id();
-        let start = nightshift_infra::process::start_time(&pid.to_string());
+        let start = nightshift_application::system::process::start_time(&pid.to_string());
         let own = worktree(&f, "shifts/night/runtime/shift-worktree", "shift");
         match kind {
             "custom" => agent(

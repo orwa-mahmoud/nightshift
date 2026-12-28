@@ -1,29 +1,35 @@
 //! The records of a shift filed one part at a time: its receipts, its own files, what was set aside and its list.
 
-use std::fs;
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
+use crate::filing::archive;
+use crate::filing::archive_files as files;
+use crate::filing::archive_filing::{Fatal, Filing, Leaves};
+use crate::project::site::Site;
+use crate::project::state_dir::{is_plain_file, is_plain_folder};
+use crate::receipt::computer_use;
+use crate::receipt::receipts_index;
+use crate::record::decision_pages;
 use nightshift_domain::punch::count_boxes;
-use nightshift_infra::archive_filing::{Fatal, Filing, Leaves};
-use nightshift_infra::site::Site;
-use nightshift_infra::state_dir::{is_plain_file, is_plain_folder};
-use nightshift_infra::{
-    archive, archive_files as files, computer_use, decision_pages, receipts_index,
-};
 
 use super::target::{filed, pages_under, rel, Target};
 use super::{exists_or_link, fail, VERB};
 
 /// File the live receipts: an open item's stays; a closed one goes with its evidence.
 pub(super) fn file_receipts(f: &mut Filing, open: &[String]) -> Result<(), Fatal> {
-    if !f.src.is_dir() {
+    if !f.src.holds_folder() {
         return Ok(());
     }
     let mut list: Vec<PathBuf> = fs::read_dir(&f.src)
         .into_iter()
         .flatten()
         .filter_map(Result::ok)
-        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .filter(|e| {
+            e.file_type()
+                .is_ok_and(nightshift_domain::ports::files::Kind::is_file)
+        })
         .map(|e| e.path())
         .collect();
     list.sort();
@@ -164,7 +170,7 @@ pub(super) fn file_set_aside_closed(
 }
 
 pub(super) fn open_count(punch: &Path) -> Option<(usize, usize)> {
-    let text = nightshift_infra::punch_file::read(punch).ok()?;
+    let text = crate::shift::punch_file::read(punch).ok()?;
     Some((count_boxes(&text, ' '), count_boxes(&text, '-')))
 }
 
@@ -207,7 +213,7 @@ fn repoint_page(f: &mut Filing, page_rel: &str, live: &str) {
         return;
     };
     if fs::read_to_string(&page).ok().as_deref() != Some(text.as_str()) {
-        if let Err(e) = nightshift_infra::write::replace(&page, &text) {
+        if let Err(e) = crate::system::write::replace(&page, &text) {
             f.kept
                 .push(format!("{page_rel} (its links were not updated: {e})"));
         }
@@ -269,10 +275,10 @@ pub(super) fn redraw_live(site: &Site, group: &Path, run_rel: &str) {
     }
     let rel = |p: &Path| {
         p.strip_prefix(site.state().root())
-            .map_or_default(nightshift_infra::paths::shown)
+            .map_or_default(crate::project::paths::shown)
     };
     let moves = [(run_rel.to_owned(), format!("{}/{run_rel}", rel(group)))];
-    if let Err(why) = nightshift_infra::trail::refresh(site, &moves) {
+    if let Err(why) = crate::record::trail::refresh(site, &moves) {
         eprintln!("{VERB}: some links still name the live place of what was filed, until ns pages runs: {why}");
     }
 }

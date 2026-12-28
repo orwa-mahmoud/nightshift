@@ -1,6 +1,6 @@
 //! What a shift arms over: an interrupted install and the shift policy, set aside when it is stale.
 
-use nightshift_infra::policy_view::{self, PolicyAtStart};
+use crate::rules::policy_view::{self, PolicyAtStart};
 
 use super::{exists_or_link, fs, state_dir, Main, PathBuf, Verdicts};
 
@@ -12,7 +12,7 @@ impl Main<'_> {
             v.ok("provision none pending");
             return;
         }
-        let line = nightshift_infra::provision::diagnose(&self.site).unwrap_or_default();
+        let line = crate::checkout::provision::diagnose(&self.site).unwrap_or_default();
         if line.split('\t').next() == Some("provable") {
             v.ok("provision an interrupted install is proven recovered");
         } else {
@@ -33,7 +33,7 @@ impl Main<'_> {
         if !state_dir::is_plain_file(&policy) {
             return None;
         }
-        let stamp = nightshift_infra::clock::file_stamp();
+        let stamp = crate::system::clock::file_stamp();
         let dir = policy.parent()?;
         let mut dest = dir.join(format!("shift-policy.{stamp}.json"));
         let mut n = 2;

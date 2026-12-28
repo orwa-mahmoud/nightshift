@@ -2,11 +2,11 @@
 
 use std::path::PathBuf;
 
+use crate::rules::owner_request;
 use nightshift_domain::attachment::Outgoing;
 use nightshift_domain::character::{self, Acting, Applied};
 use nightshift_domain::chat::{self as domain, Event, State};
 use nightshift_domain::owner_request::Since;
-use nightshift_infra::owner_request;
 use serde_json::Value;
 
 use super::{Chat, ChatError};
@@ -198,8 +198,8 @@ impl Chat {
             .filter(|l| l.unattended.is_none() && l.stored.summary.project_id.is_some())
             .map(|l| PathBuf::from(&l.stored.cwd));
         let site = folder
-            .and_then(|f| nightshift_infra::workspace::workspace_root(&f).ok())
-            .and_then(|w| nightshift_infra::site::Site::open(&w, None).ok())
+            .and_then(|f| crate::project::workspace::workspace_root(&f).ok())
+            .and_then(|w| crate::project::site::Site::open(&w, None).ok())
             .filter(|site| site.path("owner-requests").is_some());
         if let Some(site) = site {
             let wrote = |since: Since| self.agent_wrote(id, since);
@@ -219,7 +219,7 @@ impl Chat {
         let events = self.with_store(|store| store.events(id, reached)).ok()?;
         let mut wrote: Vec<String> = events
             .iter()
-            .filter(|e| nightshift_infra::clock::parse_moment(&e.at).is_ok_and(|at| at >= since.at))
+            .filter(|e| crate::system::clock::parse_moment(&e.at).is_ok_and(|at| at >= since.at))
             .filter_map(|e| serde_json::from_str::<Value>(&e.json).ok())
             .filter(|e| e["kind"] == "message" && e["role"] == "assistant")
             .filter_map(|e| e["text"].as_str().map(str::to_owned))

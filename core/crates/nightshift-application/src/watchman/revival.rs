@@ -1,9 +1,15 @@
 //! Bringing a shift back after its session stops: pausing for a limit, the ladder of fresh and
 //! resumed sessions, moving to the next coordinator, and telling the owner when nothing revives it.
 
+use crate::crew::coordinator;
+use crate::host::prompt::Prompt;
+use crate::host::usage;
+use crate::shift::idle;
+use crate::shift::lease;
+use crate::shift::shift_records;
+use crate::shift::watch;
+use crate::system::process;
 use nightshift_domain::outage;
-use nightshift_infra::prompt::Prompt;
-use nightshift_infra::{coordinator, idle, lease, process, shift_records, usage, watch};
 
 use super::host::{Spawned, WatchHost};
 use super::pace::Pace;
@@ -21,7 +27,7 @@ pub(super) fn pause(w: &Watch, why: &str) {
 /// whose items are all done, which such a session would otherwise look at and stop again.
 fn resume_prompt(w: &Watch) -> Prompt {
     let base = &w.prompt_resume_base;
-    match nightshift_infra::closing::left_to_write(&w.site) {
+    match crate::shift::closing::left_to_write(&w.site) {
         Some(left) => Prompt {
             text: format!("{}\n\n{}", base.text, left.trim_end()),
             ..base.clone()
@@ -35,11 +41,7 @@ fn resume_prompt(w: &Watch) -> Prompt {
 pub(super) fn fresh_prompt(w: &Watch) -> Prompt {
     let base = &w.prompt_fresh_base;
     Prompt {
-        text: format!(
-            "{}\n\n{}",
-            base.text,
-            nightshift_infra::handoff::brief(&w.site)
-        ),
+        text: format!("{}\n\n{}", base.text, crate::shift::handoff::brief(&w.site)),
         ..base.clone()
     }
 }
@@ -53,8 +55,8 @@ pub(super) fn switch_coordinator(
     reset: Option<i64>,
 ) -> Option<u8> {
     let left = shift_records::session_host(&w.site);
-    let scope = nightshift_infra::recovery::effective_scope(&w.site, &dest.host);
-    let env_name = nightshift_infra::hosts::field(&dest.host, "PROJECT_ENV")
+    let scope = crate::shift::recovery::effective_scope(&w.site, &dest.host);
+    let env_name = crate::host::hosts::field(&dest.host, "PROJECT_ENV")
         .and_then(|e| e.split_whitespace().next().map(str::to_owned))
         .unwrap_or_else(|| "NIGHTSHIFT_PROJECT_DIR".into());
     let out = w
@@ -85,7 +87,7 @@ pub(super) fn switch_coordinator(
             }
         }
     };
-    let spec = nightshift_infra::worker::Spec {
+    let spec = crate::crew::worker::Spec {
         ns: &w.program,
         host: &dest.host,
         work: &w.work_target,
@@ -99,7 +101,7 @@ pub(super) fn switch_coordinator(
         env: &connection_env,
         connection: &dest.connection,
     };
-    let pid = match nightshift_infra::worker::start_background(&w.site, &spec) {
+    let pid = match crate::crew::worker::start_background(&w.site, &spec) {
         Ok(pid) => pid,
         Err(why) => {
             failed(w, &why.words(&dest.host, &dest.host).0);
@@ -108,7 +110,7 @@ pub(super) fn switch_coordinator(
     };
     let session = w
         .path("worker-result")
-        .and_then(|f| std::fs::read_to_string(f).ok())
+        .and_then(|f| crate::system::fs::read_to_string(f).ok())
         .and_then(|t| {
             t.lines()
                 .filter_map(|l| l.strip_prefix("session="))
@@ -118,13 +120,13 @@ pub(super) fn switch_coordinator(
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "switched".into());
     let start = lease::load(&w.site).map_or_default(|l| l.start);
-    let caller = nightshift_infra::ownership::Caller {
+    let caller = crate::host::ownership::Caller {
         host: dest.host.clone(),
         pid: pid.to_string(),
         start,
         ..Default::default()
     };
-    if nightshift_infra::ownership::session_replace_for(&w.site, &caller, &session).is_err() {
+    if crate::host::ownership::session_replace_for(&w.site, &caller, &session).is_err() {
         // The started worker is stopped: no coordinator runs without its record.
         if !process::signal(pid, process::Signal::Term) {
             eprintln!("nightshift: the coordinator worker {pid} was not stopped");
@@ -150,8 +152,8 @@ pub(super) fn release_to(w: &Watch, host: &str) {
     if let Some(shift) = w.site.selected_shift().filter(|s| !s.is_empty()) {
         argv.extend(["--shift".to_owned(), shift]);
     }
-    if let Err(e) = nightshift_infra::process::detach_after(
-        std::process::id(),
+    if let Err(e) = crate::system::process::detach_after(
+        crate::system::env::process_id(),
         &w.project,
         &argv,
         &["NIGHTSHIFT_WATCH_AGENT"],
@@ -160,7 +162,7 @@ pub(super) fn release_to(w: &Watch, host: &str) {
             "watchman: the {host} watchman was not started: {e}"
         ));
     }
-    if let Err(e) = std::fs::remove_file(&w.pidfile) {
+    if let Err(e) = crate::system::fs::remove_file(&w.pidfile) {
         eprintln!("nightshift: {} was not released: {e}", w.pidfile.display());
     }
 }
@@ -210,7 +212,7 @@ pub(super) fn climb(w: &mut Watch, h: &mut dyn WatchHost, verdict: &str) -> Resu
         let Ok(seconds) = gap.parse::<u64>() else {
             break;
         };
-        std::thread::sleep(std::time::Duration::from_secs(seconds));
+        crate::system::clock::sleep(std::time::Duration::from_secs(seconds));
     }
     Ok(l)
 }
@@ -289,7 +291,7 @@ pub(super) fn after_failed_rung(
     }
     if matches!(verdict, "idle" | "limited") {
         let host = shift_records::session_host(&w.site);
-        if nightshift_infra::host_adapter::for_host(&host)
+        if crate::host::host_adapter::for_host(&host)
             .is_some_and(|a| a.limit_turn_ended(&w.limit_record(h), false))
         {
             l.end = End::LimitHeld;
@@ -310,22 +312,22 @@ pub(super) fn after_failed_rung(
 /// at its next look, and nobody worked in between. A session that left no sign is gone from now on,
 /// and a round that tries again adds nothing.
 fn interrupted(w: &Watch, pace: &mut Pace, writer: &str, verdict: &str) {
-    let last = nightshift_infra::turn::last_work(&w.site).max(pace.seen_running);
+    let last = crate::host::turn::last_work(&w.site).max(pace.seen_running);
     let since = last.map_or_else(
-        || Ok(nightshift_infra::clock::epoch_now()),
-        |last| nightshift_infra::shift_history::session_gone(&w.site, last),
+        || Ok(crate::system::clock::epoch_now()),
+        |last| crate::shift::shift_history::session_gone(&w.site, last),
     );
     let since = since.unwrap_or_else(|e| {
         eprintln!("nightshift: the pause was not recorded: {e}");
-        nightshift_infra::clock::epoch_now()
+        crate::system::clock::epoch_now()
     });
     if pace.gone_since.replace(since) == Some(since) {
         return;
     }
-    nightshift_infra::events::record_at(
+    crate::shift::events::record_at(
         &w.site,
         writer,
-        nightshift_infra::events::note(
+        crate::shift::events::note(
             nightshift_domain::events::Kind::Interrupted,
             "",
             "",
@@ -351,14 +353,14 @@ pub(super) fn revive(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace, verd
     w.prompt_resume = resume_prompt(w);
     w.prompt_fresh = fresh_prompt(w);
     let sid = w.session();
-    let writer = nightshift_infra::events::writer(&format!("watchman-{}", w.host));
+    let writer = crate::shift::events::writer(&format!("watchman-{}", w.host));
     if !matches!(verdict, "limited" | "idle") {
         interrupted(w, pace, &writer, verdict);
     }
-    nightshift_infra::events::record(
+    crate::shift::events::record(
         &w.site,
         &writer,
-        nightshift_infra::events::note(
+        crate::shift::events::note(
             nightshift_domain::events::Kind::Attempt,
             "",
             "",
@@ -370,7 +372,7 @@ pub(super) fn revive(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace, verd
         how_it_stopped(verdict)
     ));
     w.recovery_refused = false;
-    pace.round_from = nightshift_infra::clock::epoch_now();
+    pace.round_from = crate::system::clock::epoch_now();
     let l = match climb(w, h, verdict) {
         Ok(l) => l,
         Err(code) => return Wake::Exit(code),
@@ -384,10 +386,10 @@ pub(super) fn revive(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace, verd
     if l.end == End::SignedOut {
         signed_out(w, h, pace, l.attempt);
     } else if l.end == End::Revived {
-        nightshift_infra::events::record(
+        crate::shift::events::record(
             &w.site,
             &writer,
-            nightshift_infra::events::note(
+            crate::shift::events::note(
                 nightshift_domain::events::Kind::Revived,
                 "",
                 "",
@@ -409,7 +411,7 @@ pub(super) fn revive(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace, verd
 /// Whether the agent's CLI still says it is signed out, which costs no launch to ask. One that
 /// cannot say, or says it is signed in, is tried again, less often each time it is refused.
 fn still_signed_out(w: &Watch) -> bool {
-    if nightshift_infra::hosts::sign_in_of(w.host) != "no" {
+    if crate::host::hosts::sign_in_of(w.host) != "no" {
         return false;
     }
     w.note("signed-out", "");
@@ -423,7 +425,7 @@ fn signed_out(w: &Watch, h: &dyn WatchHost, pace: &mut Pace, tries: usize) {
     let _ = idle::after_revival(&w.site, false);
     w.note("signed-out", "");
     let title = crate::host_registry::title(w.host);
-    let how = nightshift_infra::hosts::sign_in_command(w.host).map_or_else(
+    let how = crate::host::hosts::sign_in_command(w.host).map_or_else(
         || "sign it in".to_owned(),
         |command| format!("run `{command}`"),
     );
@@ -519,7 +521,7 @@ pub(super) fn notify_down(w: &Watch, h: &dyn WatchHost) {
     } else {
         format!("nightshift: the shift session is down and revival failed — it needs you: {resume}")
     };
-    if let Some(wrong) = nightshift_infra::notify::ring(&w.notify, &summary) {
+    if let Some(wrong) = crate::shift::notify::ring(&w.notify, &summary) {
         w.log(&format!("watchman: {wrong}"));
     }
 }

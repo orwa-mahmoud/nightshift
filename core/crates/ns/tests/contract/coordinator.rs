@@ -2,8 +2,8 @@
 //! a failed launch is counted only on what its CLI reported, and a fresh session starts from the
 //! run's records alone.
 
-use nightshift_infra::coordinator::{self, Decision, Dest};
-use nightshift_infra::site::Site;
+use nightshift_application::crew::coordinator::{self, Decision, Dest};
+use nightshift_application::project::site::Site;
 
 use crate::support::Fixture;
 
@@ -197,7 +197,7 @@ fn two_sterile_launches_move_it_and_a_productive_one_starts_the_count_again() {
     let cooled = coordinator::cooled(&s);
     assert_eq!(cooled.len(), 1);
     assert_eq!(cooled[0].0, "owner:claude");
-    let now = nightshift_infra::clock::epoch_now();
+    let now = nightshift_application::system::clock::epoch_now();
     assert!(
         (now + 29 * 60..=now + 30 * 60).contains(&cooled[0].1),
         "{}",
@@ -451,8 +451,8 @@ fn a_fresh_session_starts_from_the_runs_records_and_nothing_of_the_conversation(
         "s1\n/Users/someone/.claude/projects/x/s1.jsonl\n\n\nclaude\n",
     );
     // The paths in it as the fixtures spell them: Windows writes them with backslashes.
-    let short = crate::support::spelled(&nightshift_infra::handoff::brief(&s));
-    assert!(short.starts_with(nightshift_infra::handoff::OPENS));
+    let short = crate::support::spelled(&nightshift_application::shift::handoff::brief(&s));
+    assert!(short.starts_with(nightshift_application::shift::handoff::OPENS));
     assert!(
         short.contains("- Shift: night of the project at"),
         "{short}"
@@ -479,7 +479,7 @@ fn a_fresh_session_starts_from_the_runs_records_and_nothing_of_the_conversation(
         &"a line of the log\n".repeat(50_000),
     );
     assert_eq!(
-        crate::support::spelled(&nightshift_infra::handoff::brief(&s)),
+        crate::support::spelled(&nightshift_application::shift::handoff::brief(&s)),
         short
     );
     assert!(short.len() < 2_500, "{}", short.len());
@@ -488,7 +488,8 @@ fn a_fresh_session_starts_from_the_runs_records_and_nothing_of_the_conversation(
         "shifts/night/punch-list.md",
         &PUNCH.replace("- [ ] **2.", "- [x] **2."),
     );
-    assert!(nightshift_infra::handoff::brief(&s).contains("- Item in hand: 3. Open three."));
+    assert!(nightshift_application::shift::handoff::brief(&s)
+        .contains("- Item in hand: 3. Open three."));
 }
 
 #[test]
@@ -496,7 +497,7 @@ fn a_fresh_session_leaves_the_item_a_builder_works_to_it() {
     let f = Fixture::new("coord-brief-agents");
     let s = site(&f, &with_fallback(""));
     let mut builder = crate::support::agent_at_work(&f);
-    let brief = nightshift_infra::handoff::brief(&s);
+    let brief = nightshift_application::shift::handoff::brief(&s);
     assert!(brief.contains("- Item in hand: 3. Open three."), "{brief}");
     assert!(
         brief.contains("- At work already: the Builder of item bb22."),
@@ -504,7 +505,7 @@ fn a_fresh_session_leaves_the_item_a_builder_works_to_it() {
     );
     builder.kill().expect("it stops");
     builder.wait().expect("it is reaped");
-    let brief = nightshift_infra::handoff::brief(&s);
+    let brief = nightshift_application::shift::handoff::brief(&s);
     assert!(brief.contains("- Item in hand: 2. Open two."), "{brief}");
     assert!(
         brief.contains("- No longer at work, with the item still open: the Builder of item bb22."),
@@ -590,7 +591,7 @@ fn one_excerpt_of_the_runs_own_earlier_session_is_read_only_when_asked_for() {
         crate::support::tree(&f.project.join(".nightshift"), &f.project),
         before
     );
-    let brief = nightshift_infra::handoff::brief(&s);
+    let brief = nightshift_application::shift::handoff::brief(&s);
     assert!(
         !brief.contains("Redis") && !brief.contains("ours.jsonl"),
         "{brief}"

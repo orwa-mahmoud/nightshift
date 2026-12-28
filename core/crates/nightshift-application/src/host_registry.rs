@@ -8,13 +8,16 @@ use std::sync::{Arc, LazyLock, Mutex, PoisonError, RwLock};
 
 use serde_json::{json, Value};
 
+use crate::crew::agents_config;
+use crate::crew::offered_models;
+use crate::crew::tool_selection;
+use crate::host::host_adapter::HostAdapter;
+use crate::host::hosts::{self, Listing, Registration};
+use crate::system::keychain;
 use nightshift_domain::agent_identity::{
     self as identity, Config, Connection, Kind, API_KEY, SIGN_IN,
 };
 use nightshift_domain::attachment::{ImageBy, Reach, Takes};
-use nightshift_infra::host_adapter::HostAdapter;
-use nightshift_infra::hosts::{self, Listing, Registration};
-use nightshift_infra::{agents_config, keychain, offered_models, tool_selection};
 
 use crate::app::connectors::{self, Agent, Hooks, Launch, Spawner};
 use crate::watchman::WatchHost;
@@ -250,7 +253,7 @@ pub fn offers(host: &str) -> Option<Offers> {
     let adapter = hosts::adapter(host)?;
     let set = |name| hosts::field(host, name).is_some_and(|v| !v.is_empty());
     let capabilities = of(host);
-    let headless = nightshift_infra::worker::plannable(adapter);
+    let headless = crate::crew::worker::plannable(adapter);
     Some(Offers {
         chat: capabilities.chat.is_some(),
         worker: capabilities.watchman.is_some() && headless,
@@ -407,7 +410,7 @@ fn listed(
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .get(&asked)
-        .filter(|(at, _)| at.elapsed() < LISTED_FOR)
+        .filter(|(at, _)| crate::system::clock::since(*at) < LISTED_FOR)
         .map(|(_, listing)| listing.clone());
     if kept.is_some() {
         return kept;
@@ -417,7 +420,7 @@ fn listed(
         LISTED
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .insert(asked, (std::time::Instant::now(), listing.clone()));
+            .insert(asked, (crate::system::clock::instant(), listing.clone()));
     }
     Some(listing)
 }

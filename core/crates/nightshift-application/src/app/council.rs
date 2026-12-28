@@ -18,14 +18,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
 
+use crate::crew::agent_process::{app_runs, this_app};
+use crate::system::app_store::{AppStore, Lazy, Records};
 use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::chat::Purpose;
 use nightshift_domain::council::{
     self as domain, Action, Context, Entry, Participant, Replace, Settings, Target, Tools,
 };
 use nightshift_domain::line_ends::one_line;
-use nightshift_infra::agent_process::{app_runs, this_app};
-use nightshift_infra::app_store::{AppStore, Lazy};
 pub use opening::Joining;
 pub use plan_files::{NsPlans, PlanFiles, PlanText, Written};
 use serde_json::{json, Map, Value};
@@ -153,10 +153,6 @@ pub struct Councils {
 /// app.
 const OWING: &str = "owing";
 
-fn now() -> String {
-    nightshift_infra::clock::utc_millis()
-}
-
 fn tools() -> Tools {
     Tools {
         read: value("COUNCIL_TOOLS", "read").to_owned(),
@@ -206,7 +202,7 @@ impl Council {
             "settings": self.settings.to_json(), "questions": self.questions,
             "participants": self.members.iter().map(|m| json!({
                 "id": m.p.id, "label": m.p.label, "groups": m.p.groups,
-                "context": m.p.context.map(record::context_key), "left": m.p.left, "seen": m.p.seen,
+                "context": m.p.context.map(nightshift_domain::council::context_key), "left": m.p.left, "seen": m.p.seen,
                 "seat": m.seat.to_json(), "sessionId": m.session, "introduced": m.introduced,
                 "usedTokens": m.used, "warned": m.warned, "spent": m.spent,
                 "character": m.character.as_ref().map(|b| json!({ "id": b.id, "name": b.name, "at": b.at })),
@@ -384,7 +380,7 @@ impl Councils {
     /// # Errors
     /// The store cannot be read.
     pub fn load(&self) -> Result<(), CouncilError> {
-        for (id, text) in self.with_store(AppStore::councils)? {
+        for (id, text) in self.with_store(|store| store.all(Records::Councils))? {
             let read = serde_json::from_str::<Value>(&text).unwrap_or_default();
             let Some(council) = Council::from_json(&read) else {
                 eprintln!(
@@ -439,19 +435,21 @@ impl Councils {
         if !owing.is_empty() {
             record[OWING] = json!({ "app": this_app(), "participants": owing });
         }
-        let kept = self.with_store(|store| store.put_council(id, &record.to_string()));
+        let kept = self.with_store(|store| store.put(Records::Councils, id, &record.to_string()));
         if let Err(e) = kept {
             eprintln!("ns ui: keeping the planning council {id} failed: {e:?}");
         }
         self.sink.publish(&json!({
             "type": value("EVENT_TYPES", "councilChanged"),
-            "councilId": id, "projectId": council.project_id, "at": now(),
+            "councilId": id, "projectId": council.project_id, "at": crate::system::clock::utc_millis(),
         }));
     }
 
     fn record(&self, id: &str, entry: Entry) {
         if let Some(l) = self.lock().get_mut(id) {
-            l.council.entries.push((entry, now()));
+            l.council
+                .entries
+                .push((entry, crate::system::clock::utc_millis()));
         }
         self.keep(id);
     }
@@ -496,7 +494,7 @@ impl Councils {
                 .choose_character(&session.id, Some(b.id.clone()))
                 .map_err(from_chat)?;
         }
-        let id = nightshift_infra::ids::random_id();
+        let id = crate::record::ids::random_id();
         let base = joining
             .label
             .clone()
@@ -574,7 +572,7 @@ impl Councils {
                             tokens,
                             budget: true,
                         },
-                        now(),
+                        crate::system::clock::utc_millis(),
                     ));
                 }
             }
@@ -639,7 +637,7 @@ impl Councils {
                     to: asked.clone(),
                     text: message.text.clone(),
                 },
-                now(),
+                crate::system::clock::utc_millis(),
             ));
             Ok((question, asked))
         })?;
@@ -722,11 +720,11 @@ impl Councils {
                 Err(e) => return Err(from_chat(e)),
             }
         }
-        self.with_store(|store| store.remove_council(id))?;
+        self.with_store(|store| store.forget(Records::Councils, id))?;
         self.lock().remove(id);
         self.sink.publish(&json!({
             "type": value("EVENT_TYPES", "councilChanged"),
-            "councilId": id, "projectId": project, "at": now(),
+            "councilId": id, "projectId": project, "at": crate::system::clock::utc_millis(),
         }));
         Ok(())
     }

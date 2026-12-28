@@ -24,6 +24,45 @@ pub fn is_plain_relative(path: &str) -> bool {
             .all(|part| !part.is_empty() && part != "." && part != "..")
 }
 
+/// The folder of the path `path`, written with slashes; empty for a name alone.
+#[must_use]
+pub fn folder_of(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(folder, _)| folder)
+}
+
+/// The last name of the path `path`, written with slashes.
+#[must_use]
+pub fn name_of(path: &str) -> &str {
+    path.rsplit_once('/').map_or(path, |(_, name)| name)
+}
+
+/// The way from the folder `from` to `to`, both written with slashes and from the same start: `../`
+/// for each step up to the folder they share, then the rest of `to`. `to` may climb out itself.
+#[must_use]
+pub fn relative(from: &str, to: &str) -> String {
+    let from: Vec<&str> = match from.strip_suffix('/').unwrap_or(from) {
+        "" => Vec::new(),
+        folder => folder.split('/').collect(),
+    };
+    let to: Vec<&str> = to.split('/').collect();
+    let shared = from
+        .iter()
+        .zip(&to)
+        .take_while(|(a, b)| a == b && **b != "..")
+        .count();
+    "../".repeat(from.len() - shared) + &to[shared..].join("/")
+}
+
+/// `name` inside the folder `folder`; the name alone when the folder is empty.
+#[must_use]
+pub fn under(folder: &str, name: &str) -> String {
+    if folder.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{folder}/{name}")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::is_absolute;

@@ -2,19 +2,18 @@
 
 use std::collections::BTreeMap;
 
+use crate::project::person;
+use crate::record::attestation::{self as keys, HeldKey, TrustStore};
 use nightshift_domain::calendar::utc_epoch;
 use nightshift_domain::fits::{titled, SIGNING_KEY};
 use nightshift_domain::roster;
 use nightshift_domain::roster::{Authorization, Entry, HandTrust, Key, KeyKind, Line, Op, Roster};
-use nightshift_infra::attestation::{self as infra, HeldKey, TrustStore};
-use nightshift_infra::person;
 use serde_json::{json, Value};
 
 use super::{
     acting, failed, held, new_id, now, own_name, own_names, setting, unnamed, workspace,
     AttestError, Context, Done, Presence,
 };
-use crate::ports::Signatures;
 
 /// The roster as it stands, every entry's signature checked.
 pub(super) struct Read {
@@ -22,11 +21,11 @@ pub(super) struct Read {
     pub(super) unreadable: Vec<String>,
 }
 
-fn entry_holds(sig: &dyn Signatures, keys: &BTreeMap<String, String>, l: &Line) -> Done<bool> {
+fn entry_holds(keys: &BTreeMap<String, String>, l: &Line) -> Done<bool> {
     let (Some(signature), Some(public)) = (&l.signature, keys.get(&l.entry.signed_by)) else {
         return Ok(false);
     };
-    sig.verify(
+    keys::verify(
         public,
         roster::NAMESPACE,
         l.entry.canonical().as_bytes(),
@@ -36,18 +35,18 @@ fn entry_holds(sig: &dyn Signatures, keys: &BTreeMap<String, String>, l: &Line) 
 }
 
 pub(super) fn read_roster(ctx: &Context<'_>, trust: &TrustStore) -> Done<Read> {
-    let (lines, unreadable) = infra::roster(ctx.site).map_err(failed)?;
+    let (lines, unreadable) = keys::roster(ctx.site).map_err(failed)?;
     let keys = roster::public_keys(&lines);
     let signed = lines
         .iter()
-        .map(|l| entry_holds(ctx.signatures, &keys, l))
+        .map(|l| entry_holds(&keys, l))
         .collect::<Done<Vec<bool>>>()?;
     let roster = roster::evaluate(&lines, &signed, &trust.keys);
     Ok(Read { roster, unreadable })
 }
 
 pub(super) fn trust(ctx: &Context<'_>) -> Done<TrustStore> {
-    infra::trust_store(ctx.vault).map_err(failed)
+    keys::trust_store(ctx.vault).map_err(failed)
 }
 
 /// The device keys held here that are trusted and stand now, oldest first.
@@ -95,11 +94,14 @@ pub(super) fn signing_device(ctx: &Context<'_>, read: &Read) -> Done<HeldKey> {
 /// Sign `entry` with `key` and append it to the roster.
 pub(super) fn append_entry(ctx: &Context<'_>, mut entry: Entry, key: &HeldKey) -> Done<Entry> {
     entry.signed_by.clone_from(&key.key_id);
-    let signature = ctx
-        .signatures
-        .sign(key, roster::NAMESPACE, entry.canonical().as_bytes())
-        .map_err(failed)?;
-    infra::append_roster(
+    let signature = keys::sign(
+        ctx.vault,
+        key,
+        roster::NAMESPACE,
+        entry.canonical().as_bytes(),
+    )
+    .map_err(failed)?;
+    keys::append_roster(
         ctx.site,
         &ctx.writer,
         &Line {
@@ -141,7 +143,7 @@ fn trust_own(ctx: &Context<'_>, mut store: TrustStore, key: &HeldKey) -> Done<()
         key_id: key.key_id.clone(),
         fingerprint,
     });
-    infra::save_trust(ctx.vault, &store).map_err(failed)
+    keys::save_trust(ctx.vault, &store).map_err(failed)
 }
 
 /// Register a new device key for the person, under the name they go by: signed by another of
@@ -177,10 +179,7 @@ pub fn register(
     } else {
         device_of(ctx, &read, &name, "")?
     };
-    let key = ctx
-        .signatures
-        .generate(&name, KeyKind::Device, label, None)
-        .map_err(failed)?;
+    let key = keys::generate(ctx.vault, &name, KeyKind::Device, label, None).map_err(failed)?;
     let mut entry = key_entry(ctx, Op::Register, &key)?;
     entry.recovery = recovery.map(str::to_owned);
     append_entry(ctx, entry, voucher.as_ref().unwrap_or(&key))?;
@@ -299,9 +298,7 @@ pub fn rotate(ctx: &Context<'_>, presence: Presence, key_id: &str) -> Done<HeldK
                 "{key_id} is not held in this user folder; revoke it from another device and register a new key"
             ))
         })?;
-    let new = ctx
-        .signatures
-        .generate(&old.person, KeyKind::Device, &old.label, None)
+    let new = keys::generate(ctx.vault, &old.person, KeyKind::Device, &old.label, None)
         .map_err(failed)?;
     append_entry(ctx, key_entry(ctx, Op::Register, &new)?, &old)?;
     trust_own(ctx, store, &new)?;
@@ -335,7 +332,7 @@ pub fn trust_key(
             fingerprint: fingerprint.to_owned(),
         });
     }
-    infra::save_trust(ctx.vault, &store).map_err(failed)
+    keys::save_trust(ctx.vault, &store).map_err(failed)
 }
 
 /// The roster's keys as the person sees them, and the name a new one of theirs would carry.

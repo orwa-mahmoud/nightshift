@@ -89,7 +89,8 @@ impl Person {
             .lines()
             .next()?
             .to_owned();
-        (nightshift_infra::process::pid_alive(&pid) == nightshift_infra::process::Alive::Yes)
+        (nightshift_application::system::process::pid_alive(&pid)
+            == nightshift_application::system::process::Alive::Yes)
             .then_some(pid)
     }
 }
@@ -102,11 +103,16 @@ impl Drop for Person {
             .nth(4)
             .and_then(|pid| pid.parse::<u32>().ok());
         if let Some(pid) = worker {
-            let _ =
-                nightshift_infra::process::end_group(pid, nightshift_infra::process::Signal::Kill);
+            let _ = nightshift_application::system::process::end_group(
+                pid,
+                nightshift_application::system::process::Signal::Kill,
+            );
         }
         if let Some(pid) = self.watchman().and_then(|pid| pid.parse().ok()) {
-            let _ = nightshift_infra::process::signal(pid, nightshift_infra::process::Signal::Kill);
+            let _ = nightshift_application::system::process::signal(
+                pid,
+                nightshift_application::system::process::Signal::Kill,
+            );
         }
         // Whatever is left of them writes in the folder that goes next.
         end_all_in(&self.f.project);

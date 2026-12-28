@@ -1,19 +1,20 @@
 //! Deleting everything Nightshift keeps for a project and taking it off the person's list: what that
 //! would take and what stays, and the delete itself, which `ns purge-workspace` makes through the same
-//! [`purge`](nightshift_infra::purge).
+//! [`purge`](crate::filing::purge).
 
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
+use crate::checkout::provision;
+use crate::filing::purge::{Found, Kept, Purge, Purged, Refused};
+use crate::planning::drafts;
+use crate::project::paths::{resolved_as_far, shown};
+use crate::project::projects::{self as project_list, Change, Listed};
+use crate::project::site::Site;
+use crate::record::records_move::{in_use_besides, shifts_at_work};
+use crate::system::process::Processes;
 use nightshift_domain::decision::State as Standing;
-use nightshift_infra::paths::{resolved_as_far, shown};
-use nightshift_infra::process::Processes;
-use nightshift_infra::projects::{self as project_list, Change, Listed};
-use nightshift_infra::purge::{Found, Kept, Purge, Purged, Refused};
-use nightshift_infra::records_move::{in_use_besides, shifts_at_work};
-use nightshift_infra::site::Site;
-use nightshift_infra::{drafts, provision};
 
 use super::contract::value;
 use super::look_up::{decisions_of, plain, shifts, unreadable};
@@ -325,7 +326,7 @@ fn receipts_of(shift: &Shift) -> usize {
 
 /// How many drafts and ideas wait in the records of `site`.
 fn drafts_in(site: &Site) -> Result<usize, String> {
-    if let Some(Err(e)) = drafts::folder(site).map(std::fs::read_dir) {
+    if let Some(Err(e)) = drafts::folder(site).map(crate::system::fs::read_dir) {
         if e.kind() != std::io::ErrorKind::NotFound {
             return Err(format!("the drafts cannot be read: {e}"));
         }

@@ -533,8 +533,14 @@ fn keep_mo(f: &Fixture) {
         "id": "m0m0", "createdAt": "2026-12-13T08:00:00.000Z", "name": "Mo",
         "instructions": "Mo keeps the plan in view.", "skills": [], "preferredSeats": [],
     });
-    nightshift_infra::app_store::AppStore::open(&app)
-        .and_then(|store| store.put_character("m0m0", &mo.to_string()))
+    nightshift_application::system::app_store::AppStore::open(&app)
+        .and_then(|store| {
+            store.put(
+                nightshift_application::system::app_store::Records::Characters,
+                "m0m0",
+                &mo.to_string(),
+            )
+        })
         .expect("Mo is kept");
 }
 
@@ -787,7 +793,9 @@ fn a_fresh_session_in_the_background_opens_with_the_skill_projects_add_and_the_b
         })
         .expect("the worker's process");
     let deadline = Instant::now() + Duration::from_secs(10);
-    while nightshift_infra::process::pid_alive(pid) == nightshift_infra::process::Alive::Yes {
+    while nightshift_application::system::process::pid_alive(pid)
+        == nightshift_application::system::process::Alive::Yes
+    {
         assert!(Instant::now() < deadline, "the worker never ended");
         std::thread::sleep(Duration::from_millis(100));
     }

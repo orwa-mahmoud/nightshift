@@ -1,0 +1,37 @@
+//! A shift while it is live: its list, its lease, its watchman, and how it stands, pauses and ends.
+
+pub mod active;
+pub mod closing;
+pub mod control;
+pub mod deadline;
+pub mod doctor;
+pub mod events;
+pub mod fence;
+pub mod gate_usage;
+pub mod handoff;
+pub mod handover;
+pub mod idle;
+pub mod keep_folder;
+pub mod lease;
+pub mod list_history;
+pub mod messages;
+pub mod notify;
+pub mod progress;
+pub mod punch_file;
+pub mod recovery;
+pub mod revival;
+pub mod shift_branch;
+pub mod shift_end;
+pub mod shift_history;
+pub mod shift_log;
+pub mod shift_page;
+pub mod shift_records;
+pub mod shift_spend;
+pub mod shifts;
+pub mod status;
+pub mod stuck_state;
+pub mod time_states;
+pub mod unfinished;
+pub mod waiting;
+pub mod watch;
+pub mod watchman_start;

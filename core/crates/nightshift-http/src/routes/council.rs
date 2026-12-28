@@ -1,6 +1,8 @@
 //! Planning councils: start one on a project's plan, change its settings, let participants join
 //! and leave, say something to it, stop a round, and record the owner's decisions.
 
+use super::body;
+use super::refused;
 use serde_json::{json, Value};
 
 use nightshift_application::app::contract::{error, path_match, status, value};
@@ -17,7 +19,7 @@ const OWNER: &str = "owner";
 fn failed(e: CouncilError) -> Answer {
     match e {
         CouncilError::Unknown(_) => Answer::not_found(),
-        CouncilError::Invalid(why) => invalid(&why),
+        CouncilError::Invalid(why) => refused(&why),
         CouncilError::Busy => Answer::error(
             status("conflict"),
             error("invalidRequest"),
@@ -25,14 +27,6 @@ fn failed(e: CouncilError) -> Answer {
         ),
         CouncilError::Store(why) => internal("keeping a planning council", &why),
     }
-}
-
-fn invalid(why: &str) -> Answer {
-    Answer::error(status("badRequest"), error("invalidRequest"), Some(why))
-}
-
-fn body(call: &Call) -> Value {
-    serde_json::from_slice(call.body).unwrap_or(Value::Null)
 }
 
 /// The list of text `key` holds, `None` when it is left out.
@@ -47,13 +41,13 @@ fn texts(v: &Value, key: &str) -> Result<Option<Vec<String>>, Answer> {
             .collect::<Option<Vec<_>>>()
     })
     .map(Some)
-    .ok_or_else(|| invalid(&format!("{key} is a list of text")))
+    .ok_or_else(|| refused(&format!("{key} is a list of text")))
 }
 
 /// What a participant is told, by its contract key.
 fn context(v: &Value) -> Result<Context, Answer> {
     v.as_str().and_then(context_of).ok_or_else(|| {
-        invalid(&format!(
+        refused(&format!(
             "context is one of {}",
             nightshift_application::app::contract::values("COUNCIL_CONTEXTS").join(", ")
         ))
@@ -68,7 +62,7 @@ fn joining(v: &Value) -> Result<Joining, Answer> {
             .filter(|s| !s.is_empty())
             .map(str::to_owned)
     };
-    let host = s("host").ok_or_else(|| invalid("each participant names its agent as host"))?;
+    let host = s("host").ok_or_else(|| refused("each participant names its agent as host"))?;
     let context = match v.get("context") {
         None | Some(Value::Null) => None,
         Some(c) => Some(context(c)?),
@@ -86,7 +80,7 @@ fn joining(v: &Value) -> Result<Joining, Answer> {
         character: match v.get("character") {
             None | Some(Value::Null) => None,
             Some(Value::String(c)) if !c.is_empty() => Some(c.clone()),
-            Some(_) => return Err(invalid("character is a character's id")),
+            Some(_) => return Err(refused("character is a character's id")),
         },
     })
 }
@@ -97,7 +91,7 @@ fn start(shared: &Shared, call: &Call) -> Answer {
         b.get("projectId").and_then(Value::as_str),
         b.get("planKey").and_then(Value::as_str),
     ) else {
-        return invalid("a council names its projectId and planKey");
+        return refused("a council names its projectId and planKey");
     };
     let mut participants = Vec::new();
     for p in b
@@ -130,14 +124,14 @@ fn message(shared: &Shared, id: &str, call: &Call) -> Answer {
         .and_then(Value::as_str)
         .filter(|t| !t.trim().is_empty())
     else {
-        return invalid("a message to the council needs some text");
+        return refused("a message to the council needs some text");
     };
     let action = match b.get("action").and_then(Value::as_str) {
         None => Action::Ask,
         Some(a) => match Action::of(a) {
             Some(a) => a,
             None => {
-                return invalid(&format!(
+                return refused(&format!(
                     "action is one of {}",
                     nightshift_application::app::contract::values("COUNCIL_ACTIONS").join(", ")
                 ))
@@ -170,7 +164,7 @@ fn participant_change(b: &Value) -> Result<Renaming, Answer> {
         None => None,
         Some(Value::Null) => Some(None),
         Some(Value::String(c)) if !c.is_empty() => Some(Some(c.clone())),
-        Some(_) => return Err(invalid("character is a character's id, or null")),
+        Some(_) => return Err(refused("character is a character's id, or null")),
     };
     Ok(Renaming {
         label: b.get("label").and_then(Value::as_str).map(str::to_owned),
@@ -270,7 +264,7 @@ fn decide(shared: &Shared, id: &str, call: &Call) -> Answer {
             .and_then(Value::as_str)
             .filter(|t| !t.trim().is_empty()),
     ) else {
-        return invalid("a decision names its question and its text");
+        return refused("a decision names its question and its text");
     };
     shared
         .councils

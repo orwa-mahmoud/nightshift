@@ -1,12 +1,13 @@
 //! `ns snag`: the findings still open in the project's snag logs, closed there or kept as drafts.
 //! Exit 0 done, 1 refused, 2 usage.
 
+use crate::system::fs::OnDisk as _;
 use std::path::PathBuf;
 
+use crate::project::site::Site;
+use crate::project::workspace::workspace_root;
+use crate::record::findings::{self, Found};
 use nightshift_domain::finding::DISPOSITIONS;
-use nightshift_infra::findings::{self, Found};
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
 
 const USAGE: &str = include_str!("../../usage/snag.txt");
 
@@ -70,7 +71,7 @@ fn json(site: &Site, f: &Found) -> serde_json::Value {
         "id": f.finding.id, "shift": f.shift, "title": f.finding.title,
         "evidence": f.finding.evidence, "day": f.finding.day,
         "item": f.item.as_ref().map(|(id, title)| serde_json::json!({ "id": id, "title": title })),
-        "path": nightshift_infra::paths::shown(path),
+        "path": crate::project::paths::shown(path),
     })
 }
 
@@ -127,7 +128,7 @@ pub fn run(args: &[String]) -> u8 {
     };
     let site = Site::open(&workspace, None)
         .ok()
-        .filter(|s| s.state().root().is_dir());
+        .filter(|s| s.state().root().holds_folder());
     let Some(site) = site else {
         return super::refuse(
             &format!("workspace no workspace at {}", project.display()),

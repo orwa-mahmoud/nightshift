@@ -9,14 +9,13 @@ use serde_json::Value;
 use crate::attestation::{
     self as ops, ActionRequest, AttestError, Checked, Context, GrantRequest, Presence, Signer,
 };
-use crate::ports::SshKeygen;
+use crate::crew::cast;
+use crate::project::site::Site;
+use crate::project::workspace::workspace_root;
+use crate::record::attestation::Vault;
 use nightshift_domain::attestation::{Agent, Character, Role};
 use nightshift_domain::fits::AGENT;
 use nightshift_domain::person::Actor;
-use nightshift_infra::attestation::Vault;
-use nightshift_infra::cast;
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
 
 const VERIFY_USAGE: &str = include_str!("../../usage/verify.txt");
 const SIGN_USAGE: &str = include_str!("../../usage/sign.txt");
@@ -114,7 +113,7 @@ fn site(args: &Args) -> Result<Site, String> {
     let project = args
         .one("project")
         .map_or_else(super::default_project, std::path::PathBuf::from);
-    let host = nightshift_infra::paths::resolved(&project)
+    let host = crate::system::fs::resolved(&project)
         .map_err(|_| format!("cannot cd to {}", project.display()))?;
     let workspace = workspace_root(&host).map_err(|e| e.to_string())?;
     Site::open(&workspace, None).map_err(|e| format!("the layout table cannot be read: {e}"))
@@ -130,13 +129,11 @@ fn with_context(verb: &str, args: &Args, work: impl FnOnce(&Context<'_>) -> u8) 
         Ok(v) => v,
         Err(e) => return fail(verb, FAILED, &e),
     };
-    let signatures = SshKeygen(&vault);
     let ctx = Context {
         site: &site,
         vault: &vault,
-        signatures: &signatures,
         writer: ops::writer(),
-        clock: &nightshift_infra::clock::utc_moment,
+        clock: &crate::system::clock::utc_moment,
     };
     work(&ctx)
 }
@@ -321,7 +318,7 @@ fn request(args: &Args) -> Result<ActionRequest, String> {
         if args.flag("--unsigned") {
             None
         } else {
-            nightshift_infra::owner_request::app_conversation()
+            crate::rules::owner_request::app_conversation()
         }
     });
     let agent = match (session, args.one("host")) {

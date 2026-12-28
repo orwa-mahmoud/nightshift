@@ -16,14 +16,14 @@ and hook from `core/crates/ns/tests/fixtures/shell/`: what each prints, exits wi
 
 | Surface | Code | Tests |
 | --- | --- | --- |
-| Rules reader | `core/crates/nightshift-domain/src/rules.rs`, `core/crates/nightshift-infra/src/rules_loader.rs` | `core/crates/ns/tests/contract/rules_read.rs`, `core/crates/ns/tests/contract/rules_load.rs`, `tests/rules-schema.bats` |
-| Three-layer policy | `core/crates/nightshift-domain/src/policy.rs`, `core/crates/nightshift-application/src/verbs/shift_policy.rs`, `core/crates/nightshift-infra/src/policy_write.rs` | `core/crates/ns/tests/contract/shift_policy.rs`, `tests/policy-contract.bats` |
-| Start preflight verdicts | `core/crates/nightshift-application/src/verbs/start_preflight/`, `core/crates/nightshift-infra/src/verdicts.rs` | `core/crates/ns/tests/contract/start_preflight.rs`, `core/crates/ns/tests/contract/start_shift.rs` |
+| Rules reader | `core/crates/nightshift-domain/src/rules.rs`, `core/crates/nightshift-application/src/rules/rules_loader.rs` | `core/crates/ns/tests/contract/rules_read.rs`, `core/crates/ns/tests/contract/rules_load.rs`, `tests/rules-schema.bats` |
+| Three-layer policy | `core/crates/nightshift-domain/src/policy.rs`, `core/crates/nightshift-application/src/verbs/shift_policy.rs`, `core/crates/nightshift-application/src/rules/policy_write.rs` | `core/crates/ns/tests/contract/shift_policy.rs`, `tests/policy-contract.bats` |
+| Start preflight verdicts | `core/crates/nightshift-application/src/verbs/start_preflight/`, `core/crates/nightshift-application/src/rules/verdicts.rs` | `core/crates/ns/tests/contract/start_preflight.rs`, `core/crates/ns/tests/contract/start_shift.rs` |
 | Resolved policy view | `core/crates/nightshift-application/src/verbs/doctor.rs`, `core/crates/nightshift-application/src/verbs/status.rs`, `core/crates/nightshift-application/src/verbs/export_support.rs` | `core/crates/ns/tests/contract/doctor.rs`, `core/crates/ns/tests/contract/status.rs`, `core/crates/ns/tests/contract/export_support.rs` |
 | Permission preflight and parking | `core/crates/nightshift-application/src/verbs/preflight_needs.rs`, `core/crates/nightshift-application/src/verbs/park_needs.rs` | `core/crates/ns/tests/contract/preflight_needs.rs` |
-| Auto-add seatbelt | `core/crates/nightshift-application/src/verbs/provision.rs`, `core/crates/nightshift-infra/src/provision.rs` | `core/crates/ns/tests/contract/provision.rs`, `core/crates/ns/tests/contract/provision_diagnose.rs` |
-| State version and migration | `core/crates/nightshift-domain/src/migrate.rs`, `core/crates/nightshift-infra/src/migrate.rs`, `core/crates/nightshift-application/src/verbs/migrate_state.rs` | `core/crates/ns/tests/contract/migrate_state.rs` |
-| Stop, reset, purge, control | `core/crates/nightshift-infra/src/control.rs`, `core/crates/nightshift-infra/src/purge.rs`, `core/crates/nightshift-application/src/verbs/stop_shift.rs` | `core/crates/ns/tests/contract/control.rs`, `core/crates/ns/tests/contract/purge.rs` |
+| Auto-add seatbelt | `core/crates/nightshift-application/src/verbs/provision.rs`, `core/crates/nightshift-application/src/checkout/provision.rs` | `core/crates/ns/tests/contract/provision.rs`, `core/crates/ns/tests/contract/provision_diagnose.rs` |
+| State version and migration | `core/crates/nightshift-domain/src/migrate.rs`, `core/crates/nightshift-application/src/record/migrate.rs`, `core/crates/nightshift-application/src/verbs/migrate_state.rs` | `core/crates/ns/tests/contract/migrate_state.rs` |
+| Stop, reset, purge, control | `core/crates/nightshift-application/src/shift/control.rs`, `core/crates/nightshift-application/src/filing/purge.rs`, `core/crates/nightshift-application/src/verbs/stop_shift.rs` | `core/crates/ns/tests/contract/control.rs`, `core/crates/ns/tests/contract/purge.rs` |
 
 ## Evidence and receipts
 
@@ -31,8 +31,8 @@ and hook from `core/crates/ns/tests/fixtures/shell/`: what each prints, exits wi
 | --- | --- | --- |
 | Findings ledger | `core/crates/nightshift-domain/src/evidence_ledger.rs`, `core/crates/nightshift-application/src/verbs/evidence.rs` | `core/crates/ns/tests/contract/evidence_ledger.rs`, `core/crates/ns/tests/contract/evidence.rs` |
 | Comparison | `core/crates/nightshift-domain/src/evidence_compare.rs`, `core/crates/nightshift-application/src/verbs/evidence_compare.rs` | `core/crates/ns/tests/contract/evidence_compare.rs` |
-| Morning receipt | `core/crates/nightshift-infra/src/morning.rs`, `core/crates/nightshift-application/src/verbs/morning_receipt.rs` | `core/crates/ns/tests/contract/morning_receipt.rs`, `core/crates/ns/tests/contract/morning_read.rs`, `tests/morning-receipt-docs.bats` |
-| Artifact receipts and archive | `core/crates/nightshift-application/src/verbs/archive_receipts.rs`, `core/crates/nightshift-infra/src/archive.rs` | `core/crates/ns/tests/contract/archive_receipts.rs`, `core/crates/ns/tests/contract/archive_files.rs`, `core/crates/ns/tests/contract/archive_index.rs` |
+| Morning receipt | `core/crates/nightshift-application/src/receipt/morning.rs`, `core/crates/nightshift-application/src/verbs/morning_receipt.rs` | `core/crates/ns/tests/contract/morning_receipt.rs`, `core/crates/ns/tests/contract/morning_read.rs`, `tests/morning-receipt-docs.bats` |
+| Artifact receipts and archive | `core/crates/nightshift-application/src/verbs/archive_receipts.rs`, `core/crates/nightshift-application/src/filing/archive.rs` | `core/crates/ns/tests/contract/archive_receipts.rs`, `core/crates/ns/tests/contract/archive_files.rs`, `core/crates/ns/tests/contract/archive_index.rs` |
 | Cross-host handoff | `core/crates/nightshift-application/src/verbs/continuity_handoff.rs` | `core/crates/ns/tests/contract/continuity_handoff.rs` |
 
 Schemas: `plugins/nightshift/config/schemas/v1/`. Fixtures: `tests/fixtures/`.
@@ -56,7 +56,7 @@ Schemas: `plugins/nightshift/config/schemas/v1/`. Fixtures: `tests/fixtures/`.
 | Antigravity | `core/crates/nightshift-application/src/watchman/antigravity.rs` | `plugins/nightshift/hooks/`, `core/crates/nightshift-application/src/hooks/` |
 
 Host data: `plugins/nightshift/hosts/<host>.conf`; host behaviour:
-`core/crates/nightshift-infra/src/host_adapter.rs`. Tests: `core/crates/ns/tests/contract/watchman.rs`,
+`core/crates/nightshift-application/src/host/host_adapter.rs`. Tests: `core/crates/ns/tests/contract/watchman.rs`,
 `core/crates/ns/tests/contract/hooks.rs`, `core/crates/ns/tests/contract/hosts.rs`.
 
 ## Safety boundaries
@@ -64,8 +64,8 @@ Host data: `plugins/nightshift/hosts/<host>.conf`; host behaviour:
 | Boundary | Enforced by | Tests |
 | --- | --- | --- |
 | Clock-out with open boxes | `core/crates/nightshift-application/src/hooks/clock_out_gate.rs` | `core/crates/ns/tests/contract/clock_out_gate.rs`, `core/crates/ns/tests/contract/gate_inert.rs` |
-| Five elevation categories | `core/crates/nightshift-domain/src/elevation.rs`, `core/crates/nightshift-infra/src/elevation.rs` | `core/crates/ns/tests/contract/hardhat.rs`, `core/crates/ns/tests/contract/preflight_needs.rs`, the unit tests in `core/crates/nightshift-infra/src/elevation.rs` |
-| One process owns the shift | `core/crates/nightshift-infra/src/lease.rs`, `core/crates/nightshift-infra/src/process.rs` | `core/crates/ns/tests/contract/watchman.rs`, `core/crates/ns/tests/contract/start_watchman.rs` |
+| Five elevation categories | `core/crates/nightshift-domain/src/elevation.rs`, `core/crates/nightshift-application/src/rules/elevation.rs` | `core/crates/ns/tests/contract/hardhat.rs`, `core/crates/ns/tests/contract/preflight_needs.rs`, the unit tests in `core/crates/nightshift-application/src/rules/elevation.rs` |
+| One process owns the shift | `core/crates/nightshift-application/src/shift/lease.rs`, `core/crates/nightshift-infra/src/process.rs` | `core/crates/ns/tests/contract/watchman.rs`, `core/crates/ns/tests/contract/start_watchman.rs` |
 | Repository vs artifact mode | `core/crates/nightshift-application/src/verbs/work_mode.rs`, `core/crates/nightshift-application/src/verbs/archive_receipts.rs` | `core/crates/ns/tests/contract/work_mode.rs`, `core/crates/ns/tests/contract/archive_receipts.rs` |
 | Hook manifests reach the core | `plugins/nightshift/hooks/` | `tests/hooks-json.bats` |
 

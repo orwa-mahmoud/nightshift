@@ -3,8 +3,8 @@
 use nightshift_application::app::contract::{status, value};
 use nightshift_application::app::shift_actions::{ChangeError, Changed};
 use nightshift_application::app::{shift_actions, shifts};
+use nightshift_application::rules::owner_request::InApp;
 use nightshift_domain::owner_request::EXTEND;
-use nightshift_infra::owner_request::InApp;
 use serde_json::{json, Value};
 
 use super::{

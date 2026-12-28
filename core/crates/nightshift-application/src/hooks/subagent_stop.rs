@@ -5,8 +5,8 @@
 
 use std::path::Path;
 
-use nightshift_infra::open_calls::Over;
-use nightshift_infra::subagent_work;
+use crate::crew::subagent_work;
+use crate::host::open_calls::Over;
 
 use super::Hook;
 

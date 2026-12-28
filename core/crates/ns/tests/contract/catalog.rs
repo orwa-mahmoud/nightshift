@@ -4,8 +4,8 @@
 use std::path::Path;
 use std::process::Command;
 
-use nightshift_infra::catalog;
-use nightshift_infra::site::Site;
+use nightshift_application::project::site::Site;
+use nightshift_application::rules::catalog;
 
 use crate::support::{plugin_root, Fixture};
 

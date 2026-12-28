@@ -39,8 +39,7 @@ fn lines(text: &str, partial_last: bool) -> Vec<&str> {
 
 fn epoch(line: &str) -> Option<i64> {
     let first = line.split('\t').next().unwrap_or("");
-    (!first.is_empty() && first.bytes().all(|b| b.is_ascii_digit()))
-        .then(|| first.parse().unwrap_or(i64::MAX))
+    crate::words::is_digits(first).then(|| first.parse().unwrap_or(i64::MAX))
 }
 
 impl Records {

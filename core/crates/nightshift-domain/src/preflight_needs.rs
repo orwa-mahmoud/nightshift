@@ -9,6 +9,7 @@ use std::fmt::Write as _;
 use crate::elevation::scrub;
 use crate::json;
 use crate::resolve::CATEGORIES;
+use crate::words::is_space;
 
 /// One open item.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,17 +26,13 @@ pub struct Scan {
     pub lines: Vec<String>,
 }
 
-fn space(c: char) -> bool {
-    matches!(c, ' ' | '\t' | '\n' | '\r' | '\u{b}' | '\u{c}')
-}
-
 /// The text after `- [?]` when the line is a box: `(mark, rest)`.
 fn boxed(line: &str) -> Option<(char, &str)> {
-    let rest = line.trim_start_matches(space).strip_prefix('-')?;
-    let rest = rest.trim_start_matches(space).strip_prefix('[')?;
+    let rest = line.trim_start_matches(is_space).strip_prefix('-')?;
+    let rest = rest.trim_start_matches(is_space).strip_prefix('[')?;
     let mut chars = rest.chars();
     let mark = chars.next()?;
-    let ok = space(mark) || matches!(mark, 'x' | 'X' | '-');
+    let ok = is_space(mark) || matches!(mark, 'x' | 'X' | '-');
     let rest = chars.as_str().strip_prefix(']')?;
     ok.then_some((mark, rest))
 }
@@ -52,11 +49,11 @@ fn emitted(line: &str) -> String {
 }
 
 fn title_of(rest: &str) -> String {
-    let t = scrub(&rest.trim_start_matches(space).replace(['*', '`'], ""));
+    let t = scrub(&rest.trim_start_matches(is_space).replace(['*', '`'], ""));
     let mut out = String::with_capacity(t.len());
     let mut gap = false;
     for c in t.chars() {
-        if space(c) {
+        if is_space(c) {
             gap = true;
         } else {
             if gap {
@@ -90,7 +87,7 @@ pub fn items_section(text: &str) -> String {
         on = on
             || line
                 .strip_prefix("## Items")
-                .is_some_and(|t| t.chars().all(space));
+                .is_some_and(|t| t.chars().all(is_space));
         if on {
             out.push_str(line);
             out.push('\n');
@@ -106,7 +103,7 @@ impl Scan {
         for line in raw_lines(text) {
             if let Some((mark, rest)) = boxed(line) {
                 n += 1;
-                open = space(mark);
+                open = is_space(mark);
                 if open {
                     self.items.push(Item {
                         source: source.to_owned(),
@@ -119,7 +116,7 @@ impl Scan {
             }
             if line
                 .strip_prefix("##")
-                .is_some_and(|t| t.starts_with(space))
+                .is_some_and(|t| t.starts_with(is_space))
             {
                 open = false;
                 continue;

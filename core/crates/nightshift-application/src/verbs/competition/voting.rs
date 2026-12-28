@@ -7,15 +7,15 @@ mod deciding;
 
 use std::fmt::Write as _;
 
+use crate::crew::judging;
+use crate::crew::judging::{Asking, Steps};
+use crate::system::clock::{local_now, Precision};
 use nightshift_domain::competition::{Plan, Record, Standing, Verdict};
 use nightshift_domain::judging::{
     listed, numbered, Authority, Ballot, Candidates, Finding, Judging, Recommended, Settled,
     Strategy, Vote,
 };
 use nightshift_domain::judging_words::examined;
-use nightshift_infra::clock::{local_now, Precision};
-use nightshift_infra::judging;
-use nightshift_infra::judging::{Asking, Steps};
 
 use super::super::quoted;
 use super::{launch, load, lock, read_seat, refuse, save, seat_args, Args, Item, Stop};
@@ -254,7 +254,7 @@ impl<'a> Round<'a> {
     }
 
     /// Writes the record and the receipt's section, then puts a recommendation to the owner.
-    fn close(mut self, held: nightshift_infra::lock::PidLock) -> Result<(), Stop> {
+    fn close(mut self, held: crate::system::lock::PidLock) -> Result<(), Stop> {
         self.record.judging = Some(self.judging);
         save(self.it, &self.record)?;
         self.steps.write();

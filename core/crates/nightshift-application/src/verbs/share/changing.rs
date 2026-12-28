@@ -2,11 +2,11 @@
 
 use std::collections::BTreeSet;
 
+use crate::record::shared_records;
+use crate::record::shared_records::Holding;
+use crate::record::sharing as git_sharing;
 use nightshift_domain::sharing;
 use nightshift_domain::sharing::{Category, Choice, Choices};
-use nightshift_infra::shared_records;
-use nightshift_infra::shared_records::Holding;
-use nightshift_infra::sharing as git_sharing;
 use serde_json::{json, Value};
 
 use super::instructions::{keep_known, own_instructions};

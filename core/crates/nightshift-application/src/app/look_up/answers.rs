@@ -160,7 +160,7 @@ pub(super) fn clipped(markdown: &str) -> String {
 pub(super) fn computer_use_json(used: &ComputerUse) -> Value {
     json!({
         "recording": used.recording,
-        "now": used.now.as_ref().map(nightshift_infra::computer_use::words),
+        "now": used.now.as_ref().map(crate::receipt::computer_use::words),
         "highest": used.highest.map(|figures| figures.to_string()),
         "notes": used.limits.words(),
         "insideSession": used.inside_session(),
@@ -176,7 +176,7 @@ pub(super) fn project_use_json(project: &Summary, used: &ProjectUse) -> Value {
         .map(|shift| {
             json!({
                 "shift": plain(&shift.title),
-                "now": shift.now.as_ref().map(nightshift_infra::computer_use::words),
+                "now": shift.now.as_ref().map(crate::receipt::computer_use::words),
                 "highest": shift.highest.map(|figures| figures.to_string()),
                 "notes": shift.limits.words(),
                 "link": find::shift_path(&project.id, &shift.id),
@@ -190,6 +190,6 @@ pub(super) fn project_use_json(project: &Summary, used: &ProjectUse) -> Value {
         "shifts": shifts,
         "shiftsInAll": used.shifts.len(),
         "shiftsWithNothingRecorded": used.unrecorded,
-        "recordedSince": used.since().map(nightshift_infra::computer_use::time),
+        "recordedSince": used.since().map(crate::receipt::computer_use::time),
     })
 }

@@ -4,6 +4,9 @@
 
 use std::sync::LazyLock;
 
+use crate::line_ends::bare;
+use crate::line_ends::each;
+use crate::line_ends::is_blank;
 use regex::Regex;
 
 use crate::observed;
@@ -28,32 +31,20 @@ static NIGHTSHIFT_OPEN: LazyLock<Regex> =
 static NIGHTSHIFT_CLOSE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^<!-- /nightshift:[a-z-]+ -->").expect("compiles"));
 
-fn lines(text: &str) -> impl Iterator<Item = &str> {
-    text.split_terminator('\n')
-}
-
-fn bare(line: &str) -> &str {
-    line.strip_suffix('\r').unwrap_or(line)
-}
-
-fn blank(line: &str) -> bool {
-    line.chars().all(char::is_whitespace)
-}
-
 /// The session lines a receipt's first runtime section carries. An earlier version's receipt has no
 /// mark where the section begins.
 #[must_use]
 pub fn session_data(text: &str) -> String {
     const SECTION: &str = "<!-- usage -->";
-    let marked = lines(text).any(|l| l == SECTION);
-    lines(text)
+    let marked = each(text).any(|l| l == SECTION);
+    each(text)
         .skip_while(|l| marked && *l != SECTION)
         .skip(usize::from(marked))
         .take_while(|l| *l != "<!-- usage -->" && *l != "<!-- /usage -->")
         .skip_while(|l| *l != "<!-- session-data")
         .skip(1)
         .take_while(|l| *l != "-->")
-        .filter(|l| *l != "<!-- session-data" && !blank(l))
+        .filter(|l| *l != "<!-- session-data" && !is_blank(l))
         .fold(String::new(), |out, line| out + line + "\n")
 }
 
@@ -85,13 +76,13 @@ fn runtime(line: &str) -> bool {
 pub fn redraw<'a>(text: &'a str, block: &'a str) -> String {
     let mut draw = Redraw {
         out: Vec::new(),
-        section: lines(block).collect(),
+        section: each(block).collect(),
         skip: false,
         stage: Stage::Before,
         done: false,
         pend: 0,
     };
-    for raw in lines(text) {
+    for raw in each(text) {
         draw.line(raw);
     }
     draw.emit(true);
@@ -144,7 +135,7 @@ impl<'a> Redraw<'a> {
         if self.old_section(raw) || self.nav_line(raw, line) || self.top_line(raw, line) {
             return;
         }
-        if blank(raw) {
+        if is_blank(raw) {
             self.pend += 1;
             return;
         }
@@ -199,7 +190,7 @@ impl<'a> Redraw<'a> {
             self.stage = Stage::Nav;
             return true;
         }
-        if blank(line) || runtime(line) {
+        if is_blank(line) || runtime(line) {
             return true;
         }
         if RENAMED.is_match(line) {
@@ -219,7 +210,7 @@ impl<'a> Redraw<'a> {
 #[must_use]
 pub fn model_lines(text: &str) -> String {
     let mut scan = ModelScan::default();
-    lines(text)
+    each(text)
         .filter(|line| !scan.skips(line))
         .fold(String::new(), |out, line| out + line + "\n")
 }
@@ -228,7 +219,7 @@ pub fn model_lines(text: &str) -> String {
 #[must_use]
 pub fn is_written(text: &str) -> bool {
     let mut scan = ModelScan::default();
-    lines(text).any(|line| !scan.skips(line))
+    each(text).any(|line| !scan.skips(line))
 }
 
 /// The text without the blocks the runtime writes into it and its line that names the item, and
@@ -236,7 +227,7 @@ pub fn is_written(text: &str) -> bool {
 /// is text like any other.
 #[must_use]
 pub fn authored(text: &str) -> String {
-    let all: Vec<&str> = lines(text).map(bare).collect();
+    let all: Vec<&str> = each(text).map(bare).collect();
     let mut out: Vec<&str> = Vec::new();
     let mut at = 0;
     while at < all.len() {
@@ -251,12 +242,12 @@ pub fn authored(text: &str) -> String {
         }
         at += 1;
         let named = line.starts_with("<!-- item: ") && line.ends_with("-->");
-        let extra = blank(line) && out.last().is_none_or(|l| blank(l));
+        let extra = is_blank(line) && out.last().is_none_or(|l| is_blank(l));
         if !named && !extra {
             out.push(line);
         }
     }
-    while out.last().is_some_and(|l| blank(l)) {
+    while out.last().is_some_and(|l| is_blank(l)) {
         out.pop();
     }
     out.join("\n")
@@ -265,7 +256,7 @@ pub fn authored(text: &str) -> String {
 /// Whether the text holds what the runtime measured: a usage or a commands block.
 #[must_use]
 pub fn is_measured(text: &str) -> bool {
-    lines(text).any(|l| Written::Usage.opens(l) || Written::Commands.opens(l))
+    each(text).any(|l| Written::Usage.opens(l) || Written::Commands.opens(l))
 }
 
 /// A block the runtime writes into a receipt.
@@ -323,7 +314,7 @@ impl ModelScan {
 
 /// Whether a line outside every block is the runtime's or the gate's, not the model's.
 fn written_by_runtime(line: &str) -> bool {
-    blank(line)
+    is_blank(line)
         || line.starts_with("# ")
         || runtime(line)
         || line.starts_with("| cache ")
@@ -351,7 +342,7 @@ fn stamp_host(field: &str, model: &str) -> String {
 pub fn set_turns(data: &str, checkpoint: &str, turns: &str, model: &str) -> String {
     let cp = format!("checkpoint={checkpoint}");
     let turns: Vec<&str> = turns.split_whitespace().collect();
-    lines(data)
+    each(data)
         .map(|line| with_turns(line, &cp, &turns, model))
         .collect::<Vec<_>>()
         .join("\n")
@@ -416,7 +407,7 @@ pub fn legacy_blocks(text: &str) -> Vec<[String; 7]> {
 fn stacked_blocks(text: &str) -> Vec<Block> {
     let mut blocks: Vec<Block> = Vec::new();
     let mut inside = false;
-    for raw in lines(text) {
+    for raw in each(text) {
         if raw.starts_with("<!-- usage -->") || raw.starts_with("<!-- sessions -->") {
             inside = true;
         } else if raw.starts_with("<!-- /usage -->") || raw.starts_with("<!-- /sessions -->") {

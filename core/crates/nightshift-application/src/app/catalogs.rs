@@ -2,14 +2,15 @@
 //! open with its text, and each change, made by `ns catalog` so the files are written by the
 //! same code a person's command would run.
 
+use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Map, Value};
 
+use crate::project::site::Site;
+use crate::rules::catalog::{self, hides, Problem, Scope, Source, Survey};
+use crate::rules::rule_values::path_base;
 use nightshift_domain::catalog as cat;
-use nightshift_infra::catalog::{self, hides, Problem, Scope, Source, Survey};
-use nightshift_infra::rule_values::path_base;
-use nightshift_infra::site::Site;
 
 use super::contract::value;
 use super::plugin::NoCopy;
@@ -130,7 +131,7 @@ fn catalog_json(project: Option<&Path>, name: &str, s: &Survey) -> Value {
         "ordered": row.order == "listed",
         "ready": rule == "shift",
         "entries": s.tree.entries.iter().map(|e| {
-            let text = std::fs::read_to_string(&e.file).unwrap_or_default();
+            let text = crate::system::fs::read_to_string(&e.file).unwrap_or_default();
             entry_json(project, s, rule, e, &text)
         }).collect::<Vec<_>>(),
         "groups": s.tree.groups.iter().map(|g| json!({
@@ -198,7 +199,7 @@ pub fn folders(project: &Path, name: &str) -> Result<Value, CatalogsError> {
     let site = site.as_ref();
     let s = catalog::survey(&root, site, name);
     let template = catalog::setting(site, name, "template").map(|(_, file)| file);
-    let found = catalog::template(&root, site, name).is_some_and(|file| file.is_file());
+    let found = catalog::template(&root, site, name).is_some_and(|file| file.holds_file());
     let setting = catalog::setting_name(site, name, "paths");
     let from = site.map_or_else(|| project.to_path_buf(), |site| path_base(site, &setting));
     Ok(json!({
@@ -227,7 +228,7 @@ pub fn entry(project: Option<&Path>, name: &str, key: &str) -> Result<Value, Cat
     let (root, site) = ground(project)?;
     let s = catalog::survey(&root, site.as_ref(), name);
     let read = |file: &Path| {
-        std::fs::read_to_string(file)
+        crate::system::fs::read_to_string(file)
             .map_err(|e| CatalogsError::Unreadable(format!("{}: {e}", file.display())))
     };
     if let Some(e) = s.tree.entries.iter().find(|e| e.key == key) {
@@ -387,14 +388,14 @@ fn arguments(
 
 /// A private file holding `text`, for the command to read; the caller removes it.
 fn draft(text: &str) -> Result<PathBuf, CatalogsError> {
-    let nanos = std::time::SystemTime::now()
+    let nanos = crate::system::clock::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
-    let file = std::env::temp_dir().join(format!(
+    let file = crate::system::env::temp_dir().join(format!(
         "nightshift-catalog-draft-{}-{nanos}.md",
-        std::process::id()
+        crate::system::env::process_id()
     ));
-    nightshift_infra::write::replace_private(&file, text)
+    crate::system::write::replace_private(&file, text)
         .map_err(|e| CatalogsError::Unreadable(format!("{}: {e}", file.display())))?;
     Ok(file)
 }
@@ -461,7 +462,7 @@ pub fn change(project: Option<&Path>, name: &str, body: &Value) -> Result<Value,
     }
     let ran = verbs::run(&cwd, &args, &[]);
     if let Some(file) = &held {
-        if let Err(e) = std::fs::remove_file(file) {
+        if let Err(e) = crate::system::fs::remove_file(file) {
             eprintln!("ns ui: the draft {} was not removed: {e}", file.display());
         }
     }

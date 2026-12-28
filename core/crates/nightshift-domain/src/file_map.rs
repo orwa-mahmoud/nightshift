@@ -32,7 +32,7 @@ pub fn outputs(receipt: &str) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();
     let mut spans = Spans::default();
     for raw in receipt.split_terminator('\n') {
-        let line = raw.strip_suffix('\r').unwrap_or(raw);
+        let line = crate::line_ends::bare(raw);
         if spans.skips(line) {
             continue;
         }
@@ -325,7 +325,7 @@ pub fn render(rows: &[Row], kind: Kind) -> String {
 #[must_use]
 pub fn summary(text: &str) -> Option<String> {
     text.split_terminator('\n')
-        .map(|l| l.strip_suffix('\r').unwrap_or(l))
+        .map(crate::line_ends::bare)
         .find_map(|l| {
             let counted = l.split_once(' ').is_some_and(|(n, rest)| {
                 !n.is_empty()

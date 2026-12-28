@@ -8,19 +8,19 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::checkout::project_disk;
+use crate::filing::retention::{
+    self, Applied, Basis, Exported, Judged, Left, Missing, Preview, Restored, Standing,
+};
+use crate::project::site::Site;
+use crate::project::state_dir::kind;
+use crate::project::workspace::{no_records, workspace_root};
+use crate::record::said::said;
+use crate::record::said::Said;
+use crate::system::lock::{PidLock, SHORT_WAIT};
 use nightshift_domain::bytes::size;
 use nightshift_domain::retention::Category;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
-use nightshift_infra::lock::{PidLock, SHORT_WAIT};
-use nightshift_infra::project_disk;
-use nightshift_infra::retention::{
-    self, Applied, Basis, Exported, Judged, Left, Missing, Preview, Restored, Standing,
-};
-use nightshift_infra::said;
-use nightshift_infra::said::Said;
-use nightshift_infra::site::Site;
-use nightshift_infra::state_dir::kind;
-use nightshift_infra::workspace::{no_records, workspace_root};
 use serde_json::{json, Value};
 
 const USAGE: &str = include_str!("../../usage/retain-history.txt");
@@ -159,7 +159,7 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
 }
 
 fn open_site(project: &Path) -> Result<Site, u8> {
-    let Ok(host) = nightshift_infra::paths::resolved(project) else {
+    let Ok(host) = crate::system::fs::resolved(project) else {
         return Err(fail(&format!("cannot cd to {}", project.display()), 1));
     };
     let workspace = workspace_root(&host).map_err(|e| fail(&e.to_string(), 2))?;
@@ -650,7 +650,7 @@ fn export_only(site: &Site, held: &PidLock, asked: &Asked) -> u8 {
         return fail("nothing to do", 1);
     };
     let preview = retention::preview_in(site, asked.basis, asked.shift.as_deref());
-    let chosen: Vec<&nightshift_infra::retention::Unit> = preview
+    let chosen: Vec<&crate::filing::retention::Unit> = preview
         .candidates()
         .filter(|j| {
             asked.approved.is_empty()

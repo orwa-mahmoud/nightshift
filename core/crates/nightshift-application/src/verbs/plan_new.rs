@@ -1,8 +1,9 @@
 //! `ns plan-new`: start a named plan from the shipped template, or from a shift's open items.
 
-use nightshift_infra::plans::{start_with, Picks, Source};
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::{no_records, records_folder, workspace_root};
+use crate::planning::plans::{start_with, Picks, Source};
+use crate::project::site::Site;
+use crate::project::workspace::{no_records, records_folder, workspace_root};
+use crate::system::fs::OnDisk as _;
 
 const USAGE: &str = include_str!("../../usage/plan-new.txt");
 
@@ -131,7 +132,7 @@ fn site(project: &str) -> Result<Site, u8> {
         workspace_root(std::path::Path::new(project)).map_err(|e| fail(&e.to_string(), 1))?;
     let no_state = || fail(&format!("{} — run Setup first", no_records(&workspace)), 1);
     let ns = records_folder(&workspace);
-    if !ns.is_dir() || std::fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink()) {
+    if !ns.holds_folder() || ns.is_link() {
         return Err(no_state());
     }
     Site::open(&workspace, super::named_shift()).map_err(|_| no_state())

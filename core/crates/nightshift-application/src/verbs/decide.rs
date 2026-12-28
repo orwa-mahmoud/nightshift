@@ -6,25 +6,33 @@
 //! and an answer to a live card reaches the shift as a message. `wait` returns once the decision
 //! is answered. `dismiss` puts a notice aside, which asks nothing and takes no answer.
 
-use std::fs;
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
+use crate::filing::archive;
+use crate::filing::filed_shift;
+use crate::host::hosts;
+use crate::planning::drafts;
+use crate::planning::plans::start_named;
+use crate::project::paths::relative;
+use crate::project::site::Site;
+use crate::project::state_dir::is_plain_file;
+use crate::project::workspace::{no_records, records_folder, workspace_root};
+use crate::record::decision_pages;
+use crate::record::ids;
+use crate::record::record_files;
+use crate::record::shared_text::kept;
+use crate::record::trail;
+use crate::rules::labels::{self, PRIORITIES, TAGS};
+use crate::shift::shift_history;
+use crate::shift::shift_records;
+use crate::system::clock::{epoch_now, local_now, Precision};
+use crate::system::lock::PidLock;
+use crate::system::write;
 use nightshift_domain::ask::{self, Card};
 use nightshift_domain::person::Actor;
 use nightshift_domain::{carry, decision, draft, fits, plan, punch, record};
-use nightshift_infra::clock::{epoch_now, local_now, Precision};
-use nightshift_infra::labels::{self, PRIORITIES, TAGS};
-use nightshift_infra::lock::PidLock;
-use nightshift_infra::paths::relative;
-use nightshift_infra::plans::start_named;
-use nightshift_infra::shared_text::kept;
-use nightshift_infra::site::Site;
-use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::workspace::{no_records, records_folder, workspace_root};
-use nightshift_infra::{
-    archive, decision_pages, drafts, filed_shift, hosts, ids, record_files, shift_history,
-    shift_records, trail, write,
-};
 
 const USAGE: &str = include_str!("../../usage/decide.txt");
 
@@ -251,7 +259,7 @@ fn check_place(c: &Call, finished: bool, placed: bool) -> Result<(), u8> {
 /// not relay itself, or one that takes the place of an answer its agents may have read.
 fn is_news(site: &Site, text: &str, waits: bool, c: &Call) -> bool {
     let answered = !decision::State::of(&record::get(text, "status")).is_open();
-    let armed = || site.path("armed").is_some_and(|marker| marker.is_file());
+    let armed = || site.path("armed").is_some_and(|marker| marker.holds_file());
     answered && armed() || waits && !relayed(site, c)
 }
 
@@ -287,7 +295,7 @@ fn relayed(site: &Site, c: &Call) -> bool {
 
 /// Sends an answer to the shift, as the owner's message.
 fn tell_shift(site: &Site, message: &str) {
-    use nightshift_infra::messages::{append, Author};
+    use crate::shift::messages::{append, Author};
     if let Err(e) = append(site, Author::Owner, message) {
         eprintln!("decide: the answer is saved, but the shift was not sent it: {e}");
     }
@@ -669,7 +677,7 @@ fn resolve(c: &Call) -> Result<(Site, PathBuf), u8> {
         refuse(&what, &repair)
     })?;
     let ns = records_folder(&workspace);
-    if !ns.is_dir() || fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink()) {
+    if !ns.holds_folder() || ns.is_link() {
         return Err(refuse(
             &format!("workspace {}", no_records(&workspace)),
             "run Setup in the project first",
@@ -908,8 +916,8 @@ fn follow(
     super::note_new_plan(site, name);
     let started = start_named(site, name)?;
     let plan_file = started.file();
-    let text = nightshift_infra::punch_file::read(plan_file)
-        .map_err(|e| format!("it cannot be read: {e}"))?;
+    let text =
+        crate::shift::punch_file::read(plan_file).map_err(|e| format!("it cannot be read: {e}"))?;
     let taken = punch::item_ids(&text);
     let item = ids::fresh(site, &taken).ok_or("no item id is free")?;
     let dir = |p: &Path| p.parent().map_or_default(|d| d.display().to_string());
@@ -920,9 +928,9 @@ fn follow(
     }
     let added = asked.item(&item, &[format!("Decision: [{id}]({href})")]);
     let added = kept(site, plan_file, &added);
-    nightshift_infra::punch_file::change(plan_file, &text, &plan::insert_items(&text, &added))
+    crate::shift::punch_file::change(plan_file, &text, &plan::insert_items(&text, &added))
         .map_err(|e| format!("it cannot be written: {e}"))?;
-    let own = nightshift_infra::punch_file::item_file(plan_file, &item);
+    let own = crate::shift::punch_file::item_file(plan_file, &item);
     let back = relative(&dir(file), &own.display().to_string());
     Ok(if own == plan_file {
         format!("[{name}]({back}#{item})")
@@ -941,7 +949,7 @@ fn wait(c: &Call) -> u8 {
     let Some(file) = find(&site, &ns, &c.id) else {
         return no_file(&site, &ns, &c.id);
     };
-    let until = std::time::Instant::now() + std::time::Duration::from_secs(c.seconds);
+    let until = crate::system::clock::instant() + std::time::Duration::from_secs(c.seconds);
     loop {
         let text = record_files::shown(&file);
         let status = record::get(&text, "status");
@@ -957,10 +965,10 @@ fn wait(c: &Call) -> u8 {
             }
             return 0;
         }
-        if std::time::Instant::now() >= until {
+        if crate::system::clock::instant() >= until {
             println!("ok waiting {}", c.id);
             return 0;
         }
-        std::thread::sleep(WAIT_STEP);
+        crate::system::clock::sleep(WAIT_STEP);
     }
 }

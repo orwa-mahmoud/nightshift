@@ -3,12 +3,13 @@
 //! `NIGHTSHIFT_SHIFT`, or the only one; with several shifts and none named, one report per shift.
 //! Exit 0 report printed, 1 usage.
 
+use crate::system::fs::OnDisk as _;
 use std::path::Path;
 use std::sync::OnceLock;
 
-use nightshift_infra::doctor::{self, Finding, Origin};
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::{choice, has_link, workspace_root};
+use crate::project::site::Site;
+use crate::project::workspace::{choice, has_link, workspace_root};
+use crate::shift::doctor::{self, Finding, Origin};
 
 use super::asked::asked;
 use crate::at_once;
@@ -33,7 +34,7 @@ fn finding_json(f: &Finding) -> serde_json::Value {
         "text": f.text,
         "words": f.words.json(),
         "action": f.action,
-        "advice": f.advice.as_ref().map(nightshift_infra::said::Words::json),
+        "advice": f.advice.as_ref().map(crate::record::said::Words::json),
         "fix": f.fix,
         "choices": choices,
     });
@@ -92,7 +93,11 @@ pub fn run(args: &[String]) -> u8 {
         Ok(origin) => origin,
         Err(code) => return code,
     };
-    if !origin.kept.as_ref().is_ok_and(|kept| kept.records.is_dir()) {
+    if !origin
+        .kept
+        .as_ref()
+        .is_ok_and(|kept| kept.records.holds_folder())
+    {
         out.one(None, doctor::examine_missing(&origin));
         return out.done();
     }
@@ -111,7 +116,7 @@ pub fn run(args: &[String]) -> u8 {
 /// Where Doctor looks from `project`: the folder itself, the workspace it belongs to, and which
 /// records folder that one uses, or why none can be told.
 fn origin(project: &Path) -> Result<Origin, u8> {
-    let Ok(host) = nightshift_infra::paths::resolved(project) else {
+    let Ok(host) = crate::system::fs::resolved(project) else {
         return Err(fail(&format!("cannot cd to {}", project.display())));
     };
     let (workspace, kept) = match workspace_root(&host) {

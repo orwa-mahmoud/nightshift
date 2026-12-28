@@ -4,7 +4,7 @@ use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::character::Applied;
 use nightshift_domain::chat::{self as domain, Purpose, State};
 
-use super::{folder_for, now, token, Chat, ChatError, Live, Stored, Summary};
+use super::{folder_for, token, Chat, ChatError, Live, Stored, Summary};
 use crate::app::projects;
 
 /// How much of the first message becomes the conversation's title.
@@ -145,7 +145,7 @@ impl Chat {
         };
         let summary = Summary {
             shift_id,
-            id: nightshift_infra::ids::uuid().map_err(ChatError::Store)?,
+            id: crate::record::ids::uuid().map_err(ChatError::Store)?,
             host: seat.host.clone(),
             connection: seat.connection.clone(),
             model: seat.model.clone(),
@@ -154,7 +154,7 @@ impl Chat {
             project_id: project,
             title: starting_title(purpose, name.as_deref()),
             state: State::Idle,
-            created_at: now(),
+            created_at: crate::system::clock::utc_millis(),
             character: Applied::default(),
             ask_before: crate::app::settings::ask_before(&self.person_settings()?),
             skills: Vec::new(),

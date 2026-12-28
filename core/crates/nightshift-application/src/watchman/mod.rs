@@ -19,13 +19,17 @@ mod standing_down;
 mod start;
 mod watched;
 
+use crate::system::process::Run as _;
 use std::path::Path;
 
+use crate::crew::coordinator;
+use crate::installed::installs;
+use crate::shift::idle;
+use crate::shift::shift_end::rule;
+use crate::shift::watch;
+use crate::shift::watch::Install;
 pub(crate) use cursor::session_ended;
 pub(crate) use ending::worker_ended;
-use nightshift_infra::shift_end::rule;
-use nightshift_infra::watch::Install;
-use nightshift_infra::{coordinator, idle, installs, watch};
 use revival::{pause, revive, switch_coordinator};
 pub use start::run;
 pub(crate) use start::shipped;
@@ -91,7 +95,7 @@ fn watch_loop(w: &mut Watch, h: &mut dyn WatchHost) -> u8 {
         gone_since: None,
         outage: None,
     };
-    let mut immediate = std::env::var("NIGHTSHIFT_WATCH_IMMEDIATE").as_deref() == Ok("1");
+    let mut immediate = crate::system::env::var("NIGHTSHIFT_WATCH_IMMEDIATE").as_deref() == Ok("1");
     loop {
         if immediate {
             immediate = false;
@@ -115,8 +119,8 @@ fn watch_loop(w: &mut Watch, h: &mut dyn WatchHost) -> u8 {
 
 /// Re-run the watchman from another plugin copy's binary, replacing this process's work.
 fn reexec(w: &Watch, root: &Path) -> Option<u8> {
-    let program = nightshift_infra::plugin::core_exe(root)?;
-    let mut cmd = std::process::Command::new(&program);
+    let program = crate::installed::plugin::core_exe(root)?;
+    let mut cmd = crate::system::process::Command::new(&program);
     cmd.args(["watchman", "--host", w.host, "--project"])
         .arg(&w.project)
         .args(["--max-wakes", &w.max_wakes.to_string()])
@@ -131,7 +135,7 @@ fn reexec(w: &Watch, root: &Path) -> Option<u8> {
     if let Some(agent) = &w.given.agent {
         cmd.args(["--agent", agent]);
     }
-    if let Err(e) = std::fs::remove_file(&w.pidfile) {
+    if let Err(e) = crate::system::fs::remove_file(&w.pidfile) {
         eprintln!("nightshift: {} was not released: {e}", w.pidfile.display());
     }
     match cmd.status() {
@@ -152,8 +156,8 @@ fn bring_core(w: &Watch) -> bool {
     let Some(root) = installs::lacks_core(w.host) else {
         return true;
     };
-    let version = nightshift_infra::plugin::version(&root, Some(w.host));
-    match nightshift_infra::core_fetch::install(&root) {
+    let version = crate::installed::plugin::version(&root, Some(w.host));
+    match crate::installed::core_fetch::install(&root) {
         Ok(()) => {
             w.log(&format!(
                 "watchman: the plugin was updated to {version}, and the core it needs is installed"
@@ -192,7 +196,7 @@ fn settle(w: &Watch, pace: &mut Pace) -> Result<(), Option<u8>> {
             Err(None)
         }
         Install::StandDown { reason, message } => {
-            let cmd = nightshift_infra::watchman_start::command(&w.site, Some(&w.root));
+            let cmd = crate::shift::watchman_start::command(&w.site, Some(&w.root));
             let code = if reason == "hooks-unusable" {
                 "install-mismatch"
             } else {
@@ -393,7 +397,7 @@ fn stand_by(w: &Watch, pace: &mut Pace, verdict: &str, detail: String) -> Wake {
             pace.down_notified = false;
         }
         "silent" => {
-            pace.seen_running = Some(nightshift_infra::clock::epoch_now());
+            pace.seen_running = Some(crate::system::clock::epoch_now());
             pace.standby(
                 w,
                 "silent",
@@ -439,11 +443,9 @@ fn stand_by(w: &Watch, pace: &mut Pace, verdict: &str, detail: String) -> Wake {
                 pause(w, "usage limit");
             }
             let far = pace.limit_far_reset.unwrap_or(0);
-            let when = nightshift_infra::clock::local_time(
-                far,
-                nightshift_infra::clock::Precision::Minute,
-            )
-            .unwrap_or_default();
+            let when =
+                crate::system::clock::local_time(far, crate::system::clock::Precision::Minute)
+                    .unwrap_or_default();
             pace.standby(w, "limit-far", "usage-limit", &format!("the usage limit resets {when}, more than {}h away (watchLimitMaxWaitHours) — not reviving; standing by for the owner", coordinator::max_wait_hours(&w.site)), &far.to_string());
         }
         "unavailable" => pace.standby(

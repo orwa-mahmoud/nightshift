@@ -6,9 +6,9 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::support::Fixture;
-use nightshift_infra::decisions::ParkNotice;
-use nightshift_infra::rules_loader::{load, Strictness};
-use nightshift_infra::site::Site;
+use nightshift_application::project::site::Site;
+use nightshift_application::record::decisions::ParkNotice;
+use nightshift_application::rules::rules_loader::{load, Strictness};
 use regex::Regex;
 
 fn normal(text: &str) -> String {

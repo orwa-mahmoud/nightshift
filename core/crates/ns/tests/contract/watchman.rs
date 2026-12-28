@@ -242,7 +242,7 @@ fn an_agent_brought_back_to_a_done_shift_is_told_what_is_missing_and_the_shift_e
         site(&f, host, TICKED);
         f.file("receipts/1.md", "# 1.\n\nShipped the one item.\n");
         // Its last tool call was long enough ago for every host to call the session gone.
-        let last = nightshift_infra::clock::epoch_now() - 3_600;
+        let last = nightshift_application::system::clock::epoch_now() - 3_600;
         f.file(".shift-pulse", &format!("{last} - - 0 -\n"));
         // It writes the page only when its order names it, as an agent that sees every item done does.
         for (name, body) in [
@@ -277,7 +277,7 @@ fn a_shift_whose_agent_runs_no_hooks_keeps_its_watchman_after_failed_tries() {
     // No hook ran, so no conversation is recorded: only the launch says whose shift it is.
     std::fs::remove_file(f.project.join(".nightshift/.shift-session")).expect("no session");
     f.file("worker-result", "host=codex\nexit=0\n");
-    let last = nightshift_infra::clock::epoch_now() - 3_600;
+    let last = nightshift_application::system::clock::epoch_now() - 3_600;
     f.file(".shift-pulse", &format!("{last} - - 0 -\n"));
     let args = ["--agent", "bash <project>/fail.sh", "--max-wakes", "2"];
     let (_, err, _) = native_watchman(&f, &call("codex", &args));
@@ -329,7 +329,7 @@ fn a_rule_changed_while_the_watch_runs_holds_from_its_next_look() {
 fn the_time_a_dead_session_lay_there_is_not_work() {
     let f = Fixture::new("watch-gap");
     site(&f, "claude", OPEN);
-    let last = nightshift_infra::clock::epoch_now() - 3_600;
+    let last = nightshift_application::system::clock::epoch_now() - 3_600;
     f.file(".shift-pulse", &format!("{last} - - 0 -\n"));
     // Two rounds fail to bring it back: the gap is one, from its last tool call on.
     let args = ["--agent", "bash <project>/fail.sh", "--max-wakes", "2"];

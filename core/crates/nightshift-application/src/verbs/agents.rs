@@ -7,22 +7,23 @@
 //! that plan's shift and who works every item that names nobody, and sets them the same way. Exit 0
 //! done, 1 usage or not written, 2 refused.
 
+use crate::system::fs::OnDisk as _;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
+use crate::crew::cast;
+use crate::host::hosts::{known, worker_name_ok};
+use crate::project::site::Site;
+use crate::project::state_dir::is_plain_file;
+use crate::project::workspace::{no_records, records_folder, workspace_root};
+use crate::rules::rule_change;
+use crate::system::lock::{PidLock, SHORT_WAIT};
 use nightshift_domain::assignment::{Assignment, Unreadable};
 use nightshift_domain::assignment_places::Place;
 use nightshift_domain::plan_edit::{self, Edit, Refused};
 use nightshift_domain::team::{Builders, Change, Misworded};
 use nightshift_domain::worker_seats::{self, Role};
 use nightshift_domain::{plan_records, punch};
-use nightshift_infra::cast;
-use nightshift_infra::hosts::{known, worker_name_ok};
-use nightshift_infra::lock::{PidLock, SHORT_WAIT};
-use nightshift_infra::rule_change;
-use nightshift_infra::site::Site;
-use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::workspace::{no_records, records_folder, workspace_root};
 use serde_json::{Map, Value};
 
 const ROLES: [&str; 3] = [
@@ -160,7 +161,7 @@ fn dispatch(a: &Args) -> Result<String, Die> {
     let project = a.project.clone().unwrap_or_else(super::host_project);
     let workspace = workspace_root(&project).map_err(|e| die(1, e.to_string()))?;
     let ns = records_folder(&workspace);
-    if !ns.is_dir() || ns.is_symlink() {
+    if !ns.holds_folder() || ns.is_link() {
         return Err(die(
             1,
             format!("{} — run Setup first", no_records(&workspace)),
@@ -254,7 +255,7 @@ fn set_role(site: &Site, a: &Args) -> Result<String, Die> {
     if let Err(e) = nightshift_domain::rules::scan(&next) {
         return Err(die(1, format!("rules.json would not load: {e}")));
     }
-    nightshift_infra::write::replace(&rules, &next)
+    crate::system::write::replace(&rules, &next)
         .map_err(|_| die(1, "could not write rules.json"))?;
     Ok(format!(
         "ok role {} host {host} model {model} effort {effort}\n",
@@ -343,10 +344,10 @@ fn item_file(site: &Site, a: &Args) -> Result<PathBuf, Die> {
         return Err(die(1, "pass --plan or --shift, not both"));
     }
     if !a.plan.is_empty() {
-        if nightshift_infra::plans::root(site).is_none() {
+        if crate::planning::plans::root(site).is_none() {
             return Err(die(2, "this project keeps its plans in an older layout; preview the move with ns migrate-state, then make it with --apply"));
         }
-        return nightshift_infra::plans::named(site, &a.plan)
+        return crate::planning::plans::named(site, &a.plan)
             .map(|plan| plan.list(site))
             .map_err(|why| die(2, why));
     }
@@ -375,7 +376,7 @@ fn item(site: &Site, a: &Args) -> Result<String, Die> {
         return Err(die(1, "the id is letters and digits"));
     }
     let read = || {
-        nightshift_infra::punch_file::read(&file)
+        crate::shift::punch_file::read(&file)
             .map_err(|e| die(1, format!("could not read {}: {e}", file.display())))
     };
     let no_item = |text: &str| die(2, punch::no_item(text, &a.item));
@@ -398,7 +399,7 @@ fn item(site: &Site, a: &Args) -> Result<String, Die> {
     let _held = site_lock(site)?;
     let text = read()?;
     let next = worker_seats::rewrite(&text, &a.item, &set).ok_or_else(|| no_item(&text))?;
-    nightshift_infra::punch_file::change(&file, &text, &next)
+    crate::shift::punch_file::change(&file, &text, &next)
         .map_err(|_| die(1, "could not write the item"))?;
     let specs = worker_seats::read(&next, &a.item).ok_or_else(|| no_item(&next))?;
     Ok(format!(
@@ -550,7 +551,7 @@ fn plan_report(text: &str) -> String {
 fn plan(site: &Site, a: &Args) -> Result<String, Die> {
     let file = item_file(site, a)?;
     let unread = |_| die(1, "could not read the plan");
-    let text = nightshift_infra::punch_file::read(&file).map_err(unread)?;
+    let text = crate::shift::punch_file::read(&file).map_err(unread)?;
     if a.seats.is_empty() && !a.shift_flags() {
         return Ok(plan_report(&text));
     }
@@ -562,7 +563,7 @@ fn plan(site: &Site, a: &Args) -> Result<String, Die> {
         .collect::<Result<Vec<_>, Die>>()?;
     let change = shift_change(site, &there, a)?;
     let _held = site_lock(site)?;
-    let before = nightshift_infra::punch_file::read(&file).map_err(unread)?;
+    let before = crate::shift::punch_file::read(&file).map_err(unread)?;
     let mut text = before.clone();
     let refused = |why: Refused| match why {
         Refused::NoItem => die(2, "the plan has no such item"),
@@ -574,7 +575,7 @@ fn plan(site: &Site, a: &Args) -> Result<String, Die> {
     if !set.is_empty() {
         text = plan_edit::apply(&text, &Edit::Roles { set }).map_err(refused)?;
     }
-    nightshift_infra::punch_file::change(&file, &before, &text)
+    crate::shift::punch_file::change(&file, &before, &text)
         .map_err(|_| die(1, "could not write the plan"))?;
     Ok(format!("ok plan {}\n{}", a.plan, plan_report(&text)))
 }

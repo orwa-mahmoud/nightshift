@@ -24,7 +24,8 @@ fn end_quietly_when_the_reader_is_gone() {
 
 fn main() -> ExitCode {
     end_quietly_when_the_reader_is_gone();
-    nightshift_application::keep_own_handles();
+    nightshift_infra::keep_own_handles();
+    nightshift_application::connect(nightshift_infra::adapters());
     let mut args = std::env::args().skip(1);
     let Some(verb) = args.next() else {
         eprintln!("ns: name a verb; ns help lists them");

@@ -4,13 +4,10 @@
 
 use std::sync::LazyLock;
 
+use crate::words::is_space;
 use regex::Regex;
 
 use crate::punch;
-
-fn space(c: char) -> bool {
-    matches!(c, ' ' | '\t' | '\n' | '\r' | '\u{b}' | '\u{c}')
-}
 
 /// `text` cut to `max` characters, its last three made `...`.
 #[must_use]
@@ -50,11 +47,11 @@ pub fn open_title(punch_text: &str) -> String {
         let mut c = rest.chars();
         if matches!(c.next(), Some(' ' | 'x' | 'X' | '-')) {
             if let Some(after) = c.as_str().strip_prefix(']') {
-                t = after.trim_start_matches(space);
+                t = after.trim_start_matches(is_space);
             }
         }
     }
-    t.replace("**", "").trim_end_matches(space).to_owned()
+    t.replace("**", "").trim_end_matches(is_space).to_owned()
 }
 
 /// The last `max` entries of a log of `- ` bullets, bold removed, long ones shortened; filing
@@ -65,7 +62,7 @@ pub fn entry_titles(text: &str, max: usize) -> Vec<String> {
         .lines()
         .filter(|l| !l.starts_with("Filed:") && !l.starts_with("- Filed:"))
         .filter_map(|l| l.strip_prefix("- "))
-        .map(|l| shorten(l.replace("**", "").trim_end_matches(space), 100))
+        .map(|l| shorten(l.replace("**", "").trim_end_matches(is_space), 100))
         .collect();
     last(lines, max)
 }
@@ -93,12 +90,12 @@ const STATES: [&str; 5] = ["candidate", "building", "shipped", "rejected", "park
 pub fn opportunity_counts(text: Option<&str>) -> String {
     let mut counts = [0usize; 5];
     for line in uncommented(text.unwrap_or_default()) {
-        let Some(rest) = line.trim_start_matches(space).strip_prefix("Status:") else {
+        let Some(rest) = line.trim_start_matches(is_space).strip_prefix("Status:") else {
             continue;
         };
-        let word = rest.trim_start_matches(space);
+        let word = rest.trim_start_matches(is_space);
         let word: String = word
-            .split(space)
+            .split(is_space)
             .next()
             .unwrap_or_default()
             .chars()
@@ -124,18 +121,20 @@ pub fn building(text: &str) -> Vec<(String, String)> {
     let (mut out, mut title, mut on, mut found) = (Vec::new(), String::new(), false, false);
     for line in uncommented(text) {
         let hashes = line.bytes().take_while(|b| *b == b'#').count();
-        if hashes >= 2 && line[hashes..].starts_with(space) {
+        if hashes >= 2 && line[hashes..].starts_with(is_space) {
             if found {
                 break;
             }
-            title = line[hashes..].trim_start_matches(space).replace("**", "");
+            title = line[hashes..]
+                .trim_start_matches(is_space)
+                .replace("**", "");
             on = false;
             continue;
         }
-        let trimmed = line.trim_start_matches(space);
+        let trimmed = line.trim_start_matches(is_space);
         if trimmed
             .strip_prefix("Status:")
-            .is_some_and(|r| r.trim_start_matches(space).starts_with("building"))
+            .is_some_and(|r| r.trim_start_matches(is_space).starts_with("building"))
         {
             on = true;
             found = true;
@@ -158,7 +157,7 @@ fn step_field(trimmed: &str) -> Option<(String, String)> {
             let rest = trimmed.strip_prefix(key)?.strip_prefix(':')?;
             Some((
                 key.to_lowercase(),
-                rest.trim_start_matches(space).to_owned(),
+                rest.trim_start_matches(is_space).to_owned(),
             ))
         })
 }
@@ -232,7 +231,7 @@ pub fn deadline_remaining(raw: &str, now: i64) -> Option<String> {
 #[must_use]
 pub fn parked_line(first: &str) -> Option<String> {
     let line = first.strip_prefix("- ").unwrap_or(first).replace("**", "");
-    let line = line.trim_end_matches(space);
+    let line = line.trim_end_matches(is_space);
     (!line.is_empty()).then(|| shorten(line, 100))
 }
 

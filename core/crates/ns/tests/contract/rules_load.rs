@@ -6,8 +6,8 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::support::Fixture;
-use nightshift_infra::rules_loader::{load, NoNotice, Strictness};
-use nightshift_infra::site::Site;
+use nightshift_application::project::site::Site;
+use nightshift_application::rules::rules_loader::{load, NoNotice, Strictness};
 
 fn shell(project: &Path, run: Option<&str>, call: &str) -> String {
     let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");

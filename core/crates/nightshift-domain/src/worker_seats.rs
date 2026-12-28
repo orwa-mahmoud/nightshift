@@ -226,7 +226,7 @@ pub fn read(text: &str, id: &str) -> Option<[String; 3]> {
     let (start, end) = span(&lines, id)?;
     let mut specs: [String; 3] = Default::default();
     for line in &lines[start + 1..=end] {
-        let line = line.strip_suffix('\r').unwrap_or(line);
+        let line = crate::line_ends::bare(line);
         if let Some((role, spec)) = Role::of(line) {
             spec.clone_into(&mut specs[role as usize]);
         }
@@ -258,7 +258,7 @@ pub fn rewrite(text: &str, id: &str, set: &[(Role, Option<String>)]) -> Option<S
     let has = |role: Role| {
         bare[start + 1..=end]
             .iter()
-            .any(|l| Role::of(l.strip_suffix('\r').unwrap_or(l)).is_some_and(|(r, _)| r == role))
+            .any(|l| Role::of(crate::line_ends::bare(l)).is_some_and(|(r, _)| r == role))
     };
     let mut out = String::new();
     // A new line stands in as the item's others do, and ends as the item's own does.
@@ -318,7 +318,7 @@ fn write_seat(
     end: usize,
     set: &[(Role, Option<String>)],
 ) {
-    let t = bare.strip_suffix('\r').unwrap_or(bare);
+    let t = crate::line_ends::bare(bare);
     let next = (i > start && i <= end)
         .then(|| Role::of(t))
         .flatten()

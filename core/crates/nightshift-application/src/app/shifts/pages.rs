@@ -2,10 +2,11 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::project::site::Site;
+use crate::receipt::receipts_index;
+use crate::receipt::receipts_index::TIMELINE_FILE;
+use crate::record::record_files;
 use nightshift_domain::byte_range::{self, Asked, Part};
-use nightshift_infra::receipts_index::TIMELINE_FILE;
-use nightshift_infra::site::Site;
-use nightshift_infra::{receipts_index, record_files};
 
 use super::one;
 use super::papers::{ReceiptLink, RECEIPT_SUFFIX};
@@ -74,7 +75,7 @@ fn type_in(table: &str, path: &str) -> Option<&'static str> {
 /// the one drawn before, is the one to show, as for a shift in the archive.
 fn timeline_now(project: &Path, shift_id: &str, file: &Path) -> Option<String> {
     let site = Site::open(project, Some(shift_id.to_owned())).ok()?;
-    let is_its_own = nightshift_infra::receipts::dir(&site).join(TIMELINE_FILE) == file;
+    let is_its_own = crate::receipt::receipts::dir(&site).join(TIMELINE_FILE) == file;
     is_its_own
         .then(|| receipts_index::timeline_now(&site))
         .flatten()

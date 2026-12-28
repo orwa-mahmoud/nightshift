@@ -2,18 +2,18 @@
 //! project.
 //!
 //! While a shift it reaches is armed, the change needs the owner's request: what counts as one,
-//! and what it cannot prove, is [`nightshift_infra::owner_request`]'s. With no shift armed the
+//! and what it cannot prove, is [`crate::rules::owner_request`]'s. With no shift armed the
 //! command writes the rule as an edit of the file would. A plan that waits reaches no shift. Exit 0
 //! set, 1 usage or refused.
 
 use std::path::{Path, PathBuf};
 
+use crate::project::site::Site;
+use crate::project::workspace::workspace_root;
+use crate::rules::owner_request;
+use crate::rules::rule_change::{self, shown, Changed, Scope};
+use crate::rules::settings_view::{self, Place};
 use nightshift_domain::owner_request::{self as domain, Change, Proposal};
-use nightshift_infra::owner_request;
-use nightshift_infra::rule_change::{self, shown, Changed, Scope};
-use nightshift_infra::settings_view::{self, Place};
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
 
 const USAGE: &str = include_str!("../../usage/set-rule.txt");
 /// What the log says of a change made while nothing it reaches was armed.

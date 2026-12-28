@@ -1,11 +1,12 @@
 //! What runs from the worktrees of a project's shifts, and shutting one program down.
 
+use crate::system::fs::OnDisk as _;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 
-use nightshift_infra::project_disk;
-use nightshift_infra::running_programs::{self, Address, Ended, Kind, Running};
-use nightshift_infra::site::Site;
+use crate::checkout::project_disk;
+use crate::host::running_programs::{self, Address, Ended, Kind, Running};
+use crate::project::site::Site;
 use serde_json::{json, Value};
 
 use super::contract::value;
@@ -30,7 +31,7 @@ pub(super) fn all(path: &Path) -> Result<Vec<At>, String> {
         .map_err(|e| format!("the records of {} cannot be read: {e}", path.display()))?;
     let mut trees = project_disk::named_worktrees(&site)
         .map_err(|e| format!("the worktrees of {} cannot be read: {e}", path.display()))?;
-    trees.retain(|tree| tree.shown.is_dir());
+    trees.retain(|tree| tree.shown.holds_folder());
     trees.sort_by(|a, b| a.shown.cmp(&b.shown));
     trees.dedup_by(|a, b| a.shown == b.shown);
     let folders: Vec<PathBuf> = trees.iter().map(|tree| tree.shown.clone()).collect();

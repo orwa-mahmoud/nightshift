@@ -7,9 +7,9 @@ use serde_json::{json, Map, Value};
 
 use nightshift_application::app::contract::{error, path_match, status, value};
 use nightshift_application::app::schedules::{self, ScheduleError, Summary};
+use nightshift_application::system::clock::changed_at;
 use nightshift_domain::calendar::utc_text;
 use nightshift_domain::scheduled::Start;
-use nightshift_infra::clock::changed_at;
 
 use super::{internal, no_copy, Call};
 use crate::{Answer, Shared};

@@ -3,9 +3,9 @@
 //! compared as a placeholder.
 
 use crate::support::{lib_shell_on, Fixture};
+use nightshift_application::host::usage;
+use nightshift_application::project::site::Site;
 use nightshift_domain::usage::{span_hosts, Reading};
-use nightshift_infra::site::Site;
-use nightshift_infra::usage;
 use regex::Regex;
 
 fn file(site: &Fixture, name: &str) -> String {

@@ -216,7 +216,7 @@ impl LayoutTable {
         let mut paths = HashMap::new();
         let mut parent_keys = HashSet::new();
         for (index, line) in text.lines().enumerate() {
-            let line = line.strip_suffix('\r').unwrap_or(line);
+            let line = crate::line_ends::bare(line);
             if line.is_empty() || line.starts_with('#') {
                 continue;
             }
@@ -295,7 +295,7 @@ pub trait StateView {
 #[must_use]
 pub fn layout_version(view: &dyn StateView) -> u32 {
     let line = view.state_version_line().unwrap_or_default();
-    let line = line.strip_suffix('\r').unwrap_or(&line);
+    let line = crate::line_ends::bare(&line);
     let well_formed = !line.is_empty()
         && line.bytes().all(|b| b.is_ascii_digit())
         && !(line.len() > 1 && line.starts_with('0'))
@@ -430,13 +430,11 @@ impl Layout<'_> {
         let rel = format!("{dir}/{}", shift_tail(record).unwrap_or(record));
         let text = self.view.read_text(&rel)?;
         let prefix = format!("{field}=");
-        text.lines()
-            .map(|line| line.strip_suffix('\r').unwrap_or(line))
-            .find_map(|line| {
-                line.strip_prefix(&prefix)
-                    .filter(|v| !v.is_empty())
-                    .map(str::to_owned)
-            })
+        text.lines().map(crate::line_ends::bare).find_map(|line| {
+            line.strip_prefix(&prefix)
+                .filter(|v| !v.is_empty())
+                .map(str::to_owned)
+        })
     }
 
     /// The path of `key` relative to the state folder, `instance` filling a family's `*`.

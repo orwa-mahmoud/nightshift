@@ -2,15 +2,17 @@
 
 use std::fmt::Write as _;
 
+use crate::crew::cast;
+use crate::crew::worker;
+use crate::host::hosts::{names, no_host};
+use crate::system::process::on_path;
 use nightshift_domain::agent_identity::Config;
-use nightshift_infra::hosts::{names, no_host, on_path};
-use nightshift_infra::{cast, worker};
 use serde_json::{json, Value};
 
 use crate::at_once;
 use crate::host_registry::report;
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
+use crate::project::site::Site;
+use crate::project::workspace::workspace_root;
 
 const USAGE: &str = include_str!("../../usage/hosts.txt");
 
@@ -18,13 +20,13 @@ const USAGE: &str = include_str!("../../usage/hosts.txt");
 /// models, what the host offers and the Nightshift copy in it.
 fn facts(host: &str, config: &Config) -> Option<Value> {
     let mut facts = report(host, config, false)?;
-    let found = nightshift_infra::installs::integration(host);
+    let found = crate::installed::installs::integration(host);
     facts["plugin"] = json!({
         "state": found.key(),
         "root": found.root().map(|r| r.display().to_string()),
         "version": found
             .root()
-            .map(|r| nightshift_infra::plugin::version(r, Some(host)))
+            .map(|r| crate::installed::plugin::version(r, Some(host)))
             .filter(|v| v != "unknown"),
     });
     Some(facts)
@@ -128,7 +130,7 @@ const OFFERS: [(&str, &str); 3] = [
 pub fn run(args: &[String]) -> u8 {
     let json = args.iter().any(|a| a == "--json");
     let named: Vec<&String> = args.iter().filter(|a| *a != "--json").collect();
-    let config = nightshift_infra::agents_config::read_or_empty();
+    let config = crate::crew::agents_config::read_or_empty();
     if let Some(first) = named.first() {
         if matches!(first.as_str(), "-h" | "--help") {
             print!("{USAGE}");

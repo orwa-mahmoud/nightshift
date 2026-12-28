@@ -5,10 +5,12 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use nightshift_application::crew::agents;
+use nightshift_application::project::site::Site;
+use nightshift_application::receipt::computer_use;
+use nightshift_application::system::process;
 use nightshift_domain::leaving::Why;
 use nightshift_domain::shift_timeline::Kind;
-use nightshift_infra::site::Site;
-use nightshift_infra::{agents, computer_use, process};
 
 use crate::support::{execute, sleeper, Fixture};
 

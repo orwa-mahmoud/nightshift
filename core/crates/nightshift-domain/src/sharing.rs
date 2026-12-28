@@ -6,8 +6,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use sha2::{Digest, Sha256};
-
 use crate::layout::STATE_FOLDER;
 
 /// The line that opens Nightshift's own block in the records folder's `.gitignore`.
@@ -231,10 +229,7 @@ pub fn inside_path(raw: &str, records: &str) -> Result<String, String> {
 /// block without its closing line, as a merge can leave one, ends at the first empty line: what
 /// follows is the person's.
 fn lines_of(text: &str) -> Vec<(&str, bool)> {
-    let lines: Vec<&str> = text
-        .lines()
-        .map(|line| line.strip_suffix('\r').unwrap_or(line))
-        .collect();
+    let lines: Vec<&str> = text.lines().map(crate::line_ends::bare).collect();
     let mut out = Vec::with_capacity(lines.len());
     let mut until = 0;
     for (at, line) in lines.iter().enumerate() {
@@ -636,18 +631,6 @@ pub fn links(text: &str) -> Vec<String> {
         }
     }
     out
-}
-
-/// The revision of a file's content: its SHA-256, in hex.
-#[must_use]
-pub fn revision(bytes: &[u8]) -> String {
-    use std::fmt::Write as _;
-    Sha256::digest(bytes)
-        .iter()
-        .fold(String::new(), |mut s, b| {
-            put!(s, "{b:02x}");
-            s
-        })
 }
 
 /// The revisions the person accepted, by path, from the room's record: `revision<TAB>path` lines.

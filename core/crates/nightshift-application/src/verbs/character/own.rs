@@ -6,11 +6,11 @@ use std::sync::Arc;
 
 use serde_json::{json, Map, Value};
 
+use crate::host::hosts;
+use crate::system::app_store::AppStore;
 use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::assignment::{skill_words, Assignment, Chosen, Switch, Unreadable};
 use nightshift_domain::character::{Character, CharacterSkill};
-use nightshift_infra::app_store::AppStore;
-use nightshift_infra::hosts;
 
 use crate::app::characters::{self, CharacterError};
 use crate::app::settings;

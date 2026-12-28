@@ -1,6 +1,8 @@
 //! Running a conversation's agent: launching its process, its hooks, what happens when it exits, and its questions to the person and their answers.
 
-use nightshift_infra::{hosts, installs, owner_request};
+use crate::host::hosts;
+use crate::installed::installs;
+use crate::rules::owner_request;
 
 use std::sync::mpsc;
 
@@ -77,7 +79,7 @@ impl Chat {
         }
         // The agent reads what the person attaches from the conversation's own folder.
         let attachments = self.attachments_folder(id);
-        std::fs::create_dir_all(&attachments).map_err(|e| {
+        crate::system::fs::create_dir_all(&attachments).map_err(|e| {
             fail(format!(
                 "the conversation's attachments folder {} could not be made: {e}",
                 attachments.display()
@@ -283,7 +285,7 @@ impl Chat {
 
     /// Put an ask to the person and wait for their answer.
     pub(super) fn ask(&self, id: &str, tool: &str, input: Value) -> Answer {
-        let Ok(request) = nightshift_infra::ids::uuid() else {
+        let Ok(request) = crate::record::ids::uuid() else {
             return Answer::Deny("The question could not be asked.".into());
         };
         let (tx, rx) = mpsc::channel();

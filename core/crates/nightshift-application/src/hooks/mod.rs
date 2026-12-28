@@ -12,15 +12,22 @@ mod session_end;
 mod session_start;
 mod subagent_stop;
 
+use crate::system::fs::OnDisk as _;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use crate::host::hook_io::{self, HookInput};
+use crate::host::hooks_seen;
+use crate::host::host_adapter::{self, HostAdapter};
+use crate::host::hosts;
+use crate::host::open_calls;
+use crate::host::turn;
+use crate::installed::plugin;
+use crate::project::site::Site;
+use crate::project::state_dir;
+use crate::project::workspace;
+use crate::project::workspace::WorkspaceError;
 use nightshift_domain::state_kind::StateKind;
-use nightshift_infra::hook_io::{self, HookInput};
-use nightshift_infra::host_adapter::{self, HostAdapter};
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::WorkspaceError;
-use nightshift_infra::{hooks_seen, hosts, open_calls, plugin, state_dir, turn, workspace};
 
 /// What a hook runs with: its host, the payload it read and the plugin copy answering.
 pub struct Hook {
@@ -94,7 +101,7 @@ impl Hook {
             .and_then(|()| out.flush())
             .is_err()
         {
-            std::process::exit(0);
+            crate::system::env::exit(0);
         }
     }
 }
@@ -123,7 +130,7 @@ fn word_ok(word: &str, extra: &[u8]) -> bool {
 
 /// Whether a revival worker runs this hook: it always reads on.
 pub fn revival() -> bool {
-    std::env::var("NIGHTSHIFT_REVIVAL").as_deref() == Ok("1")
+    crate::system::env::var("NIGHTSHIFT_REVIVAL").as_deref() == Ok("1")
 }
 
 /// The fast path every hook shares. Hosts fire every registered hook on every event; when the host
@@ -137,7 +144,7 @@ fn cold(host: &str, stop: bool) -> bool {
     let named = hosts::field(host, "PROJECT_ENV")
         .unwrap_or_default()
         .split_whitespace()
-        .find_map(|n| std::env::var(n).ok().filter(|v| !v.is_empty()));
+        .find_map(|n| crate::system::env::var(n).ok().filter(|v| !v.is_empty()));
     let Some(dir) = named else {
         return false;
     };
@@ -154,14 +161,14 @@ fn cold(host: &str, stop: bool) -> bool {
     if stop {
         return true;
     }
-    !site.path("plan-room").is_some_and(|p| p.is_file())
+    !site.path("plan-room").is_some_and(|p| p.holds_file())
 }
 
 /// Whether the workspace has a live shift, or an open plan room, which holds whether or not a
 /// shift is armed: the check every hook makes once the workspace is known.
 pub fn live_or_planning(workspace: &Path) -> bool {
     Site::open(workspace, crate::verbs::named_shift())
-        .is_ok_and(|site| site.path("plan-room").is_some_and(|p| p.is_file()) || site.is_live())
+        .is_ok_and(|site| site.path("plan-room").is_some_and(|p| p.holds_file()) || site.is_live())
 }
 
 /// `ns hook <host> <hook> [payload]`.
@@ -286,12 +293,9 @@ pub fn note_copy(hook: &Hook, site: &Site) {
     let Some(root) = &hook.plugin_root else {
         return;
     };
-    if let Err(e) = nightshift_infra::shift_records::note_hook_copy(
-        site,
-        hook.host,
-        &hook.input.session_id,
-        root,
-    ) {
+    if let Err(e) =
+        crate::shift::shift_records::note_hook_copy(site, hook.host, &hook.input.session_id, root)
+    {
         eprintln!("nightshift: the hook-copies record was not written: {e}");
     }
 }
@@ -299,7 +303,7 @@ pub fn note_copy(hook: &Hook, site: &Site) {
 /// Keep what the owner wrote, which the hook `name` was handed, as the proof of a change of an
 /// armed shift they may ask for.
 pub fn hear(hook: &Hook, site: &Site, name: &str, said: &str) {
-    use nightshift_infra::owner_request;
+    use crate::rules::owner_request;
     if site.path("owner-requests").is_none() {
         return;
     }
@@ -314,28 +318,28 @@ pub fn hear(hook: &Hook, site: &Site, name: &str, said: &str) {
 
 /// What the ownership protocol knows about this hook call: the host, the conversation, its
 /// process where the host vouches for its ancestry, and a revival's nonce and generation.
-pub fn caller(hook: &Hook, site: &Site) -> nightshift_infra::ownership::Caller {
+pub fn caller(hook: &Hook, site: &Site) -> crate::host::ownership::Caller {
     let vouches = hosts::field(hook.host, "VOUCHES_ANCESTRY").as_deref() == Some("1");
     let (pid, start) = if vouches {
-        nightshift_infra::ownership::host_process(site, hook.host, revival())
+        crate::host::ownership::host_process(site, hook.host, revival())
     } else {
         (String::new(), String::new())
     };
-    nightshift_infra::ownership::Caller {
+    crate::host::ownership::Caller {
         host: hook.host.to_owned(),
         session: hook.input.session_id.clone(),
         transcript: hook.input.transcript.clone(),
         pid,
         start,
-        nonce: std::env::var("NIGHTSHIFT_LEASE_NONCE").unwrap_or_default(),
-        generation: std::env::var("NIGHTSHIFT_LEASE_GENERATION").unwrap_or_default(),
+        nonce: crate::system::env::var("NIGHTSHIFT_LEASE_NONCE").unwrap_or_default(),
+        generation: crate::system::env::var("NIGHTSHIFT_LEASE_GENERATION").unwrap_or_default(),
         revival: revival(),
     }
 }
 
 /// Whether the call belongs to the shift of `site`: only its own conversation is held to its rules.
 pub fn on_shift(hook: &Hook, site: &Site, probe: bool) -> bool {
-    nightshift_infra::ownership::is_shifts_own(site, &caller(hook, site), probe)
+    crate::host::ownership::is_shifts_own(site, &caller(hook, site), probe)
 }
 
 /// Whether the host process that runs this hook is the one that works a shift of `site`, for a call
@@ -345,12 +349,13 @@ pub fn in_shifts_process(hook: &Hook, site: &Site) -> bool {
     if hosts::field(hook.host, "VOUCHES_ANCESTRY").as_deref() != Some("1") {
         return false;
     }
-    let Some(pid) = nightshift_infra::process::ancestor(hook.host, std::process::id()) else {
+    let Some(pid) = crate::system::process::ancestor(hook.host, crate::system::env::process_id())
+    else {
         return false;
     };
     std::iter::once(site.clone())
         .chain(site.each_shift())
-        .any(|one| nightshift_infra::ownership::is_shifts_process(&one, &pid))
+        .any(|one| crate::host::ownership::is_shifts_process(&one, &pid))
 }
 
 #[cfg(test)]

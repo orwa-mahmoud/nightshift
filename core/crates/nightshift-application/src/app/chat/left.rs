@@ -4,11 +4,11 @@
 //! beside this one may be in the middle of its turn. A turn is closed here only when neither its
 //! app nor that app's agents run any more, and only while that app still holds it.
 
-use nightshift_infra::agent_process::{agent_at_work, app_runs, this_app};
-use nightshift_infra::app_store::KeptEvent;
+use crate::crew::agent_process::{agent_at_work, app_runs, this_app};
+use crate::system::app_store::KeptEvent;
 use serde_json::Value;
 
-use super::{now, AppStore, Chat, ChatError, Event};
+use super::{Chat, ChatError, Event};
 
 /// Whether the turn of the last of `events` has ended.
 fn ended(events: &[KeptEvent]) -> bool {
@@ -99,7 +99,7 @@ impl Chat {
     /// on any more. Whether another app holds its turn still.
     fn follow(&self, id: &str) -> Result<bool, ChatError> {
         let holder = self
-            .with_store(AppStore::held_turns)?
+            .with_store(|store| store.held_turns())?
             .remove(id)
             .filter(|app| app != this_app());
         // Asked before the events are read: once nothing works on the turn, nothing more is kept.
@@ -134,7 +134,7 @@ impl Chat {
     /// Close the turn `app` left, unless another look did: its reply broke off.
     fn close(&self, id: &str, app: &str) -> Result<(), ChatError> {
         let events = self.with_store(|store| store.events(id, 0))?;
-        let at = now();
+        let at = crate::system::clock::utc_millis();
         let broke_off = Event::Interrupted {
             text: String::new(),
         };
@@ -168,7 +168,12 @@ impl Chat {
             l.stored.summary.clone()
         };
         // The other app's events never reached this one's screens: they read the conversation again.
-        self.publish(&summary, &Event::State(summary.state), None, &now());
+        self.publish(
+            &summary,
+            &Event::State(summary.state),
+            None,
+            &crate::system::clock::utc_millis(),
+        );
         Ok(())
     }
 }

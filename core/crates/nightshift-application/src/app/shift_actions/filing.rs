@@ -1,12 +1,13 @@
 //! Ending a shift for good: what it leaves open, what becomes of each part, and filing it.
 
+use crate::system::fs::OnDisk as _;
 use std::path::Path;
 
+use crate::checkout::worktree_release;
+use crate::host::running_programs::{self, Ended};
+use crate::project::site::Site;
 use nightshift_domain::item_closing::Closing;
 use nightshift_domain::shift_records::ShiftState;
-use nightshift_infra::running_programs::{self, Ended};
-use nightshift_infra::site::Site;
-use nightshift_infra::worktree_release;
 use serde_json::Value;
 
 use super::{args, object, Invalid};
@@ -190,10 +191,10 @@ pub fn leaves(project: &Path, shift: &Shift) -> Result<Option<Leaves>, String> {
     let site = Site::open(project, None)
         .map_err(|e| format!("the records of {} cannot be read: {e}", project.display()))?
         .for_shift(&shift.live_name);
-    let begun = nightshift_infra::archive_journal::of(&site, &shift.live_name).filter(|j| j.whole);
+    let begun = crate::filing::archive_journal::of(&site, &shift.live_name).filter(|j| j.whole);
     let id = crate::verbs::archive_receipts::filing_id(&site, true, begun.as_ref());
     let source = crate::verbs::archive_final::source_of(&site, &id, &shift.live_name);
-    let open = nightshift_infra::carry_forward::Shift {
+    let open = crate::filing::carry_forward::Shift {
         site: &site,
         id: &source,
         name: &shift.live_name,
@@ -252,7 +253,7 @@ fn settle_worktrees(
     }
     let site = Site::open(project, None)
         .map_err(|e| format!("the records of {} cannot be read: {e}", project.display()))?;
-    let trees = nightshift_infra::project_disk::named_worktrees(&site)
+    let trees = crate::checkout::project_disk::named_worktrees(&site)
         .map_err(|e| format!("the worktrees of {} cannot be read: {e}", project.display()))?;
     let own = |choice: &WorktreeChoice| {
         trees
@@ -288,7 +289,7 @@ fn discard_worktrees(project: &Path, choices: &[WorktreeChoice]) {
         let Some(approval) = &choice.approval else {
             continue;
         };
-        if !Path::new(&choice.path).is_dir() {
+        if !Path::new(&choice.path).holds_folder() {
             continue;
         }
         let gone =

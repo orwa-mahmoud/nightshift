@@ -2,9 +2,12 @@
 
 use std::path::Path;
 
-use nightshift_infra::branches::Branches;
-use nightshift_infra::site::Site;
-use nightshift_infra::{checkouts, git, shift_branch, work_target};
+use crate::checkout::branches::Branches;
+use crate::checkout::checkouts;
+use crate::checkout::git;
+use crate::checkout::work_target;
+use crate::project::site::Site;
+use crate::shift::shift_branch;
 
 use super::moving::worktree_ready;
 use super::occupied::{length_kept, not_applied, started_anew};

@@ -77,7 +77,7 @@ fn reopened_counts(reopened: &str) -> Counts {
     let mut ignored = Counts::default();
     for row in reopened.split_terminator('\n') {
         let f: Vec<&str> = row.split('\t').collect();
-        if f.len() == 2 && !f[0].is_empty() && f[0].bytes().all(|b| b.is_ascii_digit()) {
+        if f.len() == 2 && crate::words::is_digits(f[0]) {
             ignored.set(f[1], f[0].parse().unwrap_or(0));
         }
     }

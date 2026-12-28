@@ -1,15 +1,20 @@
 //! An agent's folder and its record: claimed for it, written, and gone on with.
 
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
 use std::fmt::Write as _;
-use std::fs;
 use std::path::Path;
 
+use crate::crew::agents;
+use crate::crew::cast;
+use crate::crew::resources;
+use crate::crew::worker;
+use crate::host::allowance;
+use crate::system::lock::PidLock;
 use nightshift_domain::agent_line;
 use nightshift_domain::layout::AGENT_RECORD;
 use nightshift_domain::leaving::Why;
 use nightshift_domain::shift_records::{agent_name, AgentRole};
-use nightshift_infra::lock::PidLock;
-use nightshift_infra::{agents, allowance, cast, resources, worker};
 
 use super::worktrees::remove;
 use super::{ok, Agent, AGENT_ROLE};
@@ -90,7 +95,7 @@ fn close_abandoned(h: &Agent, name: &str) -> Result<(), u8> {
         name,
         "ended without clocking out; the item is handed out again",
     ));
-    if nightshift_infra::shift_end::end(&site, "its process ended early") {
+    if crate::shift::shift_end::end(&site, "its process ended early") {
         return Ok(());
     }
     Err(crate::verbs::refuse(
@@ -109,7 +114,7 @@ fn write_record(h: &Agent) -> Result<(), u8> {
     let written = record
         .parent()
         .is_some_and(|d| fs::create_dir_all(d).is_ok())
-        && nightshift_infra::write::replace(&record, &text).is_ok();
+        && crate::system::write::replace(&record, &text).is_ok();
     if !written {
         h.undo();
         return Err(crate::verbs::refuse(
@@ -162,7 +167,7 @@ pub(super) fn claim(h: &mut Agent, legacy: &Path) -> Result<(), u8> {
             Some(&format!("put it there with `{back}`, then run this again")),
         ));
     }
-    let exists = |p: &Path| fs::symlink_metadata(p).is_ok();
+    let exists = |p: &Path| p.is_named();
     if exists(&h.dir) || exists(legacy) {
         resume(h, running)?;
     }
@@ -204,7 +209,7 @@ fn make_agent_dir(h: &Agent, running: &str) -> Result<(), u8> {
     let Err(e) = fs::create_dir(&h.dir) else {
         return Ok(());
     };
-    if fs::symlink_metadata(&h.dir).is_ok() {
+    if h.dir.is_named() {
         return Err(crate::verbs::refuse(
             &format!("agent {} has already started", h.words()),
             Some(running),

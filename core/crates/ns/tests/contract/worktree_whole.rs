@@ -9,7 +9,7 @@ use std::path::PathBuf;
 #[cfg(unix)]
 use std::process::{Child, Command, Stdio};
 
-use nightshift_infra::paths::shown;
+use nightshift_application::project::paths::shown;
 
 use crate::competition::shift;
 use crate::reading::{agent, git, worktree};
@@ -279,7 +279,7 @@ fn a_worktree_only_gits_watcher_holds_goes_and_the_other_watchers_run_on() {
     for folder in [&wt, &f.project] {
         git(folder, &["fsmonitor--daemon", "start"]);
     }
-    let held = nightshift_infra::process::inside(&wt).expect("what is in it");
+    let held = nightshift_application::system::process::inside(&wt).expect("what is in it");
     let [watcher] = held.as_slice() else {
         panic!("only its watcher: {held:?}");
     };

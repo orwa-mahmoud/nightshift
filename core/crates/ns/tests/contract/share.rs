@@ -12,7 +12,7 @@ use std::process::Command;
 
 use serde_json::Value;
 
-use nightshift_infra::site::Site;
+use nightshift_application::project::site::Site;
 
 use crate::support::{clean, execute, git_identity, plugin_root, spelled};
 
@@ -38,7 +38,9 @@ impl Scratch {
         let at = std::env::temp_dir().join(format!("ns-share-{}-{name}", std::process::id()));
         clean(&at);
         fs::create_dir_all(&at).expect("the scratch folder is made");
-        Self(nightshift_infra::paths::resolved(&at).expect("the scratch folder resolves"))
+        Self(
+            nightshift_application::system::fs::resolved(&at).expect("the scratch folder resolves"),
+        )
     }
 }
 
@@ -451,7 +453,7 @@ fn promote_from_the_room(c: &Clones, room_dir: &Path) {
     assert_eq!(
         strings(&promote["dependencies"]),
         [crate::support::spelled(
-            &nightshift_infra::paths::resolved(room_dir.join("notes/sketch.md"))
+            &nightshift_application::system::fs::resolved(room_dir.join("notes/sketch.md"))
                 .unwrap()
                 .to_string_lossy()
         )]
@@ -712,7 +714,9 @@ impl Member {
     }
 
     fn shifts(&self) -> Vec<String> {
-        nightshift_infra::shifts::names(&Site::open(&self.project, None).expect("the site opens"))
+        nightshift_application::shift::shifts::names(
+            &Site::open(&self.project, None).expect("the site opens"),
+        )
     }
 }
 
@@ -834,7 +838,8 @@ impl Member {
     /// Where this member works `shift`, and on which branch.
     fn worktree(&self, shift: &str) -> (PathBuf, String) {
         let site = Site::open(&self.project, Some(shift.to_owned())).expect("the site opens");
-        let own = nightshift_infra::checkouts::recorded(&site).expect("the record reads");
+        let own =
+            nightshift_application::checkout::checkouts::recorded(&site).expect("the record reads");
         let w = &own.first().expect("the shift has a worktree").worktree;
         (w.path.clone(), w.branch.clone())
     }
@@ -1433,7 +1438,7 @@ fn a_shift_worked_ended_and_filed_names_neither_the_home_folder_nor_a_conversati
         a.hook("pulse", &format!("{resume} -p \"read {notes}\""));
 
         // What an agent writes by hand, and what the watchman tells the person.
-        let receipt = nightshift_infra::receipts::path(&site, "1. Pier.", None);
+        let receipt = nightshift_application::receipt::receipts::path(&site, "1. Pier.", None);
         write(
             &receipt,
             &format!(
@@ -1441,7 +1446,10 @@ fn a_shift_worked_ended_and_filed_names_neither_the_home_folder_nor_a_conversati
                 a.project.join("pier").display()
             ),
         );
-        nightshift_infra::watch::park(&site, &format!("the shift was revived: {resume}"));
+        nightshift_application::shift::watch::park(
+            &site,
+            &format!("the shift was revived: {resume}"),
+        );
         let list = own("contract.md");
         a.write(&list, &a.read(&list).replace("- [ ]", "- [x]"));
         a.hook("pulse", "true");

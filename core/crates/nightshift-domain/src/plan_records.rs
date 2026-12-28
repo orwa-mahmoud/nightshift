@@ -254,7 +254,7 @@ pub fn split(markdown: &str) -> (String, Option<Vec<String>>) {
     };
     let lines: Vec<String> = markdown[heading.end()..]
         .lines()
-        .map(|l| l.strip_suffix('\r').unwrap_or(l).to_owned())
+        .map(|l| crate::line_ends::bare(l).to_owned())
         .take_while(|l| !l.starts_with("## "))
         .collect();
     (markdown[..heading.start()].to_owned(), Some(lines))

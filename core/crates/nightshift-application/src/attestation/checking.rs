@@ -2,15 +2,15 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::project::site::Site;
+use crate::record::attestation::{self as keys, Introduced};
+use crate::record::older_records::ShiftAt;
 use nightshift_domain::attestation::{
     self as domain, Current, Dispute, Facts, Payload, Role, Signed, Verdict, Verification,
     ACTION_TARGET, DISPUTE,
 };
 use nightshift_domain::calendar::utc_epoch;
 use nightshift_domain::roster::Roster;
-use nightshift_infra::attestation::{self as infra, Introduced};
-use nightshift_infra::older_records::ShiftAt;
-use nightshift_infra::site::Site;
 use serde_json::{json, Value};
 
 use super::actions::rules;
@@ -119,7 +119,7 @@ fn plan_records(site: &Site, filed: &[ShiftAt]) -> Vec<PlanRecord> {
     };
     let mut out: Vec<PlanRecord> = site
         .path("plan-records")
-        .and_then(|d| std::fs::read_dir(d).ok())
+        .and_then(|d| crate::system::fs::read_dir(d).ok())
         .into_iter()
         .flatten()
         .filter_map(Result::ok)
@@ -133,8 +133,8 @@ fn plan_records(site: &Site, filed: &[ShiftAt]) -> Vec<PlanRecord> {
             })
         })
         .collect();
-    for plan in nightshift_infra::plans::waiting(site) {
-        if let Some(p) = nightshift_infra::plans::path_in(site, "plan-history", &plan.key) {
+    for plan in crate::planning::plans::waiting(site) {
+        if let Some(p) = crate::planning::plans::path_in(site, "plan-history", &plan.key) {
             out.push(of("plan-records", plan.key, p));
         }
     }
@@ -171,18 +171,18 @@ fn can_go_by(name: &str, p: &Payload, roster: &Roster, mine: &BTreeSet<String>) 
 /// key keeps the name it was registered under.
 fn record_lines(site: &Site, filed: &[ShiftAt], signed: &[(Signed, bool)]) -> Vec<Signed> {
     let id_of = |path: &str, n: usize| {
-        let digest = nightshift_domain::punch::digest_bytes(format!("{path}:{n}").as_bytes());
+        let digest = nightshift_domain::digest::sha256_hex(format!("{path}:{n}").as_bytes());
         format!("record-{}", &digest[..16])
     };
     let mut taken: BTreeSet<String> = BTreeSet::new();
     let mut out = Vec::new();
     for record in plan_records(site, filed) {
         let target = format!("plan:{}", record.plan);
-        for (n, line) in nightshift_infra::plan_record::lines(&record.file)
+        for (n, line) in crate::planning::plan_record::lines(&record.file)
             .into_iter()
             .enumerate()
         {
-            let word = nightshift_infra::plan_record::action_key(&line.action);
+            let word = crate::planning::plan_record::action_key(&line.action);
             let name = &line.who.person;
             let recorded = signed.iter().any(|(s, _)| {
                 let p = &s.payload;
@@ -200,7 +200,7 @@ fn record_lines(site: &Site, filed: &[ShiftAt], signed: &[(Signed, bool)]) -> Ve
                 action_id = id_of(
                     &record.file.strip_prefix(site.state().root()).map_or_else(
                         |_| record.file.display().to_string(),
-                        nightshift_infra::paths::shown,
+                        crate::project::paths::shown,
                     ),
                     n,
                 );
@@ -236,21 +236,20 @@ fn record_lines(site: &Site, filed: &[ShiftAt], signed: &[(Signed, bool)]) -> Ve
     out
 }
 
-fn signature_holds(ctx: &Context<'_>, roster: &Roster, s: &Signed) -> Done<bool> {
+fn signature_holds(_ctx: &Context<'_>, roster: &Roster, s: &Signed) -> Done<bool> {
     let (Some(key_id), Some(sig)) = (&s.payload.key_id, &s.signature) else {
         return Ok(false);
     };
     let Some(key) = roster.key(key_id) else {
         return Ok(false);
     };
-    ctx.signatures
-        .verify(
-            &key.public_key,
-            domain::NAMESPACE,
-            s.payload.canonical().as_bytes(),
-            sig,
-        )
-        .map_err(failed)
+    keys::verify(
+        &key.public_key,
+        domain::NAMESPACE,
+        s.payload.canonical().as_bytes(),
+        sig,
+    )
+    .map_err(failed)
 }
 
 /// The disputes that verified, by the action each names; `judged` says how action `i` stands
@@ -285,7 +284,7 @@ pub fn verify(ctx: &Context<'_>) -> Done<Report> {
     let store = trust(ctx)?;
     let read = read_roster(ctx, &store)?;
     let mine = own_names(ctx)?;
-    let (merged, streams) = infra::actions(ctx.site).map_err(failed)?;
+    let (merged, streams) = keys::actions(ctx.site).map_err(failed)?;
     let mut missing: Vec<String> = merged
         .unreadable
         .iter()
@@ -307,7 +306,7 @@ pub fn verify(ctx: &Context<'_>) -> Done<Report> {
             None => {}
         }
     }
-    let targets = infra::Targets::of(ctx.site);
+    let targets = keys::Targets::of(ctx.site);
     let legacy = record_lines(ctx.site, targets.filed(), &signed);
     signed.extend(legacy.into_iter().map(|s| (s, false)));
     let currents: Vec<Current> = signed
@@ -352,7 +351,7 @@ pub fn verify(ctx: &Context<'_>) -> Done<Report> {
         let from = streams.get(id).and_then(|rel| {
             introduced
                 .entry(rel.clone())
-                .or_insert_with(|| infra::introduced(ctx.site, rel))
+                .or_insert_with(|| keys::introduced(ctx.site, rel))
                 .get(id)
                 .cloned()
         });

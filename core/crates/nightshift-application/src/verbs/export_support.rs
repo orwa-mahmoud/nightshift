@@ -2,21 +2,28 @@
 //! only, under the state folder's support folder. Never uploaded or opened. Known sensitive fields
 //! are omitted; this is not a complete sanitization. Exit 0 wrote the bundle, 1 usage, 2 refused.
 
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
 use std::fmt::Write as _;
-use std::fs;
 use std::path::Path;
 
-use super::is_link;
+use crate::checkout::work_target;
+use crate::crew::worker;
+use crate::installed::plugin;
+use crate::project::site::Site;
+use crate::project::state_dir;
+use crate::project::workspace::{has_link, no_records, records_folder, workspace_root};
+use crate::rules::policy_view;
+use crate::rules::rules_check;
+use crate::rules::rules_loader::{ingest, json_text};
+use crate::shift::lease;
+use crate::shift::status;
+use crate::system::clock;
+use crate::system::write;
 use nightshift_domain::policy::ShiftPolicy;
 use nightshift_domain::state_kind::StateKind;
 use nightshift_domain::support_bundle::{policy_line, tokenize};
 use nightshift_domain::watch_reason;
-use nightshift_infra::rules_loader::{ingest, json_text};
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::{has_link, no_records, records_folder, workspace_root};
-use nightshift_infra::{
-    clock, lease, plugin, policy_view, rules_check, state_dir, status, work_target, worker, write,
-};
 
 const USAGE: &str = include_str!("../../usage/export-support.txt");
 
@@ -26,15 +33,15 @@ fn fail(message: &str, code: u8) -> u8 {
 }
 
 fn canonical(p: &Path) -> String {
-    nightshift_infra::paths::resolved(p).map_or_else(|_| String::new(), |c| c.display().to_string())
+    crate::system::fs::resolved(p).map_or_else(|_| String::new(), |c| c.display().to_string())
 }
 
 /// `armed: yes`, `no`, or `unusable` for a link, as each marker reads.
 fn marker(out: &mut String, site: &Site, key: &str, label: &str, yes: &str, no: &str, links: bool) {
     let p = site.path(key).unwrap_or_default();
-    let shown = if links && is_link(&p) {
+    let shown = if links && p.is_link() {
         "unusable"
-    } else if p.is_file() {
+    } else if p.holds_file() {
         yes
     } else {
         no
@@ -80,7 +87,7 @@ pub fn run(args: &[String]) -> u8 {
             other => return fail(&format!("unknown argument: {other}"), 1),
         }
     }
-    let Ok(host) = nightshift_infra::paths::resolved(&project) else {
+    let Ok(host) = crate::system::fs::resolved(&project) else {
         return fail(&format!("cannot cd to {}", project.display()), 1);
     };
     let workspace = match workspace_root(&host) {
@@ -88,7 +95,7 @@ pub fn run(args: &[String]) -> u8 {
         Err(e) => return fail(&e.to_string(), 2),
     };
     let link = if has_link(&host) { "valid" } else { "absent" };
-    if !records_folder(&workspace).is_dir() {
+    if !records_folder(&workspace).holds_folder() {
         return fail(&no_records(&workspace), 2);
     }
     let site = match Site::open(&workspace, super::named_shift()) {
@@ -101,13 +108,13 @@ pub fn run(args: &[String]) -> u8 {
 
 fn bundle(site: &Site, host: &Path, link: &str) -> (String, String) {
     let stamp = clock::utc_stamp();
-    let home = nightshift_infra::paths::home().map_or_default(|h| canonical(&h));
+    let home = crate::project::paths::home().map_or_default(|h| canonical(&h));
     let ws = site.workspace().display().to_string();
     let target = work_target::work_target(site).map_or_default(|t| canonical(&t));
     let (name, version) = manifest();
     let kind = state_dir::kind(site.workspace());
     let state = kind.key();
-    let uname = nightshift_infra::process::system_name();
+    let uname = crate::system::process::system_name();
     let mut out = format!(
         "Nightshift support bundle\nGenerated: {stamp}\n\n== plugin ==\nname: {name}\nversion: {version}\n\n== host ==\nuname: {uname}\nlink: {link}\n\n== state ==\nkind: {state}\n"
     );
@@ -190,7 +197,7 @@ fn shift_lines(out: &mut String, site: &Site) {
 
 fn lease_lines(out: &mut String, site: &Site) {
     let file = site.path("lease").unwrap_or_default();
-    if fs::symlink_metadata(&file).is_err() {
+    if !file.is_named() {
         out.push_str("process_lease: absent\n");
         return;
     }
@@ -214,7 +221,7 @@ fn lease_lines(out: &mut String, site: &Site) {
 
 fn rules_lines(out: &mut String, site: &Site) {
     let file = site.path("rules").unwrap_or_default();
-    let (state, keys) = if !file.is_file() {
+    let (state, keys) = if !file.holds_file() {
         ("missing", String::new())
     } else if ingest(&file).is_ok() {
         let keys: String = rules_check::keys(&file)

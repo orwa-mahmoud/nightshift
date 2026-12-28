@@ -3,15 +3,17 @@
 //! commits and records stay, a refused or interrupted cleanup costs the merge nothing, and a
 //! cleanup never reads as progress.
 
-use nightshift_infra::paths::shown;
+use nightshift_application::project::paths::shown;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use nightshift_application::checkout::worktree_cleanup;
+use nightshift_application::project::site::Site;
+use nightshift_application::shift::events;
+use nightshift_application::shift::progress;
 use nightshift_domain::events::Kind;
 use nightshift_domain::observed::{Observation, Outcome};
-use nightshift_infra::site::Site;
-use nightshift_infra::{events, progress, worktree_cleanup};
 
 use crate::competition::{ns_with, shift};
 use crate::reading::{agent, ended, git, worktree};
@@ -302,7 +304,10 @@ fn an_ended_shift_keeps_the_choice_it_was_worked_with() {
     );
     assert_eq!(on(), Ok(false));
     tick(&f, "night", "aa11");
-    assert!(nightshift_infra::shift_end::end(&site(&f, "night"), "done"));
+    assert!(nightshift_application::shift::shift_end::end(
+        &site(&f, "night"),
+        "done"
+    ));
     fs::remove_file(&policy).unwrap_or_default();
     assert_eq!(on(), Ok(false), "read from the ending");
     crate::support::write_record(&policy, "{").expect("a broken policy");
@@ -924,7 +929,7 @@ fn another_cleanup_at_work_is_no_error() {
     let wt = built(&f);
     tick(&f, "night", "aa11");
     let lock = site(&f, "night").path("worktree-cleanup").expect("a lock");
-    let held = nightshift_infra::lock::PidLock::acquire(&lock, 1).expect("held");
+    let held = nightshift_application::system::lock::PidLock::acquire(&lock, 1).expect("held");
     let (said, code) = night(&f, &["release-worktrees"]);
     assert_eq!(code, 0, "{said}");
     assert!(

@@ -2,10 +2,10 @@
 
 use std::path::Path;
 
+use crate::crew::cast;
+use crate::project::site::Site;
 use nightshift_domain::assignment_places::Place;
 use nightshift_domain::plan_records as records;
-use nightshift_infra::cast;
-use nightshift_infra::site::Site;
 use serde_json::Value;
 
 use super::assigning::ROLES;
@@ -36,13 +36,13 @@ pub fn agent_defaults(project: &Path) -> Result<AgentDefaults, PlansError> {
 /// The profiles a new plan can choose, each with the plan contract and plan item template it picks,
 /// the project's marked as in use (the recommended one when the project chooses none).
 fn profile_offers(site: &Site) -> Vec<Value> {
-    use nightshift_infra::catalog::{PLAN_CONTRACTS, PLAN_ITEMS};
-    use nightshift_infra::profile;
-    let Some(root) = nightshift_infra::plugin::root() else {
+    use crate::rules::catalog::{PLAN_CONTRACTS, PLAN_ITEMS};
+    use crate::rules::profile;
+    let Some(root) = crate::installed::plugin::root() else {
         return Vec::new();
     };
     let in_use = profile::of_project(site).unwrap_or_else(|| profile::RECOMMENDED.to_owned());
-    nightshift_infra::catalog::index("ns ui", &root, Some(site), profile::PROFILES)
+    crate::rules::catalog::index("ns ui", &root, Some(site), profile::PROFILES)
         .into_iter()
         .map(|entry| {
             let picked = profile::as_chosen(site, &entry.key).unwrap_or_else(|why| {
@@ -66,10 +66,10 @@ fn profile_offers(site: &Site) -> Vec<Value> {
 /// # Errors
 /// The layout table cannot be read, or an entry's file cannot.
 pub fn templates(project: &Path) -> Result<Value, PlansError> {
-    use nightshift_infra::catalog::{PLAN_CONTRACTS, PLAN_ITEMS};
+    use crate::rules::catalog::{PLAN_CONTRACTS, PLAN_ITEMS};
     let site = site(project)?;
     let listed = |catalog: &str, as_planned: bool| -> Result<Vec<Value>, PlansError> {
-        nightshift_infra::plan_choice::offers(&site, catalog)
+        crate::planning::plan_choice::offers(&site, catalog)
             .into_iter()
             .map(|offer| {
                 let entry = text(&offer.file)?.unwrap_or_default();

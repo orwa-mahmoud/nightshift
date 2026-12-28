@@ -1,6 +1,7 @@
 //! The findings ledger: one JSON record per line, each checked against the v1 finding schema.
 //! It validates records; it does not verify a tick or interpret what a finding means.
 
+use crate::json::field;
 use serde_json::{Map, Value};
 
 use crate::json::canonical;
@@ -74,10 +75,6 @@ pub fn truthy(v: &Value) -> bool {
         Value::Object(o) => !o.is_empty(),
         Value::Bool(true) => true,
     }
-}
-
-fn field<'a>(rec: &'a Value, key: &str) -> &'a Value {
-    rec.get(key).unwrap_or(&Value::Null)
 }
 
 /// An evidence id: a letter or digit, then letters, digits, `_` or `-`.
@@ -215,7 +212,7 @@ pub fn with_defaults(rec: &Map<String, Value>, now: &str) -> Map<String, Value> 
         let text = canonical(&Value::Object(r.clone()));
         r.insert(
             "digest".into(),
-            Value::from(crate::punch::digest_bytes(text.as_bytes())),
+            Value::from(crate::digest::sha256_hex(text.as_bytes())),
         );
     }
     for k in [

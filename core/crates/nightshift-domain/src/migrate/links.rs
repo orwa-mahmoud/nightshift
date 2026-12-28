@@ -1,12 +1,13 @@
 //! Rewriting the relative links and plain-text paths of one Markdown file whose own place, or whose
 //! targets' places, a migration moves.
 
-use super::{carried, relative, resolve, Whole};
+use super::{carried, resolve, Whole};
 use crate::layout::{
     AGENTS_FOLDER, LAYOUT_3_AGENTS_FOLDER, LAYOUT_3_RUNTIME_FOLDER, LAYOUT_3_SHIFTS_FOLDER,
     RUNTIME_FOLDER, SHIFTS_FOLDER,
 };
 use crate::path_text::is_absolute;
+use crate::path_text::relative;
 use crate::url_text::{percent_decoded, percent_encoded};
 
 /// The prefix a path written from the project's folder carries.

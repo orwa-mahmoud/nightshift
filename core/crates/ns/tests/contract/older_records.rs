@@ -6,11 +6,10 @@ use std::fs;
 use std::path::Path;
 
 use nightshift_application::attestation::{self as ops, ActionRequest, Context, Presence, Signer};
-use nightshift_application::ports::SshKeygen;
+use nightshift_application::planning::plan_record::revision;
+use nightshift_application::project::site::Site;
+use nightshift_application::record::attestation::Vault;
 use nightshift_domain::attestation::Role;
-use nightshift_infra::attestation::Vault;
-use nightshift_infra::plan_record::revision;
-use nightshift_infra::site::Site;
 
 use crate::archive_whole::{all, archive, git, links_open, night, ns, read, state, there};
 use crate::support::{git_identity, Fixture};
@@ -334,7 +333,7 @@ fn left_to_the_team(team: &Fixture, repository: &Path) {
     // Not even when somebody names it.
     let entry = format!(
         "staging/plan-record.md#{}",
-        &nightshift_domain::punch::digest_bytes(
+        &nightshift_domain::digest::sha256_hex(
             nightshift_domain::archive::links(
                 book()
                     .split("---\n\n")
@@ -419,8 +418,13 @@ fn filing_closed_entries_takes_only_the_shifts_own() {
     let file = || {
         let site = Site::open(&f.project, None).expect("the layout reads");
         let group = state(&f).join("archive/night");
-        nightshift_infra::archive_files::review_source(&site, "plan-record", &group, "night")
-            .expect("the notebook is read");
+        nightshift_application::filing::archive_files::review_source(
+            &site,
+            "plan-record",
+            &group,
+            "night",
+        )
+        .expect("the notebook is read");
     };
     // A notebook the project shares is its team's.
     git_identity();
@@ -515,7 +519,8 @@ fn start_takes_the_staged_record_that_is_its_plans_and_leaves_any_other() {
     let site =
         |f: &Fixture| Site::open(&f.project, Some("night".into())).expect("the layout reads");
     let take = |f: &Fixture| {
-        nightshift_infra::plan_record::take(&site(f), "night").expect("the record is taken");
+        nightshift_application::planning::plan_record::take(&site(f), "night")
+            .expect("the record is taken");
     };
     let f = night("older-start");
     let at = revision(&read(&f, "shifts/night/punch-list.md"));
@@ -730,12 +735,10 @@ fn signed_actions_verify_as_before_once_the_records_are_filed() {
     f.file("plans/night/punch-list.md", &planned("Night", "One", NIGHT));
     let vault = Vault::files(f.project.join(".home/.config/nightshift"));
     let site = Site::open(&f.project, None).expect("the layout reads");
-    let keys = SshKeygen(&vault);
     let clock = || "2026-12-01T00:00:00Z".to_owned();
     let ctx = Context {
         site: &site,
         vault: &vault,
-        signatures: &keys,
         writer: "attest-mina".to_owned(),
         clock: &clock,
     };

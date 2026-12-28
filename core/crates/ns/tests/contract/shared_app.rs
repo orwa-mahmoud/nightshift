@@ -8,7 +8,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
-use nightshift_infra::state_dir::HOOK_COPIES_AT_TOP;
+use nightshift_application::project::state_dir::HOOK_COPIES_AT_TOP;
 use serde_json::{json, Value};
 
 use crate::support::{system_path, Fixture};

@@ -10,23 +10,33 @@ mod offer;
 mod place;
 mod seat;
 
-use std::fs;
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
+use crate::system::process::{Command, Run as _, Stdio};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
+use crate::crew::cast;
+use crate::host::hosts;
+use crate::planning::plan_choice;
+use crate::planning::plan_record;
+use crate::planning::starting;
+use crate::project::person;
+use crate::project::person::Nameless;
+use crate::project::site::Site;
+use crate::project::workspace;
+use crate::record::migrate;
+use crate::record::records;
+use crate::rules::rules_check;
+use crate::rules::rules_loader;
+use crate::shift::deadline::Ask;
+use crate::shift::shift_branch;
+use crate::shift::shifts;
 use nightshift_domain::assignment_places::Place;
 use nightshift_domain::naming::slug;
 use nightshift_domain::person::Actor;
 use nightshift_domain::punch::count_boxes;
 use nightshift_domain::shift_choices::Choices;
 use nightshift_domain::worker_choice::launch_choice;
-use nightshift_infra::deadline::Ask;
-use nightshift_infra::person::Nameless;
-use nightshift_infra::site::Site;
-use nightshift_infra::{
-    cast, hosts, migrate, person, plan_choice, plan_record, records, rules_check, rules_loader,
-    shift_branch, shifts, starting, workspace,
-};
 
 use super::fresh_session::ChosenAgent;
 use super::quoted;
@@ -171,7 +181,7 @@ fn warn(line: &str) {
 }
 
 fn first_line(path: &Path) -> String {
-    path.is_file()
+    path.holds_file()
         .then(|| records::first_line(path))
         .flatten()
         .unwrap_or_default()
@@ -208,7 +218,7 @@ impl Run<'_> {
 
     /// One Start preflight phase for this shift: whether it passed, and what it printed.
     fn preflight(&self, name: &str) -> Option<(bool, String)> {
-        let exe = std::env::current_exe().ok()?;
+        let exe = crate::system::env::current_exe().ok()?;
         let mut cmd = Command::new(exe);
         cmd.arg("start-preflight")
             .arg("--project")
@@ -222,11 +232,14 @@ impl Run<'_> {
         }
         let out = cmd
             .env("NIGHTSHIFT_SHIFT", &self.name)
-            .env(starting::HELD_BY, std::process::id().to_string())
+            .env(
+                starting::HELD_BY,
+                crate::system::env::process_id().to_string(),
+            )
             .stdin(Stdio::null())
             .output()
             .ok()?;
-        let text = nightshift_infra::process::all_it_said(&out);
+        let text = crate::system::process::all_it_said(&out);
         Some((out.status.success(), text))
     }
 
@@ -348,7 +361,7 @@ impl Run<'_> {
 fn opening(o: &Opts) -> Result<Site, u8> {
     if !o.model.is_empty() || !o.effort.is_empty() {
         if let Err(e) = launch_choice(
-            &nightshift_infra::hosts::spelling(&o.host),
+            &crate::host::hosts::spelling(&o.host),
             &o.model,
             &o.effort,
             &o.extra,
@@ -361,8 +374,8 @@ fn opening(o: &Opts) -> Result<Site, u8> {
         super::refuse(&what, Some(&repair))
     })?;
     let ns = workspace::records_folder(&ws);
-    let link = fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink());
-    let site = (!link && ns.is_dir())
+    let link = ns.is_link();
+    let site = (!link && ns.holds_folder())
         .then(|| Site::open(&ws, None).ok())
         .flatten();
     let Some(site) = site else {

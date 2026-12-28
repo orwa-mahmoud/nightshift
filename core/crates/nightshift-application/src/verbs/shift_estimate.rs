@@ -3,11 +3,12 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::project::site::Site;
+use crate::project::state_dir::{files_below, is_plain_file, is_plain_folder};
+use crate::project::workspace::{no_records, records_folder, workspace_root};
+use crate::receipt::receipt_ledger;
+use crate::receipt::receipts;
 use nightshift_domain::shift_estimate::{report, Sample};
-use nightshift_infra::site::Site;
-use nightshift_infra::state_dir::{files_below, is_plain_file, is_plain_folder};
-use nightshift_infra::workspace::{no_records, records_folder, workspace_root};
-use nightshift_infra::{receipt_ledger, receipts};
 
 const USAGE: &str = include_str!("../../usage/shift-estimate.txt");
 

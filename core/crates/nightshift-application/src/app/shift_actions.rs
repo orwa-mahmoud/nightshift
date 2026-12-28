@@ -9,13 +9,13 @@ mod watching;
 use std::path::Path;
 use std::sync::LazyLock;
 
+use crate::host::hosts;
+use crate::project::site::Site;
+use crate::record::said::Said;
 use nightshift_domain::plan_records::HostSeat;
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::shift_records::ShiftState;
 use nightshift_domain::team::Team;
-use nightshift_infra::hosts;
-use nightshift_infra::said::Said;
-use nightshift_infra::site::Site;
 use regex::Regex;
 use serde_json::{Map, Value};
 
@@ -495,17 +495,14 @@ pub fn resume(project: &Path, shift: &Shift, request: Resume) -> Result<Started,
     let goes_on = || {
         let said = site
             .path("punch-list")
-            .and_then(|list| nightshift_infra::punch_file::read(&list).ok())
+            .and_then(|list| crate::shift::punch_file::read(&list).ok())
             .and_then(|list| Team::of(&list).coordinator?.seat);
-        goes_on_with(
-            said,
-            nightshift_infra::shift_records::coordinator_seat(&site),
-        )
-        .or_else(|| shift.models.first().map(|(host, _)| of_host(host.clone())))
+        goes_on_with(said, crate::shift::shift_records::coordinator_seat(&site))
+            .or_else(|| shift.models.first().map(|(host, _)| of_host(host.clone())))
     };
     let as_before = || {
         let seat = goes_on()?;
-        let connection = nightshift_infra::worker::connection(&site, &seat.host);
+        let connection = crate::crew::worker::connection(&site, &seat.host);
         Some((seat, connection))
     };
     let named = request.host.map(|host| (of_host(host), None));

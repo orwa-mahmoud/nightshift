@@ -391,9 +391,9 @@ fn opens_entry(line: &str) -> bool {
     let line = line.trim_start();
     line.starts_with("- ")
         || line.starts_with("* ")
-        || line.split_once(". ").is_some_and(|(number, _)| {
-            !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit())
-        })
+        || line
+            .split_once(". ")
+            .is_some_and(|(number, _)| crate::words::is_digits(number))
 }
 
 /// The first entry of a section's lines: its first line without a list mark, joined with the

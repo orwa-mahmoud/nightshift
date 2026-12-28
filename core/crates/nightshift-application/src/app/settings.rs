@@ -2,7 +2,7 @@
 //! folder inside the person's Nightshift folder, never in a project. Every choice a setting may
 //! take is the app contract's.
 
-use nightshift_infra::app_store::{self, AppStore};
+use crate::system::app_store::{self, AppStore};
 use std::path::PathBuf;
 
 use serde_json::{json, Map, Value};
@@ -498,7 +498,7 @@ pub fn attachment_limit(settings: &Value) -> Option<u64> {
 /// # Errors
 /// The person has no Nightshift folder.
 pub fn folder() -> Result<PathBuf, String> {
-    nightshift_infra::paths::user_folder()
+    crate::project::paths::user_folder()
         .map(|f| f.join(APP_FOLDER))
         .ok_or_else(|| "no per-user folder for the app's settings: set HOME".to_owned())
 }
@@ -549,7 +549,7 @@ pub fn background() -> Result<Option<Image>, String> {
         let Some(path) = background_path(&dir, t) else {
             continue;
         };
-        match std::fs::read(&path) {
+        match crate::system::fs::read(&path) {
             Ok(bytes) => {
                 return Ok(Some(Image {
                     bytes,
@@ -647,8 +647,9 @@ pub fn set_background(image: &Image) -> Result<Current, String> {
     let dir = folder()?;
     let path = background_path(&dir, &image.content_type)
         .ok_or_else(|| format!("{} is not an image type the app takes", image.content_type))?;
-    std::fs::create_dir_all(&dir).map_err(|e| format!("creating {} failed: {e}", dir.display()))?;
-    nightshift_infra::write::replace_bytes(&path, &image.bytes)
+    crate::system::fs::create_dir_all(&dir)
+        .map_err(|e| format!("creating {} failed: {e}", dir.display()))?;
+    crate::system::write::replace_bytes(&path, &image.bytes)
         .map_err(|e| format!("writing the background to {} failed: {e}", path.display()))?;
     remove_backgrounds_except(&dir, Some(&image.content_type))?;
     choose_background("own")
@@ -662,7 +663,7 @@ fn remove_backgrounds_except(dir: &std::path::Path, keep: Option<&str>) -> Resul
         let Some(path) = background_path(dir, t) else {
             continue;
         };
-        match std::fs::remove_file(&path) {
+        match crate::system::fs::remove_file(&path) {
             Ok(()) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => return Err(format!("removing {} failed: {e}", path.display())),

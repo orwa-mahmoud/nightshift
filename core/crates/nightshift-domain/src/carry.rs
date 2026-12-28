@@ -8,7 +8,7 @@ use crate::archive::{links, resolve};
 use crate::fence::Fences;
 use crate::inbox::{self, Piece};
 use crate::item_closing::{self, Closing};
-use crate::punch::{self, digest_bytes, ItemState};
+use crate::punch::{self, ItemState};
 
 /// How a reference to a carried record opens, at the place the record was.
 pub const REFERENCE: &str = "Carried forward: [";
@@ -39,7 +39,10 @@ impl Kind {
 }
 
 fn short(text: &str) -> String {
-    digest_bytes(text.as_bytes()).chars().take(DIGITS).collect()
+    crate::digest::sha256_hex(text.as_bytes())
+        .chars()
+        .take(DIGITS)
+        .collect()
 }
 
 /// The identity of the record `what` of the shift `shift`: the same for every attempt at filing
@@ -473,19 +476,15 @@ pub struct SnagPlan {
     pub closed: Vec<Copied>,
 }
 
-/// The words of `text`, for telling an edited entry from another one.
-fn words_of(text: &str) -> BTreeSet<String> {
-    text.to_lowercase()
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|w| !w.is_empty())
-        .map(str::to_owned)
-        .collect()
-}
-
 /// How alike two entries are, `None` when nothing says they are one: half of the shorter one's
 /// words in the other. The same finding in other words comes before any other.
 fn likeness(one: &str, other: &str) -> Option<(bool, usize)> {
-    let (a, b) = (words_of(one), words_of(other));
+    let (a, b) = (
+        crate::find::words(one).into_iter().collect::<BTreeSet<_>>(),
+        crate::find::words(other)
+            .into_iter()
+            .collect::<BTreeSet<_>>(),
+    );
     let shared = a.intersection(&b).count();
     (shared > 0 && shared * 2 >= a.len().min(b.len()))
         .then(|| (inbox::key(one) == inbox::key(other), shared))
@@ -668,7 +667,7 @@ impl Move {
             if as_is == named || !when(&as_is, &named) {
                 return target.to_owned();
             }
-            let mut link = crate::migrate::relative(new, &named);
+            let mut link = crate::path_text::relative(new, &named);
             if path.ends_with('/') {
                 link.push('/');
             }

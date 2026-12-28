@@ -3,12 +3,12 @@
 
 use std::path::PathBuf;
 
+use crate::checkout::project_disk;
+use crate::project::site::Site;
+use crate::project::workspace::workspace_root;
+use crate::receipt::computer_use::{self as record, LAST, PROJECT_DISK, VERB};
+use crate::system::memory::Computer;
 use nightshift_domain::bytes;
-use nightshift_infra::computer::Computer;
-use nightshift_infra::computer_use::{self as record, LAST, PROJECT_DISK, VERB};
-use nightshift_infra::project_disk;
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
 
 use crate::app::computer_use::{self, ComputerUse, ProjectUse, ShiftUse};
 use crate::app::records::RecordError;
@@ -34,7 +34,7 @@ impl Asked {
 
     /// The project's own folder, which holds its records.
     fn workspace(&self) -> Result<PathBuf, String> {
-        let project = nightshift_infra::paths::resolved(&self.project)
+        let project = crate::system::fs::resolved(&self.project)
             .map_err(|_| format!("cannot cd to {}", self.project.display()))?;
         workspace_root(&project).map_err(|e| e.to_string())
     }

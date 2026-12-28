@@ -3,10 +3,12 @@
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
+use crate::crew::cast;
+use crate::crew::worker;
+use crate::host::hosts;
+use crate::project::site::Site;
 use nightshift_domain::shift_records::AgentRole;
 use nightshift_domain::worker_choice::launch_choice;
-use nightshift_infra::site::Site;
-use nightshift_infra::{cast, hosts, worker};
 
 use crate::verbs::quoted;
 

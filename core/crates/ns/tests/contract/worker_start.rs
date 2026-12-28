@@ -5,8 +5,8 @@
 
 use std::time::{Duration, Instant};
 
-use nightshift_infra::site::Site;
-use nightshift_infra::worker::{start_background, Spec};
+use nightshift_application::crew::worker::{start_background, Spec};
+use nightshift_application::project::site::Site;
 
 use crate::support::{Fixture, POLICY};
 

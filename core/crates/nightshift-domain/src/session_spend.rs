@@ -87,7 +87,7 @@ fn decode(value: &str) -> String {
 /// A count the line reports; `-` and `off` are not reported.
 fn count(value: Option<&str>) -> Option<u64> {
     value
-        .filter(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))
+        .filter(|v| crate::words::is_digits(v))
         .and_then(|v| v.parse().ok())
 }
 

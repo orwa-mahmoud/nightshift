@@ -1,13 +1,15 @@
 //! Who already works the shift, and whether it can be started again.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
+use crate::planning::starting::Held;
+use crate::project::site::Site;
+use crate::shift::deadline;
+use crate::shift::fence;
+use crate::shift::fence::Occupant;
+use crate::shift::shift_records;
 use nightshift_domain::naming::slug;
 use nightshift_domain::punch::{shift_name, ItemState};
-use nightshift_infra::fence::Occupant;
-use nightshift_infra::site::Site;
-use nightshift_infra::starting::Held;
-use nightshift_infra::{deadline, fence, shift_records};
 
 use super::find::not_finished;
 use super::moving::start_lock;
@@ -131,12 +133,12 @@ const LOOKS_EVERY: Duration = Duration::from_millis(200);
 /// Waits a short while for a worker that was told to stop, or has just ended the shift, to be gone.
 /// One that stays longer is refused by [`at_work`].
 fn let_leave(site: &Site) {
-    let until = Instant::now() + LEAVES_WITHIN;
-    while Instant::now() < until
+    let until = crate::system::clock::instant() + LEAVES_WITHIN;
+    while crate::system::clock::instant() < until
         && fence::site_paused(site)
         && matches!(fence::occupant(site), Some(Occupant::Worker(_)))
     {
-        std::thread::sleep(LOOKS_EVERY);
+        crate::system::clock::sleep(LOOKS_EVERY);
     }
 }
 
@@ -149,7 +151,7 @@ pub(super) fn going_on(site: &Site, shift: &str) -> Result<(String, String, Held
     let text = site
         .for_shift(shift)
         .path("punch-list")
-        .and_then(|p| nightshift_infra::punch_file::read(&p).ok())
+        .and_then(|p| crate::shift::punch_file::read(&p).ok())
         .unwrap_or_default();
     something_to_do(shift, &text)?;
     // Found by its identity or its name: the shift's own title is the plan's key, or is no key.

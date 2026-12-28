@@ -4,11 +4,12 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+use crate::host::allowance;
+use crate::host::chat_wire::claude;
+use crate::host::host_adapter;
+use crate::system::clock::epoch_now;
 use nightshift_domain::attachment::Outgoing;
 use nightshift_domain::chat::Event;
-use nightshift_infra::chat_wire::claude;
-use nightshift_infra::clock::epoch_now;
-use nightshift_infra::{allowance, host_adapter};
 
 use super::{lock, with_env, Agent, Hooks, Launch, Proc, Spawner};
 
@@ -67,7 +68,7 @@ impl Claude {
         hooks: &Arc<Hooks>,
     ) -> Result<Arc<dyn Agent>, String> {
         if let Some(folder) = l.instructions_file.parent() {
-            std::fs::create_dir_all(folder).map_err(|e| {
+            crate::system::fs::create_dir_all(folder).map_err(|e| {
                 format!(
                     "the folder for the session's instructions, {}, could not be made: {e}",
                     folder.display()
@@ -75,7 +76,7 @@ impl Claude {
             })?;
         }
         let private = |what: &str, file: &std::path::Path, text: &str| {
-            nightshift_infra::write::replace_private(file, text)
+            crate::system::write::replace_private(file, text)
                 .map(|()| file.display().to_string())
                 .map_err(|e| {
                     format!(

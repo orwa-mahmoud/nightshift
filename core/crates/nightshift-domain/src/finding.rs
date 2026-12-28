@@ -7,7 +7,6 @@ use regex::Regex;
 
 use crate::decision::SEPARATOR;
 use crate::inbox::{self, Piece};
-use crate::punch::digest_bytes;
 
 /// What can close a finding, as the log names them.
 pub const DISPOSITIONS: [&str; 5] = [
@@ -56,7 +55,7 @@ pub struct Finding {
 
 /// The id of the entry `text` in the log people call `log`.
 fn id_of(log: &str, text: &str) -> String {
-    digest_bytes(format!("{log}\n{}", text.trim_end()).as_bytes())
+    crate::digest::sha256_hex(format!("{log}\n{}", text.trim_end()).as_bytes())
         .chars()
         .take(ID_LENGTH)
         .collect()

@@ -1,18 +1,25 @@
 //! Finding what a request in the person's words means, over a project's real records: runs named
 //! alike, items that failed on different days, and the receipts that say when.
 
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    reason = "a test prepares and reads the disk from outside the program"
+)]
+
 use std::path::{Path, PathBuf};
 
 use nightshift_application::app::find::{among, Destination, Project, Sources};
+use nightshift_application::system::clock::{self, Precision};
 use nightshift_domain::calendar::{civil_from_days, days_from_civil};
 use nightshift_domain::find::Kind;
-use nightshift_infra::clock::{self, Precision};
 
 /// A folder of its own, removed afterwards.
 struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Self {
+        nightshift_application::connect(nightshift_infra::adapters());
         let root = std::env::temp_dir().join(format!("ns-find-{name}-{}", std::process::id()));
         if root.exists() {
             std::fs::remove_dir_all(&root).expect("an earlier folder is removed");
@@ -51,7 +58,7 @@ fn run(project: &Path, name: &str, title: &str, item: (&str, &str), at: i64, pas
     let (id, item_title) = item;
     let mark = if passed { "x" } else { " " };
     std::fs::create_dir_all(&dir).expect("the shift's folder is made");
-    nightshift_infra::punch_file::create(
+    nightshift_application::shift::punch_file::create(
         &dir.join(nightshift_domain::list_files::CONTRACT_FILE),
         &format!("# Punch List — {title}\n\n## Items\n\n- [{mark}] **1. {item_title}.** <!-- id: {id} -->\n"),
     )

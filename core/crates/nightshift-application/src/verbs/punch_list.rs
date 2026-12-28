@@ -5,15 +5,15 @@ use std::fmt::Display;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use crate::host::pulse::checks::checks_of;
+use crate::project::site::Site;
+use crate::project::state_dir::is_plain_file;
+use crate::project::workspace::workspace_root;
+use crate::shift::punch_file;
 use nightshift_domain::fits::ITEM;
 use nightshift_domain::morning_read::gate_commands;
 use nightshift_domain::punch::{gates_block, item_text, items};
 use nightshift_domain::shift_choices::Checks;
-use nightshift_infra::pulse::checks::checks_of;
-use nightshift_infra::punch_file;
-use nightshift_infra::site::Site;
-use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::workspace::workspace_root;
 
 const USAGE: &str = include_str!("../../usage/punch-list.txt");
 
@@ -80,7 +80,7 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
 
 /// The site the command is about, and the text of its list.
 fn read(project: &Path, shift: Option<String>) -> Result<(Site, String), u8> {
-    let Ok(host) = nightshift_infra::paths::resolved(project) else {
+    let Ok(host) = crate::system::fs::resolved(project) else {
         return Err(fail(format_args!("cannot cd to {}", project.display()), 1));
     };
     let workspace = workspace_root(&host).map_err(|e| fail(e, 2))?;
@@ -88,7 +88,7 @@ fn read(project: &Path, shift: Option<String>) -> Result<(Site, String), u8> {
     let punch = site.path("punch-list").unwrap_or_default();
     let shown = punch.display();
     let text = is_plain_file(&punch)
-        .then(|| nightshift_infra::punch_file::read(&punch).ok())
+        .then(|| crate::shift::punch_file::read(&punch).ok())
         .flatten();
     match text {
         Some(text) => Ok((site, text)),
@@ -138,7 +138,7 @@ fn print_item(site: &Site, text: &str, want: Option<String>) -> Result<(), u8> {
 /// shift is at work, when nothing is in force.
 fn settings(site: &Site) -> String {
     if site.is_live() {
-        nightshift_infra::pulse::settings::in_force(site).block()
+        crate::host::pulse::settings::in_force(site).block()
     } else {
         String::new()
     }

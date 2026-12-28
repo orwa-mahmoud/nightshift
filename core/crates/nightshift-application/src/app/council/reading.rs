@@ -87,7 +87,7 @@ impl Councils {
                 }
                 Ok(json!({
                     "id": m.p.id, "label": m.p.label, "seat": m.seat.to_json(), "sessionId": m.session,
-                    "groups": m.p.groups, "context": m.p.context.map(record::context_key),
+                    "groups": m.p.groups, "context": m.p.context.map(nightshift_domain::council::context_key),
                     "state": value("PARTICIPANT_STATES", state), "edits": editors.contains(&m.p.id),
                     "usedTokens": m.used, "character": character.to_json(),
                 }))

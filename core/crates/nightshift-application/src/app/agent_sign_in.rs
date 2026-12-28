@@ -2,16 +2,16 @@
 //! The command opens the browser and keeps what comes of it. The app never sees a password, a code
 //! or a token; it learns only whether the command is at work, ended well or said why it did not.
 
+use crate::system::fs;
+use crate::system::process::{Child, Command, Run as _, Stdio};
 use std::collections::HashMap;
-use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
 use std::sync::{LazyLock, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde_json::{json, Value};
 
-use nightshift_infra::hosts;
+use crate::host::hosts;
 
 use super::contract::value;
 
@@ -82,9 +82,9 @@ pub(super) fn start(host: &'static str, done: fn(&str)) -> Result<(), String> {
         }
         all.insert(host.to_owned(), Standing::Running);
     }
-    let printed = std::env::temp_dir().join(format!(
+    let printed = crate::system::env::temp_dir().join(format!(
         "nightshift-sign-in-{}",
-        nightshift_infra::worker::new_uuid()
+        crate::crew::worker::new_uuid()
     ));
     let child = match launch(&cli, &args, &printed) {
         Ok(child) => child,
@@ -117,10 +117,10 @@ fn launch(cli: &str, args: &str, printed: &Path) -> Result<Child, String> {
     let failed = |e: std::io::Error| format!("{cli} {args} could not start: {e}");
     let out = fs::File::create(printed).map_err(failed)?;
     let err = out.try_clone().map_err(failed)?;
-    let mut command = Command::new(hosts::invocable(cli));
+    let mut command = Command::new(crate::system::process::invocable(cli));
     command
         .args(args.split_whitespace())
-        .current_dir(nightshift_infra::paths::home().unwrap_or_else(|| PathBuf::from(".")))
+        .current_dir(crate::project::paths::home().unwrap_or_else(|| PathBuf::from(".")))
         // Held open while it runs: some ask for a pasted code, and end when nobody could answer.
         .stdin(Stdio::piped())
         .stdout(out)
@@ -133,13 +133,15 @@ fn launch(cli: &str, args: &str, printed: &Path) -> Result<Child, String> {
 
 /// Whether the command ended well within the time a person has.
 fn wait(mut child: Child) -> bool {
-    let until = Instant::now() + LIMIT;
+    let until = crate::system::clock::instant() + LIMIT;
     loop {
         match child.try_wait() {
             Ok(Some(status)) => return status.success(),
-            Ok(None) if Instant::now() < until => std::thread::sleep(LOOK),
+            Ok(None) if crate::system::clock::instant() < until => {
+                crate::system::clock::sleep(LOOK);
+            }
             Ok(None) => {
-                if let Err(e) = nightshift_infra::process::end_gently(&mut child, GRACE) {
+                if let Err(e) = crate::system::process::end_gently(&mut child, GRACE) {
                     eprintln!("ns ui: a sign-in nobody finished could not be ended: {e}");
                 }
                 return false;

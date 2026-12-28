@@ -3,8 +3,8 @@
 
 use std::path::Path;
 
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::{workspace_root, WorkspaceError};
+use crate::project::site::Site;
+use crate::project::workspace::{workspace_root, WorkspaceError};
 
 const USAGE: &str = include_str!("../../usage/preflight-needs.txt");
 
@@ -67,6 +67,6 @@ pub fn run(args: &[String]) -> u8 {
     } else {
         site
     };
-    print!("{}", nightshift_infra::preflight_needs::read(&site, json));
+    print!("{}", crate::rules::preflight_needs::read(&site, json));
     0
 }

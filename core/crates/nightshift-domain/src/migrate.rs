@@ -2,6 +2,7 @@
 //! owner reads them, the one-line offer Doctor and Setup make, and the rewriting of the relative
 //! links and plain-text paths in a Markdown file whose files move.
 
+use crate::words::counted;
 use std::fmt::Write as _;
 
 mod links;
@@ -243,10 +244,6 @@ fn apart(plan: &[Record]) -> String {
     }
 }
 
-fn plural(n: usize, one: &str) -> String {
-    format!("{n} {one}{}", if n == 1 { "" } else { "s" })
-}
-
 /// So many entries of the catalog, in words.
 fn catalog_entries(count: usize) -> String {
     if count == 1 {
@@ -298,7 +295,7 @@ pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<Offer> {
         return None;
     }
     let only_decisions = n == decisions + pages;
-    let of_shifts = format!("the decisions of {}", plural(pages, "filed shift"));
+    let of_shifts = format!("the decisions of {}", counted(pages, "filed shift"));
     let mut out = if only_decisions {
         format!("give {of_shifts} files of their own")
     } else {
@@ -317,18 +314,18 @@ pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<Offer> {
     out.extend([
         some(
             settings,
-            format!("; {} removed", plural(settings, "retired setting")),
+            format!("; {} removed", counted(settings, "retired setting")),
         ),
         some(
             links,
             format!(
                 "; {} written again so they still resolve",
-                plural(links, "link")
+                counted(links, "link")
             ),
         ),
         some(
             paths,
-            format!("; {} written again", plural(paths, "plain-text path")),
+            format!("; {} written again", counted(paths, "plain-text path")),
         ),
         some(written, format!("; {written} record {holders} written")),
         some(beside, format!("; {of_shifts} put into files of their own")),
@@ -336,14 +333,14 @@ pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<Offer> {
             split,
             format!(
                 "; {} written as a contract and a file for each item",
-                plural(split, "punch list")
+                counted(split, "punch list")
             ),
         ),
         some(
             pruned,
             format!(
                 "; {} the moves leave empty removed",
-                plural(pruned, "folder")
+                counted(pruned, "folder")
             ),
         ),
         some(
@@ -403,24 +400,6 @@ pub fn carried(moves: &[(String, String)], path: &str) -> String {
     path.to_owned()
 }
 
-/// `to` relative to `from`, both relative to the state directory; `to` may climb out of it.
-#[must_use]
-pub fn relative(from: &str, to: &str) -> String {
-    let fp: Vec<&str> = if from.is_empty() {
-        Vec::new()
-    } else {
-        from.split('/').collect()
-    };
-    let tp: Vec<&str> = to.split('/').collect();
-    let mut common = 0;
-    while common < fp.len() && common < tp.len() && fp[common] == tp[common] && tp[common] != ".." {
-        common += 1;
-    }
-    let mut out = "../".repeat(fp.len() - common);
-    out.push_str(&tp[common..].join("/"));
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -432,7 +411,10 @@ mod tests {
         let moves = vec![("old".to_owned(), "new/place".to_owned())];
         assert_eq!(carried(&moves, "old/f.md"), "new/place/f.md");
         assert_eq!(carried(&moves, "older"), "older");
-        assert_eq!(relative("runs/a", "runs/b/x.md"), "../b/x.md");
-        assert_eq!(relative("", "x.md"), "x.md");
+        assert_eq!(
+            crate::path_text::relative("runs/a", "runs/b/x.md"),
+            "../b/x.md"
+        );
+        assert_eq!(crate::path_text::relative("", "x.md"), "x.md");
     }
 }

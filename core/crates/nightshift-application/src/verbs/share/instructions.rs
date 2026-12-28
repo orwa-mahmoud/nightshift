@@ -1,14 +1,15 @@
 //! The rules, plans and catalogs a pull brings in, and what a start says of them.
 
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
 use std::collections::BTreeSet;
-use std::fs;
 use std::path::PathBuf;
 
+use crate::planning::drafts;
+use crate::project::site::Site;
+use crate::record::sharing::{self as git_sharing, Repo};
 use nightshift_domain::sharing;
 use nightshift_domain::sharing::Category;
-use nightshift_infra::drafts;
-use nightshift_infra::sharing::{self as git_sharing, Repo};
-use nightshift_infra::site::Site;
 
 use super::state::{pulled, Project};
 
@@ -45,7 +46,7 @@ pub(super) fn instructions(
             continue;
         };
         let path = p.site.state().root().join(rel);
-        if !path.is_file() {
+        if !path.holds_file() {
             continue;
         }
         let bytes =
@@ -53,7 +54,11 @@ pub(super) fn instructions(
         if table.as_ref() == Some(&path) && !drafts::has_typed(&String::from_utf8_lossy(&bytes)) {
             continue;
         }
-        out.push((rel.clone(), category, sharing::revision(&bytes)));
+        out.push((
+            rel.clone(),
+            category,
+            nightshift_domain::digest::sha256_hex(&bytes),
+        ));
     }
     Ok(out)
 }
@@ -99,10 +104,10 @@ fn changes(site: &Site, folder: &str, told: bool) -> Result<Vec<String>, String>
         .collect();
     let names = changed.iter().map(|(rel, _)| rel.clone()).collect();
     if told && !changed.is_empty() {
-        if let Some(room) = nightshift_infra::room::folder(p.site.workspace()) {
-            let mut seen = nightshift_infra::room::accepted(&room)?;
+        if let Some(room) = crate::planning::room::folder(p.site.workspace()) {
+            let mut seen = crate::planning::room::accepted(&room)?;
             seen.extend(changed);
-            nightshift_infra::room::record_accepted(&room, &seen)?;
+            crate::planning::room::record_accepted(&room, &seen)?;
         }
     }
     Ok(names)
@@ -136,10 +141,10 @@ fn told_of(mut names: Vec<String>) -> Option<String> {
 
 /// The shared instructions that stand at the revision the person last started on, and their room.
 pub(super) fn own_instructions(p: &Project) -> Result<Option<(PathBuf, Vec<String>)>, String> {
-    let Some(room) = nightshift_infra::room::folder(p.site.workspace()) else {
+    let Some(room) = crate::planning::room::folder(p.site.workspace()) else {
         return Ok(None);
     };
-    let accepted = nightshift_infra::room::accepted(&room)?;
+    let accepted = crate::planning::room::accepted(&room)?;
     let own = instructions(p, &git_sharing::tracked(&p.repo)?)?
         .into_iter()
         .filter(|(rel, _, revision)| accepted.get(rel) == Some(revision))
@@ -153,7 +158,7 @@ pub(super) fn keep_known(p: &Project, own: Option<(PathBuf, Vec<String>)>) -> Re
     let Some((room, own)) = own else {
         return Ok(());
     };
-    let mut accepted = nightshift_infra::room::accepted(&room)?;
+    let mut accepted = crate::planning::room::accepted(&room)?;
     let before = accepted.clone();
     for (rel, _, revision) in instructions(p, &git_sharing::tracked(&p.repo)?)? {
         if own.contains(&rel) {
@@ -163,5 +168,5 @@ pub(super) fn keep_known(p: &Project, own: Option<(PathBuf, Vec<String>)>) -> Re
     if accepted == before {
         return Ok(());
     }
-    nightshift_infra::room::record_accepted(&room, &accepted)
+    crate::planning::room::record_accepted(&room, &accepted)
 }

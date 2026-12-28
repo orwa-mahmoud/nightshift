@@ -2,6 +2,7 @@
 //! time, tokens, or both.
 
 use crate::punch::{self, ItemState};
+use crate::words::is_space;
 
 /// One limit: seconds of working time and tokens, either unset.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -24,10 +25,6 @@ pub enum BudgetError {
     Empty,
     /// Text that is not a budget.
     Invalid,
-}
-
-fn is_space(c: char) -> bool {
-    matches!(c, ' ' | '\t' | '\n' | '\r' | '\u{b}' | '\u{c}')
 }
 
 /// `1h 30m 10s` as seconds; every part a number and one of h, m or s; more than zero.
@@ -66,7 +63,7 @@ fn tokens(text: &str) -> Option<u64> {
         _ => (amount, 1.0),
     };
     let (whole, fraction) = number.split_once('.').unwrap_or((number, ""));
-    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let digits = |s: &str| crate::words::is_digits(s);
     if !digits(whole) || (number.contains('.') && !digits(fraction)) {
         return None;
     }

@@ -3,8 +3,8 @@
 //! read back the same.
 
 use crate::support::{lib_shell_on, Fixture};
-use nightshift_infra::site::Site;
-use nightshift_infra::usage;
+use nightshift_application::host::usage;
+use nightshift_application::project::site::Site;
 
 fn read(site: &Fixture, name: &str) -> String {
     crate::support::read_record(

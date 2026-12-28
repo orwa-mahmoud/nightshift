@@ -294,9 +294,10 @@ pub fn sleeper() -> std::process::Child {
 /// a test started, and what that started, may write there until its last one is gone.
 #[cfg(unix)]
 pub fn end_all_in(project: &Path) {
-    use nightshift_infra::process::{commands, signal, Signal};
+    use nightshift_application::system::process::{commands, signal, Signal};
 
-    let project = nightshift_infra::paths::resolved(project).expect("the folder resolves");
+    let project =
+        nightshift_application::system::fs::resolved(project).expect("the folder resolves");
     let named = project.display().to_string();
     let end = std::time::Instant::now() + std::time::Duration::from_secs(60);
     loop {
@@ -331,7 +332,7 @@ pub const RECORDED_DATE: &str = "2026-12-12";
 #[must_use]
 pub fn today() -> String {
     git_identity();
-    nightshift_infra::clock::today()
+    nightshift_application::system::clock::today()
 }
 
 /// `text` with today, in the recorded zone, read as the recording day, on both sides of a
@@ -361,7 +362,7 @@ fn host_ancestor(text: &str) -> String {
 /// and state folder, wherever the repository itself lives: `~/.cache/nightshift-contract`.
 #[must_use]
 pub fn lasting_base() -> PathBuf {
-    nightshift_infra::paths::home()
+    nightshift_application::project::paths::home()
         .unwrap_or_else(std::env::temp_dir)
         .join(".cache/nightshift-contract")
 }
@@ -507,12 +508,13 @@ impl Fixture {
     pub fn new(name: &str) -> Self {
         git_identity();
         let n = NEXT.fetch_add(1, Ordering::SeqCst);
+        nightshift_application::connect(nightshift_infra::adapters());
         let project =
             std::env::temp_dir().join(format!("ns-contract-{}-{n}-{name}", std::process::id()));
         clean(&project);
         fs::create_dir_all(project.join(".nightshift")).expect("the fixture folder is created");
-        let project =
-            nightshift_infra::paths::resolved(&project).expect("the fixture folder resolves");
+        let project = nightshift_application::system::fs::resolved(&project)
+            .expect("the fixture folder resolves");
         Self { project }
     }
 
@@ -974,7 +976,7 @@ pub fn compare_hook(
     native
         .args(["hook", call.host, call.hook])
         .env("NIGHTSHIFT_PLUGIN_ROOT", &plugin);
-    let plugin_text = nightshift_infra::paths::resolved(&plugin)
+    let plugin_text = nightshift_application::system::fs::resolved(&plugin)
         .expect("the plugin resolves")
         .display()
         .to_string();
@@ -1191,7 +1193,7 @@ pub fn native(fixture: &Fixture, verb: &str, args: &[&str]) -> (String, String, 
 
 /// The plugin folder of the repository, resolved.
 pub fn plugin_root() -> PathBuf {
-    nightshift_infra::paths::resolved(
+    nightshift_application::system::fs::resolved(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift"),
     )
     .expect("the plugin resolves")
@@ -1236,7 +1238,7 @@ pub fn lib_shell_on(site: &Fixture, call: &str, args: &[&str]) -> String {
 pub fn agent_at_work(site: &Fixture) -> std::process::Child {
     let sleeper = sleeper();
     let pid = sleeper.id().to_string();
-    let start = nightshift_infra::process::start_time(&pid);
+    let start = nightshift_application::system::process::start_time(&pid);
     site.file(
         "shifts/night/agents/builder-bb22/runtime/agent",
         "parent=night\nitem=bb22\n",

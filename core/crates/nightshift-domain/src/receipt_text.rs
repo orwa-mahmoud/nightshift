@@ -1,14 +1,8 @@
 //! Edits the runtime makes to a receipt's text: a generated block, links that follow a rename,
 //! and the label the receipt belongs to.
 
-fn lines(text: &str) -> impl Iterator<Item = &str> {
-    text.split_terminator('\n')
-}
-
-fn bare(line: &str) -> &str {
-    line.strip_suffix('\r').unwrap_or(line)
-}
-
+use crate::line_ends::bare;
+use crate::line_ends::each;
 fn joined<'a>(out: impl IntoIterator<Item = &'a str>) -> String {
     out.into_iter()
         .fold(String::new(), |text, line| text + line + "\n")
@@ -20,14 +14,14 @@ fn joined<'a>(out: impl IntoIterator<Item = &'a str>) -> String {
 pub fn write_block(text: &str, name: &str, body: &str) -> String {
     let first = format!("<!-- nightshift:{name} -->");
     let last = format!("<!-- /nightshift:{name} -->");
-    let present = lines(text).any(|line| line == first);
+    let present = each(text).any(|line| line == first);
     let block: Vec<&str> = std::iter::once(first.as_str())
-        .chain(lines(body))
+        .chain(each(body))
         .chain(std::iter::once(last.as_str()))
         .collect();
     let (mut out, mut kept): (Vec<&str>, Vec<&str>) = (Vec::new(), Vec::new());
     let (mut done, mut skip) = (false, false);
-    for line in lines(text) {
+    for line in each(text) {
         if bare(line) == first {
             if !done {
                 out.extend(&block);
@@ -64,7 +58,7 @@ pub fn write_block(text: &str, name: &str, body: &str) -> String {
 /// Every literal `old` replaced with `new`, line by line.
 #[must_use]
 pub fn replace_links(text: &str, old: &str, new: &str) -> String {
-    lines(text).fold(String::new(), |out, line| {
+    each(text).fold(String::new(), |out, line| {
         out + &line.replace(old, new) + "\n"
     })
 }
@@ -72,7 +66,7 @@ pub fn replace_links(text: &str, old: &str, new: &str) -> String {
 /// The label a receipt last recorded with `<!-- item: … -->`, when it recorded one.
 #[must_use]
 pub fn tracked_label(text: &str) -> Option<&str> {
-    lines(text)
+    each(text)
         .filter_map(|line| {
             let rest = line.strip_prefix("<!-- item: ")?;
             let trimmed = rest.trim_end_matches([' ', '\t', '\r', '\u{b}', '\u{c}']);
@@ -95,7 +89,7 @@ pub fn track_label(text: &str, now: &str, day: &str) -> Option<String> {
     };
     let mut out = String::new();
     let mut headed = false;
-    for line in lines(text) {
+    for line in each(text) {
         let plain = bare(line);
         if !headed && plain.starts_with("# ") {
             headed = true;

@@ -1,17 +1,19 @@
 //! Reading a project's shift records for the app: where the layout keeps each file of a shift, and
 //! reads that treat a missing file as absent and any other failure as an error that names it.
 
+use crate::system::fs::OnDisk as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use crate::filing::filed_shift::{self as in_archive, RECORD_EXTENSION};
+use crate::project::site::Site;
+use crate::project::workspace::{records_folder, records_name};
+use crate::record::record_files;
+use crate::shift::punch_file;
 use nightshift_domain::layout::{
     LayoutTable, LAYOUT_3_SHIFTS_FOLDER, LAYOUT_VERSION, STATE_FOLDER,
 };
 use nightshift_domain::shift_records::{self as records, AgentRole, ShiftId};
-use nightshift_infra::filed_shift::{self as in_archive, RECORD_EXTENSION};
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::{records_folder, records_name};
-use nightshift_infra::{punch_file, record_files};
 
 use super::timeline;
 
@@ -112,7 +114,7 @@ fn site_of(project: &Path) -> Result<Site, RecordError> {
 /// The folder the filed shifts of `site` live in: the one `archive.root` names. A setting Archive
 /// refuses has nothing filed under it, so the layout's own folder answers then.
 fn archive_of(table: &LayoutTable, site: &Site) -> Result<PathBuf, RecordError> {
-    match nightshift_infra::archive::root(site) {
+    match crate::filing::archive::root(site) {
         Some(root) => Ok(root),
         None => Ok(site.state().root().join(shared(table, ARCHIVE)?)),
     }
@@ -138,7 +140,7 @@ pub fn archive_folder(table: &LayoutTable, project: &Path) -> Result<String, Rec
 /// # Errors
 /// A row of the shipped layout table cannot be read.
 pub fn layout() -> Result<LayoutTable, RecordError> {
-    nightshift_infra::layout_table()
+    crate::project::tables::layout_table()
         .map_err(|e| RecordError::Unreadable(format!("the layout table: {e:?}")))
 }
 
@@ -148,7 +150,7 @@ pub fn layout() -> Result<LayoutTable, RecordError> {
 pub fn relative(folder: &Path, path: &Path) -> String {
     let below = |from: &Path| path.strip_prefix(from).ok().map(Path::to_path_buf);
     below(folder)
-        .or_else(|| below(&nightshift_infra::paths::resolved(folder).ok()?))
+        .or_else(|| below(&crate::system::fs::resolved(folder).ok()?))
         .unwrap_or_else(|| path.to_path_buf())
         .to_string_lossy()
         .replace('\\', "/")
@@ -209,7 +211,7 @@ impl Filed {
     /// The day the shift was archived; `None` when its records do not say.
     #[must_use]
     pub fn archived_on(&self) -> Option<String> {
-        nightshift_infra::archive::archived_on(&self.dir)
+        crate::filing::archive::archived_on(&self.dir)
     }
 
     /// The day the shift is ordered by among others: the day it was archived, else the one its
@@ -229,7 +231,7 @@ impl Filed {
     /// # Errors
     /// The file that keeps it cannot be read.
     pub(super) fn identity(&self) -> Result<Option<String>, RecordError> {
-        Ok(head(&self.dir.join(SHIFT_ID_FILE))?
+        Ok(text(&self.dir.join(SHIFT_ID_FILE))?
             .and_then(|t| t.lines().next().map(|l| l.trim().to_owned()))
             .filter(|id| !id.is_empty()))
     }
@@ -397,8 +399,7 @@ pub fn title_of_started(project: &Path, plan: &str) -> Result<Option<String>, Re
     let filed = filed_shifts(&table, project)?;
     let all = live.iter().map(|name| folder.join(name));
     for dir in all.chain(filed.iter().map(|f| f.dir.clone())) {
-        let kept =
-            nightshift_infra::plans::identity_at(&in_folder(&table, &dir, "shift-identity")?);
+        let kept = crate::planning::plans::identity_at(&in_folder(&table, &dir, "shift-identity")?);
         if kept.is_some_and(|i| i.id == plan) {
             return title_at(&table, &dir);
         }
@@ -584,14 +585,6 @@ pub fn folder_of(project: &Path, id: &str) -> Result<Option<PathBuf>, RecordErro
     Ok((shift == parsed.name()).then_some(dir))
 }
 
-/// A record's whole text; `None` when it is absent.
-///
-/// # Errors
-/// The record is there but cannot be read.
-pub fn head(path: &Path) -> Result<Option<String>, RecordError> {
-    record_files::text(path).map_err(|e| unreadable(path, &e))
-}
-
 /// The path inside the records folder `root` of `project` that `given` names: from that folder, or
 /// from the project, opened by the default folder's name, as a stored path always is, or by the
 /// folder's own. That name can also be the name of a folder among the records, so it counts only
@@ -601,7 +594,7 @@ pub(super) fn inside<'a>(project: &Path, root: &Path, given: &'a str) -> Option<
     let below = |name: &str| -> Option<&'a str> { given.strip_prefix(name)?.strip_prefix('/') };
     below(STATE_FOLDER)
         .or_else(|| {
-            below(&records_name(project)).filter(|rest| plain(rest) && root.join(rest).exists())
+            below(&records_name(project)).filter(|rest| plain(rest) && root.join(rest).is_there())
         })
         .or(Some(given))
         .filter(|path| plain(path))
@@ -618,11 +611,11 @@ pub fn record_text(project: &Path, path: &str) -> Result<String, RecordError> {
         .filter(|path| has_extension(path, RECORD_EXTENSION))
         .map(|path| root.join(path))
         .ok_or(RecordError::NotFound)?;
-    let Some(text) = head(&file)? else {
+    let Some(text) = text(&file)? else {
         return Err(RecordError::NotFound);
     };
     // A folder on the way that is a link could lead outside the records folder.
-    let real = |p: &Path| nightshift_infra::paths::resolved(p).map_err(|e| unreadable(p, &e));
+    let real = |p: &Path| crate::system::fs::resolved(p).map_err(|e| unreadable(p, &e));
     if !real(&file)?.starts_with(real(&root)?) {
         return Err(RecordError::NotFound);
     }
@@ -766,7 +759,7 @@ pub fn record_folders(root: &Path, project: Option<&Path>) -> BTreeSet<PathBuf> 
                 })
                 .collect();
         }
-        found.extend(current.into_iter().filter(|d| d.is_dir()));
+        found.extend(current.into_iter().filter(|d| d.holds_folder()));
     }
     found
 }
@@ -776,7 +769,7 @@ mod tests {
     use std::fs;
     use std::path::{Path, PathBuf};
 
-    use nightshift_infra::workspace::{records_folder, records_name, LINK_FILE};
+    use crate::project::workspace::{records_folder, records_name, LINK_FILE};
 
     use super::{
         current_id, filed_shifts, layout, record_folders, record_text, relative, Filed, RecordError,

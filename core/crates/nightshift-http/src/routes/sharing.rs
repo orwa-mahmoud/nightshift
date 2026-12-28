@@ -2,6 +2,7 @@
 //! change (an apply, a cleaning, a promotion, the room's own history) only on the
 //! person's own click.
 
+use super::body;
 use serde_json::Value;
 
 use nightshift_application::app::contract::{error, path_match, status, value};
@@ -26,10 +27,6 @@ fn answer(what: &str, done: Result<Value, SharingError>) -> Answer {
         Err(SharingError::NoCopy(why)) => no_copy(&why),
         Err(SharingError::Unreadable(why)) => internal(what, &why),
     }
-}
-
-fn body(call: &Call) -> Value {
-    serde_json::from_slice(call.body).unwrap_or(Value::Null)
 }
 
 /// A change carried out only when the person clicked it themselves.

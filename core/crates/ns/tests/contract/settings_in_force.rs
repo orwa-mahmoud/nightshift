@@ -4,7 +4,7 @@
 
 use std::process::Command;
 
-use nightshift_infra::site::Site;
+use nightshift_application::project::site::Site;
 
 use crate::support::{execute, Fixture};
 
@@ -81,19 +81,20 @@ fn the_agent_is_told_the_settings_in_force_and_each_change_is_kept_with_its_time
     );
 
     let site = Site::open(&f.project, Some("night".into())).expect("the site opens");
-    let told = nightshift_infra::pulse::notices_for(&site, "s1", "claude");
+    let told = nightshift_application::host::pulse::notices_for(&site, "s1", "claude");
     assert!(
         told.contains("settings: in force for this shift — Questions: ask, wait 15 minutes, then leave it open and go on; Checks: after each item; Length: until 2099-01-01 14:00 (UTC+04:00), then start nothing new; Commit: commit your work, as many commits as you judge unless the contract says; Push: push your commits to the branch's remote as you make them, without force."),
         "{told}"
     );
     assert!(
-        !nightshift_infra::pulse::notices_for(&site, "s1", "claude").contains("settings:"),
+        !nightshift_application::host::pulse::notices_for(&site, "s1", "claude")
+            .contains("settings:"),
         "said once while nothing changes"
     );
 
     // The owner gives the shift two more hours, and the project asks no more questions.
     deadline(&f, 4_070_952_000);
-    let told = nightshift_infra::pulse::notices_for(&site, "s1", "claude");
+    let told = nightshift_application::host::pulse::notices_for(&site, "s1", "claude");
     assert!(
         told.contains("settings: changed — Length: until 2099-01-01 16:00 (UTC+04:00), then start nothing new (was until 2099-01-01 14:00 (UTC+04:00), then start nothing new)."),
         "{told}"
@@ -106,7 +107,7 @@ fn the_agent_is_told_the_settings_in_force_and_each_change_is_kept_with_its_time
         "shifts/night/rules.json",
         r#"{ "shift": { "verificationProfile": "strict", "commit": false }, "askOwner": { "mode": "ask", "waitMinutes": 15, "onTimeout": "defer" } }"#,
     );
-    let told = nightshift_infra::pulse::notices_for(&site, "s1", "claude");
+    let told = nightshift_application::host::pulse::notices_for(&site, "s1", "claude");
     assert!(
         told.contains("settings: changed — Commit: leave your changes uncommitted for the person to review (was commit your work, as many commits as you judge unless the contract says)."),
         "{told}"

@@ -5,9 +5,10 @@
 
 use std::process::Command;
 
+use nightshift_application::host::usage;
+use nightshift_application::project::site::Site;
+use nightshift_application::shift::gate_usage;
 use nightshift_domain::usage::Reading;
-use nightshift_infra::site::Site;
-use nightshift_infra::{gate_usage, usage};
 use regex::Regex;
 
 use crate::support::{plugin_root, Fixture};

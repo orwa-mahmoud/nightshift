@@ -11,7 +11,7 @@ use super::wanted::{check, Wanted};
 use nightshift_domain::scheduled;
 use nightshift_domain::scheduled::Schedule;
 
-use super::{key, now, ScheduleError, Scheduler};
+use super::{key, ScheduleError, Scheduler};
 
 /// The conversation a prompt's start began.
 pub struct PromptSession {
@@ -81,7 +81,7 @@ impl Scheduler {
 
     fn fire(self: &Arc<Self>, s: &Schedule) {
         let k = key(s);
-        let started = now();
+        let started = crate::system::clock::epoch_now();
         if self.held_back(s, &k, started) {
             return;
         }
@@ -175,7 +175,7 @@ impl Scheduler {
         };
         self.lock().running.remove(k);
         let ending = Ending {
-            at: now(),
+            at: crate::system::clock::epoch_now(),
             outcome,
             tokens: (prompt.used)(),
         };

@@ -11,13 +11,13 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use crate::project::site::Site;
+use crate::project::state_dir::StateDir;
+use crate::project::workspace::{records_folder, workspace_root};
 use nightshift_domain::fits::{alike, STATE_KEY};
 use nightshift_domain::layout::{
     is_per_shift, layout_version, shift_name_ok, Layout, UNNAMED_SHIFT,
 };
-use nightshift_infra::site::Site;
-use nightshift_infra::state_dir::StateDir;
-use nightshift_infra::workspace::{records_folder, workspace_root};
 
 /// How `--list` writes the shift in a path when none is chosen.
 const ANY_SHIFT: &str = "/<shift>/";
@@ -36,7 +36,7 @@ pub fn run(args: &[String]) -> u8 {
         }
     };
     let ns = records_folder(&workspace);
-    let table = match nightshift_infra::layout_table() {
+    let table = match crate::project::tables::layout_table() {
         Ok(table) => table,
         Err(error) => {
             eprintln!("path: {error}");
@@ -57,7 +57,7 @@ pub fn run(args: &[String]) -> u8 {
     };
     let absolute = |rel: String| format!("{}/{rel}", ns.display());
     // A personal key the person's room moves is where the room keeps it.
-    let moved = nightshift_infra::room::moved(&workspace, &table);
+    let moved = crate::planning::room::moved(&workspace, &table);
     let at = |key: &str, rel: String| {
         moved
             .iter()

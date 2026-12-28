@@ -1,16 +1,19 @@
 //! `ns name-branch`: the Coordinator gives the shift's branch its name, before the first commit.
 //! And what keeps a name from being a shift's branch, asked before anything starts.
 
+use crate::system::process::{Run as _, Stdio};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
+use crate::checkout::branches::Branches;
+use crate::checkout::checkouts;
+use crate::checkout::checkouts::Checkout;
+use crate::checkout::work_target;
+use crate::project::site::Site;
+use crate::project::workspace::workspace_root;
+use crate::shift::shift_branch;
+use crate::shift::shift_branch::NamedBy;
+use crate::shift::shift_log;
 use nightshift_domain::branch_name::{problem, Problem};
-use nightshift_infra::branches::Branches;
-use nightshift_infra::checkouts::Checkout;
-use nightshift_infra::shift_branch::NamedBy;
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
-use nightshift_infra::{checkouts, shift_branch, shift_log, work_target};
 
 const USAGE: &str = include_str!("../../usage/name-branch.txt");
 
@@ -22,8 +25,7 @@ pub(crate) fn name_problem(name: &str) -> Result<Option<Problem>, String> {
     if let Some(wrong) = problem(name) {
         return Ok(Some(wrong));
     }
-    Command::new("git")
-        .args(["check-ref-format", "--branch", name])
+    crate::checkout::git::command(Path::new("."), &["check-ref-format", "--branch", name])
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status()
@@ -43,7 +45,7 @@ pub(crate) fn start_problem(project: &Path, name: &str) -> Result<Option<Problem
     let top = Site::open(project, None)
         .ok()
         .filter(|site| {
-            work_target::work_mode(site) == Some(nightshift_infra::work_mode::WorkMode::Repository)
+            work_target::work_mode(site) == Some(crate::project::work_mode::WorkMode::Repository)
         })
         .and_then(|site| work_target::owner_work_target(&site).ok());
     Ok(top.and_then(|top| Branches::of(&top).unusable(name)))

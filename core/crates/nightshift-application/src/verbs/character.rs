@@ -5,12 +5,12 @@ use std::fmt::Write as _;
 use std::io::Write as _;
 use std::path::PathBuf;
 
+use crate::crew::cast;
+use crate::planning::plans;
+use crate::project::site::Site;
+use crate::project::workspace::workspace_root;
 use nightshift_domain::agent_line;
 use nightshift_domain::skill::SkillRef;
-use nightshift_infra::cast;
-use nightshift_infra::plans;
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
 
 use crate::casting;
 use nightshift_domain::assignment_resolve::Problem;
@@ -131,7 +131,7 @@ fn list(site: &Site, plan: Option<&str>) -> Result<String, String> {
             .path("punch-list")
             .ok_or("this layout keeps no punch list")?,
     };
-    let text = nightshift_infra::punch_file::read(&file)
+    let text = crate::shift::punch_file::read(&file)
         .map_err(|e| format!("reading {} failed: {e}", file.display()))?;
     let key = waiting.as_ref().map(|w| w.key.as_str());
     let (seen, misread) = casting::all(site, key, &text, None)?;

@@ -2,6 +2,7 @@
 //! where it has an effect, the choices it counts together with, what its paths name, and the
 //! settings people change most. The screens, `ns set-rule` and an agent's change all answer from it.
 
+use crate::closest::last;
 use serde_json::Value;
 
 /// How far a setting reaches.
@@ -289,11 +290,6 @@ impl Names {
             Self::File => "file",
         }
     }
-}
-
-/// The last word of a setting's name.
-fn last(name: &str) -> &str {
-    name.rsplit('.').next().unwrap_or(name)
 }
 
 /// What the setting `name`, or each entry of its list, names on the disk; `None` for what is no path.

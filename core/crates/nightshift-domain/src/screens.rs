@@ -32,7 +32,7 @@ impl Version {
         let numbers = numbers
             .split('.')
             .map(|n| {
-                (!n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+                crate::words::is_digits(n)
                     .then(|| n.parse::<u64>().ok())
                     .flatten()
             })

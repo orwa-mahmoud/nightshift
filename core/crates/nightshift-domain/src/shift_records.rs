@@ -427,7 +427,7 @@ impl ShiftItem {
 
 /// The lines of the `## Items` section, up to the next section; `None` without one.
 fn items_block(markdown: &str) -> Option<Vec<&str>> {
-    let mut lines = markdown.lines().map(|l| l.strip_suffix('\r').unwrap_or(l));
+    let mut lines = markdown.lines().map(crate::line_ends::bare);
     lines.find(|l| {
         l.strip_prefix("##")
             .is_some_and(|rest| rest.trim_matches([' ', '\t']) == "Items")
@@ -444,12 +444,7 @@ pub fn items(markdown: Option<&str>) -> Vec<ShiftItem> {
     let of_all = worker_of_all(markdown);
     let block = items_block(markdown);
     let sectioned = block.is_some();
-    let lines = block.unwrap_or_else(|| {
-        markdown
-            .lines()
-            .map(|l| l.strip_suffix('\r').unwrap_or(l))
-            .collect()
-    });
+    let lines = block.unwrap_or_else(|| markdown.lines().map(crate::line_ends::bare).collect());
     let mut out: Vec<ShiftItem> = Vec::new();
     // The lines under the item being read, which hold its criteria when it lists any.
     let mut body: Vec<&str> = Vec::new();
@@ -654,7 +649,7 @@ pub enum Sender {
 pub fn messages(text: &str) -> Vec<(Sender, String, String)> {
     let mut out = Vec::new();
     let mut current: Option<(Sender, String, Vec<&str>)> = None;
-    for line in text.lines().map(|l| l.strip_suffix('\r').unwrap_or(l)) {
+    for line in text.lines().map(crate::line_ends::bare) {
         if let Some(c) = MESSAGE_HEADING.captures(line) {
             if let Some((who, time, lines)) = current.take() {
                 out.push((who, time, lines.join("\n").trim().to_owned()));
@@ -694,7 +689,7 @@ pub fn message_text(text: &str) -> String {
 #[must_use]
 pub fn shift_log(text: &str) -> Vec<String> {
     text.lines()
-        .map(|l| l.strip_suffix('\r').unwrap_or(l))
+        .map(crate::line_ends::bare)
         .filter(|l| !l.trim().is_empty() && !l.starts_with("# "))
         .map(str::to_owned)
         .collect()

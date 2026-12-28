@@ -6,13 +6,13 @@ use std::path::Path;
 
 use serde_json::{json, Map, Value};
 
+use crate::project::site::Site;
 use nightshift_domain::assignment::Chosen;
 use nightshift_domain::assignment_places::{Misread, Place, Placed};
 use nightshift_domain::assignment_resolve::{Effective, Found, Origin, Problem};
 use nightshift_domain::plan_records::HostSeat;
 use nightshift_domain::shift_choices;
 use nightshift_domain::skill::SkillRef;
-use nightshift_infra::site::Site;
 
 use super::contract::{self, value};
 use super::council::{NsPlans, PlanFiles};

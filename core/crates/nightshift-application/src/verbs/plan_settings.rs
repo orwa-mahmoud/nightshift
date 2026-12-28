@@ -2,16 +2,16 @@
 //! whether its work is committed and pushed), kept in the plan's own rules beside it and never in its
 //! text, as the app's plan page keeps them.
 
+use crate::planning::plan_choice;
+use crate::planning::plans;
+use crate::project::site::Site;
+use crate::project::workspace::workspace_root;
+use crate::system::lock::SHORT_WAIT;
 use nightshift_domain::plan_edit;
 use nightshift_domain::shift_choices::{
     commit_said, commit_words, length_hours, length_words, push_said, push_words, Checks, Choices,
     Questions, Setting,
 };
-use nightshift_infra::lock::SHORT_WAIT;
-use nightshift_infra::plan_choice;
-use nightshift_infra::plans;
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
 
 const USAGE: &str = include_str!("../../usage/plan-settings.txt");
 
@@ -115,12 +115,12 @@ fn lines_off(site: &Site, list: &std::path::Path) -> Result<(), String> {
 
 /// The plan `plan` with the checks its profile picks, when it has none of its own.
 fn take_gates(site: &Site, plan: &plans::Waiting) -> Result<(), String> {
-    let profile = nightshift_infra::profile::in_force(site, Some(&plan.key))?;
+    let profile = crate::rules::profile::in_force(site, Some(&plan.key))?;
     let Some((_, profile)) = profile else {
         return Ok(());
     };
     rewritten(site, &plan.list(site), |text| {
-        Ok(nightshift_infra::profile::with_gates(
+        Ok(crate::rules::profile::with_gates(
             site,
             Some(&profile),
             text,
@@ -137,13 +137,13 @@ fn rewritten(
     let _held = site
         .hold(SHORT_WAIT)
         .ok_or("another writer holds the site lock; run this again")?;
-    let text = nightshift_infra::punch_file::read(list)
+    let text = crate::shift::punch_file::read(list)
         .map_err(|e| format!("{} could not be read: {e}", list.display()))?;
     let next = change(&text)?;
     if next == text {
         return Ok(());
     }
-    nightshift_infra::punch_file::change(list, &text, &next)
+    crate::shift::punch_file::change(list, &text, &next)
         .map_err(|e| format!("{} was not written: {e}", list.display()))
 }
 
@@ -174,7 +174,7 @@ fn keep(
 ) -> Result<(), String> {
     let list = plan.list(site);
     if !asked.said.is_empty() {
-        let text = nightshift_infra::punch_file::read(&list).unwrap_or_default();
+        let text = crate::shift::punch_file::read(&list).unwrap_or_default();
         plan_choice::keep_settings(site, &plan.key, &text, set, off)?;
         lines_off(site, &list)?;
     }

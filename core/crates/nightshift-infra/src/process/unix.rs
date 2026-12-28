@@ -6,8 +6,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::LazyLock;
 
-use super::table::{program, Row};
-use super::{Alive, Inside, Listed, Listener, Listing, Signal};
+use nightshift_domain::ports::processes::{Alive, Inside, Listener, Listing, Row, Signal};
+use nightshift_domain::ports::programs::{self, Given, EXIT_STATUS};
+
+use super::table::program;
 use crate::proc_files::{self, Entry};
 
 fn quiet(mut cmd: Command) -> Option<std::process::Output> {
@@ -136,7 +138,7 @@ pub fn listing() -> Listing {
     let text = String::from_utf8_lossy(&out.stdout).into_owned();
     let rows: Vec<(u32, &str, &str, &str)> = text.lines().filter_map(listed).collect();
     let (_, me, _, _) = *rows.iter().find(|(pid, ..)| *pid == std::process::id())?;
-    let told = |(pid, user, state, start): (u32, &str, &str, &str)| -> (u32, Listed) {
+    let told = |(pid, user, state, start): (u32, &str, &str, &str)| -> (u32, (Alive, String)) {
         let alive = if state.starts_with('Z') {
             Alive::No
         } else if user == me || me == ROOT {
@@ -184,7 +186,7 @@ fn said(cmd: Command) -> String {
 
 pub fn started(pid: &str) -> Option<i64> {
     let lived = match ps(pid, &["-o", "etime="]) {
-        Some(said) => super::centiseconds(&said)? / 100,
+        Some(said) => super::table::centiseconds(&said)? / 100,
         None => Entry::of(pid)?.age()?,
     };
     Some(crate::clock::epoch_now() - lived)
@@ -405,9 +407,9 @@ pub fn table() -> Option<Vec<Row>> {
                 Some(Row {
                     pid: pid.parse().ok()?,
                     parent: parent.parse().ok()?,
-                    cpu: super::centiseconds(time),
+                    cpu: super::table::centiseconds(time),
                     memory: resident.parse::<u64>().ok().map(|kib| kib * 1024),
-                    age: super::centiseconds(elapsed).map(|c| c / 100),
+                    age: super::table::centiseconds(elapsed).map(|c| c / 100),
                     name: program(&comm.join(" ")),
                 })
             })
@@ -482,10 +484,10 @@ const SHELL_CLOSES: &str = "exec 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&-; exec \"$@\"
 /// file its starter was given: whoever reads a pipe among them would wait for it to end.
 pub fn detached(program: &str, args: &[String]) -> Command {
     let mut cmd = Command::new("nohup");
-    if crate::hosts::on_path("perl").is_some() {
+    if super::on_path("perl").is_some() {
         cmd.args(["perl", "-MPOSIX", "-e", PERL_SESSION]);
     } else {
-        if crate::hosts::on_path("setsid").is_some() {
+        if super::on_path("setsid").is_some() {
             cmd.arg("setsid");
         } else {
             use std::os::unix::process::CommandExt as _;
@@ -522,7 +524,7 @@ pub fn open_output(path: &std::path::Path) -> std::io::Result<std::fs::File> {
         .open(path)
 }
 
-pub fn supervised(run: &[String], given: super::Given<'_>, then: &[String]) -> Vec<String> {
+pub fn supervised(run: &[String], given: Given<'_>, then: &[String]) -> Vec<String> {
     let mut script = String::from("trap : TERM INT HUP; ");
     if !given.unset.is_empty() {
         script.push_str("unset ");
@@ -548,7 +550,7 @@ pub fn supervised(run: &[String], given: super::Given<'_>, then: &[String]) -> V
     }
     for w in then {
         script.push(' ');
-        if w == super::EXIT_STATUS {
+        if w == EXIT_STATUS {
             script.push_str("\"$rc\"");
         } else {
             script.push_str(&word(w));
@@ -565,8 +567,8 @@ pub fn supervised(run: &[String], given: super::Given<'_>, then: &[String]) -> V
     argv
 }
 
-pub fn owner_command(text: &str, args: &[&str], merged: bool) -> Command {
-    let mut cmd = Command::new("sh");
+pub fn owner_command(text: &str, args: &[&str], merged: bool) -> programs::Command {
+    let mut cmd = programs::Command::new("sh");
     let script = if merged {
         format!("exec 2>&1; {text}")
     } else {

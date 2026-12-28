@@ -7,14 +7,17 @@ use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::crew::worker;
+use crate::host::conversation_size;
+use crate::host::host_adapter::{self, HostAdapter};
+use crate::host::hosts;
+use crate::installed::plugin;
+use crate::project::site::Site;
+use crate::rules::rules_loader::{load_read_only, NoNotice, Strictness};
 use nightshift_domain::assignment::Assignment;
 use nightshift_domain::assignment_resolve::Unready;
 use nightshift_domain::conversation_size::ConversationSize;
 use nightshift_domain::plan_records::HostSeat;
-use nightshift_infra::host_adapter::{self, HostAdapter};
-use nightshift_infra::rules_loader::{load_read_only, NoNotice, Strictness};
-use nightshift_infra::site::Site;
-use nightshift_infra::{conversation_size, hosts, plugin, worker};
 
 use crate::casting;
 

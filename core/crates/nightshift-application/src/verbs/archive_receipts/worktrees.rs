@@ -1,17 +1,20 @@
 //! The worktrees a filed shift and its agents worked in: an agent's is removed once its work is
 //! merged, the shift's own once nothing in it would be lost.
 
-use std::fs;
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::shift_records::{agent_dir_parts, AgentRole};
-use nightshift_infra::site::Site;
-use nightshift_infra::state_dir::is_plain_folder;
-use nightshift_infra::worktree_cleanup::{
+use crate::checkout::checkouts;
+use crate::checkout::work_target;
+use crate::checkout::worktree_cleanup::{
     enabled, room, sweep, Fate, Looked, Swept, When, BUSY, SETTING,
 };
-use nightshift_infra::worktree_release::{is_chosen_to_stay, release, Of, Released};
-use nightshift_infra::{checkouts, records, work_target};
+use crate::checkout::worktree_release::{is_chosen_to_stay, release, Of, Released};
+use crate::project::site::Site;
+use crate::project::state_dir::is_plain_folder;
+use crate::record::records;
+use nightshift_domain::shift_records::{agent_dir_parts, AgentRole};
 
 use super::VERB;
 
@@ -29,9 +32,9 @@ fn release_one(workspace: &Path, record: &Path, of: Of) {
     let path = records::field(record, "path").map(PathBuf::from);
     let folder = records::field(record, "repository")
         .and_then(|_| path.as_deref()?.parent().map(Path::to_path_buf));
-    let there = path.as_deref().filter(|path| path.is_dir());
+    let there = path.as_deref().filter(|path| path.holds_folder());
     report_release(release(workspace, record, of), there);
-    if let Some(folder) = folder.filter(|dir| dir.is_dir()) {
+    if let Some(folder) = folder.filter(|dir| dir.holds_folder()) {
         checkouts::clear_folder(&folder);
     }
 }

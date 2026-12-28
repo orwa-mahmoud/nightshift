@@ -4,8 +4,8 @@
 
 use std::process::Command;
 
-use nightshift_infra::evidence;
-use nightshift_infra::site::Site;
+use nightshift_application::project::site::Site;
+use nightshift_application::receipt::evidence;
 
 use crate::support::{plugin_root, Fixture};
 

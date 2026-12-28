@@ -3,6 +3,15 @@
 //! each request into an application operation. The server runs while the app is open; nothing
 //! about it runs in the background otherwise.
 
+#![cfg_attr(
+    test,
+    allow(
+        clippy::disallowed_methods,
+        clippy::disallowed_types,
+        reason = "a test prepares and reads the disk from outside the program"
+    )
+)]
+
 mod answer;
 mod events;
 pub mod guard;
@@ -26,12 +35,12 @@ use nightshift_application::app::look_up::LookUp;
 use nightshift_application::app::schedules::Scheduler;
 use nightshift_application::app::skills::Skills;
 use nightshift_application::app::{catalog, connectors, contract, find, plans, projects, settings};
+use nightshift_application::project::site::Site;
+use nightshift_application::project::state_dir;
+use nightshift_application::project::workspace::{self, WorkspaceError};
+use nightshift_application::record::migrate;
 use nightshift_domain::fits::{titled, PLAN};
 use nightshift_domain::state_kind::StateKind;
-use nightshift_infra::migrate;
-use nightshift_infra::site::Site;
-use nightshift_infra::state_dir;
-use nightshift_infra::workspace::{self, WorkspaceError};
 use tiny_http::{Request, Server};
 
 pub use answer::Answer;
@@ -72,7 +81,8 @@ const KEY_BYTES: usize = 32;
 
 /// The app's private key: random bytes from the system's secure source, URL-safe.
 fn new_key() -> Result<String, String> {
-    nightshift_infra::ids::secret(KEY_BYTES).map(|b| nightshift_domain::base64::encode_url(&b))
+    nightshift_application::record::ids::secret(KEY_BYTES)
+        .map(|b| nightshift_domain::base64::encode_url(&b))
 }
 
 /// The exit status of a command line `ns ui` cannot use.
@@ -229,7 +239,8 @@ fn page_to_open(options: &Options) -> Result<String, String> {
     let folder = match options.project {
         Some(named) => PathBuf::from(named),
         None if options.plan.is_none() => return Ok("/".to_owned()),
-        None => std::env::current_dir().map_err(|e| format!("this folder cannot be read: {e}"))?,
+        None => nightshift_application::system::env::current_dir()
+            .map_err(|e| format!("this folder cannot be read: {e}"))?,
     };
     let held = match workspace::folders(&folder) {
         Ok(found) => {
@@ -237,7 +248,7 @@ fn page_to_open(options: &Options) -> Result<String, String> {
         }
         Err(WorkspaceError::Project(_)) => None,
         // Its page says why its records folder cannot be used, and puts it right.
-        Err(_) => nightshift_infra::paths::resolved(&folder).ok(),
+        Err(_) => nightshift_application::system::fs::resolved(&folder).ok(),
     };
     let Some(root) = held else {
         return Err(format!("{} holds no Nightshift project", folder.display()));
@@ -563,9 +574,9 @@ fn conversations(
 ) -> Result<Conversations, String> {
     let sink: Arc<dyn catalog::Sink> = hub.clone();
     let bridge = Arc::new(catalog::Bridge::new(Arc::clone(&sink)));
-    nightshift_infra::agent_process::keep_in(&app_folder);
+    nightshift_application::crew::agent_process::keep_in(&app_folder);
     std::thread::spawn(|| {
-        for folder in nightshift_infra::old_versions::clear() {
+        for folder in nightshift_application::installed::old_versions::clear() {
             eprintln!("ns ui: cleared {}, which nothing uses", folder.display());
         }
     });

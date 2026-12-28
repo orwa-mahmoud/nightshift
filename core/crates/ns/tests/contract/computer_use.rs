@@ -45,7 +45,7 @@ fn total(f: &Fixture) -> Value {
 fn a_projects_shifts_at_work_add_up_and_a_filed_one_keeps_its_highest_figures() {
     let f = Fixture::new("computer-use-total");
     f.file("state-version", "5\n");
-    let now = nightshift_infra::clock::epoch_millis();
+    let now = nightshift_application::system::clock::epoch_millis();
     let samples = |shift: &str| format!("shifts/{shift}/runtime/computer-use/samples.tsv");
     for (shift, memory) in [("night", 5_000), ("dusk", 7_000)] {
         f.file(&format!("shifts/{shift}/punch-list.md"), &list(shift));
@@ -121,7 +121,7 @@ fn a_tool_call_has_what_the_shift_uses_recorded_when_no_watchman_does() {
         "shifts/night/runtime/.shift-session",
         &format!(
             "s1\n\n{session}\n{}\nclaude\n",
-            nightshift_infra::process::start_time(&session)
+            nightshift_application::system::process::start_time(&session)
         ),
     );
     let (out, err, code) = native_hook(

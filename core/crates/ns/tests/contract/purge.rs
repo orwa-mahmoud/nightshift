@@ -208,7 +208,7 @@ fn records_stay_while_the_list_that_may_share_them_cannot_be_read() {
 fn a_purge_that_was_cut_short_is_finished_by_the_next() {
     use std::os::unix::fs::PermissionsExt;
 
-    use nightshift_infra::workspace::LINK_FILE;
+    use nightshift_application::project::workspace::LINK_FILE;
 
     let app = App::new("purge-cut-short");
     let b = &app.0;

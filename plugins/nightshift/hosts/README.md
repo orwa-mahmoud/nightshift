@@ -4,7 +4,7 @@ Every hook runs as `hooks/run.sh <host> <hook>` (on native Windows, `runtime/win
 <host> <hook>`), and every watchman as `ns watchman --host <host>`; both run in the Nightshift core.
 The hook programs and the watchman loop are the same for every host. `hosts/<host>.conf` holds the
 data that differs by host, and the core's host adapters
-(`core/crates/nightshift-infra/src/host_adapter.rs`, and the watchman's in
+(`core/crates/nightshift-application/src/host/host_adapter.rs`, and the watchman's in
 `core/crates/nightshift-application/src/watchman/`) hold the behaviour that differs. The core
 compiles every descriptor in and registers it with its adapter, so a watchman whose install was
 removed under it still knows its hosts. Adding a host is one descriptor here, its host and watchman
@@ -128,7 +128,7 @@ does nothing.
 
 What Start and Doctor check per host, what a headless worker or a revival will be allowed to do and
 whether the owner's phone channel can carry a reply back, is in
-`core/crates/nightshift-infra/src/host_checks.rs`.
+`core/crates/nightshift-application/src/host/host_checks.rs`.
 
 ## Watchman adapter
 

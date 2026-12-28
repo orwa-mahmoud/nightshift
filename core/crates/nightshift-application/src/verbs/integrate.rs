@@ -7,19 +7,28 @@ mod reviews;
 
 use std::path::{Path, PathBuf};
 
+use crate::checkout::git;
+use crate::checkout::repositories;
+use crate::checkout::worktree_cleanup::{sweep, Swept, When, BUSY};
+use crate::checkout::worktree_release;
+use crate::crew::cast;
+use crate::crew::competition;
+use crate::crew::integration;
+use crate::crew::integration::Part;
+use crate::crew::reading;
+use crate::crew::resources;
+use crate::crew::review_steps;
+use crate::crew::review_steps::{Said, Steps};
+use crate::project::site::Site;
+use crate::project::workspace::workspace_root;
+use crate::receipt::commit_credit;
+use crate::receipt::receipts;
+use crate::shift::punch_file;
+use crate::shift::shift_log;
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::review_step::Step;
 use nightshift_domain::shift_records::{agent_name, AgentRole};
 use nightshift_domain::{agent_line, fits, gates, punch};
-use nightshift_infra::integration::Part;
-use nightshift_infra::review_steps::{Said, Steps};
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
-use nightshift_infra::worktree_cleanup::{sweep, Swept, When, BUSY};
-use nightshift_infra::{
-    cast, commit_credit, competition, git, integration, punch_file, reading, receipts,
-    repositories, resources, review_steps, shift_log, worktree_release,
-};
 
 const USAGE: &str = include_str!("../../usage/integrate.txt");
 
@@ -324,7 +333,7 @@ impl Work<'_> {
                 Vec::new()
             }
         };
-        let folder = nightshift_infra::work_target::work_target(&self.site)
+        let folder = crate::checkout::work_target::work_target(&self.site)
             .unwrap_or_else(|_| self.site.workspace().to_path_buf());
         for gate in gates::of(&text, &names) {
             let Some(name) = gate.repository else {
@@ -391,7 +400,7 @@ fn integrate(o: &Opts) -> Result<(), u8> {
     let built = before
         .iter()
         .any(|p| p.holds_work() || !p.private.is_empty());
-    let busy = |agent: &String| nightshift_infra::agents::busy(&work.site, agent);
+    let busy = |agent: &String| crate::crew::agents::busy(&work.site, agent);
     let Some(agent) = work.agent.clone().filter(|a| built || busy(a)) else {
         if let Some(agent) = &work.agent {
             ok(&format!(

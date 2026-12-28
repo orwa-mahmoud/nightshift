@@ -4,10 +4,10 @@
 
 use std::path::PathBuf;
 
+use crate::project::site::Site;
+use crate::project::workspace::workspace_root;
+use crate::rules::templates::{self, Template};
 use nightshift_domain::template_copy::{differing, Standing};
-use nightshift_infra::site::Site;
-use nightshift_infra::templates::{self, Template};
-use nightshift_infra::workspace::workspace_root;
 
 use crate::app::templates::template_json;
 
@@ -49,7 +49,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
 
 /// The plugin's folder and the project of a call.
 pub(super) fn ground(project: Option<PathBuf>) -> Result<(PathBuf, Site), String> {
-    let plugin = nightshift_infra::plugin::root()
+    let plugin = crate::installed::plugin::root()
         .ok_or("the plugin's folder is not known; run this through the plugin's own ns")?;
     let project = project.unwrap_or_else(super::host_project);
     let workspace = workspace_root(&project).map_err(|e| e.to_string())?;

@@ -93,7 +93,7 @@ fn migrate_state_plans_and_applies_as_the_shell_does() {
     migrate("ms-v2-apply", staged, &["--apply"]);
     let record = |f: &Fixture| {
         let list = "# Punch List — p\n";
-        let at = nightshift_infra::plan_record::revision(list);
+        let at = nightshift_application::planning::plan_record::revision(list);
         f.file("state-version", "2\n");
         f.file(
             "staging/records/p.md",
@@ -181,9 +181,10 @@ fn a_stopped_shift_moves_with_its_deadline_and_one_at_work_does_not() {
     );
     f.file("runs/night/run/.shift-armed", "");
     f.file("runs/night/run/deadline", "4102444800\n");
-    let site = nightshift_infra::site::Site::open(&f.project, None).expect("the site opens");
+    let site = nightshift_application::project::site::Site::open(&f.project, None)
+        .expect("the site opens");
     let refused = || {
-        nightshift_infra::migrate::plan(&site)
+        nightshift_application::record::migrate::plan(&site)
             .expect("a plan")
             .records
             .iter()

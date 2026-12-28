@@ -93,7 +93,7 @@ impl Relocation<'_> {
         }
         let filed = crate::layout::filed_rel(&rel);
         if self.moved.contains(filed) {
-            let inside = crate::migrate::relative(&self.dir, filed);
+            let inside = crate::path_text::relative(&self.dir, filed);
             return if inside == path {
                 target.to_owned()
             } else {
@@ -192,9 +192,9 @@ fn reference(line: &str) -> Option<(String, &str, &str)> {
 /// the lines under it, its Default and Rollback lines included.
 #[must_use]
 pub fn missing_blocks(filed: &str, chunk: &str) -> String {
-    let have = filed.split_terminator('\n').fold("\n".to_owned(), |h, l| {
-        h + l.strip_suffix('\r').unwrap_or(l) + "\n"
-    });
+    let have = filed
+        .split_terminator('\n')
+        .fold("\n".to_owned(), |h, l| h + crate::line_ends::bare(l) + "\n");
     let mut out = String::new();
     let mut buf = String::new();
     let flush = |buf: &mut String, out: &mut String| {
@@ -209,7 +209,7 @@ pub fn missing_blocks(filed: &str, chunk: &str) -> String {
         buf.clear();
     };
     for raw in chunk.split_terminator('\n') {
-        let l = raw.strip_suffix('\r').unwrap_or(raw);
+        let l = crate::line_ends::bare(raw);
         if !buf.is_empty() && crate::decision::is_marker(l) {
             buf.push_str(l);
             buf.push('\n');
@@ -233,7 +233,7 @@ pub fn drop_ticked(text: &str) -> String {
     let (mut out, mut blanks) = (String::new(), String::new());
     let (mut items, mut done, mut drop) = (false, false, false);
     for raw in text.split_terminator('\n') {
-        let line = raw.strip_suffix('\r').unwrap_or(raw);
+        let line = crate::line_ends::bare(raw);
         let push = |out: &mut String, s: &str| {
             out.push_str(s);
             out.push('\n');
@@ -279,7 +279,7 @@ pub fn drop_ticked(text: &str) -> String {
 pub fn review_head(text: &str) -> String {
     let (mut head, mut blanks) = (String::new(), String::new());
     for raw in text.split_terminator('\n') {
-        let l = raw.strip_suffix('\r').unwrap_or(raw);
+        let l = crate::line_ends::bare(raw);
         if l.starts_with("---") && l[3..].chars().all(|c| c == ' ') {
             return format!("{head}{blanks}{raw}\n");
         }

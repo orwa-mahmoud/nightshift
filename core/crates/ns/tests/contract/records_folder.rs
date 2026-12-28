@@ -9,12 +9,12 @@ use std::process::Command;
 
 use serde_json::Value;
 
-use nightshift_infra::paths::resolved;
-use nightshift_infra::receipts;
-use nightshift_infra::sharing::{Repo, IGNORE_FILE};
-use nightshift_infra::site::Site;
-use nightshift_infra::work_target::shift_worktree_current;
-use nightshift_infra::workspace::{keeper_of, owner_of, LINK_FILE};
+use nightshift_application::checkout::work_target::shift_worktree_current;
+use nightshift_application::project::site::Site;
+use nightshift_application::project::workspace::{keeper_of, owner_of, LINK_FILE};
+use nightshift_application::receipt::receipts;
+use nightshift_application::record::sharing::{Repo, IGNORE_FILE};
+use nightshift_application::system::fs::resolved;
 
 use crate::support::{execute, files_under, plugin_root, spelled, Fixture};
 use crate::workspace::git;

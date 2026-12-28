@@ -4,19 +4,21 @@
 //! catalog reads before it is saved. Exit 0 done, 1 usage or refused, 2 nothing at that key, 3
 //! the text fails its check.
 
-use std::fs;
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
+use crate::project::site::Site;
+use crate::record::ids;
+use crate::rules::catalog::{self, Reach, Scope};
+use crate::rules::catalog_shape::{self as shape, Stop};
+use crate::rules::labels::{PRIORITIES, TAGS};
+use crate::shift::punch_file;
+use crate::system::lock::LONG_WAIT;
 use nightshift_domain::catalog as cat;
 use nightshift_domain::plan;
 use nightshift_domain::punch;
 use nightshift_domain::template_copy;
-use nightshift_infra::catalog::{self, Reach, Scope};
-use nightshift_infra::catalog_shape::{self as shape, Stop};
-use nightshift_infra::labels::{PRIORITIES, TAGS};
-use nightshift_infra::lock::LONG_WAIT;
-use nightshift_infra::site::Site;
-use nightshift_infra::{ids, punch_file};
 
 const USAGE: &str = include_str!("../../usage/catalog.txt");
 const PREFIX: &str = "catalog";
@@ -123,9 +125,9 @@ fn ground(a: &Args) -> Result<Ground, Stop> {
     let root = a
         .root
         .clone()
-        .or_else(nightshift_infra::plugin::root)
+        .or_else(crate::installed::plugin::root)
         .unwrap_or_default();
-    let root = nightshift_infra::paths::resolved(&root).unwrap_or(root);
+    let root = crate::system::fs::resolved(&root).unwrap_or(root);
     let site = site_of(a);
     let dir = catalog::scope_dir(site.as_ref(), &a.catalog, scope).ok_or_else(|| {
         Stop::Refused(match scope {
@@ -208,7 +210,7 @@ fn save(a: &Args, g: &Ground) -> Result<String, Stop> {
     }
     let text = with_given(a, g, Path::new(&a.from))?;
     if g.row.rule == nightshift_domain::profile::RULE {
-        nightshift_infra::profile::patterns_work(&text).map_err(Stop::Refused)?;
+        crate::rules::profile::patterns_work(&text).map_err(Stop::Refused)?;
     }
     let file = shape::save(&g.dir, &a.key, &text, &g.row.rule)?;
     Ok(format!("wrote {}", file.display()))
@@ -266,7 +268,7 @@ fn use_in_plan(a: &Args, g: &Ground) -> Result<String, Stop> {
         .hold(LONG_WAIT)
         .ok_or_else(|| Stop::Refused("the lock is busy; run this again".into()))?;
     super::note_new_plan(site, &a.plan);
-    let started = nightshift_infra::plans::start_named(site, &a.plan)
+    let started = crate::planning::plans::start_named(site, &a.plan)
         .map_err(|why| Stop::Refused(format!("plan {} cannot take the item: {why}", a.plan)))?;
     let file = started.file().to_path_buf();
     let text = punch_file::read(&file)
@@ -333,7 +335,7 @@ fn work(a: &Args) -> Result<String, Stop> {
         "new" => {
             need_key()?;
             let template = catalog::template(&g.root, g.site.as_ref(), &a.catalog)
-                .filter(|t| t.is_file())
+                .filter(|t| t.holds_file())
                 .ok_or_else(|| Stop::Refused("the catalog's template is not a file".into()))?;
             // What a template was made from is said by the template alone, never by an entry.
             let text = with_given(a, &g, &template)?;
@@ -390,7 +392,7 @@ fn redraw(a: &Args) {
     let mut sites: Vec<Site> = site_of(a).into_iter().collect();
     if Scope::named(&a.scope) == Some(Scope::Person) {
         // With no list there is no other project to bring up to date.
-        let listed = nightshift_infra::projects::Listed::read().unwrap_or_default();
+        let listed = crate::project::projects::Listed::read().unwrap_or_default();
         let here = sites.first().map(|s| s.workspace().to_path_buf());
         sites.extend(
             listed
@@ -398,12 +400,12 @@ fn redraw(a: &Args) {
                 .map(|project| PathBuf::from(&project.path))
                 .filter(|p| here.as_ref() != Some(p))
                 .filter_map(|p| Site::open(&p, None).ok())
-                .filter(|s| s.state().root().is_dir()),
+                .filter(|s| s.state().root().holds_folder()),
         );
     }
     for site in sites {
-        let built = nightshift_infra::decision_pages::build(&site)
-            .and_then(|()| nightshift_infra::drafts::build(&site));
+        let built = crate::record::decision_pages::build(&site)
+            .and_then(|()| crate::planning::drafts::build(&site));
         if let Err(why) = built {
             eprintln!(
                 "{PREFIX}: the labels changed, but the pages of {} that show them were not rebuilt; run ns pages there: {why}",

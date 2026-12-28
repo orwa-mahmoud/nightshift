@@ -5,12 +5,12 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use nightshift_infra::clock::epoch_now;
-use nightshift_infra::deadline;
-use nightshift_infra::lease::{claim_initial, Claimant};
-use nightshift_infra::process::{end_group, pid_alive, Alive, Signal};
-use nightshift_infra::shift_records::coordinator_seat;
-use nightshift_infra::site::Site;
+use nightshift_application::project::site::Site;
+use nightshift_application::shift::deadline;
+use nightshift_application::shift::lease::{claim_initial, Claimant};
+use nightshift_application::shift::shift_records::coordinator_seat;
+use nightshift_application::system::clock::epoch_now;
+use nightshift_application::system::process::{end_group, pid_alive, Alive, Signal};
 
 use crate::app_start::until;
 use crate::support::{execute, plugin_root, without_worker_marks, Fixture};
@@ -132,7 +132,7 @@ impl Project {
     /// ends in `last`.
     fn converse_in(&self, open: &Open, last: &str) {
         let pid = open.0.id().to_string();
-        let start = nightshift_infra::process::start_time(&pid);
+        let start = nightshift_application::system::process::start_time(&pid);
         let transcript = self.transcript();
         crate::support::write_record(&transcript, format!("{last}\n")).expect("a transcript");
         self.0.file("shifts/night-work/runtime/.shift-armed", "");
@@ -211,7 +211,8 @@ impl Project {
 
     /// The worker that holds the shift ends its turn: its host runs the stop hook in its name.
     fn worker_ends_its_turn(&self) {
-        let lease = nightshift_infra::lease::load(&self.site()).expect("a worker holds it");
+        let lease =
+            nightshift_application::shift::lease::load(&self.site()).expect("a worker holds it");
         let mut hook = self.command(&["hook", "claude", "clock-out-gate"]);
         hook.env("NIGHTSHIFT_SHIFT", "night-work")
             .env("NIGHTSHIFT_REVIVAL", "1")
@@ -220,7 +221,7 @@ impl Project {
         let (out, err, code) = execute(hook, Some(self.payload().as_bytes()));
         assert_eq!(code, 0, "{out}{err}");
         assert!(
-            nightshift_infra::lease::load(&self.site()).is_none(),
+            nightshift_application::shift::lease::load(&self.site()).is_none(),
             "the shift is let go: {out}{err}"
         );
     }
@@ -239,11 +240,13 @@ impl Project {
     }
 
     fn id(&self) -> String {
-        nightshift_infra::work_target::policy_shift_id(&self.site()).unwrap_or_default()
+        nightshift_application::checkout::work_target::policy_shift_id(&self.site())
+            .unwrap_or_default()
     }
 
     fn worktree(&self) -> PathBuf {
-        nightshift_infra::work_target::shift_worktree_current(&self.site()).expect("its worktree")
+        nightshift_application::checkout::work_target::shift_worktree_current(&self.site())
+            .expect("its worktree")
     }
 
     /// Every process the stand-in agent ran as, and those still alive.
@@ -267,7 +270,7 @@ impl Project {
 
     fn end_workers(&self) {
         for pid in self.workers().1 {
-            let parent = nightshift_infra::process::parent(&pid).unwrap_or_default();
+            let parent = nightshift_application::system::process::parent(&pid).unwrap_or_default();
             for pid in [parent, pid].iter().filter_map(|p| p.parse::<u32>().ok()) {
                 if pid > 1 {
                     let _ = end_group(pid, Signal::Kill);
@@ -329,7 +332,7 @@ impl Drop for Project {
         for pid in self.workers().1 {
             if let Ok(pid) = pid.parse() {
                 let _ = end_group(pid, Signal::Kill);
-                let _ = nightshift_infra::process::signal(pid, Signal::Kill);
+                let _ = nightshift_application::system::process::signal(pid, Signal::Kill);
             }
         }
     }
@@ -576,7 +579,7 @@ fn an_open_conversation_with_no_turn_gives_up_a_stopped_shift() {
         p.converse_in(&open, last);
         if last.is_empty() {
             // With no transcript to read, the stop hook said that the turn ended.
-            nightshift_infra::turn::ended(&p.site(), SESSION).expect("it is recorded");
+            nightshift_application::host::turn::ended(&p.site(), SESSION).expect("it is recorded");
         } else {
             // It was cut off in the middle of a call, whose end no hook tells.
             p.hook("hardhat");
@@ -736,7 +739,7 @@ fn a_shift_whose_worktree_is_gone_goes_on_from_its_own_commits_or_not_at_all() {
         assert_eq!(p.git(&top, &["branch", "--list"]), before, "no new branch");
         assert_eq!(p.workers().0, 0);
         assert!(
-            nightshift_infra::shift_history::paused(&p.site()),
+            nightshift_application::shift::shift_history::paused(&p.site()),
             "still paused: {said}"
         );
     };

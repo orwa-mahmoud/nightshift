@@ -2,6 +2,9 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::receipt::receipt_ledger;
+use crate::record::record_files;
+use crate::shift::shift_records;
 use nightshift_domain::layout::{LayoutTable, FINDINGS_FILE, MARKS_FILE, RESUMES_FILE};
 use nightshift_domain::observed;
 use nightshift_domain::punch::ItemState;
@@ -10,8 +13,6 @@ use nightshift_domain::receipt_sessions;
 use nightshift_domain::receipts_index::{span_facts, workers_cell};
 use nightshift_domain::shift_history::last_recorded_work;
 use nightshift_domain::shift_records::{self as records, ShiftItem, Tokens};
-use nightshift_infra::receipt_ledger;
-use nightshift_infra::{record_files, shift_records};
 
 use crate::app::contract::value;
 use crate::app::records::{in_folder, relative, text, unreadable, RecordError};
@@ -74,7 +75,7 @@ pub struct Figures {
 fn figures_of(file: &Path, markdown: &str, owner: &str, at_work: bool) -> Figures {
     let data = receipt_ledger::session_data(file)
         .unwrap_or_else(|_| receipt_sessions::session_data(markdown));
-    let cells = if nightshift_infra::state_dir::is_plain_file(file) {
+    let cells = if crate::project::state_dir::is_plain_file(file) {
         receipt_ledger::usage_cells(file)
     } else {
         cells_of(Some(markdown), receipt_cells::exact_time(&data))

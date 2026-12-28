@@ -3,9 +3,10 @@
 //! one; with no shift, or several and none named, what they share and the shift lines are the report.
 //! Exit 0 report printed, 1 usage.
 
-use nightshift_infra::site::Site;
-use nightshift_infra::status;
-use nightshift_infra::workspace::{records_folder, workspace_root};
+use crate::project::site::Site;
+use crate::project::workspace::{records_folder, workspace_root};
+use crate::shift::status;
+use crate::system::fs::OnDisk as _;
 
 use super::asked::asked;
 
@@ -26,7 +27,7 @@ pub fn run(args: &[String]) -> u8 {
         }
         Err(why) => return fail(&why),
     };
-    let Ok(host) = nightshift_infra::paths::resolved(&asked.project) else {
+    let Ok(host) = crate::system::fs::resolved(&asked.project) else {
         return fail(&format!("cannot cd to {}", asked.project.display()));
     };
     let workspace = match workspace_root(&host) {
@@ -36,7 +37,7 @@ pub fn run(args: &[String]) -> u8 {
             return 0;
         }
     };
-    if !records_folder(&workspace).is_dir() {
+    if !records_folder(&workspace).holds_folder() {
         print!("{}", status::missing(&workspace));
         return 0;
     }

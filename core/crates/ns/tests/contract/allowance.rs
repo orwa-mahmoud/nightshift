@@ -3,8 +3,10 @@
 
 use std::path::Path;
 
+use nightshift_application::host::allowance;
+use nightshift_application::project::site::Site;
+use nightshift_application::system::clock;
 use nightshift_domain::allowance::{standing, Availability, Standing, Window};
-use nightshift_infra::{allowance, clock, site::Site};
 
 use crate::support::{native_hook, Fixture, HookCall};
 
@@ -137,7 +139,8 @@ fn weekly(used: f64) -> String {
 #[test]
 fn what_a_claude_conversation_prints_is_kept_once_it_works_a_shift() {
     let f = Fixture::new("allowance-claude-chat");
-    let adapter = nightshift_infra::host_adapter::for_host("claude").expect("its adapter");
+    let adapter =
+        nightshift_application::host::host_adapter::for_host("claude").expect("its adapter");
     let says = |used: f64, at: i64| {
         allowance::observe_chat(&f.project, adapter, "s1", &weekly(used), at).expect("it is kept")
     };
@@ -187,7 +190,9 @@ fn background_worker(name: &str, error: &str) -> (Fixture, Site) {
     assert_eq!(code, 0, "{out}{err}");
     let site = Site::open(&f.project, Some("night".into())).expect("the site opens");
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-    while nightshift_infra::agents::worker_result(&site, "night-builder-aa11", "exit").is_none() {
+    while nightshift_application::crew::agents::worker_result(&site, "night-builder-aa11", "exit")
+        .is_none()
+    {
         assert!(
             std::time::Instant::now() < deadline,
             "the worker never ended"

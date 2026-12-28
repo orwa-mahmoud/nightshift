@@ -5,7 +5,7 @@
 use std::fs;
 use std::path::Path;
 
-use nightshift_infra::workspace::LINK_FILE;
+use nightshift_application::project::workspace::LINK_FILE;
 use serde_json::{json, Value};
 
 use crate::records_folder::{names_the_default, Kept, Project};

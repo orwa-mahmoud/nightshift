@@ -2,16 +2,20 @@
 //! recorded conversation first, then `--continue`, then a fresh session, and knows Claude Code's
 //! own usage-limit behaviour.
 
-use std::fs;
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
+use crate::host::host_adapter::CLAUDE_STREAM_ARGS;
+use crate::host::hosts;
+use crate::host::limits;
+use crate::host::prompt::Prompt;
+use crate::shift::progress;
+use crate::shift::revival::Revival;
+use crate::shift::shift_records::session_line;
+use crate::shift::watch;
+use crate::system::process::{self, Alive};
 use nightshift_domain::shared_text::BETWEEN;
-use nightshift_infra::host_adapter::CLAUDE_STREAM_ARGS;
-use nightshift_infra::process::{self, Alive};
-use nightshift_infra::prompt::Prompt;
-use nightshift_infra::revival::Revival;
-use nightshift_infra::shift_records::session_line;
-use nightshift_infra::{hosts, limits, progress, watch};
 
 use super::host::{Clocked, Spawned, WatchHost};
 use super::watched::{detail, Watch};
@@ -25,7 +29,7 @@ pub struct Claude;
 /// Where Claude Code keeps this project's transcripts: its config folder's `projects/`, under the
 /// project path with every character outside ASCII letters and digits turned to `-`.
 fn project_dir(project: &Path) -> Option<PathBuf> {
-    let root = nightshift_infra::host_checks::claude_config_dir().join("projects");
+    let root = crate::host::host_checks::claude_config_dir().join("projects");
     let slug: String = project
         .display()
         .to_string()
@@ -49,7 +53,7 @@ fn project_dir(project: &Path) -> Option<PathBuf> {
     let prefix = format!("{}-", &slug[..PROJECT_NAME_MAX]);
     let mut found = None;
     for entry in fs::read_dir(&root).ok()?.filter_map(Result::ok) {
-        if entry.file_name().to_string_lossy().starts_with(&prefix) && entry.path().is_dir() {
+        if entry.file_name().to_string_lossy().starts_with(&prefix) && entry.path().holds_folder() {
             if found.is_some() {
                 return None;
             }
@@ -63,7 +67,7 @@ impl Claude {
     /// The conversation's transcript: the recorded one, else the newest in the project folder.
     fn resolve_transcript(w: &Watch) -> String {
         let recorded = session_line(&w.site, 2);
-        if !recorded.is_empty() && Path::new(&recorded).is_file() {
+        if !recorded.is_empty() && Path::new(&recorded).holds_file() {
             return recorded;
         }
         let Ok(entries) = fs::read_dir(&w.transcripts) else {
@@ -72,7 +76,7 @@ impl Claude {
         entries
             .filter_map(Result::ok)
             .map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|x| x == "jsonl") && p.is_file())
+            .filter(|p| p.extension().is_some_and(|x| x == "jsonl") && p.holds_file())
             .max_by_key(|p| fs::metadata(p).and_then(|m| m.modified()).ok())
             .map_or_default(|p| p.display().to_string())
     }
@@ -114,7 +118,7 @@ impl Claude {
             return action.into();
         }
         let reset = limits::claude_limit_reset(record);
-        if reset > 0 && nightshift_infra::clock::epoch_now() < reset {
+        if reset > 0 && crate::system::clock::epoch_now() < reset {
             "auto-continue".into()
         } else {
             "limited".into()
@@ -139,7 +143,7 @@ impl Claude {
         let since = fs::metadata(&w.tick)
             .and_then(|m| m.modified())
             .unwrap_or_else(|_| {
-                std::time::SystemTime::now()
+                crate::system::clock::now()
                     .checked_sub(std::time::Duration::from_secs(w.interval_min * 60))
                     .unwrap_or(std::time::UNIX_EPOCH)
             });
@@ -221,8 +225,8 @@ impl Claude {
 
     fn spawn_agent(w: &mut Watch, agent: &str, order: &Prompt) -> Spawned {
         w.link_work_target();
-        let scope = nightshift_infra::recovery::effective_scope(&w.site, "claude");
-        if nightshift_infra::recovery::refusal(&scope).is_some() {
+        let scope = crate::shift::recovery::effective_scope(&w.site, "claude");
+        if crate::shift::recovery::refusal(&scope).is_some() {
             w.refuse_scope(&scope);
             return Spawned::Failed;
         }
@@ -273,7 +277,7 @@ fn newer(file: &Path, than: &Path) -> bool {
 
 impl WatchHost for Claude {
     fn setup(&mut self, w: &mut Watch) {
-        w.transcripts = std::env::var("NIGHTSHIFT_WATCH_TRANSCRIPTS")
+        w.transcripts = crate::system::env::var("NIGHTSHIFT_WATCH_TRANSCRIPTS")
             .ok()
             .filter(|t| !t.is_empty())
             .map(PathBuf::from)
@@ -293,9 +297,9 @@ impl WatchHost for Claude {
         let pids = w.live_pids();
         let fresh = !watch::pulse_stale(&w.site, w.interval_min, Some(w.started));
         let idle = if pids.is_empty() {
-            nightshift_infra::idle::mark_quiet(&w.site, &t, fresh)
+            crate::shift::idle::mark_quiet(&w.site, &t, fresh)
         } else {
-            nightshift_infra::idle::take(&w.site, &t, fresh, &pids)
+            crate::shift::idle::take(&w.site, &t, fresh, &pids)
         };
         v = super::idle_verdict(idle).into();
         (v, reset)
@@ -335,12 +339,12 @@ impl WatchHost for Claude {
         let (pid, start) = w.recorded_pid();
         let alive = !pid.is_empty() && process::recorded(&pid, &start) == Alive::Yes;
         let process = alive.then_some((pid.as_str(), start.as_str()));
-        let result = nightshift_infra::lease::restore_to(&w.site, &w.session(), process, |l| {
+        let result = crate::shift::lease::restore_to(&w.site, &w.session(), process, |l| {
             l.nonce.is_empty()
                 || l.pid.is_empty()
                 || process::recorded(&l.pid, &l.start) == Alive::No
         });
-        nightshift_infra::lease::report("restored", result);
+        crate::shift::lease::report("restored", result);
     }
 
     fn log_revived(&self, w: &Watch, how: &str) {

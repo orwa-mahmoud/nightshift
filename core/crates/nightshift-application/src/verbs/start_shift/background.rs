@@ -1,19 +1,25 @@
 //! The preflight's phases, and the worker and watchman of a background start.
 
+use crate::system::fs;
 use std::fmt::Write as _;
-use std::fs;
 use std::path::Path;
 
+use crate::checkout::work_target;
+use crate::crew::cast;
+use crate::crew::resources;
+use crate::crew::worker;
+use crate::host::host_adapter::{hooks_state, HooksState};
+use crate::host::hosts;
+use crate::host::prompt::Prompt;
+use crate::installed::installs;
+use crate::installed::installs::Integration;
+use crate::project::site::Site;
+use crate::record::said::Said;
+use crate::rules::rules_check;
+use crate::shift::deadline;
+use crate::shift::deadline::Ask;
+use crate::shift::shift_log;
 use nightshift_domain::punch;
-use nightshift_infra::deadline::Ask;
-use nightshift_infra::host_adapter::{hooks_state, HooksState};
-use nightshift_infra::installs::Integration;
-use nightshift_infra::prompt::Prompt;
-use nightshift_infra::said::Said;
-use nightshift_infra::site::Site;
-use nightshift_infra::{
-    cast, deadline, hosts, installs, resources, rules_check, shift_log, work_target, worker,
-};
 
 use super::place::lasts;
 use super::{ok, quoted, warn, Opts, Run};
@@ -145,10 +151,10 @@ fn launch(
         }
     };
     let out = site.path("worker-output").unwrap_or_default();
-    let exe = std::env::current_exe().unwrap_or_default();
+    let exe = crate::system::env::current_exe().unwrap_or_default();
     // The record names the connection; an agent this worker starts may run on another one.
-    let connection = std::env::var(worker::CONNECTION_ENV).unwrap_or_default();
-    std::env::remove_var(worker::CONNECTION_ENV);
+    let connection = crate::system::env::var(worker::CONNECTION_ENV).unwrap_or_default();
+    crate::system::env::remove_var(worker::CONNECTION_ENV);
     let spec = worker::Spec {
         ns: &exe,
         host: &o.host,
@@ -175,7 +181,7 @@ fn launch(
             ));
         }
     };
-    if !nightshift_infra::worker::stays_up(pid) {
+    if !crate::crew::worker::stays_up(pid) {
         disarm();
         let said = worker::cli_text_from(&out, worker::output_from(site));
         return Err(crate::verbs::refuse(
@@ -199,7 +205,9 @@ pub(super) fn background(r: &Run) -> Result<(), u8> {
     let fresh = rules_check::rule(
         site,
         "freshRevivalPrompt",
-        std::env::var("NIGHTSHIFT_FRESH_PROMPT").ok().as_deref(),
+        crate::system::env::var("NIGHTSHIFT_FRESH_PROMPT")
+            .ok()
+            .as_deref(),
     );
     let prompt = site.for_shift(&r.name).expand(&fresh);
     if prompt.is_empty() {
@@ -224,7 +232,7 @@ pub(super) fn background(r: &Run) -> Result<(), u8> {
     };
     park_the_needs(site)?;
     // The worker's own session names its host: an agent it starts may run on another one.
-    std::env::remove_var(hosts::HOST_ENV);
+    crate::system::env::remove_var(hosts::HOST_ENV);
     let pid = launch(r, &program, &project_env, &scope, &prompt, &work)?;
     if let Err(e) = shift_log::append(
         site,
@@ -251,7 +259,7 @@ pub(super) fn background(r: &Run) -> Result<(), u8> {
 /// Only a worker this start launches is told them; a revival's prompt goes without. `prompt` alone
 /// when the plugin's folder is not known.
 fn with_opening(prompt: String) -> String {
-    let Some(root) = nightshift_infra::plugin::root() else {
+    let Some(root) = crate::installed::plugin::root() else {
         return prompt;
     };
     let root = root.display();
@@ -262,7 +270,7 @@ fn with_opening(prompt: String) -> String {
 /// Park each need an open item's elevation is denied for, as `ns park-needs` does, and list the
 /// gapped items in the shift log, as Start does in a conversation before any item work.
 fn park_the_needs(site: &Site) -> Result<(), u8> {
-    let gaps = nightshift_infra::preflight_needs::assess(site).gaps();
+    let gaps = crate::rules::preflight_needs::assess(site).gaps();
     if gaps.is_empty() {
         return Ok(());
     }

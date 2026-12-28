@@ -5,9 +5,9 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Value};
 
+use crate::host::chat_wire::codex;
 use nightshift_domain::attachment::Outgoing;
 use nightshift_domain::chat::{Answer, Event};
-use nightshift_infra::chat_wire::codex;
 
 use super::{lock, with_env, Agent, Hooks, Launch, Proc, Spawner, METHOD_NOT_FOUND};
 

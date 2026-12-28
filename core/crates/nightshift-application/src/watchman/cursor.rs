@@ -4,18 +4,22 @@
 //! `agent -p` turn never meets the stop hook, so a shift that is over is clocked out with no agent,
 //! once the bound session is gone or idle.
 
+use crate::system::fs::OnDisk as _;
 use std::path::PathBuf;
 
+use crate::host::host_adapter::{self, CursorStore};
+use crate::host::prompt::Prompt;
+use crate::project::site::Site;
+use crate::project::state_dir::is_plain_file;
+use crate::shift::idle;
+use crate::shift::lease;
+use crate::shift::progress;
+use crate::shift::recovery::{self, Hold};
+use crate::shift::revival::{Child, Revival};
+use crate::shift::shift_records::session_line;
+use crate::shift::watch;
+use crate::system::process::Alive;
 use nightshift_domain::progress::Snapshot;
-use nightshift_infra::host_adapter::{self, CursorStore};
-use nightshift_infra::process::Alive;
-use nightshift_infra::prompt::Prompt;
-use nightshift_infra::recovery::{self, Hold};
-use nightshift_infra::revival::{Child, Revival};
-use nightshift_infra::shift_records::session_line;
-use nightshift_infra::site::Site;
-use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::{idle, lease, progress, watch};
 
 use super::ending::{end_shift, every_box_ticked};
 use super::host::{Baseline, Clocked, Spawned, WatchHost};
@@ -87,23 +91,23 @@ impl Cursor {
             return true;
         }
         if !w.agent_is_default {
-            self.worker = std::env::var("NIGHTSHIFT_CURSOR_TEST_WORKER")
+            self.worker = crate::system::env::var("NIGHTSHIFT_CURSOR_TEST_WORKER")
                 .unwrap_or_else(|_| "minted-cli-worker".into());
             return true;
         }
-        let Ok(minted) = nightshift_infra::worker::mint_cursor_chat("agent") else {
+        let Ok(minted) = crate::crew::worker::mint_cursor_chat("agent") else {
             w.did_not_start("Cursor opened no CLI conversation for it");
-            if self.mint_failed.is_symlink() {
-                if let Err(e) = std::fs::remove_file(&self.mint_failed) {
+            if self.mint_failed.is_link() {
+                if let Err(e) = crate::system::fs::remove_file(&self.mint_failed) {
                     eprintln!(
                         "nightshift: {} was not removed: {e}",
                         self.mint_failed.display()
                     );
                 }
             }
-            if let Err(e) = std::fs::write(
+            if let Err(e) = crate::system::fs::write(
                 &self.mint_failed,
-                format!("{}\n", nightshift_infra::clock::epoch_now()),
+                format!("{}\n", crate::system::clock::epoch_now()),
             ) {
                 eprintln!(
                     "nightshift: {} was not written: {e}",
@@ -122,7 +126,7 @@ impl Cursor {
             return;
         }
         if let Some(rec) = w.site.path("worker") {
-            if let Err(e) = std::fs::remove_file(&rec) {
+            if let Err(e) = crate::system::fs::remove_file(&rec) {
                 eprintln!("nightshift: {} was not removed: {e}", rec.display());
             }
         }
@@ -224,8 +228,7 @@ impl Cursor {
             return false;
         }
         lease::load(&w.site).is_some_and(|l| {
-            (!l.nonce.is_empty() || l.pid.is_empty())
-                && !nightshift_infra::fence::lease_pid_live(&l)
+            (!l.nonce.is_empty() || l.pid.is_empty()) && !crate::shift::fence::lease_pid_live(&l)
         })
     }
 

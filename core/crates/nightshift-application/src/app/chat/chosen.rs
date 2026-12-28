@@ -54,7 +54,12 @@ impl Chat {
         self.save(&stored)?;
         // The screens show the conversation as it is now, with nothing said in it.
         let summary = stored.summary;
-        self.publish(&summary, &Event::State(summary.state), None, &super::now());
+        self.publish(
+            &summary,
+            &Event::State(summary.state),
+            None,
+            &crate::system::clock::utc_millis(),
+        );
         Ok(summary)
     }
 

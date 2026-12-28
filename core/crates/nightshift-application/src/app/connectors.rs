@@ -11,10 +11,10 @@ use std::time::Duration;
 
 use serde_json::Value;
 
+pub use crate::crew::agent_process::{Control, Pipes};
+use crate::host::chat_wire::acp::Host;
 use nightshift_domain::attachment::Outgoing;
 use nightshift_domain::chat::{Answer, Event};
-pub use nightshift_infra::agent_process::{Control, Pipes};
-use nightshift_infra::chat_wire::acp::Host;
 
 mod acp_agent;
 mod claude_agent;
@@ -116,10 +116,10 @@ const WORKER_MARKS: [&str; 3] = [
 
 /// The variables that bind a process to the conversation or the shift it was started from.
 pub(super) fn session_marks() -> Vec<String> {
-    nightshift_infra::hosts::conversation_bindings()
+    crate::host::hosts::conversation_bindings()
         .into_iter()
         .chain(WORKER_MARKS.map(str::to_owned))
-        .chain([nightshift_infra::owner_request::CHAT_ENV.to_owned()])
+        .chain([crate::rules::owner_request::CHAT_ENV.to_owned()])
         .collect()
 }
 
@@ -134,7 +134,7 @@ pub fn system_spawner() -> Spawner {
             .into_iter()
             .filter(|name| !env.iter().any(|(k, _)| k == name))
             .collect();
-        nightshift_infra::agent_process::spawn(command, args, cwd, env, &unset)
+        crate::crew::agent_process::spawn(command, args, cwd, env, &unset)
     })
 }
 
@@ -452,10 +452,7 @@ mod tests {
             wait_ms: 86_400_000,
             instructions: "Be helpful.".into(),
             instructions_file: std::env::temp_dir()
-                .join(format!(
-                    "ns-connector-{}",
-                    nightshift_infra::ids::random_id()
-                ))
+                .join(format!("ns-connector-{}", crate::record::ids::random_id()))
                 .join("s1.md"),
             env: vec![("CODEX_API_KEY".into(), "saved-key".into())],
             command: "agent-cli".into(),

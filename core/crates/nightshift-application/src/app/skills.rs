@@ -6,19 +6,20 @@
 //! elsewhere on the computer, in an agent's own folder or one the person names, is imported the same
 //! way: copied as one of the person's own.
 
+use crate::system::fs::OnDisk as _;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde_json::{json, Value};
 
+use crate::host::hosts;
+use crate::rules::skills::{self as files, Unreadable};
+use crate::system::app_store::{AppStore, Lazy, Records};
 use nightshift_domain::character::Offered;
 use nightshift_domain::chosen_skills::Chosen;
 use nightshift_domain::fits::{titled, LIBRARY, SKILL};
 use nightshift_domain::skill::{Package, SkillRef, SKILL_FILE};
-use nightshift_infra::app_store::{AppStore, Lazy};
-use nightshift_infra::hosts;
-use nightshift_infra::skills::{self as files, Unreadable};
 
 use super::contract::{number, pattern, text, value};
 
@@ -91,7 +92,7 @@ impl Library {
 /// A library's id, from its folder: the same folder added again is the same source, so the
 /// characters that kept its skills find them again.
 fn library_id(path: &Path) -> String {
-    let digest = nightshift_domain::retention::sha256_hex(path.to_string_lossy().as_bytes());
+    let digest = nightshift_domain::digest::sha256_hex(path.to_string_lossy().as_bytes());
     digest[..LIBRARY_ID_LEN].to_owned()
 }
 
@@ -314,7 +315,7 @@ fn only(body: &Value, allowed: &[&str], what: &str) -> Result<(), SkillError> {
 
 /// The folder a person typed, `~` read as their home. `what` names it when it is no full path.
 fn full_path(typed: &str, what: &str) -> Result<PathBuf, SkillError> {
-    let given = nightshift_infra::registrations::from_home(typed.trim());
+    let given = crate::host::registrations::from_home(typed.trim());
     if given.is_absolute() {
         return Ok(given);
     }
@@ -326,7 +327,7 @@ fn full_path(typed: &str, what: &str) -> Result<PathBuf, SkillError> {
 
 /// The folders the agents keep skills in, each with its host, as the hosts' descriptors name them.
 fn agents_folders() -> Vec<(&'static str, PathBuf)> {
-    let Some(home) = nightshift_infra::paths::home() else {
+    let Some(home) = crate::project::paths::home() else {
         return Vec::new();
     };
     hosts::names()
@@ -371,7 +372,7 @@ impl Skills {
     /// Every library, in the order it was added.
     fn libraries(&self) -> Result<Vec<Library>, SkillError> {
         let mut all = self
-            .with_store(AppStore::skill_libraries)?
+            .with_store(|store| store.all(Records::SkillLibraries))?
             .iter()
             .map(|(id, record)| Library::from_record(id, record))
             .collect::<Result<Vec<_>, _>>()
@@ -382,7 +383,7 @@ impl Skills {
 
     /// Where each skill of the person's own was customized from, by key.
     fn origins(&self) -> Result<BTreeMap<String, Value>, SkillError> {
-        self.with_store(AppStore::personal_skills)?
+        self.with_store(|store| store.all(Records::PersonalSkills))?
             .into_iter()
             .map(|(key, record)| {
                 serde_json::from_str::<Value>(&record)
@@ -520,8 +521,8 @@ impl Skills {
     }
 
     fn keep_origin(&self, key: &str, origin: &Value) -> Result<(), SkillError> {
-        let record = json!({ "key": key, "origin": origin, "createdAt": nightshift_infra::clock::utc_millis() });
-        self.with_store(|store| store.put_personal_skill(key, &record.to_string()))
+        let record = json!({ "key": key, "origin": origin, "createdAt": crate::system::clock::utc_millis() });
+        self.with_store(|store| store.put(Records::PersonalSkills, key, &record.to_string()))
     }
 
     /// Change a skill of the person's own: each field a `SkillChange` names is set. A library's
@@ -627,7 +628,7 @@ impl Skills {
             match f.package {
                 Ok(p) => offered.push(json!({
                     "folder": f.folder.to_string_lossy(), "key": p.key, "description": p.description,
-                    "host": host, "taken": !p.key.contains(['/', '\\']) && own.join(&p.key).exists(),
+                    "host": host, "taken": !p.key.contains(['/', '\\']) && own.join(&p.key).is_there(),
                 })),
                 Err(why) => problems.push((f.folder, why)),
             }
@@ -668,7 +669,7 @@ impl Skills {
         }
         check_key(&package.key).map_err(|e| SkillError::NameNeeded(e.to_string()))?;
         let own = self.personal_folder();
-        if own.join(&package.key).exists() {
+        if own.join(&package.key).is_there() {
             return Err(SkillError::NameNeeded(format!(
                 "you already have a skill called {}: import this one under another name",
                 package.key
@@ -702,17 +703,17 @@ impl Skills {
             ));
         }
         let given = full_path(&required(draft, "path")?, "the library's folder")?;
-        let path = std::fs::canonicalize(&given).map_err(|e| {
+        let path = crate::system::fs::resolved(&given).map_err(|e| {
             SkillError::Invalid(format!("{} cannot be opened: {e}", given.display()))
         })?;
-        if !path.is_dir() {
+        if !path.holds_folder() {
             return Err(SkillError::Invalid(format!(
                 "{} is not a folder",
                 given.display()
             )));
         }
         // Before the person's first skill their folder is not there, and nothing can be inside it.
-        let own = std::fs::canonicalize(self.personal_folder())
+        let own = crate::system::fs::resolved(self.personal_folder())
             .unwrap_or_else(|_| self.personal_folder());
         if path.starts_with(&own) || own.starts_with(&path) {
             return Err(SkillError::Invalid(
@@ -740,10 +741,10 @@ impl Skills {
             id: library_id(&path),
             name,
             path,
-            added_at: nightshift_infra::clock::utc_millis(),
+            added_at: crate::system::clock::utc_millis(),
         };
         let record = library.to_record().to_string();
-        self.with_store(|store| store.put_skill_library(&library.id, &record))?;
+        self.with_store(|store| store.put(Records::SkillLibraries, &library.id, &record))?;
         Ok(library.id)
     }
 
@@ -756,7 +757,7 @@ impl Skills {
         if !self.libraries()?.iter().any(|l| l.id == id) {
             return Err(SkillError::Unknown(id.to_owned()));
         }
-        self.with_store(|store| store.remove_skill_library(id))
+        self.with_store(|store| store.forget(Records::SkillLibraries, id))
     }
 
     /// The skills of `refs` that can be offered now, in their order, as an agent is told them.

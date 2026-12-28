@@ -1,5 +1,6 @@
 //! The record of one start of a schedule: its fields, and reading and writing it.
 
+use crate::system::fs::OnDisk as _;
 use std::fmt::Write as _;
 
 use super::start_commands::starts_in;
@@ -184,7 +185,7 @@ impl Start {
         let starts = starts_in(dir)?;
         let folder = starts.join(self.get("schedule"));
         fs::create_dir_all(&folder).map_err(|_| format!("cannot create {}", folder.display()))?;
-        if folder.is_symlink() || starts.is_symlink() {
+        if folder.is_link() || starts.is_link() {
             return Err("the starts folder is a link".into());
         }
         let file = folder.join(format!("{}.md", self.get("id")));

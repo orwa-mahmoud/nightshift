@@ -7,13 +7,36 @@ does better. Every verb, hook and watchman the plugin, schedules and the app cal
 
 | Crate | Holds | Depends on |
 | --- | --- | --- |
-| `nightshift-domain` | Pure logic: records, the punch list, decisions, receipts, catalogs, leases, budgets, events, time states, the layout and lifecycle tables. No I/O. | nothing of ours |
-| `nightshift-infra` | Adapters: the file system, processes (`process.rs` is the one platform seam), locks, Git, host descriptors and host adapters, migrations. | domain |
-| `nightshift-application` | Every operation: the verbs, the hooks, the watchman, the dispatcher, and the ports the operations reach storage and tools through. | domain, infra |
-| `ns` | The executable: it names the operation and hands it its arguments. | application |
+| `nightshift-domain` | The rules: records, the punch list, decisions, receipts, catalogs, leases, budgets, events, time states, the layout and lifecycle tables. And the **ports** (`src/ports/`): a trait for each thing the program needs from outside itself, such as "how much room do these folders take". It touches no file, process, clock or network. | nothing of ours |
+| `nightshift-infra` | The **adapters**: one for each port, with the macOS, Linux and Windows differences inside it. It knows no plan, shift or receipt. | domain |
+| `nightshift-application` | The operations: the verbs, the hooks, the watchman, the dispatcher, plans, shifts, receipts, history and migrations. They work through the ports. | domain |
+| `nightshift-http` | The app's local server: a request in, an operation, an answer out. | domain, application |
+| `ns` | The executable. It connects each adapter to its port, names the operation and hands it its arguments. | application, http, infra |
 
-The `ns` binary and the app reach the core only through `nightshift-application`. Domain logic
-holds no file, process, clock or transport code.
+`ns` and the app reach the core only through `nightshift-application`.
+
+## Ports and adapters
+
+A port is a trait in `nightshift-domain/src/ports/`; `Ports` there holds one of each. Its adapter is
+in `nightshift-infra`, and `nightshift_infra::adapters()` gives the whole set. `ns` passes that set to
+`nightshift_application::connect` before it does anything else.
+
+An operation does not name a port. It calls `nightshift-application/src/system/`, which has the names
+of the standard library in front of the ports: `system::fs`, `system::process`, `system::env`,
+`system::clock`, and one module each for locks, the network, the keychain, memory, the room things take
+on the disk, the app's own store and the rest.
+
+- **Something new from outside the program** (a file, a process, a size, the clock, the network) gets
+  its port, its adapter and its `system` function with the first use.
+- **One job, one function.** Look for it in `system/` and in the domain (`words.rs`, `line_ends.rs`,
+  `path_text.rs`, `digest.rs`, `calendar.rs`, `bytes.rs`) before writing one.
+- **Every size a person sees** comes from `system::disk_use`: the room something takes on the disk, a
+  file with several names counted once. A file's length says only how far it has grown.
+- **Every Git command** starts at `checkout/git.rs`.
+- Clippy refuses `std::fs`, `std::process`, `std::env` and the system clock in `nightshift-application`
+  and `nightshift-http`; each crate's `clippy.toml` names what to call. Threads, channels and the
+  program's own input and output are the standard library's.
+- A test connects the real adapters the same way, and may read the disk itself to check a result.
 
 ## What goes where
 
@@ -24,13 +47,13 @@ holds no file, process, clock or transport code.
 - **An application operation** is a deterministic action the app, the CLI or an unattended
   process relies on to give the same result every time, done at once without a model: answering
   a decision, moving a plan item, a schedule, a recovery, filing a shift. It lives in
-  `nightshift-application`, calls domain logic, and reaches disk and processes through
-  infrastructure adapters.
+  `nightshift-application`, calls domain logic, and reaches disk and processes through the
+  ports.
 - **The model** does judgement, planning and writing: composing a shift, reviewing work,
   checking a cited report, an inventory, applying a profile. A skill says how; no code here does
   it. When something people or unattended processes depend on needs a consistent result, it is
   code, whoever could technically do it.
-- **A migration** reads an old format or layout. It is a versioned adapter in `migrate.rs`, driven
+- **A migration** reads an old format or layout. It is a versioned adapter in `record/migrate.rs`, driven
   by the rows of `state-layout.tsv`, and runs when a workspace is opened; everything else reads
   only the current format.
 
@@ -53,20 +76,17 @@ These rules decide where code lives, never whether an approved change is built.
 ## Where things plug in
 
 - **A host**: its data in `plugins/nightshift/hosts/<host>.conf`, its behaviour in a host adapter
-  (`nightshift-infra/src/host_adapter.rs`), both registered in that file's `shipped()`; its
+  (`nightshift-application/src/host/host_adapter.rs`), both registered in that file's `shipped()`; its
   conversations with the app in a connector (`nightshift-application/src/app/connectors.rs`, on
-  the wire formats in `nightshift-infra/src/chat_wire/`) and its supervision in a watchman adapter
+  the wire formats in `nightshift-application/src/host/chat_wire/`) and its supervision in a watchman adapter
   (`nightshift-application/src/watchman/<host>.rs`), registered in `host_registry.rs`; its hook
   manifest and its plugin manifest. Shared code asks the registry for a capability and never names
   a host; a capability a host did not register is not offered, and the rest of it still works.
   A host, a provider connection, a model and an effort are four separate things, with one identity
   each in `nightshift-domain/src/agent_identity.rs`.
-- **A tool, connector or MCP server**: one `Tool` in `nightshift-application/src/ports.rs`,
-  registered in `tools()`, offered the same to every model under every host adapter. Use what a
-  host already has (its own connectors) before adding one.
-- **A platform**: `nightshift-infra/src/process.rs` for processes and owner commands,
-  `paths.rs` for the home folder, `path_text.rs` in the domain for paths as text. No other module
-  carries platform-only code.
+- **A platform**: the adapters in `nightshift-infra`, `process/` for processes and owner commands,
+  `files.rs` for the file system and `disk.rs` for the room things take; `path_text.rs` in the domain for
+  paths as text.
 
 ## Checks
 

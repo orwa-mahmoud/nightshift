@@ -4,17 +4,27 @@
 
 use std::path::Path;
 
-use nightshift_infra::site::Site;
-use nightshift_infra::{
-    agent_edits, allowance, computer_use, gate_usage, hook_io, hosts, open_calls, plan_room,
-    process, pulse, state_dir, subagent_work, usage, worktree_cleanup,
-};
+use crate::checkout::worktree_cleanup;
+use crate::crew::agent_edits;
+use crate::crew::subagent_work;
+use crate::host::allowance;
+use crate::host::hook_io;
+use crate::host::hosts;
+use crate::host::open_calls;
+use crate::host::pulse;
+use crate::host::usage;
+use crate::planning::plan_room;
+use crate::project::site::Site;
+use crate::project::state_dir;
+use crate::receipt::computer_use;
+use crate::shift::gate_usage;
+use crate::system::process;
 
 use super::Hook;
 
 /// Whether this pulse was started detached, with its payload in a file.
 fn detached() -> bool {
-    std::env::var("NS_PULSE_DETACHED").as_deref() == Ok("1")
+    crate::system::env::var("NS_PULSE_DETACHED").as_deref() == Ok("1")
 }
 
 /// Hand an event the host does not wait on to a detached pulse; `true` once it is handed over.
@@ -29,15 +39,15 @@ fn hand_off(hook: &Hook) -> bool {
     if event.is_empty() || !silent.split_whitespace().any(|e| e == event) {
         return false;
     }
-    let held = std::env::temp_dir().join(format!(
+    let held = crate::system::env::temp_dir().join(format!(
         "ns-pulse.{}.{}",
-        std::process::id(),
-        nightshift_infra::ids::random_hex(6)
+        crate::system::env::process_id(),
+        crate::record::ids::random_hex(6)
     ));
-    if std::fs::write(&held, &hook.input.raw).is_err() {
+    if crate::system::fs::write(&held, &hook.input.raw).is_err() {
         return false;
     }
-    let Ok(exe) = std::env::current_exe() else {
+    let Ok(exe) = crate::system::env::current_exe() else {
         return false;
     };
     let payload = held.display().to_string();
@@ -47,7 +57,7 @@ fn hand_off(hook: &Hook) -> bool {
         hook.host.to_owned(),
         "pulse".to_owned(),
     ];
-    let here = std::env::current_dir().unwrap_or_else(|_| std::env::temp_dir());
+    let here = crate::system::env::current_dir().unwrap_or_else(|_| crate::system::env::temp_dir());
     let env = [
         ("NS_PULSE_DETACHED", "1"),
         ("NS_PULSE_PAYLOAD", payload.as_str()),
@@ -55,7 +65,7 @@ fn hand_off(hook: &Hook) -> bool {
     if process::detach(&here, None, &argv, &env).is_ok() {
         return true;
     }
-    if let Err(e) = std::fs::remove_file(&held) {
+    if let Err(e) = crate::system::fs::remove_file(&held) {
         eprintln!("nightshift: {} was not removed: {e}", held.display());
     }
     false
@@ -66,11 +76,11 @@ pub fn detached_payload() -> Option<String> {
     if !detached() {
         return None;
     }
-    let file = std::env::var("NS_PULSE_PAYLOAD")
+    let file = crate::system::env::var("NS_PULSE_PAYLOAD")
         .ok()
         .filter(|f| !f.is_empty())?;
-    let text = std::fs::read_to_string(&file).ok()?;
-    if let Err(e) = std::fs::remove_file(&file) {
+    let text = crate::system::fs::read_to_string(&file).ok()?;
+    if let Err(e) = crate::system::fs::remove_file(&file) {
         eprintln!("nightshift: {file} was not removed: {e}");
     }
     Some(text)
@@ -248,7 +258,7 @@ fn tick(hook: &Hook, site: &Site, draws: &str, ran: bool) {
     // The warning counts as said only when the host takes a reply to this event; otherwise it
     // stays owed and goes out with the next one that does.
     if !repeated.is_empty() && !reply.is_empty() {
-        nightshift_infra::loop_guard::said(session);
+        crate::host::loop_guard::said(session);
     }
     Hook::say(&reply);
 }
@@ -319,7 +329,7 @@ fn record_usage(hook: &Hook, site: &Site, draws: &str) {
 /// Records the command the shift's own conversation ran, for the item in hand.
 fn record_command(hook: &Hook, site: &Site, session: &str) {
     if pulse::owner_ok(site, session) {
-        nightshift_infra::observed::record(site, hook.host, session, &hook.input.raw);
+        crate::host::observed::record(site, hook.host, session, &hook.input.raw);
     }
 }
 
@@ -328,8 +338,8 @@ fn record_command(hook: &Hook, site: &Site, session: &str) {
 fn observe(hook: &Hook, site: &Site, session: &str) -> String {
     let mut repeated = String::new();
     if pulse::owner_ok(site, session) {
-        nightshift_infra::observed::remember_transcript(session, &hook.input.transcript);
-        repeated = nightshift_infra::loop_guard::observe(site, hook.host, session, &hook.input.raw);
+        crate::host::observed::remember_transcript(session, &hook.input.transcript);
+        repeated = crate::host::loop_guard::observe(site, hook.host, session, &hook.input.raw);
     }
     if pulse::owner_ok(site, session) {
         report(hook.adapter.after_pulse(site), "launch record");

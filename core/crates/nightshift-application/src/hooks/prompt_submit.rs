@@ -6,15 +6,23 @@
 //! message hands the shift to the person and ends that process. A prompt begins a turn, so no call of the last one is under way. On a host whose adapter knows conversations the shift moved away from,
 //! the first typed message there is turned back with a pointer, unless it asks the shift to stop.
 
-use nightshift_infra::handover::{self, HandedOver};
-use nightshift_infra::open_calls::Over;
-use nightshift_infra::plan_room::Whose;
-use nightshift_infra::{closing, hook_io, hosts, plan_room, pulse, punch_file, state_dir, turn};
+use crate::host::hook_io;
+use crate::host::hosts;
+use crate::host::open_calls::Over;
+use crate::host::pulse;
+use crate::host::turn;
+use crate::planning::plan_room;
+use crate::planning::plan_room::Whose;
+use crate::project::state_dir;
+use crate::shift::closing;
+use crate::shift::handover::{self, HandedOver};
+use crate::shift::punch_file;
+use crate::system::fs::OnDisk as _;
 
 use super::{plan_room_exit_word, plan_room_left_context, Hook};
 
 /// The line each owner message carries while the room binds the conversation.
-fn reminder(host: &str, site: &nightshift_infra::site::Site) -> String {
+fn reminder(host: &str, site: &crate::project::site::Site) -> String {
     format!(
         "nightshift: the plan room is open in this conversation. Explore, research and plan freely; write only the plan, into {}. Build nothing: no edits to the project and no commits. The owner leaves with {}, or approves the plan and types {}.",
         plan_room::place_name(site),
@@ -25,7 +33,7 @@ fn reminder(host: &str, site: &nightshift_infra::site::Site) -> String {
 
 /// What the conversation is told when a person's message takes the shift back from the process that
 /// worked it in the background: the person first, then what that process left.
-fn handed_over(site: &nightshift_infra::site::Site, over: &HandedOver) -> String {
+fn handed_over(site: &crate::project::site::Site, over: &HandedOver) -> String {
     let what = if over.revived {
         "the watchman had brought this conversation back in the background after it stopped, and it was at work on the shift"
     } else {
@@ -43,7 +51,7 @@ fn handed_over(site: &nightshift_infra::site::Site, over: &HandedOver) -> String
 }
 
 /// What the owner's own chat is told when they write in it and the shift goes on in the session `now`.
-fn moved_on(hook: &Hook, site: &nightshift_infra::site::Site, now: &str) -> String {
+fn moved_on(hook: &Hook, site: &crate::project::site::Site, now: &str) -> String {
     let project = site.workspace();
     let open = hosts::resume_command(hook.host, now, project);
     let open = if open.is_empty() {
@@ -80,7 +88,7 @@ pub fn run(hook: &Hook) -> u8 {
     ) else {
         return 0;
     };
-    if !armed.is_file() || !punch.is_file() || state_dir::is_plain_file(&ended) {
+    if !armed.holds_file() || !punch.holds_file() || state_dir::is_plain_file(&ended) {
         return 0;
     }
     // A done shift that lacks what the clock-out gate holds it for is still worked, as open work
@@ -122,7 +130,7 @@ pub fn run(hook: &Hook) -> u8 {
 }
 
 /// Close the plan room of this conversation when the prompt leaves it, or remind it that it is open.
-fn keep_plan_room(hook: &Hook, site: &nightshift_infra::site::Site) {
+fn keep_plan_room(hook: &Hook, site: &crate::project::site::Site) {
     if let Some(word) = plan_room_exit_word(&hook.input.prompt) {
         // A host that fires the expansion event closes the room there, from the command it ran.
         if !hook_io::listed(hook.host, "CONTEXT_EVENTS", "UserPromptExpansion")

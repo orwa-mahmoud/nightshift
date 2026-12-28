@@ -114,7 +114,7 @@ const RECORDS: &str = "{records}";
 /// The help text `usage` as it is printed: `{records}` is the records folder of the project it is
 /// asked in.
 fn help(usage: &str) -> String {
-    use nightshift_infra::workspace::{project_of, records_name, workspace_root};
+    use crate::project::workspace::{project_of, records_name, workspace_root};
     let records = workspace_root(&project_of(&host_project())).map_or_else(
         |_| nightshift_domain::layout::STATE_FOLDER.to_owned(),
         |workspace| records_name(&workspace),
@@ -131,8 +131,8 @@ fn help(usage: &str) -> String {
 }
 
 /// What is refused, and what puts it right, when the folders of a project cannot be told.
-pub(crate) fn unusable(error: &nightshift_infra::workspace::WorkspaceError) -> (String, String) {
-    let told = nightshift_infra::workspace::explained(error);
+pub(crate) fn unusable(error: &crate::project::workspace::WorkspaceError) -> (String, String) {
+    let told = crate::project::workspace::explained(error);
     (format!("workspace {}", told.wrong.text), told.fix.text)
 }
 
@@ -145,22 +145,22 @@ fn unreadable(file: &std::path::Path, e: &std::io::Error) -> (String, &'static s
 }
 
 /// The repair of a refusal whose record in the project of `site` could not be written.
-fn write_again(site: &nightshift_infra::site::Site) -> String {
+fn write_again(site: &crate::project::site::Site) -> String {
     format!(
         "{}, then run this again",
-        nightshift_infra::workspace::check_writable(site.workspace())
+        crate::project::workspace::check_writable(site.workspace())
     )
 }
 
 /// `file` as a message names it: a record of `site` from the workspace, any other file in full.
-fn shown(site: &nightshift_infra::site::Site, file: &std::path::Path) -> String {
+fn shown(site: &crate::project::site::Site, file: &std::path::Path) -> String {
     file.strip_prefix(site.state().root()).map_or_else(
         |_| file.display().to_string(),
         |rel| {
             format!(
                 "{}/{}",
                 site.records_name(),
-                nightshift_infra::paths::shown(rel)
+                crate::project::paths::shown(rel)
             )
         },
     )
@@ -324,7 +324,7 @@ pub fn default_project() -> std::path::PathBuf {
 
 /// The record a person or an agent calls `name`, relative to the records folder: a name may open
 /// with that folder's own.
-fn record_named<'a>(site: &nightshift_infra::site::Site, name: &'a str) -> &'a str {
+fn record_named<'a>(site: &crate::project::site::Site, name: &'a str) -> &'a str {
     let name = site.below_records(name);
     name.strip_prefix(nightshift_domain::layout::STATE_FOLDER)
         .and_then(|rest| rest.strip_prefix('/'))
@@ -333,13 +333,8 @@ fn record_named<'a>(site: &nightshift_infra::site::Site, name: &'a str) -> &'a s
 
 /// The project a registered host's environment names, else the working folder.
 pub fn host_project() -> std::path::PathBuf {
-    nightshift_infra::hosts::bound_project()
-        .unwrap_or_else(|| std::env::current_dir().unwrap_or_default())
-}
-
-/// Whether `p` is itself a link, not followed.
-pub fn is_link(p: &std::path::Path) -> bool {
-    std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink())
+    crate::host::hosts::bound_project()
+        .unwrap_or_else(|| crate::system::env::current_dir().unwrap_or_default())
 }
 
 /// The exact change of an armed shift that `call`, one of the owner's two commands, asks for in
@@ -378,7 +373,7 @@ pub fn ask_owner_changes(args: &[String]) -> Result<Vec<Vec<String>>, String> {
 
 /// The shift the caller names, as `NIGHTSHIFT_SHIFT`.
 pub fn named_shift() -> Option<String> {
-    std::env::var("NIGHTSHIFT_SHIFT").ok()
+    crate::system::env::var("NIGHTSHIFT_SHIFT").ok()
 }
 
 /// Prints what a verb did, and its exit status.
@@ -391,7 +386,7 @@ fn printed(out: &str) -> u8 {
 ///
 /// # Errors
 /// There is no shift of that name, and the shifts there are.
-fn check_shift(site: &nightshift_infra::site::Site) -> Result<(), String> {
+fn check_shift(site: &crate::project::site::Site) -> Result<(), String> {
     match site.layout().named_shift {
         Some(name) if !name.is_empty() && site.keeps_shifts() => site.known_shift(name),
         _ => Ok(()),
@@ -402,11 +397,13 @@ fn check_shift(site: &nightshift_infra::site::Site) -> Result<(), String> {
 /// that host can run one; else a refusal that says what keeps it from it, with `instead` as what to
 /// do then.
 fn host_ready(
-    site: &nightshift_infra::site::Site,
+    site: &crate::project::site::Site,
     host: &str,
     instead: &str,
 ) -> Result<(String, String), u8> {
-    use nightshift_infra::{plugin, recovery, worker};
+    use crate::crew::worker;
+    use crate::installed::plugin;
+    use crate::shift::recovery;
     let scope = recovery::effective_scope(site, host);
     let Some(why) = worker::unready(site, host, plugin::root().as_deref()) else {
         return match worker::program(site, host, &scope) {
@@ -422,12 +419,12 @@ fn host_ready(
 
 /// What makes `host` able to run an agent of the shift of `site`, which it cannot for `why`.
 fn made_ready(
-    site: &nightshift_infra::site::Site,
+    site: &crate::project::site::Site,
     host: &str,
     why: &nightshift_domain::assignment_resolve::Unready,
 ) -> String {
+    use crate::shift::recovery;
     use nightshift_domain::assignment_resolve::Unready;
-    use nightshift_infra::recovery;
     let repair = match why {
         Unready::NotInstalled(_) => format!("install and sign in to the {host} CLI"),
         Unready::NoPlugin(_) => {
@@ -464,7 +461,7 @@ const CLI_TRUST: &str = "if you trust the files of this project, run";
 /// which ends in the `--` its own options follow. The option that trusts a folder is known, and is
 /// the person's to give.
 fn cli_repair(host: &str, said: &str, again: &str) -> String {
-    nightshift_infra::hosts::trust_asked(host, said).map_or_else(
+    crate::host::hosts::trust_asked(host, said).map_or_else(
         || format!("{CLI_OPTION}: {again}"),
         |flag| format!("{CLI_TRUST}: {again} {flag}"),
     )
@@ -482,9 +479,9 @@ fn refuse(verdict: &str, repair: Option<&str>) -> u8 {
 
 /// The records' lock, tried `tries` times, or the refusal already printed.
 fn hold_records(
-    site: &nightshift_infra::site::Site,
+    site: &crate::project::site::Site,
     tries: u32,
-) -> Result<nightshift_infra::lock::PidLock, u8> {
+) -> Result<crate::system::lock::PidLock, u8> {
     site.hold(tries).ok_or_else(|| {
         refuse(
             "lock another change to the records holds the site lock",
@@ -496,10 +493,10 @@ fn hold_records(
 /// Who acts in the project of `site`: `by` when the call names somebody, else the person who runs
 /// it. The exit status of the refusal, already printed, when no name can go on the record.
 fn acting(
-    site: &nightshift_infra::site::Site,
+    site: &crate::project::site::Site,
     by: &str,
 ) -> Result<nightshift_domain::person::Actor, u8> {
-    nightshift_infra::person::acting(site, by)
+    crate::project::person::acting(site, by)
         .map_err(|nameless| refuse(&nameless.what(), Some(nameless.repair())))
 }
 
@@ -514,7 +511,7 @@ fn once_it_ended(shift: &str, then: &str) -> String {
 fn hosts_to_pass() -> String {
     format!(
         "--host takes one of {}",
-        nightshift_infra::hosts::names().join(", ")
+        crate::host::hosts::names().join(", ")
     )
 }
 
@@ -523,7 +520,7 @@ fn unknown_host(said: &str) -> String {
     if said.is_empty() {
         return format!("--host is required: {}", hosts_to_pass());
     }
-    nightshift_infra::hosts::no_host(said)
+    crate::host::hosts::no_host(said)
 }
 
 /// Checks the model and the effort a command gives an agent of `host` by what the host listed when
@@ -533,8 +530,8 @@ fn unknown_host(said: &str) -> String {
 /// The host cannot be started with the two together, or it lists the model and that one does not
 /// take the effort.
 fn check_model(host: &str, model: &str, effort: &str) -> Result<(), String> {
-    use nightshift_infra::hosts;
-    use nightshift_infra::offered_models::{standing, Standing};
+    use crate::crew::offered_models::{standing, Standing};
+    use crate::host::hosts;
     if hosts::known(host) {
         nightshift_domain::worker_choice::launch_choice(
             &hosts::spelling(host),
@@ -558,7 +555,7 @@ fn check_model(host: &str, model: &str, effort: &str) -> Result<(), String> {
 /// # Errors
 /// What one of them cannot be given, with the ones that fit.
 fn check_seats<'a>(
-    site: &nightshift_infra::site::Site,
+    site: &crate::project::site::Site,
     said: impl IntoIterator<Item = &'a nightshift_domain::assignment::Assignment>,
 ) -> Result<(), String> {
     let said: Vec<_> = said.into_iter().collect();
@@ -587,8 +584,8 @@ fn note(words: &str) {
 
 /// Says that `said` names none of the plans that wait, so what is added goes into a new plan of
 /// that name; nothing while no plan waits, when the name can be no other plan's misspelled.
-fn note_new_plan(site: &nightshift_infra::site::Site, said: &str) {
-    use nightshift_infra::plans;
+fn note_new_plan(site: &crate::project::site::Site, said: &str) {
+    use crate::planning::plans;
     if plans::taking(site, said).is_none() && !plans::waiting(site).is_empty() {
         note(&format!(
             "{}. It goes into a new plan of that name",

@@ -3,11 +3,11 @@
 
 use std::path::Path;
 
+use crate::checkout::repositories::Chosen;
+use crate::project::setup::{record_work_target, record_workspace, RecordError};
+use crate::project::site::Site;
+use crate::project::work_mode::WorkMode;
 use nightshift_domain::repositories::record_line;
-use nightshift_infra::repositories::Chosen;
-use nightshift_infra::setup::{record_work_target, record_workspace, RecordError};
-use nightshift_infra::site::Site;
-use nightshift_infra::work_mode::WorkMode;
 
 use super::scaffold;
 

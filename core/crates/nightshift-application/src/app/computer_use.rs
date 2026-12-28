@@ -4,16 +4,16 @@
 use std::cmp::Reverse;
 use std::path::Path;
 
+use crate::checkout::checkouts;
+use crate::checkout::project_disk::{self, Known};
+use crate::project::site::Site;
+use crate::receipt::computer_use::{self as record, Kept};
+use crate::record::record_files;
+use crate::shift::shift_history;
+use crate::system::clock;
+use crate::system::memory::Computer;
 use nightshift_domain::computer_use::{self as figures, Figures, Sample, Together};
 use nightshift_domain::layout::LayoutTable;
-use nightshift_infra::checkouts;
-use nightshift_infra::clock;
-use nightshift_infra::computer::Computer;
-use nightshift_infra::computer_use::{self as record, Kept};
-use nightshift_infra::project_disk::{self, Known};
-use nightshift_infra::record_files;
-use nightshift_infra::shift_history;
-use nightshift_infra::site::Site;
 use serde_json::{json, Value};
 
 use super::records::{
@@ -368,7 +368,7 @@ pub fn of_project(project: &Path) -> Result<ProjectUse, RecordError> {
         disk: project_disk::ask(&site),
         shifts,
         unrecorded,
-        computer: Computer::now(),
+        computer: crate::system::memory::computer(),
     })
 }
 
@@ -432,7 +432,7 @@ mod tests {
         fs::create_dir_all(site.state().root()).expect("the folder is made");
         let version = site.path("state-version").expect("the layout has it");
         fs::write(version, "4\n").expect("it is written");
-        let archive = nightshift_infra::archive::root(&site).expect("an archive");
+        let archive = crate::filing::archive::root(&site).expect("an archive");
         let with_disk = |at, memory| {
             let mut one = sample(at, 5);
             one.figures.memory = memory;
@@ -484,7 +484,7 @@ mod tests {
         fs::create_dir_all(site.state().root()).expect("the folder is made");
         let version = site.path("state-version").expect("the layout has it");
         fs::write(version, "4\n").expect("it is written");
-        let archive = nightshift_infra::archive::root(&site).expect("an archive");
+        let archive = crate::filing::archive::root(&site).expect("an archive");
         put(
             &archive.join("night"),
             &[sample(1_000, 5), sample(31_000, 9), sample(61_000, 2)],

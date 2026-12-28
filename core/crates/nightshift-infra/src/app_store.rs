@@ -5,78 +5,29 @@
 mod conversations;
 mod earlier_files;
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-pub use conversations::{KeptEvent, Line, Queued};
+use nightshift_domain::ports::app_store::{
+    AppStore, AppStores, CharacterChoice, KeptEvent, Line, Records, FILE,
+};
+use nightshift_domain::ports::clock::Clock as _;
 use rusqlite::{params, Connection, OptionalExtension};
 
-/// The store's file inside the app folder.
-pub const FILE: &str = "app.db";
+use crate::clock::SystemClock;
+
 /// The copy kept from before the day's first write.
 const BACKUP: &str = "app.db.backup";
-/// The preference the app's settings are kept under.
-pub const SETTINGS: &str = "settings";
 
-/// One choice of character as the store keeps it: its scope's key, the project, session or
-/// participant it is for and the participant's council, each empty where the scope has none, and
-/// the character, `None` to clear the choice.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CharacterChoice {
-    pub scope: String,
-    pub target: String,
-    pub council: String,
-    pub character: Option<String>,
+/// How a kind of record is kept: its table, and what an error says of it.
+trait Table: Copy {
+    fn name(self) -> &'static str;
+    fn keep(self) -> &'static str;
+    fn read(self) -> &'static str;
+    fn forget(self) -> &'static str;
 }
 
-/// The app's store, opened at its first use and then held, for a part of the app that keeps its
-/// own connection to it.
-pub struct Lazy {
-    folder: PathBuf,
-    store: std::sync::Mutex<Option<AppStore>>,
-}
-
-impl Lazy {
-    /// The store in `folder`, not opened yet.
-    #[must_use]
-    pub fn new(folder: PathBuf) -> Self {
-        Self {
-            folder,
-            store: std::sync::Mutex::new(None),
-        }
-    }
-
-    /// Do `work` with the store, opening it the first time.
-    ///
-    /// # Errors
-    /// The store cannot be opened, or `work`'s own error.
-    pub fn with<T>(&self, work: impl FnOnce(&AppStore) -> Result<T, String>) -> Result<T, String> {
-        let mut store = self
-            .store
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if store.is_none() {
-            *store = Some(AppStore::open(&self.folder)?);
-        }
-        let open = store
-            .as_ref()
-            .ok_or_else(|| "the app's store did not open".to_owned())?;
-        work(open)
-    }
-}
-
-/// The tables that keep one JSON record by id.
-#[derive(Debug, Clone, Copy)]
-enum Records {
-    Councils,
-    Characters,
-    Delegations,
-    CatalogReceipts,
-    PlanSuggestions,
-    SkillLibraries,
-    PersonalSkills,
-}
-
-impl Records {
+impl Table for Records {
     fn name(self) -> &'static str {
         match self {
             Self::Councils => "councils",
@@ -89,7 +40,6 @@ impl Records {
         }
     }
 
-    /// What keeping one is, for an error.
     fn keep(self) -> &'static str {
         match self {
             Self::Councils => "keep a planning council",
@@ -102,7 +52,18 @@ impl Records {
         }
     }
 
-    /// What reading them is, for an error.
+    fn forget(self) -> &'static str {
+        match self {
+            Self::Councils => "forget a planning council",
+            Self::Characters => "forget a character",
+            Self::Delegations => "forget a delegation",
+            Self::CatalogReceipts => "forget a catalog call's receipt",
+            Self::PlanSuggestions => "forget the suggestions for a plan",
+            Self::SkillLibraries => "forget a skill library",
+            Self::PersonalSkills => "forget a skill of your own",
+        }
+    }
+
     fn read(self) -> &'static str {
         match self {
             Self::Councils => "read the planning councils",
@@ -117,7 +78,7 @@ impl Records {
 }
 
 /// The app's store, open.
-pub struct AppStore {
+struct SqliteStore {
     conn: Connection,
     file: PathBuf,
 }
@@ -131,13 +92,22 @@ fn failed<'a>(file: &'a Path, what: &'a str) -> impl Fn(rusqlite::Error) -> Stri
     }
 }
 
-impl AppStore {
+/// The adapter for the stores: one SQLite file for each app folder.
+pub struct SqliteStores;
+
+impl AppStores for SqliteStores {
+    fn open(&self, folder: &Path) -> Result<Box<dyn AppStore>, String> {
+        SqliteStore::open(folder).map(|store| Box::new(store) as Box<dyn AppStore>)
+    }
+}
+
+impl SqliteStore {
     /// Open the store in `folder`, creating it, and bring in the settings and conversations an
     /// earlier version kept there as files.
     ///
     /// # Errors
     /// The store cannot be opened or written, or an earlier file cannot be read, with its path.
-    pub fn open(folder: &Path) -> Result<Self, String> {
+    fn open(folder: &Path) -> Result<Self, String> {
         let file = folder.join(FILE);
         let conn = crate::sqlite::open(&file)?;
         conn.execute_batch(
@@ -204,7 +174,7 @@ impl AppStore {
 
     /// Before the first write of a day, keep a copy of the store as it stood.
     fn back_up(&self) -> Result<(), String> {
-        let today = crate::clock::today();
+        let today = SystemClock.today();
         if self.meta("backed-up")?.as_deref() == Some(today.as_str()) {
             return Ok(());
         }
@@ -227,37 +197,21 @@ impl AppStore {
         Ok(())
     }
 
-    /// One preference as stored.
-    ///
-    /// # Errors
-    /// The store cannot be read.
-    pub fn preference(&self, key: &str) -> Result<Option<String>, String> {
-        self.conn
-            .query_row("SELECT value FROM preferences WHERE key = ?1", [key], |r| {
-                r.get(0)
-            })
-            .optional()
-            .map_err(failed(&self.file, "read a preference"))
+    /// The two texts of every row `query` finds; `reading` says what it reads.
+    fn pairs(&self, query: &str, reading: &'static str) -> Result<Vec<(String, String)>, String> {
+        let read = failed(&self.file, reading);
+        let mut rows = self.conn.prepare(query).map_err(&read)?;
+        let all = rows
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(&read)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(&read);
+        all
     }
+}
 
-    /// Keep one preference.
-    ///
-    /// # Errors
-    /// The store cannot be written.
-    pub fn set_preference(&self, key: &str, value: &str) -> Result<(), String> {
-        self.back_up()?;
-        self.conn
-            .execute(
-                "INSERT INTO preferences (key, value) VALUES (?1, ?2)
-                 ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-                params![key, value],
-            )
-            .map(|_| ())
-            .map_err(failed(&self.file, "keep a preference"))
-    }
-
-    /// Keep a record in `table`, by its id.
-    fn put_record(&self, table: Records, id: &str, record: &str) -> Result<(), String> {
+impl AppStore for SqliteStore {
+    fn put(&self, table: Records, id: &str, record: &str) -> Result<(), String> {
         self.back_up()?;
         self.conn
             .execute(
@@ -272,59 +226,43 @@ impl AppStore {
             .map_err(failed(&self.file, table.keep()))
     }
 
-    /// Every record in `table`, by id.
-    fn records(&self, table: Records) -> Result<Vec<(String, String)>, String> {
+    fn all(&self, table: Records) -> Result<Vec<(String, String)>, String> {
         self.pairs(
             &format!("SELECT id, record FROM {} ORDER BY id", table.name()),
             table.read(),
         )
     }
 
-    /// The two texts of every row `query` finds; `reading` says what it reads.
-    fn pairs(&self, query: &str, reading: &'static str) -> Result<Vec<(String, String)>, String> {
-        let read = failed(&self.file, reading);
-        let mut rows = self.conn.prepare(query).map_err(&read)?;
-        let all = rows
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
-            .map_err(&read)?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(&read);
-        all
-    }
-
-    /// Keep a planning council's record, by its id.
-    ///
-    /// # Errors
-    /// The store cannot be written.
-    pub fn put_council(&self, id: &str, record: &str) -> Result<(), String> {
-        self.put_record(Records::Councils, id, record)
-    }
-
-    /// Every planning council's record, by id.
-    ///
-    /// # Errors
-    /// The store cannot be read.
-    pub fn councils(&self) -> Result<Vec<(String, String)>, String> {
-        self.records(Records::Councils)
-    }
-
-    /// Forget a planning council. Its participants' conversations are the caller's to remove.
-    ///
-    /// # Errors
-    /// The store cannot be written.
-    pub fn remove_council(&self, id: &str) -> Result<(), String> {
+    fn forget(&self, table: Records, id: &str) -> Result<(), String> {
         self.back_up()?;
         self.conn
-            .execute("DELETE FROM councils WHERE id = ?1", [id])
+            .execute(&format!("DELETE FROM {} WHERE id = ?1", table.name()), [id])
             .map(|_| ())
-            .map_err(failed(&self.file, "forget a planning council"))
+            .map_err(failed(&self.file, table.forget()))
     }
 
-    /// Keep a plan's proposal board, by its project's id and the plan's identity.
-    ///
-    /// # Errors
-    /// The store cannot be written.
-    pub fn put_board(&self, project: &str, plan: &str, record: &str) -> Result<(), String> {
+    fn preference(&self, key: &str) -> Result<Option<String>, String> {
+        self.conn
+            .query_row("SELECT value FROM preferences WHERE key = ?1", [key], |r| {
+                r.get(0)
+            })
+            .optional()
+            .map_err(failed(&self.file, "read a preference"))
+    }
+
+    fn set_preference(&self, key: &str, value: &str) -> Result<(), String> {
+        self.back_up()?;
+        self.conn
+            .execute(
+                "INSERT INTO preferences (key, value) VALUES (?1, ?2)
+                 ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                params![key, value],
+            )
+            .map(|_| ())
+            .map_err(failed(&self.file, "keep a preference"))
+    }
+
+    fn put_board(&self, project: &str, plan: &str, record: &str) -> Result<(), String> {
         self.back_up()?;
         self.conn
             .execute(
@@ -336,11 +274,7 @@ impl AppStore {
             .map_err(failed(&self.file, "keep a proposal board"))
     }
 
-    /// A plan's proposal board, when it has one.
-    ///
-    /// # Errors
-    /// The store cannot be read.
-    pub fn board(&self, project: &str, plan: &str) -> Result<Option<String>, String> {
+    fn board(&self, project: &str, plan: &str) -> Result<Option<String>, String> {
         self.conn
             .query_row(
                 "SELECT record FROM boards WHERE project = ?1 AND plan = ?2",
@@ -351,22 +285,14 @@ impl AppStore {
             .map_err(failed(&self.file, "read a proposal board"))
     }
 
-    /// The project's id and the plan of every proposal board.
-    ///
-    /// # Errors
-    /// The store cannot be read.
-    pub fn boards(&self) -> Result<Vec<(String, String)>, String> {
+    fn boards(&self) -> Result<Vec<(String, String)>, String> {
         self.pairs(
             "SELECT project, plan FROM boards ORDER BY project, plan",
             "read the proposal boards",
         )
     }
 
-    /// Keep the proposal board kept under the plan `from` under `to` instead.
-    ///
-    /// # Errors
-    /// The store cannot be written.
-    pub fn move_board(&self, project: &str, from: &str, to: &str) -> Result<(), String> {
+    fn move_board(&self, project: &str, from: &str, to: &str) -> Result<(), String> {
         self.back_up()?;
         self.conn
             .execute(
@@ -377,120 +303,7 @@ impl AppStore {
             .map_err(failed(&self.file, "move a proposal board"))
     }
 
-    /// Keep a character's record, by its id.
-    ///
-    /// # Errors
-    /// The store cannot be written.
-    pub fn put_character(&self, id: &str, record: &str) -> Result<(), String> {
-        self.put_record(Records::Characters, id, record)
-    }
-
-    /// Every character's record, by id.
-    ///
-    /// # Errors
-    /// The store cannot be read.
-    pub fn characters(&self) -> Result<Vec<(String, String)>, String> {
-        self.records(Records::Characters)
-    }
-
-    /// Keep a skill library's record, by its id.
-    ///
-    /// # Errors
-    /// The store cannot be written.
-    pub fn put_skill_library(&self, id: &str, record: &str) -> Result<(), String> {
-        self.put_record(Records::SkillLibraries, id, record)
-    }
-
-    /// Every skill library's record, by id.
-    ///
-    /// # Errors
-    /// The store cannot be read.
-    pub fn skill_libraries(&self) -> Result<Vec<(String, String)>, String> {
-        self.records(Records::SkillLibraries)
-    }
-
-    /// Forget the skill library `id`; its folder is not touched.
-    ///
-    /// # Errors
-    /// The store cannot be written.
-    pub fn remove_skill_library(&self, id: &str) -> Result<(), String> {
-        self.back_up()?;
-        self.conn
-            .execute("DELETE FROM skill_libraries WHERE id = ?1", [id])
-            .map(|_| ())
-            .map_err(failed(&self.file, "forget a skill library"))
-    }
-
-    /// Keep what the app knows of a skill of the person's own beyond its package, by its key.
-    ///
-    /// # Errors
-    /// The store cannot be written.
-    pub fn put_personal_skill(&self, key: &str, record: &str) -> Result<(), String> {
-        self.put_record(Records::PersonalSkills, key, record)
-    }
-
-    /// What the app knows of each skill of the person's own beyond its package, by key.
-    ///
-    /// # Errors
-    /// The store cannot be read.
-    pub fn personal_skills(&self) -> Result<Vec<(String, String)>, String> {
-        self.records(Records::PersonalSkills)
-    }
-
-    /// Keep a delegation's record, by its id.
-    ///
-    /// # Errors
-    /// The store cannot be written.
-    pub fn put_delegation(&self, id: &str, record: &str) -> Result<(), String> {
-        self.put_record(Records::Delegations, id, record)
-    }
-
-    /// Every delegation's record, by id, revoked ones included.
-    ///
-    /// # Errors
-    /// The store cannot be read.
-    pub fn delegations(&self) -> Result<Vec<(String, String)>, String> {
-        self.records(Records::Delegations)
-    }
-
-    /// Keep what was suggested for a plan, by the project and the plan's identity.
-    ///
-    /// # Errors
-    /// The store cannot be written.
-    pub fn put_plan_suggestions(&self, plan: &str, record: &str) -> Result<(), String> {
-        self.put_record(Records::PlanSuggestions, plan, record)
-    }
-
-    /// What is suggested for every plan, by the project and the plan's identity.
-    ///
-    /// # Errors
-    /// The store cannot be read.
-    pub fn plan_suggestions(&self) -> Result<Vec<(String, String)>, String> {
-        self.records(Records::PlanSuggestions)
-    }
-
-    /// Keep the receipt of a catalog call an agent made for the person, by the call's id.
-    ///
-    /// # Errors
-    /// The store cannot be written.
-    pub fn put_catalog_receipt(&self, call: &str, record: &str) -> Result<(), String> {
-        self.put_record(Records::CatalogReceipts, call, record)
-    }
-
-    /// Every kept receipt of a catalog call an agent made for the person, by the call's id.
-    ///
-    /// # Errors
-    /// The store cannot be read.
-    pub fn catalog_receipts(&self) -> Result<Vec<(String, String)>, String> {
-        self.records(Records::CatalogReceipts)
-    }
-
-    /// Choose `character` in one scope, for its target and council (empty where the scope has
-    /// none); `None` clears that choice.
-    ///
-    /// # Errors
-    /// The store cannot be written.
-    pub fn choose_character(&self, choice: &CharacterChoice) -> Result<(), String> {
+    fn choose_character(&self, choice: &CharacterChoice) -> Result<(), String> {
         self.back_up()?;
         let write = failed(&self.file, "keep a choice of character");
         match &choice.character {
@@ -508,11 +321,7 @@ impl AppStore {
         .map_err(write)
     }
 
-    /// Every choice of character kept.
-    ///
-    /// # Errors
-    /// The store cannot be read.
-    pub fn character_choices(&self) -> Result<Vec<CharacterChoice>, String> {
+    fn character_choices(&self) -> Result<Vec<CharacterChoice>, String> {
         let read = failed(&self.file, "read the choices of character");
         let mut rows = self
             .conn
@@ -532,13 +341,98 @@ impl AppStore {
             .map_err(&read);
         all
     }
+
+    fn sessions(&self) -> Result<Vec<(String, String)>, String> {
+        self.sessions()
+    }
+
+    fn put_session(&self, id: &str, record: &str) -> Result<(), String> {
+        self.put_session(id, record)
+    }
+
+    fn remove_session(&self, id: &str) -> Result<(), String> {
+        self.remove_session(id)
+    }
+
+    fn append_transcript(&self, session: &str, text: &str) -> Result<(), String> {
+        self.append_transcript(session, text)
+    }
+
+    fn append_event(&self, session: &str, event: &KeptEvent) -> Result<(), String> {
+        self.append_event(session, event)
+    }
+
+    fn take_turn(&self, session: &str, app: &str) -> Result<bool, String> {
+        self.take_turn(session, app)
+    }
+
+    fn end_turn(&self, session: &str, app: &str, end: Option<&KeptEvent>) -> Result<bool, String> {
+        self.end_turn(session, app, end)
+    }
+
+    fn held_turns(&self) -> Result<BTreeMap<String, String>, String> {
+        self.held_turns()
+    }
+
+    fn events(&self, session: &str, after: i64) -> Result<Vec<KeptEvent>, String> {
+        self.events(session, after)
+    }
+
+    fn last_event(&self, session: &str) -> Result<(i64, i64), String> {
+        self.last_event(session)
+    }
+
+    fn last_events(&self) -> Result<BTreeMap<String, i64>, String> {
+        self.last_events()
+    }
+
+    fn last_times(&self) -> Result<BTreeMap<String, String>, String> {
+        self.last_times()
+    }
+
+    fn line(&self, session: &str) -> Result<Line, String> {
+        self.line(session)
+    }
+
+    fn put_line(&self, session: &str, line: &Line) -> Result<(), String> {
+        self.put_line(session, line)
+    }
+
+    fn last_event_of(&self, session: &str, kind: &str) -> Result<Option<String>, String> {
+        self.last_event_of(session, kind)
+    }
+
+    fn events_naming(
+        &self,
+        kind: &str,
+        field: &str,
+        value: &str,
+    ) -> Result<Vec<(String, KeptEvent)>, String> {
+        self.events_naming(kind, field, value)
+    }
+
+    fn put_attachment(&self, session: &str, id: &str, record: &str) -> Result<(), String> {
+        self.put_attachment(session, id, record)
+    }
+
+    fn attachment(&self, id: &str) -> Result<Option<(String, String)>, String> {
+        self.attachment(id)
+    }
+
+    fn remove_attachment(&self, id: &str) -> Result<(), String> {
+        self.remove_attachment(id)
+    }
+
+    fn transcript(&self, session: &str) -> Result<String, String> {
+        self.transcript(session)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::earlier_files::{IMPORTED, SESSIONS_FOLDER, SETTINGS_FILE, TRANSCRIPTS_FOLDER};
     use super::*;
-    use std::collections::BTreeMap;
+    use nightshift_domain::ports::app_store::SETTINGS;
 
     fn folder(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("ns-app-store-{}-{name}", std::process::id()));
@@ -551,7 +445,7 @@ mod tests {
     fn what_is_kept_is_there_after_the_store_is_opened_again() {
         let dir = folder("kept");
         {
-            let store = AppStore::open(&dir).expect("it opens");
+            let store = SqliteStore::open(&dir).expect("it opens");
             store
                 .set_preference(SETTINGS, "{\"theme\":\"dark\"}")
                 .expect("kept");
@@ -567,7 +461,7 @@ mod tests {
                 .append_transcript("s1", "## Agent\n\nhi\n")
                 .expect("kept");
         }
-        let store = AppStore::open(&dir).expect("it opens again");
+        let store = SqliteStore::open(&dir).expect("it opens again");
         assert_eq!(
             store.preference(SETTINGS).expect("read").as_deref(),
             Some("{\"theme\":\"dark\"}")
@@ -591,7 +485,7 @@ mod tests {
     #[test]
     fn a_turn_is_held_by_one_app_and_ended_only_by_the_one_that_holds_it() {
         let dir = folder("turns");
-        let store = AppStore::open(&dir).expect("it opens");
+        let store = SqliteStore::open(&dir).expect("it opens");
         let end = |seq| KeptEvent {
             seq,
             turn: 1,
@@ -614,7 +508,7 @@ mod tests {
     #[test]
     fn a_conversation_an_earlier_version_left_working_is_held_by_an_app_it_does_not_name() {
         let dir = folder("earlier-turns");
-        let store = AppStore::open(&dir).expect("it opens");
+        let store = SqliteStore::open(&dir).expect("it opens");
         for (id, state) in [("s1", "working"), ("s2", "idle")] {
             let record = format!("{{\"summary\":{{\"state\":\"{state}\"}}}}");
             store.put_session(id, &record).expect("kept");
@@ -624,12 +518,12 @@ mod tests {
             .execute("DROP TABLE chat_turns", [])
             .expect("as an earlier version kept it");
         drop(store);
-        let store = AppStore::open(&dir).expect("it opens again");
+        let store = SqliteStore::open(&dir).expect("it opens again");
         let held = store.held_turns().expect("read");
         assert_eq!(held, BTreeMap::from([("s1".to_owned(), String::new())]));
         assert!(store.end_turn("s1", "", None).expect("ended"));
         drop(store);
-        let store = AppStore::open(&dir).expect("it opens once more");
+        let store = SqliteStore::open(&dir).expect("it opens once more");
         assert!(store.held_turns().expect("read").is_empty());
         drop(store);
         std::fs::remove_dir_all(&dir).expect("the folder is removed");
@@ -652,7 +546,7 @@ mod tests {
         )
         .expect("written");
         {
-            let store = AppStore::open(&dir).expect("it opens");
+            let store = SqliteStore::open(&dir).expect("it opens");
             assert_eq!(
                 store.preference(SETTINGS).expect("read").as_deref(),
                 Some("{\"theme\":\"light\"}\n")
@@ -668,7 +562,7 @@ mod tests {
                 .expect("kept"),
             "## You\n\nearlier\n"
         );
-        let store = AppStore::open(&dir).expect("it opens again");
+        let store = SqliteStore::open(&dir).expect("it opens again");
         assert_eq!(
             store.transcript("abc").expect("read"),
             "## You\n\nearlier\n## Agent\n\nlater\n",

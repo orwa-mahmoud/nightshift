@@ -1,18 +1,23 @@
 //! `ns plan rename|duplicate|delete PLAN`: what a person does with a whole plan that waits its turn.
 //! Exit 0 done, 1 usage, resolve or write, 2 refused.
 
-use std::fs;
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
 use std::path::PathBuf;
 
+use crate::planning::drafts;
+use crate::planning::plan_choice;
+use crate::planning::plans::{self, Waiting};
+use crate::project::site::Site;
+use crate::project::state_dir::is_plain_file;
+use crate::project::workspace::workspace_root;
+use crate::record::ids;
+use crate::record::trail;
+use crate::system::lock::SHORT_WAIT;
+use crate::system::write;
 use nightshift_domain::carry;
 use nightshift_domain::draft::Draft;
 use nightshift_domain::punch::{item_ids, titled, ItemState};
-use nightshift_infra::lock::SHORT_WAIT;
-use nightshift_infra::plans::{self, Waiting};
-use nightshift_infra::site::Site;
-use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::workspace::workspace_root;
-use nightshift_infra::{drafts, ids, plan_choice, trail, write};
 
 const USAGE: &str = include_str!("../../usage/plan.txt");
 /// What can be done with a waiting plan.
@@ -85,7 +90,7 @@ fn act(a: &Args) -> Result<String, Refusal> {
     let workspace = workspace_root(&project).map_err(|e| (1, e.to_string()))?;
     let site = Site::open(&workspace, None)
         .ok()
-        .filter(|s| s.state().root().is_dir())
+        .filter(|s| s.state().root().holds_folder())
         .ok_or_else(|| (1, format!("no workspace at {}", project.display())))?;
     let _held = site
         .hold(SHORT_WAIT)
@@ -109,7 +114,7 @@ fn shown(site: &Site, plan: &Waiting) -> String {
 }
 
 fn text_of(site: &Site, plan: &Waiting) -> Result<String, Refusal> {
-    nightshift_infra::punch_file::read(&plan.list(site))
+    crate::shift::punch_file::read(&plan.list(site))
         .map_err(|e| (1, format!("reading {}: {e}", shown(site, plan))))
 }
 
@@ -153,7 +158,7 @@ fn rename(site: &Site, plan: &Waiting, name: &str) -> Result<String, Refusal> {
     let starting = schedules(site, plan);
     plan.ensure_identity(site)
         .map_err(|e| failed("its identity was not written", &e))?;
-    nightshift_infra::punch_file::change(&plan.list(site), &text, &titled(&text, name))
+    crate::shift::punch_file::change(&plan.list(site), &text, &titled(&text, name))
         .map_err(|e| failed("its title was not written", &e))?;
     let now = plans::follow_title(site, plan)
         .map_err(|e| failed("its title changed, and its folder kept its name", &e))?;
@@ -197,7 +202,10 @@ fn duplicate(site: &Site, plan: &Waiting, name: &str) -> Result<String, Refusal>
         .map_err(|e| (1, format!("the copy was not written: {e}")))?;
     // Its settings, and the contract and item template it took, go with it.
     let rules = |key: &str| plan_choice::rules_file(site, key);
-    if let (Some(from), Some(to)) = (rules(&plan.key).filter(|f| f.is_file()), rules(&made.key)) {
+    if let (Some(from), Some(to)) = (
+        rules(&plan.key).filter(|f| f.holds_file()),
+        rules(&made.key),
+    ) {
         fs::copy(from, to)
             .map_err(|e| (1, format!("the copy's settings were not written: {e}")))?;
     }

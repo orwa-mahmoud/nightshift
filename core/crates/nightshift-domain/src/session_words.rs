@@ -2,17 +2,14 @@
 
 use crate::usage::{field, DIMENSIONS};
 use crate::usage_turns::dec;
-
-fn digits(s: &str) -> bool {
-    !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
-}
+use crate::words::is_digits;
 
 /// A count below 1000 as is, then one decimal of k, M or B, tenths rounded half up on the exact
 /// integer; a value that rounds to 1000.0 of a unit reads as 1.0 of the next. Text that is not a
 /// count is returned unchanged.
 #[must_use]
 pub fn scale(n: &str) -> String {
-    if !digits(n) {
+    if !is_digits(n) {
         return n.to_owned();
     }
     let value: u128 = n.parse().unwrap_or(u128::MAX / 100);
@@ -37,7 +34,7 @@ pub fn scale(n: &str) -> String {
 #[must_use]
 pub fn duration(s: &str) -> String {
     let s = if s.is_empty() { "0" } else { s };
-    if !digits(s) {
+    if !is_digits(s) {
         return "unavailable".to_owned();
     }
     let n: u64 = s.parse().unwrap_or(u64::MAX);
@@ -132,7 +129,7 @@ pub fn ran_words(lines: &str) -> String {
     lines
         .split_terminator('\n')
         .filter_map(|line| {
-            let line = line.strip_suffix('\r').unwrap_or(line);
+            let line = crate::line_ends::bare(line);
             if line.is_empty() {
                 return None;
             }
@@ -255,7 +252,7 @@ pub fn items_words(items: &str) -> String {
 /// Whether a figure counts as measured: digits only.
 #[must_use]
 pub fn is_count(value: &str) -> bool {
-    digits(value)
+    is_digits(value)
 }
 
 /// How a recorded Codex session id stands for resuming the same thread: `resumable`, `missing`,

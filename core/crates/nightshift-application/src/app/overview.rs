@@ -3,10 +3,18 @@
 //! finds and puts what needs the person most first. A project that cannot be read is named, and the
 //! others still answer.
 
+use crate::system::fs::OnDisk as _;
 use std::path::Path;
 
 use serde_json::{json, Map, Value};
 
+use crate::planning::plans::earliest_date;
+use crate::project::site::Site;
+use crate::project::workspace::records_folder;
+use crate::rules::labels::Labels;
+use crate::rules::rules_loader::{load_read_only, NoNotice, Strictness};
+use crate::system::clock::recorded_at;
+use crate::system::process::Processes;
 use nightshift_domain::calendar::{utc_epoch, utc_text};
 use nightshift_domain::computer_use::Together;
 use nightshift_domain::decision::State as Standing;
@@ -15,13 +23,6 @@ use nightshift_domain::find::Kind;
 use nightshift_domain::plan_records::{Decision, Plan};
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::shift_records::{Sender, ShiftState};
-use nightshift_infra::clock::recorded_at;
-use nightshift_infra::labels::Labels;
-use nightshift_infra::plans::earliest_date;
-use nightshift_infra::process::Processes;
-use nightshift_infra::rules_loader::{load_read_only, NoNotice, Strictness};
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::records_folder;
 
 use super::computer_use;
 use super::contract::value;
@@ -89,7 +90,7 @@ fn made_and_changed(
 /// Whether the project's settings file is there and cannot be used, as Start would find it.
 fn settings_damaged(folder: &Path) -> Result<bool, String> {
     let site = Site::open(folder, None).map_err(|e| format!("{e:?}"))?;
-    Ok(site.path("rules").is_some_and(|file| file.is_file())
+    Ok(site.path("rules").is_some_and(|file| file.holds_file())
         && load_read_only(&site, Strictness::Strict, &NoNotice).is_err())
 }
 

@@ -6,8 +6,8 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::support::Fixture;
-use nightshift_infra::decisions::{store, StoreError};
-use nightshift_infra::site::Site;
+use nightshift_application::project::site::Site;
+use nightshift_application::record::decisions::{store, StoreError};
 
 const LIST: &str =
     "# Punch List — night\n\n## Items\n\n- [ ] **2. Second item.** <!-- id: bb22 -->\n";

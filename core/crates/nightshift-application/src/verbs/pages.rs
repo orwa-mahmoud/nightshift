@@ -2,17 +2,17 @@
 //! each plan's and shift's items with its home page, each shift's receipts index and decisions page, the project's decisions
 //! index, and the database pictures of filed shifts.
 
-use nightshift_infra::archive;
-use nightshift_infra::decision_pages;
-use nightshift_infra::drafts;
-use nightshift_infra::history::{filed_indexes, history_table};
-use nightshift_infra::plans;
-use nightshift_infra::punch_file;
-use nightshift_infra::receipts_index::{redraw_filed, write_index};
-use nightshift_infra::shared_shift;
-use nightshift_infra::shifts;
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
+use crate::checkout::shared_shift;
+use crate::filing::archive;
+use crate::planning::drafts;
+use crate::planning::plans;
+use crate::project::site::Site;
+use crate::project::workspace::workspace_root;
+use crate::receipt::receipts_index::{redraw_filed, write_index};
+use crate::record::decision_pages;
+use crate::record::history::{filed_indexes, history_table};
+use crate::shift::punch_file;
+use crate::shift::shifts;
 
 const USAGE: &str = include_str!("../../usage/pages.txt");
 

@@ -1,8 +1,11 @@
 //! What the work still lacks of its review: findings nobody settled, and changes nobody read.
 
+use crate::crew::competition;
+use crate::crew::integration;
+use crate::crew::integration::{Part, Reviewed, Since};
+use crate::record::records;
+use crate::shift::shift_log;
 use nightshift_domain::agent_line;
-use nightshift_infra::integration::{Part, Reviewed, Since};
-use nightshift_infra::{competition, integration, records, shift_log};
 
 use super::Work;
 use crate::verbs;

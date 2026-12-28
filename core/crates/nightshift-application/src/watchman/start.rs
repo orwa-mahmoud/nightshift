@@ -1,16 +1,20 @@
 //! Starting the watchman: reading its arguments, opening the project's site, the knobs it runs by, and arming it on the host.
 
+use crate::system::fs::OnDisk as _;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use crate::crew::cast;
+use crate::host::prompt::Prompt;
+use crate::project::site::Site;
+use crate::project::workspace::{choice, records_folder, records_name};
+use crate::receipt::computer_use;
+use crate::shift::shift_end::rule;
+use crate::shift::shift_log;
+use crate::shift::watch;
+use crate::shift::watch::Growth;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
-use nightshift_infra::prompt::Prompt;
-use nightshift_infra::shift_end::rule;
-use nightshift_infra::site::Site;
-use nightshift_infra::watch::Growth;
-use nightshift_infra::workspace::{choice, records_folder, records_name};
-use nightshift_infra::{cast, computer_use, shift_log, watch};
 
 use super::host::WatchHost;
 use super::watch_loop;
@@ -40,7 +44,7 @@ pub(super) struct Given {
 
 fn parse(args: &[String]) -> Result<Args, ExitCode> {
     let mut a = Args {
-        project: std::env::current_dir().unwrap_or_default(),
+        project: crate::system::env::current_dir().unwrap_or_default(),
         ..Args::default()
     };
     let mut i = 0;
@@ -98,7 +102,7 @@ fn exit_code(code: ExitCode) -> u8 {
 
 /// The site the watch runs on, refused when its state is not one this copy reads.
 fn open_site(project: &Path, run: Option<String>) -> Result<(PathBuf, Site), u8> {
-    let Ok(project) = nightshift_infra::paths::resolved(project) else {
+    let Ok(project) = crate::system::fs::resolved(project) else {
         eprintln!("watchman: cannot cd to {}", project.display());
         return Err(1);
     };
@@ -106,7 +110,7 @@ fn open_site(project: &Path, run: Option<String>) -> Result<(PathBuf, Site), u8>
         eprintln!("watchman: {e}");
         return Err(1);
     }
-    if !records_folder(&project).is_dir() {
+    if !records_folder(&project).holds_folder() {
         eprintln!(
             "watchman: no {} at {}",
             records_name(&project),
@@ -118,7 +122,7 @@ fn open_site(project: &Path, run: Option<String>) -> Result<(PathBuf, Site), u8>
         eprintln!("watchman: the layout table cannot be read");
         return Err(1);
     };
-    let kind = nightshift_infra::state_dir::kind(&project);
+    let kind = crate::project::state_dir::kind(&project);
     if matches!(kind, StateKind::Malformed | StateKind::Future) {
         watch::note(
             &site,
@@ -199,8 +203,7 @@ fn read(site: &Site, given: &Given) -> Result<Knobs, &'static str> {
 
 /// The prompts `orders` come to: for a session that goes on, and for one started fresh.
 fn prompts(site: &Site, orders: &Orders) -> (Prompt, Prompt) {
-    let ordered =
-        |order: &str| nightshift_infra::worker::coordinator_prompt(site, &site.expand(order));
+    let ordered = |order: &str| crate::crew::worker::coordinator_prompt(site, &site.expand(order));
     let resume = ordered(&orders.resume) + &cast::reminder(site);
     // A session started fresh is told who it acts as; one that goes on was told already.
     (resume.into(), cast::told(site, ordered(&orders.fresh)))
@@ -267,7 +270,7 @@ pub(super) fn follow_rules(w: &mut Watch) -> bool {
 
 fn start(args: &[String]) -> Result<u8, u8> {
     let a = parse(args).map_err(exit_code)?;
-    let Some(host) = nightshift_infra::hosts::names()
+    let Some(host) = crate::host::hosts::names()
         .into_iter()
         .find(|h| *h == a.host)
     else {
@@ -278,14 +281,14 @@ fn start(args: &[String]) -> Result<u8, u8> {
         eprintln!("watchman: {host} has no native watchman yet");
         return Err(1);
     };
-    let root = nightshift_infra::plugin::root().unwrap_or_default();
-    let owner = nightshift_infra::hosts::installing_host(&root);
+    let root = crate::installed::plugin::root().unwrap_or_default();
+    let owner = crate::host::hosts::installing_host(&root);
     if owner != "any" && owner != host {
         return Ok(0);
     }
     let (project, site) = open_site(&a.project, a.run)?;
     // The watch runs from its workspace, so it holds no other folder open for as long as it lives.
-    if let Err(e) = std::env::set_current_dir(&project) {
+    if let Err(e) = crate::system::env::set_current_dir(&project) {
         eprintln!("watchman: cannot cd to {}: {e}", project.display());
         return Err(1);
     }
@@ -295,7 +298,7 @@ fn start(args: &[String]) -> Result<u8, u8> {
     }
     let (prompt_resume, prompt_fresh) = prompts(&site, &k.orders);
     let work_target =
-        nightshift_infra::work_target::work_target(&site).unwrap_or_else(|_| project.clone());
+        crate::checkout::work_target::work_target(&site).unwrap_or_else(|_| project.clone());
     let (Some(tick), Some(pidfile)) = (site.path("watchman-tick"), site.path("watchman")) else {
         eprintln!("watchman: this layout keeps no watchman records");
         return Err(1);
@@ -319,9 +322,9 @@ fn start(args: &[String]) -> Result<u8, u8> {
         orders: k.orders,
         tick,
         pidfile,
-        program: std::env::current_exe().unwrap_or_default(),
+        program: crate::system::env::current_exe().unwrap_or_default(),
         root,
-        started: nightshift_infra::clock::epoch_now(),
+        started: crate::system::clock::epoch_now(),
         recovery_refused: false,
         told: RefCell::default(),
         last_try: RefCell::default(),
@@ -337,7 +340,7 @@ fn start(args: &[String]) -> Result<u8, u8> {
     computer_use::keep_sampling(&w.site, &w.pidfile);
     let code = watch_loop(&mut w, adapter.as_mut());
     if watch::holds(&w.pidfile) {
-        if let Err(e) = std::fs::remove_file(&w.pidfile) {
+        if let Err(e) = crate::system::fs::remove_file(&w.pidfile) {
             eprintln!("nightshift: {} was not removed: {e}", w.pidfile.display());
         }
     }

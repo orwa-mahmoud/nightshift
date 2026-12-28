@@ -1,14 +1,19 @@
 //! What the app tells a person about newer versions: the screens it can put in place by itself,
 //! and the agents whose copy of the plugin is older.
 
+use crate::system::fs::OnDisk as _;
+use crate::system::process::Run as _;
 use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
-use nightshift_infra::scratch::Scratch;
-use nightshift_infra::updates::{self, Published};
-use nightshift_infra::{clock, plugin, screens_fetch, screens_store};
+use crate::installed::plugin;
+use crate::installed::screens_fetch;
+use crate::installed::screens_store;
+use crate::installed::updates::{self, Published};
+use crate::project::scratch::Scratch;
+use crate::system::clock;
 
 use crate::host_registry;
 
@@ -60,7 +65,9 @@ fn published(look: Look) -> (Option<Published>, bool) {
     let due = match look {
         Look::Now => true,
         Look::WhenDue => {
-            is_old(kept.as_ref()) && failed.is_none_or(|at| at.elapsed() > TRY_AGAIN) && allowed()
+            is_old(kept.as_ref())
+                && failed.is_none_or(|at| crate::system::clock::since(at) > TRY_AGAIN)
+                && allowed()
         }
     };
     if !due {
@@ -79,7 +86,7 @@ fn published(look: Look) -> (Option<Published>, bool) {
         }
         Err(e) => {
             eprintln!("ns ui: looking for updates failed: {e}");
-            *failed = Some(Instant::now());
+            *failed = Some(crate::system::clock::instant());
             (kept, true)
         }
     }
@@ -188,14 +195,14 @@ impl Release {
         let store = screens_store::store()
             .ok_or("neither XDG_DATA_HOME nor HOME is set, so there is no store for the screens")?;
         let installed = screens_store::store_path(&store, &version);
-        if installed.join(screens_store::INDEX).is_file() {
+        if installed.join(screens_store::INDEX).holds_file() {
             if said == Said::Shown {
                 println!("screens {version} are installed at {}", installed.display());
             }
             return Ok(());
         }
         let incoming = store.join(screens_store::INCOMING);
-        std::fs::create_dir_all(&incoming)
+        crate::system::fs::create_dir_all(&incoming)
             .map_err(|e| format!("cannot create {}: {e}", incoming.display()))?;
         let scratch = Scratch::new(&incoming)?;
         let archive = screens_fetch::archive(&root, &version, pinned.as_deref(), scratch.path())?;

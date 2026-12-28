@@ -4,8 +4,8 @@ use std::fmt::Write as _;
 use std::io::Write as _;
 
 use nightshift_application::app::contract;
+use nightshift_application::record::said::Said;
 use nightshift_domain::put;
-use nightshift_infra::said::Said;
 use serde_json::{json, Value};
 use tiny_http::{Method, Request, StatusCode};
 

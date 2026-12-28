@@ -5,11 +5,11 @@
 
 use std::path::Path;
 
+use crate::checkout::project_disk::{self, Known, Tree};
+use crate::project::site::Site;
+use crate::rules::rules_loader;
 use nightshift_domain::disk::{self, DEFAULT_ALERT_AT, DEFAULT_WARN_AT};
 use nightshift_domain::shift_records::ShiftState;
-use nightshift_infra::project_disk::{self, Known, Tree};
-use nightshift_infra::rules_loader;
-use nightshift_infra::site::Site;
 use serde_json::{json, Value};
 
 use super::contract::value;
@@ -375,7 +375,7 @@ fn room(path: &Path, measured: &[Tree]) -> Option<u64> {
     if let Some(tree) = measured.iter().find(|tree| tree.path == path) {
         return Some(tree.bytes);
     }
-    match nightshift_infra::disk_use::of(&[path.to_path_buf()]) {
+    match crate::system::disk_use::of(&[path.to_path_buf()]) {
         Ok(bytes) => Some(bytes),
         Err(e) => {
             eprintln!("ns ui: the room {} takes is not known: {e}", path.display());

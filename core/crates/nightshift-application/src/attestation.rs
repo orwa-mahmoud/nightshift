@@ -11,15 +11,14 @@ mod devices;
 
 use std::collections::BTreeSet;
 
+use crate::project::person;
+use crate::project::person::{Nameless, Setting};
+use crate::project::site::Site;
+use crate::record::attestation::{self as keys, HeldKey, Vault};
 use nightshift_domain::calendar::utc_epoch;
 use nightshift_domain::person::Actor;
 use nightshift_domain::roster::{Entry, KeyKind, Line, Op};
-use nightshift_infra::attestation::{self as infra, HeldKey, Vault};
-use nightshift_infra::person;
-use nightshift_infra::person::{Nameless, Setting};
-use nightshift_infra::site::Site;
 
-use crate::ports::Signatures;
 use devices::Read;
 
 pub use actions::{dispute, grant, record, ActionRequest, GrantRequest, Recorded};
@@ -77,7 +76,6 @@ fn failed(e: String) -> AttestError {
 pub struct Context<'a> {
     pub site: &'a Site,
     pub vault: &'a Vault,
-    pub signatures: &'a dyn Signatures,
     /// The stream this person's actions and roster entries go to on this machine.
     pub writer: String,
     /// Now, as a UTC moment.
@@ -87,7 +85,7 @@ pub struct Context<'a> {
 /// The stream the person's actions go to on this machine.
 #[must_use]
 pub fn writer() -> String {
-    nightshift_infra::events::writer("attest")
+    crate::shift::events::writer("attest")
 }
 
 fn unnamed(n: Nameless) -> AttestError {
@@ -143,7 +141,7 @@ fn now(ctx: &Context<'_>) -> Done<(String, i64)> {
 }
 
 fn new_id() -> Done<String> {
-    nightshift_infra::ids::uuid().map_err(failed)
+    crate::record::ids::uuid().map_err(failed)
 }
 
 /// The workspace id the roster names, written first when it names none.
@@ -168,7 +166,7 @@ fn workspace(ctx: &Context<'_>, read: &Read) -> Done<String> {
         replaced_by: None,
         signed_by: String::new(),
     };
-    infra::append_roster(
+    keys::append_roster(
         ctx.site,
         &ctx.writer,
         &Line {
@@ -181,5 +179,5 @@ fn workspace(ctx: &Context<'_>, read: &Read) -> Done<String> {
 }
 
 fn held(ctx: &Context<'_>) -> Done<Vec<HeldKey>> {
-    ctx.signatures.held().map_err(failed)
+    keys::held(ctx.vault).map_err(failed)
 }

@@ -4,10 +4,11 @@
 
 use std::path::{Path, PathBuf};
 
-use nightshift_infra::person::{self, Nameless};
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
-use nightshift_infra::{git, paths};
+use crate::checkout::git;
+use crate::project::paths;
+use crate::project::person::{self, Nameless};
+use crate::project::site::Site;
+use crate::project::workspace::workspace_root;
 
 const USAGE: &str = include_str!("../../usage/person.txt");
 

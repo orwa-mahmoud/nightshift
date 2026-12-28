@@ -3,11 +3,17 @@
 //! message is taken back, so it starts nothing later beside whoever goes on with the shift.
 
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
+use crate::host::codex_chat;
+use crate::host::limits::{self, CodexTurn};
+use crate::rules::owner_request;
+use crate::shift::idle;
+use crate::shift::progress;
+use crate::shift::shift_records;
+use crate::shift::watch;
+use crate::system::clock;
 use nightshift_domain::progress::Snapshot;
-use nightshift_infra::limits::{self, CodexTurn};
-use nightshift_infra::{clock, codex_chat, idle, owner_request, progress, shift_records, watch};
 
 use super::watched::Watch;
 
@@ -33,7 +39,7 @@ fn is_cut(w: &Watch) -> bool {
 }
 
 fn begins_within() -> Duration {
-    let seconds = std::env::var("NIGHTSHIFT_WAKE_WITHIN")
+    let seconds = crate::system::env::var("NIGHTSHIFT_WAKE_WITHIN")
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(BEGINS_WITHIN);
@@ -42,10 +48,12 @@ fn begins_within() -> Duration {
 
 /// Whether the turn in `rollout` wrote nothing for the idle window.
 pub(super) fn is_stuck(w: &Watch, rollout: &Path) -> bool {
-    let quiet = rollout.metadata().and_then(|m| m.modified()).ok();
+    let quiet = crate::system::fs::metadata(rollout)
+        .and_then(|m| m.modified())
+        .ok();
     let window = u64::try_from(idle::window(&w.site) * 60).unwrap_or(u64::MAX);
     quiet
-        .and_then(|at| at.elapsed().ok())
+        .and_then(|at| crate::system::clock::age(at).ok())
         .is_some_and(|quiet| quiet.as_secs() >= window)
 }
 
@@ -102,16 +110,16 @@ pub(super) fn wake(w: &Watch, chat: &str, words: &str) -> Woken {
         return Woken::Silent("Codex keeps no record of it".to_owned());
     };
     let before = progress::read(&w.site).snapshot;
-    let from = rollout.metadata().map_or(0, |m| m.len());
+    let from = crate::system::fs::length(&rollout);
     let asked = clock::epoch_now();
     let message = format!("{} {words}", owner_request::WATCHMAN);
     if let Err(why) = codex_chat::queue(chat, &message) {
         return Woken::Silent(why);
     }
-    let mut until = Instant::now() + begins_within();
+    let mut until = crate::system::clock::instant() + begins_within();
     let mut is_taken = false;
     loop {
-        std::thread::sleep(LOOK);
+        crate::system::clock::sleep(LOOK);
         let turn = limits::codex_turn_since(&rollout, from);
         if is_cut(w) {
             return cut_off(chat, &message, &turn);
@@ -122,7 +130,7 @@ pub(super) fn wake(w: &Watch, chat: &str, words: &str) -> Woken {
         if let Some(answer) = answer_of(w, &turn, &rollout) {
             return answer;
         }
-        if turn != CodexTurn::Waited || Instant::now() < until {
+        if turn != CodexTurn::Waited || crate::system::clock::instant() < until {
             continue;
         }
         if is_taken {
@@ -132,6 +140,6 @@ pub(super) fn wake(w: &Watch, chat: &str, words: &str) -> Woken {
             return Woken::Silent(why);
         }
         is_taken = true;
-        until = Instant::now() + begins_within();
+        until = crate::system::clock::instant() + begins_within();
     }
 }

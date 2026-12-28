@@ -112,9 +112,10 @@ fn cut_short(f: &Fixture, w: &Whole) {
         &format!("run=night\nshift=abcdef0123456789\ndest={dest}\ndate={DATE}\ncarry=false\nstarted=2026-12-12 09:00 (UTC+04:00)\n"),
     );
     // The run's own page is the first thing an archive writes, from every record of the run.
-    let site = nightshift_infra::site::Site::open(&f.project, Some("night".to_owned()))
-        .expect("the site opens");
-    nightshift_infra::shift_page::write_page(&site).expect("the run page is written");
+    let site =
+        nightshift_application::project::site::Site::open(&f.project, Some("night".to_owned()))
+            .expect("the site opens");
+    nightshift_application::shift::shift_page::write_page(&site).expect("the run page is written");
     let live = state(f).join("shifts/night/receipts");
     f.file(
         &format!("{dest}/receipts/01-one-aa11.md"),

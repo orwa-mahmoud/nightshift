@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::process::Command;
 
-use nightshift_infra::receipt_ledger as ledger;
+use nightshift_application::receipt::receipt_ledger as ledger;
 
 use crate::support::Fixture;
 
@@ -218,8 +218,11 @@ fn receipts_follow_their_items_renames_as_the_shell_moves_them() {
             .env("NIGHTSHIFT_SHIFT", "night");
         crate::recorded::shell(&mut command)
     };
-    let site = nightshift_infra::site::Site::open(&sites[1].project, Some("night".to_owned()))
-        .expect("the site opens");
+    let site = nightshift_application::project::site::Site::open(
+        &sites[1].project,
+        Some("night".to_owned()),
+    )
+    .expect("the site opens");
     assert_eq!(ledger::rename_receipts(&site).is_ok(), status.success());
     let theirs = tree(&sites[0]);
     assert!(

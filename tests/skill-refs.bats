@@ -639,7 +639,7 @@ LINES
 }
 
 @test "every fact Status renders is one the core prints" {
-  report="$(tr '\n' ' ' <"$ROOT/core/crates/nightshift-infra/src/status.rs")"
+  report="$(tr '\n' ' ' <"$ROOT/core/crates/nightshift-application/src/shift/status.rs")"
   for label in 'open item' 'parked' 'staged' 'snag' 'opportunities' 'deadline' 'stop' \
     'session' 'lease' 'watch reason' 'watchman' 'work mode' 'work target' 'artifact receipts' 'transition'; do
     printf '%s' "$report" | grep -qE "fact\\([[:space:]]*out,[[:space:]]*\"$label\"" \

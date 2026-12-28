@@ -2,8 +2,8 @@
 //! `runtime/ns` launcher runs it, so a change the app asks for is written by the same code a
 //! person's `ns` would run.
 
+use crate::system::process::Command;
 use std::path::Path;
-use std::process::Command;
 use std::time::Duration;
 
 use super::plugin::{self, Installed, NoCopy, Runtime};
@@ -86,20 +86,20 @@ fn launch(
     cmd.args(["dispatch", ARGS_ON_INPUT]).current_dir(project);
     let input = serde_json::json!(args).to_string().into_bytes();
     // No conversation's project, session or shift rides into a verb: every call names its own.
-    for name in nightshift_infra::hosts::conversation_bindings() {
+    for name in crate::host::hosts::conversation_bindings() {
         cmd.env_remove(name);
     }
     cmd.env("NIGHTSHIFT_PLUGIN_ROOT", &installed.root);
     // The app's own environment names the host it was opened from, or none.
     if let Some(host) = host {
-        cmd.env(nightshift_infra::hosts::HOST_ENV, host);
+        cmd.env(crate::host::hosts::HOST_ENV, host);
     }
     for (k, v) in env {
         cmd.env(k, v);
     }
     let verb = args.first().map_or("", String::as_str);
     let limit = time_for(verb);
-    let done = nightshift_infra::process::run_bounded_on(cmd, Some(input), limit, OUTPUT_LIMIT)
+    let done = crate::system::process::run_bounded_on(cmd, Some(input), limit, OUTPUT_LIMIT)
         .map_err(|e| {
             eprintln!(
                 "ns ui: ns {verb} could not start in {}: {e}",
@@ -214,9 +214,9 @@ pub fn run_accepted_on(
     args: &[String],
     accept: impl Fn(i32) -> bool,
 ) -> Result<String, VerbError> {
-    let served = nightshift_infra::site::Site::open(project, None)
+    let served = crate::project::site::Site::open(project, None)
         .ok()
-        .and_then(|site| nightshift_infra::shift_records::recorded_host(&site.for_shift(shift)))
+        .and_then(|site| crate::shift::shift_records::recorded_host(&site.for_shift(shift)))
         .filter(|host| matches!(plugin::runtime_for(host), Runtime::Usable(copy) if copy.unsupported().is_none()));
     match served {
         Some(host) => run_accepted_for(&host, project, args, &[], accept),

@@ -1,16 +1,20 @@
 //! The worktrees a project's shifts left: which of them can go because their work is merged, why each
 //! other one stays, and taking one away when the owner chooses it.
 
+use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
+use crate::checkout::checkouts;
+use crate::checkout::project_disk;
+use crate::checkout::worktree_aside;
+use crate::checkout::worktree_build::Cleared;
+use crate::checkout::worktree_choice;
+use crate::checkout::worktree_cleanup::{self as cleanup, Fate, Swept, When};
+use crate::checkout::worktree_release::{self, Loss, Of, Released, Stray};
+use crate::project::site::Site;
+use crate::record::records::field;
 use nightshift_domain::shift_records::ShiftState;
 use nightshift_domain::worktree_keep::{Choice, Keep};
-use nightshift_infra::records::field;
-use nightshift_infra::site::Site;
-use nightshift_infra::worktree_build::Cleared;
-use nightshift_infra::worktree_cleanup::{self as cleanup, Fate, Swept, When};
-use nightshift_infra::worktree_release::{self, Loss, Of, Released, Stray};
-use nightshift_infra::{checkouts, project_disk, worktree_aside, worktree_choice};
 
 use crate::app::shifts::{self, Role, Shift};
 
@@ -66,11 +70,11 @@ fn settled_records(shift: &Shift) -> Vec<(PathBuf, Of<'static>)> {
         .collect();
     if shift.archive.is_some() {
         let agents = shift.dir.join(nightshift_domain::layout::AGENTS_FOLDER);
-        let mut dirs: Vec<PathBuf> = std::fs::read_dir(agents)
+        let mut dirs: Vec<PathBuf> = crate::system::fs::read_dir(agents)
             .into_iter()
             .flatten()
             .filter_map(|e| Some(e.ok()?.path()))
-            .filter(|p| p.is_dir())
+            .filter(|p| p.holds_folder())
             .collect();
         dirs.sort();
         out.extend(
@@ -87,7 +91,7 @@ fn settled_records(shift: &Shift) -> Vec<(PathBuf, Of<'static>)> {
 fn is_there(record: &Path) -> Option<PathBuf> {
     let path = PathBuf::from(field(record, "path")?);
     worktree_aside::place(record, &path)
-        .is_dir()
+        .holds_folder()
         .then_some(path)
 }
 

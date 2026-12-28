@@ -153,13 +153,13 @@ fn roots(cmd: &Command) -> Vec<PathBuf> {
     let mut temps: Vec<String> = Vec::new();
     for base in throwaway_bases() {
         temps.push(spelled(&base.display().to_string()));
-        if let Ok(c) = nightshift_infra::paths::resolved(&base) {
+        if let Ok(c) = nightshift_application::system::fs::resolved(&base) {
             temps.push(spelled(&c.display().to_string()));
         }
     }
     let repo = repository();
     let mut repos = vec![normal_path(&repo)];
-    if let Ok(resolved) = nightshift_infra::paths::resolved(&repo) {
+    if let Ok(resolved) = nightshift_application::system::fs::resolved(&repo) {
         repos.push(spelled(&resolved.display().to_string()));
     }
     let mut found: Vec<(usize, usize, PathBuf)> = Vec::new();
@@ -175,7 +175,7 @@ fn roots(cmd: &Command) -> Vec<PathBuf> {
     found.sort_by_key(|(t, at, _)| (*t, *at));
     let mut out: Vec<PathBuf> = Vec::new();
     for (_, _, p) in found {
-        let canon = nightshift_infra::paths::resolved(&p).unwrap_or(p);
+        let canon = nightshift_application::system::fs::resolved(&p).unwrap_or(p);
         if !out.contains(&canon) {
             out.push(canon);
         }
@@ -202,7 +202,7 @@ impl Tokens {
                     throwaway_bases()
                         .into_iter()
                         .find(|b| {
-                            nightshift_infra::paths::resolved(b)
+                            nightshift_application::system::fs::resolved(b)
                                 .is_ok_and(|c| root.parent() == Some(c.as_path()))
                         })
                         .map(|b| b.join(n))
@@ -216,7 +216,8 @@ impl Tokens {
         }
         let (mut replace, mut restore) = (Vec::new(), Vec::new());
         for (name, given) in bases {
-            let canon = nightshift_infra::paths::resolved(&given).unwrap_or_else(|_| given.clone());
+            let canon = nightshift_application::system::fs::resolved(&given)
+                .unwrap_or_else(|_| given.clone());
             let (g, c) = (normal_path(&given), canon.display().to_string());
             // Put back with `/` between folders on Windows too: a path written into JSON or shell
             // text there must not carry backslashes the text would read as escapes.

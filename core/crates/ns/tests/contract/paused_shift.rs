@@ -6,12 +6,13 @@ use std::fs;
 use std::process::Command;
 
 use nightshift_application::app::shifts;
+use nightshift_application::project::site::Site;
+use nightshift_application::shift::events;
+use nightshift_application::shift::shift_history;
+use nightshift_application::system::clock::epoch_now;
 use nightshift_domain::events::Kind;
 use nightshift_domain::shift_history::{History, PauseWhy};
 use nightshift_domain::shift_records::ShiftState;
-use nightshift_infra::clock::epoch_now;
-use nightshift_infra::site::Site;
-use nightshift_infra::{events, shift_history};
 
 use crate::support::{execute, plugin_root, tree, without_worker_marks, Fixture};
 
@@ -284,7 +285,8 @@ impl Night {
 
     /// The shift's id, as its policy records it.
     fn id(&self) -> String {
-        nightshift_infra::work_target::policy_shift_id(&self.site()).unwrap_or_default()
+        nightshift_application::checkout::work_target::policy_shift_id(&self.site())
+            .unwrap_or_default()
     }
 
     fn count(&self, kind: Kind) -> usize {
@@ -607,7 +609,7 @@ fn a_call_whose_end_never_came_does_not_hide_the_time_nobody_worked() {
     // The process that made the call is gone.
     let mut gone = crate::support::sleeper();
     let pid = gone.id().to_string();
-    let start = nightshift_infra::process::start_time(&pid);
+    let start = nightshift_application::system::process::start_time(&pid);
     gone.kill().expect("it stops");
     gone.wait().expect("it is reaped");
     n.call(true, "crashed", "");
@@ -800,7 +802,8 @@ fn the_app_shows_when_a_shift_was_paused_and_when_its_work_went_on() {
             &format!("{SESSION}\n\n\n\nclaude\n"),
         );
         let site = Site::open(&person.f.project, Some("night-work".to_owned())).expect("the site");
-        nightshift_infra::pulse::marks(&site, SESSION, None).expect("the call is recorded");
+        nightshift_application::host::pulse::marks(&site, SESSION, None)
+            .expect("the call is recorded");
     };
 
     assert_eq!(app.start("claude").0, 200);
@@ -835,7 +838,7 @@ fn the_app_shows_when_a_shift_was_paused_and_when_its_work_went_on() {
 
 #[test]
 fn a_shift_told_to_keep_merged_worktrees_still_does_when_it_goes_on() {
-    use nightshift_infra::worktree_cleanup::enabled;
+    use nightshift_application::checkout::worktree_cleanup::enabled;
     let n = Night::new("paused-keeps-worktrees", LIST);
     let keep = RULES.replace(
         "\"autoRemoveMergedWorktrees\": true",

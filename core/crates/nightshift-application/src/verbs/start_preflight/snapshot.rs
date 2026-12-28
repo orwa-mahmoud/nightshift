@@ -1,10 +1,13 @@
 //! The snapshot phase: right before arming, a plain Start records tonight's policy, so the gate
 //! holds the shift to the contract and items it starts with. A composed shift keeps its own.
 
+use crate::project::site::Site;
+use crate::receipt::file_map;
+use crate::rules::policy_write;
+use crate::rules::verdicts::Verdicts;
+use crate::shift::list_history;
+use crate::system::fs::OnDisk as _;
 use nightshift_domain::punch::count_boxes;
-use nightshift_infra::site::Site;
-use nightshift_infra::verdicts::Verdicts;
-use nightshift_infra::{file_map, list_history, policy_write};
 
 use super::Opts;
 
@@ -20,7 +23,7 @@ fn record_start(site: &Site, v: &mut Verdicts) {
 /// Run the phase. Returns the exit status.
 pub fn run(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
     let policy = site.path("shift-policy").unwrap_or_default();
-    if std::fs::symlink_metadata(&policy).is_ok() {
+    if policy.is_named() {
         v.ok("snapshot composed - this shift keeps the policy it was composed with");
         if !o.dry_run {
             record_start(site, v);
@@ -29,7 +32,7 @@ pub fn run(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
     }
     let open = site
         .path("punch-list")
-        .and_then(|p| nightshift_infra::punch_file::read(&p).ok())
+        .and_then(|p| crate::shift::punch_file::read(&p).ok())
         .map_or(0, |t| count_boxes(&t, ' '));
     if open == 0 {
         v.warn("snapshot none recorded - the punch list has no open item to hold a shift to");

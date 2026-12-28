@@ -3,12 +3,18 @@
 //! Each fact is found on its own. A connection's key lives in the system keychain and leaves it
 //! only as the environment of that connection's own launches.
 
+use crate::system::fs::OnDisk as _;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
+use crate::crew::agents_config;
+use crate::host::host_adapter::HooksState;
+use crate::host::hosts;
+use crate::installed::installs::Integration;
+use crate::system::keychain;
 use nightshift_domain::agent_facts::version_at_least;
 use nightshift_domain::agent_identity::{
     self as identity, Config, Connection, ConnectionNote, HostNote, Kind, ModelNote, Seat,
@@ -16,9 +22,6 @@ use nightshift_domain::agent_identity::{
 };
 use nightshift_domain::trial;
 use nightshift_domain::worker_choice::launch_choice;
-use nightshift_infra::host_adapter::HooksState;
-use nightshift_infra::installs::Integration;
-use nightshift_infra::{agents_config, hosts, keychain};
 
 use super::contract::{text, value};
 use crate::host_registry::{self, connections, report};
@@ -152,7 +155,7 @@ fn sign_in_kept(host: &str) -> Vec<(String, String)> {
     hosts::field(host, "KEEPS_SIGN_IN_ENV")
         .unwrap_or_default()
         .split_whitespace()
-        .filter(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()))
+        .filter(|name| crate::system::env::var_os(name).is_some_and(|value| !value.is_empty()))
         .map(|name| (name.to_owned(), String::new()))
         .collect()
 }
@@ -168,7 +171,7 @@ pub fn worker_environment(
 ) -> Result<Vec<(String, String)>, String> {
     let mut env = environment_for(host, connection)?;
     let named = connection.map_or_else(|| default_connection(host), str::to_owned);
-    env.push((nightshift_infra::worker::CONNECTION_ENV.to_owned(), named));
+    env.push((crate::crew::worker::CONNECTION_ENV.to_owned(), named));
     Ok(env)
 }
 
@@ -255,11 +258,11 @@ fn plugin_commands(host: &str, update: bool) -> Vec<Vec<String>> {
 
 /// What `host` has of Nightshift: the copy, whether its runtime can run, and its hooks.
 fn plugin_json(host: &str) -> Value {
-    let found = nightshift_infra::installs::integration(host);
+    let found = crate::installed::installs::integration(host);
     let version = found
         .root()
-        .map(|root| nightshift_infra::plugin::version(root, Some(host)))
-        .filter(|v| v != nightshift_infra::plugin::UNKNOWN_VERSION);
+        .map(|root| crate::installed::plugin::version(root, Some(host)))
+        .filter(|v| v != crate::installed::plugin::UNKNOWN_VERSION);
     let installed = matches!(found, Integration::Installed { .. });
     let compatible = installed
         && version
@@ -271,7 +274,7 @@ fn plugin_json(host: &str) -> Value {
         _ => (None, None),
     };
     let hooks = match &found {
-        Integration::Installed { root } => nightshift_infra::host_adapter::hooks_state(host, root),
+        Integration::Installed { root } => crate::host::host_adapter::hooks_state(host, root),
         Integration::SkillsOnly { .. } | Integration::Unusable { .. } | Integration::Absent => {
             HooksState::Off
         }
@@ -324,7 +327,7 @@ fn slot(host: &str) -> Arc<Mutex<Option<(Instant, Value)>>> {
 /// # Errors
 /// No such agent, or a configuration that cannot be read.
 pub fn agent(host: &str) -> Result<Value, AgentError> {
-    let arrived = Instant::now();
+    let arrived = crate::system::clock::instant();
     let slot = slot(host);
     let mut last = slot.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some((finished, answer)) = last.as_ref() {
@@ -339,7 +342,7 @@ pub fn agent(host: &str) -> Result<Value, AgentError> {
         }
     }
     let answer = read_agent(host)?;
-    *last = Some((Instant::now(), answer.clone()));
+    *last = Some((crate::system::clock::instant(), answer.clone()));
     Ok(answer)
 }
 
@@ -524,13 +527,13 @@ pub fn try_agent(host: &str, body: &Value) -> Result<Value, AgentError> {
     let env = environment_for(host, Some(connection.as_str()).filter(|c| !c.is_empty()))
         .map_err(invalid)?;
     // A folder of its own: it reads nothing of the person's and belongs to no shift.
-    let folder = std::env::temp_dir().join(format!(
+    let folder = crate::system::env::temp_dir().join(format!(
         "nightshift-try-{}",
-        nightshift_infra::worker::new_uuid()
+        crate::crew::worker::new_uuid()
     ));
-    std::fs::create_dir_all(&folder)
+    crate::system::fs::create_dir_all(&folder)
         .map_err(|e| invalid(format!("no folder to try it in, {}: {e}", folder.display())))?;
-    let mut command = std::process::Command::new(hosts::invocable(&cli));
+    let mut command = crate::system::process::Command::new(crate::system::process::invocable(&cli));
     let mut words = args.split_whitespace().peekable();
     // A subcommand comes first; the model's flags are its own.
     if let Some(subcommand) = words.next_if(|w| !w.starts_with(['-', '@'])) {
@@ -549,7 +552,7 @@ pub fn try_agent(host: &str, body: &Value) -> Result<Value, AgentError> {
         let _alone = slot.lock().unwrap_or_else(PoisonError::into_inner);
         hosts::captured(command, &cli, true, TRY_LIMIT)
     };
-    if let Err(e) = std::fs::remove_dir_all(&folder) {
+    if let Err(e) = crate::system::fs::remove_dir_all(&folder) {
         eprintln!("ns ui: {} was not removed: {e}", folder.display());
     }
     let answer = trial::read(&printed, exit);
@@ -564,7 +567,7 @@ pub fn try_agent(host: &str, body: &Value) -> Result<Value, AgentError> {
         "answer": value("TRY_ANSWERS", answer.key()),
         "said": trial::said(&printed, answer),
         "model": (!model.is_empty()).then_some(model),
-        "at": nightshift_infra::clock::utc_millis(),
+        "at": crate::system::clock::utc_millis(),
     });
     let on = if connection.is_empty() {
         default_connection(host)
@@ -606,7 +609,7 @@ pub fn sign_in(host: &str) -> Result<Value, AgentError> {
 /// No such agent, one the app cannot install into, or a command that fails.
 pub fn install_plugin(host: &str) -> Result<Value, AgentError> {
     let host = known(host)?;
-    let installed = nightshift_infra::installs::current(host).is_some();
+    let installed = crate::installed::installs::current(host).is_some();
     let commands = plugin_commands(host, installed);
     let cli = hosts::field(host, "BIN").unwrap_or_default();
     if commands.is_empty() || cli.is_empty() {
@@ -619,9 +622,9 @@ pub fn install_plugin(host: &str) -> Result<Value, AgentError> {
         ));
     }
     for args in commands {
-        let mut cmd = std::process::Command::new(hosts::invocable(&cli));
+        let mut cmd = crate::system::process::Command::new(crate::system::process::invocable(&cli));
         cmd.args(&args);
-        let done = nightshift_infra::process::run_bounded(cmd, COMMAND_TIMEOUT, OUTPUT_LIMIT)
+        let done = crate::system::process::run_bounded(cmd, COMMAND_TIMEOUT, OUTPUT_LIMIT)
             .map_err(|e| {
                 AgentError::Failed(format!("{cli} {} could not start: {e}", args.join(" ")))
             })?;
@@ -647,23 +650,23 @@ pub fn updates_plugin(host: &str) -> bool {
 /// the next session on: from this core's own file, checked against the digest that copy pins, with
 /// nothing downloaded. A copy that pins another core says so.
 fn fetch_core(host: &str) -> Result<(), AgentError> {
-    let copy = nightshift_infra::installs::integration(host);
+    let copy = crate::installed::installs::integration(host);
     let Some(root) = copy.root() else {
         return Ok(());
     };
-    if !root.join("runtime/install-core").is_file()
-        || nightshift_infra::plugin::core_exe(root).is_some()
+    if !root.join("runtime/install-core").holds_file()
+        || crate::installed::plugin::core_exe(root).is_some()
     {
         return Ok(());
     }
-    let own = std::env::current_exe().map_err(|e| {
+    let own = crate::system::env::current_exe().map_err(|e| {
         AgentError::Failed(format!(
             "the plugin is in {}, and the app cannot name its own core to install there: {e}",
             host_registry::title(host)
         ))
     })?;
     let own = own.display().to_string();
-    nightshift_infra::plugin::run_launcher(root, &["install-core", "--from", &own]).map_err(|e| {
+    crate::installed::plugin::run_launcher(root, &["install-core", "--from", &own]).map_err(|e| {
         AgentError::Failed(format!(
             "the plugin is in {}, and its core could not be installed: {e}",
             host_registry::title(host)
@@ -996,7 +999,7 @@ pub fn schedule_default(fits: impl Fn(&str) -> bool, need: &str) -> Result<Seat,
         .into_iter()
         .find(|host| {
             fits(host)
-                && hosts::field(host, "BIN").is_some_and(|bin| hosts::on_path(&bin).is_some())
+                && hosts::field(host, "BIN").is_some_and(|bin| crate::system::process::on_path(&bin).is_some())
         })
         .map(|host| Seat::legacy(host, None, None))
         .ok_or_else(|| {

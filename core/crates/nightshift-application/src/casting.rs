@@ -7,6 +7,14 @@ use std::cell::{OnceCell, RefCell};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use crate::crew::cast::{self, Kept};
+use crate::crew::worker;
+use crate::host::hosts;
+use crate::installed::plugin;
+use crate::planning::plan_choice;
+use crate::project::site::Site;
+use crate::rules::skills;
+use crate::shift::shift_records;
 use nightshift_domain::assignment::{Assignment, Chosen};
 use nightshift_domain::assignment_places::{Misread, Place, Placed};
 use nightshift_domain::assignment_resolve::{Effective, Offer, Origin, Problem, Unready, Unusable};
@@ -17,9 +25,6 @@ use nightshift_domain::shift_choices;
 use nightshift_domain::shift_records::AgentRole;
 use nightshift_domain::skill::SkillRef;
 use nightshift_domain::worker_choice::launch_choice;
-use nightshift_infra::cast::{self, Kept};
-use nightshift_infra::site::Site;
-use nightshift_infra::{hosts, plan_choice, plugin, shift_records, skills, worker};
 use serde_json::Map;
 
 use crate::app::skills::{Listing, Skills};
@@ -34,7 +39,7 @@ pub(crate) struct Own {
 impl Own {
     pub(crate) fn read() -> Result<Self, String> {
         let folder = settings::folder()?;
-        let store = nightshift_infra::app_store::AppStore::open(&folder)?;
+        let store = crate::system::app_store::AppStore::open(&folder)?;
         Ok(Self {
             book: characters::book_in(&store)?,
             skills: Skills::new(folder)

@@ -1,29 +1,33 @@
 //! `ns stop-shift`, `ns reset-shift` and `ns purge-workspace`: the owner's stop-work order, the
 //! reset that drops a shift's runtime, and the purge that deletes a project's Nightshift state.
 
-use std::fs;
+use super::plan_room::fail;
+use super::plan_room::value;
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
 use std::path::Path;
 use std::time::Duration;
 
+use crate::checkout::provision;
+use crate::crew::resources;
+use crate::filing::purge::{self, Found, Purge, Refused};
+use crate::host::turn;
+use crate::host::usage;
+use crate::project::site::Site;
+use crate::project::workspace::{no_records, records_folder, records_name};
+use crate::shift::control::{self, Left, Resolved};
+use crate::shift::gate_usage;
+use crate::shift::punch_file;
+use crate::shift::shift_history;
+use crate::shift::shift_log;
+use crate::shift::shift_records;
+use crate::system::lock;
+use crate::system::process::{self, pid_alive, recorded, Alive};
 use crate::watchman::WAIT_LOOK;
 use nightshift_domain::agent_line;
 use nightshift_domain::leaving::Why;
 use nightshift_domain::punch;
 use nightshift_domain::shift_history::PauseWhy;
-use nightshift_infra::control::{self, Left, Resolved};
-use nightshift_infra::process::{self, pid_alive, recorded, Alive};
-use nightshift_infra::purge::{self, Found, Purge, Refused};
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::{no_records, records_folder, records_name};
-use nightshift_infra::{
-    gate_usage, lock, provision, punch_file, resources, shift_history, shift_log, shift_records,
-    turn, usage,
-};
-
-fn fail(verb: &str, message: &str, code: u8) -> u8 {
-    eprintln!("{verb}: {message}");
-    code
-}
 
 /// `--flag value` arguments; the help text and unknown arguments end the call.
 fn args(
@@ -52,14 +56,6 @@ fn args(
     Ok(out)
 }
 
-fn value(pairs: &[(String, String)], flag: &str) -> Option<String> {
-    pairs
-        .iter()
-        .rev()
-        .find(|(f, _)| f == flag)
-        .map(|(_, v)| v.clone())
-}
-
 /// The shift log's line that the agent `name` was stopped for `reason`.
 fn stopped_line(name: &str, reason: &str) -> String {
     if reason.starts_with("stopped") {
@@ -74,7 +70,7 @@ fn leave_work(site: &Site, reason: &str, at: i64) {
     // A shift that has ended or is paused already left its work earlier, not now.
     let over = site
         .path("ended")
-        .is_some_and(|e| nightshift_infra::state_dir::is_plain_file(&e));
+        .is_some_and(|e| crate::project::state_dir::is_plain_file(&e));
     if !over {
         if let Err(e) = shift_history::pause(site, PauseWhy::Owner, reason, at) {
             eprintln!("ns: the pause was not recorded: {e}");
@@ -82,7 +78,7 @@ fn leave_work(site: &Site, reason: &str, at: i64) {
     }
     settle_accounting(site, at);
     if let Some(session) = site.path("session") {
-        if let Err(e) = nightshift_infra::write::drop_path(&session) {
+        if let Err(e) = crate::system::write::drop_path(&session) {
             eprintln!("ns: could not remove {}: {e}", session.display());
         }
     }
@@ -92,10 +88,10 @@ fn leave_work(site: &Site, reason: &str, at: i64) {
 fn stoppable(project: &Path, run: Option<String>) -> Result<(Resolved, Site), String> {
     let r = control::resolve(project).map_err(|e| e.to_string())?;
     let ns = records_folder(&r.workspace);
-    if !ns.is_dir() {
+    if !ns.holds_folder() {
         return Err(no_records(&r.workspace));
     }
-    if fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink()) {
+    if ns.is_link() {
         return Err(format!(
             "{} path is not a usable directory",
             records_name(&r.workspace)
@@ -113,7 +109,7 @@ fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resol
         Err(why) => return (fail("stop-shift", &why, 1), None),
     };
     let mut rc = 0;
-    let at = nightshift_infra::clock::epoch_now();
+    let at = crate::system::clock::epoch_now();
     let first = match control::write_stop(&site, reason) {
         Ok(first) => first,
         Err(e) => {
@@ -229,7 +225,7 @@ fn wait_worker(pid: &str) -> bool {
         // Long enough for an agent to finish renewing its sign-in.
         (0..50).any(|_| {
             exited(pid) || {
-                std::thread::sleep(Duration::from_millis(100));
+                crate::system::clock::sleep(Duration::from_millis(100));
                 false
             }
         })
@@ -254,7 +250,7 @@ fn stop_named_agent(site: &Site, reason: &str) -> bool {
     if !site.keeps_shifts() || site.layout().agent_field(&run, "parent").is_none() {
         return true;
     }
-    let pid = nightshift_infra::lease::load(site)
+    let pid = crate::shift::lease::load(site)
         .filter(|l| !l.pid.is_empty() && recorded(&l.pid, &l.start) == Alive::Yes)
         .map_or_default(|l| l.pid);
     let Ok(state) = control::agent_stop(site, &run, reason) else {
@@ -283,17 +279,17 @@ fn taken_off(site: &Site, reason: &str) {
     let Some(parent) = site.layout().agent_field(&run, "parent") else {
         return;
     };
-    if !nightshift_infra::agents::running(site, &run) {
+    if !crate::crew::agents::running(site, &run) {
         return;
     }
     let (word, rest) = reason.split_once(':').unwrap_or((reason, ""));
     let said = Some(rest.trim().to_owned()).filter(|r| !r.is_empty());
     if word.trim().eq_ignore_ascii_case(Why::Stuck.words()) {
-        nightshift_infra::agents::left(site, Why::Stuck, said);
-    } else if std::env::var("NIGHTSHIFT_SHIFT").is_ok_and(|mine| mine == parent) {
+        crate::crew::agents::left(site, Why::Stuck, said);
+    } else if crate::system::env::var("NIGHTSHIFT_SHIFT").is_ok_and(|mine| mine == parent) {
         // The coordinator's own command.
     } else {
-        nightshift_infra::agents::left(site, Why::TakenOff, None);
+        crate::crew::agents::left(site, Why::TakenOff, None);
     }
 }
 
@@ -304,7 +300,7 @@ const PURGE_USAGE: &str = include_str!("../../usage/purge-workspace.txt");
 /// End a shift under a stop-work order that nobody is left to clock out of. `false` when it stays
 /// armed.
 pub fn end_unattended(site: &Site) -> bool {
-    let ended = nightshift_infra::shift_end::end_stopped(site);
+    let ended = crate::shift::shift_end::end_stopped(site);
     if let Some(run) = site.selected_shift().filter(|_| ended) {
         super::clean::after(site.workspace(), &run, super::clean::After::Completion);
     }
@@ -388,7 +384,7 @@ fn reset(project: &Path, run: Option<String>) -> (u8, Option<Site>) {
             continue;
         }
         if let Some(p) = site.path(key) {
-            if let Err(e) = nightshift_infra::write::drop_path(&p) {
+            if let Err(e) = crate::system::write::drop_path(&p) {
                 eprintln!("ns: could not remove {}: {e}", p.display());
             }
         }

@@ -2,11 +2,16 @@
 
 use std::path::Path;
 
+use crate::checkout::checkouts;
+use crate::checkout::checkouts::Checkout;
+use crate::checkout::git;
+use crate::checkout::repositories;
+use crate::crew::integration;
+use crate::crew::integration::Reviewed;
+use crate::crew::reading;
+use crate::shift::shift_log;
 use nightshift_domain::agent_line;
 use nightshift_domain::shift_records::{agent_name, AgentRole};
-use nightshift_infra::checkouts::Checkout;
-use nightshift_infra::integration::Reviewed;
-use nightshift_infra::{checkouts, git, integration, reading, repositories, shift_log};
 
 use super::{ok, unread, Work};
 use crate::verbs;

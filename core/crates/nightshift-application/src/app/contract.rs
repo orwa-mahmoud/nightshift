@@ -348,7 +348,7 @@ pub fn digest() -> String {
         all.push(b'\n');
         all.extend_from_slice(as_lf(text).as_bytes());
     }
-    nightshift_domain::punch::digest_bytes(&all)
+    nightshift_domain::digest::sha256_hex(&all)
 }
 
 /// The contract's `table.key`.

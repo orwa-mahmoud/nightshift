@@ -5,6 +5,7 @@
 use std::collections::HashSet;
 use std::path::Path;
 
+use crate::planning::plan_record;
 use nightshift_domain::archive::is_known_id;
 use nightshift_domain::delivery::{self, Coverage, Delivery};
 use nightshift_domain::history_index::{self, FiledShift};
@@ -16,17 +17,16 @@ use nightshift_domain::naming::{keys, short_name};
 use nightshift_domain::session_spend;
 use nightshift_domain::shift_records::{punch_title, Model, Tokens};
 use nightshift_domain::usage_rollup::{self, Filter, Overview, Place, Placed};
-use nightshift_infra::plan_record;
 
-use nightshift_infra::gate_usage;
-use nightshift_infra::shift_spend;
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::records_folder;
+use crate::project::site::Site;
+use crate::project::workspace::records_folder;
+use crate::shift::gate_usage;
+use crate::shift::shift_spend;
 
 use super::projects::{self, State, Summary};
 use super::records::{
-    archive_root, file_names, filed_shifts, folder_names, has_extension, head, in_folder, layout,
-    list_text, shared, unreadable, Filed, RecordError,
+    archive_root, file_names, filed_shifts, folder_names, has_extension, in_folder, layout,
+    list_text, shared, text, unreadable, Filed, RecordError,
 };
 use super::timeline::is_receipt;
 
@@ -92,10 +92,10 @@ pub(super) fn receipt_lines(receipts: &Path, ledgers: &Path, name: &str) -> Vec<
     let owned = |lines: Vec<&str>| lines.into_iter().map(str::to_owned).collect();
     match kept(
         "a session ledger",
-        head(&ledgers.join(format!("{name}.tsv"))),
+        text(&ledgers.join(format!("{name}.tsv"))),
     ) {
         Some(text) => owned(session_spend::lines_from_ledger(&text)),
-        None => kept("a receipt", head(&receipts.join(name)))
+        None => kept("a receipt", text(&receipts.join(name)))
             .map_or_default(|t| owned(session_spend::lines_from_receipt(&t))),
     }
 }
@@ -207,11 +207,11 @@ fn sessions_of(project: &Summary) -> Vec<Placed> {
 /// The history index's text and the file it came from.
 fn index_text(archive: &Path) -> Result<Option<(String, std::path::PathBuf)>, RecordError> {
     let current = archive.join(HISTORY_INDEX_FILE);
-    if let Some(text) = head(&current)? {
+    if let Some(text) = text(&current)? {
         return Ok(Some((text, current)));
     }
     let older = archive.join(LEGACY_HISTORY_INDEX_FILE);
-    Ok(head(&older)?
+    Ok(text(&older)?
         .filter(|t| t.starts_with(LEGACY_HISTORY_HEADING))
         .map(|t| (t, older)))
 }
@@ -224,7 +224,7 @@ fn subjects(archive: &Path) -> Vec<(String, String)> {
     )
     .into_iter()
     .filter_map(|name| {
-        let text = kept("a history subject", head(&folder.join(&name)))?;
+        let text = kept("a history subject", text(&folder.join(&name)))?;
         let subject = Path::new(&name).file_stem()?.to_string_lossy().into_owned();
         Some((subject, text))
     })
@@ -363,7 +363,7 @@ fn summaries(project: &Path, archive: &Path, shifts: &[Kept]) -> Vec<Summarized>
         .into_iter()
         .filter_map(|name| {
             let file = folder.join(&name);
-            let delivery = delivery::parse(&kept("a delivery summary", head(&file))?);
+            let delivery = delivery::parse(&kept("a delivery summary", text(&file))?);
             let folder = Path::new(&name).file_stem()?.to_string_lossy().into_owned();
             let own = shifts.iter().find(|(f, _)| f.archive == folder);
             // The summary is the folder's, and so are the items of every shift in it.

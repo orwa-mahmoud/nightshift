@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
+use crate::system::process::Processes;
 use nightshift_domain::calendar::{utc_epoch, utc_text};
 use nightshift_domain::find::{self as domain, Candidate, Facet, Kind, Outcome};
 use nightshift_domain::fits::{titled, PROJECT};
@@ -13,7 +14,6 @@ use nightshift_domain::punch::ItemState;
 use nightshift_domain::shift_records::ShiftState;
 use nightshift_domain::shift_review::{Check, FindingKind, Review};
 use nightshift_domain::url_text::percent_encoded;
-use nightshift_infra::process::Processes;
 
 use super::chat::{Chat, Summary};
 use super::contract::text;
@@ -431,7 +431,7 @@ fn project_candidates(
     let decisions = super::plans::all_decisions(&project.path)
         .map_err(|e| format!("the decisions of the project {}: {e:?}", project.name))?;
     for d in decisions.iter().filter(|d| !d.notice) {
-        let at = nightshift_infra::clock::recorded_at(if d.answered_at.is_empty() {
+        let at = crate::system::clock::recorded_at(if d.answered_at.is_empty() {
             &d.created
         } else {
             &d.answered_at
@@ -588,7 +588,7 @@ pub fn find(chat: &Chat, councils: &Councils, request: &str) -> Result<Vec<Desti
     among(
         &sources,
         request,
-        &nightshift_infra::clock::today(),
-        &nightshift_infra::clock::local_day,
+        &crate::system::clock::today(),
+        &crate::system::clock::local_day,
     )
 }

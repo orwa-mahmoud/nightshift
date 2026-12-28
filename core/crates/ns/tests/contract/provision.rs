@@ -7,7 +7,6 @@
 use std::path::Path;
 use std::process::Command;
 
-use nightshift_domain::punch::digest_bytes;
 use regex::Regex;
 use serde_json::{json, Value};
 
@@ -55,7 +54,7 @@ fn tx(f: &Fixture, stage: &str, failed: bool, baseline: &Value, extra: &[(&str, 
 }
 
 fn kept(f: &Fixture, bytes: &[u8], blob: bool) -> Value {
-    let digest = digest_bytes(bytes);
+    let digest = nightshift_domain::digest::sha256_hex(bytes);
     if blob {
         f.file(
             &format!("{STORE}/{digest}"),
@@ -185,7 +184,7 @@ fn provision_recover_settles_as_the_shell_does() {
             f,
             "smoke",
             false,
-            &json!({"tool.json": {"existed": true, "digest": digest_bytes(b"lost\n")}}),
+            &json!({"tool.json": {"existed": true, "digest": nightshift_domain::digest::sha256_hex(b"lost\n")}}),
             &[],
         );
     };
@@ -332,9 +331,11 @@ fn an_unsettled_install_can_still_be_undone_after_another_baseline_is_asked_for(
     let (said, code) = provision(&f, &["baseline", "--surface", "tool.json"]);
     assert_eq!(code, 2, "{said}");
     assert!(said.contains("ns provision keep"), "{said}");
-    let site = nightshift_infra::site::Site::open(&f.project, Some("night".to_owned()))
-        .expect("the project's records");
-    let line = nightshift_infra::provision::diagnose(&site).expect("an install is open");
+    let site =
+        nightshift_application::project::site::Site::open(&f.project, Some("night".to_owned()))
+            .expect("the project's records");
+    let line =
+        nightshift_application::checkout::provision::diagnose(&site).expect("an install is open");
     assert!(line.starts_with("provable\t"), "{line}");
     assert_eq!(provision(&f, &["rollback"]).1, 0);
     let tool = std::fs::read_to_string(f.project.join("tool.json")).expect("the tool's file");

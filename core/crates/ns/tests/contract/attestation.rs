@@ -12,13 +12,12 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use nightshift_application::attestation::{
     self as ops, ActionRequest, AttestError, Context, GrantRequest, Presence, Report, Signer,
 };
-use nightshift_application::ports::{Signatures, SshKeygen};
+use nightshift_application::planning::plan_record;
+use nightshift_application::project::site::Site;
+use nightshift_application::record::attestation::Vault;
 use nightshift_domain::attestation::{Agent, Role, Signed, Verification};
 use nightshift_domain::calendar::utc_text;
 use nightshift_domain::person::Actor;
-use nightshift_infra::attestation::Vault;
-use nightshift_infra::plan_record;
-use nightshift_infra::site::Site;
 use serde_json::Value;
 
 use crate::support::{clean, git_identity, without_worker_marks};
@@ -107,7 +106,7 @@ impl World {
             std::env::temp_dir().join(format!("ns-attestation-{}-{name}", std::process::id()));
         clean(&root);
         fs::create_dir_all(&root).expect("the world is made");
-        let root = nightshift_infra::paths::resolved(&root).expect("the world resolves");
+        let root = nightshift_application::system::fs::resolved(&root).expect("the world resolves");
         let seed = root.join("seed");
         fs::create_dir_all(seed.join(".nightshift/plans/night")).expect("the seed is made");
         crate::support::write_record(seed.join(".nightshift/state-version"), "5\n")
@@ -151,12 +150,10 @@ fn with<T>(
     work: impl FnOnce(&Context<'_>) -> T,
 ) -> T {
     let site = site(clone);
-    let signatures = SshKeygen(&p.vault);
     let clock = || w.clock.tick();
     let ctx = Context {
         site: &site,
         vault: &p.vault,
-        signatures: &signatures,
         writer: writer.to_owned(),
         clock: &clock,
     };
@@ -305,7 +302,7 @@ struct Scene {
     mallory: Person,
     a: PathBuf,
     b: PathBuf,
-    laptop: nightshift_infra::attestation::HeldKey,
+    laptop: nightshift_application::record::attestation::HeldKey,
     approvals: Vec<String>,
 }
 
@@ -465,7 +462,8 @@ fn forgeries(s: &Scene) -> (Signed, String) {
         serde_json::from_str(roster_line.lines().nth(1).expect("her register entry"))
             .expect("json");
     let mut swapped = first.clone();
-    let mallory_key = &nightshift_infra::attestation::held(&mallory.vault).expect("held")[0];
+    let mallory_key =
+        &nightshift_application::record::attestation::held(&mallory.vault).expect("held")[0];
     swapped["entry"]["publicKey"] = Value::from(mallory_key.public_key.clone());
     swapped["entry"]["keyId"] = Value::from(mallory_key.key_id.clone());
     swapped["entry"]["id"] = Value::from("swapped");
@@ -477,7 +475,8 @@ fn forgeries(s: &Scene) -> (Signed, String) {
 
     // A signed approval replayed on another target, and one replayed under a fresh id.
     let original = with(w, alice, a, "attest-view", |ctx| {
-        let (merged, _) = nightshift_infra::attestation::actions(ctx.site).expect("actions");
+        let (merged, _) =
+            nightshift_application::record::attestation::actions(ctx.site).expect("actions");
         merged
             .events
             .iter()
@@ -623,7 +622,7 @@ fn grants(s: &Scene) -> (String, String) {
             ops::record(ctx, Signer::Agent("s1"), &execute("s1")),
             Err(AttestError::Refused(_))
         ));
-        let read = nightshift_infra::attestation::held(&alice.vault).expect("held");
+        let read = nightshift_application::record::attestation::held(&alice.vault).expect("held");
         let key = read
             .iter()
             .find(|k| k.session.as_deref() == Some("s1"))
@@ -631,21 +630,26 @@ fn grants(s: &Scene) -> (String, String) {
         let mut payload = by_agent.signed.payload.clone();
         payload.action_id = "late".into();
         payload.at = (ctx.clock)();
-        let signature = SshKeygen(&alice.vault)
-            .sign(
-                key,
-                nightshift_domain::attestation::NAMESPACE,
-                payload.canonical().as_bytes(),
-            )
-            .expect("signs");
+        let signature = nightshift_application::record::attestation::sign(
+            &alice.vault,
+            key,
+            nightshift_domain::attestation::NAMESPACE,
+            payload.canonical().as_bytes(),
+        )
+        .expect("signs");
         let signed = Signed {
             payload,
             signature: Some(signature),
             computer: String::new(),
             goes_by: None,
         };
-        nightshift_infra::attestation::append_action(ctx.site, None, "attest-agent", &signed)
-            .expect("planted");
+        nightshift_application::record::attestation::append_action(
+            ctx.site,
+            None,
+            "attest-agent",
+            &signed,
+        )
+        .expect("planted");
         signed
     });
     (by_agent.signed.payload.action_id, late.payload.action_id)
@@ -655,27 +659,32 @@ fn grants(s: &Scene) -> (String, String) {
 fn planted(
     ctx: &Context<'_>,
     alice: &Person,
-    laptop: &nightshift_infra::attestation::HeldKey,
+    laptop: &nightshift_application::record::attestation::HeldKey,
     original: &Signed,
 ) -> Signed {
     let mut payload = original.payload.clone();
     payload.action_id = "stolen".into();
     payload.at = (ctx.clock)();
-    let signature = SshKeygen(&alice.vault)
-        .sign(
-            laptop,
-            nightshift_domain::attestation::NAMESPACE,
-            payload.canonical().as_bytes(),
-        )
-        .expect("signs");
+    let signature = nightshift_application::record::attestation::sign(
+        &alice.vault,
+        laptop,
+        nightshift_domain::attestation::NAMESPACE,
+        payload.canonical().as_bytes(),
+    )
+    .expect("signs");
     let signed = Signed {
         payload,
         signature: Some(signature),
         computer: String::new(),
         goes_by: None,
     };
-    nightshift_infra::attestation::append_action(ctx.site, None, "attest-thief", &signed)
-        .expect("planted");
+    nightshift_application::record::attestation::append_action(
+        ctx.site,
+        None,
+        "attest-thief",
+        &signed,
+    )
+    .expect("planted");
     signed
 }
 

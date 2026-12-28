@@ -9,23 +9,34 @@ mod records;
 mod seat;
 mod worktrees;
 
-use std::fs;
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use crate::checkout::checkouts;
+use crate::checkout::git;
+use crate::checkout::work_target::Worktree;
+use crate::checkout::worktree_release;
+use crate::crew::agents;
+use crate::crew::cast;
+use crate::crew::own_work;
+use crate::crew::resources;
+use crate::crew::review_steps;
+use crate::crew::worker;
+use crate::host::hosts;
+use crate::project::site::Site;
+use crate::project::workspace;
+use crate::receipt::receipts;
+use crate::rules::policy_write;
+use crate::shift::shift_log;
+use crate::shift::shift_records;
 use nightshift_domain::agent_line;
 use nightshift_domain::commit_policy::Commits;
 use nightshift_domain::punch::{items, no_open_item, ItemState};
 use nightshift_domain::reading::Read;
 use nightshift_domain::shift_records::{agent_name, AgentRole};
 use nightshift_domain::team::Team;
-use nightshift_infra::git;
-use nightshift_infra::site::Site;
-use nightshift_infra::work_target::Worktree;
-use nightshift_infra::{
-    agents, cast, checkouts, hosts, own_work, policy_write, receipts, resources, review_steps,
-    shift_log, shift_records, worker, workspace, worktree_release,
-};
 
 use launching::{arm_usage, declare, finish, host_program, launch};
 use options::{check_choice, parse, retry, take_named, usage_error, Opts};
@@ -120,14 +131,14 @@ impl Agent<'_> {
     fn take_back_worktrees(&self) {
         for w in self.own() {
             let co = w.checkout.as_path();
-            if w.path != self.site.workspace() && w.path != co && w.path.exists() {
+            if w.path != self.site.workspace() && w.path != co && w.path.is_there() {
                 if !made_since(&w.path, self.began) {
                     // It was found, not made, and nobody looked at what it holds.
                     continue;
                 }
                 remove_worktree(co, &w.path);
             }
-            if co.is_dir() && !w.base.is_empty() {
+            if co.holds_folder() && !w.base.is_empty() {
                 drop_branch(co, &w.branch, &w.base);
             }
         }
@@ -152,7 +163,7 @@ impl Agent<'_> {
         }
         let folder = checkouts::folder(&self.site);
         self.take_back_worktrees();
-        if let Some(folder) = folder.filter(|dir| dir.is_dir()) {
+        if let Some(folder) = folder.filter(|dir| dir.holds_folder()) {
             checkouts::clear_folder(&folder);
         }
         self.drop_page();
@@ -197,7 +208,7 @@ impl Agent<'_> {
     fn spent(&self) -> bool {
         !self.role.reads_only()
             && !self.same_subagent()
-            && nightshift_infra::state_dir::is_plain_folder(&self.dir)
+            && crate::project::state_dir::is_plain_folder(&self.dir)
             && !self.site.is_live()
             && !self.own().iter().any(own_work::any)
     }
@@ -205,7 +216,7 @@ impl Agent<'_> {
     /// Take away the worktrees of an agent that ended with no work, each looked at once more. Answers
     /// why one stays; what it holds is then gone on from.
     fn clear_spent(&self) -> Result<(), String> {
-        for w in self.own().iter().filter(|w| w.path.exists()) {
+        for w in self.own().iter().filter(|w| w.path.is_there()) {
             if w.path != self.site.workspace() && w.path != w.checkout {
                 worktree_release::clear_spent(w)?;
             }
@@ -253,10 +264,10 @@ impl Agent<'_> {
     /// puts it there: going on in it would leave that commit behind.
     fn astray(&self) -> Option<(String, String)> {
         self.own().iter().find_map(|w| {
-            let head = nightshift_infra::git::head(&w.path)?;
+            let head = crate::checkout::git::head(&w.path)?;
             let side = own_work::sides(w, None).ok()?.into_iter().find(|s| {
                 s.commit == head
-                    && nightshift_infra::git::branch(&w.path).as_ref() != Some(&w.branch)
+                    && crate::checkout::git::branch(&w.path).as_ref() != Some(&w.branch)
             })?;
             Some((
                 format!(
@@ -328,7 +339,7 @@ fn parent_site(o: &Opts) -> Result<Site, u8> {
         super::refuse(&what, Some(&repair))
     })?;
     let ns = workspace::records_folder(&ws);
-    if !nightshift_infra::state_dir::is_plain_folder(&ns) {
+    if !crate::project::state_dir::is_plain_folder(&ns) {
         return Err(super::refuse(
             &format!("workspace {}", workspace::no_records(&ws)),
             Some("run Setup in the project first"),
@@ -367,7 +378,7 @@ fn parent_site(o: &Opts) -> Result<Site, u8> {
         ));
     }
     worktree_release::ours(&site).map_err(|(why, repair)| super::refuse(&why, Some(&repair)))?;
-    if site.path("stop").is_some_and(|s| s.exists()) {
+    if site.path("stop").is_some_and(|s| s.is_there()) {
         return Err(super::refuse(
             &format!("stop shift {parent} has a stop-work order, so it starts no agent"),
             Some("start the shift again first"),
@@ -414,7 +425,7 @@ fn room_for(h: &Agent, list: &str) -> Result<(), u8> {
             allowed.at_once
         ));
     }
-    let log = nightshift_infra::shift_log::text(&h.parent);
+    let log = crate::shift::shift_log::text(&h.parent);
     if agents::dropped_out(&log, &h.name) {
         return Ok(());
     }
@@ -542,7 +553,7 @@ fn hand_out<'a>(
         effort: o.effort.clone(),
         acts: settled.acts.clone(),
         place: settled.words.clone(),
-        began: SystemTime::now(),
+        began: crate::system::clock::now(),
     };
     room_for(&h, list)?;
     // Asked before the agent's records change.
@@ -576,7 +587,7 @@ fn named_list(parent: &Site) -> Result<String, u8> {
             Some("see why the punch list cannot be written, then run this again"),
         )
     })?;
-    Ok(nightshift_infra::punch_file::text(parent))
+    Ok(crate::shift::punch_file::text(parent))
 }
 
 fn start(mut o: Opts) -> Result<(), u8> {

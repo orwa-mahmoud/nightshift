@@ -2,12 +2,15 @@
 
 use std::path::PathBuf;
 
+use crate::crew::cast;
+use crate::host::hosts;
+use crate::planning::plans;
+use crate::project::site::Site;
+use crate::shift::shift_records;
 use nightshift_domain::assignment::Assignment;
 use nightshift_domain::assignment_places::{Misread, Place, Placed};
 use nightshift_domain::assignment_resolve::Origin;
 use nightshift_domain::plan_records::HostSeat;
-use nightshift_infra::site::Site;
-use nightshift_infra::{cast, hosts, plans, shift_records};
 
 use super::find::{find, live_copies, live_shift};
 use super::moving::{asked, unread};
@@ -19,7 +22,7 @@ use crate::verbs::start_agent::CHOICE_REPAIR;
 /// The punch list the start is about, and the site that keeps its characters: the waiting plan's,
 /// or the started shift's own.
 fn named_list(site: &Site, o: &Opts) -> Option<(Site, String)> {
-    let read = |file: PathBuf| nightshift_infra::punch_file::read(&file).ok();
+    let read = |file: PathBuf| crate::shift::punch_file::read(&file).ok();
     if let Some(text) = plans::list_of(site, &o.plan).and_then(read) {
         return Some((site.for_shift(""), text));
     }

@@ -15,8 +15,8 @@ mod state;
 
 use std::path::PathBuf;
 
+use crate::record::sharing as git_sharing;
 use nightshift_domain::sharing::Category;
-use nightshift_infra::sharing as git_sharing;
 use serde_json::Value;
 
 pub(super) use changing::{change, clean};

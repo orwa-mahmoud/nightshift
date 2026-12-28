@@ -6,12 +6,12 @@ use std::path::Path;
 
 use serde_json::{json, Value};
 
-use nightshift_infra::archive;
-use nightshift_infra::catalog::{self, Entry};
-use nightshift_infra::profile;
-use nightshift_infra::rule_change::{self, Scope};
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
+use crate::filing::archive;
+use crate::project::site::Site;
+use crate::project::workspace::workspace_root;
+use crate::rules::catalog::{self, Entry};
+use crate::rules::profile;
+use crate::rules::rule_change::{self, Scope};
 
 use super::catalogs::{self, is_persons, is_projects, CatalogsError};
 use super::contract::value;

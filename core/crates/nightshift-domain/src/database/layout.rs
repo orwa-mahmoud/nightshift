@@ -4,6 +4,7 @@
 //! its own, so no line ever crosses a box.
 
 use super::{referenced, Column, Database, Table};
+use crate::words::signed;
 
 pub(super) const BOX: i64 = 360;
 pub(super) const HEAD: i64 = 33;
@@ -22,10 +23,6 @@ const SPREAD: usize = 5;
 /// The shape aimed for: a column of tables this many pixels high per column squared is about half
 /// as high as the whole is wide.
 const SHAPE: i64 = 240;
-
-pub(super) fn num(n: usize) -> i64 {
-    i64::try_from(n).unwrap_or(i64::MAX)
-}
 
 /// Why two tables are joined, which decides how the line looks.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -79,7 +76,7 @@ pub(super) struct Layout {
 pub(super) type Branch = Vec<(i64, i64)>;
 
 pub(super) fn height(t: &Table) -> i64 {
-    HEAD + ROW * (num(t.drawn().count()) + i64::from(t.state == "context"))
+    HEAD + ROW * (signed(t.drawn().count()) + i64::from(t.state == "context"))
 }
 
 fn look(t: &Table, c: &Column, target: &Table) -> Look {
@@ -168,10 +165,10 @@ fn columns(db: &Database, links: &[Link]) -> Vec<Option<usize>> {
     let room = |k: usize| height(&db.tables[k]) + GAP;
     let total: i64 = order.iter().map(|k| room(*k)).sum();
     let spread = (1..SPREAD)
-        .find(|n| num(*n) * num(*n) * SHAPE >= total)
+        .find(|n| signed(*n) * signed(*n) * SHAPE >= total)
         .unwrap_or(SPREAD);
     let tallest = order.iter().map(|k| room(*k)).max().unwrap_or(0);
-    let limit = tallest.max(total / num(spread) + tallest / 2);
+    let limit = tallest.max(total / signed(spread) + tallest / 2);
     let mut full = vec![0; spread];
     let mut out: Vec<Option<usize>> = vec![None; db.tables.len()];
     for k in order {
@@ -254,7 +251,7 @@ fn level(db: &Database, end: End, top: i64) -> i64 {
     let row = end
         .column
         .and_then(|c| db.tables[end.table].drawn().position(|i| i == c));
-    row.map_or(top + ROW, |row| top + HEAD + ROW * num(row) + ROW / 2)
+    row.map_or(top + ROW, |row| top + HEAD + ROW * signed(row) + ROW / 2)
 }
 
 /// Stack column `c`, each table near the lines that reach it, and note where each line leaves it.
@@ -269,7 +266,7 @@ fn stack(db: &Database, c: usize, column: &[Option<usize>], nets: &mut [Net], to
         let near = if reach.is_empty() {
             i64::MAX
         } else {
-            reach.iter().sum::<i64>() / num(reach.len())
+            reach.iter().sum::<i64>() / signed(reach.len())
         };
         items.push((near, Item::Table(k)));
     }
@@ -281,7 +278,7 @@ fn stack(db: &Database, c: usize, column: &[Option<usize>], nets: &mut [Net], to
         items.push((n.leaves(c - 1), Item::Pass(i)));
     }
     items.sort_by_key(|(near, _)| *near);
-    let mut y = num(c % 2) * ROW / 2;
+    let mut y = signed(c % 2) * ROW / 2;
     for (_, item) in items {
         match item {
             Item::Pass(i) => {
@@ -370,9 +367,9 @@ pub(super) fn lay_out(db: &Database) -> Layout {
                 .collect(),
         );
         for (lane, net) in order.iter().enumerate() {
-            nets[*net].lanes.push(start + LANE * num(lane));
+            nets[*net].lanes.push(start + LANE * signed(lane));
         }
-        x.push(start + LANE * num(order.len().saturating_sub(1)) + END);
+        x.push(start + LANE * signed(order.len().saturating_sub(1)) + END);
     }
     let at: Vec<Option<(i64, i64)>> = (0..db.tables.len())
         .map(|k| column[k].map(|c| (x[c], tops[k])))

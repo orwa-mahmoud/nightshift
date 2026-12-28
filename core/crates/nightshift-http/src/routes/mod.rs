@@ -1,6 +1,7 @@
 //! Each request to an operation: the method and path pick the operation, the body and query give
 //! its input, and its result becomes the answer.
 
+use nightshift_application::system::fs::OnDisk as _;
 use serde_json::{json, Value};
 
 use crate::{Answer, Shared};
@@ -74,6 +75,12 @@ fn text_field(body: &[u8], name: &str) -> Result<String, Answer> {
         })
 }
 
+/// What a request's body says; null when it is no JSON.
+fn body(call: &Call) -> Value {
+    serde_json::from_slice(call.body).unwrap_or(Value::Null)
+}
+
+/// A request that is refused as it is written, and why.
 fn refused(detail: &str) -> Answer {
     Answer::error(status("badRequest"), error("invalidRequest"), Some(detail))
 }
@@ -117,8 +124,8 @@ fn plugin_status() -> Value {
 
 /// The person's home folder as the paths on the list spell it: every link in it followed.
 fn home_folder() -> Option<String> {
-    let home = nightshift_infra::paths::home()?;
-    let real = nightshift_infra::paths::resolved(&home).unwrap_or(home);
+    let home = nightshift_application::project::paths::home()?;
+    let real = nightshift_application::system::fs::resolved(&home).unwrap_or(home);
     Some(real.display().to_string())
 }
 
@@ -166,12 +173,12 @@ fn add_project(body: &[u8]) -> Answer {
     if let Some(a) = needs_plugin() {
         return a;
     }
-    let home = nightshift_infra::paths::home().unwrap_or_default();
+    let home = nightshift_application::project::paths::home().unwrap_or_default();
     let folder = match folders::resolve(&path, &home) {
         Ok(f) => f,
         Err(e) => return refused(&e),
     };
-    if !folder.is_dir() {
+    if !folder.holds_folder() {
         return refused(&format!("there is no folder at {}", folder.display()));
     }
     let own = serde_json::from_slice::<Value>(body)
@@ -309,7 +316,7 @@ fn found_projects() -> Answer {
 }
 
 fn folder_listing(url: &str) -> Answer {
-    let home = nightshift_infra::paths::home().unwrap_or_default();
+    let home = nightshift_application::project::paths::home().unwrap_or_default();
     let asked = |name: &str| nightshift_domain::url_text::query_value(url, name);
     let files = asked(text("FOLDER_FILES_PARAM")).is_some();
     match folders::list(asked("path").as_deref(), files, &home) {

@@ -7,8 +7,8 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::support::Fixture;
-use nightshift_infra::decision_pages::build;
-use nightshift_infra::site::Site;
+use nightshift_application::project::site::Site;
+use nightshift_application::record::decision_pages::build;
 use regex::Regex;
 
 const LIST: &str =

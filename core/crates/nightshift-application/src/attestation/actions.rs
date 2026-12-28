@@ -1,5 +1,8 @@
 //! Approvals and other actions, recorded with a signature where a key can give one, and disputes of them.
 
+use crate::project::person;
+use crate::project::person::Nameless;
+use crate::record::attestation::{self as keys, HeldKey, Revision, SigningRules};
 use nightshift_domain::attestation::{
     self as domain, Agent, Authority, Character, Payload, Role, Signed, ACTION_TARGET, DISPUTE,
 };
@@ -8,9 +11,6 @@ use nightshift_domain::fits::{titled, RECORDED_ACTION};
 use nightshift_domain::person::Actor;
 use nightshift_domain::roster;
 use nightshift_domain::roster::{Key, KeyKind, Op};
-use nightshift_infra::attestation::{self as infra, HeldKey, Revision, SigningRules};
-use nightshift_infra::person;
-use nightshift_infra::person::Nameless;
 
 use super::devices::{append_entry, key_entry, read_roster, signing_device, trust, Read};
 use super::{
@@ -60,15 +60,14 @@ pub fn grant(ctx: &Context<'_>, _presence: Presence, g: &GrantRequest<'_>) -> Do
     }
     let read = read_roster(ctx, &trust(ctx)?)?;
     let voucher = signing_device(ctx, &read)?;
-    let key = ctx
-        .signatures
-        .generate(
-            &voucher.person,
-            KeyKind::Agent,
-            &format!("agent {}", g.session),
-            Some(g.session),
-        )
-        .map_err(failed)?;
+    let key = keys::generate(
+        ctx.vault,
+        &voucher.person,
+        KeyKind::Agent,
+        &format!("agent {}", g.session),
+        Some(g.session),
+    )
+    .map_err(failed)?;
     let mut entry = key_entry(ctx, Op::Register, &key)?;
     entry.grant = Some(roster::Grant {
         actions: g.actions.to_vec(),
@@ -111,13 +110,13 @@ pub struct Recorded {
 }
 
 pub(super) fn rules(ctx: &Context<'_>) -> Done<SigningRules> {
-    infra::signing_rules(ctx.site).map_err(failed)
+    keys::signing_rules(ctx.site).map_err(failed)
 }
 
 /// The revision the action binds to: the first target that names a record, as it is now.
 pub(super) fn revision(ctx: &Context<'_>, req: &ActionRequest) -> Done<String> {
     for t in &req.targets {
-        match infra::revision_of(ctx.site, t) {
+        match keys::revision_of(ctx.site, t) {
             Revision::NotARecord => {}
             Revision::Missing => {
                 return Err(AttestError::Unknown(format!(
@@ -282,9 +281,13 @@ pub fn record(ctx: &Context<'_>, signer: Signer<'_>, req: &ActionRequest) -> Don
     };
     let signature = match &key {
         Some(k) => Some(
-            ctx.signatures
-                .sign(k, domain::NAMESPACE, payload.canonical().as_bytes())
-                .map_err(failed)?,
+            keys::sign(
+                ctx.vault,
+                k,
+                domain::NAMESPACE,
+                payload.canonical().as_bytes(),
+            )
+            .map_err(failed)?,
         ),
         None => None,
     };
@@ -299,7 +302,7 @@ pub fn record(ctx: &Context<'_>, signer: Signer<'_>, req: &ActionRequest) -> Don
         goes_by,
     };
     let new =
-        infra::append_action(ctx.site, req.run.as_deref(), &ctx.writer, &action).map_err(failed)?;
+        keys::append_action(ctx.site, req.run.as_deref(), &ctx.writer, &action).map_err(failed)?;
     Ok(Recorded {
         signed: action,
         new,
@@ -320,7 +323,7 @@ pub fn dispute(
     if reason.trim().is_empty() {
         return Err(AttestError::Invalid("a dispute says why".into()));
     }
-    let (merged, _) = infra::actions(ctx.site).map_err(failed)?;
+    let (merged, _) = keys::actions(ctx.site).map_err(failed)?;
     let original = merged
         .events
         .iter()
@@ -339,7 +342,7 @@ pub fn dispute(
         targets: vec![format!("{ACTION_TARGET}{action_id}")],
         outcome: format!("disputed: {}", reason.trim()),
         role: Some(Role::Escalated),
-        revision: Some(nightshift_domain::punch::digest_bytes(
+        revision: Some(nightshift_domain::digest::sha256_hex(
             original.payload.canonical().as_bytes(),
         )),
         ..ActionRequest::default()

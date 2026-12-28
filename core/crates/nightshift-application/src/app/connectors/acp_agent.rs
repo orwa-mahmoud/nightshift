@@ -7,9 +7,9 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Value};
 
+use crate::host::chat_wire::acp::{self, Host};
 use nightshift_domain::attachment::Outgoing;
 use nightshift_domain::chat::{Answer, Event, State};
-use nightshift_infra::chat_wire::acp::{self, Host};
 
 use super::{lock, Agent, Hooks, Launch, Proc, Spawner, ACP_HANDSHAKE, METHOD_NOT_FOUND};
 
@@ -202,7 +202,7 @@ impl AcpAgent {
             return Some(Event::SignInNeeded);
         }
         let folder = acp::untrusted_folder(error)?;
-        let cli = nightshift_infra::hosts::field(self.host.key(), "BIN")?;
+        let cli = crate::host::hosts::field(self.host.key(), "BIN")?;
         let command = format!("cd \"{folder}\"\n{cli}");
         Some(Event::TrustNeeded { folder, command })
     }

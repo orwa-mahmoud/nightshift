@@ -268,7 +268,8 @@ fn one(project_id: &str, shift_id: &str) -> Answer {
             .collect();
         body["checking"] = shifts::checking(&project, &shift)?.unwrap_or(Value::Null);
         if let Some(history) = shifts::history(&shift)? {
-            body["history"] = history_json(&history, nightshift_infra::clock::epoch_now());
+            body["history"] =
+                history_json(&history, nightshift_application::system::clock::epoch_now());
         }
         body["waitingChanges"] = if shift.archive.is_none() {
             shift_actions::waiting_changes(&project, &shift.live_name)

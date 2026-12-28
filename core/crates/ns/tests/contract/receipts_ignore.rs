@@ -6,8 +6,8 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::Command;
 
-use nightshift_infra::receipts_ignore::complete;
-use nightshift_infra::site::Site;
+use nightshift_application::project::site::Site;
+use nightshift_application::receipt::receipts_ignore::complete;
 
 use crate::support::{execute, plugin_root, Fixture};
 

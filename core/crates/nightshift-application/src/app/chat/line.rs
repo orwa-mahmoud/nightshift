@@ -5,10 +5,10 @@
 //! conversation holds it, so after a crash the app knows which message it cannot vouch for, and
 //! never sends that one again by itself.
 
-use nightshift_infra::app_store::{Line, Queued};
+use crate::system::app_store::{Line, Queued};
 use serde_json::{json, Value};
 
-use super::{now, Chat, ChatError, Event};
+use super::{Chat, ChatError, Event};
 
 /// A message waits its turn.
 pub const WAITING: &str = "waiting";
@@ -107,7 +107,12 @@ impl Chat {
         line.revision += 1;
         self.with_store(|store| store.put_line(id, &line))?;
         if let Some(summary) = self.lock().get(id).map(|l| l.stored.summary.clone()) {
-            self.publish(&summary, &Event::Line, None, &now());
+            self.publish(
+                &summary,
+                &Event::Line,
+                None,
+                &crate::system::clock::utc_millis(),
+            );
         }
         Ok(line)
     }
@@ -190,7 +195,7 @@ impl Chat {
                 Self::has_content(&text, &attachments)?;
                 self.check_attachments(id, &attachments)?;
                 line.messages.push(Queued {
-                    id: nightshift_infra::ids::random_id(),
+                    id: crate::record::ids::random_id(),
                     text,
                     state: WAITING.to_owned(),
                     turn: 0,

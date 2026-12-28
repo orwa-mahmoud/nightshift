@@ -2,10 +2,10 @@
 //! project's drafts for the shift's folder, and the shift's item says how it was closed.
 
 use nightshift_application::app::shifts;
+use nightshift_application::planning::drafts::{self, Kept};
+use nightshift_application::project::site::Site;
 use nightshift_domain::draft::State;
 use nightshift_domain::item_closing::Closing;
-use nightshift_infra::drafts::{self, Kept};
-use nightshift_infra::site::Site;
 
 use crate::archive_whole::{archive, git, links_open, night, ns, read, there};
 use crate::support::{plugin_root, Fixture};
@@ -44,7 +44,7 @@ fn a_draft_closed_on_its_archived_shift_goes_there_and_its_item_says_how() {
     let (second, third) = (draft_of(&f, 2), draft_of(&f, 3));
     let group = {
         let site = Site::open(&f.project, None).expect("the site opens");
-        let origin = nightshift_infra::filed_drafts::origin(&site, &second);
+        let origin = nightshift_application::planning::filed_drafts::origin(&site, &second);
         let shift = origin.expect("the list reads").expect("a shift").shift;
         shift
             .file_name()

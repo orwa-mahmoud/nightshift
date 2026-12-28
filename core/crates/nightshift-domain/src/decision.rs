@@ -96,7 +96,7 @@ pub fn parse(bullet: &str) -> Bullet {
     let (mut markers, mut prose_lines) = (Vec::new(), Vec::new());
     let mut labels = Labels::default();
     for line in bullet.split('\n') {
-        let line = line.strip_suffix('\r').unwrap_or(line);
+        let line = crate::line_ends::bare(line);
         if is_marker(line) {
             markers.push(line.to_owned());
         } else if !labels.takes(line) {
@@ -271,7 +271,7 @@ pub fn is_notice(text: &str) -> bool {
     }
     let body = record::body(text);
     let first = body.split('\n').next().unwrap_or_default();
-    let first = first.strip_suffix('\r').unwrap_or(first);
+    let first = crate::line_ends::bare(first);
     is_notice_title(first.strip_prefix("# ").unwrap_or(first))
 }
 
@@ -319,7 +319,7 @@ pub fn bullet(text: &str) -> String {
 fn split_body(body: &str) -> (String, String, Vec<String>) {
     let (mut title, mut prose, mut markers) = (String::new(), String::new(), Vec::new());
     for (index, line) in body.split_terminator('\n').enumerate() {
-        let line = line.strip_suffix('\r').unwrap_or(line);
+        let line = crate::line_ends::bare(line);
         if index == 0 {
             line.strip_prefix("# ")
                 .unwrap_or(line)

@@ -3,10 +3,10 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::checkout::worktree_cleanup::{sweep, Fate, Swept, When, BUSY, VERB};
+use crate::project::site::Site;
+use crate::project::workspace::workspace_root;
 use nightshift_domain::bytes::size;
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
-use nightshift_infra::worktree_cleanup::{sweep, Fate, Swept, When, BUSY, VERB};
 
 const USAGE: &str = include_str!("../../usage/release-worktrees.txt");
 
@@ -125,7 +125,7 @@ fn release(o: Opts) -> Result<bool, String> {
         return Ok(gone);
     }
     let site = Site::choose(&workspace, o.shift)?;
-    let site = nightshift_infra::rule_change::of_shift(&site);
+    let site = crate::rules::rule_change::of_shift(&site);
     let looked = match sweep(&site, o.when)? {
         Swept::Looked(looked) => looked,
         Swept::Busy => {

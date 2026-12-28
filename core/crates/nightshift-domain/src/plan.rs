@@ -30,7 +30,7 @@ pub fn contract_text(entry: &str) -> String {
     let mut out = String::new();
     let mut skipping = false;
     for (at, raw) in entry.split_terminator('\n').enumerate() {
-        let line = raw.strip_suffix('\r').unwrap_or(raw);
+        let line = crate::line_ends::bare(raw);
         if at == 0 && line.starts_with("# ") {
             continue;
         }
@@ -94,7 +94,7 @@ pub fn with_contract(template: &str, contract: &str) -> String {
 pub fn new_from_template(name: &str, filled: &str) -> String {
     let mut out = format!("# Punch List — {name}\n");
     for line in filled.split_terminator('\n').skip(1) {
-        let plain = line.strip_suffix('\r').unwrap_or(line);
+        let plain = crate::line_ends::bare(line);
         if plain
             .strip_prefix("## Items")
             .is_some_and(|rest| rest.chars().all(char::is_whitespace))
@@ -122,7 +122,7 @@ pub fn insert_items(plan: &str, add: &str) -> String {
         }
     };
     for raw in plan.split_terminator('\n') {
-        let line = raw.strip_suffix('\r').unwrap_or(raw);
+        let line = crate::line_ends::bare(raw);
         if !items {
             out.push_str(raw);
             out.push('\n');
@@ -253,7 +253,7 @@ impl Splitter<'_> {
     }
 
     fn line(&mut self, raw: &str) {
-        let line = raw.strip_suffix('\r').unwrap_or(raw);
+        let line = crate::line_ends::bare(raw);
         if !self.below {
             self.contract(raw, line);
             return;

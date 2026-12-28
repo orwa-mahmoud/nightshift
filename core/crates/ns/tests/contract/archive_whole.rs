@@ -6,10 +6,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use nightshift_application::planning::drafts;
+use nightshift_application::project::site::Site;
 use nightshift_domain::draft::State;
 use nightshift_domain::outage::Outage;
-use nightshift_infra::drafts;
-use nightshift_infra::site::Site;
 
 use crate::support::{execute, plugin_root, symlink, tree, without_worker_marks, Fixture};
 
@@ -294,7 +294,7 @@ fn folder_filed(f: &Fixture, group: &str) {
         assert_eq!(read(f, &format!("archive/{group}/{rel}")), text, "{rel}");
     }
     let claim = read(f, &format!("archive/{group}/.shift-id"));
-    let today = nightshift_infra::clock::today();
+    let today = nightshift_application::system::clock::today();
     assert_eq!(claim, format!("abcdef0123456789\narchived={today}\n"));
     assert!(there(
         f,

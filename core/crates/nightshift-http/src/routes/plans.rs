@@ -8,7 +8,11 @@ use nightshift_application::app::contract::{error, path_match, status, text, val
 use nightshift_application::app::plans::{self, Managed, PlansError};
 use nightshift_application::app::{plan_agents, plan_edits};
 use nightshift_application::app::{projects, shifts, who_works};
+use nightshift_application::crew::cast;
 use nightshift_application::host_registry;
+use nightshift_application::rules::rule_change::StatedBy;
+use nightshift_application::rules::settings_view::{By, Choosing, Place, Row};
+use nightshift_application::system::record_index::{Query, Sort};
 use nightshift_domain::assignment_places::{self, Assigned, Written};
 use nightshift_domain::competition::{Pace, Plan as Competition};
 use nightshift_domain::plan_edit;
@@ -18,10 +22,6 @@ use nightshift_domain::rule_effect::{Names, Need};
 use nightshift_domain::rule_schema::Field;
 use nightshift_domain::team;
 use nightshift_domain::worker_choice::name_ok;
-use nightshift_infra::cast;
-use nightshift_infra::record_index::{Query, Sort};
-use nightshift_infra::rule_change::StatedBy;
-use nightshift_infra::settings_view::{By, Choosing, Place, Row};
 
 use super::{internal, item_state, no_copy, Call};
 use crate::Answer;
@@ -124,7 +124,7 @@ fn competition_json(c: &Competition, reads: &Reads) -> Value {
 
 /// Whether a word names an agent in the project, a custom worker included.
 fn known_in(project: &Path) -> impl Fn(&str) -> bool {
-    let site = nightshift_infra::site::Site::open(project, None).ok();
+    let site = nightshift_application::project::site::Site::open(project, None).ok();
     move |name| site.as_ref().is_some_and(|site| cast::known(site, name))
 }
 

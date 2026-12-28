@@ -9,10 +9,10 @@ mod starting;
 
 use std::path::Path;
 
+use crate::project::workspace::records_folder;
+use crate::system::clock;
 use nightshift_domain::layout::LAYOUT_VERSION;
 use nightshift_domain::plan_records::{self as records, Decision, Plan};
-use nightshift_infra::clock;
-use nightshift_infra::workspace::records_folder;
 use serde_json::{Map, Value};
 
 use super::plugin::NoCopy;
@@ -76,8 +76,8 @@ fn folder(project: &Path, key: &str) -> Result<std::path::PathBuf, PlansError> {
     Ok(records_folder(project).join(rel))
 }
 
-pub(super) fn site(project: &Path) -> Result<nightshift_infra::site::Site, PlansError> {
-    nightshift_infra::site::Site::open(project, None)
+pub(super) fn site(project: &Path) -> Result<crate::project::site::Site, PlansError> {
+    crate::project::site::Site::open(project, None)
         .map_err(|e| PlansError::Unreadable(format!("the layout table: {e:?}")))
 }
 
@@ -87,12 +87,12 @@ pub(super) fn site(project: &Path) -> Result<nightshift_infra::site::Site, Plans
 /// No such plan, or the layout keeps no plan folders.
 fn list_file(project: &Path, key: &str) -> Result<std::path::PathBuf, PlansError> {
     let site = site(project)?;
-    if nightshift_infra::plans::root(&site).is_none() {
+    if crate::planning::plans::root(&site).is_none() {
         return Err(PlansError::Unreadable(
             "the layout keeps no plan folders".to_owned(),
         ));
     }
-    nightshift_infra::plans::list_of(&site, key).ok_or(PlansError::NotFound)
+    crate::planning::plans::list_of(&site, key).ok_or(PlansError::NotFound)
 }
 
 /// Where the plan `key` is kept, relative to the project.
@@ -110,18 +110,18 @@ pub fn plan_path(project: &Path, key: &str) -> Result<String, PlansError> {
 pub fn plans(project: &Path) -> Result<Vec<Plan>, PlansError> {
     let site = site(project)?;
     let mut out = Vec::new();
-    for w in nightshift_infra::plans::waiting(&site) {
+    for w in crate::planning::plans::waiting(&site) {
         let Some(markdown) = list_text(&w.list(&site))? else {
             continue;
         };
-        let own = nightshift_infra::plans::path_in(&site, "plan-history", &w.key);
+        let own = crate::planning::plans::path_in(&site, "plan-history", &w.key);
         let record = match own {
             Some(file) => text(&file)?,
             None => None,
         };
         let record = match (
             record,
-            nightshift_infra::plan_record::staged_file(&site, &w.key),
+            crate::planning::plan_record::staged_file(&site, &w.key),
         ) {
             (Some(r), _) => Some(r),
             (None, Some(staged)) => text(&staged)?,
@@ -182,8 +182,10 @@ pub(super) fn base(verb: &str, project: &Path) -> Vec<String> {
 
 /// Whether the project's catalog holds the entry at `key` that a new plan names in `field`; the
 /// refusal says which keys it does hold.
-fn in_catalog(site: &nightshift_infra::site::Site, field: &str, key: &str) -> Result<(), String> {
-    use nightshift_infra::{catalog, plan_choice, profile};
+fn in_catalog(site: &crate::project::site::Site, field: &str, key: &str) -> Result<(), String> {
+    use crate::planning::plan_choice;
+    use crate::rules::catalog;
+    use crate::rules::profile;
     let of = |catalog: &str| plan_choice::pick(site, catalog, Some(key)).map(|_| ());
     match field {
         "contract" => of(catalog::PLAN_CONTRACTS),
@@ -206,7 +208,7 @@ pub fn create(project: &Path, body: &Value) -> Result<Plan, PlansError> {
         return Err(PlansError::Invalid);
     }
     let site = site(project)?;
-    if nightshift_infra::plans::titled(&site, &name).is_some() {
+    if crate::planning::plans::titled(&site, &name).is_some() {
         return Err(PlansError::Refused(Some(format!(
             "a plan called {name} is waiting already; open that one, or give the new one another name"
         ))));
@@ -232,8 +234,8 @@ pub fn create(project: &Path, body: &Value) -> Result<Plan, PlansError> {
 }
 
 /// The key of the waiting plan just written under the title `name`.
-fn key_of(site: &nightshift_infra::site::Site, name: &str) -> Result<String, PlansError> {
-    nightshift_infra::plans::taking(site, name)
+fn key_of(site: &crate::project::site::Site, name: &str) -> Result<String, PlansError> {
+    crate::planning::plans::taking(site, name)
         .map(|w| w.key)
         .ok_or(PlansError::Refused(None))
 }
@@ -241,7 +243,7 @@ fn key_of(site: &nightshift_infra::site::Site, name: &str) -> Result<String, Pla
 /// What the verbs call the plan a person named `name` for something to go into. A new plan whose
 /// name is another plan's folder is started first: by that name a verb would take the other one.
 pub(super) fn destination(project: &Path, name: &str) -> Result<String, PlansError> {
-    use nightshift_infra::plans::{taking, titled};
+    use crate::planning::plans::{taking, titled};
     let site = site(project)?;
     if titled(&site, name).is_some() || taking(&site, name).is_none() {
         return Ok(name.to_owned());

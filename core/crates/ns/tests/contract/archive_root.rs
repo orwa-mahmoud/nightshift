@@ -3,8 +3,8 @@
 use std::process::Command;
 
 use crate::support::{spelled, Fixture};
-use nightshift_infra::archive::root;
-use nightshift_infra::site::Site;
+use nightshift_application::filing::archive::root;
+use nightshift_application::project::site::Site;
 
 fn shell(site: &Fixture) -> (String, i32) {
     let lib = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

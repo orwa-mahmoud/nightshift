@@ -1,9 +1,10 @@
 //! The Antigravity watchman: it watches the transcript the session record names, resumes the
 //! recorded conversation with `agy --conversation` first and starts a fresh `agy` otherwise.
 
-use nightshift_infra::revival::Revival;
-use nightshift_infra::shift_records::session_line;
-use nightshift_infra::{progress, watch};
+use crate::shift::progress;
+use crate::shift::revival::Revival;
+use crate::shift::shift_records::session_line;
+use crate::shift::watch;
 
 use super::host::{Baseline, Clocked, Programs, Spawned, WatchHost};
 use super::watched::{detail, Watch};
@@ -28,7 +29,7 @@ impl Antigravity {
     fn spawn_rung(w: &mut Watch, rung: usize) -> Spawned {
         w.link_work_target();
         let before = progress::read(&w.site).snapshot;
-        let scope = nightshift_infra::recovery::effective_scope(&w.site, "antigravity");
+        let scope = crate::shift::recovery::effective_scope(&w.site, "antigravity");
         if scope != "host-default" {
             w.refuse_scope(&scope);
             return Spawned::Failed;

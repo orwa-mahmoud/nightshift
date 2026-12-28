@@ -11,8 +11,8 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde_json::{Map, Value};
 
+use crate::digest::sha256_hex;
 use crate::events::{Event, Kind};
-use crate::retention::sha256_hex;
 use crate::usage_scan::epoch_of;
 
 /// The stretch of time a limit is counted over.

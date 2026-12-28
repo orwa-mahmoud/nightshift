@@ -2,6 +2,8 @@
 //! its keys and its plugin. A key travels only in its request's body, into the keychain; no answer
 //! or log line carries it.
 
+use super::body;
+use super::refused;
 use serde_json::Value;
 
 use nightshift_application::app::agents::{self, AgentError};
@@ -21,14 +23,6 @@ fn answered(what: &str, result: Result<Value, AgentError>) -> Answer {
     }
 }
 
-fn body(call: &Call) -> Value {
-    serde_json::from_slice(call.body).unwrap_or(Value::Null)
-}
-
-fn missing(what: &str) -> Answer {
-    Answer::error(status("badRequest"), error("invalidRequest"), Some(what))
-}
-
 /// Save or remove the key of `connection` on `host`.
 fn key(call: &Call, host: &str, connection: &str) -> Option<Answer> {
     match call.method {
@@ -37,7 +31,7 @@ fn key(call: &Call, host: &str, connection: &str) -> Option<Answer> {
                 "saving an agent's key",
                 agents::save_key(host, connection, key),
             ),
-            None => missing("key is required"),
+            None => refused("key is required"),
         }),
         "DELETE" => Some(answered(
             "removing an agent's key",
@@ -52,7 +46,7 @@ fn text_or_null(body: &Value, key: &str) -> Result<Option<String>, Answer> {
     match body.get(key) {
         Some(Value::Null) => Ok(None),
         Some(Value::String(text)) => Ok(Some(text.clone())),
-        _ => Err(missing(&format!("{key} must be text, or null to clear it"))),
+        _ => Err(refused(&format!("{key} must be text, or null to clear it"))),
     }
 }
 

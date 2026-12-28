@@ -4,8 +4,12 @@
 
 use std::path::Path;
 
+use super::plans::site;
 use serde_json::{json, Map, Value};
 
+use crate::crew::cast;
+use crate::planning::plan_choice;
+use crate::rules::rules_loader;
 use nightshift_domain::agent_edit::{self, Line};
 use nightshift_domain::ask::{Mode, OnTimeout};
 use nightshift_domain::assignment_places::written_json;
@@ -23,7 +27,6 @@ use nightshift_domain::shift_choices::{
 use nightshift_domain::team;
 use nightshift_domain::worker_choice::name_ok;
 use nightshift_domain::worker_seats::Role;
-use nightshift_infra::{cast, plan_choice, rules_loader};
 
 use super::council::{NsPlans, PlanFiles, PlanText, Written};
 use super::plans::{self, PlansError};
@@ -43,7 +46,7 @@ pub struct Edited {
 /// What a part of a plan is at, so a change made since it was read is seen.
 #[must_use]
 pub fn revision(part: &str) -> String {
-    punch::digest_bytes(part.as_bytes())
+    nightshift_domain::digest::sha256_hex(part.as_bytes())
 }
 
 fn read(project: &Path, key: &str) -> Result<PlanText, PlansError> {
@@ -140,7 +143,7 @@ fn switch(f: &Map<String, Value>, name: &str) -> Result<Option<bool>, PlansError
 /// Keeps how the plan `key`'s shift works beside the plan, never in its text.
 fn keep_shift(project: &Path, key: &str, choices: &Choices) -> Result<(), PlansError> {
     let site = site(project)?;
-    let folder = nightshift_infra::plans::find(&site, key).ok_or(PlansError::NotFound)?;
+    let folder = crate::planning::plans::find(&site, key).ok_or(PlansError::NotFound)?;
     let text = read(project, key)?.text;
     plan_choice::keep_settings(&site, &folder.key, &text, choices, &[])
         .map_err(PlansError::Unreadable)
@@ -375,11 +378,6 @@ fn agent_edit_of(
     Ok(Edit::Agent { line, words })
 }
 
-fn site(project: &Path) -> Result<nightshift_infra::site::Site, PlansError> {
-    nightshift_infra::site::Site::open(project, None)
-        .map_err(|e| PlansError::Unreadable(format!("the layout table: {e:?}")))
-}
-
 fn refusal(why: Refused) -> PlansError {
     match why {
         Refused::NoItem => PlansError::NotFound,
@@ -470,7 +468,7 @@ fn asked(
     Ok(match needed(f, "op")?.as_str() {
         "add" => {
             let site = site(project)?;
-            let id = nightshift_infra::ids::fresh(&site, &punch::item_ids(now))
+            let id = crate::record::ids::fresh(&site, &punch::item_ids(now))
                 .ok_or(PlansError::Refused(None))?;
             (
                 Edit::Add {
@@ -549,9 +547,9 @@ fn asked(
 /// rules beside it, or the lines a plan written earlier says it in), the project's rules or the
 /// default every shift starts with.
 fn shift_json(project: &Path, key: &str, text: &str) -> Value {
-    let site = nightshift_infra::site::Site::open(project, None).ok();
+    let site = crate::project::site::Site::open(project, None).ok();
     let kept = site.as_ref().and_then(|site| {
-        let folder = nightshift_infra::plans::find(site, key)?;
+        let folder = crate::planning::plans::find(site, key)?;
         plan_choice::settings(site, &folder.key)
             .map_err(|why| {
                 eprintln!("ns ui: the settings of the plan {key} could not be read: {why}");
@@ -563,7 +561,7 @@ fn shift_json(project: &Path, key: &str, text: &str) -> Value {
         rules_loader::load(
             site,
             rules_loader::Strictness::Lenient,
-            &nightshift_infra::decisions::ParkNotice,
+            &crate::record::decisions::ParkNotice,
         )
         .ok()
     });
@@ -581,8 +579,8 @@ fn shift_json(project: &Path, key: &str, text: &str) -> Value {
     let profile = said("shift", "verificationProfile");
     let every = said("shift", "verificationEvery").unwrap_or_default();
     let of_profile = site.as_ref().and_then(|site| {
-        let folder = nightshift_infra::plans::find(site, key)?;
-        let found = nightshift_infra::profile::in_force(site, Some(&folder.key));
+        let folder = crate::planning::plans::find(site, key)?;
+        let found = crate::rules::profile::in_force(site, Some(&folder.key));
         found
             .map_err(|why| {
                 eprintln!("ns ui: the profile of the plan {key} could not be read: {why}");
@@ -834,11 +832,11 @@ pub fn extras(project: &Path, key: &str) -> Result<Extras, PlansError> {
 /// The layout table cannot be read.
 fn item_fields(project: &Path, key: &str) -> Result<Vec<&'static str>, PlansError> {
     let site = site(project)?;
-    let folder = nightshift_infra::plans::find(&site, key).map(|w| w.key);
+    let folder = crate::planning::plans::find(&site, key).map(|w| w.key);
     let Some(file) = plan_choice::item_template_file(&site, folder.as_deref()) else {
         return Ok(Vec::new());
     };
-    match std::fs::read_to_string(&file) {
+    match crate::system::fs::read_to_string(&file) {
         Ok(text) => Ok(plan_edit::template_fields(&text)),
         Err(e) => {
             eprintln!(
