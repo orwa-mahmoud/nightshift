@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.10.0](https://github.com/orwa-mahmoud/nightshift/compare/app-v0.9.0...app-v0.10.0) (2026-12-28)
+
+
+### Features
+
+* a plan's agents and its file stand in the Items card ([8c64ee8](https://github.com/orwa-mahmoud/nightshift/commit/8c64ee8fa329e92d6fba4fbfab77f9df6b56886c))
+* a shift's facts stand in its Items card, and pages open on their cards ([985877c](https://github.com/orwa-mahmoud/nightshift/commit/985877c2ce7cef67b424d86c2e37b64d85177e56))
+* every list sorts by the same Name, Created and Updated ([57c8b0d](https://github.com/orwa-mahmoud/nightshift/commit/57c8b0d7ca2deaf7af61738879fe43f621a351c3))
+* keep the contract and each item of a punch list in files of their own ([5140977](https://github.com/orwa-mahmoud/nightshift/commit/5140977b7686abbc5ec99f1a93741056bd607f2b))
+* lay out an item's plan like its receipt, with who works on it ([3c4e205](https://github.com/orwa-mahmoud/nightshift/commit/3c4e205e538fde9f485a6f71bdc31c968063251d))
+* migrate earlier plans and shifts to a file for each item ([802e047](https://github.com/orwa-mahmoud/nightshift/commit/802e04743347c43e46054f6dba0d2a6e2bc73e7c))
+* open an item in a window with all that is recorded of it ([35cf846](https://github.com/orwa-mahmoud/nightshift/commit/35cf84693ce30cd484d34b3e95617b1ad5c1dff8))
+* show an item's reviews, votes and planned candidates where the item is ([67cac2d](https://github.com/orwa-mahmoud/nightshift/commit/67cac2df479ccc7c50f8858b1a869da739014fc4))
+* show on the shift floor that an agent recovered from a crash ([0ae96de](https://github.com/orwa-mahmoud/nightshift/commit/0ae96de6d8c4aa84cec1a0e635820328b9ade6b5))
+
+
+### Bug Fixes
+
+* an agent that gave no list of models is not said to have dropped one ([2b45c18](https://github.com/orwa-mahmoud/nightshift/commit/2b45c1818d6ddbb99c76a45555c057f850ef9c11))
+* **app:** hold the first-visit tour back while a window is open ([3fd49f5](https://github.com/orwa-mahmoud/nightshift/commit/3fd49f5a19ded9003f338397e289321cfd65ede6))
+* **app:** open a file or a diagram in front of the window its link is in ([bac0d0c](https://github.com/orwa-mahmoud/nightshift/commit/bac0d0c8b16eb37f577bec957e1803f9c4235852))
+
 ## [0.9.0](https://github.com/orwa-mahmoud/nightshift/compare/app-v0.8.0...app-v0.9.0) (2026-12-26)
 
 

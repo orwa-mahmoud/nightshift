@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.10.0](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.9.0...core-v0.10.0) (2026-12-28)
+
+
+### Features
+
+* carry an answer to the shift that goes on with its default ([521440f](https://github.com/orwa-mahmoud/nightshift/commit/521440fdbd045a9d4c48f0cdce63bac50d764043))
+* draw database changes as a clear diagram ([41c9251](https://github.com/orwa-mahmoud/nightshift/commit/41c925197346a2f08913121e5a581bbc5a328f0b))
+* every list sorts by the same Name, Created and Updated ([57c8b0d](https://github.com/orwa-mahmoud/nightshift/commit/57c8b0d7ca2deaf7af61738879fe43f621a351c3))
+* keep the contract and each item of a punch list in files of their own ([5140977](https://github.com/orwa-mahmoud/nightshift/commit/5140977b7686abbc5ec99f1a93741056bd607f2b))
+* lay out an item's plan like its receipt, with who works on it ([3c4e205](https://github.com/orwa-mahmoud/nightshift/commit/3c4e205e538fde9f485a6f71bdc31c968063251d))
+* migrate earlier plans and shifts to a file for each item ([802e047](https://github.com/orwa-mahmoud/nightshift/commit/802e04743347c43e46054f6dba0d2a6e2bc73e7c))
+* name the lists a migration leaves to somebody, and how to finish them ([0466d1a](https://github.com/orwa-mahmoud/nightshift/commit/0466d1a62d3ea8a6162aa0aec7020bc3548127e4))
+* open an item in a window with all that is recorded of it ([35cf846](https://github.com/orwa-mahmoud/nightshift/commit/35cf84693ce30cd484d34b3e95617b1ad5c1dff8))
+* show an item's reviews, votes and planned candidates where the item is ([67cac2d](https://github.com/orwa-mahmoud/nightshift/commit/67cac2df479ccc7c50f8858b1a869da739014fc4))
+* show the pages of an item's reviews with its evidence ([a1c8a6f](https://github.com/orwa-mahmoud/nightshift/commit/a1c8a6f447d2719b4afb2a847c5449c055d13407))
+
+
+### Bug Fixes
+
+* **core:** tell an agent's second end when it went on in between ([998e468](https://github.com/orwa-mahmoud/nightshift/commit/998e468d6fe56e81f8d3f0377fa926aac4931949))
+* **core:** tell an agent's second end when it went on in between ([#497](https://github.com/orwa-mahmoud/nightshift/issues/497)) ([fedbc0b](https://github.com/orwa-mahmoud/nightshift/commit/fedbc0b5cd37115a4df423a558bdb9dca1fa800b))
+* hold only the conversation that works the shift ([1e5e560](https://github.com/orwa-mahmoud/nightshift/commit/1e5e56034fc9ce1956cbb11ef488773777f0b639))
+* list every shift of an archive folder that holds several ([5a30a80](https://github.com/orwa-mahmoud/nightshift/commit/5a30a8071616884e079fae5f3c06b0fdafa7a6a3))
+* open the app at the projects page from any folder ([633f82e](https://github.com/orwa-mahmoud/nightshift/commit/633f82e7f1db71b1770cc974a39a5d856724b2bb))
+* say which program is missing when a plan cannot be saved ([f0c54ba](https://github.com/orwa-mahmoud/nightshift/commit/f0c54bab05b21985bf581fc74829cb52c1ba9c57))
+
 ## [0.9.0](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.8.0...core-v0.9.0) (2026-12-26)
 
 
