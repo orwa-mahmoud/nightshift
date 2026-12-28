@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { chmod, cp, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -10,7 +10,7 @@ import { ASK_OWNER_SHIFT, PLAN_LACKS, PLAN_PLACES } from "../contracts/plans.js"
 import type { AskOwnerSettings, Decision, DecisionAnsweredBody, Plan, PlanAgentsResponse, AgentDefaults, AgentDefaultsResponse, RuleSettingsResponse, TemplatesResponse, WorktreeSettings } from "../contracts/plans.js";
 import type { ShiftsResponse } from "../contracts/shifts.js";
 import { SKILL_PATHS } from "../contracts/skills.js";
-import { fakeAgentPath, nsCommand, personEnv, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
+import { fakeAgentPath, nsCommand, personEnv, projectIdOf, registerProjects, removeFolder, shut, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 import { itemFiles, readList, writeList } from "./support/lists.js";
 
 const run = promisify(execFile);
@@ -269,15 +269,14 @@ describe("plans and decisions", () => {
     // Somebody else changed that Judge since it was read.
     const late = await call("POST", at, edits[0]);
     expect([late.status, ((await late.json()) as { error: string }).error]).toEqual([409, ERROR_CODES.planChanged]);
-    // Windows goes by the file's own right to be written, the others by its folder's.
+    // Nobody may add a file where the item is, so its new text cannot be written.
     const [item = ""] = await itemFiles(folder);
-    const [held, shut, open] = process.platform === "win32" ? [item, 0o444, 0o666] : [dirname(item), 0o500, 0o700];
-    await chmod(held, shut);
+    const open = await shut(dirname(item));
     try {
       const unsaved = await call("POST", at, { op: "competition", item: "aa11", pace: "together" });
       expect(await unsaved.json()).toEqual({ error: ERROR_CODES.planNotSaved });
     } finally {
-      await chmod(held, open);
+      await open();
     }
     expect(await readList(folder)).toBe(after);
   });

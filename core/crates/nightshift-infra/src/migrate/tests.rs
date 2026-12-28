@@ -649,7 +649,6 @@ fn links_open(tree: &BTreeMap<String, String>) {
 }
 
 /// `git` with `args` in `dir`.
-#[cfg(unix)]
 fn git(dir: &Path, args: &[&str]) {
     let out = Command::new("git")
         .arg("-C")
