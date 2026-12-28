@@ -1,0 +1,5 @@
+[user]
+	name = Nightshift Test
+	email = test@example.invalid
+[init]
+	defaultBranch = main

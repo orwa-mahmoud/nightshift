@@ -480,9 +480,7 @@ const POWERSHELL_LIST: &str = "PSModuleAnalysisCachePath";
 pub fn git_identity() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
-        let config = std::env::temp_dir().join(format!("ns-contract-gitconfig-{}", std::process::id()));
-        fs::write(&config, "[user]\n\tname = Nightshift Test\n\temail = test@example.invalid\n[init]\n\tdefaultBranch = main\n")
-            .expect("the test git config is written");
+        let config = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/gitconfig");
         std::env::set_var("GIT_CONFIG_GLOBAL", &config);
         std::env::set_var("GIT_CONFIG_NOSYSTEM", "1");
         // What a test computes in its own process reads local time as the fixtures do.
