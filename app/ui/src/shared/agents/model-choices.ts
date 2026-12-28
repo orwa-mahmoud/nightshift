@@ -55,9 +55,9 @@ export const CHOSEN_FLAGS = {
 } as const;
 type ChosenFlag = (typeof CHOSEN_FLAGS)[keyof typeof CHOSEN_FLAGS];
 
-/** Whether the agent itself no longer lists a model, by its id or its full name: one only the person wrote down, on an agent that lists its models, or one nobody lists. */
+/** Whether the agent itself no longer lists a model, by its id or its full name: one only the person wrote down, on an agent that lists its models, or one nobody lists. An agent that gave no list, as one that is signed out, dropped nothing. */
 export const isUnreported = (agent: AgentInfo, models: readonly AgentModel[], model: string): boolean => {
-  if (!agent.listsModels) return false;
+  if (!agent.listsModels || !models.some((listed) => listed.origin === ORIGINS.discovered)) return false;
   return modelNamed(models.filter((listed) => listed.origin !== ORIGINS.configured), model) === undefined;
 };
 
