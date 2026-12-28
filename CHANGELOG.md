@@ -3,6 +3,25 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.69.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.68.0...v0.69.0) (2026-12-28)
+
+
+### Features
+
+* carry an answer to the shift that goes on with its default ([521440f](https://github.com/orwa-mahmoud/nightshift/commit/521440fdbd045a9d4c48f0cdce63bac50d764043))
+* draw database changes as a clear diagram ([41c9251](https://github.com/orwa-mahmoud/nightshift/commit/41c925197346a2f08913121e5a581bbc5a328f0b))
+* keep the contract and each item of a punch list in files of their own ([5140977](https://github.com/orwa-mahmoud/nightshift/commit/5140977b7686abbc5ec99f1a93741056bd607f2b))
+* look at earlier work before planning proposes an approach ([80ff750](https://github.com/orwa-mahmoud/nightshift/commit/80ff750f586dc5be66fa7a43a5e1558407d708e0))
+* migrate earlier plans and shifts to a file for each item ([802e047](https://github.com/orwa-mahmoud/nightshift/commit/802e04743347c43e46054f6dba0d2a6e2bc73e7c))
+* name the lists a migration leaves to somebody, and how to finish them ([0466d1a](https://github.com/orwa-mahmoud/nightshift/commit/0466d1a62d3ea8a6162aa0aec7020bc3548127e4))
+* run core 0.10.0 ([#501](https://github.com/orwa-mahmoud/nightshift/issues/501)) ([738895a](https://github.com/orwa-mahmoud/nightshift/commit/738895a0020e6d6369ca2b111326d11bc45d9dd5))
+
+
+### Bug Fixes
+
+* hold only the conversation that works the shift ([1e5e560](https://github.com/orwa-mahmoud/nightshift/commit/1e5e56034fc9ce1956cbb11ef488773777f0b639))
+* open the app at the projects page from any folder ([633f82e](https://github.com/orwa-mahmoud/nightshift/commit/633f82e7f1db71b1770cc974a39a5d856724b2bb))
+
 ## [0.68.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.67.0...v0.68.0) (2026-12-26)
 
 
