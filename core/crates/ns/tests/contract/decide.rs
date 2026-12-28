@@ -63,11 +63,7 @@ fn tree(root: &Path) -> Vec<(String, String)> {
             if path.is_dir() {
                 stack.push(path);
             } else if !path.to_string_lossy().contains(".lock") {
-                let rel = path
-                    .strip_prefix(root)
-                    .expect("inside")
-                    .display()
-                    .to_string();
+                let rel = crate::support::fixture_path(path.strip_prefix(root).expect("inside"));
                 let text = std::fs::read_to_string(&path).unwrap_or_default();
                 let text = if rel.ends_with(".plan-id") {
                     crate::support::plan_identity_read_as_one(&text)
