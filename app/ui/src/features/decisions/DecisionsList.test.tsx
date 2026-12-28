@@ -318,6 +318,14 @@ describe("the decisions list", () => {
     expect(screen.queryByTestId("decision-view")).toBeNull();
   });
 
+  it("lists a decision filed open with its shift under every state and under that shift, not among the open ones", async () => {
+    stubFetch(serve([DECISION, IN_OLD_LIST]));
+    const waiting = open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
+    expect(await screen.findAllByTestId("decision-card")).toHaveLength(1);
+    await act(() => waiting.navigate("/decisions?state=all"));
+    await waitFor(() => { expect(screen.getAllByTestId("decision-card")).toHaveLength(2); });
+  });
+
   it("gives a decision in the list of an archived shift a file, and then takes its answer", async () => {
     let records: readonly Decision[] = [IN_OLD_LIST];
     const applied: boolean[] = [];
@@ -328,7 +336,7 @@ describe("the decisions list", () => {
       if (apply) records = [{ ...IN_OLD_LIST, path: "archive/2026-03-02-tidy-logs/inbox/decisions/keep-the-short-names-o3ld.md" }];
       return Response.json({ done: apply, able: true, atWork: [], moves: 0, settings: 0, links: 0, decisions: 1, said: "  decision  a (new)", project: PROJECTS.projects[0] });
     });
-    open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
+    open("/decisions?state=all", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
     const card = await screen.findByTestId("decision-card");
     expect(within(card).queryByRole("button", { name: "Approve" })).toBeNull();
     await userEvent.click(within(card).getByRole("button", { name: IN_OLD_LIST.title }));

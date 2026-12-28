@@ -21,7 +21,7 @@ import { ShiftLogView } from "@shared/records/ShiftLogView";
 import { SummaryCards } from "@shared/records/SummaryCards";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardTitle } from "@shared/table/CardTitle";
-import { lineCell, momentCell, NAME_WIDTH, wordsCell } from "@shared/table/cells";
+import { lineCell, momentCell, NAME_WIDTH, nameCell, wordsCell } from "@shared/table/cells";
 import { withKeys } from "@shared/ui/keys";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
@@ -81,7 +81,7 @@ const ReceiptCard = ({ projectId, shift, receipt, evidence }: Readonly<{ project
   return (
     <Stack gap={6} data-testid="receipt-row" {...{ [GUIDE_TARGET_ATTRIBUTE]: guideTarget(DESTINATION_KINDS.receipt, receipt.id) }}>
       <Group justify="space-between" wrap="nowrap" align="flex-start">
-        <CardTitle size="sm" fw={500} lineClamp={2}>
+        <CardTitle size="sm" fw={500}>
           <InlineText text={labelOf(shift, receipt)} />
         </CardTitle>
         {item !== undefined && <ItemStanding projectId={projectId} item={item} draft={undefined} working={working} />}
@@ -135,7 +135,7 @@ export const ReceiptList = ({ shift, projectId, work, cast, pace, layout, onLayo
   };
   const columns = useMemo<ColumnInput<ReceiptLink>[]>(
     () => [
-      { key: "item", header: t("listColumns.item"), sortable: true, sortValue: (receipt) => rows.indexOf(receipt), accessor: wordsCell((receipt: ReceiptLink) => labelOf(shift, receipt), NAME_WIDTH) },
+      { key: "item", header: t("listColumns.item"), sortable: true, sortValue: (receipt) => rows.indexOf(receipt), accessor: nameCell((receipt: ReceiptLink) => labelOf(shift, receipt)) },
       { key: "state", header: t("listColumns.state"), sortable: true, sortValue: stateOf, accessor: lineCell(stateOf) },
       { key: "agent", header: t("listColumns.agent"), sortable: true, sortValue: (receipt) => receipt.agent ?? null, accessor: lineCell((receipt: ReceiptLink) => receipt.agent ?? missing) },
       { key: "started", header: t("listColumns.started"), sortable: true, sortValue: (receipt) => receipt.startedAt ?? null, accessor: momentCell((receipt: ReceiptLink) => (receipt.startedAt === undefined ? missing : format.dateTime(receipt.startedAt))) },
@@ -297,7 +297,7 @@ export const Snags = ({ projectId, shift, only, onOpenItem, layout, onLayout }: 
   const shared = useListColumns();
   const columns = useMemo<ColumnInput<SnagEntry>[]>(
     () => [
-      { key: "finding", header: shared.name, sortable: true, sortValue: (entry) => entry.title, accessor: wordsCell((entry: SnagEntry) => entry.title, NAME_WIDTH) },
+      { key: "finding", header: shared.name, sortable: true, sortValue: (entry) => entry.title, accessor: nameCell((entry: SnagEntry) => entry.title) },
       { key: "evidence", header: t("listColumns.evidence"), sortable: true, sortValue: (entry) => entry.evidence || null, accessor: evidenceCell(links) },
       { key: "settled", header: t("listColumns.settled"), sortable: true, sortValue: (entry) => entry.disposition ?? null, accessor: wordsCell((entry: SnagEntry) => entry.disposition ?? t("findingCard.open"), 160) },
       shared.created({ at: (entry) => entry.day, cell: lineCell((entry: SnagEntry) => (entry.day === "" ? "" : format.calendarDate(entry.day))) }),

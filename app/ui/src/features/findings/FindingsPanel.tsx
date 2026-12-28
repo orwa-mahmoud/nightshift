@@ -16,7 +16,7 @@ import { recordLinks } from "@shared/records/paths";
 import type { RecordEntry } from "@shared/records/RecordReader";
 import { READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
 import { CatalogTable } from "@shared/table/CatalogTable";
-import { lineCell, wordsCell } from "@shared/table/cells";
+import { lineCell, nameCell, wordsCell } from "@shared/table/cells";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { IconCheck, IconClockPause, IconBug } from "@tabler/icons-react";
@@ -28,7 +28,7 @@ import { CloseDialog } from "./CloseDialog";
 import { FINDING_ACTIONS } from "./FindingActions";
 import { FindingButtons, FindingCard, FindingPlace } from "./FindingCard";
 
-const titleCell = wordsCell((finding: OpenFinding) => finding.title, 240);
+const titleCell = nameCell((finding: OpenFinding) => finding.title, 240);
 const evidenceCell = wordsCell((finding: OpenFinding) => finding.evidence);
 const placeCell = (projectId: string) => (finding: OpenFinding) => <FindingPlace projectId={projectId} finding={finding} />;
 

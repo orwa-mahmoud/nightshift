@@ -240,7 +240,7 @@ const ArchiveCard = ({ row, look }: Readonly<{ row: ArchiveRow; look: CardLook }
   return (
     <Stack gap="xs" data-testid="archive-entry">
       <Group justify="space-between" wrap="nowrap" align="flex-start">
-        <CardTitle fw={600} lineClamp={2}>
+        <CardTitle fw={600}>
           <InlineText text={row.title} />
         </CardTitle>
         <Details row={row} summary={look.summary} />

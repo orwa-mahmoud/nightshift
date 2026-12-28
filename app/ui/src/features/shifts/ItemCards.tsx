@@ -8,7 +8,7 @@ import { useFormat } from "@shared/format";
 import { InlineText } from "@shared/markdown/InlineText";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardTitle } from "@shared/table/CardTitle";
-import { lineCell, momentCell, NAME_WIDTH, wordsCell } from "@shared/table/cells";
+import { lineCell, momentCell, nameCell } from "@shared/table/cells";
 import { StateView } from "@shared/ui/StateView";
 import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -22,6 +22,10 @@ import { ItemStanding, standingColour } from "./ItemStanding";
 import type { ListView } from "./list-view";
 import { movedItems } from "./moved-work";
 import classes from "./shift.module.css";
+
+/** The least room who worked an item takes, and what it used, in pixels: each goes on over a second line rather than widen the table. */
+const WHO_WIDTH = 110;
+const USAGE_WIDTH = 60;
 
 /** One agent on an item, as a small chip in its model's colour. */
 const Chip = ({ label, colour }: Readonly<{ label: string; colour: string }>) => (
@@ -110,7 +114,7 @@ export const ItemCards = ({ projectId, shift, work, cast, timeline, pace, layout
   const columns = useMemo<ColumnInput<ItemRow>[]>(
     () => [
       { key: "number", header: t("listColumns.number"), sortable: true, sortValue: (row) => row.item.number, accessor: (row) => String(row.item.number) },
-      { key: "title", header: name, sortable: true, sortValue: (row) => row.item.title, accessor: wordsCell((row: ItemRow) => row.item.title, NAME_WIDTH) },
+      { key: "title", header: name, sortable: true, sortValue: (row) => row.item.title, accessor: nameCell((row: ItemRow) => row.item.title) },
       {
         key: "state",
         header: t("columns.state"),
@@ -118,7 +122,7 @@ export const ItemCards = ({ projectId, shift, work, cast, timeline, pace, layout
         sortValue: (row) => row.item.state,
         accessor: standingCell(projectId),
       },
-      { key: "who", header: t("listColumns.who"), sortable: true, sortValue: (row) => row.who || null, accessor: lineCell((row: ItemRow) => row.who) },
+      { key: "who", header: t("listColumns.who"), sortable: true, sortValue: (row) => row.who || null, accessor: nameCell((row: ItemRow) => row.who, WHO_WIDTH) },
       { key: "started", header: t("listColumns.started"), sortable: true, sortValue: (row) => row.startedAt ?? null, accessor: momentCell((row: ItemRow) => (row.startedAt === undefined ? "" : format.dateTime(row.startedAt))) },
       { key: "ended", header: t("listColumns.ended"), sortable: true, sortValue: (row) => row.endedAt ?? null, accessor: momentCell((row: ItemRow) => (row.endedAt === undefined ? "" : format.dateTime(row.endedAt))) },
       {
@@ -129,7 +133,7 @@ export const ItemCards = ({ projectId, shift, work, cast, timeline, pace, layout
         sortValue: (row) => row.seconds ?? null,
         accessor: lineCell((row: ItemRow) => row.time),
       },
-      { key: "usage", align: "end", header: t("listColumns.usage"), sortable: true, sortValue: (row) => row.tokens ?? null, accessor: lineCell((row: ItemRow) => (row.tokens === undefined ? "" : t("receiptCard.usage", { tokens: format.compact(row.tokens) }))) },
+      { key: "usage", align: "end", header: t("listColumns.usage"), sortable: true, sortValue: (row) => row.tokens ?? null, accessor: nameCell((row: ItemRow) => (row.tokens === undefined ? "" : t("receiptCard.usage", { tokens: format.compact(row.tokens) })), USAGE_WIDTH) },
     ],
     [format, projectId, t],
   );

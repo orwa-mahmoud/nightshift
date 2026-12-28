@@ -2,28 +2,21 @@ import type { ColumnInput } from "@adapttable/mantine";
 import type { LabelsResponse } from "@contracts/drafts";
 import { DECISION_STATES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
-import { Group, Text } from "@mantine/core";
+import { Group } from "@mantine/core";
 import { DecisionStateBadge, FullView, type OpensDecision, QuickAnswers } from "@shared/decisions/DecisionCard";
 import { DecisionLabels } from "@shared/decisions/DecisionLabels";
 import { itemWords, type ProjectDecision } from "@shared/decisions/answer";
 import { useFormat } from "@shared/format";
-import { momentCell, wordsCell } from "@shared/table/cells";
+import { momentCell, nameCell, wordsCell } from "@shared/table/cells";
 import { useWho } from "@shared/who";
 import { useTranslation } from "react-i18next";
 import { SORT_COLUMNS, type sortValuesOf } from "./decision-order";
 import type { DecisionFilters, Sort } from "./filters";
 
-/** A record's own words in a cell: two lines of them, the rest on hover. */
-const Words = ({ text }: Readonly<{ text: string }>) => (
-  <Text size="sm" lineClamp={2} miw={130} title={text}>
-    {text}
-  </Text>
-);
-
-const titleCell = wordsCell((decision: ProjectDecision) => decision.title, 220);
+const titleCell = nameCell((decision: ProjectDecision) => decision.title, 220);
 const answerCell = wordsCell((decision: ProjectDecision) => decision.answer);
-const shiftCell = (decision: ProjectDecision) => <Words text={decision.shift} />;
-const itemCell = (decision: ProjectDecision) => <Words text={itemWords(decision)} />;
+const shiftCell = nameCell((decision: ProjectDecision) => decision.shift, 130);
+const itemCell = nameCell((decision: ProjectDecision) => itemWords(decision), 130);
 
 const stateCell = (decision: ProjectDecision) => <DecisionStateBadge decision={decision} />;
 const labelsCell = (labelsOf: (projectId: string) => LabelsResponse) => (decision: ProjectDecision) => <DecisionLabels decision={decision} labels={labelsOf(decision.projectId)} />;

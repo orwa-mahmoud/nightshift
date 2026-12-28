@@ -62,6 +62,7 @@ export const QUERY_KEYS = {
   projectComputerUse: (projectId: string) => ["history", projectId, "computer-use"] as const,
   health: ["health"],
   leftWorktrees: (projectId: string) => ["health", "worktrees", projectId] as const,
+  running: (projectId: string) => ["running", projectId] as const,
   projectHealth: (projectId: string) => ["health", projectId] as const,
   projectStorage: (projectId: string) => ["health", projectId, "storage"] as const,
   problemReport: (projectId: string, problem: object) => ["problem-report", projectId, problem] as const,
@@ -74,12 +75,15 @@ export const QUERY_KEYS = {
   catalogs: (place: string) => ["catalogs", place] as const,
   catalogEntry: (place: string, catalog: string, key: string) => ["catalogs", place, catalog, key] as const,
   catalogFolders: (projectId: string, catalog: string) => ["catalogs", "folders", projectId, catalog] as const,
+  /** Under the catalogs, so a change to any catalog looks for the projects' own entries again. */
+  projectEntries: ["catalogs", "project-entries"] as const,
   /** Under the catalogs, so a change to any catalog reads again which profile each project uses. */
   profileUses: ["catalogs", "profile-uses"] as const,
   /** Under the catalogs, so a copy or a deletion reads it again. */
   profileReach: (projectId: string, profile: string) => ["catalogs", "profile-reach", projectId, profile] as const,
   usage: ["usage"],
   schedules: ["schedules"],
+  worktreeChecks: (projectId: string, shiftId: string) => ["worktree-checks", projectId, shiftId] as const,
   shiftDiff: (projectId: string, shiftId: string) => ["shifts", projectId, shiftId, "diff"] as const,
   timeline: (projectId: string, shiftId: string) => ["shifts", projectId, shiftId, "timeline"] as const,
   computerUse: (projectId: string, shiftId: string) => ["shifts", projectId, shiftId, "computer-use"] as const,
@@ -138,6 +142,8 @@ export const NAMESPACES = {
 export const LAYOUT = {
   /** Below this width the dock stays at the bottom. */
   phoneMaxWidth: 600,
+  /** Up to this width every list shows its cards; past it, one whose table does not fit does. */
+  cardsMaxWidth: 768,
   /** The pointer this close to the edge brings an auto-hidden dock back. */
   revealEdgePx: 8,
   /** The grip has to travel this far before a press becomes a drag, so a click leaves the dock in place. */

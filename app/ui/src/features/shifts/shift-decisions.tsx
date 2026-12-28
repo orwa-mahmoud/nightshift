@@ -16,7 +16,7 @@ import { priorityRank, useLabels } from "@shared/labels/use-labels";
 import { InlineText } from "@shared/markdown/InlineText";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardGrid, ListCard } from "@shared/table/CardTitle";
-import { momentCell, NAME_WIDTH, wordsCell } from "@shared/table/cells";
+import { momentCell, nameCell, wordsCell } from "@shared/table/cells";
 import { Section } from "@shared/ui/Section";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
@@ -170,7 +170,7 @@ export const ShiftDecisionCards = ({ projectId, found, only, empty, onOpen, onFu
         header: shared.name,
         sortable: true,
         sortValue: (row) => (row.kind === "decision" ? row.decision.title : (row.title ?? null)),
-        accessor: (row) => (row.kind === "decision" ? wordsCell((one: DecisionRow) => (one.kind === "decision" ? one.decision.title : (one.title ?? "")), NAME_WIDTH)(row) : (row.title ?? t("floor.decision"))),
+        accessor: (row) => (row.kind === "decision" ? nameCell((one: DecisionRow) => (one.kind === "decision" ? one.decision.title : (one.title ?? "")))(row) : (row.title ?? t("floor.decision"))),
       },
       {
         key: "state",
@@ -185,7 +185,7 @@ export const ShiftDecisionCards = ({ projectId, found, only, empty, onOpen, onFu
         header: tDecisions("columns.item"),
         sortable: true,
         sortValue: (row) => (row.kind === "decision" ? itemWords(row.decision) || null : null),
-        accessor: wordsCell((row: DecisionRow) => (row.kind === "decision" ? itemWords(row.decision) : "")),
+        accessor: nameCell((row: DecisionRow) => (row.kind === "decision" ? itemWords(row.decision) : "")),
       },
       shared.created({ at: (row) => (row.kind === "decision" ? row.decision.created : null) }),
       {

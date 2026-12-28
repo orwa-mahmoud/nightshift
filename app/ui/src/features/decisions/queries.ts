@@ -56,7 +56,12 @@ export const useDecisionsOf = (projectId: string | undefined, query: string) => 
 export const useWaitingDecisions = (): number => useDecisionsOf(undefined, OPEN_QUERY).decisions.filter((decision) => !decision.archived).length;
 
 /** The requested project's decisions that the filters ask for, or every ready project's. */
-export const useProjectDecisions = (projectId: string | undefined, filters: DecisionFilters) => useDecisionsOf(projectId, decisionQuery(filters));
+export const useProjectDecisions = (projectId: string | undefined, filters: DecisionFilters) => {
+  const listed = useDecisionsOf(projectId, decisionQuery(filters));
+  // One filed open with its shift waits for nobody: it is listed under that shift, and among every state.
+  const waiting = filters.state === DECISION_STATES.open && filters.shift === "";
+  return waiting ? { ...listed, decisions: listed.decisions.filter((decision) => !decision.archived) } : listed;
+};
 
 /** Every decision as its record stands now, in one project or, with none named, in all of them: what an action works from on any page. */
 export const readDecisions = async (client: QueryClient, projectId: string): Promise<ProjectDecision[]> => {
