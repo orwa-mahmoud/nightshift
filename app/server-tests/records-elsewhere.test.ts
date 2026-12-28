@@ -16,7 +16,7 @@ import type { ProjectRecords, ProjectsResponse, ProjectSummary, RecordsResponse,
 import { PROJECT_PATHS } from "../contracts/projects.js";
 import type { ShiftDetail, ShiftsResponse } from "../contracts/shifts.js";
 import { SHIFT_PATHS } from "../contracts/shifts.js";
-import { call, fakeAgentPath, followed, nextEvent, pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, WATCH_START_MS, type RunningServer } from "./support/server.js";
+import { call, fakeAgentPath, followed, heardOnceWritten, nextEvent, pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
 const RECEIPT = "shifts/tidy-logs/receipts/01-drop-empty-log-lines-t1dy.md";
@@ -292,9 +292,12 @@ describe("the folder a project keeps its records in, from the app", () => {
     await start();
     expect((await listed()).state).toBe("records-gone");
     const heard = await nextEvent(app, (event) => event.type === EVENT_TYPES.projectsChanged);
-    await new Promise((resolve) => setTimeout(resolve, WATCH_START_MS));
-    await rename(aside, kept);
-    await heard.event;
+    let isBack = false;
+    await heardOnceWritten(heard.event, async () => {
+      if (isBack) await rename(kept, aside);
+      await rename(aside, kept);
+      isBack = true;
+    });
     heard.close();
     expect((await listed()).state).toBe("ready");
   });
