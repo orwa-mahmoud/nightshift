@@ -1,25 +1,51 @@
 import { ACTION_KINDS } from "@contracts/catalog";
-import { type MigrateRequest, type MigrateResponse, PROJECT_PATHS, type ProjectSummary } from "@contracts/projects";
+import { type MigrateRequest, type MigrateResponse, PROJECT_PATHS, type ProjectSummary, type ShiftAtWork, type StopToMigrateRequest } from "@contracts/projects";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { leftToRight } from "@core/direction";
-import { Alert, Button, Code, List, Stack, Text } from "@mantine/core";
+import { SECOND_MS } from "@core/time";
+import { Alert, Button, Code, Group, List, Stack, Text } from "@mantine/core";
 import { sendJson } from "@shared/api/client";
+import { textArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { useProjectNames } from "@shared/project-names";
+import { ConfirmButton } from "@shared/ui/ConfirmButton";
 import { Dialog } from "@shared/ui/Dialog";
 import { DialogFooter } from "@shared/ui/DialogFooter";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { recordsRefused } from "./records";
 
 const migrateProject = (request: MigrateRequest) => sendJson<MigrateResponse>(PROJECT_PATHS.migrate, "POST", request);
 
+/** How often the window looks again while something stands in the way of migrating. */
+const BLOCKED_EVERY_MS = 3 * SECOND_MS;
+
+const stopToMigrate = (request: StopToMigrateRequest) => sendJson<MigrateResponse>(PROJECT_PATHS.stopToMigrate, "POST", request);
+
+/** One shift that stands in the way, with the button that stops it; or that it is stopping. */
+const AtWork = ({ one: { shift, stopping }, stopKey }: Readonly<{ one: ShiftAtWork; /** The action that stops it. */ stopKey: string }>) => {
+  const { t } = useTranslation(NAMESPACES.projects);
+  const { call, busy, error } = useClick();
+  const name = leftToRight(shift);
+  const isNamed = shift !== "";
+  const standing = stopping ? "stopping" : "atWork";
+  return (
+    <Stack gap="xs">
+      <Group justify="space-between" wrap="wrap">
+        <Text size="sm" flex="1 1 16rem">{isNamed ? t(`migrate.${standing}`, { name }) : t(`migrate.${standing}Unnamed`)}</Text>
+        {!stopping && <ConfirmButton size="compact-sm" variant="light" loading={busy !== null} label={t("migrate.stop")} title={isNamed ? t("migrate.stopTitle", { name }) : t("migrate.stopTitleUnnamed")} body={t("migrate.stopBody")} onConfirm={() => { call(stopKey, { shift }); }} />}
+      </Group>
+      {error !== null && <StateView state={{ kind: "failed", message: error }} />}
+    </Stack>
+  );
+};
+
 /** What migrating changes, counted, with the command's own list to open; or what stands in its way. */
-const Preview = ({ preview }: Readonly<{ preview: MigrateResponse }>) => {
+const Preview = ({ preview, stopKey }: Readonly<{ preview: MigrateResponse; /** The action that stops a shift in the way. */ stopKey: string }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
   const [listed, setListed] = useState(false);
   const counts = (["moves", "lists", "settings", "links", "decisions"] as const).filter((kind) => preview[kind] > 0);
@@ -27,7 +53,7 @@ const Preview = ({ preview }: Readonly<{ preview: MigrateResponse }>) => {
     <Stack gap="sm">
       {preview.atWork.length > 0 && (
         <Alert color="orange" variant="light" data-testid="migrate-at-work">
-          {preview.atWork.map((name) => <Text key={name} size="sm">{name === "" ? t("migrate.atWorkUnnamed") : t("migrate.atWork", { name: leftToRight(name) })}</Text>)}
+          <Stack gap="sm">{preview.atWork.map((one) => <AtWork key={one.shift} one={one} stopKey={stopKey} />)}</Stack>
         </Alert>
       )}
       {preview.able && (
@@ -61,7 +87,41 @@ export const MigrateRecords = ({ project, description, onDone }: Readonly<Props>
   const name = useProjectNames().get(project.id) ?? project.name;
   const { click, busy, error } = useClick();
   const [asking, setAsking] = useState(false);
-  const preview = useQuery({ queryKey: [...QUERY_KEYS.projects, "migrate", project.id], queryFn: () => migrateProject({ projectId: project.id, apply: false }), enabled: asking, gcTime: 0, staleTime: 0 });
+  const [checking, setChecking] = useState(false);
+  const queryClient = useQueryClient();
+  const stopKey = `${key}.stopShift`;
+  const queryKey = [...QUERY_KEYS.projects, "migrate", project.id];
+  const preview = useQuery({
+    queryKey,
+    queryFn: () => migrateProject({ projectId: project.id, apply: false }),
+    enabled: asking,
+    gcTime: 0,
+    staleTime: 0,
+    // A shift stopped elsewhere, or one that has left, makes way without a click.
+    refetchInterval: ({ state }) => (state.data?.able === false ? BLOCKED_EVERY_MS : false),
+  });
+  const again = () => {
+    setChecking(true);
+    void preview.refetch().finally(() => { setChecking(false); });
+  };
+  useAction(
+    () => ({
+      descriptor: {
+        key: stopKey,
+        kind: ACTION_KINDS.destructive,
+        description: `Stop a shift at work in the project ${project.name}, so that the project can be migrated. Its unfinished items stay open, and it can be resumed after the migration.`,
+        on: { projectId: project.id },
+        arguments: { type: "object", properties: { shift: { type: "string", description: "The shift's name, as the window gives it." } }, required: ["shift"], additionalProperties: false },
+      },
+      isAvailable: () => asking,
+      run: async (args) => {
+        const answer = await stopToMigrate({ projectId: project.id, shift: textArgument(args.shift) });
+        queryClient.setQueryData(queryKey, answer);
+        return { atWork: answer.atWork };
+      },
+    }),
+    [stopKey, project.id, project.name, asking],
+  );
   useAction(
     () => ({
       descriptor: {
@@ -86,10 +146,10 @@ export const MigrateRecords = ({ project, description, onDone }: Readonly<Props>
       <Dialog opened={asking} onClose={() => { setAsking(false); }} title={t("migrate.title", { name })} size="lg">
         <Stack gap="md">
           <QueryState isPending={preview.isPending} error={preview.error} hasData={preview.data !== undefined} onRetry={() => void preview.refetch()}>
-            {preview.data !== undefined && <Preview preview={preview.data} />}
+            {preview.data !== undefined && <Preview preview={preview.data} stopKey={stopKey} />}
           </QueryState>
           <DialogFooter note={error !== null && <StateView state={{ kind: "failed", message: error }} />}>
-            {preview.data?.able === false && <Button variant="default" loading={preview.isFetching} onClick={() => void preview.refetch()}>{t("migrate.again")}</Button>}
+            {preview.data?.able === false && <Button variant="default" loading={checking} onClick={again}>{t("migrate.again")}</Button>}
             <Button variant="default" onClick={() => { setAsking(false); }}>{t("migrate.notNow")}</Button>
             <Button loading={busy !== null} disabled={preview.data?.able !== true} onClick={() => { void click(key, {}).then((ran) => { if (!ran) void preview.refetch(); }); }}>{t("migrate.label")}</Button>
           </DialogFooter>

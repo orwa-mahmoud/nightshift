@@ -79,6 +79,8 @@ export const PROJECT_PATHS = {
   setup: "/api/projects/setup",
   /** POST a `MigrateRequest`: preview the migration of a project's records, or do it, by `ns migrate-state`. */
   migrate: "/api/projects/migrate",
+  /** POST a `StopToMigrateRequest`: stop a shift that stands in the way of a migration, as `ns stop-shift` does. Answers a `MigrateResponse`, what migrating comes to now. */
+  stopToMigrate: "/api/projects/migrate/stop-shift",
   /** POST a `RecordsRequest`: preview a change of a project's records folder, or do it. */
   records: "/api/projects/records",
   /** POST an `AcceptLinkRequest`: accept the project's own link that leads outside it. Only the person's own click does. */
@@ -167,14 +169,28 @@ export interface MigrateRequest {
   readonly apply: boolean;
 }
 
+export interface StopToMigrateRequest {
+  readonly projectId: string;
+  /** The name of a `ShiftAtWork`. */
+  readonly shift: string;
+}
+
+/** A shift that works in a project's records now. */
+export interface ShiftAtWork {
+  /** Its name; empty for the one shift an early version kept. */
+  readonly shift: string;
+  /** It was told to stop, and whoever works on it has not left yet. */
+  readonly stopping: boolean;
+}
+
 /** What migrating a project's records changes, or changed. */
 export interface MigrateResponse {
   /** The project's records are at their current places. */
   readonly done: boolean;
   /** Nothing stands in the way of migrating. */
   readonly able: boolean;
-  /** The shifts at work, which have to be stopped first; an empty name is the one shift an early version kept. */
-  readonly atWork: readonly string[];
+  /** The shifts at work, which have to be stopped first. */
+  readonly atWork: readonly ShiftAtWork[];
   readonly moves: number;
   /** The punch lists kept in one file that become a contract and a file for each item. */
   readonly lists: number;

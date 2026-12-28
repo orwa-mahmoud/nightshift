@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { PROJECT_PATHS } from "@contracts/projects";
 import { leftToRight } from "@core/direction";
 import { PROJECTS_LIST_PATH } from "@shared/project-tabs";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -16,8 +17,9 @@ describe("a project an earlier version set up", () => {
     const asked: string[] = [];
     const project = { id: "p1", name: "Harbor", path: "/work/harbor", state: "older" };
     const sent: unknown[] = [];
-    let atWork = ["night"];
+    let atWork = [{ shift: "night", stopping: false }];
     stubFetch(({ url, method, body }) => {
+      if (url === PROJECT_PATHS.stopToMigrate) atWork = [{ shift: "night", stopping: true }];
       asked.push(url);
       if (method !== "POST") return Response.json({ listPath: "/l", projects: [project] });
       sent.push(body);
@@ -29,11 +31,17 @@ describe("a project an earlier version set up", () => {
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByTestId("migrate-at-work")).toHaveTextContent(`The shift ${leftToRight("night")} is at work.`);
     expect(within(dialog).getByRole("button", { name: "Migrate" })).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Stop the shift" }));
+    const question = await screen.findByRole("dialog", { name: /Stop the shift .*night/u });
+    fireEvent.click(within(question).getByRole("button", { name: "Stop the shift" }));
+    await waitFor(() => { expect(within(dialog).getByTestId("migrate-at-work")).toHaveTextContent("is stopping"); });
+    expect(within(dialog).getByRole("button", { name: "Migrate" })).toBeDisabled();
+    // The agent leaves, and the window sees it without a click.
     atWork = [];
-    fireEvent.click(within(dialog).getByRole("button", { name: "Check again" }));
-    expect(await within(dialog).findByText("Records that move to their new places: 12")).toBeInTheDocument();
+    expect(await within(dialog).findByText("Records that move to their new places: 12", {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Migrate" })).toBeEnabled();
     expect(within(dialog).queryByText(/Settings that take/)).toBeNull();
-    expect(sent).toEqual([{ projectId: "p1", apply: false }, { projectId: "p1", apply: false }]);
+    expect(sent).toEqual([{ projectId: "p1", apply: false }, { projectId: "p1", shift: "night" }, { projectId: "p1", apply: false }]);
     expect(asked.filter((url) => url.startsWith("/api/projects/p1"))).toEqual([]);
   });
 });

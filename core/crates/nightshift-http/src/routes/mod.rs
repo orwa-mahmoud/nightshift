@@ -238,11 +238,30 @@ fn migrate_project(body: &[u8]) -> Answer {
     }
     let apply = serde_json::from_slice::<Value>(body)
         .is_ok_and(|v| v.get("apply").and_then(Value::as_bool) == Some(true));
-    match projects::migrate(&id, apply) {
+    migrated(projects::migrate(&id, apply))
+}
+
+/// Stop a shift that stands in the way of migrating a project's records.
+fn stop_to_migrate(body: &[u8]) -> Answer {
+    let fields = text_field(body, "projectId")
+        .and_then(|id| text_field(body, "shift").map(|shift| (id, shift)));
+    let (id, shift) = match fields {
+        Ok(f) => f,
+        Err(a) => return a,
+    };
+    if let Some(a) = needs_plugin() {
+        return a;
+    }
+    migrated(projects::stop_to_migrate(&id, &shift))
+}
+
+/// The answer that says what migrating a project's records came to, or would.
+fn migrated(came_to: Result<projects::Migrated, String>) -> Answer {
+    match came_to {
         Ok(m) => Answer::json(
             status("ok"),
             &json!({
-                "done": m.done, "able": m.able, "atWork": m.at_work, "moves": m.moves,
+                "done": m.done, "able": m.able, "atWork": m.at_work.iter().map(|one| json!({ "shift": one.shift, "stopping": one.stopping })).collect::<Vec<_>>(), "moves": m.moves,
                 "lists": m.lists, "settings": m.settings, "links": m.links, "decisions": m.decisions, "said": m.said,
                 "project": summary_json(&m.project),
             }),
@@ -487,6 +506,7 @@ fn answered(shared: &Shared, call: &Call) -> Answer {
         ("POST", p) if p == value("PROJECT_PATHS", "remove") => remove_project(body),
         ("POST", p) if p == value("PROJECT_PATHS", "setup") => setup_project(body),
         ("POST", p) if p == value("PROJECT_PATHS", "migrate") => migrate_project(body),
+        ("POST", p) if p == value("PROJECT_PATHS", "stopToMigrate") => stop_to_migrate(body),
         ("POST", p) if p == value("PROJECT_PATHS", "records") => change_records(body),
         ("POST", p) if p == value("PROJECT_PATHS", "acceptLink") => accept_link(call),
         ("GET", p) if p == value("SETTINGS_PATHS", "settings") => {

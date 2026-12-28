@@ -528,13 +528,16 @@ pub fn resume(project: &Path, shift: &Shift, request: Resume) -> Result<Started,
     )
 }
 
-/// Stop `shift`.
+/// Stop `shift`; an empty name is the one shift an early version kept.
 ///
 /// # Errors
 /// No plugin, or the verb refused.
 pub fn stop(project: &Path, shift: &str, reason: Option<&str>) -> Result<(), VerbError> {
     let path = project.to_string_lossy();
-    let mut a = args(&["stop-shift", "--project", &path, "--shift", shift]);
+    let mut a = args(&["stop-shift", "--project", &path]);
+    if !shift.is_empty() {
+        a.extend(args(&["--shift", shift]));
+    }
     if let Some(r) = reason {
         a.extend(["--reason".to_owned(), r.to_owned()]);
     }
