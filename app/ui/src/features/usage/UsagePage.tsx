@@ -3,23 +3,22 @@ import { NAMESPACES } from "@core/constants";
 import { dayKey } from "@core/format";
 import { MINUTE_MS } from "@core/time";
 import { Group, Stack, Text } from "@mantine/core";
-import { useFormat } from "@shared/format";
 import { useProjectNames } from "@shared/project-names";
 import { projectTabPath } from "@shared/project-tabs";
 import { useNow } from "@shared/hooks/use-now";
 import { useViewParam } from "@shared/hooks/use-view-param";
 import { InPageBar, PageHeading } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
-import { StatTile, StatTiles } from "@shared/ui/StatTile";
 import { StateView } from "@shared/ui/StateView";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
-import { IconArrowUpRight, IconClock, IconPlayerPause, IconSparkles, IconStack2, IconUsers, IconChartBar } from "@tabler/icons-react";
+import { IconChartBar, IconSparkles, IconStack2, IconUsers } from "@tabler/icons-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useUsage } from "./api";
 import { UsageBoard } from "./UsageBoard";
 import { modelChoices, PERIODS, periodBounds } from "./usage-filter";
 import { UsageFilters, useUsageFilterState } from "./UsageFilters";
+import { UsageTiles } from "./UsageTiles";
 import { byWorkingTime, modelEntries, type UsageEntry } from "./usage-views";
 
 const VIEWS = { projects: "projects", models: "models", teammates: "teammates" } as const;
@@ -65,7 +64,6 @@ const useFilteredUsage = () => {
 /** Usage across every project: the totals, then one view at a time by project, model or teammate, for the period, project, teammate and model chosen. */
 export const UsagePage = () => {
   const { t } = useTranslation(NAMESPACES.usage);
-  const format = useFormat();
   const { filter, choices, projects, teammates: people, unfiltered, noDays, reversed, usage } = useFilteredUsage();
   const projectNames = useProjectNames();
   const data = usage.data;
@@ -88,12 +86,7 @@ export const UsagePage = () => {
           {data !== undefined && unfiltered && entries.length === 0 && <StateView state={{ kind: "empty", icon: IconChartBar, title: t("nothingYetTitle"), message: t("nothingYet") }} />}
           {data !== undefined && !(unfiltered && entries.length === 0) && (
             <Stack gap="lg" style={{ opacity: usage.isPlaceholderData ? 0.6 : 1, transition: "opacity 120ms ease" }}>
-              <StatTiles>
-                <StatTile icon={<IconClock size={14} />} label={t("tiles.working")} value={format.duration(data.total.workingSeconds)} note={t("tiles.workingNote")} />
-                <StatTile icon={<IconPlayerPause size={14} />} label={t("tiles.paused")} value={format.duration(data.total.pausedSeconds)} note={t("tiles.pausedNote")} />
-                <StatTile icon={<IconArrowUpRight size={14} />} label={t("tiles.input")} value={format.compact(data.total.input)} note={t("tiles.inputNote")} />
-                <StatTile icon={<IconSparkles size={14} />} label={t("tiles.output")} value={format.compact(data.total.output)} note={t("tiles.outputNote")} />
-              </StatTiles>
+              <UsageTiles total={data.total} />
               {entries.length === 0 ? (
                 <StateView state={{ kind: "empty", message: t("filters.empty") }} />
               ) : (

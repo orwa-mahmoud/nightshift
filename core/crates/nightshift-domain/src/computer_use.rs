@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-use crate::bytes::size;
+use crate::bytes::{self, size};
 
 /// The most samples a record holds.
 pub const MOST_SAMPLES: usize = 720;
@@ -21,7 +21,7 @@ const ABSENT: &str = "-";
 /// The figures of one moment, or the highest of many; each absent when it could not be read.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Figures {
-    /// The resident memory of the shift's processes, in bytes.
+    /// The memory the shift's processes hold, in bytes.
     pub memory: Option<u64>,
     /// The processor time they used for the time that passed, in hundredths of a core.
     pub processor: Option<u32>,
@@ -70,7 +70,7 @@ impl std::fmt::Display for Figures {
         write!(
             f,
             "memory {}, processor {}, disk {}, agents {}",
-            told(self.memory.map(size)),
+            told(self.memory.map(bytes::memory)),
             cores_told(self.processor),
             told(self.disk.map(size)),
             told(self.agents.map(|agents| agents.to_string())),
@@ -87,6 +87,8 @@ pub struct Together {
     /// In hundredths of a core.
     pub processor: Option<u32>,
     pub agents: Option<u32>,
+    /// One of them counts memory that programs share in each of them, so they take less than this.
+    pub memory_at_most: bool,
 }
 
 impl Together {
@@ -103,7 +105,14 @@ impl std::fmt::Display for Together {
         write!(
             f,
             "memory {}, processor {}, agents {}",
-            told(self.memory.map(size)),
+            told(self.memory.map(|memory| {
+                let amount = bytes::memory(memory);
+                if self.memory_at_most {
+                    format!("at most {amount}")
+                } else {
+                    amount
+                }
+            })),
             cores_told(self.processor),
             told(self.agents.map(|agents| agents.to_string())),
         )
@@ -112,15 +121,18 @@ impl std::fmt::Display for Together {
 
 /// The figures of `each` running shift added together, one absent when nothing tells what it uses
 /// now. A figure that one of them lacks is absent, since the sum would leave that shift out. `None`
-/// when nothing tells it of any.
+/// when nothing tells it of any. `shared_in_each` says that one of them counts memory programs share
+/// in each of them.
 #[must_use]
-pub fn together(each: &[Option<Figures>]) -> Option<Together> {
+pub fn together(each: &[Option<Figures>], shared_in_each: bool) -> Option<Together> {
     if each.iter().all(Option::is_none) {
         return None;
     }
     let all: Vec<Figures> = each.iter().map(|one| one.unwrap_or_default()).collect();
+    let memory: Option<u64> = all.iter().map(|one| one.memory).sum();
     Some(Together {
-        memory: all.iter().map(|one| one.memory).sum(),
+        memory,
+        memory_at_most: shared_in_each && memory.is_some(),
         processor: all.iter().map(|one| one.processor).sum(),
         agents: all.iter().map(|one| one.agents).sum(),
     })
@@ -227,6 +239,15 @@ pub fn highest(samples: &[Sample]) -> Option<Figures> {
         .reduce(Figures::highest)
 }
 
+/// Whether agents were at work in some of `samples` that have no memory, though others have it: the
+/// highest of the others may not be the highest there was.
+#[must_use]
+pub fn memory_read_in_part(samples: &[Sample]) -> bool {
+    let is_read = |sample: &Sample| sample.figures.memory.is_some();
+    let at_work = |sample: &Sample| sample.figures.agents.is_some_and(|agents| agents > 0);
+    samples.iter().any(is_read) && samples.iter().any(|s| !is_read(s) && at_work(s))
+}
+
 /// `samples` made half as many once they are more than a record holds; `None` while they fit. The
 /// time they cover is cut into even stretches and the neighbours in one stretch are joined, so
 /// the start of a long run is told as finely as its end. The newest one stays as it is.
@@ -255,7 +276,7 @@ pub fn thinned(samples: &[Sample]) -> Option<Vec<Sample>> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Process {
     pub pid: u32,
-    /// Its resident memory, in bytes.
+    /// The memory it holds, in bytes.
     pub memory: Option<u64>,
     /// The processor time it used since it started, in hundredths of a second.
     pub spent: Option<i64>,
@@ -413,17 +434,20 @@ mod tests {
     #[test]
     fn running_shifts_add_up_and_a_figure_one_of_them_lacks_is_no_sum() {
         let (one, other) = (sample(1, Some(5)).figures, sample(1, Some(9)).figures);
-        let both = together(&[Some(one), Some(other)]).expect("both tell");
+        let both = together(&[Some(one), Some(other)], true).expect("both tell");
         assert_eq!(both.memory, Some(14));
+        assert!(both.memory_at_most);
         assert_eq!(both.processor, Some(300));
         assert_eq!(both.agents, Some(4));
 
-        let unread = together(&[Some(one), Some(sample(1, None).figures)]).expect("both tell");
+        let unread =
+            together(&[Some(one), Some(sample(1, None).figures)], true).expect("both tell");
         assert_eq!((unread.memory, unread.agents), (None, Some(4)));
-        let silent = together(&[Some(one), None]).expect("one tells");
+        assert!(!unread.memory_at_most);
+        let silent = together(&[Some(one), None], false).expect("one tells");
         assert_eq!((silent.memory, silent.agents), (None, None));
-        assert_eq!(together(&[None]), None);
-        assert_eq!(together(&[]), None);
+        assert_eq!(together(&[None], false), None);
+        assert_eq!(together(&[], false), None);
     }
 
     #[test]

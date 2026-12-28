@@ -1,4 +1,4 @@
-import type { ProjectComputerUse, ShiftComputerUse } from "@contracts/computer-use";
+import type { FigureLimits, ProjectComputerUse, ShiftComputerUse } from "@contracts/computer-use";
 import type { ProjectHistory, UsageTotals } from "@contracts/history";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { COMPUTER_USE_EVERY_MS, type Measure, RECORDING_SETTING } from "@shared/computer-use/figures";
@@ -16,11 +16,15 @@ const GIBIBYTE = 1024 ** 3;
 const AT = Date.parse("2026-12-20T22:00:00Z");
 const NOW = { memory: 3 * GIBIBYTE, processor: 2.5, agents: 4 };
 
+const WHOLE: FigureLimits = { memoryAtMost: false, memoryInPart: false, recordsOnly: false };
+
 const used = (shiftId: string, memory: number | null, over: Partial<ShiftComputerUse> = {}): ShiftComputerUse => ({
   shiftId,
   title: `The ${shiftId.replace(/^.*~/, "")} shift`,
   now: null,
   highest: { memory, processor: 1.5, disk: 40_000_000, agents: 2 },
+  limits: WHOLE,
+  firstAt: AT,
   lastAt: AT,
   ...over,
 });
@@ -33,6 +37,8 @@ const USE: ProjectComputerUse = {
   now: NOW,
   disk: { bytes: 90_000_000, at: AT },
   shifts: [RUNNING, UNREAD, LARGEST],
+  unrecorded: 0,
+  since: AT,
   computer: { memory: 16 * GIBIBYTE, cores: 10 },
 };
 
@@ -105,15 +111,55 @@ describe("what a project uses of the computer, on its page", () => {
     expect(await tileOf("processor")).toHaveTextContent("2.5 cores");
   });
 
-  it("shows no zeros when no shift is running and the disk is still being measured", async () => {
-    open(() => Response.json({ ...USE, now: null, disk: null, shifts: [LARGEST] }));
+  it("shows the most that one shift took, of each figure, while none is running", async () => {
+    const busiest = used("2026-12-17~noon", 2 * GIBIBYTE, { highest: { memory: 2 * GIBIBYTE, processor: 7.5, disk: null, agents: 9 } });
+    open(() => Response.json({ ...USE, now: null, shifts: [UNREAD, LARGEST, busiest] }));
+    expect(await tileOf("memory")).toHaveTextContent(/6 GB.*Highest of one shift/);
+    expect(await tileOf("processor")).toHaveTextContent(/7\.5 cores.*Highest of one shift/);
+    expect(await tileOf("agents")).toHaveTextContent(/9.*Highest of one shift/);
+  });
+
+  it("shows no zeros when no shift is running, none was recorded and the disk is still being measured", async () => {
+    open(() => Response.json({ ...USE, now: null, disk: null, shifts: [], unrecorded: 3, since: null }));
     for (const measure of ["memory", "processor", "agents"] as const) {
       const tile = await tileOf(measure);
       expect(tile).toHaveTextContent("No shift is running");
       expect(tile).not.toHaveTextContent("0");
     }
     expect(await tileOf("disk")).toHaveTextContent(/Being measured/);
+    expect(screen.getByText(/3 shifts ran without recording/)).toBeInTheDocument();
+  });
+
+  it("tells how many shifts have no figures, and since when they are recorded", async () => {
+    open(() => Response.json({ ...USE, unrecorded: 29 }));
+    expect(await screen.findByText(/29 more shifts have no figures.*Dec 2[01], 2026/)).toBeInTheDocument();
+  });
+
+  it("marks the figures that are not all of it, each on its own shift", async () => {
+    const shared = used("shared", 7 * GIBIBYTE, { limits: { ...WHOLE, memoryAtMost: true } });
+    const inPart = used("part", 2 * GIBIBYTE, { limits: { ...WHOLE, memoryAtMost: true, memoryInPart: true } });
+    const inPlace = used("place", GIBIBYTE, { limits: { ...WHOLE, recordsOnly: true } });
+    open(() => Response.json({ ...USE, now: null, shifts: [shared, inPart, inPlace] }));
+    expect(await cardOf(shared)).toHaveTextContent(/7 GB ?at most/);
+    expect(await cardOf(inPart)).toHaveTextContent(/2 GB ?read only part of the time/);
+    expect(await cardOf(inPlace)).toHaveTextContent(/40 MB ?records only/);
+    expect(await cardOf(inPlace)).not.toHaveTextContent("at most");
+    expect(await tileOf("memory")).toHaveTextContent(/7 GB.*at most/);
+  });
+
+  it("marks what the running shifts use now, when one of them counts shared memory in each program", async () => {
+    const atMost = { ...RUNNING, limits: { ...WHOLE, memoryAtMost: true } };
+    open(() => Response.json({ ...USE, now: { ...NOW, memoryAtMost: true }, shifts: [atMost] }), { running: true });
+    expect(await tileOf("memory")).toHaveTextContent(/3 GB.*The computer has 16 GB.*at most/);
+    expect(await tileOf("processor")).not.toHaveTextContent("at most");
+    expect(await cardOf(atMost)).toHaveTextContent("Now: at most 3 GB · 2.5 cores · 4 agents");
+  });
+
+  it("reads an answer of an older core, which says nothing of what its figures leave out", async () => {
+    const old = { ...LARGEST, limits: undefined, firstAt: undefined };
+    open(() => Response.json({ ...USE, now: null, shifts: [old], unrecorded: undefined, since: undefined }));
     expect(await cardOf(LARGEST)).toHaveTextContent("6 GB");
+    expect(screen.queryByText(/have no figures/)).toBeNull();
   });
 
   it("does not take a shift that has only just begun for one that could not be read", async () => {

@@ -6,23 +6,25 @@ import { useMediaQuery } from "@mantine/hooks";
 import { Figure, Figures } from "@shared/computer-use/Figure";
 import { useFormat } from "@shared/format";
 import { CatalogTable } from "@shared/table/CatalogTable";
-import { lineCell } from "@shared/table/cells";
+import { lineCell, NAME_WIDTH } from "@shared/table/cells";
 import { SORT_DESCENDING } from "@shared/table/row-order";
 import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import classes from "./usage.module.css";
-import type { UsageEntry } from "./usage-views";
+import { cacheOf, type UsageEntry } from "./usage-views";
 
 /** The columns after the bar, each a figure. */
-const FIGURES = ["working", "paused", "input", "output"] as const;
+const FIGURES = ["working", "paused", "input", "cache", "output", "reasoning"] as const;
 type FigureColumn = (typeof FIGURES)[number];
 
 const FIGURE_OF: Readonly<Record<FigureColumn, (entry: UsageEntry) => number | null>> = {
   working: ({ totals }) => totals.workingSeconds,
   paused: ({ totals }) => totals.pausedSeconds,
   input: ({ totals }) => totals.input,
+  cache: ({ totals }) => cacheOf(totals),
   output: ({ totals }) => totals.output,
+  reasoning: ({ totals }) => totals.reasoning,
 };
 
 /** Whose usage a row is: its name, leading to its page where it has one, and the agents it ran in. */
@@ -30,7 +32,7 @@ const Name = ({ entry, unnamed }: Readonly<{ entry: UsageEntry; unnamed: string 
   const { t } = useTranslation(NAMESPACES.agents);
   const format = useFormat();
   const name = entry.name ?? unnamed;
-  const text = { size: "sm", fw: 600, truncate: true, dir: "auto", title: name } as const;
+  const text = { size: "sm", fw: 600, dir: "auto", miw: NAME_WIDTH, style: { overflowWrap: "anywhere" } } as const;
   return (
     <Group gap={8} wrap="nowrap" miw={0}>
       {entry.colour !== null && <span className={classes.dot} style={{ background: entry.colour }} />}
@@ -62,8 +64,8 @@ export const UsageBoard = ({ tableId, title, unnamed, entries, footer }: Readonl
   const phone = useMediaQuery(`(max-width: ${String(LAYOUT.phoneMaxWidth)}px)`);
   const longest = Math.max(1, ...entries.map((entry) => entry.totals.workingSeconds ?? 0));
   const say = useMemo(() => {
-    const count = (value: number | null) => (value === null ? t("notRecorded") : format.number(value));
-    return { working: format.duration, paused: format.duration, input: count, output: count };
+    const count = (value: number | null) => (value === null ? t("notRecorded") : format.compact(value));
+    return { working: format.duration, paused: format.duration, input: count, cache: count, output: count, reasoning: count };
   }, [t, format]);
   const { name } = useListColumns();
   const columns = useMemo<ColumnInput<UsageEntry>[]>(

@@ -64,10 +64,14 @@ fn a_projects_shifts_at_work_add_up_and_a_filed_one_keeps_its_highest_figures() 
     assert_eq!(used["recording"], true);
     assert_eq!(
         used["now"],
-        json!({ "memory": 12_000, "processor": 3.0, "agents": 4 })
+        json!({ "memory": 12_000, "processor": 3.0, "agents": 4, "memoryAtMost": true })
     );
     let shifts = used["shifts"].as_array().expect("its shifts");
     assert_eq!(shifts.len(), 3, "one recorded nothing: {used}");
+    assert_eq!(
+        (&used["unrecorded"], &used["since"]),
+        (&json!(1), &json!(1_000))
+    );
     let dawn = &shifts[2];
     assert_eq!(
         (&dawn["title"], &dawn["now"], &dawn["lastAt"]),
@@ -82,7 +86,7 @@ fn a_projects_shifts_at_work_add_up_and_a_filed_one_keeps_its_highest_figures() 
     f.file(&samples("dusk"), &format!("{now}\t-\t150\t-\t2\t0\n"));
     assert_eq!(
         total(&f)["now"],
-        json!({ "memory": null, "processor": 3.0, "agents": 4 })
+        json!({ "memory": null, "processor": 3.0, "agents": 4, "memoryAtMost": false })
     );
 
     // A shift that goes on after a long pause does not show what it used before as what it uses now.

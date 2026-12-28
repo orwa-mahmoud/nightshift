@@ -7,7 +7,8 @@ NAME is a shift of the project, a finished one too, by its name or its id in the
 the shift's own processes: its sessions, every command they start, its agents with a process of
 their own and its watchman. Another project's sessions and other programs are never counted.
 
-  memory      the memory those processes hold
+  memory      the memory those processes hold, with what programs share counted once; a note tells
+              when a record counted it in each of them
   processor   the cores they keep busy: 1.5 is one and a half cores
   disk        the shift's folder and its worktrees, measured about every ten minutes and at the end
   agents      the agents at work, those inside a session of their host too
@@ -22,7 +23,8 @@ the time the samples cover. With --json, every sample as well: times in millisec
 sizes in bytes, and null for a figure that could not be read.
 
 With --project-total, the whole project: what its shifts at work use together, the disk its records
-folder and every worktree take, and a line for each shift with its highest figures. When one shift
+folder and every worktree take, a line for each shift with its highest figures, and how many more
+shifts have nothing recorded, with when the recording began. When one shift
 at work does not tell a figure, the project's reads "could not be read". The disk is the one last
 measured; when that is older than ten minutes it is measured again beside the command, so a first
 answer has none yet. With --json, all of it as the app gets it.

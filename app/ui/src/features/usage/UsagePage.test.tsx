@@ -7,7 +7,7 @@ import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { UsagePage } from "./UsagePage";
 
-const totals = { input: 0, cached: 0, output: 0, sessions: 0, workingSeconds: 0, pausedSeconds: 0 };
+const totals = { workingSeconds: 0, pausedSeconds: 0, pauses: [], input: 0, cacheWrite: 0, cacheRead: 0, output: 0, reasoning: 0 };
 const USAGE = { total: totals, byProject: [], byShift: [], byModel: [], byTeammate: [], models: [], projects: [], teammates: [] } as unknown as UsageOverview;
 
 describe("the usage page", () => {

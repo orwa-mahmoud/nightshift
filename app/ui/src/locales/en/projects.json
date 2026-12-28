@@ -313,5 +313,10 @@
     "alert": "{{size}}, over the alert limit",
     "used": "{{size}} used",
     "unread": "This project's Nightshift folder could not be read."
+  },
+  "settingsParts": {
+    "label": "Parts of the settings",
+    "rules": "How shifts work",
+    "team": "What your team gets"
   }
 }

@@ -17,6 +17,9 @@ export interface UsageEntry {
 const addNullable = (left: number | null, right: number | null): number | null =>
   left === null && right === null ? null : (left ?? 0) + (right ?? 0);
 
+/** All that went through the cache, read and written. */
+export const cacheOf = ({ cacheRead, cacheWrite }: UsageTotals): number | null => addNullable(cacheRead, cacheWrite);
+
 /** Two totals as one; a figure stays unrecorded only when neither side recorded it. */
 const addTotals = (left: UsageTotals, right: UsageTotals): UsageTotals => ({
   workingSeconds: addNullable(left.workingSeconds, right.workingSeconds),

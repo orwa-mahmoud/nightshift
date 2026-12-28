@@ -5,6 +5,7 @@
 //! files where `ps` is not installed; on Windows the system's process list, CIM (`Win32_Process`)
 //! for command lines, `taskkill` and PowerShell.
 
+pub mod own_memory;
 mod running;
 mod table;
 #[cfg(unix)]
@@ -282,6 +283,9 @@ pub fn cwd(pid: &str) -> Option<String> {
 pub struct Inside {
     pub pid: u32,
     pub name: String,
+    /// The folder is its working folder, or holds its program: it runs from there. Else it only has
+    /// a file there open.
+    pub runs: bool,
 }
 
 impl std::fmt::Display for Inside {
@@ -298,11 +302,48 @@ impl std::fmt::Display for Inside {
 pub fn inside(folder: &std::path::Path) -> Result<Vec<Inside>, String> {
     let folder = std::fs::canonicalize(folder)
         .map_err(|e| format!("{} cannot be opened: {e}", folder.display()))?;
-    let mut found = sys::inside(&folder)?;
-    found.retain(|one| one.pid != std::process::id());
-    found.sort_by_key(|one| one.pid);
-    found.dedup_by_key(|one| one.pid);
+    Ok(inside_each(&[folder])?.pop().unwrap_or_default())
+}
+
+/// As [`inside`], for each of `folders`, whose links are followed already, at the cost of one.
+///
+/// # Errors
+/// The system cannot list what processes have open.
+pub fn inside_each(folders: &[std::path::PathBuf]) -> Result<Vec<Vec<Inside>>, String> {
+    let mut found: Vec<Vec<Inside>> = vec![Vec::new(); folders.len()];
+    for (at, one) in sys::inside(folders)? {
+        if one.pid == std::process::id() {
+            continue;
+        }
+        match found[at].iter_mut().find(|known| known.pid == one.pid) {
+            Some(known) => known.runs |= one.runs,
+            None => found[at].push(one),
+        }
+    }
+    for all in &mut found {
+        all.sort_by_key(|one| one.pid);
+    }
     Ok(found)
+}
+
+/// An address a process waits for connections at.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Listener {
+    pub pid: u32,
+    pub ip: std::net::IpAddr,
+    pub port: u16,
+}
+
+/// Where the processes `pids` wait for TCP connections; none when the system does not tell.
+#[must_use]
+pub fn listeners(pids: &[u32]) -> Vec<Listener> {
+    if pids.is_empty() {
+        return Vec::new();
+    }
+    let mut found = sys::listeners(pids);
+    found.sort();
+    found.dedup();
+    found
 }
 
 /// This process and every one it descends from; only itself when the table cannot be read.

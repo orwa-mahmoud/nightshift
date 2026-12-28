@@ -23,6 +23,7 @@
     "ns-refused": "Nightshift 拒绝了该更改。",
     "shift-action-failed": "Nightshift 没有执行。原因见运行应用的终端。",
     "shift-file-open": "未归档：此班次有文件正在其他程序中打开。没有移动任何内容。请关闭该文件，然后再次点击“归档”。",
+    "shift-program-stays": "未归档：已请求一个程序关闭，但它仍在运行。没有移动任何内容。请关闭它，或选择保留文件夹，然后再次归档。",
     "folder-untrusted": "智能体只在你信任的文件夹中工作，而这个项目的文件夹还没有被信任。请在开始计划时信任它。",
     "decision-answered": "这个决定已先采用了另一个回答。",
     "plan-changed": "计划的这一部分在打开后已被更改。",
@@ -43,6 +44,7 @@
     "backHome": "返回项目"
   },
   "fileOpenIn": "未归档：此班次有文件正在 {{program}} 中打开。没有移动任何内容。请关闭该文件，然后再次点击“归档”。",
+  "programStays": "未归档：已请求 {{program}} 关闭，但它仍在运行。没有移动任何内容。请在运行列表中关闭它，或选择保留文件夹，然后再次归档。",
   "tableTools": {
     "search": "搜索",
     "sort": "排序",
@@ -268,7 +270,18 @@
     "agents_other": "{{count}} 个智能体",
     "has": "电脑共有 {{amount}}",
     "unread": "无法读取",
-    "openSetting": "打开设置"
+    "openSetting": "打开设置",
+    "atMost": "最多 {{amount}}",
+    "limits": {
+      "atMost": "最多",
+      "inPart": "仅部分时间可读取",
+      "recordsOnly": "仅记录"
+    },
+    "why": {
+      "atMost": "多个程序共享的内存在每个程序中都计算了一次，因此班次的实际占用低于此值。",
+      "inPart": "内存并非一直能够读取，因此可能漏掉了更高的时刻。",
+      "recordsOnly": "这个班次在项目自己的文件夹中工作，因此只计算了它的记录。"
+    }
   },
   "unsaved": {
     "title": "不保存就关闭？",

@@ -309,5 +309,10 @@
     "alert": "{{size}}、注意の限度を超えています",
     "used": "{{size}} 使用",
     "unread": "このプロジェクトの Nightshift フォルダーを読み取れませんでした。"
+  },
+  "settingsParts": {
+    "label": "設定の各部",
+    "rules": "シフトの進め方",
+    "team": "チームに渡るもの"
   }
 }

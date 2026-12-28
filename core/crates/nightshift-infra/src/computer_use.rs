@@ -43,6 +43,11 @@ const LOCK: &str = ".lock";
 /// The fields of the computer's file.
 const MEMORY: &str = "memory";
 const CORES: &str = "cores";
+/// Set when memory that programs share is counted once; a record without it counted it in each.
+const SHARED_ONCE: &str = "sharedOnce";
+/// Set once a worktree was measured with the shift's folder.
+const WORKTREES: &str = "worktrees";
+const YES: &str = "yes";
 
 /// How often a watchman takes a sample.
 const EVERY: Duration = Duration::from_secs(30);
@@ -91,6 +96,10 @@ pub struct Kept {
     pub samples: Vec<Sample>,
     /// The computer the shift ran on.
     pub computer: Computer,
+    /// Memory that programs share was counted once, not in each of them.
+    pub shared_once: bool,
+    /// The disk held a worktree too, and not the records alone. An older record does not say.
+    pub had_worktree: bool,
 }
 
 /// The record in `folder`; an empty one when nothing was recorded.
@@ -107,7 +116,14 @@ pub fn kept(folder: &Path) -> io::Result<Kept> {
             memory: part(MEMORY),
             cores: part(CORES),
         },
+        shared_once: is_set(&of_computer, SHARED_ONCE),
+        had_worktree: is_set(&of_computer, WORKTREES),
     })
+}
+
+/// Whether the record says `name` of itself, in its file `of_computer`.
+fn is_set(of_computer: &Path, name: &str) -> bool {
+    records::field(of_computer, name).is_some_and(|value| value == YES)
 }
 
 /// What the site's shift uses now, by its newest sample alone; `None` when it records none, or took
@@ -127,20 +143,26 @@ fn used_now(site: &Site) -> io::Result<Option<Figures>> {
 /// what they use now.
 #[must_use]
 pub fn together(site: &Site) -> Option<Together> {
-    let each: Vec<Option<Figures>> = site
+    let at_work: Vec<Site> = site
         .planned_shifts()
         .iter()
         .map(|name| site.for_shift(name))
         .filter(at_work)
+        .collect();
+    let each: Vec<Option<Figures>> = at_work
+        .iter()
         .map(|shift| {
-            used_now(&shift).unwrap_or_else(|e| {
+            used_now(shift).unwrap_or_else(|e| {
                 let name = shift.selected_shift().unwrap_or_default();
                 eprintln!("ns: what {name} uses of the computer could not be read: {e}");
                 None
             })
         })
         .collect();
-    figures::together(&each)
+    let shared_in_each = at_work.iter().filter_map(Record::of).any(|record| {
+        record.folder.is_dir() && !is_set(&record.folder.join(COMPUTER), SHARED_ONCE)
+    });
+    figures::together(&each, shared_in_each)
 }
 
 /// A sample in words, with its time.
@@ -275,7 +297,7 @@ pub fn take(site: &Site) -> Result<(), String> {
     let seen = Seen::now(&site);
     let mut sample = seen.sample(&site, &before);
     let mut next = seen.leaves(&before);
-    let measured = measure_when_due(&site, &mut next);
+    let measured = measure_when_due(&site, &record, &mut next);
     sample.figures.disk = next.disk;
     // It may have been stopped, ended or filed while its disk was measured.
     if !wanted() {
@@ -298,7 +320,7 @@ pub fn close(site: &Site) -> Result<(), String> {
         return Ok(());
     };
     let measured = if recording(site) {
-        disk_use::of(&folders(site)).map(Some)
+        disk_use::of(&folders(site).all()).map(Some)
     } else {
         Ok(None)
     };
@@ -348,12 +370,24 @@ impl Record {
                         records::set(&self.folder.join(COMPUTER), name, &value.to_string())?;
                     }
                 }
+                if process::own_memory::of(std::process::id()).is_some() {
+                    self.set(SHARED_ONCE)?;
+                }
                 Ok(true)
             }
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Ok(true),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
             Err(e) => Err(e),
         }
+    }
+
+    /// Says of the whole record what `name` stands for.
+    fn set(&self, name: &str) -> io::Result<()> {
+        let file = self.folder.join(COMPUTER);
+        if records::field(&file, name).is_some() {
+            return Ok(());
+        }
+        records::set(&file, name, YES)
     }
 
     /// Whether no sample was taken or asked for lately.
@@ -407,22 +441,38 @@ impl Record {
 
 /// Measures the disk into `next` when that is due. The next time comes later the longer it took,
 /// so a large worktree is not read over and over.
-fn measure_when_due(site: &Site, next: &mut Reading) -> Result<(), String> {
+fn measure_when_due(site: &Site, record: &Record, next: &mut Reading) -> Result<(), String> {
     if next.at < next.disk_due {
         return Ok(());
     }
     let began = Instant::now();
-    let measured = disk_use::of(&folders(site));
+    let folders = folders(site);
+    let measured = disk_use::of(&folders.all());
     let wait = disk_use::EVERY.max(began.elapsed() * DISK_SHARE);
     next.disk_due = next.at + i64::try_from(wait.as_millis()).unwrap_or(i64::MAX - next.at);
     next.disk = measured.as_ref().ok().copied();
+    if !folders.worktrees.is_empty() {
+        record.set(WORKTREES).map_err(|e| record.failed(&e))?;
+    }
     measured
         .map(drop)
         .map_err(|e| format!("its disk could not be measured: {e}"))
 }
 
+/// What a shift's disk is made of.
+struct Folders {
+    own: Option<PathBuf>,
+    worktrees: Vec<PathBuf>,
+}
+
+impl Folders {
+    fn all(&self) -> Vec<PathBuf> {
+        self.own.iter().chain(&self.worktrees).cloned().collect()
+    }
+}
+
 /// The shift's own folder and every worktree of it and its agents.
-fn folders(site: &Site) -> Vec<PathBuf> {
+fn folders(site: &Site) -> Folders {
     let own = site
         .selected_shift()
         .and_then(|shift| shift_dir(site.state(), &shift))
@@ -433,8 +483,9 @@ fn folders(site: &Site) -> Vec<PathBuf> {
     let worktrees = std::iter::once(site.clone())
         .chain(agents)
         .flat_map(|run| checkouts::records(&run))
-        .filter_map(|(_, record)| worktree_aside::named_by(&record));
-    own.into_iter().chain(worktrees).collect()
+        .filter_map(|(_, record)| worktree_aside::named_by(&record))
+        .collect();
+    Folders { own, worktrees }
 }
 
 fn agents_of(site: &Site) -> Vec<String> {
@@ -516,7 +567,8 @@ fn processes(site: &Site) -> Option<Vec<Process>> {
 fn counted(row: &Row) -> Process {
     Process {
         pid: row.pid,
-        memory: row.memory,
+        // One that another user runs tells only what the process list has.
+        memory: process::own_memory::of(row.pid).or(row.memory),
         spent: row.cpu,
         age: row.age,
     }
@@ -745,6 +797,25 @@ mod tests {
         assert_eq!(sample.figures.memory, None);
         assert_eq!(sample.figures.processor, None);
         assert_eq!(sample.figures.disk, Some(7));
+        write::drop_path(&root).expect("the folder is removed");
+    }
+
+    #[test]
+    fn a_new_record_says_how_its_memory_counts_and_that_the_shift_had_a_worktree() {
+        let (root, site) = shift("told", "{}");
+        let record = Record::of(&site).expect("a record");
+        assert!(record.made().expect("the folder is made"));
+        let told = kept(&record.folder).expect("the record reads");
+        assert!(told.shared_once && !told.had_worktree);
+        let mut next = Reading::default();
+        measure_when_due(&site, &record, &mut next).expect("the disk is measured");
+        assert!(!kept(&record.folder).expect("it reads").had_worktree);
+        let worktree = root.join("worktree");
+        fs::create_dir_all(&worktree).expect("it is made");
+        let named = site.path("shift-worktree").expect("the layout has it");
+        fs::write(named, format!("path={}\n", worktree.display())).expect("it is written");
+        measure_when_due(&site, &record, &mut Reading::default()).expect("it is measured again");
+        assert!(kept(&record.folder).expect("it reads").had_worktree);
         write::drop_path(&root).expect("the folder is removed");
     }
 

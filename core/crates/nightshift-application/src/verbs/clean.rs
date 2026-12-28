@@ -662,7 +662,7 @@ fn print(pass: &Pass) {
         );
     }
     println!(
-        "protected\t{} file(s) of {} kind(s) are records, settings or state Cleaner never takes",
+        "protected\t{} place(s) of {} kind(s) are records, settings or state Cleaner never takes",
         pass.protected.0, pass.protected.1
     );
 }

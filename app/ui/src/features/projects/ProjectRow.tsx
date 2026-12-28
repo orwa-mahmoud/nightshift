@@ -1,5 +1,5 @@
 import type { ListColumns } from "@shared/table/list-columns";
-import type { ComputerFigures } from "@contracts/computer-use";
+import type { ShiftComputerUse } from "@contracts/computer-use";
 import { PROJECT_STATES, type ProjectOverview, type ProjectState, type ProjectSummary } from "@contracts/projects";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Button, Group, Stack, Text } from "@mantine/core";
@@ -82,13 +82,13 @@ interface ProjectColumnsOf {
   readonly tools: ProjectTools;
   readonly nowOf: (projectId: string) => ProjectOverview | undefined;
   readonly bytesOf: (projectId: string) => number | null;
-  readonly highestOf: (projectId: string) => ComputerFigures | null;
+  readonly lastOf: (projectId: string) => ShiftComputerUse | null;
   /** The folder that tells projects of one name apart, by project. */
   readonly apart: ReadonlyMap<string, string>;
 }
 
 /** The projects table's columns. */
-export const projectsColumnsOf = ({ t, nextHeader, shared, tools, nowOf, bytesOf, highestOf, apart }: ProjectColumnsOf): ColumnInput<ProjectSummary>[] => [
+export const projectsColumnsOf = ({ t, nextHeader, shared, tools, nowOf, bytesOf, lastOf, apart }: ProjectColumnsOf): ColumnInput<ProjectSummary>[] => [
   { key: "name", header: shared.name, sortable: true, sortValue: (project) => project.name, accessor: (project) => <Text size="sm" style={{ whiteSpace: "nowrap" }}><ProjectName name={project.name} above={apart.get(project.id)} /></Text> },
   {
     key: SHIFTS_COLUMN,
@@ -97,7 +97,7 @@ export const projectsColumnsOf = ({ t, nextHeader, shared, tools, nowOf, bytesOf
     sortValue: (project) => nowOf(project.id)?.running.length ?? null,
     accessor: (project) => <NowCell now={nowOf(project.id)}>{(now) => <ShiftsCell now={now} />}</NowCell>,
   },
-  { key: COMPUTER_COLUMN, header: t("columns.computer"), sortable: true, sortValue: (project) => (nowOf(project.id)?.computer ?? highestOf(project.id))?.memory ?? null, accessor: (project) => <NowCell now={nowOf(project.id)}>{(now) => <ComputerCell now={now} highest={highestOf(project.id)} />}</NowCell> },
+  { key: COMPUTER_COLUMN, header: t("columns.computer"), sortable: true, sortValue: (project) => (nowOf(project.id)?.computer ?? lastOf(project.id)?.highest)?.memory ?? null, accessor: (project) => <NowCell now={nowOf(project.id)}>{(now) => <ComputerCell now={now} last={lastOf(project.id)} />}</NowCell> },
   { key: "waiting", header: t("columns.waiting"), sortable: true, sortValue: (project) => nowOf(project.id)?.openDecisions.total ?? 0, accessor: (project) => <NowCell now={nowOf(project.id)}>{(now) => <WaitingCell now={now} />}</NowCell> },
   { key: "plans", align: "end", header: t("columns.plans"), sortable: true, sortValue: (project) => nowOf(project.id)?.plansWaiting.length ?? 0, accessor: (project) => <NowCell now={nowOf(project.id)}>{(now) => <PlansCell now={now} />}</NowCell> },
   { key: "drafts", align: "end", header: t("columns.drafts"), sortable: true, sortValue: (project) => waitingDrafts(nowOf(project.id)), accessor: (project) => <NowCell now={nowOf(project.id)}>{(now) => <DraftsCell now={now} />}</NowCell> },

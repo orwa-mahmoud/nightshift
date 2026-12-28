@@ -1,12 +1,13 @@
 //! Processes as macOS and Linux tell of them, start them and end them.
 
 use std::fmt::Write as _;
-use std::path::Path;
+use std::net::{IpAddr, Ipv4Addr};
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::LazyLock;
 
 use super::table::{program, Row};
-use super::{Alive, Inside, Listed, Listing, Signal};
+use super::{Alive, Inside, Listed, Listener, Listing, Signal};
 use crate::proc_files::{self, Entry};
 
 fn quiet(mut cmd: Command) -> Option<std::process::Output> {
@@ -210,53 +211,135 @@ pub fn cwd(pid: &str) -> Option<String> {
         .find_map(|l| l.strip_prefix('n').map(str::to_owned))
 }
 
+/// The place in `folders` of the one that holds `path`.
+fn holder(folders: &[PathBuf], path: &Path) -> Option<usize> {
+    folders.iter().position(|folder| path.starts_with(folder))
+}
+
 /// As `/proc` has it: what may not be read belongs to another user.
-fn inside_proc(folder: &Path) -> Vec<Inside> {
-    let leads_in = |link: &Path| std::fs::read_link(link).is_ok_and(|p| p.starts_with(folder));
+fn inside_proc(folders: &[PathBuf]) -> Vec<(usize, Inside)> {
+    let leads = |link: &Path| holder(folders, &std::fs::read_link(link).ok()?);
     let mut out = Vec::new();
-    for entry in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
-        let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() else {
-            continue;
+    for pid in proc_files::ids().unwrap_or_default() {
+        let own = Path::new("/proc").join(pid.to_string());
+        let name = std::fs::read_to_string(own.join("comm")).unwrap_or_default();
+        let mut found = |at: Option<usize>, runs: bool| {
+            out.extend(at.map(|at| {
+                let name = name.trim().to_owned();
+                (at, Inside { pid, name, runs })
+            }));
         };
-        let own = entry.path();
-        let open = || {
-            std::fs::read_dir(own.join("fd"))
-                .into_iter()
-                .flatten()
-                .flatten()
-                .any(|fd| leads_in(&fd.path()))
-        };
-        if leads_in(&own.join("cwd")) || leads_in(&own.join("exe")) || open() {
-            let name = std::fs::read_to_string(own.join("comm")).unwrap_or_default();
-            out.push(Inside {
-                pid,
-                name: name.trim().to_owned(),
-            });
+        found(leads(&own.join("cwd")), true);
+        found(leads(&own.join("exe")), true);
+        let open = std::fs::read_dir(own.join("fd")).into_iter().flatten();
+        for fd in open.flatten() {
+            found(leads(&fd.path()), false);
         }
     }
     out
 }
 
-pub fn inside(folder: &Path) -> Result<Vec<Inside>, String> {
-    if std::fs::symlink_metadata("/proc/self/cwd").is_ok() {
-        return Ok(inside_proc(folder));
+/// Whether Linux's own files tell of processes.
+fn has_proc() -> bool {
+    std::fs::symlink_metadata("/proc/self/cwd").is_ok()
+}
+
+/// The processes inside each of `folders`, by the folder's place among them. One process may come
+/// several times.
+pub fn inside(folders: &[PathBuf]) -> Result<Vec<(usize, Inside)>, String> {
+    if has_proc() {
+        return Ok(inside_proc(folders));
     }
     let said =
-        lsof(&["-n", "-P", "-w", "-Fpcn"]).ok_or("lsof did not say what processes have open")?;
-    let (mut pid, mut name) = (0, String::new());
+        lsof(&["-n", "-P", "-w", "-Fpcfn"]).ok_or("lsof did not say what processes have open")?;
+    let (mut pid, mut name, mut runs) = (0, String::new(), false);
     let mut out = Vec::new();
     for line in said.lines() {
         match line.split_at_checked(1) {
             Some(("p", id)) => pid = id.parse().unwrap_or(0),
             Some(("c", command)) => command.clone_into(&mut name),
-            Some(("n", path)) if Path::new(path).starts_with(folder) => out.push(Inside {
-                pid,
-                name: name.clone(),
-            }),
+            // The working folder and the program's own code; every other one is a file it opened.
+            Some(("f", kind)) => runs = matches!(kind, "cwd" | "txt"),
+            Some(("n", path)) => out.extend(holder(folders, Path::new(path)).map(|at| {
+                let name = name.clone();
+                (at, Inside { pid, name, runs })
+            })),
             _ => {}
         }
     }
     Ok(out)
+}
+
+/// As `/proc` has it: the sockets that listen, each found again among a process's open files.
+fn listeners_proc(pids: &[u32]) -> Vec<Listener> {
+    let sockets: Vec<(String, IpAddr, u16)> = ["/proc/net/tcp", "/proc/net/tcp6"]
+        .into_iter()
+        .filter_map(|table| std::fs::read_to_string(table).ok())
+        .flat_map(|text| {
+            text.lines()
+                .filter_map(proc_files::listening)
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let mut out = Vec::new();
+    for &pid in pids {
+        let open = std::fs::read_dir(format!("/proc/{pid}/fd"));
+        for fd in open.into_iter().flatten().flatten() {
+            let Ok(link) = std::fs::read_link(fd.path()) else {
+                continue;
+            };
+            let link = link.to_string_lossy();
+            let found = sockets
+                .iter()
+                .find(|(inode, ..)| link == format!("socket:[{inode}]"));
+            out.extend(found.map(|&(_, ip, port)| Listener { pid, ip, port }));
+        }
+    }
+    out
+}
+
+/// The address in a line of `lsof`: `*:3000`, `127.0.0.1:3000` or `[::1]:3000`.
+fn address(said: &str) -> Option<(IpAddr, u16)> {
+    let (ip, port) = said.rsplit_once(':')?;
+    let ip = match ip.trim_start_matches('[').trim_end_matches(']') {
+        "*" => IpAddr::V4(Ipv4Addr::UNSPECIFIED),
+        ip => ip.parse().ok()?,
+    };
+    Some((ip, port.parse().ok()?))
+}
+
+pub fn listeners(pids: &[u32]) -> Vec<Listener> {
+    if has_proc() {
+        return listeners_proc(pids);
+    }
+    let of = pids
+        .iter()
+        .map(u32::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    let args = [
+        "-nP",
+        "-w",
+        "-a",
+        "-iTCP",
+        "-sTCP:LISTEN",
+        "-Fpn",
+        "-p",
+        &of,
+    ];
+    let said = lsof(&args).unwrap_or_default();
+    let mut pid = 0;
+    let mut out = Vec::new();
+    for line in said.lines() {
+        match line.split_at_checked(1) {
+            Some(("p", id)) => pid = id.parse().unwrap_or(0),
+            Some(("n", at)) => {
+                out.extend(address(at).map(|(ip, port)| Listener { pid, ip, port }));
+            }
+            _ => {}
+        }
+    }
+    out
 }
 
 pub fn named(name: &str) -> Option<Vec<String>> {

@@ -1,4 +1,4 @@
-import type { ComputerFigures } from "./computer-use.js";
+import type { RunningFigures } from "./computer-use.js";
 import type { HealthWords } from "./health.js";
 
 export const PROJECT_STATES = {
@@ -114,7 +114,7 @@ export interface ProjectOverview {
   /** Its settings file is there and cannot be used, so no shift can start until it is put right. */
   readonly settingsDamaged: boolean;
   /** What its running shifts use of the computer together, as `ProjectComputerUse.now` tells it. */
-  readonly computer: Omit<ComputerFigures, "disk"> | null;
+  readonly computer: RunningFigures | null;
   /** The earliest time its records give, and the latest one of a shift, a plan, a draft or a decision, in UTC; null when none gives any. */
   readonly created: string | null;
   readonly updated: string | null;

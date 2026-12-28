@@ -1,4 +1,4 @@
-import type { ComputerFigures, ComputerUse } from "@contracts/computer-use";
+import type { ComputerFigures, ComputerUse, FigureLimits, ShiftComputerUse } from "@contracts/computer-use";
 import { SECOND_MS } from "@core/time";
 
 /** The setting that turns the recording on and off, by its name in the rules file. */
@@ -20,8 +20,22 @@ export type ComputerSize = ComputerUse["computer"];
 /** The computer an answer names, with whatever its core leaves out read as unknown. */
 export const computerOf = (answer: { readonly computer?: Partial<ComputerSize> }): ComputerSize => ({ memory: answer.computer?.memory ?? null, cores: answer.computer?.cores ?? null });
 
+/** What the figures of an answer leave unsaid; a core that does not tell says nothing against them. */
+export const limitsOf = (answer: { readonly limits?: Partial<FigureLimits> }): FigureLimits => ({
+  memoryAtMost: answer.limits?.memoryAtMost ?? false,
+  memoryInPart: answer.limits?.memoryInPart ?? false,
+  recordsOnly: answer.limits?.recordsOnly ?? false,
+});
+
 /** Stands where there is no figure to show; what it means is said beside it. */
 export const NO_FIGURE = "—";
 
 /** One figure; null when it could not be read. */
 export const figureOf = (figures: Partial<ComputerFigures> | null, measure: Measure): number | null => figures?.[measure] ?? null;
+
+/** The shift that took the most of one measure; null when none has a figure of it. */
+export const highestShift = (shifts: readonly ShiftComputerUse[], measure: Measure): ShiftComputerUse | null =>
+  shifts.reduce<ShiftComputerUse | null>((most, shift) => {
+    const figure = figureOf(shift.highest, measure);
+    return figure === null || figure <= (figureOf(most?.highest ?? null, measure) ?? -1) ? most : shift;
+  }, null);

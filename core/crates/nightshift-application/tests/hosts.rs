@@ -6443,7 +6443,7 @@ fn projects_page(computer: &Computer) {
     assert_eq!(page["unreadable"][0]["project"], "wreck");
     for project in page["projects"].as_array().unwrap() {
         let expected = if project["project"] == "harbor" {
-            json!({ "memory": 5000, "processor": 1.5, "agents": 2 })
+            json!({ "memory": 5000, "processor": 1.5, "agents": 2, "memoryAtMost": true })
         } else {
             Value::Null
         };

@@ -1,17 +1,19 @@
-import { type ComputerFigures, PROJECT_COMPUTER_USE_PATH, type ProjectComputerUse } from "@contracts/computer-use";
+import { PROJECT_COMPUTER_USE_PATH, type ProjectComputerUse, type ShiftComputerUse } from "@contracts/computer-use";
 import { QUERY_KEYS } from "@core/constants";
 import { queryOptions, useQueries, useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import { getJsonIfKnown } from "../api/client";
 import { fillPath } from "../api/paths";
-import { COMPUTER_USE_EVERY_MS, computerOf } from "./figures";
+import { COMPUTER_USE_EVERY_MS, computerOf, limitsOf } from "./figures";
 
 /** The answer with whatever its core leaves out read as unknown: the screens can be newer than the core that serves them. */
 const completeUse = (answer: Partial<ProjectComputerUse>): ProjectComputerUse => ({
   recording: answer.recording ?? true,
   now: answer.now ?? null,
   disk: answer.disk ?? null,
-  shifts: answer.shifts ?? [],
+  shifts: (answer.shifts ?? []).map((shift: Partial<ShiftComputerUse> & ShiftComputerUse) => ({ ...shift, limits: limitsOf(shift), firstAt: shift.firstAt ?? null })),
+  unrecorded: answer.unrecorded ?? 0,
+  since: answer.since ?? null,
   computer: computerOf(answer),
 });
 
@@ -34,13 +36,13 @@ export const useProjectComputerUse = (projectId: string, live: boolean) =>
     refetchInterval: ({ state }) => (live && state.data !== null ? COMPUTER_USE_EVERY_MS : false),
   });
 
-/** The highest figures of the shift that was measured last; null when none has any. */
-const lastHighest = (results: readonly { readonly data: ProjectComputerUse | null | undefined }[]): (ComputerFigures | null)[] =>
-  results.map(({ data }) => data?.shifts.find((shift) => shift.highest !== null)?.highest ?? null);
+/** The shift that was measured last; null when none has a figure. */
+const lastMeasured = (results: readonly { readonly data: ProjectComputerUse | null | undefined }[]): (ShiftComputerUse | null)[] =>
+  results.map(({ data }) => data?.shifts.find((shift) => shift.highest !== null) ?? null);
 
-/** What the last shift of each of the projects used of the computer at its highest; null for one with no figures. */
-export const useLastHighestOf = (projectIds: readonly string[]): ((projectId: string) => ComputerFigures | null) => {
-  const read = useQueries({ queries: projectIds.map(projectComputerUseQuery), combine: lastHighest });
+/** The shift of each of the projects that was measured last, with its highest figures; null for one with no figures. */
+export const useLastMeasuredOf = (projectIds: readonly string[]): ((projectId: string) => ShiftComputerUse | null) => {
+  const read = useQueries({ queries: projectIds.map(projectComputerUseQuery), combine: lastMeasured });
   const byProject = useMemo(() => new Map(projectIds.map((projectId, index) => [projectId, read[index] ?? null])), [projectIds.join("|"), read]);
   return useCallback((projectId: string) => byProject.get(projectId) ?? null, [byProject]);
 };

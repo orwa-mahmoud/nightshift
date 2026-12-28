@@ -14,7 +14,9 @@ use windows_sys::Win32::System::Console::{
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
 };
-use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+use windows_sys::Win32::System::ProcessStatus::{
+    K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
+};
 use windows_sys::Win32::System::Threading::{
     GetExitCodeProcess, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
 };
@@ -171,6 +173,24 @@ fn resident(process: &Opened) -> Option<u64> {
     let read = unsafe { K32GetProcessMemoryInfo(process.0, &raw mut counters, size) };
     (read != 0)
         .then(|| u64::try_from(counters.WorkingSetSize).ok())
+        .flatten()
+}
+
+/// The memory the process `pid` holds for itself, in bytes.
+pub fn own_memory(pid: u32) -> Option<u64> {
+    let Open::Handle(process) = open(pid) else {
+        return None;
+    };
+    let size = u32::try_from(std::mem::size_of::<PROCESS_MEMORY_COUNTERS_EX>()).ok()?;
+    let mut counters = PROCESS_MEMORY_COUNTERS_EX {
+        cb: size,
+        ..PROCESS_MEMORY_COUNTERS_EX::default()
+    };
+    // SAFETY: the handle is open, and `counters`, of the size named, outlives the call, which takes
+    // the longer layout where that size is its own.
+    let read = unsafe { K32GetProcessMemoryInfo(process.0, (&raw mut counters).cast(), size) };
+    (read != 0)
+        .then(|| u64::try_from(counters.PrivateUsage).ok())
         .flatten()
 }
 

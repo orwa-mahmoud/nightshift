@@ -1,5 +1,5 @@
 import { STORAGE_COLOURS, STORAGE_STATES } from "@contracts/health";
-import type { ComputerFigures } from "@contracts/computer-use";
+import type { ShiftComputerUse } from "@contracts/computer-use";
 import type { ProjectOverview } from "@contracts/projects";
 import { NAMESPACES } from "@core/constants";
 import { Anchor, type AnchorProps, Box, Group, Stack, Text } from "@mantine/core";
@@ -17,7 +17,7 @@ import { ProjectStorageLine } from "./ProjectStorageLine";
 import { storageHealthTo } from "./StorageBadge";
 
 /** The most room the words of one cell take before they go on over a new line, in pixels. */
-const WORDS_WIDTH = 180;
+const WORDS_WIDTH = 156;
 
 /** A cell of words, as wide as they are up to `WORDS_WIDTH`. */
 const Words = ({ children }: Readonly<{ children: ReactNode }>) => <Box w="max-content" maw={WORDS_WIDTH}>{children}</Box>;
@@ -38,7 +38,7 @@ export const ShiftsCell = ({ now }: Now) => <Words><ProjectShifts now={now} wrap
 const Count = ({ count, to, words, icon, strong = false }: Readonly<{ count: number; to: string; words: string; icon?: ReactNode; strong?: boolean }>) => {
   const format = useFormat();
   const weight = strong && count > 0 ? { fw: 600 } : {};
-  const figure = <FigureLink to={to} words={words} {...weight} {...(count === 0 ? { c: "dimmed" } : {})}>{format.number(count)}</FigureLink>;
+  const figure = <FigureLink to={to} words={words} {...weight} {...(count === 0 ? { c: "dimmed" } : {})}>{format.compact(count)}</FigureLink>;
   return icon === undefined ? figure : <Group gap={6} wrap="nowrap">{icon}{figure}</Group>;
 };
 
@@ -70,11 +70,11 @@ export const DraftsCell = ({ now }: Now) => {
 };
 
 /** What a project's running shifts use of the computer together; while none does, the highest its last shift used, said to be that. */
-export const ComputerCell = ({ now, highest }: Now & Readonly<{ highest: ComputerFigures | null }>) => {
+export const ComputerCell = ({ now, last }: Now & Readonly<{ last: ShiftComputerUse | null }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
   const { line } = useFigureWords();
-  const running = now.computer == null ? "" : line(now.computer);
-  const figures = running === "" && highest !== null ? line(highest) : running;
+  const running = now.computer == null ? "" : line(now.computer, now.computer);
+  const figures = running === "" && last?.highest != null ? line(last.highest, last.limits) : running;
   if (figures === "") return null;
   return (
     <Words>

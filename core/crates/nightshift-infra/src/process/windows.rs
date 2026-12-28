@@ -16,12 +16,19 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const ROW: &str =
     "ForEach-Object { \"{0}`t{1}\" -f $_.ProcessId, ($_.CommandLine -replace '[\\r\\n\\t]', ' ') }";
 
-/// Nothing: Windows does not tell which folder another process works in. The folder has to be
-/// one that can be read.
-pub fn inside(folder: &std::path::Path) -> Result<Vec<super::Inside>, String> {
-    std::fs::read_dir(folder)
-        .map(|_| Vec::new())
-        .map_err(|e| format!("{} cannot be read: {e}", folder.display()))
+/// Nothing: Windows does not tell which folder another process works in. Each folder has to be one
+/// that can be read.
+pub fn inside(folders: &[std::path::PathBuf]) -> Result<Vec<(usize, super::Inside)>, String> {
+    for folder in folders {
+        std::fs::read_dir(folder)
+            .map_err(|e| format!("{} cannot be read: {e}", folder.display()))?;
+    }
+    Ok(Vec::new())
+}
+
+/// None, as [`inside`] names no process to ask about.
+pub fn listeners(_pids: &[u32]) -> Vec<super::Listener> {
+    Vec::new()
 }
 
 fn powershell(script: &str) -> Command {
@@ -162,6 +169,11 @@ pub fn climbing() -> impl Fn(u32) -> Option<(u32, String)> {
         let parent = if reused { 0 } else { found.parent };
         Some((parent, program(&found.exe)))
     }
+}
+
+/// The memory the process `pid` holds for itself, in bytes.
+pub fn own_memory(pid: u32) -> Option<u64> {
+    native::own_memory(pid)
 }
 
 pub fn table() -> Option<Vec<Row>> {
