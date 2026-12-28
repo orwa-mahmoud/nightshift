@@ -21,10 +21,10 @@ import { IssueActions } from "@features/drafts/IssueActions";
 import { FindingActions } from "@features/findings/FindingActions";
 import { Maintenance } from "@features/health/Maintenance";
 import { Retention } from "@features/health/Retention";
-import { RoomPanel } from "@features/health/Room";
-import { Sharing } from "@features/health/Sharing";
-import { Storage } from "@features/health/Storage";
+import { ShiftFolders } from "@features/health/Storage";
 import { SupportFile } from "@features/health/SupportFile";
+import { RoomPanel } from "@features/sharing/Room";
+import { Sharing } from "@features/sharing/Sharing";
 import { HistoryCleanup } from "@features/history/HistoryCleanup";
 import { useBoardChange } from "@features/plans/board/use-board";
 import { useBoardActions } from "@features/plans/board/use-board-actions";
@@ -122,9 +122,9 @@ const PARTS: Readonly<Record<string, ReactNode>> = {
   "features/findings/FindingActions.tsx": <FindingActions />,
   "features/health/Maintenance.tsx": <Maintenance projectId="p1" />,
   "features/health/use-retention-actions.ts": <Retention projectId="p1" where={asItIs} />,
-  "features/health/Room.tsx": <RoomPanel projectId="p1" where={asItIs} />,
-  "features/health/use-sharing.ts": <Sharing projectId="p1" />,
-  "features/health/Storage.tsx": <Storage projectId="p1" archiving={{ can: () => true, ask: () => undefined }} />,
+  "features/sharing/Room.tsx": <RoomPanel projectId="p1" where={asItIs} />,
+  "features/sharing/use-sharing.ts": <Sharing projectId="p1" />,
+  "features/health/Storage.tsx": <ShiftFolders projectId="p1" archiving={{ can: () => true, ask: () => undefined }} />,
   "features/health/SupportFile.tsx": <SupportFile projectId="p1" />,
   "features/history/HistoryCleanup.tsx": <HistoryCleanup projectId="p1" />,
   "shared/history/DeleteFiled.tsx": (

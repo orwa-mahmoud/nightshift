@@ -59,12 +59,3 @@ export const sharingSetArgument = (value: unknown, state: SharingState): Sharing
     return { target, choice };
   });
 };
-
-/** A list of known paths from an assistant's call. */
-export const pathsArgument = (value: unknown, known: readonly string[]): string[] => {
-  if (!Array.isArray(value) || value.length === 0) throw new Error("paths must be a non-empty list of text");
-  return value.map((entry: unknown, index) => {
-    if (typeof entry !== "string" || !known.includes(entry)) throw new Error(`paths[${String(index)}] must be one of ${known.join(", ")}`);
-    return entry;
-  });
-};

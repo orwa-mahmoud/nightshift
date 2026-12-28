@@ -4,7 +4,7 @@ Changing what a site shares, the repository that holds the records, the personal
 that come in with a pull.
 
 To share more or less, use `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" share`, the same operation the
-app's Sharing section and the CLI use. `ns share` shows each category (plans, decisions, receipts,
+app (the project's Settings, What your team gets) and the CLI use. `ns share` shows each category (plans, decisions, receipts,
 evidence, events, catalogs, rules) and each path with its actual files, what Git tracks, ignores or
 does not know, links in shared records others cannot follow, secrets, keys, raw sessions,
 runtime state or databases that would be shared, and shared records that name this computer. `ns share --set <category|path>=shared|personal`

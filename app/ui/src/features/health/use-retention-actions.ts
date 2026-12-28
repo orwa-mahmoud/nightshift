@@ -1,14 +1,12 @@
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import type { RetentionApplied, RetentionCandidate, RetentionExported, RetentionRestored } from "@contracts/health";
 import { QUERY_KEYS } from "@core/constants";
-import { projectIdField, requiredTextArgument } from "@shared/catalog/arguments";
+import { pathsArgument, projectArguments, projectIdField, requiredTextArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useRecordsName } from "@shared/projects/use-projects";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { projectArguments } from "./health";
 import { applyRetention, exportRetention, previewRetention, restoreRetention, retentionKey } from "./retention-api";
-import { pathsArgument } from "./sharing-choices";
 
 const PREVIEW_KEY = "retention.preview";
 export const APPLY_KEY = "retention.apply";

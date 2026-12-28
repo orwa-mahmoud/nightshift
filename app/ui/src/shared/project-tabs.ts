@@ -56,6 +56,14 @@ export const isHistoryUsageView = (value: string | null): value is (typeof HISTO
 /** The link to what a project's shifts use of the computer. */
 export const projectComputerPath = (projectId: string): string => `${projectTabPath(projectId, "usage")}&${query({ [HISTORY_VIEW_PARAM]: HISTORY_COMPUTER_VIEW })}`;
 
+/** Names the part a project's Health or Settings shows. */
+export const PROJECT_PART_PARAM = "part";
+/** The parts of a project's settings: how its shifts work, and what the people on it get of its records. */
+export const SETTINGS_PARTS = { rules: "rules", team: "team" } as const;
+export type SettingsPart = (typeof SETTINGS_PARTS)[keyof typeof SETTINGS_PARTS];
+/** The part of Health that held what the team gets; a link that still names it opens that part of Settings. */
+export const FORMER_SHARING_PART = "sharing";
+
 /** Names the setting that a list of settings opens at. */
 export const SETTING_PARAM = "setting";
 /** The link to one setting of a project, by its name in the rules file. */

@@ -5,9 +5,11 @@ import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
-import { Storage } from "./Storage";
+import { settingsAnswer } from "../../../test/rule-settings";
+import { ShiftFolders, StorageOverview } from "./Storage";
 
 const GB = 1_000_000_000;
+const CLEAR = "Clear the build output of Fix the lamp";
 const TREE: StorageTree = { path: "/w/.nightshift/worktrees/a1", bytes: 3 * GB, build: 2 * GB, shift: "Fix the lamp", shiftId: "night", standing: "finished" };
 const LARGE: ProjectStorage = { state: "measured", bytes: 4 * GB, at: 1_700_000_000_000, due: false, colour: "alert", warnAt: 500, alertAt: 2000, parts: { worktrees: GB, build: 2 * GB, logs: GB / 2, records: GB / 2 }, trees: [TREE] };
 
@@ -15,6 +17,7 @@ const open = (read: () => ProjectStorage, answer?: () => BuildCleared, archiving
   const sent: unknown[] = [];
   stubFetch(({ url, method, body }) => {
     if (url.endsWith("/worktrees-left")) return Response.json({ worktrees });
+    if (url.endsWith("/settings")) return Response.json(settingsAnswer([]));
     if (url === "/api/projects") return Response.json({ projects: [] });
     if (method === "POST" && answer !== undefined) {
       sent.push(body);
@@ -22,7 +25,7 @@ const open = (read: () => ProjectStorage, answer?: () => BuildCleared, archiving
     }
     return Response.json(read());
   });
-  renderWithProviders(<MemoryRouter><Storage projectId="p1" archiving={archiving} /></MemoryRouter>);
+  renderWithProviders(<MemoryRouter><StorageOverview projectId="p1" freeable={0} /><ShiftFolders projectId="p1" archiving={archiving} /></MemoryRouter>);
   return { sent, archiving };
 };
 
@@ -34,44 +37,53 @@ describe("a project's storage", () => {
       cleared = true;
       return { stays: null, bytes: 2 * GB, kept: ["target/evidence/login.png"], failed: [] };
     });
-    const row = within(await screen.findByTestId("storage-tree"));
-    await userEvent.click(row.getByRole("button", { name: "Clear it" }));
-    const dialog = within(await screen.findByRole("dialog"));
-    expect(dialog.getByText(/2 GB goes/u)).toBeInTheDocument();
+    const row = within(await screen.findByTestId("storage-shift"));
+    await userEvent.click(row.getByRole("button", { name: CLEAR }));
+    const dialog = within(await screen.findByRole("dialog", { name: /2 GB/u }));
+    expect(dialog.getByText(TREE.path)).toBeInTheDocument();
     expect(sent).toEqual([]);
-    await userEvent.click(dialog.getByRole("button", { name: "Clear it" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Clear build output" }));
     const done = await screen.findByTestId("build-cleared");
     expect(done).toHaveTextContent("Cleared 2 GB");
     expect(done).toHaveTextContent("target/evidence/login.png");
     expect(sent).toEqual([{ path: TREE.path }]);
     await vi.waitFor(() => { expect(screen.getByTestId("storage-total")).toHaveTextContent("2 GB"); });
-    expect(screen.queryByRole("button", { name: "Clear it" })).toBeNull();
+    expect(screen.queryByRole("button", { name: CLEAR })).toBeNull();
   });
 
   it("offers nothing on a worktree whose shift is at work", async () => {
     open(() => ({ ...LARGE, trees: [{ ...TREE, standing: "atWork" }] }));
-    const row = within(await screen.findByTestId("storage-tree"));
+    const row = within(await screen.findByTestId("storage-shift"));
     expect(row.queryAllByRole("button")).toEqual([]);
   });
 
   it("names what would be lost with a worktree an archived shift left before it is removed", async () => {
     const left: LeftWorktree = { path: TREE.path, branch: "night/item-3", shift: TREE.shift, shiftId: "night", archived: true, bytes: TREE.bytes, stays: "onlyThere", files: [".env"], loss: { files: [".env"], approval: "ab12" } };
     open(() => ({ ...LARGE, trees: [{ ...TREE, build: 0, standing: "archived" }] }), undefined, undefined, [left]);
-    await userEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    await userEvent.click(await screen.findByRole("button", { name: `Remove ${TREE.path}` }));
     expect(within(await screen.findByRole("dialog")).getByTestId("worktree-loss")).toHaveTextContent(".env");
   });
 
   it("says why nothing was cleared", async () => {
     open(() => LARGE, () => ({ stays: "inUse", bytes: 0, kept: [], failed: [] }));
-    await userEvent.click(await screen.findByRole("button", { name: "Clear it" }));
-    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Clear it" }));
+    await userEvent.click(await screen.findByRole("button", { name: CLEAR }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Clear build output" }));
     expect(await screen.findByTestId("build-cleared")).toHaveTextContent("Nothing was cleared. Someone works in it.");
   });
 
   it("shows the last figure while a new one is measured, and archives a finished shift", async () => {
     const { archiving } = open(() => ({ ...LARGE, due: true }));
     expect(await screen.findByTestId("storage-total")).toHaveTextContent("4 GB");
-    await userEvent.click(screen.getByRole("button", { name: "Archive it" }));
+    await userEvent.click(screen.getByRole("button", { name: "Archive Fix the lamp" }));
     expect(archiving.ask).toHaveBeenCalledWith("night");
+  });
+
+  it("says how much archiving a shift frees, and leaves out a folder that stays", async () => {
+    const merged: LeftWorktree = { path: "/w/.nightshift/worktrees/a2", branch: "night/item-4", shift: TREE.shift, shiftId: "night", archived: false, bytes: GB, stays: null, files: [], loss: null };
+    const kept: LeftWorktree = { ...merged, path: TREE.path, branch: "night/item-3", stays: "notMerged" };
+    open(() => ({ ...LARGE, trees: [{ ...TREE, build: 0 }, { ...TREE, path: merged.path, bytes: GB, build: 0 }] }), undefined, undefined, [merged, kept]);
+    const card = within(await screen.findByTestId("storage-shift"));
+    expect(await card.findByText("Frees 1 GB")).toBeInTheDocument();
+    expect(card.getByText(/Its work is not merged/u)).toBeInTheDocument();
   });
 });

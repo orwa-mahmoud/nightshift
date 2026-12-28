@@ -4,7 +4,7 @@ import { leftToRight } from "@core/direction";
 import { Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import { ListRow, WrappedPath } from "@shared/ui/listed";
-import { Part, type Where } from "./parts";
+import { Part, type Where } from "@shared/ui/parts";
 
 /** How much of a revision tells two of them apart on screen. */
 const REVISION_SHOWN = 8;

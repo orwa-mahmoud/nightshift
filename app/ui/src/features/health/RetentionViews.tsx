@@ -13,7 +13,7 @@ import { Folded } from "@shared/ui/Folded";
 import { SortHead } from "@shared/table/SortHead";
 import { useRowOrder } from "@shared/table/use-row-order";
 import { ListRow, WrappedPath } from "@shared/ui/listed";
-import { Part, type Where } from "./parts";
+import { Part, type Where } from "@shared/ui/parts";
 import { rulePartsOf, useRetentionWords } from "./retention-words";
 
 /** Paths with the reason each was left, or nothing when none was. */
@@ -79,8 +79,8 @@ export const StorageView = ({ preview }: Readonly<{ preview: RetentionPreview }>
             {rows.map((one) => (
               <Table.Tr key={one.category} data-testid="retention-storage-row">
                 <Table.Td>{t(`retention.categories.${one.category}`)}</Table.Td>
-                <Table.Td>{format.number(one.items)}</Table.Td>
-                <Table.Td>{format.number(one.files)}</Table.Td>
+                <Table.Td>{format.compact(one.items)}</Table.Td>
+                <Table.Td>{format.compact(one.files)}</Table.Td>
                 <Table.Td>{format.bytes(one.bytes)}</Table.Td>
               </Table.Tr>
             ))}

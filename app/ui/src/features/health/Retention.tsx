@@ -9,7 +9,7 @@ import { StateView } from "@shared/ui/StateView";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { bytesOf } from "./clean";
-import { Fold, Part, type Where } from "./parts";
+import { Fold, Part, type Where } from "@shared/ui/parts";
 import { useRetentionPreview } from "./retention-api";
 import { useClick } from "@shared/catalog/use-click";
 import { APPLY_KEY, EXPORT_KEY, RESTORE_KEY, useRetentionActions } from "./use-retention-actions";
@@ -93,7 +93,9 @@ export const Retention = ({ projectId, where }: Readonly<{ projectId: string; wh
                   </Group>
                 )}
               </Part>
-              <StorageView preview={preview.data} />
+              <Fold title={t("retention.storage")}>
+                <StorageView preview={preview.data} />
+              </Fold>
               <Fold title={t("retention.rules")}>
                 <PoliciesView preview={preview.data} />
                 <KeptView preview={preview.data} where={where} />

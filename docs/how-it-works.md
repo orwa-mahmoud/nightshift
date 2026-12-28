@@ -543,8 +543,8 @@ repository that holds the records.
 A shared record names nobody's computer. A path in the workspace is written from the workspace root, any
 other path in the home folder from `~`, and a conversation as `ns conversation <label>`; its real id stays in
 `.nightshift/runtime/conversations`, which Git does not share. Records written before sharing began stay as
-they are until you say so: `ns share` and the app's Sharing section list the ones that hold a home path or an
-id, and clean the ones you name. Totals of time and tokens count a label and its id as one conversation.
+they are until you say so: `ns share` and the project's **Settings → What your team gets** in the app list the ones that hold a
+home path or an id, and clean the ones you name. Totals of time and tokens count a label and its id as one conversation.
 
 The gate blocks every turn that ends with work still open, and the reason it returns is the owner's `clockOutMessage`. With `clockOutReminderMode` set to `changed-only` it sends that message when something actually moved and one short line when nothing did — and anything it cannot be sure about, including a compacted conversation, counts as moved. The block never becomes optional and its reason is never empty.
 

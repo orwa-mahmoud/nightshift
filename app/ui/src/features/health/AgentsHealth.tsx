@@ -10,7 +10,7 @@ import { StateView } from "@shared/ui/StateView";
 import { Fragment, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
-import { Fold } from "./parts";
+import { Fold } from "@shared/ui/parts";
 import { agentProblems, type AgentProblem } from "./agent-health";
 
 /** The steps that turn an agent's hooks on, folded so that several agents still fit one look. */

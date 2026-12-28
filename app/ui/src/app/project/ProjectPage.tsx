@@ -20,12 +20,10 @@ import { useChatPanel } from "@shared/chat/panel";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { reportError } from "@shared/api/report-error";
 import { InPageBar, PageAction, PageHeading } from "@shared/ui/PageActions";
-import { FORMER_CATALOGS_TAB, HISTORY_VIEW_PARAM, isHistoryUsageView, isProjectTab, PROJECT_TAB_PARAM, PROJECT_TABS, projectComputerPath, projectSetUpPath, projectTabPath, PROJECTS_LIST_PATH, SETTING_PARAM, type ProjectTab } from "@shared/project-tabs";
+import { FORMER_CATALOGS_TAB, FORMER_SHARING_PART, HISTORY_VIEW_PARAM, isHistoryUsageView, isProjectTab, PROJECT_PART_PARAM, PROJECT_TAB_PARAM, PROJECT_TABS, projectComputerPath, projectSetUpPath, projectTabPath, PROJECTS_LIST_PATH, SETTING_PARAM, SETTINGS_PARTS, type ProjectTab } from "@shared/project-tabs";
 import { IconAdjustments, IconArchive, IconBug, IconChartBar, IconStethoscope, IconClipboardList, IconGavel, IconHistory, IconListCheck, IconMessagePlus, IconNotes, IconRocket } from "@tabler/icons-react";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { Section } from "@shared/ui/Section";
-import { RuleSettings } from "@shared/settings/RuleSettings";
-import { PROJECT_SETTINGS } from "@shared/settings/rules";
 import { NotFound } from "../errors/NotFound";
 import { freshPage } from "@shared/ui/fresh-page";
 import { QueryState } from "@shared/ui/QueryState";
@@ -38,6 +36,7 @@ import { PROJECT_STATES } from "@contracts/projects";
 import { OlderProject } from "@shared/projects/OlderProject";
 import { RecordsFolder } from "@shared/projects/RecordsFolder";
 import { RecordsTrouble } from "@shared/projects/RecordsTrouble";
+import { ProjectSettingsTab } from "./ProjectSettingsTab";
 import { useProjectNames } from "@shared/project-names";
 import { projectById, useProjects } from "@shared/projects/use-projects";
 
@@ -239,6 +238,10 @@ const OpenProject = () => {
   }
   // A saved link to the project's old catalogs tab opens the catalogs page.
   if (requested === FORMER_CATALOGS_TAB) return <Navigate to={CATALOGS_PAGE_PATHS.all} replace />;
+  // A saved link to what the project shares, once a part of Health, opens it in Settings.
+  if (requested === "health" && search.get(PROJECT_PART_PARAM) === FORMER_SHARING_PART) {
+    return <Navigate to={{ search: `?${new URLSearchParams({ [PROJECT_TAB_PARAM]: "settings", [PROJECT_PART_PARAM]: SETTINGS_PARTS.team }).toString()}` }} replace />;
+  }
   // A saved link that opened a usage view on History opens that view on Usage.
   if (requested === "history" && isHistoryUsageView(search.get(HISTORY_VIEW_PARAM))) {
     const next = new URLSearchParams(search);
@@ -271,11 +274,7 @@ const OpenProject = () => {
           {tab === "history" && <HistoryPanel projectId={projectId} />}
           {tab === "usage" && <ProjectUsage projectId={projectId} />}
           {tab === "health" && <HealthPanel projectId={projectId} withArchiving={WithArchiving} />}
-          {tab === "settings" && (
-            <Section title={t("project.tabs.settings")}>
-              <RuleSettings projectId={projectId} place={PROJECT_SETTINGS} opensAt={search.get(SETTING_PARAM)} />
-            </Section>
-          )}
+          {tab === "settings" && <ProjectSettingsTab projectId={projectId} opensAt={search.get(SETTING_PARAM)} />}
         </Stack>
       )}
     </QueryState>

@@ -1,0 +1,7 @@
+/* The kinds of records side by side where there is room. */
+.kinds {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: var(--mantine-spacing-sm);
+  align-items: start;
+}

@@ -10,10 +10,10 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { keepRoomHistory, promoteRecord, useRoom } from "./api";
 import { WrappedPath } from "@shared/ui/listed";
-import { Part, SensitiveList } from "./parts";
+import { Part } from "@shared/ui/parts";
+import { SensitiveList } from "./SensitiveList";
 import { useClick } from "@shared/catalog/use-click";
-import { projectIdField, requiredTextArgument } from "@shared/catalog/arguments";
-import { projectArguments } from "./health";
+import { projectArguments, projectIdField, requiredTextArgument } from "@shared/catalog/arguments";
 
 const HISTORY_KEY = "room.history";
 const PROMOTE_PREVIEW_KEY = "room.promotePreview";
@@ -138,99 +138,97 @@ export const RoomPanel = ({ projectId, where }: Readonly<{ projectId: string; wh
   const records = room.data?.records ?? [];
 
   return (
-    <Part title={t("room.title")}>
-      <Stack gap="sm" data-testid="room">
-        <Text size="sm" c="dimmed">
-          {t("room.intro")}
-        </Text>
-        {error !== null && <StateView state={{ kind: "failed", message: error }} />}
-        <QueryState isPending={room.isPending} error={room.error} hasData={room.data !== undefined} onRetry={() => void room.refetch()}>
-          {room.data !== undefined && (
-            <Stack gap="xs">
-              <Text size="sm" data-testid="room-location">
-                {t("room.location")}: <WrappedPath path={room.data.path} />
+    <Stack gap="sm" data-testid="room">
+      <Text size="sm" c="dimmed">
+        {t("room.intro")}
+      </Text>
+      {error !== null && <StateView state={{ kind: "failed", message: error }} />}
+      <QueryState isPending={room.isPending} error={room.error} hasData={room.data !== undefined} onRetry={() => void room.refetch()}>
+        {room.data !== undefined && (
+          <Stack gap="xs">
+            <Text size="sm" data-testid="room-location">
+              {t("room.location")}: <WrappedPath path={room.data.path} />
+            </Text>
+            <Group gap="sm">
+              <Text size="sm" data-testid="room-history">
+                {room.data.history ? t("room.history") : t("room.noHistory")}
               </Text>
-              <Group gap="sm">
-                <Text size="sm" data-testid="room-history">
-                  {room.data.history ? t("room.history") : t("room.noHistory")}
-                </Text>
-                {!room.data.history && (
-                  <Button size="xs" variant="default" loading={busy === HISTORY_KEY} onClick={() => void click(HISTORY_KEY, { projectId })}>
-                    {t("room.keepHistory")}
-                  </Button>
-                )}
-              </Group>
-              {room.data.overrides.length > 0 && (
-                <Part title={t("room.overrides")}>
-                  {room.data.overrides.map((override) => (
-                    <Group key={override.key} gap="xs" wrap="wrap" data-testid="room-override">
-                      <Badge size="sm" variant="default" tt="none" dir="ltr">
-                        {override.key}
-                      </Badge>
-                      <WrappedPath path={override.path} />
-                      {override.refused !== null && (
-                        <Text size="xs" c="orange" data-testid="room-override-refused">
-                          {t("room.overrideRefused", { reason: override.refused })}
-                        </Text>
-                      )}
-                    </Group>
-                  ))}
-                </Part>
+              {!room.data.history && (
+                <Button size="xs" variant="default" loading={busy === HISTORY_KEY} onClick={() => void click(HISTORY_KEY, { projectId })}>
+                  {t("room.keepHistory")}
+                </Button>
               )}
-            </Stack>
-          )}
-        </QueryState>
-        {room.data !== undefined && records.length === 0 && (
-          <Part title={t("room.promote")}>
-            <Text size="sm" c="dimmed" data-testid="room-empty">
-              {t("room.empty")}
-            </Text>
-          </Part>
-        )}
-        {records.length > 0 && (
-          <Part title={t("room.promote")}>
-            <Text size="sm" c="dimmed">
-              {t("room.promoteIntro")}
-            </Text>
-            <Group gap="sm" align="flex-end" wrap="wrap">
-              <Select
-                label={t("room.promotePath")}
-                placeholder={t("room.promotePick")}
-                nothingFoundMessage={t("room.promoteNone")}
-                searchable
-                data={records}
-                value={path}
-                onChange={(picked) => {
-                  setPath(picked);
-                  setPromoted(null);
-                }}
-                style={{ flex: "0 1 24rem" }}
-              />
-              <Button variant="default" loading={busy === PROMOTE_PREVIEW_KEY} disabled={path === null} onClick={() => void click(PROMOTE_PREVIEW_KEY, { projectId, path })}>
-                {t("room.promotePreview")}
-              </Button>
             </Group>
-            {previewed !== null && (
-              <>
-                <PromoteView answer={previewed.answer} where={where} />
-                <Group>
-                  <Button loading={busy === PROMOTE_KEY} onClick={() => void click(PROMOTE_KEY, { projectId, path: previewed.path })}>
-                    {t("room.promoteApply")}
-                  </Button>
-                </Group>
-              </>
+            {room.data.overrides.length > 0 && (
+              <Part title={t("room.overrides")}>
+                {room.data.overrides.map((override) => (
+                  <Group key={override.key} gap="xs" wrap="wrap" data-testid="room-override">
+                    <Badge size="sm" variant="default" tt="none" dir="ltr">
+                      {override.key}
+                    </Badge>
+                    <WrappedPath path={override.path} />
+                    {override.refused !== null && (
+                      <Text size="xs" c="orange" data-testid="room-override-refused">
+                        {t("room.overrideRefused", { reason: override.refused })}
+                      </Text>
+                    )}
+                  </Group>
+                ))}
+              </Part>
             )}
-            {promoted !== null && (
-              <Alert color="teal" variant="light" role="status" data-testid="room-promoted">
-                <Stack gap="xs">
-                  <Text size="sm">{t("room.promoted")}</Text>
-                  <PromoteView answer={promoted} where={where} />
-                </Stack>
-              </Alert>
-            )}
-          </Part>
+          </Stack>
         )}
-      </Stack>
-    </Part>
+      </QueryState>
+      {room.data !== undefined && records.length === 0 && (
+        <Part title={t("room.promote")}>
+          <Text size="sm" c="dimmed" data-testid="room-empty">
+            {t("room.empty")}
+          </Text>
+        </Part>
+      )}
+      {records.length > 0 && (
+        <Part title={t("room.promote")}>
+          <Text size="sm" c="dimmed">
+            {t("room.promoteIntro")}
+          </Text>
+          <Group gap="sm" align="flex-end" wrap="wrap">
+            <Select
+              label={t("room.promotePath")}
+              placeholder={t("room.promotePick")}
+              nothingFoundMessage={t("room.promoteNone")}
+              searchable
+              data={records}
+              value={path}
+              onChange={(picked) => {
+                setPath(picked);
+                setPromoted(null);
+              }}
+              style={{ flex: "0 1 24rem" }}
+            />
+            <Button variant="default" loading={busy === PROMOTE_PREVIEW_KEY} disabled={path === null} onClick={() => void click(PROMOTE_PREVIEW_KEY, { projectId, path })}>
+              {t("room.promotePreview")}
+            </Button>
+          </Group>
+          {previewed !== null && (
+            <>
+              <PromoteView answer={previewed.answer} where={where} />
+              <Group>
+                <Button loading={busy === PROMOTE_KEY} onClick={() => void click(PROMOTE_KEY, { projectId, path: previewed.path })}>
+                  {t("room.promoteApply")}
+                </Button>
+              </Group>
+            </>
+          )}
+          {promoted !== null && (
+            <Alert color="teal" variant="light" role="status" data-testid="room-promoted">
+              <Stack gap="xs">
+                <Text size="sm">{t("room.promoted")}</Text>
+                <PromoteView answer={promoted} where={where} />
+              </Stack>
+            </Alert>
+          )}
+        </Part>
+      )}
+    </Stack>
   );
 };

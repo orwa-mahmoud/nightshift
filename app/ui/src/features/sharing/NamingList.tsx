@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { ChooseAll } from "@shared/ui/ChooseAll";
 import { Folded } from "@shared/ui/Folded";
 import { ListRow, WrappedPath } from "@shared/ui/listed";
-import { Part, type Where } from "./parts";
+import { Part, type Where } from "@shared/ui/parts";
 
 /** The records of `naming` that can be cleaned, by their paths. */
 export const cleanable = (naming: readonly NamingRecord[]): string[] => naming.filter((one) => one.fixed === null).map((one) => one.path);

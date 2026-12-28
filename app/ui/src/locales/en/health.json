@@ -279,8 +279,8 @@
       "archiveUnfinished": "Archiving {{shift}} to {{path}} started and did not finish.",
       "recordsOpen": "Git sees the private files of this computer in {{records}}/, so a commit would share them.",
       "recordNotText": "{{path}} cannot be read as text.",
-      "trackedPrivate": "Git tracks {{records}}/{{path}}, which {{records}}/.gitignore keeps private. To stop tracking it, run `{{command}}` and commit. The file stays on disk, and what is already committed stays in Git's history.",
-      "trackedRaw": "Git tracks raw data of filed shifts under {{records}}/ (files: {{count}}), such as {{path}}. To stop tracking them, run `{{command}}` and commit. The files stay on disk, and what is already committed stays in Git's history.",
+      "trackedPrivate": "Git tracks {{records}}/{{path}}, which {{records}}/.gitignore keeps private. To stop tracking it, run the command below and commit. The file stays on disk, and what is already committed stays in Git's history.",
+      "trackedRaw": "Git tracks raw data of filed shifts under {{records}}/ (files: {{count}}), such as {{path}}. To stop tracking them, run the command below and commit. The files stay on disk, and what is already committed stays in Git's history.",
       "workModeMalformed": "The work mode cannot be read, so the project is treated as unusable until Setup writes it again.",
       "workMode": "Work mode: {{mode}}.",
       "workModeUnset": "The work mode is not set; Setup would propose the files mode.",
@@ -517,8 +517,7 @@
   "parts": {
     "label": "Parts of Health",
     "check": "What needs a look",
-    "tidy": "Tidy up",
-    "sharing": "Sharing"
+    "tidy": "Tidy up"
   },
   "maintenance": {
     "title": "Leftover files",
@@ -534,8 +533,8 @@
     "files_one": "{{count}} file",
     "files_other": "{{count}} files",
     "branch": "Branch",
-    "protected_one": "{{count}} file of {{kinds}} is protected: records, settings and state are never taken.",
-    "protected_other": "{{count}} files of {{kinds}} are protected: records, settings and state are never taken.",
+    "protected_one": "{{count}} record of {{kinds}} is protected: records, settings and state are never taken.",
+    "protected_other": "{{count}} records of {{kinds}} are protected: records, settings and state are never taken.",
     "kinds_one": "{{count}} kind",
     "kinds_other": "{{count}} kinds",
     "confirmTitle_one": "Remove {{count}} leftover ({{size}})?",
@@ -568,11 +567,13 @@
       "young": "Your settings keep temporary files for {{days}}."
     },
     "looked": "Looked only. Could be removed: {{number}}, {{size}}.",
-    "notRemoved": "Could not be removed: {{number}}."
+    "notRemoved": "Could not be removed: {{number}}.",
+    "skipped_one": "{{count}} file it leaves, and why",
+    "skipped_other": "{{count}} files it leaves, and why"
   },
   "sharing": {
-    "title": "Sharing",
-    "intro": "Choose which Nightshift records others get with the project, and which stay yours alone. Nightshift changes only its own list of what Git leaves out, and keeps every line you wrote. Committing and pushing stay in your hands.",
+    "title": "What your team gets",
+    "intro": "When other people work on this project with you, Git can bring them its Nightshift records too. Choose for each kind whether your team gets it or it stays with you alone.",
     "repository": "Git repository",
     "solo": "Nothing has been chosen here yet. Each line shows what Git does now.",
     "categories": {
@@ -581,12 +582,12 @@
       "receipts": "Receipts",
       "evidence": "Evidence",
       "events": "Event history",
-      "catalogs": "Catalogs",
+      "catalogs": "Catalog entries of this project",
       "rules": "Rules"
     },
     "choices": {
-      "shared": "Shared",
-      "personal": "Personal"
+      "shared": "Team",
+      "personal": "Only me"
     },
     "git": {
       "tracked": "In Git",
@@ -594,7 +595,7 @@
       "untracked": "Not in Git yet",
       "absent": "No file yet"
     },
-    "choiceFor": "Where {{name}} lives",
+    "choiceFor": "Who gets {{name}}",
     "followsCategory": "Follows its category ({{choice}})",
     "reconstructable": "Others can rebuild these from what is shared",
     "unshareable": "Still left out by a line of yours",
@@ -638,14 +639,14 @@
     "managedBefore": "Now",
     "managedAfter": "After the change",
     "emptyBlock": "(empty)",
-    "willShare": "Newly shared",
-    "willKeep": "Newly kept personal",
+    "willShare": "Your team gets from now on",
+    "willKeep": "Stays with you from now on",
     "stillTracked": "Already in Git, so others still have them",
     "stillTrackedNote": "Leaving a file out from now on does not take it back: Git keeps every copy already committed, and anyone who pulled has them. Nightshift does not take it out of Git; that step is yours.",
     "managed": "The lines Nightshift changes",
     "nothing": "None.",
     "apply": "Apply",
-    "applied": "Saved. Others see the change once you commit and push it.",
+    "applied": "Saved. Your team sees the change once you commit and push it.",
     "unexpected": "Still in Git, though you did not choose to share them",
     "unexpectedNote": "Your next push shares them. Take them out of Git yourself if they should stay yours alone.",
     "noUnexpected": "Git holds nothing you did not choose to share.",
@@ -657,19 +658,33 @@
     "noPulled": "Others changed nothing since your last start.",
     "files_one": "{{count}} file or folder",
     "files_other": "{{count}} files and folders",
-    "noRepository": "The project's records are in no Git repository, so nobody else gets them.",
-    "noChange": "Change a choice above to see first what it would do."
+    "noRepository": "The project's records are in no Git repository, so nobody else gets them. There is nothing to do here while you work alone.",
+    "noChange": "Change a choice above to see first what it would do.",
+    "onlyYou": "Only you have these records",
+    "throughGit": "Your team gets the records marked “Team”",
+    "how": "They reach your team when you commit and push. Nightshift changes only its own list of what Git leaves out; committing and pushing stay in your hands.",
+    "later": "Choose now, for when Git holds the records",
+    "noFiles": "Nothing here yet.",
+    "holds": {
+      "plans": "What is planned and what each shift was asked to do.",
+      "decisions": "Questions a shift asked, and the answers.",
+      "receipts": "What each shift delivered, item by item.",
+      "evidence": "Screenshots and results that show the work.",
+      "events": "The step-by-step log of each shift.",
+      "catalogs": "Only the entries you changed for this project alone. The catalogs for all your projects are not here.",
+      "rules": "The project's Nightshift settings."
+    }
   },
   "room": {
-    "title": "Your room",
-    "intro": "Your room keeps your own records outside the project's folder, so they never reach others with it.",
+    "title": "Your private folder",
+    "intro": "Records you keep for yourself, outside the project's folder. They never reach your team with it.",
     "location": "Where it is",
     "overrideRefused": "Not moved: {{reason}}",
     "history": "It keeps its own history, on this computer only.",
     "noHistory": "It keeps no history of its own.",
     "keepHistory": "Give it its own history",
-    "overrides": "Records your room keeps in a place of its own",
-    "promote": "Share a record from your room",
+    "overrides": "Records kept in a place of their own",
+    "promote": "Give your team one of these records",
     "promoteIntro": "Copy one of your own records into the project, so others can get it. You see first what it links to and anything private in it. Nothing is committed for you.",
     "promotePath": "Record",
     "promotePick": "Pick a record",
@@ -681,7 +696,7 @@
     "noDependencies": "It links to no other record of your own.",
     "promoteApply": "Copy it into the project",
     "promoted": "Copied into the project. Others get it once you commit and push it.",
-    "empty": "Your room holds no record yet. Once a file is in that folder, you can copy it into the project."
+    "empty": "This folder holds no record yet. Once a file is in it, you can copy it into the project."
   },
   "retention": {
     "title": "Old history",
@@ -691,7 +706,7 @@
     "items": "Items",
     "files": "Files",
     "size": "Size",
-    "storageNote": "Evidence and receipts are counted inside their archived shifts as well.",
+    "storageNote": "Evidence, receipts and logs are counted inside their archived shifts as well. Files the disk shares between two copies are counted in each.",
     "categories": {
       "filedShifts": "Archived shifts",
       "runtimeLogs": "Runtime logs",
@@ -898,45 +913,110 @@
       "otherBranch": "Another branch is checked out in it.",
       "unknown": "It could not be looked at."
     },
-    "removed": "Removed {{folder}}. Its branch, {{branch}}, stays."
+    "removed": "Removed {{folder}}. Its branch, {{branch}}, stays.",
+    "all_one": "{{count}} worktree, and what runs in it",
+    "all_other": "All {{count}} worktrees, and what runs in them"
+  },
+  "running": {
+    "title": "Running now",
+    "unread": "What runs from this shift's folders could not be read. Reload the page to try again.",
+    "agent": "An agent at work in this folder.",
+    "terminal": "A terminal that is open in this folder.",
+    "other": "An application that has this folder open.",
+    "open": "Open",
+    "openOf": "Open {{name}} at {{at}}",
+    "noPage": "No web page found",
+    "shutDown": "Shut down",
+    "shutDownOf": "Shut down {{name}}",
+    "confirm": "Shut down {{name}}?",
+    "confirmAbout": "The shift is not over, and an agent may be using this program.",
+    "refused": "{{name}} did not close",
+    "refusedAbout": "It was asked to close and still runs. Ending it now may lose what it has not saved.",
+    "endNow": "End it now"
   },
   "storage": {
-    "title": "Storage",
-    "about": "How much room this project's Nightshift folder takes, worktrees included.",
+    "title": "Room it takes",
     "measuring": "Being measured.",
     "unread": "This project's Nightshift folder could not be read.",
     "measured": "Measured {{when}}.",
-    "under": "Under both limits.",
     "colour": {
       "warn": "Over the warning limit",
       "alert": "Over the alert limit"
     },
-    "parts": {
-      "worktrees": "Worktrees, without their build output: {{size}}",
-      "build": "Build output inside worktrees: {{size}}",
-      "logs": "Agents' logs: {{size}}",
-      "records": "Records: {{size}}"
-    },
-    "tree": "{{shift}}: {{size}}",
-    "open": "This shift is not finished. Its worktree stays until the shift is archived.",
-    "archiveTip": "This shift is finished and not archived. Archive it to take its worktrees away.",
-    "removeTip": "This shift is archived. Remove takes the worktree away; its branch and commits stay.",
-    "archive": "Archive it",
-    "logsTip": "Logs are what agents' programs printed. For an archived shift, “Delete logs” on its card clears them.",
+    "open": "This shift is not finished, so its folders stay until it is archived.",
+    "archive": "Archive the shift",
     "logsLink": "Open the Archive",
     "again": "A new figure is being measured.",
     "atWork": "This shift is at work. Nothing here can be cleared until it is paused or finished.",
-    "clear": "Clear it",
-    "clearTip": "{{size}} of it is build output, which a build or an install makes again. Clear it to get that room back. Evidence, reports and results in the same folders stay.",
-    "confirm": "Clear this build output?",
-    "confirmBody": "{{size}} goes. The worktree, its branch and its changes stay. The next build there makes it again and takes longer.",
+    "clear": "Clear build output",
+    "confirm": "Clear {{size}} of build output?",
     "cleared": "Cleared {{size}}.",
     "stayed": "These stayed:",
     "failed": "These could not be removed:",
-    "nothing": "Nothing was cleared."
+    "nothing": "Nothing was cleared.",
+    "freeable": "{{size}} can be freed below.",
+    "partsSay": {
+      "build": "A build or an install makes it again.",
+      "worktrees": "The folders shifts work in, without their build output.",
+      "logs": "What agents' programs printed. Each archived shift has “Delete logs” on its card.",
+      "records": "Plans, receipts, evidence and decisions. They stay."
+    },
+    "shifts": "Shift folders",
+    "shiftsAbout": "Each shift works in worktrees: folders of its own with a copy of your code. The largest are first.",
+    "noShifts": "No shift's folder takes any room.",
+    "standing": {
+      "atWork": "At work",
+      "open": "Not finished",
+      "finished": "Finished",
+      "archived": "Archived"
+    },
+    "folders_one": "{{count}} folder",
+    "folders_other": "{{count}} folders",
+    "remove": "Remove the folder",
+    "clearOf": "Clear the build output of {{shift}}",
+    "archiveOf": "Archive {{shift}}",
+    "removeOf": "Remove {{folder}}",
+    "upTo": "Frees up to {{size}}",
+    "frees": "Frees {{size}}",
+    "freesNothing": "Frees no room by itself",
+    "clearSays": "Only what a build or an install makes again goes. Your code, changes, reports and evidence stay. The next build there takes longer.",
+    "archiveSays": "Its records move to the Archive, where you can still read them. The folders it worked in are removed when nothing would be lost; branches and commits stay.",
+    "archiveKeeps": "Your settings keep every worktree, so its folders stay.",
+    "archiveAsks": "A folder stays or is asked about first{{size}}. {{why}}",
+    "removeSays": "The folder goes. Its branch and commits stay.",
+    "goes": "What goes:",
+    "clearGoes": "files a build or an install makes again, such as compiled output and installed packages. It frees less when the disk shares them with another copy.",
+    "staysHere": "What stays:",
+    "clearStays": "the worktree, its branch, your changes, and every report, result and piece of evidence.",
+    "after": "Afterwards:",
+    "clearAfter": "the next build there makes it again and takes longer.",
+    "where": "In these folders:",
+    "oneStayed": "A folder was left as it is. {{why}}",
+    "parts": {
+      "build": "Build output",
+      "worktrees": "Worktrees",
+      "logs": "Logs",
+      "records": "Records"
+    },
+    "under": "Under both limits."
   },
   "notSetUpTitle": "One step to go",
   "notSetUp": "This project is not set up yet.",
   "setUp": "Set it up",
-  "unread": "This project's health could not be read. Try again; if it stays like this, the project's folder may not be reachable."
+  "unread": "This project's health could not be read. Try again; if it stays like this, the project's folder may not be reachable.",
+  "ofShifts": "Shifts {{shift}}",
+  "tidy": {
+    "reading": "Being looked at…",
+    "nothing": "Nothing to free",
+    "parts": {
+      "folders": "Shift folders",
+      "leftovers": "Leftover files",
+      "history": "Old history"
+    },
+    "says": {
+      "folders": "The worktrees shifts built in: clear build output, archive a finished shift, or remove a folder.",
+      "leftovers": "Temporary files that finished shifts no longer need.",
+      "history": "Archived records older than your settings keep."
+    }
+  }
 }

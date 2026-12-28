@@ -4,7 +4,8 @@ import { leftToRight } from "@core/direction";
 import { Alert, Code, Group, Stack, Text } from "@mantine/core";
 import { Trans, useTranslation } from "react-i18next";
 import { WrappedPath } from "@shared/ui/listed";
-import { Fold, Part, SensitiveList, type Where } from "./parts";
+import { Fold, Part, type Where } from "@shared/ui/parts";
+import { SensitiveList } from "./SensitiveList";
 
 /** Paths, one per row, or a quiet "none". */
 const PathList = ({ paths, where, testId }: Readonly<{ paths: readonly string[]; where: Where; testId: string }>) => {

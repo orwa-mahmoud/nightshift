@@ -126,9 +126,9 @@ describe("Sharing", () => {
     start();
     expect(await screen.findByTestId("sharing-solo")).toBeInTheDocument();
     expect(within(screen.getByTestId("sharing-repository")).getByText(`${ROOT}/.nightshift`)).toBeInTheDocument();
-    expect(screen.getByRole("combobox", { name: "Where Plans lives" })).toHaveValue("shared");
-    expect(screen.getByRole("combobox", { name: "Where Receipts lives" })).toHaveValue("personal");
-    const note = screen.getByRole("combobox", { name: "Where .nightshift/plans/notes.md lives" });
+    expect(screen.getByRole("combobox", { name: "Who gets Plans" })).toHaveValue("shared");
+    expect(screen.getByRole("combobox", { name: "Who gets Receipts" })).toHaveValue("personal");
+    const note = screen.getByRole("combobox", { name: "Who gets .nightshift/plans/notes.md" });
     expect(note).toHaveValue("personal");
     // The files of a category that all follow it stay folded until asked for.
     for (const files of screen.getAllByRole("button", { name: /files? (or|and) folders?/, expanded: false })) fireEvent.click(files);
@@ -146,11 +146,11 @@ describe("Sharing", () => {
 
   it("previews exactly the category and path choices the person made, and a preview applies nothing", async () => {
     start();
-    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Where Receipts lives" }), "shared");
-    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Where .nightshift/plans/harbor.md lives" }), "personal");
+    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Who gets Receipts" }), "shared");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Who gets .nightshift/plans/harbor.md" }), "personal");
     // Set back to what is in force, a choice leaves the change.
-    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Where Rules lives" }), "personal");
-    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Where Rules lives" }), "shared");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Who gets Rules" }), "personal");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Who gets Rules" }), "shared");
     expect(screen.getByTestId("sharing-pending")).toHaveTextContent("2 changes not applied yet.");
     await userEvent.click(screen.getByRole("button", { name: "Preview the change" }));
     const change = await screen.findByTestId("sharing-change");
@@ -177,9 +177,9 @@ describe("Sharing", () => {
       return Response.json(url === "/api/projects/p1/sharing" ? STATE : url === "/api/projects" ? PROJECTS : ROOM);
     });
     start();
-    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Where Receipts lives" }), "shared");
+    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Who gets Receipts" }), "shared");
     await userEvent.click(screen.getByRole("button", { name: "Preview the change" }));
-    const rules = screen.getByRole("combobox", { name: "Where Rules lives" });
+    const rules = screen.getByRole("combobox", { name: "Who gets Rules" });
     await waitFor(() => { expect(rules).toBeDisabled(); });
     answer(Response.json(PREVIEW));
     await screen.findByTestId("sharing-change");
@@ -188,7 +188,7 @@ describe("Sharing", () => {
 
   it("applies the previewed change and shows the tracked files the index now holds unexpectedly", async () => {
     start();
-    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Where Receipts lives" }), "shared");
+    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Who gets Receipts" }), "shared");
     await userEvent.click(screen.getByRole("button", { name: "Preview the change" }));
     await screen.findByTestId("sharing-change");
     await userEvent.click(screen.getByRole("button", { name: "Apply" }));
@@ -198,12 +198,12 @@ describe("Sharing", () => {
     expect(clicked).toEqual([false, true]);
     expect(unexpected.getByText(".nightshift/shifts/night/shift.log")).toBeInTheDocument();
     expect(unexpected.getByText(/Take them out of Git yourself/)).toBeInTheDocument();
-    expect(screen.getByTestId("sharing-applied")).toHaveTextContent("Others see the change once you commit and push it.");
+    expect(screen.getByTestId("sharing-applied")).toHaveTextContent("Your team sees the change once you commit and push it.");
   });
 
   it("shows which records a change would share name the computer, and cleans only the ones the person chose, before anything is applied", async () => {
     const catalog = start();
-    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Where Receipts lives" }), "shared");
+    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Who gets Receipts" }), "shared");
     expect(screen.queryByTestId("sharing-naming")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Preview the change" }));
     const [receipt, settings] = await screen.findAllByTestId("sharing-naming");
@@ -303,13 +303,13 @@ describe("Sharing", () => {
   it("sends a path back to following its category, and lists what others can rebuild from what is shared", async () => {
     start();
     expect(within(await screen.findByTestId("sharing-reconstructable")).getByText(".nightshift/rules.md")).toBeInTheDocument();
-    const note = screen.getByRole("combobox", { name: "Where .nightshift/plans/notes.md lives" });
+    const note = screen.getByRole("combobox", { name: "Who gets .nightshift/plans/notes.md" });
     expect(note).toHaveValue("personal");
     await userEvent.selectOptions(note, "category");
     await userEvent.click(screen.getByRole("button", { name: "Preview the change" }));
     await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/sharing/change", body: { set: [{ target: NOTE, choice: "category" }], apply: false } }]); });
     // A category has no category to follow, so its choice never offers it.
-    expect(within(screen.getByRole("combobox", { name: "Where Plans lives" })).queryByRole("option", { name: /Follows its category/ })).toBeNull();
+    expect(within(screen.getByRole("combobox", { name: "Who gets Plans" })).queryByRole("option", { name: /Follows its category/ })).toBeNull();
   });
 
   it("refuses an agent's choice to make a category follow a category", async () => {

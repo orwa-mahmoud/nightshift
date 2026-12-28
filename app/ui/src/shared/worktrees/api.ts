@@ -11,5 +11,8 @@ export const useLeftWorktrees = (projectId: string, enabled = true) =>
 
 export const removeWorktree = (projectId: string, request: WorktreeRemovalRequest) => sendJson<WorktreeRemoval>(fillPath(HEALTH_PATHS.worktrees, { projectId }), "POST", request);
 
+/** The worktrees that go with a shift once it is archived: nothing keeps them. */
+export const goesWithShift = ({ stays }: LeftWorktree): boolean => stays === null;
+
 /** Whether the person can take it away: nothing keeps it, or what would be lost with it can be named. */
 export const isRemovable = ({ stays, loss }: LeftWorktree): boolean => stays === null || loss !== null;

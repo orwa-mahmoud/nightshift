@@ -1,7 +1,7 @@
 import { ACTION_KINDS } from "@contracts/catalog";
-import { STORAGE_COLOURS, STORAGE_STANDING, STORAGE_STATES, type BuildCleared, type LeftWorktree, type ProjectStorage, type StorageTree } from "@contracts/health";
+import { STORAGE_COLOURS, STORAGE_STANDING, STORAGE_STATES, type BuildCleared, type LeftWorktree, type ProjectStorage, type StorageParts } from "@contracts/health";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Alert, Anchor, Badge, Button, Group, Stack, Text } from "@mantine/core";
+import { Alert, Anchor, Badge, Button, ColorSwatch, Group, Progress, SimpleGrid, Stack, Text } from "@mantine/core";
 import { enumOf, projectIdField, requiredTextArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
@@ -13,15 +13,20 @@ import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
 import { IconArchive, IconEraser, IconTrash } from "@tabler/icons-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { useProjectStorage } from "@shared/projects/use-project-storage";
-import { isRemovable, useLeftWorktrees } from "@shared/worktrees/api";
+import { useLeftWorktrees } from "@shared/worktrees/api";
 import { REMOVE_WORKTREE_KEY, removalOf } from "@shared/worktrees/use-remove-worktree";
 import { WhatWouldGo } from "@shared/worktrees/WorktreeList";
-import { clearBuild } from "./api";
+import { Folded } from "@shared/ui/Folded";
+import { PROJECT_SETTINGS, useRuleSettings } from "@shared/settings/rules";
 import { ListRow, WrappedPath } from "@shared/ui/listed";
+import { clearBuild } from "./api";
+import classes from "./health.module.css";
+import { LeftWorktrees } from "./LeftWorktrees";
+import { roomByShift, type ShiftRoom } from "./shift-room";
 
 const CLEAR_KEY = "health.clear-build";
 
@@ -31,8 +36,10 @@ const COLOUR_OF = {
   [STORAGE_COLOURS.alert]: "red",
 } as const;
 
-/** A worktree has a row of its own from this part of the whole on; smaller ones clear nothing worth a look. */
-const LARGE_PART = 0.05;
+/** How many shifts are shown before the rest wait behind a press. */
+const SHOWN_SHIFTS = 6;
+const WHOLE = 100;
+const ICON = 14;
 
 /** The colour in words, never colour alone. */
 const ColourWords = ({ storage }: Readonly<{ storage: ProjectStorage }>) => {
@@ -45,81 +52,150 @@ const ColourWords = ({ storage }: Readonly<{ storage: ProjectStorage }>) => {
   );
 };
 
-/** The total with its colour, when it was measured, and the four parts it is made of. */
-const Figures = ({ storage, bytes }: Readonly<{ storage: ProjectStorage; bytes: number }>) => {
+/** The parts of the total, what can go first, each with its colour in the bar. */
+const PART_COLOURS = { build: "yellow", worktrees: "blue", logs: "grape", records: "teal" } as const satisfies Record<keyof StorageParts, string>;
+const PARTS = ["build", "worktrees", "logs", "records"] as const satisfies readonly (keyof StorageParts)[];
+
+/** What each part is, how much of the total it takes, and whether it can go. */
+const PartsView = ({ projectId, parts, bytes }: Readonly<{ projectId: string; parts: StorageParts; bytes: number }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const format = useFormat();
-  const { parts } = storage;
   return (
     <>
-      <Group gap="sm">
-        <Text fw={600} data-testid="storage-total">{format.bytes(bytes)}</Text>
-        <ColourWords storage={storage} />
-        {storage.at !== null && <Text size="sm" c="dimmed">{t("storage.measured", { when: format.dateTime(new Date(storage.at).toISOString()) })}</Text>}
-        {storage.due && <Text size="sm" c="dimmed" role="status">{t("storage.again")}</Text>}
-      </Group>
-      {parts !== null && (
-        <Stack gap={4} data-testid="storage-parts">
-          <Text size="sm">{t("storage.parts.worktrees", { size: format.bytes(parts.worktrees) })}</Text>
-          <Text size="sm">{t("storage.parts.build", { size: format.bytes(parts.build) })}</Text>
-          <Text size="sm">{t("storage.parts.logs", { size: format.bytes(parts.logs) })}</Text>
-          <Text size="sm">{t("storage.parts.records", { size: format.bytes(parts.records) })}</Text>
-        </Stack>
-      )}
+      <Progress.Root size="lg" radius="xl" aria-hidden>
+        {PARTS.map((part) => <Progress.Section key={part} value={bytes === 0 ? 0 : (parts[part] / bytes) * WHOLE} color={PART_COLOURS[part]} />)}
+      </Progress.Root>
+      <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }} spacing="md" data-testid="storage-parts">
+        {PARTS.map((part) => (
+          <Stack key={part} gap={2}>
+            <Group gap={6} wrap="nowrap">
+              <ColorSwatch size={10} color={`var(--mantine-color-${PART_COLOURS[part]}-filled)`} withShadow={false} />
+              <Text size="sm" fw={500}>{t(`storage.parts.${part}`)}</Text>
+              <Text size="sm">{format.bytes(parts[part])}</Text>
+            </Group>
+            <Text size="xs" c="dimmed">
+              {t(`storage.partsSay.${part}`)}{" "}
+              {part === "logs" && parts.logs > 0 && <Anchor component={Link} to={projectTabPath(projectId, "archive")} inherit>{t("storage.logsLink")}</Anchor>}
+            </Text>
+          </Stack>
+        ))}
+      </SimpleGrid>
     </>
   );
 };
 
-/** Whether what a build makes again in this worktree can be cleared: there is some, and no shift works in it. */
-const isClearable = (tree: StorageTree): boolean => tree.build > 0 && tree.standing !== STORAGE_STANDING.atWork;
+/** How much room the project's Nightshift folder takes, how much of it can go, and what it is made of. */
+export const StorageOverview = ({ projectId, freeable }: Readonly<{ projectId: string; /** The most that can be freed now. */ freeable: number }>) => {
+  const { t } = useTranslation(NAMESPACES.health);
+  const format = useFormat();
+  const read = useProjectStorage(projectId);
+  const storage = read.data;
+  return (
+    <Section title={t("storage.title")}>
+      <Stack gap="sm" data-testid="storage">
+        <QueryState isPending={read.isPending} error={read.error} hasData={storage !== undefined} onRetry={() => void read.refetch()}>
+          {storage?.state === STORAGE_STATES.failed && <Alert color="orange" variant="light" role="status">{t("storage.unread")}</Alert>}
+          {storage?.state === STORAGE_STATES.unmeasured && <Text size="sm" role="status">{t("storage.measuring")}</Text>}
+          {storage?.state === STORAGE_STATES.measured && storage.bytes !== null && (
+            <>
+              <Group gap="sm" align="baseline">
+                <Text size="xl" fw={600} data-testid="storage-total">{format.bytes(storage.bytes)}</Text>
+                <ColourWords storage={storage} />
+                {freeable > 0 && <Text size="sm" fw={500}>{t("storage.freeable", { size: format.bytes(freeable) })}</Text>}
+              </Group>
+              {storage.parts !== null && <PartsView projectId={projectId} parts={storage.parts} bytes={storage.bytes} />}
+              <Text size="xs" c="dimmed">
+                {storage.at !== null && t("storage.measured", { when: format.dateTime(new Date(storage.at).toISOString()) })}{" "}
+                {storage.due && <span role="status">{t("storage.again")}</span>}
+              </Text>
+            </>
+          )}
+        </QueryState>
+      </Stack>
+    </Section>
+  );
+};
 
-/** One worktree that holds much: what it is, what clears it, and the buttons that do. */
-const TreeRow = ({ tree, removable, archivable, busy, onArchive, onClear, onRemove }: Readonly<{
-  tree: StorageTree;
-  /** The worktree as it can be removed; undefined when it cannot. */
-  removable: LeftWorktree | undefined;
+/** One thing a person can do: its button, the room it frees, and what goes and what stays. */
+const Deed = ({ button, frees, says }: Readonly<{ button: ReactNode; /** Said beside the button; null while it cannot be known. */ frees: string | null; says: ReactNode }>) => (
+  <Stack gap={4}>
+    <Group gap="xs" wrap="wrap">
+      {button}
+      {frees !== null && <Text size="sm" fw={500}>{frees}</Text>}
+    </Group>
+    <Text size="xs" c="dimmed" component="div">{says}</Text>
+  </Stack>
+);
+
+/** What archiving a finished shift does to its worktrees: which go, and which stay or are asked about, and why. */
+const ArchiveSays = ({ room, keepsFolders }: Readonly<{ room: ShiftRoom; keepsFolders: boolean }>) => {
+  const { t } = useTranslation(NAMESPACES.health);
+  const format = useFormat();
+  const sizeOf = ({ bytes }: LeftWorktree): string => (bytes === null ? "" : ` (${format.bytes(bytes)})`);
+  return (
+    <Stack gap={2}>
+      <span>{t("storage.archiveSays")}</span>
+      {keepsFolders && <span>{t("storage.archiveKeeps")}</span>}
+      {!keepsFolders && room.staying.map((worktree) => (
+        <span key={worktree.path}>{t("storage.archiveAsks", { size: sizeOf(worktree), why: worktree.stays === null ? "" : t(`worktrees.stays.${worktree.stays}`) })}</span>
+      ))}
+    </Stack>
+  );
+};
+
+/** One shift whose worktrees take room: how much, and each thing that gives some of it back. */
+const ShiftCard = ({ room, archivable, leaves, keepsFolders, busy, isMeasuring, onArchive, onClear, onRemove }: Readonly<{
+  room: ShiftRoom;
   archivable: boolean;
+  /** What archiving frees, in words; null when the worktrees could not be read. */
+  leaves: string | null;
+  keepsFolders: boolean;
   busy: boolean;
+  /** Whether it was cleared and its new figure is not there yet. */
+  isMeasuring: boolean;
   onArchive: () => void;
   onClear: () => void;
   onRemove: (worktree: LeftWorktree) => void;
 }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const format = useFormat();
-  const tip = (() => {
-    if (tree.standing === STORAGE_STANDING.archived) {
-      if (removable === undefined) return null;
-      return removable.stays === null ? t("storage.removeTip") : t(`worktrees.stays.${removable.stays}`);
-    }
-    if (tree.standing === STORAGE_STANDING.finished) return archivable ? t("storage.archiveTip") : null;
-    return t(`storage.${tree.standing}`);
-  })();
   return (
-    <ListRow testId="storage-tree">
-      <Stack gap="xs">
-        <Stack gap={2} style={{ minWidth: 0 }}>
-          <Text size="sm" fw={500} style={{ overflowWrap: "anywhere" }}>{t("storage.tree", { shift: tree.shift, size: format.bytes(tree.bytes) })}</Text>
-          <WrappedPath path={tree.path} />
-          {isClearable(tree) && <Text size="sm" c="dimmed">{t("storage.clearTip", { size: format.bytes(tree.build) })}</Text>}
-          {tip !== null && <Text size="sm" c="dimmed">{tip}</Text>}
-        </Stack>
-        <Group gap="xs">
-          {isClearable(tree) && (
-            <Button size="compact-sm" variant="light" leftSection={<IconEraser size={14} />} loading={busy} onClick={onClear}>
-              {t("storage.clear")}
-            </Button>
-          )}
-          {archivable && (
-            <Button size="compact-sm" variant="light" leftSection={<IconArchive size={14} />} onClick={onArchive}>
-              {t("storage.archive")}
-            </Button>
-          )}
-          {removable !== undefined && (
-            <Button size="compact-sm" variant="light" color="red" leftSection={<IconTrash size={14} />} onClick={() => { onRemove(removable); }}>
-              {t("worktrees.remove")}
-            </Button>
-          )}
+    <ListRow testId="storage-shift">
+      <Stack gap="sm">
+        <Group justify="space-between" wrap="nowrap" align="flex-start" gap="sm">
+          <Stack gap={4} miw={0}>
+            <Text size="sm" fw={600} style={{ overflowWrap: "anywhere" }}><bdi>{room.title}</bdi></Text>
+            <Group gap="xs">
+              <Badge size="sm" variant="light" color="gray" tt="none">{t(`storage.standing.${room.standing}`)}</Badge>
+              <Text size="xs" c="dimmed">{t("storage.folders", { count: room.folders })}</Text>
+            </Group>
+          </Stack>
+          <Text fw={600} style={{ flex: "none" }}>{format.bytes(room.bytes)}</Text>
         </Group>
+        {isMeasuring && <Text size="xs" c="dimmed" role="status">{t("storage.again")}</Text>}
+        {!isMeasuring && room.clearable.length > 0 && (
+          <Deed
+            button={<Button size="compact-sm" variant="light" leftSection={<IconEraser size={ICON} />} loading={busy} aria-label={t("storage.clearOf", { shift: room.title })} onClick={onClear}>{t("storage.clear")}</Button>}
+            frees={t("storage.upTo", { size: format.bytes(room.build) })}
+            says={t("storage.clearSays")}
+          />
+        )}
+        {archivable && (
+          <Deed
+            button={<Button size="compact-sm" variant="light" leftSection={<IconArchive size={ICON} />} aria-label={t("storage.archiveOf", { shift: room.title })} onClick={onArchive}>{t("storage.archive")}</Button>}
+            frees={leaves}
+            says={<ArchiveSays room={room} keepsFolders={keepsFolders} />}
+          />
+        )}
+        {room.removable.map((worktree) => (
+          <Deed
+            key={worktree.path}
+            button={<Button size="compact-sm" variant="light" color="red" leftSection={<IconTrash size={ICON} />} aria-label={t("storage.removeOf", { folder: worktree.path })} onClick={() => { onRemove(worktree); }}>{t("storage.remove")}</Button>}
+            frees={t("storage.frees", { size: format.bytes(worktree.bytes ?? 0) })}
+            says={worktree.stays === null ? t("storage.removeSays") : t(`worktrees.stays.${worktree.stays}`)}
+          />
+        ))}
+        {(room.standing === STORAGE_STANDING.atWork || room.standing === STORAGE_STANDING.open) && <Text size="xs" c="dimmed">{t(`storage.${room.standing}`)}</Text>}
       </Stack>
     </ListRow>
   );
@@ -133,26 +209,29 @@ const Paths = ({ title, paths }: Readonly<{ title: string; paths: readonly strin
     </Stack>
   );
 
-/** What a clear did: the room it gave back, what stayed, and why nothing went when nothing did. */
-const ClearedView = ({ done }: Readonly<{ done: BuildCleared }>) => {
+/** What clearing the worktrees of a shift did: the room it gave back, what stayed, and why nothing went where nothing did. */
+const ClearedView = ({ done }: Readonly<{ done: readonly BuildCleared[] }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const format = useFormat();
+  const ran = done.filter(({ stays }) => stays === null);
+  const failed = done.flatMap((each) => each.failed);
+  const nothing = ran.length === 0;
+  const reasons = [...new Set(done.flatMap(({ stays }) => (stays === null ? [] : [stays])))];
   return (
-    <Alert color={done.stays === null && done.failed.length === 0 ? "teal" : "orange"} variant="light" role="status" data-testid="build-cleared">
-      {done.stays === null ? (
-        <Stack gap="xs">
-          <Text size="sm">{t("storage.cleared", { size: format.bytes(done.bytes) })}</Text>
-          <Paths title={t("storage.stayed")} paths={done.kept} />
-          <Paths title={t("storage.failed")} paths={done.failed} />
-        </Stack>
-      ) : (
-        <Text size="sm">{t("storage.nothing")} {t(`worktrees.stays.${done.stays}`)}</Text>
-      )}
+    <Alert color={reasons.length === 0 && failed.length === 0 ? "teal" : "orange"} variant="light" role="status" data-testid="build-cleared">
+      <Stack gap="xs">
+        <Text size="sm">
+          {nothing ? [t("storage.nothing"), ...reasons.map((stays) => t(`worktrees.stays.${stays}`))].join(" ") : t("storage.cleared", { size: format.bytes(ran.reduce((total, { bytes }) => total + bytes, 0)) })}
+        </Text>
+        {!nothing && reasons.map((stays) => <Text key={stays} size="sm">{t("storage.oneStayed", { why: t(`worktrees.stays.${stays}`) })}</Text>)}
+        <Paths title={t("storage.stayed")} paths={done.flatMap((each) => each.kept)} />
+        <Paths title={t("storage.failed")} paths={failed} />
+      </Stack>
     </Alert>
   );
 };
 
-type Asking = Readonly<{ what: "clear"; tree: StorageTree }> | Readonly<{ what: "remove"; worktree: LeftWorktree }>;
+type Asking = Readonly<{ what: "clear"; room: ShiftRoom }> | Readonly<{ what: "remove"; worktree: LeftWorktree }>;
 
 /** What archives a shift of the project, joined in by the page: whether one can be archived, and asking about it. */
 export interface Archiving {
@@ -161,21 +240,43 @@ export interface Archiving {
 }
 export type WithArchiving = (props: Readonly<{ projectId: string; children: (archiving: Archiving) => ReactNode }>) => ReactNode;
 
-/** How much room the project's Nightshift folder takes, its parts, and what clears a large one. */
-export const Storage = ({ projectId, archiving }: Readonly<{ projectId: string; archiving: Archiving }>) => {
+/** The setting that takes a shift's merged worktrees away. */
+const REMOVES_WORKTREES = "shift.autoRemoveMergedWorktrees";
+
+/** Whether the project's settings keep every worktree when its shift is archived. */
+const useKeepsFolders = (projectId: string): boolean => useRuleSettings(projectId, PROJECT_SETTINGS).data?.settings.find(({ name }) => name === REMOVES_WORKTREES)?.value === false;
+
+/** The room each shift's worktrees take, as the page reads it now. */
+export const useShiftRooms = (projectId: string): readonly ShiftRoom[] => {
+  const trees = useProjectStorage(projectId).data?.trees;
+  const left = useLeftWorktrees(projectId).data?.worktrees;
+  const keepsFolders = useKeepsFolders(projectId);
+  return useMemo(() => roomByShift(trees ?? [], left ?? [], keepsFolders), [trees, left, keepsFolders]);
+};
+
+/** The shifts whose worktrees take room, and what gives it back: clearing build output, archiving, or taking a worktree away. */
+export const ShiftFolders = ({ projectId, archiving }: Readonly<{ projectId: string; archiving: Archiving }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const format = useFormat();
   const queryClient = useQueryClient();
-  const read = useProjectStorage(projectId);
+  const rooms = useShiftRooms(projectId);
+  const keepsFolders = useKeepsFolders(projectId);
   const left = useLeftWorktrees(projectId);
+  const leavesOf = ({ leaves }: ShiftRoom): string | null => {
+    if (left.isPending) return t("tidy.reading");
+    if (left.data === undefined) return null;
+    return leaves.bytes === 0 ? t("storage.freesNothing") : t("storage.frees", { size: format.bytes(leaves.bytes) });
+  };
   const { click, busy, error } = useClick();
   const [asking, setAsking] = useState<Asking | null>(null);
-  const [cleared, setCleared] = useState<BuildCleared | null>(null);
-  const storage = read.data;
-  const trees = storage?.trees ?? [];
-  const large = trees.filter((tree) => tree.bytes >= (storage?.bytes ?? 0) * LARGE_PART).sort((a, b) => b.bytes - a.bytes);
-  const clearable = trees.filter(isClearable).map((tree) => tree.path);
-  const removable = new Map((left.data?.worktrees ?? []).filter(isRemovable).map((worktree) => [worktree.path, worktree]));
+  /** What each clear since the last question did. */
+  const [cleared, setCleared] = useState<readonly BuildCleared[]>([]);
+  /** The shift whose worktrees are being cleared, one after another. */
+  const [clearing, setClearing] = useState<string | null>(null);
+  /** The shift cleared last, whose figure is measured again. */
+  const [clearedShift, setClearedShift] = useState<string | null>(null);
+  const storage = useProjectStorage(projectId).data;
+  const clearable = rooms.flatMap((room) => room.clearable.map((tree) => tree.path));
   const measureAgain = () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.projectStorage(projectId) });
 
   useAction(
@@ -189,74 +290,76 @@ export const Storage = ({ projectId, archiving }: Readonly<{ projectId: string; 
       },
       isAvailable: () => clearable.length > 0,
       run: async (args) => {
-        setCleared(null);
         const done = await clearBuild(projectId, requiredTextArgument(args, "path"));
-        setCleared(done);
-        await measureAgain();
+        setCleared((now) => [...now, done]);
         return done;
       },
     }),
     [projectId, clearable.join("|"), queryClient],
   );
 
+  const clear = async (room: ShiftRoom) => {
+    setCleared([]);
+    setClearing(room.key);
+    setClearedShift(room.key);
+    // One at a time, and none after one that did not run: its message stays to be read.
+    for (const { path } of room.clearable) if (!(await click(CLEAR_KEY, { projectId, path }))) break;
+    setClearing(null);
+    await measureAgain();
+  };
   const confirmed = () => {
     if (asking === null) return;
     setAsking(null);
-    if (asking.what === "clear") void click(CLEAR_KEY, { projectId, path: asking.tree.path }).then(() => measureAgain());
+    if (asking.what === "clear") void clear(asking.room);
     else void click(REMOVE_WORKTREE_KEY, removalOf(projectId, asking.worktree)).then(() => measureAgain());
   };
   return (
     <div id="storage">
-      <Section title={t("storage.title")}>
-        <Stack gap="sm" data-testid="storage">
-          <Text size="sm" c="dimmed">{t("storage.about")}</Text>
+      <Section title={t("storage.shifts")}>
+        <Stack gap="md">
+          <Text size="sm" c="dimmed">{t("storage.shiftsAbout")}</Text>
           {error !== null && <StateView state={{ kind: "failed", message: error }} />}
-          {cleared !== null && <ClearedView done={cleared} />}
-          <QueryState isPending={read.isPending} error={read.error} hasData={storage !== undefined} onRetry={() => void read.refetch()}>
-            {storage?.state === STORAGE_STATES.failed && <Alert color="orange" variant="light" role="status">{t("storage.unread")}</Alert>}
-            {storage?.state === STORAGE_STATES.unmeasured && <Text size="sm" role="status">{t("storage.measuring")}</Text>}
-            {storage?.state === STORAGE_STATES.measured && storage.bytes !== null && (
-              <Stack gap="sm">
-                <Figures storage={storage} bytes={storage.bytes} />
-                {storage.parts !== null && storage.parts.logs > 0 && (
-                  <Text size="sm" c="dimmed">
-                    {t("storage.logsTip")}{" "}
-                    <Anchor component={Link} to={projectTabPath(projectId, "archive")} inherit>{t("storage.logsLink")}</Anchor>
-                  </Text>
-                )}
-                {large.map((tree) => (
-                  <TreeRow
-                    key={tree.path}
-                    tree={tree}
-                    removable={tree.standing === STORAGE_STANDING.archived ? removable.get(tree.path) : undefined}
-                    archivable={tree.standing === STORAGE_STANDING.finished && tree.shiftId !== null && archiving.can(tree.shiftId)}
-                    busy={busy === CLEAR_KEY}
-                    onArchive={() => { if (tree.shiftId !== null) archiving.ask(tree.shiftId); }}
-                    onClear={() => { setAsking({ what: "clear", tree }); }}
-                    onRemove={(worktree) => { setAsking({ what: "remove", worktree }); }}
-                  />
-                ))}
-              </Stack>
-            )}
-          </QueryState>
+          {cleared.length > 0 && <ClearedView done={cleared} />}
+          {rooms.length === 0 && <Text size="sm">{t("storage.noShifts")}</Text>}
+          <div className={classes.cards}>
+            <Folded items={rooms} rows={SHOWN_SHIFTS}>
+              {(room) => (
+                <ShiftCard
+                  key={room.key}
+                  room={room}
+                  archivable={room.standing === STORAGE_STANDING.finished && room.shiftId !== null && archiving.can(room.shiftId)}
+                  leaves={leavesOf(room)}
+                  keepsFolders={keepsFolders}
+                  busy={clearing === room.key || (clearing === null && busy === CLEAR_KEY)}
+                  isMeasuring={cleared.length > 0 && clearedShift === room.key && storage?.due === true}
+                  onArchive={() => { if (room.shiftId !== null) archiving.ask(room.shiftId); }}
+                  onClear={() => { setAsking({ what: "clear", room }); }}
+                  onRemove={(worktree) => { setAsking({ what: "remove", worktree }); }}
+                />
+              )}
+            </Folded>
+          </div>
+          <LeftWorktrees projectId={projectId} />
         </Stack>
       </Section>
       <ConfirmDialog
         opened={asking !== null}
-        title={asking?.what === "clear" ? t("storage.confirm") : t("worktrees.confirm")}
+        title={asking?.what === "clear" ? t("storage.confirm", { size: format.bytes(asking.room.build) }) : t("worktrees.confirm")}
         body={
           asking?.what === "remove" ? (
             <WhatWouldGo projectId={projectId} worktree={asking.worktree} />
           ) : (
             asking !== null && (
-              <Stack gap="xs">
-                <WrappedPath path={asking.tree.path} />
-                <Text size="sm">{t("storage.confirmBody", { size: format.bytes(asking.tree.build) })}</Text>
+              <Stack gap="sm">
+                <Text size="sm"><b>{t("storage.goes")}</b> {t("storage.clearGoes")}</Text>
+                <Text size="sm"><b>{t("storage.staysHere")}</b> {t("storage.clearStays")}</Text>
+                <Text size="sm"><b>{t("storage.after")}</b> {t("storage.clearAfter")}</Text>
+                <Paths title={t("storage.where")} paths={asking.room.clearable.map((tree) => tree.path)} />
               </Stack>
             )
           )
         }
-        action={asking?.what === "clear" ? t("storage.clear") : t("worktrees.remove")}
+        action={asking?.what === "clear" ? t("storage.clear") : t("storage.remove")}
         onClose={() => { setAsking(null); }}
         onConfirm={confirmed}
       />

@@ -13,6 +13,7 @@ import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { emptyShift } from "../../../test/shift";
 import { pathInProject } from "@shared/projects/path-in-project";
+import { LeftWorktrees } from "./LeftWorktrees";
 import { Maintenance } from "./Maintenance";
 
 const ROOT = "/work/harbor";
@@ -58,6 +59,7 @@ const start = () => {
   renderWithProviders(
     <MemoryRouter>
       <Maintenance projectId="p1" />
+      <LeftWorktrees projectId="p1" />
     </MemoryRouter>,
     { catalog },
   );
@@ -116,14 +118,17 @@ describe("Maintenance", () => {
     const scratch = within(candidates[1] ?? document.body);
     expect(scratch.getByText("/tmp/ns-provision-7/scratch")).toBeInTheDocument();
     expect(scratch.getByText("No installation is under way.")).toBeInTheDocument();
+    // What it leaves is one press away.
+    await userEvent.click(screen.getByRole("button", { name: /it leaves, and why/u }));
     const skip = within(screen.getByTestId("clean-skip"));
     expect(skip.getByText(".nightshift/shifts/day/run/.lease")).toBeInTheDocument();
     expect(skip.getByText("Your settings keep temporary files for 14 days.")).toBeInTheDocument();
-    expect(screen.getByTestId("clean-protected")).toHaveTextContent("12 files of 5 kinds are protected");
+    expect(screen.getByTestId("clean-protected")).toHaveTextContent("12 records of 5 kinds are protected");
   });
 
   it("removes a worktree whose work is merged once asked, and says why another one stays", async () => {
     start();
+    await userEvent.click(await within(await screen.findByTestId("left-worktrees")).findByRole("button", { expanded: false }));
     const [merged, changed] = await screen.findAllByTestId("left-worktree");
     const other = within(changed ?? document.body);
     expect(other.getByText("It holds changes that are not committed.")).toBeInTheDocument();
