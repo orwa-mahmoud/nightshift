@@ -61,7 +61,7 @@ impl Chat {
             let l = s.get(id).ok_or_else(|| ChatError::Unknown(id.to_owned()))?;
             let pending: Vec<Value> = l.pending.iter().map(|(rid, p)| {
                 let questions = domain::questions_in(&p.input).filter(|_| p.tool == QUESTION_TOOL).map(|qs| json!(qs.iter().map(|q| json!({ "question": q.question, "options": q.options, "other": q.other })).collect::<Vec<_>>()));
-                json!({ "requestId": rid, "tool": p.tool, "input": p.input, "questions": questions })
+                json!({ "requestId": rid, "tool": p.tool, "input": p.input, "questions": questions, "reason": p.reason.as_ref().map(domain::AskReason::to_json) })
             }).collect();
             (l.stored.summary.clone(), pending, l.thread.clone())
         };

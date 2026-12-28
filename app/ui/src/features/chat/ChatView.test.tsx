@@ -133,6 +133,17 @@ describe("a conversation", () => {
     start();
     expect(await screen.findByText("ls notes")).toBeInTheDocument();
     expect(screen.getByTestId("call-fields")).toHaveTextContent("Runs in /work/tidepool");
+    expect(screen.queryByTestId("ask-reason")).toBeNull();
+  });
+
+  it("names the agent's own setting behind a request, and the file it is changed in", async () => {
+    const reason = { settings: [{ name: "approval_policy", value: "on-request", full: "never" }], file: "/home/me/.codex/config.toml" };
+    shown = { ...DETAIL, pending: [{ requestId: "r6", tool: "command", input: { command: "rg council" }, questions: null, reason }] };
+    start();
+    const why = await screen.findByTestId("ask-reason");
+    expect(why).toHaveTextContent("/home/me/.codex/config.toml");
+    expect(why).toHaveTextContent('approval_policy = "never"');
+    expect(why).toHaveTextContent("on-request");
   });
 
   it("says when the conversation is gone, and leaves nothing to write to it", async () => {

@@ -205,6 +205,7 @@ struct Pending {
     reply: Sender<Answer>,
     tool: String,
     input: Value,
+    reason: Option<nightshift_domain::chat::AskReason>,
 }
 
 struct Live {

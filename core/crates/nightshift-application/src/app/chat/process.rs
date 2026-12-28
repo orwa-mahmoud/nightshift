@@ -189,10 +189,10 @@ impl Chat {
                     chat.exited(&ic, launched, code, &detail);
                 }
             }),
-            ask: Box::new(move |tool, input| {
+            ask: Box::new(move |tool, input, reason| {
                 on_ask.upgrade().map_or_else(
                     || Answer::Deny("The app is closing.".into()),
-                    |chat| chat.ask(&id_, &tool, input),
+                    |chat| chat.ask(&id_, &tool, input, reason),
                 )
             }),
         })
@@ -284,7 +284,13 @@ impl Chat {
     }
 
     /// Put an ask to the person and wait for their answer.
-    pub(super) fn ask(&self, id: &str, tool: &str, input: Value) -> Answer {
+    pub(super) fn ask(
+        &self,
+        id: &str,
+        tool: &str,
+        input: Value,
+        reason: Option<domain::AskReason>,
+    ) -> Answer {
         let Ok(request) = crate::record::ids::uuid() else {
             return Answer::Deny("The question could not be asked.".into());
         };
@@ -318,6 +324,7 @@ impl Chat {
                     reply: tx,
                     tool: tool.to_owned(),
                     input: input.clone(),
+                    reason,
                 },
             );
         }

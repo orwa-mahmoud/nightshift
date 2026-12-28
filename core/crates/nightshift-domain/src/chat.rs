@@ -306,6 +306,36 @@ impl Event {
     }
 }
 
+/// One of the host's settings that makes its agent ask.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AskSetting {
+    pub name: String,
+    /// What it is set to; `None` where it is not set.
+    pub value: Option<String>,
+    /// The value at which the agent asks no more.
+    pub full: String,
+}
+
+/// Why an agent asks leave: the host's settings behind it, and the file they are changed in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AskReason {
+    pub settings: Vec<AskSetting>,
+    /// `None` where an administrator holds them.
+    pub file: Option<String>,
+}
+
+impl AskReason {
+    #[must_use]
+    pub fn to_json(&self) -> Value {
+        let settings: Vec<Value> = self
+            .settings
+            .iter()
+            .map(|s| json!({ "name": s.name, "value": s.value, "full": s.full }))
+            .collect();
+        json!({ "settings": settings, "file": self.file })
+    }
+}
+
 /// The person's answer to a permission or a question an agent raised.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Answer {

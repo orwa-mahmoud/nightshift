@@ -79,6 +79,12 @@ The **More actions** button at the top of a page holds what you can do on that p
 project you are on: **Plans** starts a conversation that plans work or runs a plan, **Shifts** one that
 reviews a shift. Tick cards in a list, and the buttons for the ones you chose appear above it.
 
+**What Codex may do without asking** is Codex's own setting, in a conversation and in a council alike. At full
+access (`approval_policy = "never"` with `sandbox_mode = "danger-full-access"` in Codex's `config.toml`) it runs
+its commands without a request. Below that it asks about each command, and the request names the setting and the
+file to change it in. Giving full access counts from the next command, also in a conversation that is open;
+lowering it counts from your next message.
+
 The filter button beside the search narrows the list, and carries a dot while it does. Every active filter is
 named above the list, the ones a page opens with included, each with a button that removes it; **Clear all** removes
 them all and shows everything. In a table, press a column's header to sort by it, and again to turn the order

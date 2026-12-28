@@ -442,7 +442,7 @@ impl AcpAgent {
     }
 
     fn ask(&self, tool: String, input: Value) -> Answer {
-        (self.hooks.ask)(tool, input)
+        (self.hooks.ask)(tool, input, None)
     }
 
     fn answer_request(&self, id: &Value, method: &str, params: &Value) {

@@ -443,7 +443,7 @@ fn quiet_hooks() -> Arc<Hooks> {
         host_session: Box::new(|_| {}),
         gone: Box::new(|| {}),
         exit: Box::new(|_, _| {}),
-        ask: Box::new(|_, _| Answer::Deny(String::new())),
+        ask: Box::new(|_, _, _| Answer::Deny(String::new())),
     })
 }
 

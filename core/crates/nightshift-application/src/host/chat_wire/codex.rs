@@ -2,6 +2,8 @@
 //! sends, and what each line Codex prints means: events for the screen, replies to the app's
 //! requests, and asks the person answers.
 
+pub mod access;
+
 use serde_json::{json, Map, Value};
 
 use nightshift_domain::attachment::Outgoing;
@@ -11,12 +13,15 @@ use nightshift_domain::chat::{self, Answer, ContextReport, Event, Question, Stat
 /// token does not.
 pub const TOKEN_ENV: &str = "NIGHTSHIFT_MCP_TOKEN";
 
+use access::Access;
+
 const CLIENT_NAME: &str = "nightshift";
 const CLIENT_VERSION: &str = "0.1.0";
 /// Every command asks, and the person, not a reviewer model, answers.
 const APPROVAL_POLICY: &str = "untrusted";
 const SANDBOX: &str = "workspace-write";
 /// A thread no one answers never asks: what its sandbox refuses fails, and the agent goes on.
+const CONFIG_FILE: &str = "config.toml";
 const UNATTENDED_APPROVAL: &str = "never";
 const FULL_SANDBOX: &str = "danger-full-access";
 const REVIEWER: &str = "user";
@@ -110,9 +115,16 @@ pub fn thread(id: u64, t: &Thread) -> Value {
 }
 
 /// Start a turn; an effort is the turn's own, so a conversation keeps the level the person chose.
+/// With `access`, the turn works at the access the person gives Codex now.
 /// Each image the message carries goes as a local image, which Codex reads from its path.
 #[must_use]
-pub fn turn(id: u64, thread_id: &str, message: &Outgoing, effort: Option<&str>) -> Value {
+pub fn turn(
+    id: u64,
+    thread_id: &str,
+    message: &Outgoing,
+    effort: Option<&str>,
+    access: Option<&Access>,
+) -> Value {
     let mut input = vec![json!({ "type": "text", "text": message.words() })];
     input.extend(
         message
@@ -122,6 +134,9 @@ pub fn turn(id: u64, thread_id: &str, message: &Outgoing, effort: Option<&str>) 
     let mut params = json!({ "threadId": thread_id, "input": input });
     if let Some(e) = effort {
         params["effort"] = json!(e);
+    }
+    if let Some(access) = access {
+        access.apply(&mut params);
     }
     json!({ "id": id, "method": "turn/start", "params": params })
 }
@@ -220,6 +235,16 @@ fn answers_to(questions: &[(String, Question)], answer: &Answer) -> Map<String, 
 }
 
 impl Ask {
+    /// Whether this asks leave to act, which full access gives; a question is the person's to
+    /// answer at any access.
+    #[must_use]
+    pub const fn asks_leave(&self) -> bool {
+        matches!(
+            self.reply,
+            Reply::Decision { .. } | Reply::Legacy | Reply::Permissions(_)
+        )
+    }
+
     /// The JSON-RPC reply that carries `answer`.
     #[must_use]
     pub fn reply_for(&self, answer: &Answer) -> Value {
@@ -257,6 +282,32 @@ fn answer_list(asked: &Question, said: String) -> Vec<String> {
     }
 }
 
+/// What Codex answers to one of the app's requests.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Replied {
+    /// The thread it names.
+    pub thread: Option<String>,
+    pub access: Option<Access>,
+    /// The file that holds the settings of the Codex that answers.
+    pub config: Option<String>,
+}
+
+impl Replied {
+    fn of(result: Option<&Value>) -> Self {
+        let text = |path: &str| result?.pointer(path)?.as_str();
+        Self {
+            thread: text("/thread/id").map(str::to_owned),
+            access: result.and_then(Access::of),
+            config: text("/codexHome").map(|home| {
+                std::path::Path::new(home)
+                    .join(CONFIG_FILE)
+                    .display()
+                    .to_string()
+            }),
+        }
+    }
+}
+
 /// What one line means.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Line {
@@ -264,8 +315,8 @@ pub struct Line {
     pub host_session_id: Option<String>,
     /// The turn Codex says has started.
     pub turn_id: Option<String>,
-    /// A reply to one of the app's requests: its id, and the thread it names or why it failed.
-    pub response: Option<(u64, Result<Option<String>, String>)>,
+    /// A reply to one of the app's requests: its id, and what it says or why it failed.
+    pub response: Option<(u64, Result<Replied, String>)>,
     pub ask: Option<Ask>,
     /// A request the app does not handle; it is answered so Codex does not wait.
     pub unsupported: Option<Value>,
@@ -746,10 +797,7 @@ pub fn parse_line(line: &str, server: &str) -> Line {
                     .unwrap_or("Codex rejected the request")
                     .to_owned())
             } else {
-                Ok(data
-                    .pointer("/result/thread/id")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned))
+                Ok(Replied::of(data.get("result")))
             };
             Line {
                 response: Some((number, outcome)),
@@ -898,6 +946,7 @@ mod tests {
             "thread-1",
             &nightshift_domain::attachment::Outgoing::text("hello"),
             Some("high"),
+            None,
         );
         assert_eq!(with["params"]["effort"], "high");
         assert_eq!(with["params"]["threadId"], "thread-1");
@@ -905,6 +954,7 @@ mod tests {
             5,
             "thread-1",
             &nightshift_domain::attachment::Outgoing::text("hello"),
+            None,
             None,
         );
         assert!(without["params"].get("effort").is_none());
