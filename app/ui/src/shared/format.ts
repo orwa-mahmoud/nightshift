@@ -1,7 +1,7 @@
 import { formatBytes, formatCalendarDate, formatDateRange, formatDateTime, formatDay, formatDuration, formatMemory, formatNames, formatNumber, formatShortDateTime, formatTime, listComma } from "@core/format";
 import { formatSpan } from "@core/span";
 import { useTranslation } from "react-i18next";
-import { SECOND_MS } from "@core/time";
+import { SECOND_MS, isoOfEpoch } from "@core/time";
 
 /** Numbers, times and durations in the active language, digits 0–9. */
 export const useFormat = () => {
@@ -14,6 +14,10 @@ export const useFormat = () => {
       value === null || value === undefined ? "—" : formatNumber(language, value, { notation: "compact", maximumFractionDigits: 1 }),
     /** Several words as the language lists them, such as "Mon, Wed, and Fri". */
     list: (words: readonly string[]) => new Intl.ListFormat(language, { type: "conjunction" }).format(words),
+    /** Several choices as the language lists them, such as "Claude, Codex, or Cursor". */
+    either: (words: readonly string[]) => new Intl.ListFormat(language, { type: "disjunction" }).format(words),
+    /** From one instant to another, both in whole seconds since the epoch. */
+    epochRange: (start: number, end: number) => formatDateRange(language, isoOfEpoch(start), isoOfEpoch(end)),
     /** The comma between two names, for names that are links of their own. */
     comma: listComma(language),
     /** Names, files or numbers one after another, with the language's own comma. */

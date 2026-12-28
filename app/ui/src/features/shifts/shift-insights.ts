@@ -4,7 +4,7 @@ import type { TimelineEvent, TimelineResponse } from "@contracts/timeline";
 import { TIMELINE_KINDS } from "@contracts/timeline";
 import { parseRecordTime } from "@core/format";
 import { modelColourOf, modelNameOf } from "@shared/models/models";
-import { SECOND_MS } from "@core/time";
+import { SECOND_MS, isoOf } from "@core/time";
 import { placeInList } from "@shared/shifts/standing";
 
 
@@ -161,7 +161,7 @@ export const paceOfAgent = (own: readonly TimelineEvent[], agent: Pick<ShiftSumm
   const count = (kind: TimelineEvent["kind"]) => own.filter((event) => event.kind === kind).length;
   return {
     startAt: moments[0]?.event.at ?? null,
-    endAt: works && last !== undefined ? new Date(until ?? last.ms).toISOString() : (last?.event.at ?? null),
+    endAt: works && last !== undefined ? isoOf(until ?? last.ms) : (last?.event.at ?? null),
     tookSeconds: moments.length === 0 ? agent.time.workingSeconds : total / SECOND_MS,
     oneAfterAnotherSeconds: null,
     peak: 0,

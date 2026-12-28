@@ -7,14 +7,13 @@ import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRepair } from "./api";
-import { ApiError } from "@shared/api/client";
 import { AskAgentToFix, CommandDetails } from "@shared/chat/AskAgentToFix";
 import { ReportProblem } from "@shared/chat/ReportProblem";
 import type { PlacedFinding } from "./health";
 import { commandOf, computerFindings, countsOf, findingsOf, LEVEL_COLOURS, LEVEL_ORDER, ownFindings } from "./health";
 import { OwnerChoice } from "./OwnerChoice";
 import { Fold } from "@shared/ui/parts";
-import { useFailureText } from "@shared/api/failure";
+import { useFailureText, saidBy } from "@shared/api/failure";
 import { useFormat } from "@shared/format";
 import { InlineText } from "@shared/markdown/InlineText";
 import { RESET_VERB, ResetShift } from "@shared/shifts/ResetShift";
@@ -135,10 +134,6 @@ export const Findings = ({ health }: Readonly<{ health: ProjectHealth }>) => {
   const askFix = (said: string) => t("fixMessage", { finding: findingSaid, command: commandSaid, said });
   const english = i18n.getFixedT("en", NAMESPACES.health);
   const findingEnglish = ran === null ? "" : ran.finding.text;
-  const englishSaid = (cause: unknown): string => {
-    if (cause instanceof ApiError) return cause.detail ?? cause.message;
-    return cause instanceof Error ? cause.message : String(cause);
-  };
   const reportFix = (said: string) => ({
     happened: english("fixHappened", { finding: findingEnglish }),
     steps: english("fixSteps", { command: commandSaid }),
@@ -171,7 +166,7 @@ export const Findings = ({ health }: Readonly<{ health: ProjectHealth }>) => {
           <Stack gap="xs">
             <Text size="sm">{t("failed")}</Text>
             <Text size="sm">{failure(repair.error)}</Text>
-            <AskAgentToFix projectId={health.projectId} message={askFix(failure(repair.error))} beside={<ReportProblem projectId={health.projectId} {...reportFix(englishSaid(repair.error))} />} />
+            <AskAgentToFix projectId={health.projectId} message={askFix(failure(repair.error))} beside={<ReportProblem projectId={health.projectId} {...reportFix(saidBy(repair.error))} />} />
           </Stack>
         </Alert>
       )}

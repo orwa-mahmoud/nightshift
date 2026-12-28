@@ -1,6 +1,7 @@
 import type { ItemState, ReceiptDocument, ShiftDetail } from "@contracts/shifts";
 import { EVIDENCE_KINDS, FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS, SHIFT_STATES } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
+import { folderOf } from "@core/path-names";
 import { Badge, Group, Paper, Stack, Text } from "@mantine/core";
 import { RecordSignatures } from "@shared/attestation/RecordSignatures";
 import { IconAlignLeft, IconArrowBackUp, IconBulb, IconChartBar, IconChecks, IconDatabase, IconEyeOff, IconFiles, IconGavel, IconListCheck, IconPackage, IconPaperclip, IconShieldCheck, IconTarget, IconTerminal2, type TablerIcon } from "@tabler/icons-react";
@@ -14,13 +15,12 @@ import { useTranslation } from "react-i18next";
 import { GateChecks } from "./GateChecks";
 import { Fact, RecordPart } from "./RecordPart";
 import { partIcon, type RecordSectionEntry, RecordSections } from "./RecordSections";
-import { folderOf, receiptContext } from "./receipt-context";
+import { receiptContext } from "./receipt-context";
 import type { ReceiptParts, ReceiptSectionKind, ReceiptSession } from "./receipt-parts";
 import { answeredCriteria, criteriaSection, RECEIPT_SECTIONS, receiptParts, saysNone } from "./receipt-parts";
 import { CommentedPart, commentsOn, ReviewBar } from "./ReceiptReview";
 import { asksForNoChecks } from "./shift-lines";
 import { WhatRan } from "./WhatRan";
-import { isoOfEpoch } from "@core/time";
 import { ReceiptEvidence } from "./ReceiptEvidence";
 import { hasUsage, ReceiptUsage } from "./ReceiptUsage";
 import { Cards, Criteria, Outputs, StatedChecks, Steps } from "./ReceiptSections";
@@ -72,7 +72,6 @@ const Header = ({ parts, projectId, receipt, shift }: Readonly<{ parts: ReceiptP
   const start = parts.sessions.length === 0 ? null : Math.min(...parts.sessions.map((session) => session.start));
   const end = parts.sessions.length === 0 ? null : Math.max(...parts.sessions.map((session) => session.end));
   const workers = [...new Map(parts.sessions.filter((session) => session.host !== null).map((session) => [`${session.host ?? ""}/${session.model ?? ""}`, session])).values()];
-  const span = (from: number, to: number) => format.range(isoOfEpoch(from), isoOfEpoch(to));
   const worker = (session: ReceiptSession): string => {
     const host = session.host ?? "";
     const hostName = tAgents(`hosts.${host}`, { defaultValue: host });
@@ -99,7 +98,7 @@ const Header = ({ parts, projectId, receipt, shift }: Readonly<{ parts: ReceiptP
         <Group gap="xl" align="flex-start" style={{ rowGap: "var(--mantine-spacing-xs)" }}>
           {start !== null && end !== null && (
             <Fact label={t("receipt.when")}>
-              {span(start, end)}
+              {format.epochRange(start, end)}
             </Fact>
           )}
           {parts.sessions.length > 0 && (

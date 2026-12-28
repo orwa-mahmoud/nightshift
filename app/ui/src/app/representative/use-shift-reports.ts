@@ -3,14 +3,14 @@ import type { ShiftDetail } from "@contracts/shifts";
 import { type TimelineEvent, type TimelineResponse, TIMELINE_PATH } from "@contracts/timeline";
 import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
-import { requiredTextArgument } from "@shared/catalog/arguments";
+import { requiredTextArgument, objectSchema } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { REPRESENTATIVE_KEYS, shiftPagePath } from "@shared/delegation/guidance";
 import { shiftQuery } from "@shared/records/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { progressOf, reportOf } from "../shift-report";
-import { PROJECT, SHIFT, schema } from "./place";
+import { PROJECT, SHIFT } from "./place";
 
 /** What a representative says of a shift, read from its records and its moments when asked. */
 export const useTellShift = () => {
@@ -35,7 +35,7 @@ export const useShiftReports = (): void => {
         key: REPRESENTATIVE_KEYS.progress,
         kind: ACTION_KINDS.read,
         description: "How far one shift of a project is: its state, items open, ticked and stopped, the items in hand now, the first open one, and what each agent does now.",
-        arguments: schema({ projectId: PROJECT, shiftId: SHIFT }, ["projectId", "shiftId"]),
+        arguments: objectSchema({ projectId: PROJECT, shiftId: SHIFT }, ["projectId", "shiftId"]),
         projectArgument: "projectId",
       },
       run: (args) => tellShift(args, progressOf),
@@ -49,7 +49,7 @@ export const useShiftReports = (): void => {
         key: REPRESENTATIVE_KEYS.report,
         kind: ACTION_KINDS.read,
         description: "What one shift of a project actually came to, read from its records: its state, each item's state and who it is meant for, what each agent does or why it left, and each check's result, with the link to the page that shows it. When the person asked for the result, open that page too, with the show action's results view.",
-        arguments: schema({ projectId: PROJECT, shiftId: SHIFT }, ["projectId", "shiftId"]),
+        arguments: objectSchema({ projectId: PROJECT, shiftId: SHIFT }, ["projectId", "shiftId"]),
         projectArgument: "projectId",
       },
       run: async (args) => ({ ...(await tellShift(args, reportOf)), link: shiftPagePath(requiredTextArgument(args, "projectId"), requiredTextArgument(args, "shiftId"), false) }),

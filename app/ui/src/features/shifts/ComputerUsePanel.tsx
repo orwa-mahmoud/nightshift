@@ -3,7 +3,7 @@ import type { ShiftDetail, ShiftPause } from "@contracts/shifts";
 import { SHIFT_STATES } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { dayKey } from "@core/format";
-import { MINUTE_MS } from "@core/time";
+import { MINUTE_MS, isoOf } from "@core/time";
 import { Group, Stack, Text, useDirection } from "@mantine/core";
 import { Figure, Figures } from "@shared/computer-use/Figure";
 import { MEASURE_ICONS, useFigureWords } from "@shared/computer-use/figure-words";
@@ -31,7 +31,7 @@ const useWhen = ({ from, to }: TimeAxis) => {
   const format = useFormat();
   const ofOneDay = dayKey(new Date(from)) === dayKey(new Date(to));
   return (at: number): string => {
-    const time = new Date(at).toISOString();
+    const time = isoOf(at);
     return ofOneDay ? format.time(time) : format.dateTime(time);
   };
 };

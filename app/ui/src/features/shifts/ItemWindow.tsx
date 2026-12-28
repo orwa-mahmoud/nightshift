@@ -1,13 +1,14 @@
 import type { ShiftDetail, ShiftItem } from "@contracts/shifts";
 import type { TimelineResponse } from "@contracts/timeline";
 import { NAMESPACES } from "@core/constants";
+import { folderOf } from "@core/path-names";
 import { Stack, Text } from "@mantine/core";
 import type { ProjectDecision } from "@shared/decisions/answer";
 import type { OpensDecision } from "@shared/decisions/DecisionCard";
 import { Blocks } from "@shared/markdown/Blocks";
 import { useReceipt } from "@shared/records/api";
 import { GateChecks } from "@shared/records/GateChecks";
-import { folderOf, receiptContext } from "@shared/records/receipt-context";
+import { receiptContext } from "@shared/records/receipt-context";
 import { receiptParts } from "@shared/records/receipt-parts";
 import { hasUsage, ReceiptUsage } from "@shared/records/ReceiptUsage";
 import { ReceiptView } from "@shared/records/ReceiptView";

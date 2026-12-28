@@ -3,6 +3,7 @@ import { NAMESPACES } from "@core/constants";
 import { inOwnOrder } from "@core/direction";
 import { Alert, Stack, Text } from "@mantine/core";
 import { ApiError } from "@shared/api/client";
+import { saidBy } from "@shared/api/failure";
 import { plainWords } from "@shared/markdown/parse";
 import { useTranslation } from "react-i18next";
 import { AskAgentToFix, CommandDetails } from "@shared/chat/AskAgentToFix";
@@ -24,16 +25,11 @@ export interface ArchiveStop {
 export class ArchiveStopped extends Error {
   readonly stop: ArchiveStop;
   constructor(stop: ArchiveStop, cause: unknown) {
-    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    super(saidBy(cause), { cause });
     this.name = "ArchiveStopped";
     this.stop = stop;
   }
 }
-
-const saidOf = (cause: unknown): string => {
-  if (cause instanceof ApiError) return cause.detail ?? cause.message;
-  return cause instanceof Error ? cause.message : String(cause);
-};
 
 /** The program a refusal with the code `about` names; null for any other refusal. */
 const programOf = (cause: unknown, about: string): string | null => {
@@ -45,7 +41,7 @@ const programOf = (cause: unknown, about: string): string | null => {
 /** What to keep of a filing that threw, for the shift it stopped on and those not yet tried. */
 export const stopOf = (cause: unknown, shiftId: string, left: readonly string[], filed: readonly string[]): ArchiveStop => {
   if (cause instanceof ArchiveStopped) return cause.stop;
-  return { shiftId, said: saidOf(cause), left, filed, heldBy: programOf(cause, SHIFT_ERROR_CODES.fileOpen), stillRuns: programOf(cause, SHIFT_ERROR_CODES.programStays) };
+  return { shiftId, said: saidBy(cause), left, filed, heldBy: programOf(cause, SHIFT_ERROR_CODES.fileOpen), stillRuns: programOf(cause, SHIFT_ERROR_CODES.programStays) };
 };
 
 const titleOf = (shifts: readonly ShiftSummary[], id: string): string => {

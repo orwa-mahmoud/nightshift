@@ -2,6 +2,7 @@ import type { RuleSetting } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Box, Button, Group, Stack, Text } from "@mantine/core";
 import { TeammatesLack } from "@shared/catalogs/TeammatesLack";
+import { useFormat } from "@shared/format";
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { PROFILE_SETTING } from "./fields/ChoiceField";
@@ -23,10 +24,11 @@ const NeedLine = ({ tree, setting }: Readonly<{ tree: SettingsTree; setting: Rul
 };
 
 const NeedWords = ({ above, values, except }: Readonly<{ above: RuleSetting; values: readonly unknown[]; except: boolean }>) => {
-  const { t, i18n } = useTranslation(NAMESPACES.plans);
+  const { t } = useTranslation(NAMESPACES.plans);
+  const format = useFormat();
   const { words } = useRuleWords();
   const said = useSettingValue(above);
-  const value = new Intl.ListFormat(i18n.resolvedLanguage ?? i18n.language, { type: "disjunction" }).format(values.map(said));
+  const value = format.either(values.map(said));
   return (
     <Text size="xs" c="dimmed">
       {t(except ? "rules.countsUnless" : "rules.countsWhen", { name: words(above.name, undefined)?.name ?? above.name, value })}

@@ -3,6 +3,7 @@ import { ITEM_STATES, AGENT_ROLES } from "@contracts/shifts";
 import type { LeaveReason, TimelineEvent, TimelineKind, TimelineResponse } from "@contracts/timeline";
 import { REVIEW_STEPS, TIMELINE_KINDS } from "@contracts/timeline";
 import type { ReviewStep } from "./scene/review-state";
+import { byTime } from "@core/time";
 
 export const STATION_STATES = {
   waiting: "waiting",
@@ -294,7 +295,7 @@ export const withLive = (events: readonly TimelineEvent[], arrived: readonly Tim
     known.add(event.id);
     return true;
   });
-  return fresh.length === 0 ? events : [...events, ...fresh].toSorted((left, right) => Date.parse(left.at) - Date.parse(right.at));
+  return fresh.length === 0 ? events : [...events, ...fresh].toSorted(byTime);
 };
 
 interface Timed {

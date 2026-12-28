@@ -75,6 +75,15 @@ export const getText = async (path: string, signal?: AbortSignal): Promise<strin
   return response.text();
 };
 
+/** How the file at `src` answers a picture or a clip that did not show, by its first byte alone; null when the request itself failed. */
+export const fileAnswer = async (src: string): Promise<Pick<Response, "ok" | "status"> | null> => {
+  try {
+    return await fetch(src, { credentials: "same-origin", headers: { ...sessionHeaders(), Range: "bytes=0-0" } });
+  } catch {
+    return null;
+  }
+};
+
 /** Whether a call failed because the address, or what it names, is not there. */
 export const isNotThere = (error: unknown): boolean => error instanceof ApiError && error.status === HTTP_STATUS.notFound;
 

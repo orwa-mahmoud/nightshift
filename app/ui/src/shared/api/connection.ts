@@ -1,5 +1,6 @@
 import { HTTP_STATUS } from "@contracts/api";
 import { SETTINGS_PATHS } from "@contracts/settings";
+import { Listeners } from "@core/listeners";
 import { useSyncExternalStore } from "react";
 import { onSignedIn, sessionHeaders } from "./session";
 
@@ -12,12 +13,12 @@ const ASK_AGAIN_MS = 2000;
 
 let state: Connection = CONNECTION.up;
 let asking: ReturnType<typeof setTimeout> | undefined;
-const listeners = new Set<() => void>();
+const listeners = new Listeners();
 
 const become = (next: Connection): void => {
   if (state === next) return;
   state = next;
-  for (const listener of listeners) listener();
+  listeners.tell();
 };
 
 const ask = async (): Promise<Connection> => {
@@ -45,9 +46,4 @@ export const checkConnection = (): void => {
 // Another tab opened the app's new link: this one is signed in with it.
 onSignedIn(checkConnection);
 
-const subscribe = (listener: () => void): (() => void) => {
-  listeners.add(listener);
-  return () => { listeners.delete(listener); };
-};
-
-export const useConnection = (): Connection => useSyncExternalStore(subscribe, () => state);
+export const useConnection = (): Connection => useSyncExternalStore(listeners.subscribe, () => state);

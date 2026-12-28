@@ -1,7 +1,7 @@
 import type { TimelineEvent, TimelineSeat } from "@contracts/timeline";
 import { TIMELINE_KINDS } from "@contracts/timeline";
 import { AGENT_ROLES } from "@contracts/shifts";
-import { SECOND_MS } from "@core/time";
+import { SECOND_MS, byTime } from "@core/time";
 import { modelColourOf, modelNameOf } from "@shared/models/models";
 import { COORDINATOR, workerId } from "./replay";
 import type { Expression } from "./scene/figure";
@@ -118,7 +118,7 @@ const helperStretches = (events: readonly TimelineEvent[], seats: readonly CastS
  * that comes back is the same figure, and an agent is never two.
  */
 export const castOf = (events: readonly TimelineEvent[], seats: readonly CastSeat[], coordinator: Agent = UNKNOWN): Cast => {
-  const ordered = [...events].sort((left, right) => Date.parse(left.at) - Date.parse(right.at));
+  const ordered = [...events].sort(byTime);
   const stretches = [...coordinatorStretches(seats, coordinator), ...helperStretches(ordered, seats)].sort((left, right) => (left.from === right.from ? left.workerId.localeCompare(right.workerId) : left.from - right.from));
   const figures: Figure[] = [];
   const busyUntil = new Map<string, number>();

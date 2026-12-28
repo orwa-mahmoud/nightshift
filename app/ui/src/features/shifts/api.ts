@@ -1,6 +1,6 @@
 import type { ComputerUse } from "@contracts/computer-use";
 import { COMPUTER_USE_PATH } from "@contracts/computer-use";
-import type { ArchiveRequest, ExtendRequest, ResumeRequest, RuleChangeRequest, ShiftActionReceipt, ShiftDiffResponse, ShiftsResponse, WaitingChangeAnswer } from "@contracts/shifts";
+import type { ArchiveRequest, ExtendRequest, ResumeRequest, RuleChangeRequest, ShiftActionReceipt, ShiftDiffResponse, WaitingChangeAnswer } from "@contracts/shifts";
 import { SHIFT_PATHS } from "@contracts/shifts";
 import type { TimelineResponse } from "@contracts/timeline";
 import { TIMELINE_PATH } from "@contracts/timeline";
@@ -9,12 +9,11 @@ import { getJson, getJsonIfKnown, sendJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { COMPUTER_USE_EVERY_MS } from "@shared/computer-use/figures";
 import { PERSON_CLICK } from "@shared/delegation/api";
-import { shiftQuery } from "@shared/records/api";
+import { shiftQuery, shiftsQuery } from "@shared/records/api";
 import { queryOptions, useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { completeUse } from "./computer-use";
 
-export const useShifts = (projectId: string) =>
-  useQuery({ queryKey: QUERY_KEYS.shifts(projectId), queryFn: ({ signal }) => getJson<ShiftsResponse>(fillPath(SHIFT_PATHS.shifts, { projectId }), signal) });
+export const useShifts = (projectId: string) => useQuery(shiftsQuery(projectId));
 
 export const useShift = (projectId: string, shiftId: string) => useQuery(shiftQuery(projectId, shiftId));
 

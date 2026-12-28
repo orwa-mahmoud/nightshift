@@ -1,5 +1,6 @@
 import type { ProjectComputerUse } from "@contracts/computer-use";
 import { NAMESPACES } from "@core/constants";
+import { isoOf } from "@core/time";
 import { MEASURE_ICONS, useFigureWords } from "@shared/computer-use/figure-words";
 import { figureOf, highestShift, type Measure, MEASURES, NO_FIGURE } from "@shared/computer-use/figures";
 import { useFormat } from "@shared/format";
@@ -45,7 +46,7 @@ export const ComputerTiles = ({ use, running }: Readonly<{ use: ProjectComputerU
   };
   const ofDisk = (): Tile => {
     if (disk === null) return { value: NO_FIGURE, note: t("computer.noDisk") };
-    return { value: say("disk", disk.bytes), note: t("computer.disk", { when: format.dateTime(new Date(disk.at).toISOString()) }) };
+    return { value: say("disk", disk.bytes), note: t("computer.disk", { when: format.dateTime(isoOf(disk.at)) }) };
   };
   return (
     <StatTiles>

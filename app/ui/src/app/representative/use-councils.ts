@@ -5,12 +5,12 @@ import { addParticipant, startCouncil } from "@features/plans/council/api";
 import { participantArgument, participantsArgument, seatedAs } from "@features/plans/council/requests";
 import { noted, useSeatAsked } from "@shared/agents/use-seat-asked";
 import { getJson } from "@shared/api/client";
-import { requiredTextArgument } from "@shared/catalog/arguments";
+import { requiredTextArgument, objectSchema } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { REPRESENTATIVE_KEYS } from "@shared/delegation/guidance";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "react-router";
-import { PROJECT, schema, useDispatchAllowed } from "./place";
+import { PROJECT, useDispatchAllowed } from "./place";
 
 const PARTICIPANT_FIELDS = {
   host: { type: "string", description: "The agent, as the agents discovery names it." },
@@ -62,7 +62,7 @@ export const useCouncils = (): void => {
         key: REPRESENTATIVE_KEYS.join,
         kind: ACTION_KINDS.write,
         description: "Join a project's council as one more participant.",
-        arguments: schema(
+        arguments: objectSchema(
           { projectId: PROJECT, councilId: { type: "string", description: "The council, by id." }, ...PARTICIPANT_FIELDS },
           ["projectId", "councilId", "host"],
         ),

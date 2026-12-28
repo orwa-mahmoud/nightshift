@@ -1,6 +1,7 @@
 import { ACTION_KINDS } from "@contracts/catalog";
 import { STORAGE_COLOURS, STORAGE_STANDING, STORAGE_STATES, type BuildCleared, type LeftWorktree, type ProjectStorage, type StorageParts } from "@contracts/health";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
+import { isoOf } from "@core/time";
 import { Alert, Anchor, Badge, Button, ColorSwatch, Group, Progress, SimpleGrid, Stack, Text } from "@mantine/core";
 import { enumOf, projectIdField, requiredTextArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
@@ -105,7 +106,7 @@ export const StorageOverview = ({ projectId, freeable }: Readonly<{ projectId: s
               </Group>
               {storage.parts !== null && <PartsView projectId={projectId} parts={storage.parts} bytes={storage.bytes} />}
               <Text size="xs" c="dimmed">
-                {storage.at !== null && t("storage.measured", { when: format.dateTime(new Date(storage.at).toISOString()) })}{" "}
+                {storage.at !== null && t("storage.measured", { when: format.dateTime(isoOf(storage.at)) })}{" "}
                 {storage.due && <span role="status">{t("storage.again")}</span>}
               </Text>
             </>

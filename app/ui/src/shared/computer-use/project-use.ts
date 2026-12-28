@@ -1,7 +1,7 @@
 import { PROJECT_COMPUTER_USE_PATH, type ProjectComputerUse, type ShiftComputerUse } from "@contracts/computer-use";
 import { QUERY_KEYS } from "@core/constants";
+import { useByProject } from "@shared/projects/use-by-project";
 import { queryOptions, useQueries, useQuery } from "@tanstack/react-query";
-import { useCallback, useMemo } from "react";
 import { getJsonIfKnown } from "../api/client";
 import { fillPath } from "../api/paths";
 import { COMPUTER_USE_EVERY_MS, computerOf, limitsOf } from "./figures";
@@ -43,6 +43,5 @@ const lastMeasured = (results: readonly { readonly data: ProjectComputerUse | nu
 /** The shift of each of the projects that was measured last, with its highest figures; null for one with no figures. */
 export const useLastMeasuredOf = (projectIds: readonly string[]): ((projectId: string) => ShiftComputerUse | null) => {
   const read = useQueries({ queries: projectIds.map(projectComputerUseQuery), combine: lastMeasured });
-  const byProject = useMemo(() => new Map(projectIds.map((projectId, index) => [projectId, read[index] ?? null])), [projectIds.join("|"), read]);
-  return useCallback((projectId: string) => byProject.get(projectId) ?? null, [byProject]);
+  return useByProject<ShiftComputerUse | null>(projectIds, read, null);
 };

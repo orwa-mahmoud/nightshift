@@ -1,13 +1,21 @@
 // What an action's arguments carry, read the same way by every action: loudly, naming the argument that is wrong.
 
+import type { ArgumentSchema } from "@contracts/catalog";
+
 /** An action's text argument; one left out reads as empty. */
 export const textArgument = (value: unknown): string => (typeof value === "string" ? value : "");
+
+/** The text of a value; null for one that is empty or no text. */
+export const textOrNull = (value: unknown): string | null => (typeof value === "string" && value !== "" ? value : null);
 
 /** An argument's choices: the values on screen, or one empty choice while there are none, since a schema's enum cannot be empty. */
 export const enumOf = (values: readonly string[]): string[] => (values.length === 0 ? [""] : [...values]);
 
 /** The argument an action takes for its project: any project's id, or only `only` when the screen is one project's. */
 export const projectIdField = (only?: string) => ({ type: "string" as const, ...(only === undefined ? {} : { enum: [only] }), description: "The project's id." });
+
+/** The arguments of an action, and those it cannot do without. */
+export const objectSchema = (properties: ArgumentSchema["properties"], required: readonly string[]): ArgumentSchema => ({ type: "object", properties, required, additionalProperties: false });
 
 /** Whether an argument is an object of named fields, the shape a call's nested argument takes. */
 export const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);

@@ -1,5 +1,5 @@
 import { Euler, Group, MathUtils, Mesh, MeshStandardMaterial, type Object3D, Quaternion, TorusGeometry, Vector3 } from "three";
-import { type DirectedFigure, type Gaze, gazeAlong, type Posture, type Swing } from "./figure";
+import { type DirectedFigure, type Gaze, gazeAlong, posture, type Posture, type Swing } from "./figure";
 import { MATERIALS } from "./palette";
 import { momentOf, type PaperSpot, type ReviewAct, type ReviewAction, type ReviewLook, type ReviewMoment, type ReviewScene, type ReviewSign, STAMP_TOUCHES } from "./review-state";
 import { magnifier } from "./props";
@@ -94,29 +94,28 @@ interface Cue {
   readonly left: Swing;
   readonly right: Swing;
 }
-const arms = (left: Swing, right: Swing, lean = 0): Posture => ({ arms: [left, right], lean });
 
 const POSTURES: Readonly<Record<ReviewAction, (cue: Cue) => Posture>> = {
-  present: ({ share, held, left }) => arms(toward(HOLD, left, share), toward(REST, { raise: -2.85, out: 0.12 + Math.sin(held * 7) * 0.12 }, ease(share))),
-  watch: () => arms(REST, REST),
-  don: ({ share }) => arms(REST, toward(REST, { raise: -2.35, out: -0.45 }, Math.sin(share * Math.PI))),
-  read: ({ left }) => arms(toward(REST, left, 0.6), REST, 0.12),
-  inspect: ({ held, left, right }) => arms(toward(REST, left, 0.6), { raise: right.raise + Math.sin(held * 1.5) * 0.06, out: right.out + Math.sin(held * 1.1) * 0.12 }, 0.16),
-  point: ({ share, held, right }) => arms(REST, toward(REST, { ...right, raise: right.raise - Math.abs(Math.sin(held * 4)) * 0.07 }, ease(share)), 0.1),
+  present: ({ share, held, left }) => posture(toward(HOLD, left, share), toward(REST, { raise: -2.85, out: 0.12 + Math.sin(held * 7) * 0.12 }, ease(share))),
+  watch: () => posture(REST, REST),
+  don: ({ share }) => posture(REST, toward(REST, { raise: -2.35, out: -0.45 }, Math.sin(share * Math.PI))),
+  read: ({ left }) => posture(toward(REST, left, 0.6), REST, 0.12),
+  inspect: ({ held, left, right }) => posture(toward(REST, left, 0.6), { raise: right.raise + Math.sin(held * 1.5) * 0.06, out: right.out + Math.sin(held * 1.1) * 0.12 }, 0.16),
+  point: ({ share, held, right }) => posture(REST, toward(REST, { ...right, raise: right.raise - Math.abs(Math.sin(held * 4)) * 0.07 }, ease(share)), 0.1),
   // Arms thrown wide, all in good humour.
-  exasperated: ({ held }) => arms({ raise: -2.3 + Math.sin(held * 10) * 0.2, out: -0.55 }, { raise: -2.3 - Math.sin(held * 10) * 0.2, out: 0.55 }),
-  scratch: ({ held }) => arms(REST, { raise: -2.75 + Math.sin(held * 11) * 0.1, out: -0.3 }),
-  hand: () => arms(HOLD, REST),
-  hold: () => arms(HOLD, REST, 0.06),
-  fix: ({ held, left, right }) => arms(left, { raise: right.raise + Math.sin(held * 12) * 0.08, out: right.out + Math.sin(held * 5) * 0.08 }, 0.14),
+  exasperated: ({ held }) => posture({ raise: -2.3 + Math.sin(held * 10) * 0.2, out: -0.55 }, { raise: -2.3 - Math.sin(held * 10) * 0.2, out: 0.55 }),
+  scratch: ({ held }) => posture(REST, { raise: -2.75 + Math.sin(held * 11) * 0.1, out: -0.3 }),
+  hand: () => posture(HOLD, REST),
+  hold: () => posture(HOLD, REST, 0.06),
+  fix: ({ held, left, right }) => posture(left, { raise: right.raise + Math.sin(held * 12) * 0.08, out: right.out + Math.sin(held * 5) * 0.08 }, 0.14),
   // Lifted high, then down on the paper around when the mark is made.
-  stamp: ({ share, right }) => arms(REST, { ...right, raise: right.raise - 1.2 * Math.max(0, Math.abs(share - STAMP_TOUCHES) / STAMP_TOUCHES - 0.35) }, 0.1),
-  thumbsUp: ({ held }) => arms(REST, { raise: -1.57 + Math.sin(held * 5) * 0.06, out: 0.1 }),
-  cheer: ({ held }) => arms({ raise: -2.7 + Math.sin(held * 9) * 0.2, out: -0.25 }, { raise: -2.7 - Math.sin(held * 9) * 0.2, out: 0.25 }),
-  collect: ({ share }) => arms(toward(REST, HOLD, ease(share)), REST),
+  stamp: ({ share, right }) => posture(REST, { ...right, raise: right.raise - 1.2 * Math.max(0, Math.abs(share - STAMP_TOUCHES) / STAMP_TOUCHES - 0.35) }, 0.1),
+  thumbsUp: ({ held }) => posture(REST, { raise: -1.57 + Math.sin(held * 5) * 0.06, out: 0.1 }),
+  cheer: ({ held }) => posture({ raise: -2.7 + Math.sin(held * 9) * 0.2, out: -0.25 }, { raise: -2.7 - Math.sin(held * 9) * 0.2, out: 0.25 }),
+  collect: ({ share }) => posture(toward(REST, HOLD, ease(share)), REST),
   shrug: ({ share }) => {
     const lift = Math.sin(share * Math.PI);
-    return arms(toward(REST, { raise: -1.1, out: -0.75 }, lift), toward(REST, { raise: -1.1, out: 0.75 }, lift));
+    return posture(toward(REST, { raise: -1.1, out: -0.75 }, lift), toward(REST, { raise: -1.1, out: 0.75 }, lift));
   },
 };
 

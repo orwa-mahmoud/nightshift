@@ -4,13 +4,13 @@ import { type ProjectsResponse, PROJECT_STATES } from "@contracts/projects";
 import { type ShiftsResponse, SHIFT_PATHS, AGENT_ROLES, SHIFT_STATES } from "@contracts/shifts";
 import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
-import { textArgument } from "@shared/catalog/arguments";
+import { textArgument, objectSchema } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { REPRESENTATIVE_KEYS, shiftOnPage, shiftPagePath } from "@shared/delegation/guidance";
 import { projectNames } from "@shared/project-names";
 import { requiredProject } from "@shared/projects/use-projects";
 import { useLocation } from "react-router";
-import { SHIFT, schema, useShowPage } from "./place";
+import { SHIFT, useShowPage } from "./place";
 
 /** What of a shift is shown: its work as a list or on the Floor, or what it came to, which its own page opens with. */
 const SHIFT_VIEWS = { list: "list", floor: "floor", results: "results" } as const;
@@ -35,7 +35,7 @@ export const useShiftViews = (): void => {
         key: REPRESENTATIVE_KEYS.showShift,
         kind: ACTION_KINDS.navigate,
         description: "Show a shift from any page, when the person asks to see it: its results, what it came to, also when it is over and they look at its Floor; its list; or the Floor, the same work in 3D. Left out, the shift is the one on their page, else the only one live; with several live nothing moves and the answer lists them, so ask which one.",
-        arguments: schema({ view: { type: "string", enum: Object.values(SHIFT_VIEWS), description: "results for what it came to, list for its work, or floor." }, projectId: { type: "string", description: "The shift's project, by id, when they named one." }, shiftId: SHIFT }, ["view"]),
+        arguments: objectSchema({ view: { type: "string", enum: Object.values(SHIFT_VIEWS), description: "results for what it came to, list for its work, or floor." }, projectId: { type: "string", description: "The shift's project, by id, when they named one." }, shiftId: SHIFT }, ["view"]),
       },
       run: async (args, _signal, onBehalf) => {
         const floor = args.view === SHIFT_VIEWS.floor;

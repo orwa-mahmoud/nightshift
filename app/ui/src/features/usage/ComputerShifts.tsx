@@ -1,3 +1,4 @@
+import { isoOf } from "@core/time";
 import { useListColumns } from "@shared/table/list-columns";
 import type { ColumnInput } from "@adapttable/mantine";
 import type { ComputerFigures, ProjectComputerUse, ShiftComputerUse } from "@contracts/computer-use";
@@ -21,7 +22,7 @@ import { useNavigate } from "react-router";
 /** When a shift's last figures were taken, in the active language. */
 const useLastMeasured = () => {
   const format = useFormat();
-  return ({ lastAt }: ShiftComputerUse): string => format.dateTime(lastAt === null ? null : new Date(lastAt).toISOString());
+  return ({ lastAt }: ShiftComputerUse): string => format.dateTime(lastAt === null ? null : isoOf(lastAt));
 };
 
 /** Marks a shift that is running. */
@@ -159,7 +160,7 @@ const Missing = ({ use }: Readonly<{ use: ProjectComputerUse }>) => {
   const format = useFormat();
   const hasAtMost = use.shifts.some(({ limits }) => limits.memoryAtMost);
   const said = [
-    ...(use.unrecorded === 0 || use.since === null ? [] : [t("computer.unrecorded", { count: use.unrecorded, when: format.day(new Date(use.since).toISOString()) })]),
+    ...(use.unrecorded === 0 || use.since === null ? [] : [t("computer.unrecorded", { count: use.unrecorded, when: format.day(isoOf(use.since)) })]),
     ...(!hasAtMost ? [] : [t("computer.atMostMeans")]),
   ];
   if (said.length === 0) return null;

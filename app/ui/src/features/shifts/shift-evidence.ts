@@ -1,6 +1,8 @@
 import type { EvidenceLink, ReceiptLink, ShiftDetail } from "@contracts/shifts";
 import { EVIDENCE_KINDS, RECEIPT_KINDS } from "@contracts/shifts";
+import { fileNameOf } from "@core/path-names";
 import { MARKDOWN_FILE } from "@shared/records/paths";
+import { type EvidenceFile, formOf } from "@shared/records/receipt-parts";
 
 /**
  * A shift's receipts in the order a person reads them: each item's receipt in item order, then
@@ -34,9 +36,7 @@ export interface EvidenceGroup {
   readonly files: readonly EvidenceItem[];
 }
 
-const lastPart = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
-
-const nameElsewhere = (file: EvidenceLink): string => (file.kind === EVIDENCE_KINDS.finding ? file.id : lastPart(file.path));
+const nameElsewhere = (file: EvidenceLink): string => (file.kind === EVIDENCE_KINDS.finding ? file.id : fileNameOf(file.path));
 
 /** The shift's evidence by the receipt whose folder holds it, in the receipts' reading order; what belongs to no receipt comes last. */
 export const evidenceGroups = (shift: ShiftDetail): readonly EvidenceGroup[] => {
@@ -47,7 +47,7 @@ export const evidenceGroups = (shift: ShiftDetail): readonly EvidenceGroup[] => 
     const files = shift.evidence.filter((file) => file.path.startsWith(folder));
     if (files.length === 0) continue;
     for (const file of files) left.delete(file);
-    const receipts = folder.length - lastPart(folder.slice(0, -1)).length - 1;
+    const receipts = folder.length - fileNameOf(folder.slice(0, -1)).length - 1;
     groups.push({
       key: receipt.id,
       receipt,
@@ -57,3 +57,7 @@ export const evidenceGroups = (shift: ShiftDetail): readonly EvidenceGroup[] => 
   if (left.size > 0) groups.push({ key: "", receipt: null, files: [...left].map((file) => ({ id: file.id, name: nameElsewhere(file), path: file.path, inReceipts: null })) });
   return groups;
 };
+
+/** The files of a group that are in the receipts folder, as a receipt shows its own. */
+export const filesOf = (group: EvidenceGroup): readonly EvidenceFile[] =>
+  group.files.flatMap(({ name, inReceipts }) => (inReceipts === null ? [] : [{ form: formOf(inReceipts), label: name, path: inReceipts }]));

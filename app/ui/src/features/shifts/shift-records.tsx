@@ -1,3 +1,4 @@
+import { folderOf } from "@core/path-names";
 import { useListColumns } from "@shared/table/list-columns";
 import type { ColumnInput } from "@adapttable/mantine";
 import type { ReceiptLink, ShiftDetail, ShiftItem, SnagEntry } from "@contracts/shifts";
@@ -193,7 +194,7 @@ export const ReceiptList = ({ shift, projectId, work, cast, pace, layout, onLayo
 export const ReceiptRecord = ({ projectId, shift, receiptId, onOpen }: Readonly<{ projectId: string; shift: ShiftDetail; receiptId: string; onOpen: (receiptId: string) => void }>) => {
   const receipt = useReceipt(projectId, shift.id, receiptId);
   const data = receipt.data;
-  const folder = data === undefined ? "" : data.path.slice(0, Math.max(data.path.lastIndexOf("/"), 0));
+  const folder = data === undefined ? "" : folderOf(data.path);
   const pageContext = useMemo<BlockContext>(
     () => ({
       softBreaks: true,

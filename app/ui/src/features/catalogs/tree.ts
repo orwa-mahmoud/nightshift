@@ -1,4 +1,5 @@
 import type { Catalog, CatalogEntry, CatalogGroup, CatalogSource } from "@contracts/catalogs";
+import { fileNameOf, folderOf } from "@core/path-names";
 
 /** One folder of a catalog as the page shows it: its own entry first, then its entries and its folders. */
 export interface FolderNode {
@@ -25,10 +26,10 @@ export const EVERY_ENTRY: TreeFilter = { text: "", sources: [], showHidden: true
 export const holdsHidden = ({ entries, groups }: Catalog): boolean => [...entries, ...groups].some((each) => each.hiddenFor.length > 0);
 
 /** The key of the folder above `key`; empty at the top level. */
-export const parentOf = (key: string): string => (key.includes("/") ? key.slice(0, key.lastIndexOf("/")) : "");
+export const parentOf = (key: string): string => folderOf(key);
 
 /** The last part of a key: the entry's or the folder's own name. */
-export const leafOf = (key: string): string => key.slice(key.lastIndexOf("/") + 1);
+export const leafOf = (key: string): string => fileNameOf(key);
 
 /** A key from the folder it is in and its own name. */
 export const joinKey = (folder: string, name: string): string => (folder === "" ? name : `${folder}/${name}`);

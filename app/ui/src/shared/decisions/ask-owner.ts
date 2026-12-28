@@ -1,11 +1,10 @@
 import type { Decision, DecisionResponse } from "@contracts/plans";
 import { PLAN_PATHS } from "@contracts/plans";
-import type { ShiftsResponse } from "@contracts/shifts";
-import { SHIFT_PATHS } from "@contracts/shifts";
-import { QUERY_KEYS } from "@core/constants";
+import type { ProjectSummary } from "@contracts/projects";
+import { shiftsQuery } from "@shared/records/api";
 import { skipToken, useQueries, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { getJson, sendJson } from "../api/client";
+import { sendJson } from "../api/client";
 import { fillPath } from "../api/paths";
 import { useProjectNames } from "../project-names";
 import { useProjects } from "../projects/use-projects";
@@ -29,6 +28,10 @@ export const answerOnce = (projectId: string, decisionId: string, answer: CardAn
     ...(answer === "reject" && draft ? { draft: true } : {}),
   });
 
+/** Gives a decision the project it belongs to, by what `names` calls it. */
+export const inProject = (project: ProjectSummary, names: ReadonlyMap<string, string>) => (decision: Decision): ProjectDecision =>
+  ({ ...decision, projectId: project.id, projectName: names.get(project.id) ?? project.name });
+
 /** Every decision of every project that a shift put on the owner's screen, each with its project. */
 export const useCardDecisions = (): readonly ProjectDecision[] => {
   const projects = useProjects();
@@ -43,7 +46,7 @@ export const useCardDecisions = (): readonly ProjectDecision[] => {
       listed.flatMap((project, index) =>
         (decisions[index]?.decisions ?? [])
           .filter((decision: Decision) => decision.ask !== null && !decision.notice && !decision.archived)
-          .map((decision) => ({ ...decision, projectId: project.id, projectName: names.get(project.id) ?? project.name })),
+          .map(inProject(project, names)),
       ),
     [listed, names, decisions],
   );
@@ -51,7 +54,4 @@ export const useCardDecisions = (): readonly ProjectDecision[] => {
 
 /** A project's shifts, for a choice of one. */
 export const useProjectShifts = (projectId: string | null) =>
-  useQuery({
-    queryKey: QUERY_KEYS.shifts(projectId ?? ""),
-    queryFn: projectId === null ? skipToken : ({ signal }) => getJson<ShiftsResponse>(fillPath(SHIFT_PATHS.shifts, { projectId }), signal),
-  });
+  useQuery({ ...shiftsQuery(projectId ?? ""), ...(projectId === null ? { queryFn: skipToken } : {}) });

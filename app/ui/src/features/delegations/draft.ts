@@ -1,5 +1,7 @@
 import type { Delegation, DelegationChange, DelegationLevel } from "@contracts/delegation";
 import { DELEGATION_LEVELS } from "@contracts/delegation";
+import { dayKey } from "@core/format";
+import { clockTime } from "@core/time";
 import { answersDecisions } from "@shared/delegation/change-words";
 import { isoTimeOf, isPast } from "@shared/local-time";
 import { sameList } from "@core/lists";
@@ -23,14 +25,12 @@ export interface DelegationDraft {
 /** Nothing is delegated beyond guidance until the person says so. */
 export const EMPTY_DRAFT: DelegationDraft = { representative: null, projects: [], actions: [], sessions: [], decisions: false, irreversible: false, level: DELEGATION_LEVELS.read, until: "" };
 
-const pad = (value: number): string => String(value).padStart(2, "0");
-
 /** An ISO time as a local date-and-time field shows it. */
 const localTimeOf = (iso: string | null): string => {
   if (iso === null) return "";
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) throw new Error(`the delegation's end ${iso} is not a time`);
-  return `${String(at.getFullYear())}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}`;
+  return `${dayKey(at)}T${clockTime(at)}`;
 };
 
 export const draftOf = (delegation: Delegation): DelegationDraft => ({

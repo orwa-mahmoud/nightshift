@@ -1,3 +1,4 @@
+import { isTyping } from "@core/typing";
 import { ActionIcon, Box, Group, Modal, Text, Tooltip, useDirection } from "@mantine/core";
 import { IconArrowsMaximize, IconArrowsMinimize, IconChevronLeft, IconChevronRight, IconFileText, IconX } from "@tabler/icons-react";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -48,11 +49,6 @@ interface Props {
   /** Whether the record uses the width of a large screen, for one that sets its own line lengths. */
   readonly wide?: boolean;
 }
-
-const TYPING = new Set(["INPUT", "TEXTAREA", "SELECT"]);
-
-/** Whether a key press belongs to a field the person is typing in. */
-const isTyping = (target: EventTarget | null): boolean => target instanceof HTMLElement && (TYPING.has(target.tagName) || target.isContentEditable);
 
 /** The arrow at one side of a record, named by the record it leads to; the end of the list leaves it out of reach. */
 const StepButton = ({ to, label, className, onOpen, children }: Readonly<{ to: RecordEntry | undefined; label: string; className: string | undefined; onOpen: (key: string) => void; children: ReactNode }>) => (

@@ -1,6 +1,7 @@
 import type { Assignment, AssignmentOrigin, Plan, PlanAgent, PlanAgentEdit, PlanItem, ReviewAssignment } from "@contracts/plans";
 import { ASSIGNMENT_ORIGINS, PLAN_PLACES, REVIEW_CHOICES } from "@contracts/plans";
 import { namedIn } from "./said";
+import { sameValue } from "@core/lists";
 
 /**
  * One line of a plan, or one entry of a line, that says something about an agent. An item's place
@@ -118,4 +119,4 @@ export const ownLine = ({ place, item, number }: Pick<PlanAgent, "place" | "item
 };
 
 /** Two references to the same line. */
-export const sameLine = (left: LineRef, right: LineRef): boolean => JSON.stringify(left) === JSON.stringify(right);
+export const sameLine = (left: LineRef, right: LineRef): boolean => sameValue(left, right);

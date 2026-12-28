@@ -1,6 +1,7 @@
 import type { RuleSetting, RuleSettingsResponse } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Accordion, Badge, Box, Checkbox, Group, Stack, Text } from "@mantine/core";
+import { useFormat } from "@shared/format";
 import { useRecordsName } from "@shared/projects/use-projects";
 import { activeWhen, type ListFilters } from "@shared/table/active-filters";
 import { ActiveFilters } from "@shared/table/ActiveFilters";
@@ -57,9 +58,10 @@ const isToolSelection = ({ setting }: Branch): boolean => setting.name.startsWit
 
 /** The line that names the agents whose workers keep every tool, because their tools cannot be chosen; nothing when there are none. */
 const KeepsEveryTool = ({ hosts }: Readonly<{ hosts: readonly string[] }>) => {
-  const { t, i18n } = useTranslation(NAMESPACES.plans);
+  const { t } = useTranslation(NAMESPACES.plans);
+  const format = useFormat();
   if (hosts.length === 0) return null;
-  const named = new Intl.ListFormat(i18n.resolvedLanguage ?? i18n.language, { type: "disjunction" }).format(hosts);
+  const named = format.either(hosts);
   return (
     <Text size="xs" c="dimmed" py={6} data-testid="keeps-every-tool">
       {t("rules.keepsEveryTool", { hosts: named })}

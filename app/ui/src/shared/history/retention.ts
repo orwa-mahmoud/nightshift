@@ -40,7 +40,7 @@ export const useLogs = (projectId: string, enabled: boolean, folder: string | nu
   });
 
 /** Deletes exactly the approved candidates, each checked again first; answers what went and what was left. */
-export const applyRetentionAsk = (projectId: string, request: RetentionApplyRequest) =>
+export const applyRetention = (projectId: string, request: RetentionApplyRequest) =>
   sendJson<RetentionApplied>(fillPath(HEALTH_PATHS.retention, { projectId }), "POST", request);
 
 /** The bytes the preview gives the candidates of one archive folder. */

@@ -14,6 +14,12 @@ export const reportUnexplained = (cause: unknown, place: string): void => {
   if (!(cause instanceof ApiError) || cause.code === ERROR_CODES.internal) reportError(cause, place);
 };
 
+/** What a failure says of itself, in the words it came with: the server's reason, or the error's own message. */
+export const saidBy = (cause: unknown): string => {
+  if (cause instanceof ApiError) return cause.detail ?? cause.message;
+  return cause instanceof Error ? cause.message : String(cause);
+};
+
 /** Turns a failed call into words for the part of the screen that made it: the server's reason in the person's language, or the app's own fault. */
 export const useFailureText = () => {
   const { t } = useTranslation();

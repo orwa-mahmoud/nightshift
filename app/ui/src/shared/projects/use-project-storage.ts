@@ -1,9 +1,9 @@
+import { useByProject } from "./use-by-project";
 import { HEALTH_PATHS, STORAGE_COLOURS, STORAGE_STATES, type ProjectStorage } from "@contracts/health";
 import { QUERY_KEYS } from "@core/constants";
 import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { queryOptions, useQueries, useQuery } from "@tanstack/react-query";
-import { useCallback, useMemo } from "react";
 
 const STORAGE_STATE_WORDS: ReadonlySet<string> = new Set(Object.values(STORAGE_STATES));
 const STORAGE_COLOUR_WORDS: ReadonlySet<string> = new Set(Object.values(STORAGE_COLOURS));
@@ -40,6 +40,5 @@ const bytesRead = (results: readonly { readonly data: ProjectStorage | undefined
 /** How many bytes each of the projects takes; null for one that is not measured. */
 export const useStorageOf = (projectIds: readonly string[]): ((projectId: string) => number | null) => {
   const read = useQueries({ queries: projectIds.map(projectStorageQuery), combine: bytesRead });
-  const byProject = useMemo(() => new Map(projectIds.map((projectId, index) => [projectId, read[index] ?? null])), [projectIds.join("|"), read]);
-  return useCallback((projectId: string) => byProject.get(projectId) ?? null, [byProject]);
+  return useByProject<number | null>(projectIds, read, null);
 };

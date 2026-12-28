@@ -1,6 +1,7 @@
 import { RECORD_KINDS, REVIEW_STEPS, type CompetitionHappening, type ReviewRecord, STRATEGIES, type Strategy, type TimelineEvent, type TimelineRecord } from "@contracts/timeline";
 import type { ShiftBreak } from "./replay";
 import { GIVEN } from "./scene/competition-state";
+import { isoOf, byTime } from "@core/time";
 
 /** The steps of a review that no moment of the shift tells: an agent that came or went is one already. */
 const REVIEW_WORDS = {
@@ -65,7 +66,7 @@ const stepOf = (record: TimelineRecord, strategies: ReadonlyMap<string | null, S
 };
 
 const breakOf = (pause: ShiftBreak): readonly StoryLine[] => {
-  const line = (time: number, kind: "paused" | "resumed"): Told => ({ id: `${kind}:${String(time)}`, at: new Date(time).toISOString() });
+  const line = (time: number, kind: "paused" | "resumed"): Told => ({ id: `${kind}:${String(time)}`, at: isoOf(time) });
   return [{ ...line(pause.from, "paused"), kind: "paused", pause }, ...(pause.to === null ? [] : [{ ...line(pause.to, "resumed"), kind: "resumed" } as const])];
 };
 
@@ -74,5 +75,5 @@ export const storyOf = (events: readonly TimelineEvent[], records: readonly Time
   const strategies = new Map(records.flatMap((record) => (record.kind === RECORD_KINDS.competition ? [[record.itemId, record.strategy] as const] : [])));
   const lines: readonly StoryLine[] = [...events.map((event) => ({ kind: "moment", id: event.id, at: event.at, event }) as const), ...records.flatMap((record) => stepOf(record, strategies)), ...pauses.flatMap(breakOf)];
   const once = new Map(lines.filter(({ at }) => !Number.isNaN(Date.parse(at))).map((line) => [line.id, line]));
-  return [...once.values()].sort((left, right) => Date.parse(left.at) - Date.parse(right.at));
+  return [...once.values()].sort(byTime);
 };

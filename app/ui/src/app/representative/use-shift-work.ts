@@ -3,13 +3,13 @@ import { QUERY_KEYS } from "@core/constants";
 import { readPlan, readStartOptions, startPlan } from "@features/plans/api";
 import { stopShift } from "@features/shifts/api";
 import { noted, useSeatAsked } from "@shared/agents/use-seat-asked";
-import { requiredTextArgument, textArgument } from "@shared/catalog/arguments";
+import { requiredTextArgument, textArgument, objectSchema } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { REPRESENTATIVE_KEYS, shiftPagePath } from "@shared/delegation/guidance";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "react-router";
 import { reportOf } from "../shift-report";
-import { PROJECT, SHIFT, schema, useDispatchAllowed, useShowPage } from "./place";
+import { PROJECT, SHIFT, useDispatchAllowed, useShowPage } from "./place";
 import { useTellShift } from "./use-shift-reports";
 
 /** Starting and stopping a shift. */
@@ -27,7 +27,7 @@ export const useShiftWork = (): void => {
         key: REPRESENTATIVE_KEYS.startShift,
         kind: ACTION_KINDS.write,
         description: "Start a waiting plan of a project as a shift, in the background, and take the person to the live shift. Left out, the agent is the plan's own, else the project's Coordinator, and the Coordinator names the branch, as branchInstruction says when given. Before it, offer to try an agent whose sign-in cannot be read. Answers with the shift it began and its Floor; report its actual result with the report action.",
-        arguments: schema(
+        arguments: objectSchema(
           {
             projectId: PROJECT,
             planKey: { type: "string", description: "The waiting plan, by key." },
@@ -69,7 +69,7 @@ export const useShiftWork = (): void => {
         key: REPRESENTATIVE_KEYS.stopShift,
         kind: ACTION_KINDS.destructive,
         description: "Issue a stop-work order to one shift of a project; unfinished items stay open. Answers with what the shift came to, read once it stopped.",
-        arguments: schema({ projectId: PROJECT, shiftId: SHIFT, reason: { type: "string", description: "Why, in one line; empty for none." } }, ["projectId", "shiftId"]),
+        arguments: objectSchema({ projectId: PROJECT, shiftId: SHIFT, reason: { type: "string", description: "Why, in one line; empty for none." } }, ["projectId", "shiftId"]),
         projectArgument: "projectId",
       },
       isAvailable: allowed,
