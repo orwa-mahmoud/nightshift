@@ -37,6 +37,11 @@ impl Opts {
 
     /// The options, once they go together.
     fn checked(self) -> Result<Self, u8> {
+        if self.when == When::Asked && self.worktree.is_some() {
+            return Err(usage_error(
+                "--check looks at every worktree of a shift and does not go with --worktree",
+            ));
+        }
         if self.build && self.worktree.is_none() {
             return Err(usage_error("--build needs --worktree PATH"));
         }

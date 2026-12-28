@@ -296,3 +296,50 @@ fn a_worktree_only_gits_watcher_holds_goes_and_the_other_watchers_run_on() {
         .expect("the process list");
     assert!(!left.success(), "its watcher ended");
 }
+
+/// Git finds a watcher by its socket, and says that none runs once the socket is gone.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_watcher_git_no_longer_finds_ends_with_its_worktree_and_no_other_one_does() {
+    let f = shift("whole-lost-watcher", ONE);
+    let wt = built(&f);
+    merged(&f);
+    tick(&f, "night", "aa11");
+    for folder in [&wt, &f.project] {
+        git(folder, &["fsmonitor--daemon", "start"]);
+        let socket = git(
+            folder,
+            &[
+                "rev-parse",
+                "--path-format=absolute",
+                "--git-path",
+                "fsmonitor--daemon.ipc",
+            ],
+        );
+        std::fs::remove_file(socket.trim()).expect("its socket");
+    }
+    let inside = |folder: &Path| {
+        nightshift_application::system::process::inside(folder).expect("what is in it")
+    };
+    let [watcher] = inside(&wt).try_into().expect("only its watcher");
+    let (said, code) = night(&f, &["release-worktrees"]);
+    let other = inside(&f.project);
+    let ended = !nightshift_application::system::process::commands()
+        .expect("the process list")
+        .iter()
+        .any(|(pid, _)| *pid == watcher.pid);
+    for one in &other {
+        assert!(nightshift_application::system::process::signal(
+            one.pid,
+            nightshift_application::system::process::Signal::Term
+        ));
+    }
+    assert_eq!(code, 0, "{said}");
+    assert!(!wt.exists(), "{said}");
+    assert!(ended, "its watcher ended");
+    assert_eq!(
+        other.len(),
+        1,
+        "the project's own watcher runs on: {other:?}"
+    );
+}

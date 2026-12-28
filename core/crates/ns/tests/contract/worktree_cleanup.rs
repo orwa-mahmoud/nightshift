@@ -409,6 +409,9 @@ fn the_owner_takes_one_away_though_the_setting_is_off_and_never_one_not_merged()
     tick(&f, "night", "aa11");
     merged(&f);
     assert!(kept(&f, &wt).contains("autoRemoveMergedWorktrees is off"));
+    let (said, code) = night(&f, &["release-worktrees", "--worktree", &path, "--check"]);
+    assert_ne!(code, 0, "{said}");
+    assert!(Path::new(&path).is_dir(), "a look removes nothing");
     let (said, code) = night(&f, &chosen);
     assert_eq!(code, 0, "{said}");
     assert!(!wt.exists(), "{said}");

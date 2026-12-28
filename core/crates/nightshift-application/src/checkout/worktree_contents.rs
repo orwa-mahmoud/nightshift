@@ -380,7 +380,7 @@ const WATCHER_ENDS: Duration = Duration::from_secs(3);
 /// The processes inside `folder`, Git's own file watcher apart from the others.
 fn inside(folder: &Path) -> Result<(Vec<Inside>, Vec<Inside>), Keep> {
     let all = process::inside(folder).map_err(Keep::Unreadable)?;
-    if !all.iter().any(|one| one.name == "git") {
+    if all.is_empty() {
         return Ok((Vec::new(), all));
     }
     let commands = process::commands().unwrap_or_default();
@@ -401,8 +401,13 @@ pub fn end_watcher(folder: &Path) -> Result<(), Keep> {
     if !cfg!(windows) && inside(folder)?.0.is_empty() {
         return Ok(());
     }
-    // Git refuses where none runs. One that stays all the same is found by the look that follows.
+    // Git finds a watcher by its socket, and says that none runs once that is gone.
     git::attempt(folder, &[WATCHER, "stop"]);
+    for one in inside(folder)?.0.iter().filter(|one| one.name == "git") {
+        if !process::signal(one.pid, process::Signal::Term) {
+            eprintln!("ns: {one} was not told to end");
+        }
+    }
     let end = crate::system::clock::instant() + WATCHER_ENDS;
     while !inside(folder)?.0.is_empty() && crate::system::clock::instant() < end {
         crate::system::clock::sleep(Duration::from_millis(50));
