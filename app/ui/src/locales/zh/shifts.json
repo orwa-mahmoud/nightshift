@@ -864,7 +864,24 @@
     "askMessage": "从应用归档班次没有完成。\n\n班次：{{shift}}\n命令：{{command}}\n归档命令的输出：\n{{said}}\n仍在原来的位置：{{left}}\n\n请找出原因并修好。改动之前先询问，按我的设置来。若这是 Nightshift 的缺陷或无法修复，请用 problem.report 写一份报告。",
     "reportHappened": "从应用归档班次没有完成。班次：{{shift}}",
     "reportSteps": "命令是 {{command}}。仍在原来的位置：{{left}}",
-    "reportFailed": "从应用归档班次没有完成。"
+    "reportFailed": "从应用归档班次没有完成。",
+    "worktree": {
+      "about": "此班次工作过且仍有内容的文件夹：",
+      "runs": "从此文件夹运行：",
+      "files": "未提交或被 Git 忽略的文件，会随文件夹一起丢失：",
+      "commits": "不在任何分支上的提交：",
+      "ask": "如何处理此文件夹？",
+      "shutDown": "关闭并归档",
+      "deleteToo": "同时删除文件",
+      "toBranch": "将提交放到分支上",
+      "keep": "归档并保留文件夹",
+      "stays": "归档后此文件夹会保留。",
+      "staysSet": "此文件夹会保留：你的设置会保留工作树。",
+      "reading": "正在查看此班次工作过的文件夹…",
+      "unread": "无法查看此班次工作过的文件夹。其中有内容的文件夹会保留。"
+    },
+    "frees_other": "会移除它的 {{count}} 个文件夹，腾出 {{size}}。分支和提交会保留。",
+    "freesNothing": "不会移除文件夹，因此不会腾出空间。"
   },
   "acceptItems": {
     "label": "全部接受",

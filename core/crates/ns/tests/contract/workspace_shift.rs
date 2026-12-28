@@ -589,14 +589,13 @@ fn a_filed_shift_lets_each_repositorys_worktrees_go_by_themselves() {
     assert_eq!(code, 0, "{said}");
     assert_eq!(worktrees(&api), 1, "{said}");
     assert!(!theirs.exists());
-    assert!(web.is_dir(), "{said}");
-    assert!(
-        said.contains(&format!(
-            "kept the shift worktree {}",
-            nightshift_infra::paths::shown(&web)
-        )),
-        "{said}"
+    // Unmerged work goes on being held by its branch, so its folder goes too.
+    assert!(!web.exists(), "{said}");
+    let held = git(
+        &f.project.join("web app"),
+        &["ls-tree", "--name-only", "feat/later"],
     );
+    assert!(held.lines().any(|name| name == "b.txt"), "{held}");
     assert_eq!(databases(&f), Vec::<String>::new());
     let branches = git(&api, &["branch", "--list", "feat/*"]);
     assert_eq!(branches.lines().count(), 2, "branches stay: {branches}");

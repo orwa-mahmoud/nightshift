@@ -10,13 +10,14 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use nightshift_domain::loop_guard::fingerprint;
-use nightshift_domain::worktree_keep::{Keep, Pending, Place};
+use nightshift_domain::worktree_keep::{kept_branch, Keep, Pending, Place};
 
 pub use crate::worktree_contents::{dirty, note_copied, private_files, Into};
 
 use crate::git::{common_dir, exchange, succeeds, toplevel, unfinished};
+use crate::ignored::Known;
 use crate::own_work;
-use crate::records::field;
+use crate::records::{field, set};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 use crate::work_target::Worktree;
@@ -133,22 +134,108 @@ pub fn unreachable(w: &Worktree) -> Option<String> {
     }
 }
 
-/// Whether a branch, or `checkout`, holds every commit made in the worktree `record` names; else
-/// the one that only the worktree's own log still names.
-fn on_a_branch(record: &Path, checkout: &Path) -> Result<(), Keep> {
+/// A commit that no branch holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stray {
+    pub commit: String,
+    pub subject: String,
+}
+
+impl Stray {
+    #[must_use]
+    pub fn short(&self) -> &str {
+        self.commit.get(..7).unwrap_or(&self.commit)
+    }
+}
+
+/// The commits made in the worktree `record` names that no branch and not `checkout` holds: only the
+/// worktree's own log still names them.
+fn strays(record: &Path, checkout: &Path) -> Result<Vec<Stray>, Keep> {
     let Some(w) = Worktree::read(record).map_err(Keep::Unreadable)? else {
-        return Ok(());
+        return Ok(Vec::new());
     };
-    let lost = own_work::sides(&w, crate::git::head(checkout).as_deref())
-        .map_err(Keep::Unreadable)?
+    let sides =
+        own_work::sides(&w, crate::git::head(checkout).as_deref()).map_err(Keep::Unreadable)?;
+    sides
         .into_iter()
-        .find(|s| s.branch.is_none() && !s.taken_back);
-    lost.map_or(Ok(()), |s| {
+        .filter(|s| s.branch.is_none() && !s.taken_back)
+        .map(|s| {
+            let subject = git(checkout, &["log", "-1", "--format=%s", &s.commit])
+                .map_err(Keep::Unreadable)?;
+            Ok(Stray {
+                commit: s.commit,
+                subject: subject.trim().to_owned(),
+            })
+        })
+        .collect()
+}
+
+/// Whether a branch, or `checkout`, holds every commit made in the worktree `record` names; else
+/// the first of the [`strays`].
+fn on_a_branch(record: &Path, checkout: &Path) -> Result<(), Keep> {
+    strays(record, checkout)?.first().map_or(Ok(()), |s| {
         Err(Keep::Waiting(Pending::Astray(format!(
             "{} is on no branch",
             s.short()
         ))))
     })
+}
+
+/// Give each of `commits`, which only the worktree of `record` names, a branch of its own in its
+/// repository: what each is called. One that is on a branch by now needs none.
+///
+/// # Errors
+/// They cannot be read, or Git made no branch.
+pub fn keep_strays(record: &Path, commits: &[String]) -> Result<Vec<String>, String> {
+    let checkout = field(record, "checkout").ok_or("the record names no repository")?;
+    let co = Path::new(&checkout);
+    strays(record, co)
+        .map_err(|why| why.to_string())?
+        .into_iter()
+        .filter(|s| commits.contains(&s.commit))
+        .map(|s| {
+            let name = kept_branch(s.short());
+            git(co, &["branch", &name, &s.commit]).map(|_| name)
+        })
+        .collect()
+}
+
+/// Whose worktree a filed shift leaves, which says what its work needs before the folder goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Of<'a> {
+    /// The shift's own. Its commits need a branch, merged or not, and each file only it holds counts:
+    /// nobody promised the owner's own checkout anything about them.
+    Shift,
+    /// An agent's, by the name of its role. Its branch has to be in the owner's checkout.
+    Agent(&'a str),
+}
+
+impl Of<'_> {
+    fn word(self) -> String {
+        match self {
+            Self::Shift => "shift",
+            Self::Agent(role) => role,
+        }
+        .to_owned()
+    }
+
+    /// Whether the work of `branch` is where this one's has to be; [`on_a_branch`] looks at the
+    /// commits themselves.
+    fn is_kept(self, co: &Path, branch: &str) -> Result<(), Keep> {
+        match self {
+            Self::Shift => Ok(()),
+            Self::Agent(_) => in_checkout(co, branch),
+        }
+    }
+
+    /// What is on record of the worktree, as it counts for this one.
+    fn known(self, record: &Path) -> Known {
+        let known = known(record);
+        Known {
+            whole: known.whole && self != Self::Shift,
+            ..known
+        }
+    }
 }
 
 /// Whether the owner's checkout `co` holds everything on `branch`.
@@ -163,19 +250,19 @@ fn in_checkout(co: &Path, branch: &str) -> Result<(), Keep> {
 }
 
 /// What the worktree of `record` holds, looked at in `folder`, when nothing in it would be lost.
-fn looked_through(record: &Path, co: &Path, folder: &Path) -> Result<Held, Keep> {
+fn looked_through(of: Of, record: &Path, co: &Path, folder: &Path) -> Result<Held, Keep> {
     if let Some(command) = unfinished(folder).map_err(Keep::Unreadable)? {
         return Err(Keep::Unfinished(command.to_owned()));
     }
     on_a_branch(record, co)?;
-    worktree_contents::read(folder, co, &known(record))
+    worktree_contents::read(folder, co, &of.known(record))
 }
 
 /// Whether [`release`] would take the worktree away that `record` names, changing nothing.
 ///
 /// # Errors
 /// Why it would stay.
-pub fn may_go(workspace: &Path, record: &Path) -> Result<(), Keep> {
+pub fn may_go(workspace: &Path, record: &Path, of: Of) -> Result<(), Keep> {
     let said = |name| field(record, name).ok_or(Keep::NotRecorded);
     let (path, branch, checkout) = (said("path")?, said("branch")?, said("checkout")?);
     let (home, co) = (Path::new(&path), Path::new(&checkout));
@@ -189,8 +276,8 @@ pub fn may_go(workspace: &Path, record: &Path) -> Result<(), Keep> {
     if toplevel(&now).is_none() {
         return Err(Keep::NotAWorktree);
     }
-    in_checkout(co, &branch)?;
-    looked_through(record, co, &now)?;
+    of.is_kept(co, &branch)?;
+    looked_through(of, record, co, &now)?;
     worktree_contents::vacant(&now)
 }
 
@@ -224,10 +311,11 @@ pub fn clear_build(workspace: &Path, record: &Path) -> Result<Cleared, Keep> {
     Ok(build.clear(seen))
 }
 
-/// Release the worktree `record` names, when it belongs to `workspace`. `kind` (shift, agent or
-/// reviewer) is how the line names it. A folder that Git lists no more clears the record.
+/// Release the worktree `record` names, when it belongs to `workspace`. A folder that Git lists no
+/// more clears the record.
 #[must_use]
-pub fn release(workspace: &Path, record: &Path, kind: &str) -> Released {
+pub fn release(workspace: &Path, record: &Path, of: Of) -> Released {
+    let kind = of.word();
     if !is_plain_file(record) {
         return Released::Untouched;
     }
@@ -281,13 +369,13 @@ pub fn release(workspace: &Path, record: &Path, kind: &str) -> Released {
     if toplevel(&now).is_none() {
         return Released::Untouched;
     }
-    if let Err(merged) = in_checkout(co, &branch) {
+    if let Err(merged) = of.is_kept(co, &branch) {
         return kept(
             &format!("branch {branch} is not merged into {checkout}"),
             &merged.next(&at),
         );
     }
-    let look = |folder: &Path| looked_through(record, co, folder);
+    let look = |folder: &Path| looked_through(of, record, co, folder);
     let taken = look(&now)
         .and_then(|_| worktree_contents::vacant(&now))
         .map_err(|why| {
@@ -299,7 +387,8 @@ pub fn release(workspace: &Path, record: &Path, kind: &str) -> Released {
         Ok(()) => {
             clear(record);
             Released::Removed(format!(
-                "removed the {kind} worktree {path}; branch {branch} is merged and kept"
+                "removed the {kind} worktree {path}; branch {branch} is {}kept",
+                if of == Of::Shift { "" } else { "merged and " }
             ))
         }
         Err(Refused::Keep(why)) => stays(&why),
@@ -325,6 +414,29 @@ fn loss_in(record: &Path, co: &Path, folder: &Path) -> Result<Loss, Keep> {
         return Err(Keep::Unfinished(command.to_owned()));
     }
     on_a_branch(record, co)?;
+    files_in(record, co, folder)
+}
+
+/// The field of a worktree's record that says its owner chose to keep the folder at Archive.
+const CHOSEN: &str = "chosen";
+const STAYS: &str = "stays";
+
+/// Note in `record` whether its owner chose that the folder stays when the shift is archived.
+///
+/// # Errors
+/// The record cannot be written.
+pub fn choose_to_keep(record: &Path, stays: bool) -> std::io::Result<()> {
+    set(record, CHOSEN, if stays { STAYS } else { "" })
+}
+
+/// Whether its owner chose that the folder stays when the shift is archived.
+#[must_use]
+pub fn is_chosen_to_stay(record: &Path) -> bool {
+    field(record, CHOSEN).as_deref() == Some(STAYS)
+}
+
+/// The files only the worktree of `record` holds, looked at in `folder`.
+fn files_in(record: &Path, co: &Path, folder: &Path) -> Result<Loss, Keep> {
     let files = worktree_contents::lost(folder, co, &known(record))?;
     let mut parts = Vec::new();
     for file in &files {
@@ -358,6 +470,29 @@ fn loss_in(record: &Path, co: &Path, folder: &Path) -> Result<Loss, Keep> {
 /// Why nobody may take it away as it stands: somebody is in it, a commit is on no branch, Git has it
 /// locked, or what it holds cannot be said in full.
 pub fn loss(workspace: &Path, record: &Path) -> Result<Loss, Keep> {
+    let (co, now) = reached(workspace, record)?;
+    let lost = loss_in(record, &co, &now)?;
+    worktree_contents::vacant(&now)?;
+    Ok(lost)
+}
+
+/// What only the shift's own worktree of `record` holds, commits and files, whoever works in it.
+/// Changes nothing.
+///
+/// # Errors
+/// Why it cannot go as it stands, whatever its owner chooses about them.
+pub fn at_risk(workspace: &Path, record: &Path) -> Result<(Vec<Stray>, Loss), Keep> {
+    let (co, now) = reached(workspace, record)?;
+    if let Some(command) = unfinished(&now).map_err(Keep::Unreadable)? {
+        return Err(Keep::Unfinished(command.to_owned()));
+    }
+    let strays = strays(record, &co)?;
+    Ok((strays, files_in(record, &co, &now)?))
+}
+
+/// The folder of the worktree `record` names and its repository, once it is one that a person may
+/// take away.
+fn reached(workspace: &Path, record: &Path) -> Result<(PathBuf, PathBuf), Keep> {
     let said = |name| field(record, name).ok_or(Keep::NotRecorded);
     let (path, branch, checkout) = (said("path")?, said("branch")?, said("checkout")?);
     let (home, co) = (Path::new(&path), Path::new(&checkout));
@@ -389,9 +524,7 @@ pub fn loss(workspace: &Path, record: &Path) -> Result<Loss, Keep> {
     if let Some(why) = found.locked.clone().or_else(|| lock(&now)) {
         return Err(Keep::Locked((!why.is_empty()).then_some(why)));
     }
-    let lost = loss_in(record, co, &now)?;
-    worktree_contents::vacant(&now)?;
-    Ok(lost)
+    Ok((co.to_path_buf(), now))
 }
 
 /// Take the worktree away that `record` names, with the files `approval` stands for: the person saw
@@ -1021,14 +1154,14 @@ mod tests {
         let bench = Bench::merged("filed-private");
         fs::write(bench.wt().join(".env"), "KEY=1\n").expect("written");
         let record = bench.root.join("record");
-        match release(&bench.root, &record, "shift") {
+        match release(&bench.root, &record, Of::Shift) {
             Released::Kept(why) => assert!(why.contains(".env"), "{why}"),
             other => panic!("it was not kept: {other:?}"),
         }
         assert!(bench.wt().join(".env").is_file() && record.is_file());
         fs::remove_file(bench.wt().join(".env")).expect("removed");
         assert!(matches!(
-            release(&bench.root, &record, "shift"),
+            release(&bench.root, &record, Of::Shift),
             Released::Removed(_)
         ));
         assert!(!bench.wt().exists());
@@ -1045,14 +1178,14 @@ mod tests {
         );
         let lost = run(&wt, &["rev-parse", "--short=7", "HEAD"]);
         run(&wt, &["checkout", "-q", "shift-ab12"]);
-        let said = release(&bench.root, &bench.root.join("record"), "agent");
+        let said = release(&bench.root, &bench.root.join("record"), Of::Agent("agent"));
         assert!(
             matches!(&said, Released::Kept(why) if why.contains(&format!("commit {lost} is on no branch"))
                 && why.contains(&format!("branch kept-{lost} {lost}`"))),
             "{said:?}"
         );
         run(&wt, &["branch", "kept", &lost]);
-        let said = release(&bench.root, &bench.root.join("record"), "agent");
+        let said = release(&bench.root, &bench.root.join("record"), Of::Agent("agent"));
         assert!(matches!(said, Released::Removed(_)), "{said:?}");
     }
 
@@ -1063,14 +1196,14 @@ mod tests {
         fs::create_dir_all(&copy).expect("made");
         let record = copy.join("record");
         fs::copy(bench.root.join("record"), &record).expect("copied");
-        let done = release(&copy, &record, "shift");
+        let done = release(&copy, &record, Of::Shift);
         assert!(matches!(&done, Released::Kept(_)), "{done:?}");
         assert!(bench.wt().join("b.txt").is_file());
         // A repository outside the workspace that links to it is the workspace's own.
         fs::create_dir_all(copy.join(STATE_FOLDER)).expect("made");
         let link = format!("{}\n", resolved(&copy).display());
         fs::write(bench.repo().join(LINK_FILE), link).expect("linked");
-        let done = release(&copy, &record, "shift");
+        let done = release(&copy, &record, Of::Shift);
         assert!(matches!(&done, Released::Removed(_)), "{done:?}");
         fs::remove_dir_all(&copy).expect("removed");
     }
@@ -1273,7 +1406,7 @@ mod tests {
             "{done:?}"
         );
         let record = bench.root.join("record");
-        match release(&bench.root, &record, "shift") {
+        match release(&bench.root, &record, Of::Shift) {
             Released::Kept(why) => assert!(why.contains("cannot be reached"), "{why}"),
             other => panic!("it was not kept: {other:?}"),
         }
@@ -1440,7 +1573,7 @@ mod tests {
             let keep = Keep::Ignored(vec![format!("target/{file}")]);
             assert_eq!(bench.kept(), keep);
             let record = bench.root.join("record");
-            let filed = release(&bench.root, &record, "shift");
+            let filed = release(&bench.root, &record, Of::Shift);
             assert!(
                 matches!(&filed, Released::Kept(why) if why.contains(file)),
                 "{filed:?}"
@@ -1519,7 +1652,7 @@ mod tests {
             assert_eq!(text, format!("{file}\n"));
         }
         let filed = with_copies("copies-filed");
-        let done = release(&filed.root, &filed.root.join("record"), "shift");
+        let done = release(&filed.root, &filed.root.join("record"), Of::Shift);
         assert!(matches!(&done, Released::Removed(_)), "{done:?}");
         assert!(!filed.wt().exists());
     }

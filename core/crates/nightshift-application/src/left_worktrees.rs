@@ -9,7 +9,7 @@ use nightshift_infra::records::field;
 use nightshift_infra::site::Site;
 use nightshift_infra::worktree_build::Cleared;
 use nightshift_infra::worktree_cleanup::{self as cleanup, Fate, Swept, When};
-use nightshift_infra::worktree_release::{self, Loss, Released};
+use nightshift_infra::worktree_release::{self, Loss, Of, Released, Stray};
 use nightshift_infra::{checkouts, project_disk, worktree_aside, worktree_choice};
 
 use crate::app::shifts::{self, Role, Shift};
@@ -54,13 +54,16 @@ fn left_behind(project: &Path, record: &Path, why: &Keep) -> ((String, Vec<Strin
 
 /// The records of the worktrees that follow the shift's own rules: its own, once it is done, and
 /// every one of a filed shift.
-fn settled_records(shift: &Shift) -> Vec<PathBuf> {
-    let done = shift.archive.is_some() || shift.state == ShiftState::Ended;
+fn settled_records(shift: &Shift) -> Vec<(PathBuf, Of<'static>)> {
+    let done = shift.archive.is_some() || shift.standing() == ShiftState::Ended;
     if !done {
         return Vec::new();
     }
     let runtime = |dir: &Path| dir.join(nightshift_domain::layout::RUNTIME_FOLDER);
-    let mut out = checkouts::records_in(&runtime(&shift.dir));
+    let mut out: Vec<(PathBuf, Of)> = checkouts::records_in(&runtime(&shift.dir))
+        .into_iter()
+        .map(|record| (record, Of::Shift))
+        .collect();
     if shift.archive.is_some() {
         let agents = shift.dir.join(nightshift_domain::layout::AGENTS_FOLDER);
         let mut dirs: Vec<PathBuf> = std::fs::read_dir(agents)
@@ -72,7 +75,8 @@ fn settled_records(shift: &Shift) -> Vec<PathBuf> {
         dirs.sort();
         out.extend(
             dirs.iter()
-                .flat_map(|dir| checkouts::records_in(&runtime(dir))),
+                .flat_map(|dir| checkouts::records_in(&runtime(dir)))
+                .map(|record| (record, Of::Agent("agent"))),
         );
     }
     out
@@ -136,11 +140,11 @@ pub fn all(project: &Path) -> Result<Vec<Left>, String> {
                 add(one.path, one.branch, why, None);
             }
         }
-        for record in settled_records(&shift) {
+        for (record, of) in settled_records(&shift) {
             let Some(path) = is_there(&record) else {
                 continue;
             };
-            let (why, loss) = match worktree_release::may_go(project, &record) {
+            let (why, loss) = match worktree_release::may_go(project, &record, of) {
                 Ok(()) => (None, None),
                 Err(why) if archived => {
                     let (why, loss) = left_behind(project, &record, &why);
@@ -191,7 +195,7 @@ fn offer(project: &Path, record: &Path, path: &Path, archived: bool) -> String {
 /// `losing`.
 fn take_settled(
     project: &Path,
-    record: &Path,
+    (record, of): (&Path, Of),
     path: &Path,
     archived: bool,
     losing: Option<&str>,
@@ -207,7 +211,7 @@ fn take_settled(
             Err(why) => (false, format!("kept the worktree {shown}: {why}")),
         };
     }
-    match worktree_release::release(project, record, "shift") {
+    match worktree_release::release(project, record, of) {
         Released::Removed(line) => (true, line),
         Released::Kept(line) if archived => (false, line + &offer(project, record, path, true)),
         Released::Kept(line) => (false, line),
@@ -271,11 +275,11 @@ pub fn remove(
         }
         let record = settled_records(&shift)
             .into_iter()
-            .find(|r| field(r, "path").is_some_and(|p| Path::new(&p) == path));
-        if let Some(record) = record {
+            .find(|(r, _)| field(r, "path").is_some_and(|p| Path::new(&p) == path));
+        if let Some((record, of)) = record {
             return Ok(take_settled(
                 project,
-                &record,
+                (&record, of),
                 path,
                 shift.archive.is_some(),
                 losing,
@@ -286,6 +290,38 @@ pub fn remove(
         "no shift of this project has the worktree {}",
         path.display()
     ))
+}
+
+/// What only one of a shift's own worktrees holds, asked before the shift is archived.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Check {
+    pub path: PathBuf,
+    pub branch: String,
+    /// The commits on no branch and the files that would be lost, or why it cannot go whatever its
+    /// owner chooses.
+    pub holds: Result<(Vec<Stray>, Loss), Keep>,
+}
+
+/// Whether the worktrees of `shift` go by themselves when it is archived, and what only its own ones
+/// hold. Changes nothing.
+///
+/// # Errors
+/// The project's records or the owner's setting cannot be read.
+pub fn before_archive(project: &Path, shift: &Shift) -> Result<(bool, Vec<Check>), String> {
+    let goes = cleanup::enabled(&site_of(project, shift)?)?;
+    let runtime = shift.dir.join(nightshift_domain::layout::RUNTIME_FOLDER);
+    let checks = checkouts::records_in(&runtime)
+        .into_iter()
+        .filter_map(|record| {
+            let path = is_there(&record)?;
+            Some(Check {
+                branch: field(&record, "branch").unwrap_or_default(),
+                holds: worktree_release::at_risk(project, &record),
+                path,
+            })
+        })
+        .collect();
+    Ok((goes, checks))
 }
 
 /// Whether `shift` is the one whose folder, live or filed, has the name `folder`.

@@ -877,7 +877,25 @@
     "askMessage": "Archiving a shift from the app did not finish.\n\nShift: {{shift}}\nCommand: {{command}}\nWhat the archive command said:\n{{said}}\nStill in its old place: {{left}}\n\nFind the cause and repair it. Ask before a change, as my setting says. When it is a bug in Nightshift or cannot be fixed, write a report with problem.report.",
     "reportHappened": "Archiving a shift from the app did not finish. Shift: {{shift}}",
     "reportSteps": "The command was {{command}}. Still in its old place: {{left}}",
-    "reportFailed": "Archiving a shift from the app did not finish."
+    "reportFailed": "Archiving a shift from the app did not finish.",
+    "worktree": {
+      "about": "Folders this shift worked in that hold something:",
+      "runs": "Running from this folder:",
+      "files": "Files that are not committed or that Git ignores. They would be lost with the folder:",
+      "commits": "Commits on no branch:",
+      "ask": "What becomes of this folder?",
+      "shutDown": "Shut down and archive",
+      "deleteToo": "Delete the files too",
+      "toBranch": "Put the commits on a branch",
+      "keep": "Archive and keep the folder",
+      "stays": "This folder stays after archiving.",
+      "staysSet": "This folder stays: your settings keep worktrees.",
+      "reading": "Looking at the folders this shift worked in…",
+      "unread": "The folders this shift worked in could not be looked at. One that holds something stays."
+    },
+    "frees_one": "{{count}} folder of it is removed, which frees {{size}}. Branches and commits stay.",
+    "frees_other": "{{count}} folders of it are removed, which frees {{size}}. Branches and commits stay.",
+    "freesNothing": "No folder is removed, so this frees no room."
   },
   "acceptItems": {
     "label": "Accept all",

@@ -156,6 +156,7 @@ pub mod rule_change;
 pub mod rule_values;
 pub mod rules_check;
 pub mod rules_loader;
+pub mod running_programs;
 pub mod said;
 pub mod scaffold;
 pub mod schedule_starts;

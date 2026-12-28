@@ -43,7 +43,7 @@ const FACTS = [
   "answer", "note", "plan", "priority", "tags", "title", "what", "verify", "evidence", "commit", "commands", "checks", "questions", "hours", "coordinator", "builders", "seat", "heading", "place", "builder", "review",
   "fallback", "count", "pace", "groupSize", "candidates", "judge", "strategy", "names", "body", "text", "reason", "instructions", "prompt", "branch", "host", "model", "name", "computer", "path", "as", "trustFolder", "kind",
   "effort", "character", "decision", "draft", "finding", "item", "conversation", "council", "participant", "question", "message", "proposal", "schedule", "library", "notice", "shift", "connection", "file", "role", "newPlan",
-  "issues", "way", "folder", "shareLink", "recordsFolder", "losing",
+  "issues", "way", "folder", "shareLink", "recordsFolder", "losing", "program",
 ] as const;
 type FactName = (typeof FACTS)[number];
 const isFact = (name: string): name is FactName => (FACTS as readonly string[]).includes(name);
@@ -240,6 +240,7 @@ const usePlanWordings = ({ plainly, agent }: ValueWords): Readonly<Record<string
   const { t: tDrafts } = useTranslation(NAMESPACES.drafts);
   const { t: tFindings } = useTranslation(NAMESPACES.findings);
   const { t: tShifts } = useTranslation(NAMESPACES.shifts);
+  const { t: tCharacters } = useTranslation(NAMESPACES.characters);
   const lines = useShiftLines();
   const stage = oneOf(Object.values(PROPOSAL_STAGES), (name) => tPlans(`board.stages.${name}`));
   const place: Wording = { label: t("facts.place"), says: fromOne };
@@ -247,7 +248,7 @@ const usePlanWordings = ({ plainly, agent }: ValueWords): Readonly<Record<string
   const closed = oneOf(Object.values(ITEM_CLOSINGS), (closing) => tShifts(`closings.${closing}`));
   return {
     "agents.set": { role: { says: oneOf(Object.values(SEAT_ROLES), (role) => tPlans(`defaults.${role}`)) } },
-    "plan.create": { contract: { label: tPlans("new.choose.contract") }, itemTemplate: { label: tPlans("new.choose.items") }, profile: { label: tPlans("new.choose.profile") } },
+    "plan.create": { contract: { label: tPlans("new.choose.contract") }, itemTemplate: { label: tPlans("new.choose.items") }, profile: { label: tPlans("new.choose.profile") }, skills: { label: tCharacters("fields.skills"), says: each((value) => (isRecord(value) ? plainly(value.key) : plainly(value)), ", ") } },
     "plan.start": { settings: { label: tPlans("start.settings") } },
     "plan.set-shift": { commit: { label: tPlans("shift.commit.label") }, push: { label: tPlans("shift.push.label") } },
     "plan.set-agent": {
@@ -329,6 +330,7 @@ const useAppWordings = ({ plainly, seat }: ValueWords): Readonly<Record<string, 
   const { t: tProjects } = useTranslation(NAMESPACES.projects);
   const { t: tHistory } = useTranslation(NAMESPACES.history);
   const { t: tCatalogs } = useTranslation(NAMESPACES.catalogs);
+  const { t: tHealth } = useTranslation(NAMESPACES.health);
   const actionName = useActionName();
   const catalogTitle = useCatalogTitle();
   const format = useFormat();
@@ -382,6 +384,7 @@ const useAppWordings = ({ plainly, seat }: ValueWords): Readonly<Record<string, 
       shareLink: { says: (value) => (value === true ? tProjects("records.share.label") : "") },
     },
     "history.organize": { skill: { label: tHistory("cleanup.delete"), says: oneOf(Object.values(HISTORY_SKILLS), (skill) => t(skill === HISTORY_SKILLS.cleanup ? "yes" : "no")) } },
+    "program.": { id: { label: t("facts.program") }, force: { label: tHealth("running.endNow") } },
     "attestation.": { actionId: { label: t("facts.signedAction"), says: (value) => actionName(plainly(value)) } },
     "catalogs.": {
       catalog: { label: tCatalogs("title"), says: text(catalogTitle) },
@@ -396,9 +399,10 @@ const useAppWordings = ({ plainly, seat }: ValueWords): Readonly<Record<string, 
   };
 };
 
-/** How archiving a shift, one or several, is said: what becomes of each item and which decisions stay open. */
+/** How archiving a shift, one or several, is said: what becomes of each item and worktree, and which decisions stay open. */
 const useArchiveWordings = ({ plainly }: ValueWords): Readonly<Record<string, Wordings>> => {
   const { t } = useTranslation(NAMESPACES.shifts);
+  const { t: tHealth } = useTranslation(NAMESPACES.health);
   const becomes: Readonly<Record<ItemBecomes, string>> = {
     [ITEM_BECOMES.drafts]: t("archiving.toDrafts"),
     [ITEM_BECOMES.alreadyDone]: t(`closings.${ITEM_BECOMES.alreadyDone}`),
@@ -408,9 +412,19 @@ const useArchiveWordings = ({ plainly }: ValueWords): Readonly<Record<string, Wo
     isRecord(value) ? `${plainly(value.id)}: ${oneOf(Object.values(ITEM_BECOMES), (each) => becomes[each])(value.becomes) ?? plainly(value.becomes)}` : plainly(value);
   const items = each(item, "; ");
   const kept = each((id) => `${plainly(id)}: ${t("archiving.keep")}`, "; ");
-  const ofShift = (value: unknown): string => (isRecord(value) ? joined([plainly(value.shiftId), items(value.items), kept(value.keepDecisions)]) : plainly(value));
+  const worktree = (value: unknown): string => {
+    if (!isRecord(value)) return plainly(value);
+    const agreed = [
+      ...(each(plainly, "")(value.programs) === null ? [] : [t("archiving.worktree.shutDown")]),
+      ...(typeof value.approval === "string" ? [t("archiving.worktree.deleteToo")] : []),
+      ...(each(plainly, "")(value.commits) === null ? [] : [t("archiving.worktree.toBranch")]),
+    ];
+    return `${plainly(value.path)}: ${value.stays === true ? t("archiving.worktree.keep") : joined(agreed)}`;
+  };
+  const worktrees = each(worktree, "; ");
+  const ofShift = (value: unknown): string => (isRecord(value) ? joined([plainly(value.shiftId), items(value.items), kept(value.keepDecisions), worktrees(value.worktrees)]) : plainly(value));
   return {
-    "shift.archive": { items: { says: items }, keepDecisions: { label: t("archiving.keep") } },
+    "shift.archive": { items: { says: items }, keepDecisions: { label: t("archiving.keep") }, worktrees: { label: tHealth("worktrees.title"), says: worktrees } },
     "shifts.archive": { choices: { label: t("archiving.choices"), says: each(ofShift, "; ") } },
   };
 };

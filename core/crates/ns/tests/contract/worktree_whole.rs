@@ -227,20 +227,21 @@ fn with_the_setting_off_nobody_is_told_and_nothing_goes() {
 }
 
 #[test]
-fn the_shifts_own_worktree_goes_whole_with_the_archive() {
+fn the_shifts_own_worktree_goes_with_the_archive_once_only_a_branch_holds_its_work() {
     let f = shift("whole-own", ONE);
-    ignore(&f, "notes.local\n");
     let own = worktree(
         &f.project
             .join(".nightshift/shifts/night/runtime/shift-worktree"),
     );
-    crate::support::write_record(own.join("notes.local"), "only here\n").expect("ignored");
+    crate::support::write_record(own.join("built.txt"), "work\n").expect("work");
+    git(&own, &["add", "built.txt"]);
+    git(&own, &["commit", "-qm", "Build it"]);
     crate::support::write_record(keep(&f, "coordinator").join("plan.md"), "mine\n").expect("kept");
     let (said, code) = night(&f, &["start-preflight", "--phase", "worktree"]);
     assert_eq!(code, 0, "{said}");
     let folder = shown(&keep(&f, "coordinator"));
     assert!(
-        said.contains("ok keep This worktree is deleted whole once the shift is archived")
+        said.contains("ok keep This worktree is deleted once the shift is archived")
             && said.replace('\\', "/").contains(&folder),
         "{said}"
     );
@@ -250,6 +251,21 @@ fn the_shifts_own_worktree_goes_whole_with_the_archive() {
         .project
         .join(".nightshift/archive/night/keep/coordinator/plan.md");
     assert!(filed.is_file());
+}
+
+#[test]
+fn a_file_only_the_shifts_own_worktree_holds_keeps_it_at_the_archive() {
+    let f = shift("whole-private", ONE);
+    ignore(&f, "notes.local\n");
+    let own = worktree(
+        &f.project
+            .join(".nightshift/shifts/night/runtime/shift-worktree"),
+    );
+    crate::support::write_record(own.join("notes.local"), "only here\n").expect("ignored");
+    let (_, code) = night(&f, &["start-preflight", "--phase", "worktree"]);
+    assert_eq!(code, 0);
+    archived(&f);
+    assert!(own.join("notes.local").is_file());
 }
 
 /// Git's own file watcher holds a worktree for as long as it runs.

@@ -31,6 +31,7 @@ import { EvidenceMissing } from "./EvidenceMissing";
 import type { FindingGroup } from "./findings";
 import { FloorButton } from "./FloorButton";
 import { ArchiveShift } from "./ArchiveShift";
+import { RunningNow } from "./RunningNow";
 import { PausedShift } from "./PausedShift";
 import { PauseHistory } from "./PauseHistory";
 import { StandingBadge } from "./shift-list";
@@ -220,6 +221,7 @@ export const ShiftPage = () => {
                 <Deadline shift={data} />
                 {/* What a person can say to a running shift stands before what it has done so far; once it is over, what it did comes first. */}
                 {!over && <ShiftActions shift={data} projectId={projectId} work={work} />}
+                {data.place !== SHIFT_PLACES.filed && <RunningNow projectId={projectId} shift={data} />}
                 {/* Nothing to review, no review; one whose list was opened stays, so the focus can return to it once its last card is gone. */}
                 {(data.review.findings.length > 0 || data.review.first.length > 0 || listedHere !== null) && <ShiftReviewCard projectId={projectId} shift={data} onOpenReceipt={openReceipt} onList={(kind) => { setListed({ shiftId, kind }); }} />}
                 {over && <ShiftActions shift={data} projectId={projectId} work={work} />}

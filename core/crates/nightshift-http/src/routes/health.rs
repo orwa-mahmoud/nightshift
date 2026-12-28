@@ -5,6 +5,7 @@ use serde_json::Value;
 use nightshift_application::app::contract::{error, path_match, status, value};
 use nightshift_application::app::health::{self, HealthError};
 use nightshift_application::app::problem_report::{self, ReportError};
+use nightshift_application::app::running;
 
 use super::{internal, no_copy, Call};
 use crate::Answer;
@@ -126,6 +127,19 @@ pub fn route(call: &Call) -> Option<Answer> {
                 Some(answer(
                     "removing a worktree",
                     health::remove_worktree(&h[0], &body),
+                ))
+            }
+            _ => None,
+        };
+    }
+    if let Some(h) = path_match(value("HEALTH_PATHS", "running"), path) {
+        return match call.method {
+            "GET" => Some(answer("reading what runs", running::of(&h[0]))),
+            "POST" => {
+                let body = serde_json::from_slice::<Value>(call.body).unwrap_or(Value::Null);
+                Some(answer(
+                    "shutting a program down",
+                    running::stop(&h[0], &body),
                 ))
             }
             _ => None,

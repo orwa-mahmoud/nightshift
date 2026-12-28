@@ -28,6 +28,7 @@ import { PlanActions } from "@features/plans/PlanActions";
 import { SettingsActions } from "@features/settings/SettingsActions";
 import { RepresentativeActions } from "../representative/RepresentativeActions";
 import { UpdateActions } from "@shared/updates/UpdateActions";
+import { RunningActions } from "@shared/worktrees/RunningActions";
 import { GuidedHighlight } from "./GuidedHighlight";
 import { type AgentMove, CatalogBridge } from "../CatalogBridge";
 import { AgentMark } from "./AgentMark";
@@ -106,6 +107,7 @@ export const Frame = () => {
       <SettingsActions />
       <HistoryRulesActions />
       <UpdateActions />
+      <RunningActions />
       <GuidedHighlight />
       <CatalogBridge onMoved={onMoved} />
       <WebMcpDoor />

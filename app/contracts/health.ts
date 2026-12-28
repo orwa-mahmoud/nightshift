@@ -16,6 +16,8 @@ export const HEALTH_PATHS = {
   problemReports: "/api/projects/:projectId/problem-reports",
   /** GET the worktrees the project's shifts left; POST a `WorktreeRemovalRequest` to remove one. */
   worktrees: "/api/projects/:projectId/worktrees-left",
+  /** GET a `RunningResponse`: what runs from the worktrees of the project's shifts. POST a `ProgramStop`: shut one program down. */
+  running: "/api/projects/:projectId/running",
   /** POST: save a support file in the project; answers a `SupportFile`. It is sent nowhere. */
   support: "/api/projects/:projectId/support-file",
   /** GET: what Cleaner would take, `?shift=` for one shift; POST a `CleanRequest`: take it. */
@@ -268,6 +270,47 @@ export interface LeftWorktreesResponse {
 export interface WorktreeRemoval extends LeftWorktreesResponse {
   readonly removed: boolean;
   readonly said: string;
+}
+
+/** What runs from a worktree or holds it: a program somebody started there, an agent at work, a terminal that waits for a person, or another application. Only a program is shut down from the app. */
+export const RUNNING_KINDS = { program: "program", agent: "agent", terminal: "terminal", other: "other" } as const;
+export type RunningKind = (typeof RUNNING_KINDS)[keyof typeof RUNNING_KINDS];
+
+/** One address a program answers at. */
+export interface RunningAddress {
+  /** The host and port, as a person reads them. */
+  readonly at: string;
+  /** The page a browser opens there; null when none was found. */
+  readonly url: string | null;
+}
+
+/** One thing that runs from a worktree of a shift. */
+export interface Running {
+  /** Names this very process, and no later one. */
+  readonly id: string;
+  readonly kind: RunningKind;
+  readonly name: string;
+  /** The worktree's folder, as `LeftWorktree` names it. */
+  readonly worktree: string;
+  /** The shift the worktree was made for, when it is known. */
+  readonly shiftId: string | null;
+  readonly addresses: readonly RunningAddress[];
+}
+
+export interface RunningResponse {
+  readonly running: readonly Running[];
+}
+
+/** Shut a program down with everything it started: it is asked to close, or with `force` ended at once. */
+export interface ProgramStop {
+  readonly id: string;
+  readonly force?: boolean;
+}
+
+/** How it went, and what runs now. */
+export interface ProgramStopped extends RunningResponse {
+  /** The id of what still runs of it although it was asked to close; null once nothing does. */
+  readonly refused: string | null;
 }
 
 /** A support file that was saved. */

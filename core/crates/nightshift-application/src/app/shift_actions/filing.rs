@@ -4,7 +4,9 @@ use std::path::Path;
 
 use nightshift_domain::item_closing::Closing;
 use nightshift_domain::shift_records::ShiftState;
+use nightshift_infra::running_programs::{self, Ended};
 use nightshift_infra::site::Site;
+use nightshift_infra::worktree_release;
 use serde_json::Value;
 
 use super::{args, object, Invalid};
@@ -21,6 +23,8 @@ pub enum Filed {
     Incomplete(String),
     /// Nothing moved, because a file of the shift is open in this program, when it is known.
     Held(Option<String>),
+    /// Nothing moved, because the program of this name was to be shut down first and still runs.
+    Running(String),
 }
 
 /// An open item or decision of a shift: what a choice names it by, and its title.
@@ -46,6 +50,21 @@ pub struct Choices {
     pub items: Vec<(String, Option<Closing>)>,
     /// The decisions that stay open in the project, by id. One that is answered needs no choice.
     pub keep: Vec<String>,
+    pub worktrees: Vec<WorktreeChoice>,
+}
+
+/// What the owner chose about one worktree of a shift to archive.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WorktreeChoice {
+    pub path: String,
+    /// The folder stays, whatever else holds.
+    pub stays: bool,
+    /// The programs to shut down first, by id.
+    pub programs: Vec<String>,
+    /// The commits on no branch that get one.
+    pub commits: Vec<String>,
+    /// The approval of the files that may go with it.
+    pub approval: Option<String>,
 }
 
 impl Choices {
@@ -89,6 +108,29 @@ fn parse_item_choice(choice: &Value) -> Option<(String, Option<Closing>)> {
     Some((id, Some(closing)))
 }
 
+fn texts(list: &Value) -> Option<Vec<String>> {
+    let words = list.as_array()?.iter();
+    words.map(|word| word.as_str().map(str::to_owned)).collect()
+}
+
+/// What becomes of one worktree, as a request names it.
+fn parse_worktree_choice(choice: &Value) -> Option<WorktreeChoice> {
+    let fields = ["path", "stays", "programs", "commits", "approval"];
+    let f = object(choice, &fields).ok()?;
+    let list = |name: &str| f.get(name).map_or(Some(Vec::new()), texts);
+    let approval = match f.get("approval") {
+        None => None,
+        Some(word) => Some(word.as_str()?.to_owned()),
+    };
+    Some(WorktreeChoice {
+        path: f.get("path")?.as_str()?.to_owned(),
+        stays: f.get("stays")?.as_bool()?,
+        programs: list("programs")?,
+        commits: list("commits")?,
+        approval,
+    })
+}
+
 /// A request to archive a shift, checked; an empty body chooses nothing.
 ///
 /// # Errors
@@ -97,7 +139,7 @@ pub fn parse_file(body: Option<&Value>) -> Result<Choices, Invalid> {
     let Some(body) = body.filter(|b| !b.is_null()) else {
         return Ok(Choices::default());
     };
-    let f = object(body, &["items", "keepDecisions"])?;
+    let f = object(body, &["items", "keepDecisions", "worktrees"])?;
     let list = |name: &str| match f.get(name) {
         None => Ok(Vec::new()),
         Some(Value::Array(all)) => Ok(all.clone()),
@@ -115,7 +157,15 @@ pub fn parse_file(body: Option<&Value>) -> Result<Choices, Invalid> {
                 .ok_or_else(|| Invalid("keepDecisions".into()))
         })
         .collect::<Result<_, _>>()?;
-    Ok(Choices { items, keep })
+    let worktrees = list("worktrees")?
+        .iter()
+        .map(|choice| parse_worktree_choice(choice).ok_or_else(|| Invalid("worktrees".into())))
+        .collect::<Result<_, _>>()?;
+    Ok(Choices {
+        items,
+        keep,
+        worktrees,
+    })
 }
 
 /// Whether `shift` can be archived where it stands: a live shift, not an agent's, that is finished
@@ -190,6 +240,66 @@ fn close_args(choices: &Choices, left: &Leaves) -> Vec<String> {
         .collect()
 }
 
+/// Do what `choices` say of the shift's worktrees before it is filed: shut the programs down, put the
+/// commits on a branch, and note which folder stays. The name of a program that still runs, if any.
+fn settle_worktrees(
+    project: &Path,
+    shift: &Shift,
+    choices: &[WorktreeChoice],
+) -> Result<Option<String>, String> {
+    if choices.is_empty() {
+        return Ok(None);
+    }
+    let site = Site::open(project, None)
+        .map_err(|e| format!("the records of {} cannot be read: {e}", project.display()))?;
+    let trees = nightshift_infra::project_disk::named_worktrees(&site)
+        .map_err(|e| format!("the worktrees of {} cannot be read: {e}", project.display()))?;
+    let own = |choice: &WorktreeChoice| {
+        trees
+            .iter()
+            .find(|tree| tree.shift == shift.live_name && tree.shown == Path::new(&choice.path))
+            .map(|tree| &tree.record)
+            .ok_or_else(|| format!("the shift has no worktree {}", choice.path))
+    };
+    // Every choice is known to be about this shift before the first is carried out.
+    let records = choices.iter().map(own).collect::<Result<Vec<_>, _>>()?;
+    if choices.iter().any(|choice| !choice.programs.is_empty()) {
+        for one in crate::app::running::all(project)? {
+            let chosen = choices.iter().any(|choice| {
+                Path::new(&choice.path) == one.worktree && choice.programs.contains(&one.running.id)
+            });
+            if chosen && running_programs::shut_down(&one.running, false)? != Ended::Yes {
+                return Ok(Some(one.running.name));
+            }
+        }
+    }
+    for (choice, record) in choices.iter().zip(records) {
+        worktree_release::keep_strays(record, &choice.commits)?;
+        worktree_release::choose_to_keep(record, choice.stays)
+            .map_err(|e| format!("{}: {e}", record.display()))?;
+    }
+    Ok(None)
+}
+
+/// Take away each worktree of the filed shift whose files its owner agreed to lose. One that changed
+/// since stays, and is listed with why.
+fn discard_worktrees(project: &Path, choices: &[WorktreeChoice]) {
+    for choice in choices.iter().filter(|choice| !choice.stays) {
+        let Some(approval) = &choice.approval else {
+            continue;
+        };
+        if !Path::new(&choice.path).is_dir() {
+            continue;
+        }
+        let gone =
+            crate::left_worktrees::remove(project, Path::new(&choice.path), Some(approval), None);
+        match gone {
+            Ok((true, _)) => {}
+            Ok((false, why)) | Err(why) => eprintln!("ns ui: {why}"),
+        }
+    }
+}
+
 /// Archive the finished or paused `shift` whole, once `choices` say what becomes of each item and
 /// decision it leaves open.
 ///
@@ -216,6 +326,11 @@ pub fn file(project: &Path, shift: &Shift, choices: &Choices) -> Result<Filed, V
             "refuse archive nothing was moved: first choose what becomes of {}",
             missing.join("; ")
         )));
+    }
+    let still_runs = settle_worktrees(project, shift, &choices.worktrees)
+        .map_err(|why| refused(format!("refuse archive nothing was moved: {why}")))?;
+    if let Some(program) = still_runs {
+        return Ok(Filed::Running(program));
     }
     let path = project.to_string_lossy();
     let filed = || -> Vec<(String, String)> {
@@ -259,6 +374,7 @@ pub fn file(project: &Path, shift: &Shift, choices: &Choices) -> Result<Filed, V
             let new = now.iter().find(|one| !before.contains(one));
             let same = || now.iter().find(|(_, name)| *name == shift.live_name);
             let id = new.or_else(same).map(|(id, _)| id);
+            discard_worktrees(project, &choices.worktrees);
             Ok(Filed::As(id.unwrap_or(&shift.id).clone()))
         }
         Some(c) if c == i32::from(crate::verbs::archive_final::INCOMPLETE) => {

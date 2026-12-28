@@ -89,6 +89,7 @@ describe("the shift page", () => {
       if (url.endsWith("/receipts/01-drop-empty-log-lines-t1dy")) return json({ id: "01-drop-empty-log-lines-t1dy", itemId: "t1dy", path: ".nightshift/shifts/tidy-logs/receipts/01-drop-empty-log-lines-t1dy.md", kind: RECEIPT_KINDS.receipt, markdown: RECEIPT });
       if (url.endsWith("/shifts/tidy-logs")) return json(SHIFT);
       if (url.endsWith("/shifts/tidy-logs/diff")) return json(diffAnswer);
+      if (url.endsWith("/running")) return json({ running: [] });
       return new Response(null, { status: 204 });
     });
   });

@@ -90,7 +90,7 @@ and judging are done, its work is merged in every repository, and no check of it
 whole, with every file Git ignores in it, such as an `.env`, build output or a report. The branch, the
 commits, the receipt, the reviews and the votes stay.
 
-Every agent is told so when it starts, the Coordinator about the shift's own worktree too, with the folder
+Every agent is told so when it starts, the Coordinator about the shift's own worktree, with the folder
 that keeps what must stay: `keep/<role>-<item>/` in the shift's folder, outside the worktree. The result of an
 experiment or a benchmark goes there. It is archived with the shift, and Git does not share it.
 
@@ -143,8 +143,11 @@ ends with the command that removes it. If anything in it changed since you were 
 One in use, locked, on another branch, with a commit that is on no branch or with a merge that is not
 finished stays in any case.
 
-Your own checkouts are never touched, and the shift's own worktree leaves at Archive, whole, once its branch
-is merged into your checkout.
+Your own checkouts are never touched. The shift's own worktree leaves at Archive once nothing in it would be
+lost: a branch holds each of its commits, merged or not, no file is only there, and no program runs from it.
+What a build or an install makes again goes with it. When one of these does not hold, the app's Archive window
+[says what it found and asks you](app.md#programs-that-run-from-a-shifts-worktrees); from the command line the
+folder stays.
 
 To keep every worktree, the shift's own at Archive included, set `shift.autoRemoveMergedWorktrees` to `false` in
 `rules.json`, or turn off **Automatically remove merged Builder worktrees** in the app's settings.

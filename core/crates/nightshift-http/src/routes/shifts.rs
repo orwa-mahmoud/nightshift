@@ -12,7 +12,7 @@ use nightshift_application::app::contract::{
 };
 use nightshift_application::app::shifts::{RecordError, Shift};
 use nightshift_application::app::verbs::VerbError;
-use nightshift_application::app::{commands, projects, shift_actions, shifts, verbs};
+use nightshift_application::app::{commands, health, projects, shift_actions, shifts, verbs};
 use nightshift_domain::calendar::utc_text;
 use nightshift_domain::owner_request::{EXTEND, SET_RULE};
 use nightshift_domain::shift_records::Sender;
@@ -443,6 +443,22 @@ pub fn route(call: &Call) -> Option<Answer> {
     }
 }
 
+/// What only the shift's own worktrees hold, before it is archived.
+fn worktree_checks(project_id: &str, shift_id: &str) -> Answer {
+    let project = match ready_project(project_id) {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    let shift = match shifts::one(&project, shift_id) {
+        Ok((shift, _)) => shift,
+        Err(e) => return record_error("finding a shift to archive", e),
+    };
+    match health::worktree_checks(&project, &shift) {
+        Ok(checks) => Answer::json(status("ok"), &checks),
+        Err(why) => internal("looking at a shift's worktrees", &why),
+    }
+}
+
 /// The answer when `call` reads one of a shift's records; `None` when it is not one.
 fn read_route(call: &Call, path: &str) -> Option<Answer> {
     let at = |key: &str| path_match(value("SHIFT_PATHS", key), path);
@@ -460,6 +476,9 @@ fn read_route(call: &Call, path: &str) -> Option<Answer> {
     }
     if let Some(h) = path_match(text("PROJECT_COMPUTER_USE_PATH"), path) {
         return Some(super::computer_use::project_answer(&h[0]));
+    }
+    if let Some(h) = at("worktreeChecks") {
+        return Some(worktree_checks(&h[0], &h[1]));
     }
     if let Some(h) = at("diff") {
         return Some(diff(&h[0], &h[1]));

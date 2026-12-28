@@ -376,7 +376,7 @@ pub fn lost(folder: &Path, repository: &Path, known: &Known) -> Result<Vec<Strin
 
 /// How Git's own file watcher shows on its command line. It runs for one worktree until that is told
 /// to end, and nobody works in it.
-const WATCHER: &str = "fsmonitor--daemon";
+pub(crate) const WATCHER: &str = "fsmonitor--daemon";
 /// How long Git's file watcher is given to end.
 const WATCHER_ENDS: Duration = Duration::from_secs(3);
 

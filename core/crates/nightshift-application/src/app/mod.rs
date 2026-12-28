@@ -38,6 +38,7 @@ pub mod projects;
 pub mod records;
 pub mod removal;
 pub mod retention;
+pub mod running;
 pub mod schedules;
 pub mod settings;
 pub mod sharing;

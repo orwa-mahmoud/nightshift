@@ -88,7 +88,7 @@ pub fn all() -> Result<Value, HealthError> {
     )
 }
 
-fn project(id: &str) -> Result<Summary, HealthError> {
+pub(super) fn project(id: &str) -> Result<Summary, HealthError> {
     projects::by_id(id)
         .map_err(HealthError::Unreadable)?
         .filter(|p| p.state != State::Missing)
@@ -189,7 +189,7 @@ fn tree_json(tree: &project_disk::Tree, shifts: &[Shift]) -> Value {
     let found = shifts
         .iter()
         .find(|shift| left_worktrees::is_named(shift, &tree.shift));
-    let standing = found.map_or("open", |shift| match shift.state {
+    let standing = found.map_or("open", |shift| match shift.standing() {
         _ if shift.archive.is_some() => "archived",
         ShiftState::Armed => "atWork",
         ShiftState::Ended => "finished",
@@ -343,6 +343,31 @@ pub fn worktrees(id: &str) -> Result<Value, HealthError> {
         "files": w.stays.as_ref().map_or(&[][..], |(_, files)| files),
         "loss": w.loss.as_ref().map(|loss| json!({ "files": loss.files, "approval": loss.approval })),
     })).collect::<Vec<_>>() }))
+}
+
+/// What only the shift's own worktrees hold, and whether they go when it is archived.
+///
+/// # Errors
+/// The project's records or the owner's setting cannot be read.
+pub fn worktree_checks(path: &Path, shift: &Shift) -> Result<Value, String> {
+    let (goes, checks) = left_worktrees::before_archive(path, shift)?;
+    let keys = super::contract::list("WORKTREE_STAYS");
+    let told = |check: &left_worktrees::Check| {
+        let (commits, loss, stays) = match &check.holds {
+            Ok((commits, loss)) => (&commits[..], Some(loss), None),
+            Err(why) => (&[][..], None, Some(why.key())),
+        };
+        json!({
+            "path": check.path.display().to_string(),
+            "branch": check.branch,
+            "stays": stays.map(|key| keys.iter().find(|k| **k == key).map_or("unknown", |k| k)),
+            "commits": commits.iter().map(|one| json!({
+                "commit": one.commit, "short": one.short(), "subject": one.subject,
+            })).collect::<Vec<_>>(),
+            "loss": loss.map(|loss| json!({ "files": loss.files, "approval": loss.approval })),
+        })
+    };
+    Ok(json!({ "goes": goes, "worktrees": checks.iter().map(told).collect::<Vec<_>>() }))
 }
 
 /// The room the worktree at `path` takes: the last figure, or one taken now when there is none.

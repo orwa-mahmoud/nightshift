@@ -74,10 +74,10 @@ pub fn said(site: &Site) -> String {
     let Some(folder) = told else {
         return String::new();
     };
-    let when = if site.parent_shift().is_some() {
-        "your work is merged"
+    let goes = if site.parent_shift().is_some() {
+        "whole once your work is merged, with every file Git ignores in it"
     } else {
-        "the shift is archived and its branch is merged"
+        "once the shift is archived, with what a build or an install makes again"
     };
-    format!("This worktree is deleted whole once {when}, with every file Git ignores in it; its branch and commits stay. Commit what belongs to the code, and put anything else that must stay, such as the result of an experiment, in {folder}, which is archived with the shift.")
+    format!("This worktree is deleted {goes}; its branch and commits stay. Commit what belongs to the code, and put anything else that must stay, such as the result of an experiment, in {folder}, which is archived with the shift.")
 }

@@ -78,6 +78,61 @@ describe("archiving a shift from its page", () => {
     expect(within(alert).getByRole("button", { name: "Ask an agent to fix it" })).toBeInTheDocument();
   });
 
+  it("asks about a worktree that holds something, and sends exactly what was found with the choice", async () => {
+    const bodies: unknown[] = [];
+    const path = "/w/hall/.nightshift/worktrees/a1";
+    const server = { id: "7@1", kind: "program", name: "vite", worktree: path, shiftId: "day", addresses: [{ at: "127.0.0.1:3000", url: "http://127.0.0.1:3000/" }] };
+    const other = { ...server, id: "8@1", name: "elsewhere", worktree: "/w/hall/.nightshift/worktrees/zz", shiftId: "another" };
+    stubFetch(({ url, method, body }) => {
+      if (method === "POST") {
+        bodies.push(body);
+        return Response.json({ error: SHIFT_ERROR_CODES.programStays, detail: "vite" }, { status: HTTP_STATUS.conflict });
+      }
+      if (url.endsWith("/running")) return Response.json({ running: [server, other] });
+      if (url.endsWith("/worktree-checks")) return Response.json({ goes: true, worktrees: [{ path, branch: "feat/lamp", stays: null, commits: [{ commit: "abc1234def", short: "abc1234", subject: "Leave a stray" }], loss: { files: [".env"], approval: "ab12" } }] });
+      return new Response(null, { status: HTTP_STATUS.notFound });
+    });
+    renderWithProviders(<MemoryRouter><ArchiveShift projectId="p1" shift={finished} work={NOBODY} /></MemoryRouter>);
+    await userEvent.click(await screen.findByRole("button", { name: "Archive" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const found = await dialog.findByTestId("worktree-finding");
+    expect(found).toHaveTextContent(".env");
+    expect(found).toHaveTextContent("Leave a stray");
+    expect(within(found).getAllByTestId("running")).toHaveLength(1);
+    expect(within(found).getByRole("link")).toHaveAttribute("href", server.addresses[0]?.url);
+    const archive = dialog.getByRole("button", { name: "Archive" });
+    expect(archive).toBeDisabled();
+    const [goes] = within(found).getAllByRole("radio");
+    await userEvent.click(goes ?? found);
+    await userEvent.click(archive);
+    await vi.waitFor(() => { expect(bodies).toEqual([{ items: [], keepDecisions: [], worktrees: [{ path, stays: false, programs: ["7@1"], commits: ["abc1234def"], approval: "ab12" }] }]); });
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("vite");
+    expect(within(alert).queryByTestId("command-details")).toBeNull();
+  });
+
+  it("offers no way to delete a worktree an agent works in, and archives with the folder left alone", async () => {
+    const bodies: unknown[] = [];
+    const path = "/w/hall/.nightshift/worktrees/a1";
+    stubFetch(({ url, method, body }) => {
+      if (method === "POST") {
+        bodies.push(body);
+        return Response.json({ outcome: "filed", shiftId: "day~day" });
+      }
+      if (url.endsWith("/running")) return Response.json({ running: [{ id: "7@1", kind: "agent", name: "claude", worktree: path, shiftId: "day", addresses: [] }] });
+      if (url.endsWith("/worktree-checks")) return Response.json({ goes: true, worktrees: [{ path, branch: "feat/lamp", stays: null, commits: [], loss: { files: [], approval: "ab12" } }] });
+      return new Response(null, { status: HTTP_STATUS.notFound });
+    });
+    renderWithProviders(<MemoryRouter><ArchiveShift projectId="p1" shift={finished} work={NOBODY} /></MemoryRouter>);
+    await userEvent.click(await screen.findByRole("button", { name: "Archive" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const found = await dialog.findByTestId("worktree-finding");
+    expect(within(found).queryAllByRole("radio")).toEqual([]);
+    expect(within(found).queryAllByRole("button")).toEqual([]);
+    await userEvent.click(dialog.getByRole("button", { name: "Archive" }));
+    await vi.waitFor(() => { expect(bodies).toEqual([{ items: [], keepDecisions: [] }]); });
+  });
+
   it("chooses for everything left at one press, and keeps what was chosen before", async () => {
     const bodies: unknown[] = [];
     const question = (id: string) => ({ id, title: id, text: id, path: `shifts/night/inbox/decisions/${id}.md`, state: DECISION_STATES.open, notice: false, item: "", itemTitle: null, shift: "night", created: "", answer: "", answeredAt: "", by: "" });

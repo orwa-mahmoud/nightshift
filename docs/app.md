@@ -111,6 +111,22 @@ shifts in **Shifts**, or use **Archive all finished** in its menu. A shift at wo
 until it is stopped. The command is `ns archive-receipts --carry-forward`, with
 `--close <item>=already-done` or `=not-needed`.
 
+### Programs that run from a shift's worktrees
+
+A dev server or a database that was started in a worktree goes on running after the agent that started it.
+**Running now**, on the shift's page, lists each one with its address: **Open** shows it in the browser when it
+answers with a page at `/`, `/ui/`, `/app/` or `/docs`, and **Shut down** closes it with everything it started. While the shift is at work, Shut
+down asks first. A program that does not close is ended at once only when you say so. Agents, terminals and
+other applications in the folder are named without a button.
+
+The Archive window lists the same programs. It also names the files that are only in the shift's own worktree
+and its commits that are on no branch. For each such folder you choose to archive and keep it, or to shut the
+program down, delete the files and put the commits on a branch named `kept-<commit>`. With nothing found, the
+folder goes without a question. A folder that stays is listed on the archived shift's page.
+
+Programs in a Docker container are not found. On Windows the system does not say which folder a program runs
+from, so none is listed there.
+
 In **Archive**, a summarized shift's card says **Summarized** and opens its summary. When that summary
 covers every item the shift completed, the card says the original records can go, that the summary stays,
 and how much room that frees, with **Delete records**. When the summary leaves an item out, the card names
@@ -132,7 +148,10 @@ shift ends and after it is archived. The command is `ns computer-use`, and an ag
 the same figures.
 
 Only what belongs to the shift counts: its sessions, every command they start, its agents and its watchman.
-Another project's sessions and other programs never do.
+Another project's sessions and other programs never do. Memory that several programs share is counted once. A
+figure marked **at most** comes from a record that counted it in each of them, so the shift took less. The disk is what the files take, and a file the disk shares
+between two copies is counted in each. A shift that works in the project's own folder has no worktree: its disk
+is marked **records only**.
 
 - Agents that work inside one session are counted, and the page says that their memory cannot be told apart
   from the session's. Claude Code keeps a record of them; on another agent's program only those the shift
@@ -144,9 +163,12 @@ Another project's sessions and other programs never do.
 - The disk is measured about every ten minutes, less often when that takes long, and at the end of the shift.
 - **Could not be read** stands for a figure the system does not tell. The shift goes on. The memory and the
   processor read so in a conversation whose process Nightshift cannot tell from the others of its program.
+  When that held for a part of the shift, the memory is marked **read only part of the time**, since a higher
+  moment may be missing.
 
 **Computer use**, in a project's Usage, shows the whole project: what its running shifts use together, the
-disk its Nightshift folder fills with every worktree, and the highest figures of each shift. The list of
+disk its Nightshift folder fills with every worktree, and the highest figures of each shift. While none runs, the cards show the most that one shift took. Under them
+it says how many shifts have no figures, and when the recording began. The list of
 projects shows what the running shifts of each use now. The command is `ns computer-use --project-total`.
 When one running shift does not tell a figure, the project's is not told either: the rest would read as all of
 it. The project's disk is measured only when someone looks, at most every ten minutes and beside the answer,

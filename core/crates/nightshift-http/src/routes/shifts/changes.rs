@@ -313,6 +313,11 @@ pub(super) fn file(project_id: &str, shift_id: &str, body: &[u8]) -> Answer {
             value("SHIFT_ERROR_CODES", "fileOpen"),
             by.as_deref(),
         ),
+        Ok(shift_actions::Filed::Running(program)) => Answer::error(
+            status("conflict"),
+            value("SHIFT_ERROR_CODES", "programStays"),
+            Some(&program),
+        ),
         Err(e) => verb_error(&e),
     }
 }

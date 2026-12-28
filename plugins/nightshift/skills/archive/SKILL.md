@@ -76,10 +76,10 @@ shift of the same name takes `-shift-2`.
 ## Worktrees
 
 Builders' worktrees leave during the shift, once merged. Filing tries the rest again, and removes the
-shift's own worktree once its branch is merged into the owner's checkout. A worktree goes whole, with the
-files Git ignores in it; what its agents wanted to keep is in the shift's `keep/` folder, which is filed with
-the shift. Branches always stay. A `kept` line names a worktree that stays and why: work that is not merged,
-changes not committed, a program at work in it, one whose agent was started before it was told that the folder
+shift's own worktree once a branch holds each of its commits, merged or not, no file is only there and no
+program runs from it. A Builder's worktree goes whole, with the files Git ignores in it; what the agents wanted
+to keep is in the shift's `keep/` folder, which is filed with the shift. Branches always stay. A `kept` line names a worktree that stays and why: work that is not merged,
+changes not committed, a private file Git ignores in the shift's own, a program at work in it, one whose agent was started before it was told that the folder
 goes, or `shift.autoRemoveMergedWorktrees` turned off, which keeps the shift's own worktree too. It ends with
 the room it takes. The worktree of a candidate its competition did not take goes here too, unless
 `disk.keepNotTaken` is `true`. Tell the owner what stayed, why and its size, with the merge command from the

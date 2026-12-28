@@ -80,6 +80,9 @@ impl Invalid {
             "items" => {
                 "a list of an item's id with what becomes of it: drafts, already-done or not-needed"
             }
+            "worktrees" => {
+                "a list of a worktree's path with whether it stays, and what may be done when it goes: programs, commits and approval"
+            }
             "keepDecisions" => "a list of the ids of the decisions to keep open in the project",
             "host" | "connection" | "model" | "effort" => "a name as `ns hosts` prints it",
             _ => return format!("{field} is no field of this request, or its value does not fit"),

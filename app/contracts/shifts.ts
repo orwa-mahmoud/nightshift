@@ -1,5 +1,5 @@
 import type { Seat } from "./agents.js";
-import type { HealthWords } from "./health.js";
+import type { HealthWords, WorktreeLoss, WorktreeStays } from "./health.js";
 import type { Assignment, PlanBuilders, PlanCompetition, PlanRoles, ShiftChecks } from "./plans.js";
 import type { ItemClosing, ItemState } from "./punch-list.js";
 import { ITEM_CLOSINGS } from "./punch-list.js";
@@ -27,6 +27,8 @@ export const SHIFT_PATHS = {
   resume: "/api/projects/:projectId/shifts/:shiftId/resume",
   /** POST an `ArchiveRequest`: archive a finished or paused shift whole, with what was chosen about each item and decision it leaves open. The answer's `shiftId` is the one it has in the Archive. */
   file: "/api/projects/:projectId/shifts/:shiftId/file",
+  /** GET a `WorktreeChecks`: what only the shift's own worktrees hold, asked before it is archived. */
+  worktreeChecks: "/api/projects/:projectId/shifts/:shiftId/worktree-checks",
   /** POST an `ExtendRequest`: move a running shift's deadline later. The person's own click (`PERSON_CLICK_HEADER`) does it at once; any other call is answered `waiting`, and the person accepts it at `waitingChange`. */
   extend: "/api/projects/:projectId/shifts/:shiftId/extend",
   /** POST a `RuleChangeRequest`: set one rule for the shift or for its project; a click and any other call are told apart as for `extend`. */
@@ -160,6 +162,8 @@ export const SHIFT_ERROR_CODES = {
   actionFailed: "shift-action-failed",
   /** Archiving moved nothing: another program has a file of the shift open. The detail is its name, when the system tells. */
   fileOpen: "shift-file-open",
+  /** Archiving moved nothing: a program that was to be shut down first still runs. The detail is its name. */
+  programStays: "shift-program-stays",
   /** The agent works only in folders the person trusts, and nobody trusted this one yet; a start with `trustFolder` says they do. */
   folderUntrusted: "folder-untrusted",
   /** Only the person's own click does this. */
@@ -608,6 +612,46 @@ export interface ArchiveRequest {
   readonly items?: readonly ItemChoice[];
   /** The decisions that stay open in the project, by id. */
   readonly keepDecisions?: readonly string[];
+  /** What becomes of the shift's worktrees something was found in; one that is not named stays when it holds something. */
+  readonly worktrees?: readonly WorktreeChoice[];
+}
+
+/** What the person chose about one worktree: it stays, or it goes once everything they agreed to is done. */
+export interface WorktreeChoice {
+  readonly path: string;
+  readonly stays: boolean;
+  /** The programs to shut down first, by the id of each. */
+  readonly programs?: readonly string[];
+  /** The commits on no branch that get a branch each. */
+  readonly commits?: readonly string[];
+  /** The approval of the files that may be deleted with it. */
+  readonly approval?: string;
+}
+
+/** A commit that no branch holds. */
+export interface StrayCommit {
+  readonly commit: string;
+  readonly short: string;
+  readonly subject: string;
+}
+
+/** What only one of a shift's own worktrees holds. */
+export interface WorktreeCheck {
+  /** Its folder, as the running programs name it. */
+  readonly path: string;
+  readonly branch: string;
+  /** Why it cannot go whatever is chosen; null when it can. */
+  readonly stays: WorktreeStays | null;
+  readonly commits: readonly StrayCommit[];
+  /** The files that would be lost with it, not committed or ignored by Git; null when they cannot be named. */
+  readonly loss: WorktreeLoss | null;
+}
+
+/** The shift's own worktrees before it is archived. */
+export interface WorktreeChecks {
+  /** The setting that lets worktrees go is on; when it is off, every folder stays. */
+  readonly goes: boolean;
+  readonly worktrees: readonly WorktreeCheck[];
 }
 
 export interface ShiftChecking {
