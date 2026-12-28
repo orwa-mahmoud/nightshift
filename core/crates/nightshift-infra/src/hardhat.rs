@@ -694,12 +694,12 @@ impl<'a> Guard<'a> {
             .filter_map(|root| crate::paths::resolved(root).ok())
             .collect();
         let is_other = |word: &str| {
-            let word = word.trim_matches(['"', '\'']);
+            let word = slashed(word.trim_matches(['"', '\'']));
             let Some(at) = word.find(&format!("/{STATE_FOLDER}/")) else {
                 return false;
             };
             let records = &word[..at + 1 + STATE_FOLDER.len()];
-            absolute(word)
+            absolute(&word)
                 && !word.contains(['$', '`', '~', '"', '\''])
                 && !word.contains("..")
                 && crate::paths::resolved(Path::new(records)).is_ok_and(|to| !roots.contains(&to))
