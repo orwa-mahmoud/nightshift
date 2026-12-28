@@ -198,7 +198,9 @@ const OpenProject = () => {
     return (
       <Stack gap="lg">
         {heading}
-        <OlderProject project={project} />
+        <Section>
+          <OlderProject project={project} />
+        </Section>
       </Stack>
     );
   }
@@ -206,7 +208,9 @@ const OpenProject = () => {
     return (
       <Stack gap="lg">
         {heading}
-        <RecordsTrouble project={project} />
+        <Section>
+          <RecordsTrouble project={project} />
+        </Section>
       </Stack>
     );
   }

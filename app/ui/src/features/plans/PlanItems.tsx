@@ -2,10 +2,12 @@ import type { WorkSuggestion } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Button, Group, Stack } from "@mantine/core";
 import { useOpenerFocus } from "@shared/hooks/use-return-focus";
-import { Section } from "@shared/ui/Section";
+import { OpenFileLink } from "@shared/records/RecordReader";
+import { Section, SectionLabel } from "@shared/ui/Section";
 import { IconPlus } from "@tabler/icons-react";
 import { useDeferredValue, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AssignedAgents, assignedInAll } from "./assignments/AssignedAgents";
 import { usePlanInHand } from "./assignments/context";
 import { ItemEditor, type ItemWords } from "./ItemEditor";
 import { PlanItemCard } from "./PlanItemCard";
@@ -35,6 +37,18 @@ const AddItem = ({ open, onOpen }: Readonly<{ open: boolean; onOpen: (open: bool
   );
 };
 
+/** Who the plan's items are assigned to, and the plan's own file. */
+const AboutItems = () => {
+  const { projectId, plan } = usePlanInHand();
+  return (
+    <Group gap="md" align="center">
+      {/* The Coordinator alone is no news: who works says the rest. */}
+      {assignedInAll(plan.assigned) > 1 && <AssignedAgents assigned={plan.assigned} />}
+      {plan.path !== null && <OpenFileLink projectId={projectId} path={plan.path} />}
+    </Group>
+  );
+};
+
 /** The items of the plan in hand, each to read and change, and a way to add another. */
 export const PlanItems = ({ picked, suggestions }: Readonly<{ picked: Picked | null; suggestions: readonly WorkSuggestion[] }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
@@ -49,7 +63,11 @@ export const PlanItems = ({ picked, suggestions }: Readonly<{ picked: Picked | n
   const [lost, setLost] = useState<ItemWords | null>(null);
   const pickedOf = (item: number) => (picked !== null && "item" in picked.place && picked.place.item === item ? { part: picked.place.part, ask: picked.ask } : null);
   return (
-    <Section title={t("items")}>
+    <Section>
+      <Group justify="space-between" gap="xs">
+        <SectionLabel>{t("items")}</SectionLabel>
+        <AboutItems />
+      </Group>
       {(whole ? items : items.slice(0, FIRST_DRAWN)).map((item) => (
         <PlanItemCard key={item.id ?? String(item.number)} item={item} picked={pickedOf(item.number)} suggestion={suggestions.find((each) => each.item === item.id) ?? null} onLost={setLost} />
       ))}

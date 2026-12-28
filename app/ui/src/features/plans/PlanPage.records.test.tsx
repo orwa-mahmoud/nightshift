@@ -160,6 +160,7 @@ describe("a plan's view", () => {
     start();
     const gates = await screen.findByTestId("plan-gates");
     expect(within(gates).getAllByTestId("plan-gate").map((gate) => [gate.textContent, gate.closest("[data-category]")?.getAttribute("data-category")])).toEqual([["npm run lint", "formatLint"], ["npm test", "tests"]]);
+    expect(screen.getByRole("link", { name: "Open the file" })).toHaveAttribute("href", "/api/projects/p1/record-files/.nightshift/staging/plans/draft.md");
     await userEvent.click(await screen.findByRole("radio", { name: "Contract" }));
     const contract = screen.getByTestId("plan-contract");
     expect(within(contract).getAllByRole("button").map((button) => button.textContent)).toEqual(["Opening", "Plan"]);
@@ -167,7 +168,6 @@ describe("a plan's view", () => {
     expect(await within(contract).findByRole("cell", { name: "Records" })).toBeInTheDocument();
     expect(contract.querySelector("pre")).toBeNull();
     for (const mark of ["## ", "| ---", "# Punch List"]) expect(contract.textContent, mark).not.toContain(mark);
-    expect(screen.getByRole("link", { name: "Open the file" })).toHaveAttribute("href", "/api/projects/p1/record-files/.nightshift/staging/plans/draft.md");
   });
 
   it("starts the plan from its view on the branch and settings chosen, with today's branch and the project's rules already in place", async () => {
