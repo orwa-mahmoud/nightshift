@@ -6,6 +6,7 @@ import { isListed, type ProjectDecision } from "@shared/decisions/answer";
 import { DecisionStateBadge } from "@shared/decisions/DecisionCard";
 import { DecisionView } from "@shared/decisions/DecisionView";
 import { decisionsQuery, useProjectQuestions } from "@shared/decisions/use-open-decisions";
+import { givenBack } from "@shared/freed";
 import { useFormat } from "@shared/format";
 import { InlineText } from "@shared/markdown/InlineText";
 import { plainWords } from "@shared/markdown/parse";
@@ -214,9 +215,9 @@ const LeftBehind = ({ shifts, asks }: Readonly<{ shifts: readonly ShiftSummary[]
 const RoomFreed = ({ projectId, asked, opened }: Readonly<{ projectId: string; asked: readonly Asked[]; opened: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
-  const left = useLeftWorktrees(projectId, opened).data?.worktrees;
+  const left = useLeftWorktrees(projectId, opened).data;
   if (left === undefined) return null;
-  const going = left.filter((worktree) => {
+  const going = left.worktrees.filter((worktree) => {
     const of = asked.find(({ shift }) => shift.id === worktree.shiftId);
     if (of === undefined || of.worktrees.kept) return false;
     const finding = of.worktrees.found.find(({ path }) => path === worktree.path);
@@ -224,7 +225,7 @@ const RoomFreed = ({ projectId, asked, opened }: Readonly<{ projectId: string; a
   });
   return (
     <Text size="sm" data-testid="archive-frees">
-      {going.length === 0 ? t("archiving.freesNothing") : t("archiving.frees", { count: going.length, size: format.bytes(going.reduce((sum, { bytes }) => sum + (bytes ?? 0), 0)) })}
+      {going.length === 0 ? t("archiving.freesNothing") : t("archiving.frees", { count: going.length, size: format.freed(givenBack(left.gives, (piece) => going.some(({ path }) => path === piece.path))) })}
     </Text>
   );
 };

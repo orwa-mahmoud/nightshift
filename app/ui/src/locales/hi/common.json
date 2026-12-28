@@ -4,6 +4,7 @@
     "dir": "ltr",
     "script": "devanagari"
   },
+  "upTo": "{{size}} तक",
   "runRefused": "Nightshift ने यह नहीं किया। {{why}}",
   "errors": {
     "unauthorized": "यह ब्राउज़र Nightshift में साइन इन नहीं है।",

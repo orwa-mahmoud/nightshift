@@ -1,11 +1,12 @@
 import { ACTION_KINDS } from "@contracts/catalog";
-import { STORAGE_COLOURS, STORAGE_STANDING, STORAGE_STATES, type BuildCleared, type LeftWorktree, type ProjectStorage, type StorageParts } from "@contracts/health";
+import { STORAGE_COLOURS, STORAGE_STANDING, STORAGE_STATES, type BuildCleared, type Freed, type LeftWorktree, type ProjectStorage, type StorageGives, type StorageParts } from "@contracts/health";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { isoOf } from "@core/time";
 import { Alert, Anchor, Badge, Button, ColorSwatch, Group, Progress, SimpleGrid, Stack, Text } from "@mantine/core";
 import { enumOf, projectIdField, requiredTextArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
+import { givenBack, sumFreed } from "@shared/freed";
 import { useFormat } from "@shared/format";
 import { projectTabPath } from "@shared/project-tabs";
 import { ConfirmDialog } from "@shared/ui/ConfirmButton";
@@ -86,7 +87,7 @@ const PartsView = ({ projectId, parts, bytes }: Readonly<{ projectId: string; pa
 };
 
 /** How much room the project's Nightshift folder takes, how much of it can go, and what it is made of. */
-export const StorageOverview = ({ projectId, freeable }: Readonly<{ projectId: string; /** The most that can be freed now. */ freeable: number }>) => {
+export const StorageOverview = ({ projectId, freeable }: Readonly<{ projectId: string; /** What can be freed now. */ freeable: Freed }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const format = useFormat();
   const read = useProjectStorage(projectId);
@@ -102,7 +103,7 @@ export const StorageOverview = ({ projectId, freeable }: Readonly<{ projectId: s
               <Group gap="sm" align="baseline">
                 <Text size="xl" fw={600} data-testid="storage-total">{format.bytes(storage.bytes)}</Text>
                 <ColourWords storage={storage} />
-                {freeable > 0 && <Text size="sm" fw={500}>{t("storage.freeable", { size: format.bytes(freeable) })}</Text>}
+                {freeable.most > 0 && <Text size="sm" fw={500}>{t("storage.freeable", { size: format.freed(freeable) })}</Text>}
               </Group>
               {storage.parts !== null && <PartsView projectId={projectId} parts={storage.parts} bytes={storage.bytes} />}
               <Text size="xs" c="dimmed">
@@ -145,7 +146,7 @@ const ArchiveSays = ({ room, keepsFolders }: Readonly<{ room: ShiftRoom; keepsFo
 };
 
 /** One shift whose worktrees take room: how much, and each thing that gives some of it back. */
-const ShiftCard = ({ room, archivable, leaves, keepsFolders, busy, isMeasuring, onArchive, onClear, onRemove }: Readonly<{
+const ShiftCard = ({ room, archivable, leaves, keepsFolders, busy, isMeasuring, onArchive, onClear, onRemove, freedBy }: Readonly<{
   room: ShiftRoom;
   archivable: boolean;
   /** What archiving frees, in words; null when the worktrees could not be read. */
@@ -157,8 +158,10 @@ const ShiftCard = ({ room, archivable, leaves, keepsFolders, busy, isMeasuring, 
   onArchive: () => void;
   onClear: () => void;
   onRemove: (worktree: LeftWorktree) => void;
+  freedBy: (worktree: LeftWorktree) => Freed;
 }>) => {
   const { t } = useTranslation(NAMESPACES.health);
+  const freesText = useFreesText();
   const format = useFormat();
   const isKnown = room.standing !== STORAGE_STANDING.noShift;
   const title = isKnown ? room.title : t("storage.standing.noShift");
@@ -179,7 +182,7 @@ const ShiftCard = ({ room, archivable, leaves, keepsFolders, busy, isMeasuring, 
         {!isMeasuring && room.clearable.length > 0 && (
           <Deed
             button={<Button size="compact-sm" variant="light" leftSection={<IconEraser size={ICON} />} loading={busy} aria-label={t("storage.clearOf", { shift: title })} onClick={onClear}>{t("storage.clear")}</Button>}
-            frees={t("storage.upTo", { size: format.bytes(room.build) })}
+            frees={freesText(room.cleared)}
             says={t("storage.clearSays")}
           />
         )}
@@ -194,7 +197,7 @@ const ShiftCard = ({ room, archivable, leaves, keepsFolders, busy, isMeasuring, 
           <Deed
             key={worktree.path}
             button={<Button size="compact-sm" variant="light" color="red" leftSection={<IconTrash size={ICON} />} aria-label={t("storage.removeOf", { folder: worktree.path })} onClick={() => { onRemove(worktree); }}>{t("storage.remove")}</Button>}
-            frees={t("storage.frees", { size: format.bytes(worktree.bytes ?? 0) })}
+            frees={freesText(freedBy(worktree))}
             says={worktree.stays === null ? t("storage.removeSays") : t(`worktrees.stays.${worktree.stays}`)}
           />
         ))}
@@ -224,7 +227,7 @@ const ClearedView = ({ done }: Readonly<{ done: readonly BuildCleared[] }>) => {
     <Alert color={reasons.length === 0 && failed.length === 0 ? "teal" : "orange"} variant="light" role="status" data-testid="build-cleared">
       <Stack gap="xs">
         <Text size="sm">
-          {nothing ? [t("storage.nothing"), ...reasons.map((stays) => t(`worktrees.stays.${stays}`))].join(" ") : t("storage.cleared", { size: format.bytes(ran.reduce((total, { bytes }) => total + bytes, 0)) })}
+          {nothing ? [t("storage.nothing"), ...reasons.map((stays) => t(`worktrees.stays.${stays}`))].join(" ") : t("storage.cleared", { size: format.freed(sumFreed(ran.map(({ freed }) => freed))) })}
         </Text>
         {!nothing && reasons.map((stays) => <Text key={stays} size="sm">{t("storage.oneStayed", { why: t(`worktrees.stays.${stays}`) })}</Text>)}
         <Paths title={t("storage.stayed")} paths={done.flatMap((each) => each.kept)} />
@@ -249,12 +252,25 @@ const REMOVES_WORKTREES = "shift.autoRemoveMergedWorktrees";
 /** Whether the project's settings keep every worktree when its shift is archived. */
 const useKeepsFolders = (projectId: string): boolean => useRuleSettings(projectId, PROJECT_SETTINGS).data?.settings.find(({ name }) => name === REMOVES_WORKTREES)?.value === false;
 
+const NO_GIVES: readonly StorageGives[] = [];
+
+/** What removing worktrees of the project, or their build output, gives back. */
+export const useGives = (projectId: string): readonly StorageGives[] => useProjectStorage(projectId).data?.gives ?? NO_GIVES;
+
+/** What a removal frees, in words. */
+const useFreesText = (): ((freed: Freed) => string) => {
+  const { t } = useTranslation(NAMESPACES.health);
+  const format = useFormat();
+  return (freed) => (freed.most === 0 ? t("storage.freesNothing") : t("storage.frees", { size: format.freed(freed) }));
+};
+
 /** The room each shift's worktrees take, as the page reads it now. */
 export const useShiftRooms = (projectId: string): readonly ShiftRoom[] => {
   const trees = useProjectStorage(projectId).data?.trees;
   const left = useLeftWorktrees(projectId).data?.worktrees;
+  const gives = useGives(projectId);
   const keepsFolders = useKeepsFolders(projectId);
-  return useMemo(() => roomByShift(trees ?? [], left ?? [], keepsFolders), [trees, left, keepsFolders]);
+  return useMemo(() => roomByShift(trees ?? [], left ?? [], gives, keepsFolders), [trees, left, gives, keepsFolders]);
 };
 
 /** The shifts whose worktrees take room, and what gives it back: clearing build output, archiving, or taking a worktree away. */
@@ -265,10 +281,12 @@ export const ShiftFolders = ({ projectId, archiving }: Readonly<{ projectId: str
   const rooms = useShiftRooms(projectId);
   const keepsFolders = useKeepsFolders(projectId);
   const left = useLeftWorktrees(projectId);
+  const gives = useGives(projectId);
+  const freesText = useFreesText();
   const leavesOf = ({ leaves }: ShiftRoom): string | null => {
     if (left.isPending) return t("tidy.reading");
     if (left.data === undefined) return null;
-    return leaves.bytes === 0 ? t("storage.freesNothing") : t("storage.frees", { size: format.bytes(leaves.bytes) });
+    return freesText(leaves.freed);
   };
   const { click, busy, error } = useClick();
   const [asking, setAsking] = useState<Asking | null>(null);
@@ -337,6 +355,7 @@ export const ShiftFolders = ({ projectId, archiving }: Readonly<{ projectId: str
                   isMeasuring={cleared.length > 0 && clearedShift === room.key && storage?.due === true}
                   onArchive={() => { if (room.shiftId !== null) archiving.ask(room.shiftId); }}
                   onClear={() => { setAsking({ what: "clear", room }); }}
+                  freedBy={(worktree) => givenBack(gives, ({ path }) => path === worktree.path)}
                   onRemove={(worktree) => { setAsking({ what: "remove", worktree }); }}
                 />
               )}
@@ -356,6 +375,7 @@ export const ShiftFolders = ({ projectId, archiving }: Readonly<{ projectId: str
               <Stack gap="sm">
                 <Text size="sm"><b>{t("storage.goes")}</b> {t("storage.clearGoes")}</Text>
                 <Text size="sm"><b>{t("storage.staysHere")}</b> {t("storage.clearStays")}</Text>
+                <Text size="sm"><b>{t("storage.back")}</b> {asking.room.cleared.most < asking.room.build ? t("storage.backShared", { size: format.freed(asking.room.cleared) }) : t("storage.backAll", { size: format.freed(asking.room.cleared) })}</Text>
                 <Text size="sm"><b>{t("storage.after")}</b> {t("storage.clearAfter")}</Text>
                 <Paths title={t("storage.where")} paths={asking.room.clearable.map((tree) => tree.path)} />
               </Stack>

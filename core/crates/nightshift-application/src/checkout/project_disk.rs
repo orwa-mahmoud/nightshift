@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::{fmt, io};
 
 use nightshift_domain::bytes::size;
+use nightshift_domain::freed::{Freed, Removal};
 use nightshift_domain::layout::{is_per_shift, layout_version, shift_tail, shifts, LAYOUT_VERSION};
 use nightshift_domain::lifecycle::{Lifecycle, Writer};
 
@@ -45,6 +46,7 @@ const BUILD: &str = "build";
 const LOGS: &str = "logs";
 const RECORDS: &str = "records";
 const TREES: &str = "trees";
+const GIVES: &str = "gives";
 /// The field that says something was removed since, so the figure is due whatever its age.
 const OUTDATED: &str = "outdated";
 
@@ -81,6 +83,20 @@ pub struct Tree {
     pub shift: String,
 }
 
+/// One part of what a worktree takes that a person can remove: its build output, or the rest of it.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Piece {
+    pub path: PathBuf,
+    pub build: bool,
+}
+
+/// What comes back once every one of `pieces` has gone, beside what fewer of them give back.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Gives {
+    pub pieces: Vec<Piece>,
+    pub freed: Freed,
+}
+
 /// What is known of the disk a project takes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Known {
@@ -94,6 +110,8 @@ pub enum Known {
         parts: Option<Parts>,
         /// Each worktree, once a measurement that keeps them has been made.
         trees: Vec<Tree>,
+        /// What removing worktrees, or their build output, gives back.
+        gives: Vec<Gives>,
         /// It is out of date, so a new measurement is on its way.
         due: bool,
     },
@@ -179,7 +197,7 @@ fn is_due(folder: &Path) -> bool {
     let file = folder.join(MEASURED);
     is_older(&file, disk_use::EVERY)
         || records::field(&file, BYTES).is_some()
-            && (records::field(&file, WORKTREES).is_none()
+            && (records::field(&file, GIVES).is_none()
                 || records::field(&file, OUTDATED).is_some()
                 || trees_of(&|name: &str| records::field(&file, name))
                     .iter()
@@ -209,6 +227,7 @@ fn known(folder: &Path) -> Known {
             bytes,
             at,
             parts: parts_of(&told),
+            gives: gives_of(&told),
             trees: trees_of(&told),
             due: is_due(folder),
         },
@@ -241,6 +260,58 @@ fn trees_of(told: &impl Fn(&str) -> Option<String>) -> Vec<Tree> {
         .collect()
 }
 
+fn gives_of(told: &impl Fn(&str) -> Option<String>) -> Vec<Gives> {
+    let Some(count) = told(GIVES).and_then(|n| n.parse::<usize>().ok()) else {
+        return trees_of(told).iter().flat_map(untold).collect();
+    };
+    (0..count)
+        .filter_map(|i| {
+            let pieces = told(&format!("gives{i}.pieces"))?.parse::<usize>().ok()?;
+            Some(Gives {
+                pieces: (0..pieces)
+                    .map(|j| {
+                        Some(Piece {
+                            path: PathBuf::from(told(&format!("gives{i}.piece{j}.path"))?),
+                            build: told(&format!("gives{i}.piece{j}.build"))? == "1",
+                        })
+                    })
+                    .collect::<Option<_>>()?,
+                freed: Freed {
+                    least: told(&format!("gives{i}.least"))?.parse().ok()?,
+                    most: told(&format!("gives{i}.most"))?.parse().ok()?,
+                },
+            })
+        })
+        .collect()
+}
+
+/// What `tree` gives back when nobody has looked who else holds its files.
+fn untold(tree: &Tree) -> [Gives; 2] {
+    [(true, tree.build), (false, tree.bytes - tree.build)].map(|(build, bytes)| Gives {
+        pieces: vec![Piece {
+            path: tree.path.clone(),
+            build,
+        }],
+        freed: Freed::up_to(bytes),
+    })
+}
+
+/// The worktree at `path` as it is now, looked at beside the last measurement.
+///
+/// # Errors
+/// It cannot be read.
+pub fn tree_now(path: &Path) -> io::Result<(u64, Gives)> {
+    let bytes = disk_use::of(&[path.to_path_buf()])?;
+    let whole = Gives {
+        pieces: vec![Piece {
+            path: path.to_path_buf(),
+            build: false,
+        }],
+        freed: disk_use::freed_by(path),
+    };
+    Ok((bytes, whole))
+}
+
 fn kept(figure: &Figure) -> String {
     let parts = figure.parts;
     let mut lines = vec![
@@ -261,12 +332,28 @@ fn kept(figure: &Figure) -> String {
             format!("tree{i}.shift={}", tree.shift.replace('\n', " ")),
         ]);
     }
+    lines.push(format!("{GIVES}={}", figure.gives.len()));
+    for (i, gives) in figure.gives.iter().enumerate() {
+        lines.extend([
+            format!("gives{i}.least={}", gives.freed.least),
+            format!("gives{i}.most={}", gives.freed.most),
+            format!("gives{i}.pieces={}", gives.pieces.len()),
+        ]);
+        for (j, piece) in gives.pieces.iter().enumerate() {
+            let path = piece.path.display().to_string().replace('\n', " ");
+            lines.extend([
+                format!("gives{i}.piece{j}.path={path}"),
+                format!("gives{i}.piece{j}.build={}", u8::from(piece.build)),
+            ]);
+        }
+    }
     lines.join("\n") + "\n"
 }
 
 struct Figure {
     parts: Parts,
     trees: Vec<Tree>,
+    gives: Vec<Gives>,
 }
 
 /// One walk of the records folder and every worktree, each counted path put in one part.
@@ -277,6 +364,9 @@ fn figure(site: &Site) -> Result<Figure, String> {
     let mut parts = Parts::default();
     let mut sizes: BTreeMap<PathBuf, (u64, u64)> = BTreeMap::new();
     let builds = builds_of(&trees);
+    // A piece is `None` for what stays whatever a person removes on the Health page.
+    let mut removal: Removal<Option<Piece>> = Removal::default();
+    let mut unread = Ok(());
     disk_use::walk(&folders, |path, room| {
         let part = part_of(path, &trees, &logs, &builds);
         match part {
@@ -292,8 +382,26 @@ fn figure(site: &Site) -> Result<Figure, String> {
                 slot.1 += room;
             }
         }
+        let piece = owner(path, &trees).map(|tree| Piece {
+            path: tree.shown.clone(),
+            build: part == Part::Build,
+        });
+        match disk_use::held(path) {
+            Ok(held) => removal.take(piece, held),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => unread = Err(format!("{}: {e}", path.display())),
+        }
     })
     .map_err(|e| e.to_string())?;
+    unread?;
+    let gives = removal
+        .by_parts()
+        .into_iter()
+        .filter_map(|(pieces, freed)| {
+            let pieces = pieces.into_iter().collect::<Option<_>>()?;
+            Some(Gives { pieces, freed })
+        })
+        .collect();
     let trees = trees
         .into_iter()
         .map(|tree| {
@@ -306,7 +414,11 @@ fn figure(site: &Site) -> Result<Figure, String> {
             }
         })
         .collect();
-    Ok(Figure { parts, trees })
+    Ok(Figure {
+        parts,
+        trees,
+        gives,
+    })
 }
 
 /// The build output of each worktree. One that cannot be looked through counts whole as a worktree.
@@ -606,26 +718,45 @@ mod tests {
         fs::create_dir_all(worktree.join("node_modules/one")).expect("the packages");
         file(&worktree.join("own"));
         file(&worktree.join("node_modules/one/index.js"));
+        // Another name of a file, outside the project: that room does not come back.
+        file(&root.join("store"));
+        fs::hard_link(
+            root.join("store"),
+            worktree.join("node_modules/one/kept.js"),
+        )
+        .expect("a second name");
         let measured = || {
             outdate(&site).expect("it is due");
             measure(&site).expect("it is measured");
             let Known::Measured {
                 parts: Some(parts),
                 trees,
+                gives,
                 ..
             } = ask_nobody(&site)
             else {
                 panic!("a figure with parts");
             };
             let [tree] = <[Tree; 1]>::try_from(trees).expect("one worktree");
-            (parts, tree)
+            (parts, tree, gives)
         };
 
-        let (parts, tree) = measured();
+        let (parts, tree, gives) = measured();
         assert!(
-            is_about(parts.worktrees, 1) && is_about(parts.build, 1),
+            is_about(parts.worktrees, 1) && is_about(parts.build, 2),
             "{parts:?}"
         );
+        for build in [true, false] {
+            let piece = Piece {
+                path: worktree.clone(),
+                build,
+            };
+            let one = gives.iter().find(|one| one.pieces == [piece.clone()]);
+            assert!(
+                one.is_some_and(|one| is_about(one.freed.most, 1)),
+                "{gives:?}"
+            );
+        }
         assert_eq!(
             (tree.path.as_path(), tree.shift.as_str()),
             (worktree.as_path(), "")
@@ -649,14 +780,14 @@ mod tests {
             session_worktrees::note(&site.for_shift(shift), "claude", &call(&command))
                 .expect("it is noted");
         }
-        let (_, tree) = measured();
+        let (_, tree, _) = measured();
         assert_eq!(tree.shift, "night");
         assert_eq!(session_worktrees::unclaimed(&site), Vec::<PathBuf>::new());
 
         let cleared = crate::left_worktrees::clear_build(&project, &worktree)
             .expect("it is found")
             .expect("nothing is in it");
-        assert!(is_about(cleared.bytes, 1), "{cleared:?}");
+        assert!(is_about(cleared.freed.most, 1), "{cleared:?}");
         assert!(worktree.join("own").exists() && !worktree.join("node_modules").exists());
         write::drop_path(&root).expect("the folder is removed");
     }

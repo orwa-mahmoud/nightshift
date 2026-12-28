@@ -24,6 +24,7 @@ use crate::shift::unfinished::{self, Unfinished};
 use crate::shift::watchman_start::{watching, Watching};
 use crate::system::lock::{PidLock, SHORT_WAIT};
 use nightshift_domain::cleanup::{judge, Facts, Guard, Standing, Verdict};
+use nightshift_domain::freed::Freed;
 use nightshift_domain::lifecycle::{FileClass, Lifecycle as Kind, Release};
 use nightshift_domain::shift_records::ShiftState;
 
@@ -116,7 +117,10 @@ impl Settings {
 pub struct Found {
     pub path: PathBuf,
     pub key: String,
+    /// The room it takes.
     pub bytes: u64,
+    /// The room that removing it gives back.
+    pub freed: Freed,
     /// When it last changed, so the apply can tell it is the same file.
     modified: Option<SystemTime>,
     pub verdict: Verdict,
@@ -269,6 +273,7 @@ impl Scan {
         });
         self.pass.found.push(Found {
             bytes: disk_use::taken_by(&path),
+            freed: disk_use::freed_by(&path),
             path,
             key: class.key.clone(),
             modified,
@@ -325,6 +330,7 @@ impl Scan {
             });
             self.pass.found.push(Found {
                 bytes: disk_use::taken_by(&one.path),
+                freed: disk_use::freed_by(&one.path),
                 path: one.path.clone(),
                 key: UNFINISHED.to_owned(),
                 modified,
@@ -399,9 +405,16 @@ fn worktree(record: &Path) -> Option<Worktree> {
 /// What an apply did.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Applied {
-    pub removed: Vec<(PathBuf, u64)>,
+    pub removed: Vec<(PathBuf, Freed)>,
     pub failed: Vec<(PathBuf, String)>,
     pub skipped: usize,
+}
+
+impl Applied {
+    /// The room it gave back.
+    fn freed(&self) -> Freed {
+        self.removed.iter().map(|(_, freed)| *freed).sum()
+    }
 }
 
 /// Remove what `preview` found takeable, each found again under the site lock first and taken
@@ -439,18 +452,19 @@ pub fn apply(workspace: &Path, named: Option<&str>, preview: &Pass) -> Result<Ap
             continue;
         }
         logs.extend(before.runs.iter().cloned());
+        let freed = disk_use::freed_by(&before.path);
         let gone = before.unfinished.as_ref().map_or_else(
             || crate::system::write::drop_path(&before.path),
             Unfinished::settle,
         );
         match gone {
-            Ok(()) => done.removed.push((before.path.clone(), before.bytes)),
+            Ok(()) => done.removed.push((before.path.clone(), freed)),
             Err(e) => done.failed.push((before.path.clone(), e.to_string())),
         }
     }
     let line = Logged::Removed {
         files: done.removed.len() as u64,
-        bytes: done.removed.iter().map(|(_, b)| b).sum(),
+        freed: done.freed(),
         changed: done.skipped as u64,
         failed: done.failed.len() as u64,
     }
@@ -495,7 +509,7 @@ pub fn after(workspace: &Path, run: &str, moment: After) {
         .collect();
     let line = Logged::Looked {
         files: takeable.len() as u64,
-        bytes: takeable.iter().map(|f| f.bytes).sum(),
+        freed: takeable.iter().map(|f| f.freed).sum(),
     }
     .to_string();
     if let Ok(run_site) = Site::open(workspace, Some(run.to_owned())) {
@@ -511,12 +525,21 @@ pub enum Logged {
     /// It took leftovers, left the ones that changed since they were found, and could not take some.
     Removed {
         files: u64,
-        bytes: u64,
+        freed: Freed,
         changed: u64,
         failed: u64,
     },
     /// It only looked: this much could go.
-    Looked { files: u64, bytes: u64 },
+    Looked { files: u64, freed: Freed },
+}
+
+/// What stands before a figure that is a most.
+const AT_MOST: &str = "up to ";
+
+/// The room a removal gives back in whole bytes, as a line of the log keeps it.
+fn in_bytes(freed: Freed) -> String {
+    let at_most = if freed.is_exact() { "" } else { AT_MOST };
+    format!("{at_most}{} bytes", freed.most)
 }
 
 impl fmt::Display for Logged {
@@ -525,16 +548,18 @@ impl fmt::Display for Logged {
         match self {
             Self::Removed {
                 files,
-                bytes,
+                freed,
                 changed,
                 failed,
             } => write!(
                 f,
-                "removed {files} leftover(s), reclaimed {bytes} bytes, skipped {changed}, failed {failed}"
+                "removed {files} leftover(s), reclaimed {}, skipped {changed}, failed {failed}",
+                in_bytes(*freed)
             ),
-            Self::Looked { files, bytes } => write!(
+            Self::Looked { files, freed } => write!(
                 f,
-                "would remove {files} leftover(s), {bytes} bytes; nothing was changed"
+                "would remove {files} leftover(s), {}; nothing was changed",
+                in_bytes(*freed)
             ),
         }
     }
@@ -555,18 +580,24 @@ impl Logged {
             .split(|c: char| !c.is_ascii_digit())
             .filter_map(|word| word.parse().ok())
             .collect();
+        let freed = if said.contains(AT_MOST) {
+            Freed::up_to
+        } else {
+            Freed::exactly
+        };
         match numbers[..] {
             [files, bytes, changed, failed] if said.starts_with("removed ") => {
                 Some(Self::Removed {
                     files,
-                    bytes,
+                    freed: freed(bytes),
                     changed,
                     failed,
                 })
             }
-            [files, bytes] if said.starts_with("would remove ") => {
-                Some(Self::Looked { files, bytes })
-            }
+            [files, bytes] if said.starts_with("would remove ") => Some(Self::Looked {
+                files,
+                freed: freed(bytes),
+            }),
             _ => None,
         }
     }
@@ -577,14 +608,14 @@ impl Logged {
         match self {
             Self::Removed {
                 files,
-                bytes,
+                freed,
                 changed,
                 failed,
             } => serde_json::json!({
-                "removed": true, "files": files, "bytes": bytes, "changed": changed, "failed": failed,
+                "removed": true, "files": files, "freed": freed.json(), "changed": changed, "failed": failed,
             }),
-            Self::Looked { files, bytes } => serde_json::json!({
-                "removed": false, "files": files, "bytes": bytes, "changed": 0, "failed": 0,
+            Self::Looked { files, freed } => serde_json::json!({
+                "removed": false, "files": files, "freed": freed.json(), "changed": 0, "failed": 0,
             }),
         }
     }
@@ -610,6 +641,7 @@ fn pass_json(pass: &Pass) -> serde_json::Value {
         });
         if matches!(f.verdict, Verdict::Take(_)) {
             one["bytes"] = serde_json::json!(f.bytes);
+            one["freed"] = f.freed.json();
             one["depends"] = serde_json::json!(f.depends);
             candidates.push(one);
         } else {
@@ -735,8 +767,8 @@ pub fn run(args: &[String]) -> u8 {
     }
     if !apply_it {
         println!(
-            "would reclaim {} bytes from {} leftover(s); nothing was changed: --apply removes them",
-            takeable.iter().map(|f| f.bytes).sum::<u64>(),
+            "would reclaim {} from {} leftover(s); nothing was changed: --apply removes them",
+            in_bytes(takeable.iter().map(|f| f.freed).sum()),
             takeable.len()
         );
         return 0;
@@ -747,7 +779,7 @@ pub fn run(args: &[String]) -> u8 {
             out["removed"] = serde_json::json!(done
                 .removed
                 .iter()
-                .map(|(p, b)| serde_json::json!({ "path": p.display().to_string(), "bytes": b }))
+                .map(|(p, freed)| serde_json::json!({ "path": p.display().to_string(), "freed": freed.json() }))
                 .collect::<Vec<_>>());
             out["failed"] = serde_json::json!(done
                 .failed
@@ -759,15 +791,15 @@ pub fn run(args: &[String]) -> u8 {
             u8::from(!done.failed.is_empty()) * 3
         }
         Ok(done) => {
-            for (path, bytes) in &done.removed {
-                println!("removed\t{}\t{bytes}", path.display());
+            for (path, freed) in &done.removed {
+                println!("removed\t{}\t{}", path.display(), freed.most);
             }
             for (path, why) in &done.failed {
                 println!("failed\t{}\t{why}", path.display());
             }
             println!(
-                "reclaimed {} bytes from {} leftover(s); skipped {} that changed since they were found, failed {}",
-                done.removed.iter().map(|(_, b)| b).sum::<u64>(),
+                "reclaimed {} from {} leftover(s); skipped {} that changed since they were found, failed {}",
+                in_bytes(done.freed()),
                 done.removed.len(),
                 done.skipped,
                 done.failed.len()

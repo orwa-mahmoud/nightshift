@@ -8,7 +8,7 @@ import { useFormat } from "@shared/format";
 import { useLeftReason, useLeftReasons } from "@shared/records/left-reason";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { bytesOf } from "./clean";
+import { freedBy } from "@shared/freed";
 import { Folded } from "@shared/ui/Folded";
 import { SortHead } from "@shared/table/SortHead";
 import { useRowOrder } from "@shared/table/use-row-order";
@@ -289,12 +289,12 @@ export const AppliedView = ({ applied, where }: Readonly<{ applied: RetentionApp
   return (
     <Alert color={partial ? "orange" : "teal"} variant="light" role="status" data-testid="retention-applied">
       <Stack gap="xs">
-        <Text size="sm">{t("retention.removed", { count: applied.removed.length, size: format.bytes(bytesOf(applied.removed)) })}</Text>
+        <Text size="sm">{t("retention.removed", { count: applied.removed.length, size: format.freed(freedBy(applied.removed)) })}</Text>
         {applied.removed.map((one) => (
           <Group key={one.path} gap="xs" wrap="wrap" data-testid="retention-removed">
             <WrappedPath path={where(one.path)} />
             <Text size="xs" c="dimmed">
-              {format.bytes(one.bytes)}
+              {format.freed(one.freed)}
             </Text>
             <Badge size="sm" variant="default" tt="none">
               {one.missing ? t("retention.wasMissing") : t("retention.expired")}

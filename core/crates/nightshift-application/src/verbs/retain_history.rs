@@ -255,6 +255,7 @@ fn candidate_json(site: &Site, p: &Preview, j: &Judged) -> Value {
         "reason": line_of(reasons),
         "reasonWords": words_of(reasons),
         "bytes": j.unit.bytes,
+        "freed": crate::system::disk_use::freed_by(&j.unit.path).json(),
         "files": j.unit.files.len(),
         "contents": j.unit.files.iter().map(|(rel, _, _)| abs(site, rel)).collect::<Vec<_>>(),
         "ageDays": j.unit.age.map(|a| a.0),
@@ -541,7 +542,7 @@ fn print_gone(missing: &[Missing], asked: bool) {
 
 fn applied_json(site: &Site, done: &Applied) -> Value {
     json!({
-        "removed": done.removed.iter().map(|(rel, bytes, _, missing)| json!({ "path": abs(site, rel), "bytes": bytes, "missing": missing })).collect::<Vec<_>>(),
+        "removed": done.removed.iter().map(|(rel, freed, _, missing)| json!({ "path": abs(site, rel), "freed": freed.json(), "missing": missing })).collect::<Vec<_>>(),
         "skipped": left_json(site, &done.skipped),
         "failed": done.failed.iter().map(|(rel, why)| json!({ "path": abs(site, rel), "error": why.text, "words": why.words.json() })).collect::<Vec<_>>(),
         "export": done.exported.as_ref().map(|e| exported_json(site, e)),
@@ -589,13 +590,13 @@ fn print_applied(done: &Applied, approved: usize) {
     if let Some(e) = &done.exported {
         print_exported(e);
     }
-    for (rel, bytes, _, missing) in &done.removed {
+    for (rel, freed, _, missing) in &done.removed {
         if *missing {
             println!(
                 "missing\t{rel}\talready gone before the apply; recorded as missing, not expired"
             );
         } else {
-            println!("expired\t{rel}\t{bytes}");
+            println!("expired\t{rel}\t{}", freed.most);
         }
     }
     for (rel, why) in &done.skipped {

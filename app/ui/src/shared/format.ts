@@ -1,3 +1,4 @@
+import type { Freed } from "@contracts/health";
 import { formatBytes, formatCalendarDate, formatDateRange, formatDateTime, formatDay, formatDuration, formatMemory, formatNames, formatNumber, formatShortDateTime, formatTime, listComma } from "@core/format";
 import { formatSpan } from "@core/span";
 import { useTranslation } from "react-i18next";
@@ -5,7 +6,7 @@ import { SECOND_MS, isoOfEpoch } from "@core/time";
 
 /** Numbers, times and durations in the active language, digits 0–9. */
 export const useFormat = () => {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const language = i18n.language;
   return {
     number: (value: number | null | undefined) => (value === null || value === undefined ? "—" : formatNumber(language, value)),
@@ -28,6 +29,8 @@ export const useFormat = () => {
     amount: (value: number, unit: "minute" | "hour") => formatNumber(language, value, { style: "unit", unit, unitDisplay: "long" }),
     /** A size in bytes in the largest unit it fills, such as 2.4 MB. */
     bytes: (value: number) => formatBytes(language, value),
+    /** The room a removal gives back, such as 2.4 MB, or up to 2.4 MB where the disk cannot tell. */
+    freed: ({ least, most }: Freed) => (least === most ? formatBytes(language, most) : t("upTo", { size: formatBytes(language, most) })),
     /** An amount of memory in bytes, such as 1.2 GB. */
     memory: (value: number) => formatMemory(language, value),
     duration: (seconds: number | null | undefined) => (seconds === null || seconds === undefined ? "—" : formatDuration(language, seconds * SECOND_MS)),

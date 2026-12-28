@@ -56,6 +56,7 @@ pub struct Unit {
     pub rel: String,
     pub path: PathBuf,
     pub category: Category,
+    /// The room it takes.
     pub bytes: u64,
     /// Each plain file in it: its path under the state folder, size and modification time.
     pub files: Vec<(String, u64, u128)>,

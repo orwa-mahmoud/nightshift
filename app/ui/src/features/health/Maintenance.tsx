@@ -17,7 +17,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { applyClean, previewClean, useCleanHistory, useCleanPreview } from "./api";
 import { pathInProject } from "@shared/projects/path-in-project";
-import { bytesOf } from "./clean";
+import { freedBy } from "@shared/freed";
 import { ListRow, WrappedPath } from "@shared/ui/listed";
 import { Fold, Part } from "@shared/ui/parts";
 import { useClick } from "@shared/catalog/use-click";
@@ -128,12 +128,12 @@ const AppliedView = ({ pass, projectPath }: Readonly<{ pass: CleanPass; projectP
   return (
     <Alert color={failed.length > 0 ? "orange" : "teal"} variant="light" role="status" data-testid="clean-applied">
       <Stack gap="xs">
-        <Text size="sm">{t("maintenance.removed", { count: removed.length, size: format.bytes(bytesOf(removed)) })}</Text>
+        <Text size="sm">{t("maintenance.removed", { count: removed.length, size: format.freed(freedBy(removed)) })}</Text>
         {removed.map((file) => (
           <Group key={file.path} gap="xs" wrap="wrap" data-testid="clean-removed">
             <WrappedPath path={pathInProject(projectPath, file.path)} />
             <Text size="xs" c="dimmed">
-              {format.bytes(file.bytes)}
+              {format.freed(file.freed)}
             </Text>
           </Group>
         ))}
@@ -160,8 +160,8 @@ const AppliedView = ({ pass, projectPath }: Readonly<{ pass: CleanPass; projectP
 const usePassText = (): ((did: CleanDid) => string) => {
   const { t } = useTranslation(NAMESPACES.health);
   const format = useFormat();
-  return ({ removed, files, bytes, changed, failed }) => {
-    const size = format.bytes(bytes);
+  return ({ removed, files, freed, changed, failed }) => {
+    const size = format.freed(freed);
     if (!removed) return t("maintenance.looked", { number: format.number(files), size });
     return [
       t("maintenance.removed", { count: files, size }),
@@ -308,7 +308,7 @@ export const Maintenance = ({ projectId }: Readonly<{ projectId: string }>) => {
           {preview.data !== undefined && (
             <>
               <Text size="sm" data-testid="clean-summary">
-                {candidates.length === 0 ? t("maintenance.noCandidates") : t("maintenance.summary", { count: candidates.length, size: format.bytes(bytesOf(candidates)) })}
+                {candidates.length === 0 ? t("maintenance.noCandidates") : t("maintenance.summary", { count: candidates.length, size: format.freed(freedBy(candidates)) })}
               </Text>
               <PassView pass={preview.data} projectPath={projectPath} />
             </>
@@ -316,7 +316,7 @@ export const Maintenance = ({ projectId }: Readonly<{ projectId: string }>) => {
         </QueryState>
         <HistoryList projectId={projectId} titleOf={titleOf} />
       </Stack>
-      <ConfirmDialog opened={confirming} title={t("maintenance.confirmTitle", { count: candidates.length, size: format.bytes(bytesOf(candidates)) })} body={t("maintenance.confirmBody")} action={t("maintenance.confirm")} onClose={() => { setConfirming(false); }} onConfirm={apply} />
+      <ConfirmDialog opened={confirming} title={t("maintenance.confirmTitle", { count: candidates.length, size: format.freed(freedBy(candidates)) })} body={t("maintenance.confirmBody")} action={t("maintenance.confirm")} onClose={() => { setConfirming(false); }} onConfirm={apply} />
     </Section>
   );
 };

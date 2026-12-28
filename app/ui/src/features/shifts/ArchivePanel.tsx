@@ -1,3 +1,4 @@
+import type { Freed } from "@contracts/health";
 import { type ListColumns, useListColumns } from "@shared/table/list-columns";
 import { IconArchive } from "@tabler/icons-react";
 import type { ColumnInput } from "@adapttable/mantine";
@@ -10,7 +11,7 @@ import { fillPath } from "@shared/api/paths";
 import { useFormat } from "@shared/format";
 import { DELETE_KINDS, DeleteFiled, type DeleteKind } from "@shared/history/DeleteFiled";
 import { DeliverySummaryView } from "@shared/history/DeliverySummaries";
-import { bytesOfFolder, useLogs, useOriginals } from "@shared/history/retention";
+import { freedByFolder, useLogs, useOriginals } from "@shared/history/retention";
 import { InlineText } from "@shared/markdown/InlineText";
 import { projectTabPath } from "@shared/project-tabs";
 import { useProjectHistory } from "@shared/records/api";
@@ -158,8 +159,8 @@ const archiveColumns = (t: TFunction<typeof NAMESPACES.shifts>, shared: ListColu
 
 interface CardLook {
   readonly summary: DeliverySummary | null;
-  readonly recordsBytes: number | null;
-  readonly logsBytes: number | null;
+  readonly recordsFreed: Freed | null;
+  readonly logsFreed: Freed | null;
   readonly recordsReady: boolean;
   readonly logsReady: boolean;
   readonly onOpenSummary: (folder: string) => void;
@@ -170,7 +171,7 @@ interface CardLook {
 const CardActions = ({ folder, look }: Readonly<{ folder: string; look: CardLook }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
-  const { summary, recordsBytes, logsBytes, recordsReady, logsReady } = look;
+  const { summary, recordsFreed, logsFreed, recordsReady, logsReady } = look;
   const whole = summary !== null && summary.missing.length === 0 && summary.records !== null;
   const missing = summary !== null && summary.missing.length > 0;
   return (
@@ -199,14 +200,14 @@ const CardActions = ({ folder, look }: Readonly<{ folder: string; look: CardLook
           ))}
         </Stack>
       )}
-      {whole && recordsReady && recordsBytes !== null && recordsBytes > 0 && (
+      {whole && recordsReady && recordsFreed !== null && recordsFreed.most > 0 && (
         <Text size="sm" data-testid="records-tip">
-          {t("archive.canDelete", { size: format.bytes(recordsBytes) })}
+          {t("archive.canDelete", { size: format.freed(recordsFreed) })}
         </Text>
       )}
-      {logsReady && logsBytes !== null && logsBytes > 0 && (
+      {logsReady && logsFreed !== null && logsFreed.most > 0 && (
         <Text size="sm" data-testid="logs-tip">
-          {t("archive.logsFree", { size: format.bytes(logsBytes) })}
+          {t("archive.logsFree", { size: format.freed(logsFreed) })}
         </Text>
       )}
       <Group gap="xs">
@@ -215,7 +216,7 @@ const CardActions = ({ folder, look }: Readonly<{ folder: string; look: CardLook
             {t("archive.deleteRecords")}
           </Button>
         )}
-        {logsReady && logsBytes !== null && logsBytes > 0 && (
+        {logsReady && logsFreed !== null && logsFreed.most > 0 && (
           <Button size="xs" variant="default" onClick={() => { look.onDelete(folder, DELETE_KINDS.logs); }}>
             {t("archive.deleteLogs")}
           </Button>
@@ -319,8 +320,8 @@ export const ArchivePanel = ({ projectId }: Readonly<{ projectId: string }>) => 
       const logsReady = logs.data !== undefined;
       return {
         summary: summaryOf(row),
-        recordsBytes: folder === null || originals.data === undefined ? null : bytesOfFolder(originals.data.candidates, folder),
-        logsBytes: folder === null || logs.data === undefined ? null : bytesOfFolder(logs.data.candidates, folder),
+        recordsFreed: folder === null || originals.data === undefined ? null : freedByFolder(originals.data.candidates, folder),
+        logsFreed: folder === null || logs.data === undefined ? null : freedByFolder(logs.data.candidates, folder),
         recordsReady,
         logsReady,
         onOpenSummary: setOpenSummary,

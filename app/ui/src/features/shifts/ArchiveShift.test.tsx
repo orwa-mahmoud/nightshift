@@ -37,6 +37,7 @@ const archiving = (answer: (url: string) => Response, listed?: ShiftsResponse) =
     if (url === "/api/agents") return Response.json(overviewOf(["claude"]));
     if (url === "/api/agents/claude") return Response.json(agentOf("claude"));
     if (url === "/api/chat/sessions") return Response.json({ sessions: [] });
+    if (url.endsWith("/worktrees-left")) return new Response(null, { status: HTTP_STATUS.notFound });
     return listed === undefined ? new Response(null, { status: HTTP_STATUS.notFound }) : Response.json(listed);
   });
   return sent;
@@ -349,6 +350,7 @@ describe("archiving shifts from the Shifts tab", () => {
       if (url === "/api/agents") return Response.json(overviewOf(["claude"]));
       if (url === "/api/agents/claude") return Response.json(agentOf("claude"));
       if (url === "/api/chat/sessions") return Response.json({ sessions: [] });
+      if (url.endsWith("/worktrees-left")) return Response.json({ worktrees: [], gives: [] });
       return Response.json(listed);
     });
     renderWithProviders(<MemoryRouter><ShiftsPanel projectId="p1" /></MemoryRouter>);

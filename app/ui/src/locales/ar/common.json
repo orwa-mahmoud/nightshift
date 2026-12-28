@@ -4,6 +4,7 @@
     "dir": "rtl",
     "script": "arabic"
   },
+  "upTo": "ما يصل إلى {{size}}",
   "runRefused": "لم ينفّذ Nightshift ذلك. {{why}}",
   "errors": {
     "unauthorized": "هذا المتصفح غير مسجّل الدخول إلى Nightshift.",

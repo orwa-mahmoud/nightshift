@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 use crate::checkout::worktree_cleanup::{sweep, Fate, Swept, When, BUSY, VERB};
 use crate::project::site::Site;
 use crate::project::workspace::workspace_root;
-use nightshift_domain::bytes::size;
 
 const USAGE: &str = include_str!("../../usage/release-worktrees.txt");
 
@@ -100,9 +99,9 @@ fn clear_build(workspace: &Path, path: &Path) -> Result<bool, String> {
         }
     };
     println!(
-        "ok cleared {} of build output in {}",
-        size(done.bytes),
-        path.display()
+        "ok cleared the build output in {}, which gave back {}",
+        path.display(),
+        done.freed
     );
     for kept in &done.kept {
         println!("ok kept {kept}");

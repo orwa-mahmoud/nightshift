@@ -94,7 +94,7 @@ describe("history retention from the app", () => {
     const done = await send(HEALTH_PATHS.retention, { approved: [candidate] });
     expect(done.status, app.log()).toBe(200);
     const applied = { body: done.body as RetentionApplied };
-    expect(applied.body.removed).toEqual([{ path: candidate.path, bytes: candidate.bytes, missing: false }]);
+    expect(applied.body.removed).toEqual([{ path: candidate.path, freed: candidate.freed, missing: false }]);
     expect(await exists(state("archive/2024-01-01"))).toBe(false);
     expect(await readFile(state("archive/retention-log.md"), "utf8")).toContain(`exported to ${exported.body.archive}`);
 

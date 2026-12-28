@@ -63,12 +63,32 @@ export interface CleanReason {
   readonly keepDays?: number | null;
 }
 
+/** The room a removal gives back, in bytes: at least one figure and at most the other. They are the same where the disk can tell. */
+export interface Freed {
+  readonly least: number;
+  readonly most: number;
+}
+
+/** One part of a worktree that can be removed: its build output, or the rest of it. */
+export interface StoragePiece {
+  readonly path: string;
+  readonly build: boolean;
+}
+
+/** What comes back once every one of `pieces` has gone, beside what fewer of them give back: files that worktrees share go only with the last of them. */
+export interface StorageGives {
+  readonly pieces: readonly StoragePiece[];
+  readonly freed: Freed;
+}
+
 /** A leftover Cleaner may take: a temporary file whose release, as the lifecycle table declares it, now holds. */
 export interface CleanCandidate extends CleanReason {
   readonly path: string;
   /** The layout key it is. */
   readonly key: string;
+  /** The room it takes. */
   readonly bytes: number;
+  readonly freed: Freed;
   /** The keys it is made from. */
   readonly depends: readonly string[];
 }
@@ -94,7 +114,7 @@ export interface CleanPass {
   readonly worktrees: readonly CleanWorktree[];
   /** Present files Cleaner never takes: records, settings and state. */
   readonly protected: { readonly files: number; readonly kinds: number };
-  readonly removed?: readonly { readonly path: string; readonly bytes: number }[];
+  readonly removed?: readonly { readonly path: string; readonly freed: Freed }[];
   readonly failed?: readonly { readonly path: string; readonly error: string }[];
   /** Candidates left because they changed between the look and the removal. */
   readonly changedSinceFound?: number;
@@ -110,7 +130,7 @@ export interface CleanDid {
   /** Whether it took what it found; a pass that only looked says what could go. */
   readonly removed: boolean;
   readonly files: number;
-  readonly bytes: number;
+  readonly freed: Freed;
   /** Leftovers left because they changed since they were found. */
   readonly changed: number;
   readonly failed: number;
@@ -264,6 +284,8 @@ export interface WorktreeRemovalRequest {
 
 export interface LeftWorktreesResponse {
   readonly worktrees: readonly LeftWorktree[];
+  /** What removing them gives back. */
+  readonly gives: readonly StorageGives[];
 }
 
 /** Whether the worktree went, the command's own words, and the ones there are now. */
@@ -434,7 +456,9 @@ export interface RetentionCandidate {
   readonly reason: string;
   /** What a page words each sentence of `reason` from. */
   readonly reasonWords: readonly HealthWords[];
+  /** The room it takes. */
   readonly bytes: number;
+  readonly freed: Freed;
   readonly files: number;
   /** The absolute path of every file that goes with it. */
   readonly contents: readonly string[];
@@ -525,7 +549,7 @@ export interface RetentionApplyRequest {
 
 export interface RetentionApplied {
   /** Each approved candidate removed; `missing` when it was already gone, recorded as missing, not expired. */
-  readonly removed: readonly { readonly path: string; readonly bytes: number; readonly missing: boolean }[];
+  readonly removed: readonly { readonly path: string; readonly freed: Freed; readonly missing: boolean }[];
   /** Each approved candidate left: it changed, became unsafe or gained a reference since the preview. */
   readonly skipped: readonly RetentionSkipped[];
   readonly failed: readonly { readonly path: string; readonly error: string; readonly words: HealthWords }[];
@@ -591,6 +615,7 @@ export interface ProjectStorage {
   readonly alertAt: number;
   readonly parts: StorageParts | null;
   readonly trees: readonly StorageTree[];
+  readonly gives: readonly StorageGives[];
 }
 
 /** Clear the build output of the worktree at `path`; the worktree itself stays. */
@@ -603,7 +628,7 @@ export interface BuildCleared {
   /** Why nothing was removed; null when the clear ran. */
   readonly stays: WorktreeStays | null;
   /** The room it gave back. */
-  readonly bytes: number;
+  readonly freed: Freed;
   /** What stayed in the same folders, relative to the worktree. */
   readonly kept: readonly string[];
   /** What could not be removed, with why. */

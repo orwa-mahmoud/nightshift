@@ -8,7 +8,7 @@ import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { bytesOf } from "./clean";
+import { freedBy } from "@shared/freed";
 import { Fold, Part, type Where } from "@shared/ui/parts";
 import { useRetentionPreview } from "./retention-api";
 import { useClick } from "@shared/catalog/use-click";
@@ -66,7 +66,7 @@ export const Retention = ({ projectId, where }: Readonly<{ projectId: string; wh
               )}
               <Part title={t("retention.candidates")}>
                 <Text size="sm" data-testid="retention-summary">
-                  {candidates.length === 0 ? t("retention.nothing") : t("retention.summary", { count: candidates.length, size: format.bytes(bytesOf(candidates)) })}
+                  {candidates.length === 0 ? t("retention.nothing") : t("retention.summary", { count: candidates.length, size: format.freed(freedBy(candidates)) })}
                 </Text>
                 {candidates.length > 0 && (
                   <Text size="sm" c="dimmed">
@@ -129,7 +129,7 @@ export const Retention = ({ projectId, where }: Readonly<{ projectId: string; wh
           </Part>
         </Fold>
       </Stack>
-      <ConfirmDialog opened={confirming} title={t("retention.confirmTitle", { count: approved.length, size: format.bytes(bytesOf(approved)) })} body={
+      <ConfirmDialog opened={confirming} title={t("retention.confirmTitle", { count: approved.length, size: format.freed(freedBy(approved)) })} body={
         <Stack gap="sm">
           <Text size="sm">{t("retention.confirmBody")}</Text>
           {unrecoverable > 0 && (

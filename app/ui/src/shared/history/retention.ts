@@ -1,7 +1,8 @@
-import { HEALTH_PATHS, RETENTION_QUERY, type RetentionApplied, type RetentionApplyRequest, type RetentionCandidate, type RetentionPreview } from "@contracts/health";
+import { HEALTH_PATHS, RETENTION_QUERY, type Freed, type RetentionApplied, type RetentionApplyRequest, type RetentionCandidate, type RetentionPreview } from "@contracts/health";
 import { QUERY_KEYS } from "@core/constants";
 import { getJson, sendJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
+import { freedBy } from "@shared/freed";
 import { useQuery } from "@tanstack/react-query";
 
 /** The absolute `path` as it is named from its shift's archive folder on. */
@@ -43,6 +44,5 @@ export const useLogs = (projectId: string, enabled: boolean, folder: string | nu
 export const applyRetention = (projectId: string, request: RetentionApplyRequest) =>
   sendJson<RetentionApplied>(fillPath(HEALTH_PATHS.retention, { projectId }), "POST", request);
 
-/** The bytes the preview gives the candidates of one archive folder. */
-export const bytesOfFolder = (candidates: readonly RetentionCandidate[], folder: string): number =>
-  candidates.filter((one) => one.folder === folder).reduce((sum, one) => sum + one.bytes, 0);
+/** What removing the preview's candidates of one archive folder gives back. */
+export const freedByFolder = (candidates: readonly RetentionCandidate[], folder: string): Freed => freedBy(candidates.filter((one) => one.folder === folder));

@@ -76,13 +76,15 @@ describe("a project's storage from the app", () => {
     expect(tree?.build).toBeGreaterThanOrEqual(6 * MEGABYTE);
 
     expect(tree?.standing).toBe("atWork");
-    expect(await send<BuildCleared>({ path: tree?.path })).toEqual({ stays: "inUse", bytes: 0, kept: [], failed: [] });
+    expect(await send<BuildCleared>({ path: tree?.path })).toEqual({ stays: "inUse", freed: { least: 0, most: 0 }, kept: [], failed: [] });
     expect(await exists(join(worktree, "target/debug/app.o"))).toBe(true);
     await run(coreBinary(), ["stop-shift", "--project", project], { env: personEnv({ ...nsChildEnv(), HOME: root, NIGHTSHIFT_PLUGIN_ROOT: pluginRoot }) });
 
     const cleared = await send<BuildCleared>({ path: tree?.path });
 
-    expect(cleared).toEqual({ stays: null, bytes: tree?.build, kept: ["target/evidence/login.png"], failed: [] });
+    // A disk that cannot tell who else holds a file gives a most, one that can the exact figure.
+    expect(cleared.freed.most).toBe(tree?.build);
+    expect(cleared).toMatchObject({ stays: null, kept: ["target/evidence/login.png"], failed: [] });
     expect(await exists(join(worktree, "target/debug"))).toBe(false);
     expect(await exists(join(worktree, "target/evidence/login.png"))).toBe(true);
     const after = await measured();

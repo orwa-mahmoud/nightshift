@@ -4,6 +4,7 @@
     "dir": "ltr",
     "script": "latin"
   },
+  "upTo": "up to {{size}}",
   "runRefused": "Nightshift did not do that. {{why}}",
   "errors": {
     "unauthorized": "This browser is not signed in to Nightshift.",

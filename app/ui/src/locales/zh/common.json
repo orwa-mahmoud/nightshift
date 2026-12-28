@@ -4,6 +4,7 @@
     "dir": "ltr",
     "script": "chinese"
   },
+  "upTo": "最多 {{size}}",
   "runRefused": "Nightshift 没有执行。{{why}}",
   "errors": {
     "unauthorized": "这个浏览器还没有登录 Nightshift。",

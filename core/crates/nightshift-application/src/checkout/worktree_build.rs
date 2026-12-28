@@ -8,6 +8,8 @@ use std::ops::Bound;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use nightshift_domain::freed::Freed;
+
 use crate::checkout::ignored::{Ignored, Known};
 use crate::checkout::worktree_contents::tools_folders;
 use crate::system::disk_use;
@@ -29,7 +31,7 @@ pub struct Build {
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Cleared {
     /// The room it gave back.
-    pub bytes: u64,
+    pub freed: Freed,
     /// What stayed in the folders, by its path in the worktree.
     pub kept: Vec<String>,
     /// What could not be removed, with why.
@@ -119,7 +121,8 @@ impl Build {
         done: &mut Cleared,
     ) -> io::Result<bool> {
         let found = fs::symlink_metadata(at)?;
-        let room = disk_use::freed_by(at)?;
+        // Asked as each one goes, so what copies share comes back with the last of them.
+        let freed = disk_use::held(at)?.alone();
         if found.is_dir() {
             let mut empty = true;
             for entry in fs::read_dir(at)? {
@@ -145,7 +148,7 @@ impl Build {
             }
             fs::remove_file(at)?;
         }
-        done.bytes += room;
+        done.freed += freed;
         Ok(true)
     }
 }
@@ -234,7 +237,7 @@ mod tests {
         }
         assert!(!bench.has("target/doc"), "an empty folder is left");
         let after = disk_use::of(&[bench.0.join("target")]).expect("measured");
-        assert_eq!(done.bytes, before - after);
+        assert_eq!(done.freed.most, before - after);
         assert_eq!(done.kept.len(), 5, "{:?}", done.kept);
     }
 
@@ -246,7 +249,7 @@ mod tests {
         let done = build.clear(SystemTime::now() - Duration::from_secs(60));
 
         assert!(bench.has("target/debug/app"));
-        assert_eq!((done.bytes, done.kept.len()), (0, 1));
+        assert_eq!((done.freed, done.kept.len()), (Freed::default(), 1));
     }
 
     #[cfg(unix)]

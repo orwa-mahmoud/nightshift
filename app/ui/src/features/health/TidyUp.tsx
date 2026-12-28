@@ -1,6 +1,8 @@
+import type { Freed } from "@contracts/health";
 import { classNames } from "@core/class-names";
 import { NAMESPACES } from "@core/constants";
 import { Group, Stack, Text, UnstyledButton } from "@mantine/core";
+import { freedBy, NOTHING_FREED, sumFreed } from "@shared/freed";
 import { useFormat } from "@shared/format";
 import { useViewParam } from "@shared/hooks/use-view-param";
 import { pathInProject } from "@shared/projects/path-in-project";
@@ -10,13 +12,12 @@ import surfaces from "@shared/ui/surfaces.module.css";
 import { IconEraser, IconHistory, IconStack2, type TablerIcon } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useCleanPreview } from "./api";
-import { bytesOf } from "./clean";
 import classes from "./health.module.css";
 import { Maintenance } from "./Maintenance";
 import { Retention } from "./Retention";
 import { useRetentionPreview } from "./retention-api";
 import { freeableIn } from "./shift-room";
-import { type Archiving, ShiftFolders, StorageOverview, useShiftRooms } from "./Storage";
+import { type Archiving, ShiftFolders, StorageOverview, useGives, useShiftRooms } from "./Storage";
 
 /** What can be tidied, what frees most first. */
 const PARTS = { folders: "folders", leftovers: "leftovers", history: "history" } as const;
@@ -26,13 +27,13 @@ const ICONS: Readonly<Record<TidyPart, TablerIcon>> = { [PARTS.folders]: IconSta
 const ICON = 18;
 
 /** One part of tidying: what it is and how much it frees, which opens it below. */
-const PartCard = ({ part, active, freeable, onOpen }: Readonly<{ part: TidyPart; active: boolean; /** The room it frees; undefined while it is read. */ freeable: number | undefined; onOpen: () => void }>) => {
+const PartCard = ({ part, active, freeable, onOpen }: Readonly<{ part: TidyPart; active: boolean; /** The room it frees; undefined while it is read. */ freeable: Freed | undefined; onOpen: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const format = useFormat();
   const Icon = ICONS[part];
   const frees = (() => {
     if (freeable === undefined) return t("tidy.reading");
-    return freeable === 0 ? t("tidy.nothing") : t("storage.upTo", { size: format.bytes(freeable) });
+    return freeable.most === 0 ? t("tidy.nothing") : t("storage.frees", { size: format.freed(freeable) });
   })();
   return (
     <UnstyledButton className={classNames(classes.part, surfaces.glass)} data-active={active} aria-pressed={active} onClick={onOpen} data-testid="tidy-part" data-part={part}>
@@ -53,15 +54,15 @@ export const TidyUp = ({ projectId, archiving }: Readonly<{ projectId: string; a
   const [open, show] = useViewParam<TidyPart>(PART_PARAM, Object.values(PARTS));
   const projectPath = projectById(useProjects().data, projectId)?.path ?? null;
   const storage = useProjectStorage(projectId);
-  const inFolders = freeableIn(useShiftRooms(projectId));
+  const inFolders = freeableIn(useShiftRooms(projectId), useGives(projectId));
   const leftovers = useCleanPreview(projectId, null).data?.candidates;
   const history = useRetentionPreview(projectId).data?.candidates;
-  const freeable: Readonly<Record<TidyPart, number | undefined>> = {
+  const freeable: Readonly<Record<TidyPart, Freed | undefined>> = {
     [PARTS.folders]: storage.data === undefined ? undefined : inFolders,
-    [PARTS.leftovers]: leftovers === undefined ? undefined : bytesOf(leftovers),
-    [PARTS.history]: history === undefined ? undefined : bytesOf(history),
+    [PARTS.leftovers]: leftovers === undefined ? undefined : freedBy(leftovers),
+    [PARTS.history]: history === undefined ? undefined : freedBy(history),
   };
-  const all = Object.values(freeable).reduce<number>((sum, size) => sum + (size ?? 0), 0);
+  const all = sumFreed(Object.values(freeable).map((freed) => freed ?? NOTHING_FREED));
   return (
     <Stack gap="md">
       <StorageOverview projectId={projectId} freeable={all} />

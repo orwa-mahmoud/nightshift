@@ -12,6 +12,8 @@ use nightshift_domain::retention::{
 };
 
 use super::expiry::Basis;
+use nightshift_domain::freed::Freed;
+
 use super::units::Unit;
 use super::{preview_of, state_rel, Judged, Left, Preview, Standing, WHOLE_WORKSPACE};
 use crate::project::site::Site;
@@ -22,8 +24,8 @@ use crate::system::lock::PidLock;
 /// What an apply did with each approved candidate.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Applied {
-    /// `(path, bytes, category, missing)`: missing when it was already gone, which is not expiry.
-    pub removed: Vec<(String, u64, Option<Category>, bool)>,
+    /// `(path, room given back, category, missing)`: missing when it was already gone, which is not expiry.
+    pub removed: Vec<(String, Freed, Option<Category>, bool)>,
     pub skipped: Vec<Left>,
     pub failed: Vec<Left>,
     pub exported: Option<Exported>,
@@ -120,7 +122,8 @@ pub(super) fn recheck<'a>(
     for (rel, fp) in asked {
         let Some(j) = now.judged.iter().find(|j| j.unit.rel == *rel) else {
             if fs::symlink_metadata(site.state().root().join(rel)).is_err() {
-                done.removed.push((rel.clone(), 0, None, true));
+                done.removed
+                    .push((rel.clone(), Freed::default(), None, true));
                 log.push(line(
                     Logged::Missing,
                     rel,
@@ -265,6 +268,7 @@ pub(super) fn expire_one(
         u.bytes,
         held.map_or_else(|| "not exported".to_owned(), |a| format!("exported to {a}"))
     );
+    let freed = crate::system::disk_use::freed_by(&u.path);
     let covered = matches!(j.standing, Standing::GoesWith(_));
     let result = if covered {
         Ok(())
@@ -275,7 +279,7 @@ pub(super) fn expire_one(
     match result {
         Ok(()) => {
             done.removed
-                .push((u.rel.clone(), u.bytes, Some(u.category), false));
+                .push((u.rel.clone(), freed, Some(u.category), false));
             log.push(line(Logged::Expired, &u.rel, detail));
         }
         Err(e) => {
