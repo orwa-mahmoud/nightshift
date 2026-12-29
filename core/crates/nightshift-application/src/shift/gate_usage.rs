@@ -142,7 +142,7 @@ fn settle(site: &Site, at: i64) {
     if went_on_after(site, at) {
         return;
     }
-    if records::receipts_enabled(site) && usage::active(site).is_some() && charge(site).is_err() {
+    if records::receipts_enabled(site) && charge(site).is_err() {
         shift_log::note(site, "stopped by owner with item accounting still pending");
     }
     if went_on_after(site, at) {
@@ -292,16 +292,30 @@ fn usage_tick(site: &Site, label: &str, now: i64) {
     if usage::mark(site, label, "tick", at, total.as_deref(), hosts.as_deref()).is_err() {
         return;
     }
-    let receipt = crate::receipt::receipts::path(site, label, None);
-    let stopped = punch::items(&crate::shift::punch_file::text(site))
-        .iter()
-        .any(|i| i.state.as_str() == "stopped" && i.label == label);
-    session_row(site, label, if stopped { "stopped" } else { "ticked" });
+    session_row(site, label, closed_word(site, label));
     let settled =
         stretches::settle(site, label).and_then(|()| stretches::never_nought(site, label));
     if let Err(e) = settled {
         eprintln!("ns: whose the work before {label} was is not settled: {e}");
     }
+    record_tick(site, label);
+}
+
+/// How the session that closed the item `label` ended: stopped at its hard budget, or ticked.
+fn closed_word(site: &Site, label: &str) -> &'static str {
+    let stopped = punch::items(&crate::shift::punch_file::text(site))
+        .iter()
+        .any(|i| i.state.as_str() == "stopped" && i.label == label);
+    if stopped {
+        "stopped"
+    } else {
+        "ticked"
+    }
+}
+
+/// The records beside the marks that tell of an item once it is closed.
+fn record_tick(site: &Site, label: &str) {
+    let receipt = crate::receipt::receipts::path(site, label, None);
     let day = crate::system::clock::today();
     let steps: [(&str, std::io::Result<()>); 7] = [
         ("budget", records::budget_forget(site, label)),

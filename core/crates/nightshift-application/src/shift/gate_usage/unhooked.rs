@@ -182,6 +182,9 @@ pub fn rebuild_through(site: &Site, until: Option<i64>) -> std::io::Result<bool>
         .unwrap_or(i64::MAX);
     let cap = until.map_or(ended, |at| ended.min(at));
     events.retain(|(at, _)| *at <= cap);
+    if until.is_some() {
+        events.extend(ticked_unseen(site, &paths, &events, cap)?);
+    }
     events.sort();
     let mut wrote = false;
     for (end, label) in events {
@@ -206,6 +209,28 @@ pub fn rebuild_through(site: &Site, until: Option<i64>) -> std::io::Result<bool>
     Ok(wrote)
 }
 
+/// The items ticked after the last mark whose tick no transcript shows, as when a command ticked
+/// them while the stop-work order already held the hooks back: each ends where the transcripts do,
+/// at `cap` at the latest. `seen` are those the transcripts show.
+///
+/// # Errors
+/// The marks could not be read.
+fn ticked_unseen(
+    site: &Site,
+    paths: &[PathBuf],
+    seen: &[(i64, String)],
+    cap: i64,
+) -> std::io::Result<Vec<(i64, String)>> {
+    let Some(end) = paths.iter().filter_map(|p| usage::last_epoch(p)).max() else {
+        return Ok(Vec::new());
+    };
+    Ok(super::uncharged_labels(site, false)?
+        .into_iter()
+        .filter(|label| !seen.iter().any(|(_, shown)| shown == label))
+        .map(|label| (end.min(cap), label))
+        .collect())
+}
+
 /// The span of a tick of `label` closed from the transcript unless the marks already hold it;
 /// `totals` move to its end either way. Returns whether a span was written.
 ///
@@ -226,13 +251,14 @@ fn tick_span(
         return Ok(false);
     }
     drop(held);
-    let Some(next) = close_from_transcript(site, label, "tick", "ticked", (start, end), totals)
-    else {
+    let ended = super::closed_word(site, label);
+    let Some(next) = close_from_transcript(site, label, "tick", ended, (start, end), totals) else {
         return Ok(false);
     };
     if usage::active(site).as_deref() == Some(label) {
         set_active(site, None);
     }
+    super::record_tick(site, label);
     *totals = next;
     Ok(true)
 }
