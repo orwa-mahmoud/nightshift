@@ -286,18 +286,6 @@ fn contract_allows_agents(text: &str) -> bool {
 /// The reminder an item gets at its start when its text says it comes after other items: that
 /// line, quoted, and which of those items are still open. Nothing for an item with no such line.
 fn item_order_notice(text: &str, label: &str) -> String {
-    let open: Vec<u64> = punch::items(text)
-        .into_iter()
-        .enumerate()
-        .filter(|(nth, i)| punch::item_is_open_work(text, *nth, i))
-        .map(|(_, i)| i)
-        .filter_map(|i| {
-            let digits: String = i.label.chars().take_while(char::is_ascii_digit).collect();
-            (!digits.is_empty() && i.label[digits.len()..].starts_with('.'))
-                .then(|| digits.parse().ok())
-                .flatten()
-        })
-        .collect();
     let Some(block) = punch::item_text(text, Some(label)) else {
         return String::new();
     };
@@ -310,7 +298,15 @@ fn item_order_notice(text: &str, label: &str) -> String {
     }) else {
         return String::new();
     };
-    let still: Vec<u64> = nums.iter().copied().filter(|n| open.contains(n)).collect();
+    let items = punch::items(text);
+    let is_open = |number: &u64| {
+        usize::try_from(*number)
+            .ok()
+            .and_then(|number| punch::numbered(&items, number))
+            .and_then(|item| items.iter().position(|i| i == item))
+            .is_some_and(|nth| punch::item_is_open_work(text, nth, &items[nth]))
+    };
+    let still: Vec<u64> = nums.iter().copied().filter(is_open).collect();
     let quote = if quote.chars().count() > 200 {
         format!("{}...", quote.chars().take(197).collect::<String>())
     } else {
@@ -796,6 +792,9 @@ mod tests {
 
     const LIST: &str = "# P\n\n## Items\n\n- [ ] **1. One.**\n- [x] **2. Two.**\n- [ ] **3. Three.**\n  - After items 1 to 2.\n- [ ] **4. Four.**\n  - after items 1, 2 and 3\n";
 
+    /// Titles with no number of their own: an item is called by its place.
+    const PLACES: &str = "# P\n\n## Items\n\n- [x] **One.**\n- [ ] **Two.**\n- [ ] **Three.**\n  - After items 1 to 2.\n";
+
     #[test]
     fn an_item_names_its_receipt_template_in_a_bullet_of_its_own() {
         let block =
@@ -822,6 +821,10 @@ mod tests {
             "order: this item says \"after items 1, 2 and 3\" — items 1 and 3 are still open."
         );
         assert_eq!(item_order_notice(LIST, "1. One."), "");
+        assert_eq!(
+            item_order_notice(PLACES, "Three."),
+            "order: this item says \"After items 1 to 2.\" — item 2 is still open."
+        );
     }
 
     #[test]
