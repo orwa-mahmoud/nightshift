@@ -200,6 +200,8 @@ impl Night {
 
     /// Archive while the shift is paused: it says so, and changes no record anywhere.
     fn archive_leaves_it_whole(&self) {
+        // The figures of the session that stopped are finished in the background.
+        nightshift_application::shift::gate_usage::wait_until_settled(&self.site());
         let before = self.records("");
         let (out, code) = self.archive(&[]);
         assert_eq!(code, 0, "{out}");
@@ -988,6 +990,25 @@ fn the_owner_marks_an_open_item_of_a_paused_shift_and_takes_it_back() {
         .expect("what it leaves");
     assert!(left.as_ref().is_none_or(|l| l.items.is_empty()), "{left:?}");
     let (out, code) = n.archive(&[]);
+    assert_eq!(code, 0, "{out}");
+    assert!(!n.there("shifts/night"), "{out}");
+}
+
+#[test]
+fn a_worked_shift_that_was_reset_names_what_it_leaves_open_and_is_archived() {
+    let n = paused("archive-after-reset");
+    let project = n.0.project.to_string_lossy().into_owned();
+    let (out, code) = n.ns(&["reset-shift", "--project", &project, "--shift", "night"]);
+    assert_eq!(code, 0, "{out}");
+    let (shift, _) = n.in_app();
+    assert_eq!(shift.state, ShiftState::NotArmed);
+    assert_eq!(shift.standing(), ShiftState::Stopped);
+    let left = nightshift_application::app::shift_actions::leaves(&n.0.project, &shift)
+        .expect("its records are read")
+        .expect("a shift shown as paused can be archived");
+    assert_eq!(left.items.len(), 2, "{left:?}");
+    n.stop("over");
+    let (out, code) = n.archive(&["--carry-forward"]);
     assert_eq!(code, 0, "{out}");
     assert!(!n.there("shifts/night"), "{out}");
 }

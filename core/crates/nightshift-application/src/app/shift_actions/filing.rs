@@ -170,12 +170,12 @@ pub fn parse_file(body: Option<&Value>) -> Result<Choices, Invalid> {
 }
 
 /// Whether `shift` can be archived where it stands: a live shift, not an agent's, that is finished
-/// or paused. One at work is stopped first.
+/// or paused as its page says, one reset after it was worked included. One at work is stopped first.
 #[must_use]
 pub fn archivable(shift: &Shift) -> bool {
     shift.role == Role::Shift
         && shift.archive.is_none()
-        && matches!(shift.state, ShiftState::Stopped | ShiftState::Ended)
+        && matches!(shift.standing(), ShiftState::Stopped | ShiftState::Ended)
 }
 
 /// What archiving `shift` carries to the project, read from its records the way the filing reads
@@ -344,6 +344,10 @@ pub fn file(project: &Path, shift: &Shift, choices: &Choices) -> Result<Filed, V
             .map(|s| (s.id, s.live_name))
             .collect()
     };
+    // The verb files what has ended, and nobody ended this one: archiving it is that word.
+    if shift.state == ShiftState::NotArmed {
+        super::stop(project, &shift.live_name, &super::StopOrder::default())?;
+    }
     let before = filed();
     let verb = crate::verbs::archive_receipts::VERB;
     let mut a = args(&[
