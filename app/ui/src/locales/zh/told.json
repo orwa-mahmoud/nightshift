@@ -1,6 +1,6 @@
 {
-  "open": "它被告知的内容",
-  "title": "智能体被告知的内容",
+  "open": "上下文",
+  "title": "智能体的上下文",
   "holds": "在此处列出的内容中，{{agent}} 持有约 {{tokens}} 个 token。",
   "wouldHold": "如果 {{agent}} 收到了全部内容，约占 {{tokens}} 个 token。",
   "reported": "以下是该对话自身记录中写明已提供的内容。",
@@ -9,7 +9,7 @@
   "find": "按名称、文字或文件查找",
   "noneFound": "没有匹配的内容。",
   "nobodyTitle": "还没有智能体处理过这个班次",
-  "nobody": "开始处理后，这里会列出它被告知的内容。",
+  "nobody": "开始处理后，这里会列出它的上下文。",
   "allMemories": "所有已保存的记忆",
   "takes": "约 {{tokens}} 个 token",
   "wouldTake": "将占用约 {{tokens}} 个 token",
@@ -28,7 +28,7 @@
     "character": "它扮演的角色",
     "contract": "班次的约定",
     "item": "正在处理的事项",
-    "notices": "工作期间 Nightshift 告知的内容"
+    "notices": "Nightshift 的通知"
   },
   "owners": {
     "person": "你的",
@@ -85,12 +85,12 @@
   "review": {
     "open": "查找重复",
     "title": "查找重复",
-    "session": "告知代理的内容",
+    "session": "智能体的上下文",
     "about": "一个代理会把指令、已保存的记忆和你自己的技能当作文本来读，并指出哪些说了两遍、哪些互相矛盾、哪些已经过时。它不会更改任何内容：它提议的每处修改都由你决定。",
     "scope": "它读什么",
     "scopes": {
-      "one": "告知 {{agent}} 的内容",
-      "every": "告知每个代理的内容"
+      "one": "{{agent}} 的上下文",
+      "every": "所有智能体的上下文"
     },
     "agent": "负责阅读的代理",
     "noAgent": "请选择负责阅读的代理。",
@@ -122,5 +122,23 @@
     "noEdit": "它没有在这里提议修改。",
     "deleteTitle": "删除此文件？",
     "deleteBody": "文件将不剩任何内容，因此会整个删除；如果是技能，则连同整个文件夹一起删除：{{path}} 无法恢复。"
+  },
+  "ways": {
+    "label": "查看方式",
+    "picture": "图示",
+    "list": "按名称"
+  },
+  "everyKind": "显示所有类型",
+  "hold": {
+    "held": "现在持有",
+    "short": "已缩短持有",
+    "later": "仅在需要时读取"
+  },
+  "picture": {
+    "label": "占用智能体上下文的内容",
+    "kinds": "各颜色的含义",
+    "share": "{{tokens}} 词元，占其持有内容的 {{percent}}",
+    "parts_other": "{{count}} 部分，{{tokens}} 词元",
+    "together_other": "{{kind}}：{{count}} 个较小的"
   }
 }

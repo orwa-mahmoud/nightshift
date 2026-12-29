@@ -35,6 +35,9 @@ export const atWork = (shift: Pick<ShiftSummary, "state" | "gone" | "idleSince" 
   return { agents, subagents: shift.subagents ?? 0, waits: floor.paused, dropped: new Set(dropped) };
 };
 
+/** Whether an agent's conversation works the shift now, which holds a context to look at. A stop lets go of it at once. */
+export const hasContext = (shift: Pick<ShiftSummary, "state" | "gone">): boolean => shift.state === SHIFT_STATES.armed && shift.gone === undefined;
+
 /** How many work in all. */
 export const headcount = ({ agents, subagents }: Pick<AtWork, "agents" | "subagents">): number => agents.length + subagents;
 

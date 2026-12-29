@@ -1,42 +1,7 @@
-/* A slab that stands off the bar: lit from above, with an edge below it that a press pushes in. */
 .button {
-  --edge: 3px;
   --slab: var(--mantine-color-indigo-6);
   --slab-lit: var(--mantine-color-violet-5);
   --slab-edge: var(--mantine-color-indigo-9);
-
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 32px;
-  margin-bottom: var(--edge);
-  padding-inline: 10px 14px;
-  border-radius: calc(10px * var(--app-corner-scale, 1));
-  color: var(--mantine-color-white);
-  white-space: nowrap;
-  background: linear-gradient(160deg, var(--slab-lit), var(--slab) 65%);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 45%),
-    0 var(--edge) 0 var(--slab-edge),
-    0 calc(var(--edge) + 4px) 10px rgb(40 30 120 / 35%);
-  transition: transform 140ms ease, box-shadow 140ms ease, filter 140ms ease;
-}
-
-.button:hover {
-  filter: brightness(1.08);
-}
-
-.button:active {
-  transform: translateY(var(--edge));
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 30%),
-    0 0 0 var(--slab-edge),
-    0 2px 5px rgb(40 30 120 / 35%);
-}
-
-.button:focus-visible {
-  outline: 2px solid var(--mantine-primary-color-filled);
-  outline-offset: 3px;
 }
 
 /* Each letter is drawn again a step lower and darker, which gives it its thickness. */

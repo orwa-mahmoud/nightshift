@@ -1,0 +1,132 @@
+/* The four kinds keep their colour wherever they stand; the words on them stay in the page's ink. */
+[data-kind="nightshift"] { --tint: #257de0; }
+[data-kind="instructions"] { --tint: #f47230; }
+[data-kind="memory"] { --tint: #00b894; }
+[data-kind="skill"] { --tint: #f2a600; }
+:global([data-mantine-color-scheme="dark"]) [data-kind="nightshift"] { --tint: #338ced; }
+:global([data-mantine-color-scheme="dark"]) [data-kind="instructions"] { --tint: #e76624; }
+:global([data-mantine-color-scheme="dark"]) [data-kind="memory"] { --tint: #00a888; }
+:global([data-mantine-color-scheme="dark"]) [data-kind="skill"] { --tint: #d28e05; }
+
+.picture {
+  position: relative;
+  width: 100%;
+  height: clamp(220px, 42vh, 340px);
+}
+
+.block {
+  position: absolute;
+  padding: 1px;
+  container-type: size;
+}
+
+.fill {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  height: 100%;
+  padding: 6px 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  border-inline-start: 4px solid var(--tint);
+  background: color-mix(in srgb, var(--tint) 24%, var(--mantine-color-body));
+  transition: background 120ms ease;
+}
+
+.block:hover .fill { background: color-mix(in srgb, var(--tint) 38%, var(--mantine-color-body)); }
+
+.block[data-hold="short"] .fill,
+.sample[data-hold="short"] {
+  background-image: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--mantine-color-body) 62%, transparent) 5px 9px);
+}
+
+.block:focus-visible {
+  z-index: 1;
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -1px;
+  border-radius: 4px;
+}
+
+.name {
+  overflow: hidden;
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.size {
+  flex: none;
+  font-size: var(--mantine-font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A block too small for its words keeps its colour; its name is said on hover, on focus and to a screen reader. */
+@container (max-height: 44px) { .size { display: none; } }
+@container (max-height: 26px) or (max-width: 52px) {
+  .fill { padding: 0; }
+  .name, .size { display: none; }
+}
+
+.holdings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--mantine-spacing-xs);
+}
+
+.holding {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sample {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background-color: var(--mantine-color-gray-5);
+}
+
+.sample[data-hold="later"] {
+  background: none;
+  border: 2px dashed var(--mantine-color-gray-5);
+}
+
+.kind, .waits {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: var(--mantine-font-size-xs);
+}
+
+.kind { background: var(--mantine-color-default-hover); }
+.waits { border: 1px dashed var(--mantine-color-default-border); }
+.kind:hover, .waits:hover { background: color-mix(in srgb, var(--tint) 18%, transparent); }
+
+.waitsName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.swatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--tint);
+}
+
+/* In a low block the name keeps to whole lines, so its size stays under it. */
+.name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+@container (max-height: 90px) { .name { -webkit-line-clamp: 2; } }
+@container (max-height: 60px) { .name { -webkit-line-clamp: 1; } }

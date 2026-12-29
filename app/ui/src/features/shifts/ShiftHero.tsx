@@ -1,6 +1,6 @@
 import { useHostName } from "@shared/agents/use-host-name";
 import { scaledText, TYPE_SCALE } from "@core/theme";
-import { AGENT_ROLES, SHIFT_PLACES, SHIFT_STATES, type ShiftDetail } from "@contracts/shifts";
+import { AGENT_ROLES, SHIFT_STATES, type ShiftDetail } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Group, RingProgress, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
@@ -10,12 +10,12 @@ import { useTranslation } from "react-i18next";
 import { ToldButton } from "@shared/told/ToldButton";
 import { AgentLine } from "./AgentLine";
 import { AgentsAtWork } from "./AgentsAtWork";
-import type { AtWork } from "./at-work";
+import { type AtWork, hasContext } from "./at-work";
 import { useAgentName } from "./floor/agent-name";
 import type { Cast } from "./floor/cast";
 import { useWorkerName } from "./floor/FloorGlance";
 import type { FloorWorker } from "./floor/replay";
-import { ShiftFacts } from "./ShiftFacts";
+import { ShiftFacts, ShiftWhen } from "./ShiftFacts";
 import { neverWorked, type ShiftPace, workersOf } from "./shift-insights";
 import { isDoneUnrecorded, standingOf } from "@shared/shifts/standing";
 import { countMoved } from "./moved-work";
@@ -117,12 +117,12 @@ export const ShiftHero = ({ projectId, shift, pace, work, cast }: Readonly<{ pro
               )}
             </Stack>
           </Group>
-          <ShiftFacts shift={shift} pace={pace} />
+          <ShiftFacts shift={shift} />
         </Section>
       ) : (
         <Section title={t("hero.agent")}>
           <AgentLine projectId={projectId} agent={shift} parentId={shift.parentId} />
-          <ShiftFacts shift={shift} pace={pace} />
+          <ShiftFacts shift={shift} />
         </Section>
       )}
       <Section title={t("hero.time")}>
@@ -158,6 +158,7 @@ export const ShiftHero = ({ projectId, shift, pace, work, cast }: Readonly<{ pro
             {t("hero.saved", { percent: format.percent(saving) })}
           </Badge>
         )}
+        <ShiftWhen shift={shift} pace={pace} />
       </Section>
       <Section title={t("hero.agents")}>
         <Stack gap="sm">
@@ -189,8 +190,12 @@ export const ShiftHero = ({ projectId, shift, pace, work, cast }: Readonly<{ pro
               </Text>
             </div>
           ))}
-          {shift.place !== SHIFT_PLACES.filed && !neverWorked(shift) && <ToldButton of={{ projectId, shiftId: shift.id }} />}
         </Stack>
+        {hasContext(shift) && (
+          <div className={classes.foot}>
+            <ToldButton of={{ projectId, shiftId: shift.id }} />
+          </div>
+        )}
       </Section>
     </div>
   );

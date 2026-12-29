@@ -1,6 +1,6 @@
 {
-  "open": "What it was told",
-  "title": "What the agent was told",
+  "open": "Context",
+  "title": "The agent's context",
   "holds": "{{agent}} holds about {{tokens}} tokens of what is listed here.",
   "wouldHold": "If {{agent}} was given all of this, it takes about {{tokens}} tokens.",
   "reported": "This is what the conversation's own record says it was given.",
@@ -9,7 +9,7 @@
   "find": "Find by name, words or file",
   "noneFound": "Nothing here matches.",
   "nobodyTitle": "No agent has worked this shift yet",
-  "nobody": "Once one does, this lists what it was told.",
+  "nobody": "Once one does, its context is listed here.",
   "allMemories": "All saved memories",
   "takes": "about {{tokens}} tokens",
   "wouldTake": "would take about {{tokens}} tokens",
@@ -28,7 +28,7 @@
     "character": "The character it acts as",
     "contract": "The shift's agreement",
     "item": "The item in hand",
-    "notices": "What Nightshift told it as it worked"
+    "notices": "Nightshift's notices"
   },
   "owners": {
     "person": "Yours",
@@ -85,12 +85,12 @@
   "review": {
     "open": "Look for overlap",
     "title": "Look for overlap",
-    "session": "What agents are told",
+    "session": "Agents' context",
     "about": "An agent reads the instructions, the saved memories and your own skills as text, and says what is said twice, what contradicts and what is out of date. It changes nothing: you decide about each edit it proposes.",
     "scope": "What it reads",
     "scopes": {
-      "one": "What {{agent}} is told",
-      "every": "What every agent is told"
+      "one": "{{agent}}'s context",
+      "every": "The context of every agent"
     },
     "agent": "Agent that reads",
     "noAgent": "Choose the agent that reads.",
@@ -122,5 +122,25 @@
     "noEdit": "It proposes no edit here.",
     "deleteTitle": "Delete this file?",
     "deleteBody": "Nothing of it would be left, so all of it is deleted, a skill with its whole folder: {{path}} It cannot be brought back."
+  },
+  "ways": {
+    "label": "How to look at it",
+    "picture": "Picture",
+    "list": "By name"
+  },
+  "everyKind": "Show every kind",
+  "hold": {
+    "held": "Held now",
+    "short": "Held, shortened",
+    "later": "Read only when needed"
+  },
+  "picture": {
+    "label": "What fills the agent's context",
+    "kinds": "What each colour is",
+    "share": "{{tokens}} tokens, {{percent}} of what it holds",
+    "parts_one": "{{count}} part, {{tokens}} tokens",
+    "parts_other": "{{count}} parts, {{tokens}} tokens",
+    "together_one": "{{kind}}: {{count}} small one",
+    "together_other": "{{kind}}: {{count}} small ones"
   }
 }

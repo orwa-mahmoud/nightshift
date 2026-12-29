@@ -1,7 +1,7 @@
 import { placeOf } from "@shared/agents/use-host-name";
 import type { ShiftDetail, ShiftModel, ShiftSummary, TokenCount } from "@contracts/shifts";
 import { SHIFT_STATES } from "@contracts/shifts";
-import type { TimelineEvent, TimelineResponse } from "@contracts/timeline";
+import type { TimelineEvent } from "@contracts/timeline";
 import { TIMELINE_KINDS } from "@contracts/timeline";
 import { parseRecordTime } from "@core/format";
 import { modelColourOf, modelNameOf } from "@shared/models/models";
@@ -21,8 +21,6 @@ export interface ShiftPace {
   readonly peak: number;
   /** Items started and not yet done or stopped, each with the moment it started. */
   readonly workingSince: ReadonlyMap<string, string>;
-  readonly decisionsParked: number;
-  readonly decisionsAnswered: number;
 }
 
 const STARTS = new Set<string>([TIMELINE_KINDS.itemStarted, TIMELINE_KINDS.agentJoined]);
@@ -53,7 +51,6 @@ const peakOf = (intervals: readonly (readonly [number, number])[]): number => {
 };
 
 /** The shift's decisions as the server counted them from its records; an answer with no recorded time has no event, so events cannot count them. */
-export type DecisionCounts = TimelineResponse["decisions"];
 
 /**
  * The shift's own moments. A person's answer may come days later, and a question parked while the plan was
@@ -96,7 +93,7 @@ export const countedTo = (shift: Pick<ShiftSummary, "state" | "gone" | "idleSinc
 };
 
 /** How a shift went. `until` says to when one nobody ended is counted. */
-export const paceOf = (events: readonly TimelineEvent[], decisions: DecisionCounts, until: CountedTo | null = null): ShiftPace => {
+export const paceOf = (events: readonly TimelineEvent[], until: CountedTo | null = null): ShiftPace => {
   const moments = momentsOf(events);
   const opened = new Map<string, number>();
   const startedAt = new Map<string, string>();
@@ -129,8 +126,6 @@ export const paceOf = (events: readonly TimelineEvent[], decisions: DecisionCoun
     oneAfterAnotherSeconds: worked.length === 0 ? null : oneAfterAnother,
     peak: peakOf(worked),
     workingSince: new Map([...opened.keys()].flatMap((itemId) => { const at = startedAt.get(itemId); return at === undefined ? [] : [[itemId, at] as const]; })),
-    decisionsParked: decisions.parked,
-    decisionsAnswered: decisions.answered,
   };
 };
 
@@ -159,7 +154,6 @@ export const paceOfAgent = (own: readonly TimelineEvent[], agent: Pick<ShiftSumm
   const works = agent.state === SHIFT_STATES.armed && agent.gone === undefined;
   const until = works ? Math.max(now, last?.ms ?? now) : last?.ms;
   if (from !== undefined && until !== undefined) total += until - from;
-  const count = (kind: TimelineEvent["kind"]) => own.filter((event) => event.kind === kind).length;
   return {
     startAt: moments[0]?.event.at ?? null,
     endAt: works && last !== undefined ? isoOf(until ?? last.ms) : (last?.event.at ?? null),
@@ -167,8 +161,6 @@ export const paceOfAgent = (own: readonly TimelineEvent[], agent: Pick<ShiftSumm
     oneAfterAnotherSeconds: null,
     peak: 0,
     workingSince: new Map(),
-    decisionsParked: count(TIMELINE_KINDS.decisionParked),
-    decisionsAnswered: count(TIMELINE_KINDS.decisionAnswered),
   };
 };
 

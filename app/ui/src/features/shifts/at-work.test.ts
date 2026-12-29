@@ -3,11 +3,11 @@ import { ITEM_STATES, SHIFT_STATES } from "@contracts/shifts";
 import type { TimelineEvent, TimelineKind, TimelineResponse } from "@contracts/timeline";
 import { LEAVE_REASONS, TIMELINE_KINDS } from "@contracts/timeline";
 import { describe, expect, it } from "vitest";
-import { atWork, byRole } from "./at-work";
+import { atWork, byRole, hasContext } from "./at-work";
 import { glanceOf } from "./floor/glance";
 import { floorAt } from "./floor/replay";
 
-const ITEMS: readonly ShiftItem[] = ["aa11", "bb22"].map((id, index) => ({ number: index + 1, id, title: id, state: ITEM_STATES.open, closing: null, receiptId: null, criteria: [], builder: null }));
+const ITEMS: readonly ShiftItem[] = ["aa11", "bb22"].map((id, index) => ({ number: index + 1, id, title: id, state: ITEM_STATES.open, closing: null, ownerMarked: false, receiptId: null, criteria: [], builder: null }));
 
 let minute = 0;
 const moment = (kind: TimelineKind, itemId: string | null = null, role: TimelineEvent["role"] = null, number: number | null = null): TimelineEvent => {
@@ -79,5 +79,11 @@ describe("who works on a shift now", () => {
       const floor = glanceOf(floorAt(ITEMS, past, Number.MAX_SAFE_INTEGER)).workers;
       expect(working(past).map(({ id, itemId }) => [id, itemId])).toEqual(floor.map(({ id, itemId }) => [id, itemId]));
     });
+  });
+
+  it("has a context to open only while an agent works", () => {
+    const states = Object.values(SHIFT_STATES).filter((state) => hasContext({ state }));
+    expect(states).toEqual([SHIFT_STATES.armed]);
+    expect(hasContext({ state: SHIFT_STATES.armed, gone: LEAVE_REASONS.crashed })).toBe(false);
   });
 });

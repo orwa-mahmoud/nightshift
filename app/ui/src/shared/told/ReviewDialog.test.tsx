@@ -36,7 +36,7 @@ const findings = async (user: ReturnType<typeof userEvent.setup>) => {
     </MemoryRouter>,
   );
   await user.click(await screen.findByRole("button", { name: "Look for overlap" }));
-  await user.click(await screen.findByText("What every agent is told"));
+  await user.click(await screen.findByText("The context of every agent"));
   await waitFor(() => { expect(screen.getByRole("button", { name: "Start" })).toBeEnabled(); });
   await user.click(screen.getByRole("button", { name: "Start" }));
   return screen.findByRole("dialog", { name: "What it found" });
