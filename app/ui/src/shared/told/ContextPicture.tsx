@@ -46,7 +46,7 @@ const Block = ({ block, total, onOpen, onKind }: Readonly<{ block: ContextBlock;
         onClick={() => { if (alone) onOpen(first); else onKind(kind); }}
       >
         <span className={classes.fill}>
-          <span className={classes.name} dir="auto">{name}</span>
+          <span className={classes.name}><bdi>{name}</bdi></span>
           <span className={classes.size}>{format.compact(tokens)}</span>
         </span>
       </UnstyledButton>
