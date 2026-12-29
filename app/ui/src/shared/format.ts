@@ -1,5 +1,5 @@
 import type { Freed } from "@contracts/health";
-import { formatBytes, formatCalendarDate, formatDateRange, formatDateTime, formatDay, formatDuration, formatMemory, formatNames, formatNumber, formatShortDateTime, formatTime, listComma } from "@core/format";
+import { formatBytes, formatCalendarDate, formatDateRange, formatDateTime, formatDay, formatDuration, formatExactDuration, formatMemory, formatNames, formatNumber, formatShortDateTime, formatTime, listComma } from "@core/format";
 import { formatSpan } from "@core/span";
 import { useTranslation } from "react-i18next";
 import { SECOND_MS, isoOfEpoch } from "@core/time";
@@ -34,6 +34,8 @@ export const useFormat = () => {
     /** An amount of memory in bytes, such as 1.2 GB. */
     memory: (value: number) => formatMemory(language, value),
     duration: (seconds: number | null | undefined) => (seconds === null || seconds === undefined ? "—" : formatDuration(language, seconds * SECOND_MS)),
+    /** A length of time a person set, to the second. */
+    exactDuration: (seconds: number) => formatExactDuration(language, seconds * SECOND_MS),
     dateTime: (value: string | null | undefined) => (value === null || value === undefined || value === "" ? "—" : formatDateTime(language, value)),
     /** A day and time where there is little room, without the year while it is this one. */
     shortDateTime: (value: string) => formatShortDateTime(language, value),

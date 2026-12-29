@@ -8,7 +8,7 @@ export const useBudgetWords = (): ((limits: BudgetLimits) => string) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const format = useFormat();
   const limit = ({ seconds, tokens }: BudgetLimit): string =>
-    [...(seconds === null ? [] : [format.duration(seconds)]), ...(tokens === null ? [] : [t("item.budget.amount", { tokens: format.compact(tokens) })])].join(" / ");
+    [...(seconds === null ? [] : [format.exactDuration(seconds)]), ...(tokens === null ? [] : [t("item.budget.amount", { tokens: format.compact(tokens) })])].join(" / ");
   return ({ soft, hard }) => {
     const [wrapUp, stop] = [limit(soft), limit(hard)];
     return [...(wrapUp === "" ? [] : [t("item.budget.softWords", { limit: wrapUp })]), ...(stop === "" ? [] : [t("item.budget.hardWords", { limit: stop })])].join(" · ");

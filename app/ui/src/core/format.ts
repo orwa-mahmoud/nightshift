@@ -83,6 +83,13 @@ export const formatDuration = (language: string, milliseconds: number, unitDispl
   return hours > 0 ? `${unit(hours, "hour")} ${unit(minutes, "minute")}` : unit(minutes, "minute");
 };
 
+/** A duration to the second, for one a person set: the seconds follow the minutes when there are any. */
+export const formatExactDuration = (language: string, milliseconds: number): string => {
+  const rest = milliseconds % MINUTE_MS;
+  const parts = [milliseconds - rest, rest].filter((part) => part >= SECOND_MS);
+  return parts.length === 0 ? formatDuration(language, 0) : parts.map((part) => formatDuration(language, part)).join(" ");
+};
+
 /** The bytes each unit a size is written in holds. */
 export const BYTES_IN = { byte: 1, kilobyte: 1000, megabyte: 1000 ** 2, gigabyte: 1000 ** 3, terabyte: 1000 ** 4 } as const;
 
