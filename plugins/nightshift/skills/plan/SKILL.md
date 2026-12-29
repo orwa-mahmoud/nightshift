@@ -62,10 +62,10 @@ this conversation continues.
 planning, offer to walk the owner through them, one at a time, in this order:
 
 - `review morning` and `review receipts` — the morning page (under `ns path receipts`) and the
-  receipts index (`ns path receipts-index`). Read them first and give the owner the outcome in a few
-  lines: what shipped, what did not, what needs a decision.
-- `review parked` — each open decision (`ns path parking-lot` lists them). Show the default
-  the shift chose and why, and ask whether it stands. Record it with
+  receipts index (`ns path receipts-index`). Read them first, then say in a few lines what
+  shipped, what did not and what needs a decision.
+- `review parked` — each open decision (`ns path parking-lot` lists them). Show the shift's
+  default and why, and ask whether it stands. Record it with
   `ns decide <id> approve|reject|answer|follow-up|later|ignore [--note TEXT] [--plan PLAN | --draft]`, which puts
   the owner's own name on it (`--by NAME` when somebody else answered). `reject` on a finished shift
   needs a place for the correction: ask which, `--plan` or `--draft`. `follow-up` puts it into a plan,
@@ -183,7 +183,7 @@ With none, never raise these options again for that plan; the owner may still as
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/plan/menu.md` and apply only those, as the work
 takes shape: evidence and edge-case lines on each item as it is drafted, research when an open
 question needs it, the ordering and risk check once there are several items, and the pre-mortem when
-the item list is nearly complete. The owner keeps, edits or drops every line they propose. A review is the owner's to ask for: write no `Review:` line they did not ask for, and take neither the choice of one agent or model for everyone nor a default under `agents.reviewer` as that request. A review the owner picks becomes the `Review:` line, with one contract sentence when they
+the item list is nearly complete. The owner keeps, edits or drops every line they propose. Write a `Review:` line only when the owner asks for a review; one agent or model for everyone, or a default under `agents.reviewer`, is no such request. A review the owner picks becomes the `Review:` line, with a contract sentence when they
 want evidence before it, for example "Review each finished item with Codex, after its
 evidence, before ticking it".
 
@@ -194,12 +194,13 @@ Follow the owner's direction and pace.
 - **Read before you ask.** Open the files, tests and history the question touches
   (`git log`, `git show`, `git blame` and every read-only tool are free here). Name paths and lines.
   A question the code answers is not one to ask.
+- **Keep a bug you see** outside this plan: `ns snag add`, and say so in one line.
 - **Look at earlier work before you propose an approach**: what the project's shifts decided, tried and
   rejected on it, as `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/plan/earlier-work.md` says. Say what
   you found first; never offer a rejected approach again without naming that and what changed.
 - **Lay out real options.** For a decision that matters, give two or three options with what each
   costs and buys, then say which one you would pick and why.
-- **Draw it.** An ASCII diagram of a flow or a boundary often settles what a paragraph cannot.
+- **Draw it.** An ASCII diagram often settles what a paragraph cannot.
 - **Ask freely**, one question at a time when an answer changes what is next.
 - **Keep what was decided visible.** When the discussion moves on, restate the decision in one line.
 
