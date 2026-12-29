@@ -1,3 +1,4 @@
+import type { Seat } from "@contracts/agents";
 import { SESSION_PURPOSES } from "@contracts/chat";
 import type { Plan, PlanOrder, PlanWork } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
@@ -9,7 +10,9 @@ import { StateView } from "@shared/ui/StateView";
 import { IconArrowsSplit2, IconHelpCircle, IconHourglass, IconListNumbers, IconSparkles, type Icon } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { PLAN_ACTIONS } from "./action-keys";
+import { useAgentTitle } from "@shared/agents/use-agents";
 import { useSeatName } from "@shared/agents/use-seat-name";
+import { modelNameOf } from "@shared/models/models";
 
 interface OrderLine {
   readonly key: string;
@@ -68,8 +71,12 @@ const Order = ({ order, onNameFiles }: Readonly<{ order: PlanOrder; onNameFiles:
 const History = ({ projectId, history }: Readonly<{ projectId: string; history: PlanWork["history"] }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const format = useFormat();
-  const nameOf = useSeatName(projectId);
+  const seatName = useSeatName(projectId);
+  const titleOf = useAgentTitle();
   const known = history.filter((each) => each.enough);
+  const shortName = ({ host, model }: Seat): string => [titleOf(host), modelNameOf(model ?? "")].filter((part) => part !== null).join(" · ");
+  // Two variants of one model share their short name, so each keeps its own words.
+  const nameOf = (seat: Seat): string => (known.filter((each) => shortName(each.seat) === shortName(seat)).length === 1 ? shortName(seat) : seatName(seat));
   if (known.length === 0) return null;
   return (
     <Stack gap={2} data-testid="plan-history">
