@@ -33,6 +33,7 @@ const REACH: &[(&str, Reach)] = &[
     ("agents.coordinator", Reach::Project),
     ("agents.coordinator.fallback", Reach::Shift),
     ("agents.coordinator.waitMinutes", Reach::Shift),
+    ("alsoTakeOutSecrets", Reach::Shift),
     ("archive", Reach::Shift),
     ("archive.historyTemplatePath", Reach::Project),
     // Every filed shift is looked for under the one folder.
@@ -58,6 +59,7 @@ const REACH: &[(&str, Reach)] = &[
     ("longUnitWarnMinutes", Reach::Shift),
     ("loopGuard", Reach::Shift),
     ("neverCommitPatterns", Reach::Shift),
+    ("neverTakeOutSecrets", Reach::Shift),
     ("notifyCommand", Reach::Shift),
     // What the plan took from the catalogs; its profile stays a choice.
     ("plan", Reach::Start),
@@ -83,7 +85,9 @@ const REACH: &[(&str, Reach)] = &[
     ("signing", Reach::Project),
     ("stallMax", Reach::Shift),
     ("stallWarnEvery", Reach::Shift),
+    ("takeOutSecrets", Reach::Shift),
     ("toolDeny", Reach::Shift),
+    ("useOwnSecretList", Reach::Shift),
     ("watchAfterUsageLimit", Reach::Shift),
     ("watchAgent", Reach::Shift),
     ("watchLimitMaxWaitHours", Reach::Shift),
@@ -261,6 +265,9 @@ pub fn needs(name: &str) -> Vec<Need> {
         | "handoff.sections"
         | "handoff.templatePath" => vec![Need::only("handoff.enabled", [true.into()])],
         "schedule.accessNote" => vec![Need::only("schedule.codexAccess", ["project".into()])],
+        "useOwnSecretList" | "alsoTakeOutSecrets" | "neverTakeOutSecrets" => {
+            vec![Need::only("takeOutSecrets", [true.into()])]
+        }
         _ => Vec::new(),
     }
 }

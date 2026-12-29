@@ -31,6 +31,13 @@ static ITEM_TICKED: LazyLock<Regex> =
 static ITEM_COMMITTED: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^item (\S+) committed\b").expect("compiles"));
 
+static ITEM_CLOSED: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^item (\S+) closed as already done by the owner\b").expect("compiles")
+});
+
+static ITEM_TAKEN_BACK: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^item (\S+) taken back from already done\b").expect("compiles"));
+
 static SHIFT_STARTED: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^shift started\b").expect("compiles"));
 
@@ -161,6 +168,12 @@ fn from_log_message(
     {
         return Some(at(Kind::ItemFinished).item(idx.named_by(&c[1])));
     }
+    if let Some(c) = ITEM_CLOSED.captures(message) {
+        return Some(at(Kind::ItemClosed).item(idx.named_by(&c[1])));
+    }
+    if let Some(c) = ITEM_TAKEN_BACK.captures(message) {
+        return Some(at(Kind::ItemTakenBack).item(idx.named_by(&c[1])));
+    }
     if SHIFT_STARTED.is_match(message) {
         return Some(at(Kind::Start));
     }
@@ -171,6 +184,34 @@ fn from_log_message(
         return Some(at(Kind::Revival));
     }
     USAGE_LIMIT.is_match(message).then(|| at(Kind::UsageLimit))
+}
+
+/// Each list change a log message names, as its own moment.
+fn from_list_change(message: &str, (epoch, offset): (i64, i64), idx: &Index) -> Vec<Draft> {
+    crate::list_note::read(message)
+        .into_iter()
+        .filter_map(|noted| {
+            let kind = match noted.kind.as_str() {
+                "added" => Kind::ItemAdded,
+                "reworded" | "moved" => Kind::ItemChanged,
+                "removed" if noted.went_to.is_some() => Kind::ItemMoved,
+                "removed" => Kind::ItemRemoved,
+                _ => return None,
+            };
+            let mut d = Draft::at(kind, epoch, Some(offset));
+            d.own = true;
+            let found = idx.by_id(&noted.key).or_else(|| idx.labelled(&noted.label));
+            d.item_id = found
+                .map(|i| i.id.clone())
+                .or_else(|| (!noted.key.is_empty()).then_some(noted.key.clone()));
+            d.title = found
+                .map(|i| i.title.clone())
+                .or_else(|| (!noted.label.is_empty()).then_some(noted.label.clone()));
+            d.went_to = noted.went_to;
+            d.said = (!noted.who.is_empty()).then_some(noted.who);
+            Some(d)
+        })
+        .collect()
 }
 
 pub(super) fn from_shift_log(
@@ -185,8 +226,13 @@ pub(super) fn from_shift_log(
         let Some((when, message)) = trimmed.split_once(" · ") else {
             continue;
         };
-        if let Some(d) = stamp(when).and_then(|w| from_log_message(message, w, idx, taken)) {
-            into.push(d);
+        if let Some(w) = stamp(when) {
+            let listed = from_list_change(message, w, idx);
+            if !listed.is_empty() {
+                into.extend(listed);
+            } else if let Some(d) = from_log_message(message, w, idx, taken) {
+                into.push(d);
+            }
         }
     }
 }

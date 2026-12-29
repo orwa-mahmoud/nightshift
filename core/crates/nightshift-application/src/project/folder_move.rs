@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use crate::project::state_dir::{is_plain_file, is_plain_folder};
 
 /// The suffix of a move's journal file, inside the journal folder.
-const JOURNAL_SUFFIX: &str = ".move";
+pub(crate) const JOURNAL_SUFFIX: &str = ".move";
 /// The prefix of a copy that is still being made, beside its destination. Hidden, so no reader
 /// takes it for a record.
 const COPY_PREFIX: &str = ".moving-";

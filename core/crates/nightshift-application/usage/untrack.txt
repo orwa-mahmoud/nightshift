@@ -1,0 +1,23 @@
+ns untrack — whether commits that hold named files were pushed, and a copy of the history.
+
+  ns untrack [--project DIR] [--repository DIR] [--json] --held PATH...
+  ns untrack [--project DIR] [--repository DIR] [--json] --copy
+
+The repository asked is --repository when given, else the one that holds the records: {records}/'s
+own when it has a remote, else the one the project is in. Paths are named as Git names them from
+that repository, or as ns share names a record.
+
+--held fetches every remote first, with its branches and tags, and stops if a remote cannot be
+reached, or if a remote's tag list cannot be read whole. It never assumes a commit was pushed. It
+prints the repository, the files as Git names them from that repository, whether any commit that
+holds the files was pushed, each of those commits, and the offer: rewrite when none was pushed,
+from-now-on when one was, index when the index holds them and no commit does, nothing when neither
+a commit nor the index holds them. A name that matches both a path from the repository top and one
+under the records folder is refused: name the file as Git names it from the top. It changes no
+branch and no file of the project.
+
+--copy writes a bundle of every ref of that repository to a file in the person's Nightshift data
+folder, outside the repository, so that no later push can send it. It prints where the file is.
+The file still holds the named files. It does not rewrite, untrack, commit or push.
+
+Exit: 0 done · 1 refused · 2 usage

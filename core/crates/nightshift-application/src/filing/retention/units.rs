@@ -1,5 +1,6 @@
 //! The records on disk as the units retention judges, each with its files, its size and its age.
 
+use crate::app::records::has_extension;
 use crate::system::fs;
 use crate::system::fs::OnDisk as _;
 use std::collections::BTreeSet;
@@ -254,13 +255,6 @@ fn shift_age(site: &Site, dir: &Path, name: &str) -> Option<(u64, AgeFrom)> {
     nightshift_domain::shift_records::archive_date(name)
         .and_then(crate::system::clock::day_start)
         .map(|at| (age_from_epoch(at), AgeFrom::Name))
-}
-
-/// Whether a file name ends with the extension `ext`, in any case.
-pub(super) fn has_extension(name: &str, ext: &str) -> bool {
-    Path::new(name)
-        .extension()
-        .is_some_and(|x| x.eq_ignore_ascii_case(ext))
 }
 
 /// The file names of records that are indexes of others: every derived key's file, and the

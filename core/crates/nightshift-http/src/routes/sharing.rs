@@ -9,7 +9,7 @@ use nightshift_application::app::contract::{error, path_match, status, value};
 use nightshift_application::app::sharing::{self, SharingError};
 
 use super::{internal, no_copy, Call};
-use crate::Answer;
+use crate::{Answer, Shared};
 
 /// Why a sharing change that did not come from the person's own click is refused.
 const NOT_BY_PERSON: &str =
@@ -48,7 +48,7 @@ fn by_person(
 
 /// The answer when `call` is a sharing or room route; `None` when it is not one.
 #[must_use]
-pub fn route(call: &Call) -> Option<Answer> {
+pub fn route(shared: &Shared, call: &Call) -> Option<Answer> {
     let path = crate::path_of(call.url);
     let at = |name: &str| path_match(value("SHARING_PATHS", name), path);
     if let Some(p) = at("sharing") {
@@ -58,7 +58,9 @@ pub fn route(call: &Call) -> Option<Answer> {
     if let Some(p) = at("change") {
         return (call.method == "POST").then(|| {
             let b = body(call);
-            if sharing::applies(&b) {
+            if sharing::applies(&b)
+                || b.get("declineSigning").and_then(Value::as_bool) == Some(true)
+            {
                 by_person(call, "changing a project's sharing", || {
                     sharing::change(&p[0], &b)
                 })
@@ -96,6 +98,14 @@ pub fn route(call: &Call) -> Option<Answer> {
             } else {
                 answer("previewing a promotion", sharing::promote(&p[0], &b))
             }
+        });
+    }
+    if let Some(p) = at("takeOut") {
+        return (call.method == "POST").then(|| {
+            answer(
+                "starting the conversation that takes files out of Git",
+                sharing::take_out(&shared.chat, &p[0], &body(call)),
+            )
         });
     }
     let p = at("roomHistory")?;

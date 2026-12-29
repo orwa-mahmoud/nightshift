@@ -15,7 +15,6 @@ use crate::project::workspace::LINK_FILE;
 use crate::shift::punch_file;
 use nightshift_domain::layout::STATE_FOLDER;
 use nightshift_domain::plan_records::plan;
-use nightshift_domain::punch::ItemState;
 use nightshift_domain::repositories::{names, scope};
 
 /// Nightshift's own files in the checkout at `target`, each as Git names it from there: the default
@@ -167,10 +166,17 @@ impl Main<'_> {
             Ok(chosen) => {
                 v.ok(&format!("repositories {}", names(&chosen)));
                 let text = self.punch_text().unwrap_or_default();
+                let listed = nightshift_domain::punch::items(&text);
                 let open = plan("", &text, None)
                     .items
                     .into_iter()
-                    .filter(|item| item.state == ItemState::Open);
+                    .enumerate()
+                    .filter(|(nth, _)| {
+                        listed.get(*nth).is_some_and(|item| {
+                            nightshift_domain::punch::item_is_open_work(&text, *nth, item)
+                        })
+                    })
+                    .map(|(_, item)| item);
                 for item in open {
                     if let Err(why) = scope(&item.body, &chosen) {
                         v.refuse(&format!("repositories item {}: {why}", item.number));

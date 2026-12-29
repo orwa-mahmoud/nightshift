@@ -22,7 +22,6 @@ use crate::assignment::{Assignment, Unreadable};
 use crate::assignment_resolve::Origin;
 use crate::plan_edit;
 use crate::plan_records::{Plan, PlanItem, ITEM_FIELD, PLAN_FIELD};
-use crate::punch::ItemState;
 use crate::review_limits::Limits;
 use crate::reviewers::Agreement;
 use crate::shift_choices::{said, HEADING};
@@ -462,7 +461,7 @@ pub fn assigned(plan: &Plan) -> (Assigned, Vec<(usize, Assigned)>) {
     };
     let mut left = 0;
     let mut items = Vec::new();
-    for item in plan.items.iter().filter(|i| i.state == ItemState::Open) {
+    for item in plan.items.iter().filter(|i| i.is_open_work()) {
         let own = Written::by_item(item);
         let mut here = Assigned::default();
         if let Some(competition) = &item.competition {
@@ -513,7 +512,7 @@ pub fn of(
         review: reader.reviewers(None, &review),
         fallback: reader.fallbacks(None, &fallback),
     };
-    for item in plan.items.iter().filter(|i| i.state == ItemState::Open) {
+    for item in plan.items.iter().filter(|i| i.is_open_work()) {
         reader.item(item, &defaults);
     }
     (reader.placed, reader.misread)

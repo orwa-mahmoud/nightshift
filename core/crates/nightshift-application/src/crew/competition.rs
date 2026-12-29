@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::competition::{self, Candidate, Record};
 use nightshift_domain::judging::Authority;
-use nightshift_domain::punch::ItemState;
 use nightshift_domain::shift_records::AgentRole;
 
 use crate::crew::agents;
@@ -251,13 +250,17 @@ pub struct Left {
 /// What is left to build in the competition of `item`, an item of the list `punch`.
 #[must_use]
 pub fn left(site: &Site, shift: &str, item: &str, punch: &str) -> Left {
-    let Some((label, plan)) = nightshift_domain::punch::items(punch)
-        .into_iter()
-        .find(|i| i.id == item)
-        .and_then(|i| Some((i.label.clone(), competition::of_label(punch, &i.label)?)))
-    else {
+    let listed = nightshift_domain::punch::items(punch);
+    let Some((nth, found)) = listed.iter().enumerate().find(|(_, i)| i.id == item) else {
         return Left::default();
     };
+    if !nightshift_domain::punch::item_is_open_work(punch, nth, found) {
+        return Left::default();
+    }
+    let Some(plan) = competition::of_label(punch, &found.label) else {
+        return Left::default();
+    };
+    let label = found.label.clone();
     let base = crate::receipt::receipts::base(site, &label, Some(item));
     let record = load(&file(site, &base));
     let gone_on = |n: &usize| {
@@ -309,11 +312,15 @@ fn news_of(
     }
     let base = crate::receipt::receipts::base(site, &item.label, Some(&item.id));
     let record = load(&file(site, &base));
-    if let Some(judging) = record
-        .judging
-        .as_ref()
-        .filter(|j| j.settled.is_none() && item.state == ItemState::Open)
-    {
+    if let Some(judging) = record.judging.as_ref().filter(|j| {
+        j.settled.is_none()
+            && nightshift_domain::punch::items(text)
+                .iter()
+                .enumerate()
+                .any(|(nth, i)| {
+                    i.id == item.id && nightshift_domain::punch::item_is_open_work(text, nth, i)
+                })
+    }) {
         let shift = site.selected_shift().unwrap_or_default();
         return crate::crew::judging::news(site, &shift, &item.id, judging, record.verdicts.last());
     }

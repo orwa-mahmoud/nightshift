@@ -20,6 +20,9 @@ fn started_json(started: &shift_actions::Started) -> Value {
     if let Some(why) = &started.unwatched {
         answer["unwatched"] = json!({ "reason": why.text, "words": why.words.json() });
     }
+    if let Some(w) = &started.warning {
+        answer["warning"] = json!(w);
+    }
     answer
 }
 
@@ -162,7 +165,7 @@ pub(super) fn answer_change(
     }
 }
 
-pub(super) fn start(project_id: &str, body: &[u8]) -> Answer {
+pub(super) fn start(project_id: &str, body: &[u8], by_person: bool) -> Answer {
     let project = match ready_project(project_id) {
         Ok(p) => p,
         Err(a) => return a,
@@ -188,7 +191,7 @@ pub(super) fn start(project_id: &str, body: &[u8]) -> Answer {
             return unreadable(&format!("the start request's {field} cannot be used"));
         }
     };
-    let outcome = shift_actions::checked_start(&project, &request);
+    let outcome = shift_actions::checked_start(&project, &request, by_person);
     if let Err(why) = &outcome {
         not_started(&why.to_string());
     }
@@ -215,7 +218,7 @@ fn started(outcome: &Result<shift_actions::Started, shift_actions::StartError>) 
 }
 
 /// Go on with a paused shift where it stands.
-pub(super) fn resume(project_id: &str, shift_id: &str, body: &[u8]) -> Answer {
+pub(super) fn resume(project_id: &str, shift_id: &str, body: &[u8], by_person: bool) -> Answer {
     let project = match ready_project(project_id) {
         Ok(p) => p,
         Err(a) => return a,
@@ -232,7 +235,7 @@ pub(super) fn resume(project_id: &str, shift_id: &str, body: &[u8]) -> Answer {
         Ok(found) => found,
         Err(e) => return record_error("finding a shift to resume", e),
     };
-    let outcome = shift_actions::resume(&project, &shift, request);
+    let outcome = shift_actions::resume(&project, &shift, request, by_person);
     if let Err(why) = &outcome {
         eprintln!(
             "ns ui: resuming {shift_id} in {} was refused: {why}",
@@ -318,6 +321,75 @@ pub(super) fn file(project_id: &str, shift_id: &str, body: &[u8]) -> Answer {
             value("SHIFT_ERROR_CODES", "programStays"),
             Some(&program),
         ),
+        Err(e) => verb_error(&e),
+    }
+}
+
+/// Mark an open item of a paused shift as already done, or take that mark back.
+pub(super) fn already_done(call: &Call, project_id: &str, shift_id: &str, item: &str) -> Answer {
+    if !call.by_person {
+        return not_by_person();
+    }
+    let project = match ready_project(project_id) {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    let parsed = match body_json(call.body) {
+        Ok(v) => v,
+        Err(a) => return a,
+    };
+    let take_back = match shift_actions::parse_take_back(parsed.as_ref()) {
+        Ok(take_back) => take_back,
+        Err(wrong) => return unfit(&wrong),
+    };
+    let (shift, _) = match shifts::one(&project, shift_id) {
+        Ok(found) => found,
+        Err(e) => return record_error("finding a shift to mark", e),
+    };
+    if shift.archive.is_some() {
+        return Answer::not_found();
+    }
+    if !shift.items.iter().any(|i| i.id == item) {
+        return Answer::not_found();
+    }
+    let done = if take_back {
+        shift_actions::take_back(&project, &shift, item)
+    } else {
+        shift_actions::mark(&project, &shift, item)
+    };
+    match done {
+        Ok(()) => acted(if take_back { "takenBack" } else { "marked" }, shift_id),
+        Err(e) => verb_error(&e),
+    }
+}
+
+/// Delete a paused or finished shift after its name is typed.
+pub(super) fn delete_shift(call: &Call, project_id: &str, shift_id: &str) -> Answer {
+    if !call.by_person {
+        return not_by_person();
+    }
+    let project = match ready_project(project_id) {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    let parsed = match body_json(call.body) {
+        Ok(Some(v)) => v,
+        Ok(None) => return invalid_action(),
+        Err(a) => return a,
+    };
+    let asked = match shift_actions::parse_delete(&parsed) {
+        Ok(asked) => asked,
+        Err(wrong) => return unfit(&wrong),
+    };
+    let (shift, _) = match shifts::one(&project, shift_id) {
+        Ok(found) => found,
+        Err(e) => return record_error("finding a shift to delete", e),
+    };
+    if shift.archive.is_some() {
+        return Answer::not_found();
+    }
+    match shift_actions::delete(&project, &shift, &asked) {
+        Ok(()) => acted("deleted", shift_id),
         Err(e) => verb_error(&e),
     }
 }

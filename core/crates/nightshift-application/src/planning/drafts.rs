@@ -9,7 +9,6 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::draft::{circle, Draft, Kind, State};
 use nightshift_domain::inbox::{read, Piece};
-use nightshift_domain::punch::ItemState;
 use nightshift_domain::table_cells::cell;
 use nightshift_domain::{fits, nav, plan, punch};
 
@@ -381,7 +380,8 @@ pub fn held_by(kept: &Kept) -> Result<Option<String>, String> {
     };
     let open = punch::items(&text)
         .iter()
-        .any(|i| i.id == id && i.state == ItemState::Open);
+        .enumerate()
+        .any(|(nth, i)| i.id == id && punch::item_is_open_work(&text, nth, i));
     let now = punch::shift_name(&text);
     Ok(open.then(|| if now.is_empty() { name.to_owned() } else { now }))
 }

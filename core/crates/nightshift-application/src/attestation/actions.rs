@@ -12,7 +12,7 @@ use nightshift_domain::person::Actor;
 use nightshift_domain::roster;
 use nightshift_domain::roster::{Key, KeyKind, Op};
 
-use super::devices::{append_entry, key_entry, read_roster, signing_device, trust, Read};
+use super::devices::{append_entry, key_entry, read_roster, signing_device, Read};
 use super::{
     failed, held, new_id, now, own_name, setting, unnamed, workspace, AttestError, Context, Done,
     Presence, Signer,
@@ -32,7 +32,29 @@ pub struct GrantRequest<'a> {
 /// # Errors
 /// No actions, an end that is not a future UTC moment, or no trusted device of the person's is
 /// held here.
-pub fn grant(ctx: &Context<'_>, _presence: Presence, g: &GrantRequest<'_>) -> Done<HeldKey> {
+pub fn grant(ctx: &Context<'_>, presence: Presence, g: &GrantRequest<'_>) -> Done<HeldKey> {
+    match presence {
+        Presence::Clicked | Presence::Confirmed => {}
+        Presence::Setting => {
+            let set = setting(ctx)?;
+            if !set.sign_what_i_do {
+                return Err(AttestError::Refused(
+                    "a grant from the setting is made only while Sign what I do is on".into(),
+                ));
+            }
+            if g.actions.iter().any(|a| !set.covers(a)) {
+                return Err(AttestError::Refused(
+                    "a grant from the setting covers only the acts the person chose to sign".into(),
+                ));
+            }
+        }
+        Presence::Said => {
+            return Err(AttestError::Refused(
+                "a grant is made by the person, or when they turned signing on; a chat yes does not grant a key"
+                    .into(),
+            ));
+        }
+    }
     if g.actions.is_empty() || g.actions.iter().any(|a| a.trim().is_empty()) {
         return Err(AttestError::Invalid(
             "a grant names the actions it covers; an empty list grants nothing".into(),
@@ -58,7 +80,7 @@ pub fn grant(ctx: &Context<'_>, _presence: Presence, g: &GrantRequest<'_>) -> Do
             }
         }
     }
-    let read = read_roster(ctx, &trust(ctx)?)?;
+    let read = read_roster(ctx)?;
     let voucher = signing_device(ctx, &read)?;
     let key = keys::generate(
         ctx.vault,
@@ -221,8 +243,7 @@ pub fn record(ctx: &Context<'_>, signer: Signer<'_>, req: &ActionRequest) -> Don
         ));
     }
     let rules = rules(ctx)?;
-    let store = trust(ctx)?;
-    let read = read_roster(ctx, &store)?;
+    let read = read_roster(ctx)?;
     let (at, epoch) = now(ctx)?;
     let revision = revision(ctx, req)?;
     let (key, who, warning) = match signer {
@@ -248,6 +269,12 @@ pub fn record(ctx: &Context<'_>, signer: Signer<'_>, req: &ActionRequest) -> Don
             (Some(key), who, None)
         }
         Signer::Agent(session) => {
+            if rules.require.contains(&req.action) && setting(ctx)?.sign_what_i_do {
+                return Err(AttestError::Refused(format!(
+                    "the rules require your own signature for {} (signing.require); an agent's key does not count while Sign what I do is on",
+                    req.action
+                )));
+            }
             let key = agent_key(ctx, &read, session, req, epoch)?;
             let who = signed_by(ctx, &key)?;
             (Some(key), who, None)

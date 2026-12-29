@@ -225,7 +225,16 @@ fn save(a: &Args, g: &Ground) -> Result<String, Stop> {
         crate::rules::profile::patterns_work(&text).map_err(Stop::Refused)?;
     }
     let file = shape::save(&g.dir, &a.key, &text, &g.row.rule)?;
-    Ok(format!("wrote {}", file.display()))
+    let mut said = format!("wrote {}", file.display());
+    if a.catalog == crate::rules::profile::PROFILES {
+        let person = g.scope == Scope::Person;
+        let project = g.site.as_ref().map(Site::workspace);
+        if let Some(line) = crate::rules::profile_review::uses_old_line(&a.key, project, person) {
+            said.push('\n');
+            said.push_str(&line);
+        }
+    }
+    Ok(said)
 }
 
 /// Put a catalog's entries in the order the call names.

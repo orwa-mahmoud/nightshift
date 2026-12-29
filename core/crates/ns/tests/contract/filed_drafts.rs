@@ -104,6 +104,21 @@ fn a_draft_closed_on_its_archived_shift_goes_there_and_its_item_says_how() {
         carried.iter().all(|c| !c.path.contains("drafts")),
         "{carried:?}"
     );
+    let page = read(&f, &format!("archive/{group}/README.md"));
+    let done = page
+        .lines()
+        .find(|line| line.contains("bb22") || line.contains("2. Paint"))
+        .unwrap_or_else(|| panic!("item 2 is on the page:\n{page}"));
+    assert!(done.contains("already done"), "{page}");
+    assert!(
+        !done.contains("| open |") && !done.contains("moved to drafts"),
+        "{page}"
+    );
+    let unused = page
+        .lines()
+        .find(|line| line.contains("cc33") || line.contains("3. Paint"))
+        .unwrap_or_else(|| panic!("item 3 is on the page:\n{page}"));
+    assert!(unused.contains("not needed"), "{page}");
 }
 
 #[test]

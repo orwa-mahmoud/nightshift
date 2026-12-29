@@ -97,8 +97,14 @@ export interface RosterKey {
   readonly authorizedBy: string | null;
   /** The person compared this fingerprint out of band. */
   readonly trustedByMe: boolean;
-  /** The person's trust reaches it: compared by hand, or vouched for by a key trusted then. */
+  /** The person's trust reaches it: compared by hand, first seen on the computer that reads the roster, or vouched for by a key trusted then. */
   readonly trusted: boolean;
+  /** The computer that reads the roster first saw this key, and no other, for the person. */
+  readonly firstSeen: boolean;
+  /** When that computer first saw the key; null when it is not the first seen for that person. */
+  readonly knownSince: string | null;
+  /** Who brought the key in through Git; null when Git does not say. */
+  readonly broughtBy: string | null;
   /** One of the person's own keys: the screens offer rotate and revoke only on these. */
   readonly mine: boolean;
   /** The name it was registered under, such as the device's. */

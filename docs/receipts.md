@@ -61,7 +61,8 @@ as missing too. `ns pages` draws them all again, filed
 shifts included. A shift that changes no database has no section anywhere. An owner's receipt
 template decides its own sections.
 
-A decision is its own file, under the shift's `inbox/decisions/`. `ns pages` rebuilds that shift's
+A decision is its own file, under the shift's `inbox/decisions/`. Its header says whether the person
+decided or the agent did, and names the agent by its program and model. `ns pages` rebuilds that shift's
 parking lot from those files, and `.nightshift/decisions.md` lists every decision of the project.
 The decision table's item link points at the item's receipt.
 

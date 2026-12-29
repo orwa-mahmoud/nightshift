@@ -487,6 +487,14 @@ impl Whole<'_> {
             let (unfiled, late) = self.carry(&self.filed);
             left.extend(unfiled);
             left.extend(late);
+            if let Some(list) = self.in_filed("punch-list").filter(|l| is_plain_file(l)) {
+                if let Err(e) = punch_file::home(&list) {
+                    left.push(Unfiled::new(
+                        list.display().to_string(),
+                        format!("its home page was not written: {e}"),
+                    ));
+                }
+            }
         }
         let mut note = |what: &str, why: String| left.push(Unfiled::new(what, why));
         if let Err((dir, why)) = self.index_receipts() {

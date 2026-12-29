@@ -21,7 +21,6 @@ use nightshift_domain::assignment_places::{Misread, Place, Placed};
 use nightshift_domain::assignment_resolve::{Effective, Offer, Origin, Problem, Unready, Unusable};
 use nightshift_domain::character::Book;
 use nightshift_domain::plan_records;
-use nightshift_domain::punch::ItemState;
 use nightshift_domain::shift_choices;
 use nightshift_domain::shift_records::AgentRole;
 use nightshift_domain::skill::SkillRef;
@@ -459,7 +458,7 @@ pub fn ahead(site: &Site, plan: &str, text: &str, asked: &Seat) -> Result<Vec<St
         out.extend(stopped.map(|p| format!("{who}: {p}")));
     }
     for item in &plan_records::plan("", text, None).items {
-        if item.state == ItemState::Open {
+        if item.is_open_work() {
             let judged = item.competition.as_ref().and_then(|c| c.strategy().err());
             out.extend(judged.map(|why| format!("item {}, Judging: {why}", item.number)));
         }

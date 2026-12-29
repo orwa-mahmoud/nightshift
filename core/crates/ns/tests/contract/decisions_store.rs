@@ -54,6 +54,7 @@ fn decisions(site: &Fixture) -> Vec<(String, String)> {
             let text = std::fs::read_to_string(&path).unwrap_or_default();
             let text: Vec<String> = text
                 .split('\n')
+                .filter(|l| !l.starts_with("recorded-by:"))
                 .map(|l| {
                     for key in ["created: ", "answered: "] {
                         if l.starts_with(key) {

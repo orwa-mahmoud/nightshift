@@ -14,6 +14,7 @@ use crate::project::state_dir::is_plain_file;
 use crate::receipt::receipts_index;
 use crate::shift::shift_log;
 use crate::shift::shift_records as records;
+use crate::system::lock::PidLock;
 
 /// The running totals the last mark at or before `end` holds: `(total, host totals)`.
 fn totals_at(marks: &str, end: i64) -> (String, String) {
@@ -66,9 +67,7 @@ fn close_from_transcript(
     (start, end): (i64, i64),
     last: &(String, String),
 ) -> Option<(String, String)> {
-    if let Err(e) = usage::apply_limits(site, start, end) {
-        eprintln!("ns: usage-limit pauses were not recorded: {e}");
-    }
+    let marks_before = super::marks_text(site);
     let window = usage::window(site, start, end)?;
     let mut cells = window.trim_end_matches('\n').splitn(2, '\t');
     let (spent, hosts) = (
@@ -80,6 +79,18 @@ fn close_from_transcript(
     }
     let total = nightshift_domain::usage::add(&last.0, &spent);
     let host_totals = nightshift_domain::usage::merge_hosts(&last.1, &hosts);
+    let lock = site.path("lock");
+    let held = hold(site);
+    if lock.is_some() && held.is_none() {
+        return None;
+    }
+    // Reading takes long: Start may have gone on, or another process recorded this span.
+    if started_again(site) || super::marks_text(site) != marks_before {
+        return None;
+    }
+    if let Err(e) = usage::apply_limits(site, start, end) {
+        eprintln!("ns: usage-limit pauses were not recorded: {e}");
+    }
     usage::mark(
         site,
         label,
@@ -91,7 +102,26 @@ fn close_from_transcript(
     .ok()?;
     shift_log::note(site, &format!("usage: \"{label}\" had no hook mark in its span; its time and tokens come from the session transcript"));
     session_row(site, label, ended);
+    drop(held);
     Some((total, host_totals))
+}
+
+/// The site lock, waited for as a command a person asked for; `None` when another writer still holds it.
+fn hold(site: &Site) -> Option<PidLock> {
+    site.hold(crate::system::lock::LONG_WAIT)
+}
+
+/// Whether Start has gone on: the last mark is a resume.
+fn started_again(site: &Site) -> bool {
+    usage::dir(site)
+        .and_then(|d| fs::read_to_string(d.join(nightshift_domain::layout::MARKS_FILE)).ok())
+        .and_then(|marks| {
+            marks
+                .lines()
+                .last()
+                .map(|l| l.split('\t').nth(3) == Some("resume"))
+        })
+        .unwrap_or(false)
 }
 
 /// Read time and tokens from the host transcripts for every item worked after the last hook mark:
@@ -102,6 +132,15 @@ fn close_from_transcript(
 /// # Errors
 /// A mark could not be written.
 pub fn rebuild_unhooked(site: &Site) -> std::io::Result<bool> {
+    rebuild_through(site, None)
+}
+
+/// As [`rebuild_unhooked`], with figures taken only up through `until` when it is given. A stop
+/// still closes the open item after the shift has ended, capped at that moment.
+///
+/// # Errors
+/// A mark could not be written.
+pub fn rebuild_through(site: &Site, until: Option<i64>) -> std::io::Result<bool> {
     let dir = usage::dir(site).ok_or_else(|| std::io::Error::other("no usage folder"))?;
     let marks_file = dir.join(nightshift_domain::layout::MARKS_FILE);
     if !records::receipts_enabled(site)
@@ -141,18 +180,22 @@ pub fn rebuild_unhooked(site: &Site) -> std::io::Result<bool> {
         .and_then(|file| crate::record::records::field(&file, "endedAt"))
         .and_then(|at| at.trim().parse().ok())
         .unwrap_or(i64::MAX);
-    events.retain(|(at, _)| *at <= ended);
+    let cap = until.map_or(ended, |at| ended.min(at));
+    events.retain(|(at, _)| *at <= cap);
     events.sort();
     let mut wrote = false;
     for (end, label) in events {
         if end <= start {
             continue;
         }
+        if until.is_some_and(|at| crate::shift::gate_usage::went_on_after(site, at)) {
+            return Ok(wrote);
+        }
         wrote |= tick_span(site, &marks_file, &label, (start, end), &mut totals)?;
         start = end;
     }
-    if ended == i64::MAX {
-        wrote |= pause_active(site, &marks_file, &paths, start, &totals)?;
+    if until.is_some() || ended == i64::MAX {
+        wrote |= pause_active(site, &marks_file, &paths, start, cap, &totals)?;
     }
     if wrote {
         if let Err(e) = receipts_index::write_index(site, false) {
@@ -175,11 +218,14 @@ fn tick_span(
     (start, end): (i64, i64),
     totals: &mut (String, String),
 ) -> std::io::Result<bool> {
+    let held = hold(site);
     let marks = fs::read_to_string(marks_file)?;
     if nightshift_domain::usage::span_marked(&marks, start, end) {
         *totals = totals_at(&marks, end);
+        drop(held);
         return Ok(false);
     }
+    drop(held);
     let Some(next) = close_from_transcript(site, label, "tick", "ticked", (start, end), totals)
     else {
         return Ok(false);
@@ -201,13 +247,20 @@ fn pause_active(
     marks_file: &Path,
     paths: &[PathBuf],
     start: i64,
+    cap: i64,
     totals: &(String, String),
 ) -> std::io::Result<bool> {
     let Some(active) = usage::active(site).filter(|a| item_is_open(site, a)) else {
         return Ok(false);
     };
-    let end = paths.iter().filter_map(|p| usage::last_epoch(p)).max();
+    let end = paths
+        .iter()
+        .filter_map(|p| usage::last_epoch(p))
+        .max()
+        .map(|e| e.min(cap));
+    let held = hold(site);
     let marks = fs::read_to_string(marks_file)?;
+    drop(held);
     let Some(end) =
         end.filter(|e| *e > start && !nightshift_domain::usage::span_marked(&marks, start, *e))
     else {
@@ -216,6 +269,8 @@ fn pause_active(
     if close_from_transcript(site, &active, "pause", "paused", (start, end), totals).is_none() {
         return Ok(false);
     }
+    let held = hold(site);
     set_active(site, None);
+    drop(held);
     Ok(true)
 }

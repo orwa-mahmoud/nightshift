@@ -184,7 +184,7 @@ export const TOLD_FILE_PARAM = "path";
 export const TOLD_PATHS = {
   /** GET a `ToldResponse`. */
   session: (sessionId: string) => `/api/told/sessions/${encodeURIComponent(sessionId)}`,
-  /** GET a `ToldResponse`, for the conversation that works the shift. */
+  /** GET a `ToldResponse`, for the conversation that last worked the shift. */
   shift: (projectId: string, shiftId: string) => `/api/told/projects/${encodeURIComponent(projectId)}/shifts/${encodeURIComponent(shiftId)}`,
   /** GET a `MemoriesResponse`. */
   memories: "/api/told/memories",

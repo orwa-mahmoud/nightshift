@@ -39,6 +39,23 @@ pub fn clean(path: &Path) {
     }
 }
 
+/// State one setting of the shift `shift` among its own, as its page does: a change of the project's
+/// settings does not reach a shift that has started.
+pub fn shift_rule(f: &Fixture, shift: &str, path: &[&str], value: serde_json::Value) {
+    let name = format!("shifts/{shift}/rules.json");
+    let mut own: serde_json::Value = read_record(f.project.join(".nightshift").join(&name))
+        .map_or_else(
+            |_| serde_json::json!({}),
+            |text| serde_json::from_str(&text).expect("the shift's own settings read"),
+        );
+    let mut at = &mut own;
+    for part in path {
+        at = &mut at[*part];
+    }
+    *at = value;
+    f.file(&name, &own.to_string());
+}
+
 /// A path as text inside a JSON string: the backslashes of a Windows path escaped.
 #[must_use]
 pub fn json_path(path: &Path) -> String {
@@ -115,6 +132,7 @@ pub fn native_only(path: &Path) -> bool {
         || path.ends_with("/usage/first-written.tsv")
         || path.ends_with("/usage/last-written")
         || path.contains("/runtime/owner-requests/")
+        || path.contains("/runtime/sign-asks/")
         || path.ends_with(".config/nightshift/machine-id")
         || path.ends_with(".config/nightshift/hooks-seen")
         || path.contains(".config/nightshift/ready-made/")
@@ -696,6 +714,10 @@ pub fn execute(mut command: Command, stdin: Option<&[u8]>) -> (String, String, i
     if cfg!(windows) {
         windows_fixture_folders(&mut command);
     }
+    let stopping = command.get_args().any(|arg| {
+        arg == std::ffi::OsStr::new("stop-shift") || arg == std::ffi::OsStr::new("reset-shift")
+    });
+    let project = command.get_current_dir().map(Path::to_path_buf);
     let ran = if command.get_program() == std::ffi::OsStr::new(env!("CARGO_BIN_EXE_ns")) {
         use std::io::Write as _;
         // The fixtures were recorded at UTC+04:00; the core prints local times in that zone too,
@@ -730,11 +752,41 @@ pub fn execute(mut command: Command, stdin: Option<&[u8]>) -> (String, String, i
     } else {
         crate::recorded::shell_with_input(&mut command, stdin)
     };
+    if stopping {
+        if let Some(project) = project.as_deref() {
+            wait_stop_settled(project);
+        }
+    }
     (
         dated(&spelled(&ran.stdout_text())),
         dated(&spelled(&ran.stderr_text())),
         ran.code().unwrap_or(-1),
     )
+}
+
+/// After Stop, the item's figures close in a process of their own: wait until it has ended.
+pub fn wait_stop_settled(project: &Path) {
+    let name = project
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .expect("a project has a name");
+    let settling = || {
+        nightshift_application::system::process::commands().is_some_and(|rows| {
+            rows.iter().any(|(_, command)| {
+                command.contains(nightshift_application::shift::gate_usage::SETTLE_STOP)
+                    && command.contains(&name)
+            })
+        })
+    };
+    let limit = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while settling() {
+        assert!(
+            std::time::Instant::now() < limit,
+            "the stopped shift's figures were still being read in {}",
+            project.display()
+        );
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
 }
 
 /// Run `verb` with `args` both ways and require the same answer.
@@ -964,6 +1016,70 @@ pub fn native_hook(fixture: &Fixture, call: &HookCall<'_>) -> (String, String, i
     hook_command(native, fixture, call)
 }
 
+/// Start `call` through `ns hook` without waiting, with its payload already written.
+pub fn start_native_hook(fixture: &Fixture, call: &HookCall<'_>) -> std::process::Child {
+    use std::io::Write as _;
+    let mut native = Command::new(env!("CARGO_BIN_EXE_ns"));
+    native
+        .args(["hook", call.host, call.hook])
+        .env("NIGHTSHIFT_PLUGIN_ROOT", plugin_root());
+    native
+        .current_dir(&fixture.project)
+        .env_remove("NIGHTSHIFT_SHIFT")
+        .env_remove("NIGHTSHIFT_REVIVAL")
+        .env_remove("NIGHTSHIFT_LEASE_NONCE")
+        .env_remove("NIGHTSHIFT_LEASE_GENERATION")
+        .env_remove("CLAUDE_PROJECT_DIR")
+        .env_remove("CODEX_PROJECT_DIR")
+        .env_remove("CURSOR_PROJECT_DIR")
+        .env_remove("CLAUDE_PLUGIN_ROOT")
+        .envs((call.env)(&fixture.project));
+    isolate(&mut native, fixture);
+    git_identity();
+    without_worker_marks(&mut native);
+    without_conversation_ids(&mut native);
+    if cfg!(windows) {
+        windows_fixture_folders(&mut native);
+    }
+    if !native
+        .get_envs()
+        .any(|(k, _)| k == std::ffi::OsStr::new("TZ"))
+    {
+        native.env("TZ", RECORDED_ZONE);
+    }
+    native
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    let payload = call
+        .payload
+        .replace("<project>", &json_path(&fixture.project));
+    let mut child = native.spawn().expect("the command runs");
+    let written = child
+        .stdin
+        .take()
+        .expect("stdin is piped")
+        .write_all(payload.as_bytes());
+    if let Err(e) = written {
+        assert!(
+            e.kind() == std::io::ErrorKind::BrokenPipe,
+            "the input is written: {e}"
+        );
+    }
+    child
+}
+
+/// Wait for a hook started by [`start_native_hook`]: its reply, its errors and its exit code.
+pub fn finish_native_hook(child: std::process::Child) -> (String, String, i32) {
+    let out = child.wait_with_output().expect("the command ends");
+    let ran = crate::recorded::Ran::new(out.stdout, out.stderr, out.status.code().unwrap_or(-1));
+    (
+        dated(&spelled(&ran.stdout_text())),
+        dated(&spelled(&ran.stderr_text())),
+        ran.code().unwrap_or(-1),
+    )
+}
+
 /// Build twin fixtures, run `call` through `hooks/run.sh` in one and through `ns hook` in the
 /// other, and require the same reply and the same files, each fixture's path read as
 /// `<project>` and every text passed through `normal`.
@@ -1006,6 +1122,7 @@ pub fn compare_hook(
         hook_command(native, &native_fixture, call),
         &native_fixture.project,
     );
+    wait_stop_settled(&native_fixture.project);
     assert_eq!(
         actual, expected,
         "ns hook {} {} answers as the shell does ({name})",

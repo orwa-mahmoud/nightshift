@@ -3170,7 +3170,7 @@ fn a_pasted_image_reaches_claude_as_an_image_and_one_past_its_limit_as_a_path() 
     let png = b"\x89PNG\r\n\x1a\nnot really a picture";
     let pasted = attach(&chat, &id, "Screenshot 1.png", "image/png", png);
     let notes = attach(&chat, &id, "notes.txt", "text/plain", b"line one\n");
-    chat.say_with(&id, "what is this?", &[pasted.clone(), notes.clone()])
+    chat.say_with(&id, "what is this?", &[pasted.clone(), notes.clone()], true)
         .expect("it is sent");
     let message = &heard(&lines, 1)[0]["message"]["content"];
     assert_eq!(message[1]["type"], "image");
@@ -3262,7 +3262,7 @@ fn a_limit_the_person_set_is_applied_and_named_and_nothing_past_it_is_kept() {
     // Within the limit it is kept; once the limit is lowered past it, it cannot go.
     let fits = attach(&chat, &id, "small.log", "text/plain", &over[..1000]);
     set_limit(500);
-    let refused = chat.say_with(&id, "here", std::slice::from_ref(&fits));
+    let refused = chat.say_with(&id, "here", std::slice::from_ref(&fits), true);
     let Err(ChatError::Refused(views)) = refused else {
         panic!("a message past the limit went: {refused:?}");
     };
@@ -3292,10 +3292,10 @@ fn a_queued_attachment_waits_with_its_message_through_a_restart_and_a_missing_on
     let notes = attach(&chat, &id, "notes.txt", "text/plain", b"notes");
     let plan = attach(&chat, &id, "plan.txt", "text/plain", b"plan");
     assert!(chat
-        .say_with(&id, "two", std::slice::from_ref(&notes))
+        .say_with(&id, "two", std::slice::from_ref(&notes), true)
         .expect("it waits"));
     assert!(chat
-        .say_with(&id, "three", std::slice::from_ref(&plan))
+        .say_with(&id, "three", std::slice::from_ref(&plan), true)
         .expect("it waits"));
     assert!(chat.say(&id, "four").expect("it waits"));
     drop(chat);
@@ -3431,7 +3431,7 @@ fn a_projects_record_goes_by_its_own_path_and_only_from_its_records_folder() {
         receipt["id"].as_str().unwrap().to_owned(),
         evidence["id"].as_str().unwrap().to_owned(),
     ];
-    chat.say_with(&id, "", &ids)
+    chat.say_with(&id, "", &ids, true)
         .expect("a message of records alone is sent");
     let words = received(&id)[0].1.clone();
     let real = receipts
@@ -3472,14 +3472,14 @@ fn an_attachment_taken_off_before_sending_leaves_nothing_and_one_in_the_line_sta
     chat.detach(&id, &draft).expect("it is taken off");
     assert!(!folder.exists());
     assert!(matches!(
-        chat.say_with(&id, "x", &[draft]),
+        chat.say_with(&id, "x", &[draft], true),
         Err(ChatError::Unknown(_))
     ));
     // One a waiting message carries is not taken off under it.
     chat.say(&id, "busy").expect("it is sent");
     let held = attach(&chat, &id, "held.txt", "text/plain", b"held");
     assert!(chat
-        .say_with(&id, "later", std::slice::from_ref(&held))
+        .say_with(&id, "later", std::slice::from_ref(&held), true)
         .expect("it waits"));
     assert!(matches!(
         chat.detach(&id, &held),
@@ -3488,7 +3488,7 @@ fn an_attachment_taken_off_before_sending_leaves_nothing_and_one_in_the_line_sta
     // Another conversation cannot name it.
     let other = probe_session(&chat);
     assert!(matches!(
-        chat.say_with(&other, "x", &[held]),
+        chat.say_with(&other, "x", &[held], true),
         Err(ChatError::Unknown(_))
     ));
 }
@@ -5558,7 +5558,7 @@ struct Starting {
 }
 
 impl Starts for Starting {
-    fn start(&self, _: &Path, request: &Start) -> Result<String, String> {
+    fn start(&self, _: &Path, request: &Start, _: bool) -> Result<String, String> {
         let mut all = self.started.lock().unwrap();
         all.push(request.clone());
         Ok(format!("run-{}", all.len()))

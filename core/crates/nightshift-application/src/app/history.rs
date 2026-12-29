@@ -100,19 +100,49 @@ pub(super) fn receipt_lines(receipts: &Path, ledgers: &Path, name: &str) -> Vec<
     }
 }
 
+/// Each item's session lines: its ledger once the shift keeps one, else the copy in its receipt.
+fn sessions_of_receipts(
+    table: &LayoutTable,
+    dir: &Path,
+) -> Result<(Vec<String>, Vec<String>), RecordError> {
+    let receipts = in_folder(table, dir, "receipts")?;
+    let ledgers = in_folder(table, dir, "item-sessions")?;
+    let skipped = super::timeline::receipts_pages(table)?;
+    let mut lines = Vec::new();
+    let mut held = Vec::new();
+    for name in file_names(&receipts, |n| is_receipt(n, &skipped))? {
+        held.push(format!("{name}.tsv"));
+        lines.extend(receipt_lines(&receipts, &ledgers, &name));
+    }
+    Ok((lines, held))
+}
+
+/// The session lines kept with the shift whose folder is `dir`: each item's ledger once it keeps
+/// one, else the copy in its receipt, and a ledger whose receipt is not written yet.
+pub(super) fn kept_sessions(table: &LayoutTable, dir: &Path) -> Result<Vec<String>, RecordError> {
+    let (mut lines, held) = sessions_of_receipts(table, dir)?;
+    let ledgers = in_folder(table, dir, "item-sessions")?;
+    for name in file_names(&ledgers, |n| has_extension(n, "tsv") && !n.starts_with('.'))? {
+        if held.contains(&name) {
+            continue;
+        }
+        if let Some(body) = text(&ledgers.join(&name))? {
+            lines.extend(
+                session_spend::lines_from_ledger(&body)
+                    .into_iter()
+                    .map(str::to_owned),
+            );
+        }
+    }
+    Ok(lines)
+}
+
 /// A shift's session lines, every item's.
 fn session_lines(table: &LayoutTable, dir: &Path) -> Vec<String> {
-    let read = || -> Result<Vec<String>, RecordError> {
-        let receipts = in_folder(table, dir, "receipts")?;
-        let ledgers = in_folder(table, dir, "item-sessions")?;
-        let skipped = super::timeline::receipts_pages(table)?;
-        let mut lines = Vec::new();
-        for name in file_names(&receipts, |n| is_receipt(n, &skipped))? {
-            lines.extend(receipt_lines(&receipts, &ledgers, &name));
-        }
-        Ok(lines)
-    };
-    kept(&format!("the sessions of {}", dir.display()), read())
+    kept(
+        &format!("the sessions of {}", dir.display()),
+        kept_sessions(table, dir),
+    )
 }
 
 /// All that the shift in `dir` and its agents spent, on its items and beside them, by host and

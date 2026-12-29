@@ -270,7 +270,7 @@ impl Chat {
     }
 
     pub(super) fn exited(&self, id: &str, launched: u64, code: Option<i32>, detail: &str) {
-        let (host, idle, cut_short) = {
+        let (host, idle, cut_short, cwd) = {
             let mut s = self.lock();
             let Some(l) = s.get_mut(id) else { return };
             // An agent that was already replaced has nothing left to end.
@@ -290,10 +290,38 @@ impl Chat {
             }
             let idle = l.stopping_idle;
             l.stopping_idle = false;
-            (l.stored.summary.host.clone(), idle, cut_short)
+            (
+                l.stored.summary.host.clone(),
+                idle,
+                cut_short,
+                l.stored.cwd.clone(),
+            )
         };
         if let Some(c) = code.filter(|c| *c != 0) {
             eprintln!("ns ui: the chat agent of {id} on {host} exited with {c}: {detail}");
+        }
+        // The agent died in a turn because the folder is not trusted yet.
+        if cut_short.is_some() && hosts::trust_asked(&host, detail).is_some() {
+            if let Some(cli) = hosts::field(&host, "BIN").filter(|cli| !cli.is_empty()) {
+                self.record(
+                    id,
+                    &Event::TrustNeeded {
+                        command: domain::trust_command(&cwd, &cli),
+                        folder: cwd,
+                    },
+                );
+                self.record(
+                    id,
+                    &Event::TurnEnd {
+                        is_error: true,
+                        text: String::new(),
+                    },
+                );
+                self.set_state(id, State::Idle);
+                return;
+            }
+        }
+        if let Some(c) = code.filter(|c| *c != 0) {
             self.record(
                 id,
                 &Event::Error(format!("{host} stopped (exit {c}): {detail}")),

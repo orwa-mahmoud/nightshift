@@ -6,10 +6,11 @@ use regex::Regex;
 
 use super::sections::section_text;
 use super::INDENT;
-use crate::budget;
+use crate::budget::{self, Budget};
 use crate::competition;
 use crate::done_criteria;
 use crate::draft::Draft;
+use crate::evidence::Shows;
 use crate::punch::FENCES;
 use crate::side_by_side;
 use crate::worker_seats::Role;
@@ -44,7 +45,7 @@ const TO_COME: [&str; 2] = ["tbd", "todo"];
 /// A line the screens show and change on its own.
 static KEPT: LazyLock<Regex> = LazyLock::new(|| {
     let roles = Role::any_label();
-    Regex::new(&format!("^- (?:{roles}|Priority|Repositories):")).expect("compiles")
+    Regex::new(&format!("^- (?:{roles}|Priority|Receipt|Repositories):")).expect("compiles")
 });
 
 /// A line that says who works an item.
@@ -77,9 +78,17 @@ pub struct Parts {
     pub what: Option<String>,
     pub verify: Option<String>,
     pub evidence: Option<String>,
+    /// The Evidence line by its parts, in place of `evidence`; `Some(None)` takes the line off.
+    pub shows: Option<Option<Shows>>,
     pub commit: Option<String>,
     pub touches: Option<String>,
     pub budget: Option<String>,
+    /// The Budget line as numbers, in place of `budget`; `Some(None)` takes the line off.
+    pub limits: Option<Option<Budget>>,
+    /// A key of the receipts catalog; empty takes the line off.
+    pub receipt: Option<String>,
+    /// A key of the priorities catalog; empty takes the line off.
+    pub priority: Option<String>,
 }
 
 impl Parts {
@@ -381,6 +390,7 @@ pub fn parts(body: &[String]) -> Parts {
         // A person reads and types paths; the marks around them are the plan's.
         touches: said_of(&all, Field::Touches).map(|said| said.replace('`', "")),
         budget: said_of(&all, Field::Budget),
+        ..Parts::default()
     }
 }
 

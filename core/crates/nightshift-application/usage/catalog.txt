@@ -32,7 +32,10 @@ new     starts the entry KEY from the template in force. A title or a descriptio
 save    checks the text in FILE against what Nightshift reads from an entry of that catalog,
         then writes it as the entry KEY. --title and --description set its heading; --set
         sets a fact the catalog reads: ending (shifts), match (gates), files, min, type
-        (evidence), color (priorities, tags). A text that fails is not written; each problem is printed as
+        (evidence), color (priorities, tags), and a profile's planItem, planContract, receipt,
+        morningReport, gates, checks, forbiddenCommands, neverCommitPatterns, protectedDirs,
+        sudo, containers, global-packages, daemons, external-services, skills, brainstorming,
+        evidence and review. A text that fails is not written; each problem is printed as
         `problem<TAB>line<TAB>what`, the line empty for a part the entry lacks.
 hide    takes KEY, or every entry under the folder KEY, out of what catalog-index lists: for
         the team, or with --for me for you alone. The entry stays where it is; show undoes it.
@@ -58,6 +61,8 @@ template    starts every new entry of the catalog from FILE; --from "" goes back
 
 Each prints one line naming what it wrote: `wrote <file>`, `moved <from> <to>`,
 `removed <path>`, `hidden <key> <team|me>`, `shown <key> <team|me>`, `added <id> <plan file>`.
+Saving a profile prints one more line when waiting plans, running shifts or paused shifts still
+hold the copy from before, such as `2 plans and 1 running shift use the old version`.
 
 A refusal prints `refuse <kind> <reason>`: key (not a key a catalog can hold), taken (something
 is already there), holds (the folder is not empty), or refused.

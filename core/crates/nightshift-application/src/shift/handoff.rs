@@ -6,7 +6,7 @@
 use std::fmt::Write as _;
 
 use nightshift_domain::agent_line;
-use nightshift_domain::punch::{self, Item, ItemState};
+use nightshift_domain::punch::{self, Item};
 
 use crate::crew::agents;
 use crate::project::site::Site;
@@ -72,8 +72,12 @@ pub fn brief(site: &Site) -> String {
         }
         (None, _) => {}
     }
-    let mut open = punch::items(&punch);
-    open.retain(|i| i.state == ItemState::Open);
+    let open: Vec<_> = punch::items(&punch)
+        .into_iter()
+        .enumerate()
+        .filter(|(nth, i)| punch::item_is_open_work(&punch, *nth, i))
+        .map(|(_, i)| i)
+        .collect();
     let in_hand =
         crate::shift::active::item(site).and_then(|label| open.iter().find(|i| i.label == label));
     if let Some(item) = in_hand {

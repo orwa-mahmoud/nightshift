@@ -7,6 +7,7 @@ use crate::system::fs::OnDisk as _;
 use crate::system::lock::SHORT_WAIT;
 use std::path::{Path, PathBuf};
 
+use crate::attestation;
 use crate::filing::archive;
 use crate::host::hosts;
 use crate::planning::plan_record;
@@ -15,6 +16,7 @@ use crate::project::scaffold;
 use crate::project::site::Site;
 use crate::project::workspace::{no_records, records_folder, workspace_root};
 use crate::shift::shift_log;
+use nightshift_domain::attestation::{Role, PLAN_APPROVED};
 use nightshift_domain::naming::slug;
 
 const ENTER_USAGE: &str = include_str!("../../usage/plan-enter.txt");
@@ -145,17 +147,37 @@ fn profiles(site: &Site) {
         return;
     };
     let all = crate::rules::catalog::index("ns", &plugin, Some(site), profile::PROFILES);
-    if all.len() < 2 {
-        return;
-    }
     let in_use = profile::of_project(site).unwrap_or_else(|| profile::RECOMMENDED.to_owned());
+    let several = all.len() > 1;
     for entry in all {
         let mark = if entry.key == in_use {
             " · in use"
         } else {
             ""
         };
-        println!("profile: {} · {}{mark}", entry.key, entry.title);
+        if several {
+            println!("profile: {} · {}{mark}", entry.key, entry.title);
+        } else if entry.key != in_use {
+            continue;
+        }
+        if let Ok((_, held)) = profile::read(site, &entry.key) {
+            if !held.skills.is_empty() {
+                let words = nightshift_domain::assignment::Assignment {
+                    skills: held.skills.clone(),
+                    ..nightshift_domain::assignment::Assignment::default()
+                };
+                println!("skills: {words}");
+            }
+            if let Some(said) = &held.brainstorming {
+                println!("brainstorming: {said}");
+            }
+            if let Some(evidence) = &held.evidence {
+                println!("evidence: {}", evidence.words);
+            }
+            if let Some(review) = &held.review {
+                println!("review: {}", review.words);
+            }
+        }
     }
 }
 
@@ -380,6 +402,24 @@ fn add(site: &Site, pairs: &[(String, String)], p: &Plan<'_>) -> u8 {
         let note: String = note.chars().filter(|c| *c != '\r' && *c != '\n').collect();
         extras.push(format!("note {note}"));
     }
+    let pending = if p.action == "approved" {
+        let req = attestation::request(
+            PLAN_APPROVED,
+            &format!("plan:{}", p.key),
+            "approved",
+            Role::Approved,
+        );
+        let did = attestation::did_of_call(site, &req, false);
+        if let Err(why) = attestation::before_verb(site, &did, PLAN_APPROVED) {
+            return super::refuse(
+                &why,
+                Some("click it in the app, confirm it in a terminal, or answer yes in the chat"),
+            );
+        }
+        Some((did, req))
+    } else {
+        None
+    };
     if plan_record::append(p.record, p.text, p.action, &who, &extras).is_err() {
         return super::refuse(
             &format!(
@@ -389,6 +429,17 @@ fn add(site: &Site, pairs: &[(String, String)], p: &Plan<'_>) -> u8 {
             ),
             Some(&super::write_again(site)),
         );
+    }
+    if let Some((did, req)) = pending {
+        match attestation::after_verb(site, did, req) {
+            Ok(done) => attestation::tell(&done),
+            Err(why) => {
+                return super::refuse(
+                    &why,
+                    Some("the approval is saved; sign it with your own key, then run ns verify"),
+                )
+            }
+        }
     }
     println!("ok record {} by {who} at revision {}", p.action, p.rev);
     0

@@ -32,6 +32,10 @@ const TOP: &[&str] = &[
     "protectedDirs",
     "stallMax",
     "watchMinutes",
+    "takeOutSecrets",
+    "useOwnSecretList",
+    "alsoTakeOutSecrets",
+    "neverTakeOutSecrets",
 ];
 
 /// The block settings the view reports, as `block.key`.
@@ -221,14 +225,21 @@ pub fn builtin(name: &str) -> Option<&'static str> {
         "toolingPolicy" | "shift.toolingPolicy" => "\"auto-add\"",
         "deadlineEpoch" | "shift.hours" => "null",
         n if n.starts_with("elevation.") => "\"allow\"",
-        "forbiddenCommands" | "protectedDirs" | "neverCommitPatterns" | "expectedEmail" => "\"\"",
+        "forbiddenCommands"
+        | "protectedDirs"
+        | "neverCommitPatterns"
+        | "expectedEmail"
+        | "alsoTakeOutSecrets"
+        | "neverTakeOutSecrets" => "\"\"",
         "stallMax" => "0",
         "watchMinutes" => "10",
         "archive.automatic" => "false",
         "archive.layout" => "\"name\"",
         "archive.root" => "\"archive\"",
         "handoff.detail" => "\"concise\"",
-        "handoff.enabled"
+        "takeOutSecrets"
+        | "useOwnSecretList"
+        | "handoff.enabled"
         | "receipts.enabled"
         | "shift.autoRemoveMergedWorktrees"
         | "shift.recordComputerUse" => "true",
@@ -283,13 +294,17 @@ pub fn builtin(name: &str) -> Option<&'static str> {
 #[must_use]
 pub fn names() -> Vec<String> {
     let mut names: Vec<String> = [
+        "alsoTakeOutSecrets",
         "deadlineEpoch",
         "expectedEmail",
         "forbiddenCommands",
         "neverCommitPatterns",
+        "neverTakeOutSecrets",
         "protectedDirs",
         "stallMax",
+        "takeOutSecrets",
         "toolingPolicy",
+        "useOwnSecretList",
         "verificationLevel",
         "watchMinutes",
     ]

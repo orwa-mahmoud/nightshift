@@ -24,7 +24,6 @@ use crate::record::records;
 use crate::rules::prefs;
 use crate::rules::verdicts::Verdicts;
 use nightshift_domain::branch_name::Problem;
-use nightshift_domain::punch::ItemState;
 use nightshift_domain::repositories::Repository;
 
 use super::worktree::{
@@ -67,8 +66,11 @@ const AGAIN: &str = "settle what is named, then run this again; nothing was made
 fn shift_scope(site: &Site, chosen: &[Repository]) -> Result<Vec<Repository>, String> {
     let text = crate::shift::punch_file::text(site);
     let mut names = BTreeSet::new();
-    for item in nightshift_domain::punch::items(&text) {
-        if item.state == ItemState::Open {
+    for (nth, item) in nightshift_domain::punch::items(&text)
+        .into_iter()
+        .enumerate()
+    {
+        if nightshift_domain::punch::item_is_open_work(&text, nth, &item) {
             names.extend(
                 repositories::scope_of(site, &item.id)?
                     .into_iter()
@@ -784,13 +786,9 @@ fn in_scope(site: &Site, text: &str) -> Result<Vec<Repository>, Vec<String>> {
     let chosen = repositories::selected(site)?;
     let items = nightshift_domain::plan_records::plan("", text, None).items;
     let is_worked = |r: &Repository| {
-        items
-            .iter()
-            .filter(|i| i.state == ItemState::Open)
-            .any(|i| {
-                nightshift_domain::repositories::scope(&i.body, &chosen)
-                    .is_ok_and(|of| of.contains(&r))
-            })
+        items.iter().filter(|i| i.is_open_work()).any(|i| {
+            nightshift_domain::repositories::scope(&i.body, &chosen).is_ok_and(|of| of.contains(&r))
+        })
     };
     Ok(chosen.iter().filter(|r| is_worked(r)).cloned().collect())
 }

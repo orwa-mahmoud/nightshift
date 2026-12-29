@@ -9,7 +9,6 @@ use regex::Regex;
 use crate::item_order;
 use crate::plan_edit;
 use crate::plan_records::PlanItem;
-use crate::punch::ItemState;
 
 /// An item's own line that names the files it touches.
 pub const TOUCHES: &str = "Touches";
@@ -184,7 +183,7 @@ fn group(first: u64, near: impl Fn(u64) -> Vec<u64>) -> BTreeSet<u64> {
 /// the ones an agent expects it to touch.
 #[must_use]
 pub fn of(items: &[PlanItem], more: &BTreeMap<String, Vec<String>>) -> SideBySide {
-    let open = || items.iter().filter(|i| i.state == ItemState::Open);
+    let open = || items.iter().filter(|i| i.is_open_work());
     let numbers: BTreeSet<u64> = open().map(|i| i.number as u64).collect();
     let mut all: Vec<Beside> = open().map(|item| beside(item, &numbers, more)).collect();
     let shares: Vec<_> = all.iter().map(|mine| shared(mine, &all)).collect();

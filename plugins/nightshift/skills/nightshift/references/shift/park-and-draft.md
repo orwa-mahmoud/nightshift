@@ -34,6 +34,12 @@ fits, and none otherwise.
 
 When the owner rejects a decision of a finished shift, ask once whether the correction goes into a plan (`ns decide <id> reject --plan <name>`) or the drafts (`ns decide <id> reject --draft`). The note goes into that item or draft. While the shift still runs, a reject is sent to it and asks nothing.
 
+When Sign what I do is on and the owner answers in a chat, show exactly what will be signed, run
+`ns sign-ask --action decision.approve` (or the action that matches) with the decision, the outcome and
+the question, put the question last, and wait. Their yes signs the answer as them. Any other reply
+saves the answer and you sign that you recorded it for them. Never write yes yourself. With signing
+off, ask nothing and sign nothing.
+
 ## Keep a draft, when the owner asks
 
 ```bash

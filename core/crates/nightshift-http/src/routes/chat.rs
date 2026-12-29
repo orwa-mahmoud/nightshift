@@ -423,13 +423,15 @@ fn session_route(shared: &Shared, call: &Call, path: &str) -> Option<Answer> {
             Err(a) => return Some(a),
         };
         // While the agent is busy the message waits in the line, whoever sent it.
-        return Some(match shared.chat.say_with(&id, text, &carried) {
-            Ok(queued) => Answer::json(
-                status("accepted"),
-                &json!({ "accepted": true, "queued": queued }),
-            ),
-            Err(e) => failed(e),
-        });
+        return Some(
+            match shared.chat.say_with(&id, text, &carried, call.by_person) {
+                Ok(queued) => Answer::json(
+                    status("accepted"),
+                    &json!({ "accepted": true, "queued": queued }),
+                ),
+                Err(e) => failed(e),
+            },
+        );
     }
     if let Some(answer) = attachment_route(shared, call, path) {
         return Some(answer);

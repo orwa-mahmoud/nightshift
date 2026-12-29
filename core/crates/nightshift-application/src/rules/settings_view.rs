@@ -16,7 +16,7 @@ use nightshift_domain::profile::{kept_with, Profile};
 use nightshift_domain::rule_effect::{self, At, Need};
 use nightshift_domain::rule_schema::{self, Kind, Leaf, Rule};
 use nightshift_domain::rules;
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 
 use crate::checkout::work_target;
 use crate::crew::cast;
@@ -37,7 +37,7 @@ pub use permissions::{permissions, By, Choosing, Permission, Permissions};
 
 /// What the rules file records of the entries a plan took from the catalogs: records the app
 /// writes, not settings a person chooses.
-const RECORDS: [&str; 2] = ["plan.contract", "plan.itemTemplate"];
+pub(crate) const RECORDS: [&str; 2] = ["plan.contract", "plan.itemTemplate"];
 
 /// The setting that names the actions to sign; the known ones are offered, and any other is taken.
 const SIGNED: &str = "signing.require";
@@ -103,6 +103,8 @@ pub struct Row {
     /// The value in force there; `None` when nothing says it and nothing is built in.
     pub value: Option<Value>,
     pub source: Source,
+    /// The profile key, when `source` is [`Source::Profile`].
+    pub from: Option<String>,
     /// What a plan or a shift with no value of its own follows, and for the project what its rules
     /// say, before the built-in answers.
     pub project: Option<Value>,
@@ -166,6 +168,8 @@ struct Held {
     policy: Map<String, Value>,
     /// What the project's rules say is not known any more, so what nothing else says is left out.
     partly: bool,
+    /// The settings the shift copied when it started, when it holds them.
+    freeze: Option<nightshift_domain::settings_freeze::Freeze>,
 }
 
 /// The policy at `file`; empty when there is none that reads.
@@ -181,12 +185,22 @@ fn policy(file: Option<PathBuf>) -> Map<String, Value> {
 fn worked_by(site: &Site, dir: &Path) -> Result<Held, String> {
     let read = |file: PathBuf| rule_change::document(&file);
     let kept = rules_loader::kept(site, dir);
+    let freeze = crate::rules::freeze::read_in(site, dir);
     Ok(Held {
         own: kept.own.map(read).transpose()?.unwrap_or_default(),
-        between: kept.member.map(read).transpose()?.into_iter().collect(),
-        partly: kept.project.is_none(),
-        project: kept.project.map(read).transpose()?.unwrap_or_default(),
+        between: if freeze.is_some() {
+            Vec::new()
+        } else {
+            kept.member.map(read).transpose()?.into_iter().collect()
+        },
+        partly: freeze.is_none() && kept.project.is_none(),
+        project: freeze
+            .as_ref()
+            .map(|held| held.rules.clone())
+            .or_else(|| kept.project.map(read).transpose().ok().flatten())
+            .unwrap_or_default(),
         policy: policy(filed_shift::in_folder(site.table(), dir, "shift-policy")),
+        freeze,
     })
 }
 
@@ -204,12 +218,20 @@ fn held(site: &Site, place: &Place) -> Result<Held, String> {
     }
     if matches!(place, Place::Shift(_)) {
         let own = rules_loader::shift_file_path(site);
-        let shared = site.path("rules");
-        for file in rules_loader::layers(site)? {
-            if Some(&file) == own.as_ref() {
-                held.own = rule_change::document(&file)?;
-            } else if Some(&file) != shared.as_ref() {
-                held.between.push(rule_change::document(&file)?);
+        if let Some(file) = own.as_ref().filter(|file| file.holds_file()) {
+            held.own = rule_change::document(file)?;
+        }
+        if let Some(freeze) = crate::rules::freeze::read(site) {
+            held.project.clone_from(&freeze.rules);
+            held.freeze = Some(freeze);
+        } else {
+            let shared = site.path("rules");
+            for file in rules_loader::layers(site)? {
+                if Some(&file) == own.as_ref() {
+                    held.own = rule_change::document(&file)?;
+                } else if Some(&file) != shared.as_ref() {
+                    held.between.push(rule_change::document(&file)?);
+                }
             }
         }
         held.policy = policy(site.path("shift-policy"));
@@ -225,12 +247,29 @@ fn site_of(site: &Site, place: &Place) -> Site {
     }
 }
 
+/// The folder whose copied profile `place` reads; `None` for the project.
+fn folder_of(site: &Site, place: &Place) -> Option<PathBuf> {
+    match place {
+        Place::Project => None,
+        Place::Plan(key) => plans::find(site, key).map(|plan| plan.dir),
+        Place::Shift(name) => profile::shift_folder(site, name),
+        Place::Over(dir) => Some(dir.clone()),
+    }
+}
+
 /// A value with whose it is.
 type Said = (Value, Source);
 
 impl Held {
-    /// The profile in force; what a plan's leaves out is as the project's has it.
-    fn profile(&self, site: &Site, schema: &Value) -> Option<Profile> {
+    /// The profile in force; what a plan's leaves out is as the project's has it. A frozen shift
+    /// reads the copy it started with, not the catalog.
+    fn profile(&self, site: &Site, schema: &Value, folder: Option<&Path>) -> Option<Profile> {
+        if let Some(freeze) = &self.freeze {
+            return freeze
+                .profile_copy
+                .as_deref()
+                .map(nightshift_domain::profile::read);
+        }
         let mut docs = vec![&self.own];
         docs.extend(&self.between);
         docs.push(&self.project);
@@ -240,7 +279,7 @@ impl Held {
             (!key.is_empty()).then_some(key)
         };
         let project = named(&[&self.project]);
-        profile::of_rules_named(site, named(&docs).as_deref(), project.as_deref())
+        profile::of_rules_named(site, named(&docs).as_deref(), project.as_deref(), folder)
     }
 
     /// What answers for `rule` when the place says nothing of it: `says` is what the profile in
@@ -306,7 +345,14 @@ fn known_choices(site: &Site, mut leaf: Leaf) -> Leaf {
 
 /// The setting `leaf` as `place` has it; `None` for one of a shift that is done whose value is not
 /// known any more. `says` is what the profile in force says of it.
-fn row(place: &Place, held: &Held, leaf: Leaf, rule: &Rule, says: Option<&Says>) -> Option<Row> {
+fn row(
+    place: &Place,
+    held: &Held,
+    leaf: Leaf,
+    rule: &Rule,
+    says: Option<&Says>,
+    profile_key: Option<&str>,
+) -> Option<Row> {
     // What the project keeps itself stays its own to change, beside what its profile adds.
     let adds = match says {
         Some(Says::Adds(added)) if *place == Place::Project => Some(added.clone()),
@@ -337,6 +383,28 @@ fn row(place: &Place, held: &Held, leaf: Leaf, rule: &Rule, says: Option<&Says>)
         Some(kept) if value.as_ref() != Some(&kept) => (Some(kept), Source::Project),
         _ => (value, source),
     };
+    let (value, source) = match held
+        .freeze
+        .as_ref()
+        .and_then(|freeze| freeze.setting(&leaf.name))
+    {
+        Some(kept) if source != Source::Own => (Some(kept.value.clone()), source_of(&kept.source)),
+        Some(kept) if source == Source::Own => (value.or_else(|| Some(kept.value.clone())), source),
+        _ => (value, source),
+    };
+    let from = match source {
+        Source::Profile => held
+            .freeze
+            .as_ref()
+            .and_then(|freeze| {
+                freeze
+                    .setting(&leaf.name)
+                    .and_then(|s| s.from.clone())
+                    .or_else(|| freeze.profile_key.clone())
+            })
+            .or_else(|| profile_key.map(str::to_owned)),
+        _ => None,
+    };
     let project = if *place == Place::Project {
         rule.among(&[&held.project])
     } else {
@@ -352,6 +420,7 @@ fn row(place: &Place, held: &Held, leaf: Leaf, rule: &Rule, says: Option<&Says>)
         path_from: None,
         value,
         source,
+        from,
         project,
         built_in: built_in.or_else(|| shipped(rule)),
         adds,
@@ -361,15 +430,48 @@ fn row(place: &Place, held: &Held, leaf: Leaf, rule: &Rule, says: Option<&Says>)
     })
 }
 
-/// The settings that have an effect at `place`, with their values there.
+fn source_of(word: &str) -> Source {
+    match word {
+        "own" => Source::Own,
+        "profile" => Source::Profile,
+        "project" => Source::Project,
+        _ => Source::BuiltIn,
+    }
+}
+
+/// The settings that have an effect at `place`, with their values there, and with what is
+/// `choosing` in force.
 ///
 /// # Errors
-/// The schema or a rules file cannot be read, or the plan is not there.
-pub fn view(site: &Site, place: &Place) -> Result<View, String> {
+/// The schema or a rules file cannot be read, the plan is not there, or the profile about to be
+/// chosen is not in the catalog.
+pub fn view(site: &Site, place: &Place, choosing: Choosing) -> Result<View, String> {
     let site = site_of(site, place);
     let schema = rule_change::schema()?;
-    let held = held(&site, place)?;
-    let chosen = held.profile(&site, &schema);
+    let mut held = held(&site, place)?;
+    if let Some(key) = choosing.profile {
+        profile::read(&site, key)?;
+        held.own
+            .insert(profile::BLOCK.into(), json!({ profile::FIELD: key }));
+    }
+    let preview = choosing.profile.is_some();
+    let folder = folder_of(&site, place);
+    let chosen = if preview {
+        held.profile(&site, &schema, None)
+    } else {
+        held.profile(&site, &schema, folder.as_deref())
+    };
+    let profile_key = held
+        .freeze
+        .as_ref()
+        .and_then(|freeze| freeze.profile_key.clone())
+        .or_else(|| {
+            choosing
+                .profile
+                .map(str::to_owned)
+                .or_else(|| profile::named_in(&held.own))
+                .or_else(|| profile::named_in(&held.project))
+        });
     let every: Vec<Row> = rule_schema::leaves(&schema, &RECORDS)
         .into_iter()
         .filter_map(|leaf| {
@@ -381,6 +483,7 @@ pub fn view(site: &Site, place: &Place) -> Result<View, String> {
                 known_choices(&site, leaf),
                 &rule,
                 says.as_ref(),
+                profile_key.as_deref(),
             )
         })
         .collect();
@@ -405,6 +508,15 @@ pub fn view(site: &Site, place: &Place) -> Result<View, String> {
                 path_from: holds_path.then(|| path_base(&site, &r.leaf.name)),
                 needs,
                 counts: rule_effect::counts(&r.leaf.name, &value),
+                from: r.from.clone().or_else(|| {
+                    (r.source == Source::Profile)
+                        .then(|| {
+                            held.freeze
+                                .as_ref()
+                                .and_then(|freeze| freeze.profile_key.clone())
+                        })
+                        .flatten()
+                }),
                 ..r.clone()
             }
         })
@@ -508,6 +620,15 @@ fn plan_change(site: &Site, key: &str, name: &str, text: Option<&str>) -> Result
         }
         plan_choice::write_rules(&file, &rules)
             .map_err(|e| format!("{} was not written: {e}", file.display()))?;
+    }
+    if !same && name == profile::RULE {
+        let chosen = value
+            .as_ref()
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|k| !k.is_empty());
+        let plan = plans::named(site, key)?;
+        plan_choice::choose_profile(site, &plan.key, chosen)?;
     }
     // What answers when the plan says nothing: the project's rules, but for what a plan alone says.
     let project = match rule_effect::of_a_plan(name) {

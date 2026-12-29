@@ -7,7 +7,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use nightshift_domain::punch::{self, ItemState};
+use nightshift_domain::punch;
 use nightshift_domain::receipt_sessions::authored;
 use nightshift_domain::session_words::shift_of;
 use nightshift_domain::stretch::{self, First};
@@ -76,7 +76,8 @@ fn worked_by_another(site: &Site, receipt: &Path) -> bool {
 fn add_new(site: &Site, all: &mut Vec<First>, closed: &[String], watched: bool) -> Vec<usize> {
     let held = crate::crew::agents::held_items(site, &site.selected_shift().unwrap_or_default());
     let mut fresh = Vec::new();
-    for item in punch::items(&crate::shift::punch_file::text(site)) {
+    let list = crate::shift::punch_file::text(site);
+    for (nth, item) in punch::items(&list).into_iter().enumerate() {
         if all.iter().any(|one| one.label == item.label) || held.contains(&item.id) {
             continue;
         }
@@ -86,7 +87,7 @@ fn add_new(site: &Site, all: &mut Vec<First>, closed: &[String], watched: bool) 
         if says.is_empty() && !is_closed {
             continue;
         }
-        let is_new = is_closed || item.state == ItemState::Open;
+        let is_new = is_closed || punch::item_is_open_work(&list, nth, &item);
         let asks = watched && is_new && !worked_by_another(site, &receipt);
         if asks {
             fresh.push(all.len());
@@ -232,7 +233,8 @@ pub(super) fn settle(site: &Site, label: &str) -> io::Result<()> {
     let own = site.selected_shift().unwrap_or_default();
     let generation = super::row::generation(site);
     let checkpoint = format!("{generation}:{}", first.stretch);
-    for item in punch::items(&crate::shift::punch_file::text(site)) {
+    let list = crate::shift::punch_file::text(site);
+    for (nth, item) in punch::items(&list).into_iter().enumerate() {
         if item.label == label {
             continue;
         }
@@ -241,7 +243,7 @@ pub(super) fn settle(site: &Site, label: &str) -> io::Result<()> {
         let Some(line) = stretch::closed_at(&data, &checkpoint, &own) else {
             continue;
         };
-        let over = item.state != ItemState::Open
+        let over = !punch::item_is_open_work(&list, nth, &item)
             && all.iter().any(|one| {
                 one.label == item.label && one.over_before(first.stretch, &words(&from))
             });

@@ -11,7 +11,7 @@ use std::path::Path;
 use nightshift_domain::events::Kind;
 use nightshift_domain::layout::{MARKS_FILE, PAUSES_FILE, RESUMES_FILE};
 use nightshift_domain::policy::ShiftPolicy;
-use nightshift_domain::punch::{self, ItemState};
+use nightshift_domain::punch;
 use nightshift_domain::shift_history::{History, PauseWhy};
 use nightshift_domain::shift_records::{self, Markers, ShiftState};
 
@@ -34,7 +34,7 @@ pub fn unfinished(site: &Site) -> Option<bool> {
     let Ok(text) = crate::shift::punch_file::read(&list) else {
         return Some(true);
     };
-    shift_records::unfinished(punch::items(&text).iter().map(|i| i.state))
+    shift_records::work_left(&shift_records::items(Some(&text)))
 }
 
 /// The shift's state from its markers and its list.
@@ -330,8 +330,8 @@ pub fn read(site: &Site) -> History {
 pub fn settle_budgets(site: &Site) -> io::Result<Vec<String>> {
     let text = crate::shift::punch_file::text(site);
     let mut spent = Vec::new();
-    for item in punch::items(&text) {
-        if item.state != ItemState::Open
+    for (nth, item) in punch::items(&text).into_iter().enumerate() {
+        if !punch::item_is_open_work(&text, nth, &item)
             || crate::shift::shift_records::budget_reached(site, &item.label, "hard").is_none()
         {
             continue;

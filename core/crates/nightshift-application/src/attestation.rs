@@ -5,9 +5,11 @@
 //! call. Authority is weighed apart from whether a signature holds, and verification never
 //! claims completeness.
 
+mod acting;
 mod actions;
 mod checking;
 mod devices;
+mod shown;
 
 use std::collections::BTreeSet;
 
@@ -21,16 +23,27 @@ use nightshift_domain::roster::{Entry, KeyKind, Line, Op};
 
 use devices::Read;
 
+pub use acting::{
+    after_act, after_verb, app_act, app_env, before_act, before_verb, confirm_in_terminal,
+    did_of_call, grant_actions, request, seal, session_here, setting_covers, tell, turn_on_key,
+    warning_in, AfterAct, Did, SealError, APP_ACT, CONFIRM_WORD, WARNING_MARK,
+};
 pub use actions::{dispute, grant, record, ActionRequest, GrantRequest, Recorded};
 pub use checking::{alerts_for, verify, Checked, Report};
-pub use devices::{endorse, keys, register, revoke, rotate, trust_key};
+pub use devices::{endorse, ensure_signing_device, keys, register, revoke, rotate, trust_key};
+pub use shown::{ask, consume, on_app_message, on_prompt, shown_at, shown_of, Shown};
 
-/// How the person showed they were there: a click on the app's own screen, or their typed
-/// confirmation in a terminal. Only a transport that saw it constructs one.
+/// How the person showed they were there: a click on the app's own screen, their typed
+/// confirmation in a terminal, a bound yes in a chat, or the setting they turned on, which
+/// lets an agent be given a key of its own. Only a transport that saw it constructs one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Presence {
     Clicked,
     Confirmed,
+    /// A yes in a chat, bound to the act that was shown.
+    Said,
+    /// The person's own setting, "Sign what I do", which allows a grant and nothing else.
+    Setting,
 }
 
 /// Who signs an action.

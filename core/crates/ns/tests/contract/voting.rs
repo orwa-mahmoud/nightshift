@@ -965,23 +965,12 @@ fn a_judge_that_never_started_is_owed_its_vote_until_the_coordinator_goes_on_wit
     assert!(steps(&f).ends_with(&["withoutJudge".into()]));
 
     // Judge 2's agent is there now; the one the Coordinator went on without stays out.
-    let rules = [
-        ".nightshift/rules.json",
-        ".nightshift/shifts/night/rules.json",
-    ];
-    for file in rules.map(|r| f.project.join(r)) {
-        let Ok(text) = crate::support::read_record(&file) else {
-            continue;
-        };
-        let votes = text.find("\"votes\": ").expect("the stand-in");
-        let end = votes + text[votes..].find("\"}").expect("its end") + 2;
-        let late = text[votes..end].replacen("votes", "late", 1);
-        crate::support::write_record(
-            &file,
-            format!("{}{late}, {}", &text[..votes], &text[votes..]),
-        )
-        .expect("rules");
-    }
+    let text = crate::support::read_record(f.project.join(".nightshift/rules.json"))
+        .expect("the project's settings");
+    let (_, votes) = text.split_once("\"votes\": ").expect("the stand-in");
+    let end = votes.find("\"}").expect("its end") + 2;
+    let late = serde_json::from_str(&votes[..end]).expect("an agent");
+    crate::support::shift_rule(&f, "night", &["agents", "custom", "late"], late);
     let shown = judged(&f);
     assert!(
         shown.contains("verdict chosen Candidate 3 was taken, by a ranked vote"),

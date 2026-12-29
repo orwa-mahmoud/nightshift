@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use nightshift_domain::naming::number;
-use nightshift_domain::punch::{items, ItemState};
+use nightshift_domain::punch::items;
 
 use crate::crew::agents::{self, held_items};
 use crate::project::site::Site;
@@ -92,7 +92,9 @@ pub fn item(site: &Site) -> Option<String> {
     let text = crate::shift::punch_file::read(&punch).unwrap_or_default();
     let open: Vec<_> = items(&text)
         .into_iter()
-        .filter(|i| i.state == ItemState::Open)
+        .enumerate()
+        .filter(|(nth, i)| nightshift_domain::punch::item_is_open_work(&text, *nth, i))
+        .map(|(_, i)| i)
         .collect();
     let named = site.selected_shift().unwrap_or_default();
     if let Some(mine) = site.layout().agent_field(&named, "item") {

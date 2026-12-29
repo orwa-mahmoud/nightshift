@@ -115,21 +115,6 @@ fn lines_off(site: &Site, list: &std::path::Path) -> Result<(), String> {
     })
 }
 
-/// The plan `plan` with the checks its profile picks, when it has none of its own.
-fn take_gates(site: &Site, plan: &plans::Waiting) -> Result<(), String> {
-    let profile = crate::rules::profile::in_force(site, Some(&plan.key))?;
-    let Some((_, profile)) = profile else {
-        return Ok(());
-    };
-    rewritten(site, &plan.list(site), |text| {
-        Ok(crate::rules::profile::with_gates(
-            site,
-            Some(&profile),
-            text,
-        ))
-    })
-}
-
 /// Writes the plan at `list` as `change` makes it, under the site lock, and only when it differs.
 fn rewritten(
     site: &Site,
@@ -184,7 +169,7 @@ fn keep(
     if let Some(profile) = &asked.profile {
         let chosen = (!profile.eq_ignore_ascii_case(PROJECT)).then_some(profile.as_str());
         plan_choice::choose_profile(site, &plan.key, chosen)?;
-        take_gates(site, plan)?;
+        plan_choice::take_profile_gates(site, &plan.key)?;
     }
     Ok(())
 }

@@ -68,24 +68,8 @@ const CREDENTIAL_SUBCOMMANDS: [&str; 10] = [
 static ASSIGNMENT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"\b([A-Za-z_][A-Za-z0-9_]*)=("[^"]*"|'[^']*'|[^\s;&|]+)"#).expect("compiles")
 });
-static SECRET_FLAG: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?i)(--?[a-z0-9-]*(?:token|password|passwd|secret|api-?key|apikey|auth|credential|bearer|key)[a-z0-9-]*)(=|\s+)("[^"]*"|'[^']*'|[^\s;&|]+)"#)
-        .expect("compiles")
-});
-static HEADER: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?i)((?:authorization|x-api-key|x-auth-token|cookie|proxy-authorization)\s*:\s*)[^"'\n]+"#)
-        .expect("compiles")
-});
 static USER_FLAG: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(\s-u\s+|\s--user(?:=|\s+))\S+").expect("compiles"));
-static URL_USER: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"([a-z][a-z0-9+.-]*://)[^/\s@]+@").expect("compiles"));
-static TOKEN_SHAPE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}|[A-Fa-f0-9]{40,}|[A-Za-z0-9+/_-]{48,}={0,2})",
-    )
-    .expect("compiles")
-});
 /// The colour and cursor codes a terminal program writes into its output.
 static TERMINAL_CODES: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\x1b\[[0-9;?]*[A-Za-z]").expect("compiles"));
@@ -181,9 +165,9 @@ fn clipped(text: &str, max: usize) -> String {
 /// Text with every value that has the shape of a key, token or digest left out.
 #[must_use]
 pub fn without_secrets(text: &str) -> String {
-    let text = URL_USER.replace_all(text, format!("${{1}}{LEFT_OUT}@"));
-    let text = HEADER.replace_all(&text, format!("${{1}}{LEFT_OUT}"));
-    TOKEN_SHAPE.replace_all(&text, LEFT_OUT).into_owned()
+    let look = crate::secret_text::Look::always();
+    let found = crate::secret_text::finds(text, &look).unwrap_or_default();
+    crate::secret_text::taken_out(text, &found)
 }
 
 /// The first word of a command line, without the folder in front of it.
@@ -230,7 +214,6 @@ pub fn describe(command: &str) -> String {
         return format!("{name} (arguments not shown)");
     }
     let text = ASSIGNMENT.replace_all(first, format!("${{1}}={LEFT_OUT}"));
-    let text = SECRET_FLAG.replace_all(&text, format!("${{1}}${{2}}{LEFT_OUT}"));
     let text = USER_FLAG.replace_all(&text, format!("${{1}}{LEFT_OUT}"));
     let mut shown = clipped(&without_secrets(&text), SHOWN_MAX);
     if more > 0 {
@@ -851,6 +834,10 @@ mod tests {
                 "security (arguments not shown)",
             ),
             ("cat <<'EOF' > f\nline\nEOF", "cat <<'EOF' > f (+2 lines)"),
+            (
+                "claude --resume 5c0e8a1f-6a2b-4c3d-9e4f-0a1b2c3d4e5f",
+                "claude --resume 5c0e8a1f-6a2b-4c3d-9e4f-0a1b2c3d4e5f",
+            ),
         ] {
             assert_eq!(describe(command), shown, "{command}");
         }

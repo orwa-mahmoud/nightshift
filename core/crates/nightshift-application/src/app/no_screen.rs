@@ -107,8 +107,11 @@ pub fn run(key: &str, args: &Map<String, Value>) -> Result<Value, String> {
         let name = crate::record::ids::uuid()
             .map_err(|e| format!("the answer could not be named: {e}"))?;
         body.insert("submission".into(), json!(name));
-        decision =
-            Some(plans::answer(folder, id, &Value::Object(body)).map_err(|e| refused(id, e))?);
+        decision = Some(
+            plans::answer(folder, id, &Value::Object(body), false)
+                .map_err(|e| refused(id, e))?
+                .0,
+        );
     }
     let d = decision.ok_or_else(|| format!("{key} was given nothing to change"))?;
     Ok(

@@ -110,6 +110,7 @@ fn decide(site: &Site, p: &Value) -> Result<(), String> {
             item: String::new(),
             created: local_now(Precision::Minute),
             answered: String::new(),
+            maker: crate::host::who::parked(site),
         };
         let file = named_files::new_file(site, &dir, title)?;
         write::replace(&file, &decision_file(&bullet, &context)).map_err(|e| e.to_string())?;

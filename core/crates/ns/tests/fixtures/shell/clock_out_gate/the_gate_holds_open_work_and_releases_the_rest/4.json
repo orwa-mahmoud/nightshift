@@ -62,6 +62,13 @@
     },
     {
       "root": 0,
+      "path": ".nightshift/shifts/night/runtime/.list-start",
+      "bytes": {
+        "text": "contract\t698f38f27f8b429b954fcac4cf1ff750e77020c544e58e129b419708093e298d\nitem\taa11\t1. Done one.\t- [ ] **1. Done one.**\nitem\tbb22\t2. Open two.\t- [ ] **2. Open two.**\n"
+      }
+    },
+    {
+      "root": 0,
       "path": ".nightshift/shifts/night/runtime/.shift-lease",
       "bytes": {
         "text": "s1\ncodex\n1\n\n\n\n"

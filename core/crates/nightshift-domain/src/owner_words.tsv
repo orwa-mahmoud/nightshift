@@ -32,6 +32,7 @@ en	midnight	midnight
 en	allow	(allow|enable|permit)_{cat}{scope}
 en	deny	(deny|block|forbid|disable)_{cat}{scope}
 en	set	(set|change)_{rule}_to_{value}{scope}
+en	apply	(apply|use)_the_profile_{value}{scope}
 en	extend	(extend|prolong){target}_(by_|for_)({hours}|{more})
 en	extend.here	extend_(by_|for_)({hours}|{more})|[add_|give it_]{more}|add_{hours}
 en	until	extend{target}_(until|till|to)_{time}
@@ -47,6 +48,7 @@ en	ask.allow	Allow {cat} {where}? The agents could then run such commands withou
 en	ask.deny	Forbid {cat} {where}? The agents would then be stopped when they run such commands. ({rule}: {old} → {new})
 en	ask.set	Change {rule} from {old} to {new} {where}? The agents would follow it from their next command.
 en	ask.extend	Move the end of the shift {shift} from {old} to {new}? The agents would then keep working until the new time.
+en	ask.apply	Apply the profile {rule} to the shift {shift}? The agents would follow it from their next command.
 en	ask.built-in	Nightshift's default
 en	answer	Answer "yes" or "no".
 ar	open	(من فضلك|لو سمحت|رجاء)~
@@ -72,6 +74,7 @@ ar	midnight	منتصف الليل
 ar	allow	(اسمح|اسمحي|اسمحوا)_{cat}{scope}
 ar	deny	(امنع|امنعي|احظر)_{cat}{scope}
 ar	set	(اجعل|اضبط)_{rule}_[على_|إلى_]{value}{scope}
+ar	apply	(طبّق|طبق|طبقي)_الملف_{value}{scope}
 ar	extend	(مدد|مددي){target}_[لمدة_]({hours}|{more})
 ar	extend.here	(مدد|مددي|أضف|أضيفي)_[لمدة_]({hours}|{more})|{more}
 ar	until	(مدد|مددي){target}_(حتى|إلى)_[الساعة_]{time}
@@ -87,6 +90,7 @@ ar	ask.allow	هل أسمح بـ {cat} {where}؟ سيتمكن الوكلاء عن
 ar	ask.deny	هل أمنع {cat} {where}؟ سيوقَف الوكلاء عندها إذا شغّلوا هذه الأوامر. ({rule}: {old} → {new})
 ar	ask.set	هل أغيّر {rule} من {old} إلى {new} {where}؟ سيتبعه الوكلاء بدءًا من الأمر التالي.
 ar	ask.extend	هل أنقل نهاية الوردية {shift} من {old} إلى {new}؟ سيواصل الوكلاء العمل عندها حتى الوقت الجديد.
+ar	ask.apply	هل أطبّق الملف {rule} على الوردية {shift}؟ سيتبعه الوكلاء بدءًا من الأمر التالي.
 ar	ask.built-in	القيمة الافتراضية في Nightshift
 ar	answer	أجب بـ«نعم» أو «لا».
 zh	open	请
@@ -109,6 +113,7 @@ zh	midnight	午夜
 zh	allow	{scope}(允许|启用)[使用|运行]{cat}
 zh	deny	{scope}(禁止|禁用)[使用|运行]{cat}
 zh	set	{scope}[把|将]{rule}(设为|设置为|改为|改成){value}
+zh	apply	{scope}(应用|采用)配置{value}
 zh	extend	{target}[再]延长{hours}
 zh	extend.here	延长{hours}|{more}
 zh	until	{target}延长到{time}
@@ -124,6 +129,7 @@ zh	ask.allow	是否允许 {cat}{where}？之后智能体运行这类命令时不
 zh	ask.deny	是否禁止 {cat}{where}？之后智能体运行这类命令时会被阻止。（{rule}：{old} → {new}）
 zh	ask.set	是否把 {rule} 从 {old} 改为 {new}{where}？智能体从下一条命令起遵守它。
 zh	ask.extend	是否把班次 {shift} 的结束时间从 {old} 推迟到 {new}？之后智能体会一直工作到新的时间。
+zh	ask.apply	是否把配置 {rule} 应用到班次 {shift}？智能体从下一条命令起遵守它。
 zh	ask.built-in	Nightshift 的默认值
 zh	answer	请回答“是”或“不”。
 ja	close	~(お願いします|ありがとう)
@@ -145,6 +151,7 @@ ja	midnight	深夜0時|午前0時
 ja	allow	{scope}{cat}を(許可|有効に)して[ください]
 ja	deny	{scope}{cat}を(禁止|無効に)して[ください]
 ja	set	{scope}{rule}を{value}に[設定|変更]して[ください]
+ja	apply	{scope}プロファイル{value}を適用して[ください]
 ja	extend	{target}({hours}|{more})(延長して|延ばして)[ください]
 ja	extend.here	({hours}|{more})(延長して|延ばして)[ください]
 ja	until	{target}{time}まで(延長して|延ばして)[ください]
@@ -160,6 +167,7 @@ ja	ask.allow	{cat} を許可しますか{where}？エージェントはこの種
 ja	ask.deny	{cat} を禁止しますか{where}？エージェントがこの種のコマンドを実行すると止められるようになります。（{rule}: {old} → {new}）
 ja	ask.set	{rule} を {old} から {new} に変更しますか{where}？エージェントは次のコマンドから従います。
 ja	ask.extend	シフト {shift} の終了を {old} から {new} に延ばしますか？エージェントは新しい時刻まで作業を続けます。
+ja	ask.apply	プロファイル {rule} をシフト {shift} に適用しますか？エージェントは次のコマンドから従います。
 ja	ask.built-in	Nightshift の既定値
 ja	answer	「はい」か「いいえ」で答えてください。
 hi	open	कृपया_
@@ -183,6 +191,7 @@ hi	grow	बढ़ाओ|बढ़ाएं|बढ़ा दो|बढ़ा द�
 hi	allow	{scope}{cat}_(की|को|के लिए)_अनुमति_(दो|दें|दीजिए|दे दो|दे दें)
 hi	deny	{scope}{cat}_[को_](रोको|रोकें|रोक दो|रोक दें|बंद करो|बंद करें)
 hi	set	{scope}{rule}_को_{value}_(पर सेट करो|पर सेट करें|कर दो|कर दें)
+hi	apply	{scope}प्रोफ़ाइल_{value}_(लागू करो|लागू करें|लगा दो|लगा दें)
 hi	extend	{target}({hours}|{more})_[के लिए_]{grow}
 hi	extend.here	({hours}|{more})_[के लिए_]{grow}|{more}
 hi	until	{target}{time}_तक_{grow}
@@ -198,6 +207,7 @@ hi	ask.allow	क्या {where} {cat} की अनुमति दूँ? त
 hi	ask.deny	क्या {where} {cat} को रोक दूँ? तब एजेंट ऐसी कमांड चलाने पर रोके जाएँगे। ({rule}: {old} → {new})
 hi	ask.set	क्या {where} {rule} को {old} से बदलकर {new} कर दूँ? एजेंट इसे अगली कमांड से मानेंगे।
 hi	ask.extend	क्या शिफ़्ट {shift} का अंत {old} से बढ़ाकर {new} कर दूँ? तब एजेंट नए समय तक काम करते रहेंगे।
+hi	ask.apply	क्या प्रोफ़ाइल {rule} को शिफ़्ट {shift} पर लागू कर दूँ? एजेंट इसे अगली कमांड से मानेंगे।
 hi	ask.built-in	Nightshift का डिफ़ॉल्ट
 hi	answer	“हाँ” या “नहीं” में उत्तर दें।
 ru	open	пожалуйста~
@@ -221,6 +231,7 @@ ru	midnight	полуночи
 ru	allow	(разреши|разрешите|включи|включите)_{cat}{scope}
 ru	deny	(запрети|запретите|заблокируй|заблокируйте|отключи|отключите)_{cat}{scope}
 ru	set	(установи|установите|измени|измените)_{rule}_(в|на)_{value}{scope}
+ru	apply	(примени|примените)_профиль_{value}{scope}
 ru	extend	(продли|продлите){target}_(на|еще на)_{hours}
 ru	extend.here	(продли|продлите)_(на|еще на)_{hours}|[добавь_|добавьте_]{more}|(добавь|добавьте)_{hours}
 ru	until	(продли|продлите){target}_до_{time}
@@ -236,5 +247,6 @@ ru	ask.allow	Разрешить {cat} {where}? Тогда агенты смог�
 ru	ask.deny	Запретить {cat} {where}? Тогда такие команды агентов будут блокироваться. ({rule}: {old} → {new})
 ru	ask.set	Изменить {rule} с {old} на {new} {where}? Агенты учтут это со следующей команды.
 ru	ask.extend	Перенести конец смены {shift} с {old} на {new}? Тогда агенты продолжат работу до нового времени.
+ru	ask.apply	Применить профиль {rule} к смене {shift}? Агенты учтут это со следующей команды.
 ru	ask.built-in	«значение Nightshift по умолчанию»
 ru	answer	Ответьте «да» или «нет».

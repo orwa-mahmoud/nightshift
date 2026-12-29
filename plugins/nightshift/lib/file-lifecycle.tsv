@@ -66,6 +66,7 @@ keep	historical	model	filed with the shift by Archive	-	kept
 lease	operational	core	removed when the shift ends	session	kept
 lease-lock	temporary	core	released when its holder exits	-	holder-exited
 list-seen	temporary	core	the shift ends	punch-list	shift-ended
+list-start	historical	core	filed with the shift by Archive	punch-list	kept
 lock	temporary	core	released when its holder exits	-	holder-exited
 member-settings	operational	core	the shift ends	settings	kept
 messages	historical	model	filed with the shift by Archive	-	kept
@@ -89,6 +90,8 @@ plan-identity	historical	core	moves with the plan into its shift	-	kept
 plan-items	personal	owner	the plan's own folder	-	kept
 plan-list	personal	owner	the plan's own folder	-	kept
 plan-page	derived	core	rewritten with the plan's items	plan-list plan-items	kept
+plan-profile	historical	core	moves with the plan into its shift	-	kept
+plan-profile-applied	historical	core	moves with the plan into its shift	plan-profile	kept
 plan-record	historical	core	filed with the plan	-	kept
 plan-records	historical	core	kept with the plans	-	kept
 plan-rules	personal	owner	moves with the plan into its shift	-	kept
@@ -123,6 +126,9 @@ session	operational	core	removed when the shift ends	-	kept
 session-end	temporary	core	the next session starts	-	shift-ended
 session-worktrees	operational	core	filed with the shift by Archive	-	kept
 settings	personal	owner	the owner's own folder	-	kept
+settings-in-force	operational	core	filed with the shift by Archive	rules	kept
+settings-in-force-receipt	operational	core	filed with the shift by Archive	settings-in-force	kept
+settings-in-force-report	operational	core	filed with the shift by Archive	settings-in-force	kept
 shift-branch	operational	core	the shift is filed	-	kept
 shift-defaults	personal	owner	the owner's own file	-	kept
 shift-defaults-backup	temporary	core	the defaults write succeeds	shift-defaults	kept
@@ -136,9 +142,12 @@ shift-items	historical	owner	filed with the shift by Archive	-	kept
 shift-page	derived	core	rebuilt by ns pages	punch-list shift-items receipts	kept
 shift-plan-record	historical	core	filed with the shift by Archive	-	kept
 shift-policy	operational	core	filed with the shift by Archive	rules shift-defaults	kept
+shift-profile	historical	core	filed with the shift by Archive	-	kept
+shift-profile-applied	historical	core	filed with the shift by Archive	shift-profile	kept
 shift-threads	historical	model	filed with the shift by Archive	-	kept
 shift-worktree	operational	core	the worktree is released	-	kept
 shifts	historical	core	each shift's folder is filed by Archive	-	kept
+sign-asks	temporary	core	half an hour after the shown act	-	kept
 snag-log	historical	model	filed with the shift by Archive	snags	kept
 snags	historical	model	filed with the shift by Archive	-	kept
 stall	temporary	core	the shift works again or ends	-	shift-ended

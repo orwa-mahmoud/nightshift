@@ -33,6 +33,9 @@ static ITEMS_HEADING: LazyLock<Regex> =
 /// An item's own `- Priority: High` line, which it keeps from the draft it came from.
 static PRIORITY_LINE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^\s+- Priority:\s*(.+)$").expect("compiles"));
+/// An item's own `- Receipt: <key>` line, the receipts catalog entry it is written up with.
+static RECEIPT_LINE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^\s+- Receipt:\s*(.+)$").expect("compiles"));
 static FIELD: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^([A-Za-z][A-Za-z-]*):(.*)$").expect("compiles"));
 static ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-z0-9]+$").expect("compiles"));
@@ -65,6 +68,8 @@ pub struct PlanItem {
     pub roles: Roles,
     /// Its priority as its own line says it; empty when it names none.
     pub priority: String,
+    /// The key of the receipt its own line names; empty when it names none.
+    pub receipt: String,
     /// The competition it asks for; `None` for an item built once.
     pub competition: Option<crate::competition::Plan>,
     /// The lines under its item line, as written.
@@ -76,6 +81,15 @@ impl fmt::Display for PlanItem {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let place = self.number.to_string();
         f.write_str(&titled(self.id.as_deref().unwrap_or(&place), &self.title))
+    }
+}
+
+impl PlanItem {
+    /// Whether it is still work to do: its box is open and nobody closed it.
+    #[must_use]
+    pub fn is_open_work(&self) -> bool {
+        let body: Vec<&str> = self.body.iter().map(String::as_str).collect();
+        self.state == ItemState::Open && crate::item_closing::in_body(&body).is_none()
     }
 }
 
@@ -111,10 +125,13 @@ impl Roles {
 #[must_use]
 pub fn names_workers(markdown: &str) -> bool {
     let plan = plan("", markdown, None);
-    plan.items
-        .iter()
-        .filter(|item| item.state == ItemState::Open)
-        .any(|item| plan.roles.name_someone() || item.roles.name_someone())
+    let listed = crate::punch::items(markdown);
+    plan.items.iter().enumerate().any(|(nth, item)| {
+        listed
+            .get(nth)
+            .is_some_and(|one| crate::punch::item_is_open_work(markdown, nth, one))
+            && (plan.roles.name_someone() || item.roles.name_someone())
+    })
 }
 
 fn any(_: &str) -> bool {
@@ -303,6 +320,7 @@ fn plan_items(lines: &[String]) -> Vec<PlanItem> {
                 state,
                 roles: Roles::default(),
                 priority: String::new(),
+                receipt: String::new(),
                 competition: None,
                 body: Vec::new(),
             });
@@ -312,6 +330,13 @@ fn plan_items(lines: &[String]) -> Vec<PlanItem> {
             apply_field(&mut item.roles, &ITEM_FIELD, line);
             if let Some(said) = PRIORITY_LINE.captures(line) {
                 said[1].trim().clone_into(&mut item.priority);
+            }
+            // Two lines count as the first, as an agent is told it at the item's start.
+            if let Some(said) = RECEIPT_LINE
+                .captures(line)
+                .filter(|_| item.receipt.is_empty())
+            {
+                said[1].trim().clone_into(&mut item.receipt);
             }
             body.push(line);
         }
@@ -383,6 +408,16 @@ pub struct Decision {
     /// The keys of its tags.
     pub tags: Vec<String>,
     pub shift_stands: ShiftStands,
+    /// Who decided; empty on a record from before this was kept.
+    pub decided_by: String,
+    /// How it was decided; empty when the record does not say.
+    pub how: String,
+    /// The agent that wrote the record; empty when none is named.
+    pub recorded_by: String,
+    /// The person a recorded decision was written down for; empty otherwise.
+    pub for_person: String,
+    /// The person who approved a decision an agent made; empty until they do.
+    pub confirmed_by: String,
 }
 
 /// How a decision came to be a record.
@@ -511,6 +546,11 @@ pub fn decision(path: &str, markdown: &str) -> Option<Decision> {
         priority: field(crate::decision::PRIORITY),
         tags: crate::decision::tags_of(&field(crate::decision::TAGS)),
         shift_stands: ShiftStands::Open,
+        decided_by: field(crate::decision::DECIDED_BY),
+        how: field(crate::decision::HOW),
+        recorded_by: field(crate::decision::RECORDED_BY),
+        for_person: field(crate::decision::FOR),
+        confirmed_by: field(crate::decision::CONFIRMED_BY),
         id,
         kind,
     })
@@ -735,6 +775,25 @@ mod tests {
         );
         assert_eq!(linked_receipt(&d, &by_day, &[]), None);
         assert_eq!(receipt_item_id("01-x-cc33.md").as_deref(), Some("cc33"));
+        let older = decision(
+            "inbox/decisions/keep-the-name-k7qm.md",
+            "---\nkind: decision\nrun: live\nstatus: open\n---\n# Keep the name\n",
+        )
+        .unwrap();
+        assert_eq!(older.decided_by, "");
+        let named = decision(
+            "inbox/decisions/keep-the-name-k7qm.md",
+            "---\nkind: decision\nstatus: open\ndecided-by: agent\nhow: nobody-asked\nrecorded-by: Claude Code (Opus 5.6)\n---\n# Keep the name\n",
+        )
+        .unwrap();
+        assert_eq!(
+            (
+                named.decided_by.as_str(),
+                named.how.as_str(),
+                named.recorded_by.as_str()
+            ),
+            ("agent", "nobody-asked", "Claude Code (Opus 5.6)")
+        );
     }
 
     #[test]

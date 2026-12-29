@@ -14,9 +14,13 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
+use nightshift_domain::gates;
 use nightshift_domain::line_ends::without_mark;
 use nightshift_domain::plan;
+use nightshift_domain::plan_edit::{self, NO_GATES};
+use nightshift_domain::punch;
 use nightshift_domain::shift_choices::{Choices, Setting};
+use nightshift_domain::team::Team;
 
 use crate::project::site::Site;
 use crate::project::state_dir::is_plain_file;
@@ -316,11 +320,70 @@ pub fn record_picks(
     write_rules(&file, &rules).map_err(|e| format!("{} was not written: {e}", file.display()))
 }
 
-/// Gives the plan `key` the profile `profile`, or with `None` takes its own away so the project's
-/// answers again. The entries it already took stay: its text was made from them.
+/// Why a plan edit was refused, in words a person reads.
+fn edit_said(why: nightshift_domain::plan_edit::Refused) -> String {
+    match why {
+        nightshift_domain::plan_edit::Refused::Invalid(said) => said,
+        nightshift_domain::plan_edit::Refused::NoItem => "the plan has no such item".to_owned(),
+    }
+}
+
+/// The plan `text` with the skills and the review its profile holds, and with `asked` skills after
+/// those. A skill already on the plan stays once. A `Review:` line already there stays.
 ///
 /// # Errors
-/// The profile is not in the catalog, or the plan's rules file cannot be read or written.
+/// The plan's text cannot take the line.
+pub(crate) fn with_profile(
+    text: &str,
+    profile: Option<&nightshift_domain::profile::Profile>,
+    asked: &[nightshift_domain::assignment::Switch],
+) -> Result<String, String> {
+    let existing = nightshift_domain::team::Team::of(text)
+        .coordinator
+        .map_or_default(|c| c.skills);
+    let from_profile = profile.map_or_default(|p| p.skills.clone());
+    let skills = nightshift_domain::assignment::once(
+        existing
+            .into_iter()
+            .chain(from_profile)
+            .chain(asked.iter().cloned()),
+    );
+    let mut text = if skills.is_empty() {
+        text.to_owned()
+    } else {
+        nightshift_domain::team::with_skills(text, &skills).map_err(edit_said)?
+    };
+    if let Some(reviewer) = profile
+        .and_then(|p| p.review.as_ref())
+        .and_then(|r| r.reviewer.as_deref())
+    {
+        if nightshift_domain::plan_records::plan("", &text, None)
+            .roles
+            .review
+            .is_none()
+        {
+            text = nightshift_domain::plan_edit::apply(
+                &text,
+                &nightshift_domain::plan_edit::Edit::Roles {
+                    set: vec![(
+                        nightshift_domain::worker_seats::Role::Review,
+                        reviewer.to_owned(),
+                    )],
+                },
+            )
+            .map_err(edit_said)?;
+        }
+    }
+    Ok(text)
+}
+
+/// Gives the plan `key` the profile `profile`, or with `None` takes its own away so the project's
+/// answers again. The entries it already took stay: its text was made from them. A profile chosen
+/// puts its skills on the Coordinator's line by [`with_profile`]; skills the plan already names
+/// stay, one switched off by hand stays off, and choosing another profile does not take skills off.
+///
+/// # Errors
+/// The profile is not in the catalog, or the plan's rules file or list cannot be read or written.
 pub fn choose_profile(site: &Site, key: &str, profile: Option<&str>) -> Result<(), String> {
     if let Some(profile) = profile {
         crate::rules::profile::read(site, profile)?;
@@ -347,7 +410,39 @@ pub fn choose_profile(site: &Site, key: &str, profile: Option<&str>) -> Result<(
             }
         }
     }
-    write_rules(&file, &rules).map_err(|e| format!("{} was not written: {e}", file.display()))
+    write_rules(&file, &rules).map_err(|e| format!("{} was not written: {e}", file.display()))?;
+    let folder = file
+        .parent()
+        .ok_or("this layout keeps no rules beside a plan")?;
+    crate::rules::profile::keep_choice(site, folder, profile)?;
+    if profile.is_some() {
+        take_profile_skills(site, key)?;
+    }
+    Ok(())
+}
+
+/// The plan `key` with the skills and the review its profile in force holds, when it has one.
+///
+/// # Errors
+/// The plan is not there, its profile cannot be read, or its list cannot be read or written.
+fn take_profile_skills(site: &Site, key: &str) -> Result<(), String> {
+    let plan = crate::planning::plans::named(site, key)?;
+    let profile = crate::rules::profile::in_force(site, Some(&plan.key))?;
+    let Some((_, profile)) = profile else {
+        return Ok(());
+    };
+    let list = plan.list(site);
+    let _held = site
+        .hold(crate::system::lock::SHORT_WAIT)
+        .ok_or("another writer holds the site lock; run this again")?;
+    let text = crate::shift::punch_file::read(&list)
+        .map_err(|e| format!("{} could not be read: {e}", list.display()))?;
+    let next = with_profile(&text, Some(&profile), &[])?;
+    if next == text {
+        return Ok(());
+    }
+    crate::shift::punch_file::change(&list, &text, &next)
+        .map_err(|e| format!("{} was not written: {e}", list.display()))
 }
 
 /// The profile the plan `key` chose for itself; `None` when it follows the project's.
@@ -355,4 +450,255 @@ pub fn choose_profile(site: &Site, key: &str, profile: Option<&str>) -> Result<(
 pub fn profile(site: &Site, key: &str) -> Option<String> {
     let (_, rules) = plan_rules(site, key).ok()?;
     crate::rules::profile::named_in(&rules)
+}
+
+/// The names of the plan parts that differ from what the last copy of the profile brought:
+/// `gates`, `skills` and `planContract`.
+#[must_use]
+pub fn parts_kept(site: &Site, key: &str, last_copied: &str) -> Vec<String> {
+    let Ok(plan) = crate::planning::plans::named(site, key) else {
+        return Vec::new();
+    };
+    let Ok(text) = crate::shift::punch_file::read(&plan.list(site)) else {
+        return Vec::new();
+    };
+    let last = nightshift_domain::profile::read(last_copied);
+    let mut kept = Vec::new();
+    if !gates::same_block(&text, &brought_gates(site, &last, &text)) {
+        kept.push("gates".to_owned());
+    }
+    let skills = Team::of(&text).coordinator.map_or_default(|c| c.skills);
+    if skills != last.skills {
+        kept.push("skills".to_owned());
+    }
+    if let Ok((_, brought)) = contract(site, last.pick(catalog::PLAN_CONTRACTS)) {
+        if contract_differs(&text, &brought) {
+            kept.push("planContract".to_owned());
+        }
+    }
+    kept
+}
+
+/// Brings the profile in force's gates, skills and contract into the plan `key`, for each part
+/// `kept` does not name. The same functions that wrote them when the plan was made.
+///
+/// # Errors
+/// The plan, its profile, its list or its rules cannot be read or written.
+pub fn bring_profile_parts(
+    site: &Site,
+    key: &str,
+    last_copied: &str,
+    kept: &[String],
+) -> Result<(), String> {
+    let last = nightshift_domain::profile::read(last_copied);
+    if !kept.iter().any(|name| name == "gates") {
+        bring_gates(site, key, &last)?;
+    }
+    if !kept.iter().any(|name| name == "skills") {
+        bring_skills(site, key)?;
+    }
+    if !kept.iter().any(|name| name == "planContract") {
+        bring_contract(site, key, &last)?;
+    }
+    Ok(())
+}
+
+fn brought_gates(site: &Site, profile: &nightshift_domain::profile::Profile, text: &str) -> String {
+    crate::rules::profile::with_gates(site, Some(profile), &cleared_gates(text))
+}
+
+fn cleared_gates(text: &str) -> String {
+    let block = punch::gates_block(text);
+    if block.is_empty() {
+        return text.to_owned();
+    }
+    let none = format!("## Gates\n\n{NO_GATES}\n");
+    text.replacen(&block, &none, 1)
+}
+
+fn bring_gates(
+    site: &Site,
+    key: &str,
+    last: &nightshift_domain::profile::Profile,
+) -> Result<(), String> {
+    let plan = crate::planning::plans::named(site, key)?;
+    let file = plan.list(site);
+    let _held = site
+        .hold(crate::system::lock::SHORT_WAIT)
+        .ok_or("another writer holds the site lock; run this again")?;
+    let text = crate::shift::punch_file::read(&file)
+        .map_err(|e| format!("{} could not be read: {e}", file.display()))?;
+    if !gates::same_block(&text, &brought_gates(site, last, &text)) {
+        return Ok(());
+    }
+    let cleared = cleared_gates(&text);
+    let profile = crate::rules::profile::in_force(site, Some(&plan.key))?;
+    let Some((_, profile)) = profile else {
+        return Ok(());
+    };
+    let next = crate::rules::profile::with_gates(site, Some(&profile), &cleared);
+    if next == text {
+        return Ok(());
+    }
+    crate::shift::punch_file::change(&file, &text, &next)
+        .map_err(|e| format!("{} was not written: {e}", file.display()))
+}
+
+fn bring_skills(site: &Site, key: &str) -> Result<(), String> {
+    let plan = crate::planning::plans::named(site, key)?;
+    let profile = crate::rules::profile::in_force(site, Some(&plan.key))?;
+    let Some((_, profile)) = profile else {
+        return Ok(());
+    };
+    let list = plan.list(site);
+    let _held = site
+        .hold(crate::system::lock::SHORT_WAIT)
+        .ok_or("another writer holds the site lock; run this again")?;
+    let text = crate::shift::punch_file::read(&list)
+        .map_err(|e| format!("{} could not be read: {e}", list.display()))?;
+    let current = Team::of(&text).coordinator.map_or_default(|c| c.skills);
+    if current == profile.skills {
+        return Ok(());
+    }
+    let next = nightshift_domain::team::with_skills(&text, &profile.skills).map_err(edit_said)?;
+    if next == text {
+        return Ok(());
+    }
+    crate::shift::punch_file::change(&list, &text, &next)
+        .map_err(|e| format!("{} was not written: {e}", list.display()))
+}
+
+fn bring_contract(
+    site: &Site,
+    key: &str,
+    last: &nightshift_domain::profile::Profile,
+) -> Result<(), String> {
+    let plan = crate::planning::plans::named(site, key)?;
+    let file = plan.list(site);
+    let _held = site
+        .hold(crate::system::lock::SHORT_WAIT)
+        .ok_or("another writer holds the site lock; run this again")?;
+    let text = crate::shift::punch_file::read(&file)
+        .map_err(|e| format!("{} could not be read: {e}", file.display()))?;
+    let (_, brought) = contract(site, last.pick(catalog::PLAN_CONTRACTS))?;
+    if contract_differs(&text, &brought) {
+        return Ok(());
+    }
+    let profile = crate::rules::profile::in_force(site, Some(&plan.key))?;
+    let asked = profile
+        .as_ref()
+        .and_then(|(_, p)| p.pick(catalog::PLAN_CONTRACTS));
+    let (picked, next_contract) = contract(site, asked)?;
+    let next = replaced_contract(&text, &next_contract);
+    if next != text {
+        crate::shift::punch_file::change(&file, &text, &next)
+            .map_err(|e| format!("{} was not written: {e}", file.display()))?;
+    }
+    record_picks(site, key, Some(&picked), None, None)
+}
+
+fn contract_differs(plan: &str, brought: &str) -> bool {
+    let wanted = catalog_sections(brought);
+    let held = catalog_sections(plan);
+    if wanted != held {
+        return true;
+    }
+    wanted
+        .iter()
+        .any(|name| plan_edit::section_text(plan, name) != plan_edit::section_text(brought, name))
+}
+
+fn catalog_sections(text: &str) -> Vec<String> {
+    plan_edit::section_names(text)
+        .into_iter()
+        .filter(|name| {
+            !name.eq_ignore_ascii_case(nightshift_domain::shift_choices::HEADING)
+                && !name.eq_ignore_ascii_case(plan_edit::GATES)
+                && !name.eq_ignore_ascii_case("Run")
+        })
+        .collect()
+}
+
+fn replaced_contract(plan: &str, contract: &str) -> String {
+    let title = plan.lines().next().unwrap_or_default();
+    let opening = plan_edit::opening_text(plan);
+    let shift = plan_edit::section_text(plan, nightshift_domain::shift_choices::HEADING);
+    let gates = punch::gates_block(plan);
+    let items = plan
+        .find("\n## Items")
+        .map_or("## Items\n", |at| &plan[at + 1..]);
+    let mut head = format!("{title}\n");
+    if !opening.is_empty() {
+        head.push('\n');
+        head.push_str(&opening);
+        head.push('\n');
+    }
+    let mut next = plan::with_contract(&head, contract);
+    if let Some(shift) = shift {
+        next.push_str("\n## ");
+        next.push_str(nightshift_domain::shift_choices::HEADING);
+        next.push_str("\n\n");
+        next.push_str(shift.trim());
+        next.push('\n');
+    }
+    if !gates.is_empty() {
+        next.push('\n');
+        next.push_str(&gates);
+    }
+    next.push('\n');
+    next.push_str(items);
+    if !next.ends_with('\n') {
+        next.push('\n');
+    }
+    next
+}
+
+/// The plan `key` with the checks its profile in force picks, when the plan has none of its own.
+///
+/// # Errors
+/// The plan is not there, its profile cannot be read, or its list cannot be read or written.
+pub fn take_profile_gates(site: &Site, key: &str) -> Result<(), String> {
+    let plan = crate::planning::plans::named(site, key)?;
+    let profile = crate::rules::profile::in_force(site, Some(&plan.key))?;
+    let Some((_, profile)) = profile else {
+        return Ok(());
+    };
+    let list = plan.list(site);
+    let _held = site
+        .hold(crate::system::lock::SHORT_WAIT)
+        .ok_or("another writer holds the site lock; run this again")?;
+    let text = crate::shift::punch_file::read(&list)
+        .map_err(|e| format!("{} could not be read: {e}", list.display()))?;
+    let next = crate::rules::profile::with_gates(site, Some(&profile), &text);
+    if next == text {
+        return Ok(());
+    }
+    crate::shift::punch_file::change(&list, &text, &next)
+        .map_err(|e| format!("{} was not written: {e}", list.display()))
+}
+
+/// Gives the plan `key` the evidence check `check` (`off`, `report` or `block`) when its own rules
+/// do not already say. A check already there stays.
+///
+/// # Errors
+/// The plan's rules file cannot be read or written.
+pub fn record_evidence_check(site: &Site, key: &str, check: &str) -> Result<(), String> {
+    let (file, mut rules) = plan_rules(site, key)?;
+    let receipts = rules
+        .entry("receipts")
+        .or_insert_with(|| Value::Object(Map::new()));
+    let Some(receipts) = receipts.as_object_mut() else {
+        return Err(format!("{} is not a JSON object", file.display()));
+    };
+    let evidence = receipts
+        .entry("evidence")
+        .or_insert_with(|| Value::Object(Map::new()));
+    let Some(evidence) = evidence.as_object_mut() else {
+        return Err(format!("{} is not a JSON object", file.display()));
+    };
+    if evidence.get("check").is_some() {
+        return Ok(());
+    }
+    evidence.insert("check".to_owned(), Value::String(check.to_owned()));
+    write_rules(&file, &rules).map_err(|e| format!("{} was not written: {e}", file.display()))
 }

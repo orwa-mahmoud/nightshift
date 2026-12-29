@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::attestation::{Current, Signed};
 use nightshift_domain::events::{merge, Event, Kind, Merged};
-use nightshift_domain::roster::{HandTrust, KeyKind, Line};
+use nightshift_domain::roster::{HandTrust, KeyKind, Line, Op};
 use serde_json::{json, Value};
 
 use crate::project::scratch::Scratch;
@@ -339,10 +339,25 @@ pub fn verify(
     Ok(out.status.success())
 }
 
-/// The person's own trust store: the fingerprints they compared by hand.
+/// The first key a computer saw for a person, kept beside the hand trust.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SeenKey {
+    pub person: String,
+    /// Empty when two keys of that name were first seen together.
+    pub key_id: String,
+    pub fingerprint: String,
+    /// The UTC moment the computer first saw the person.
+    pub seen_at: String,
+    /// The Git author who brought the key in; empty when Git does not say.
+    pub brought_by: String,
+}
+
+/// The person's own trust store: the fingerprints they compared by hand, and the first key
+/// the computer saw for each person.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TrustStore {
     pub keys: Vec<HandTrust>,
+    pub seen: Vec<SeenKey>,
 }
 
 fn trust_file(vault: &Vault) -> PathBuf {
@@ -367,7 +382,20 @@ pub fn trust_store(vault: &Vault) -> Result<TrustStore, String> {
             })
             .collect()
     });
-    Ok(TrustStore { keys })
+    let seen = v["seen"].as_array().map_or_else(Vec::new, |all| {
+        all.iter()
+            .filter_map(|k| {
+                Some(SeenKey {
+                    person: k["person"].as_str()?.to_owned(),
+                    key_id: k["keyId"].as_str().unwrap_or_default().to_owned(),
+                    fingerprint: k["fingerprint"].as_str().unwrap_or_default().to_owned(),
+                    seen_at: k["seenAt"].as_str()?.to_owned(),
+                    brought_by: k["broughtBy"].as_str().unwrap_or_default().to_owned(),
+                })
+            })
+            .collect()
+    });
+    Ok(TrustStore { keys, seen })
 }
 
 /// The name a version without the person's own setting kept in the trust store of the user folder
@@ -390,6 +418,10 @@ pub fn save_trust(vault: &Vault, store: &TrustStore) -> Result<(), String> {
     let file = trust_file(vault);
     let v = json!({
         "keys": store.keys.iter().map(|k| json!({ "keyId": k.key_id, "fingerprint": k.fingerprint })).collect::<Vec<_>>(),
+        "seen": store.seen.iter().map(|k| json!({
+            "person": k.person, "keyId": k.key_id, "fingerprint": k.fingerprint,
+            "seenAt": k.seen_at, "broughtBy": k.brought_by,
+        })).collect::<Vec<_>>(),
     });
     fs::create_dir_all(&vault.folder)
         .and_then(|()| {
@@ -571,6 +603,8 @@ enum Found {
     Missing,
     Plan(PathBuf),
     File(PathBuf),
+    /// A decision: the question as it stands, without the answer written under it.
+    Decision(PathBuf),
 }
 
 /// Every record a target can name in one project, with the filed shifts read once, when first needed.
@@ -627,12 +661,40 @@ impl<'a> Targets<'a> {
     }
 }
 
+/// The punch list of the live shift started from the plan `name`, when that plan no longer waits.
+fn started_plan(site: &Site, name: &str) -> Option<PathBuf> {
+    nightshift_domain::layout::shifts(site.state())
+        .into_iter()
+        .find_map(|shift| {
+            crate::planning::plans::of_shift(site, &shift)
+                .filter(|id| id.left(name) || (id.folders.is_empty() && shift == name))?;
+            site.for_shift(&shift)
+                .path("punch-list")
+                .filter(|p| p.holds_file())
+        })
+}
+
+/// The question a decision file asks, without the answer written under it.
+fn decision_question(path: &Path) -> Option<String> {
+    let text = fs::read_to_string(path).ok()?;
+    let body = nightshift_domain::record::body(&text);
+    let asked = body
+        .split(nightshift_domain::decision::ANSWER_HEADING)
+        .next()
+        .unwrap_or(&body);
+    Some(format!(
+        "{}\n{asked}",
+        nightshift_domain::decision::title(&text)
+    ))
+}
+
 fn record_of(site: &Site, target: &str) -> Found {
     let Some((kind, id)) = target.split_once(':') else {
         return Found::NotARecord;
     };
     let found = match kind {
         "plan" => crate::planning::plans::list_of(site, id)
+            .or_else(|| started_plan(site, id))
             .or_else(|| {
                 site.for_shift(id)
                     .path("punch-list")
@@ -651,6 +713,7 @@ fn record_of(site: &Site, target: &str) -> Found {
                 .filter(|p| p.holds_file())
                 .map(Found::File)
         }
+        "decision" => crate::record::decisions::of_id(site, id).map(Found::Decision),
         _ => return Found::NotARecord,
     };
     found.unwrap_or(Found::Missing)
@@ -668,7 +731,7 @@ pub enum Revision {
 }
 
 /// The revision the record `target` names is at now: the plan's revision for a plan or one of
-/// its items, a SHA-256 of the file for any other record.
+/// its items, the question of a decision, a SHA-256 of the file for any other record.
 #[must_use]
 pub fn revision_of(site: &Site, target: &str) -> Revision {
     let read = match record_of(site, target) {
@@ -680,6 +743,9 @@ pub fn revision_of(site: &Site, target: &str) -> Revision {
         Found::File(p) => fs::read(p)
             .ok()
             .map(|b| nightshift_domain::digest::sha256_hex(&b)),
+        Found::Decision(p) => {
+            decision_question(&p).map(|q| nightshift_domain::digest::sha256_hex(q.as_bytes()))
+        }
     };
     read.map_or(Revision::Missing, Revision::At)
 }
@@ -706,10 +772,13 @@ fn pull_request(subject: &str) -> Option<String> {
         .and_then(|at| number(&subject[at + 2..]))
 }
 
-/// The commit that first added each action line of the stream `rel`, when the state folder is in
-/// a Git repository; empty when it is not, or the stream is not committed.
-#[must_use]
-pub fn introduced(site: &Site, rel: &str) -> BTreeMap<String, Introduced> {
+/// The commit that first added each id a stream line names, when the state folder is in a Git
+/// repository; empty when it is not, or the stream is not committed.
+fn first_commits(
+    site: &Site,
+    rel: &str,
+    id_of: impl Fn(&str) -> Option<String>,
+) -> BTreeMap<String, Introduced> {
     let file = site.state().root().join(rel);
     let Some(dir) = file.parent() else {
         return BTreeMap::new();
@@ -756,12 +825,44 @@ pub fn introduced(site: &Site, rel: &str) -> BTreeMap<String, Introduced> {
                 pull_request: pull_request(subject),
             });
         } else if let (Some(added), Some(found)) = (line.strip_prefix('+'), &at) {
-            if let Some(e) = Event::parse(added) {
-                out.entry(e.id).or_insert_with(|| found.clone());
+            if let Some(id) = id_of(added) {
+                out.entry(id).or_insert_with(|| found.clone());
             }
         }
     }
     out
+}
+
+/// The commit that first added each action line of the stream `rel`, when the state folder is in
+/// a Git repository; empty when it is not, or the stream is not committed.
+#[must_use]
+pub fn introduced(site: &Site, rel: &str) -> BTreeMap<String, Introduced> {
+    first_commits(site, rel, |added| Event::parse(added).map(|e| e.id))
+}
+
+/// Who brought `key_id` into the roster through Git; `None` when Git does not say.
+#[must_use]
+pub fn brought_by(site: &Site, key_id: &str) -> Option<String> {
+    let dir = site.path(ROSTER_KEY)?;
+    for (rel, text) in streams_in(site, &dir).ok()? {
+        let holds = text.lines().any(|l| {
+            Line::parse(l)
+                .is_ok_and(|line| line.entry.op == Op::Register && line.entry.key_id == key_id)
+        });
+        if !holds {
+            continue;
+        }
+        return first_commits(site, &rel, |added| {
+            Line::parse(added)
+                .ok()
+                .filter(|l| l.entry.op == Op::Register)
+                .map(|l| l.entry.key_id)
+        })
+        .get(key_id)
+        .map(|i| i.author.clone())
+        .filter(|author| !author.is_empty());
+    }
+    None
 }
 
 /// The key of every action Nightshift records that can be signed.
@@ -781,9 +882,11 @@ pub struct SigningRules {
     pub require: Vec<String>,
     /// Warn when an action is recorded unsigned.
     pub warn: bool,
+    /// Trust only keys the person compared by hand.
+    pub confirmed_only: bool,
 }
 
-/// The rules' `signing` block; nothing required and no warning when it is absent.
+/// The rules' `signing` block; absent means nothing required, no warning, and first-seen trust.
 ///
 /// # Errors
 /// The rules cannot be read, or the block is not the accepted shape.
@@ -810,7 +913,20 @@ pub fn signing_rules(site: &Site) -> Result<SigningRules, String> {
             ))
         }
     };
-    Ok(SigningRules { require, warn })
+    let confirmed_only = match rules.get_in("signing", "confirmedOnly").as_deref() {
+        None | Some("false") => false,
+        Some("true") => true,
+        Some(other) => {
+            return Err(format!(
+                "rules signing.confirmedOnly must be true or false, not {other}"
+            ))
+        }
+    };
+    Ok(SigningRules {
+        require,
+        warn,
+        confirmed_only,
+    })
 }
 
 #[cfg(test)]

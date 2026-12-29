@@ -249,6 +249,23 @@ impl HostAdapter for Cursor {
         said::cursor_account(&settings(&cursor_config_dir()?.join("cli-config.json"))?)
     }
 
+    /// The model the shift's Cursor launch record names, else the one its usage names; empty when
+    /// neither names one.
+    fn conversation_model(&self, site: Option<&Site>) -> String {
+        let Some(site) = site else {
+            return String::new();
+        };
+        if let Some(model) = cursor_launch(site)
+            .model
+            .as_deref()
+            .map(nightshift_domain::usage_read::known_model)
+            .filter(|model| !model.is_empty())
+        {
+            return nightshift_domain::model_names::shown(model);
+        }
+        cursor_usage_model(site)
+    }
+
     /// The first Cursor hook freezes the CLI ancestor's `--model`, `--force` and `--trust`; a
     /// non-empty `recovery.cursorFlags` list replaces the two permission flags. A field that
     /// cannot be read is left out, and a later hook changes nothing.
@@ -638,6 +655,32 @@ pub struct CursorLaunch {
     pub model: Option<String>,
     pub force: Option<bool>,
     pub trust: Option<bool>,
+}
+
+/// The one Cursor model the site's usage names; empty when it names none or more than one.
+fn cursor_usage_model(site: &Site) -> String {
+    let Some(totals) = usage::host_totals(site) else {
+        return String::new();
+    };
+    let mut found: Vec<String> = Vec::new();
+    for part in totals.split(';') {
+        let mut seg = part.split('/');
+        let host = seg.next().unwrap_or("");
+        let rest = seg.next().unwrap_or("");
+        let model = rest.split(':').next().unwrap_or("");
+        let model = nightshift_domain::usage_read::known_model(model);
+        if host == "cursor" && !model.is_empty() {
+            let shown = nightshift_domain::model_names::shown(model);
+            if !found.contains(&shown) {
+                found.push(shown);
+            }
+        }
+    }
+    if found.len() == 1 {
+        found.remove(0)
+    } else {
+        String::new()
+    }
 }
 
 /// The shift's Cursor launch record; a model Cursor would not accept reads as named but empty.

@@ -4,11 +4,14 @@
 
 use std::path::Path;
 
-use serde_json::Value;
+use serde_json::{json, Value};
 
+use super::chat::{Chat, ChatError};
 use super::plugin::NoCopy;
 use super::projects::{self, State, Summary};
 use super::verbs::{self, VerbError};
+use nightshift_domain::agent_identity::Seat;
+use nightshift_domain::out_of_git;
 
 /// Why a sharing request was not answered.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -96,6 +99,9 @@ pub fn state(id: &str) -> Result<Value, SharingError> {
 /// # Errors
 /// No such project, a change that does not read, or the verb refused it.
 pub fn change(id: &str, body: &Value) -> Result<Value, SharingError> {
+    if body.get("declineSigning").and_then(Value::as_bool) == Some(true) {
+        return ask(id, "share", &["--offer".to_owned(), "declined".to_owned()]);
+    }
     let set = body
         .get("set")
         .and_then(Value::as_array)
@@ -119,7 +125,8 @@ pub fn change(id: &str, body: &Value) -> Result<Value, SharingError> {
     ask(id, "share", &args)
 }
 
-/// Write the records a `Cleaning` names without what names this computer: a `CleaningAnswer`.
+/// Write the records a `Cleaning` names without what names this computer, and without a password,
+/// key or token: a `CleaningAnswer`.
 ///
 /// # Errors
 /// No such project, a path that is no record, one that is not to be written again, or a record
@@ -169,4 +176,71 @@ pub fn promote(id: &str, body: &Value) -> Result<Value, SharingError> {
 /// No such project, or Git cannot start a repository there.
 pub fn room_history(id: &str) -> Result<Value, SharingError> {
     ask(id, "room", &["--init-git".to_owned()])
+}
+
+fn optional_text(body: &Value, field: &str) -> Result<Option<String>, SharingError> {
+    nightshift_domain::json::optional_text_field(body, field)
+        .map(|text| text.filter(|s| !s.is_empty()))
+        .map_err(|_| SharingError::Invalid(format!("{field} must be text")))
+}
+
+fn chat_failed(e: ChatError) -> SharingError {
+    match e {
+        ChatError::Unknown(_) => SharingError::NotFound,
+        ChatError::Invalid(why) => SharingError::Invalid(why),
+        ChatError::Answering => SharingError::Invalid(
+            "the conversation is answering: wait until it is idle, then try again".into(),
+        ),
+        ChatError::Store(why) => SharingError::Unreadable(why),
+        ChatError::Stale(_) => {
+            SharingError::Unreadable("the conversation's waiting messages changed".into())
+        }
+        ChatError::Refused(_) | ChatError::TooLarge(_) => SharingError::Invalid(
+            "the conversation could not take its first message: try again".into(),
+        ),
+    }
+}
+
+/// Start the conversation that takes the named files out of Git, and answer its id.
+///
+/// # Errors
+/// No such project, the request does not read, the repository cannot be named, or the
+/// conversation cannot start.
+pub fn take_out(chat: &Chat, id: &str, body: &Value) -> Result<Value, SharingError> {
+    let p = project(id)?;
+    let files = text_list(body, "files")?;
+    if files.is_empty() {
+        return Err(SharingError::Invalid(
+            "the request needs the files to take out of Git".into(),
+        ));
+    }
+    let host = body
+        .get("host")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| SharingError::Invalid("host is required".into()))?;
+    let seat = Seat {
+        host: host.to_owned(),
+        connection: optional_text(body, "connection")?,
+        model: optional_text(body, "model")?,
+        effort: optional_text(body, "effort")?,
+    };
+    let title = optional_text(body, "title")?.unwrap_or_else(|| out_of_git::TITLE.to_owned());
+    let asked = optional_text(body, "repository")?;
+    let repo = crate::checkout::out_of_git::repository(
+        Path::new(&p.path),
+        asked.as_deref().map(Path::new),
+    )
+    .map_err(SharingError::Invalid)?;
+    let files = crate::checkout::out_of_git::names_as_git(Path::new(&p.path), Some(&repo), &files)
+        .map_err(SharingError::Invalid)?;
+    let session = chat
+        .start_untrack(&seat, Some(id.to_owned()), &title)
+        .map_err(chat_failed)?;
+    chat.send(
+        &session.id,
+        &out_of_git::request(&files, &repo.display().to_string()),
+    )
+    .map_err(chat_failed)?;
+    Ok(json!({ "sessionId": session.id }))
 }

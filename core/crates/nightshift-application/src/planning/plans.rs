@@ -552,7 +552,7 @@ enum Origin {
         contract: (String, String),
         item_template: Option<String>,
         /// The profile the plan starts from, its own or the project's.
-        profile: Option<nightshift_domain::profile::Profile>,
+        profile: Option<Box<nightshift_domain::profile::Profile>>,
     },
 }
 
@@ -624,16 +624,14 @@ pub fn start_with(site: &Site, source: &Source<'_>, picks: &Picks) -> Result<Sta
     let dir = root.join(&key);
     let text = plan_text(site, &origin, &name, &dir)
         .map_err(|_| refused(1, &format!("could not read the text for {folder}/{key}")))?;
-    let text = if picks.skills.is_empty() {
-        text
-    } else {
-        nightshift_domain::team::with_skills(&text, &picks.skills).map_err(|why| {
-            refused(
-                1,
-                &format!("could not give {folder}/{key} its skills: {why:?}"),
-            )
-        })?
-    };
+    let profile = profile_for_plan(site, picks, &origin)?;
+    let text = crate::planning::plan_choice::with_profile(&text, profile.as_ref(), &picks.skills)
+        .map_err(|why| {
+        refused(
+            1,
+            &format!("could not give {folder}/{key} what its profile holds: {why}"),
+        )
+    })?;
     let came_from = match &origin {
         Origin::List(_, from) => from.clone(),
         Origin::Template { .. } => None,
@@ -661,7 +659,14 @@ pub fn start_with(site: &Site, source: &Source<'_>, picks: &Picks) -> Result<Sta
                 picks.profile.as_deref(),
             )
         }),
-    };
+    }
+    .and_then(|()| {
+        if let Some(profile) = picks.profile.as_deref() {
+            crate::rules::profile::keep_choice(site, &w.dir, Some(profile))?;
+        }
+        Ok(())
+    })
+    .and_then(|()| hold_answers(site, &key, profile.as_ref()));
     if let Err(why) = kept {
         if let Err(e) = fs::remove_dir_all(&w.dir) {
             eprintln!("plan-new: could not remove {}: {e}", w.dir.display());
@@ -731,7 +736,7 @@ fn origin_of(site: &Site, source: &Source<'_>, picks: &Picks) -> Result<(Origin,
                     file: template,
                     contract,
                     item_template,
-                    profile: profile.or_else(|| of_project(site)),
+                    profile: profile.or_else(|| of_project(site)).map(Box::new),
                 },
                 (*name).to_owned(),
             ))
@@ -751,6 +756,80 @@ fn chosen_profile(
         .map(|key| crate::rules::profile::as_chosen(site, key))
         .transpose()
         .map_err(|why| refused(1, &why))
+}
+
+/// The profile in force for the new plan: the one it names, over the project's, else the
+/// project's. `None` when neither chooses one.
+fn profile_for_plan(
+    site: &Site,
+    picks: &Picks,
+    origin: &Origin,
+) -> Result<Option<nightshift_domain::profile::Profile>, Refusal> {
+    if let Origin::Template { profile, .. } = origin {
+        return Ok(profile.as_deref().cloned());
+    }
+    match chosen_profile(site, picks)? {
+        Some(profile) => Ok(Some(profile)),
+        None => Ok(of_project(site)),
+    }
+}
+
+/// Writes the plan-room answers `profile` holds into the plan's discussion, and the evidence check
+/// into its rules. A `Decided:` line already there stays. A discussion the profile does not answer
+/// is not created.
+fn hold_answers(
+    site: &Site,
+    key: &str,
+    profile: Option<&nightshift_domain::profile::Profile>,
+) -> Result<(), String> {
+    let Some(profile) = profile else {
+        return Ok(());
+    };
+    if let Some(check) = profile.evidence.as_ref().and_then(|e| e.check.as_deref()) {
+        crate::planning::plan_choice::record_evidence_check(site, key, check)?;
+    }
+    let decided = profile.decided();
+    if decided.is_empty() {
+        return Ok(());
+    }
+    let file = path_in(site, "plan-discussion", key)
+        .ok_or_else(|| "this layout keeps no discussion beside a plan".to_owned())?;
+    let mut text = match fs::read_to_string(&file) {
+        Ok(text) => text,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            let title = named(site, key)?.title(site);
+            crate::planning::plan_room::discussion_of(&title)
+        }
+        Err(e) => return Err(format!("{} could not be read: {e}", file.display())),
+    };
+    let mut added = false;
+    for line in decided {
+        let topic = line
+            .strip_prefix("Decided: ")
+            .and_then(|rest| rest.split(" — ").next())
+            .unwrap_or(&line);
+        let held = format!("Decided: {topic}");
+        if text.lines().any(|held_line| held_line.contains(&held)) {
+            continue;
+        }
+        if !text.is_empty() && !text.ends_with('\n') {
+            text.push('\n');
+        }
+        if !crate::planning::plan_room::discusses(&text) {
+            text.push_str(&crate::planning::plan_room::open_entry(
+                "What the profile answers",
+            ));
+        }
+        text.push_str("  - ");
+        text.push_str(&line);
+        text.push('\n');
+        added = true;
+    }
+    if added {
+        write::replace(&file, &text)
+            .map_err(|e| format!("{} was not written: {e}", file.display()))?;
+    }
+    Ok(())
 }
 
 /// The project's profile; one that cannot be read is said on stderr.
@@ -784,7 +863,7 @@ fn plan_text(site: &Site, origin: &Origin, name: &str, dir: &Path) -> io::Result
             let home = crate::filing::archive::written_home(site, "plans");
             let records = crate::filing::archive::written_records(site, &home);
             let text = plan::with_contract(&t, &contract.1);
-            let text = crate::rules::profile::with_gates(site, profile.as_ref(), &text);
+            let text = crate::rules::profile::with_gates(site, profile.as_deref(), &text);
             plan::new_from_template(name, &plan::owner_template(&text, &home, &records, None))
         }),
     }
@@ -809,7 +888,14 @@ fn carry_rules(site: &Site, list: &Path, key: &str) -> Result<(), String> {
     let to = crate::planning::plan_choice::rules_file(site, key)
         .ok_or("this layout keeps no rules beside a plan")?;
     crate::planning::plan_choice::write_rules(&to, &rules)
-        .map_err(|e| format!("{} was not written: {e}", to.display()))
+        .map_err(|e| format!("{} was not written: {e}", to.display()))?;
+    let from_dir = from
+        .parent()
+        .ok_or("the shift's rules file has no folder")?;
+    let to_dir = to
+        .parent()
+        .ok_or("this layout keeps no rules beside a plan")?;
+    crate::rules::profile::copy_between(from_dir, to_dir)
 }
 
 /// The plan `w` exists: its open items taken out of the shift's `list`. If that fails, the plan

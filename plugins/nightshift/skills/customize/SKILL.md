@@ -72,7 +72,8 @@ line of meaning. Nothing is asked line by line.
   `agents.coordinator.waitMinutes` (default 20) is how long a usage limit is waited out before the
   Coordinator moves to the next fallback host. `agents.custom` holds the owner's own agent CLIs.
   `agents.toolSelection` names the tools a background worker starts with, on Claude Code and Codex. A shift's
-  own rules file overrides a member settings file, which overrides the team file.
+  own rules file overrides a member settings file, which overrides the team file. A shift that copied its
+  settings at start keeps that copy; a project edit reaches it only as a new ban.
 - **The owner's name** — `ns person`: the name their records carry, the name they give the computer, and
   the Git name used while none is set. It is theirs for every project and in no project file.
 - **Evidence** — `receipts.evidence`: default, file map, architecture, check, unavailable, review.
@@ -88,10 +89,17 @@ line of meaning. Nothing is asked line by line.
 - **Storage** — `disk.warnAt` and `disk.alertAt`, in megabytes: when the project's Health page turns the Nightshift folder's size yellow and red. Shipped 500 and 2000. `0` turns that one off; both `0` turns the warning off. `disk.madeAgain` lists ignored files and folders a command makes again, by path from the repository's top: they keep no merged worktree. `disk.keepNotTaken: true` keeps the worktrees of candidates a competition did not take after Archive too.
 - **Sharing** — what the project shares through Git and what stays in the person's room, as
   `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" share` shows it: each category and path, its Git state,
-  links others cannot follow, sensitive paths, and pulled changes waiting for acceptance; and the
+  links others cannot follow, the pages Nightshift draws, the person's own files the team gets,
+  sensitive paths, records that name this computer, shared files that seem to hold a password, key
+  or token (kind and line, never the value), and pulled changes waiting for acceptance; and the
   room as `ns room` names it. A change goes through `ns share --set <category|path>=shared|personal`,
   previewed to the owner first and applied with `--apply` only on their word; Nightshift never
-  stages, commits or pushes.
+  stages, commits or pushes. Older files that seem to hold a secret are cleaned only with
+  `ns share --clean`, previewed first, and only the files the owner names. `takeOutSecrets` (on by
+  default) takes passwords and keys out of a running shift's shared records; `useOwnSecretList`,
+  `alsoTakeOutSecrets` and `neverTakeOutSecrets` say which list and patterns that uses. Nightshift
+  looks for common passwords and keys and can miss some, and it can also take out harmless text
+  that looks like one.
 - **Template status** — `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" templates`: each owner template a setting
   names, and whether the plugin file it was made from has changed since: `current`, `changed`, `gone`
   (the plugin no longer ships it), `unmarked` (it does not say what it was made from, so it cannot be
@@ -131,7 +139,8 @@ With no shift armed, write through the existing commands, and nothing else:
   the fields the owner named.
 - **The profile a project uses** — an entry of the profiles catalog. Every line is optional: plan
   item, plan contract, receipt, morning report, permissions (`allow`, `deny`, or `project`), when the
-  checks run, the checks (a gates catalog key), and what is kept from the agent (commands it may not
+  checks run, the checks (a gates catalog key), skills (`with SOURCE/KEY`), the plan room's
+  brainstorming, evidence and review, and what is kept from the agent (commands it may not
   run, text it may not commit, folders Git never touches). A line it leaves out stays as the project
   has it. A plan's profile answers first, then the project's profile, then the project's own rules. A
   plan's or a shift's own setting answers over every profile. The three lines on what is kept from the
@@ -141,8 +150,12 @@ With no shift armed, write through the existing commands, and nothing else:
   depend on the project. A plan that names its own checks keeps them. Choose one for the project with
   `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" set-rule plan.profile <key> --scope project`, or `--unset` to
   go back to the project's own rules; a waiting plan takes its own with `ns plan-settings --plan
-  <name> --profile <key>`. Make or change one as any catalog entry, below; in the app the owner does
-  it in Settings, under Profiles.
+  <name> --profile <key>`. The plan keeps a copy of that profile: a change to the catalog entry
+  reaches new plans, and plans and shifts already made keep their copy until the owner applies it.
+  `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" profile-review --profile <key>` shows what would change;
+  `--apply plan:<key>` or `--apply shift:<name>` writes it there. What was changed by hand stays.
+  Make or change one as any catalog entry, below; in the app the owner does it in Settings, under
+  Profiles.
 - **A new catalog entry or template** — one set of catalogs serves every project, so ask once whom the
   change is for: all the owner's projects (`--for me`), or this one only (`--for team`), which alone keeps a
   copy in the project. `ns catalog new --catalog <catalog> --key <key>` with the answer starts the entry

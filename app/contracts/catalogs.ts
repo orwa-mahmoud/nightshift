@@ -30,6 +30,10 @@ export const CATALOGS_PATHS = {
   projectProfile: "/api/projects/:projectId/profile",
   /** GET `?key=`: what the project's teammates lack of a profile, a `ProfileReach`. POST a `ProfileCopy`: copies that to the project, and answers the same. */
   profileReach: "/api/projects/:projectId/profile/reach",
+  /** GET `?key=`: what applying that profile would change in this project's waiting plans, running shifts and paused shifts, a `ProfileReview`. POST `?key=` a `ProfileApply`: writes it where the owner ticked, and answers the review as it now stands. */
+  profileReview: "/api/projects/:projectId/profile/review",
+  /** GET `?key=`: the same review across every project the person keeps, for a profile saved for all of them. POST `?key=` a `ProfileApply`. */
+  commonProfileReview: "/api/catalogs/profiles/review",
 } as const;
 
 /** The query parameter that names an entry. */
@@ -257,6 +261,78 @@ export interface CatalogChange {
 export interface CatalogChangeResult {
   /** What the command said it wrote. */
   readonly said: string;
+  /** After a profile is saved: how many waiting plans, running shifts and paused shifts still hold the copy from before. Left out when none do. */
+  readonly usesOld?: ProfileUsesOld;
+}
+
+/** How many plans and shifts still hold the copy from before a profile was saved. */
+export interface ProfileUsesOld {
+  /** Waiting plans whose copy is not the catalog entry now. */
+  readonly plans: number;
+  /** Running shifts whose copy is not the catalog entry now. */
+  readonly runningShifts: number;
+  /** Paused shifts whose copy is not the catalog entry now. */
+  readonly pausedShifts: number;
+}
+
+/** One change Review shows: the setting or fact, its value now, and its value after apply. */
+export interface ProfileReviewChange {
+  /** The setting's or fact's name. */
+  readonly name: string;
+  /** The value the plan or shift holds now. */
+  readonly now: string;
+  /** The value it would hold after apply. */
+  readonly after: string;
+}
+
+/** Whether Review lists a waiting plan, a running shift or a paused shift. */
+export const PROFILE_REVIEW_KINDS = {
+  plan: "plan",
+  running: "running",
+  paused: "paused",
+} as const;
+export type ProfileReviewKind = (typeof PROFILE_REVIEW_KINDS)[keyof typeof PROFILE_REVIEW_KINDS];
+
+/** One plan or shift Review lists. Every target starts unticked. */
+export interface ProfileReviewTarget {
+  /** The project that holds it. */
+  readonly projectId: string;
+  /** `plan`, `running` or `paused`. */
+  readonly kind: ProfileReviewKind;
+  /** The plan's key or the shift's name. */
+  readonly id: string;
+  /** The title a person reads. */
+  readonly title: string;
+  /** What would change if the owner applied the profile here. */
+  readonly changes: readonly ProfileReviewChange[];
+  /** The names of what a person changed by hand, which apply keeps. */
+  readonly kept: readonly string[];
+  /** Always false until the owner ticks it. Running and paused shifts stand apart. */
+  readonly ticked: boolean;
+}
+
+/** GET review: what applying the profile would change. */
+export interface ProfileReview {
+  /** The profile's key. */
+  readonly profile: string;
+  /** Waiting plans, then running shifts, then paused shifts. A shift that has ended is never listed. */
+  readonly targets: readonly ProfileReviewTarget[];
+}
+
+/** One target the owner ticked. */
+export interface ProfileApplyTarget {
+  /** The project that holds it; left out when the route already names the project. */
+  readonly projectId?: string;
+  /** `plan`, `running` or `paused`. */
+  readonly kind: ProfileReviewKind;
+  /** The plan's key or the shift's name. */
+  readonly id: string;
+}
+
+/** POST apply: the targets the owner ticked. */
+export interface ProfileApply {
+  /** The plans and shifts to write the profile into. */
+  readonly targets: readonly ProfileApplyTarget[];
 }
 
 /** The body of a refused change (`catalog-refused`) and of a text that fails its check (`catalog-broken`). */
@@ -288,6 +364,24 @@ export const PROFILE_KEPT = ["forbiddenCommands", "neverCommitPatterns", "protec
 
 /** The permissions a profile can set, one fact per elevation category. */
 export const PROFILE_PERMISSIONS = ["sudo", "containers", "global-packages", "daemons", "external-services"] as const;
+
+/** The fact of a profile that lists the skills the shift's Coordinator works with, as `with SOURCE/KEY` for each. */
+export const PROFILE_SKILLS = "skills" as const;
+
+/** The fact of a profile that answers how the plan is brainstormed: `none`, or one or more of `edge-cases`, `pre-mortem`, `ordering` and `research`. */
+export const PROFILE_BRAINSTORM = "brainstorming" as const;
+
+/** The fact of a profile that answers evidence: `none`, `lines`, or `lines` with `check off`, `check report` or `check block`. */
+export const PROFILE_EVIDENCE = "evidence" as const;
+
+/** The fact of a profile that answers review: `none`, `after evidence` or `without evidence`, each optionally followed by who reviews. */
+export const PROFILE_REVIEW = "review" as const;
+
+/** The sections of a profile that belong to the plan. A section it leaves out stays as the project has it. */
+export const PROFILE_PLAN = ["planItem", "planContract", "gates", PROFILE_SKILLS, PROFILE_BRAINSTORM, PROFILE_EVIDENCE, PROFILE_REVIEW] as const;
+
+/** The sections of a profile that belong to the shift. A section it leaves out stays as the project has it. */
+export const PROFILE_SHIFT = ["receipt", "morningReport", PROFILE_CHECKS, ...PROFILE_KEPT, ...PROFILE_PERMISSIONS] as const;
 
 /** What a profile says of a permission: allowed, denied, or the project's own rule. */
 export const PERMISSION_WORDS = { allow: "allow", deny: "deny", project: "project" } as const;

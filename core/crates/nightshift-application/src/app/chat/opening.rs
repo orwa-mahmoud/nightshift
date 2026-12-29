@@ -141,6 +141,23 @@ impl Chat {
         self.rename(&id, title)
     }
 
+    /// Start the conversation that takes `title`'s files out of Git. It works in the project's
+    /// folder, and the person sees it and can write in it.
+    ///
+    /// # Errors
+    /// The host offers no chat, the project is not in the person's list, or the session cannot be
+    /// kept.
+    pub(in crate::app) fn start_untrack(
+        &self,
+        seat: &Seat,
+        project: Option<String>,
+        title: &str,
+    ) -> Result<Summary, ChatError> {
+        Self::check_seat(seat).map_err(ChatError::Invalid)?;
+        let id = self.open(seat, Purpose::Untrack, project, None)?.id;
+        self.rename(&id, title)
+    }
+
     /// Keeps a new conversation of `purpose` in `project`'s folder, or the app's own with none.
     pub(super) fn open(
         &self,

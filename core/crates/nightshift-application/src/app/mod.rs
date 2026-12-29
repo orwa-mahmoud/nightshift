@@ -44,6 +44,7 @@ pub mod schedules;
 pub mod settings;
 pub mod sharing;
 pub mod shift_actions;
+pub mod shift_edits;
 pub mod shift_waits;
 pub mod shifts;
 pub mod skills;

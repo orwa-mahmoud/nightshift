@@ -85,6 +85,38 @@ fn profile_route(call: &Call, path: &str) -> Option<Answer> {
     if path_match(value("CATALOGS_PATHS", "profileUses"), path).is_some() {
         return get.then(|| answer("reading which profile each project uses", profiles::uses()));
     }
+    if path_match(value("CATALOGS_PATHS", "commonProfileReview"), path).is_some() {
+        let key = query_value(call.url, text("CATALOG_KEY_PARAM")).unwrap_or_default();
+        if get {
+            return Some(answer(
+                "reading what a changed profile would do",
+                profiles::review(None, &key),
+            ));
+        }
+        return post.then(|| {
+            changed(call, "applying a changed profile", "the apply", |body| {
+                profiles::apply(None, &key, body, call.by_person)
+            })
+        });
+    }
+    if let Some(h) = path_match(value("CATALOGS_PATHS", "profileReview"), path) {
+        let key = query_value(call.url, text("CATALOG_KEY_PARAM")).unwrap_or_default();
+        if get {
+            return Some(within(project(&h[0]), |folder| {
+                answer(
+                    "reading what a changed profile would do",
+                    profiles::review(Some(&folder), &key),
+                )
+            }));
+        }
+        return post.then(|| {
+            within(project(&h[0]), |folder| {
+                changed(call, "applying a changed profile", "the apply", |body| {
+                    profiles::apply(Some(&folder), &key, body, call.by_person)
+                })
+            })
+        });
+    }
     if let Some(h) = path_match(value("CATALOGS_PATHS", "profileReach"), path) {
         if get {
             let key = query_value(call.url, text("CATALOG_KEY_PARAM")).unwrap_or_default();

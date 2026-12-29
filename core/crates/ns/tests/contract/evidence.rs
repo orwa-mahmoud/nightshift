@@ -106,6 +106,99 @@ fn tree(f: &Fixture) -> Vec<(String, String)> {
     out
 }
 
+/// Problems, receipt text and the recorded block of one item, as the shell checks them.
+fn check_item(theirs: &Fixture, native: &Site, list: &str, label: &str) {
+    let (expected, _) = shell(
+        theirs,
+        "ns_evidence_problems \"$2\" \"$3\" \"$4\"",
+        &[label],
+    );
+    let ours_list = evidence::problems(native, list, label)
+        .expect("the receipt reads")
+        .iter()
+        .fold(String::new(), |o, p| o + p + "\n");
+    assert_eq!(ours_list, expected, "problems of {label}");
+    let (expected, code) = shell(
+        theirs,
+        "ns_evidence_receipt_text \"$2\" \"$3\" \"$4\"",
+        &[label],
+    );
+    assert_eq!(
+        evidence::receipt_text(native, list, label).unwrap_or_default(),
+        expected,
+        "text of {label}"
+    );
+    assert_eq!(
+        evidence::receipt_text(native, list, label).is_some(),
+        code == 0,
+        "status of {label}"
+    );
+    shell(theirs, "ns_evidence_record \"$1\" \"$2\" \"$4\"", &[label]);
+    evidence::record(native, label).expect("the block is written");
+}
+
+fn mark_unavailable(theirs: &Fixture, native: &Site) {
+    for (label, reason) in [
+        ("7. Hold.", "the  device\tis gone"),
+        ("8. Park.", ""),
+        ("9. Note.", "no screen"),
+    ] {
+        let (expected, _) = shell(
+            theirs,
+            "ns_evidence_unavailable \"$2\" \"$4\" \"$5\"",
+            &[label, reason],
+        );
+        assert_eq!(
+            evidence::unavailable(native, label, reason).map_or_default(|m| m + "\n"),
+            expected,
+            "unavailable {label}"
+        );
+    }
+    assert_eq!(evidence::unavailable(native, "nobody", "x"), None);
+}
+
+fn assert_same_tree(ours: &Fixture, theirs: &Fixture) {
+    let ids = regex::Regex::new(r"-[a-z][a-z0-9]{3}\.md").expect("compiles");
+    let id = |t: &str| ids.replace_all(t, "-<id>.md").into_owned();
+    let time = regex::Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9:]+( \(UTC[+-][0-9:]+\))?")
+        .expect("compiles");
+    let normal = |t: Vec<(String, String)>| {
+        t.into_iter()
+            .map(|(p, x)| {
+                let x = x
+                    .lines()
+                    .filter(|l| !l.starts_with("recorded-by:"))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                (id(&p), id(&time.replace_all(&x, "<time>")))
+            })
+            .collect::<Vec<_>>()
+    };
+    // The trade-off is a snag of its item, in a file of its own.
+    let settled = |f: &Fixture| -> (Vec<_>, Vec<_>) {
+        let all = normal(tree(f)).into_iter();
+        all.partition(|(path, _)| path.starts_with("inbox/snag"))
+    };
+    let ((snags, a), (_, b)) = (settled(ours), settled(theirs));
+    let (_, snag) = snags
+        .iter()
+        .find(|(path, _)| path.starts_with("inbox/snags/"))
+        .expect("the snag has a file");
+    for said in [
+        "status: accepted-tradeoff\n",
+        "item: Item 7 — Hold.\n",
+        "the device is gone",
+    ] {
+        assert!(snag.contains(said), "{said} is not in {snag}");
+    }
+    for (x, y) in a.iter().zip(&b) {
+        assert_eq!(x, y);
+    }
+    assert_eq!(a.len(), b.len());
+    let list = |f: &Fixture| crate::support::list_in(&f.project.join(".nightshift/shifts/night"));
+    assert_eq!(list(ours), list(theirs));
+}
+
 #[test]
 fn evidence_is_checked_as_the_shell_checks_it() {
     std::env::set_var("NIGHTSHIFT_SHIFT", "night");
@@ -128,87 +221,14 @@ fn evidence_is_checked_as_the_shell_checks_it() {
         "5. Gone.",
         "6. Db.",
     ] {
-        let (expected, _) = shell(
-            &theirs,
-            "ns_evidence_problems \"$2\" \"$3\" \"$4\"",
-            &[label],
-        );
-        let ours_list = evidence::problems(&native, &list, label)
-            .expect("the receipt reads")
-            .iter()
-            .fold(String::new(), |o, p| o + p + "\n");
-        assert_eq!(ours_list, expected, "problems of {label}");
-        let (expected, code) = shell(
-            &theirs,
-            "ns_evidence_receipt_text \"$2\" \"$3\" \"$4\"",
-            &[label],
-        );
-        assert_eq!(
-            evidence::receipt_text(&native, &list, label).unwrap_or_default(),
-            expected,
-            "text of {label}"
-        );
-        assert_eq!(
-            evidence::receipt_text(&native, &list, label).is_some(),
-            code == 0,
-            "status of {label}"
-        );
-        shell(&theirs, "ns_evidence_record \"$1\" \"$2\" \"$4\"", &[label]);
-        evidence::record(&native, label).expect("the block is written");
+        check_item(&theirs, &native, &list, label);
     }
     assert_eq!(
         evidence::hold(&native).unwrap_or_default(),
         shell(&theirs, "ns_evidence_hold \"$2\" \"$3\"", &[]).0
     );
-    for (label, reason) in [
-        ("7. Hold.", "the  device\tis gone"),
-        ("8. Park.", ""),
-        ("9. Note.", "no screen"),
-    ] {
-        let (expected, _) = shell(
-            &theirs,
-            "ns_evidence_unavailable \"$2\" \"$4\" \"$5\"",
-            &[label, reason],
-        );
-        assert_eq!(
-            evidence::unavailable(&native, label, reason).map_or_default(|m| m + "\n"),
-            expected,
-            "unavailable {label}"
-        );
-    }
-    assert_eq!(evidence::unavailable(&native, "nobody", "x"), None);
-    let ids = regex::Regex::new(r"-[a-z][a-z0-9]{3}\.md").expect("compiles");
-    let id = |t: &str| ids.replace_all(t, "-<id>.md").into_owned();
-    let time = regex::Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9:]+( \(UTC[+-][0-9:]+\))?")
-        .expect("compiles");
-    let normal = |t: Vec<(String, String)>| {
-        t.into_iter()
-            .map(|(p, x)| (id(&p), id(&time.replace_all(&x, "<time>"))))
-            .collect::<Vec<_>>()
-    };
-    // The trade-off is a snag of its item, in a file of its own.
-    let settled = |f: &Fixture| -> (Vec<_>, Vec<_>) {
-        let all = normal(tree(f)).into_iter();
-        all.partition(|(path, _)| path.starts_with("inbox/snag"))
-    };
-    let ((snags, a), (_, b)) = (settled(&ours), settled(&theirs));
-    let (_, snag) = snags
-        .iter()
-        .find(|(path, _)| path.starts_with("inbox/snags/"))
-        .expect("the snag has a file");
-    for said in [
-        "status: accepted-tradeoff\n",
-        "item: Item 7 — Hold.\n",
-        "the device is gone",
-    ] {
-        assert!(snag.contains(said), "{said} is not in {snag}");
-    }
-    for (x, y) in a.iter().zip(&b) {
-        assert_eq!(x, y);
-    }
-    assert_eq!(a.len(), b.len());
-    let list = |f: &Fixture| crate::support::list_in(&f.project.join(".nightshift/shifts/night"));
-    assert_eq!(list(&ours), list(&theirs));
+    mark_unavailable(&theirs, &native);
+    assert_same_tree(&ours, &theirs);
 }
 
 /// Whether a shift whose one item asks for `evidence` is held, and what the agent is told.

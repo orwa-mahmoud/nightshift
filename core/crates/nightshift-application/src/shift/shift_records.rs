@@ -422,7 +422,8 @@ pub fn epoch_of_pulse(text: &str) -> Option<i64> {
 pub fn budget_hard_open(site: &Site) -> Option<String> {
     let file = site.path("budget").filter(|f| is_plain_file(f))?;
     let text = fs::read_to_string(file).ok()?;
-    let items = punch::items(&crate::shift::punch_file::text(site));
+    let list = crate::shift::punch_file::text(site);
+    let items = punch::items(&list);
     for line in text.lines() {
         let c: Vec<&str> = line.split('\t').collect();
         let cell = |n: usize| c.get(n).copied().unwrap_or("");
@@ -432,9 +433,12 @@ pub fn budget_hard_open(site: &Site) -> Option<String> {
         let (label, id) = (cell(0), cell(3));
         let found = items
             .iter()
-            .find(|i| (!id.is_empty() && i.id == id) || (id.is_empty() && i.label == label));
+            .enumerate()
+            .find(|(_, i)| (!id.is_empty() && i.id == id) || (id.is_empty() && i.label == label));
         match found {
-            Some(i) if i.state == punch::ItemState::Open => return Some(i.label.clone()),
+            Some((nth, i)) if punch::item_is_open_work(&list, nth, i) => {
+                return Some(i.label.clone());
+            }
             Some(_) => {}
             None => return Some(label.to_owned()),
         }

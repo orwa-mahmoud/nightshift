@@ -430,7 +430,7 @@ the reason and the command that moves it on. [Worktrees leave by themselves](age
 what it names, then run `ns release-worktrees`, or `ns integrate --item <id>` for the work. Never delete a
 worktree to go on: it may hold the only copy of a change.
 
-## 14. `ns extend` or `ns set-rule` is refused
+## 14. `ns extend`, `ns set-rule` or `ns profile-review` is refused
 
 The command makes a change only when your whole message asks for exactly that change. Answer the one question
 the agent puts to you with `yes`, write one of the [messages that count](shift-lifecycle.md#which-messages-count),

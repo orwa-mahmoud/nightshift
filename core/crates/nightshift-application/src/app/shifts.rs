@@ -208,7 +208,7 @@ impl Shift {
         match self.state {
             ShiftState::NotArmed if worked && self.count(ItemState::Open) == 0 => ShiftState::Ended,
             ShiftState::NotArmed if worked => ShiftState::Stopped,
-            ShiftState::Stopped if worked && self.is_ticked_off() => ShiftState::Ended,
+            ShiftState::Stopped if self.is_ticked_off() => ShiftState::Ended,
             state => state,
         }
     }
@@ -741,4 +741,10 @@ pub fn settings_place(project: &Path, shift_id: &str) -> Result<Place, RecordErr
     } else {
         Place::Shift(shift.live_name)
     })
+}
+
+/// The profile the shift holds, as its page reads it; null when it named none.
+#[must_use]
+pub fn held_profile(project: &Path, shift: &Shift) -> serde_json::Value {
+    crate::app::plans::profile_json(project, &shift.dir)
 }

@@ -2,8 +2,6 @@
 //! on the command line. A person's own key signs only after they confirm in a terminal; an agent
 //! signs with its session's granted key, never the person's.
 
-use std::io::{BufRead as _, IsTerminal as _};
-
 use serde_json::Value;
 
 use crate::attestation::{
@@ -27,9 +25,6 @@ const DONE: u8 = 0;
 const FAILED: u8 = 1;
 const REFUSED: u8 = 2;
 const RULE_UNMET: u8 = 3;
-
-/// The words a person types to confirm in a terminal.
-const CONFIRM_WORD: &str = "yes";
 
 /// The arguments of one call: `--name value` options, bare flags and positional words.
 #[derive(Default)]
@@ -141,13 +136,7 @@ fn with_context(verb: &str, args: &Args, work: impl FnOnce(&Context<'_>) -> u8) 
 /// The person's confirmation in a terminal; `None` when no terminal is there to ask, as for an
 /// agent's call.
 fn confirm(what: &str) -> Option<Presence> {
-    if !std::io::stdin().is_terminal() {
-        return None;
-    }
-    eprint!("{what}\nType {CONFIRM_WORD} to sign with your key: ");
-    let mut answer = String::new();
-    std::io::stdin().lock().read_line(&mut answer).ok()?;
-    (answer.trim() == CONFIRM_WORD).then_some(Presence::Confirmed)
+    ops::confirm_in_terminal(what)
 }
 
 fn present(verb: &str, what: &str) -> Result<Presence, u8> {
@@ -241,6 +230,8 @@ fn key_line(k: &Value) -> String {
         "revoked"
     } else if k["trustedByMe"].as_bool() == Some(true) {
         "trusted-by-me"
+    } else if k["firstSeen"].as_bool() == Some(true) && k["trusted"].as_bool() == Some(true) {
+        "known"
     } else {
         "listed"
     };

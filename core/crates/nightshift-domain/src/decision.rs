@@ -172,6 +172,153 @@ fn body(title: &str, rest: &str, markers: &[String]) -> String {
     out
 }
 
+/// Who decided, as the record's header says it.
+pub const DECIDED_BY: &str = "decided-by";
+/// How it was decided: asked, asked to choose, or nobody asked.
+pub const HOW: &str = "how";
+/// The agent that wrote the record, by its program and model.
+pub const RECORDED_BY: &str = "recorded-by";
+/// The person a recorded decision was written down for.
+pub const FOR: &str = "for";
+/// The person who approved a decision an agent made.
+pub const CONFIRMED_BY: &str = "confirmed-by";
+
+/// The person decided.
+pub const PERSON: &str = "person";
+/// An agent decided.
+pub const AGENT: &str = "agent";
+/// The person was asked, in the app or in a conversation.
+pub const ASKED: &str = "asked";
+/// The person asked the agent to choose.
+pub const ASKED_TO_CHOOSE: &str = "asked-to-choose";
+/// The agent chose a default with nobody asked.
+pub const NOBODY_ASKED: &str = "nobody-asked";
+
+/// Who made a decision, and who wrote it down. Empty `decided_by` is a record from before this
+/// was kept: nothing is guessed for it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Maker {
+    pub decided_by: String,
+    pub how: String,
+    pub recorded_by: String,
+    pub for_person: String,
+    pub confirmed_by: String,
+}
+
+impl Maker {
+    /// The maker a record names; `None` when it names none.
+    #[must_use]
+    pub fn of(text: &str) -> Option<Self> {
+        let decided_by = record::get(text, DECIDED_BY);
+        (!decided_by.is_empty()).then(|| Self {
+            decided_by,
+            how: record::get(text, HOW),
+            recorded_by: record::get(text, RECORDED_BY),
+            for_person: record::get(text, FOR),
+            confirmed_by: record::get(text, CONFIRMED_BY),
+        })
+    }
+
+    /// Whether an agent made it.
+    #[must_use]
+    pub fn by_agent(&self) -> bool {
+        self.decided_by == AGENT
+    }
+
+    /// Whether the person has not confirmed a default the agent chose with nobody asked.
+    #[must_use]
+    pub fn unconfirmed(&self) -> bool {
+        self.by_agent() && self.how == NOBODY_ASKED && self.confirmed_by.is_empty()
+    }
+}
+
+/// The agent as a person reads it: the program, the model the host recorded when it named one,
+/// and the character the plan gave it.
+#[must_use]
+pub fn named_agent(program: &str, model: &str, character: &str) -> String {
+    if program.is_empty() {
+        return String::new();
+    }
+    let mut name = if model.is_empty() {
+        program.to_owned()
+    } else {
+        format!("{program} ({model})")
+    };
+    if !character.is_empty() {
+        name.push_str(" as ");
+        name.push_str(character);
+    }
+    name
+}
+
+/// The header fields of `maker`, in the order a new record writes them.
+#[must_use]
+pub fn maker_fields(maker: &Maker) -> Vec<(&'static str, &str)> {
+    let mut fields = Vec::new();
+    if maker.decided_by.is_empty() {
+        return fields;
+    }
+    fields.push((DECIDED_BY, maker.decided_by.as_str()));
+    if !maker.how.is_empty() {
+        fields.push((HOW, maker.how.as_str()));
+    }
+    if !maker.recorded_by.is_empty() {
+        fields.push((RECORDED_BY, maker.recorded_by.as_str()));
+    }
+    if !maker.for_person.is_empty() {
+        fields.push((FOR, maker.for_person.as_str()));
+    }
+    if !maker.confirmed_by.is_empty() {
+        fields.push((CONFIRMED_BY, maker.confirmed_by.as_str()));
+    }
+    fields
+}
+
+/// `text` with `maker` in its header. A record that named none stays as it is when `maker` is empty.
+#[must_use]
+pub fn with_maker(text: &str, maker: &Maker) -> Option<String> {
+    let mut text = text.to_owned();
+    for (key, value) in [
+        (DECIDED_BY, maker.decided_by.as_str()),
+        (HOW, maker.how.as_str()),
+        (RECORDED_BY, maker.recorded_by.as_str()),
+        (FOR, maker.for_person.as_str()),
+        (CONFIRMED_BY, maker.confirmed_by.as_str()),
+    ] {
+        if value.is_empty() && record::get(&text, key).is_empty() {
+            continue;
+        }
+        text = record::set(&text, key, value)?;
+    }
+    Some(text)
+}
+
+/// The maker after the person answers. An older record that named none stays without one.
+/// Approving a default an agent chose with nobody asked keeps who made it first and names who
+/// confirmed it. Putting that default off leaves who made it, still unconfirmed. Any other answer
+/// to that default is the person's. A conversation's record keeps who it already names.
+#[must_use]
+pub fn after_person_answer(text: &str, status: &str, person: &str) -> Option<Maker> {
+    let maker = Maker::of(text)?;
+    if maker.how == NOBODY_ASKED && maker.by_agent() {
+        if status == "approved" {
+            return Some(Maker {
+                confirmed_by: person.to_owned(),
+                ..maker
+            });
+        }
+        if status == crate::ask::PUT_OFF {
+            return None;
+        }
+        return Some(Maker {
+            decided_by: PERSON.to_owned(),
+            how: ASKED.to_owned(),
+            ..Maker::default()
+        });
+    }
+    None
+}
+
 /// What a new decision file records about where it was parked.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Context {
@@ -181,6 +328,8 @@ pub struct Context {
     pub created: String,
     /// When it was answered; empty for one answered when it was parked.
     pub answered: String,
+    /// Who decided; empty on a record migrated from an old list.
+    pub maker: Maker,
 }
 
 /// A new decision file's text.
@@ -200,6 +349,7 @@ pub fn decision_file(bullet: &Bullet, context: &Context) -> String {
     if !open && !bullet.by.is_empty() {
         fields.push((BY, &bullet.by));
     }
+    fields.extend(maker_fields(&context.maker));
     fields.push(("created", &context.created));
     if !open {
         let answered = Some(&context.answered).filter(|at| !at.is_empty());
@@ -212,7 +362,7 @@ pub fn decision_file(bullet: &Bullet, context: &Context) -> String {
 pub const MADE: &str = "made";
 
 /// A decision a person made in a conversation, with nothing parked for it before.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Made<'a> {
     pub title: &'a str,
     /// Why they decided so, and what they turned down; each empty when they did not say.
@@ -222,6 +372,8 @@ pub struct Made<'a> {
     pub conversation: &'a str,
     /// The shift the conversation worked; empty when it worked none.
     pub shift: &'a str,
+    /// Who decided, and who wrote it down.
+    pub maker: Maker,
 }
 
 /// The record of a decision made in a conversation, before its answer: the reason, what was turned
@@ -251,7 +403,9 @@ pub fn made(made: &Made<'_>, priority: &str, tags: &str, created: &str) -> Strin
             fields.push((name, value));
         }
     }
-    fields.extend([(MADE, "conversation"), ("created", created)]);
+    fields.push((MADE, "conversation"));
+    fields.extend(maker_fields(&made.maker));
+    fields.push(("created", created));
     record::write(&fields, &body(made.title, &rest, &[]))
 }
 
@@ -775,6 +929,84 @@ mod tests {
             (String::new(), "by the owner, in chat".into())
         );
         assert_eq!(answered_parts(""), (String::new(), String::new()));
+    }
+
+    #[test]
+    fn a_record_says_who_decided_and_an_older_one_says_nothing_new() {
+        let parked = decision_file(
+            &parse("- Which database? · Default: Postgres"),
+            &Context {
+                run: "night".into(),
+                created: "2026-12-12 18:41 (UTC+04:00)".into(),
+                maker: Maker {
+                    decided_by: AGENT.into(),
+                    how: NOBODY_ASKED.into(),
+                    recorded_by: named_agent("Claude Code", "Opus 5.6", "Ada"),
+                    ..Maker::default()
+                },
+                ..Context::default()
+            },
+        );
+        let maker = Maker::of(&parked).expect("the parked record names who decided");
+        assert_eq!(maker.decided_by, AGENT);
+        assert_eq!(maker.how, NOBODY_ASKED);
+        assert_eq!(maker.recorded_by, "Claude Code (Opus 5.6) as Ada");
+        assert!(maker.unconfirmed());
+        let older = "---\nkind: decision\nstatus: open\ncreated: 2026-12-12 18:41 (UTC+04:00)\n---\n# Which database?\n";
+        assert_eq!(Maker::of(older), None);
+        assert_eq!(
+            named_agent("Cursor", "", ""),
+            "Cursor",
+            "an unknown model names the program alone"
+        );
+        let confirmed = with_maker(
+            &parked,
+            &after_person_answer(&parked, "approved", "Ana").expect("a maker"),
+        )
+        .expect("the header takes it");
+        let maker = Maker::of(&confirmed).expect("who made it first stays");
+        assert_eq!(maker.decided_by, AGENT);
+        assert_eq!(maker.confirmed_by, "Ana");
+        assert!(!maker.unconfirmed());
+        let rejected = after_person_answer(&parked, "rejected", "Ana").expect("a maker");
+        assert_eq!(rejected.decided_by, PERSON);
+        assert_eq!(rejected.how, ASKED);
+        assert_eq!(
+            after_person_answer(&parked, crate::ask::PUT_OFF, "Ana"),
+            None,
+            "putting a default off leaves who made it"
+        );
+        assert!(Maker::of(&parked).expect("who decided").unconfirmed());
+        assert_eq!(after_person_answer(older, "rejected", "Ana"), None);
+        assert_eq!(Maker::of(older), None);
+        let recorded = made(
+            &Made {
+                title: "Where sessions are kept",
+                why: "",
+                rejected: "",
+                conversation: "",
+                shift: "",
+                maker: Maker {
+                    decided_by: PERSON.into(),
+                    how: ASKED.into(),
+                    recorded_by: named_agent("Claude Code", "Opus 5.6", ""),
+                    for_person: "Ana".into(),
+                    ..Maker::default()
+                },
+            },
+            "",
+            "",
+            "2026-12-12 18:41 (UTC+04:00)",
+        );
+        assert_eq!(
+            after_person_answer(&recorded, "answered", "Ana"),
+            None,
+            "recording a conversation's decision does not rewrite who made it"
+        );
+        assert_eq!(
+            Maker::of(&recorded).expect("who decided").recorded_by,
+            "Claude Code (Opus 5.6)"
+        );
     }
 
     #[test]

@@ -1,6 +1,7 @@
 //! The records others get through Git, and what they hold of this computer: which of them name one
-//! of its paths or a conversation by its id, and the same records written without them. The shift at
-//! work writes its own that way; any other record is written again only when the person names it.
+//! of its paths or a conversation by its id, which seem to hold a password, key or token, and the
+//! same records written without them. The shift at work writes its own that way; any other record
+//! is written again only when the person names it.
 
 use crate::system::fs;
 use crate::system::fs::OnDisk as _;
@@ -12,6 +13,7 @@ use std::path::Path;
 use nightshift_domain::layout::{
     filed_rel, shift_dir, AGENTS_FOLDER, LAYOUT_VERSION, RUNTIME_FOLDER,
 };
+use nightshift_domain::secret_text::{self, Found, Look};
 use nightshift_domain::sharing::{covers, is_filed_private, Category};
 
 use crate::filing::archive;
@@ -21,6 +23,7 @@ use crate::receipt::receipt_files::revise_keeping_time;
 use crate::record::revise::Revised;
 use crate::record::shared_text::Shared;
 use crate::record::sharing::{ignored_now, tree, Repo};
+use crate::rules::rules_loader;
 use crate::shift::list_history::rewriting_paths;
 use crate::shift::shift_log;
 
@@ -30,7 +33,7 @@ const OPENING: u64 = 8192;
 /// Why a record is not one Nightshift writes again for the person.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fixed {
-    /// Nightshift reads it as settings: a path in it must stay one a program can open.
+    /// Nightshift reads it as settings, which a program must still be able to open.
     Settings,
     /// People signed lines of it, and a line written again is no longer the one they signed.
     Signed,
@@ -52,7 +55,7 @@ impl Fixed {
     fn refusal(self, rel: &str) -> String {
         match self {
             Self::Settings => format!(
-                "{rel} holds settings Nightshift reads, so its paths are yours to change: write a path in your home folder from ~, or keep the file personal"
+                "{rel} holds settings Nightshift reads, so it is not written again: keep the file personal, or share it as it is"
             ),
             Self::Signed => format!(
                 "{rel} holds lines people signed, which would no longer hold if they were written again: keep the file personal, or share it as it is"
@@ -184,21 +187,154 @@ pub fn holding<'a>(
     Ok(out)
 }
 
-/// Write the record `rel` as a shared one, and answer whether it changed. An event stream named
-/// after a conversation is then named by that conversation's label.
-fn write(site: &Site, shared: &mut Shared<'_>, rel: &str) -> Result<bool, String> {
+/// One find in a text: its kind and line, never the value.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SecretFind {
+    pub kind: &'static str,
+    pub line: usize,
+}
+
+/// A record, named from the state folder, whose text seems to hold a password, key or token.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Seeming {
+    pub path: String,
+    pub finds: Vec<SecretFind>,
+    /// Why it is not one to write again; `None` for one that is.
+    pub fixed: Option<Fixed>,
+}
+
+/// Of `files`, named from the state folder, those whose text seems to hold a password, key or
+/// token. The finds name the kind and the line, never the value. A pattern of the owner's that
+/// cannot be read is left unused; Nightshift's own list still runs.
+///
+/// # Errors
+/// One of them cannot be read.
+pub fn seeming<'a>(
+    site: &Site,
+    files: impl IntoIterator<Item = &'a String>,
+) -> Result<Vec<Seeming>, String> {
+    let (look, _) = look_in_use(site);
+    let mut out = Vec::new();
+    for rel in files {
+        let Some(text) = text_of(&site.state().root().join(rel))? else {
+            continue;
+        };
+        let mut found = found_in(&text, &look);
+        if found.is_empty() {
+            continue;
+        }
+        found.sort_by(|a, b| a.line.cmp(&b.line).then(a.kind.cmp(b.kind)));
+        out.push(Seeming {
+            path: rel.clone(),
+            finds: found
+                .into_iter()
+                .map(|one| SecretFind {
+                    kind: one.kind,
+                    line: one.line,
+                })
+                .collect(),
+            fixed: fixed(site, rel, &text),
+        });
+    }
+    out.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(out)
+}
+
+/// The look the project's secret settings describe.
+fn look_of(site: &Site) -> Look {
+    let rules = rules_loader::in_force(site);
+    let scalar = |name: &str| rules.as_ref().and_then(|held| held.get_scalar(name));
+    let on = |name: &str| scalar(name).is_none_or(|value| value != "false");
+    Look::of(
+        on(secret_text::TAKE_OUT),
+        on(secret_text::OWN_LIST),
+        scalar(secret_text::ALSO).unwrap_or_default(),
+        scalar(secret_text::NEVER).unwrap_or_default(),
+    )
+}
+
+/// The look in use, and why a pattern of the owner's cannot be read. An unreadable pattern is
+/// left unused; Nightshift's own list still runs.
+fn look_in_use(site: &Site) -> (Look, Option<String>) {
+    let mut look = look_of(site);
+    if !look.take_out {
+        return (look, None);
+    }
+    let mut problem = None;
+    if let Err(why) = secret_text::pattern_ok(&look.also) {
+        problem = Some(format!("{} {why}", secret_text::ALSO));
+        look.also.clear();
+    }
+    if let Err(why) = secret_text::pattern_ok(&look.never) {
+        let named = format!("{} {why}", secret_text::NEVER);
+        problem = Some(match problem {
+            Some(first) => format!("{first}; {named}"),
+            None => named,
+        });
+        look.never.clear();
+    }
+    (look, problem)
+}
+
+/// Why a pattern of the owner's cannot be read; `None` when both can.
+#[must_use]
+pub fn secret_problem(site: &Site) -> Option<String> {
+    look_in_use(site).1
+}
+
+/// `text` with each password, key or token replaced by `…`, and the finds that named them.
+fn without_secrets(site: &Site, text: &str) -> (String, Vec<Found>) {
+    let (look, problem) = look_in_use(site);
+    if let Some(why) = problem {
+        shift_log::note(site, &why);
+    }
+    if !look.take_out {
+        return (text.to_owned(), Vec::new());
+    }
+    let found = found_in(text, &look);
+    (secret_text::taken_out(text, &found), found)
+}
+
+/// The finds in `text` under `look`. A pattern that still cannot be read is left unused.
+fn found_in(text: &str, look: &Look) -> Vec<Found> {
+    if let Ok(found) = secret_text::finds(text, look) {
+        found
+    } else {
+        let fallback = Look {
+            also: String::new(),
+            never: String::new(),
+            ..look.clone()
+        };
+        secret_text::finds(text, &fallback).unwrap_or_default()
+    }
+}
+
+/// What the shift log says of secrets taken out of `rel`, never the value.
+fn told(rel: &str, found: &[Found]) -> String {
+    let parts: Vec<String> = found
+        .iter()
+        .map(|one| format!("a {} on line {}", one.kind, one.line))
+        .collect();
+    format!("took {} out of {rel}", parts.join(" and "))
+}
+
+/// Write the record `rel` as a shared one, and answer the secrets taken out of it; `None` when it
+/// was one already. An event stream named after a conversation is then named by that
+/// conversation's label.
+fn write(site: &Site, shared: &mut Shared<'_>, rel: &str) -> Result<Option<Vec<Found>>, String> {
     let path = site.state().root().join(rel);
     let Some(text) = text_of(&path)? else {
-        return Ok(false);
+        return Ok(None);
     };
-    let next = shared.text(&text);
+    let placed = shared.text(&text);
+    let (next, found) = without_secrets(site, &placed);
     let called = if is_stream(rel) {
         shared.text(name_of(rel))
     } else {
         name_of(rel).to_owned()
     };
     if next == text && called == name_of(rel) {
-        return Ok(false);
+        return Ok(None);
     }
     if let Some(why) = fixed(site, rel, &text) {
         return Err(why.refusal(rel));
@@ -220,28 +356,48 @@ fn write(site: &Site, shared: &mut Shared<'_>, rel: &str) -> Result<bool, String
         }
         fs::rename(&path, &to).map_err(failed)?;
     }
-    Ok(true)
+    Ok(Some(found))
 }
 
-/// Whether every one of `files` is a record to write again.
+/// As [`write`], where the record may be a punch list whose changes are followed.
+fn write_followed(site: &Site, shared: &mut Shared<'_>, rel: &str) -> Result<Vec<Found>, String> {
+    let mut taken = Vec::new();
+    rewriting_paths(site, rel, || {
+        let written = write(site, shared, rel)?;
+        let changed = written.is_some();
+        taken = written.unwrap_or_default();
+        Ok::<bool, String>(changed)
+    })?;
+    Ok(taken)
+}
+
+/// Whether every one of `paths`, named from the state folder, is a record to write again.
 ///
 /// # Errors
 /// One is not, and why.
-pub fn check(files: &[Holding]) -> Result<(), String> {
-    let fixed = files.iter().find_map(|f| Some((&f.path, f.fixed?)));
-    fixed.map_or(Ok(()), |(rel, why)| Err(why.refusal(rel)))
+pub fn check(site: &Site, paths: &[String]) -> Result<(), String> {
+    for rel in paths {
+        let Some(text) = text_of(&site.state().root().join(rel))? else {
+            continue;
+        };
+        if let Some(why) = fixed(site, rel, &text) {
+            return Err(why.refusal(rel));
+        }
+    }
+    Ok(())
 }
 
-/// Write each of `files`, named from the state folder, as a shared record.
+/// Write each of `paths`, named from the state folder, as a shared record: without this
+/// computer's paths and conversation ids, and without a password, key or token.
 ///
 /// # Errors
 /// One is not to be written again, and then none is; or one could not be read or written, and
 /// those before it are.
-pub fn clean(site: &Site, files: &[Holding]) -> Result<(), String> {
-    check(files)?;
+pub fn clean(site: &Site, paths: &[String]) -> Result<(), String> {
+    check(site, paths)?;
     let mut shared = Shared::of(site);
-    for file in files {
-        rewriting_paths(site, &file.path, || write(site, &mut shared, &file.path))?;
+    for rel in paths {
+        write_followed(site, &mut shared, rel)?;
     }
     Ok(())
 }
@@ -290,7 +446,8 @@ fn reachable(site: &Site, dir: &str) -> Result<Vec<String>, String> {
 
 /// Write what the shift has recorded so far as shared records: everything in its folder that Git
 /// shares there, or will where the shift is filed. A record that cannot be written so is named in
-/// the shift log, and the others still are.
+/// the shift log, and the others still are. A password, key or token taken out is named there too,
+/// by file, kind and line, never by its value.
 pub fn settle(site: &Site) {
     if !archive::may_share(site) {
         return;
@@ -310,9 +467,10 @@ pub fn settle(site: &Site) {
     }
     let mut shared = Shared::of(site);
     for rel in files {
-        let written = rewriting_paths(site, &rel, || write(site, &mut shared, &rel));
-        if let Err(why) = written {
-            left(site, &why);
+        match write_followed(site, &mut shared, &rel) {
+            Ok(found) if !found.is_empty() => shift_log::note(site, &told(&rel, &found)),
+            Ok(_) => {}
+            Err(why) => left(site, &why),
         }
     }
 }

@@ -7,20 +7,25 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::decision::{
     decision_file, is_notice_title, notice_file, parse, prose, standing, title, Bullet, Context,
+    Maker,
 };
 use nightshift_domain::naming::{number, title as words_of};
 use nightshift_domain::punch::items;
 use nightshift_domain::record;
 
+use crate::filing::archive;
+use crate::filing::filed_shift;
 use crate::project::site::Site;
-use crate::project::state_dir::is_plain_folder;
+use crate::project::state_dir::{is_plain_file, is_plain_folder};
 use crate::record::named_files;
+use crate::record::record_files;
 use crate::record::shared_text::kept;
 use crate::rules::labels;
 use crate::shift::active;
 use crate::system::clock::{local_now, Precision};
 use crate::system::lock::PidLock;
 use crate::system::write;
+use nightshift_domain::carry;
 
 /// Why a bullet was not stored.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,6 +56,12 @@ fn answer(one: &Path, parsed: &Bullet) -> Result<(), StoreError> {
     text = record::set(&text, "answered", &local_now(Precision::Minute))
         .ok_or_else(|| failed("no header"))?;
     text = record::set(&text, "status", &parsed.status).ok_or_else(|| failed("no header"))?;
+    if let Some(maker) =
+        nightshift_domain::decision::after_person_answer(&text, &parsed.status, &parsed.by)
+    {
+        text = nightshift_domain::decision::with_maker(&text, &maker)
+            .ok_or_else(|| failed("the header cannot take who decided"))?;
+    }
     write::replace(one, &text).map_err(failed)
 }
 
@@ -144,11 +155,24 @@ pub fn asks(bullet: &str) -> bool {
 /// # Errors
 /// A bullet that stays in the parking lot, or a write that failed.
 pub fn store(site: &Site, bullet: &str) -> Result<(), StoreError> {
-    store_about(site, None, bullet)
+    store_about(site, None, bullet, &crate::host::who::parked(site))
+}
+
+/// Store one imported bullet with `maker`. The caller holds the site lock.
+///
+/// # Errors
+/// A bullet that stays in the parking lot, or a write that failed.
+pub fn store_imported(site: &Site, bullet: &str, maker: &Maker) -> Result<(), StoreError> {
+    store_about(site, None, bullet, maker)
 }
 
 /// Store one bullet about the item labelled `label`, or about the one in hand.
-fn store_about(site: &Site, label: Option<&str>, bullet: &str) -> Result<(), StoreError> {
+fn store_about(
+    site: &Site,
+    label: Option<&str>,
+    bullet: &str,
+    maker: &Maker,
+) -> Result<(), StoreError> {
     if bullet.is_empty() {
         return Ok(());
     }
@@ -173,6 +197,11 @@ fn store_about(site: &Site, label: Option<&str>, bullet: &str) -> Result<(), Sto
         run: shift_name(site),
         item: label.map_or_else(|| item_label(site), item_words),
         created: local_now(Precision::Minute),
+        maker: if parsed.status == "open" {
+            maker.clone()
+        } else {
+            Maker::default()
+        },
         ..Context::default()
     };
     if is_notice_title(&parsed.title) {
@@ -235,7 +264,7 @@ fn park_one(site: &Site, label: Option<&str>, bullet: &str) -> Result<(), StoreE
     );
     let stored = {
         let _held = PidLock::acquire(&lock, 10).ok_or_else(|| failed("the site lock is held"))?;
-        store_about(site, label, &bullet)
+        store_about(site, label, &bullet, &crate::host::who::parked(site))
     };
     match stored {
         Err(StoreError::Kept) => {
@@ -291,4 +320,86 @@ impl crate::rules::rules_loader::Notice for ParkNotice {
             eprintln!("ns: the notice was not parked: {why}");
         }
     }
+}
+
+/// The folder of a shift, or of the project, that holds its decisions.
+pub(crate) const DECISIONS: &str = "inbox/decisions";
+
+/// The id `ns decide` matches: the header's, when an older file carries one, else the one at the
+/// end of the file name. None for a notice, and for a file that only says where its decision went.
+#[must_use]
+pub(crate) fn id_of(file: &Path) -> Option<String> {
+    let text = record_files::shown(file);
+    if nightshift_domain::decision::is_notice(&text) || carry::is_reference(&text) {
+        return None;
+    }
+    let header = record::get(&text, "id");
+    if !header.is_empty() {
+        return Some(header);
+    }
+    nightshift_domain::decision::file_id(&file.file_name()?.to_string_lossy())
+}
+
+/// The Markdown files of the folder `dir`, by name.
+#[must_use]
+pub(crate) fn files_in(dir: &Path) -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = fs::read_dir(dir).map_or_default(|e| {
+        e.filter_map(Result::ok)
+            .map(|e| e.path())
+            .filter(|p| {
+                p.extension().is_some_and(|x| x == "md")
+                    && is_plain_file(p)
+                    && !p
+                        .file_name()
+                        .is_some_and(|n| n.to_string_lossy().starts_with('.'))
+            })
+            .collect()
+    });
+    files.sort();
+    files
+}
+
+/// The decision files of live shifts and of the project.
+#[must_use]
+pub(crate) fn decision_files(ns: &Path) -> Vec<PathBuf> {
+    let mut runs: Vec<PathBuf> = fs::read_dir(ns.join(nightshift_domain::layout::SHIFTS_FOLDER))
+        .map_or_default(|e| e.filter_map(Result::ok).map(|e| e.path()).collect());
+    runs.sort();
+    runs.iter()
+        .flat_map(|run| files_in(&run.join(DECISIONS)))
+        .chain(files_in(&ns.join(DECISIONS)))
+        .collect()
+}
+
+/// The folder of every filed shift.
+#[must_use]
+pub(crate) fn filed_shifts(site: &Site) -> Vec<PathBuf> {
+    let Some(root) = archive::root(site) else {
+        return Vec::new();
+    };
+    filed_shift::folders(&root).unwrap_or_else(|e| {
+        eprintln!("nightshift: the decisions of filed shifts were not looked at: {e}");
+        Vec::new()
+    })
+}
+
+/// The file of the decision `id`: a live one, else one filed with its shift.
+#[must_use]
+pub fn of_id(site: &Site, id: &str) -> Option<PathBuf> {
+    if id.is_empty() {
+        return None;
+    }
+    let ns = site.state().root();
+    let has_it = |file: &PathBuf| {
+        file.file_stem()
+            .is_some_and(|s| s.to_string_lossy().ends_with(id))
+            && id_of(file).as_deref() == Some(id)
+    };
+    let filed = || {
+        filed_shifts(site)
+            .iter()
+            .flat_map(|shift| files_in(&shift.join(DECISIONS)))
+            .find(has_it)
+    };
+    decision_files(ns).into_iter().find(has_it).or_else(filed)
 }

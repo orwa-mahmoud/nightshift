@@ -14,6 +14,11 @@ const TEMPLATE: &str =
 
 fn normal(t: &str) -> String {
     let t = crate::support::snag_ids_read_as_one(t);
+    let t = t
+        .lines()
+        .filter(|l| !l.starts_with("recorded-by:"))
+        .collect::<Vec<_>>()
+        .join("\n");
     let t = Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{5,8}( \(UTC[+-][0-9:]+\))?")
         .expect("compiles")
         .replace_all(&t, "<time>");

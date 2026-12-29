@@ -138,6 +138,8 @@ export interface BoardDetail {
   readonly approved: { readonly revision: string; readonly by: string; readonly at: string } | null;
   /** The shift the approved revision was dispatched as, once it was; null before. */
   readonly dispatched: { readonly revision: string; readonly shift: string | null; readonly failure: string | null; readonly at: string } | null;
+  /** Why the approval was not signed, when it still stands. */
+  readonly warning?: string;
 }
 
 /** A change to the board, one per request. `revision` is the board's own revision the change was made from; an older one is refused with the board as it stands. */

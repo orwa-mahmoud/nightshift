@@ -166,6 +166,7 @@ fn close_item(origin: &Origin, kept: &Kept, dest: &Path, closing: Closing) -> Re
         let now = carry::closed_item(&text, &origin.identity, (closing, &today()), &link)
             .ok_or_else(|| format!("{} no longer holds the item", list.display()))?;
         Ok(if now == text || put_list_over(list, &text, &now)? {
+            crate::shift::punch_file::home(list).map_err(|e| format!("{}: {e}", list.display()))?;
             Attempt::Done(())
         } else {
             Attempt::Again

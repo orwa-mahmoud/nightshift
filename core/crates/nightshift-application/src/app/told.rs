@@ -7,19 +7,24 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use nightshift_domain::chosen_skills::Chosen;
+use nightshift_domain::session_spend;
+use nightshift_domain::session_words::{self, SESSION_FIELD};
 use nightshift_domain::skill::{header_field, SKILL_FILE};
 use nightshift_domain::told::{index_without, within, Heard, Kind, Lock, Owner, Skill, Standing};
 use serde_json::{json, Value};
 
 use super::chat::{Chat, ChatError};
 use super::contract::value;
-use super::records::RecordError;
+use super::history;
+use super::records::{self, RecordError};
 use super::shifts;
 use crate::host::accounts::{self, Settings};
+use crate::host::conversation_size;
 use crate::host::told::{self as files, Instructions};
-use crate::host::{host_adapter, hosts, observed};
+use crate::host::{host_adapter, hosts, observed, ownership};
 use crate::project::site::Site;
 use crate::rules::skills::Found;
+use crate::shift::lease;
 use crate::shift::shift_records;
 use crate::system::fs::{self, OnDisk as _};
 use crate::system::write;
@@ -702,20 +707,26 @@ impl Told {
 
     fn listing_of_shift(&self, project: &Path, shift_id: &str) -> Result<Listing, ToldError> {
         let (shift, _) = shifts::one(project, shift_id)?;
+        let nobody = Listing {
+            host: None,
+            folder: project.to_path_buf(),
+            is_reported: false,
+            entries: Vec::new(),
+        };
         let site = Site::open(project, None)
             .map(|site| site.for_shift(&shift.live_name))
             .map_err(|e| ToldError::Unreadable(format!("the layout table: {e:?}")))?;
-        let session = shift_records::session_line(&site, 1);
-        let Some(host) = shift_records::recorded_host(&site).filter(|_| shift.archive.is_none())
-        else {
-            return Ok(Listing {
-                host: None,
-                folder: project.to_path_buf(),
-                is_reported: false,
-                entries: Vec::new(),
-            });
+        let Some(held) = self.held_of_shift(&site, &shift)? else {
+            return Ok(nobody);
         };
-        let at = settings(accounts::of_shift(&site, &host).as_deref())?;
+        let host = held.host;
+        let session = held.session;
+        let account = accounts::of_shift(&site, &host).or_else(|| {
+            held.connection
+                .as_deref()
+                .and_then(|id| accounts::of(&host, id))
+        });
+        let at = settings(account.as_deref())?;
         let record = observed::transcript_of(&session)
             .filter(|record| record.holds_file())
             .or_else(|| host_adapter::for_host(&host)?.record_of(&at, &session));
@@ -736,6 +747,74 @@ impl Told {
             })
             .collect();
         Ok(self.answer(&talk, talk.heard()?.as_ref(), added))
+    }
+
+    /// The conversation that last worked `shift`: the live session while one is held, else the
+    /// last one its worker records, its session lines, its lease, the conversation Start kept, or
+    /// a conversation of this app still name.
+    fn held_of_shift(&self, site: &Site, shift: &shifts::Shift) -> Result<Option<Held>, ToldError> {
+        if ownership::session_present(site) {
+            if let Some(host) = shift_records::recorded_host(site) {
+                return Ok(Some(Held {
+                    host,
+                    session: shift_records::session_line(site, 1),
+                    connection: None,
+                }));
+            }
+        }
+        if let Some(held) = last_conversation_in_records(shift)? {
+            return Ok(Some(held));
+        }
+        if let Some(held) = lease::load(site).and_then(|held| {
+            (!held.session.is_empty() && !held.host.is_empty()).then_some(Held {
+                host: held.host,
+                session: held.session,
+                connection: None,
+            })
+        }) {
+            return Ok(Some(held));
+        }
+        if let Some(session) = kept_at_start(shift)? {
+            let host = last_host_in_records(shift)?
+                .or_else(|| {
+                    last_worker_of(shift)
+                        .ok()
+                        .flatten()
+                        .map(|(_, held)| held.host)
+                })
+                .or_else(|| shift_records::recorded_host(site));
+            if let Some(host) = host {
+                return Ok(Some(Held {
+                    host,
+                    session,
+                    connection: None,
+                }));
+            }
+        }
+        if let Some(held) = self.held_in_chat(shift) {
+            return Ok(Some(held));
+        }
+        Ok(last_host_in_records(shift)?
+            .or_else(|| shift_records::recorded_host(site))
+            .map(|host| Held {
+                host,
+                session: String::new(),
+                connection: None,
+            }))
+    }
+
+    /// A conversation of this app bound to the shift, newest first.
+    fn held_in_chat(&self, shift: &shifts::Shift) -> Option<Held> {
+        let summary = self.chat.list().into_iter().find(|session| {
+            session.shift_id.as_deref() == Some(shift.id.as_str())
+                || session.shift_id.as_deref() == Some(shift.live_name.as_str())
+        })?;
+        let told = self.chat.told(&summary.id).ok()?;
+        Some(Held {
+            host: told.host,
+            session: told.host_session.unwrap_or_default(),
+            connection: told.connection,
+        })
     }
 
     /// Every memory the agents of this computer saved, for each host and each account of it.
@@ -877,6 +956,154 @@ impl Told {
         }
         Ok(())
     }
+}
+
+/// The host, the conversation and the connection a shift's records still name.
+struct Held {
+    host: String,
+    session: String,
+    connection: Option<String>,
+}
+
+/// Session lines kept with the shift and with each of its agents.
+fn session_lines_of(shift: &shifts::Shift) -> Result<Vec<String>, ToldError> {
+    let table = records::layout()?;
+    let mut dirs = vec![shift.dir.clone()];
+    dirs.extend(
+        records::agents_of(&shift.dir)?
+            .into_iter()
+            .map(|(_, _, dir)| dir),
+    );
+    let mut lines = Vec::new();
+    for dir in dirs {
+        lines.extend(history::kept_sessions(&table, &dir)?);
+    }
+    Ok(lines)
+}
+
+/// The last `field=` of a worker-result record.
+fn worker_field<'a>(text: &'a str, field: &str) -> &'a str {
+    let prefix = format!("{field}=");
+    text.lines()
+        .rev()
+        .find_map(|line| line.strip_prefix(&prefix))
+        .unwrap_or("")
+}
+
+/// The host a session line ran on last: one host, or the last of several.
+fn host_of_line(line: &str, spend: &session_spend::Spend) -> Option<String> {
+    if let Some((host, _)) = spend.agent() {
+        return Some(host);
+    }
+    let ran = session_words::ran_on(line);
+    let last = ran.rsplit('+').next().unwrap_or("");
+    let named = last.split_once(" (").map_or(last, |(host, _)| host);
+    let host = named.split_once('/').map_or(named, |(host, _)| host);
+    (!host.is_empty()).then(|| host.to_owned())
+}
+
+/// The later of the last worker that named a conversation and the last session line that did.
+fn last_conversation_in_records(shift: &shifts::Shift) -> Result<Option<Held>, ToldError> {
+    let worker = last_worker_of(shift)?.filter(|(_, held)| !held.session.is_empty());
+    let named = last_named_in_records(shift)?;
+    Ok(match (worker, named) {
+        (Some((when, _)), Some((named_when, named))) if named_when > when => Some(named),
+        (Some((_, held)), _) | (None, Some((_, held))) => Some(held),
+        (None, None) => None,
+    })
+}
+
+/// The latest worker-result of the shift and of each of its agents, by when it ended or began.
+fn last_worker_of(shift: &shifts::Shift) -> Result<Option<(u64, Held)>, ToldError> {
+    let table = records::layout()?;
+    let mut dirs = vec![shift.dir.clone()];
+    dirs.extend(
+        records::agents_of(&shift.dir)?
+            .into_iter()
+            .map(|(_, _, dir)| dir),
+    );
+    let mut best: Option<(u64, Held)> = None;
+    for dir in dirs {
+        let Some(text) = records::text(&records::in_folder(&table, &dir, "worker-result")?)? else {
+            continue;
+        };
+        let host = worker_field(&text, "host");
+        if host.is_empty() {
+            continue;
+        }
+        let at = ["ended", "started"]
+            .into_iter()
+            .find_map(|field| crate::system::clock::recorded_at(worker_field(&text, field)))
+            .and_then(|at| u64::try_from(at).ok())
+            .unwrap_or(0);
+        let connection = worker_field(&text, "connection");
+        if best.as_ref().is_none_or(|(when, _)| at >= *when) {
+            best = Some((
+                at,
+                Held {
+                    host: host.to_owned(),
+                    session: worker_field(&text, "session").to_owned(),
+                    connection: (!connection.is_empty()).then(|| connection.to_owned()),
+                },
+            ));
+        }
+    }
+    Ok(best)
+}
+
+/// The latest session line that still names the conversation that worked it.
+fn last_named_in_records(shift: &shifts::Shift) -> Result<Option<(u64, Held)>, ToldError> {
+    let mut best: Option<(u64, Held)> = None;
+    for line in session_lines_of(shift)? {
+        let Some(spend) = session_spend::parse(&line) else {
+            continue;
+        };
+        let Some(host) = host_of_line(&line, &spend) else {
+            continue;
+        };
+        let session = session_words::decode(session_words::extra(&line, SESSION_FIELD));
+        if session.is_empty() {
+            continue;
+        }
+        let at = spend.ended_at.or(spend.started_at).unwrap_or(0);
+        if best.as_ref().is_none_or(|(when, _)| at >= *when) {
+            best = Some((
+                at,
+                Held {
+                    host,
+                    session,
+                    connection: spend.connection,
+                },
+            ));
+        }
+    }
+    Ok(best)
+}
+
+/// The host the latest session line ran on, including one that changed model.
+fn last_host_in_records(shift: &shifts::Shift) -> Result<Option<String>, ToldError> {
+    let mut best: Option<(u64, String)> = None;
+    for line in session_lines_of(shift)? {
+        let Some(spend) = session_spend::parse(&line) else {
+            continue;
+        };
+        let Some(host) = host_of_line(&line, &spend) else {
+            continue;
+        };
+        let at = spend.ended_at.or(spend.started_at).unwrap_or(0);
+        if best.as_ref().is_none_or(|(when, _)| at >= *when) {
+            best = Some((at, host));
+        }
+    }
+    Ok(best.map(|(_, host)| host))
+}
+
+/// The conversation Start kept for the morning page, in the shift's usage folder.
+fn kept_at_start(shift: &shifts::Shift) -> Result<Option<String>, ToldError> {
+    let table = records::layout()?;
+    Ok(conversation_size::kept_session(&records::in_folder(
+        &table, &shift.dir, "usage",
+    )?))
 }
 
 fn settings(account: Option<&Path>) -> Result<Settings, ToldError> {

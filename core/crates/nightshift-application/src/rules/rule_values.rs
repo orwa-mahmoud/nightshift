@@ -8,6 +8,7 @@ use nightshift_domain::agent_identity::{connection_id_ok, SEAT_PARTS};
 use nightshift_domain::ask::{Mode, OnTimeout};
 use nightshift_domain::rule_schema::Rule;
 use nightshift_domain::rules::AGENTS_BLOCK;
+use nightshift_domain::secret_text;
 use nightshift_domain::{gate, launch, loop_guard, resolve, shift_choices};
 use serde_json::{json, Map, Value};
 
@@ -95,9 +96,11 @@ pub fn shipped(rule: &Rule) -> Option<Value> {
 /// What the code that reads `name` works with when no file states it.
 fn of_its_reader(name: &str) -> Option<Value> {
     Some(match name {
-        "askOwner.enabled" | "baselineGates" | "receiptsAutoCommit" | "signing.warn" => {
-            false.into()
-        }
+        "askOwner.enabled"
+        | "baselineGates"
+        | "receiptsAutoCommit"
+        | "signing.warn"
+        | "signing.confirmedOnly" => false.into(),
         "askOwner.mode" => Mode::default().word().into(),
         "askOwner.onTimeout" => OnTimeout::default().word().into(),
         "askOwner.waitMinutes" => shift_choices::DEFAULT_WAIT_MINUTES.into(),
@@ -193,8 +196,12 @@ pub fn usable(site: &Site, rule: &Rule, value: &Value) -> Result<(), String> {
     }
 }
 
-/// A pattern the guards match commands with must be one `grep -E` takes.
+/// A pattern the guards match commands with must be one `grep -E` takes. A pattern that takes
+/// secrets out of shared records must be one the finder can read.
 fn pattern(name: &str, text: &str) -> Result<(), String> {
+    if name == secret_text::ALSO || name == secret_text::NEVER {
+        return secret_text::pattern_ok(text).map_err(|why| format!("{name} {why}"));
+    }
     let matched =
         PATTERNS.contains(&name) || (name.starts_with("elevation.") && name.ends_with(".pattern"));
     if !matched || text.is_empty() || elevation::matches(text, &[]).is_some() {

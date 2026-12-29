@@ -17,7 +17,7 @@ use crate::Answer;
 /// A moment as the contract shapes it.
 #[must_use]
 pub fn moment_json(m: &Moment) -> Value {
-    json!({
+    let mut out = json!({
         "id": m.id,
         "kind": timeline::kind_word(m.kind),
         "at": m.at,
@@ -29,7 +29,15 @@ pub fn moment_json(m: &Moment) -> Value {
         "failed": m.failed,
         "left": m.left.map(|w| value("LEAVE_REASONS", w.key())),
         "said": m.said,
-    })
+    });
+    if let Some(w) = &m.went_to {
+        out["wentTo"] = json!({
+            "kind": w.kind,
+            "id": w.id,
+            "name": w.name,
+        });
+    }
+    out
 }
 
 /// A stretch of work at one item as the contract shapes it.
@@ -161,8 +169,10 @@ pub fn answer(project_id: &str, shift_id: &str) -> Answer {
 
 #[cfg(test)]
 mod tests {
-    use super::{json, review_json, review_steps, step_json, AgentRole, Told};
+    use super::{json, moment_json, review_json, review_steps, step_json, AgentRole, Told};
+    use nightshift_domain::list_note::WentTo;
     use nightshift_domain::review_step::Step;
+    use nightshift_domain::shift_timeline::{Kind, Moment};
 
     #[test]
     fn a_ballot_names_its_judge_and_every_step_its_item_and_time() {
@@ -216,5 +226,36 @@ mod tests {
             (&merged["role"], &merged["number"]),
             (&json!(null), &json!(null))
         );
+    }
+
+    fn moment(went_to: Option<WentTo>) -> Moment {
+        Moment {
+            id: "m1".into(),
+            kind: Kind::ItemMoved,
+            at: "2026-12-20T00:58:00+00:00".into(),
+            item_id: Some("aa11".into()),
+            decision_id: None,
+            title: Some("Wire the lamp".into()),
+            role: None,
+            failed: false,
+            left: None,
+            said: Some("Sam".into()),
+            went_to,
+        }
+    }
+
+    #[test]
+    fn a_moved_item_names_where_it_went_and_every_other_moment_leaves_that_out() {
+        let moved = moment_json(&moment(Some(WentTo {
+            kind: "plan".into(),
+            id: "evening".into(),
+            name: "Evening work".into(),
+        })));
+        assert_eq!(
+            moved["wentTo"],
+            json!({ "kind": "plan", "id": "evening", "name": "Evening work" })
+        );
+        let started = moment_json(&moment(None));
+        assert!(started.get("wentTo").is_none(), "{started}");
     }
 }

@@ -20,7 +20,7 @@ use nightshift_domain::calendar::utc_text;
 use nightshift_domain::person::Actor;
 use serde_json::Value;
 
-use crate::support::{clean, git_identity, without_worker_marks};
+use crate::support::{clean, git_identity, plugin_root, without_worker_marks};
 
 const PLAN: &str = "# Punch List — night\n\n## Shift contract\n\nWork it.\n\n## Items\n\n\
 - [ ] **1. One.** <!-- id: aa01 -->\n\n- [ ] **2. Two.** <!-- id: aa02 -->\n\n\
@@ -102,6 +102,7 @@ fn pull(clone: &Path) {
 
 impl World {
     fn new(name: &str) -> Self {
+        nightshift_application::connect(nightshift_infra::adapters());
         let root =
             std::env::temp_dir().join(format!("ns-attestation-{}-{name}", std::process::id()));
         clean(&root);
@@ -223,6 +224,11 @@ fn fingerprint_of(w: &World, p: &Person, clone: &Path, key_id: &str) -> String {
 
 /// `ns <args>` in `clone` as `p`, with no terminal: its stdout, stderr and exit.
 fn ns(p: &Person, clone: &Path, args: &[&str]) -> (String, String, i32) {
+    ns_as(p, clone, args, &[])
+}
+
+/// [`ns`] with `extra` in the environment.
+fn ns_as(p: &Person, clone: &Path, args: &[&str], extra: &[(&str, &str)]) -> (String, String, i32) {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_ns"));
     cmd.args(args)
         .current_dir(clone)
@@ -230,9 +236,21 @@ fn ns(p: &Person, clone: &Path, args: &[&str]) -> (String, String, i32) {
         .env("XDG_CONFIG_HOME", &p.base)
         .env("APPDATA", &p.base)
         .env("NIGHTSHIFT_KEYCHAIN", "memory")
+        .env("NIGHTSHIFT_PLUGIN_ROOT", plugin_root())
         .env_remove("NIGHTSHIFT_SHIFT")
         .env_remove("NIGHTSHIFT_WORKSPACE")
+        .env_remove("NIGHTSHIFT_APP_ACT")
+        .env_remove("CLAUDE_CODE_SESSION_ID")
+        .env_remove("CLAUDECODE")
+        .env_remove("CODEX_THREAD_ID")
+        .env_remove("CODEX_SESSION_ID")
+        .env_remove("CURSOR_AGENT")
+        .env_remove("ANTIGRAVITY_AGENT")
+        .env_remove("ANTIGRAVITY_CONVERSATION_ID")
         .stdin(Stdio::null());
+    for (key, value) in extra {
+        cmd.env(key, value);
+    }
     without_worker_marks(&mut cmd);
     let out = cmd.output().expect("ns runs");
     (
@@ -240,6 +258,51 @@ fn ns(p: &Person, clone: &Path, args: &[&str]) -> (String, String, i32) {
         String::from_utf8_lossy(&out.stderr).into_owned(),
         out.status.code().unwrap_or(-1),
     )
+}
+
+/// The person `p` turned signing on, under the name `name`.
+fn signing_on(p: &Person, name: &str) {
+    fs::create_dir_all(p.vault.folder()).expect("the user folder");
+    fs::write(
+        p.vault.folder().join("person.json"),
+        format!("{{\"name\":\"{name}\",\"signWhatIDo\":true}}\n"),
+    )
+    .expect("the setting is written");
+}
+
+/// A parked decision `id` in `clone`.
+fn park(clone: &Path, id: &str, title: &str) {
+    let dir = clone.join(".nightshift/inbox/decisions");
+    fs::create_dir_all(&dir).expect("the decisions folder");
+    crate::support::write_record(
+        dir.join(format!("choice-{id}.md")),
+        format!(
+            "---\nkind: decision\nstatus: open\ncreated: 2026-12-10 09:00 (UTC+04:00)\n---\n# {title}\n\nSome context.\n"
+        ),
+    )
+    .expect("the decision is written");
+}
+
+/// The action `name` in `ns verify --json`, when the clone holds one.
+fn verified_action(p: &Person, clone: &Path, name: &str) -> Option<Value> {
+    let (out, err, code) = ns(p, clone, &["verify", "--json"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let v: Value = serde_json::from_str(out.trim())
+        .unwrap_or_else(|e| panic!("verify printed JSON ({e}): {out}{err}"));
+    v["actions"]
+        .as_array()
+        .expect("actions")
+        .iter()
+        .find(|a| a["payload"]["action"] == name)
+        .cloned()
+}
+
+/// The keys `ns keys --json` lists.
+fn listed_keys(p: &Person, clone: &Path) -> Value {
+    let (out, err, code) = ns(p, clone, &["keys", "--json"]);
+    assert_eq!(code, 0, "{out}{err}");
+    serde_json::from_str(out.trim())
+        .unwrap_or_else(|e| panic!("keys printed JSON ({e}): {out}{err}"))
 }
 
 /// What `ns verify --json` classified, by action id.
@@ -1079,8 +1142,874 @@ fn a_name_kept_with_the_signing_keys_is_the_persons_name() {
         ops::register(ctx, Presence::Confirmed, None, "laptop", None).expect("she registers")
     });
     assert_eq!(key.person, "alice");
-    // It is kept once: with her own setting, no longer with the keys.
-    let store = crate::support::read_record(&trust).expect("the store reads");
-    assert!(!store.contains("alice\""), "{store}");
+    // It is kept once: with her own setting, no longer as a top-level name with the keys.
+    let store: Value =
+        serde_json::from_str(&crate::support::read_record(&trust).expect("the store reads"))
+            .expect("json");
+    assert!(store.get("person").is_none(), "{store}");
     assert!(named(&alice, &a, &[]).starts_with("name alice\n"));
+}
+
+fn listed_key<'a>(listed: &'a Value, key_id: &str) -> &'a Value {
+    listed["keys"]
+        .as_array()
+        .expect("a list")
+        .iter()
+        .find(|k| k["keyId"] == key_id)
+        .unwrap_or_else(|| panic!("{key_id} is listed: {listed}"))
+}
+
+fn signed_action(w: &World, p: &Person, clone: &Path, id: &str) -> Signed {
+    with(w, p, clone, "attest-view", |ctx| {
+        let (merged, _) =
+            nightshift_application::record::attestation::actions(ctx.site).expect("actions");
+        merged
+            .events
+            .iter()
+            .find(|e| e.id == id)
+            .and_then(Signed::from_event)
+            .expect("the action")
+            .expect("reads")
+    })
+}
+
+fn plant_as(
+    w: &World,
+    holder: &Person,
+    clone: &Path,
+    key: &nightshift_application::record::attestation::HeldKey,
+    like: &Signed,
+    action_id: &str,
+) {
+    with(w, holder, clone, "attest-plant", |ctx| {
+        let mut payload = like.payload.clone();
+        payload.action_id = action_id.into();
+        payload.at = (ctx.clock)();
+        payload.actor.clone_from(&key.person);
+        payload.key_id = Some(key.key_id.clone());
+        let signature = nightshift_application::record::attestation::sign(
+            &holder.vault,
+            key,
+            nightshift_domain::attestation::NAMESPACE,
+            payload.canonical().as_bytes(),
+        )
+        .expect("signs");
+        nightshift_application::record::attestation::append_action(
+            ctx.site,
+            None,
+            "attest-plant",
+            &Signed {
+                payload,
+                signature: Some(signature),
+                computer: String::new(),
+                goes_by: None,
+            },
+        )
+        .expect("planted");
+    });
+}
+
+#[test]
+fn a_teammates_first_key_is_trusted_as_first_seen() {
+    let w = World::new("first-seen");
+    let (alice, alice_desk, bob) = (
+        Person::new(&w.root, "alice"),
+        Person::new(&w.root, "alice-desk"),
+        Person::new(&w.root, "bob"),
+    );
+    let (a, b) = (w.clone("clone-a"), w.clone("clone-b"));
+    let present = Presence::Confirmed;
+
+    let laptop = with(&w, &alice, &a, "attest-alice", |ctx| {
+        ops::register(ctx, present, Some("alice"), "laptop", None).expect("alice registers")
+    });
+    let approved = with(&w, &alice, &a, "attest-alice", |ctx| {
+        ops::record(ctx, Signer::Person(present), &approve("aa01")).expect("alice approves")
+    })
+    .signed
+    .payload
+    .action_id;
+    commit_and_push(&a, "Record Alice's approval");
+    pull(&b);
+
+    let bob_keys = with(&w, &bob, &b, "attest-view", |ctx| {
+        ops::keys(ctx).expect("the keys read")
+    });
+    let first = listed_key(&bob_keys, &laptop.key_id);
+    assert_eq!(first["firstSeen"], true, "{bob_keys}");
+    assert_eq!(first["trusted"], true, "{bob_keys}");
+    assert_eq!(first["trustedByMe"], false, "{bob_keys}");
+    assert!(first["knownSince"]
+        .as_str()
+        .is_some_and(|at| !at.is_empty()));
+    assert_eq!(first["broughtBy"], COMMITTER);
+    let report = with(&w, &bob, &b, "attest-view", |ctx| {
+        ops::verify(ctx).expect("verify")
+    });
+    assert_eq!(of(&report, &approved), Verification::Verified, "{report:?}");
+    let (out, err, code) = ns(&bob, &b, &["keys"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(
+        out.lines()
+            .any(|l| l.starts_with(&laptop.key_id) && l.ends_with("\tknown")),
+        "{out}"
+    );
+
+    let desktop = with(&w, &alice_desk, &a, "attest-desk", |ctx| {
+        ops::register(ctx, present, Some("alice"), "desktop", None).expect("the desktop registers")
+    });
+    let like = signed_action(&w, &alice, &a, &approved);
+    plant_as(&w, &alice_desk, &a, &desktop, &like, "second-key");
+    commit_and_push(&a, "Record Alice's second key");
+    pull(&b);
+
+    let bob_keys = with(&w, &bob, &b, "attest-view", |ctx| {
+        ops::keys(ctx).expect("the keys read")
+    });
+    let later = listed_key(&bob_keys, &desktop.key_id);
+    assert_eq!(later["firstSeen"], false, "{bob_keys}");
+    assert_eq!(later["trusted"], false, "{bob_keys}");
+    assert_eq!(later["trustedByMe"], false, "{bob_keys}");
+    let report = with(&w, &bob, &b, "attest-view", |ctx| {
+        ops::verify(ctx).expect("verify")
+    });
+    assert_eq!(
+        of(&report, "second-key"),
+        Verification::Unknown,
+        "{report:?}"
+    );
+    assert_eq!(of(&report, &approved), Verification::Verified, "{report:?}");
+
+    with(&w, &alice, &a, "attest-alice", |ctx| {
+        ops::endorse(ctx, present, &desktop.key_id).expect("the laptop vouches");
+    });
+    commit_and_push(&a, "Vouch for Alice's desktop");
+    pull(&b);
+    let bob_keys = with(&w, &bob, &b, "attest-view", |ctx| {
+        ops::keys(ctx).expect("the keys read")
+    });
+    let vouched = listed_key(&bob_keys, &desktop.key_id);
+    assert_eq!(vouched["trusted"], true, "{bob_keys}");
+    assert_eq!(vouched["trustedByMe"], false, "{bob_keys}");
+    let report = with(&w, &bob, &b, "attest-view", |ctx| {
+        ops::verify(ctx).expect("verify")
+    });
+    assert_eq!(
+        of(&report, "second-key"),
+        Verification::Verified,
+        "{report:?}"
+    );
+
+    let print = fingerprint_of(&w, &bob, &b, &desktop.key_id);
+    with(&w, &bob, &b, "attest-bob", |ctx| {
+        ops::trust_key(ctx, present, &desktop.key_id, &print).expect("bob compares the second key");
+    });
+    let bob_keys = with(&w, &bob, &b, "attest-view", |ctx| {
+        ops::keys(ctx).expect("the keys read")
+    });
+    assert_eq!(listed_key(&bob_keys, &desktop.key_id)["trustedByMe"], true);
+    let report = with(&w, &bob, &b, "attest-view", |ctx| {
+        ops::verify(ctx).expect("verify")
+    });
+    assert_eq!(
+        of(&report, "second-key"),
+        Verification::Verified,
+        "{report:?}"
+    );
+}
+
+#[test]
+fn two_keys_of_one_name_first_seen_together_are_not_trusted() {
+    let w = World::new("together");
+    let (alice, alice_desk, bob) = (
+        Person::new(&w.root, "alice"),
+        Person::new(&w.root, "alice-desk"),
+        Person::new(&w.root, "bob"),
+    );
+    let (a, b) = (w.clone("clone-a"), w.clone("clone-b"));
+    let present = Presence::Confirmed;
+    let laptop = with(&w, &alice, &a, "attest-alice", |ctx| {
+        ops::register(ctx, present, Some("alice"), "laptop", None).expect("alice registers")
+    });
+    let approved = with(&w, &alice, &a, "attest-alice", |ctx| {
+        ops::record(ctx, Signer::Person(present), &approve("aa01")).expect("alice approves")
+    })
+    .signed
+    .payload
+    .action_id;
+    let desktop = with(&w, &alice_desk, &a, "attest-desk", |ctx| {
+        ops::register(ctx, present, Some("alice"), "desktop", None).expect("the desktop registers")
+    });
+    commit_and_push(&a, "Share both of Alice's keys");
+    pull(&b);
+
+    let bob_keys = with(&w, &bob, &b, "attest-view", |ctx| {
+        ops::keys(ctx).expect("the keys read")
+    });
+    for id in [&laptop.key_id, &desktop.key_id] {
+        let key = listed_key(&bob_keys, id);
+        assert_eq!(key["firstSeen"], false, "{bob_keys}");
+        assert_eq!(key["trusted"], false, "{bob_keys}");
+    }
+    let report = with(&w, &bob, &b, "attest-view", |ctx| {
+        ops::verify(ctx).expect("verify")
+    });
+    assert_eq!(of(&report, &approved), Verification::Unknown, "{report:?}");
+}
+
+#[test]
+fn confirmed_only_does_not_trust_a_key_only_seen() {
+    let w = World::new("confirmed-only");
+    let (alice, bob) = (Person::new(&w.root, "alice"), Person::new(&w.root, "bob"));
+    let (a, b) = (w.clone("clone-a"), w.clone("clone-b"));
+    let present = Presence::Confirmed;
+    let laptop = with(&w, &alice, &a, "attest-alice", |ctx| {
+        ops::register(ctx, present, Some("alice"), "laptop", None).expect("alice registers")
+    });
+    let approved = with(&w, &alice, &a, "attest-alice", |ctx| {
+        ops::record(ctx, Signer::Person(present), &approve("aa01")).expect("alice approves")
+    })
+    .signed
+    .payload
+    .action_id;
+    commit_and_push(&a, "Record Alice's approval");
+    pull(&b);
+    crate::support::write_record(
+        b.join(".nightshift/rules.json"),
+        "{\"signing\":{\"confirmedOnly\":true}}\n",
+    )
+    .expect("the rules");
+
+    let bob_keys = with(&w, &bob, &b, "attest-view", |ctx| {
+        ops::keys(ctx).expect("the keys read")
+    });
+    let first = listed_key(&bob_keys, &laptop.key_id);
+    assert_eq!(first["firstSeen"], true, "{bob_keys}");
+    assert_eq!(first["trusted"], false, "{bob_keys}");
+    let report = with(&w, &bob, &b, "attest-view", |ctx| {
+        ops::verify(ctx).expect("verify")
+    });
+    assert_eq!(of(&report, &approved), Verification::Unknown, "{report:?}");
+
+    let print = fingerprint_of(&w, &bob, &b, &laptop.key_id);
+    with(&w, &bob, &b, "attest-bob", |ctx| {
+        ops::trust_key(ctx, present, &laptop.key_id, &print).expect("bob compares");
+    });
+    let report = with(&w, &bob, &b, "attest-view", |ctx| {
+        ops::verify(ctx).expect("verify")
+    });
+    assert_eq!(of(&report, &approved), Verification::Verified, "{report:?}");
+}
+
+#[test]
+fn a_revoked_first_seen_key_does_not_verify_after_revocation() {
+    let w = World::new("revoked-seen");
+    let (alice, bob) = (Person::new(&w.root, "alice"), Person::new(&w.root, "bob"));
+    let (a, b) = (w.clone("clone-a"), w.clone("clone-b"));
+    let present = Presence::Confirmed;
+    let laptop = with(&w, &alice, &a, "attest-alice", |ctx| {
+        ops::register(ctx, present, Some("alice"), "laptop", None).expect("alice registers")
+    });
+    let approved = with(&w, &alice, &a, "attest-alice", |ctx| {
+        ops::record(ctx, Signer::Person(present), &approve("aa01")).expect("alice approves")
+    })
+    .signed;
+    commit_and_push(&a, "Record Alice's approval");
+    pull(&b);
+    let report = with(&w, &bob, &b, "attest-view", |ctx| {
+        ops::verify(ctx).expect("verify")
+    });
+    assert_eq!(
+        of(&report, &approved.payload.action_id),
+        Verification::Verified,
+        "{report:?}"
+    );
+
+    with(&w, &alice, &a, "attest-alice", |ctx| {
+        ops::revoke(ctx, present, &laptop.key_id, None, None).expect("alice revokes");
+    });
+    plant_as(&w, &alice, &a, &laptop, &approved, "after-revoke");
+    commit_and_push(&a, "Revoke Alice's key");
+    pull(&b);
+    let report = with(&w, &bob, &b, "attest-view", |ctx| {
+        ops::verify(ctx).expect("verify")
+    });
+    assert_eq!(
+        of(&report, &approved.payload.action_id),
+        Verification::Verified,
+        "{report:?}"
+    );
+    assert_eq!(
+        of(&report, "after-revoke"),
+        Verification::Revoked,
+        "{report:?}"
+    );
+}
+
+#[test]
+fn a_vouched_pair_first_seen_together_trusts_the_root() {
+    let w = World::new("vouched-together");
+    let (alice, alice_desk, bob) = (
+        Person::new(&w.root, "alice"),
+        Person::new(&w.root, "alice-desk"),
+        Person::new(&w.root, "bob"),
+    );
+    let (a, b) = (w.clone("clone-a"), w.clone("clone-b"));
+    let present = Presence::Confirmed;
+    let laptop = with(&w, &alice, &a, "attest-alice", |ctx| {
+        ops::register(ctx, present, Some("alice"), "laptop", None).expect("alice registers")
+    });
+    let approved = with(&w, &alice, &a, "attest-alice", |ctx| {
+        ops::record(ctx, Signer::Person(present), &approve("aa01")).expect("alice approves")
+    })
+    .signed
+    .payload
+    .action_id;
+    let desktop = with(&w, &alice_desk, &a, "attest-desk", |ctx| {
+        ops::register(ctx, present, Some("alice"), "desktop", None).expect("the desktop registers")
+    });
+    with(&w, &alice, &a, "attest-alice", |ctx| {
+        ops::endorse(ctx, present, &desktop.key_id).expect("the laptop vouches");
+    });
+    commit_and_push(&a, "Share Alice's vouched keys");
+    pull(&b);
+
+    let bob_keys = with(&w, &bob, &b, "attest-view", |ctx| {
+        ops::keys(ctx).expect("the keys read")
+    });
+    let first = listed_key(&bob_keys, &laptop.key_id);
+    assert_eq!(first["firstSeen"], true, "{bob_keys}");
+    assert_eq!(first["trusted"], true, "{bob_keys}");
+    let vouched = listed_key(&bob_keys, &desktop.key_id);
+    assert_eq!(vouched["firstSeen"], false, "{bob_keys}");
+    assert_eq!(vouched["trusted"], true, "{bob_keys}");
+    let report = with(&w, &bob, &b, "attest-view", |ctx| {
+        ops::verify(ctx).expect("verify")
+    });
+    assert_eq!(of(&report, &approved), Verification::Verified, "{report:?}");
+}
+
+#[test]
+fn a_rotated_pair_first_seen_together_trusts_the_root() {
+    let w = World::new("rotated-together");
+    let (alice, bob) = (Person::new(&w.root, "alice"), Person::new(&w.root, "bob"));
+    let (a, b) = (w.clone("clone-a"), w.clone("clone-b"));
+    let present = Presence::Confirmed;
+    let laptop = with(&w, &alice, &a, "attest-alice", |ctx| {
+        ops::register(ctx, present, Some("alice"), "laptop", None).expect("alice registers")
+    });
+    let approved = with(&w, &alice, &a, "attest-alice", |ctx| {
+        ops::record(ctx, Signer::Person(present), &approve("aa01")).expect("alice approves")
+    })
+    .signed
+    .payload
+    .action_id;
+    let next = with(&w, &alice, &a, "attest-alice", |ctx| {
+        ops::rotate(ctx, present, &laptop.key_id).expect("alice rotates")
+    });
+    commit_and_push(&a, "Share Alice's rotated key");
+    pull(&b);
+
+    let bob_keys = with(&w, &bob, &b, "attest-view", |ctx| {
+        ops::keys(ctx).expect("the keys read")
+    });
+    let first = listed_key(&bob_keys, &laptop.key_id);
+    assert_eq!(first["firstSeen"], true, "{bob_keys}");
+    let replacement = listed_key(&bob_keys, &next.key_id);
+    assert_eq!(replacement["firstSeen"], false, "{bob_keys}");
+    assert_eq!(replacement["trusted"], true, "{bob_keys}");
+    let report = with(&w, &bob, &b, "attest-view", |ctx| {
+        ops::verify(ctx).expect("verify")
+    });
+    assert_eq!(of(&report, &approved), Verification::Verified, "{report:?}");
+}
+
+#[test]
+fn keys_refuses_while_the_trust_store_lock_is_held() {
+    let w = World::new("trust-busy");
+    let bob = Person::new(&w.root, "bob");
+    let b = w.clone("clone-b");
+    // Another process that runs holds it: this one's own claims nest.
+    let mut other = std::process::Command::new("sleep")
+        .arg("60")
+        .spawn()
+        .expect("another process");
+    let lock = bob.vault.folder().join(".lock");
+    fs::create_dir_all(&lock).expect("the lock");
+    fs::write(lock.join("pid"), format!("{}\n", other.id())).expect("its holder");
+    let refused = with(&w, &bob, &b, "attest-view", ops::keys);
+    other.kill().expect("the other process ends");
+    other.wait().expect("it ended");
+    assert!(refused.is_err(), "{refused:?}");
+    with(&w, &bob, &b, "attest-view", |ctx| {
+        ops::keys(ctx).expect("the keys read")
+    });
+}
+
+#[test]
+fn with_signing_off_an_approval_is_unsigned_and_no_key_is_made() {
+    let w = World::new("sign-off");
+    let alice = Person::new(&w.root, "alice");
+    let a = w.clone("clone-a");
+    park(&a, "qq11", "Which database?");
+    let (out, err, code) = ns_as(
+        &alice,
+        &a,
+        &["decide", "qq11", "approve", "--by", "alice"],
+        &[("NIGHTSHIFT_APP_ACT", "person")],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(
+        verified_action(&alice, &a, "decision.approve").is_none(),
+        "signing off records no signature"
+    );
+    assert!(
+        !alice.vault.folder().join("signing").exists(),
+        "signing off makes no key"
+    );
+}
+
+#[test]
+fn an_agent_that_calls_its_own_command_a_click_does_not_sign_as_the_person() {
+    let w = World::new("sign-forged-click");
+    let alice = Person::new(&w.root, "alice");
+    let a = w.clone("clone-a");
+    park(&a, "qq11", "Which database?");
+    with(&w, &alice, &a, "attest-alice", |ctx| {
+        ops::register(ctx, Presence::Confirmed, Some("alice"), "laptop", None)
+            .expect("alice registers")
+    });
+    signing_on(&alice, "alice");
+    let (out, err, code) = ns_as(
+        &alice,
+        &a,
+        &["decide", "qq11", "approve", "--by", "alice"],
+        &[
+            ("NIGHTSHIFT_APP_ACT", "person"),
+            ("NIGHTSHIFT_HOST", "claude"),
+            ("CLAUDE_CODE_SESSION_ID", "an-agents-conversation"),
+        ],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let signed = verified_action(&alice, &a, "decision.approve").expect("the agent signs");
+    let keys = listed_keys(&alice, &a);
+    let kind = keys["keys"]
+        .as_array()
+        .expect("keys")
+        .iter()
+        .find(|k| k["keyId"] == signed["payload"]["keyId"])
+        .expect("the signing key")["kind"]
+        .as_str();
+    assert_eq!(kind, Some("agent"), "{signed}");
+}
+
+#[test]
+fn a_persons_click_signs_the_decision_and_it_reads_as_verified() {
+    let w = World::new("sign-click");
+    let alice = Person::new(&w.root, "alice");
+    let a = w.clone("clone-a");
+    park(&a, "qq11", "Which database?");
+    let present = Presence::Confirmed;
+    with(&w, &alice, &a, "attest-alice", |ctx| {
+        ops::register(ctx, present, Some("alice"), "laptop", None).expect("alice registers")
+    });
+    signing_on(&alice, "alice");
+    let (out, err, code) = ns_as(
+        &alice,
+        &a,
+        &["decide", "qq11", "approve", "--by", "alice"],
+        &[("NIGHTSHIFT_APP_ACT", "person")],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let signed = verified_action(&alice, &a, "decision.approve").expect("the approval is signed");
+    assert_eq!(signed["verification"], "verified", "{signed}");
+    assert_eq!(signed["payload"]["actor"], "alice", "{signed}");
+    let keys = listed_keys(&alice, &a);
+    let key_id = signed["payload"]["keyId"].as_str().expect("a key");
+    let kind = keys["keys"]
+        .as_array()
+        .expect("keys")
+        .iter()
+        .find(|k| k["keyId"] == key_id)
+        .expect("the signing key")["kind"]
+        .as_str();
+    assert_eq!(kind, Some("device"), "{keys}");
+}
+
+#[test]
+fn a_persons_click_signs_a_plan_approval_and_a_review() {
+    let w = World::new("sign-plan-review");
+    let alice = Person::new(&w.root, "alice");
+    let a = w.clone("clone-a");
+    let present = Presence::Confirmed;
+    with(&w, &alice, &a, "attest-alice", |ctx| {
+        ops::register(ctx, present, Some("alice"), "laptop", None).expect("alice registers")
+    });
+    signing_on(&alice, "alice");
+    let click = [("NIGHTSHIFT_APP_ACT", "person")];
+    let (out, err, code) = ns_as(
+        &alice,
+        &a,
+        &[
+            "plan-record",
+            "--plan",
+            "night",
+            "--action",
+            "approved",
+            "--by",
+            "alice",
+        ],
+        &click,
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let approved = verified_action(&alice, &a, "plan.approved").expect("the approval is signed");
+    assert_eq!(approved["verification"], "verified", "{approved}");
+
+    fs::create_dir_all(a.join(".nightshift/shifts/done/receipts")).expect("the shift");
+    crate::support::write_record(
+        a.join(".nightshift/shifts/done/punch-list.md"),
+        "# Punch List — done\n\n## Items\n\n- [x] **1. One.** <!-- id: aa01 -->\n",
+    )
+    .expect("the list");
+    crate::support::write_record(
+        a.join(".nightshift/shifts/done/receipts/01-one-aa01.md"),
+        "# 1. One.\n\n<!-- item: 1. One. -->\n",
+    )
+    .expect("the receipt");
+    let (out, err, code) = ns_as(
+        &alice,
+        &a,
+        &[
+            "review", "accept", "--shift", "done", "--item", "aa01", "--by", "alice",
+        ],
+        &click,
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let reviewed = verified_action(&alice, &a, "review.accept").expect("the review is signed");
+    assert_eq!(reviewed["verification"], "verified", "{reviewed}");
+}
+
+#[test]
+fn an_agent_asked_to_choose_signs_as_itself_and_the_first_sign_grants_its_key() {
+    let w = World::new("sign-agent");
+    let alice = Person::new(&w.root, "alice");
+    let a = w.clone("clone-a");
+    park(&a, "qq11", "Which database?");
+    let present = Presence::Confirmed;
+    with(&w, &alice, &a, "attest-alice", |ctx| {
+        ops::register(ctx, present, Some("alice"), "laptop", None).expect("alice registers")
+    });
+    signing_on(&alice, "alice");
+    let session = "0f9c2b7a-1111-4222-8333-444455556666";
+    let (out, err, code) = ns_as(
+        &alice,
+        &a,
+        &[
+            "decide",
+            "qq11",
+            "approve",
+            "--by",
+            "alice",
+            "--asked-to-choose",
+        ],
+        &[("CLAUDECODE", "1"), ("CLAUDE_CODE_SESSION_ID", session)],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let signed = verified_action(&alice, &a, "decision.approve").expect("the approval is signed");
+    assert_eq!(signed["verification"], "verified", "{signed}");
+    assert_eq!(signed["payload"]["agent"]["sessionId"], session, "{signed}");
+    assert!(
+        !signed["payload"]["outcome"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("recorded for the person"),
+        "{signed}"
+    );
+    let keys = listed_keys(&alice, &a);
+    assert!(
+        keys["keys"]
+            .as_array()
+            .expect("keys")
+            .iter()
+            .any(|k| k["kind"] == "agent"),
+        "{keys}"
+    );
+}
+
+#[test]
+fn with_no_clear_yes_the_answer_is_saved_and_the_agent_signs_that_it_recorded_it() {
+    let w = World::new("sign-for-person");
+    let alice = Person::new(&w.root, "alice");
+    let a = w.clone("clone-a");
+    park(&a, "qq11", "Which database?");
+    let present = Presence::Confirmed;
+    with(&w, &alice, &a, "attest-alice", |ctx| {
+        ops::register(ctx, present, Some("alice"), "laptop", None).expect("alice registers")
+    });
+    signing_on(&alice, "alice");
+    let session = "0f9c2b7a-1111-4222-8333-444455556666";
+    let (out, err, code) = ns_as(
+        &alice,
+        &a,
+        &["decide", "qq11", "approve", "--by", "alice"],
+        &[("CLAUDECODE", "1"), ("CLAUDE_CODE_SESSION_ID", session)],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let text = fs::read_to_string(a.join(".nightshift/inbox/decisions/choice-qq11.md"))
+        .expect("the decision");
+    assert!(text.contains("status: approved"), "{text}");
+    let signed = verified_action(&alice, &a, "decision.approve").expect("the approval is signed");
+    assert_eq!(signed["verification"], "verified", "{signed}");
+    assert!(
+        signed["payload"]["outcome"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("recorded for the person"),
+        "{signed}"
+    );
+}
+
+#[test]
+fn when_the_rules_require_the_persons_own_an_agents_answer_is_refused() {
+    let w = World::new("sign-require");
+    let alice = Person::new(&w.root, "alice");
+    let a = w.clone("clone-a");
+    park(&a, "qq11", "Which database?");
+    let present = Presence::Confirmed;
+    with(&w, &alice, &a, "attest-alice", |ctx| {
+        ops::register(ctx, present, Some("alice"), "laptop", None).expect("alice registers")
+    });
+    signing_on(&alice, "alice");
+    crate::support::write_record(
+        a.join(".nightshift/rules.json"),
+        "{\"signing\":{\"require\":[\"decision.approve\"]}}\n",
+    )
+    .expect("the rules");
+    let session = "0f9c2b7a-1111-4222-8333-444455556666";
+    let (out, err, code) = ns_as(
+        &alice,
+        &a,
+        &["decide", "qq11", "approve", "--by", "alice"],
+        &[("CLAUDECODE", "1"), ("CLAUDE_CODE_SESSION_ID", session)],
+    );
+    assert_ne!(code, 0, "{out}{err}");
+    let text = fs::read_to_string(a.join(".nightshift/inbox/decisions/choice-qq11.md"))
+        .expect("the decision");
+    assert!(text.contains("status: open"), "{text}");
+    let (out, err, code) = ns_as(
+        &alice,
+        &a,
+        &["decide", "qq11", "approve", "--by", "alice"],
+        &[("NIGHTSHIFT_APP_ACT", "person")],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let signed = verified_action(&alice, &a, "decision.approve").expect("the approval is signed");
+    assert_eq!(signed["verification"], "verified", "{signed}");
+}
+
+#[test]
+fn a_plan_approved_before_signing_was_on_stays_unsigned() {
+    let w = World::new("sign-older");
+    let alice = Person::new(&w.root, "alice");
+    let a = w.clone("clone-a");
+    approve_in_record(&a, &Actor::new("alice", ""));
+    signing_on(&alice, "alice");
+    let older = verified_action(&alice, &a, "plan.approved").expect("the older approval");
+    assert_eq!(older["verification"], "unsigned", "{older}");
+    assert_eq!(older["payload"]["actor"], "alice", "{older}");
+}
+
+/// The private half of the device key `p` holds, when it is kept as a file.
+fn secret_of(p: &Person) -> Option<String> {
+    let dir = p.vault.folder().join("signing");
+    let entries = fs::read_dir(&dir).ok()?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = path.file_name()?.to_str()?;
+        if name == "keys.json" || Path::new(name).extension().is_some_and(|e| e == "pub") {
+            continue;
+        }
+        let text = fs::read_to_string(&path).ok()?;
+        if text.contains("PRIVATE KEY") {
+            return Some(text);
+        }
+    }
+    None
+}
+
+fn holds_secret(text: &str, secret: &str) -> bool {
+    let body: String = secret
+        .lines()
+        .filter(|line| !line.starts_with("-----"))
+        .collect();
+    text.contains("PRIVATE KEY") || (!body.is_empty() && text.contains(&body))
+}
+
+#[test]
+fn ns_person_prints_signing_off_and_an_agent_cannot_turn_it_on() {
+    let w = World::new("person-sign-agent");
+    let alice = Person::new(&w.root, "alice");
+    let a = w.clone("clone-a");
+    let (out, err, code) = ns(&alice, &a, &["person"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("sign off\n"), "{out}");
+    assert!(out.contains("fingerprint none\n"), "{out}");
+    let (out, err, code) = ns(&alice, &a, &["person", "--sign", "on"]);
+    assert_ne!(code, 0, "{out}{err}");
+    assert!(
+        out.contains("Settings") || err.contains("Settings"),
+        "{out}{err}"
+    );
+    assert!(
+        !alice.vault.folder().join("signing").exists(),
+        "an agent's call makes no key"
+    );
+    let kept = fs::read_to_string(alice.vault.folder().join("person.json")).unwrap_or_default();
+    assert!(
+        !kept.contains("\"signWhatIDo\":true") && !kept.contains("\"signWhatIDo\": true"),
+        "{kept}"
+    );
+}
+
+/// `ns person` as `p` in a terminal, answering yes to the confirmation.
+#[cfg(unix)]
+fn ns_confirmed(p: &Person, clone: &Path, args: &[&str], extra: &[(&str, &str)]) -> (String, i32) {
+    let mut cmd = Command::new("python3");
+    cmd.arg("-c")
+        .arg(
+            r#"
+import errno, os, pty, select, sys
+pid, fd = pty.fork()
+if pid == 0:
+    os.execv(sys.argv[1], sys.argv[1:])
+out = b""
+sent = False
+while True:
+    ready, _, _ = select.select([fd], [], [], 60)
+    if not ready:
+        break
+    try:
+        chunk = os.read(fd, 4096)
+    except OSError as e:
+        if e.errno == errno.EIO:
+            break
+        raise
+    if not chunk:
+        break
+    out += chunk
+    if not sent and b"Type yes" in out:
+        os.write(fd, b"yes\n")
+        sent = True
+_, status = os.waitpid(pid, 0)
+sys.stdout.buffer.write(out)
+code = os.WEXITSTATUS(status) if os.WIFEXITED(status) else 1
+sys.exit(code)
+"#,
+        )
+        .arg(env!("CARGO_BIN_EXE_ns"))
+        .arg("person")
+        .args(args)
+        .current_dir(clone)
+        .env("HOME", &p.base)
+        .env("XDG_CONFIG_HOME", &p.base)
+        .env("APPDATA", &p.base)
+        .env("NIGHTSHIFT_KEYCHAIN", "memory")
+        .env("NIGHTSHIFT_PLUGIN_ROOT", plugin_root())
+        .env_remove("NIGHTSHIFT_SHIFT")
+        .env_remove("NIGHTSHIFT_WORKSPACE")
+        .env_remove("NIGHTSHIFT_APP_ACT")
+        .env_remove("CLAUDE_CODE_SESSION_ID")
+        .env_remove("CLAUDECODE")
+        .env_remove("CODEX_THREAD_ID")
+        .env_remove("CODEX_SESSION_ID")
+        .env_remove("CURSOR_AGENT")
+        .env_remove("ANTIGRAVITY_AGENT")
+        .env_remove("ANTIGRAVITY_CONVERSATION_ID")
+        .stdin(Stdio::null());
+    for (key, value) in extra {
+        cmd.env(key, value);
+    }
+    without_worker_marks(&mut cmd);
+    let out = cmd.output().expect("ns runs in a terminal");
+    (
+        String::from_utf8_lossy(&out.stdout).replace('\r', ""),
+        out.status.code().unwrap_or(-1),
+    )
+}
+
+#[cfg(unix)]
+#[test]
+fn turning_signing_on_makes_one_key_and_turning_it_off_keeps_it() {
+    let w = World::new("person-sign-on");
+    let alice = Person::new(&w.root, "alice");
+    let a = w.clone("clone-a");
+    named(&alice, &a, &["--name", "alice"]);
+    let empty = w.root.join("empty-gitconfig");
+    fs::write(&empty, "").expect("an empty git config");
+    let git = [
+        ("GIT_CONFIG_GLOBAL", empty.to_str().expect("a path")),
+        ("GIT_CONFIG_NOSYSTEM", "1"),
+    ];
+
+    let nameless = Person::new(&w.root, "nameless");
+    let (out, code) = ns_confirmed(&nameless, &a, &["--sign", "on"], &git);
+    assert_ne!(code, 0, "{out}");
+    assert!(
+        !nameless.vault.folder().join("signing").exists(),
+        "no name makes no key"
+    );
+
+    let (first, code) = ns_confirmed(&alice, &a, &["--sign", "on"], &[]);
+    assert_eq!(code, 0, "{first}");
+    assert!(first.contains("key made"), "{first}");
+    assert!(first.contains("sign on\n"), "{first}");
+    let fingerprint = first
+        .lines()
+        .find_map(|line| line.strip_prefix("fingerprint "))
+        .expect("the short code")
+        .to_owned();
+    assert!(fingerprint.starts_with("SHA256:"), "{first}");
+    let secret = secret_of(&alice).expect("the secret part is kept");
+    assert!(!holds_secret(&first, &secret), "{first}");
+
+    let (again, code) = ns_confirmed(&alice, &a, &["--sign", "on"], &[]);
+    assert_eq!(code, 0, "{again}");
+    assert!(!again.contains("key made"), "{again}");
+    assert!(
+        again.contains(&format!("fingerprint {fingerprint}\n")),
+        "{again}"
+    );
+    assert!(!holds_secret(&again, &secret), "{again}");
+
+    let (off, code) = ns_confirmed(&alice, &a, &["--sign", "off"], &[]);
+    assert_eq!(code, 0, "{off}");
+    assert!(off.contains("sign off\n"), "{off}");
+    assert!(
+        off.contains(&format!("fingerprint {fingerprint}\n")),
+        "{off}"
+    );
+    assert!(secret_of(&alice).is_some(), "turning it off keeps the key");
+    assert!(!holds_secret(&off, &secret), "{off}");
+}
+
+#[cfg(unix)]
+#[test]
+fn turning_signing_on_after_the_share_offer_accepts_it() {
+    let w = World::new("person-sign-offer");
+    let alice = Person::new(&w.root, "alice");
+    let a = w.clone("clone-a");
+    fs::create_dir_all(alice.vault.folder()).expect("the user folder");
+    fs::write(
+        alice.vault.folder().join("person.json"),
+        "{\"name\":\"alice\",\"shareOffer\":\"offered\"}\n",
+    )
+    .expect("the offer");
+    let (out, code) = ns_confirmed(&alice, &a, &["--sign", "on"], &[]);
+    assert_eq!(code, 0, "{out}");
+    let kept = fs::read_to_string(alice.vault.folder().join("person.json")).expect("the setting");
+    assert!(
+        kept.contains("\"shareOffer\": \"accepted\"")
+            || kept.contains("\"shareOffer\":\"accepted\""),
+        "{kept}"
+    );
 }

@@ -7,6 +7,7 @@ use crate::system::fs;
 use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
+use crate::attestation;
 use crate::crew::reviews;
 use crate::planning::drafts;
 use crate::project::paths::relative;
@@ -18,11 +19,12 @@ use crate::shift::punch_file;
 use crate::system::clock::{local_now, Precision};
 use crate::system::lock::SHORT_WAIT;
 use crate::system::write;
+use nightshift_domain::attestation::{Role, REVIEW_ACCEPT, REVIEW_SEND_BACK};
 use nightshift_domain::draft::Draft;
 use nightshift_domain::fits;
 use nightshift_domain::person::Actor;
 use nightshift_domain::punch::{self, ItemState};
-use nightshift_domain::review::{self, Comment, Kind, Reply, Verdict};
+use nightshift_domain::review::{self, Comment, Kind, Reply, Review, Verdict};
 use nightshift_domain::{done_criteria, plan};
 
 use super::review_findings;
@@ -337,7 +339,8 @@ fn revise(a: &Args, it: &Item, by: &Actor) -> Result<(String, String), Stop> {
             // Before the first item still open, so the shift takes it next.
             let open_before = punch::items(&text)
                 .iter()
-                .position(|i| i.state == ItemState::Open)
+                .enumerate()
+                .position(|(nth, i)| punch::item_is_open_work(&text, nth, i))
                 .map_or(usize::MAX, |n| n + 1);
             placed(&text, is_items, &add, open_before)
         }
@@ -379,19 +382,35 @@ fn revise(a: &Args, it: &Item, by: &Actor) -> Result<(String, String), Stop> {
     Ok((id, place_name))
 }
 
-fn work(a: &Args) -> Result<String, Stop> {
-    let it = item(a)?;
-    if a.action == "show" {
-        let record = reviews::load(&it.record);
-        return Ok(review::render(&it.label, &record));
-    }
-    let lock = it
-        .site
-        .hold(SHORT_WAIT)
-        .ok_or_else(|| refuse("lock the lock is busy", "wait, then run ns review again"))?;
-    let mut record = reviews::read(&it.record).map_err(|e| unreadable(&it.record, &e))?;
-    let now = local_now(Precision::Minute);
-    let said = match a.action.as_str() {
+/// The signature an accepted or sent-back item asks for, begun before anything is written.
+fn signed(
+    a: &Args,
+    it: &Item,
+) -> Result<Option<(attestation::Did, attestation::ActionRequest)>, Stop> {
+    Ok(match a.action.as_str() {
+        "accept" | "send-back" => {
+            let (action, outcome, role) = if a.action == "accept" {
+                (REVIEW_ACCEPT, "accepted", Role::Approved)
+            } else {
+                (REVIEW_SEND_BACK, "sent back", Role::Executed)
+            };
+            let req = attestation::request(action, &format!("item:{}", a.item), outcome, role);
+            let did = attestation::did_of_call(&it.site, &req, false);
+            attestation::before_verb(&it.site, &did, action).map_err(|why| {
+                refuse(
+                    why,
+                    "click it in the app, confirm it in a terminal, or answer yes in the chat",
+                )
+            })?;
+            Some((did, req))
+        }
+        _ => None,
+    })
+}
+
+/// Write what the command asks for into `record`, and say what was done.
+fn write_down(a: &Args, it: &Item, record: &mut Review, now: String) -> Result<String, Stop> {
+    Ok(match a.action.as_str() {
         "comment" => {
             let kind =
                 Kind::parse(&a.kind).ok_or_else(|| usage("--kind is note, question or request"))?;
@@ -428,12 +447,6 @@ fn work(a: &Args) -> Result<String, Stop> {
             });
             format!("ok reply {}\n", a.comment)
         }
-        "accept" | "send-back" if it.state != ItemState::Ticked => {
-            return Err(refuse(
-                format!("item {} is not finished", a.item),
-                "accept or send back an item once its box is ticked",
-            ));
-        }
         "accept" => {
             record.verdicts.push(Verdict::Accepted {
                 by: who(a, &it.site)?,
@@ -442,11 +455,8 @@ fn work(a: &Args) -> Result<String, Stop> {
             format!("ok accepted {}\n", a.item)
         }
         "send-back" => {
-            if a.reason.trim().is_empty() {
-                return Err(usage("send-back needs --reason"));
-            }
             let by = who(a, &it.site)?;
-            let (revision, to) = revise(a, &it, &by)?;
+            let (revision, to) = revise(a, it, &by)?;
             record.verdicts.push(Verdict::SentBack {
                 by,
                 at: now,
@@ -458,7 +468,32 @@ fn work(a: &Args) -> Result<String, Stop> {
         }
         "" => return Err(usage(format!("name what to do: {}", ACTIONS.join(", ")))),
         other => return Err(usage(super::no_action(other, &ACTIONS))),
-    };
+    })
+}
+
+fn work(a: &Args) -> Result<String, Stop> {
+    let it = item(a)?;
+    if a.action == "show" {
+        let record = reviews::load(&it.record);
+        return Ok(review::render(&it.label, &record));
+    }
+    let lock = it
+        .site
+        .hold(SHORT_WAIT)
+        .ok_or_else(|| refuse("lock the lock is busy", "wait, then run ns review again"))?;
+    let mut record = reviews::read(&it.record).map_err(|e| unreadable(&it.record, &e))?;
+    let now = local_now(Precision::Minute);
+    if matches!(a.action.as_str(), "accept" | "send-back") && it.state != ItemState::Ticked {
+        return Err(refuse(
+            format!("item {} is not finished", a.item),
+            "accept or send back an item once its box is ticked",
+        ));
+    }
+    if a.action == "send-back" && a.reason.trim().is_empty() {
+        return Err(usage("send-back needs --reason"));
+    }
+    let pending = signed(a, &it)?;
+    let said = write_down(a, &it, &mut record, now)?;
     reviews::save(&it.record, &it.label, &record).map_err(|e| {
         refuse(
             format!("record {} was not written: {e}", it.record.display()),
@@ -466,6 +501,17 @@ fn work(a: &Args) -> Result<String, Stop> {
         )
     })?;
     drop(lock);
+    if let Some((did, req)) = pending {
+        match attestation::after_verb(&it.site, did, req) {
+            Ok(done) => attestation::tell(&done),
+            Err(why) => {
+                return Err(refuse(
+                    why,
+                    "the review is saved; sign it with your own key, then run ns verify",
+                ))
+            }
+        }
+    }
     Ok(said)
 }
 

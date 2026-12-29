@@ -4,6 +4,7 @@
 
 mod clock_out_gate;
 mod hardhat;
+mod once;
 mod prompt_expansion;
 mod prompt_submit;
 mod pulse;
@@ -13,6 +14,7 @@ mod session_start;
 mod subagent_stop;
 
 use crate::system::fs::OnDisk as _;
+use std::cell::RefCell;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -94,6 +96,7 @@ impl Hook {
         if text.is_empty() {
             return;
         }
+        SAID.with(|said| said.borrow_mut().push_str(text));
         let mut out = std::io::stdout().lock();
         // A host that closed its end of the pipe has stopped listening; there is no one to tell.
         if out
@@ -104,6 +107,20 @@ impl Hook {
             crate::system::env::exit(0);
         }
     }
+
+    /// Drop what this hook has printed so far.
+    fn forget_said() {
+        SAID.with(|said| said.borrow_mut().clear());
+    }
+
+    /// What this hook has printed, and clear the record.
+    fn said() -> String {
+        SAID.with(|said| std::mem::take(&mut *said.borrow_mut()))
+    }
+}
+
+thread_local! {
+    static SAID: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
 /// A hook's entry point.
@@ -125,7 +142,7 @@ const HOOKS: &[(&str, Body, Idle)] = &[
     ("clock-out-gate", clock_out_gate::run, Idle::Releases),
     ("hardhat", hardhat::run, Idle::Leaves),
     ("prompt-expansion", prompt_expansion::run, Idle::Leaves),
-    ("prompt-submit", prompt_submit::run, Idle::Leaves),
+    ("prompt-submit", prompt_submit::run, Idle::Works),
     ("pulse", pulse::run, Idle::Leaves),
     ("session-end", session_end::run, Idle::Leaves),
     ("session-start", session_start::run, Idle::Works),
@@ -204,16 +221,19 @@ pub fn run(args: &[String]) -> u8 {
         eprintln!("nightshift: hooks/run.sh has no hook named \"{hook_arg}\" for {host_arg}");
         return 2;
     };
+    let plugin_root = plugin::root();
+    let owner = plugin_root.as_ref().map_or_else(
+        || hosts::ANY_HOST.to_owned(),
+        |root| hosts::installing_host(root),
+    );
     let pass = || {
         if *idle == Idle::Releases {
             Hook::say(&hook_io::release(host));
         }
         0
     };
-    let plugin_root = plugin::root();
     if let Some(root) = &plugin_root {
-        let owner = hosts::installing_host(root);
-        if owner != hosts::ANY_HOST && owner != host {
+        if !once::copy_may_answer(&owner, host) {
             return pass();
         }
         if let Err(e) = hooks_seen::note(host, &plugin::version(root, Some(host))) {
@@ -239,7 +259,22 @@ pub fn run(args: &[String]) -> u8 {
     if never_set_up(&hook) {
         return pass();
     }
-    body(&hook)
+    match once::take(&hook, hook_arg) {
+        once::Turn::Follow { code, reply } => {
+            if hook_io::holds_back(&reply) {
+                Hook::say(&reply);
+            }
+            code
+        }
+        once::Turn::Own => {
+            Hook::forget_said();
+            let code = body(&hook);
+            let printed = Hook::said();
+            once::done(&hook, hook_arg, code, &printed);
+            code
+        }
+        once::Turn::Also => body(&hook),
+    }
 }
 
 /// Whether the host works in a folder that was never set up for Nightshift. No hook has anything to

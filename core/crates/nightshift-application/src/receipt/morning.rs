@@ -14,8 +14,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::morning_read::{building, log_lines, scrub, LogLines};
 use nightshift_domain::policy::ShiftPolicy;
-use nightshift_domain::punch;
-use nightshift_domain::punch::{count_boxes, item_id_for, ItemState};
+use nightshift_domain::punch::{self, count_boxes, item_id_for};
 use nightshift_domain::session_words::{decode, duration, extra};
 use serde_json::Value;
 
@@ -544,11 +543,12 @@ impl Page<'_> {
     }
 
     fn next(&self) -> Section {
-        let mut sec: Vec<String> = self
-            .items()
-            .iter()
-            .filter(|i| i.state == ItemState::Open)
-            .map(|i| format!("- {}", i.label))
+        let text = self.punch_text();
+        let mut sec: Vec<String> = punch::items(text)
+            .into_iter()
+            .enumerate()
+            .filter(|(nth, i)| !i.label.is_empty() && punch::item_is_open_work(text, *nth, i))
+            .map(|(_, i)| format!("- {}", i.label))
             .collect();
         sec.extend(self.left_to_merge());
         if let Some((title, _, next)) = read(self.site.path("opportunity-map"))

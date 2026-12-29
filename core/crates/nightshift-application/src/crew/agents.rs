@@ -649,7 +649,10 @@ pub fn status_line(site: &Site, agent: &str) -> String {
             .unwrap_or_default();
         let open = nightshift_domain::punch::items(&text)
             .iter()
-            .any(|i| i.state == nightshift_domain::punch::ItemState::Open && i.id == item);
+            .enumerate()
+            .any(|(nth, i)| {
+                i.id == item && nightshift_domain::punch::item_is_open_work(&text, nth, i)
+            });
         if open {
             state.push_str(", item still open");
         }

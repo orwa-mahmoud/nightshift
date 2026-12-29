@@ -1,0 +1,17 @@
+ns sign-ask — keep the act a chat will sign, so the person's yes can bind to it.
+
+  ns sign-ask --action KEY --target ID [--target ID ...] --outcome TEXT --question TEXT
+              [--project DIR]
+
+Signing must be on (see ns person). Show the person exactly what will be signed: the action, the
+records, the outcome. Put --question last, as the last thing you write, and wait. Their whole next
+message must be a yes, in their language. That yes binds to this act as it was shown, and to nothing
+else. Then run the command that saves the act. A change of the record between the question and the
+yes drops the bind. Any other reply saves the act unsigned as them; the agent signs that it recorded
+it for the person. With signing off this refuses, asks nothing and makes no key.
+
+A yes counts as the person's only when the host's own record holds it as their line. Where that
+record cannot show it, the agent's own signature is used.
+
+Prints: the question
+Exit: 0 kept · 1 usage or a failure · 2 refused

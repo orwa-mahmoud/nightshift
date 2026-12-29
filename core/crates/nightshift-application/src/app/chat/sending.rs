@@ -190,6 +190,30 @@ impl Chat {
         Ok(())
     }
 
+    /// Hear a yes of the app's own chat, when signing is on and the send was the person's.
+    pub(super) fn hear_sign(&self, id: &str, text: &str, by_person: bool) {
+        if !crate::project::person::signing_on() || !by_person {
+            return;
+        }
+        let folder = self
+            .lock()
+            .get(id)
+            .filter(|l| l.unattended.is_none() && l.stored.summary.project_id.is_some())
+            .map(|l| PathBuf::from(&l.stored.cwd));
+        let site = folder
+            .and_then(|f| crate::project::workspace::workspace_root(&f).ok())
+            .and_then(|w| crate::project::site::Site::open(&w, None).ok())
+            .filter(|site| site.path("sign-asks").is_some());
+        if let Some(site) = site {
+            let talk = owner_request::chat(id);
+            let Some(at) = crate::attestation::shown_at(&site, &talk) else {
+                return;
+            };
+            let wrote = self.agent_wrote(id, Since { at, record: 0 });
+            crate::attestation::on_app_message(&site, &talk, text, true, wrote.as_deref());
+        }
+    }
+
     /// Keep what the person wrote as the proof of a change of an armed shift it may ask for.
     fn keep_request(&self, id: &str, text: &str) {
         let folder = self

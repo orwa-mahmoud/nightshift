@@ -10,7 +10,8 @@ use nightshift_domain::layout::{LAYOUT_VERSION, STATE_FOLDER};
 use nightshift_domain::url_text::percent_decoded;
 use serde_json::Value;
 
-use super::units::{has_extension, inside, walk_with, Nested};
+use super::units::{inside, walk_with, Nested};
+use crate::app::records::has_extension;
 use crate::project::site::Site;
 
 /// Every link between records under the state folder, every attributed action in its event

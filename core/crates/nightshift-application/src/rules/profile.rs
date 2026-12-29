@@ -1,19 +1,26 @@
 //! Profiles: entries of the `profiles` catalog, each holding the sections its person picked. A project
 //! chooses one at `plan.profile` in its rules file, and a plan at the same place in its own rules
-//! file, which Start moves into the shift. What the plan's profile leaves out is as the project's
-//! profile has it, then as the project's rules do; with none chosen, each catalog's entry at
-//! `recommended` is the one in use and the rules alone answer.
+//! file, which Start moves into the shift. A plan that names a profile keeps a copy of that entry
+//! in `profile.md` beside its rules; changing or deleting the catalog entry later leaves the copy
+//! as it is. What the plan's profile leaves out is as the project's profile has it, then as the
+//! project's rules do; with none chosen, each catalog's entry at `recommended` is the one in use
+//! and the rules alone answer. A plan made before the copy keeps only the name and still reads
+//! the catalog.
 
 use crate::system::fs;
+use crate::system::fs::OnDisk as _;
 use std::cell::Cell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+use nightshift_domain::catalog as catalog_text;
 use nightshift_domain::profile::{self, Profile};
 use nightshift_domain::rules::{scan, Row};
 use serde_json::{json, Map, Value};
 
 use crate::project::site::Site;
+use crate::project::state_dir::is_plain_file;
 use crate::rules::catalog;
+use crate::system::write;
 
 /// The catalog of profiles.
 pub const PROFILES: &str = "profiles";
@@ -30,6 +37,10 @@ const LEVEL: &str = "shift.verificationProfile";
 const EVERY: &str = "shift.verificationEvery";
 /// The rule a person sets to choose a project's profile.
 pub const RULE: &str = "plan.profile";
+/// The file a plan, a shift and the archive keep the copied profile in.
+pub const FILE: &str = "profile.md";
+/// The catalog text last written into the copy, so a later apply can tell a hand-made fact from a catalog change.
+pub const APPLIED: &str = "profile-applied.md";
 
 thread_local! {
     /// Set while a profile is being looked up for the rules, so the rules a catalog lookup reads
@@ -53,6 +64,387 @@ pub fn read(site: &Site, key: &str) -> Result<(PathBuf, Profile), String> {
         )
     })?;
     Ok((file, profile::read(&text)))
+}
+
+/// Where `folder` keeps the copied profile.
+#[must_use]
+pub fn copy_file(folder: &Path) -> PathBuf {
+    folder.join(FILE)
+}
+
+/// Where `folder` keeps the catalog text last written into the copy.
+#[must_use]
+pub fn applied_file(folder: &Path) -> PathBuf {
+    folder.join(APPLIED)
+}
+
+/// The catalog text last written into the copy, when that file is there.
+///
+/// # Errors
+/// The file is there and cannot be read.
+pub fn read_applied(folder: &Path) -> Result<Option<String>, String> {
+    let file = applied_file(folder);
+    if !is_plain_file(&file) {
+        return Ok(None);
+    }
+    fs::read_to_string(&file)
+        .map(Some)
+        .map_err(|e| format!("{} could not be read: {e}", file.display()))
+}
+
+/// The catalog text last written into `folder`'s copy. A plan made before that file was kept
+/// answers with the copy itself.
+///
+/// # Errors
+/// As [`read_applied`] or [`read_copy`].
+pub fn last_copied(folder: &Path) -> Result<Option<String>, String> {
+    if let Some(text) = read_applied(folder)? {
+        return Ok(Some(text));
+    }
+    Ok(read_copy(folder)?.map(|(text, _)| text))
+}
+
+fn write_applied(folder: &Path, text: &str) -> Result<(), String> {
+    let to = applied_file(folder);
+    if let Some(dir) = to.parent() {
+        fs::create_dir_all(dir).map_err(|e| format!("{} was not made: {e}", dir.display()))?;
+    }
+    write::replace(&to, text).map_err(|e| format!("{} was not written: {e}", to.display()))
+}
+
+fn drop_applied(folder: &Path) -> Result<(), String> {
+    let file = applied_file(folder);
+    match fs::remove_file(&file) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(format!("{} was not removed: {e}", file.display())),
+    }
+}
+
+/// The copied profile in `folder`, when the file is there.
+///
+/// # Errors
+/// The file is there and cannot be read.
+pub fn read_copy(folder: &Path) -> Result<Option<(String, Profile)>, String> {
+    let file = copy_file(folder);
+    if !is_plain_file(&file) {
+        return Ok(None);
+    }
+    let text = fs::read_to_string(&file).map_err(|e| {
+        format!(
+            "the copied profile could not be read from {}: {e}",
+            file.display()
+        )
+    })?;
+    Ok(Some((text.clone(), profile::read(&text))))
+}
+
+/// Writes the catalog entry `key` into `folder` as the plan's copy, unmerged.
+///
+/// # Errors
+/// The catalog holds no such profile, its file cannot be read, or the copy cannot be written.
+pub fn write_copy(site: &Site, folder: &Path, key: &str) -> Result<(), String> {
+    let (file, _) = read(site, key)?;
+    let text = fs::read_to_string(&file).map_err(|e| {
+        format!(
+            "the profile {key} could not be read from {}: {e}",
+            file.display()
+        )
+    })?;
+    let to = copy_file(folder);
+    if let Some(dir) = to.parent() {
+        fs::create_dir_all(dir).map_err(|e| format!("{} was not made: {e}", dir.display()))?;
+    }
+    write::replace(&to, &text).map_err(|e| format!("{} was not written: {e}", to.display()))?;
+    write_applied(folder, &text)
+}
+
+/// Takes the copied profile out of `folder`, when it is there.
+///
+/// # Errors
+/// The file is there and cannot be removed.
+pub fn drop_copy(folder: &Path) -> Result<(), String> {
+    let file = copy_file(folder);
+    match fs::remove_file(&file) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(format!("{} was not removed: {e}", file.display())),
+    }?;
+    drop_applied(folder)
+}
+
+/// The plan's own profile as its folder holds it, so a start that names none can put it back.
+#[derive(Debug, Clone)]
+pub struct OwnHeld {
+    rules: Map<String, Value>,
+    copy: Option<String>,
+    applied: Option<String>,
+}
+
+/// Takes the plan's own profile off `folder`: the name in its rules and the copy beside them.
+/// `None` when the folder holds neither. What the owner set on the plan itself stays.
+///
+/// # Errors
+/// The rules or the copy cannot be read or written.
+pub fn take_own_off(folder: &Path) -> Result<Option<OwnHeld>, String> {
+    let rules_file = folder.join("rules.json");
+    let rules = crate::planning::plan_choice::read_rules(&rules_file)?;
+    let copy = read_copy(folder)?.map(|(text, _)| text);
+    let applied = read_applied(folder)?;
+    if named_in(&rules).is_none() && copy.is_none() {
+        return Ok(None);
+    }
+    let held = OwnHeld {
+        rules: rules.clone(),
+        copy,
+        applied,
+    };
+    let mut next = rules;
+    if let Some(block) = next.get_mut(BLOCK).and_then(Value::as_object_mut) {
+        block.remove(FIELD);
+        if block.is_empty() {
+            next.remove(BLOCK);
+        }
+    }
+    crate::planning::plan_choice::write_rules(&rules_file, &next)
+        .map_err(|e| format!("{} was not written: {e}", rules_file.display()))?;
+    drop_copy(folder)?;
+    Ok(Some(held))
+}
+
+/// Puts back the profile [`take_own_off`] took, when the folder is still there.
+///
+/// # Errors
+/// The rules or the copy cannot be written.
+pub fn put_own_back(folder: &Path, held: &OwnHeld) -> Result<(), String> {
+    if !folder.holds_folder() {
+        return Ok(());
+    }
+    let rules_file = folder.join("rules.json");
+    crate::planning::plan_choice::write_rules(&rules_file, &held.rules)
+        .map_err(|e| format!("{} was not written: {e}", rules_file.display()))?;
+    if let Some(text) = &held.copy {
+        write::replace(&copy_file(folder), text)
+            .map_err(|e| format!("{} was not written: {e}", copy_file(folder).display()))?;
+    }
+    if let Some(text) = &held.applied {
+        write_applied(folder, text)?;
+    }
+    Ok(())
+}
+
+/// Copies `profile.md` from `from` to `to` when the source has one.
+///
+/// # Errors
+/// The copy cannot be written.
+pub fn copy_between(from: &Path, to: &Path) -> Result<(), String> {
+    let src = copy_file(from);
+    if !is_plain_file(&src) {
+        return Ok(());
+    }
+    let dest = copy_file(to);
+    if let Some(dir) = dest.parent() {
+        fs::create_dir_all(dir).map_err(|e| format!("{} was not made: {e}", dir.display()))?;
+    }
+    fs::copy(&src, &dest)
+        .map(|_| ())
+        .map_err(|e| format!("{} was not written: {e}", dest.display()))?;
+    let applied = applied_file(from);
+    if is_plain_file(&applied) {
+        let to_applied = applied_file(to);
+        fs::copy(&applied, &to_applied)
+            .map(|_| ())
+            .map_err(|e| format!("{} was not written: {e}", to_applied.display()))
+    } else {
+        let text = fs::read_to_string(&dest)
+            .map_err(|e| format!("{} could not be read: {e}", dest.display()))?;
+        write_applied(to, &text)
+    }
+}
+
+/// Keeps the copy in `folder` in step with the profile `key`: a fresh copy from the catalog, or
+/// none when the plan follows the project's.
+///
+/// # Errors
+/// As [`write_copy`] or [`drop_copy`].
+pub fn keep_choice(site: &Site, folder: &Path, key: Option<&str>) -> Result<(), String> {
+    match key.map(str::trim).filter(|k| !k.is_empty()) {
+        Some(key) => write_copy(site, folder, key),
+        None => drop_copy(folder),
+    }
+}
+
+/// The folder of the shift `name`.
+#[must_use]
+pub fn shift_folder(site: &Site, name: &str) -> Option<PathBuf> {
+    let dir = nightshift_domain::layout::shift_dir(site.state(), name)?;
+    Some(site.state().root().join(dir))
+}
+
+/// The folder whose copy a site reads: the waiting plan, else the selected shift.
+#[must_use]
+pub fn folder_of(site: &Site) -> Option<PathBuf> {
+    if let Some(waiting) = site.waiting_plan() {
+        return Some(waiting.to_path_buf());
+    }
+    let name = site.selected_shift()?;
+    shift_folder(site, &name)
+}
+
+/// The profile `folder`'s own rules name; `None` when they name none.
+pub(crate) fn named_in_folder(folder: &Path) -> Option<String> {
+    let rules = folder.join("rules.json");
+    crate::planning::plan_choice::read_rules(&rules)
+        .ok()
+        .and_then(|rules| named_in(&rules))
+}
+
+/// The title of the profile `key`: the heading of `text` when given, else the catalog's, else the
+/// key.
+#[must_use]
+pub fn title_of(site: &Site, key: &str, text: Option<&str>) -> String {
+    if let Some(text) = text {
+        if let Some((title, _)) = catalog_text::heading(text) {
+            if !title.is_empty() {
+                return title;
+            }
+        }
+    }
+    crate::installed::plugin::root()
+        .and_then(|root| {
+            catalog::index("ns profile", &root, Some(site), PROFILES)
+                .into_iter()
+                .find(|entry| entry.key == key)
+        })
+        .map_or_else(|| key.to_owned(), |entry| entry.title)
+}
+
+/// `own` over the project's live profile, unless they are the same key.
+fn over_project(site: &Site, own: Profile, key: &str, project: Option<&str>) -> Profile {
+    let Some(under) = project.filter(|under| *under != key) else {
+        return own;
+    };
+    match read(site, under) {
+        Ok((_, project)) => own.over(&project),
+        Err(why) => {
+            eprintln!("ns: {why}");
+            own
+        }
+    }
+}
+
+/// The profile in force in `folder`: the copy when it is there, else the catalog entry the rules
+/// name. `None` when neither the folder nor the project chooses one.
+///
+/// # Errors
+/// The copy or the catalog entry cannot be read, or a rules file cannot be read.
+pub fn held(site: &Site, folder: Option<&Path>) -> Result<Option<Held>, String> {
+    let own = folder.and_then(named_in_folder);
+    let key = match &own {
+        Some(key) => key.clone(),
+        None => match of_project(site) {
+            Some(key) => key,
+            None => return Ok(None),
+        },
+    };
+    let project = of_rules(site);
+    if own.is_some() {
+        if let Some(folder) = folder {
+            if let Some((text, profile)) = read_copy(folder)? {
+                let title = title_of(site, &key, Some(&text));
+                let merged = over_project(site, profile, &key, project.as_deref());
+                return Ok(Some(Held {
+                    key,
+                    title,
+                    profile: merged,
+                    copied: true,
+                    text,
+                }));
+            }
+        }
+    }
+    let (file, profile) = read(site, &key)?;
+    let text = fs::read_to_string(&file).unwrap_or_default();
+    let title = title_of(site, &key, Some(&text));
+    let merged = if own.is_some() {
+        over_project(site, profile, &key, project.as_deref())
+    } else {
+        profile
+    };
+    Ok(Some(Held {
+        key,
+        title,
+        profile: merged,
+        copied: false,
+        text,
+    }))
+}
+
+/// The profile `folder` named for itself: the copy when it holds one, else the catalog entry.
+/// `None` when the folder named no profile of its own.
+///
+/// # Errors
+/// As [`held`].
+pub fn held_named(site: &Site, folder: &Path) -> Result<Option<Held>, String> {
+    if named_in_folder(folder).is_none() {
+        return Ok(None);
+    }
+    held(site, Some(folder))
+}
+
+/// The profile a plan, a shift or the archive holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Held {
+    pub key: String,
+    pub title: String,
+    /// The profile as it works: what it leaves out is as the project's has it.
+    pub profile: Profile,
+    /// True when the folder holds `profile.md`.
+    pub copied: bool,
+    /// The unmerged text the facts are read from.
+    pub text: String,
+}
+
+impl Held {
+    /// The object the plan page and the shift page read.
+    #[must_use]
+    pub fn json(&self) -> Value {
+        json!({
+            "key": self.key,
+            "title": self.title,
+            "facts": profile::facts(&self.text)
+                .into_iter()
+                .map(|(name, value)| json!({ "name": name, "value": value }))
+                .collect::<Vec<_>>(),
+            "copied": self.copied,
+        })
+    }
+}
+
+/// Changes facts of the copy in `folder`. A fact left out of `given` stays. Refused when the
+/// folder holds no copy.
+///
+/// # Errors
+/// There is no copy, a line is not one a profile can hold, or the file cannot be written.
+pub fn set_held(folder: &Path, given: &[(String, String)]) -> Result<(), String> {
+    let file = copy_file(folder);
+    let Some((text, _)) = read_copy(folder)? else {
+        return Err(
+            "this plan keeps no copy of its profile; choose the profile again to keep one, then change it"
+                .to_owned(),
+        );
+    };
+    let (title, description) = catalog_text::heading(&text).unwrap_or_default();
+    let next = catalog_text::revised(&text, profile::RULE, &title, &description, given);
+    let lines = nightshift_domain::catalog::prose_lines(&next);
+    if let Some(why) = profile::problems(&lines).into_iter().next() {
+        return Err(why);
+    }
+    patterns_work(&next)?;
+    if read_applied(folder)?.is_none() {
+        write_applied(folder, &text)?;
+    }
+    write::replace(&file, &next).map_err(|e| format!("{} was not written: {e}", file.display()))
 }
 
 /// The keys of every profile the catalog holds for `site`, in its order.
@@ -135,16 +527,18 @@ pub fn as_chosen(site: &Site, key: &str) -> Result<Profile, String> {
 }
 
 /// The profile in force for the plan `plan`, else for the project, with its key; `None` when
-/// neither chooses one. What a plan's leaves out is as the project's has it.
+/// neither chooses one. What a plan's leaves out is as the project's has it. A plan or a shift
+/// that holds a copy reads that copy.
 ///
 /// # Errors
-/// The profile chosen is not in the catalog, or a rules file or the profile cannot be read.
+/// The profile chosen is not in the catalog and no copy is held, or a rules file or the profile
+/// cannot be read.
 pub fn in_force(site: &Site, plan: Option<&str>) -> Result<Option<(String, Profile)>, String> {
-    let Some(key) = chosen(site, plan)? else {
-        return Ok(None);
+    let folder = match plan {
+        Some(key) => crate::planning::plans::find(site, key).map(|w| w.dir),
+        None => folder_of(site),
     };
-    let found = as_chosen(site, &key)?;
-    Ok(Some((key, found)))
+    Ok(held(site, folder.as_deref())?.map(|found| (found.key, found.profile)))
 }
 
 /// The key the profile in force picks in `catalog`; `None` when no profile is chosen or it picks
@@ -178,6 +572,9 @@ pub fn project_entry(
     catalog: &str,
     prefix: &str,
 ) -> Option<(String, Option<PathBuf>)> {
+    if let Some(found) = crate::rules::freeze::frozen_entry(site, catalog) {
+        return Some(found);
+    }
     let key = project_pick(site, catalog, prefix)?;
     let file = catalog::entry_in_force(site, catalog, &key);
     Some((key, file))
@@ -211,10 +608,26 @@ pub fn says(profile: &Profile, rule: &str) -> Option<Says> {
 }
 
 /// The profile `chosen` over the project's, `project`, both as rules name them; `None` when nothing
-/// is chosen or it cannot be read, which is said on stderr.
+/// is chosen or it cannot be read, which is said on stderr. When `folder` holds a copy of `chosen`,
+/// that copy is read.
 #[must_use]
-pub fn of_rules_named(site: &Site, chosen: Option<&str>, project: Option<&str>) -> Option<Profile> {
-    merged(site, chosen?, project)
+pub fn of_rules_named(
+    site: &Site,
+    chosen: Option<&str>,
+    project: Option<&str>,
+    folder: Option<&Path>,
+) -> Option<Profile> {
+    let key = chosen?;
+    if let Some(folder) = folder {
+        if named_in_folder(folder).as_deref() == Some(key) {
+            return held(site, Some(folder))
+                .map_err(|why| eprintln!("ns: {why}"))
+                .ok()
+                .flatten()
+                .map(|found| found.profile);
+        }
+    }
+    merged(site, key, project)
         .map_err(|why| eprintln!("ns: {why}"))
         .ok()
 }
@@ -248,7 +661,17 @@ pub fn rule_rows(site: &Site, rows: &[Row], project: &[Row]) -> Option<Vec<Row>>
     let named = |rows: &[Row]| stated(rows, &[BLOCK, FIELD]).map(|k| k.trim().to_owned());
     let key = named(rows)?;
     LOOKING_UP.with(|l| l.set(true));
-    let found = merged(site, &key, named(project).as_deref());
+    let folder = folder_of(site);
+    let found = match folder.as_deref() {
+        Some(folder) if named_in_folder(folder).as_deref() == Some(key.as_str()) => {
+            held(site, Some(folder)).and_then(|found| {
+                found
+                    .map(|held| held.profile)
+                    .ok_or_else(|| format!("the profile {key} is not held"))
+            })
+        }
+        _ => merged(site, &key, named(project).as_deref()),
+    };
     LOOKING_UP.with(|l| l.set(false));
     rule_layer(&found.ok()?, project)
 }
@@ -288,11 +711,39 @@ pub fn rule_layer(profile: &Profile, project: &[Row]) -> Option<Vec<Row>> {
     scan(&Value::Object(rules).to_string()).ok()
 }
 
-/// Whether every pattern of the profile in `text` is one the guards take.
+/// Whether every line of the profile in `text` is one it can hold, and every pattern is one the
+/// guards take.
 ///
 /// # Errors
-/// Which one is not, in words a person reads.
+/// Which line is not, in words a person reads.
 pub fn patterns_work(text: &str) -> Result<(), String> {
+    let lines = nightshift_domain::catalog::prose_lines(text);
+    let new_line = |line: &str| {
+        profile::LINES.iter().any(|l| {
+            matches!(
+                l.sets,
+                profile::Sets::Skills
+                    | profile::Sets::Brainstorm
+                    | profile::Sets::Evidence
+                    | profile::Sets::Review
+            ) && line.starts_with(l.opens)
+        })
+    };
+    if lines.iter().any(|line| new_line(line)) {
+        if let Some(why) = profile::problems(&lines).into_iter().find(|why| {
+            [
+                "Skills",
+                "Brainstorming",
+                "Evidence",
+                "Review",
+                "lists no skills",
+            ]
+            .iter()
+            .any(|name| why.contains(name))
+        }) {
+            return Err(why);
+        }
+    }
     rule_layer(&profile::read(text), &[])
         .and_then(|rows| crate::rules::rules_loader::pattern_problem(&rows))
         .map_or(Ok(()), |why| {

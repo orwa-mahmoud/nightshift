@@ -2,11 +2,13 @@
 //! `start-shift`, `stop-shift` and `send-message`.
 
 mod changing;
+mod closing;
+mod deleting;
 mod filing;
 mod reviewing;
 mod watching;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use crate::host::hosts;
@@ -28,6 +30,8 @@ pub use changing::{
     answer_change, change, deadline, parse_extend, parse_rule, waiting_changes, ChangeError,
     Changed,
 };
+pub use closing::{mark, parse_take_back, take_back};
+pub use deleting::{delete, parse_delete, preview, preview_json};
 pub use filing::{
     archivable, closing_word, file, leaves, parse_file, Choices, Filed, Leaves, LeftOpen,
 };
@@ -81,10 +85,18 @@ impl Invalid {
                 "a list of an item's id with what becomes of it: drafts, already-done or not-needed"
             }
             "worktrees" => {
-                "a list of a worktree's path with whether it stays, and what may be done when it goes: programs, commits and approval"
+                "a list of a worktree's path with whether it stays, and what may be done when it goes: programs, commits and approval; or the paths of the worktrees to delete"
             }
             "keepDecisions" => "a list of the ids of the decisions to keep open in the project",
+            "takeBack" => "true to take back the owner's mark, or false to mark the item",
+            "name" => "the shift's folder name, typed to confirm the delete",
+            "uncommitted" => "the paths of the worktrees whose uncommitted work may go",
+            "branches" => "the names of the branches to delete",
+            "shownUncommitted" => {
+                "a list of a worktree's path with the uncommitted files the window showed"
+            }
             "host" | "connection" | "model" | "effort" => "a name as `ns hosts` prints it",
+            "profile" => "a profile key from the catalog, or null for no profile",
             _ => return format!("{field} is no field of this request, or its value does not fit"),
         };
         format!("{field} takes {takes}")
@@ -117,6 +129,20 @@ pub struct Start {
     pub branch_instruction: Option<String>,
     /// The person trusts the project's folder, for an agent that asks before it works in one.
     pub trust_folder: bool,
+    /// What Start was told of a profile: left out, none, or a catalog key to copy.
+    pub profile: ProfileAsk,
+}
+
+/// What a start request says of a profile.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum ProfileAsk {
+    /// The field was left out: start the plan as it stands.
+    #[default]
+    Unset,
+    /// No profile: none is laid over the shift, and what the owner set on the plan itself stays.
+    None,
+    /// Copy this catalog entry into the plan, then start.
+    Key(String),
 }
 
 fn object(body: &Value, allowed: &[&str]) -> Result<Map<String, Value>, Invalid> {
@@ -189,6 +215,7 @@ pub fn parse_start(body: &Value) -> Result<Start, Invalid> {
             "branch",
             "branchInstruction",
             "trustFolder",
+            "profile",
         ],
     )?;
     let text = |name: &str, pattern: &Regex| match f.get(name) {
@@ -219,7 +246,25 @@ pub fn parse_start(body: &Value) -> Result<Start, Invalid> {
         branch,
         branch_instruction,
         trust_folder: flag(&f, "trustFolder")?,
+        profile: profile_of(&f)?,
     })
+}
+
+/// The profile a start request names.
+fn profile_of(fields: &Map<String, Value>) -> Result<ProfileAsk, Invalid> {
+    match fields.get("profile") {
+        None => Ok(ProfileAsk::Unset),
+        Some(Value::Null) => Ok(ProfileAsk::None),
+        Some(Value::String(s)) => {
+            let key = s.trim();
+            if key.is_empty() || key.contains('\0') {
+                Err(Invalid("profile".into()))
+            } else {
+                Ok(ProfileAsk::Key(key.to_owned()))
+            }
+        }
+        Some(_) => Err(Invalid("profile".into())),
+    }
 }
 
 /// What a request to resume a shift may change: the agent that goes on with it, and whether the
@@ -344,6 +389,8 @@ pub struct Started {
     pub shift: String,
     /// Why its watchman did not arm, so nothing revives its agent; `None` when it did.
     pub unwatched: Option<Said>,
+    /// Why the start was not signed, when it still stands.
+    pub warning: Option<String>,
 }
 
 /// Start the plan; the shift it became.
@@ -355,13 +402,9 @@ pub fn start(
     request: &Start,
     env: &[(String, String)],
 ) -> Result<Started, VerbError> {
-    let stdout = verbs::run_accepted_for(
-        &request.host,
-        project,
-        &start_args(project, request),
-        env,
-        |c| c == 0,
-    )?;
+    let ran = verbs::ran_for(&request.host, project, &start_args(project, request), env)?;
+    let warning = crate::attestation::warning_in(&ran.stderr);
+    let stdout = verbs::accepted(project, &start_args(project, request), ran, |c| c == 0)?;
     let shift = stdout
         .lines()
         .find_map(|l| {
@@ -388,7 +431,11 @@ pub fn start(
             why.text
         );
     }
-    Ok(Started { shift, unwatched })
+    Ok(Started {
+        shift,
+        unwatched,
+        warning,
+    })
 }
 
 /// What is wrong with a branch name: the contract's key for it, and the sentence that says so.
@@ -446,12 +493,58 @@ impl std::fmt::Display for StartError {
     }
 }
 
+/// Copies the profile a start named into the waiting plan, when the plan has none of its own,
+/// and puts that profile's skills on the Coordinator's line. Left out starts the plan as it
+/// stands. `null` lays no profile over the shift: when a copy or a name lies in the plan, it is
+/// taken off, and what the owner set on the plan itself stays. A plan that already has a profile
+/// ignores a key. Returns what `null` took off, so a start that fails can put it back.
+///
+/// # Errors
+/// The plan is not there, the profile is not in the catalog, or the copy or the plan's list
+/// cannot be written.
+pub fn keep_profile_for_start(
+    project: &Path,
+    plan: &str,
+    asked: &ProfileAsk,
+) -> Result<Option<(PathBuf, crate::rules::profile::OwnHeld)>, StartError> {
+    if matches!(asked, ProfileAsk::Unset) {
+        return Ok(None);
+    }
+    let refused = |why: String| StartError::Unavailable(why);
+    let site = Site::open(project, None)
+        .map_err(|e| refused(format!("the project's records cannot be read: {e}")))?;
+    let waiting = crate::planning::plans::named(&site, plan).map_err(refused)?;
+    if matches!(asked, ProfileAsk::None) {
+        let held = crate::rules::profile::take_own_off(&waiting.dir).map_err(refused)?;
+        return Ok(held.map(|own| (waiting.dir, own)));
+    }
+    let ProfileAsk::Key(key) = asked else {
+        return Ok(None);
+    };
+    if crate::planning::plan_choice::profile(&site, &waiting.key).is_some()
+        || crate::rules::profile::read_copy(&waiting.dir)
+            .map_err(refused)?
+            .is_some()
+    {
+        return Ok(None);
+    }
+    crate::planning::plan_choice::choose_profile(&site, &waiting.key, Some(key))
+        .map_err(refused)?;
+    crate::planning::plan_choice::take_profile_gates(&site, &waiting.key).map_err(refused)?;
+    Ok(None)
+}
+
 /// Start the plan once its agent is known to start a shift, with the environment its
 /// connection needs; the shift it became.
 ///
 /// # Errors
-/// The agent or its connection cannot start a shift, or the verb did not start it.
-pub fn checked_start(project: &Path, request: &Start) -> Result<Started, StartError> {
+/// The agent or its connection cannot start a shift, the profile cannot be copied, or the verb
+/// did not start it.
+pub fn checked_start(
+    project: &Path,
+    request: &Start,
+    by_person: bool,
+) -> Result<Started, StartError> {
     if let Some(name) = &request.branch {
         if let Some(wrong) = branch_problem(project, name).map_err(StartError::Unavailable)? {
             return Err(StartError::Branch(wrong));
@@ -460,16 +553,32 @@ pub fn checked_start(project: &Path, request: &Start) -> Result<Started, StartEr
     if let Some(why) = crate::host_registry::worker_unavailable(&request.host) {
         return Err(StartError::Unavailable(why));
     }
-    let env = super::agents::worker_environment(&request.host, request.connection.as_deref())
+    let mut env = super::agents::worker_environment(&request.host, request.connection.as_deref())
         .map_err(StartError::Unavailable)?;
-    start(project, request, &env).map_err(|e| match &e {
-        VerbError::Refused { stderr, .. }
-            if hosts::trust_asked(&request.host, stderr).is_some() =>
-        {
-            StartError::Untrusted
+    env.extend(crate::attestation::app_env(by_person));
+    let taken = if let Target::Plan(plan) = &request.target {
+        keep_profile_for_start(project, plan, &request.profile)?
+    } else {
+        None
+    };
+    match start(project, request, &env) {
+        Ok(started) => Ok(started),
+        Err(e) => {
+            if let Some((folder, held)) = taken {
+                if let Err(why) = crate::rules::profile::put_own_back(&folder, &held) {
+                    eprintln!("ns ui: the plan's profile was not put back: {why}");
+                }
+            }
+            Err(match &e {
+                VerbError::Refused { stderr, .. }
+                    if hosts::trust_asked(&request.host, stderr).is_some() =>
+                {
+                    StartError::Untrusted
+                }
+                _ => StartError::Verb(e),
+            })
         }
-        _ => StartError::Verb(e),
-    })
+    }
 }
 
 /// Whether `shift` can be started where it stands: it is paused, or it never started and has items
@@ -491,7 +600,12 @@ fn startable(shift: &Shift) -> bool {
 ///
 /// # Errors
 /// The shift runs or is over, no agent is known for it, or the start itself was refused.
-pub fn resume(project: &Path, shift: &Shift, request: Resume) -> Result<Started, StartError> {
+pub fn resume(
+    project: &Path,
+    shift: &Shift,
+    request: Resume,
+    by_person: bool,
+) -> Result<Started, StartError> {
     let refused = |why: &str| StartError::Unavailable(why.to_owned());
     if !shift.stopping.is_empty() {
         return Err(refused(
@@ -543,7 +657,9 @@ pub fn resume(project: &Path, shift: &Shift, request: Resume) -> Result<Started,
             branch: None,
             branch_instruction: None,
             trust_folder: request.trust_folder,
+            profile: ProfileAsk::Unset,
         },
+        by_person,
     )
 }
 
@@ -592,7 +708,7 @@ mod tests {
 
     use super::{
         parse_extend, parse_message, parse_rule, parse_start, parse_stop, start_args, Invalid,
-        StopOrder, Target,
+        ProfileAsk, StopOrder, Target,
     };
 
     #[test]
@@ -614,6 +730,28 @@ mod tests {
         assert_eq!(
             parse_start(&json!({ "plan": "p", "host": "claude", "extra": 1 })),
             Err(Invalid("extra".into()))
+        );
+        assert_eq!(
+            parse_start(&json!({ "plan": "p", "host": "claude" }))
+                .unwrap()
+                .profile,
+            ProfileAsk::Unset
+        );
+        assert_eq!(
+            parse_start(&json!({ "plan": "p", "host": "claude", "profile": null }))
+                .unwrap()
+                .profile,
+            ProfileAsk::None
+        );
+        assert_eq!(
+            parse_start(&json!({ "plan": "p", "host": "claude", "profile": "no-push" }))
+                .unwrap()
+                .profile,
+            ProfileAsk::Key("no-push".into())
+        );
+        assert_eq!(
+            parse_start(&json!({ "plan": "p", "host": "claude", "profile": "" })),
+            Err(Invalid("profile".into()))
         );
     }
 

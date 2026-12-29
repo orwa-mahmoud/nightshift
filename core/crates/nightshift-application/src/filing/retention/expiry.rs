@@ -8,7 +8,8 @@ use nightshift_domain::layout::{
 };
 use nightshift_domain::retention::{self as rules, Category, Past};
 
-use super::units::{filed_paths, has_extension, index_names, measure, parts_of, Unit};
+use super::units::{filed_paths, index_names, measure, parts_of, Unit};
+use crate::app::records::has_extension;
 use crate::project::site::Site;
 use crate::project::state_dir::is_plain_file;
 use crate::record::said::{said, Said};

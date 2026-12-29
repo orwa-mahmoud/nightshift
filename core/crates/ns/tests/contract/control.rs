@@ -20,8 +20,9 @@ fn normal(text: &str) -> String {
             "<dur>",
         ),
         (r"(<t> <t>) [0-9]+ ", "$1 <w> "),
-        // The timeline's coordinates follow the span; the timeline has its own exact contract.
-        (r"\b[0-9]+\.[0-9]{2}\b", "<x>"),
+        // The timeline runs to the present hour, so its hours and marks follow the clock; it has an
+        // exact contract of its own.
+        (r"(?s)<svg .*</svg>", "<timeline>"),
     ];
     rules.iter().fold(text.to_owned(), |t, (re, to)| {
         Regex::new(re)

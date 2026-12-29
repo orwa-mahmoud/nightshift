@@ -398,6 +398,9 @@ pub struct ShiftItem {
     pub moved: Option<Reference>,
     /// How it was closed without being worked; `None` for one that was not.
     pub closing: Option<Closing>,
+    /// The owner marked it already done on a paused shift, so the mark can be taken back until the
+    /// shift is archived.
+    pub owner_marked: bool,
     /// Its own file, relative to the project; `None` in a list that is one file.
     pub path: Option<String>,
     pub receipt_id: Option<String>,
@@ -423,6 +426,37 @@ impl ShiftItem {
     /// Whether it still has work: neither ticked nor closed.
     fn is_left(&self) -> bool {
         self.state != ItemState::Ticked && self.closing.is_none()
+    }
+
+    /// How it stands on its home page: `ticked` is the word that page uses for a ticked box.
+    #[must_use]
+    pub fn home_state(&self, ticked: &'static str) -> &'static str {
+        home_state(self.state, self.closing, self.moved.is_some(), ticked)
+    }
+}
+
+/// The words a home page puts beside an item that became a draft.
+pub const MOVED_TO_DRAFTS: &str = "moved to drafts";
+
+/// How an item stands on its home page: how it was closed, else that it moved to a draft, else
+/// `ticked` for a ticked box, `stopped` or `open`.
+#[must_use]
+pub fn home_state(
+    state: ItemState,
+    closing: Option<Closing>,
+    moved: bool,
+    ticked: &'static str,
+) -> &'static str {
+    if let Some(closing) = closing {
+        return closing.words();
+    }
+    if moved {
+        return MOVED_TO_DRAFTS;
+    }
+    match state {
+        ItemState::Ticked => ticked,
+        ItemState::Stopped => "stopped",
+        ItemState::Open => "open",
     }
 }
 
@@ -452,6 +486,7 @@ pub fn items(markdown: Option<&str>) -> Vec<ShiftItem> {
     let close = |out: &mut Vec<ShiftItem>, body: &mut Vec<&str>| {
         if let Some(last) = out.last_mut() {
             last.closing = crate::item_closing::in_body(body);
+            last.owner_marked = crate::item_closing::owner_marked(body);
             last.moved = carry::reference_in(body).filter(|_| last.is_left());
             last.body = body.iter().map(|l| (*l).to_owned()).collect();
             last.criteria = crate::done_criteria::in_body(body);
@@ -486,6 +521,7 @@ pub fn items(markdown: Option<&str>) -> Vec<ShiftItem> {
             state,
             moved: None,
             closing: None,
+            owner_marked: false,
             path: None,
             receipt_id: None,
             body: Vec::new(),
@@ -510,6 +546,12 @@ pub fn punch_title(markdown: Option<&str>) -> Option<String> {
     }
     let heading = markdown.lines().find_map(|l| l.strip_prefix("# "))?.trim();
     (!heading.is_empty() && !heading.eq_ignore_ascii_case("punch list")).then(|| heading.to_owned())
+}
+
+/// The title of a shift: what its punch list names, else `folder`.
+#[must_use]
+pub fn title_or_folder(markdown: Option<&str>, folder: &str) -> String {
+    punch_title(markdown).unwrap_or_else(|| folder.to_owned())
 }
 
 /// Link each item to its first receipt: the one whose name ends in the item's id or, for an item that
@@ -756,7 +798,7 @@ pub fn shift_state(markers: Markers, filed: bool, unfinished: Option<bool>) -> S
     let over = markers.ended || (!markers.armed && filed);
     if (markers.stop || over) && unfinished == Some(true) {
         ShiftState::Stopped
-    } else if over && unfinished == Some(false) {
+    } else if (markers.stop || over) && unfinished == Some(false) {
         ShiftState::Ended
     } else if markers.stop {
         ShiftState::Stopped

@@ -6,6 +6,7 @@ pub mod checkouts;
 pub mod git;
 pub mod ignored;
 pub mod made_again;
+pub mod out_of_git;
 pub mod project_disk;
 pub mod project_worktrees;
 pub mod provision;

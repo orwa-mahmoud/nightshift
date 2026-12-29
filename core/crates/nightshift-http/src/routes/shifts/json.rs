@@ -6,6 +6,7 @@ use nightshift_application::app::contract::value;
 use nightshift_application::app::shift_waits::OpenWork;
 use nightshift_application::app::shifts::Shift;
 use nightshift_application::app::{shift_actions, shifts};
+use nightshift_application::shift::list_history::ItemFacts;
 use nightshift_domain::calendar::utc_text;
 use nightshift_domain::observed::Observation;
 use nightshift_domain::plan_edit::{self, Part};
@@ -18,13 +19,36 @@ use serde_json::{json, Value};
 use crate::routes::plans::limits_json;
 
 /// One item of a shift: where it stands, and what it asks for by its sections. `own` are the names
-/// of the parts its template adds.
-pub(super) fn item_json(i: &ShiftItem, own: &[String]) -> Value {
+/// of the parts its template adds. `form` is the same parts a plan item's JSON carries; `facts`
+/// are when it was created and last changed.
+pub(super) fn item_json(
+    i: &ShiftItem,
+    own: &[String],
+    form: Value,
+    facts: Option<&ItemFacts>,
+) -> Value {
     let mut out = json!({
         "number": i.number, "id": i.id, "title": i.title, "state": super::item_state(i.state), "receiptId": i.receipt_id,
         "closing": i.closing.map(shift_actions::closing_word),
+        "ownerMarked": i.owner_marked,
         "criteria": i.criteria, "builder": i.worker.as_ref().map(super::super::plans::seat_json),
     });
+    if let (Value::Object(into), Value::Object(form)) = (&mut out, form) {
+        into.extend(form);
+    }
+    if let Some(facts) = facts {
+        out["addedLater"] = json!(facts.added_later);
+        out["changedLater"] = json!(facts.changed_later);
+        if let Some(created) = &facts.created {
+            out["created"] = json!(created);
+        }
+        if let Some(modified) = &facts.modified {
+            out["modified"] = json!(modified);
+        }
+        if let Some(by) = &facts.modified_by {
+            out["modifiedBy"] = json!(by);
+        }
+    }
     if let Some(path) = &i.path {
         out["path"] = json!(path);
     }
@@ -107,7 +131,7 @@ pub(super) fn summary(project: &Path, shift: &Shift) -> Value {
         "number": shift.role.number(),
         "parentId": shift.parent_id,
         "itemId": shift.item_id,
-        "state": shift_state(shift.state),
+        "state": shift_state(shift.standing()),
         "title": shift.title,
         "open": shift.count(ItemState::Open),
         "ticked": shift.count(ItemState::Ticked),

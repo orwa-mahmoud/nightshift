@@ -26,8 +26,10 @@ pub use decisions::{all_decisions, answer, decisions, label};
 pub(super) use decisions::{ANSWERS, DECISIONS_DIR, FOLLOW_UP};
 pub use defaults::{agent_defaults, set_agent_defaults, templates, AgentDefaults};
 pub(crate) use project_settings::IN_THE_APP;
-pub use project_settings::{ask_owner, note_clicks, permissions, settings, worktrees, AskSetting};
-pub use starting::{repositories, start_options, StartOptions};
+pub use project_settings::{
+    ask_owner, note_clicks, permissions, settings, settings_as, worktrees, AskSetting,
+};
+pub use starting::{repositories, start_options, NamedProfile, StartOptions};
 
 /// Why a plans operation did not answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -146,6 +148,93 @@ pub fn plan(project: &Path, key: &str) -> Result<Plan, PlansError> {
         .into_iter()
         .find(|p| p.key == key)
         .ok_or(PlansError::NotFound)
+}
+
+/// The profile `folder` named, as the plan page and the shift page read it; null when it named
+/// none. A copy that cannot be read is said on stderr, and the page still opens.
+#[must_use]
+pub fn profile_json(project: &Path, folder: &Path) -> Value {
+    let Ok(site) = site(project) else {
+        return Value::Null;
+    };
+    match crate::rules::profile::held_named(&site, folder) {
+        Ok(Some(held)) => held.json(),
+        Ok(None) => Value::Null,
+        Err(why) => {
+            eprintln!("ns ui: the profile could not be read: {why}");
+            Value::Null
+        }
+    }
+}
+
+/// Whether the catalog profile has changed since the waiting plan `key` took its copy.
+#[must_use]
+pub fn profile_changed(project: &Path, key: &str) -> bool {
+    let Ok(site) = site(project) else {
+        return false;
+    };
+    let Some(plan) = crate::planning::plans::find(&site, key) else {
+        return false;
+    };
+    crate::rules::profile_review::profile_changed(&site, &plan.dir)
+}
+
+/// The profile the waiting plan `key` holds.
+///
+/// # Errors
+/// No such plan.
+pub fn held_profile(project: &Path, key: &str) -> Result<Value, PlansError> {
+    let site = site(project)?;
+    let plan = crate::planning::plans::find(&site, key).ok_or(PlansError::NotFound)?;
+    Ok(profile_json(project, &plan.dir))
+}
+
+/// Changes the waiting plan `key`'s profile: `{ "profile": KEY }` copies that catalog entry,
+/// `{ "profile": null }` follows the project again, `{ "facts": [...] }` changes the copy.
+///
+/// # Errors
+/// No such plan, the request is not one, or the change was refused.
+pub fn change_held_profile(project: &Path, key: &str, body: &Value) -> Result<Value, PlansError> {
+    let site = site(project)?;
+    let plan = crate::planning::plans::find(&site, key).ok_or(PlansError::NotFound)?;
+    let fields = object(body, &["profile", "facts"])?;
+    match (fields.get("profile"), fields.get("facts")) {
+        (Some(profile), None) => {
+            let chosen = match profile {
+                Value::Null => None,
+                Value::String(name) if !name.trim().is_empty() => Some(name.trim()),
+                _ => return Err(PlansError::Invalid),
+            };
+            crate::planning::plan_choice::choose_profile(&site, key, chosen)
+                .map_err(|why| PlansError::Refused(Some(why)))?;
+        }
+        (None, Some(facts)) => {
+            let given = facts_of(facts)?;
+            crate::rules::profile::set_held(&plan.dir, &given)
+                .map_err(|why| PlansError::Refused(Some(why)))?;
+        }
+        _ => return Err(PlansError::Invalid),
+    }
+    held_profile(project, key)
+}
+
+/// The facts a form gives, each a name and a value.
+fn facts_of(facts: &Value) -> Result<Vec<(String, String)>, PlansError> {
+    let rows = facts.as_array().ok_or(PlansError::Invalid)?;
+    rows.iter()
+        .map(|row| {
+            let name = row
+                .get("name")
+                .and_then(Value::as_str)
+                .filter(|n| !n.trim().is_empty())
+                .ok_or(PlansError::Invalid)?;
+            let value = row
+                .get("value")
+                .and_then(Value::as_str)
+                .ok_or(PlansError::Invalid)?;
+            Ok((name.to_owned(), value.to_owned()))
+        })
+        .collect()
 }
 
 pub(super) fn object<'a>(

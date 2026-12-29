@@ -31,6 +31,7 @@ otherwise. Inside a shift's folder:
 - `agents/<role>-<item>/` — the record and output of each Builder, Reviewer and Judge;
 - `runtime/` — the runtime's own files: markers, lease, policy snapshot, usage, ledger, shift log;
 - `rules.json` — rules that hold for this shift alone, when it has any.
+- `profile.md` — the profile the plan was made from, copied whole; a later change to that catalog entry does not reach it.
 
 A file of one shift is found through `NIGHTSHIFT_SHIFT`, or is that of the only shift there is. What the
 shifts share stays at the top: `rules.json`, `state-version`, the index of decisions, `inbox/`, `staging/`,
@@ -62,7 +63,7 @@ order, the deadline, the policy and the other markers below.
 | `archive/<shift>/drafts/<slug>-<id>.md` | `ns draft already-done` and `ns draft not-needed` | A draft made of the archived shift's unfinished item and closed on it, no longer one of the project's drafts |
 | `staging/drafting-table.md` | Rebuilt, from the drafts | A bullet typed below its line becomes a draft |
 | `staging/work-orders.md` | Hunt; `ns scaffold work-orders` creates it | Start cuts an order out of it |
-| `shifts/<shift>/inbox/decisions/<slug>-<id>.md` | The agent; `ns decide record`, for a decision made in the conversation that works the shift; or the runtime from a bullet in the parking lot | Header `kind`, `shift`, `item`, `status` (`open`, `approved`, `rejected`, `answered`, `ignored`, `follow-up`), `created`, `by`, `computer` when the person named theirs, `answered`. A `kind: notice` is information, not a question |
+| `shifts/<shift>/inbox/decisions/<slug>-<id>.md` | The agent; `ns decide record`, for a decision made in the conversation that works the shift; or the runtime from a bullet in the parking lot | Header `kind`, `shift`, `item`, `status` (`open`, `approved`, `rejected`, `answered`, `ignored`, `follow-up`), `created`, `by`, `computer` when the person named theirs, `answered`, `decided-by` (`person` or `agent`), `how` (`asked`, `asked-to-choose` or `nobody-asked`), `recorded-by` the agent by its program and model, `for` the person a recorded decision was written down for, `confirmed-by` when the person approved a default the agent chose. A record from before these fields keeps what it said. A `kind: notice` is information, not a question |
 | `shifts/<shift>/inbox/parking-lot.md` | Rebuilt, from the decision files | A bullet below its `---` line becomes a decision |
 | `shifts/<shift>/inbox/snags/<title>-<id>.md` | The agent, with `ns snag add`, or the runtime from a bullet in the snag log | Header `kind: snag`, `shift`, `item`, `status` (`open`, `fixed`, `ignored`, `answered`, `rejected-because`, `accepted-tradeoff`), `created`, `closed` once settled. Then the finding, the evidence, and `**What was done:**` |
 | `shifts/<shift>/inbox/snag-log.md` | Rebuilt, from the snag files | A bullet below its `---` line becomes a snag |
@@ -91,10 +92,13 @@ order, the deadline, the policy and the other markers below.
 | File | Written by | What to know |
 |---|---|---|
 | `rules.json` | Setup from the template, then the owner | While a shift is armed, only `ns set-rule` at the owner's word. A shift's own values are in `shifts/<shift>/rules.json` |
+| `plans/<key>/profile.md`, then `shifts/<shift>/profile.md` | The core, when the plan is made or takes a profile | The profile copied whole. A later change to the catalog entry reaches new plans; this copy stays until the owner applies a change. A plan made before this file keeps only the profile's name and still reads the catalog |
+| `plans/<key>/profile-applied.md`, then `shifts/<shift>/profile-applied.md` | The core, with the copy | The catalog text last written into the copy, so Review can name a fact changed by hand |
 | `catalogs/<catalog>/` | The owner | The project's own entries. Purge removes them; Reset and Archive leave them |
 | `state-version` | The scaffold, then `ns migrate-state` | Never edited by hand |
 | `runtime/work-target`, `runtime/work-mode` | Setup, with `ns work-target` | The repository, the folder, or the chosen repositories |
 | `shifts/<shift>/runtime/shift-policy.json` | Composition, or Start's snapshot | Frozen while armed, except by `ns extend` and `ns set-rule` |
+| `shifts/<shift>/runtime/settings-in-force.json` | Start, on the first start | Every setting in force then, with where it came from. A later project or profile change does not replace it, except a new ban, which is written in the first time it is seen |
 | `shifts/<shift>/runtime/deadline` | Start, from the composed hours; `ns extend` | UNIX epoch seconds |
 | `.gitignore`, `.git/` | Setup | What Git shares, and the records' own repository when they have one: a private backup with no remote, never pushed, or with a remote the one the team shares, which the owner pushes |
 
@@ -116,6 +120,7 @@ order, the deadline, the policy and the other markers below.
 | `runtime/scheduled.log` | Scheduled starts | The output of each |
 | `runtime/capabilities.json` | The agent, after a tooling commit | A cache; the manifests decide |
 | `runtime/conversations` | The runtime, while the records are shared | The conversation behind each short label a shared record names. `ns conversation <label>` prints how to open it |
+| `runtime/sign-asks/` | `ns sign-ask`, the prompt hook and the app's chat | The act a chat showed for signing, and the one-use pass a person's yes leaves. It goes when the pass is used or after half an hour |
 | `runtime/project-disk/` | The runtime, when someone asks for the project's figures | The disk its records and worktrees take, as last measured, with the parts worktrees, build output, logs and records, and in `worktrees/` a record of each worktree no shift is known for. Read it with `ns computer-use --project-total` |
 | `archive/` | Archive | Filed shifts, `history-index.md`, and `history/` from History cleanup. Only `ns retain-history --apply` removes from it |
 
@@ -130,5 +135,6 @@ None is edited by hand, and those of a filed shift go with the filing.
 | `shifts/<shift>/STOP` | A stop-work order, with its reason. Stop writes it; Start clears it |
 | `shifts/<shift>/runtime/.ended` | When the shift ended, and the archive folder claimed for it |
 | `shifts/<shift>/runtime/.pending-filing` | `archive.automatic` is on and this finished shift waits to be filed |
+| `shifts/<shift>/runtime/.list-start` | The punch list as it stood at the start. Written once; Archive files it with the shift. The page uses it to mark an item added after the start |
 | `runtime/plan-room` | The open plan rooms, three lines for each planning conversation. Only the owner closes one |
 | Other names beginning with a dot in `runtime/` | Locks, counters and notices the runtime clears itself |

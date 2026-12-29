@@ -29,7 +29,10 @@ The native path uses the same on-disk contract and marker names as macOS and Lin
 - Claude Code has no Windows-only command field in a plugin hook manifest, so each hook entry is a
   small launcher that POSIX shells and PowerShell both read; on Windows it runs
   `ns.ps1 hook claude <hook>`. Codex uses its documented `commandWindows` override, an encoded
-  PowerShell command that runs `ns.ps1 hook codex <hook>`.
+  PowerShell command that runs `ns.ps1 hook codex <hook>`. When Cursor also loads the Claude
+  Code copy, the core lets the first copy still answering do the event. The other gives
+  the same reply when that reply refuses a tool call or a stop, and prints nothing when
+  the reply only adds words.
 - PreToolUse binds one session, creates and enforces the process lease, protects `rules.json` and
   lease state, applies exact `toolDeny` keys, and enforces configured command and commit guards.
 - Stop honors `STOP` first, releases completed or expired shifts, records stalls, commits optional

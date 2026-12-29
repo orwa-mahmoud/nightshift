@@ -422,6 +422,45 @@ fn an_item_closed_while_filing_makes_no_draft_and_says_so_in_the_filed_list() {
     assert!(third.contains("Carried forward"), "{list}");
     let drafts = fs::read_dir(state(&f).join("staging/drafts")).expect("drafts");
     assert_eq!(drafts.count(), 2, "the older draft and item 3's");
+    let page = read(&f, "archive/night/README.md");
+    let closed = page
+        .lines()
+        .find(|line| line.contains("bb22") || line.contains("2. Paint"))
+        .unwrap_or_else(|| panic!("item 2 is on the page:\n{page}"));
+    assert!(closed.contains("not needed"), "{page}");
+    assert!(!closed.contains("| open |"), "{page}");
+    let moved = page
+        .lines()
+        .find(|line| line.contains("cc33") || line.contains("3. Paint"))
+        .unwrap_or_else(|| panic!("item 3 is on the page:\n{page}"));
+    assert!(moved.contains("moved to drafts"), "{page}");
+}
+
+#[test]
+fn a_layout_4_filing_shows_an_item_closed_as_already_done_on_its_home_page() {
+    let f = night("archive-close-one-already");
+    f.file("state-version", "4\n");
+    // That layout keeps the whole list in one file.
+    f.file("shifts/night/punch-list.md", LIST);
+    let (said, code) = ns(
+        &f,
+        &[
+            "archive-receipts",
+            "--shift",
+            "night",
+            "--carry-forward",
+            "--close",
+            "bb22=already-done",
+        ],
+    );
+    assert_eq!(code, 0, "{said}");
+    let page = read(&f, "archive/night/README.md");
+    let closed = page
+        .lines()
+        .find(|line| line.contains("bb22") || line.contains("2. Paint"))
+        .unwrap_or_else(|| panic!("item 2 is on the page:\n{page}"));
+    assert!(closed.contains("already done"), "{page}");
+    assert!(!closed.contains("| open |"), "{page}");
 }
 
 #[test]

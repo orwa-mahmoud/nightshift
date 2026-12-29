@@ -9,7 +9,7 @@ to you with everything it tried.
 
 Most items need no budget. In the [plan room](plan-room.md#size-it-from-your-own-history), the agent
 offers one only for an item with a real chance of getting stuck, says why, and proposes limits from
-your past receipts. You can also add a `Budget:` line to any item yourself:
+your past receipts. You can also add a `Budget:` line to any item yourself, or set the same limits on the plan's item form:
 
 ```text
 # 3. Migrate the session store to the new schema.

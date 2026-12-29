@@ -13,7 +13,7 @@ use rusqlite::{params, params_from_iter, Connection, Transaction};
 
 /// The version of the tables below and of how a record is read into them, such as the title a
 /// decision is shown under; a file written by another version is rebuilt.
-const SCHEMA: i64 = 8;
+const SCHEMA: i64 = 9;
 
 /// A project's index, open.
 struct Index {
@@ -71,14 +71,15 @@ fn match_query(words: &str) -> Option<String> {
 /// Write the decision `d` of the file at `path`.
 fn put(tx: &Transaction<'_>, path: &str, d: &Decision) -> rusqlite::Result<()> {
     tx.execute(
-        "INSERT OR REPLACE INTO decisions VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)",
+        "INSERT OR REPLACE INTO decisions VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29)",
         params![
             path, d.id, d.title, d.kind, d.status, d.state.word(), d.shift, d.item, d.by.person,
             d.created, d.answered, d.answered_at, d.answer, d.notice, d.archived, d.text,
             d.card.map(|c| c.until),
             d.card.map_or("", |c| c.on_timeout.word()),
             d.card.map_or("", |c| c.state.word()),
-            d.follow_up, d.priority, d.tags.join(", "), d.by.computer, d.came.is_made()
+            d.follow_up, d.priority, d.tags.join(", "), d.by.computer, d.came.is_made(),
+            d.decided_by, d.how, d.recorded_by, d.for_person, d.confirmed_by
         ],
     )?;
     tx.execute(
@@ -119,7 +120,8 @@ impl Index {
                 text TEXT NOT NULL, ask_until INTEGER, ask_on_timeout TEXT NOT NULL,
                 ask_state TEXT NOT NULL, follow_up INTEGER NOT NULL,
                 priority TEXT NOT NULL, tags TEXT NOT NULL, computer TEXT NOT NULL,
-                made INTEGER NOT NULL,
+                made INTEGER NOT NULL, decided_by TEXT NOT NULL, how TEXT NOT NULL,
+                recorded_by TEXT NOT NULL, for_person TEXT NOT NULL, confirmed_by TEXT NOT NULL,
                 PRIMARY KEY (path, id)
             );
             CREATE VIRTUAL TABLE IF NOT EXISTS decisions_fts
@@ -192,7 +194,8 @@ impl RecordIndex for Index {
             "SELECT d.path, d.id, d.title, d.kind, d.status, d.state, d.run, d.item, d.by, d.created,
                     d.answered, d.answered_at, d.answer, d.notice, d.archived, d.text,
                     d.ask_until, d.ask_on_timeout, d.ask_state, d.follow_up, d.priority, d.tags,
-                    d.computer, d.made
+                    d.computer, d.made, d.decided_by, d.how, d.recorded_by, d.for_person,
+                    d.confirmed_by
              FROM decisions d {filter} ORDER BY d.{} {direction}, d.id ASC, d.path ASC",
             column(query.sort)
         );
@@ -250,6 +253,7 @@ fn conditions(query: &Query) -> (String, Vec<String>) {
         ("d.run = ?", &query.shift),
         ("d.item = ?", &query.item),
         ("d.by = ?", &query.by),
+        ("d.decided_by = ?", &query.decided_by),
         ("substr(d.created, 1, 10) >= ?", &query.parked_from),
         ("substr(d.created, 1, 10) <= ?", &query.parked_to),
         ("substr(d.answered_at, 1, 10) >= ?", &query.answered_from),
@@ -319,6 +323,11 @@ fn decision_of(r: &rusqlite::Row) -> rusqlite::Result<Decision> {
         text: r.get(15)?,
         receipt: None,
         shift_stands: nightshift_domain::plan_records::ShiftStands::Open,
+        decided_by: r.get(24)?,
+        how: r.get(25)?,
+        recorded_by: r.get(26)?,
+        for_person: r.get(27)?,
+        confirmed_by: r.get(28)?,
     })
 }
 
@@ -444,6 +453,65 @@ mod tests {
             ["a"]
         );
         // Windows removes no file a connection still has open.
+        drop(index);
+        std::fs::remove_dir_all(&dir).expect("the folder is removed");
+    }
+
+    #[test]
+    fn decisions_are_found_by_who_decided_and_an_older_record_is_in_neither() {
+        let dir = std::env::temp_dir().join(format!("ns-index-{}-who", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let files = [
+            (
+                "inbox/decisions/older-aaaa.md",
+                "---\nid: aaaa\nkind: decision\nstatus: open\ncreated: 2026-12-01 03:00 (UTC+04:00)\n---\n# Older\n",
+            ),
+            (
+                "inbox/decisions/agent-bbbb.md",
+                "---\nid: bbbb\nkind: decision\nstatus: open\ndecided-by: agent\nhow: nobody-asked\ncreated: 2026-12-02 03:00 (UTC+04:00)\n---\n# Agent\n",
+            ),
+            (
+                "inbox/decisions/person-cccc.md",
+                "---\nid: cccc\nkind: decision\nstatus: answered\ndecided-by: person\nhow: asked\ncreated: 2026-12-03 03:00 (UTC+04:00)\n---\n# Person\n",
+            ),
+        ];
+        let mut index = Index::open(&dir.join("index.db")).expect("the index opens");
+        let stamps: Vec<Stamp> = files
+            .iter()
+            .map(|(p, t)| Stamp {
+                path: (*p).to_owned(),
+                modified_ns: 1,
+                size: i64::try_from(t.len()).unwrap(),
+            })
+            .collect();
+        let mut read = |path: &str| {
+            Ok(files
+                .iter()
+                .filter(|(p, _)| *p == path)
+                .filter_map(|(p, t)| decision(p, t))
+                .collect())
+        };
+        assert_eq!(index.refresh(&stamps, &mut read).expect("it fills"), 3);
+        assert_eq!(
+            ids(
+                &index,
+                &Query {
+                    decided_by: "agent".into(),
+                    ..Query::default()
+                }
+            ),
+            ["bbbb"]
+        );
+        assert_eq!(
+            ids(
+                &index,
+                &Query {
+                    decided_by: "person".into(),
+                    ..Query::default()
+                }
+            ),
+            ["cccc"]
+        );
         drop(index);
         std::fs::remove_dir_all(&dir).expect("the folder is removed");
     }

@@ -35,7 +35,7 @@ use crate::system::write;
 pub const PLACE: &str = "project-disk";
 
 /// The files of that folder: the last measurement, and the lock of whoever measures.
-const MEASURED: &str = "measured";
+pub(crate) const MEASURED: &str = "measured";
 const LOCK: &str = ".lock";
 /// The fields of a measurement: when it was made, and the bytes or why there are none.
 const AT: &str = "at";

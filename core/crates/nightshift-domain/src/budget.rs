@@ -1,7 +1,9 @@
 //! An item's budget: `soft 45m / 2M tokens, hard 1h 30m`, a soft and a hard limit, each in working
 //! time, tokens, or both.
 
-use crate::punch::{self, ItemState};
+use std::fmt;
+
+use crate::punch;
 use crate::words::is_space;
 
 /// An item's own line that says how much it may use.
@@ -33,6 +35,17 @@ pub enum BudgetError {
     /// Text that is not a budget.
     Invalid,
 }
+
+impl fmt::Display for BudgetError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Empty => f.write_str("A budget line is empty."),
+            Self::Invalid => f.write_str(SHAPE),
+        }
+    }
+}
+
+impl std::error::Error for BudgetError {}
 
 /// `1h 30m 10s` as seconds; every part a number and one of h, m or s; more than zero.
 fn seconds(text: &str) -> Option<u64> {
@@ -117,7 +130,9 @@ pub(crate) fn clauses(text: &str) -> Result<[Option<&str>; 2], BudgetError> {
 pub fn unread(punch_list: &str) -> Vec<(String, String)> {
     punch::items(punch_list)
         .into_iter()
-        .filter(|item| item.state == ItemState::Open)
+        .enumerate()
+        .filter(|(nth, item)| punch::item_is_open_work(punch_list, *nth, item))
+        .map(|(_, item)| item)
         .map(|item| {
             let said = punch::item_budget(punch_list, &item.label);
             (item.label, said)
@@ -157,6 +172,49 @@ fn read_limit(limit: &mut Limit, rest: &str) -> Result<(), BudgetError> {
     Ok(())
 }
 
+/// Seconds as `1h 30m 10s`, leaving out a unit that is zero.
+fn time_words(seconds: u64) -> String {
+    let hours = seconds / 3600;
+    let minutes = (seconds % 3600) / 60;
+    let rest = seconds % 60;
+    let mut parts = Vec::new();
+    if hours > 0 {
+        parts.push(format!("{hours}h"));
+    }
+    if minutes > 0 {
+        parts.push(format!("{minutes}m"));
+    }
+    if rest > 0 || parts.is_empty() {
+        parts.push(format!("{rest}s"));
+    }
+    parts.join(" ")
+}
+
+/// Tokens as `2M tokens` when that reads back as the same count, else the count itself.
+fn token_words(tokens: u64) -> String {
+    for (scale, suffix) in [(1_000_000_000, "B"), (1_000_000, "M"), (1_000, "k")] {
+        if tokens >= scale && tokens.is_multiple_of(scale) {
+            let compact = format!("{}{suffix} tokens", tokens / scale);
+            if self::tokens(&compact) == Some(tokens) {
+                return compact;
+            }
+        }
+    }
+    format!("{tokens} tokens")
+}
+
+/// One limit as its clause says it: time, then tokens, either left out.
+fn limit_words(limit: Limit) -> String {
+    match (limit.seconds, limit.tokens) {
+        (Some(seconds), Some(tokens)) => {
+            format!("{} / {}", time_words(seconds), token_words(tokens))
+        }
+        (Some(seconds), None) => time_words(seconds),
+        (None, Some(tokens)) => token_words(tokens),
+        (None, None) => String::new(),
+    }
+}
+
 impl Budget {
     /// The four limits as the shell prints them: soft time, soft tokens, hard time, hard tokens,
     /// `-` for unset.
@@ -170,6 +228,54 @@ impl Budget {
             show(self.hard.seconds),
             show(self.hard.tokens)
         )
+    }
+
+    /// The budget as an item's `Budget:` line holds it: `soft 45m / 2M tokens, hard 1h 30m`.
+    #[must_use]
+    pub fn words(&self) -> String {
+        let soft = limit_words(self.soft);
+        let hard = limit_words(self.hard);
+        match (soft.is_empty(), hard.is_empty()) {
+            (false, false) => format!("soft {soft}, hard {hard}"),
+            (false, true) => format!("soft {soft}"),
+            (true, false) => format!("hard {hard}"),
+            (true, true) => String::new(),
+        }
+    }
+
+    /// These limits, where they can be written: each above zero, and no soft limit above its hard
+    /// one in the same unit.
+    ///
+    /// # Errors
+    /// A sentence that names what is wrong.
+    pub fn checked(self) -> Result<Self, String> {
+        let zero = |limit: Limit| limit.seconds == Some(0) || limit.tokens == Some(0);
+        if zero(self.soft) || zero(self.hard) {
+            return Err(
+                "A limit of zero is no limit: leave it empty, or give a time or a token count above zero."
+                    .to_owned(),
+            );
+        }
+        if self
+            .soft
+            .seconds
+            .zip(self.hard.seconds)
+            .is_some_and(|(soft, hard)| soft > hard)
+        {
+            return Err("The soft time limit is above the hard one.".to_owned());
+        }
+        if self
+            .soft
+            .tokens
+            .zip(self.hard.tokens)
+            .is_some_and(|(soft, hard)| soft > hard)
+        {
+            return Err("The soft token limit is above the hard one.".to_owned());
+        }
+        if self.words().is_empty() {
+            return Err("A budget needs a soft or a hard limit.".to_owned());
+        }
+        Ok(self)
     }
 }
 
@@ -192,5 +298,72 @@ mod tests {
         assert_eq!(parse("soft 0m"), Err(BudgetError::Invalid));
         assert_eq!(parse("medium 1h"), Err(BudgetError::Invalid));
         assert_eq!(parse("soft 2小时"), Err(BudgetError::Invalid));
+    }
+
+    #[test]
+    fn a_budget_written_from_its_limits_reads_back_the_same() {
+        for budget in [
+            parse("soft 45m / 2M tokens, hard 1h 30m").expect("reads"),
+            Budget {
+                soft: Limit {
+                    seconds: Some(91),
+                    tokens: Some(1501),
+                },
+                hard: Limit {
+                    seconds: Some(3661),
+                    tokens: Some(1),
+                },
+            },
+            Budget {
+                soft: Limit {
+                    seconds: None,
+                    tokens: Some(1500),
+                },
+                hard: Limit {
+                    seconds: Some(45),
+                    tokens: None,
+                },
+            },
+        ] {
+            assert_eq!(
+                parse(&budget.words()).as_ref(),
+                Ok(&budget),
+                "{}",
+                budget.words()
+            );
+        }
+        assert_eq!(
+            parse("soft 45m / 2M tokens, hard 1h 30m")
+                .expect("reads")
+                .words(),
+            "soft 45m / 2M tokens, hard 1h 30m"
+        );
+    }
+
+    #[test]
+    fn a_limit_of_zero_or_a_soft_limit_above_its_hard_one_is_refused() {
+        let zero = Budget {
+            soft: Limit {
+                seconds: Some(0),
+                tokens: None,
+            },
+            hard: Limit::default(),
+        };
+        assert!(zero.checked().unwrap_err().contains("zero"));
+        let above = Budget {
+            soft: Limit {
+                seconds: Some(3600),
+                tokens: Some(2_000_000),
+            },
+            hard: Limit {
+                seconds: Some(1800),
+                tokens: Some(1_000_000),
+            },
+        };
+        assert!(above.checked().unwrap_err().contains("above"));
+        assert!(parse("soft 30m, hard 45m")
+            .expect("reads")
+            .checked()
+            .is_ok());
     }
 }

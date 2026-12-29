@@ -121,7 +121,30 @@ pub fn holds(site: &Site, session: &str) -> bool {
 }
 
 fn opened(room: &Room) -> String {
-    format!("open since {}", room.since)
+    open_since(&room.since)
+}
+
+fn open_since(when: &str) -> String {
+    format!("open since {when}")
+}
+
+/// How the planning discussion of the plan `title` begins, before its first entry.
+#[must_use]
+pub fn discussion_of(title: &str) -> String {
+    format!("# Discussion — {title}\n\n---\n\n")
+}
+
+/// The entry `topic` of a discussion, open from now on.
+#[must_use]
+pub fn open_entry(topic: &str) -> String {
+    let now = crate::system::clock::local_now(crate::system::clock::Precision::Minute);
+    format!("- **{topic}** · {}\n", open_since(&now))
+}
+
+/// Whether the discussion `text` has an entry nothing closed.
+#[must_use]
+pub fn discusses(text: &str) -> bool {
+    !open_in(text, RECORD_CLOSED).is_empty()
 }
 
 /// The words `ns plan-enter` prints about the room that waits for its conversation. They name this

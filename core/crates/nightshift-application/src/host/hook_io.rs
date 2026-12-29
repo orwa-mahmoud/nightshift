@@ -315,6 +315,35 @@ pub fn block(host: &str, reason: &str) -> String {
     fill(&desc(host, "BLOCK"), reason, "")
 }
 
+/// Whether `reply` refuses a tool call, holds a stop, or turns a prompt back.
+#[must_use]
+pub fn holds_back(reply: &str) -> bool {
+    let Ok(doc) = serde_json::from_str::<Value>(reply.trim()) else {
+        return false;
+    };
+    if doc.get("permission").and_then(Value::as_str) == Some("deny") {
+        return true;
+    }
+    if doc
+        .pointer("/hookSpecificOutput/permissionDecision")
+        .and_then(Value::as_str)
+        == Some("deny")
+    {
+        return true;
+    }
+    if let Some("deny" | "block" | "continue") = doc.get("decision").and_then(Value::as_str) {
+        return true;
+    }
+    if doc
+        .get("followup_message")
+        .and_then(Value::as_str)
+        .is_some()
+    {
+        return true;
+    }
+    doc.get("continue") == Some(&Value::Bool(false))
+}
+
 /// The reply that lets the stop through: the host's own words, or nothing.
 #[must_use]
 pub fn release(host: &str) -> String {

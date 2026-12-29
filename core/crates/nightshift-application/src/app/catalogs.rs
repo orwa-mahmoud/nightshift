@@ -449,7 +449,10 @@ fn outcome(ran: &verbs::Ran) -> Result<Value, CatalogsError> {
     let lines = || ran.stdout.lines();
     match ran.code {
         Some(0) => Ok(json!({
-            "said": lines().rfind(|l| !l.starts_with("workspace ")).unwrap_or_default(),
+            "said": lines()
+                .find(|l| l.starts_with("wrote ") || l.starts_with("removed ") || l.starts_with("moved ") || l.starts_with("hidden ") || l.starts_with("shown ") || l.starts_with("added "))
+                .or_else(|| lines().rfind(|l| !l.starts_with("workspace ")))
+                .unwrap_or_default(),
         })),
         Some(2) => Err(CatalogsError::Refused {
             reason: value("CATALOG_REFUSALS", "missing").to_owned(),
@@ -511,7 +514,24 @@ pub fn change(project: Option<&Path>, name: &str, body: &Value) -> Result<Value,
         }
     }
     match ran {
-        Ok(ran) => outcome(&ran),
+        Ok(ran) => {
+            let mut result = outcome(&ran)?;
+            if name == crate::rules::profile::PROFILES
+                && body.get("action").and_then(Value::as_str)
+                    == Some(value("CATALOG_ACTIONS", "save"))
+            {
+                if let Some(key) = body.get("key").and_then(Value::as_str) {
+                    if let Ok(uses) =
+                        crate::rules::profile_review::uses_old(key, project, project.is_none())
+                    {
+                        if uses.any() {
+                            result["usesOld"] = uses.json();
+                        }
+                    }
+                }
+            }
+            Ok(result)
+        }
         Err(VerbError::NoCopy(why)) => Err(CatalogsError::NoCopy(why)),
         Err(VerbError::Refused { stderr, .. }) => Err(CatalogsError::Refused {
             reason: value("CATALOG_REFUSALS", "refused").to_owned(),

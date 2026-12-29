@@ -1,8 +1,10 @@
 //! The workspace's key roster: every person's public keys, appended and never rewritten, each
-//! entry signed by the key that vouches for it. A key is trusted only through the person's own
-//! trust store: a fingerprint they compared by hand, or a chain of entries signed by keys trusted
-//! that way at the time each was written. An incoming roster, a Git author or a claimed name alone
-//! never establishes trust.
+//! entry signed by the key that vouches for it. A key is trusted through the person's own trust
+//! store: a fingerprint they compared by hand, the first key the computer saw for that person
+//! unless the project trusts only keys confirmed by hand, or a chain of entries signed by keys
+//! trusted that way at the time each was written. An incoming roster, a Git author or a claimed
+//! name alone never establishes trust. A revoked key, a later key under a known name, and two
+//! keys of one name first seen together are not trusted by themselves.
 
 use std::collections::BTreeMap;
 
@@ -283,7 +285,10 @@ pub struct Key {
     pub authorized_by: Option<Authorization>,
     /// The person compared this key's fingerprint out of band.
     pub trusted_by_me: bool,
-    /// From when the person's trust reaches it, by hand or through a chain; `None` when it does not.
+    /// The computer that reads the roster first saw this key, and no other, for the person.
+    pub first_seen: bool,
+    /// From when the person's trust reaches it, by hand, as first seen, or through a chain;
+    /// `None` when it does not.
     pub trusted_from: Option<i64>,
 }
 
@@ -304,6 +309,14 @@ impl Key {
 /// A fingerprint the person compared by hand.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HandTrust {
+    pub key_id: String,
+    pub fingerprint: String,
+}
+
+/// The first key a computer saw for a person, remembered beside the hand trust.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FirstSeen {
+    pub person: String,
     pub key_id: String,
     pub fingerprint: String,
 }
@@ -352,7 +365,13 @@ fn may_act_for(keys: &BTreeMap<String, Key>, signer: &str, subject: &Key, at: i6
     })
 }
 
-fn registration(e: &Entry, at: i64, mine: &[HandTrust]) -> Result<Key, String> {
+fn registration(
+    e: &Entry,
+    at: i64,
+    mine: &[HandTrust],
+    seen: &[FirstSeen],
+    confirmed_only: bool,
+) -> Result<Key, String> {
     let fingerprint = fingerprint(&e.public_key).ok_or("its public key cannot be read")?;
     if key_id(&e.public_key).as_deref() != Some(e.key_id.as_str()) {
         return Err(format!("its key id is not {fingerprint}'s"));
@@ -363,6 +382,12 @@ fn registration(e: &Entry, at: i64, mine: &[HandTrust]) -> Result<Key, String> {
     let trusted_by_me = mine
         .iter()
         .any(|h| h.key_id == e.key_id && h.fingerprint == fingerprint);
+    let first_seen = e.kind == KeyKind::Device
+        && e.recovery.is_none()
+        && seen
+            .iter()
+            .any(|s| s.person == e.person && s.key_id == e.key_id && s.fingerprint == fingerprint);
+    let trusted = trusted_by_me || (first_seen && !confirmed_only);
     Ok(Key {
         key_id: e.key_id.clone(),
         person: e.person.clone(),
@@ -383,15 +408,23 @@ fn registration(e: &Entry, at: i64, mine: &[HandTrust]) -> Result<Key, String> {
             None
         },
         trusted_by_me,
-        trusted_from: trusted_by_me.then_some(at),
+        first_seen,
+        trusted_from: trusted.then_some(at),
     })
 }
 
 /// The roster `lines` with whether each line's signature holds, as the person's hand-compared
-/// fingerprints `mine` see it. Entries apply oldest first; trust spreads only from a key trusted
-/// when the entry it signed was written.
+/// fingerprints `mine` and the keys the computer first saw `seen` see it. Entries apply oldest
+/// first; trust spreads only from a key trusted when the entry it signed was written.
+/// `confirmed_only` trusts a first-seen key only after the person compared it.
 #[must_use]
-pub fn evaluate(lines: &[Line], signed: &[bool], mine: &[HandTrust]) -> Roster {
+pub fn evaluate(
+    lines: &[Line],
+    signed: &[bool],
+    mine: &[HandTrust],
+    seen: &[FirstSeen],
+    confirmed_only: bool,
+) -> Roster {
     let mut out = Roster::default();
     let order = chronological(lines, &mut out.problems);
     let mut keys: BTreeMap<String, Key> = BTreeMap::new();
@@ -415,7 +448,15 @@ pub fn evaluate(lines: &[Line], signed: &[bool], mine: &[HandTrust]) -> Roster {
             if keys.contains_key(&e.key_id) {
                 continue;
             }
-            register(&mut keys, e, at, mine, &mut out.problems);
+            register(
+                &mut keys,
+                e,
+                at,
+                mine,
+                seen,
+                confirmed_only,
+                &mut out.problems,
+            );
         }
         if e.op != Op::Register || e.signed_by != e.key_id {
             pending.push(Pending { entry: e, at });
@@ -498,9 +539,11 @@ fn register(
     e: &Entry,
     at: i64,
     mine: &[HandTrust],
+    seen: &[FirstSeen],
+    confirmed_only: bool,
     problems: &mut Vec<String>,
 ) {
-    match registration(e, at, mine) {
+    match registration(e, at, mine, seen, confirmed_only) {
         Ok(k) => {
             keys.insert(k.key_id.clone(), k);
         }
@@ -549,7 +592,7 @@ fn apply(keys: &mut BTreeMap<String, Key>, p: &Pending<'_>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{evaluate, fingerprint, key_id, Entry, HandTrust, KeyKind, Line, Op};
+    use super::{evaluate, fingerprint, key_id, Entry, FirstSeen, HandTrust, KeyKind, Line, Op};
 
     const ALICE_ONE: &str =
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHemTMypTycjYdg4b0nasfYA0irrqGgLOHbXvv7btod3 one";
@@ -613,16 +656,124 @@ mod tests {
             key_id: one.clone(),
             fingerprint: fingerprint(ALICE_ONE).unwrap(),
         }];
-        let roster = evaluate(&lines, &[true, true, true], &mine);
+        let roster = evaluate(&lines, &[true, true, true], &mine, &[], false);
         let (first, second) = (roster.key(&one).unwrap(), roster.key(&two).unwrap());
         assert!(first.trusted_by_me && !second.trusted_by_me);
         assert_eq!(second.trusted_from, Some(1_796_198_400));
         assert_eq!(first.revoked_at.as_deref(), Some("2026-12-03T08:00:00Z"));
         // Without the hand-compared first key, nothing is trusted and the revocation does not apply.
-        let stranger = evaluate(&lines, &[true, true, true], &[]);
+        let stranger = evaluate(&lines, &[true, true, true], &[], &[], false);
         assert!(stranger.keys.iter().all(|k| k.trusted_from.is_none()));
         assert_eq!(stranger.key(&one).unwrap().revoked, None);
         assert_eq!(stranger.problems.len(), 2);
+    }
+
+    #[test]
+    fn a_first_seen_key_is_trusted_and_a_later_one_under_the_same_name_is_not() {
+        let (one, two) = (key_id(ALICE_ONE).unwrap(), key_id(ALICE_TWO).unwrap());
+        let first = line(entry(Op::Register, "2026-12-01T08:00:00Z", ALICE_ONE, &one));
+        let seen = [FirstSeen {
+            person: "alice".into(),
+            key_id: one.clone(),
+            fingerprint: fingerprint(ALICE_ONE).unwrap(),
+        }];
+        let roster = evaluate(std::slice::from_ref(&first), &[true], &[], &seen, false);
+        assert!(roster.key(&one).unwrap().first_seen);
+        assert!(roster.key(&one).unwrap().trusted_from.is_some());
+        assert!(!roster.key(&one).unwrap().trusted_by_me);
+
+        let later = line(entry(Op::Register, "2026-12-02T08:00:00Z", ALICE_TWO, &two));
+        let both = evaluate(
+            &[first.clone(), later.clone()],
+            &[true, true],
+            &[],
+            &seen,
+            false,
+        );
+        assert!(both.key(&one).unwrap().trusted_from.is_some());
+        assert!(both.key(&two).unwrap().trusted_from.is_none());
+        assert!(!both.key(&two).unwrap().first_seen);
+
+        let vouched = line(entry(Op::Register, "2026-12-02T08:00:00Z", ALICE_TWO, &one));
+        let chained = evaluate(&[first.clone(), vouched], &[true, true], &[], &seen, false);
+        assert!(chained.key(&two).unwrap().trusted_from.is_some());
+        assert!(!chained.key(&two).unwrap().first_seen);
+
+        let confirmed_only = evaluate(&[first], &[true], &[], &seen, true);
+        assert!(confirmed_only.key(&one).unwrap().first_seen);
+        assert!(confirmed_only.key(&one).unwrap().trusted_from.is_none());
+    }
+
+    #[test]
+    fn a_revoked_first_seen_key_is_not_trusted() {
+        let one = key_id(ALICE_ONE).unwrap();
+        let lines = vec![
+            line(entry(Op::Register, "2026-12-01T08:00:00Z", ALICE_ONE, &one)),
+            line(entry(Op::Revoke, "2026-12-02T08:00:00Z", ALICE_ONE, &one)),
+        ];
+        let seen = [FirstSeen {
+            person: "alice".into(),
+            key_id: one.clone(),
+            fingerprint: fingerprint(ALICE_ONE).unwrap(),
+        }];
+        let roster = evaluate(&lines, &[true, true], &[], &seen, false);
+        let key = roster.key(&one).unwrap();
+        assert!(key.first_seen);
+        let revoked = key.revoked.expect("the key is revoked");
+        assert!(key.trusted_at(key.added));
+        assert!(!key.trusted_at(revoked));
+    }
+
+    #[test]
+    fn two_keys_of_one_name_with_none_first_seen_are_not_trusted() {
+        let (one, two) = (key_id(ALICE_ONE).unwrap(), key_id(ALICE_TWO).unwrap());
+        let lines = vec![
+            line(entry(Op::Register, "2026-12-01T08:00:00Z", ALICE_ONE, &one)),
+            line(entry(Op::Register, "2026-12-01T08:00:00Z", ALICE_TWO, &two)),
+        ];
+        let roster = evaluate(&lines, &[true, true], &[], &[], false);
+        assert!(roster
+            .keys
+            .iter()
+            .all(|k| k.trusted_from.is_none() && !k.first_seen));
+    }
+
+    #[test]
+    fn a_recovery_key_is_not_trusted_as_first_seen() {
+        let one = key_id(ALICE_ONE).unwrap();
+        let mut registered = entry(Op::Register, "2026-12-01T08:00:00Z", ALICE_ONE, &one);
+        registered.recovery = Some("read the fingerprint by phone".into());
+        let seen = [FirstSeen {
+            person: "alice".into(),
+            key_id: one.clone(),
+            fingerprint: fingerprint(ALICE_ONE).unwrap(),
+        }];
+        let roster = evaluate(&[line(registered)], &[true], &[], &seen, false);
+        let key = roster.key(&one).unwrap();
+        assert!(!key.first_seen);
+        assert!(key.trusted_from.is_none());
+    }
+
+    #[test]
+    fn comparing_a_later_key_trusts_it() {
+        let (one, two) = (key_id(ALICE_ONE).unwrap(), key_id(ALICE_TWO).unwrap());
+        let lines = vec![
+            line(entry(Op::Register, "2026-12-01T08:00:00Z", ALICE_ONE, &one)),
+            line(entry(Op::Register, "2026-12-02T08:00:00Z", ALICE_TWO, &two)),
+        ];
+        let seen = [FirstSeen {
+            person: "alice".into(),
+            key_id: one.clone(),
+            fingerprint: fingerprint(ALICE_ONE).unwrap(),
+        }];
+        let mine = [HandTrust {
+            key_id: two.clone(),
+            fingerprint: fingerprint(ALICE_TWO).unwrap(),
+        }];
+        let roster = evaluate(&lines, &[true, true], &mine, &seen, false);
+        assert!(roster.key(&two).unwrap().trusted_by_me);
+        assert!(roster.key(&two).unwrap().trusted_from.is_some());
+        assert!(!roster.key(&two).unwrap().first_seen);
     }
 
     #[test]
@@ -634,7 +785,7 @@ mod tests {
             ALICE_ONE,
             &one,
         ))];
-        let roster = evaluate(&lines, &[false], &[]);
+        let roster = evaluate(&lines, &[false], &[], &[], false);
         assert_eq!(roster.keys, []);
         assert_eq!(roster.problems.len(), 1);
     }

@@ -1,6 +1,6 @@
 import type { Seat } from "./agents.js";
 import type { HealthWords, WorktreeLoss, WorktreeStays } from "./health.js";
-import type { Agreement, Assignment, PlanBuilders, PlanCompetition, PlanRoles, ReviewLimits, ShiftChecks } from "./plans.js";
+import type { Agreement, Assignment, BudgetLimits, HeldProfile, ItemEvidence, ItemField, PlanBuilders, PlanCompetition, PlanEdit, PlanItemRef, PlanRoles, ReviewLimits, ShiftChecks, UnreadWords } from "./plans.js";
 import type { ItemClosing, ItemState } from "./punch-list.js";
 import { ITEM_CLOSINGS } from "./punch-list.js";
 import type { Ballot, Decider, LeaveReason, Outcome, Revisions, Strategy } from "./timeline.js";
@@ -30,6 +30,12 @@ export const SHIFT_PATHS = {
   file: "/api/projects/:projectId/shifts/:shiftId/file",
   /** GET a `WorktreeChecks`: what only the shift's own worktrees hold, asked before it is archived. */
   worktreeChecks: "/api/projects/:projectId/shifts/:shiftId/worktree-checks",
+  /** POST `{ takeBack?: boolean }`: mark an open item of a paused shift, or of a shift that never armed, as already done by the owner, or take that mark back. The person's own click (`PERSON_CLICK_HEADER`) is required. */
+  itemAlreadyDone: "/api/projects/:projectId/shifts/:shiftId/items/:itemId/already-done",
+  /** GET a `ShiftDeletePreview`: what deleting a paused shift, a finished shift, or a shift that never armed would take, and what would stay. */
+  deletePreview: "/api/projects/:projectId/shifts/:shiftId/delete-preview",
+  /** POST a `DeleteShiftRequest`: delete a paused shift, a finished shift, or a shift that never armed, after its name is typed. The person's own click (`PERSON_CLICK_HEADER`) is required. */
+  deleteShift: "/api/projects/:projectId/shifts/:shiftId/delete",
   /** POST an `ExtendRequest`: move a running shift's deadline later. The person's own click (`PERSON_CLICK_HEADER`) does it at once; any other call is answered `waiting`, and the person accepts it at `waitingChange`. */
   extend: "/api/projects/:projectId/shifts/:shiftId/extend",
   /** POST a `RuleChangeRequest`: set one rule for the shift or for its project; a click and any other call are told apart as for `extend`. */
@@ -38,6 +44,10 @@ export const SHIFT_PATHS = {
   waitingChange: "/api/projects/:projectId/shifts/:shiftId/changes/:changeId",
   /** POST a `WatchmanRequest`: arm the watchman of a running shift that has none. */
   watchman: "/api/projects/:projectId/shifts/:shiftId/watchman",
+  /** POST a `ShiftEdit`: one change of the items of a shift that runs or is paused. The answer is the shift as its page reads it. */
+  shiftEdit: "/api/projects/:projectId/shifts/:shiftId/items",
+  /** POST a `ShiftItemToPlan`: move one item of a running or paused shift to a draft, a waiting plan, or a new plan. The answer is the shift as its page reads it. */
+  shiftItemToPlan: "/api/projects/:projectId/shifts/:shiftId/items/to-plan",
   message: "/api/projects/:projectId/shifts/:shiftId/messages",
   diff: "/api/projects/:projectId/shifts/:shiftId/diff",
   image: "/api/projects/:projectId/shifts/:shiftId/images/*",
@@ -152,6 +162,9 @@ export const SHIFT_OUTCOMES = {
   /** The change waits for the person's click; the answer carries it as `change`. */
   waiting: "waiting",
   declined: "declined",
+  marked: "marked",
+  takenBack: "taken-back",
+  deleted: "deleted",
 } as const;
 
 export type ShiftOutcome = (typeof SHIFT_OUTCOMES)[keyof typeof SHIFT_OUTCOMES];
@@ -207,6 +220,9 @@ export interface BranchNameResponse {
  * A request to start a waiting plan, POSTed to the project's shifts. The branch is a name to use as
  * written, or the agent's choice: `branch` left out or empty. Only with the agent's choice may
  * `branchInstruction` say, in plain words, how the Coordinator should name it.
+ * `profile` left out starts the plan as it stands. `null` is no profile: no profile is laid over the
+ * shift, and what the owner set on this plan itself stays in force. A key copies that profile into
+ * the plan, then starts.
  */
 export interface StartShiftRequest {
   readonly plan: string;
@@ -219,6 +235,7 @@ export interface StartShiftRequest {
   readonly branch?: string;
   readonly branchInstruction?: string;
   readonly trustFolder?: boolean;
+  readonly profile?: string | null;
 }
 
 /** Who gave a shift's branch its name: the person, the Coordinator, or nobody yet, so it has the shift's own default name. */
@@ -293,6 +310,8 @@ export interface ShiftItem {
   readonly state: ItemState;
   /** How it was closed without being worked; null for one that was not. */
   readonly closing: ItemClosing | null;
+  /** The owner marked it already done on a paused shift, so the mark can be taken back until the shift is archived. */
+  readonly ownerMarked: boolean;
   readonly receiptId: string | null;
   /** Its own file, relative to the project; left out in a list that is one file. */
   readonly path?: string;
@@ -302,6 +321,29 @@ export interface ShiftItem {
   readonly sections?: readonly ItemSection[];
   /** Who the list says builds it; null when it leaves that to the Coordinator. */
   readonly builder: Seat | null;
+  /** What to build; null when the item has none. Left out by a core that does not send it yet. */
+  readonly what?: string | null;
+  readonly verify?: string | null;
+  readonly evidence?: string | null;
+  readonly shows?: ItemEvidence | null;
+  readonly commit?: string | null;
+  readonly touches?: string | null;
+  readonly budget?: string | null;
+  readonly limits?: BudgetLimits | { readonly unread: UnreadWords } | null;
+  readonly receipt?: string | null;
+  /** What the item is at; a change names the one it was read at. */
+  readonly revision?: string;
+  readonly priority?: string | null;
+  /** True when the item was added after the shift started. */
+  readonly addedLater?: boolean;
+  /** True when the item was on the list at the start and was changed after it. */
+  readonly changedLater?: boolean;
+  /** When the item was created, ISO in UTC. */
+  readonly created?: string;
+  /** When the item was last modified, ISO in UTC. */
+  readonly modified?: string;
+  /** Who last modified the item. */
+  readonly modifiedBy?: string;
 }
 
 /** Who an item's own lines plan to work on it. */
@@ -446,6 +488,8 @@ export type ReviewAction =
 
 export interface ReviewResponse {
   readonly review: ItemReview | null;
+  /** Why the review was not signed, when it still stands. */
+  readonly warning?: string;
 }
 
 /** How a receipt answers one done criterion. `not-checked` is also what an answer with no proof counts as. */
@@ -628,7 +672,7 @@ export interface ShiftSummary {
   readonly pause: ShiftPause | null;
   /** What it leaves open when it is archived, read the way archiving reads it; null for a shift that cannot be archived where it stands, and for one whose records cannot be read. */
   readonly leaves: ShiftLeaves | null;
-  /** What of it waits for the person, its agents' decisions with its own. Only in a project's list of shifts, on a shift that is not filed, and only while something waits. */
+  /** What of it waits for the person, its agents' decisions with its own. On a project's list of shifts and on the shift's page, on a shift that is not filed, and only while something waits. */
   readonly waits?: ShiftWaits;
 }
 
@@ -658,6 +702,43 @@ export type ItemBecomes = (typeof ITEM_BECOMES)[keyof typeof ITEM_BECOMES];
 export interface ItemChoice {
   readonly id: string;
   readonly becomes: ItemBecomes;
+}
+
+/** What deleting a paused or finished shift would take, and what stays when a box is left unticked. */
+export interface ShiftDeletePreview {
+  readonly name: string;
+  readonly title: string;
+  /** Who still works on the shift; null when nobody does. */
+  readonly atWork: string | null;
+  readonly worktrees: readonly {
+    readonly path: string;
+    readonly branch: string;
+    readonly uncommitted: readonly string[];
+  }[];
+  readonly branches: readonly {
+    readonly name: string;
+    readonly merged: boolean;
+    readonly into: string | null;
+    readonly commitsLost: number;
+  }[];
+  readonly stays: readonly {
+    readonly kind: string;
+    readonly path: string;
+    readonly said: string;
+  }[];
+}
+
+/** Deletes a shift. The name typed must be the shift's folder. Only a worktree, uncommitted work or branch named here goes. */
+export interface DeleteShiftRequest {
+  readonly name: string;
+  readonly worktrees?: readonly string[];
+  readonly uncommitted?: readonly string[];
+  readonly branches?: readonly string[];
+  /** The uncommitted files the window showed, for each worktree whose uncommitted work may go. */
+  readonly shownUncommitted?: readonly {
+    readonly path: string;
+    readonly files: readonly string[];
+  }[];
 }
 
 /** Archives a shift. It is refused, and nothing moves, while an open item or decision has no choice; a decision answered first needs none. */
@@ -796,6 +877,8 @@ export interface ShiftDetail extends ShiftSummary {
   /** When a running shift stops, as an ISO time; left out for one with no deadline, and for any other shift. */
   readonly deadline?: string;
   readonly items: readonly ShiftItem[];
+  /** The parts of an item on lines of their own that the plan item template in use lists; the item form offers these. Left out by a core that does not send it yet. */
+  readonly itemFields?: readonly ItemField[];
   /** The file its contract is in, relative to the project, with the items too in a list that is one file; left out when it has none. */
   readonly punchList?: string;
   /** Who its list plans to work; left out when it has none. */
@@ -821,6 +904,8 @@ export interface ShiftDetail extends ShiftSummary {
   readonly competitions: readonly ItemCompetition[];
   /** The changes of the shift that wait for the person's click. */
   readonly waitingChanges: readonly WaitingChange[];
+  /** The profile it was made from, copied whole; null when it named none. Left out by a core that does not send it yet. */
+  readonly profile?: HeldProfile | null;
 }
 
 export interface ShiftsResponse {
@@ -933,6 +1018,8 @@ export interface ShiftActionReceipt {
   readonly unwatched?: NotArmed;
   /** With `waiting`: the change the person is asked about. */
   readonly change?: WaitingChange;
+  /** Why the start was not signed, when it still stands. */
+  readonly warning?: string;
 }
 
 /** What resuming a shift may change; left out, the agent its list names goes on, else the one that worked it. */
@@ -1040,4 +1127,18 @@ export interface CandidateChoice {
 
 export interface CandidateChoiceResponse {
   readonly competition: ItemCompetition | null;
+}
+
+/** One edit of add, change, move or remove on a shift that runs or is paused. `takeOff` takes the agent working the item off before a move or a deletion. */
+export type ShiftEdit = Extract<PlanEdit, { op: "add" | "change" | "move" | "remove" }> & {
+  readonly takeOff?: boolean;
+};
+
+/** Move one item of a running or paused shift to a draft, a waiting plan, or a new plan. */
+export interface ShiftItemToPlan {
+  readonly item: PlanItemRef;
+  readonly to?: string;
+  readonly draft?: boolean;
+  readonly newPlan?: string;
+  readonly takeOff?: boolean;
 }

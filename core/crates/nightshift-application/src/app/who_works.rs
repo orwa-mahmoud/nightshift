@@ -292,7 +292,7 @@ fn read(v: &Value, items: &[PlanItem], text: &str) -> Result<Suggestion, PlansEr
         item.as_str()
             .map_or_else(|| item.to_string(), str::to_owned)
     });
-    let open = || items.iter().filter(|i| i.state == ItemState::Open);
+    let open = || items.iter().filter(|i| i.is_open_work());
     let item = open()
         .find(|i| i.id.as_ref() == Some(&said) || i.number.to_string() == said)
         .and_then(|i| i.id.clone())

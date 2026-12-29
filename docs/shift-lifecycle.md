@@ -22,7 +22,7 @@ shift id instead.
 
 ```text
 .nightshift/shifts/night-work/
-├── README.md            the home page: the contract, then every item with its state and its receipt
+├── README.md            the home page: the contract, then every item with its state and its receipt; a closed item shows how it was closed
 ├── contract.md          the rules of the work, the shift's settings in words and the gates
 ├── items/               one file for each item, 01-<title>-<id>.md
 ├── plan-record.md       who proposed, approved and started it
@@ -31,6 +31,7 @@ shift id instead.
 ├── inbox/               the decisions, findings and messages of this shift
 ├── agents/              one folder for each Builder, Reviewer and Judge
 ├── rules.json           the rules that hold for this shift alone
+├── profile.md           the profile the plan was made from, copied whole
 └── runtime/             the deadline, the shift log, usage, evidence and the runtime's own files
 ```
 
@@ -39,8 +40,8 @@ items before and after it and its receipt, and the receipt links back. The links
 so they work in an editor, on GitHub, and in every place the folder moves to. A waiting plan has the same three.
 
 Those files are the punch list. The number in an item's file name is its place, and the id after the title never
-changes. Edit any of them by hand, then run `ns pages`: it renames the files that follow a new title or place and
-mends the links between them.
+changes. Edit any of them by hand, then run `ns pages`: it renames the files that follow a new title or place,
+mends the links between them, and brings each filed shift's home page up to date with its list.
 
 A file appears when something needs it. `ns path <key>` prints where one is, and `ns path --list` names
 every key. What the shifts of a project share stays at the top of `.nightshift/`: the rules, the drafts,
@@ -63,7 +64,9 @@ ns start-shift --plan "Night Work" --host claude --background
 The first goes on in the conversation that asked. The second starts a headless agent and its watchman, and
 leaves your conversation free. Start checks everything before it moves the plan's folder, so a refused
 start leaves the plan where it was. Running the same command again finishes a start that was cut short, and
-never makes a second shift.
+never makes a second shift. A start nobody watches, scheduled or from the command line, never waits to
+choose a profile and goes on with no profile of the plan's own: the shift takes the project's settings,
+and Nightshift's own where the project says nothing.
 
 In a conversation above [`shift.freshSessionAboveTokens`](knobs.md#shift-handoff-and-archive), the first
 stops before the plan moves and offers a fresh session, as `ns start-shift --shift` does before a paused shift
@@ -97,6 +100,8 @@ list of changes all use that branch. When somebody renames it with Git itself, t
 `/nightshift:stop`, or `ns stop-shift` in a terminal, pauses a shift. So do a deadline that passes with
 items open and an item stopped at its [budget](item-budgets.md#item-budgets). A paused shift keeps its whole
 folder, worktrees, branch and receipts, and nothing of it is filed, however many of its items are done.
+An open item can be marked already done by the owner, and that mark taken back, until the shift is archived.
+When that was the last open item, the shift is finished.
 
 A stop is gentle: each agent finishes the command it runs and starts nothing new. Until the last one has left, the
 shift's page says **Stopping**, with the command it waits for and how long that has run. Then it says **Paused**
@@ -169,8 +174,10 @@ ns set-rule stallMax 4 --scope project
 ```
 
 `--scope shift` holds for that shift and its agents alone. `--scope project` writes the shared
-`rules.json` and stays after the shift. The change holds from the next command, in every agent of the
-shift. `--unset` takes a value out again. With no shift armed, edit the file or ask, as always.
+`rules.json` and stays after the shift. A shift that copied its settings at start keeps that copy,
+except a new ban, which holds from the next command. A shift started before this version still
+takes the project change from the next command. `--unset` takes a value out again. With no shift
+armed, edit the file or ask, as always.
 
 A setting a running shift no longer reads, such as `shift.prepare`, is refused for it, with
 [where it counts](knobs.md#where-a-setting-counts). A plan that waits takes its own with
@@ -178,7 +185,7 @@ A setting a running shift no longer reads, such as `shift.prepare`, is refused f
 
 ## Which messages count
 
-The agent runs `ns extend` or `ns set-rule` for you, and the command checks that you asked. It makes the
+The agent runs `ns extend`, `ns set-rule` or `ns profile-review --apply` for you, and the command checks that you asked. It makes the
 change at once only when your whole message asks for exactly that, in English or any other language of the
 app:
 
@@ -190,6 +197,7 @@ app:
 | `allow daemons for the whole project` | Allows it for the project |
 | `block sudo` | Denies it |
 | `set stallMax to 4` | Sets that rule, by its name in `rules.json` |
+| `apply the profile kept` | Writes that profile into this shift |
 
 "Please" and "thanks" are fine. Anything more and nothing changes yet: a question, a reason, a condition, a
 limit, a second sentence, or a time that could mean morning or evening (`extend until 6`). The agent then

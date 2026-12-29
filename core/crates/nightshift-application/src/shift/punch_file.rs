@@ -714,7 +714,8 @@ fn receipt_of(receipts: &[String], id: &str) -> Option<String> {
 }
 
 /// The items of the list at `path` as its home page shows them: how many are done, and each with
-/// its state and its receipt. `None` for a list that has no file for each item.
+/// its state and its receipt. A closed item shows how it was closed, and one that became a draft
+/// shows that. `None` for a list that has no file for each item.
 ///
 /// # Errors
 /// A file of the list cannot be read.
@@ -730,16 +731,14 @@ pub fn overview(path: &Path) -> io::Result<Option<Overview>> {
     };
     let mut rows = String::new();
     let mut done = 0;
-    for item in &files.items {
+    let records = nightshift_domain::shift_records::items(Some(&composed(&files)));
+    for (item, record) in files.items.iter().zip(&records) {
         let page = page(&item.name, &item.text);
-        let state = match page.state.unwrap_or(ItemState::Open) {
-            ItemState::Ticked => {
-                done += 1;
-                "done"
-            }
-            ItemState::Stopped => "stopped",
-            ItemState::Open => "open",
-        };
+        let box_state = page.state.unwrap_or(ItemState::Open);
+        if box_state == ItemState::Ticked {
+            done += 1;
+        }
+        let state = record.home_state("done");
         let receipt =
             receipt_of(&receipts, &page.id).map_or_default(|to| nav::link("receipt", &to));
         let title = nav::link(
@@ -824,17 +823,105 @@ pub fn home(path: &Path) -> io::Result<()> {
     }
     // Two that finish items at once each write it; the last one reads what both did.
     for _ in 0..ATTEMPTS {
-        let Some(now) = overview(path)? else {
+        let old = fs::read_to_string(&page).unwrap_or_default();
+        let text = if let Some(now) = overview(path)? {
+            now.over(&old)
+        } else if path.holds_file() && is_plain_file(&page) {
+            one_file_home(path, &old)?
+        } else {
             return Ok(());
         };
-        let old = fs::read_to_string(&page).unwrap_or_default();
-        let text = now.over(&old);
         if text == old {
             return Ok(());
         }
         write::replace(&page, &text)?;
     }
     Ok(())
+}
+
+/// The home page of a list kept in one file, with each item's state as the list has it now.
+fn one_file_home(path: &Path, page: &str) -> io::Result<String> {
+    let text = lossy(path)?;
+    let listed = punch::items(&text);
+    let records = nightshift_domain::shift_records::items(Some(&text));
+    let done = listed
+        .iter()
+        .filter(|item| item.state == ItemState::Ticked)
+        .count();
+    let states: Vec<&str> = listed
+        .iter()
+        .enumerate()
+        .map(|(at, item)| {
+            let record = records.get(at);
+            nightshift_domain::shift_records::home_state(
+                item.state,
+                record.and_then(|r| r.closing),
+                record.is_some_and(|r| r.moved.is_some()),
+                "ticked",
+            )
+        })
+        .collect();
+    Ok(patch_item_states(page, done, listed.len(), &states))
+}
+
+/// `page` with its items count and the state of each item in its table as `states` gives them.
+fn patch_item_states(page: &str, done: usize, total: usize, states: &[&str]) -> String {
+    let mut out = String::new();
+    let mut in_table = false;
+    let mut row = 0;
+    for line in page.split_inclusive('\n') {
+        if line.starts_with("- Items: ") {
+            let ending = if line.ends_with('\n') { "\n" } else { "" };
+            let _ = write!(out, "- Items: {done} done, {total} total{ending}");
+            continue;
+        }
+        if line.starts_with("| --- |") {
+            in_table = true;
+            out.push_str(line);
+            continue;
+        }
+        if in_table && line.starts_with('|') {
+            if let Some(state) = states.get(row) {
+                out.push_str(&state_cell(line, state));
+                row += 1;
+                continue;
+            }
+        } else if in_table && !line.trim().is_empty() {
+            in_table = false;
+        }
+        out.push_str(line);
+    }
+    out
+}
+
+/// The cells of a table row, split on `|` that a `\` does not escape.
+fn table_cells(line: &str) -> Vec<&str> {
+    let mut cells = Vec::new();
+    let mut start = 0;
+    let bytes = line.as_bytes();
+    for (at, byte) in bytes.iter().enumerate() {
+        if *byte == b'|' && (at == 0 || bytes[at - 1] != b'\\') {
+            cells.push(&line[start..at]);
+            start = at + 1;
+        }
+    }
+    cells.push(&line[start..]);
+    cells
+}
+
+/// The table row `line` with its state cell set to `state`.
+fn state_cell(line: &str, state: &str) -> String {
+    let ending = if line.ends_with('\n') { "\n" } else { "" };
+    let bare = line.trim_end_matches(['\r', '\n']);
+    let parts = table_cells(bare);
+    if parts.len() < 5 {
+        return line.to_owned();
+    }
+    format!(
+        "|{}| {state} |{}|{ending}",
+        parts[1],
+        parts[3..parts.len() - 1].join("|")
+    )
 }
 
 /// Write the way through the list into its files: from the contract to the first item, from each
@@ -844,8 +931,11 @@ pub fn home(path: &Path) -> io::Result<()> {
 /// # Errors
 /// A file could not be read or written.
 pub fn link(path: &Path) -> io::Result<()> {
-    if !has_item_files(path) || !path.holds_file() {
+    if !path.holds_file() {
         return Ok(());
+    }
+    if !has_item_files(path) {
+        return home(path);
     }
     let folder = items_folder(path);
     let names = item_names(&folder)?;
@@ -1002,6 +1092,53 @@ pub fn close_item(
             return Ok(Attempt::Done(None));
         };
         let now = carry::with_note(&text, block, &item_closing::note(closing, date));
+        match revise(path, &text, &now).map_err(failed)? {
+            Revised::Done => Ok(Attempt::Done(Some(block.label.clone()))),
+            Revised::Changed => Ok(Attempt::Again),
+        }
+    })
+}
+
+/// Mark the open item `want` of a paused shift as already done by the owner, as of the day `date`.
+/// Its box stays as it was; a line under it says the owner marked it and when.
+///
+/// # Errors
+/// `want` names more than one item, or the list cannot be read or written.
+pub fn mark_already_done(path: &Path, want: &str, date: &str) -> Result<Option<String>, String> {
+    let failed = |e: std::io::Error| format!("{}: {e}", path.display());
+    let gave_up = format!("{} changed each time it was read", path.display());
+    attempted(gave_up, || {
+        let text = read(path).map_err(failed)?;
+        let all = carry::blocks(&text);
+        let open =
+            named(&all, want)?.filter(|b| b.state != ItemState::Ticked && b.closing().is_none());
+        let Some(block) = open else {
+            return Ok(Attempt::Done(None));
+        };
+        let now = carry::with_note(&text, block, &item_closing::owner_note(date));
+        match revise(path, &text, &now).map_err(failed)? {
+            Revised::Done => Ok(Attempt::Done(Some(block.label.clone()))),
+            Revised::Changed => Ok(Attempt::Again),
+        }
+    })
+}
+
+/// Take back the owner's mark of the item `want`, until the shift is archived. The item is open
+/// work again.
+///
+/// # Errors
+/// `want` names more than one item, or the list cannot be read or written.
+pub fn take_back_mark(path: &Path, want: &str) -> Result<Option<String>, String> {
+    let failed = |e: std::io::Error| format!("{}: {e}", path.display());
+    let gave_up = format!("{} changed each time it was read", path.display());
+    attempted(gave_up, || {
+        let text = read(path).map_err(failed)?;
+        let all = carry::blocks(&text);
+        let marked = named(&all, want)?.filter(|b| item_closing::owner_marked(&b.body()));
+        let Some(block) = marked else {
+            return Ok(Attempt::Done(None));
+        };
+        let now = carry::without_owner_mark(&text, block);
         match revise(path, &text, &now).map_err(failed)? {
             Revised::Done => Ok(Attempt::Done(Some(block.label.clone()))),
             Revised::Changed => Ok(Attempt::Again),

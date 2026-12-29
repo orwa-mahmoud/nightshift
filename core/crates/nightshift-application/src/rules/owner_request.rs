@@ -263,6 +263,28 @@ pub fn hear(
     )
 }
 
+/// Whether this hook call is a person's own message, as [`hear`] takes it.
+#[must_use]
+pub fn person_prompt(host: &str, hook: &str, prompt: &str) -> bool {
+    if unattended() || set(CHAT_ENV) || prompt.trim_start().starts_with(WATCHMAN) {
+        return false;
+    }
+    let above = parents();
+    started_by_the_host(&above, host, hook) && !started_without_a_person(&above, host)
+}
+
+/// Whether the host's record holds `heard` as the person's own line; `None` when it cannot say.
+#[must_use]
+pub fn person_line(transcript: &Path, heard: &Heard) -> Option<bool> {
+    limits::tail(transcript, RECORD_TAIL).and_then(|record| in_record(&record, heard))
+}
+
+/// All the conversation's own agent wrote from `since` on; `None` when that cannot be read.
+#[must_use]
+pub fn agent_wrote_since(transcript: &Path, since: Since) -> Option<String> {
+    agent_wrote(transcript, since)
+}
+
 /// What a call needs and does not have.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Missing {

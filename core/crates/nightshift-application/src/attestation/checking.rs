@@ -10,11 +10,11 @@ use nightshift_domain::attestation::{
     ACTION_TARGET, DISPUTE,
 };
 use nightshift_domain::calendar::utc_epoch;
-use nightshift_domain::roster::Roster;
+use nightshift_domain::roster::{KeyKind, Roster};
 use serde_json::{json, Value};
 
 use super::actions::rules;
-use super::devices::{read_roster, trust};
+use super::devices::read_roster;
 use super::{failed, own_names, Context, Done};
 
 /// One action as verification found it.
@@ -28,6 +28,8 @@ pub struct Checked {
     pub conflicts: Vec<String>,
     /// The rules require a verified signature for it.
     pub required: bool,
+    /// When Sign what I do is on, a required action counts only with the person's own key.
+    pub person_own: bool,
 }
 
 impl Checked {
@@ -35,7 +37,8 @@ impl Checked {
     #[must_use]
     pub fn breaks_rule(&self) -> bool {
         self.required
-            && (self.verdict.verification != Verification::Verified
+            && (!self.person_own
+                || self.verdict.verification != Verification::Verified
                 || self.verdict.authority.as_ref().is_some_and(|a| !a.held))
     }
 
@@ -281,8 +284,8 @@ fn disputes(
 /// A stream, the roster or the rules cannot be read, or no signature can be checked at all.
 pub fn verify(ctx: &Context<'_>) -> Done<Report> {
     let rules = rules(ctx)?;
-    let store = trust(ctx)?;
-    let read = read_roster(ctx, &store)?;
+    let signing_on = super::setting(ctx)?.sign_what_i_do;
+    let read = read_roster(ctx)?;
     let mine = own_names(ctx)?;
     let (merged, streams) = keys::actions(ctx.site).map_err(failed)?;
     let mut missing: Vec<String> = merged
@@ -355,6 +358,12 @@ pub fn verify(ctx: &Context<'_>) -> Done<Report> {
                 .get(id)
                 .cloned()
         });
+        let person_own = !signing_on
+            || s.payload
+                .key_id
+                .as_ref()
+                .and_then(|kid| read.roster.key(kid))
+                .is_some_and(|k| k.kind == KeyKind::Device);
         actions.push(Checked {
             payload: s.payload.clone(),
             computer: s.computer.clone(),
@@ -362,6 +371,7 @@ pub fn verify(ctx: &Context<'_>) -> Done<Report> {
             introduced: from,
             conflicts: conflicts.get(id).cloned().unwrap_or_default(),
             required: rules.require.contains(&s.payload.action),
+            person_own,
         });
     }
     Ok(Report {

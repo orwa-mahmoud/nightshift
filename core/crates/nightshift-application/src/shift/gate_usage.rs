@@ -22,13 +22,171 @@ use crate::shift::shift_records as records;
 use crate::system::clock::{local_time, Precision};
 
 pub use row::{all_in_hand, handoff_log, in_hand, session_end, session_row, InHand};
-pub use unhooked::rebuild_unhooked;
+pub use unhooked::{rebuild_through, rebuild_unhooked};
+
+/// The command that settles a stopped shift's figures after Stop has returned.
+pub const SETTLE_STOP: &str = "settle-stop";
+
+/// Whether Start has gone on with the shift since `at`: a resume mark at or after that moment.
+#[must_use]
+pub fn went_on_after(site: &Site, at: i64) -> bool {
+    marks_text(site).lines().any(|line| {
+        let epoch = line.split('\t').next().and_then(|e| e.parse::<i64>().ok());
+        line.split('\t').nth(3) == Some("resume") && epoch.is_some_and(|e| e >= at)
+    })
+}
+
+/// The record of the conversation a stopped shift let go of, among its usage records: the figures
+/// closed after the stop still say which host, model and conversation worked.
+const LET_GO: &str = "stopped-session";
+
+/// Start the process that reads the transcripts and closes the stopped item's figures at `at`.
+/// Stop itself does not wait; the shift log says when the process could not start. A shift that
+/// keeps no marks has none to close.
+pub fn start_settle(site: &Site, at: i64) {
+    if marks_text(site).is_empty() {
+        return;
+    }
+    if let Err(e) = keep_session(site) {
+        shift_log::note(
+            site,
+            &format!("usage: the stopped conversation was not kept for its figures: {e}"),
+        );
+    }
+    let shift = site.selected_shift().unwrap_or_default();
+    let argv = crate::system::env::current_exe().map(|exe| {
+        [
+            exe.display().to_string(),
+            SETTLE_STOP.to_owned(),
+            site.workspace().display().to_string(),
+            shift,
+            at.to_string(),
+        ]
+    });
+    let started =
+        argv.and_then(|argv| crate::system::process::detach(site.workspace(), None, &argv, &[]));
+    if let Err(e) = started {
+        shift_log::note(
+            site,
+            &format!("usage: the stopped item's figures were not read: {e}"),
+        );
+    }
+}
+
+/// Keep a copy of the session record, which a stop removes at once. One already let go of has its
+/// copy from the stop that did.
+fn keep_session(site: &Site) -> std::io::Result<()> {
+    let (Some(session), Some(dir)) = (site.path("session"), usage::dir(site)) else {
+        return Ok(());
+    };
+    if !is_plain_file(&session) {
+        return Ok(());
+    }
+    crate::system::write::replace(&dir.join(LET_GO), &fs::read_to_string(&session)?)
+}
+
+/// `site` read as the conversation it let go of left it; as it is when none was kept.
+fn as_let_go(site: &Site) -> Site {
+    usage::dir(site)
+        .map(|dir| dir.join(LET_GO))
+        .filter(|kept| is_plain_file(kept))
+        .map_or_else(|| site.clone(), |kept| site.with_moved("session", kept))
+}
+
+/// Wait until no `settle-stop` of this workspace is still running. When the item is still open
+/// and that process has not appeared yet, wait a moment for it.
+pub fn wait_until_settled(site: &Site) {
+    let workspace = site.workspace().display().to_string();
+    let began = crate::system::clock::instant();
+    let appear = std::time::Duration::from_millis(500);
+    loop {
+        let running = crate::system::process::commands().is_some_and(|rows| {
+            rows.iter()
+                .any(|(_, cmd)| cmd.contains(SETTLE_STOP) && cmd.contains(&workspace))
+        });
+        if running {
+            crate::system::clock::sleep(std::time::Duration::from_millis(50));
+            continue;
+        }
+        if usage::active(site).is_none() || crate::system::clock::since(began) >= appear {
+            return;
+        }
+        crate::system::clock::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+/// Close the item being worked at `at`: ticks the transcripts show, then the open span. The copy of
+/// the session record goes once nothing is open any more.
+pub fn settle_after_stop(site: &Site, at: i64) {
+    if went_on_after(site, at) {
+        return;
+    }
+    let let_go = as_let_go(site);
+    settle(&let_go, at);
+    if usage::active(site).is_none() {
+        if let Some(kept) = usage::dir(site).map(|dir| dir.join(LET_GO)) {
+            if let Err(e) = crate::system::write::drop_path(&kept) {
+                eprintln!("ns: {} was not removed: {e}", kept.display());
+            }
+        }
+    }
+}
+
+fn settle(site: &Site, at: i64) {
+    if rebuild_through(site, Some(at)).is_err() {
+        shift_log::note(
+            site,
+            "usage: items worked without hooks could not be read back from the session transcript",
+        );
+    }
+    if went_on_after(site, at) {
+        return;
+    }
+    if records::receipts_enabled(site) && usage::active(site).is_some() && charge(site).is_err() {
+        shift_log::note(site, "stopped by owner with item accounting still pending");
+    }
+    if went_on_after(site, at) {
+        return;
+    }
+    if close_stopped(site, at).is_err() {
+        shift_log::note(site, "stopped by owner with item accounting still pending");
+    }
+}
+
+/// The open item's session closed at `at`, also after clock-out has disarmed the shift.
+fn close_stopped(site: &Site, at: i64) -> std::io::Result<()> {
+    if !records::receipts_enabled(site) {
+        return Ok(());
+    }
+    let held = site.hold(crate::system::lock::LONG_WAIT);
+    if site.path("lock").is_some() && held.is_none() {
+        return Err(std::io::Error::other("the item accounting lock is busy"));
+    }
+    if went_on_after(site, at) {
+        return Ok(());
+    }
+    let Some(owner) = usage::active(site) else {
+        return Ok(());
+    };
+    if item_is_open(site, &owner) {
+        usage::mark(site, &owner, "pause", Some(at), None, None)?;
+        session_row(site, &owner, "paused");
+        if let Err(e) = receipts_index::write_index(site, false) {
+            eprintln!("ns: the receipts index was not rewritten: {e}");
+        }
+        crate::receipt::morning::redraw(site);
+    }
+    set_active(site, None);
+    drop(held);
+    Ok(())
+}
 
 fn open_labels(text: &str) -> Vec<String> {
     punch::items(text)
         .into_iter()
-        .filter(|i| i.state.as_str() == "open")
-        .map(|i| i.label)
+        .enumerate()
+        .filter(|(nth, i)| punch::item_is_open_work(text, *nth, i))
+        .map(|(_, i)| i.label)
         .collect()
 }
 
@@ -368,6 +526,11 @@ pub fn sync(site: &Site, transcripts: &[&Path]) -> std::io::Result<()> {
     if usage::mark_count(site) == 0 {
         mark_arm(site, transcripts)?;
     }
+    charge(site)
+}
+
+/// Record every item that was ticked and has no mark yet. The item of an agent is its shift's.
+fn charge(site: &Site) -> std::io::Result<()> {
     if site.parent_shift().is_some() {
         return Ok(());
     }

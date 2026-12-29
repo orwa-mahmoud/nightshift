@@ -6,7 +6,7 @@
     "pulse"
   ],
   "stdout": {
-    "text": "{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"settings: in force for this shift — Questions: use the default and go on; Checks: never; Length: no limit, the shift ends when every item is done; Commit: commit your work, as many commits as you judge unless the contract says; Push: do not push, except where an item says to; Bugs: fix every bug you find on the way, and record it in the snag log with its fix. `ns punch-list next` gives them with each item, and a notice like this one says when one changes.\\nreceipts: progress update due for 1. Open one. — refresh the progress paragraph in .nightshift/shifts/night/receipts/01-open-one-aa11.md: where it stands, what is left.\\nbudget: 1. Open one. has reached its hard budget (2h 0m; spent 27335h 54m / 0 tokens). From the next tool call only wrap-up is allowed: commit the work in progress (git add, then git commit -m \\\"wip: ...\\\"), write the item's receipt, then close 1. Open one. as stopped: change its box to `- [-]` and add a `Stopped:` sub-bullet naming the limit, what was spent and the commit. Never tick it. Then move to the next item.\"}}\n"
+    "text": "{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"settings: in force for this shift — Questions: use the default and go on; Checks: never; Length: no limit, the shift ends when every item is done; Commit: commit your work, as many commits as you judge unless the contract says; Push: do not push, except where an item says to; Bugs: fix every bug you find on the way, and record it in the snag log with its fix. `ns punch-list next` gives them with each item, and a notice like this one says when one changes.\\nreceipts: progress update due for 1. Open one. — refresh the progress paragraph in .nightshift/shifts/night/receipts/01-open-one-aa11.md: where it stands, what is left.\\nbudget: 1. Open one. has reached its hard budget (2h 0m; spent 27382h 22m / 0 tokens). From the next tool call only wrap-up is allowed: commit the work in progress (git add, then git commit -m \\\"wip: ...\\\"), write the item's receipt, then close 1. Open one. as stopped: change its box to `- [-]` and add a `Stopped:` sub-bullet naming the limit, what was spent and the commit. Never tick it. Then move to the next item.\"}}\n"
   },
   "stderr": {
     "text": ""
@@ -31,7 +31,7 @@
     },
     {
       "root": 0,
-      "dir": ".nightshift/shifts/night/runtime/computer-use/.lock.2277-0"
+      "dir": ".nightshift/shifts/night/runtime/computer-use/.lock.8139-0"
     },
     {
       "root": 0,
@@ -48,14 +48,14 @@
       "root": 0,
       "path": ".home/.config/nightshift/machine-id",
       "bytes": {
-        "text": "hq3p\n"
+        "text": "as36\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/runtime/hook-copies",
       "bytes": {
-        "text": "1798409260\tclaude\ts1\t<repo.c>/plugins/nightshift\t<plugin-version>\n"
+        "text": "1798576568\tclaude\ts1\t<repo.c>/plugins/nightshift\t<plugin-version>\n"
       }
     },
     {
@@ -69,35 +69,35 @@
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/.shift-log-own",
       "bytes": {
-        "text": "32982e7e191ac4a3\n1fbef2a065c2800c\n"
+        "text": "888b319417db768f\n8fdbbcb43ecaeb34\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/.shift-pulse",
       "bytes": {
-        "text": "1798409260 s1\n"
+        "text": "1798576568 s1\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/budget.tsv",
       "bytes": {
-        "text": "1. Open one.\thard\t1798409261\taa11\n"
+        "text": "1. Open one.\thard\t1798576568\taa11\n"
       }
     },
     {
       "root": 0,
-      "path": ".nightshift/shifts/night/runtime/computer-use/.lock.2277-0/pid",
+      "path": ".nightshift/shifts/night/runtime/computer-use/.lock.8139-0/pid",
       "bytes": {
-        "text": "2277"
+        "text": "8139"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/computer-use/computer",
       "bytes": {
-        "text": "memory=68719476736\ncores=10\n"
+        "text": "memory=68719476736\ncores=10\nsharedOnce=yes\n"
       }
     },
     {
@@ -109,16 +109,16 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/shifts/night/runtime/events/session-s1-hq3p.jsonl",
+      "path": ".nightshift/shifts/night/runtime/events/session-s1-as36.jsonl",
       "bytes": {
-        "text": "{\"id\":\"oe7o\",\"at\":1798409260,\"kind\":\"activity\",\"worker\":\"s1\",\"item\":\"1. Open one.\"}\n{\"id\":\"td3v\",\"at\":1798409261,\"kind\":\"command\",\"worker\":\"s1\",\"item\":\"1. Open one.\",\"reason\":\"ls\",\"data\":{\"tool\":\"Bash\",\"shown\":\"ls\",\"scope\":\"\",\"outcome\":\"unknown\",\"result\":\"\",\"call\":\"\",\"bytes\":0,\"looks\":true}}\n"
+        "text": "{\"id\":\"xjw4\",\"at\":1798576568,\"kind\":\"activity\",\"worker\":\"s1\",\"item\":\"1. Open one.\"}\n{\"id\":\"wife\",\"at\":1798576568,\"kind\":\"command\",\"worker\":\"s1\",\"item\":\"1. Open one.\",\"reason\":\"ls\",\"data\":{\"tool\":\"Bash\",\"shown\":\"ls\",\"scope\":\"\",\"outcome\":\"unknown\",\"result\":\"\",\"call\":\"\",\"bytes\":0,\"looks\":true}}\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/shift-log.md",
       "bytes": {
-        "text": "2026-12-12 02:07:41 (UTC+04:00) · budget · 1. Open one. · hard limit reached (2h 0m; spent 27335h 54m / 0 tokens)\n2026-12-12 02:07:41 (UTC+04:00) · settings in force: Questions: use the default and go on; Checks: never; Length: no limit, the shift ends when every item is done; Commit: commit your work, as many commits as you judge unless the contract says; Push: do not push, except where an item says to; Bugs: fix every bug you find on the way, and record it in the snag log with its fix\n"
+        "text": "2026-12-12 00:36:08 (UTC+04:00) · budget · 1. Open one. · hard limit reached (2h 0m; spent 27382h 22m / 0 tokens)\n2026-12-12 00:36:08 (UTC+04:00) · settings in force: Questions: use the default and go on; Checks: never; Length: no limit, the shift ends when every item is done; Commit: commit your work, as many commits as you judge unless the contract says; Push: do not push, except where an item says to; Bugs: fix every bug you find on the way, and record it in the snag log with its fix\n"
       }
     },
     {

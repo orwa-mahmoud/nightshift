@@ -110,6 +110,11 @@ impl HostAdapter for Claude {
         crate::host::conversation_size::claude_transcript(&at.folder(self.name()), id)
     }
 
+    fn model_named(&self, record: &Path) -> String {
+        usage::read_claude(record, "0", "")
+            .map_or_default(|reading| usage::model_of_reading(&reading))
+    }
+
     /// The folder the first conversation recorded beside the memories began in: they share a folder.
     fn project_of_memories(&self, folder: &Path) -> Option<String> {
         let recorded = crate::system::fs::paths_in(folder.parent()?).ok()?;
@@ -220,17 +225,10 @@ impl HostAdapter for Claude {
         true
     }
 
-    /// Cursor IDE also runs the Claude marketplace hooks: inside a Cursor conversation (a
-    /// transcript under `.cursor`, or a session recorded as Cursor's) the Cursor copy owns the
-    /// shift.
-    fn stands_down(&self, site: &Site, transcript: &str) -> bool {
-        transcript.contains("/.cursor/")
-            || crate::shift::shift_records::session_host(site) == "cursor"
-    }
-
     /// Cursor IDE also runs this marketplace plugin: a transcript under `.cursor` is Cursor's.
     fn session_host(&self, transcript: &str) -> &'static str {
-        if transcript.contains("/.cursor/") {
+        let path = transcript.replace('\\', "/");
+        if path.contains("/.cursor/") {
             "cursor"
         } else {
             "claude"

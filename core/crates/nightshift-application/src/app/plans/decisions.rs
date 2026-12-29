@@ -428,12 +428,20 @@ fn one(project: &Path, id: &str) -> Result<Decision, PlansError> {
 ///
 /// # Errors
 /// The request is not one, no plugin, or the verb refused.
-pub fn answer(project: &Path, id: &str, body: &Value) -> Result<Decision, PlansError> {
+pub fn answer(
+    project: &Path,
+    id: &str,
+    body: &Value,
+    by_person: bool,
+) -> Result<(Decision, Option<String>), PlansError> {
     let asked = Reply::read(body)?;
     check_open_id(project, id, asked.answer == DISMISS)?;
     asked.check_place(project, id)?;
     let args = asked.args(project, id)?;
-    let lost = match verbs::run_accepted(project, &args, &[], |c| c == 0) {
+    let env = crate::attestation::app_env(by_person);
+    let ran = verbs::run(project, &args, &env).map_err(PlansError::from)?;
+    let warning = crate::attestation::warning_in(&ran.stderr);
+    let lost = match verbs::accepted(project, &args, ran, |c| c == 0) {
         Ok(_) => false,
         Err(VerbError::Refused {
             code: Some(DECIDE_ANSWERED),
@@ -445,7 +453,7 @@ pub fn answer(project: &Path, id: &str, body: &Value) -> Result<Decision, PlansE
     if lost {
         return Err(PlansError::Answered(Box::new(decision)));
     }
-    Ok(decision)
+    Ok((decision, warning))
 }
 
 /// Set the priority or the tags of the decision `id`, answered or not; an empty value takes them

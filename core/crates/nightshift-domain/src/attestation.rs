@@ -21,6 +21,22 @@ pub const VERSION: i64 = 1;
 pub const DISPUTE: &str = "action.dispute";
 /// How a target names another action: a dispute's target.
 pub const ACTION_TARGET: &str = "action:";
+/// How a target names a decision.
+pub const DECISION_TARGET: &str = "decision:";
+/// Answers to decisions.
+pub const DECISION_APPROVE: &str = "decision.approve";
+pub const DECISION_REJECT: &str = "decision.reject";
+pub const DECISION_ANSWER: &str = "decision.answer";
+pub const DECISION_FOLLOW_UP: &str = "decision.follow-up";
+pub const DECISION_LATER: &str = "decision.later";
+pub const DECISION_IGNORE: &str = "decision.ignore";
+pub const DECISION_RECORD: &str = "decision.record";
+/// Approvals of plans, and starts of a shift.
+pub const PLAN_APPROVED: &str = "plan.approved";
+pub const PLAN_STARTED: &str = "plan.started";
+/// Reviews of receipts.
+pub const REVIEW_ACCEPT: &str = "review.accept";
+pub const REVIEW_SEND_BACK: &str = "review.send-back";
 /// The field of a stream's line that holds [`Signed::goes_by`].
 const GOES_BY: &str = "goesBy";
 

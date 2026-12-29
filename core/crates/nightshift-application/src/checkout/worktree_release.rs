@@ -52,7 +52,7 @@ fn clear(record: &Path) {
 /// Whether the worktree `path` of `checkout` belongs to `workspace`: it is kept inside it, its
 /// repository is, or that repository's link names it. The records of a project that was copied
 /// still hold the paths of the one it was copied from, whose worktrees are not the copy's.
-fn belongs(workspace: &Path, path: &Path, checkout: &Path) -> bool {
+pub(crate) fn belongs(workspace: &Path, path: &Path, checkout: &Path) -> bool {
     let own = resolved(workspace);
     let inside = |p: &Path| resolved(p).starts_with(&own);
     inside(path)

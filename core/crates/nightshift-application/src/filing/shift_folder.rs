@@ -648,8 +648,9 @@ impl Filing<'_> {
             let why = self.merge_one(rel).err()?;
             Some(Unfiled::new(Self::shown(&self.live.join(rel)), why))
         }));
-        if let Some(rel) = tail(self.site, "punch-list") {
-            let list = self.filed.join(rel);
+        if let Some(list) =
+            crate::filing::filed_shift::in_folder(self.site.table(), self.filed, "punch-list")
+        {
             if let Err(e) = punch_file::link(&list) {
                 left.push(Unfiled::new(
                     Self::shown(&list),

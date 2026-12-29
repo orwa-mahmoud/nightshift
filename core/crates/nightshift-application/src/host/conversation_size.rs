@@ -18,7 +18,7 @@ use crate::shift::shift_records;
 
 /// The file in a shift's usage folder that keeps what the conversation held when Start checked the
 /// shift: its tokens, a tab, and the conversation's id.
-const AT_START: &str = "conversation-at-start";
+pub(crate) const AT_START: &str = "conversation-at-start";
 
 /// Keep that the conversation `session` held `tokens` tokens when Start checked the shift of `site`.
 ///
@@ -43,14 +43,26 @@ pub fn is_alone_in(folder: &Path) -> bool {
     })
 }
 
+/// The tokens and the conversation kept in the usage folder `usage` when Start checked the shift.
+fn kept_at_start(usage: &Path) -> Option<(String, String)> {
+    let kept = fs::read_to_string(usage.join(AT_START)).ok()?;
+    let (tokens, session) = kept.trim_end().split_once('\t')?;
+    (!session.is_empty()).then(|| (tokens.to_owned(), session.to_owned()))
+}
+
 /// How many tokens the conversation that works the shift of `site` held when Start checked it.
 /// `None` when nothing was kept, or a session of its own works the shift.
 #[must_use]
 pub fn at_start(site: &Site) -> Option<u64> {
-    let kept = fs::read_to_string(usage::dir(site)?.join(AT_START)).ok()?;
-    let (tokens, session) = kept.trim_end().split_once('\t')?;
-    let is_at_work = session == shift_records::session_line(site, 1);
-    tokens.parse().ok().filter(|_| is_at_work)
+    let (tokens, session) = kept_at_start(&usage::dir(site)?)?;
+    let tokens = tokens.parse().ok()?;
+    (session == shift_records::session_line(site, 1)).then_some(tokens)
+}
+
+/// The conversation whose size the usage folder `usage` kept when Start checked the shift.
+#[must_use]
+pub fn kept_session(usage: &Path) -> Option<String> {
+    kept_at_start(usage).map(|(_, session)| session)
 }
 
 /// The size of the Claude Code conversation `session`, from its transcript in one of the project

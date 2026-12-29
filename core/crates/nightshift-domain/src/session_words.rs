@@ -220,6 +220,8 @@ pub const BY_FIELD: &str = "by";
 /// The field that names the connection of the host the session ran on, such as a second account;
 /// only where it is known.
 pub const CONNECTION_FIELD: &str = "connection";
+/// The field that names the conversation that worked the session.
+pub const SESSION_FIELD: &str = "session";
 /// What the session line `line` says it ran on, `host/model` joined by `+`, with the connection it
 /// names beside the host it is one of: `claude (work)/opus`.
 #[must_use]

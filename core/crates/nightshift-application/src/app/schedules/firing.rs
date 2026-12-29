@@ -228,8 +228,9 @@ impl Scheduler {
     fn fire_plan(&self, s: &Schedule, started: i64) {
         let shift = match (&s.project_path, &s.plan) {
             (Some(project), Some(plan)) => check(&Wanted::of(s)).and_then(|seat| {
-                let env =
+                let mut env =
                     crate::app::agents::worker_environment(&seat.host, seat.connection.as_deref())?;
+                env.extend(crate::attestation::app_env(false));
                 let request = crate::app::shift_actions::Start {
                     target: crate::app::shift_actions::Target::Plan(plan.clone()),
                     host: seat.host,
@@ -241,6 +242,7 @@ impl Scheduler {
                     branch: None,
                     branch_instruction: None,
                     trust_folder: false,
+                    profile: crate::app::shift_actions::ProfileAsk::Unset,
                 };
                 crate::app::shift_actions::start(Path::new(project), &request, &env)
                     .map(|started| started.shift)

@@ -24,7 +24,7 @@ use crate::system::process;
 use super::Hook;
 
 /// Whether this pulse was started detached, with its payload in a file.
-fn detached() -> bool {
+pub(super) fn detached() -> bool {
     crate::system::env::var("NS_PULSE_DETACHED").as_deref() == Ok("1")
 }
 

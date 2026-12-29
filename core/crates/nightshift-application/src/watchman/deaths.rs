@@ -9,7 +9,7 @@ use crate::project::state_dir::is_plain_file;
 use crate::rules::rules_loader;
 use crate::shift::punch_file;
 use nightshift_domain::outage::{self, DEFAULT_TELL_AFTER_DEATHS};
-use nightshift_domain::punch::{self, ItemState};
+use nightshift_domain::punch;
 
 use super::watched::Watch;
 
@@ -120,8 +120,9 @@ fn open_item(w: &Watch) -> String {
         .and_then(|text| {
             punch::items(&text)
                 .into_iter()
-                .find(|i| i.state == ItemState::Open)
-                .map(|i| i.label.trim_end_matches('.').to_owned())
+                .enumerate()
+                .find(|(nth, i)| punch::item_is_open_work(&text, *nth, i))
+                .map(|(_, i)| i.label.trim_end_matches('.').to_owned())
         })
         .unwrap_or_else(|| "none".into())
 }

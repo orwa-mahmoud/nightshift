@@ -70,12 +70,16 @@ impl Category {
                 "plan-threads",
                 "plan-identity",
                 "plan-rules",
+                "plan-profile",
+                "plan-profile-applied",
                 "plan-records",
                 "plan-record",
                 "shift-plan-record",
                 "shift-discussion",
                 "shift-threads",
                 "shift-identity",
+                "shift-profile",
+                "shift-profile-applied",
                 "shift-drafts",
                 "drafting-table",
                 "drafts",
@@ -334,12 +338,53 @@ pub struct Target {
     pub choice: Choice,
 }
 
-/// Whether `pattern` (segments, `*` matching any one) is `path` or one of its folders.
+/// Whether one segment of a layout pattern names `name`: `*` is any one name, and `usage-*` a
+/// name of that shape.
+fn segment(pattern: &str, name: &str) -> bool {
+    match pattern.split_once('*') {
+        Some((head, tail)) if !tail.contains('*') => {
+            name.len() >= head.len() + tail.len() && name.starts_with(head) && name.ends_with(tail)
+        }
+        _ => pattern == name,
+    }
+}
+
+/// Whether `pattern` (segments, `*` matching any one name or part of one) is `path` or one of its
+/// folders.
 #[must_use]
 pub fn covers(pattern: &str, path: &str) -> bool {
     let pattern: Vec<&str> = pattern.split('/').collect();
     let path: Vec<&str> = path.split('/').collect();
-    pattern.len() <= path.len() && pattern.iter().zip(&path).all(|(p, s)| *p == "*" || p == s)
+    pattern.len() <= path.len() && pattern.iter().zip(&path).all(|(p, s)| segment(p, s))
+}
+
+/// Whether `pattern` names `path` itself, with the same segments.
+#[must_use]
+pub fn names(pattern: &str, path: &str) -> bool {
+    let pattern: Vec<&str> = pattern.split('/').collect();
+    let path: Vec<&str> = path.split('/').collect();
+    pattern.len() == path.len() && pattern.iter().zip(&path).all(|(p, s)| segment(p, s))
+}
+
+/// Whether `path` is a folder on the way to something `pattern` names.
+#[must_use]
+pub fn leads_to(path: &str, pattern: &str) -> bool {
+    let path: Vec<&str> = path.split('/').collect();
+    let pattern: Vec<&str> = pattern.split('/').collect();
+    path.len() < pattern.len() && path.iter().zip(&pattern).all(|(s, p)| segment(p, s))
+}
+
+/// The path below `pattern`, when `pattern` covers `path` and does not name it.
+#[must_use]
+pub fn inside<'a>(pattern: &str, path: &'a str) -> Option<&'a str> {
+    if !covers(pattern, path) || names(pattern, path) {
+        return None;
+    }
+    let mut rest = path;
+    for _ in pattern.split('/') {
+        rest = rest.split_once('/')?.1;
+    }
+    Some(rest)
 }
 
 /// What stays with the person in a filed shift's folder, whatever else of the archive is shared: its
@@ -800,6 +845,25 @@ mod tests {
             Some(Sensitive::Session)
         );
         assert_eq!(by_name("notes.md"), None);
+    }
+
+    #[test]
+    fn a_layout_pattern_names_the_path_it_writes_and_the_folder_on_the_way() {
+        assert!(names("plans/*/contract.md", "plans/harbor/contract.md"));
+        assert!(!names("plans/*/contract.md", "plans/harbor/notes.txt"));
+        assert!(names(
+            "shifts/*/runtime/usage-*",
+            "shifts/night/runtime/usage-ab12"
+        ));
+        assert!(covers("plans", "plans/harbor/notes.txt"));
+        assert!(leads_to("plans/harbor", "plans/*/contract.md"));
+        assert!(!leads_to("plans/harbor/notes.txt", "plans/*/contract.md"));
+        assert!(!names("plans", "plans/harbor"));
+        assert_eq!(
+            inside("shifts/*/receipts", "shifts/night/receipts/notes.txt"),
+            Some("notes.txt")
+        );
+        assert_eq!(inside("shifts/*/receipts", "shifts/night/receipts"), None);
     }
 
     #[test]

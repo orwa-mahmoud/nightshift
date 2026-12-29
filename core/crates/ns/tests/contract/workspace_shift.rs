@@ -252,6 +252,52 @@ fn a_base_that_is_not_known_is_named_before_anything_is_made() {
 }
 
 #[test]
+fn deleting_a_shift_takes_its_branch_out_of_every_repository_it_worked_in() {
+    let f = started("shift-deleted", ITEMS);
+    let (said, code) = ns(&f, &["stop-shift"]);
+    assert_eq!(code, 0, "{said}");
+    commit(&place(&f, "", "web"), "web.txt", "work in web");
+    commit(&place(&f, "", "api"), "api.txt", "work in api");
+    let (said, code) = ns(&f, &["delete-shift", "--check"]);
+    assert_eq!(code, 0, "{said}");
+    assert!(said.contains("feat/later") && said.contains('2'), "{said}");
+
+    let trees = ["api", "web"].map(|name| place(&f, "", name).display().to_string());
+    let refused = [
+        "delete-shift",
+        "--name",
+        "later",
+        "--worktree",
+        &trees[0],
+        "--branch",
+        "feat/later",
+    ];
+    let (said, code) = ns(&f, &refused);
+    assert_eq!(code, 2, "a worktree that stays needs it: {said}");
+    let (said, code) = ns(
+        &f,
+        &[
+            "delete-shift",
+            "--name",
+            "later",
+            "--worktree",
+            &trees[0],
+            "--worktree",
+            &trees[1],
+            "--branch",
+            "feat/later",
+        ],
+    );
+    assert_eq!(code, 0, "{said}");
+    for dir in ["api", "web app"] {
+        let top = f.project.join(dir);
+        assert_eq!(git(&top, &["branch", "--list", "feat/later"]).trim(), "");
+        assert_eq!(worktrees(&top), 1);
+        assert!(top.join("mine.txt").is_file(), "the owner's file stays");
+    }
+}
+
+#[test]
 fn a_file_to_copy_is_found_by_the_folder_of_its_repository() {
     let (f, _) = planned("shift-copies", ITEMS);
     known(&f);

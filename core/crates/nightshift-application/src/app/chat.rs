@@ -740,11 +740,25 @@ impl Chat {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
+    use std::sync::Arc;
 
+    use serde_json::{json, Value};
+
+    use nightshift_domain::agent_identity::Seat;
     use nightshift_domain::delegation::AskBefore;
 
-    use super::{Purpose, Summary};
+    use super::{Chat, Event, Purpose, Summary};
+    use crate::app::catalog::{Bridge, Sink};
+    use crate::app::connectors::Spawner;
+
+    struct Quiet;
+
+    impl Sink for Quiet {
+        fn publish(&self, _: &Value) {}
+        fn listeners(&self) -> usize {
+            0
+        }
+    }
 
     #[test]
     fn a_session_kept_by_an_earlier_app_is_still_bound_to_its_shift() {
@@ -758,5 +772,53 @@ mod tests {
         let written =
             Summary::from_json(&read.to_json(), AskBefore::Writes).expect("it reads again");
         assert_eq!(written.shift_id, read.shift_id);
+    }
+
+    #[test]
+    fn a_cursor_exit_for_an_untrusted_folder_is_kept_in_the_transcript() {
+        let folder =
+            std::env::temp_dir().join(format!("ns-chat-trust-{}", crate::record::ids::random_id()));
+        std::fs::create_dir_all(&folder).expect("the app folder");
+        let sink: Arc<dyn Sink> = Arc::new(Quiet);
+        let bridge = Arc::new(Bridge::new(Arc::clone(&sink)));
+        let spawner: Spawner = Arc::new(|_, _, _, _| Err("this test starts no agent".into()));
+        let chat = Chat::new(
+            sink,
+            bridge,
+            spawner,
+            folder.clone(),
+            "http://127.0.0.1:1".into(),
+        );
+        let session = chat
+            .start(
+                &Seat::legacy("cursor", None, None),
+                Purpose::Assistant,
+                None,
+            )
+            .expect("the session starts");
+        chat.record(
+            &session.id,
+            &Event::Message {
+                assistant: false,
+                text: "hello".into(),
+            },
+        );
+        let (launched, cwd) = {
+            let live = chat.lock();
+            let live = live.get(&session.id).expect("the session is live");
+            (live.thread.launch, live.stored.cwd.clone())
+        };
+        chat.exited(&session.id, launched, Some(1), "Workspace Trust Required");
+        let transcript = chat.transcript(&session.id).expect("the transcript");
+        assert!(
+            transcript.contains("needs the folder trusted"),
+            "{transcript}"
+        );
+        assert!(
+            transcript.contains(&format!("cd \"{cwd}\"; agent")),
+            "{transcript}"
+        );
+        assert!(!transcript.contains("the turn failed"), "{transcript}");
+        std::fs::remove_dir_all(&folder).expect("the app folder is removed");
     }
 }

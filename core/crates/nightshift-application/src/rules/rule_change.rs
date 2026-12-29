@@ -133,6 +133,11 @@ fn stated_beside(
     rule: &Rule,
     without: Option<&Path>,
 ) -> Result<Option<Value>, String> {
+    if without.is_none() {
+        if let Some(value) = crate::rules::freeze::stated(site, &rule.name()) {
+            return Ok(Some(value));
+        }
+    }
     let docs = rules_loader::layers(site)?
         .iter()
         .filter(|file| without != Some(file.as_path()))
@@ -301,6 +306,9 @@ fn tools_kept(
         &now,
     )?;
     for shift in reached {
+        if crate::rules::freeze::held(shift) && site.path("rules").as_deref() == Some(file) {
+            continue;
+        }
         let before = in_force_with(shift, file, &was)?;
         let after = in_force_with(shift, file, &now.rows)?;
         if let Some(short) = tool_selection::shortened(&before, &after, &now).first() {
@@ -478,6 +486,9 @@ pub fn preview(
     .or_else(|| built_in(&rule));
     let mut holds = then.is_some() && then == old.clone().or_else(|| built_in(&rule));
     for shift in &reached {
+        if crate::rules::freeze::skip_follow(shift, scope, &rule.name(), then.as_ref()) {
+            continue;
+        }
         holds = holds && policy_write::follows(shift, &rule)?;
     }
     Ok(Preview {
@@ -558,8 +569,26 @@ pub fn change(
         write::replace(&file, &next)
             .map_err(|e| format!("{} could not be written: {e}", file.display()))?;
     }
-    if let Err(why) = follow(&reached, &rule) {
-        return Err(undo(&file, before.as_deref(), &reached, &rule, &why));
+    if !same && rule.name() == profile::RULE && scope == Scope::Shift {
+        if let Some(folder) = file.parent() {
+            let chosen = new
+                .as_ref()
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|k| !k.is_empty());
+            profile::keep_choice(site, folder, chosen)?;
+        }
+    }
+    if let Err(why) = follow(&reached, &rule, scope, new.as_ref()) {
+        return Err(undo(
+            &file,
+            before.as_deref(),
+            &reached,
+            &rule,
+            scope,
+            new.as_ref(),
+            &why,
+        ));
     }
     let now = stated(site, &rule)?;
     let mut notes = notes(site, &rule, set.as_ref(), scope, &reached);
@@ -595,8 +624,12 @@ pub fn change(
 }
 
 /// Bring the policy of every shift in `reached` in step with the rules, once they read strictly.
-fn follow(reached: &[Site], rule: &Rule) -> Result<(), String> {
+/// A frozen shift is followed only for a tightening ban.
+fn follow(reached: &[Site], rule: &Rule, scope: Scope, new: Option<&Value>) -> Result<(), String> {
     for shift in reached {
+        if crate::rules::freeze::skip_follow(shift, scope, &rule.name(), new) {
+            continue;
+        }
         load(shift, Strictness::Strict, &ParkNotice)?;
         policy_write::follow_rule(shift, rule)?;
     }
@@ -604,14 +637,22 @@ fn follow(reached: &[Site], rule: &Rule) -> Result<(), String> {
 }
 
 /// Put the rules file back after `why`, and say what came of it.
-fn undo(file: &Path, before: Option<&str>, reached: &[Site], rule: &Rule, why: &str) -> String {
+fn undo(
+    file: &Path,
+    before: Option<&str>,
+    reached: &[Site],
+    rule: &Rule,
+    scope: Scope,
+    new: Option<&Value>,
+    why: &str,
+) -> String {
     if let Err(e) = put_back(file, before) {
         return format!(
             "{why}; the change stands in {}, which could not be put back: {e}. Run the same command again to finish it",
             file.display()
         );
     }
-    match follow(reached, rule) {
+    match follow(reached, rule, scope, new) {
         Ok(()) => format!("{why}; nothing was changed"),
         // The policy that failed still holds what it did before the change.
         Err(_) => format!("{why}; {} is as it was", file.display()),
@@ -688,6 +729,10 @@ fn notes(
             None => {}
         }
         for shift in reached {
+            if let Some(note) = crate::rules::freeze::keeps_copy_note(shift, &rule.name(), set) {
+                out.push(note);
+                continue;
+            }
             let holds = stated(shift, rule).ok().flatten();
             if holds.as_ref() != set {
                 out.push(format!(

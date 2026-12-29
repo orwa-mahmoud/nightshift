@@ -177,3 +177,59 @@ fn a_new_plan_gives_its_coordinator_the_skills_it_is_asked_for() {
     assert_eq!(code, 1);
     assert!(!f.project.join(".nightshift/plans/other").exists());
 }
+
+/// A profile's skills land with no `--skills`, and `--skills` adds on top of them.
+#[test]
+fn a_new_plan_takes_the_skills_of_its_profile_and_then_the_ones_it_is_asked_for() {
+    plugin();
+    let f = Fixture::new("plan-profile-skills");
+    f.file("state-version", "5\n");
+    f.file(
+        "catalogs/profiles/tools.md",
+        "# Tools\n\nSkills: with personal/charts\n",
+    );
+    let project = f.project.display().to_string();
+    let (_, said, code) = native(
+        &f,
+        "plan-new",
+        &[
+            "--project",
+            &project,
+            "--name",
+            "Chart",
+            "--profile",
+            "tools",
+        ],
+    );
+    assert_eq!(code, 0, "{said}");
+    let plan = std::fs::read_to_string(f.project.join(".nightshift/plans/chart/contract.md"))
+        .expect("the plan is written");
+    assert_eq!(
+        plan.matches("- Main: with personal/charts\n").count(),
+        1,
+        "{plan}"
+    );
+    let (_, said, code) = native(
+        &f,
+        "plan-new",
+        &[
+            "--project",
+            &project,
+            "--name",
+            "Both",
+            "--profile",
+            "tools",
+            "--skills",
+            "with house/tidy",
+        ],
+    );
+    assert_eq!(code, 0, "{said}");
+    let plan = std::fs::read_to_string(f.project.join(".nightshift/plans/both/contract.md"))
+        .expect("the plan is written");
+    assert_eq!(
+        plan.matches("- Main: with personal/charts with house/tidy\n")
+            .count(),
+        1,
+        "{plan}"
+    );
+}

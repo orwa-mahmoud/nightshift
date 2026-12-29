@@ -107,11 +107,14 @@ When a choice names a host or a model — who reviews, who builds, what it falls
 Offer a model only when that host lists it, and none where its only line is `model default`: the CLI keeps
 its own. Sign-in `unknown` means the CLI cannot say; tell the owner. For a new plan, the same question asks what it
 starts from: `plan-enter` prints a `profile:`, `plan contract:` or `plan item template:` line for each
-entry there is, the one in use marked `in use`. Ask only where a catalog has more than one, by title,
-the one in use offered as already chosen. A profile may pick the other two, so ask for it
-first, and pass `--profile` only when it is not the project's. Create the plan's folder now, under a
-working title until the final one is known, with a flag for each key picked, and
-`--skills "with SOURCE/KEY"` for the skills the owner chose for the shift:
+entry there is, the one in use marked `in use`. After a `profile:` line it prints the `skills:`,
+`brainstorming:`, `evidence:` and `review:` that profile holds. Ask only where a catalog has more
+than one, by title, the one in use offered as already chosen. A profile may pick the other two, so
+ask for it first, and pass `--profile` only when it is not the project's. The plan keeps a copy of
+that profile; a later change to the catalog entry does not reach it. Read the chosen profile
+and skip each plan-room question it already answers; the owner can still change the answer. Create
+the plan's folder now, under a working title until the final one is known, with a flag for each key
+picked, and `--skills "with SOURCE/KEY"` only for skills the owner chose on top of the profile's:
 
 ```bash
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" plan-new --name "<the owner's name for it>" --contract <key> --item-template <key>
@@ -125,7 +128,8 @@ the shift. Write this plan's own
 contract and gates there from the planning conversation: its branch, what it may commit or push,
 and the checks it runs. The last shift's contract is not this plan's. Everything this plan writes
 goes into that one folder. `ns plan rename|duplicate|delete` and `ns plan-item`, which moves an item to
-another plan, are the only ways to rearrange plans. A draft the plan takes up goes in with
+another plan or keeps it as a draft, are the only ways to rearrange plans. `--from` may name a shift
+that runs or is paused. A draft the plan takes up goes in with
 `ns draft plan <id> --plan <name>`, and something worth keeping that this plan leaves out becomes a
 draft or an idea with `ns draft new`, on the owner's yes. When `plan-new` says the project keeps its
 plans in an older layout, tell the owner the migration command it names, and plan nothing until the
@@ -177,7 +181,7 @@ Take one answer and do not follow up. Record it in the plan's discussion as
 `Decided: planning depth — none` or one `Decided:` line per option picked, and
 `Decided: agents — <the lines, or none>` and `Decided: competitions — <the items and their candidates, or
 none>`. Skip each part whose line the discussion of an open plan already holds (an older one may say
-`Decided: workers`).
+`Decided: workers`), and each plan-room question the chosen profile already answers.
 
 With none, never raise these options again for that plan; the owner may still ask for any. With some picked, read
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/plan/menu.md` and apply only those, as the work

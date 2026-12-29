@@ -62,6 +62,13 @@ fn ns(f: &Fixture, verb: &str, args: &[&str]) -> String {
     out
 }
 
+/// `ns person` with signing off and no key, after the name lines.
+fn with_signing_off(names: &str) -> String {
+    format!(
+        "{names}sign off\ndecisions off\nplans off\nstarts off\nreviews off\nfingerprint none\n"
+    )
+}
+
 fn state(f: &Fixture, rel: &str) -> std::path::PathBuf {
     f.project.join(".nightshift").join(rel)
 }
@@ -82,7 +89,7 @@ fn a_name_is_set_changed_and_taken_off_in_the_persons_own_folder() {
     let f = site("person-set");
     assert_eq!(
         ns(&f, "person", &[]),
-        "name not set\ncomputer not set\ngit Git Name\n"
+        with_signing_off("name not set\ncomputer not set\ngit Git Name\n")
     );
     assert_eq!(
         ns(
@@ -90,7 +97,7 @@ fn a_name_is_set_changed_and_taken_off_in_the_persons_own_folder() {
             "person",
             &["--name", " Ada  Lovelace ", "--computer", "laptop"]
         ),
-        "name Ada Lovelace\ncomputer laptop\ngit Git Name\n"
+        with_signing_off("name Ada Lovelace\ncomputer laptop\ngit Git Name\n")
     );
     assert!(f
         .project
@@ -104,11 +111,11 @@ fn a_name_is_set_changed_and_taken_off_in_the_persons_own_folder() {
     // One left out stays; an empty one is taken off.
     assert_eq!(
         ns(&f, "person", &["--computer", ""]),
-        "name Ada Lovelace\ncomputer not set\ngit Git Name\n"
+        with_signing_off("name Ada Lovelace\ncomputer not set\ngit Git Name\n")
     );
     assert_eq!(
         ns(&f, "person", &["--name", ""]),
-        "name not set\ncomputer not set\ngit Git Name\n"
+        with_signing_off("name not set\ncomputer not set\ngit Git Name\n")
     );
 }
 

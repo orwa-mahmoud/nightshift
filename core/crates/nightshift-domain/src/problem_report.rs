@@ -257,16 +257,12 @@ fn folder_finder(folder: &str) -> Regex {
 /// `text` without the private details in it, in the order that keeps a whole detail together: an
 /// address goes before the path in it, a path before the names in it.
 fn clean(text: &str, masks: &Masks, kinds: &mut BTreeSet<&'static str>) -> String {
-    let mut out = text.to_owned();
-    for pattern in [&PRIVATE_KEY, &BEARER, &PREFIX] {
-        out = take(&out, pattern, KEY, kinds);
-    }
+    let mut out = take_keys(text, kinds, false);
     out = take(&out, &FILE_URL, FOLDER, kinds);
     let mut kept = Vec::new();
     out = take_urls(&out, masks, &mut kept, kinds);
     out = take(&out, &REMOTE, ADDRESS, kinds);
     out = take(&out, &EMAIL, EMAIL_KIND, kinds);
-    out = take(&out, &ASSIGNED, KEY, kinds);
     for folder in &masks.folders {
         out = take_path(&out, folder, 0, kinds);
     }
@@ -277,7 +273,7 @@ fn clean(text: &str, masks: &Masks, kinds: &mut BTreeSet<&'static str>) -> Strin
     for name in &masks.names {
         out = take_name(&out, name, kinds);
     }
-    out = take_random(&out, kinds);
+    out = take_keys(&out, kinds, true);
     out = take(&out, &IP, ADDRESS, kinds);
     for (i, address) in kept.iter().enumerate() {
         out = out.replace(&held(i), address);
@@ -347,19 +343,26 @@ fn take_name(text: &str, name: &Named, kinds: &mut BTreeSet<&'static str>) -> St
     out
 }
 
-fn take_random(text: &str, kinds: &mut BTreeSet<&'static str>) -> String {
-    RANDOM
-        .replace_all(text, |caps: &Captures| {
-            let found = &caps[0];
-            let random = found.contains(|c: char| c.is_ascii_digit())
-                && found.contains(|c: char| c.is_ascii_alphabetic());
-            if !random {
-                return found.to_owned();
+/// Keys from Nightshift's own list, as `<key>`. Definite keys go first; a long run of letters and
+/// digits goes after the paths, so a path is not taken for a key.
+fn take_keys(text: &str, kinds: &mut BTreeSet<&'static str>, random: bool) -> String {
+    let found =
+        crate::secret_text::finds(text, &crate::secret_text::Look::always()).unwrap_or_default();
+    let chosen: Vec<_> = found
+        .into_iter()
+        .filter(|one| {
+            if random {
+                one.kind == crate::secret_text::RANDOM
+            } else {
+                one.kind != crate::secret_text::RANDOM && one.kind != crate::secret_text::URL
             }
-            kinds.insert(KEY);
-            token(KEY)
         })
-        .into_owned()
+        .collect();
+    if chosen.is_empty() {
+        return text.to_owned();
+    }
+    kinds.insert(KEY);
+    crate::secret_text::hidden(text, &chosen, &token(KEY))
 }
 
 fn take_urls(
@@ -441,29 +444,6 @@ static AFTER_PATH: LazyLock<Regex> =
 /// A path of three parts or more that starts at no root.
 static RELATIVE_PATH: LazyLock<Regex> =
     LazyLock::new(|| compiled(r#"[^\s<>"'`/\\:=(]+(?:[/\\][^\s<>"'`/\\]+){2,}[/\\]?"#));
-
-static PRIVATE_KEY: LazyLock<Regex> = LazyLock::new(|| {
-    compiled(
-        r"(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|\z)",
-    )
-});
-
-static BEARER: LazyLock<Regex> =
-    LazyLock::new(|| compiled(r"(?i)\b(?:bearer|basic)\s+[A-Za-z0-9._\-+/=]{6,}"));
-
-static ASSIGNED: LazyLock<Regex> = LazyLock::new(|| {
-    compiled(
-        r#"(?i)[\w\-]*(?:key|token|password|passwd|secret)["']?\s*[=:]\s*(?:"[^"\n]*"|'[^'\n]*'|[^\s'"<]+)"#,
-    )
-});
-
-static PREFIX: LazyLock<Regex> = LazyLock::new(|| {
-    compiled(
-        r"\b(?:sk-[A-Za-z0-9_\-]{8,}|gh[a-z]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[A-Za-z0-9\-]{10,}|AKIA[A-Z0-9]{16}|AIza[A-Za-z0-9_\-]{20,}|eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9._\-]+)",
-    )
-});
-
-static RANDOM: LazyLock<Regex> = LazyLock::new(|| compiled(r"[A-Za-z0-9+/_\-]{32,}={0,2}"));
 
 fn fit_url(repository: &str, fields: &mut Fields) -> String {
     let mut url = address(repository, fields);
@@ -699,6 +679,18 @@ mod tests {
             ("wrote acme/plans/secret.md", "wrote <folder>"),
             ("error:C:\\Acme\\x.txt", "error:<folder>"),
             (
+                "see /opt/nightshift/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/notes.md here",
+                "see <folder> here",
+            ),
+            (
+                "see C:\\work\\aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\\notes.md here",
+                "see <folder> here",
+            ),
+            (
+                "see packages/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/index.ts here",
+                "see <folder> here",
+            ),
+            (
                 "run /nightshift:start on 26/12/2026",
                 "run /nightshift:start on 26/12/2026",
             ),
@@ -750,6 +742,10 @@ mod tests {
             ("API_TOKEN=\"two words\" left", "<key> left"),
             ("x-nightshift-key: abc123 left", "<key> left"),
             ("gho_abcdefghijklmnopqrstuvwxyz left", "<key> left"),
+            (
+                "claude --resume 5c0e8a1f-6a2b-4c3d-9e4f-0a1b2c3d4e5f",
+                "claude --resume 5c0e8a1f-6a2b-4c3d-9e4f-0a1b2c3d4e5f",
+            ),
         ] {
             assert_eq!(cleaned(text, &Private::default()), shown, "{text}");
         }

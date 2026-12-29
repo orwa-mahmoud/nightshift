@@ -61,6 +61,22 @@
       "type": "string",
       "description": "grep -E pattern matched against a commit diff during a shift. Empty disables the guard."
     },
+    "takeOutSecrets": {
+      "type": "boolean",
+      "description": "While a shift whose records are shared runs, take passwords and keys out of those records at each ticked item and at the shift's end. true by default. Nightshift looks for common passwords and keys and can miss some, and it can take out harmless text that looks like one. Checking what goes in before a push stays the person's job. A secret already pushed must be changed: taking it out of the file does not take it out of Git's history."
+    },
+    "useOwnSecretList": {
+      "type": "boolean",
+      "description": "Use Nightshift's own list of common passwords and keys. true by default. false leaves only alsoTakeOutSecrets."
+    },
+    "alsoTakeOutSecrets": {
+      "type": "string",
+      "description": "A pattern, written like neverCommitPatterns, for other text to take out of shared records, such as ACME-[0-9]{12}. Empty adds none. A pattern that cannot be read is refused when it is saved."
+    },
+    "neverTakeOutSecrets": {
+      "type": "string",
+      "description": "A pattern, written like neverCommitPatterns, for text that stays in shared records although it looks like a secret. Empty keeps none extra. A pattern that cannot be read is refused when it is saved."
+    },
     "expectedEmail": {
       "type": "string",
       "description": "During a shift, deny commits authored under any other identity. Empty disables the guard."
@@ -752,6 +768,10 @@
         "warn": {
           "type": "boolean",
           "description": "true reports every unsigned action as a warning; false, the default, records unsigned use silently."
+        },
+        "confirmedOnly": {
+          "type": "boolean",
+          "description": "true trusts only keys whose fingerprint was compared by hand; false, the default, also trusts the first key a computer saw for each person."
         }
       }
     },

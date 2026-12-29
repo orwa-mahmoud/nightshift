@@ -497,6 +497,11 @@ pub fn end(site: &Site, summary: &str) -> bool {
 /// from the transcript, and the open item's session.
 fn close_usage(site: &Site, at: i64) {
     crate::host::host_adapter::worker_usage_record(site);
+    // A stop-work order already started the reading; clock-out does not wait on it again.
+    if site.path("stop").is_some_and(|stop| stop.is_there()) {
+        gate_usage::start_settle(site, at);
+        return;
+    }
     if gate_usage::rebuild_unhooked(site).is_err() {
         shift_log::note(
             site,

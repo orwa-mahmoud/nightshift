@@ -35,7 +35,8 @@ use crate::shift::shift_records;
 use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::agent_line;
 use nightshift_domain::commit_policy::Commits;
-use nightshift_domain::punch::{items, no_open_item, ItemState};
+use nightshift_domain::item_closing;
+use nightshift_domain::punch::{self, items, no_open_item, ItemState};
 use nightshift_domain::reading::Read;
 use nightshift_domain::shift_records::{agent_name, AgentRole};
 use nightshift_domain::team::Team;
@@ -631,15 +632,22 @@ fn start(mut o: Opts) -> Result<(), u8> {
     let parent = parent_site(&o)?;
     take_named(&parent, &mut o)?;
     let list = named_list(&parent)?;
-    let Some(label) = items(&list)
-        .into_iter()
-        .find(|i| i.state == ItemState::Open && i.id == o.item)
-        .map(|i| i.label)
-    else {
-        return Err(super::refuse(
-            &format!("item {}", no_open_item(&list, &o.item)),
-            Some("pass the id of an open item"),
-        ));
+    let listed = items(&list);
+    let named = listed.iter().enumerate().find(|(_, i)| i.id == o.item);
+    let label = match named {
+        Some((nth, item)) if punch::item_is_open_work(&list, nth, item) => item.label.clone(),
+        Some((nth, item)) if item.state == ItemState::Open && punch::item_is_closed(&list, nth) => {
+            return Err(super::refuse(
+                &item_closing::closed_without_work(&item.label),
+                Some(item_closing::LEAVE_CLOSED),
+            ));
+        }
+        _ => {
+            return Err(super::refuse(
+                &format!("item {}", no_open_item(&list, &o.item)),
+                Some("pass the id of an open item"),
+            ));
+        }
     };
     let names_model = !o.model.is_empty() || !o.effort.is_empty();
     let receipt = receipts::base(&parent, &label, Some(&o.item));

@@ -247,6 +247,7 @@ impl Codex {
                 self.go_on(waits, &access, hooks);
             }
             (Asked::Turn, Err(e)) => {
+                eprintln!("ns ui: Codex could not start the turn: {e}");
                 (hooks.event)(Event::Error(e));
                 lock(&self.state).turn_open = false;
                 self.flush();

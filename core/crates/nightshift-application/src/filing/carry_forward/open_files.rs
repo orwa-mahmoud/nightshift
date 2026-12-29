@@ -1,6 +1,7 @@
 //! The decisions and the snags a filed shift leaves open, each a file, carried to the project's
 //! inbox.
 
+use crate::record::snags;
 use crate::system::fs;
 use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
@@ -91,7 +92,12 @@ impl Shift<'_> {
                 return 0;
             }
         };
-        let to = self.site.path(sort.to);
+        // An older layout names no folder for the project's snags: they stand beside its log.
+        let to = self.site.path(sort.to).or_else(|| {
+            let log = self.site.path("project-snag-log");
+            log.filter(|_| sort.kind == Kind::Snag)
+                .map(|log| snags::folder(&log))
+        });
         let mut went = 0;
         for file in found {
             let name = file_name(&file);

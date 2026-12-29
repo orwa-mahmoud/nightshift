@@ -233,7 +233,14 @@ pub(super) fn background(r: &Run) -> Result<(), u8> {
     park_the_needs(site)?;
     // The worker's own session names its host: an agent it starts may run on another one.
     crate::system::env::remove_var(hosts::HOST_ENV);
-    let pid = launch(r, &program, &project_env, &scope, &prompt, &work)?;
+    // The person's click signs this start; the worker it launches must not inherit that click.
+    let held_act = crate::system::env::var(crate::attestation::APP_ACT).ok();
+    crate::system::env::remove_var(crate::attestation::APP_ACT);
+    let launched = launch(r, &program, &project_env, &scope, &prompt, &work);
+    if let Some(act) = held_act {
+        crate::system::env::set_var(crate::attestation::APP_ACT, act);
+    }
+    let pid = launched?;
     if let Err(e) = shift_log::append(
         site,
         &format!("shift {} started in the background (pid {pid})", r.name),
@@ -245,7 +252,7 @@ pub(super) fn background(r: &Run) -> Result<(), u8> {
     if let Some(said) = prompt.held_back(&program).filter(|_| is_owners) {
         ok(&format!("private {said}"));
     }
-    r.record_start();
+    r.record_start()?;
     watchman(r);
     Ok(())
 }

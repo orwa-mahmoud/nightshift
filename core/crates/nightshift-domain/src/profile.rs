@@ -10,10 +10,13 @@
 //! Receipt: item
 //! Checks: languages/rust
 //! Checks run: after each item
+//! Skills: with personal/charts
+//! Brainstorming: none
 //! Commands it may not run: `git push`
 //! Sudo: deny
 //! ```
 
+use crate::assignment::{self, Assignment, Switch};
 use crate::shift_choices::Checks;
 
 /// The catalog rule of a profile entry, as the catalog registry names it.
@@ -21,6 +24,23 @@ pub const RULE: &str = "profile";
 
 /// The value of a permission that leaves the category to the project's rules.
 pub const FROM_PROJECT: &str = "project";
+
+/// The word that answers a plan-room question with none of its options.
+pub const NONE: &str = "none";
+
+/// The brainstorming options a profile can name, in the order a line writes them.
+pub const BRAINSTORMING: [&str; 4] = ["edge-cases", "pre-mortem", "ordering", "research"];
+
+/// The evidence a profile can name besides [`NONE`].
+pub const EVIDENCE_LINES: &str = "lines";
+
+/// How a missing evidence file is checked, after `check`.
+pub const EVIDENCE_CHECKS: [&str; 3] = ["off", "report", "block"];
+
+/// When a review runs, when a profile says.
+pub const REVIEW_AFTER: &str = "after evidence";
+/// When a review runs without waiting for evidence.
+pub const REVIEW_WITHOUT: &str = "without evidence";
 
 /// What a line of a profile sets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,6 +53,14 @@ pub enum Sets {
     Kept(&'static str),
     /// The policy of an elevation category.
     Permission,
+    /// The skills the shift's Coordinator works with.
+    Skills,
+    /// How the plan is brainstormed.
+    Brainstorm,
+    /// Whether items get evidence lines, and how a missing file is checked.
+    Evidence,
+    /// Whether each finished item is reviewed, when, and by whom.
+    Review,
 }
 
 /// One line a profile holds, each optional: the fact the code reads, the words that open the line,
@@ -49,7 +77,7 @@ const fn line(fact: &'static str, opens: &'static str, sets: Sets) -> Line {
 }
 
 /// The lines of a profile, in the order an entry writes them.
-pub const LINES: [Line; 14] = [
+pub const LINES: [Line; 18] = [
     line("planItem", "Plan item:", Sets::Pick("plan-items")),
     line(
         "planContract",
@@ -84,6 +112,10 @@ pub const LINES: [Line; 14] = [
     line("global-packages", "Global packages:", Sets::Permission),
     line("daemons", "Daemons:", Sets::Permission),
     line("external-services", "External services:", Sets::Permission),
+    line("skills", "Skills:", Sets::Skills),
+    line("brainstorming", "Brainstorming:", Sets::Brainstorm),
+    line("evidence", "Evidence:", Sets::Evidence),
+    line("review", "Review:", Sets::Review),
 ];
 
 /// The rule that lists folders by name; every other one a profile adds to is a pattern.
@@ -99,6 +131,15 @@ pub const FACTS: [&str; LINES.len()] = {
     }
     facts
 };
+
+/// Whether `fact` is a section for the plan. Every other fact of a profile is for the shift.
+#[must_use]
+pub fn of_plan(fact: &str) -> bool {
+    matches!(
+        fact,
+        "planItem" | "planContract" | "gates" | "skills" | "brainstorming" | "evidence" | "review"
+    )
+}
 
 /// What the project keeps from the agent at `rule` with what a profile adds, so neither is lost.
 #[must_use]
@@ -157,6 +198,24 @@ impl Permission {
     }
 }
 
+/// The evidence a profile holds for a plan.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Evidence {
+    /// The words the line holds, as a profile writes them.
+    pub words: String,
+    /// How a missing evidence file is checked, when the line names it: `off`, `report` or `block`.
+    pub check: Option<String>,
+}
+
+/// The review a profile holds for a plan.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AskedReview {
+    /// The words the line holds, as a profile writes them.
+    pub words: String,
+    /// Who reviews, when the line names them.
+    pub reviewer: Option<String>,
+}
+
 /// What a profile entry says; what it leaves out is not here.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Profile {
@@ -168,6 +227,14 @@ pub struct Profile {
     pub kept: Vec<(&'static str, String)>,
     /// The categories it speaks of.
     pub permissions: Vec<(&'static str, Permission)>,
+    /// The skills the shift's Coordinator works with, in the order written.
+    pub skills: Vec<Switch>,
+    /// How the plan is brainstormed, as the line writes it.
+    pub brainstorming: Option<String>,
+    /// The evidence the plan takes.
+    pub evidence: Option<Evidence>,
+    /// The review the plan takes.
+    pub review: Option<AskedReview>,
 }
 
 impl Profile {
@@ -198,6 +265,48 @@ impl Profile {
             .map(|(_, added)| added.as_str())
     }
 
+    /// Whether this profile holds any section for the plan. A profile that holds only shift
+    /// sections answers false, even when the project's profile would fill the rest.
+    #[must_use]
+    pub fn for_plan(&self) -> bool {
+        self.picks.iter().any(|(catalog, _)| {
+            LINES
+                .iter()
+                .any(|l| matches!(l.sets, Sets::Pick(c) if c == *catalog) && of_plan(l.fact))
+        }) || !self.skills.is_empty()
+            || self.brainstorming.is_some()
+            || self.evidence.is_some()
+            || self.review.is_some()
+    }
+
+    /// The skills the profile switches on, in order.
+    pub fn skills_on(&self) -> impl Iterator<Item = &crate::skill::SkillRef> {
+        self.skills.iter().filter(|s| s.on).map(|s| &s.skill)
+    }
+
+    /// The `Decided:` lines the plan room already skips, for each plan-room answer this profile
+    /// holds.
+    #[must_use]
+    pub fn decided(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        if let Some(said) = &self.brainstorming {
+            if said == NONE {
+                out.push(format!("Decided: planning depth — {NONE}"));
+            } else {
+                for option in said.split(", ") {
+                    out.push(format!("Decided: {option}"));
+                }
+            }
+        }
+        if let Some(evidence) = &self.evidence {
+            out.push(format!("Decided: evidence — {}", evidence.words));
+        }
+        if let Some(review) = &self.review {
+            out.push(format!("Decided: review — {}", review.words));
+        }
+        out
+    }
+
     /// This profile, a plan's, with what it leaves out as `project`, the project's profile, has it.
     /// What either keeps from the agent stays kept.
     #[must_use]
@@ -219,6 +328,18 @@ impl Profile {
             }
         }
         self.checks = self.checks.or(project.checks);
+        if self.skills.is_empty() {
+            self.skills.clone_from(&project.skills);
+        }
+        if self.brainstorming.is_none() {
+            self.brainstorming.clone_from(&project.brainstorming);
+        }
+        if self.evidence.is_none() {
+            self.evidence.clone_from(&project.evidence);
+        }
+        if self.review.is_none() {
+            self.review.clone_from(&project.review);
+        }
         self
     }
 }
@@ -234,6 +355,134 @@ fn value<'a>(lines: &'a [String], l: &Line) -> Option<&'a str> {
         .then(|| held.strip_prefix('`')?.strip_suffix('`'))
         .flatten();
     Some(quoted.map_or(held, str::trim))
+}
+
+/// The brainstorming `said` names: `none`, or one or more of the options, each once.
+///
+/// # Errors
+/// The words name nothing the plan room asks, in words a person reads.
+pub fn brainstorming(said: &str) -> Result<String, String> {
+    let said = said.trim();
+    if said.eq_ignore_ascii_case(NONE) {
+        return Ok(NONE.to_owned());
+    }
+    let mut picked = Vec::new();
+    for part in said.split(',') {
+        let word = part.trim().to_ascii_lowercase();
+        if word.is_empty() || word == NONE || !BRAINSTORMING.contains(&word.as_str()) {
+            return Err(format!(
+                "Brainstorming is {NONE}, or one or more of {}, each once",
+                BRAINSTORMING.join(", ")
+            ));
+        }
+        if !picked.iter().any(|held| held == &word) {
+            picked.push(word);
+        }
+    }
+    if picked.is_empty() {
+        return Err("Brainstorming names nothing".to_owned());
+    }
+    Ok(BRAINSTORMING
+        .iter()
+        .filter(|option| picked.iter().any(|held| held == *option))
+        .copied()
+        .collect::<Vec<_>>()
+        .join(", "))
+}
+
+/// The evidence `said` names: `none`, `lines`, or `lines` with `check` and `off`, `report` or
+/// `block`.
+///
+/// # Errors
+/// The words name nothing the plan room asks, in words a person reads.
+pub fn evidence(said: &str) -> Result<Evidence, String> {
+    let lower = said.trim().to_ascii_lowercase();
+    if lower == NONE {
+        return Ok(Evidence {
+            words: NONE.to_owned(),
+            check: None,
+        });
+    }
+    let (head, rest) = lower
+        .split_once(',')
+        .map_or((lower.as_str(), None), |(head, rest)| {
+            (head.trim(), Some(rest.trim()))
+        });
+    if head != EVIDENCE_LINES {
+        return Err(format!(
+            "Evidence is {NONE}, {EVIDENCE_LINES}, or {EVIDENCE_LINES} with check {}",
+            EVIDENCE_CHECKS.join(", ")
+        ));
+    }
+    let check = match rest {
+        None => None,
+        Some(rest) => {
+            let Some(word) = rest.strip_prefix("check ").map(str::trim) else {
+                return Err(format!(
+                    "Evidence is {NONE}, {EVIDENCE_LINES}, or {EVIDENCE_LINES} with check {}",
+                    EVIDENCE_CHECKS.join(", ")
+                ));
+            };
+            if !EVIDENCE_CHECKS.contains(&word) {
+                return Err(format!("Evidence check is {}", EVIDENCE_CHECKS.join(", ")));
+            }
+            Some(word.to_owned())
+        }
+    };
+    let words = match &check {
+        Some(check) => format!("{EVIDENCE_LINES}, check {check}"),
+        None => EVIDENCE_LINES.to_owned(),
+    };
+    Ok(Evidence { words, check })
+}
+
+/// The words a Review line takes.
+fn review_shape() -> String {
+    format!(
+        "Review is {NONE}, {REVIEW_AFTER} or {REVIEW_WITHOUT}, each optionally followed by who reviews"
+    )
+}
+
+/// The review `said` names: `none`, `after evidence` or `without evidence`, each optionally with
+/// who reviews, or who reviews alone.
+///
+/// # Errors
+/// The words name nothing the plan room asks, in words a person reads.
+pub fn review(said: &str) -> Result<AskedReview, String> {
+    let said = said.trim();
+    if said.eq_ignore_ascii_case(NONE) {
+        return Ok(AskedReview {
+            words: NONE.to_owned(),
+            reviewer: None,
+        });
+    }
+    let (timing, who) = said.split_once(',').map_or((said, None), |(timing, who)| {
+        (timing.trim_end(), Some(who.trim()))
+    });
+    let timing = [REVIEW_AFTER, REVIEW_WITHOUT]
+        .into_iter()
+        .find(|known| timing.eq_ignore_ascii_case(known))
+        .ok_or_else(review_shape)?;
+    match who {
+        None => Ok(AskedReview {
+            words: timing.to_owned(),
+            reviewer: None,
+        }),
+        Some(who) if who.is_empty() || who.eq_ignore_ascii_case(NONE) => Err(review_shape()),
+        Some(who) => Ok(AskedReview {
+            words: format!("{timing}, {who}"),
+            reviewer: Some(who.to_owned()),
+        }),
+    }
+}
+
+/// The words a profile writes for `skills`.
+fn skills_words(skills: &[Switch]) -> String {
+    Assignment {
+        skills: skills.to_vec(),
+        ..Assignment::default()
+    }
+    .to_string()
 }
 
 /// What the profile in `text` says; a line it lacks, or whose words it does not know, is left out.
@@ -254,6 +503,14 @@ pub fn read(text: &str) -> Profile {
                     profile.permissions.push((l.fact, permission));
                 }
             }
+            Sets::Skills => {
+                if let Ok(skills) = assignment::switches(said) {
+                    profile.skills = skills;
+                }
+            }
+            Sets::Brainstorm => profile.brainstorming = brainstorming(said).ok(),
+            Sets::Evidence => profile.evidence = evidence(said).ok(),
+            Sets::Review => profile.review = review(said).ok(),
         }
     }
     profile
@@ -267,14 +524,16 @@ pub fn facts(text: &str) -> Vec<(&'static str, String)> {
         .iter()
         .filter_map(|l| {
             let said = value(&lines, l).filter(|v| !v.is_empty())?;
-            // When the checks run reads one way, however the entry words it.
-            let checks = (l.sets == Sets::Checks)
-                .then(|| Checks::parse(said))
-                .flatten();
-            Some((
-                l.fact,
-                checks.map_or_else(|| said.to_owned(), |c| c.to_string()),
-            ))
+            // When the checks run, and the plan-room answers, read one way, however the entry words them.
+            let shown = match l.sets {
+                Sets::Checks => Checks::parse(said).map(|c| c.to_string()),
+                Sets::Skills => assignment::switches(said).ok().map(|s| skills_words(&s)),
+                Sets::Brainstorm => brainstorming(said).ok(),
+                Sets::Evidence => evidence(said).ok().map(|e| e.words),
+                Sets::Review => review(said).ok().map(|r| r.words),
+                _ => None,
+            };
+            Some((l.fact, shown.unwrap_or_else(|| said.to_owned())))
         })
         .collect()
 }
@@ -286,7 +545,8 @@ pub fn holds(line: &str) -> bool {
 }
 
 /// What `lines`, a profile's prose, gets wrong: a line it gives twice or leaves empty, checks that
-/// run at no known time, a permission with a word other than allow, deny or project.
+/// run at no known time, a permission with a word other than allow, deny or project, skills that
+/// are not a list of switches, or a plan-room answer with words it does not take.
 #[must_use]
 pub fn problems(lines: &[String]) -> Vec<String> {
     let mut out = Vec::new();
@@ -305,13 +565,36 @@ pub fn problems(lines: &[String]) -> Vec<String> {
         };
         match l.sets {
             Sets::Pick(_) if said.is_empty() => out.push(format!("{name} names no entry")),
-            Sets::Kept(_) if said.is_empty() => out.push(format!("{name} names nothing")),
+            Sets::Kept(_) | Sets::Skills | Sets::Brainstorm | Sets::Evidence if said.is_empty() => {
+                out.push(format!("{name} names nothing"));
+            }
             Sets::Checks if Checks::parse(said).is_none() => out.push(format!(
                 "{name} must be never, once, at the end, after each item, after every 3 items or every 30 minutes, with any number"
             )),
             Sets::Permission if Permission::parse(said).is_none() => out.push(format!(
                 "{name} must be allow, deny or {FROM_PROJECT}"
             )),
+            Sets::Skills => {
+                if let Err(why) = assignment::switches(said) {
+                    out.push(why);
+                }
+            }
+            Sets::Brainstorm => {
+                if let Err(why) = brainstorming(said) {
+                    out.push(why);
+                }
+            }
+            Sets::Evidence => {
+                if let Err(why) = evidence(said) {
+                    out.push(why);
+                }
+            }
+            Sets::Review if said.is_empty() => out.push(format!("{name} names nothing")),
+            Sets::Review => {
+                if let Err(why) = review(said) {
+                    out.push(why);
+                }
+            }
             _ => {}
         }
     }
@@ -387,6 +670,9 @@ mod tests {
             None,
             "a category left out is the project's"
         );
+        assert!(p.for_plan());
+        assert_eq!(p.skills, []);
+        assert_eq!(p.brainstorming, None);
     }
 
     #[test]
@@ -401,6 +687,7 @@ mod tests {
         assert_eq!(p.pick("plan-items"), None);
         assert_eq!(p.checks, Some(Checks::Items(3)));
         assert_eq!(p.keeps("forbiddenCommands"), Some("git push"));
+        assert!(p.for_plan());
     }
 
     #[test]
@@ -473,5 +760,109 @@ mod tests {
             (f == "receipt").then(|| "item".to_owned())
         });
         assert_eq!(lines.join("\n"), "# P\n\nReceipt: item\n\nWords.");
+    }
+
+    #[test]
+    fn skills_and_plan_room_answers_are_read_and_written() {
+        let text = "# P\n\nSkills: with personal/charts with house/tidy\nBrainstorming: research, edge-cases\nEvidence: lines, check report\nReview: without evidence, codex\n";
+        assert_eq!(
+            problems(&crate::catalog::prose_lines(text)),
+            Vec::<String>::new()
+        );
+        let p = read(text);
+        assert_eq!(
+            p.skills_on()
+                .map(|s| format!("{}/{}", s.source, s.key))
+                .collect::<Vec<_>>(),
+            ["personal/charts", "house/tidy"]
+        );
+        assert_eq!(p.brainstorming.as_deref(), Some("edge-cases, research"));
+        assert_eq!(
+            p.evidence.as_ref().map(|e| e.words.as_str()),
+            Some("lines, check report")
+        );
+        assert_eq!(
+            p.evidence.as_ref().and_then(|e| e.check.as_deref()),
+            Some("report")
+        );
+        assert_eq!(
+            p.review.as_ref().and_then(|r| r.reviewer.as_deref()),
+            Some("codex")
+        );
+        assert!(p.for_plan());
+        let shown = facts(text);
+        assert!(shown
+            .iter()
+            .any(|(f, v)| *f == "skills" && v.contains("personal/charts")));
+        let mut lines: Vec<String> = "# P\n".split('\n').map(str::to_owned).collect();
+        let read_lines: Vec<(usize, String)> = lines.iter().cloned().enumerate().collect();
+        set_lines(&mut lines, &read_lines, &|f| match f {
+            "skills" => Some("with personal/charts".to_owned()),
+            "brainstorming" => Some("none".to_owned()),
+            _ => None,
+        });
+        let written = lines.join("\n");
+        assert!(
+            written.contains("Skills: with personal/charts"),
+            "{written}"
+        );
+        assert!(written.contains("Brainstorming: none"), "{written}");
+    }
+
+    #[test]
+    fn a_shift_only_profile_holds_nothing_for_the_plan() {
+        let p = read("# Night\n\nReceipt: item\nSudo: deny\n");
+        assert!(!p.for_plan());
+        assert_eq!(p.pick("receipts"), Some("item"));
+    }
+
+    #[test]
+    fn over_fills_skills_and_plan_room_answers_the_plan_leaves_out() {
+        let project = read(
+            "# Q\n\nSkills: with personal/charts\nBrainstorming: none\nEvidence: lines\nReview: none\n",
+        );
+        let plan = read("# P\n\nReceipt: item\n").over(&project);
+        assert_eq!(plan.skills, project.skills);
+        assert_eq!(plan.brainstorming.as_deref(), Some("none"));
+        assert_eq!(
+            plan.evidence.as_ref().map(|e| e.words.as_str()),
+            Some("lines")
+        );
+        assert_eq!(plan.review.as_ref().map(|r| r.words.as_str()), Some("none"));
+        let own = read("# P\n\nSkills: with house/tidy\nBrainstorming: research\n").over(&project);
+        assert_eq!(
+            own.skills_on().map(|s| s.key.as_str()).collect::<Vec<_>>(),
+            ["tidy"]
+        );
+        assert_eq!(own.brainstorming.as_deref(), Some("research"));
+        assert_eq!(
+            own.evidence.as_ref().map(|e| e.words.as_str()),
+            Some("lines")
+        );
+    }
+
+    #[test]
+    fn a_skills_or_plan_room_line_twice_empty_or_unknown_is_wrong() {
+        let lines = crate::catalog::prose_lines(
+            "# P\n\nSkills: claude model opus\nSkills: with personal/charts\nBrainstorming:\nEvidence: maybe\nReview: sometimes\n",
+        );
+        let found = problems(&lines);
+        assert!(
+            found.iter().any(|p| p.contains("duplicate Skills")),
+            "{found:?}"
+        );
+        assert!(
+            found
+                .iter()
+                .any(|p| p.contains("lists no skills") || p.contains("Skills")),
+            "{found:?}"
+        );
+        assert!(
+            found.iter().any(|p| p.contains("Brainstorming")),
+            "{found:?}"
+        );
+        assert!(found.iter().any(|p| p.contains("Evidence")), "{found:?}");
+        assert!(found.iter().any(|p| p.contains("Review")), "{found:?}");
+        assert_eq!(read("# P\n\nSkills: claude model opus\n").skills, []);
     }
 }

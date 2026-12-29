@@ -125,3 +125,53 @@ fn a_project_not_moved_yet_keeps_its_rules_under_the_names_they_had() {
         Some("git push")
     );
 }
+
+/// A frozen shift whose project rules cannot be read keeps the copy it started with, not a later
+/// project value.
+#[test]
+fn a_frozen_shift_keeps_its_copy_when_the_project_rules_cannot_be_read() {
+    let site = Fixture::new("frozen-unreadable");
+    site.file("state-version", "5\n");
+    site.file(
+        "rules.json",
+        "{\"stallMax\": 2, \"forbiddenCommands\": \"git tag\"}\n",
+    );
+    site.file(
+        "shifts/night/punch-list.md",
+        "# Punch List — night\n\n## Items\n\n- [ ] **1. Open.** <!-- id: aa11 -->\n",
+    );
+    site.file("shifts/night/runtime/.shift-armed", "");
+    site.file(
+        "shifts/night/runtime/settings-in-force.json",
+        r#"{
+  "schemaVersion": 1,
+  "profileKey": null,
+  "profileTitle": null,
+  "profileCopy": null,
+  "rules": {"stallMax": 2, "forbiddenCommands": "git tag"},
+  "projectRules": {"stallMax": 2, "forbiddenCommands": "git tag"},
+  "beneathMember": {"stallMax": 2, "forbiddenCommands": "git tag"},
+  "member": null,
+  "memberRules": {},
+  "settings": [
+    {"name": "stallMax", "value": 2, "source": "project", "from": null, "builtIn": 0},
+    {"name": "forbiddenCommands", "value": "git tag", "source": "project", "from": null, "builtIn": ""}
+  ],
+  "bansFromProject": {"forbiddenCommands": "git tag", "neverCommitPatterns": "", "protectedDirs": "", "elevation": []},
+  "picks": []
+}
+"#,
+    );
+    site.file(
+        "rules.json",
+        "{\"stallMax\": 9, \"forbiddenCommands\": \"git push\"}\n",
+    );
+    site.file("rules.json", "{ this is not json\n");
+    let open = Site::open(&site.project, Some("night".to_owned())).expect("the site opens");
+    let rules = load(&open, Strictness::Lenient, &NoNotice).expect("the freeze still reads");
+    assert_eq!(
+        rules.get_scalar("forbiddenCommands").as_deref(),
+        Some("git tag")
+    );
+    assert_eq!(rules.get_scalar("stallMax").as_deref(), Some("2"));
+}

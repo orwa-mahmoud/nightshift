@@ -21,6 +21,7 @@ pub mod process;
 pub mod random;
 pub mod record_index;
 pub mod record_watch;
+pub mod stdin;
 pub mod write;
 pub mod zones;
 

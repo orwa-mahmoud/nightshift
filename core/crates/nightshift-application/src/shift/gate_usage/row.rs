@@ -5,7 +5,8 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use nightshift_domain::session_words::{
-    decode, encode, extra, host_words, ran_on, BY_FIELD, CONNECTION_FIELD, SHIFT_FIELD,
+    decode, encode, extra, host_words, ran_on, BY_FIELD, CONNECTION_FIELD, SESSION_FIELD,
+    SHIFT_FIELD,
 };
 use nightshift_domain::usage::{field, span_hosts};
 use nightshift_domain::usage_turns::span_fields;
@@ -366,6 +367,10 @@ pub fn session_row(site: &Site, label: &str, ended: &str) {
     if let Some(who) = crate::checkout::shared_shift::worker(site) {
         put!(extras, " {BY_FIELD}={}", encode(&who.to_string()));
     }
+    let conversation = conversation_kept(site, &prev);
+    if !conversation.is_empty() {
+        put!(extras, " {SESSION_FIELD}={}", encode(&conversation));
+    }
     let (park_keys, snag_keys) = (
         records::unseen_keys(site, "parking-lot"),
         records::unseen_keys(site, "snag-log"),
@@ -401,6 +406,23 @@ pub fn session_row(site: &Site, label: &str, ended: &str) {
         );
     }
     handoff_log(site, label, &prev, &row);
+}
+
+/// The conversation a session line still names: the live one, else the one the line before it
+/// kept, else the lease's.
+fn conversation_kept(site: &Site, prev: &str) -> String {
+    let live = records::session_line(site, 1);
+    if !live.is_empty() {
+        return live;
+    }
+    let named = decode(extra(prev, SESSION_FIELD));
+    if !named.is_empty() {
+        return named;
+    }
+    crate::shift::lease::load(site)
+        .map(|lease| lease.session)
+        .filter(|session| !session.is_empty())
+        .unwrap_or_default()
 }
 
 fn bound_source(site: &Site, host: &str) -> String {

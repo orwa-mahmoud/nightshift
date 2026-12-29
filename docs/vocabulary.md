@@ -51,7 +51,7 @@ follows that folder.
 | **evidence catalog** | `catalogs/evidence/` and the shipped entries | what to capture for each sort of change, such as screenshots for a layout or figures for a speed-up; suggested per item in the plan room |
 | **plan** | `.nightshift/plans/<name>/` | a complete punch list with its own contract, checks and items, written in the plan room and waiting its turn, in a folder with its record and discussion; Start turns the one you pick into a shift |
 | **draft** | `.nightshift/staging/drafts/<slug>-<id>.md` | known work for a later shift, one file each; an **idea** is one not worked out yet |
-| **decision** | `.nightshift/shifts/<shift>/inbox/decisions/<slug>-<id>.md` | a question only you can answer, with the default the shift chose; answered, put into a plan (**follow-up**) or put off into a draft (**later**) |
+| **decision** | `.nightshift/shifts/<shift>/inbox/decisions/<slug>-<id>.md` | a question only you can answer, with the default the shift chose; answered, put into a plan (**follow-up**) or put off into a draft (**later**). The record says whether you decided or the agent did, and names the agent by its program and model |
 | **finding** | `.nightshift/shifts/<shift>/inbox/snags/<title>-<id>.md` | something a shift saw; open until it says what became of it |
 | **priority**, **tag** | `catalogs/priorities/`, `catalogs/tags/` and the shipped entries | how urgent a decision or a draft is, and what it is about; the words are yours to change |
 | **drafting table** | `.nightshift/staging/drafting-table.md` | the table of the open drafts and ideas; a line typed below its rule becomes one |

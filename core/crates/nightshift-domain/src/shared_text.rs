@@ -20,7 +20,7 @@ pub const ID: &str = "@ID@";
 /// Where it takes the project's folder.
 pub const WORKSPACE: &str = "@WORKSPACE@";
 
-const UUID: &str = "[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}";
+const UUID: &str = crate::secret_text::UUID;
 /// A separator of a path that starts at `/`, as JSON and a link write it too.
 const SLASH: &str = r"\\?/|%2[Ff]";
 /// A separator of a Windows path: `\` is doubled each time the text is quoted again.

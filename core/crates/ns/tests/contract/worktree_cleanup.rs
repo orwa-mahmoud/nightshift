@@ -227,11 +227,8 @@ fn every_repository_is_merged_before_any_worktree_goes() {
 #[test]
 fn with_the_setting_off_they_stay_at_archive_too_and_resources_still_go() {
     let f = started("cleanup-off", ONE);
-    edit(
-        &f.project.join(".nightshift/rules.json"),
-        "\"autoRemoveMergedWorktrees\": true",
-        "\"autoRemoveMergedWorktrees\": false",
-    );
+    let keep = ["shift", "autoRemoveMergedWorktrees"];
+    crate::support::shift_rule(&f, "later", &keep, false.into());
     // A shift that began before there was such a setting has none in its policy.
     let policy = runtime(&f, "").join("shift-policy.json");
     let text = crate::support::read_record(&policy).expect("the policy");
@@ -1256,13 +1253,9 @@ fn a_judges_reading_frees_no_candidate_and_a_verdict_on_the_merged_work_does() {
     assert!(!both[0].exists() && both[1].is_dir(), "{said}");
 }
 
-/// Set `disk.<name>` in the project's rules.
-fn disk(f: &Fixture, name: &str, from: &str, to: &str) {
-    edit(
-        &f.project.join(".nightshift/rules.json"),
-        &format!("\"{name}\": {from}"),
-        &format!("\"{name}\": {to}"),
-    );
+/// Set `disk.<name>` for the shift `night`.
+fn disk(f: &Fixture, name: &str, value: serde_json::Value) {
+    crate::support::shift_rule(f, "night", &["disk", name], value);
 }
 
 /// Archive the shift `night`, which nobody works on any more.
@@ -1295,8 +1288,7 @@ fn what_the_project_makes_again_keeps_no_worktree_and_anything_else_does() {
     disk(
         &f,
         "madeAgain",
-        "[]",
-        "[\"reports/latest.json\", \".scan/\", \"out/observed\"]",
+        serde_json::json!(["reports/latest.json", ".scan/", "out/observed"]),
     );
     let wt = built(&f);
     never_told(&f);
@@ -1430,7 +1422,7 @@ fn a_candidate_not_taken_stays_while_there_is_a_reason() {
     assert!(said.contains("half.txt"), "{said}");
 
     let (f, both) = compared("cleanup-compare-kept");
-    disk(&f, "keepNotTaken", "false", "true");
+    disk(&f, "keepNotTaken", true.into());
     merged_by_hand(&f, &both[1]);
     let said = archived(&f);
     assert!(both[0].is_dir(), "{said}");

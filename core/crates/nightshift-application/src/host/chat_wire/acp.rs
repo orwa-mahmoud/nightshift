@@ -2,9 +2,12 @@
 //! Antigravity's `agy acp`. The requests the app sends, what a session update means for the
 //! screen, and how the person's answers go back.
 
+use std::path::{Component, Path, PathBuf};
+
 use serde_json::{json, Map, Value};
 
 use nightshift_domain::chat::{question_ask, Answer, Event, Question, State};
+use nightshift_domain::path_text;
 use nightshift_domain::worker_choice::carried_effort;
 
 pub const PROTOCOL_VERSION: u64 = 1;
@@ -63,22 +66,58 @@ pub fn needs_sign_in(error: &Value) -> bool {
 }
 
 /// The folder a request was refused in because the person has not told the agent to trust it.
+/// `words` are the host's refusal words; empty means the host asks no such thing. `cwd` is the
+/// folder the session works in, used when the error names none.
 #[must_use]
-pub fn untrusted_folder(error: &Value) -> Option<String> {
-    let folder = error.pointer("/data/workspacePath")?.as_str()?;
-    let message = error.get("message")?.as_str()?;
-    message
-        .contains("Workspace Trust Required")
-        .then(|| folder.to_owned())
+pub fn untrusted_folder(error: &Value, words: &str, cwd: &str) -> Option<String> {
+    if words.is_empty() || !error_words(error).contains(words) {
+        return None;
+    }
+    let folder = error
+        .pointer("/data/workspacePath")
+        .and_then(Value::as_str)
+        .filter(|path| !path.is_empty())
+        .unwrap_or(cwd);
+    Some(folder.to_owned())
 }
+
+/// Cursor's ask mode: questions and answers, with no edits and no commands.
+pub const ASK_MODE: &str = "ask";
+/// Cursor's sandbox, on.
+const SANDBOX_ON: &str = "enabled";
+/// The kind of a Cursor permission that only reads.
+const READ_KIND: &str = "read";
+/// Names of tools that only read, as a permission's title starts with them.
+const READING_TOOLS: [&str; 5] = ["read", "grep", "glob", "list", "ls"];
 
 /// The command line for a session; a saved Gemini key moves Antigravity to the Gemini API. In a
 /// folder the app made for itself, Cursor is told to trust it, as there is nothing in it to decide on.
+/// A reviewer reads in ask mode, with the sandbox on, and the folders `read_dirs` names besides its
+/// working one.
 #[must_use]
-pub fn arguments(host: Host, gemini_key: bool, own_folder: bool) -> Vec<String> {
+pub fn arguments(
+    host: Host,
+    gemini_key: bool,
+    own_folder: bool,
+    reviewer: bool,
+    read_dirs: &[PathBuf],
+) -> Vec<String> {
     match host {
-        Host::Cursor if own_folder => vec!["--trust".to_owned(), "acp".to_owned()],
-        Host::Cursor => vec!["acp".to_owned()],
+        Host::Cursor => {
+            let mut args = Vec::new();
+            if own_folder || reviewer {
+                args.push("--trust".to_owned());
+            }
+            if reviewer {
+                args.extend(["--mode", ASK_MODE, "--sandbox", SANDBOX_ON].map(str::to_owned));
+                for dir in read_dirs {
+                    args.push("--add-dir".to_owned());
+                    args.push(dir.display().to_string());
+                }
+            }
+            args.push("acp".to_owned());
+            args
+        }
         Host::Antigravity if gemini_key => vec![
             "--settings".to_owned(),
             json!({ "modelProvider": "gemini" }).to_string(),
@@ -86,6 +125,22 @@ pub fn arguments(host: Host, gemini_key: bool, own_folder: bool) -> Vec<String> 
             "--stdio".to_owned(),
         ],
         Host::Antigravity => vec!["acp".to_owned(), "--stdio".to_owned()],
+    }
+}
+
+/// The folder a session works in. A Cursor reviewer works in the conversation's attachments, where
+/// its sheet is, not in the app folder that holds every conversation.
+#[must_use]
+pub fn session_folder<'a>(
+    host: Host,
+    cwd: &'a Path,
+    read_dirs: &'a [PathBuf],
+    reviewer: bool,
+) -> &'a Path {
+    if host == Host::Cursor && reviewer {
+        read_dirs.first().map_or(cwd, PathBuf::as_path)
+    } else {
+        cwd
     }
 }
 
@@ -112,21 +167,25 @@ pub fn initialize_params(host: Host) -> Value {
     json!({ "protocolVersion": PROTOCOL_VERSION, "clientCapabilities": caps, "clientInfo": { "name": CLIENT_NAME, "version": CLIENT_VERSION } })
 }
 
-/// A new or resumed session's parameters: the session's own MCP server, and for Antigravity the
+/// The session's own MCP server, as `session/new` and its resume take it.
+#[must_use]
+pub fn mcp_servers(server: &str, url: &str, token: &str) -> Value {
+    json!([{ "name": server, "type": "http", "url": url, "headers": [{ "name": "Authorization", "value": format!("Bearer {token}") }] }])
+}
+
+/// A new or resumed session's parameters: the MCP servers it is given, and for Antigravity the
 /// instructions, which it appends to its system prompt.
 #[must_use]
 pub fn session_params(
     host: Host,
     cwd: &str,
-    server: &str,
-    url: &str,
-    token: &str,
+    servers: &Value,
     resume: Option<&str>,
     instructions: &str,
 ) -> Value {
     let mut params = json!({
         "cwd": cwd,
-        "mcpServers": [{ "name": server, "type": "http", "url": url, "headers": [{ "name": "Authorization", "value": format!("Bearer {token}") }] }],
+        "mcpServers": servers,
     });
     if host == Host::Antigravity {
         params["_meta"] = json!({ "antigravity": { "systemPrompt": { "append": instructions } } });
@@ -135,6 +194,130 @@ pub fn session_params(
         params["sessionId"] = json!(id);
     }
     params
+}
+
+/// The parameters that put Cursor's session in ask mode.
+#[must_use]
+pub fn ask_mode_params(session: &str) -> Value {
+    json!({ "sessionId": session, "modeId": ASK_MODE })
+}
+
+/// Whether a reviewer's permission is a read of a folder it was given. `latest` is the last
+/// `session/update` of the same tool call, when one arrived.
+#[must_use]
+pub fn reviewer_allows(
+    host: Host,
+    params: &Value,
+    cwd: &Path,
+    read_dirs: &[PathBuf],
+    latest: Option<&Value>,
+) -> bool {
+    let Some(asked) = permission(host, params) else {
+        return false;
+    };
+    let kind = params
+        .pointer("/toolCall/kind")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let mut paths = Vec::new();
+    if let Some(call) = params.get("toolCall") {
+        take_call_paths(call, &mut paths);
+    }
+    if let Some(update) = latest {
+        take_call_paths(update, &mut paths);
+    }
+    if paths.is_empty() {
+        return folder_wide(&asked.tool);
+    }
+    paths.iter().all(|path| under_allowed(path, cwd, read_dirs))
+        && (kind == READ_KIND || named_reading(&asked.tool))
+}
+
+fn named_reading(tool: &str) -> bool {
+    let name = tool.to_ascii_lowercase();
+    READING_TOOLS.iter().any(|start| named(&name, start))
+}
+
+/// A list, glob or grep with no path reads the working folder.
+fn folder_wide(tool: &str) -> bool {
+    let name = tool.to_ascii_lowercase();
+    READING_TOOLS
+        .iter()
+        .any(|start| *start != "read" && named(&name, start))
+}
+
+fn named(tool: &str, start: &str) -> bool {
+    tool == start
+        || tool
+            .strip_prefix(start)
+            .is_some_and(|rest| rest.starts_with([' ', ':']))
+}
+
+fn take_call_paths(call: &Value, out: &mut Vec<String>) {
+    if let Some(input) = call.get("rawInput").or_else(|| call.get("args")) {
+        collect_paths(input, out);
+        collect_path_fields(input, out);
+    }
+    let Some(locations) = call.get("locations").and_then(Value::as_array) else {
+        return;
+    };
+    for location in locations {
+        if let Some(path) = location
+            .get("path")
+            .and_then(Value::as_str)
+            .filter(|path| !path.is_empty())
+        {
+            out.push(path.to_owned());
+        }
+    }
+}
+
+fn collect_paths(value: &Value, out: &mut Vec<String>) {
+    match value {
+        Value::String(text) if is_path(text) => out.push(text.clone()),
+        Value::Array(items) => items.iter().for_each(|item| collect_paths(item, out)),
+        Value::Object(map) => map.values().for_each(|item| collect_paths(item, out)),
+        _ => {}
+    }
+}
+
+fn collect_path_fields(value: &Value, out: &mut Vec<String>) {
+    match value {
+        Value::Array(items) => items.iter().for_each(|item| collect_path_fields(item, out)),
+        Value::Object(map) => {
+            if let Some(path) = map
+                .get("path")
+                .and_then(Value::as_str)
+                .filter(|path| !path.is_empty())
+            {
+                out.push(path.to_owned());
+            }
+            map.values().for_each(|item| collect_path_fields(item, out));
+        }
+        _ => {}
+    }
+}
+
+fn is_path(text: &str) -> bool {
+    path_text::is_absolute(text)
+        || text.contains(['/', '\\'])
+        || text == ".."
+        || text.starts_with("../")
+        || text.starts_with("..\\")
+}
+
+fn under_allowed(path: &str, cwd: &Path, read_dirs: &[PathBuf]) -> bool {
+    let full = if path_text::is_absolute(path) {
+        PathBuf::from(path)
+    } else {
+        cwd.join(path)
+    };
+    if full.components().any(|part| part == Component::ParentDir) {
+        return false;
+    }
+    std::iter::once(cwd)
+        .chain(read_dirs.iter().map(PathBuf::as_path))
+        .any(|root| full.starts_with(root))
 }
 
 /// The method that opens a session: new, or the host's way to take an old one up.
@@ -633,9 +816,12 @@ pub fn turn_end(host: Host, stop_reason: &str, text: &str) -> Vec<Event> {
 mod tests {
     use serde_json::{json, Value};
 
+    use std::path::{Path, PathBuf};
+
     use super::{
-        cursor_answers, cursor_ask, cursor_questions, form_ask, form_questions, form_reply,
-        permission, permission_reply, session_model, update_events, Host,
+        arguments, cursor_answers, cursor_ask, cursor_questions, form_ask, form_questions,
+        form_reply, mcp_servers, permission, permission_reply, reviewer_allows, session_folder,
+        session_model, session_params, untrusted_folder, update_events, Host,
     };
     use nightshift_domain::chat::{questions_in, Answer, Event};
 
@@ -799,5 +985,176 @@ mod tests {
                 .tool,
             "write_file"
         );
+    }
+
+    #[test]
+    fn a_cursor_reviewer_reads_in_ask_mode_and_only_the_folders_it_is_given() {
+        let dirs = [
+            PathBuf::from("/app/attachments/s1"),
+            PathBuf::from("/work/project"),
+        ];
+        assert_eq!(
+            arguments(Host::Cursor, false, true, false, &[]),
+            ["--trust", "acp"]
+        );
+        assert_eq!(
+            arguments(Host::Cursor, false, true, true, &dirs),
+            [
+                "--trust",
+                "--mode",
+                "ask",
+                "--sandbox",
+                "enabled",
+                "--add-dir",
+                "/app/attachments/s1",
+                "--add-dir",
+                "/work/project",
+                "acp"
+            ]
+        );
+        assert_eq!(
+            session_folder(Host::Cursor, Path::new("/app/assistant"), &dirs, true),
+            Path::new("/app/attachments/s1")
+        );
+        assert_eq!(
+            session_folder(Host::Cursor, Path::new("/app/assistant"), &dirs, false),
+            Path::new("/app/assistant")
+        );
+        let ordinary = session_params(
+            Host::Cursor,
+            "/app/assistant",
+            &mcp_servers("nightshift", "http://127.0.0.1/mcp", "tok"),
+            None,
+            "",
+        );
+        assert_eq!(ordinary["mcpServers"][0]["name"], "nightshift");
+        let reviewing = session_params(Host::Cursor, "/app/attachments/s1", &json!([]), None, "");
+        assert_eq!(reviewing["mcpServers"], json!([]));
+        assert_eq!(reviewing["cwd"], "/app/attachments/s1");
+    }
+
+    #[test]
+    fn a_reviewer_is_allowed_a_read_of_its_sheet_and_refused_the_web_and_another_folder() {
+        let cwd = Path::new("/app/attachments/s1");
+        let dirs = [PathBuf::from("/work/project")];
+        let asked = lines(include_str!(
+            "../../../../../../app/fixtures/chat/cursor-pear.jsonl"
+        ));
+        let web = asked
+            .iter()
+            .find(|l| l["method"] == "session/request_permission")
+            .unwrap();
+        assert!(!reviewer_allows(
+            Host::Cursor,
+            &web["params"],
+            cwd,
+            &dirs,
+            None
+        ));
+        let read = |path: &str| {
+            json!({
+                "toolCall": {
+                    "title": "Read file",
+                    "kind": "read",
+                    "rawInput": { "path": path }
+                }
+            })
+        };
+        assert!(reviewer_allows(
+            Host::Cursor,
+            &read("/app/attachments/s1/texts.md"),
+            cwd,
+            &dirs,
+            None
+        ));
+        assert!(reviewer_allows(
+            Host::Cursor,
+            &read("/work/project/CLAUDE.md"),
+            cwd,
+            &dirs,
+            None
+        ));
+        assert!(!reviewer_allows(
+            Host::Cursor,
+            &read("/app/attachments/other/texts.md"),
+            cwd,
+            &dirs,
+            None
+        ));
+        assert!(!reviewer_allows(
+            Host::Cursor,
+            &read("/app/assistant/notes.md"),
+            cwd,
+            &dirs,
+            None
+        ));
+        let pathless = json!({
+            "toolCall": {
+                "toolCallId": "read_0",
+                "title": "Read file",
+                "kind": "read"
+            }
+        });
+        assert!(!reviewer_allows(Host::Cursor, &pathless, cwd, &dirs, None));
+        let listed = json!({
+            "toolCall": { "title": "Grep", "kind": "search" }
+        });
+        assert!(reviewer_allows(Host::Cursor, &listed, cwd, &dirs, None));
+        let located = json!({
+            "toolCall": {
+                "title": "Read file",
+                "kind": "read",
+                "locations": [{ "path": "/app/attachments/s1/texts.md" }]
+            }
+        });
+        assert!(reviewer_allows(Host::Cursor, &located, cwd, &dirs, None));
+        let seen = json!({
+            "toolCallId": "read_0",
+            "rawInput": { "path": "/app/attachments/s1/texts.md" }
+        });
+        assert!(reviewer_allows(
+            Host::Cursor,
+            &pathless,
+            cwd,
+            &dirs,
+            Some(&seen)
+        ));
+        let elsewhere = json!({
+            "toolCallId": "read_0",
+            "rawInput": { "path": "/Users/person/.cursor/skills/x.md" }
+        });
+        assert!(!reviewer_allows(
+            Host::Cursor,
+            &pathless,
+            cwd,
+            &dirs,
+            Some(&elsewhere)
+        ));
+    }
+
+    #[test]
+    fn a_folder_the_person_has_not_trusted_is_named_and_never_trusted_for_them() {
+        let words = "Workspace Trust Required";
+        let named = json!({ "code": -32600, "message": "Invalid request: Workspace Trust Required: /work is not trusted.", "data": { "workspacePath": "/work" } });
+        assert_eq!(
+            untrusted_folder(&named, words, "/work/project").as_deref(),
+            Some("/work")
+        );
+        let unnamed =
+            json!({ "code": -32600, "message": "Invalid request: Workspace Trust Required" });
+        assert_eq!(
+            untrusted_folder(&unnamed, words, "/work/project").as_deref(),
+            Some("/work/project")
+        );
+        assert_eq!(untrusted_folder(&named, "", "/work/project"), None);
+        assert_eq!(
+            untrusted_folder(
+                &json!({ "code": -32000, "message": "Authentication required" }),
+                words,
+                "/work/project"
+            ),
+            None
+        );
+        assert_eq!(arguments(Host::Cursor, false, false, false, &[]), ["acp"]);
     }
 }

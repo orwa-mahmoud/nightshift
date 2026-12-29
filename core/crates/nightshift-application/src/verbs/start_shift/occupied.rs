@@ -121,8 +121,12 @@ pub(super) fn started_anew(r: &Run) -> String {
 /// opens one again.
 fn something_to_do(shift: &str, list: &str) -> Result<(), u8> {
     let items = nightshift_domain::punch::items(list);
+    let any_open = items
+        .iter()
+        .enumerate()
+        .any(|(nth, i)| nightshift_domain::punch::item_is_open_work(list, nth, i));
     let any = |state: ItemState| items.iter().any(|i| i.state == state);
-    if any(ItemState::Open) || !any(ItemState::Stopped) {
+    if any_open || !any(ItemState::Stopped) {
         return Ok(());
     }
     Err(crate::verbs::refuse(

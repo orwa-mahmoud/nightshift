@@ -744,7 +744,9 @@ fn catch_up_usage(gate: &Gate<'_>) {
 /// evidence is missing, or a ticked item's closing records are missing before quitting time.
 fn clock_out_done(gate: &Gate<'_>) -> Answer {
     // Whether the list moved only decides the shift-log line the note writes itself.
-    let _ = list_history::note(&gate.site);
+    if let Err(why) = list_history::note(&gate.site) {
+        gate.log(&format!("the punch list was not noted: {why}"));
+    }
     match evidence::park_unreadable(&gate.site) {
         Ok(note) if !note.is_empty() => gate.log(&note),
         Ok(_) => {}
@@ -1000,7 +1002,9 @@ fn keep_working(gate: &Gate<'_>) -> Answer {
     }
     // 4. Hold, and re-inject the contract. A list the owner changed changes the fingerprint, so
     // the note's own answer is not needed here.
-    let _ = list_history::note(&gate.site);
+    if let Err(why) = list_history::note(&gate.site) {
+        gate.log(&format!("the punch list was not noted: {why}"));
+    }
     let fingerprint = format!(
         "open={} ticked={} item={} stopped={} deadline={} stall={} list={}",
         gate.open,

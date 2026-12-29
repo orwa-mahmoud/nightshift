@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use nightshift_domain::carry::{Block, Kind};
 use nightshift_domain::draft::{Draft, State};
 use nightshift_domain::fence::Fences;
-use nightshift_domain::punch::{item_number, ItemState};
+use nightshift_domain::punch::{self, item_number, ItemState};
 use nightshift_domain::{carry, item_order};
 
 use super::{
@@ -119,7 +119,11 @@ pub fn drafts_made(site: &Site, shift: &str, text: &str) -> Vec<(drafts::Kept, S
         return Vec::new();
     }
     (0..all.len())
-        .filter(|at| all[*at].state == ItemState::Open)
+        .filter(|at| {
+            punch::items(text)
+                .get(*at)
+                .is_some_and(|item| punch::item_is_open_work(text, *at, item))
+        })
         .filter_map(|at| {
             let id = item_identity(shift, &all, at);
             let kept = open.iter().find(|k| carry::names(&k.draft.source, &id))?;

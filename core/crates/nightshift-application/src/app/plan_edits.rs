@@ -13,9 +13,11 @@ use crate::rules::rules_loader;
 use nightshift_domain::agent_edit::{self, Line};
 use nightshift_domain::ask::{Mode, OnTimeout};
 use nightshift_domain::assignment_places::written_json;
+use nightshift_domain::budget::{Budget, Limit};
 use nightshift_domain::commit_policy::Commits;
 use nightshift_domain::competition::{Candidates, Pace, Plan as Competition};
 use nightshift_domain::competition_edit::Change as CompetitionChange;
+use nightshift_domain::evidence::{self, Shows};
 use nightshift_domain::fits::ITEM;
 use nightshift_domain::judging::Strategy;
 use nightshift_domain::plan_edit::{self, Edit, Lack, Parts, Refused};
@@ -56,7 +58,7 @@ fn read(project: &Path, key: &str) -> Result<PlanText, PlansError> {
 }
 
 /// The text argument `name`; `None` when it is left out.
-fn text(f: &Map<String, Value>, name: &str) -> Result<Option<String>, PlansError> {
+pub(crate) fn text(f: &Map<String, Value>, name: &str) -> Result<Option<String>, PlansError> {
     match f.get(name) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(s)) => Ok(Some(s.clone())),
@@ -64,13 +66,13 @@ fn text(f: &Map<String, Value>, name: &str) -> Result<Option<String>, PlansError
     }
 }
 
-fn needed(f: &Map<String, Value>, name: &str) -> Result<String, PlansError> {
+pub(crate) fn needed(f: &Map<String, Value>, name: &str) -> Result<String, PlansError> {
     text(f, name)?
         .filter(|s| !s.trim().is_empty())
         .ok_or(PlansError::Invalid)
 }
 
-fn place(f: &Map<String, Value>) -> Result<Option<usize>, PlansError> {
+pub(crate) fn place(f: &Map<String, Value>) -> Result<Option<usize>, PlansError> {
     match f.get("place") {
         None | Some(Value::Null) => Ok(None),
         Some(v) => v
@@ -82,19 +84,164 @@ fn place(f: &Map<String, Value>) -> Result<Option<usize>, PlansError> {
     }
 }
 
-fn parts(f: &Map<String, Value>) -> Result<Parts, PlansError> {
+pub(crate) fn parts(f: &Map<String, Value>) -> Result<Parts, PlansError> {
     Ok(Parts {
         what: text(f, "what")?,
         verify: text(f, "verify")?,
         evidence: text(f, "evidence")?,
+        shows: f
+            .get("shows")
+            .map(|v| said_or_off(v, shows_of))
+            .transpose()?,
         commit: text(f, "commit")?,
         touches: text(f, "touches")?,
         budget: text(f, "budget")?,
+        limits: f
+            .get("limits")
+            .map(|v| said_or_off(v, budget_of))
+            .transpose()?,
+        receipt: text(f, "receipt")?,
+        priority: text(f, "priority")?,
     })
 }
 
+/// What a request says of a part that null takes off, as `read` reads it.
+fn said_or_off<T>(
+    v: &Value,
+    read: impl Fn(&Value) -> Result<T, PlansError>,
+) -> Result<Option<T>, PlansError> {
+    (!v.is_null()).then(|| read(v)).transpose()
+}
+
+/// `shows` of a request: its kinds and words.
+fn shows_of(v: &Value) -> Result<Shows, PlansError> {
+    let said = plans::object(v, &["kinds", "words"])?;
+    let kinds = said
+        .get("kinds")
+        .and_then(Value::as_array)
+        .ok_or(PlansError::Invalid)?
+        .iter()
+        .map(|k| k.as_str().map(str::to_owned).ok_or(PlansError::Invalid))
+        .collect::<Result<Vec<_>, _>>()?;
+    let words = match said.get("words") {
+        None | Some(Value::Null) => String::new(),
+        Some(Value::String(s)) => s.clone(),
+        Some(_) => return Err(PlansError::Invalid),
+    };
+    Ok(Shows { kinds, words })
+}
+
+/// `limits` of a request: the four numbers.
+fn budget_of(v: &Value) -> Result<Budget, PlansError> {
+    let said = plans::object(v, &["soft", "hard"])?;
+    Ok(Budget {
+        soft: limit_of(said.get("soft"))?,
+        hard: limit_of(said.get("hard"))?,
+    })
+}
+
+fn limit_of(v: Option<&Value>) -> Result<Limit, PlansError> {
+    let Some(v) = v.filter(|v| !v.is_null()) else {
+        return Ok(Limit::default());
+    };
+    let said = plans::object(v, &["seconds", "tokens"])?;
+    Ok(Limit {
+        seconds: count(said.get("seconds"))?,
+        tokens: count(said.get("tokens"))?,
+    })
+}
+
+/// A limit's seconds or tokens: null or left out for none, a whole number above zero otherwise.
+fn count(v: Option<&Value>) -> Result<Option<u64>, PlansError> {
+    match v {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Number(n)) => {
+            if let Some(i) = n.as_i64() {
+                if i < 0 {
+                    return Err(PlansError::Refused(Some(
+                        "A limit cannot be negative.".to_owned(),
+                    )));
+                }
+                if i == 0 {
+                    return Err(PlansError::Refused(Some(
+                        "A limit of zero is no limit: leave it empty, or give a time or a token count above zero."
+                            .to_owned(),
+                    )));
+                }
+                return u64::try_from(i).map(Some).map_err(|_| PlansError::Invalid);
+            }
+            n.as_u64()
+                .filter(|n| *n > 0)
+                .map(Some)
+                .ok_or(PlansError::Invalid)
+        }
+        Some(_) => Err(PlansError::Invalid),
+    }
+}
+
+/// Catalog keys the parts name: a receipt, a priority, and evidence kinds the item does not already
+/// name. A priority given by its name is written as its key.
+pub(crate) fn catalog_parts(
+    project: &Path,
+    mut parts: Parts,
+    had: Option<&nightshift_domain::plan_records::PlanItem>,
+) -> Result<Parts, PlansError> {
+    let site = site(project)?;
+    if let Some(key) = parts
+        .receipt
+        .as_deref()
+        .map(str::trim)
+        .filter(|k| !k.is_empty())
+    {
+        hold_key(&site, "receipts", key)?;
+    }
+    if let Some(said) = parts
+        .priority
+        .as_deref()
+        .map(str::trim)
+        .filter(|k| !k.is_empty())
+    {
+        let labels =
+            crate::rules::labels::Labels::of(Some(&site), crate::rules::labels::PRIORITIES);
+        let Some(key) = labels.key_of(said) else {
+            return Err(PlansError::Refused(Some(crate::rules::labels::none_named(
+                crate::rules::labels::PRIORITIES,
+                said,
+                labels.offered(),
+            ))));
+        };
+        parts.priority = Some(key.to_owned());
+    }
+    if let Some(Some(shows)) = &parts.shows {
+        let already = had
+            .and_then(|item| plan_edit::parts(&item.body).evidence)
+            .map_or_default(|said| evidence::kinds(&said));
+        for key in &shows.kinds {
+            if already.iter().any(|k| k == key) {
+                continue;
+            }
+            hold_key(&site, "evidence", key)?;
+        }
+    }
+    Ok(parts)
+}
+
+/// That the catalog `name` holds `key`.
+fn hold_key(site: &crate::project::site::Site, name: &str, key: &str) -> Result<(), PlansError> {
+    if crate::rules::catalog::entry_in_force(site, name, key).is_some() {
+        return Ok(());
+    }
+    let root = super::plugin::found().map_err(PlansError::NoCopy)?.root;
+    Err(PlansError::Refused(Some(crate::rules::catalog::no_entry(
+        &root,
+        Some(site),
+        name,
+        key,
+    ))))
+}
+
 /// The id of the item the request names, by its id or by its place in the list.
-pub(super) fn item(f: &Map<String, Value>, plan: &Plan) -> Result<String, PlansError> {
+pub(crate) fn item(f: &Map<String, Value>, plan: &Plan) -> Result<String, PlansError> {
     let (said, id) = match f.get("item") {
         Some(Value::String(id)) => (id.clone(), Some(id.clone())),
         Some(Value::Number(n)) => (
@@ -391,7 +538,7 @@ fn agent_edit_of(
     Ok(Edit::Agent { line, words })
 }
 
-fn refusal(why: Refused) -> PlansError {
+pub(crate) fn refusal(why: Refused) -> PlansError {
     match why {
         Refused::NoItem => PlansError::NotFound,
         Refused::Invalid(why) => PlansError::Refused(verbs::sentence(&why)),
@@ -474,6 +621,33 @@ fn who_edit(
     })
 }
 
+/// A change to one of the plan's sections, and the section as it reads now.
+fn section_edit(
+    f: &Map<String, Value>,
+    op: &str,
+    now: &str,
+) -> Result<(Edit, Option<String>), PlansError> {
+    let heading = needed(f, "heading")?;
+    let part = plan_edit::section_text(now, &heading);
+    let edit = match op {
+        "move-section" => Edit::MoveSection {
+            heading,
+            place: place(f)?.ok_or(PlansError::Invalid)?,
+        },
+        "remove-section" => Edit::Section {
+            heading,
+            text: String::new(),
+            rename: None,
+        },
+        _ => Edit::Section {
+            heading,
+            text: text(f, "text")?.ok_or(PlansError::Invalid)?,
+            rename: text(f, "to")?,
+        },
+    };
+    Ok((edit, part))
+}
+
 /// What the request asks for on the plan as it is now, and the part it changes as that reads now.
 fn asked(
     project: &Path,
@@ -491,7 +665,7 @@ fn asked(
                 Edit::Add {
                     id,
                     title: needed(f, "title")?,
-                    parts: parts(f)?,
+                    parts: catalog_parts(project, parts(f)?, None)?,
                     place: place(f)?,
                 },
                 None,
@@ -500,11 +674,12 @@ fn asked(
         "change" => {
             let id = item(f, plan)?;
             let part = written(&id);
+            let had = plan.items.iter().find(|i| i.id.as_ref() == Some(&id));
             (
                 Edit::Change {
                     id,
                     title: text(f, "title")?,
-                    parts: parts(f)?,
+                    parts: catalog_parts(project, parts(f)?, had)?,
                 },
                 part,
             )
@@ -525,20 +700,16 @@ fn asked(
             let commands = texts(f, "commands")?;
             (
                 Edit::Gates { commands },
-                plan_edit::section_text(now, "Gates"),
+                plan_edit::section_text(now, plan_edit::GATES),
             )
         }
-        "section" => {
-            let heading = needed(f, "heading")?;
-            let part = plan_edit::section_text(now, &heading);
-            (
-                Edit::Section {
-                    heading,
-                    text: text(f, "text")?.ok_or(PlansError::Invalid)?,
-                },
-                part,
-            )
-        }
+        "opening" => (
+            Edit::Opening {
+                text: text(f, "text")?.ok_or(PlansError::Invalid)?,
+            },
+            Some(plan_edit::opening_text(now)),
+        ),
+        op @ ("section" | "move-section" | "remove-section") => section_edit(f, op, now)?,
         // The choices themselves are kept beside the plan; a plan written earlier loses the lines
         // that said them.
         "shift" => (Choices::lines_off(), None),
@@ -708,9 +879,13 @@ pub fn edit(project: &Path, key: &str, body: &Value) -> Result<Edited, PlansErro
             "what",
             "verify",
             "evidence",
+            "shows",
             "commit",
             "touches",
             "budget",
+            "limits",
+            "receipt",
+            "priority",
             "place",
             "commands",
             "heading",
@@ -812,6 +987,8 @@ fn team_json(project: &Path, text: &str) -> Result<Value, PlansError> {
 
 /// What a plan's page shows beyond the plan's own fields.
 pub struct Extras {
+    /// The text above the contract's first section, with what it is at.
+    pub opening: Value,
     /// The contract's sections, with what each is at.
     pub sections: Value,
     pub lacks: Value,
@@ -831,14 +1008,21 @@ pub struct Extras {
 /// The plan cannot be read.
 pub fn extras(project: &Path, key: &str) -> Result<Extras, PlansError> {
     let now = read(project, key)?;
+    let opening = plan_edit::opening_text(&now.text);
     let sections: Value = plan_edit::section_names(&now.text)
         .into_iter()
         .map(|heading| {
             let part = plan_edit::section_text(&now.text, &heading).unwrap_or_default();
-            json!({ "heading": heading, "text": part, "revision": revision(&part) })
+            json!({
+                "heading": heading,
+                "text": part,
+                "revision": revision(&part),
+                "reads": plan_edit::reads_by_shift(&heading),
+            })
         })
         .collect();
     Ok(Extras {
+        opening: json!({ "heading": "", "text": opening, "revision": revision(&opening) }),
         sections,
         lacks: lacks_json(&now.text),
         shift: shift_json(project, key, &now.text),

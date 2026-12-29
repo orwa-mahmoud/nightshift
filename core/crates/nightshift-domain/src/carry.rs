@@ -248,6 +248,20 @@ pub fn with_note(text: &str, block: &Block, note: &str) -> String {
     out
 }
 
+/// The list `text` without the owner's mark under the item `block`, every other line as it was.
+#[must_use]
+pub fn without_owner_mark(text: &str, block: &Block) -> String {
+    let mut lines: Vec<String> = text.split('\n').map(str::to_owned).collect();
+    let start = block.end.saturating_sub(block.text.lines().count());
+    if let Some(at) = (start..block.end.min(lines.len()))
+        .rev()
+        .find(|&i| item_closing::is_owner_mark(&lines[i]))
+    {
+        lines.remove(at);
+    }
+    lines.join("\n")
+}
+
 /// The item of the list `text` that the record `identity` was made of.
 #[must_use]
 pub fn carried_from(text: &str, identity: &str) -> Option<Block> {

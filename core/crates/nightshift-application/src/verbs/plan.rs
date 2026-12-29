@@ -209,6 +209,8 @@ fn duplicate(site: &Site, plan: &Waiting, name: &str) -> Result<String, Refusal>
         fs::copy(from, to)
             .map_err(|e| (1, format!("the copy's settings were not written: {e}")))?;
     }
+    crate::rules::profile::copy_between(&plan.dir, &made.dir)
+        .map_err(|e| (1, format!("the copy's profile was not written: {e}")))?;
     Ok(format!("duplicated {}", shown(site, &made)))
 }
 
@@ -219,7 +221,7 @@ fn keep_items(site: &Site, plan: &Waiting, title: &str) -> Result<Vec<String>, R
         drafts::folder(site).ok_or_else(|| (2, "this project keeps no drafts".to_owned()))?;
     let mut lines = Vec::new();
     for block in carry::blocks(&text_of(site, plan)?) {
-        if block.state != ItemState::Open {
+        if block.state != ItemState::Open || block.closing().is_some() {
             continue;
         }
         let Some(mut draft) = Draft::of_entry(&block.text) else {

@@ -19,7 +19,7 @@ use crate::shift::punch_file;
 use crate::shift::shift_log;
 
 /// The file, in the shift's usage folder, that holds the settings as they were last told.
-const TOLD: &str = "settings-told";
+pub(crate) const TOLD: &str = "settings-told";
 
 /// The settings in force for the site's shift now.
 #[must_use]

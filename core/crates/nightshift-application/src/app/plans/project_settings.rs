@@ -179,6 +179,20 @@ pub fn settings(
     place: &settings_view::Place,
     body: Option<&Value>,
 ) -> Result<settings_view::View, PlansError> {
+    settings_as(project, place, body, settings_view::Choosing::default())
+}
+
+/// The settings at `place`, with the profile `choosing` names about to be chosen. A change in
+/// `body` is written first; the preview is read-only and is not kept.
+///
+/// # Errors
+/// As [`settings`], or the profile about to be chosen is not in the catalog.
+pub fn settings_as(
+    project: &Path,
+    place: &settings_view::Place,
+    body: Option<&Value>,
+    choosing: settings_view::Choosing,
+) -> Result<settings_view::View, PlansError> {
     let site = placed(project, place)?;
     if let Some(body) = body {
         let f = object(body, &["name", "value", "reset"])?;
@@ -195,7 +209,7 @@ pub fn settings(
         settings_view::change(&site, place, name.trim(), value, IN_THE_APP)
             .map_err(|why| PlansError::Refused(Some(why)))?;
     }
-    settings_view::view(&site, place).map_err(PlansError::Unreadable)
+    settings_view::view(&site, place, choosing).map_err(PlansError::Unreadable)
 }
 
 /// What a shift of the project, of the waiting plan or of the shift at `place` may do, with the

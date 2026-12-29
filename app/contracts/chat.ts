@@ -4,7 +4,7 @@ import type { DelegationChange } from "./delegation.js";
 import type { SkillRef } from "./skills.js";
 
 /** What a session is for: the assistant is about the app; the rest are about one project. */
-export const SESSION_PURPOSES = { assistant: "assistant", plan: "plan", shift: "shift", review: "review", setup: "setup", audit: "audit" } as const;
+export const SESSION_PURPOSES = { assistant: "assistant", plan: "plan", shift: "shift", review: "review", setup: "setup", audit: "audit", untrack: "untrack" } as const;
 export type SessionPurpose = (typeof SESSION_PURPOSES)[keyof typeof SESSION_PURPOSES];
 
 export const SESSION_STATES = { starting: "starting", working: "working", idle: "idle", ended: "ended" } as const;

@@ -104,6 +104,8 @@ fn read(project: &Path, shift: Option<String>) -> Result<(Site, String), u8> {
 
 pub fn run(args: &[String]) -> u8 {
     let printed = parse(args).and_then(|asked| {
+        let (site, _) = read(&asked.project, asked.shift.clone())?;
+        crate::shift::list_history::note(&site).map_err(|e| fail(e, 1))?;
         let (site, text) = read(&asked.project, asked.shift)?;
         print_item(&site, &text, asked.item)
     });

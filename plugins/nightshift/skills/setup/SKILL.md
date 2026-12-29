@@ -117,7 +117,9 @@ pushes; Setup never does.
 When Git tracks raw data of filed shifts, or a file its rules keep private, `ns doctor` names it and
 the command that untracks it. Tell the owner that
 the files stay on disk and that what was committed stays in Git's history, and leave the command to them.
-Never rewrite history.
+When the owner asks to take those files out of Git, follow
+`$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/setup/out-of-git.md`. That page rewrites only
+commits that were never pushed, and only on the owner's yes.
 
 For a repository of the records' own, to share more or less than that, for a personal room outside the
 repository, or to take in shared rules, plans or catalogs a pull changed, read
@@ -180,7 +182,7 @@ with no second round.
 | Line | Shipped value | Meaning |
 | --- | --- | --- |
 | Storage location | `.nightshift` | the folder that holds the project's records: a name in the project, or a path outside it; `records-folder.md` says how a change is applied |
-| Share through Git | no; with the site inside the repository, offer yes | the team sees the plans, decisions, rules, receipts and filed shifts through Git, under the shipped `.nightshift/.gitignore` the owner can edit; `ns share` changes it by category or path, with a preview first |
+| Share through Git | no; with the site inside the repository, offer yes | the team sees the plans, decisions, rules, receipts and filed shifts through Git, under the shipped `.nightshift/.gitignore` the owner can edit; `ns share` changes it by category or path, with a preview first. After the first share, if the answer holds `offerSigning`, offer Sign what I do once; a no is `ns share --offer declined` |
 | Receipts repo | no | a private backup: a local-only git repo inside `$NS/`, so every punch-list change has history; never pushed, never touches the project's history. Not offered when sharing |
 | Shift worktree | no | a shift composed in a conversation also works in its own git worktree and branch, as one started from a plan always does, so the owner's checkout and uncommitted edits stay untouched; show the proposed `shift.prepare` command beside it |
 | Remove merged worktrees | yes | a Builder's worktree is deleted whole once its item is ticked and its work reviewed, merged and checked, and the shift's own at Archive; agents are told so and keep what must stay in the shift's `keep/` folder. Branches, commits, receipts and votes stay, and changes nobody committed are put to the Coordinator first |
@@ -290,8 +292,8 @@ message; an empty value allows it. All three entries stay present so deleting a 
 activate an invisible default. JSON has no comments; the schema descriptions and
 https://github.com/orwa-mahmoud/nightshift/blob/main/docs/knobs.md#tool-rules are the inline help.
 
-The hooks read this file directly on every tool call: an owner's edit applies from their very next
-action, with no second copy and no restart. Env vars of the matching names
+A waiting plan follows this file. A shift copies every setting in force when it starts; a later
+edit reaches that shift only as a new ban, or when the owner changes the shift itself. Env vars of the matching names
 (`NIGHTSHIFT_FORBIDDEN_COMMANDS`, `NIGHTSHIFT_TOOL_RULES`, …) remain session-start overrides for tests
 and one-off exceptions — say so only if asked. If Claude Code's local project settings still carry
 `NIGHTSHIFT_*` env keys an earlier version synced from this file, offer to remove them on the defaults

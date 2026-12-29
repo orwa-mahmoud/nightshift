@@ -17,6 +17,7 @@ use nightshift_domain::layout::{
 };
 use nightshift_domain::punch::digest;
 use nightshift_domain::rules::{overlay, scan, Kind, Row};
+use nightshift_domain::secret_text;
 use nightshift_domain::state_kind::StateKind;
 
 use crate::project::site::Site;
@@ -138,6 +139,21 @@ const GUARDS: [(&str, bool); 4] = [
 /// list where one text is read, which would leave the guard off.
 pub(crate) fn pattern_problem(rows: &[Row]) -> Option<String> {
     rows.iter().find_map(|row| {
+        if (row.p1 == secret_text::ALSO || row.p1 == secret_text::NEVER)
+            && row.p2.is_empty()
+            && row.p3.is_empty()
+        {
+            if row.kind != Kind::String {
+                return Some(format!(
+                    "{} is not one text in quotes; write several as \"first|second\"",
+                    row.p1
+                ));
+            }
+            let pattern = json_text(&row.value);
+            return secret_text::pattern_ok(&pattern)
+                .err()
+                .map(|why| format!("{} {why}", row.p1));
+        }
         let of_a_category = row.p1 == "elevation" && row.p3 == "pattern";
         let guard = GUARDS
             .iter()
@@ -189,6 +205,16 @@ fn ingest_of(site: &Site, path: &Path) -> Result<Vec<Row>, String> {
     ingest(path)
 }
 
+/// The rows of the project's own rules file; none when there is no such file.
+///
+/// # Errors
+/// As [`ingest`].
+pub(crate) fn project_rows(site: &Site) -> Result<Vec<Row>, String> {
+    site.path("rules")
+        .filter(|file| file.holds_file())
+        .map_or_else(|| Ok(Vec::new()), |file| ingest_of(site, &file))
+}
+
 fn relative_name(site: &Site, path: &Path) -> String {
     path.strip_prefix(site.state().root())
         .map_or_else(|_| path.display().to_string(), |p| p.display().to_string())
@@ -236,9 +262,13 @@ fn member_file(site: &Site, shared: &Path) -> Result<Option<PathBuf>, String> {
     if site.path("rules").as_deref() != Some(shared) {
         return Ok(None);
     }
-    let Some(run) = the_shift(site) else {
-        return Ok(None);
-    };
+    selected_member(site)
+}
+
+/// The member settings the shift this read is for selects: those the start names, else those on
+/// record for it.
+pub(crate) fn member_name(site: &Site) -> Option<String> {
+    let run = the_shift(site)?;
     let recorded = || {
         let record = site.for_shift(&run).path("member-settings")?;
         is_plain_file(&record)
@@ -246,7 +276,15 @@ fn member_file(site: &Site, shared: &Path) -> Result<Option<PathBuf>, String> {
             .flatten()
     };
     let named = site.start().filter(|n| !n.is_empty()).map(str::to_owned);
-    let Some(name) = named.or_else(recorded).filter(|n| !n.is_empty()) else {
+    named.or_else(recorded).filter(|n| !n.is_empty())
+}
+
+/// The file of the member settings [`member_name`] names.
+///
+/// # Errors
+/// The settings are not there.
+pub(crate) fn selected_member(site: &Site) -> Result<Option<PathBuf>, String> {
+    let (Some(run), Some(name)) = (the_shift(site), member_name(site)) else {
         return Ok(None);
     };
     let Some(dir) = site.path("settings") else {
@@ -388,7 +426,38 @@ fn held(site: &Site, shared: &Path) -> String {
     digest(&texts.map(|text| nightshift_domain::digest::sha256_hex(&text)))
 }
 
-fn note_once(site: &Site, shared: &Path, dir: &Path, reason: &str, notice: &dyn Notice) {
+/// Tell the owner once that the project's rules at `shared` cannot be read, so a shift that keeps
+/// the settings it started with learns of no new ban.
+pub(crate) fn bans_unread(site: &Site, shared: &Path, reason: &str) {
+    if let Some(dir) = copy_dir(site, shared).filter(|_| site.is_live()) {
+        let keeps = "the settings it started with";
+        note_once(
+            site,
+            shared,
+            &dir,
+            (reason, keeps),
+            &crate::record::decisions::ParkNotice,
+        );
+    }
+}
+
+/// The project's rules at `shared` read again: a later failure is told about anew.
+pub(crate) fn reads_again(site: &Site, shared: &Path) {
+    if let Some(noted) = copy_dir(site, shared).map(|dir| dir.join(NOTED)) {
+        if noted.holds_file() {
+            forget(&noted);
+        }
+    }
+}
+
+/// Tell the owner once why the rules cannot be read, and what the shift goes on with.
+fn note_once(
+    site: &Site,
+    shared: &Path,
+    dir: &Path,
+    (reason, keeps): (&str, &str),
+    notice: &dyn Notice,
+) {
     let marker = fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -408,19 +477,22 @@ fn note_once(site: &Site, shared: &Path, dir: &Path, reason: &str, notice: &dyn 
     };
     if let Err(e) = shift_log::append(
         site,
-        &format!("rules.json could not be read ({reason}); the shift keeps the last rules that read correctly"),
+        &format!("rules.json could not be read ({reason}); the shift keeps {keeps}"),
     ) {
         eprintln!("ns: the shift log was not written: {e}");
     }
     notice.park(
         site,
         &format!(
-            "rules.json broke ({reason}). The shift keeps enforcing the last rules that read correctly until the file is fixed."
+            "rules.json broke ({reason}). The shift keeps enforcing {keeps} until the file is fixed."
         ),
     );
 }
 
 fn use_last(site: &Site, shared: &Path, reason: &str, notice: &dyn Notice) -> Option<Rules> {
+    if crate::rules::freeze::held(site) {
+        return None;
+    }
     let dir = copy_dir(site, shared)?;
     if !site.is_live() || !is_plain_file(&dir.join(LAST)) {
         return None;
@@ -442,7 +514,8 @@ fn use_last(site: &Site, shared: &Path, reason: &str, notice: &dyn Notice) -> Op
     if let Some(of_profile) = crate::rules::profile::rule_rows(site, &rows, &base) {
         rows = over(overlay(&of_profile, &base));
     }
-    note_once(site, shared, &dir, reason, notice);
+    let keeps = "the last rules that read correctly";
+    note_once(site, shared, &dir, (reason, keeps), notice);
     Some(Rules { rows })
 }
 
@@ -496,19 +569,47 @@ pub fn load_read_only(
     load_as(site, strictness, notice, false)
 }
 
+/// The rules in force beneath the shift's own file: the project's, the member settings and the
+/// profile. Used when a shift copies the settings it starts with.
+///
+/// # Errors
+/// As [`load`].
+pub fn load_without_own(
+    site: &Site,
+    strictness: Strictness,
+    notice: &dyn Notice,
+) -> Result<Rules, String> {
+    load_as_own(site, strictness, notice, false, false)
+}
+
 fn load_as(
     site: &Site,
     strictness: Strictness,
     notice: &dyn Notice,
     keep: bool,
 ) -> Result<Rules, String> {
+    load_as_own(site, strictness, notice, keep, true)
+}
+
+fn load_as_own(
+    site: &Site,
+    strictness: Strictness,
+    notice: &dyn Notice,
+    keep: bool,
+    own: bool,
+) -> Result<Rules, String> {
+    if own {
+        if let Some(rows) = crate::rules::freeze::in_force_rows(site, strictness, keep)? {
+            return Ok(Rules { rows });
+        }
+    }
     let Some(shared) = site.path("rules") else {
         return Err("missing".to_owned());
     };
     if !shared.holds_file() {
         return keep_or_fail(site, &shared, "missing".to_owned(), strictness, notice);
     }
-    let run = run_file(site, &shared);
+    let run = own.then(|| run_file(site, &shared)).flatten();
     let member = match member_file(site, &shared) {
         Ok(member) => member,
         Err(reason) => return keep_or_fail(site, &shared, reason, strictness, notice),
@@ -519,12 +620,12 @@ fn load_as(
     };
     let pattern_err = pattern_problem(&rows);
     let layers = [member.as_deref(), run.as_deref()];
-    let (rows, pattern_err) = match layered(site, rows, pattern_err, layers)
-        .and_then(|(all, err)| with_profile(site, all, err, layers))
-    {
-        Ok(layered) => layered,
-        Err(reason) => return keep_or_fail(site, &shared, reason, strictness, notice),
-    };
+    let layered = layered(site, rows, pattern_err, layers);
+    let (rows, pattern_err) =
+        match layered.and_then(|(all, err)| with_profile(site, all, err, layers)) {
+            Ok(layered) => layered,
+            Err(reason) => return keep_or_fail(site, &shared, reason, strictness, notice),
+        };
     if let Some(problem) = pattern_err {
         if strictness == Strictness::Strict {
             return Err(problem);

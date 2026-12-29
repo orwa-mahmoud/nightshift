@@ -115,6 +115,15 @@ impl Site {
             .map(|rel| self.state.root().join(rel))
     }
 
+    /// This site with `key` kept at `path` instead of where it is.
+    #[must_use]
+    pub fn with_moved(&self, key: &str, path: PathBuf) -> Self {
+        let mut site = self.clone();
+        site.moved.retain(|(k, _)| k != key);
+        site.moved.push((key.to_owned(), path));
+        site
+    }
+
     /// The lock over every record of the project, tried `tries` times; `None` while another process
     /// holds it.
     #[must_use]

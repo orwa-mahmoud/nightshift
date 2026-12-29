@@ -36,6 +36,8 @@ pub struct Query {
     pub shift: String,
     pub item: String,
     pub by: String,
+    /// `person` or `agent`; empty asks for either, and for a record that names neither.
+    pub decided_by: String,
     /// The first and last day parked, `YYYY-MM-DD`.
     pub parked_from: String,
     pub parked_to: String,

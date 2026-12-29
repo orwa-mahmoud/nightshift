@@ -16,7 +16,7 @@ A shift is finished when every item is done and the session clocked out. Its who
 
 ```text
 archive/night-work/
-├── README.md                the home page: the contract, every item with its receipt, and the pauses
+├── README.md                the home page: the contract, every item with its state and its receipt, and the pauses
 ├── contract.md              the contract as the shift ended
 ├── items/                   one file for each item, with its box
 ├── plan-record.md           who proposed, approved and started it
@@ -63,20 +63,26 @@ Each copy names the shift and the item it came from, and a reference with how it
 shift. A draft keeps every line of its item, what it waited for, and links to its receipt and evidence.
 Answered decisions, handled findings and notices are filed with the shift.
 
-In the app, the archived shift's page says where each went. An item that became a draft reads **Moved to
-Drafts** and links to the draft, one that was closed reads **Already done** or **Not needed**, and the count at
-the top names each kind apart from the done ones. A decision reads **Moved to the project's Decisions** and
-links to it there, where you answer it; once you have, the shift's page shows the answer.
+The archived shift's home page and the app say where each went. An item that became a draft reads
+**moved to drafts** on the home page and **Moved to Drafts** in the app, and the app links to the draft.
+One that was closed reads **already done** or **not needed** on the home page, and **Already done** or
+**Not needed** in the app. The count at the top of the app names each kind apart from the done ones. A
+decision reads **Moved to the project's Decisions** and links to it there, where you answer it; once you
+have, the shift's page shows the answer.
 
 A draft that came from an archived shift can turn out to be done already, or not needed. Choose **Already
 done** or **Not needed** in the draft's menu in the app, or run `ns draft already-done <id>` or
-`ns draft not-needed <id>`. The draft moves from the project into the shift's own `drafts/` folder, and the
-shift's item says how it was closed. **Drop** instead keeps a draft in the project, where you can put it back.
+`ns draft not-needed <id>`. The draft moves from the project into the shift's own `drafts/` folder, the
+shift's item says how it was closed, and the home page shows that. **Drop** instead keeps a draft in the project, where you can put it back.
 
 ## A paused shift stays
 
 A shift with an item still open, or stopped at its budget, is paused, and Archive leaves it exactly as it is:
 its whole folder stays, finished items included, and Start [resumes it](shift-lifecycle.md#pause-and-resume).
+An open item of a paused shift, or of a shift that never armed, can be marked already done without archiving: `ns tick --already-done <item>`
+writes that the owner marked it and when, and `ns tick --take-back <item>` takes that mark back until the
+shift is archived. When that was the last open item, the shift is finished and Archive asks nothing about it.
+The mark or take-back is refused when the home page or the shift log cannot be written.
 
 When you are done with it although its work is not, file it for good:
 
@@ -91,6 +97,14 @@ it was, and a line under it in the filed list says how it was closed and when.
 The app and Archive ask first. The app names each unfinished item, to move to Drafts or close as **Already
 done** or **Not needed**, and each open decision, to keep open in the project or answer right there. Nothing
 moves until each has a choice. While an agent, a subagent or the watchman works on the shift, nothing is filed.
+
+A paused shift, a finished shift, or a shift that never armed, that the owner does not want to keep can be deleted: `ns delete-shift --shift <name> --check`
+lists each worktree, its uncommitted files, each branch with whether it is merged and into which one or how
+many commits would be lost, and what stays. A branch is merged when its tip is in another local or
+remote-tracking branch. `ns delete-shift --shift <name> --name <name>` deletes it after
+the name is typed. Only a worktree, uncommitted work or branch named on the command goes. Uncommitted work named alone puts each listed tracked file back to HEAD, removes each listed untracked file, and leaves the worktree and its branch. `--shown-uncommitted` with `--shown-file` refuses the delete when those files are not the ones there now. It is refused while
+anyone works on the shift, when Git cannot say what deleting a branch would lose, and it never takes the
+owner's own checkout or its current branch.
 
 ## File a shift that still works
 

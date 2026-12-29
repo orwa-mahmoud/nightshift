@@ -27,6 +27,9 @@ second account of the agent. A paused shift whose plan names none goes on with t
 
 A started shift is written to the plan's record with the name of whoever started it (see ns person).
 
+This command never asks for a profile. A plan that names none starts with the project's settings,
+and Nightshift's own where the project says nothing. The app's Start asks when the plan has none.
+
 --settings selects a member's settings file, settings/<NAME>.json, for this shift alone: its
 values are laid over the team's rules.json, beneath the shift's own rules file, and reach every
 agent the shift starts.
@@ -80,6 +83,9 @@ command line. Anything after -- is passed to that background worker's CLI as wri
 its prompt, and wins over that spelling. With nothing after -- and neither flag, the command is
 unchanged but for the tool flags `agents.toolSelection` adds when it is on. A worker that exits
 at once is reported with the CLI's own message and the command to retry with.
+
+When Sign what I do is on, a start the person clicks or answers yes to in a chat is signed as them;
+ns sign-ask keeps the act the chat showed. A start the agent makes is signed by that agent.
 
 Prints one verdict per line, as the Start preflight does: `ok shift <name>` names the shift, then
 `ok`, `warn` or `refuse` lines for each step, each refusal followed by its `repair`.

@@ -16,6 +16,7 @@ mod computer_use;
 mod continuity_handoff;
 mod conversation;
 mod decide;
+pub(crate) mod delete_shift;
 mod doctor;
 mod draft;
 mod evidence;
@@ -45,6 +46,7 @@ mod plan_new;
 mod plan_room;
 mod plan_settings;
 mod preflight_needs;
+mod profile_review;
 mod projects;
 mod provision;
 mod punch_list;
@@ -68,10 +70,12 @@ mod schedule_tasks;
 mod see_off;
 mod send_message;
 mod set_rule;
+mod settle_stop;
 mod setup_project;
 pub mod share;
 mod shift_estimate;
 mod shift_policy;
+mod sign_ask;
 mod snag;
 mod start_agent;
 pub(crate) mod start_preflight;
@@ -83,6 +87,7 @@ pub mod stop_shift;
 mod templates;
 mod tick;
 mod time_states;
+mod untrack;
 mod wait_agents;
 mod work_mode;
 mod work_target;
@@ -189,6 +194,7 @@ const VERBS: &[(&str, Verb, &str)] = &[
     verb!("dispute", attest::run_dispute),
     verb!("keys", attest::run_keys),
     verb!("sign", attest::run_sign),
+    verb!("sign-ask", sign_ask::run),
     verb!("verify", attest::run_verify),
     verb!("catalog", catalog::run),
     verb!("catalog-index", catalog_index::run),
@@ -199,6 +205,7 @@ const VERBS: &[(&str, Verb, &str)] = &[
     verb!("conversation", conversation::run),
     verb!("ask-owner", ask_owner::run),
     verb!("decide", decide::run),
+    verb!("delete-shift", delete_shift::run),
     verb!("doctor", doctor::run),
     verb!("draft", draft::run),
     verb!("snag", snag::run),
@@ -225,6 +232,7 @@ const VERBS: &[(&str, Verb, &str)] = &[
     verb!("plan-settings", plan_settings::run),
     verb!("plan-write", plan_room::run_write),
     verb!("preflight-needs", preflight_needs::run),
+    verb!("profile-review", profile_review::run),
     verb!("projects", projects::run),
     verb!("provision", provision::run),
     verb!("provision-recover", provision::run_recover),
@@ -247,6 +255,7 @@ const VERBS: &[(&str, Verb, &str)] = &[
     verb!("room", room::run),
     verb!("send-message", send_message::run),
     verb!("share", share::run),
+    verb!("untrack", untrack::run),
     verb!("shift-estimate", shift_estimate::run),
     verb!("shift-policy", shift_policy::run),
     verb!("start-agent", start_agent::run),
@@ -269,6 +278,7 @@ const VERBS: &[(&str, Verb, &str)] = &[
     ("hook", crate::hooks::run, ""),
     ("link-workspace", link_workspace::run, ""),
     (crate::shift::leaving::VERB, see_off::run, ""),
+    (crate::shift::gate_usage::SETTLE_STOP, settle_stop::run, ""),
     ("version", version, ""),
     ("watchman", crate::watchman::run, ""),
     ("worker-done", worker_done::run, ""),
@@ -339,7 +349,7 @@ pub fn host_project() -> std::path::PathBuf {
         .unwrap_or_else(|| crate::system::env::current_dir().unwrap_or_default())
 }
 
-/// The exact change of an armed shift that `call`, one of the owner's two commands, asks for in
+/// The exact change of an armed shift that `call`, one of the owner's commands, asks for in
 /// `workspace`; `None` when it reaches no armed shift and needs no request.
 ///
 /// # Errors
@@ -348,20 +358,23 @@ pub fn owner_change(
     call: &[String],
     workspace: &std::path::Path,
 ) -> Result<Option<nightshift_domain::owner_request::Proposal>, String> {
-    use nightshift_domain::owner_request::{EXTEND, SET_RULE};
+    use nightshift_domain::owner_request::{EXTEND, PROFILE_REVIEW, SET_RULE};
     match call.split_first() {
         Some((verb, args)) if verb == EXTEND => extend::asked(args, workspace).map(Some),
         Some((verb, args)) if verb == SET_RULE => set_rule::asked(args, workspace),
+        Some((verb, args)) if verb == PROFILE_REVIEW => profile_review::asked(args, workspace),
         _ => Ok(None),
     }
 }
 
-/// Whether `call`, one of the owner's two commands, changes a plan that waits and nothing of a shift.
+/// Whether `call`, one of the owner's commands, changes a plan that waits and nothing of a shift.
 #[must_use]
 pub fn changes_a_plan(call: &[String]) -> bool {
-    use nightshift_domain::owner_request::SET_RULE;
-    call.split_first()
-        .is_some_and(|(verb, args)| verb == SET_RULE && set_rule::of_a_plan(args))
+    use nightshift_domain::owner_request::{PROFILE_REVIEW, SET_RULE};
+    call.split_first().is_some_and(|(verb, args)| {
+        (verb == SET_RULE && set_rule::of_a_plan(args))
+            || (verb == PROFILE_REVIEW && profile_review::of_a_plan(args))
+    })
 }
 
 /// The changes a call of `ns ask-owner` with `args` asks for, each as the call of `ns set-rule` that

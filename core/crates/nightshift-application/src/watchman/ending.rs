@@ -99,7 +99,9 @@ pub(super) fn end_shift(site: &Site, host: &str, who: &str, why: &str, how: &str
     let total = open + ticked;
     if why == "ticked" {
         // Whether the list moved only decides the shift-log line the note writes itself.
-        let _ = list_history::note(site);
+        if let Err(why) = list_history::note(site) {
+            log(&format!("the punch list was not noted: {why}"));
+        }
         match evidence::park_unreadable(site) {
             Ok(note) if !note.is_empty() => log(&note),
             Ok(_) => {}

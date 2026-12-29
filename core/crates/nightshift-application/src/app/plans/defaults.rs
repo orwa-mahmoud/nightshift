@@ -35,7 +35,8 @@ pub fn agent_defaults(project: &Path) -> Result<AgentDefaults, PlansError> {
 }
 
 /// The profiles a new plan can choose, each with the plan contract and plan item template it picks,
-/// the project's marked as in use (the recommended one when the project chooses none).
+/// the skills and plan-room answers it holds, whether it holds anything for the plan, and the
+/// project's marked as in use (the recommended one when the project chooses none).
 fn profile_offers(site: &Site) -> Vec<Value> {
     use crate::rules::catalog::{PLAN_CONTRACTS, PLAN_ITEMS};
     use crate::rules::profile;
@@ -50,12 +51,27 @@ fn profile_offers(site: &Site) -> Vec<Value> {
                 eprintln!("ns ui: the profile {} could not be read: {why}", entry.key);
                 nightshift_domain::profile::Profile::default()
             });
+            let own = profile::read(site, &entry.key).map_or_else(
+                |why| {
+                    eprintln!("ns ui: the profile {} could not be read: {why}", entry.key);
+                    nightshift_domain::profile::Profile::default()
+                },
+                |(_, own)| own,
+            );
             serde_json::json!({
                 "key": entry.key,
                 "title": entry.title,
                 "inUse": entry.key == in_use,
                 "contract": picked.pick(PLAN_CONTRACTS),
                 "itemTemplate": picked.pick(PLAN_ITEMS),
+                "skills": own
+                    .skills_on()
+                    .map(nightshift_domain::skill::SkillRef::to_json)
+                    .collect::<Vec<_>>(),
+                "brainstorming": own.brainstorming,
+                "evidence": own.evidence.as_ref().map(|e| e.words.as_str()),
+                "review": own.review.as_ref().map(|r| r.words.as_str()),
+                "forPlan": own.for_plan(),
             })
         })
         .collect()

@@ -995,18 +995,17 @@ fn a_revived_codex_worker_is_handed_the_switches_of_its_launch_and_keeps_its_she
     keeps_its_shell(&fresh);
 }
 
-/// Takes `tool` out of the claude list of `f`'s rules, the template's.
+/// Gives `f`'s shift the claude list of the template without `tool`.
 #[cfg(unix)]
 fn leave_out_of_the_claude_list(f: &Fixture, tool: &str) {
-    let rules = f.project.join(".nightshift/rules.json");
-    let text = std::fs::read_to_string(&rules).expect("the rules");
-    let listed = format!("\"{tool}\",");
-    assert_eq!(
-        text.matches(&listed).count(),
-        1,
-        "the template lists {tool}"
-    );
-    std::fs::write(&rules, text.replace(&listed, "")).expect("left out");
+    let listed: Vec<&str> = CLAUDE_TOOLS
+        .trim_start_matches("--tools=")
+        .split(',')
+        .collect();
+    assert!(listed.contains(&tool), "the template lists {tool}");
+    let rest: Vec<&str> = listed.into_iter().filter(|name| *name != tool).collect();
+    let at = ["agents", "toolSelection", "claude", "tools"];
+    crate::support::shift_rule(f, "night", &at, rest.into());
 }
 
 /// A Claude Code worker the watchman revives under a list that leaves out a tool it cannot run

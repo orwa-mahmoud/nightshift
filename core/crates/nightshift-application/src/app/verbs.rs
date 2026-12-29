@@ -16,13 +16,14 @@ use crate::dispatch::ARGS_ON_INPUT;
 const VERB_TIMEOUT: Duration = Duration::from_secs(60);
 /// The verbs whose time grows with the project: a start runs its checks and makes its worktree, and
 /// the others move, copy or delete its records and worktrees.
-const LONG_VERBS: [&str; 6] = [
+const LONG_VERBS: [&str; 7] = [
     "start-shift",
     crate::verbs::archive_receipts::VERB,
     "clean",
     "migrate-state",
     "release-worktrees",
     "retain-history",
+    crate::verbs::delete_shift::VERB,
 ];
 /// How long one of [`LONG_VERBS`] may run: stopped part way, it leaves its work half done.
 const LONG_VERB_TIMEOUT: Duration = Duration::from_hours(1);
@@ -220,8 +221,21 @@ pub fn run_accepted_for(
     env: &[(String, String)],
     accept: impl Fn(i32) -> bool,
 ) -> Result<String, VerbError> {
-    let ran = launch(&plugin::found_for(host)?, Some(host), project, args, env)?;
+    let ran = ran_for(host, project, args, env)?;
     accepted(project, args, ran, accept)
+}
+
+/// [`run`] for `host`, through the copy that serves it, answering whatever the verb printed.
+///
+/// # Errors
+/// No plugin copy that serves the host is installed, or the verb could not start or ran past its time.
+pub fn ran_for(
+    host: &str,
+    project: &Path,
+    args: &[String],
+    env: &[(String, String)],
+) -> Result<Ran, VerbError> {
+    launch(&plugin::found_for(host)?, Some(host), project, args, env)
 }
 
 /// [`run_accepted`] on `shift`, through the copy that serves the host it runs on. A
@@ -246,8 +260,28 @@ pub fn run_accepted_on(
     }
 }
 
+/// [`run_accepted_on`] with `env` added, answering whatever the verb printed.
+///
+/// # Errors
+/// As [`run_accepted_on`].
+pub fn ran_on(
+    shift: &str,
+    project: &Path,
+    args: &[String],
+    env: &[(String, String)],
+) -> Result<Ran, VerbError> {
+    let served = crate::project::site::Site::open(project, None)
+        .ok()
+        .and_then(|site| crate::shift::shift_records::recorded_host(&site.for_shift(shift)))
+        .filter(|host| matches!(plugin::runtime_for(host), Runtime::Usable(copy) if copy.unsupported().is_none()));
+    match served {
+        Some(host) => ran_for(&host, project, args, env),
+        None => run(project, args, env),
+    }
+}
+
 /// A verb's output when `accept` takes its exit code, else its refusal, logged.
-fn accepted(
+pub(crate) fn accepted(
     project: &Path,
     args: &[String],
     ran: Ran,

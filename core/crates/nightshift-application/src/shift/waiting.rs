@@ -74,7 +74,7 @@ pub fn only_for(site: &Site, which: Agents) -> Option<Waiting> {
     let shift = site.selected_shift().unwrap_or_default();
     let open: Vec<Open> = nightshift_domain::shift_records::items(Some(&list))
         .into_iter()
-        .filter(|item| item.state == ItemState::Open)
+        .filter(|item| item.stands(ItemState::Open))
         .map(|item| Open {
             number: item.number,
             at_work: worked.contains(&item.id)

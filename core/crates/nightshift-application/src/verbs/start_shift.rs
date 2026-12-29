@@ -15,6 +15,7 @@ use crate::system::fs::OnDisk as _;
 use crate::system::process::{Command, Run as _, Stdio};
 use std::path::{Path, PathBuf};
 
+use crate::attestation;
 use crate::crew::cast;
 use crate::host::hosts;
 use crate::planning::plan_choice;
@@ -32,6 +33,7 @@ use crate::shift::deadline::Ask;
 use crate::shift::shift_branch;
 use crate::shift::shifts;
 use nightshift_domain::assignment_places::Place;
+use nightshift_domain::attestation::{Role, PLAN_STARTED};
 use nightshift_domain::naming::slug;
 use nightshift_domain::person::Actor;
 use nightshift_domain::punch::count_boxes;
@@ -330,9 +332,9 @@ impl Run<'_> {
 
     /// The plan's record, which moved with it, names who started this shift and from which
     /// revision. A record an earlier layout staged outside the plan's folder joins it first.
-    fn record_start(&self) {
+    fn record_start(&self) -> Result<(), u8> {
         if self.start_recorded() {
-            return;
+            return Ok(());
         }
         let who = person::acting(&self.site, "").unwrap_or_else(|nameless| {
             if nameless != Nameless::Nobody {
@@ -350,7 +352,7 @@ impl Run<'_> {
                     self.site.name("shift-plan-record")
                 ));
                 let Some(record) = self.site.path("shift-plan-record") else {
-                    return;
+                    return Ok(());
                 };
                 record
             }
@@ -359,11 +361,38 @@ impl Run<'_> {
         if plan_record::append(&record, &self.snapshot, plan_record::STARTED, &who, &extras).is_ok()
         {
             ok(&format!("record started by {who}"));
+            self.sign_start()
         } else {
             warn(&format!(
                 "record the start could not be written to {}",
                 super::shown(&self.site, &record)
             ));
+            Ok(())
+        }
+    }
+
+    /// Sign the start that was just recorded. A signature that cannot be made is a warning beside
+    /// it, except when the rules require the person's own.
+    fn sign_start(&self) -> Result<(), u8> {
+        let req = attestation::request(
+            PLAN_STARTED,
+            &format!("plan:{}", self.key),
+            "started",
+            Role::Executed,
+        );
+        let did = attestation::did_of_call(&self.site, &req, false);
+        match attestation::after_verb(&self.site, did, req) {
+            Ok(done) => {
+                attestation::tell(&done);
+                if let Some(w) = done.warning {
+                    warn(&w);
+                }
+                Ok(())
+            }
+            Err(why) => Err(super::refuse(
+                &why,
+                Some("the start is saved; sign it with your own key, then run ns verify"),
+            )),
         }
     }
 }
@@ -453,6 +482,21 @@ fn start(o: &Opts, agent: Option<&ChosenAgent>) -> Result<(), u8> {
             }
         }
     };
+    if !plan_record::start_recorded(&site.for_shift(&run), &run) {
+        let req = attestation::request(
+            PLAN_STARTED,
+            &format!("plan:{key}"),
+            "started",
+            Role::Executed,
+        );
+        let did = attestation::did_of_call(&site, &req, false);
+        if let Err(why) = attestation::before_verb(&site, &did, PLAN_STARTED) {
+            return Err(super::refuse(
+                &why,
+                Some("click it in the app, confirm it in a terminal, or answer yes in the chat"),
+            ));
+        }
+    }
     let site = site.for_shift(&run);
     ok(&format!("shift {run}"));
     let r = Run {
@@ -479,7 +523,7 @@ fn start(o: &Opts, agent: Option<&ChosenAgent>) -> Result<(), u8> {
     lasts(&r, until)?;
     phases(&r, until)?;
     if !o.background {
-        r.record_start();
+        r.record_start()?;
         if let Some(ask) = shift_branch::ask(&r.site, "ns") {
             ok(&format!("branch-name {ask}"));
         }

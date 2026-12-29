@@ -4,13 +4,14 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use crate::crew::{agents, resources};
 use crate::host::turn;
 use crate::project::site::Site;
+use crate::shift::control;
 use crate::shift::fence::{self, Occupant};
-use crate::shift::{control, leaving};
+use crate::shift::leaving::{self, LOOKS_EVERY, TURN_ENDS_WITHIN};
 use crate::system::clock;
 use crate::system::fs::OnDisk as _;
 use crate::system::lock::{PidLock, LONG_WAIT};
@@ -18,11 +19,6 @@ use nightshift_domain::agent_line;
 
 /// Since when each agent told to stop runs no command.
 type Idle = BTreeMap<String, Instant>;
-
-/// How often the one who sees agents off looks, and how long an agent whose command is over may take
-/// to end its turn.
-const LOOKS_EVERY: Duration = Duration::from_secs(1);
-const TURN_ENDS_WITHIN: Duration = Duration::from_secs(120);
 
 /// Wait until everyone Nightshift started for the shift `site` selects has left. An agent told to
 /// stop is ended once no command of it runs and its turn did not end by itself.

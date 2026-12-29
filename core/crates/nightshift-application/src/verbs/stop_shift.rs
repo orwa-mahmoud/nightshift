@@ -3,7 +3,6 @@
 
 use super::plan_room::fail;
 use super::plan_room::value;
-use crate::system::fs;
 use crate::system::fs::OnDisk as _;
 use std::path::Path;
 
@@ -22,7 +21,6 @@ use crate::shift::punch_file;
 use crate::shift::shift_history;
 use crate::shift::shift_log;
 use crate::shift::shift_records;
-use crate::system::lock;
 use crate::system::process;
 use crate::watchman::WAIT_LOOK;
 use nightshift_domain::agent_line;
@@ -67,7 +65,7 @@ fn stopped_line(name: &str, reason: &str) -> String {
     }
 }
 
-/// Put the shift's pause on record, settle its accounting, and let go of its session.
+/// Put the shift's pause on record, start settling its figures, and let go of its session.
 fn leave_work(site: &Site, reason: &str, at: i64) {
     // A shift that has ended or is paused already left its work earlier, not now.
     let over = site
@@ -78,7 +76,7 @@ fn leave_work(site: &Site, reason: &str, at: i64) {
             eprintln!("ns: the pause was not recorded: {e}");
         }
     }
-    settle_accounting(site, at);
+    gate_usage::start_settle(site, at);
     if let Some(session) = site.path("session") {
         if let Err(e) = crate::system::write::drop_path(&session) {
             eprintln!("ns: could not remove {}: {e}", session.display());
@@ -185,34 +183,6 @@ fn stop(
     print!("{agents}");
     println!("deadline preserved");
     (rc, Some((r, site)))
-}
-
-/// Close the item being worked: read back what no hook recorded, then the open span.
-fn settle_accounting(site: &Site, at: i64) {
-    let Some(dir) = usage::dir(site) else { return };
-    if fs::metadata(dir.join(nightshift_domain::layout::MARKS_FILE)).map_or(true, |m| m.len() == 0)
-    {
-        return;
-    }
-    let Some(held) = site
-        .path("lock")
-        .and_then(|l| lock::PidLock::acquire(&l, 10))
-    else {
-        shift_log::note(site, "stopped by owner with the item accounting lock busy");
-        return;
-    };
-    if gate_usage::rebuild_unhooked(site).is_err() {
-        shift_log::note(
-            site,
-            "usage: items worked without hooks could not be read back from the session transcript",
-        );
-    }
-    if usage::active(site).is_some()
-        && (gate_usage::sync(site, &[]).is_err() || gate_usage::flush(site, Some(at)).is_err())
-    {
-        shift_log::note(site, "stopped by owner with item accounting still pending");
-    }
-    drop(held);
 }
 
 /// When what is stopped is an agent, end its recorded worker: once its command has finished, or at
@@ -406,6 +376,11 @@ fn reset(project: &Path, run: Option<String>) -> (u8, Option<Site>) {
     let Some((_, site)) = done.filter(|_| rc == 0 || rc == 2) else {
         return (rc, None);
     };
+    // Reset drops the runtime the settle still reads, so it waits and finishes the figures first.
+    gate_usage::wait_until_settled(&site);
+    if usage::active(&site).is_some() {
+        gate_usage::settle_after_stop(&site, crate::system::clock::epoch_now());
+    }
     control::drop_runtime_markers(&site);
     let agent = site.parent_shift().is_some();
     for key in ["stop", "deadline", "watch-reason", "shift-policy"] {

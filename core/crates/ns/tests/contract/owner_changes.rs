@@ -1899,3 +1899,86 @@ fn a_person_changes_how_they_are_asked_in_the_app() {
         "one click is one change"
     );
 }
+
+#[test]
+fn a_secret_pattern_that_cannot_be_read_is_refused_and_named() {
+    let f = Fixture::new("secret-pattern");
+    f.file("state-version", "5\n");
+    f.file("rules.json", "{}\n");
+    for name in ["alsoTakeOutSecrets", "neverTakeOutSecrets"] {
+        let refused =
+            run(&f, &["set-rule", name, "ACME-[0-9", "--scope", "project"]).expect_err("broken");
+        assert!(refused.contains("ACME-[0-9"), "{name}: {refused}");
+        assert!(refused.contains(name), "{name}: {refused}");
+        let kept = crate::support::read_record(f.project.join(".nightshift/rules.json"))
+            .expect("the rules read");
+        assert!(!kept.contains("ACME-[0-9"), "{kept}");
+    }
+}
+
+fn snapshot_night(f: &Fixture) {
+    let hook = command(
+        f,
+        &["start-preflight", "--phase", "snapshot"],
+        &[("NIGHTSHIFT_SHIFT", "night")],
+    );
+    let (out, err, code) = execute(hook, Some(b""));
+    assert_eq!(code, 0, "snapshot: {out}{err}");
+}
+
+fn table_of(f: &Fixture, shift: &str) -> String {
+    let hook = command(
+        f,
+        &["shift-policy", "resolve", "--table"],
+        &[("NIGHTSHIFT_SHIFT", shift)],
+    );
+    let (out, err, code) = execute(hook, Some(b""));
+    assert_eq!(code, 0, "table: {out}{err}");
+    out
+}
+
+/// A shift with no freeze still follows a project stallMax. A shift that copied its settings
+/// keeps them; `--scope shift` still changes that shift. A new project ban still reaches it.
+#[test]
+fn a_project_stall_does_not_reach_a_shift_that_copied_its_settings() {
+    let (f, _) = project();
+    f.file(
+        "rules.json",
+        r#"{"elevation": {"daemons": {"policy": "deny"}, "sudo": {"policy": "deny"}}, "forbiddenCommands": "", "stallMax": 3}"#,
+    );
+    assert!(
+        table_of(&f, "night").contains("stallMax=3 "),
+        "a shift with no freeze still follows the project: {}",
+        table_of(&f, "night")
+    );
+
+    snapshot_night(&f);
+    assert!(
+        path(&f, "shifts/night/runtime/settings-in-force.json").is_file(),
+        "snapshot copies the settings"
+    );
+    f.file(
+        "rules.json",
+        r#"{"elevation": {"daemons": {"policy": "deny"}, "sudo": {"policy": "deny"}}, "forbiddenCommands": "", "stallMax": 4}"#,
+    );
+    assert!(
+        table_of(&f, "night").contains("stallMax=3 "),
+        "the frozen shift keeps its stall: {}",
+        table_of(&f, "night")
+    );
+
+    owner_says(&f, COORDINATOR, "set stallMax to 5 for this shift");
+    agent_runs(
+        &f,
+        COORDINATOR,
+        &[
+            "set-rule", "stallMax", "5", "--scope", "shift", "--shift", "night",
+        ],
+    )
+    .expect("the shift's own stall");
+    assert!(
+        table_of(&f, "night").contains("stallMax=5 "),
+        "{}",
+        table_of(&f, "night")
+    );
+}

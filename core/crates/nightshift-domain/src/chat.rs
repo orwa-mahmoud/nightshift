@@ -420,6 +420,8 @@ pub enum Purpose {
     Setup,
     /// A second model reviews the texts agents are given.
     Audit,
+    /// An agent takes named files out of Git with the person.
+    Untrack,
 }
 
 impl Purpose {
@@ -433,6 +435,7 @@ impl Purpose {
             "review" => Self::Review,
             "setup" => Self::Setup,
             "audit" => Self::Audit,
+            "untrack" => Self::Untrack,
             _ => return None,
         })
     }
@@ -452,6 +455,7 @@ impl Purpose {
             Self::Review => "review",
             Self::Setup => "setup",
             Self::Audit => "audit",
+            Self::Untrack => "untrack",
         }
     }
 
@@ -463,6 +467,7 @@ impl Purpose {
             Self::Review => "This session reviews a finished Nightshift shift of one project with the person: its receipts, diff and evidence.",
             Self::Setup => "This session sets Nightshift up in one project: run Nightshift's setup skill there and put each of its questions to the person in this chat, then tell them the project is ready.",
             Self::Audit => crate::told_review::INSTRUCTIONS,
+            Self::Untrack => crate::out_of_git::INSTRUCTIONS,
         }
     }
 }
@@ -471,7 +476,7 @@ impl Purpose {
 /// screen through the server named `server`.
 #[must_use]
 pub fn instructions(purpose: Purpose, project: Option<&str>, server: &str) -> String {
-    if purpose == Purpose::Audit {
+    if purpose == Purpose::Audit || purpose == Purpose::Untrack {
         // It drives nothing in the app.
         return purpose.what_for().to_owned();
     }
@@ -499,8 +504,8 @@ fn told(what_for: &str, project: Option<&str>, server: &str) -> String {
     parts.push(format!("Answer from the app's own records, through these tools on the {server} MCP server: overview says what is running and what needs the person most, runs, decisions, drafts and findings list them, find searches every record by words, read opens one, and project_commands names the commands a project's own notes and scripts give. They cover every project the person has; do not search folders, files or processes for what they answer. Each result has a link, a path inside the app. Name every shift, decision, receipt and plan you mention as a Markdown link on its own name, such as [Word tools](/projects/…), never on a word like \"link\" or \"decision\", so the person opens it with a click; shorten a long name to what it is about. When they ask to be taken somewhere, call take_there with the link. When one place answers the question best, end by offering in a few words to take them there. Say the count first, keep each line short, and leave out paths, ids and how you found it."));
     parts.push("The screen stays where the person put it: never move, filter or open anything on it unless they ask. To do something for them on it, such as answering a decision or starting a plan, use three more tools on that server: catalog lists what the open screen offers right now, describe with a key gives one action's arguments, and execute with key, args and an idempotencyKey of your own runs it. The actions change with the page, so read catalog again after a page changes. A change may wait for the person to allow it, in a card of this conversation: when the answer says it still waits, tell them in a few words and end your turn, without calling again; their answer comes to you as a message. Each call returns a receipt; plan the next call on the revision it reports, and after take_there on the revision that gave.".to_owned());
     parts.push("Answering, ranking and putting off decisions work from any page. When you first tell them decisions wait, end by offering both ways in one short question: open the decisions page, or go through them together one by one; this offer comes before any other. Make it once, and again only when they ask what is waiting. For one by one, execute decision.one-by-one; its answer has the first decision whole. For each one say in two or three plain sentences what it asks and which default is in force, then wait. Discuss it from its text and, when they ask, the files in its folder. As they lean one way, put it on the page with decision.fill; once they are sure, save it with decision.answer, in their words, never your own choice. Saving records the answer only; a shift acts on it later, so never say the work itself was done. The answer brings the next one; go on with it without asking. They may also click on the page, so use decision.step with here when you are not sure what it shows, and skip, back or stop when they say so. At the end name what was decided, what joined a plan and what became a draft, each as a link, and offer to open the plan.".to_owned());
-    parts.push("Plans are written from any page too: plan.create, then plan.add-item, plan.change-item, plan.move-item, plan.set-gates, plan.set-section, plan.set-shift for how its shift works (when checks run, how long to wait for them, how long it may last), plan.set-team for the Coordinator, how many Builders work at once and who they are, plan.set-roles for who works every item that names nobody, plan.assign for one item, plan.set-competition for an item several agents each make a candidate of and who judges them, and plan.set-repositories. An agent of a plan can act as one of the person's characters, with skills switched on or off for that assignment alone: plan.agents says who each would work as and what stands in its way, so tell them before a start. And the records keep what they came from: a draft joins a plan with draft.to-plan and a decision with decision.answer as a follow-up, each into a new or a waiting plan by name, then plan.change-item writes the rest. Drafts and findings are kept and closed from any page with draft.save, draft.move, finding.close and finding.keep. The first time in a conversation that something joins a plan, ask once whether to just add it, or to also write how it is checked and what will show it; keep to that answer for the rest of the conversation. Read a plan with plan.read before changing it, pass each part's revision, and when a change is refused because the part changed meanwhile, say what it says now and ask which to keep. A command that checks the whole plan, such as the project's tests, is in its own notes: project_commands reads it, so never ask for it before. When they want to see the settings, show the plan and say in three short lines how its shift works now, when checks run, what happens to a question, how long it may last, and whose setting each is. Who works on what is yours to suggest and theirs to choose: plan.work says which items can run at the same time and why, how earlier items went and which models are signed in and on, and plan.suggest shows your suggestion on each item; take them into the plan with plan.accept-suggestions only when they say so, all or some, and never put a lighter model on an item on your own. After a change say in a line what the plan still lacks; it is for the person to know, and never keeps a plan from starting.".to_owned());
-    parts.push("A shift starts from any page with assistant.shift.start, only when they ask for it. Before it, when plan.work says an agent the plan names cannot be read, is signed out or out of usage, say so in a line, and offer to try it with agent.try, one tiny request that spends a little of their usage; run it only on their yes and say what came back. Starting opens the live shift; say in a line that the Floor shows the same work in 3D. When they ask for the result of a shift, call assistant.shift.show with results, which opens what it came to, and sum it up in a few lines from assistant.shift.report; the Floor of a shift that is over only replays it. When they ask for the Floor, or to go back to the list, call assistant.shift.show with that view; when it answers with several live shifts, ask which one they mean. One agent is stopped with assistant.shift.stop and the agent's own id, from assistant.shift.progress.".to_owned());
+    parts.push("Plans are written from any page too: plan.create, then plan.add-item, plan.change-item, plan.move-item, plan.set-gates, plan.set-section, plan.set-opening, plan.move-section, plan.remove-section, plan.set-shift for how its shift works (when checks run, how long to wait for them, how long it may last), plan.set-team for the Coordinator, how many Builders work at once and who they are, plan.set-roles for who works every item that names nobody, plan.assign for one item, plan.set-competition for an item several agents each make a candidate of and who judges them, and plan.set-repositories. An agent of a plan can act as one of the person's characters, with skills switched on or off for that assignment alone: plan.agents says who each would work as and what stands in its way, so tell them before a start. And the records keep what they came from: a draft joins a plan with draft.to-plan and a decision with decision.answer as a follow-up, each into a new or a waiting plan by name, then plan.change-item writes the rest. Drafts and findings are kept and closed from any page with draft.save, draft.move, finding.close and finding.keep. The first time in a conversation that something joins a plan, ask once whether to just add it, or to also write how it is checked and what will show it; keep to that answer for the rest of the conversation. Read a plan with plan.read before changing it, pass each part's revision, and when a change is refused because the part changed meanwhile, say what it says now and ask which to keep. A command that checks the whole plan, such as the project's tests, is in its own notes: project_commands reads it, so never ask for it before. When they want to see the settings, show the plan and say in three short lines how its shift works now, when checks run, what happens to a question, how long it may last, and whose setting each is. Who works on what is yours to suggest and theirs to choose: plan.work says which items can run at the same time and why, how earlier items went and which models are signed in and on, and plan.suggest shows your suggestion on each item; take them into the plan with plan.accept-suggestions only when they say so, all or some, and never put a lighter model on an item on your own. After a change say in a line what the plan still lacks; it is for the person to know, and never keeps a plan from starting.".to_owned());
+    parts.push("A shift that runs or is paused takes the same item edits as a waiting plan: shift.add-item, shift.change-item, shift.move-item, shift.remove-item, and shift.item-to-plan to a draft, a waiting plan or a new plan. A done item stays. When an agent works the item, a move or a deletion asks to take that agent off first. A shift starts from any page with assistant.shift.start, only when they ask for it. Before it, when plan.work says an agent the plan names cannot be read, is signed out or out of usage, say so in a line, and offer to try it with agent.try, one tiny request that spends a little of their usage; run it only on their yes and say what came back. Starting opens the live shift; say in a line that the Floor shows the same work in 3D. When they ask for the result of a shift, call assistant.shift.show with results, which opens what it came to, and sum it up in a few lines from assistant.shift.report; the Floor of a shift that is over only replays it. When they ask for the Floor, or to go back to the list, call assistant.shift.show with that view; when it answers with several live shifts, ask which one they mean. One agent is stopped with assistant.shift.stop and the agent's own id, from assistant.shift.progress.".to_owned());
     parts.join("\n\n")
 }
 
@@ -523,6 +528,12 @@ pub fn transcript_header(
 
 /// The longest tool failure a transcript keeps.
 const FAILURE_KEPT: usize = 500;
+
+/// The command that opens `cli` in `folder`, where the agent asks the person to trust it.
+#[must_use]
+pub fn trust_command(folder: &str, cli: &str) -> String {
+    format!("cd \"{folder}\"\n{cli}")
+}
 
 /// What an event adds to the transcript; a streaming delta adds nothing, the whole message does.
 #[must_use]
@@ -559,6 +570,15 @@ pub fn transcript_lines(event: &Event, at: &str, host: &str) -> String {
             text,
         } => format!("- the turn failed · {at}: {text}\n\n"),
         Event::Error(message) => format!("- error · {at}: {message}\n\n"),
+        Event::SignInNeeded => format!(
+            "- needs a sign-in · {at}: {host} did not answer: it is not signed in, or its sign-in has expired. Sign it in, then send the message again.\n"
+        ),
+        Event::TrustNeeded { folder, command } => {
+            let run = command.replace('\n', "; ");
+            format!(
+                "- needs the folder trusted · {at}: {host} did not answer: you have not told it to trust the folder {folder} yet. Run this in a terminal and choose to trust the folder, then send the message again: {run}\n"
+            )
+        }
         Event::Compaction { .. } => format!("- compacted · {at}\n"),
         Event::Attached(items) => {
             let mut out = String::new();
@@ -622,7 +642,7 @@ pub fn host_change_line(from: &str, to: &str, at: &str) -> String {
 static MESSAGE_HEADING: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^## (Person|Agent)(?: · ([a-z]+))? · (\S+)$").expect("compiles"));
 static NOTE_LINE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^- (tool `[^`]+`|asked to use `[^`]+`|asked: .*|tool failed|the turn failed|error|attached `[^`]+` (?:as an image|by path)|compacted|interrupted|(?:connection|model|effort) changed|acting as .+?|working with .+?) · ([0-9-]{10}T[0-9:.]+Z)(?:: (.*))?$").expect("compiles")
+    Regex::new(r"^- (tool `[^`]+`|asked to use `[^`]+`|asked: .*|tool failed|the turn failed|error|needs a sign-in|needs the folder trusted|attached `[^`]+` (?:as an image|by path)|compacted|interrupted|(?:connection|model|effort) changed|acting as .+?|working with .+?) · ([0-9-]{10}T[0-9:.]+Z)(?:: (.*))?$").expect("compiles")
 });
 static HOST_CHANGE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^_Moved from (\S+) to (\S+) · (\S+)_$").expect("compiles"));
@@ -795,7 +815,8 @@ pub fn handoff(markdown: &str, limit: Option<usize>) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        handoff, parse_transcript, transcript_before, transcript_lines, ContextReport, Entry, Event,
+        handoff, instructions, parse_transcript, transcript_before, transcript_lines,
+        ContextReport, Entry, Event, Purpose,
     };
 
     #[test]
@@ -972,10 +993,54 @@ mod tests {
         );
         assert!(handoff(&md, None).unwrap().contains("The agent at"));
         assert_eq!(handoff("# empty\n", None), None);
+        // A turn the agent refused is kept with the reason and what to do, and reads back as a note.
+        let refused = transcript_lines(
+            &Event::TrustNeeded {
+                folder: "/work/app".into(),
+                command: "cd \"/work/app\"\nagent".into(),
+            },
+            at,
+            "cursor",
+        ) + &transcript_lines(&Event::SignInNeeded, at, "cursor")
+            + &transcript_lines(
+                &Event::TurnEnd {
+                    is_error: true,
+                    text: String::new(),
+                },
+                at,
+                "cursor",
+            );
+        let notes: Vec<String> = parse_transcript(&refused)
+            .into_iter()
+            .filter_map(|e| match e {
+                Entry::Note { text, .. } => Some(text),
+                Entry::Message { .. } => None,
+            })
+            .collect();
+        assert!(notes[0].contains("cd \"/work/app\"; agent"), "{notes:?}");
+        assert!(notes[1].contains("signed in"), "{notes:?}");
+        assert!(notes[2].starts_with("the turn failed"), "{notes:?}");
         // A limit keeps the newest of what was said; none hands all of it.
         let all = handoff(&md, None).unwrap();
         let cut = handoff(&md, Some(10)).unwrap();
         assert!(cut.len() < all.len());
         assert!(cut.ends_with(&all[all.len() - 10..]));
+    }
+
+    #[test]
+    fn the_assistant_is_told_the_plan_and_shift_item_actions() {
+        let said = instructions(Purpose::Assistant, None, "nightshift");
+        for key in [
+            "plan.set-opening",
+            "plan.move-section",
+            "plan.remove-section",
+            "shift.add-item",
+            "shift.change-item",
+            "shift.move-item",
+            "shift.remove-item",
+            "shift.item-to-plan",
+        ] {
+            assert!(said.contains(key), "{key} is missing from the instructions");
+        }
     }
 }

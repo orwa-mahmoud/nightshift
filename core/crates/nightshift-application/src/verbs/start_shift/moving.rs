@@ -19,7 +19,7 @@ use crate::system::clock;
 use crate::system::lock::{PidLock, SHORT_WAIT};
 use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::layout::SHIFTS_FOLDER;
-use nightshift_domain::punch::{shift_name, ItemState};
+use nightshift_domain::punch::shift_name;
 
 use super::offer::may_move;
 use super::{ok, warn, Opts, Run};
@@ -61,7 +61,7 @@ fn repositories_named(site: &Site, list: &str) -> Result<(), u8> {
     let wrong: Vec<String> = nightshift_domain::plan_records::plan("", list, None)
         .items
         .iter()
-        .filter(|i| i.state == ItemState::Open)
+        .filter(|i| i.is_open_work())
         .filter_map(|i| {
             let why = nightshift_domain::repositories::scope(&i.body, &chosen).err()?;
             Some(format!("item {}: {why}", i.number))
@@ -179,7 +179,8 @@ pub(super) fn begin(
     };
     if !nightshift_domain::punch::items(&snapshot)
         .iter()
-        .any(|item| item.state == ItemState::Open)
+        .enumerate()
+        .any(|(nth, item)| nightshift_domain::punch::item_is_open_work(&snapshot, nth, item))
     {
         return Err(crate::verbs::refuse(
             &format!(

@@ -17,7 +17,9 @@ fn record_start(site: &Site, v: &mut Verdicts) {
     if let Err(e) = file_map::start(site) {
         eprintln!("start-preflight: the file map's first commit was not recorded: {e}");
     }
-    let _moved = list_history::note(site);
+    if let Err(why) = list_history::note(site) {
+        eprintln!("start-preflight: the punch list was not noted: {why}");
+    }
 }
 
 /// Run the phase. Returns the exit status.
@@ -26,6 +28,7 @@ pub fn run(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
     if policy.is_named() {
         v.ok("snapshot composed - this shift keeps the policy it was composed with");
         if !o.dry_run {
+            freeze_settings(site, v);
             record_start(site, v);
         }
         return 0;
@@ -45,9 +48,19 @@ pub fn run(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
     match policy_write::start_snapshot(site) {
         Ok(id) => {
             v.ok(&format!("snapshot start-defaults recorded for shift {id}"));
+            freeze_settings(site, v);
             record_start(site, v);
         }
         Err(_) => v.warn("snapshot none recorded - the gate cannot hold this shift to the list it armed with; Start again, or compose it through Hunt"),
     }
     0
+}
+
+/// Copy every setting in force into the shift, once, on the first start.
+fn freeze_settings(site: &Site, v: &mut Verdicts) {
+    if let Err(why) = crate::rules::freeze::write_at_start(site) {
+        v.warn(&format!(
+            "settings in force none recorded - {why}; Start again"
+        ));
+    }
 }

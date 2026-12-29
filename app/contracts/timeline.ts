@@ -11,6 +11,10 @@ export const TIMELINE_KINDS = {
   start: "start",
   itemStarted: "item-started",
   itemFinished: "item-finished",
+  /** The owner marked an open item of a paused shift as already done. */
+  itemClosed: "item-closed",
+  /** The owner took that mark back. */
+  itemTakenBack: "item-taken-back",
   agentJoined: "agent-joined",
   agentEnded: "agent-ended",
   /** The item closed stopped, without being done. */
@@ -19,6 +23,14 @@ export const TIMELINE_KINDS = {
   revival: "revival",
   decisionParked: "decision-parked",
   decisionAnswered: "decision-answered",
+  /** An item was added to the list after the shift started. */
+  itemAdded: "item-added",
+  /** An item's words or place on the list changed. */
+  itemChanged: "item-changed",
+  /** An item left the list for a draft or a plan. */
+  itemMoved: "item-moved",
+  /** An item was taken off the list. */
+  itemRemoved: "item-removed",
   clockOut: "clock-out",
 } as const;
 
@@ -44,8 +56,10 @@ export interface TimelineEvent {
   readonly failed: boolean;
   /** Why an agent left its item before it was done, when the records say; null for every other moment. */
   readonly left: LeaveReason | null;
-  /** The agent's own words about why it left; null when it said none. */
+  /** The agent's own words about why it left; null when it said none. For a list change, who made it. */
   readonly said: string | null;
+  /** Where a moved item went; left out when there is none, for every other moment, and by a core that does not send it yet. */
+  readonly wentTo?: { readonly kind: "draft" | "plan"; readonly id: string; readonly name: string };
 }
 
 /** A stretch of work at one item: who held it, on which agent and model, and for how long. */

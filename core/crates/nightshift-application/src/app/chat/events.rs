@@ -235,12 +235,45 @@ impl Chat {
         let Ok(summary) = self.session(id) else {
             return;
         };
+        if matches!(
+            event,
+            Event::TurnEnd {
+                is_error: true,
+                text
+            } if text.is_empty()
+        ) && self.held_note_before(id)
+        {
+            return;
+        }
         let lines = domain::transcript_lines(event, at, &summary.host);
         if !lines.is_empty() {
             if let Err(e) = self.append(id, &lines) {
                 eprintln!("ns ui: recording a chat event of {id} failed: {e:?}");
             }
         }
+    }
+
+    /// Whether the event kept just before this one, in the same turn, is a trust or sign-in note.
+    fn held_note_before(&self, id: &str) -> bool {
+        let Ok(events) = self.with_store(|store| store.events(id, 0)) else {
+            return false;
+        };
+        let Some(current) = events.last() else {
+            return false;
+        };
+        let Some(previous) = events.len().checked_sub(2).and_then(|at| events.get(at)) else {
+            return false;
+        };
+        if previous.turn != current.turn {
+            return false;
+        }
+        let Ok(kept) = serde_json::from_str::<Value>(&previous.json) else {
+            return false;
+        };
+        matches!(
+            kept.get("kind").and_then(Value::as_str),
+            Some("trust-needed" | "sign-in-needed")
+        )
     }
 
     pub(super) fn set_state(&self, id: &str, state: State) {

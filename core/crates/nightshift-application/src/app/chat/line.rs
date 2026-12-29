@@ -130,7 +130,7 @@ impl Chat {
     /// # Errors
     /// No such session, an empty message, or the agent cannot start.
     pub fn say(&self, id: &str, text: &str) -> Result<bool, ChatError> {
-        self.say_with(id, text, &[])
+        self.say_with(id, text, &[], true)
     }
 
     /// [`Chat::say`], with the attachments the message carries, by id.
@@ -143,8 +143,10 @@ impl Chat {
         id: &str,
         text: &str,
         attachments: &[String],
+        by_person: bool,
     ) -> Result<bool, ChatError> {
         Self::has_content(text, attachments)?;
+        self.hear_sign(id, text, by_person);
         let in_turn = self.in_turn(id);
         let elsewhere = !in_turn && self.answers_elsewhere(id)?;
         if !in_turn && !elsewhere {

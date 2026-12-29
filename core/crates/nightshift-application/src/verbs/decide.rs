@@ -11,6 +11,7 @@ use crate::system::fs;
 use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
+use crate::attestation::{self, Did};
 use crate::filing::archive;
 use crate::filing::filed_shift;
 use crate::host::conversations;
@@ -20,7 +21,6 @@ use crate::planning::drafts;
 use crate::planning::plans::start_named;
 use crate::project::paths::relative;
 use crate::project::site::Site;
-use crate::project::state_dir::is_plain_file;
 use crate::project::workspace::{no_records, records_folder, workspace_root};
 use crate::record::decision_pages;
 use crate::record::ids;
@@ -35,8 +35,12 @@ use crate::system::clock::{epoch_now, local_now, Precision};
 use crate::system::lock::{PidLock, LONG_WAIT};
 use crate::system::write;
 use nightshift_domain::ask::{self, Card};
+use nightshift_domain::attestation::{
+    Role, DECISION_ANSWER, DECISION_APPROVE, DECISION_FOLLOW_UP, DECISION_IGNORE, DECISION_LATER,
+    DECISION_RECORD, DECISION_REJECT, DECISION_TARGET,
+};
 use nightshift_domain::person::Actor;
-use nightshift_domain::{carry, decision, draft, fits, plan, punch, record};
+use nightshift_domain::{decision, draft, fits, plan, punch, record};
 
 const USAGE: &str = include_str!("../../usage/decide.txt");
 
@@ -57,7 +61,7 @@ fn hold(site: &Site) -> Result<PidLock, u8> {
 }
 
 /// The folder of a shift, or of the project, that holds its decisions.
-const DECISIONS: &str = "inbox/decisions";
+const DECISIONS: &str = crate::record::decisions::DECISIONS;
 /// The word that takes the place of an id, for a decision that has no record yet.
 const RECORD: &str = "record";
 /// The exit status of an answer that lost to an earlier one.
@@ -88,6 +92,7 @@ struct Call {
     why: String,
     rejected: String,
     conversation: String,
+    asked_to_choose: bool,
 }
 
 fn parse(args: &[String]) -> Result<Call, u8> {
@@ -129,6 +134,11 @@ fn parse(args: &[String]) -> Result<Call, u8> {
             }
             "--draft" => {
                 c.draft = true;
+                i += 1;
+                continue;
+            }
+            "--asked-to-choose" => {
+                c.asked_to_choose = true;
                 i += 1;
                 continue;
             }
@@ -211,7 +221,8 @@ fn give(c: &Call) -> Result<(), u8> {
         .then(|| put_off(&site, &text, &c.id))
         .flatten();
     if let Some(draft) = waiting {
-        return put_off_again((site, &ns, &file), &text, c, (draft, &note), lock);
+        let pending = ready_sign(&site, c, &c.id, ask::PUT_OFF)?;
+        return put_off_again((site, &ns, &file), &text, c, (draft, &note), lock, pending);
     }
     let card = Card::of(&text);
     let title = title_of(&text, &c.id);
@@ -220,6 +231,7 @@ fn give(c: &Call) -> Result<(), u8> {
     let late = status != ask::PUT_OFF && card.is_some_and(|card| card.default_shipped(epoch_now()));
     let placed = c.draft || !c.plan.trim().is_empty();
     check_place(c, finished, placed)?;
+    let pending = ready_sign(&site, c, &c.id, status)?;
     let link = taken_up(c, &site, &file, &text, &note, finished)?;
     let given = Given {
         status,
@@ -236,6 +248,7 @@ fn give(c: &Call) -> Result<(), u8> {
         )
     })?;
     drop(lock);
+    finish_sign(&site, pending)?;
     let pages_site = pages_site(site, &ns, &file);
     // A finished shift has nobody to send the reject to; a running or paused one still hears it.
     let reaches_shift =
@@ -305,6 +318,13 @@ fn record_made(c: &Call) -> Result<(), u8> {
         println!("ok record {id}");
         return Ok(());
     }
+    let pending = ready_sign(&site, c, "new", &c.decision)?;
+    let maker = crate::host::who::recorded(
+        in_hand.as_ref().unwrap_or(&site),
+        &by.person,
+        c.asked_to_choose,
+        &session,
+    );
     let conversation = if session.is_empty() {
         session
     } else {
@@ -316,8 +336,10 @@ fn record_made(c: &Call) -> Result<(), u8> {
         rejected: &rejected,
         conversation: &conversation,
         shift: &in_hand
-            .and_then(|shift| shift.selected_shift())
+            .as_ref()
+            .and_then(super::super::project::site::Site::selected_shift)
             .unwrap_or_default(),
+        maker,
     };
     let created = local_now(Precision::Minute);
     let text = decision::made(&made, &priority.concat(), &tags.join(", "), &created);
@@ -335,8 +357,13 @@ fn record_made(c: &Call) -> Result<(), u8> {
     let file = named_files::new_file(&site, &dir, &title).map_err(|e| unwritten(&e))?;
     write::replace(&file, &text).map_err(|e| unwritten(&e))?;
     drop(lock);
-    list_again(&pages_site(site, &ns, &file), &file, false)?;
     let id = id_of(&file).unwrap_or_default();
+    let pending = pending.map(|(did, mut req)| {
+        req.targets = vec![format!("{DECISION_TARGET}{id}")];
+        (did, req)
+    });
+    finish_sign(&site, pending)?;
+    list_again(&pages_site(site.clone(), &ns, &file), &file, false)?;
     println!("ok record {id} {}", file.display());
     Ok(())
 }
@@ -358,6 +385,7 @@ fn put_off_again(
     c: &Call,
     (draft, note): (drafts::Kept, &str),
     lock: PidLock,
+    pending: Option<(Did, attestation::ActionRequest)>,
 ) -> Result<(), u8> {
     if add_note_to_draft(&site, draft, note).is_err() {
         return Err(refuse(
@@ -366,10 +394,74 @@ fn put_off_again(
         ));
     }
     drop(lock);
-    list_again(&pages_site(site, ns, file), file, true)?;
+    list_again(&pages_site(site.clone(), ns, file), file, true)?;
+    finish_sign(&site, pending)?;
     let by = decision::answerer(text);
     println!("ok answer {} {} by {by}", ask::PUT_OFF, c.id);
     Ok(())
+}
+
+/// The action a decide answer records.
+fn action_of(answer: &str) -> Option<&'static str> {
+    match answer {
+        "approve" => Some(DECISION_APPROVE),
+        "reject" => Some(DECISION_REJECT),
+        "ignore" => Some(DECISION_IGNORE),
+        "answer" => Some(DECISION_ANSWER),
+        "follow-up" => Some(DECISION_FOLLOW_UP),
+        "later" => Some(DECISION_LATER),
+        RECORD => Some(DECISION_RECORD),
+        _ => None,
+    }
+}
+
+/// Who acts, and refuse when the rules require the person's own signature and this call has none.
+fn ready_sign(
+    site: &Site,
+    c: &Call,
+    id: &str,
+    outcome: &str,
+) -> Result<Option<(Did, attestation::ActionRequest)>, u8> {
+    let answer = if c.id == RECORD {
+        RECORD
+    } else {
+        c.answer.as_str()
+    };
+    let Some(action) = action_of(answer) else {
+        return Ok(None);
+    };
+    let role = if matches!(answer, "approve" | RECORD) {
+        Role::Approved
+    } else {
+        Role::Executed
+    };
+    let req = attestation::request(action, &format!("{DECISION_TARGET}{id}"), outcome, role);
+    let did = attestation::did_of_call(site, &req, c.asked_to_choose);
+    attestation::before_verb(site, &did, action).map_err(|why| {
+        refuse(
+            &why,
+            "click it in the app, confirm it in a terminal, or answer yes in the chat",
+        )
+    })?;
+    Ok(Some((did, req)))
+}
+
+/// Sign the saved act. A signature that cannot be made is a warning beside it, except when the
+/// rules require it.
+fn finish_sign(site: &Site, pending: Option<(Did, attestation::ActionRequest)>) -> Result<(), u8> {
+    let Some((did, req)) = pending else {
+        return Ok(());
+    };
+    match attestation::after_verb(site, did, req) {
+        Ok(done) => {
+            attestation::tell(&done);
+            Ok(())
+        }
+        Err(why) => Err(refuse(
+            &why,
+            "the act is saved; sign it with your own key, then run ns verify",
+        )),
+    }
 }
 
 /// Refuses a reject that is `placed` in a plan or a draft while its shift can still rework it.
@@ -829,15 +921,7 @@ fn resolve(c: &Call) -> Result<(Site, PathBuf), u8> {
 /// The id `ns decide` matches: the header's, when an older file carries one, else the one at the
 /// end of the file name. None for a notice, and for a file that only says where its decision went.
 fn id_of(file: &Path) -> Option<String> {
-    let text = record_files::shown(file);
-    if decision::is_notice(&text) || carry::is_reference(&text) {
-        return None;
-    }
-    let header = record::get(&text, "id");
-    if !header.is_empty() {
-        return Some(header);
-    }
-    decision::file_id(&file.file_name()?.to_string_lossy())
+    crate::record::decisions::id_of(file)
 }
 
 /// The live notice whose file name ends with `id`.
@@ -866,42 +950,17 @@ fn open_notices(ns: &Path) -> Vec<String> {
 
 /// The Markdown files of the folder `dir`, by name.
 fn files_in(dir: &Path) -> Vec<PathBuf> {
-    let mut files: Vec<PathBuf> = fs::read_dir(dir).map_or_default(|e| {
-        e.filter_map(Result::ok)
-            .map(|e| e.path())
-            .filter(|p| {
-                p.extension().is_some_and(|x| x == "md")
-                    && is_plain_file(p)
-                    && !p
-                        .file_name()
-                        .is_some_and(|n| n.to_string_lossy().starts_with('.'))
-            })
-            .collect()
-    });
-    files.sort();
-    files
+    crate::record::decisions::files_in(dir)
 }
 
 /// The decision files of live shifts and of the project.
 fn decision_files(ns: &Path) -> Vec<PathBuf> {
-    let mut runs: Vec<PathBuf> = fs::read_dir(ns.join(nightshift_domain::layout::SHIFTS_FOLDER))
-        .map_or_default(|e| e.filter_map(Result::ok).map(|e| e.path()).collect());
-    runs.sort();
-    runs.iter()
-        .flat_map(|run| files_in(&run.join(DECISIONS)))
-        .chain(files_in(&ns.join(DECISIONS)))
-        .collect()
+    crate::record::decisions::decision_files(ns)
 }
 
 /// The folder of every filed shift.
 fn filed_shifts(site: &Site) -> Vec<PathBuf> {
-    let Some(root) = archive::root(site) else {
-        return Vec::new();
-    };
-    filed_shift::folders(&root).unwrap_or_else(|e| {
-        eprintln!("decide: the decisions of filed shifts were not looked at: {e}");
-        Vec::new()
-    })
+    crate::record::decisions::filed_shifts(site)
 }
 
 /// The folder of the filed shift whose decision is at `file`; `None` for a live decision.
@@ -915,19 +974,8 @@ fn filed_home(site: &Site, file: &Path) -> Option<PathBuf> {
 }
 
 /// The file of the decision `id`: a live one, else one filed with its shift.
-fn find(site: &Site, ns: &Path, id: &str) -> Option<PathBuf> {
-    let has_it = |file: &PathBuf| {
-        file.file_stem()
-            .is_some_and(|s| s.to_string_lossy().ends_with(id))
-            && id_of(file).as_deref() == Some(id)
-    };
-    let filed = || {
-        filed_shifts(site)
-            .iter()
-            .flat_map(|shift| files_in(&shift.join(DECISIONS)))
-            .find(has_it)
-    };
-    decision_files(ns).into_iter().find(has_it).or_else(filed)
+fn find(site: &Site, _ns: &Path, id: &str) -> Option<PathBuf> {
+    crate::record::decisions::of_id(site, id)
 }
 
 /// Refuse the id that no decision file has. One that an old list of a filed shift holds as an entry
@@ -1017,6 +1065,9 @@ fn answered(text: &str, given: &Given<'_>) -> Option<String> {
     }
     for (key, value) in fields {
         text = record::set(&text, key, &value)?;
+    }
+    if let Some(maker) = decision::after_person_answer(&text, status, &by.person) {
+        text = decision::with_maker(&text, &maker)?;
     }
     let who = by.to_string();
     for part in ["\n## Answer\n\n", status, " by ", &who, "\n"] {

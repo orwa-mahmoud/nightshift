@@ -2,7 +2,8 @@
 //! is `nightshift:plan-exit` or `nightshift:start` (after `/` or `$`). While the room binds this
 //! conversation, every other owner message carries one line reminding the model that it is
 //! planning, not building. The owner's latest message is kept for an hour as the proof of a change of
-//! an armed shift they ask for. When a background process works the shift in this conversation, the
+//! an armed shift they ask for. When signing is on, a yes to a shown act is heard here too, with no
+//! shift armed. When a background process works the shift in this conversation, the
 //! message hands the shift to the person and ends that process. A prompt begins a turn, so no call of the last one is under way. On a host whose adapter knows conversations the shift moved away from,
 //! the first typed message there is turned back with a pointer, unless it asks the shift to stop.
 
@@ -72,13 +73,35 @@ fn moved_on(hook: &Hook, site: &crate::project::site::Site, now: &str) -> String
 }
 
 pub fn run(hook: &Hook) -> u8 {
+    let signing = crate::project::person::signing_on();
     let session = &hook.input.session_id;
     let Some(workspace) = hook.workspace() else {
         return 0;
     };
+    // With no shift armed, a message that starts one may ask for a change of its rules.
+    let heard = nightshift_domain::owner_request::after_start(&hook.input.prompt).is_some()
+        || super::live_or_planning(&workspace);
+    if !signing && !heard {
+        return 0;
+    }
     let Some(site) = hook.site(&workspace) else {
         return 0;
     };
+    if signing {
+        if let Some(told) = crate::attestation::on_prompt(
+            &site,
+            hook.host,
+            "prompt-submit",
+            session,
+            &hook.input.transcript,
+            &hook.input.prompt,
+        ) {
+            Hook::say(&told);
+        }
+    }
+    if !heard {
+        return 0;
+    }
     super::note_copy(hook, &site);
     super::hear(hook, &site, "prompt-submit", &hook.input.prompt);
     keep_plan_room(hook, &site);

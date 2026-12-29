@@ -259,7 +259,7 @@ impl Plan<'_> {
 
 /// Every path under `dir`, as `(relative, is_file)`: `.git` entries are left out, and a folder
 /// that holds a repository of its own is named but not walked.
-fn walk(root: &Path, dir: &Path, visit: &mut dyn FnMut(&str, bool)) {
+pub(crate) fn walk(root: &Path, dir: &Path, visit: &mut dyn FnMut(&str, bool)) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };

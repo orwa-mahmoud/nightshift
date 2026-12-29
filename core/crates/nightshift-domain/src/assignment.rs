@@ -239,6 +239,19 @@ pub fn skill_words(s: &SkillRef) -> String {
     }
 }
 
+/// The switches of `skills`, each skill once: the first of a skill stays, and later ones of the same
+/// skill are left out.
+#[must_use]
+pub fn once(skills: impl IntoIterator<Item = Switch>) -> Vec<Switch> {
+    let mut out = Vec::new();
+    for switch in skills {
+        if !out.iter().any(|held: &Switch| held.skill == switch.skill) {
+            out.push(switch);
+        }
+    }
+    out
+}
+
 /// The skills `words` list, as a line switches them: `with SOURCE/KEY` and `without SOURCE/KEY`.
 ///
 /// # Errors

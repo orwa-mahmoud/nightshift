@@ -9,6 +9,7 @@ mod gone;
 mod owner;
 pub mod settings;
 mod spending;
+pub mod taken;
 
 use crate::system::fs::OnDisk as _;
 use cadence::{previous_get, report_due};
@@ -287,7 +288,9 @@ fn contract_allows_agents(text: &str) -> bool {
 fn item_order_notice(text: &str, label: &str) -> String {
     let open: Vec<u64> = punch::items(text)
         .into_iter()
-        .filter(|i| i.state == ItemState::Open)
+        .enumerate()
+        .filter(|(nth, i)| punch::item_is_open_work(text, *nth, i))
+        .map(|(_, i)| i)
         .filter_map(|i| {
             let digits: String = i.label.chars().take_while(char::is_ascii_digit).collect();
             (!digits.is_empty() && i.label[digits.len()..].starts_with('.'))
@@ -712,6 +715,7 @@ fn notices(site: &Site) -> String {
     let settings_part = when(works, &|site| settings::notice(site, agent));
     let gone_part = when(coordinates, &gone::notice);
     let worktrees = when(coordinates, &crate::checkout::worktree_choice::notice);
+    let taken_part = when(coordinates, &taken::notice);
     let messages = message_notice(site);
     let ask = ask_owner_notice(site);
     // A question or a request on a receipt, of this shift or an earlier one, reaches the shift.
@@ -721,6 +725,7 @@ fn notices(site: &Site) -> String {
     [
         gone_part,
         worktrees,
+        taken_part,
         messages,
         ask,
         comments,

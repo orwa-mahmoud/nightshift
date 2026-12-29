@@ -6,19 +6,21 @@ use crate::system::fs::OnDisk as _;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::decision::{applied_default, file_id, is_notice, title, PRIORITY};
+use nightshift_domain::decision::{applied_default, file_id, is_notice, title, Maker, PRIORITY};
 use nightshift_domain::inbox::{closed_up, read_lot, PAGE_HEAD};
 use nightshift_domain::old_list;
 use nightshift_domain::record;
 
 use crate::filing::archive;
 use crate::filing::filed_shift;
+use crate::host::host_adapter;
 use crate::project::site::Site;
-use crate::record::decisions::{store, StoreError};
+use crate::record::decisions::{store_imported, StoreError};
 use crate::record::decisions_table::{paths, rows, rows_of, sources, Page, Rows, Source, Table};
 use crate::record::revise::{revise, Revised, ATTEMPTS};
 use crate::record::shared_text::kept;
 use crate::rules::labels::{Labels, PRIORITIES};
+use crate::shift::shift_records;
 use crate::system::lock::PidLock;
 use crate::system::write;
 
@@ -87,6 +89,7 @@ pub fn import(site: &Site) -> Result<Import, String> {
         return Ok(Import::default());
     }
     let text = fs::read_to_string(&lot).map_err(|e| e.to_string())?;
+    let maker = imported_maker(site, &text);
     let (bullets, left) = entries(&text);
     let mut kept: Vec<String> = Vec::new();
     let parked = site.path("parked");
@@ -94,7 +97,7 @@ pub fn import(site: &Site) -> Result<Import, String> {
         .as_ref()
         .map_or_default(|dir| crate::record::named_files::files(dir).into_iter().collect());
     for bullet in bullets {
-        match store(site, &bullet) {
+        match store_imported(site, &bullet, &maker) {
             Ok(()) => {
                 if let Some(dir) = &parked {
                     warn_new(dir, &mut known);
@@ -120,6 +123,25 @@ pub fn import(site: &Site) -> Result<Import, String> {
         left: out.trim_end_matches('\n').to_owned(),
         kept: kept.len(),
     })
+}
+
+/// Who an imported bullet names: the agent, when it appeared on a live shift's page of this
+/// version while that shift's own session writes; nobody when that cannot be told.
+fn imported_maker(site: &Site, lot: &str) -> Maker {
+    if !site.is_live() || site.selected_shift().is_none() {
+        return Maker::default();
+    }
+    if !lot.lines().any(|line| line.starts_with(PAGE_HEAD)) {
+        return Maker::default();
+    }
+    let recorded = shift_records::session_line(site, 1);
+    let Some((_, here)) = host_adapter::conversation_here() else {
+        return Maker::default();
+    };
+    if recorded.is_empty() || here != recorded {
+        return Maker::default();
+    }
+    crate::host::who::parked(site)
 }
 
 /// Warn when a stored decision has no priority or no default. A notice asks nothing, so it warns

@@ -111,6 +111,7 @@ The core reads these as text, never runs them, so a field is one `NS_HOST_<FIELD
 | `NS_HOST_CLI_WORKER` | `1` when a dead IDE session is handed to a CLI worker with a conversation id of its own (`.shift-worker`). |
 | `NS_HOST_ADOPTS_LEASE_FROM` | A host whose hooks also run in this host's conversations; its lease is taken over for the conversation the record names. |
 | `NS_HOST_HOOKS_TRUST` | What the watchman tells the owner when this host has been working and no Nightshift hook has run. |
+| `NS_HOST_HOOK_SECONDS` | Seconds the host waits for a hook. A copy waiting on another copy's claim answers itself before this limit. Left out where the host states none. |
 
 ## Host adapters
 

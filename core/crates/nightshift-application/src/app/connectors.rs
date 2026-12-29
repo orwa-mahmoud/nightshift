@@ -365,6 +365,7 @@ mod tests {
 
     use super::{launch, Control, Hooks, Launch, Outgoing, Pipes, Spawner};
     use nightshift_domain::chat::{Answer, ContextReport, Event, State};
+    use nightshift_domain::scheduled::Access;
 
     /// A recorded agent: the test writes what it prints and reads what the connector sends it.
     struct Fake {
@@ -1005,6 +1006,8 @@ mod tests {
             json!({ "jsonrpc": "2.0", "id": 2, "result": { "sessionId": "sess-pear" } })
         ));
         p.wait_for(|p| p.methods().contains(&"session/prompt".to_owned()));
+        let (_, args, _) = p.started.lock().unwrap().clone().unwrap();
+        assert!(!args.iter().any(|a| a == "--trust"), "{args:?}");
         let prompt = p
             .sent
             .lock()
@@ -1053,6 +1056,184 @@ mod tests {
             text: "I'll search for that exact term now.\n\npear".into()
         }));
         assert_eq!(*p.hosts.lock().unwrap(), ["sess-pear"]);
+        p.end();
+    }
+
+    /// The first message the app sent with `method`.
+    fn sent_as(p: &Played, method: &str) -> Value {
+        p.wait_for(|p| p.methods().contains(&method.to_owned()));
+        p.sent
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|m| m["method"] == method)
+            .cloned()
+            .unwrap()
+    }
+
+    /// What the app answered to the program's request `id`.
+    fn answered(p: &Played, id: u64) -> Value {
+        p.wait_for(|p| {
+            p.sent
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|m| m.get("id") == Some(&json!(id)))
+        });
+        let sent = p.sent.lock().unwrap();
+        let answer = sent.iter().find(|m| m["id"] == id).unwrap();
+        answer["result"]["outcome"]["optionId"].clone()
+    }
+
+    /// Cursor asks as `id` whether its call `call` may read, naming `path` when it says one.
+    fn ask_to_read(p: &Played, id: u64, call: &str, path: Option<&str>) -> Value {
+        let mut tool = json!({
+            "toolCallId": call,
+            "title": "Read file",
+            "kind": "read",
+            "status": "pending"
+        });
+        if let Some(path) = path {
+            tool["rawInput"] = json!({ "path": path });
+        }
+        p.print(&format!(
+            "{}\n",
+            json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "method": "session/request_permission",
+                "params": {
+                    "sessionId": "sess-review",
+                    "toolCall": tool,
+                    "options": [
+                        { "optionId": "allow-once", "name": "Allow once", "kind": "allow_once" },
+                        { "optionId": "reject-once", "name": "Reject", "kind": "reject_once" }
+                    ]
+                }
+            })
+        ));
+        answered(p, id)
+    }
+
+    #[test]
+    fn a_cursor_reviewer_opens_in_ask_mode_without_the_apps_tools_and_reads_only_its_folders() {
+        let (p, agent) = play(
+            "cursor",
+            Launch {
+                cwd: PathBuf::from("/app/assistant"),
+                own_folder: true,
+                model: None,
+                read_dirs: vec![
+                    PathBuf::from("/app/attachments/s1"),
+                    PathBuf::from("/work/project"),
+                ],
+                unattended: Some(Access::Reviewer),
+                ..options()
+            },
+            Answer::Allow(None),
+        );
+        agent.send(&Outgoing::text("read the sheet"));
+        p.wait_for(|p| p.methods().contains(&"initialize".to_owned()));
+        p.print(&format!(
+            "{}\n",
+            json!({ "jsonrpc": "2.0", "id": 1, "result": { "protocolVersion": 1 } })
+        ));
+        let opened = sent_as(&p, "session/new");
+        assert_eq!(opened["params"]["cwd"], "/app/attachments/s1");
+        assert_eq!(opened["params"]["mcpServers"], json!([]));
+        p.print(&format!(
+            "{}\n",
+            json!({ "jsonrpc": "2.0", "id": 2, "result": { "sessionId": "sess-review" } })
+        ));
+        let mode = sent_as(&p, "session/set_mode");
+        assert_eq!(mode["params"]["modeId"], "ask");
+        p.print(&format!(
+            "{}\n",
+            json!({ "jsonrpc": "2.0", "id": 3, "result": {} })
+        ));
+        p.wait_for(|p| p.methods().contains(&"session/prompt".to_owned()));
+        let (_, args, _) = p.started.lock().unwrap().clone().unwrap();
+        assert!(args.windows(2).any(|pair| pair == ["--mode", "ask"]));
+        assert!(args
+            .windows(2)
+            .any(|pair| pair == ["--add-dir", "/work/project"]));
+        p.print(include_str!(
+            "../../../../../app/fixtures/chat/cursor-pear.jsonl"
+        ));
+        assert_eq!(answered(&p, 7), "reject-once");
+        let sheet = "/app/attachments/s1/texts.md";
+        assert_eq!(ask_to_read(&p, 8, "read_0", Some(sheet)), "allow-once");
+        // A request that names no file is refused, unless its call named one before.
+        assert_eq!(ask_to_read(&p, 9, "read_1", None), "reject-once");
+        p.print(&format!(
+            "{}\n",
+            json!({
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                    "sessionId": "sess-review",
+                    "update": {
+                        "sessionUpdate": "tool_call",
+                        "toolCallId": "read_2",
+                        "title": "Read file",
+                        "kind": "read",
+                        "status": "pending",
+                        "rawInput": { "path": "/app/attachments/s1/texts.md" }
+                    }
+                }
+            })
+        ));
+        assert_eq!(ask_to_read(&p, 10, "read_2", None), "allow-once");
+        p.end();
+    }
+
+    #[test]
+    fn a_cursor_reviewer_stops_when_ask_mode_is_refused() {
+        let (p, agent) = play(
+            "cursor",
+            Launch {
+                cwd: PathBuf::from("/app/assistant"),
+                own_folder: true,
+                model: None,
+                read_dirs: vec![
+                    PathBuf::from("/app/attachments/s1"),
+                    PathBuf::from("/work/project"),
+                ],
+                unattended: Some(Access::Reviewer),
+                ..options()
+            },
+            Answer::Allow(None),
+        );
+        agent.send(&Outgoing::text("read the sheet"));
+        p.wait_for(|p| p.methods().contains(&"initialize".to_owned()));
+        p.print(&format!(
+            "{}\n",
+            json!({ "jsonrpc": "2.0", "id": 1, "result": { "protocolVersion": 1 } })
+        ));
+        p.wait_for(|p| p.methods().contains(&"session/new".to_owned()));
+        p.print(&format!(
+            "{}\n",
+            json!({ "jsonrpc": "2.0", "id": 2, "result": { "sessionId": "sess-review" } })
+        ));
+        p.wait_for(|p| p.methods().contains(&"session/set_mode".to_owned()));
+        p.print(&format!(
+            "{}\n",
+            json!({ "jsonrpc": "2.0", "id": 3, "error": { "code": -32602, "message": "unknown mode" } })
+        ));
+        p.wait_for(|p| {
+            *p.exited.lock().unwrap() || p.methods().contains(&"session/prompt".to_owned())
+        });
+        assert!(
+            !p.methods().contains(&"session/prompt".to_owned()),
+            "{:?}",
+            p.methods()
+        );
+        assert!(p
+            .events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|e| { matches!(e, Event::Error(text) if text.contains("could not read only")) }));
         p.end();
     }
 
@@ -1112,14 +1293,21 @@ mod tests {
     fn an_acp_agent_that_needs_the_person_first_says_so_and_ends_the_turn() {
         let signed_out = json!({ "code": -32000, "message": "Authentication required" });
         let untrusted = json!({ "code": -32600, "message": "Invalid request: Workspace Trust Required: /work is not trusted.", "data": { "workspacePath": "/work" } });
+        let unnamed =
+            json!({ "code": -32600, "message": "Invalid request: Workspace Trust Required" });
         let trust = Event::TrustNeeded {
             folder: "/work".into(),
             command: "cd \"/work\"\nagent".into(),
+        };
+        let trust_cwd = Event::TrustNeeded {
+            folder: "/work/project".into(),
+            command: "cd \"/work/project\"\nagent".into(),
         };
         for (host, error, wanted) in [
             ("cursor", &signed_out, Event::SignInNeeded),
             ("antigravity", &signed_out, Event::SignInNeeded),
             ("cursor", &untrusted, trust),
+            ("cursor", &unnamed, trust_cwd),
         ] {
             let l = Launch {
                 model: None,

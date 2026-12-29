@@ -7,7 +7,12 @@ is unsigned, unknown (a key nobody you trust vouched for, or none in the roster)
 after signing, another workspace, a time before its key existed, a name its key does not carry),
 revoked, verified, disputed, or stale (its record has moved to another revision). Authority, an
 agent's grant and its end, is weighed apart from the signature. A clone knows only the entries and
-revocations it has seen, so no answer claims completeness.
+revocations it has seen, so no answer claims completeness. The first key a computer sees for a
+person is remembered in that person's user folder and trusted, unless the rules set signing.confirmedOnly.
+When one of that person's keys vouches for another, the computer remembers the key no other of theirs vouches for.
+A click or a yes shows that the person's key signed it. A yes in a chat is a little weaker: another
+program on the same computer could type it. A key trusted as first seen may have been a false one
+from the start; comparing its fingerprint with the owner rules that out.
 
   --alerts   only claims made in your name that do not verify as yours
   --json     the app contract's VerifyResponse (with --alerts, its AlertsResponse)

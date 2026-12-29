@@ -2,14 +2,16 @@
 //! rules, the member settings, a profile, the project, or nobody, so the value Nightshift ships with
 //! answers. Read for a plan before it starts, for a shift, and for a profile that is about to be chosen.
 
+use std::path::Path;
+
+use nightshift_domain::profile::Profile;
 use nightshift_domain::resolve::CATEGORIES;
 use nightshift_domain::rule_schema;
 use serde_json::{json, Map, Value};
 
 use super::{held, row, site_of, Held, Place, Source};
 use crate::project::site::Site;
-use crate::rules::catalog;
-use crate::rules::profile::{self, PROFILES};
+use crate::rules::profile;
 use crate::rules::rule_change;
 use crate::rules::rules_check;
 
@@ -107,15 +109,19 @@ pub struct Choosing<'a> {
     pub settings: Option<&'a str>,
 }
 
-/// The title of the profile `key`, or the key of one no catalog holds.
-fn title(site: &Site, key: &str) -> String {
-    crate::installed::plugin::root()
-        .and_then(|root| {
-            catalog::index("ns profile", &root, Some(site), PROFILES)
-                .into_iter()
-                .find(|entry| entry.key == key)
-        })
-        .map_or_else(|| key.to_owned(), |entry| entry.title)
+/// The title of the profile `key`, from the copy in `folder` when that is of this profile, else from
+/// the catalog, else the key.
+fn title(site: &Site, key: &str, folder: Option<&std::path::Path>) -> String {
+    let named = |folder: &&std::path::Path| {
+        crate::rules::profile::named_in_folder(folder).as_deref() == Some(key)
+    };
+    let text = folder.filter(named).and_then(|folder| {
+        crate::rules::profile::read_copy(folder)
+            .ok()
+            .flatten()
+            .map(|(text, _)| text)
+    });
+    crate::rules::profile::title_of(site, key, text.as_deref())
 }
 
 /// The profiles that answer for `held`, the first one first: the one chosen there, then the
@@ -155,15 +161,16 @@ pub fn permissions(site: &Site, place: &Place, choosing: Choosing) -> Result<Per
         held.between = vec![member(&site, name)?];
     }
     if let Some(key) = choosing.profile {
+        profile::read(&site, key)?;
         held.own
             .insert(profile::BLOCK.into(), json!({ profile::FIELD: key }));
     }
     let named = profiles(&held);
-    let read: Vec<_> = named
-        .iter()
-        .filter_map(|key| Some((key, profile::read(&site, key).ok()?.1)))
-        .collect();
-    let chosen = held.profile(&site, &schema);
+    let folder = super::folder_of(&site, place);
+    // A profile being looked at before it is chosen is read from the catalog, never from a copy.
+    let folder = folder.as_deref().filter(|_| choosing.profile.is_none());
+    let read = each_profile(&site, &held, &named, folder);
+    let chosen = held.profile(&site, &schema, folder);
     let leaves = rule_schema::leaves(&schema, &super::RECORDS);
     let mut each = Vec::new();
     for category in CATEGORIES {
@@ -174,7 +181,14 @@ pub fn permissions(site: &Site, place: &Place, choosing: Choosing) -> Result<Per
             continue;
         };
         let says = chosen.as_ref().and_then(|p| profile::says(p, &name));
-        let Some(found) = row(place, &held, leaf, &rule, says.as_ref()) else {
+        let Some(found) = row(
+            place,
+            &held,
+            leaf,
+            &rule,
+            says.as_ref(),
+            named.first().map(String::as_str),
+        ) else {
             continue;
         };
         let between: Vec<&Map<String, Value>> = held.between.iter().collect();
@@ -184,11 +198,17 @@ pub fn permissions(site: &Site, place: &Place, choosing: Choosing) -> Result<Per
             Source::Project => By::Project,
             Source::BuiltIn => By::BuiltIn,
             Source::Profile => {
-                let key = read
-                    .iter()
-                    .find(|(_, p)| p.permissions.iter().any(|(c, _)| c == category))
-                    .map_or(profile::RECOMMENDED, |(key, _)| key.as_str());
-                By::Profile(title(&site, key))
+                let key = held
+                    .freeze
+                    .as_ref()
+                    .and_then(|freeze| freeze.profile_key.as_deref())
+                    .or_else(|| {
+                        read.iter()
+                            .find(|(_, p)| p.permissions.iter().any(|(c, _)| c == category))
+                            .map(|(key, _)| key.as_str())
+                    })
+                    .unwrap_or(profile::RECOMMENDED);
+                By::Profile(shown_title(&site, &held, key, folder))
             }
         };
         each.push(Permission {
@@ -198,8 +218,39 @@ pub fn permissions(site: &Site, place: &Place, choosing: Choosing) -> Result<Per
         });
     }
     let in_use = named.first().map_or(profile::RECOMMENDED, String::as_str);
-    Ok(Permissions {
-        profile: title(&site, in_use),
-        each,
-    })
+    let profile = shown_title(&site, &held, in_use, folder);
+    Ok(Permissions { profile, each })
+}
+
+/// Each profile `named` reads as, from the copy in `folder` when the folder's own rules name it.
+fn each_profile<'a>(
+    site: &Site,
+    held: &Held,
+    named: &'a [String],
+    folder: Option<&Path>,
+) -> Vec<(&'a String, Profile)> {
+    let own = held
+        .own
+        .get(profile::BLOCK)
+        .and_then(|b| b.get(profile::FIELD))
+        .and_then(Value::as_str);
+    let copy = folder.and_then(|folder| profile::read_copy(folder).ok().flatten());
+    named
+        .iter()
+        .filter_map(|key| {
+            let copied = copy.as_ref().filter(|_| own == Some(key.as_str()));
+            match copied {
+                Some((_, profile)) => Some((key, profile.clone())),
+                None => Some((key, profile::read(site, key).ok()?.1)),
+            }
+        })
+        .collect()
+}
+
+/// The profile's name as the page says it: the one the shift started with, else its heading now.
+fn shown_title(site: &Site, held: &Held, key: &str, folder: Option<&Path>) -> String {
+    held.freeze
+        .as_ref()
+        .and_then(|freeze| freeze.profile_title.clone())
+        .unwrap_or_else(|| title(site, key, folder))
 }

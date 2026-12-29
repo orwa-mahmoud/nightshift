@@ -5,6 +5,7 @@ pub mod archive_files;
 pub mod archive_filing;
 pub mod archive_journal;
 pub mod carry_forward;
+pub mod delete_shift;
 pub mod filed_copies;
 pub mod filed_shift;
 pub mod filing_git;

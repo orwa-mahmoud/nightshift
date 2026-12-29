@@ -107,6 +107,17 @@ pub trait HostAdapter {
         Ok(())
     }
 
+    /// The model `record`, a conversation's own record, names; empty when it names none.
+    fn model_named(&self, _record: &Path) -> String {
+        String::new()
+    }
+
+    /// The model this host's records name for the conversation in hand, when it keeps no
+    /// transcript `model_named` can read; empty when they name none.
+    fn conversation_model(&self, _site: Option<&Site>) -> String {
+        String::new()
+    }
+
     /// What `record`, a conversation's own record or a headless worker's output, says is left of
     /// the host's subscription, oldest first. `limited` holds the refusals already on record,
     /// which a later reply may lift. A host that says nothing gives nothing.

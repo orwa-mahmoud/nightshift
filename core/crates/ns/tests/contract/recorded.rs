@@ -573,6 +573,9 @@ fn rerecord(
             .expect("the input is written");
     }
     let out = child.wait_with_output().expect("the core ends");
+    for root in roots {
+        crate::support::wait_stop_settled(root);
+    }
     let mut changes = Vec::new();
     for (i, root) in roots.iter().enumerate() {
         changes.extend(root_changes(i, &before[i], root, tokens));

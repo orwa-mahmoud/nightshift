@@ -1,6 +1,7 @@
 //! The Agent Client Protocol connector: Cursor and Antigravity, a JSON-RPC conversation over the agent's pipes.
 
 use std::collections::{BTreeMap, VecDeque};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
@@ -9,7 +10,8 @@ use serde_json::{json, Value};
 
 use crate::host::chat_wire::acp::{self, Host};
 use nightshift_domain::attachment::Outgoing;
-use nightshift_domain::chat::{Answer, Event, State};
+use nightshift_domain::chat::{trust_command, Answer, Event, State};
+use nightshift_domain::scheduled::Access;
 
 use super::{lock, Agent, Hooks, Launch, Proc, Spawner, ACP_HANDSHAKE, METHOD_NOT_FOUND};
 
@@ -41,6 +43,8 @@ struct AcpState {
     said: Said,
     queue: VecDeque<Outgoing>,
     pending: BTreeMap<u64, Sender<Result<Value, String>>>,
+    /// The last `session/update` of each tool call, by `toolCallId`.
+    calls: BTreeMap<String, Value>,
 }
 
 pub(super) struct AcpAgent {
@@ -68,10 +72,12 @@ impl AcpAgent {
             .env
             .iter()
             .any(|(k, v)| k == acp::GEMINI_KEY_ENV && !v.is_empty());
+        let reviewer = l.unattended == Some(Access::Reviewer);
+        let folder = acp::session_folder(host, &l.cwd, &l.read_dirs, reviewer);
         let (proc, stdout) = Proc::new(spawner(
             &l.command,
-            &acp::arguments(host, key, l.own_folder),
-            &l.cwd,
+            &acp::arguments(host, key, l.own_folder, reviewer, &l.read_dirs),
+            folder,
             &l.env,
         )?);
         let me = Arc::new_cyclic(|me| Self {
@@ -140,17 +146,20 @@ impl AcpAgent {
 
     fn handshake(self: &Arc<Self>) {
         let l = &self.launch;
-        let cwd = l.cwd.to_string_lossy();
+        let cwd = self.folder().to_string_lossy();
         let opened = (|| -> Result<(String, Value), String> {
             let initialized = self.call("initialize", &acp::initialize_params(self.host))?;
             self.takes_images
                 .store(acp::takes_images(&initialized), Ordering::SeqCst);
+            let servers = if self.reviewer() {
+                json!([])
+            } else {
+                acp::mcp_servers(&l.server, &l.mcp_url, &l.token)
+            };
             let params = acp::session_params(
                 self.host,
                 &cwd,
-                &l.server,
-                &l.mcp_url,
-                &l.token,
+                &servers,
                 l.resume.as_deref(),
                 &l.instructions,
             );
@@ -178,21 +187,37 @@ impl AcpAgent {
                         )));
                     }
                 }
+                if self.reviewer() && self.host == Host::Cursor {
+                    if let Err(e) = self.call("session/set_mode", &acp::ask_mode_params(&id)) {
+                        (self.hooks.event)(Event::Error(format!(
+                            "{} could not read only: {e}",
+                            self.name()
+                        )));
+                        self.proc.control.terminate();
+                        return;
+                    }
+                }
                 lock(&self.state).open = true;
                 self.pump();
             }
-            Err(_) if self.held_back() => self.refused_turn(),
+            Err(e) if self.held_back() => {
+                eprintln!("ns ui: {} refused to start a turn: {e}", self.name());
+                self.refused_turn();
+            }
             Err(e) if l.resume.is_some() && acp::conversation_gone(self.host, &e) => {
                 (self.hooks.gone)();
             }
             Err(e) if !self.proc.has_exited() => {
+                eprintln!("ns ui: {} could not start: {e}", self.name());
                 (self.hooks.event)(Event::Error(format!(
                     "{} could not start: {e}",
                     self.name()
                 )));
                 self.proc.control.terminate();
             }
-            Err(_) => {}
+            Err(e) => {
+                eprintln!("ns ui: {} stopped while starting a turn: {e}", self.name());
+            }
         }
     }
 
@@ -201,10 +226,15 @@ impl AcpAgent {
         if acp::needs_sign_in(error) {
             return Some(Event::SignInNeeded);
         }
-        let folder = acp::untrusted_folder(error)?;
+        let words =
+            crate::host::hosts::field(self.host.key(), "UNTRUSTED_WORDS").unwrap_or_default();
+        let cwd = self.folder().to_string_lossy();
+        let folder = acp::untrusted_folder(error, &words, &cwd)?;
         let cli = crate::host::hosts::field(self.host.key(), "BIN")?;
-        let command = format!("cd \"{folder}\"\n{cli}");
-        Some(Event::TrustNeeded { folder, command })
+        Some(Event::TrustNeeded {
+            command: trust_command(&folder, &cli),
+            folder,
+        })
     }
 
     /// Whether the agent takes no request until the person has done something outside the app.
@@ -230,6 +260,19 @@ impl AcpAgent {
         } else {
             "Antigravity"
         }
+    }
+
+    fn reviewer(&self) -> bool {
+        self.launch.unattended == Some(Access::Reviewer)
+    }
+
+    fn folder(&self) -> &Path {
+        acp::session_folder(
+            self.host,
+            &self.launch.cwd,
+            &self.launch.read_dirs,
+            self.reviewer(),
+        )
     }
 
     /// The next message to send, as the prompt's parameters, and the agent marked busy with it;
@@ -302,12 +345,16 @@ impl AcpAgent {
                         (me.hooks.event)(e);
                     }
                 }
-                Ok(Err(_)) if me.held_back() => return me.refused_turn(),
+                Ok(Err(e)) if me.held_back() => {
+                    eprintln!("ns ui: {} refused the turn: {e}", me.name());
+                    return me.refused_turn();
+                }
                 Ok(Err(e)) => {
-                    (me.hooks.event)(Event::Error(e));
+                    eprintln!("ns ui: {} could not finish the turn: {e}", me.name());
+                    (me.hooks.event)(Event::Error(e.clone()));
                     (me.hooks.event)(Event::TurnEnd {
                         is_error: true,
-                        text,
+                        text: if text.is_empty() { e } else { text },
                     });
                     (me.hooks.event)(Event::State(State::Idle));
                 }
@@ -360,8 +407,11 @@ impl AcpAgent {
             .or_else(|| id.as_str().and_then(|s| s.parse().ok()));
         let waiter = number.and_then(|n| lock(&self.state).pending.remove(&n));
         let error = data.get("error");
-        if let Some(refusal) = error.and_then(|e| self.refusal_of(e)) {
-            *lock(&self.refusal) = Some(refusal);
+        if let Some(e) = error {
+            eprintln!("ns ui: {} refused a request: {e}", self.name());
+            if let Some(refusal) = self.refusal_of(e) {
+                *lock(&self.refusal) = Some(refusal);
+            }
         }
         let outcome = match error {
             Some(e) => Err(acp::error_words(e)),
@@ -384,6 +434,17 @@ impl AcpAgent {
 
     /// Publishes the events of a session update, keeping the text of the turn as it grows.
     fn on_update(&self, data: &Value) {
+        if let Some(update) = data.pointer("/params/update") {
+            if let Some(id) = update
+                .get("toolCallId")
+                .and_then(Value::as_str)
+                .filter(|id| !id.is_empty())
+            {
+                lock(&self.state)
+                    .calls
+                    .insert(id.to_owned(), update.clone());
+            }
+        }
         if self.host == Host::Cursor && !lock(&self.state).open {
             return;
         }
@@ -417,12 +478,17 @@ impl AcpAgent {
             return;
         }
         match outcome {
-            Err(_) if self.held_back() => return self.refused_turn(),
+            Err(e) if self.held_back() => {
+                eprintln!("ns ui: {} refused the turn: {e}", self.name());
+                return self.refused_turn();
+            }
             Err(e) if busy => {
-                (self.hooks.event)(Event::Error(self.redact(&e)));
+                let said = self.redact(&e);
+                eprintln!("ns ui: {} could not finish the turn: {said}", self.name());
+                (self.hooks.event)(Event::Error(said.clone()));
                 (self.hooks.event)(Event::TurnEnd {
                     is_error: true,
-                    text: String::new(),
+                    text: said,
                 });
                 (self.hooks.event)(Event::State(State::Idle));
             }
@@ -449,16 +515,30 @@ impl AcpAgent {
         let server = &self.launch.server;
         let result = match (self.host, method) {
             (_, "session/request_permission") => acp::permission(self.host, params).map(|p| {
-                let tools: Vec<&str> = self
-                    .launch
-                    .catalog_tools
-                    .iter()
-                    .map(String::as_str)
-                    .collect();
-                let allow = if acp::own_catalog_tool(self.host, &p.tool, server, &tools) {
-                    true
+                let allow = if self.reviewer() {
+                    let latest = params
+                        .pointer("/toolCall/toolCallId")
+                        .and_then(Value::as_str)
+                        .and_then(|id| lock(&self.state).calls.get(id).cloned());
+                    acp::reviewer_allows(
+                        self.host,
+                        params,
+                        self.folder(),
+                        &self.launch.read_dirs,
+                        latest.as_ref(),
+                    )
                 } else {
-                    matches!(self.ask(p.tool.clone(), p.input.clone()), Answer::Allow(_))
+                    let tools: Vec<&str> = self
+                        .launch
+                        .catalog_tools
+                        .iter()
+                        .map(String::as_str)
+                        .collect();
+                    if acp::own_catalog_tool(self.host, &p.tool, server, &tools) {
+                        true
+                    } else {
+                        matches!(self.ask(p.tool.clone(), p.input.clone()), Answer::Allow(_))
+                    }
                 };
                 acp::permission_reply(self.host, &p.options, allow)
             }),

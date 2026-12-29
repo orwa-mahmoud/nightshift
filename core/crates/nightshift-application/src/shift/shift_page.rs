@@ -336,6 +336,7 @@ fn pauses_section(history: &History) -> String {
 fn items_section(site: &Site, punch_text: &str, rel: Option<&str>, receipts: &Path) -> String {
     let mut out = String::new();
     let items = nightshift_domain::punch::items(punch_text);
+    let records = nightshift_domain::shift_records::items(Some(punch_text));
     let done = items
         .iter()
         .filter(|i| i.state.as_str() == "ticked")
@@ -344,7 +345,8 @@ fn items_section(site: &Site, punch_text: &str, rel: Option<&str>, receipts: &Pa
     let private = private_evidence(site, receipts);
     let rows: Vec<String> = items
         .iter()
-        .map(|it| {
+        .enumerate()
+        .map(|(at, it)| {
             let id = (!it.id.is_empty()).then_some(it.id.as_str());
             let base = crate::receipt::receipts::base(site, &it.label, id);
             let cellv = match rel {
@@ -353,10 +355,13 @@ fn items_section(site: &Site, punch_text: &str, rel: Option<&str>, receipts: &Pa
                 }
                 _ => String::new(),
             };
+            let state = records
+                .get(at)
+                .map_or(it.state.as_str(), |record| record.home_state("ticked"));
             format!(
                 "| {} | {} | {} |",
                 escape(&it.label),
-                escape(it.state.as_str()),
+                escape(state),
                 escape(&cellv)
             )
         })

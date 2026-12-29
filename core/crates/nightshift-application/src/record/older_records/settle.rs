@@ -250,7 +250,7 @@ fn join_discussion(
             .unwrap_or_else(|| shift.name().to_owned());
         let moved = crate::filing::archive::relocate_text(&older.text, place, to, &group, root)
             .ok_or_else(|| format!("{} is outside the shift's folder", to.display()))?;
-        let mut text = there.unwrap_or_else(|| format!("# Discussion — {title}\n\n---\n\n"));
+        let mut text = there.unwrap_or_else(|| crate::planning::plan_room::discussion_of(&title));
         if !text.is_empty() && !text.ends_with('\n') {
             text.push('\n');
         }

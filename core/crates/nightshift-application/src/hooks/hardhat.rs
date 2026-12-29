@@ -565,7 +565,7 @@ fn owner_command(c: &Call<'_>, site: &Site, workspace: &Path) -> Option<Answer> 
     let call = match owner_request::in_shell(c.cmd) {
         Shell::Other => return None,
         Shell::Forged => return Some(Answer::Deny(FORGED_DENY.into())),
-        Shell::Mixed => return Some(Answer::Deny("BLOCKED: ns extend and ns set-rule change what the owner set for an armed shift, so each runs alone: one command, its values written out, with nothing before or after it. Name the shift with --shift.".into())),
+        Shell::Mixed => return Some(Answer::Deny("BLOCKED: ns extend, ns set-rule and ns profile-review change what the owner set for an armed shift, so each runs alone: one command, its values written out, with nothing before or after it. Name the shift with --shift.".into())),
         // A waiting plan changes under the rules any other command runs under.
         Shell::Alone(call) if crate::verbs::changes_a_plan(&call) => return None,
         Shell::Alone(call) => call,
@@ -631,7 +631,7 @@ fn owner_command_elsewhere(c: &Call<'_>) -> Option<Answer> {
         return Some(Answer::Deny(FORGED_DENY.into()));
     }
     read.iter().any(|r| *r != Shell::Other).then(|| {
-        Answer::Deny("BLOCKED: ns extend and ns set-rule change what the owner set for an armed shift, so an agent runs them only with the host's own shell tool, where the owner's request is checked. Nothing was changed.".into())
+        Answer::Deny("BLOCKED: ns extend, ns set-rule and ns profile-review change what the owner set for an armed shift, so an agent runs them only with the host's own shell tool, where the owner's request is checked. Nothing was changed.".into())
     })
 }
 

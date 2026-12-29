@@ -1,6 +1,7 @@
 //! `ns pages`: rebuild the pages built from the records: the history table, the names and links of
-//! each plan's and shift's items with its home page, each shift's receipts index and decisions page, the project's decisions
-//! index, and the database pictures of filed shifts.
+//! each plan's and shift's items with its home page, each filed shift's home page, each shift's
+//! receipts index and decisions page, the project's decisions index, and the database pictures of
+//! filed shifts.
 
 use crate::checkout::shared_shift;
 use crate::filing::archive;
@@ -14,6 +15,7 @@ use crate::record::history::{filed_indexes, history_table};
 use crate::record::snags;
 use crate::shift::punch_file;
 use crate::shift::shifts;
+use crate::system::fs::OnDisk as _;
 
 const USAGE: &str = include_str!("../../usage/pages.txt");
 
@@ -58,6 +60,7 @@ pub fn run(args: &[String]) -> u8 {
             redraw_filed(receipts);
         }
     }
+    ok &= report(filed_homes(&site, &root));
     for plan in plans::waiting(&site) {
         ok &= tidied(&plan.list(&site));
     }
@@ -66,6 +69,9 @@ pub fn run(args: &[String]) -> u8 {
         .filter(|name| !shifts::left_behind(&site, name));
     for run in own {
         let one = site.for_shift(&run);
+        if let Err(why) = crate::shift::list_history::note(&one) {
+            eprintln!("pages: the punch list was not noted: {why}");
+        }
         ok &= one.path("punch-list").is_none_or(|list| tidied(&list));
         // The clone that worked a shift last draws its receipts index, from what only it has.
         let index = if shared_shift::comes_from_others(&one) {
@@ -91,6 +97,20 @@ fn tidied(list: &std::path::Path) -> bool {
         None => punch_file::tidy(list).map_err(|e| e.to_string()),
     };
     report(done.map_err(|why| format!("{}: {why}", list.display())))
+}
+
+/// Bring each filed shift's home page up to date with its list.
+fn filed_homes(site: &Site, root: &std::path::Path) -> Result<(), String> {
+    let folders = crate::filing::filed_shift::folders(root).map_err(|e| e.to_string())?;
+    for dir in folders {
+        let Some(list) = crate::filing::filed_shift::in_folder(site.table(), &dir, "punch-list")
+            .filter(|path| path.holds_file())
+        else {
+            continue;
+        };
+        punch_file::home(&list).map_err(|e| format!("{}: {e}", list.display()))?;
+    }
+    Ok(())
 }
 
 /// Report a failed page and say whether the step succeeded.

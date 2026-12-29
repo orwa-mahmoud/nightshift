@@ -30,7 +30,7 @@ pub fn common_dir(dir: &Path) -> Option<PathBuf> {
 /// go to.
 #[must_use]
 pub fn has_remote(dir: &Path) -> bool {
-    located(dir, Place::Remotes).is_some_and(|names| !names.is_empty())
+    !remotes(dir).is_empty()
 }
 
 /// A question about a repository that one command asks again and again.
@@ -38,7 +38,6 @@ pub fn has_remote(dir: &Path) -> bool {
 enum Place {
     Top,
     Shared,
-    Remotes,
 }
 
 impl Place {
@@ -46,13 +45,7 @@ impl Place {
         match self {
             Self::Top => &["rev-parse", "--show-toplevel"],
             Self::Shared => &["rev-parse", "--git-common-dir"],
-            Self::Remotes => &["remote"],
         }
-    }
-
-    /// Whether Git may answer with nothing: a repository can have no remote.
-    fn may_be_none(self) -> bool {
-        self == Self::Remotes
     }
 }
 
@@ -230,7 +223,7 @@ fn ask_place(dir: &Path, place: Place) -> Option<String> {
     }
     let text = String::from_utf8(out.stdout).ok()?;
     let said = text.trim_end_matches(['\n', '\r']);
-    (place.may_be_none() || !said.is_empty()).then(|| said.to_owned())
+    (!said.is_empty()).then(|| said.to_owned())
 }
 
 /// Why Git does not work in the repository that holds `dir`, in Git's words: its files belong to
@@ -306,6 +299,54 @@ pub fn contains(dir: &Path, into: &str, of: &str) -> Result<bool, String> {
     .map(|(code, _)| code == 0)
 }
 
+/// The local branches of `dir`, then its remote-tracking branches, each by the short name Git
+/// prints. `origin/HEAD` and the like are left out.
+///
+/// # Errors
+/// Git cannot list the refs.
+pub fn heads_and_remotes(dir: &Path) -> Result<Vec<String>, String> {
+    let said = asked(
+        dir,
+        &[
+            "for-each-ref",
+            "--format=%(refname:short)",
+            "refs/heads",
+            "refs/remotes",
+        ],
+    )?;
+    Ok(said
+        .lines()
+        .map(str::trim)
+        .filter(|name| !name.is_empty() && *name != "HEAD" && !name.ends_with("/HEAD"))
+        .map(str::to_owned)
+        .collect())
+}
+
+/// How many commits of `branch` sit on no other local branch, no remote-tracking branch and no
+/// tag.
+///
+/// # Errors
+/// Git cannot count, or does not print a number.
+pub fn commits_only_on(dir: &Path, branch: &str) -> Result<usize, String> {
+    let exclude = format!("--exclude={branch}");
+    let said = asked(
+        dir,
+        &[
+            "rev-list",
+            "--count",
+            branch,
+            "--not",
+            &exclude,
+            "--branches",
+            "--remotes",
+            "--tags",
+        ],
+    )?;
+    said.parse().map_err(|_| {
+        format!("Git did not say how many commits of {branch} sit on no other branch or tag")
+    })
+}
+
 /// Whether `git -C <dir> <args>` succeeds, its output discarded.
 #[must_use]
 pub fn succeeds(dir: &Path, args: &[&str]) -> bool {
@@ -338,6 +379,105 @@ pub fn said(dir: &Path, args: &[&str]) -> Option<String> {
 /// Runs `git -C <dir> <args>` to tidy up, whatever comes of it: the caller looks at what is left.
 pub fn attempt(dir: &Path, args: &[&str]) {
     let _tidied = succeeds(dir, args);
+}
+
+/// How long fetching every remote may take before it is stopped.
+const FETCH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+/// How much of a fetch's answer is kept.
+const FETCH_SAID: usize = 64 * 1024;
+/// How much of a remote's tag list is kept.
+const TAGS_SAID: usize = 16 * 1024 * 1024;
+
+/// The remotes of the repository that holds `dir`.
+#[must_use]
+pub fn remotes(dir: &Path) -> Vec<String> {
+    said(dir, &["remote"]).map_or_default(|said| {
+        said.lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .map(str::to_owned)
+            .collect()
+    })
+}
+
+/// Bring every remote of `dir` up to date, with its branches and tags. Nobody is asked for a
+/// password. Stops when a remote cannot be reached.
+///
+/// # Errors
+/// Git cannot start, a remote cannot be reached, or the fetch runs past its time.
+pub fn fetch_every_remote(dir: &Path) -> Result<Vec<String>, String> {
+    let remotes = remotes(dir);
+    if remotes.is_empty() {
+        return Ok(remotes);
+    }
+    let mut cmd = command(dir, &["fetch", "--all", "--tags", "--prune", "--quiet"]);
+    cmd.env("GIT_TERMINAL_PROMPT", "0");
+    let done = crate::system::process::run_bounded(cmd, FETCH_TIMEOUT, FETCH_SAID)
+        .map_err(|e| format!("git fetch could not start in {}: {e}", dir.display()))?;
+    if done.timed_out {
+        return Err(format!(
+            "git fetch ran past {}s in {}: the remote as it is now could not be read",
+            FETCH_TIMEOUT.as_secs(),
+            dir.display()
+        ));
+    }
+    if done.code != Some(0) {
+        return Err(format!(
+            "a remote could not be reached from {}: {}",
+            dir.display(),
+            String::from_utf8_lossy(&done.stderr).trim()
+        ));
+    }
+    Ok(remotes)
+}
+
+/// Write a bundle of every ref of the repository that holds `dir` to `dest`.
+///
+/// # Errors
+/// Git cannot write the bundle; the message names Git's own words.
+pub fn bundle_all(dir: &Path, dest: &Path) -> Result<(), String> {
+    let dest = dest
+        .to_str()
+        .ok_or_else(|| format!("the copy's path {} is not text", dest.display()))?;
+    exchange(dir, &["bundle", "create", dest, "--all"], b"", |code| {
+        code == 0
+    })?;
+    Ok(())
+}
+
+/// The tags `remote` holds now, as `git ls-remote --tags` prints them. Nobody is asked for a
+/// password. Stops when the remote cannot be reached.
+///
+/// # Errors
+/// Git cannot start, the remote cannot be reached, the ask runs past its time, or the tag list
+/// was cut short.
+pub fn ls_remote_tags(dir: &Path, remote: &str) -> Result<String, String> {
+    let mut cmd = command(dir, &["ls-remote", "--tags", remote]);
+    cmd.env("GIT_TERMINAL_PROMPT", "0");
+    let done = crate::system::process::run_bounded(cmd, FETCH_TIMEOUT, TAGS_SAID).map_err(|e| {
+        format!(
+            "git ls-remote --tags {remote} could not start in {}: {e}",
+            dir.display()
+        )
+    })?;
+    if done.timed_out {
+        return Err(format!(
+            "the remote {remote} did not answer in {}s: its tags as they are now could not be read",
+            FETCH_TIMEOUT.as_secs()
+        ));
+    }
+    if done.cut {
+        return Err(format!(
+            "the remote {remote} has more tags than could be read: whether a commit that holds the files was pushed cannot be told"
+        ));
+    }
+    if done.code != Some(0) {
+        return Err(format!(
+            "the remote {remote} could not be reached for its tags: {}",
+            String::from_utf8_lossy(&done.stderr).trim()
+        ));
+    }
+    Ok(String::from_utf8_lossy(&done.stdout).into_owned())
 }
 
 /// The Git user name of the work target, else of the workspace; empty when Git has none.

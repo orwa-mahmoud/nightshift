@@ -3,10 +3,11 @@ import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { AUTH, ERROR_CODES } from "../contracts/api.js";
+import { PERSON_CLICK_HEADER } from "../contracts/delegation.js";
 import { type AppEvent, EVENT_TYPES } from "../contracts/events.js";
 import { SETTINGS_PATHS } from "../contracts/settings.js";
 import type { RuleSettingsResponse } from "../contracts/plans.js";
-import { DIFF_PROBLEMS, ITEM_SECTIONS, ITEM_STATES, SHIFT_ERROR_CODES, SHIFT_OUTCOMES } from "../contracts/shifts.js";
+import { DIFF_PROBLEMS, ITEM_SECTIONS, ITEM_STATES, SHIFT_ERROR_CODES, SHIFT_OUTCOMES, SHIFT_PATHS } from "../contracts/shifts.js";
 import type { CommandOutput, ReceiptCommands, ReceiptDocument, ReviewResponse, ShiftActionReceipt, ShiftDetail, ShiftDiffResponse, ShiftsResponse } from "../contracts/shifts.js";
 import type { TimelineEvent, TimelineResponse } from "../contracts/timeline.js";
 import { followed, nextEvent, nsChildEnv, nsExit, pluginRoot, projectIdOf, removeFolder, startServer, temporaryFolder, heardOnceWritten, type RunningServer } from "./support/server.js";
@@ -523,6 +524,80 @@ describe("run actions", () => {
       });
       expect(response.status).toBe(409);
       expect(await response.json()).toMatchObject({ error: ERROR_CODES.nsRefused, words: { key: "copyNoRuntime", values: { path: empty } } });
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+describe("a paused shift marked and deleted over HTTP", () => {
+  const roots: string[] = [];
+  const byPerson = { [PERSON_CLICK_HEADER]: "1", "sec-fetch-site": "same-origin" };
+  const LIST = `# Punch List — night
+
+## Shift contract
+
+Work it.
+
+## Items
+
+- [x] **1. One.** <!-- id: aa11 -->
+- [ ] **2. Two.** <!-- id: bb22 -->
+- [ ] **3. Three.** <!-- id: cc33 -->
+`;
+
+  afterEach(async () => {
+    await Promise.all(roots.splice(0).map((path) => removeFolder(path)));
+  });
+
+  it("marks an item, lists the delete and deletes the shift as the commands do", async () => {
+    const root = await temporaryFolder("nightshift-paused-http-");
+    roots.push(root);
+    const left = join(root, "left");
+    const right = join(root, "right");
+    const plant = async (project: string): Promise<void> => {
+      const records = join(project, ".nightshift");
+      await mkdir(join(records, "shifts", "night", "runtime"), { recursive: true });
+      await writeFile(join(records, "state-version"), "5\n");
+      await writeFile(join(records, "rules.json"), await readFile(join(pluginRoot, "config/nightshift-rules-template.json"), "utf8"));
+      await writeList(join(records, "shifts", "night"), LIST);
+      await writeFile(join(records, "shifts", "night", "STOP"), "lunch\n");
+    };
+    await plant(left);
+    await plant(right);
+
+    const config = join(root, "config");
+    await mkdir(join(config, "nightshift"), { recursive: true });
+    await writeFile(join(config, "nightshift", "projects.md"), `${right}\n`);
+    const app = await startServer({ HOME: root, XDG_CONFIG_HOME: config, NIGHTSHIFT_PLUGIN_ROOT: pluginRoot });
+    try {
+      const marked = await nsExit(["tick", "--project", left, "--shift", "night", "--already-done", "bb22"], { cwd: left, env: nsChildEnv() });
+      expect(marked.code).toBe(0);
+      const markedHttp = await fetch(`${app.url}${SHIFT_PATHS.itemAlreadyDone.replace(":projectId", projectIdOf(right)).replace(":shiftId", "night").replace(":itemId", "bb22")}`, {
+        method: "POST",
+        headers: { [AUTH.headerName]: app.key, "content-type": "application/json", ...byPerson },
+        body: "{}",
+      });
+      expect(markedHttp.status).toBe(200);
+      expect(await listing(left)).toEqual(await listing(right));
+
+      const previewed = await nsExit(["delete-shift", "--project", left, "--shift", "night", "--check"], { cwd: left, env: nsChildEnv() });
+      expect(previewed.code).toBe(0);
+      const previewHttp = await fetch(`${app.url}${SHIFT_PATHS.deletePreview.replace(":projectId", projectIdOf(right)).replace(":shiftId", "night")}`, {
+        headers: { [AUTH.headerName]: app.key },
+      });
+      expect(previewHttp.status).toBe(200);
+      expect(await previewHttp.json()).toMatchObject({ name: "night" });
+
+      const deleted = await nsExit(["delete-shift", "--project", left, "--shift", "night", "--name", "night"], { cwd: left, env: nsChildEnv() });
+      expect(deleted.code).toBe(0);
+      const deletedHttp = await fetch(`${app.url}${SHIFT_PATHS.deleteShift.replace(":projectId", projectIdOf(right)).replace(":shiftId", "night")}`, {
+        method: "POST",
+        headers: { [AUTH.headerName]: app.key, "content-type": "application/json", ...byPerson },
+        body: JSON.stringify({ name: "night" }),
+      });
+      expect(deletedHttp.status).toBe(200);
+      expect(await listing(left)).toEqual(await listing(right));
     } finally {
       await app.close();
     }

@@ -406,12 +406,20 @@ fn update_settings(body: &[u8]) -> Answer {
     }
 }
 
+/// Why a change to signing that did not come from the person's own click is refused.
+const SIGNING_BY_PERSON: &str = "only the person's own click in the app changes Sign what I do";
+
 fn person_answer(what: &str, result: Result<Value, PersonError>) -> Answer {
     match result {
         Ok(setting) => Answer::json(status("ok"), &setting),
         Err(PersonError::Invalid(why)) => {
             Answer::error(status("badRequest"), error("invalidSettings"), Some(&why))
         }
+        Err(PersonError::NotByPerson) => Answer::error(
+            status("forbidden"),
+            error("forbiddenOrigin"),
+            Some(SIGNING_BY_PERSON),
+        ),
         Err(PersonError::Failed(why)) => internal(what, &why),
     }
 }
@@ -490,7 +498,7 @@ fn answered(shared: &Shared, call: &Call) -> Answer {
         .or_else(|| removal::route(call))
         .or_else(|| retention::route(call))
         .or_else(|| attestation::route(call))
-        .or_else(|| sharing::route(call))
+        .or_else(|| sharing::route(shared, call))
         .or_else(|| schedules::route(shared, call))
         .or_else(|| chat::route(shared, call))
         .or_else(|| council::route(shared, call))
@@ -529,11 +537,14 @@ fn answered(shared: &Shared, call: &Call) -> Answer {
         }
         ("PUT", p) if p == value("SETTINGS_PATHS", "settings") => update_settings(body),
         ("GET", p) if p == value("SETTINGS_PATHS", "person") => {
-            person_answer("reading the person's names", person::read())
+            person_answer("reading the person's setting", person::read())
         }
         ("PUT", p) if p == value("SETTINGS_PATHS", "person") => person_answer(
-            "saving the person's names",
-            person::change(&serde_json::from_slice(body).unwrap_or(Value::Null)),
+            "saving the person's setting",
+            person::change(
+                &serde_json::from_slice(call.body).unwrap_or(Value::Null),
+                call.by_person,
+            ),
         ),
         ("GET", p) if p == value("SETTINGS_PATHS", "background") => own_background(),
         ("PUT", p) if p == value("SETTINGS_PATHS", "background") => set_background(call),

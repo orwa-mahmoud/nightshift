@@ -52,8 +52,8 @@ pub const PROJECT_DISK: &str = "--project-disk";
 /// The files of the record: its samples, the reading the next one goes on from, the computer it
 /// was made on, and the lock of whoever writes it.
 pub const SAMPLES: &str = "samples.tsv";
-const READING: &str = "reading";
-const COMPUTER: &str = "computer";
+pub(crate) const READING: &str = "reading";
+pub(crate) const COMPUTER: &str = "computer";
 const LOCK: &str = ".lock";
 /// The fields of the computer's file.
 const MEMORY: &str = "memory";

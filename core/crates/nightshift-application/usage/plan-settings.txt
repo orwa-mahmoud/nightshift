@@ -22,7 +22,13 @@ written before these were kept beside it loses the lines its text said them in.
 
 --profile names an entry of the profiles catalog: the shift takes that profile's receipt, morning
 report and permissions in place of the project's (`plan.profile` in the project's rules). The plan
-keeps the contract and item template it was made with. `project` follows the project's again.
+keeps a copy of that entry; a later change to the catalog does not reach it. What was set on the
+plan by hand stays. Empty checks take the ones the profile picks. The profile's skills are
+switched on for the plan's Coordinator; those the plan already names stay, one switched off by
+hand stays off, and choosing another profile does not take skills off. The plan keeps the contract
+and item template it was made with. `project` follows the project's again and takes the copy off.
+A plan made before the copy keeps only the profile's name and still reads the catalog. The app's
+Start copies a profile the same way when a plan that had none chooses one.
 
 While a shift works, its settings in force are told to the agent with each item and whenever one
 changes; that shift's settings change with the set-rule and extend verbs, not with this one.

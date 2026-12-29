@@ -17,15 +17,14 @@ fn ask(dir: &Path, args: &[&str]) -> Option<String> {
 /// # Errors
 /// It has none, or several and none called `origin`.
 pub fn remote(top: &Path) -> Result<String, String> {
-    let said = ask(top, &["remote"]).unwrap_or_default();
-    let all: Vec<&str> = said.lines().collect();
+    let all = crate::checkout::git::remotes(top);
     match all.as_slice() {
         [] => Err(format!(
             "{} has no remote, so it has no default branch to start from; add one, or start without --branch to begin at the commit it stands on",
             top.display()
         )),
-        [only] => Ok((*only).to_owned()),
-        _ if all.contains(&"origin") => Ok("origin".to_owned()),
+        [only] => Ok(only.clone()),
+        _ if all.iter().any(|name| name == "origin") => Ok("origin".to_owned()),
         _ => Err(format!(
             "{} has the remotes {} and none is called origin, so its default branch is ambiguous",
             top.display(),

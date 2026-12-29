@@ -169,7 +169,6 @@ struct Item {
     project: PathBuf,
     shift: String,
     label: String,
-    state: ItemState,
     punch: String,
     base: String,
     /// The agent that calls; `None` for the Coordinator and a person.
@@ -253,7 +252,6 @@ fn item(a: &Args) -> Result<Item, Stop> {
         project: workspace,
         shift,
         label: found.label,
-        state: found.state,
         punch,
         base,
         site,
@@ -394,11 +392,24 @@ fn next_step(it: &Item, p: &Plan, id: &str) -> String {
 
 fn start(a: &Args, it: &Item) -> Result<u8, Stop> {
     let p = planned(a, it)?;
-    if it.state != ItemState::Open {
-        return Err(refuse(
-            format!("item {} is not open", a.item),
-            "a competition is held at an open item of a running shift",
-        ));
+    let listed = punch::items(&it.punch);
+    let named = listed.iter().enumerate().find(|(_, i)| i.id == a.item);
+    match named {
+        Some((nth, item)) if punch::item_is_open_work(&it.punch, nth, item) => {}
+        Some((nth, item))
+            if item.state == ItemState::Open && punch::item_is_closed(&it.punch, nth) =>
+        {
+            return Err(refuse(
+                nightshift_domain::item_closing::closed_without_work(&it.label),
+                nightshift_domain::item_closing::LEAVE_CLOSED,
+            ));
+        }
+        _ => {
+            return Err(refuse(
+                format!("item {} is not open", a.item),
+                "a competition is held at an open item of a running shift",
+            ));
+        }
     }
     let builders = competition::agents(&it.site, &it.shift, &a.item, false);
     if a.judges {

@@ -32,7 +32,7 @@ pub const DATABASE_FACTS: &str = "database.md";
 pub const DATABASE_PICTURE: &str = "database.svg";
 /// The picture an agent drew itself because it explains the change better. Nightshift shows it in
 /// place of its own and never writes it.
-const OWN_DATABASE_PICTURE: &str = "database-picture.svg";
+pub(crate) const OWN_DATABASE_PICTURE: &str = "database-picture.svg";
 
 /// The shift's day: the punch list's `Date:`, else the policy's creation in local time, else the
 /// local day it armed, else today.

@@ -336,6 +336,19 @@ export interface SettingsPatch {
   readonly characters?: Partial<CharacterSettings>;
 }
 
+/** The kinds of the person's own acts that can carry their signature. */
+export const SIGNED_ACTS = ["decisions", "plans", "starts", "reviews"] as const;
+export type SignedAct = (typeof SIGNED_ACTS)[number];
+
+/** Whether what the person does is signed, and with which key. While `on` is false nothing is signed, and no key is made or asked for. */
+export interface PersonSigning extends Readonly<Record<SignedAct, boolean>> {
+  readonly on: boolean;
+  /** The short code of the key they sign with, for a teammate to compare; null while they hold none. */
+  readonly fingerprint: string | null;
+  /** In the answer to the change that turned it on: whether that change made the key, rather than take one they held. */
+  readonly keyMade?: boolean;
+}
+
 /**
  * Who the person is on their records, for every project on their computer. It lives in their own
  * Nightshift folder, never in a project; `ns person` reads and changes the same one.
@@ -347,12 +360,14 @@ export interface PersonSetting {
   readonly computer: string;
   /** Git's user name, used while `name` is empty; empty when Git has none. A project may set its own. */
   readonly gitName: string;
+  readonly signing: PersonSigning;
 }
 
-/** A change to the person's names: a field left out stays, an empty one is taken off. */
+/** A change to the person's setting: a field left out stays, an empty name is taken off. Turning signing on also makes their key when they hold none, and turns on every kind of act not named; `signing` needs the person's own click (`PERSON_CLICK_HEADER`). */
 export interface PersonPatch {
   readonly name?: string;
   readonly computer?: string;
+  readonly signing?: Partial<Readonly<Record<"on" | SignedAct, boolean>>>;
 }
 
 export const SETTINGS_PATHS = {

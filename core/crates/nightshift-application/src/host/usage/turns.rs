@@ -12,8 +12,8 @@ use crate::project::site::Site;
 use crate::project::state_dir::is_plain_file;
 use crate::system::write;
 
-const TURNS: &str = "turns.tsv";
-const CURSOR_TURN: &str = "cursor-turn";
+pub(crate) const TURNS: &str = "turns.tsv";
+pub(crate) const CURSOR_TURN: &str = "cursor-turn";
 
 fn ledger(site: &Site) -> Option<(PathBuf, String)> {
     let file = dir(site)?.join(TURNS);

@@ -80,7 +80,8 @@ pub fn settings(site: &Site) -> (Vec<Setting>, Option<String>) {
             },
         )
         .flatten();
-    let rules = present
+    let frozen = crate::rules::freeze::held(site);
+    let rules = (present || frozen)
         .then(|| load(site, Strictness::Lenient, &ParkNotice).ok())
         .flatten();
     let policy = shift_policy(site);
@@ -88,10 +89,18 @@ pub fn settings(site: &Site) -> (Vec<Setting>, Option<String>) {
         ShiftPolicy::Ok(snapshot) => Some(snapshot),
         _ => None,
     };
-    (
-        resolve(rules.as_ref().map(|r| r.rows.as_slice()), snapshot),
-        why,
-    )
+    let mut settings = resolve(rules.as_ref().map(|r| r.rows.as_slice()), snapshot);
+    if let Some(freeze) = crate::rules::freeze::read(site) {
+        for setting in &mut settings {
+            if setting.source == "one-shift" || setting.name == "deadlineEpoch" {
+                continue;
+            }
+            if let Some(origin) = freeze.origin_of(&setting.name) {
+                setting.source = origin;
+            }
+        }
+    }
+    (settings, why)
 }
 
 /// One `name=value (source, expiry)` line per setting, as `shift-policy resolve --table` prints.

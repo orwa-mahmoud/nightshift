@@ -29,12 +29,26 @@ pub use transcripts::{
     last_epoch, limit_intervals, read_claude, read_codex, read_cursor, read_kind, transcript_id,
     transcript_spent,
 };
+
+/// The model a usage reading names, as a person reads it; empty when the reading names none.
+#[must_use]
+pub fn model_of_reading(reading: &str) -> String {
+    let model =
+        nightshift_domain::usage_read::known_model(reading.split('\t').nth(2).unwrap_or(""));
+    if model.is_empty() {
+        String::new()
+    } else {
+        nightshift_domain::model_names::shown(model)
+    }
+}
+
 pub use turns::{cursor_turn, turn_covered, turn_note, turn_resolve, turns_for, turns_give};
+pub(crate) use turns::{CURSOR_TURN, TURNS};
 
 const SEGMENTS: &str = nightshift_domain::layout::SEGMENTS_FILE;
 const MARKS: &str = nightshift_domain::layout::MARKS_FILE;
 const ACTIVE: &str = nightshift_domain::layout::ACTIVE_FILE;
-const ITEM_START: &str = "item-start";
+pub(crate) const ITEM_START: &str = "item-start";
 
 fn missing() -> io::Error {
     io::Error::new(io::ErrorKind::NotFound, "the site has no usage folder")
@@ -448,7 +462,9 @@ pub fn retire(site: &Site, id: &str) -> io::Result<Option<PathBuf>> {
 pub fn carries_open(site: &Site, list: &str) -> bool {
     let open: Vec<String> = nightshift_domain::punch::items(list)
         .into_iter()
-        .filter(|i| i.state == nightshift_domain::punch::ItemState::Open)
+        .enumerate()
+        .filter(|(nth, i)| nightshift_domain::punch::item_is_open_work(list, *nth, i))
+        .map(|(_, i)| i)
         .map(|i| i.label)
         .collect();
     if open.is_empty() {

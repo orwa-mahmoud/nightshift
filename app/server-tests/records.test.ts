@@ -356,5 +356,8 @@ describe("records over HTTP", () => {
     expect(options.branches).toEqual(["main", "shift/2026-12-06-a-local-ui", "shift/retry-the-export"]);
     expect(options.settings).toEqual(["jules", "mina"]);
     expect(options.coordinator).toEqual({ host: expect.any(String) as string, connection: "", model: expect.any(String) as string, effort: expect.any(String) as string });
+    expect(options.asksProfile).toBe(true);
+    expect(options.profile).toBeNull();
+    expect(options.profiles.some((entry) => entry.key === "recommended")).toBe(true);
   });
 });

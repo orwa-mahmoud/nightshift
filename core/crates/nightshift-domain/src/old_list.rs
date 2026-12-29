@@ -61,6 +61,7 @@ pub fn entries(text: &str, shift: &Shift) -> Vec<Entry> {
                 item,
                 created,
                 answered,
+                ..Context::default()
             },
         });
     }

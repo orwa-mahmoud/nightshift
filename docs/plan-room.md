@@ -17,7 +17,8 @@ the name you give it and starts from a plan contract of the catalogs with no che
 the plan's own contract and checks with you, so nothing carries over from the last shift. When the
 catalogs hold more than one plan contract or plan item template, you pick which, with the ones in
 use already chosen; with one each, nothing is asked. How the shift works (its questions, checks and
-length) is the plan's settings, kept beside it and never in its text.
+length) is the plan's settings, kept beside it and never in its text. When the catalog profile
+has changed since the plan took its copy, the plan page shows a note that opens Review.
 
 Prepare as many plans as you like. `/nightshift:start` offers them by name, and the one you pick
 [becomes a shift](shift-lifecycle.md#a-shift-from-plan-to-archive): its whole folder moves, once. The next one
@@ -44,10 +45,14 @@ stops there. The plan waits for your review, and it can be started at any time.
 ## Skills for a planning conversation
 
 **Plans → New plan** in the app asks for the skills of the shift, whichever way you begin: add any of
-[your skills](characters.md#skills), or **Import** one you do not have here yet. They are written on the plan's
-`- Main:` line, so the shift's Coordinator has them while it works. An agent you plan with has them in the
-conversation too, and the light bulb beside the message box changes the ones of that conversation alone. They
-work with every agent, beside what the plan room asks.
+[your skills](characters.md#skills), or **Import** one you do not have here yet. A profile chosen for
+the plan brings the skills it holds; the ones chosen here come after those, each skill once. A waiting
+plan that takes a profile later, including at Start, gets those skills the same way: skills already on
+the Coordinator's line stay, one switched off by hand stays off, and choosing another profile does not
+take skills off. They are written on the plan's `- Main:` line, so the shift's Coordinator has them
+while it works. An agent you
+plan with has them in the conversation too, and the light bulb beside the message box changes the ones
+of that conversation alone. They work with every agent, beside what the plan room asks.
 
 The agent gets each skill's instructions with your next message, and is told when you take one off. Where
 a skill says to write a plan of its own, to commit or to build, the agent writes what you agreed into the Nightshift
@@ -99,11 +104,12 @@ you decided beside the answers, and the participants work from it afterwards.
 ## Stress-test the plan
 
 When you enter the room, the agent asks once what you want to plan and whether you want any of these
-for it. Pick any, all, or none; with none, they never come up again unless you ask. Whatever you
-pick is applied as the work takes shape: evidence and edge cases on each item as it is drafted,
-research when an open question needs it, the ordering check once there are several items, and the
-pre-mortem when the list is nearly complete. Every line an option proposes is yours to keep, edit
-or drop.
+for it. Pick any, all, or none; with none, they never come up again unless you ask. A profile that
+already answers brainstorming, evidence or review is not asked again; you can still change the
+answer. Whatever you pick is applied as the work takes shape: evidence and edge cases on each item
+as it is drafted, research when an open question needs it, the ordering check once there are several
+items, and the pre-mortem when the list is nearly complete. Every line an option proposes is yours
+to keep, edit or drop.
 
 | Option | What you get |
 | --- | --- |
@@ -190,8 +196,10 @@ Items come in dependency order, each a title and what you want, with a done made
 someone could observe and a test could fail on. The commands every item must pass are the plan's
 gates. An item takes the parts your plan item template lists. The shipped one, Recommended under
 Plan items on the Catalogs page, is the title and what to build. Copy it there and add more parts,
-such as `Verify:` or `Commit:`, and your copy is the one in use: the item form shows the `Verify:`,
-`Evidence:` and `Commit:` parts it lists. Before you start the plan, the plan room names any item
+such as `Verify:` or `Commit:`, and your copy is the one in use: the item form shows the `Verify:`
+and `Commit:` parts it lists. The form always offers evidence: one or more kinds from the evidence
+catalog, words written by hand, or both. It also holds the item's budget as time and tokens, the
+receipt it is written up with, and its priority. Before you start the plan, the plan room names any item
 whose done names nothing observable, a part your template lists that an item leaves out, an
 `Evidence:` that names nothing, or a `Budget:` that does not parse. It refuses
 nothing: whether to start is your call.

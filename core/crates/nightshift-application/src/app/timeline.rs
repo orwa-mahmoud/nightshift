@@ -250,6 +250,15 @@ fn allowances(table: &LayoutTable, dir: &Path) -> Result<Vec<AllowanceTold>, Rec
 /// No such shift, or its records cannot be read.
 pub fn counted(project: &Path, shift_id: &str) -> Result<Timeline, RecordError> {
     let table = layout()?;
+    let current = current_id(&table, project, shift_id)?;
+    let Some((archive, name, _)) = shift_dir(&table, project, &current)? else {
+        return Err(RecordError::NotFound);
+    };
+    if archive.is_none() {
+        if let Err(why) = crate::app::shift_edits::note_shift(project, &name) {
+            eprintln!("ns: the punch list was not noted: {why}");
+        }
+    }
     let (id, name, dir) = shift_of(project, &table, shift_id)?.ok_or(RecordError::NotFound)?;
     let records = read_shift(project, &table, id.clone(), &name, &dir)?;
     let (parked, answered) = shift_timeline::decision_counts(&records.decisions);

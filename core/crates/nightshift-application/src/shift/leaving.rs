@@ -2,6 +2,7 @@
 //! is gentle: a running command finishes, nothing new starts, and then the agent ends.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use crate::crew::agents;
 use crate::host::open_calls;
@@ -11,6 +12,7 @@ use crate::shift::{control, lease, shift_end};
 use crate::system::fs::OnDisk as _;
 use crate::system::process::{tree, Row};
 use crate::system::{clock, process};
+use nightshift_domain::agent_line;
 use nightshift_domain::observed;
 
 /// A command an agent runs now.
@@ -242,6 +244,12 @@ fn given_to_shell(line: &str) -> Option<&str> {
 /// How `ns stop-shift` says that an agent leaves once its command and its turn end.
 pub const STOPPING: &str = "stopping";
 
+/// How often a wait for an agent to leave looks.
+pub const LOOKS_EVERY: Duration = Duration::from_secs(1);
+
+/// How long an agent whose command is over may take to end its turn, the same as `ns see-off`.
+pub const TURN_ENDS_WITHIN: Duration = Duration::from_secs(120);
+
 /// Tell the agent `agent` to stop, with `reason`, and end it now when nothing of it is cut off. One
 /// whose hooks tell its calls gets the chance to end its turn. Answers as [`control::agent_stop`],
 /// or [`STOPPING`] for one that stays until then.
@@ -258,6 +266,45 @@ pub fn tell(site: &Site, agent: &str, reason: &str) -> Result<String, String> {
         return Ok(STOPPING.to_owned());
     }
     control::agent_stop(site, agent, reason)
+}
+
+/// Wait until `agent` has left: its command finishes, then its turn ends, as `ns see-off` waits.
+/// Ends it once that time has passed. `Err` when it is still at work after that.
+///
+/// # Errors
+/// The agent did not leave.
+pub fn wait_until_left(site: &Site, agent: &str) -> Result<(), String> {
+    let mut idle_since = None;
+    let mut ending = false;
+    loop {
+        if !agents::running(site, agent) {
+            let _ = control::agent_close(site, agent);
+            return Ok(());
+        }
+        let one = site.for_shift(agent);
+        if running(&one).is_some() {
+            idle_since = None;
+        } else {
+            let since = *idle_since.get_or_insert_with(clock::instant);
+            if !tells_its_calls(&one) || clock::since(since) >= TURN_ENDS_WITHIN {
+                ending = true;
+                let _ = control::end_agent_now(site, agent, control::STOPPED_BY_OWNER);
+            }
+        }
+        if !agents::running(site, agent) {
+            let _ = control::agent_close(site, agent);
+            return Ok(());
+        }
+        if ending {
+            clock::sleep(LOOKS_EVERY);
+            if !agents::running(site, agent) {
+                let _ = control::agent_close(site, agent);
+                return Ok(());
+            }
+            return Err(format!("{} did not leave", agent_line::words(agent)));
+        }
+        clock::sleep(LOOKS_EVERY);
+    }
 }
 
 /// The command that sees the agents of a stopped shift off.

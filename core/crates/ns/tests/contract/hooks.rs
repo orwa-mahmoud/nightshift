@@ -3,10 +3,12 @@
 //! owner's session end, each on the cases that act and the ones that must stay silent.
 
 use std::path::Path;
+use std::process::Command;
 
 use regex::Regex;
+use serde_json::json;
 
-use crate::support::{compare_hook, native_hook, Fixture, HookCall};
+use crate::support::{compare_hook, native_hook, run, Fixture, HookCall};
 
 fn normal(t: &str) -> String {
     let t = Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{5,8}( \(UTC[+-][0-9:]+\))?")
@@ -188,6 +190,7 @@ fn a_conversation_is_told_once_how_a_decision_is_recorded() {
             let out = said(host, &of(source), &none);
             let text = told(&out, "/hookSpecificOutput/additionalContext");
             assert!(text.contains("decide record"), "{host} {source}: {out}");
+            assert!(text.contains("--asked-to-choose"), "{host} {source}: {out}");
             assert!(text.contains("draft new"), "{host} {source}: {out}");
         }
         for source in ["resume", "fork"] {
@@ -200,7 +203,8 @@ fn a_conversation_is_told_once_how_a_decision_is_recorded() {
             .to_string();
     let out = said("cursor", &started, &none);
     assert!(
-        told(&out, "/additional_context").contains("--conversation c-77"),
+        told(&out, "/additional_context").contains("--conversation c-77")
+            && told(&out, "/additional_context").contains("--asked-to-choose"),
         "{out}"
     );
 
@@ -458,4 +462,408 @@ fn a_folder_that_was_never_set_up_stays_as_it_was() {
             .expect("the record is written");
         assert!(seen.contains(&format!("{host}\t")), "{seen}");
     }
+}
+
+fn signing_on(f: &Fixture) {
+    let folder = f.project.join(".home/.config/nightshift");
+    std::fs::create_dir_all(&folder).expect("the user folder is made");
+    std::fs::write(
+        folder.join("person.json"),
+        r#"{"name":"Ada","signWhatIDo":true,"signDecisions":true,"signPlans":true,"signStarts":true,"signReviews":true}"#,
+    )
+    .expect("the setting is written");
+}
+
+fn ns(f: &Fixture, args: &[&str]) -> (String, String, i32) {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+    command
+        .args(args)
+        .env("CLAUDE_PROJECT_DIR", &f.project)
+        .env("CLAUDE_CODE_SESSION_ID", "s1")
+        .env("NIGHTSHIFT_HOST", "claude");
+    run(command, f, None)
+}
+
+fn sign_asks(f: &Fixture) -> Vec<String> {
+    let dir = f.project.join(".nightshift/runtime/sign-asks");
+    let Ok(entries) = std::fs::read_dir(&dir) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| Path::new(n).extension().is_some_and(|e| e == "json"))
+        .collect()
+}
+
+#[test]
+fn signing_off_asks_nothing_and_makes_no_key() {
+    let f = Fixture::new("sign-ask-off");
+    f.file("state-version", "5\n");
+    std::fs::write(f.project.join("note.md"), "one\n").expect("the file is written");
+    let (_, err, code) = ns(
+        &f,
+        &[
+            "sign-ask",
+            "--action",
+            "decision.approve",
+            "--target",
+            "file:note.md",
+            "--outcome",
+            "approved",
+            "--question",
+            "Sign this approval?",
+        ],
+    );
+    assert_ne!(code, 0, "{err}");
+    assert!(sign_asks(&f).is_empty(), "{:?}", sign_asks(&f));
+    assert!(!f.project.join(".home/.config/nightshift/keys").exists());
+    let (said, err, code) = native_hook(
+        &f,
+        &call(
+            "claude",
+            "prompt-submit",
+            r#"{"session_id":"s1","prompt":"yes"}"#,
+            &claude,
+        ),
+    );
+    assert_eq!((said.as_str(), err.as_str(), code), ("", "", 0));
+    assert_eq!(sign_asks(&f), [] as [std::string::String; 0]);
+}
+
+#[test]
+fn signing_on_keeps_the_shown_act() {
+    let f = Fixture::new("sign-ask-on");
+    f.file("state-version", "5\n");
+    std::fs::write(f.project.join("note.md"), "one\n").expect("the file is written");
+    signing_on(&f);
+    let (out, err, code) = ns(
+        &f,
+        &[
+            "sign-ask",
+            "--action",
+            "decision.approve",
+            "--target",
+            "file:note.md",
+            "--outcome",
+            "approved",
+            "--question",
+            "Sign this approval?",
+        ],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(out.trim(), "Sign this approval?");
+    let kept = sign_asks(&f);
+    assert!(kept.iter().any(|n| n.starts_with("shown-")), "{kept:?}");
+}
+
+#[cfg(unix)]
+fn host_prompt(
+    f: &Fixture,
+    host: &str,
+    bin: &str,
+    project_env: &str,
+    payload: &serde_json::Value,
+) -> (String, i32) {
+    use std::os::unix::fs::symlink;
+    use std::process::Stdio;
+    let home = f.project.join(".home/host");
+    if home.exists() {
+        crate::support::clean(&home);
+    }
+    std::fs::create_dir_all(&home).expect("a folder");
+    symlink("/bin/sh", home.join(bin)).expect("linked");
+    crate::support::write_record(home.join("payload"), payload.to_string()).expect("the payload");
+    let script = format!(
+        r#"while [ "$(ps -o ppid= -p $$ | tr -d ' ')" = "$OPENER" ]; do sleep 0.05; done
+"$NS" hook {host} prompt-submit < payload > out 2> err
+echo $? > status.part
+mv status.part status"#
+    );
+    let mut opener = Command::new("/bin/sh");
+    // The script is a file: words such as `-p` in the host's own command line would say that it
+    // answers one request and exits.
+    crate::support::write_record(home.join("host.sh"), script).expect("the script");
+    opener.args(["-c", &format!("OPENER=$$ ./{bin} host.sh &")]);
+    opener
+        .env("NS", env!("CARGO_BIN_EXE_ns"))
+        .env("HOME", f.project.join(".home"))
+        .env("XDG_CONFIG_HOME", f.project.join(".home/.config"))
+        .env(project_env, &f.project)
+        .current_dir(&home)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    crate::support::without_worker_marks(&mut opener);
+    let left = opener.status().expect("the host opens");
+    assert!(left.success());
+    let read = |name: &str| crate::support::read_record(home.join(name)).unwrap_or_default();
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while !home.join("status").exists() {
+        assert!(
+            std::time::Instant::now() < end,
+            "it never ended: {}",
+            read("err")
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    (
+        read("err"),
+        read("status").trim().parse().expect("a status"),
+    )
+}
+
+#[cfg(unix)]
+fn recorded(transcript: &Path, role: &str, text: &str) {
+    recorded_as(transcript, role, text, false);
+}
+
+#[cfg(unix)]
+fn recorded_as(transcript: &Path, role: &str, text: &str, cursor: bool) {
+    let text = if cursor && role == "user" {
+        format!("<timestamp>now</timestamp>\n<user_query>\n{text}\n</user_query>")
+    } else {
+        text.to_owned()
+    };
+    let line = json!({
+        "type": role,
+        "timestamp": nightshift_application::system::clock::utc_moment(),
+        "message": { "role": role, "content": [{ "type": "text", "text": text }] },
+    });
+    let before = crate::support::read_record(transcript).unwrap_or_default();
+    crate::support::write_record(transcript, format!("{before}{line}\n")).expect("the record");
+}
+
+#[cfg(unix)]
+fn asked(f: &Fixture) {
+    f.file("state-version", "5\n");
+    std::fs::write(f.project.join("note.md"), "one\n").expect("the file is written");
+    signing_on(f);
+    let (_, err, code) = ns(
+        f,
+        &[
+            "sign-ask",
+            "--action",
+            "decision.approve",
+            "--target",
+            "file:note.md",
+            "--outcome",
+            "approved",
+            "--question",
+            "Sign this approval?",
+        ],
+    );
+    assert_eq!(code, 0, "{err}");
+}
+
+#[cfg(unix)]
+fn has_pass(f: &Fixture) -> bool {
+    sign_asks(f).iter().any(|n| n.starts_with("pass-"))
+}
+
+#[cfg(unix)]
+fn prompt_ended(
+    f: &Fixture,
+    host: &str,
+    bin: &str,
+    project_env: &str,
+    payload: &serde_json::Value,
+) {
+    let (err, code) = host_prompt(f, host, bin, project_env, payload);
+    assert_eq!((code, err.as_str()), (0, ""));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_codex_yes_after_the_shown_question_binds() {
+    let question = "Sign this approval?";
+    let f = Fixture::new("sign-ask-yes");
+    asked(&f);
+    let transcript = f.project.join("s1.jsonl");
+    recorded(&transcript, "user", "hello");
+    recorded(&transcript, "assistant", question);
+    prompt_ended(
+        &f,
+        "codex",
+        "codex",
+        "CODEX_PROJECT_DIR",
+        &json!({
+            "session_id": "s1",
+            "prompt": "yes",
+            "cwd": f.project,
+            "transcript_path": transcript,
+        }),
+    );
+    recorded(&transcript, "user", "yes");
+    assert!(has_pass(&f), "{:?}", sign_asks(&f));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_claude_yes_after_the_shown_question_binds() {
+    let question = "Sign this approval?";
+    let f = Fixture::new("sign-ask-claude");
+    asked(&f);
+    let transcript = f.project.join("s1.jsonl");
+    recorded(&transcript, "assistant", question);
+    prompt_ended(
+        &f,
+        "claude",
+        "claude",
+        "CLAUDE_PROJECT_DIR",
+        &json!({
+            "session_id": "s1",
+            "prompt": "yes",
+            "cwd": f.project,
+            "transcript_path": transcript,
+        }),
+    );
+    recorded(&transcript, "user", "yes");
+    assert!(has_pass(&f), "{:?}", sign_asks(&f));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_chat_answer_other_than_yes_does_not_bind() {
+    let question = "Sign this approval?";
+    let f = Fixture::new("sign-ask-other");
+    asked(&f);
+    let transcript = f.project.join("s1.jsonl");
+    recorded(&transcript, "assistant", question);
+    prompt_ended(
+        &f,
+        "codex",
+        "codex",
+        "CODEX_PROJECT_DIR",
+        &json!({
+            "session_id": "s1",
+            "prompt": "later",
+            "cwd": f.project,
+            "transcript_path": transcript,
+        }),
+    );
+    recorded(&transcript, "user", "later");
+    assert!(!has_pass(&f), "{:?}", sign_asks(&f));
+}
+
+#[cfg(unix)]
+#[test]
+fn an_agents_own_yes_does_not_bind() {
+    let question = "Sign this approval?";
+    let f = Fixture::new("sign-ask-agent-yes");
+    asked(&f);
+    let transcript = f.project.join("s1.jsonl");
+    recorded(&transcript, "assistant", question);
+    recorded(&transcript, "assistant", "yes");
+    assert!(!has_pass(&f), "{:?}", sign_asks(&f));
+    let (said, err, code) = native_hook(
+        &f,
+        &call(
+            "claude",
+            "prompt-submit",
+            r#"{"session_id":"s1","prompt":"yes"}"#,
+            &claude,
+        ),
+    );
+    assert_eq!((said.as_str(), err.as_str(), code), ("", "", 0));
+    assert!(!has_pass(&f), "{:?}", sign_asks(&f));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_yes_after_the_shown_file_changed_does_not_bind() {
+    let question = "Sign this approval?";
+    let f = Fixture::new("sign-ask-moved");
+    asked(&f);
+    std::fs::write(f.project.join("note.md"), "two\n").expect("the file is written");
+    let transcript = f.project.join("s1.jsonl");
+    recorded(&transcript, "assistant", question);
+    prompt_ended(
+        &f,
+        "codex",
+        "codex",
+        "CODEX_PROJECT_DIR",
+        &json!({
+            "session_id": "s1",
+            "prompt": "yes",
+            "cwd": f.project,
+            "transcript_path": transcript,
+        }),
+    );
+    recorded(&transcript, "user", "yes");
+    assert!(!has_pass(&f), "{:?}", sign_asks(&f));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_cursor_yes_with_the_shown_question_binds() {
+    let question = "Sign this approval?";
+    let f = Fixture::new("sign-ask-cursor");
+    asked(&f);
+    let transcript = f.project.join("s1.jsonl");
+    recorded_as(&transcript, "assistant", question, true);
+    prompt_ended(
+        &f,
+        "cursor",
+        "agent",
+        "CURSOR_PROJECT_DIR",
+        &json!({
+            "session_id": "s1",
+            "prompt": "yes",
+            "cwd": f.project,
+            "transcript_path": transcript,
+        }),
+    );
+    recorded_as(&transcript, "user", "yes", true);
+    assert!(has_pass(&f), "{:?}", sign_asks(&f));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_cursor_yes_without_a_transcript_does_not_bind() {
+    let f = Fixture::new("sign-ask-cursor-bare");
+    asked(&f);
+    prompt_ended(
+        &f,
+        "cursor",
+        "agent",
+        "CURSOR_PROJECT_DIR",
+        &json!({
+            "session_id": "s1",
+            "prompt": "yes",
+            "cwd": f.project,
+        }),
+    );
+    assert!(!has_pass(&f), "{:?}", sign_asks(&f));
+}
+
+#[cfg(unix)]
+#[test]
+fn an_antigravity_yes_does_not_bind() {
+    let f = Fixture::new("sign-ask-antigravity");
+    asked(&f);
+    prompt_ended(
+        &f,
+        "antigravity",
+        "agy",
+        "NIGHTSHIFT_PROJECT_DIR",
+        &json!({
+            "conversationId": "s1",
+            "lastUserInput": "yes",
+            "cwd": f.project,
+        }),
+    );
+    assert!(!has_pass(&f), "{:?}", sign_asks(&f));
+    prompt_ended(
+        &f,
+        "antigravity",
+        "agy",
+        "NIGHTSHIFT_PROJECT_DIR",
+        &json!({
+            "conversationId": "s1",
+            "lastUserInput": "yes",
+            "cwd": f.project,
+        }),
+    );
+    assert!(!has_pass(&f), "{:?}", sign_asks(&f));
 }

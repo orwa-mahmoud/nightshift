@@ -1,3 +1,4 @@
+import type { CatalogFact } from "./catalogs.js";
 import type { ItemState } from "./punch-list.js";
 import type { AgentRole } from "./shifts.js";
 import type { SkillRef } from "./skills.js";
@@ -83,6 +84,24 @@ export interface PlanRoles {
 /** How many agents are assigned, by role. A Builder of a candidate is a Builder; a candidate is no agent. */
 export type AssignedAgents = Readonly<Record<AgentRole, number>>;
 
+/** One limit of a budget: working time in seconds and tokens, each null where it is not limited. */
+export interface BudgetLimit {
+  readonly seconds: number | null;
+  readonly tokens: number | null;
+}
+
+/** An item's budget: past `soft` its agent is asked to wrap up, at `hard` the item stops. */
+export interface BudgetLimits {
+  readonly soft: BudgetLimit;
+  readonly hard: BudgetLimit;
+}
+
+/** What shows an item: keys of the evidence catalog, and what is written beside them. */
+export interface ItemEvidence {
+  readonly kinds: readonly string[];
+  readonly words: string;
+}
+
 export interface PlanItem {
   /** Null until Start, or a write that needs one, gives the item its id. */
   readonly id: string | null;
@@ -94,12 +113,19 @@ export interface PlanItem {
   /** The same text by its parts, each null where the item has none: what to build, how it is checked, what shows it and how it is committed. */
   readonly what: string | null;
   readonly verify: string | null;
+  /** What shows the work, as the item's Evidence line holds it: words, file names, and `kind: <key>` for a catalog kind. */
   readonly evidence: string | null;
+  /** The same by its parts; null where the item has no Evidence line. */
+  readonly shows: ItemEvidence | null;
   readonly commit: string | null;
   /** The files it touches, as paths with commas between them. */
   readonly touches: string | null;
   /** The most it may use, in the words of its line. */
   readonly budget: string | null;
+  /** The same budget as numbers; null where no line sets one. */
+  readonly limits: BudgetLimits | { readonly unread: UnreadWords } | null;
+  /** The key of the receipt it is written up with, from the receipts catalog; null for the one in use. */
+  readonly receipt: string | null;
   /** What the item is at; a change names the one it was read at. */
   readonly revision: string;
   readonly state: ItemState;
@@ -172,6 +198,8 @@ export interface Plan {
   /** The repositories chosen for a project that holds several; none for any other. */
   readonly repositories: readonly string[];
   readonly record: string | null;
+  /** The text under the contract's title and above its first section. Left out by a core that does not send it yet. */
+  readonly opening?: PlanSection;
   /** The contract's sections under their headings, the gates among them. */
   readonly sections: readonly PlanSection[];
   /** What the plan lacks, the gravest first: a list to read, never a block on its start. */
@@ -181,6 +209,29 @@ export interface Plan {
   /** How its shift would work; null when the plan's file could not be read whole. */
   readonly shift: PlanShift | null;
   readonly team: PlanTeam;
+  /** The profile it was made from, copied whole; null when it named none. Left out by a core that does not send it yet. */
+  readonly profile?: HeldProfile | null;
+  /** True when the catalog profile has changed since this plan took its copy. The plan page opens the same Review. */
+  readonly profileChanged?: boolean;
+}
+
+/** The profile a plan, a shift or the archive holds: the copy when it has one, else the catalog entry a plan made before the copy still reads. */
+export interface HeldProfile {
+  readonly key: string;
+  readonly title: string;
+  readonly facts: readonly CatalogFact[];
+  /** True when the folder holds the copy. False for a plan made before the copy, which still reads the catalog. */
+  readonly copied: boolean;
+}
+
+/** POST to change a waiting plan's profile: a catalog key to copy, null to follow the project, or facts of the copy. */
+export type HeldProfileChange =
+  | { readonly profile: string | null }
+  | { readonly facts: readonly CatalogFact[] };
+
+/** GET or POST `/plans/:planKey/profile`: the profile the plan holds, or null. */
+export interface HeldProfileAnswer {
+  readonly profile: HeldProfile | null;
 }
 
 /** How many Builders of one agent a plan asks for. */
@@ -389,11 +440,16 @@ export interface PlanShift {
   readonly bugs: ShiftChoice<boolean>;
 }
 
+/** Headings of sections the shift reads by name. */
+export const SHIFT_READ_SECTIONS = ["Gates", "Shift", "Run"] as const;
+
 export interface PlanSection {
   readonly heading: string;
   readonly text: string;
   /** What the section is at; a change names the one it was read at. */
   readonly revision: string;
+  /** Whether the shift reads this section by its heading, such as Gates. */
+  readonly reads?: boolean;
 }
 
 /** What can lack: what shows the items, a gate, and an item that waits for one that is not there or comes after it. */
@@ -416,11 +472,19 @@ export interface PlanItemParts {
   readonly what?: string;
   readonly verify?: string;
   readonly evidence?: string;
+  /** The same by its parts, in place of `evidence`; null takes the line off. */
+  readonly shows?: ItemEvidence | null;
   readonly commit?: string;
   /** The files it touches, as paths with commas between them. */
   readonly touches?: string;
   /** The most it may use, as `soft 30m, hard 45m / 2M tokens`. */
   readonly budget?: string;
+  /** The same as numbers, in place of `budget`; null takes the line off. */
+  readonly limits?: BudgetLimits | null;
+  /** A key of the receipts catalog; empty for the receipt in use. */
+  readonly receipt?: string;
+  /** A key of the priorities catalog; empty for none. */
+  readonly priority?: string;
 }
 
 /** An item by its id, or by its place in the list while it has none. */
@@ -433,7 +497,10 @@ export type PlanEdit =
   | { readonly op: "move"; readonly item: PlanItemRef; readonly place: number }
   | { readonly op: "remove"; readonly item: PlanItemRef; readonly revision?: string }
   | { readonly op: "gates"; readonly commands: readonly string[]; readonly revision?: string }
-  | { readonly op: "section"; readonly heading: string; readonly text: string; readonly revision?: string }
+  | { readonly op: "section"; readonly heading: string; readonly text: string; readonly revision?: string; /** Another heading for the same section. */ readonly to?: string }
+  | { readonly op: "opening"; readonly text: string; readonly revision?: string }
+  | { readonly op: "move-section"; readonly heading: string; readonly place: number; readonly revision?: string }
+  | { readonly op: "remove-section"; readonly heading: string; readonly revision?: string }
   | { readonly op: "shift"; readonly checks?: ShiftChecks; readonly questions?: ShiftQuestions; readonly hours?: number; readonly commit?: boolean; readonly push?: boolean; readonly bugs?: boolean }
   | { readonly op: "touches"; readonly item: PlanItemRef; readonly files: readonly string[]; readonly revision?: string }
   | PlanAgentEdit
@@ -499,7 +566,7 @@ export interface PlanTemplate {
   readonly inUse: boolean;
 }
 
-/** A profile a new plan can choose, with the plan contract and plan item template it picks; null where it picks none. */
+/** A profile a new plan can choose, with the plan contract and plan item template it picks, the skills and plan-room answers it holds, and whether it holds anything for the plan. */
 export interface PlanProfile {
   readonly key: string;
   readonly title: string;
@@ -507,6 +574,16 @@ export interface PlanProfile {
   readonly inUse: boolean;
   readonly contract: string | null;
   readonly itemTemplate: string | null;
+  /** The skills this profile holds, switched on; empty when it holds none. Skills chosen for the plan come after these. */
+  readonly skills: readonly SkillRef[];
+  /** How the plan is brainstormed, as the profile writes it; null when it leaves that to the plan room. */
+  readonly brainstorming: string | null;
+  /** The evidence the plan takes, as the profile writes it; null when it leaves that to the plan room. */
+  readonly evidence: string | null;
+  /** The review the plan takes, as the profile writes it; null when it leaves that to the plan room. */
+  readonly review: string | null;
+  /** Whether this profile holds any section for the plan. False when it holds only shift sections. */
+  readonly forPlan: boolean;
 }
 
 /** What a new plan can start from. A catalog with one entry gives it without asking; with more, the person picks. */
@@ -516,7 +593,7 @@ export interface TemplatesResponse {
   readonly profiles: readonly PlanProfile[];
 }
 
-/** A new plan: its name, the plan contract and plan item template it takes by key, the profile it chooses, and the skills its shift's Coordinator works with; a key left out is the one in use. */
+/** A new plan: its name, the plan contract and plan item template it takes by key, the profile it chooses, and the skills its shift's Coordinator works with on top of the profile's; a key left out is the one in use. */
 export interface NewPlan {
   readonly name: string;
   readonly contract?: string;
@@ -542,6 +619,21 @@ export type DecisionState = (typeof DECISION_STATES)[keyof typeof DECISION_STATE
 export const DECISION_SORTS = ["parked", "answered", "shift", "title", "state"] as const;
 export type DecisionSort = (typeof DECISION_SORTS)[number];
 
+/** Who made a decision, as its record names it. */
+export const DECIDED_BY = {
+  person: "person",
+  agent: "agent",
+} as const;
+export type DecidedBy = (typeof DECIDED_BY)[keyof typeof DECIDED_BY];
+
+/** How a decision was made. */
+export const DECISION_HOW = {
+  asked: "asked",
+  askedToChoose: "asked-to-choose",
+  nobodyAsked: "nobody-asked",
+} as const;
+export type DecisionHow = (typeof DECISION_HOW)[keyof typeof DECISION_HOW];
+
 /** The query parameters of a decisions request; each is left out to ask for nothing in particular. */
 export const DECISION_QUERY = {
   /** States wanted, comma-separated. */
@@ -551,6 +643,8 @@ export const DECISION_QUERY = {
   shift: "shift",
   item: "item",
   by: "by",
+  /** `person` or `agent`. */
+  decidedBy: "decidedBy",
   /** Days as `YYYY-MM-DD`. */
   parkedFrom: "parkedFrom",
   parkedTo: "parkedTo",
@@ -607,6 +701,16 @@ export interface Decision {
   readonly priority: string | null;
   /** The keys of its tags, from the tags catalog. */
   readonly tags: readonly string[];
+  /** Who decided; missing on a record from before this was kept. */
+  readonly decidedBy?: string | null;
+  /** How it was decided; missing when the record does not say. */
+  readonly how?: string | null;
+  /** The agent that wrote the record, by its program and model; missing when none is named. */
+  readonly recordedBy?: string | null;
+  /** The person a recorded decision was written down for; missing otherwise. */
+  readonly forPerson?: string | null;
+  /** The person who approved a decision an agent made; missing until they do. */
+  readonly confirmedBy?: string | null;
 }
 
 /** Whether a parked decision is put to the owner live: `default` parks it and ships its default, `ask` opens a card. */
@@ -741,6 +845,8 @@ export interface RuleSetting {
   /** The value in force there; null when nothing says one. */
   readonly value: unknown;
   readonly source: RuleSettingSource;
+  /** The profile key, when `source` is `profile`; null when another source answers. */
+  readonly from: string | null;
   /** What a plan or a shift with no value of its own follows, and for the project what its rules say; null when they say nothing. */
   readonly project: unknown;
   /** The value Nightshift ships with; null when it has none. */
@@ -783,6 +889,8 @@ export interface DecisionsResponse {
 
 export interface DecisionResponse {
   readonly decision: Decision;
+  /** Why the answer was not signed, when it still stands. */
+  readonly warning?: string;
 }
 
 /** A decision's labels as a change names them: one left out stays, an empty one is taken off. */
@@ -819,6 +927,12 @@ export interface AgentDefaultsResponse {
   readonly added: readonly string[];
 }
 
+/** A profile by the key the catalog holds and the title a person reads. */
+export interface NamedProfile {
+  readonly key: string;
+  readonly title: string;
+}
+
 /** What Start offers before it runs a plan. */
 export interface StartOptions {
   /** The branch the project's checkout is on; null outside a Git repository and in a project of several. */
@@ -831,6 +945,12 @@ export interface StartOptions {
   readonly coordinator: AgentSeat;
   /** The shared rules, and the files of the plan, that others changed since the person's last start here, by their paths in the records folder. */
   readonly changed: readonly string[];
+  /** True when the waiting plan has no profile of its own, so Start asks whether to choose one. */
+  readonly asksProfile: boolean;
+  /** The profile the plan holds for itself; null when it has none. A plan made before the copy still names one. */
+  readonly profile: NamedProfile | null;
+  /** The profiles the catalog holds, by the same keys as `templates.profiles`. */
+  readonly profiles: readonly NamedProfile[];
 }
 
 /** Who an item names, as a change sends it: each line whole, and a null clears it. */
@@ -868,7 +988,7 @@ export const PLAN_PATHS = {
   askOwner: "/api/projects/:projectId/ask-owner",
   /** Whether merged Builder worktrees are removed by themselves; `?shift=` names one shift. */
   worktrees: "/api/projects/:projectId/worktrees",
-  /** GET a `RuleSettingsResponse` of every setting; POST a `RuleSettingChange`. `?plan=` names a waiting plan, `?shift=` a shift; without either, the project's. */
+  /** GET a `RuleSettingsResponse` of every setting; POST a `RuleSettingChange`. `?plan=` names a waiting plan, `?shift=` a shift; without either, the project's. `?profile=` previews a profile about to be chosen, the same query name as `PERMISSIONS_PROFILE`. */
   settings: "/api/projects/:projectId/settings",
   /** GET a `PermissionsResponse`. `?plan=` names a waiting plan, `?shift=` a shift; without either, a new plan. `?profile=` and `?settings=` name what is about to be chosen for it. */
   permissions: "/api/projects/:projectId/permissions",
@@ -886,4 +1006,6 @@ export const PLAN_PATHS = {
   itemIds: "/api/projects/:projectId/plans/:planKey/item-ids",
   /** GET a `StartOptions`. */
   startOptions: "/api/projects/:projectId/plans/:planKey/start-options",
+  /** GET a `HeldProfileAnswer`. POST a `HeldProfileChange`; answers a `HeldProfileAnswer` as it now stands. */
+  planProfile: "/api/projects/:projectId/plans/:planKey/profile",
 } as const;

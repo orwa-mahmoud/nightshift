@@ -16,7 +16,7 @@ use crate::system::clock::epoch_now;
 const LOOK_AGAIN: i64 = 60;
 /// How long a notice nobody acted on stands before it is said again, in seconds.
 const SAY_AGAIN: i64 = 600;
-const STATE: &str = "checks-due";
+pub(crate) const STATE: &str = "checks-due";
 
 /// When the shift's checks run: as the rules in force say, the shift's own over the project's, so a
 /// change made while it runs holds. A punch list written before its plan's choices were kept beside
@@ -74,7 +74,10 @@ pub(super) fn notice(site: &Site) -> String {
         .filter(|i| i.state == ItemState::Ticked)
         .map(|i| i.label.clone())
         .collect();
-    let open = items.iter().any(|i| i.state == ItemState::Open);
+    let open = items
+        .iter()
+        .enumerate()
+        .any(|(nth, i)| punch::item_is_open_work(&text, nth, i));
     let now = epoch_now();
     let (seen_ticked, looked, told) = seen(site);
     let moved = seen_ticked != ticked.len();

@@ -73,6 +73,10 @@ impl HostAdapter for Codex {
         crate::host::conversation_size::codex_rollout(&at.folder(self.name()), id)
     }
 
+    fn model_named(&self, record: &Path) -> String {
+        usage::read_codex(record).map_or_default(|reading| usage::model_of_reading(&reading))
+    }
+
     fn heard(&self, record: &Path) -> io::Result<nightshift_domain::told::Heard> {
         crate::record::growing_file::first_to_last(record, |lines| {
             nightshift_domain::told::codex(lines)

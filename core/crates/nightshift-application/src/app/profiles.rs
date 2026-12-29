@@ -10,8 +10,11 @@ use crate::filing::archive;
 use crate::project::site::Site;
 use crate::project::workspace::workspace_root;
 use crate::rules::catalog::{self, Entry};
+use crate::rules::owner_request;
 use crate::rules::profile;
+use crate::rules::profile_review::{self, Kind, Tick};
 use crate::rules::rule_change::{self, Scope};
+use nightshift_domain::owner_request::{Change, Proposal};
 
 use super::catalogs::{self, CatalogsError};
 use super::contract::value;
@@ -196,4 +199,113 @@ pub fn give(project: &Path, body: &Value) -> Result<Value, CatalogsError> {
         catalogs::change(Some(project), name, &copy)?;
     }
     reach(project, key)
+}
+
+/// What applying the profile `key` would change. `project` is `None` for every project the person keeps.
+///
+/// # Errors
+/// The profile key is empty, or a project or a copy cannot be read.
+pub fn review(project: Option<&Path>, key: &str) -> Result<Value, CatalogsError> {
+    if key.trim().is_empty() {
+        return Err(CatalogsError::Invalid(
+            "key is the profile to review".to_owned(),
+        ));
+    }
+    profile_review::review(key, project, project.is_none())
+        .map(|review| review.json())
+        .map_err(CatalogsError::Unreadable)
+}
+
+/// Apply the profile `body` names to the targets the owner ticked. A running shift needs the
+/// person's click. Answers the review as it now stands.
+///
+/// # Errors
+/// The request is not one, a target is not listed, a shift has ended, or the click is missing.
+pub fn apply(
+    project: Option<&Path>,
+    key: &str,
+    body: &Value,
+    by_person: bool,
+) -> Result<Value, CatalogsError> {
+    if key.trim().is_empty() {
+        return Err(CatalogsError::Invalid(
+            "key is the profile to apply".to_owned(),
+        ));
+    }
+    let ticks = ticks_of(body, project.is_none())?;
+    let person = project.is_none();
+    let running = profile_review::running_ticks(key, &ticks, project, person)
+        .map_err(CatalogsError::Unreadable)?;
+    if !running.is_empty() && !by_person {
+        return Err(CatalogsError::Refused {
+            reason: value("CATALOG_REFUSALS", "refused").to_owned(),
+            detail: "applying a profile to a running shift needs the owner's click".to_owned(),
+        });
+    }
+    if by_person {
+        for target in &running {
+            let asked = Proposal {
+                change: Change::Profile {
+                    profile: key.to_owned(),
+                    shift: target.id.clone(),
+                },
+                from: target.id.clone(),
+                to: key.to_owned(),
+                settled: false,
+            };
+            let site = site(&target.project)?;
+            owner_request::clicked(&site, &asked.change, "the owner applied it in the app")
+                .map_err(|e| CatalogsError::Unreadable(e.to_string()))?;
+        }
+    }
+    profile_review::apply(key, &ticks, project, person)
+        .map(|review| review.json())
+        .map_err(|why| CatalogsError::Refused {
+            reason: value("CATALOG_REFUSALS", "refused").to_owned(),
+            detail: why,
+        })
+}
+
+fn ticks_of(body: &Value, person: bool) -> Result<Vec<Tick>, CatalogsError> {
+    let rows = body
+        .get("targets")
+        .and_then(Value::as_array)
+        .ok_or_else(|| CatalogsError::Invalid("targets lists what the owner ticked".to_owned()))?;
+    let mut ticks = Vec::new();
+    for row in rows {
+        let kind = row
+            .get("kind")
+            .and_then(Value::as_str)
+            .and_then(Kind::named)
+            .ok_or_else(|| {
+                CatalogsError::Invalid(
+                    "each target is a plan, a running shift or a paused shift".to_owned(),
+                )
+            })?;
+        let id = row
+            .get("id")
+            .and_then(Value::as_str)
+            .filter(|id| !id.is_empty())
+            .ok_or_else(|| {
+                CatalogsError::Invalid("each target names its plan or shift".to_owned())
+            })?
+            .to_owned();
+        let project = match row.get("projectId").and_then(Value::as_str) {
+            Some(id) => Some(
+                projects::by_id(id)
+                    .map_err(CatalogsError::Unreadable)?
+                    .ok_or(CatalogsError::NotFound)?
+                    .path
+                    .into(),
+            ),
+            None if person => {
+                return Err(CatalogsError::Invalid(
+                    "each target names its project".to_owned(),
+                ));
+            }
+            None => None,
+        };
+        ticks.push(Tick { project, kind, id });
+    }
+    Ok(ticks)
 }

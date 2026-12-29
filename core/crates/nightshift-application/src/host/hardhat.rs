@@ -48,7 +48,7 @@ pub const CONTROL_KEYS: &[&str] = &[
 ];
 
 /// The folders a shift guards with everything in them, by layout key.
-const CONTROL_FOLDERS: [&str; 2] = ["item-sessions", "owner-requests"];
+const CONTROL_FOLDERS: [&str; 3] = ["item-sessions", "owner-requests", "sign-asks"];
 
 /// The files that can say where a project keeps its records: its link, and the person's list.
 const POINTERS: [&str; 2] = [LINK_FILE, LIST_FILE];
@@ -75,7 +75,7 @@ pub fn only_reads_files(tool: &str) -> bool {
 
 static CONTROL_PREFILTER: LazyLock<Regex> = LazyLock::new(|| {
     pattern(
-        r"(STOP|\.shift-armed|\.ended|\.shift-session|\.shift-worker|work-target|work-mode|shift-policy\.json|shift-defaults\.json|deadline|punch-list\.md|contract\.md|items|owner-requests|\.?budget\.tsv|\.?item-sessions)",
+        r"(STOP|\.shift-armed|\.ended|\.shift-session|\.shift-worker|work-target|work-mode|shift-policy\.json|shift-defaults\.json|deadline|punch-list\.md|contract\.md|items|owner-requests|sign-asks|\.?budget\.tsv|\.?item-sessions)",
     )
 });
 
@@ -1027,6 +1027,7 @@ pub fn control_key(name: &str) -> Option<&'static str> {
         "deadline" => "deadline",
         ".deadline-change" => "deadline-change",
         "owner-requests" => "owner-requests",
+        "sign-asks" => "sign-asks",
         "shift-policy.json" => "shift-policy",
         "shift-defaults.json" => "shift-defaults",
         CONTRACT_FILE | ONE_FILE_LIST => "punch-list",

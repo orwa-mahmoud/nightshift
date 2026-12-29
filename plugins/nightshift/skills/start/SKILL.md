@@ -205,7 +205,8 @@ left here is to relay its lines and stop, without looking at the watchman log ag
 
 An `ok may-do` line, from this command or the preflight, says which profile is in use, what the shift may
 do of sudo, containers, global packages, daemons and external services, and who says so. Tell the owner in
-one or two plain lines and go on: it asks nothing.
+one or two plain lines and go on: it asks nothing. This Start never asks for a profile. A plan that names
+none goes on with the project's settings, and Nightshift's own where the project says nothing.
 
 An `ok pulled` line names the rules and plans others changed since the owner's last start: relay it and go
 on, with nothing to accept. A project on an earlier layout is refused with the migration command; relay it
