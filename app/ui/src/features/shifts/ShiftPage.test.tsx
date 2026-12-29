@@ -152,8 +152,7 @@ describe("the shift page", () => {
       return <button type="button" data-testid="read-again" onClick={() => { void queryClient.invalidateQueries(); }} />;
     };
     renderWithProviders(<><ReadAgain /><RouterProvider router={router} /></>);
-    await userEvent.click(await screen.findByTestId("paused-menu"));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Delete the shift" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Delete the shift" }));
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.type(await dialog.findByRole("textbox"), "Tidy the logs");
     await userEvent.click(dialog.getByRole("button", { name: "Delete the shift" }));

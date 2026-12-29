@@ -3,12 +3,31 @@ import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Box, Menu, Tooltip } from "@mantine/core";
 import { plainWords } from "@shared/markdown/parse";
 import { isPaused } from "@shared/shifts/standing";
+import { PageAction } from "@shared/ui/PageActions";
 import { IconArchive, IconDots, IconTrash } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-/** How a person closes a paused shift instead of going on with it, behind three dots: archives it, or, set apart, deletes it. Nothing for any other shift. Its own presses never open the shift under it. */
-export const PausedMenu = ({ shift, disabled = false, onArchive, onDelete }: Readonly<{ shift: ShiftSummary; disabled?: boolean; onArchive: () => void; onDelete: () => void }>) => {
+interface ClosingProps {
+  readonly shift: ShiftSummary;
+  readonly onArchive: () => void;
+  readonly onDelete: () => void;
+}
+
+/** How a person closes a paused shift instead of going on with it, on its own page: archives it, or deletes it, in the page's menu. Nothing for any other shift. */
+export const PausedActions = ({ shift, onArchive, onDelete }: ClosingProps) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  if (!isPaused(shift)) return null;
+  return (
+    <>
+      <PageAction label={t("pausedMenu.archive")} icon={<IconArchive size={16} />} onClick={onArchive} />
+      <PageAction label={t("pausedMenu.delete")} icon={<IconTrash size={16} />} destructive onClick={onDelete} />
+    </>
+  );
+};
+
+/** The same two on the shift's card in a list, behind three dots. Its own presses never open the shift under it. */
+export const PausedMenu = ({ shift, disabled = false, onArchive, onDelete }: ClosingProps & Readonly<{ disabled?: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const [open, setOpen] = useState(false);
   if (!isPaused(shift)) return null;

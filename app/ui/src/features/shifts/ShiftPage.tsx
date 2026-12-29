@@ -4,7 +4,7 @@ import { GUIDE_TARGET_ATTRIBUTE, guideTarget } from "@shared/delegation/guidance
 import { NamedRecordGone } from "@shared/delegation/NamedRecordGone";
 import { NAMED, useNamedRecord } from "@shared/delegation/use-named-record";
 import { NAMESPACES } from "@core/constants";
-import { Group, Stack } from "@mantine/core";
+import { Stack } from "@mantine/core";
 import { isNotThere } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { PageHeading } from "@shared/ui/PageActions";
@@ -34,7 +34,7 @@ import { ArchiveShift } from "./ArchiveShift";
 import { RunningNow } from "./RunningNow";
 import { PausedShift } from "./PausedShift";
 import { PauseHistory } from "./PauseHistory";
-import { PausedMenu } from "./PausedMenu";
+import { PausedActions } from "./PausedMenu";
 import { useDeleting } from "./DeleteShift";
 import { useItemMarks } from "./ItemMark";
 import { StandingBadge } from "./shift-list";
@@ -192,13 +192,9 @@ export const ShiftPage = () => {
           <PageHeading
             name={plainWords(data.title)}
             trail={trail}
-            status={
-              <Group gap={6} wrap="nowrap">
-                <StandingBadge shift={data} />
-                <PausedMenu shift={data} onArchive={() => { setArchiving(shiftId); }} onDelete={() => { deleting.ask(data); }} />
-              </Group>
-            }
+            status={<StandingBadge shift={data} />}
           />
+          <PausedActions shift={data} onArchive={() => { setArchiving(shiftId); }} onDelete={() => { deleting.ask(data); }} />
           <NamedRecordGone letGo={letGo} />
           <FloorButton onClick={() => void navigate(floorPath)} />
           <ShiftHero projectId={projectId} shift={data} pace={pace} work={work} cast={cast} />

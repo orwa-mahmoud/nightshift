@@ -11,7 +11,7 @@ import { useFormat } from "@shared/format";
 import type { BlockContext } from "@shared/markdown/Blocks";
 import { Blocks } from "@shared/markdown/Blocks";
 import { InlineText } from "@shared/markdown/InlineText";
-import { parseBlocks } from "@shared/markdown/parse";
+import { parseBlocks, plainWords } from "@shared/markdown/parse";
 import { useReceipt } from "@shared/records/api";
 import { useReceiptLabel } from "@shared/records/receipt-label";
 import { linkedPath, MARKDOWN_FILE, recordLinks } from "@shared/records/paths";
@@ -238,7 +238,7 @@ const SnagCard = memo(function SnagCard({ projectId, entry, links, itemsOf }: Re
         <InlineText text={title} />
       </CardTitle>
       {evidence !== "" && <Blocks blocks={parseBlocks(evidence)} context={links} />}
-      <Text size="xs" c="dimmed">{disposition ?? t("findingCard.open")}</Text>
+      <Text size="xs" c="dimmed">{disposition === null ? t("findingCard.open") : <InlineText text={disposition} context={links} />}</Text>
       {day !== "" && <Text size="xs" c="dimmed">{t("findingCard.found", { when: format.calendarDate(day) })}</Text>}
       {itemsOf(entry)}
       <OpenFileLink projectId={projectId} path={entry.path} />
@@ -303,7 +303,7 @@ export const Snags = ({ projectId, shift, only, onOpenItem, layout, onLayout }: 
     () => [
       { key: "finding", header: shared.name, sortable: true, sortValue: (entry) => entry.title, accessor: nameCell((entry: SnagEntry) => entry.title) },
       { key: "evidence", header: t("listColumns.evidence"), sortable: true, sortValue: (entry) => entry.evidence || null, accessor: evidenceCell(links) },
-      { key: "settled", header: t("listColumns.settled"), sortable: true, sortValue: (entry) => entry.disposition ?? null, accessor: wordsCell((entry: SnagEntry) => entry.disposition ?? t("findingCard.open"), 160) },
+      { key: "settled", header: t("listColumns.settled"), sortable: true, sortValue: (entry) => entry.disposition ?? null, accessor: wordsCell((entry: SnagEntry) => (entry.disposition === null ? t("findingCard.open") : plainWords(entry.disposition)), 160) },
       shared.created({ at: (entry) => entry.day, cell: lineCell((entry: SnagEntry) => (entry.day === "" ? "" : format.calendarDate(entry.day))) }),
       { key: "items", header: t("sections.items"), accessor: itemsOf },
       { key: "file", header: t("listColumns.file"), accessor: (entry) => <OpenFileLink projectId={projectId} path={entry.path} /> },
