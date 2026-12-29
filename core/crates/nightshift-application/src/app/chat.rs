@@ -35,6 +35,7 @@ use nightshift_domain::character::{self, Applied, Book, Scope};
 use nightshift_domain::chat::{self as domain, Answer, Event, Purpose, State, QUESTION_TOOL};
 use nightshift_domain::chosen_skills::{self, Chosen};
 use nightshift_domain::delegation::AskBefore;
+use nightshift_domain::scheduled::Access;
 use nightshift_domain::skill::SkillRef;
 pub use scheduled::{scheduled_message, ChatPrompts};
 use serde_json::{json, Value};
@@ -239,6 +240,8 @@ struct Live {
 impl Live {
     /// The conversation as it is kept, before any agent works in it.
     fn new(stored: Stored, token: String) -> Self {
+        // A reviewer only reads, so whatever it asks for is refused.
+        let unattended = (stored.summary.purpose == Purpose::Audit).then_some(Access::Reviewer);
         Self {
             stored,
             token,
@@ -252,7 +255,7 @@ impl Live {
             elsewhere: None,
             wrote_meanwhile: false,
             thread: Thread::default(),
-            unattended: None,
+            unattended,
         }
     }
 }

@@ -24,6 +24,7 @@ const SANDBOX: &str = "workspace-write";
 const CONFIG_FILE: &str = "config.toml";
 const UNATTENDED_APPROVAL: &str = "never";
 const FULL_SANDBOX: &str = "danger-full-access";
+const READ_SANDBOX: &str = "read-only";
 const REVIEWER: &str = "user";
 const TEXT_LIMIT: usize = 2_000;
 const MCP_TOOL_CALL: &str = "mcp_tool_call";
@@ -95,6 +96,15 @@ pub fn thread(id: u64, t: &Thread) -> Value {
         Some(nightshift_domain::scheduled::Access::Full) => {
             params["approvalPolicy"] = json!(UNATTENDED_APPROVAL);
             params["sandbox"] = json!(FULL_SANDBOX);
+        }
+        Some(nightshift_domain::scheduled::Access::Reviewer) => {
+            params["approvalPolicy"] = json!(UNATTENDED_APPROVAL);
+            params["sandbox"] = json!(READ_SANDBOX);
+            // Codex has no setting that leaves out the person's own `AGENTS.md`.
+            params["config"] = json!({
+                "project_doc_max_bytes": 0,
+                "skills": { "include_instructions": false },
+            });
         }
         None => {}
     }

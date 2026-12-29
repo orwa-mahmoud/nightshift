@@ -251,12 +251,17 @@ pub fn skill_packages(host: &str, at: &Settings, folder: &Path) -> Vec<(Owner, F
         };
         (owner, dir)
     }));
+    let synced: Vec<PathBuf> = says(host, "SKILLS_SYNCED")
+        .split_whitespace()
+        .map(|dir| at.home.join(dir))
+        .collect();
     let mut out: Vec<(Owner, Found)> = Vec::new();
     for (owner, place) in places {
         // A folder that is not there holds none.
         for found in skills::newest(skills::scan_deep(&place).unwrap_or_default()) {
             if !out.iter().any(|(_, had)| had.folder == found.folder) {
-                out.push((owner, found));
+                let is_synced = synced.iter().any(|dir| found.folder.starts_with(dir));
+                out.push((if is_synced { Owner::Synced } else { owner }, found));
             }
         }
     }
@@ -285,7 +290,7 @@ pub fn package<'f>(
     let by_name = all.iter().find(|(owner, found)| {
         let is_called = found.package.as_ref().is_ok_and(|p| p.key == skill)
             || found.folder.file_name().is_some_and(|n| n == skill);
-        let is_from = plugin.map_or(*owner != Owner::Plugin, |plugin| {
+        let is_from = plugin.map_or(!matches!(owner, Owner::Plugin | Owner::Synced), |plugin| {
             *owner == Owner::Plugin && found.folder.iter().any(|part| part == plugin)
         });
         is_called && is_from

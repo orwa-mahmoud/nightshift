@@ -36,7 +36,8 @@
     "company": "公司的",
     "plugin": "来自插件",
     "agent": "智能体自带",
-    "nightshift": "来自 Nightshift"
+    "nightshift": "来自 Nightshift",
+    "synced": "来自你的账号"
   },
   "standings": {
     "whole": "已完整提供",
@@ -51,7 +52,8 @@
     "company": "由你的公司为所有人设置。",
     "agent": "智能体自行写入此文件，其开发者不建议手动更改。",
     "builtIn": "它内置于智能体中，不在你的任何文件里。",
-    "nightshift": "由 Nightshift 提供。请在保存它的地方更改：角色或技能在角色页面，班次的事项在其计划中。"
+    "nightshift": "由 Nightshift 提供。请在保存它的地方更改：角色或技能在角色页面，班次的事项在其计划中。",
+    "synced": "它来自你在代理开发商处的账号。下一次同步可能会覆盖更改，因此请在那里修改。"
   },
   "actions": {
     "edit": "编辑",
@@ -79,5 +81,46 @@
     "project": "项目",
     "agent": "智能体",
     "tokens": "Token"
+  },
+  "review": {
+    "open": "查找重复",
+    "title": "查找重复",
+    "session": "告知代理的内容",
+    "about": "一个代理会把指令、已保存的记忆和你自己的技能当作文本来读，并指出哪些说了两遍、哪些互相矛盾、哪些已经过时。它不会更改任何内容：它提议的每处修改都由你决定。",
+    "scope": "它读什么",
+    "scopes": {
+      "one": "告知 {{agent}} 的内容",
+      "every": "告知每个代理的内容"
+    },
+    "agent": "负责阅读的代理",
+    "noAgent": "请选择负责阅读的代理。",
+    "cannot": "此代理无法在这里对话。请选择其他代理。",
+    "codexOwn": "Codex 总是会同时加载你自己的 AGENTS.md，因此它既会收到该文件，也会审阅它。",
+    "size": "文本：{{texts}} · 约 {{tokens}} 个 token",
+    "start": "开始",
+    "findings": "它发现了什么",
+    "reading": "它正在阅读 {{texts}} 份文本。你可以关闭此窗口，之后从它的对话中回来。",
+    "nothing": "它停止了，没有给出结果列表。原因见它的对话。",
+    "cleanTitle": "没有需要报告的内容",
+    "clean": "它读了 {{texts}} 份文本，没有发现重复、矛盾或过时的内容。",
+    "unchanged": "只有在你接受修改后，文件才会更改。",
+    "openConversation": "打开它的对话",
+    "abouts": {
+      "overlap": "说了两遍",
+      "contradiction": "互相矛盾",
+      "outdated": "已过时"
+    },
+    "line": "第 {{line}} 行",
+    "lines": "第 {{from}} 至 {{to}} 行",
+    "replace": "替换",
+    "remove": "删除",
+    "with": "改为",
+    "accept": "接受此修改",
+    "acceptDelete": "删除文件",
+    "accepted": "已接受。文件已更改。",
+    "moved": "这些行已不在文件中，因此无法进行此修改。",
+    "noEdit": "它没有在这里提议修改。",
+    "deleteTitle": "删除此文件？",
+    "deleteBody": "文件将不剩任何内容，因此会整个删除；如果是技能，则连同整个文件夹一起删除：{{path}} 无法恢复。"
   }
 }

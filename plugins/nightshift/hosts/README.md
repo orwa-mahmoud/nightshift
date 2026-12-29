@@ -45,6 +45,7 @@ The core reads these as text, never runs them, so a field is one `NS_HOST_<FIELD
 | `NS_HOST_TOLD_INSTEAD` | The files it reads in those folders when none of `NS_HOST_TOLD_FOLDER` is in any of them. |
 | `NS_HOST_TOLD_IMPORTS` | `1` when a file of these takes in another by `@path`. |
 | `NS_HOST_TOLD_SKILLS` | The folders of a project it reads skills from. |
+| `NS_HOST_SKILLS_SYNCED` | The folders under the home folder where it keeps skills synced from an account, which a sync writes over. |
 | `NS_HOST_MEMORIES`, `NS_HOST_MEMORY_INDEX` | The folders of the memories the agent saves by itself, `*` standing for one folder's name, and the file in each that every conversation is given. |
 | `NS_HOST_MEMORIES_BY_HAND` | `1` when a person may change those files by hand. Empty when the host's guide advises against it. |
 | `NS_HOST_TOKEN_CHARACTERS` | About how many characters of English text one of its tokens holds, to say how much room a text takes. |

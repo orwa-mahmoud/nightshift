@@ -106,6 +106,8 @@ export const QUERY_KEYS = {
   toldShift: (projectId: string, shiftId: string) => ["told", "shift", projectId, shiftId] as const,
   memories: ["told", "memories"],
   toldFile: (path: string) => ["told", "file", path] as const,
+  toldReview: (sessionId: string) => ["told", "review", sessionId] as const,
+  toldReviewSize: (of: string, everyAgent: boolean, host: string) => ["told", "review-size", of, everyAgent, host] as const,
   /** What agents wait on the person for. */
   asks: ["asks"],
   /** Every signed action in a project as verification classifies it; the alerts and keys sit under it, so one change marks all three stale. */

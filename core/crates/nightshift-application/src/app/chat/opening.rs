@@ -124,6 +124,23 @@ impl Chat {
         self.open(seat, Purpose::Assistant, project, None)
     }
 
+    /// Start the conversation of a reviewer of what agents are told, called `title`. It works in the
+    /// app's own folder, where no file of `project` is given to it.
+    ///
+    /// # Errors
+    /// The host offers no chat, the project is not in the person's list, or the session cannot be
+    /// kept.
+    pub(in crate::app) fn start_audit(
+        &self,
+        seat: &Seat,
+        project: Option<String>,
+        title: &str,
+    ) -> Result<Summary, ChatError> {
+        Self::check_seat(seat).map_err(ChatError::Invalid)?;
+        let id = self.open(seat, Purpose::Audit, project, None)?.id;
+        self.rename(&id, title)
+    }
+
     /// Keeps a new conversation of `purpose` in `project`'s folder, or the app's own with none.
     pub(super) fn open(
         &self,
@@ -137,6 +154,11 @@ impl Chat {
             None => (self.own_folder()?, None),
             Some(id) => folder_for(Some(id))
                 .ok_or_else(|| ChatError::Invalid(crate::app::find::no_project(id)))?,
+        };
+        let cwd = if purpose == Purpose::Audit {
+            self.own_folder()?
+        } else {
+            cwd
         };
         let shift_id = if purpose == Purpose::Shift {
             Some(Self::shift_for(&cwd, shift)?)

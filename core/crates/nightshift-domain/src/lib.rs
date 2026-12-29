@@ -166,6 +166,7 @@ pub mod time_states;
 pub mod timeline;
 pub mod told;
 pub mod told_commands;
+pub mod told_review;
 pub mod trial;
 pub mod unfinished_write;
 pub mod url_text;

@@ -54,6 +54,22 @@ pub struct Launch<'a> {
     /// Folders beside the working one the agent reads, such as the one the conversation's
     /// attachments are kept in.
     pub add_dirs: &'a [String],
+    /// A reviewer of what agents are told: it is given none of the person's files and only reads.
+    pub is_reviewer: bool,
+}
+
+/// The tools of a reviewer.
+const READING_TOOLS: &str = "Read,Glob,Grep";
+
+/// The permission rule that lets everything under the folder `dir` be read. A rule writes a full
+/// path after two slashes, and a Windows drive as its letter: `//c/Users`.
+fn reading(dir: &str) -> String {
+    let path = dir.replace('\\', "/");
+    let path = match path.split_once(":/") {
+        Some((drive, rest)) => format!("{}/{rest}", drive.to_lowercase()),
+        None => path.trim_start_matches('/').to_owned(),
+    };
+    format!("Read(//{path}/**)")
 }
 
 /// The command line: streaming JSON both ways, permissions asked through the app's tool, the
@@ -68,16 +84,25 @@ pub fn arguments(l: &Launch) -> Vec<String> {
         "stream-json",
         "--verbose",
         "--include-partial-messages",
-        "--mcp-config",
     ]
     .map(str::to_owned)
     .to_vec();
-    args.push(l.mcp_config_file.to_owned());
+    if l.is_reviewer {
+        // Safe mode loads none of the person's files, and no MCP server either, so no one is asked:
+        // what is not allowed from the start is refused.
+        args.extend(["--safe-mode", "--tools", READING_TOOLS, "--allowedTools"].map(str::to_owned));
+        args.extend(l.add_dirs.iter().map(|dir| reading(dir)));
+    } else {
+        args.extend([
+            "--mcp-config".to_owned(),
+            l.mcp_config_file.to_owned(),
+            "--permission-prompt-tool".to_owned(),
+            format!("mcp__{}__{}", l.server, l.permission_tool),
+            "--allowedTools".to_owned(),
+            format!("mcp__{}__*", l.server),
+        ]);
+    }
     args.extend([
-        "--permission-prompt-tool".to_owned(),
-        format!("mcp__{}__{}", l.server, l.permission_tool),
-        "--allowedTools".to_owned(),
-        format!("mcp__{}__*", l.server),
         "--append-system-prompt-file".to_owned(),
         l.instructions_file.to_owned(),
     ]);
@@ -486,6 +511,7 @@ mod tests {
             effort: Some("high"),
             resume: Some("host-123"),
             add_dirs: &[],
+            is_reviewer: false,
         });
         let after = |flag: &str| args[args.iter().position(|a| a == flag).unwrap() + 1].clone();
         assert_eq!(

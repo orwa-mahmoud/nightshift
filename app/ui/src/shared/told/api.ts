@@ -1,5 +1,5 @@
-import type { MemoriesResponse, ToldFile, ToldFileChange, ToldResponse } from "@contracts/told";
-import { TOLD_FILE_PARAM, TOLD_PATHS } from "@contracts/told";
+import type { MemoriesResponse, ReviewRequest, ReviewResponse, ReviewSize, ReviewStarted, ToldFile, ToldFileChange, ToldResponse } from "@contracts/told";
+import { REVIEW_STATES, TOLD_FILE_PARAM, TOLD_PATHS } from "@contracts/told";
 import { QUERY_KEYS } from "@core/constants";
 import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { getJson, sendJson } from "../api/client";
@@ -30,6 +30,30 @@ export const useToldFile = (path: string | null) =>
 export const saveToldFile = (change: ToldFileChange) => sendJson<ToldFile>(TOLD_PATHS.file, "PUT", change);
 
 export const deleteToldFile = (path: string) => sendJson<unknown>(fileAddress(path), "DELETE");
+
+/** How often a review is looked at while its reviewer reads. */
+const REVIEW_POLL_MS = 2_000;
+
+/** How much the agent `host` would read; nothing is asked until one is chosen. */
+export const useReviewSize = (of: ToldOf, everyAgent: boolean, host: string | null) =>
+  useQuery({
+    queryKey: QUERY_KEYS.toldReviewSize(addressOf(of), everyAgent, host ?? ""),
+    queryFn: () => sendJson<ReviewSize>(TOLD_PATHS.reviewSize, "POST", { ...of, everyAgent, host }),
+    enabled: host !== null,
+  });
+
+export const startReview = (request: ReviewRequest) => sendJson<ReviewStarted>(TOLD_PATHS.reviews, "POST", request);
+
+/** What a reviewer found, followed until it is done. */
+export const useReview = (sessionId: string) =>
+  useQuery({
+    queryKey: QUERY_KEYS.toldReview(sessionId),
+    queryFn: ({ signal }) => getJson<ReviewResponse>(TOLD_PATHS.review(sessionId), signal),
+    staleTime: 0,
+    refetchInterval: ({ state }) => (state.data?.state === REVIEW_STATES.reading ? REVIEW_POLL_MS : false),
+  });
+
+export const acceptEdit = (sessionId: string, key: string) => sendJson<ReviewResponse>(TOLD_PATHS.accept(sessionId), "POST", { key });
 
 /** After a file changed or went: every list is read again. The file itself is, too, unless it went. */
 export const refreshTold = async (queryClient: QueryClient, gone?: string): Promise<void> => {

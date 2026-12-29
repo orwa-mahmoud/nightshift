@@ -36,7 +36,8 @@
     "company": "Your company's",
     "plugin": "From a plugin",
     "agent": "The agent's own",
-    "nightshift": "From Nightshift"
+    "nightshift": "From Nightshift",
+    "synced": "From your account"
   },
   "standings": {
     "whole": "Given whole",
@@ -51,7 +52,8 @@
     "company": "Your company sets it for everybody.",
     "agent": "The agent writes this file itself, and its maker advises against changing it by hand.",
     "builtIn": "It is built into the agent, in no file of yours.",
-    "nightshift": "Nightshift gives it. Change it where it is kept: a character or a skill on the Characters page, a shift's items in its plan."
+    "nightshift": "Nightshift gives it. Change it where it is kept: a character or a skill on the Characters page, a shift's items in its plan.",
+    "synced": "It comes from your account with the agent's maker. The next sync could write over a change, so change it there."
   },
   "actions": {
     "edit": "Edit",
@@ -79,5 +81,46 @@
     "project": "Project",
     "agent": "Agent",
     "tokens": "Tokens"
+  },
+  "review": {
+    "open": "Look for overlap",
+    "title": "Look for overlap",
+    "session": "What agents are told",
+    "about": "An agent reads the instructions, the saved memories and your own skills as text, and says what is said twice, what contradicts and what is out of date. It changes nothing: you decide about each edit it proposes.",
+    "scope": "What it reads",
+    "scopes": {
+      "one": "What {{agent}} is told",
+      "every": "What every agent is told"
+    },
+    "agent": "Agent that reads",
+    "noAgent": "Choose the agent that reads.",
+    "cannot": "This agent cannot hold a conversation here. Choose another.",
+    "codexOwn": "Codex always loads your own AGENTS.md as well, so it is told that file and reviews it too.",
+    "size": "Texts: {{texts}} · about {{tokens}} tokens",
+    "start": "Start",
+    "findings": "What it found",
+    "reading": "It is reading. Texts: {{texts}}. You can close this and come back from its conversation.",
+    "nothing": "It stopped without a list of findings. Its conversation says why.",
+    "cleanTitle": "Nothing to report",
+    "clean": "Texts read: {{texts}}. It found nothing said twice, contradicting or out of date.",
+    "unchanged": "A file changes only when you accept an edit to it.",
+    "openConversation": "Open its conversation",
+    "abouts": {
+      "overlap": "Said twice",
+      "contradiction": "Contradicts",
+      "outdated": "Out of date"
+    },
+    "line": "line {{line}}",
+    "lines": "lines {{from}} to {{to}}",
+    "replace": "Replace",
+    "remove": "Remove",
+    "with": "With",
+    "accept": "Accept this edit",
+    "acceptDelete": "Delete the file",
+    "accepted": "Accepted. The file has the change.",
+    "moved": "These lines are not in the file any more, so this edit cannot be made.",
+    "noEdit": "It proposes no edit here.",
+    "deleteTitle": "Delete this file?",
+    "deleteBody": "Nothing of it would be left, so all of it is deleted, a skill with its whole folder: {{path}} It cannot be brought back."
   }
 }

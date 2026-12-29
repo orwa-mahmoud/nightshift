@@ -24,6 +24,19 @@ impl Kind {
             Self::Nightshift => "nightshift",
         }
     }
+
+    /// The kind its key names.
+    #[must_use]
+    pub fn of(key: &str) -> Option<Self> {
+        [
+            Self::Instructions,
+            Self::Memory,
+            Self::Skill,
+            Self::Nightshift,
+        ]
+        .into_iter()
+        .find(|kind| kind.key() == key)
+    }
 }
 
 /// Whose it is.
@@ -33,6 +46,8 @@ pub enum Owner {
     Project,
     Company,
     Plugin,
+    /// The person's account with the agent's maker, which the host syncs to the computer.
+    Synced,
     /// The agent's maker: a skill built into its program, say.
     Agent,
     Nightshift,
@@ -47,6 +62,7 @@ impl Owner {
             Self::Project => "project",
             Self::Company => "company",
             Self::Plugin => "plugin",
+            Self::Synced => "synced",
             Self::Agent => "agent",
             Self::Nightshift => "nightshift",
         }
@@ -90,6 +106,8 @@ impl Standing {
 pub enum Lock {
     /// An update of the plugin would write over the change.
     Plugin,
+    /// The next sync of the person's account would write over the change.
+    Synced,
     /// The company sets it for everybody.
     Company,
     /// The agent's maker advises against changing it by hand.
@@ -104,6 +122,7 @@ impl Lock {
     pub const fn key(self) -> &'static str {
         match self {
             Self::Plugin => "plugin",
+            Self::Synced => "synced",
             Self::Company => "company",
             Self::Agent => "agent",
             Self::Nightshift => "nightshift",

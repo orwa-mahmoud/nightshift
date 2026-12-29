@@ -10,6 +10,7 @@ use crate::host::host_adapter;
 use crate::system::clock::epoch_now;
 use nightshift_domain::attachment::Outgoing;
 use nightshift_domain::chat::Event;
+use nightshift_domain::scheduled::Access;
 
 use super::{lock, with_env, Agent, Hooks, Launch, Proc, Spawner};
 
@@ -110,6 +111,7 @@ impl Claude {
                 .iter()
                 .map(|d| d.display().to_string())
                 .collect::<Vec<_>>(),
+            is_reviewer: l.unattended == Some(Access::Reviewer),
         });
         let env = with_env(
             l,

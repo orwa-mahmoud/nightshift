@@ -1,6 +1,6 @@
 import { TOLD_KINDS, TOLD_STANDINGS, type ToldEntry, type ToldResponse, type ToldStanding } from "@contracts/told";
 import { NAMESPACES } from "@core/constants";
-import { Anchor, Badge, Group, Stack, Text, UnstyledButton } from "@mantine/core";
+import { Anchor, Badge, Button, Group, Stack, Text, UnstyledButton } from "@mantine/core";
 import { useHostName } from "@shared/agents/use-host-name";
 import { useFormat } from "@shared/format";
 import { MORE_PAGE_PATHS } from "@shared/more-pages";
@@ -11,11 +11,13 @@ import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
-import { IconListDetails } from "@tabler/icons-react";
+import { IconListDetails, IconListSearch } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { type ToldOf, useTold } from "./api";
+import { FindingsDialog } from "./FindingsDialog";
+import { ReviewDialog } from "./ReviewDialog";
 import { type OpenedText, TextDialog } from "./TextDialog";
 import classes from "./told.module.css";
 
@@ -98,7 +100,7 @@ const Summary = ({ told, agent }: Readonly<{ told: ToldResponse; agent: string }
   );
 };
 
-const ToldList = ({ told, onOpen, onLeave }: Readonly<{ told: ToldResponse; onOpen: (entry: ToldEntry) => void; onLeave: () => void }>) => {
+const ToldList = ({ told, onOpen, onReview, onLeave }: Readonly<{ told: ToldResponse; onOpen: (entry: ToldEntry) => void; onReview: () => void; onLeave: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.told);
   const hostName = useHostName();
   const nameOf = useEntryName();
@@ -111,6 +113,9 @@ const ToldList = ({ told, onOpen, onLeave }: Readonly<{ told: ToldResponse; onOp
   return (
     <Stack gap="md">
       <Summary told={told} agent={hostName(told.host)} />
+      <Button size="xs" variant="light" leftSection={<IconListSearch size={16} />} style={{ alignSelf: "flex-start" }} onClick={onReview}>
+        {t("review.open")}
+      </Button>
       <FindField label={t("find")} count={told.entries.length} value={sought} onChange={setSought} />
       {groups.length === 0 && <Text size="sm" c="dimmed">{t("noneFound")}</Text>}
       {groups.map(({ kind, entries }) => (
@@ -132,15 +137,20 @@ const ToldList = ({ told, onOpen, onLeave }: Readonly<{ told: ToldResponse; onOp
 const ToldBody = ({ of, onLeave }: Readonly<{ of: ToldOf; onLeave: () => void }>) => {
   const told = useTold(of);
   const nameOf = useEntryName();
+  const hostName = useHostName();
   const [text, setText] = useState<OpenedText | null>(null);
+  const [asksReview, setAsksReview] = useState(false);
+  const [reviewer, setReviewer] = useState<string | null>(null);
   return (
     <>
       <QueryState isPending={told.isPending} error={told.error} hasData={told.data !== undefined} onRetry={() => void told.refetch()}>
         {told.data !== undefined && (
-          <ToldList told={told.data} onLeave={onLeave} onOpen={(entry) => { setText({ name: nameOf(entry), path: entry.path, words: entry.text ?? entry.description, lock: entry.lock }); }} />
+          <ToldList told={told.data} onLeave={onLeave} onReview={() => { setAsksReview(true); }} onOpen={(entry) => { setText({ name: nameOf(entry), path: entry.path, words: entry.text ?? entry.description, lock: entry.lock }); }} />
         )}
       </QueryState>
       <TextDialog text={text} onClose={() => { setText(null); }} />
+      <ReviewDialog of={of} agent={hostName(told.data?.host ?? "")} opened={asksReview} onClose={() => { setAsksReview(false); }} onStarted={(sessionId) => { setAsksReview(false); setReviewer(sessionId); }} />
+      <FindingsDialog sessionId={reviewer} onClose={() => { setReviewer(null); }} onLeave={onLeave} />
     </>
   );
 };

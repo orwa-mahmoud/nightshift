@@ -15,7 +15,8 @@
     "plan": "Say what you want done in this project. The agent plans it with you and writes the plan; nothing is built until the plan runs.",
     "shift": "The agent runs a plan of this project item by item and leaves a receipt for each.",
     "review": "The agent reads a finished shift of this project and tells you what holds up and what does not.",
-    "setup": "The agent sets Nightshift up in this project and asks for what it needs."
+    "setup": "The agent sets Nightshift up in this project and asks for what it needs.",
+    "audit": "The agent reads what agents are told and says what overlaps, contradicts or is out of date."
   },
   "noSessionsTitle": "What is on your mind?",
   "noSessions": "Start a conversation, and you can come back to it here.",
@@ -40,7 +41,8 @@
     "plan": "Plan",
     "shift": "Shift",
     "review": "Review",
-    "setup": "Setup"
+    "setup": "Setup",
+    "audit": "Text review"
   },
   "state": {
     "starting": "Starting",

@@ -128,7 +128,7 @@ fn upload_media_type(given: &str) -> String {
 impl Chat {
     /// Where a conversation's uploads are kept: a folder of the app's own, one per conversation,
     /// which its agent is given to read.
-    pub(super) fn attachments_folder(&self, id: &str) -> PathBuf {
+    pub(in crate::app) fn attachments_folder(&self, id: &str) -> PathBuf {
         self.folder.join(FOLDER).join(id)
     }
 

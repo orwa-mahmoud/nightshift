@@ -132,6 +132,22 @@ impl Chat {
         Ok(message.to_owned())
     }
 
+    /// Every whole message of the agent, the latest first.
+    ///
+    /// # Errors
+    /// No such session, or the store cannot be read.
+    pub fn replies(&self, id: &str) -> Result<Vec<String>, ChatError> {
+        self.session(id)?;
+        let events = self.with_store(|store| store.events(id, 0))?;
+        Ok(events
+            .iter()
+            .rev()
+            .filter_map(|e| serde_json::from_str::<Value>(&e.json).ok())
+            .filter(|e| e["kind"] == "message" && e["role"] == "assistant")
+            .filter_map(|e| e["text"].as_str().map(str::to_owned))
+            .collect())
+    }
+
     /// The tokens the conversation has used, as far as its host has reported: every request
     /// counted when it reports that, else the room it takes now. `None` before any report.
     #[must_use]

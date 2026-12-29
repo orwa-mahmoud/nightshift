@@ -10,11 +10,12 @@ use crate::app::connectors;
 
 use super::{
     domain, folder_for, number, text, value, values, Agent, Answer, Arc, Chat, ChatError, Event,
-    Hooks, Launch, Path, PathBuf, Pending, State, Summary, Value, ASSISTANT_FOLDER, QUESTION_TOOL,
+    Hooks, Launch, Path, PathBuf, Pending, Purpose, State, Summary, Value, ASSISTANT_FOLDER,
+    QUESTION_TOOL,
 };
 
 /// What an agent with no one to ask is told when it asks: the action is refused, and the work goes on.
-const UNATTENDED_REFUSAL: &str = "No one is here to answer: this scheduled prompt works unattended, so the action is refused. Carry on without it, and record what was refused and why.";
+const UNATTENDED_REFUSAL: &str = "No one is here to answer: this conversation works unattended, so the action is refused. Carry on without it, and record what was refused and why.";
 
 /// Where the skills of `host`'s installed copy are, for a host whose conversations do not load them.
 fn skills_to_read(host: &str) -> Option<String> {
@@ -30,6 +31,9 @@ impl Chat {
     pub(super) fn instructions_for(summary: &Summary, is_scheduled: bool) -> String {
         let name = folder_for(summary.project_id.as_deref()).and_then(|(_, n)| n);
         let server = text("MCP_SERVER_NAME");
+        if summary.purpose == Purpose::Audit {
+            return domain::instructions(summary.purpose, name.as_deref(), server);
+        }
         let purpose = if is_scheduled {
             domain::scheduled_instructions(name.as_deref(), server)
         } else {
@@ -40,6 +44,14 @@ impl Chat {
             .flatten()
             .collect::<Vec<_>>()
             .join("\n\n")
+    }
+
+    /// The project a reviewer looks into, to check what the texts say of it.
+    pub(in crate::app) fn reviewed_folder(summary: &Summary) -> Option<PathBuf> {
+        (summary.purpose == Purpose::Audit)
+            .then(|| folder_for(summary.project_id.as_deref()))
+            .flatten()
+            .map(|(folder, _)| PathBuf::from(folder))
     }
 
     pub(super) fn launch(&self, id: &str) -> Result<Arc<dyn Agent>, ChatError> {
@@ -120,9 +132,11 @@ impl Chat {
             instructions,
             instructions_file: self.instructions_file(id),
             env,
-            // It reads the files of a chosen skill where the skill is.
+            // It reads the files of a chosen skill where the skill is, and a reviewer those of the
+            // project it does not work in.
             read_dirs: std::iter::once(attachments)
                 .chain(self.chosen_folders(&summary.skills)?)
+                .chain(Self::reviewed_folder(&summary))
                 .collect(),
             unattended,
         };

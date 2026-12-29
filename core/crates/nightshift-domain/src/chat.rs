@@ -418,6 +418,8 @@ pub enum Purpose {
     Shift,
     Review,
     Setup,
+    /// A second model reviews the texts agents are given.
+    Audit,
 }
 
 impl Purpose {
@@ -430,6 +432,7 @@ impl Purpose {
             "shift" => Self::Shift,
             "review" => Self::Review,
             "setup" => Self::Setup,
+            "audit" => Self::Audit,
             _ => return None,
         })
     }
@@ -448,6 +451,7 @@ impl Purpose {
             Self::Shift => "shift",
             Self::Review => "review",
             Self::Setup => "setup",
+            Self::Audit => "audit",
         }
     }
 
@@ -458,6 +462,7 @@ impl Purpose {
             Self::Shift => "This session runs or steers a Nightshift shift for one project, from one of its plans.",
             Self::Review => "This session reviews a finished Nightshift shift of one project with the person: its receipts, diff and evidence.",
             Self::Setup => "This session sets Nightshift up in one project: run Nightshift's setup skill there and put each of its questions to the person in this chat, then tell them the project is ready.",
+            Self::Audit => crate::told_review::INSTRUCTIONS,
         }
     }
 }
@@ -466,6 +471,10 @@ impl Purpose {
 /// screen through the server named `server`.
 #[must_use]
 pub fn instructions(purpose: Purpose, project: Option<&str>, server: &str) -> String {
+    if purpose == Purpose::Audit {
+        // It drives nothing in the app.
+        return purpose.what_for().to_owned();
+    }
     told(purpose.what_for(), project, server)
 }
 

@@ -83,6 +83,12 @@ reviews a shift. Tick cards in a list, and the buttons for the ones you chose ap
 top bar, or pull its edges and corners; each panel keeps its place and size. Collapsing a panel only puts it
 away: the conversation goes on. In a narrow window one shows at a time, with the names of the others above it.
 
+**What an agent was told** is behind the list button of a conversation and of a live shift: its instruction
+files, saved memories and skills, and what Nightshift added, each with its text, to change or delete where it
+is yours. **Look for overlap** there has an agent you choose read those texts, or those of every agent in the
+project, and say what is said twice, contradicts or is out of date. It only reads. Each edit it proposes is
+made when you accept it, and not at all once those lines have changed.
+
 **What Codex may do without asking** is Codex's own setting, in a conversation and in a council alike. At full
 access (`approval_policy = "never"` with `sandbox_mode = "danger-full-access"` in Codex's `config.toml`) it runs
 its commands without a request. Below that it asks about each command, and the request names the setting and the

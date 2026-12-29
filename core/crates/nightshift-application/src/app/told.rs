@@ -24,6 +24,9 @@ use crate::shift::shift_records;
 use crate::system::fs::{self, OnDisk as _};
 use crate::system::write;
 
+mod review;
+pub use review::{Of, Scope};
+
 /// Why a request about what an agent was given was not answered.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ToldError {
@@ -41,6 +44,7 @@ impl From<ChatError> for ToldError {
     fn from(e: ChatError) -> Self {
         match e {
             ChatError::Unknown(_) => Self::NotFound,
+            ChatError::Invalid(why) => Self::Invalid(why),
             other => Self::Unreadable(format!("{other:?}")),
         }
     }
@@ -93,6 +97,26 @@ struct Talk<'t> {
     record: Option<PathBuf>,
 }
 
+/// What the agent of one conversation or shift was given.
+struct Listing {
+    /// The agent; `None` for a shift no agent has worked.
+    host: Option<String>,
+    folder: PathBuf,
+    is_reported: bool,
+    entries: Vec<Entry>,
+}
+
+impl Listing {
+    /// The contract's `ToldResponse`.
+    fn to_json(&self) -> Value {
+        json!({
+            "host": self.host, "reported": self.is_reported,
+            "known": self.host.as_deref().is_none_or(files::is_known),
+            "entries": self.entries.iter().map(Entry::to_json).collect::<Vec<_>>(),
+        })
+    }
+}
+
 /// A file a list named: what it is, and why it is not changed from the app.
 #[derive(Debug, Clone)]
 struct Known {
@@ -138,6 +162,7 @@ fn lock_of(owner: Owner) -> Option<Lock> {
         Owner::Person | Owner::Project => None,
         Owner::Company => Some(Lock::Company),
         Owner::Plugin => Some(Lock::Plugin),
+        Owner::Synced => Some(Lock::Synced),
         Owner::Agent => Some(Lock::Agent),
         Owner::Nightshift => Some(Lock::Nightshift),
     }
@@ -268,13 +293,22 @@ impl Talk<'_> {
     fn memories(&self, heard: &Heard) -> Vec<Entry> {
         let given = heard.files.as_deref().unwrap_or_default();
         let beside = self.record.as_deref().and_then(Path::parent);
+        // Without a record that says, the memories of the conversation's own folder are the likely ones.
+        let is_told = names_files(heard) || !heard.memories.is_empty();
+        let folder = fs::resolved_or_same(&self.folder);
         let mut out = Vec::new();
         for memories in files::memories(self.host, &self.at) {
             let is_given = given
                 .iter()
                 .any(|file| Path::new(&file.path).starts_with(&memories.folder));
-            let is_this_projects =
-                memories.project.is_none() || memories.folder.parent() == beside || is_given;
+            let is_of_folder = !is_told
+                && host_adapter::for_host(self.host)
+                    .and_then(|a| a.project_of_memories(&memories.folder))
+                    .is_some_and(|of| fs::resolved_or_same(Path::new(&of)) == folder);
+            let is_this_projects = memories.project.is_none()
+                || memories.folder.parent() == beside
+                || is_given
+                || is_of_folder;
             if !is_this_projects {
                 continue;
             }
@@ -282,7 +316,14 @@ impl Talk<'_> {
             let index_text = given
                 .iter()
                 .find(|file| index.as_deref() == Some(Path::new(&file.path)))
-                .map_or("", |file| file.text.as_str());
+                .map(|file| file.text.clone())
+                .or_else(|| {
+                    index
+                        .as_deref()
+                        .filter(|_| !is_told)
+                        .and_then(|at| text_of(at).ok())
+                })
+                .unwrap_or_default();
             for (path, text) in memory_files(&memories.folder) {
                 if let Some(file) = given.iter().find(|file| Path::new(&file.path) == path) {
                     let mut entry =
@@ -294,6 +335,8 @@ impl Talk<'_> {
                 let file = file_name(&path);
                 let standing = if heard.called_for(&path.display().to_string()) {
                     Standing::Whole
+                } else if !is_told && index.as_ref() == Some(&path) {
+                    Standing::Expected
                 } else if let Some(standing) =
                     heard.memories.iter().find_map(|told| within(told, &text))
                 {
@@ -349,8 +392,9 @@ impl Talk<'_> {
                 .other
                 .iter()
                 .any(|field| field.trim() == "disable-model-invocation: true");
-            // A plugin's folder keeps the skills of plugins that are turned off too.
-            let is_uncertain = *owner == Owner::Plugin && !heard.skills.is_empty();
+            // Their folders keep the skills that are turned off, or another account's, too.
+            let is_uncertain =
+                matches!(owner, Owner::Plugin | Owner::Synced) && !heard.skills.is_empty();
             if is_told || is_persons_to_call || is_uncertain {
                 continue;
             }
@@ -390,6 +434,7 @@ impl Talk<'_> {
         let path = named.or_else(|| package.map(|(_, found)| files::skill_file(found)));
         let is_plugins = files::plugin_and_skill(&skill.name).0.is_some();
         let owner = match (package, &path) {
+            (Some((Owner::Synced, _)), _) => Owner::Synced,
             _ if is_plugins => Owner::Plugin,
             (Some((owner, _)), _) => *owner,
             (None, Some(file)) if files::is_in_plugins(file) => Owner::Plugin,
@@ -551,25 +596,29 @@ impl Told {
         );
     }
 
-    /// The contract's `ToldResponse` for `talk`, `added` being what Nightshift added.
-    fn answer(&self, talk: &Talk, heard: Option<&Heard>, added: Vec<Entry>) -> Value {
+    fn remember_all(&self, host: &str, entries: &[Entry]) {
+        for entry in entries {
+            if let Some(path) = &entry.path {
+                self.remember(path, host, entry.kind, entry.lock);
+            }
+        }
+    }
+
+    /// What the agent of `talk` was given, `added` being what Nightshift added.
+    fn answer(&self, talk: &Talk, heard: Option<&Heard>, added: Vec<Entry>) -> Listing {
         let nothing = Heard::default();
         let known = heard.unwrap_or(&nothing);
         let entries = talk.entries(known, added);
-        for entry in &entries {
-            if let Some(path) = &entry.path {
-                self.remember(path, talk.host, entry.kind, entry.lock);
-            }
-        }
+        self.remember_all(talk.host, &entries);
         let is_expected = entries
             .iter()
             .any(|e| e.standing == Standing::Expected && e.kind != Kind::Nightshift);
-        json!({
-            "host": talk.host,
-            "reported": heard.is_some() && !is_expected,
-            "known": files::is_known(talk.host),
-            "entries": entries.iter().map(Entry::to_json).collect::<Vec<_>>(),
-        })
+        Listing {
+            host: Some(talk.host.to_owned()),
+            folder: talk.folder.clone(),
+            is_reported: heard.is_some() && !is_expected,
+            entries,
+        }
     }
 
     /// What the agent of the conversation `id` was given.
@@ -577,6 +626,10 @@ impl Told {
     /// # Errors
     /// No such conversation, or its records cannot be read.
     pub fn of_session(&self, id: &str) -> Result<Value, ToldError> {
+        self.listing_of_session(id).map(|l| l.to_json())
+    }
+
+    fn listing_of_session(&self, id: &str) -> Result<Listing, ToldError> {
         let told = self.chat.told(id)?;
         let account = told
             .connection
@@ -613,6 +666,11 @@ impl Told {
     /// # Errors
     /// No such shift, or its records cannot be read.
     pub fn of_shift(&self, project: &Path, shift_id: &str) -> Result<Value, ToldError> {
+        self.listing_of_shift(project, shift_id)
+            .map(|l| l.to_json())
+    }
+
+    fn listing_of_shift(&self, project: &Path, shift_id: &str) -> Result<Listing, ToldError> {
         let (shift, _) = shifts::one(project, shift_id)?;
         let site = Site::open(project, None)
             .map(|site| site.for_shift(&shift.live_name))
@@ -620,7 +678,12 @@ impl Told {
         let session = shift_records::session_line(&site, 1);
         let Some(host) = shift_records::recorded_host(&site).filter(|_| shift.archive.is_none())
         else {
-            return Ok(json!({ "host": null, "reported": false, "known": true, "entries": [] }));
+            return Ok(Listing {
+                host: None,
+                folder: project.to_path_buf(),
+                is_reported: false,
+                entries: Vec::new(),
+            });
         };
         let at = settings(accounts::of_shift(&site, &host).as_deref())?;
         let record = observed::transcript_of(&session)

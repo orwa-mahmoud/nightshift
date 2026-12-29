@@ -23,3 +23,30 @@
 .field {
   font-family: var(--mantine-font-family-monospace);
 }
+
+.finding {
+  padding: var(--mantine-spacing-sm);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+}
+
+.edit {
+  padding-inline-start: var(--mantine-spacing-sm);
+  border-inline-start: 2px solid var(--mantine-color-default-border);
+}
+
+.passage {
+  max-height: 30vh;
+  margin: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.gone {
+  background: var(--mantine-color-red-light);
+}
+
+.come {
+  background: var(--mantine-color-green-light);
+}
