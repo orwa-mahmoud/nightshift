@@ -258,9 +258,10 @@ def cmd_check_pr(args) -> int:
         print(f"error: docs/decisions/config.yml:{exc.line}: {exc}")
         return 1
     watched = config.get("watched_paths") or []
+    since_base = args.base + "...HEAD"
     # -z, or git quotes a path that is not plain ASCII and it matches nothing.
     diff = subprocess.run(
-        ["git", "diff", "--name-only", "-z", f"{args.base}...HEAD"],
+        ["git", "diff", "--name-only", "-z", since_base],
         cwd=ROOT, stdout=subprocess.PIPE, encoding="utf-8", errors="replace",
     )
     if diff.returncode:

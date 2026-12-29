@@ -421,7 +421,7 @@ installed() {
   sed -e 's/YYYY-MM-DD/2026-12-29/' -e 's/<name>/example-dev/' "$KIT/first-record.md" \
     >"$RECORDS/global/2026-12-29-decision-records.md"
   cat "$KIT/agents-section.md" >>"$REPO/AGENTS.md"
-  printf '@AGENTS.md\n' >"$REPO/CLAUDE.md"
+  printf '%s\n' @AGENTS.md >"$REPO/CLAUDE.md"
   cp "$KIT/workflow.yml" "$REPO/.github/workflows/decisions.yml"
 }
 
