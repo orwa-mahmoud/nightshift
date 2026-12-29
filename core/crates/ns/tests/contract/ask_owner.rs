@@ -205,11 +205,12 @@ fn a_card_opens_once_and_its_time_runs_out_once_each_rule_its_own_way() {
             &format!("{{\"mode\": \"ask\", \"waitMinutes\": 7, \"onTimeout\": \"{rule}\"}}"),
         );
         f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\nclaude\n");
+        let before = nightshift_application::system::clock::epoch_now();
         let (file, id) = parked(&f, &site, "Which store?");
         let card = Card::of(&read(&file)).expect("the decision carries its card");
         let now = nightshift_application::system::clock::epoch_now();
         assert!(
-            (now + 7 * 60 - 5..=now + 7 * 60).contains(&card.until),
+            (before + 7 * 60..=now + 7 * 60).contains(&card.until),
             "{rule}: {}",
             card.until
         );
