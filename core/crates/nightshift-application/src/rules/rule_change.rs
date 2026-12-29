@@ -25,6 +25,7 @@ use serde_json::{Map, Value};
 use crate::checkout::work_target;
 use crate::crew::offered_models::{self, Standing};
 use crate::crew::tool_selection::{self, Shortfall};
+use crate::planning::plan_choice;
 use crate::project::site::Site;
 use crate::record::decisions::ParkNotice;
 use crate::rules::catalog;
@@ -579,6 +580,14 @@ pub fn change(
                 .map(str::trim)
                 .filter(|k| !k.is_empty());
             profile::keep_choice(site, folder, chosen)?;
+            // A shift not started yet takes the profile's skills as a waiting plan does.
+            if chosen.is_some() && !site.is_live() {
+                if let (Some(list), Some((_, held))) =
+                    (site.path("punch-list"), profile::in_force(site, None)?)
+                {
+                    plan_choice::put_profile_skills(&list, &held)?;
+                }
+            }
         }
     }
     if let Err(why) = follow(&reached, &rule, scope, new.as_ref()) {

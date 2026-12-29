@@ -435,13 +435,25 @@ fn take_profile_skills(site: &Site, key: &str) -> Result<(), String> {
     let _held = site
         .hold(crate::system::lock::SHORT_WAIT)
         .ok_or("another writer holds the site lock; run this again")?;
-    let text = crate::shift::punch_file::read(&list)
+    put_profile_skills(&list, &profile)
+}
+
+/// The skills and the review `profile` holds on the list `list`, as [`with_profile`] puts them. The
+/// caller holds the site's lock.
+///
+/// # Errors
+/// The list cannot be read or written.
+pub(crate) fn put_profile_skills(
+    list: &Path,
+    profile: &nightshift_domain::profile::Profile,
+) -> Result<(), String> {
+    let text = crate::shift::punch_file::read(list)
         .map_err(|e| format!("{} could not be read: {e}", list.display()))?;
-    let next = with_profile(&text, Some(&profile), &[])?;
+    let next = with_profile(&text, Some(profile), &[])?;
     if next == text {
         return Ok(());
     }
-    crate::shift::punch_file::change(&list, &text, &next)
+    crate::shift::punch_file::change(list, &text, &next)
         .map_err(|e| format!("{} was not written: {e}", list.display()))
 }
 

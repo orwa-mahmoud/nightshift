@@ -9,11 +9,7 @@ use crate::support::{compare, compare_writes, native, profile_of_missing_entries
 const LIST: &str = "# Punch List — Night work\n\n## Shift contract\n\nBe careful.\n\n## Items\n\n- [x] **1. Done.** <!-- id: aa11 -->\n  - a note\n\n- [ ] **2. Open one.** <!-- id: bb22 -->\n  - [link](x.md)\n- [-] **3. Stopped.** <!-- id: cc33 -->\n- [ ] **4. Open two.** <!-- id: dd44 -->\n\n## Notes\n\nAfter the items.\n";
 
 fn plugin() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift");
-    std::env::set_var(
-        "NIGHTSHIFT_PLUGIN_ROOT",
-        nightshift_application::system::fs::resolved(root).expect("the plugin resolves"),
-    );
+    std::env::set_var("NIGHTSHIFT_PLUGIN_ROOT", crate::support::plugin_root());
 }
 
 fn runs(f: &Fixture) {

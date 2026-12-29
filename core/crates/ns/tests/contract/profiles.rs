@@ -968,6 +968,40 @@ fn starting_with_a_profile_that_holds_a_skill_puts_it_on_the_coordinator() {
     );
 }
 
+/// A shift made without a plan, as a hunt makes one, takes the skills of the profile it is given
+/// before it starts.
+#[test]
+fn a_shift_given_a_profile_before_it_starts_takes_its_skills() {
+    let f = project("shift-profile-skills");
+    f.file(
+        "catalogs/profiles/tools.md",
+        "# Tools\n\nSkills: with personal/charts\n",
+    );
+    f.file(
+        "shifts/hunted/punch-list.md",
+        "# Punch List — hunted\n\n## Shift\n\n- Main: with personal/tables\n\n## Items\n\n- [ ] **1. A step.** <!-- id: ab12 -->\n  - Do it.\n",
+    );
+    ran(
+        &f,
+        "set-rule",
+        &[
+            "plan.profile",
+            "tools",
+            "--scope",
+            "shift",
+            "--shift",
+            "hunted",
+        ],
+    );
+    let list =
+        crate::support::read_record(f.project.join(".nightshift/shifts/hunted/punch-list.md"))
+            .expect("the shift's list");
+    assert!(
+        list.contains("- Main: with personal/tables with personal/charts\n"),
+        "the profile's skills beside its own: {list}"
+    );
+}
+
 /// A skill the plan switched off by hand stays off when Start takes a profile that holds it.
 #[test]
 fn starting_with_a_profile_leaves_a_skill_switched_off_by_hand_off() {
