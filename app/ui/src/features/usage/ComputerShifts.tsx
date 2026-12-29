@@ -14,7 +14,10 @@ import { InlineText } from "@shared/markdown/InlineText";
 import { projectSettingPath, shiftComputerPath } from "@shared/project-tabs";
 import { CardTitle } from "@shared/table/CardTitle";
 import { CatalogTable } from "@shared/table/CatalogTable";
+import { IconLine, LINE_ICON } from "@shared/ui/IconLine";
+import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
+import { IconCalendarOff, IconInfoCircle } from "@tabler/icons-react";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
@@ -159,19 +162,23 @@ const Missing = ({ use }: Readonly<{ use: ProjectComputerUse }>) => {
   const { t } = useTranslation(NAMESPACES.usage);
   const format = useFormat();
   const hasAtMost = use.shifts.some(({ limits }) => limits.memoryAtMost);
-  const said = [
-    ...(use.unrecorded === 0 || use.since === null ? [] : [t("computer.unrecorded", { count: use.unrecorded, when: format.day(isoOf(use.since)) })]),
-    ...(!hasAtMost ? [] : [t("computer.atMostMeans")]),
-  ];
-  if (said.length === 0) return null;
+  const since = use.unrecorded > 0 ? use.since : null;
+  if (since === null && !hasAtMost) return null;
   return (
-    <Stack gap={2}>
-      {said.map((words) => (
-        <Text key={words} size="sm" c="dimmed">
-          {words}
-        </Text>
-      ))}
-    </Stack>
+    <Section>
+      <Stack gap={6}>
+        {since !== null && (
+          <IconLine icon={<IconCalendarOff size={LINE_ICON} style={{ flex: "none", marginTop: 3 }} />} wraps>
+            {t("computer.unrecorded", { count: use.unrecorded, when: format.day(isoOf(since)) })}
+          </IconLine>
+        )}
+        {hasAtMost && (
+          <IconLine icon={<IconInfoCircle size={LINE_ICON} style={{ flex: "none", marginTop: 3 }} />} wraps>
+            {t("computer.atMostMeans")}
+          </IconLine>
+        )}
+      </Stack>
+    </Section>
   );
 };
 

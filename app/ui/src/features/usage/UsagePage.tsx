@@ -2,14 +2,16 @@ import type { UsageOverview } from "@contracts/history";
 import { NAMESPACES } from "@core/constants";
 import { dayKey } from "@core/format";
 import { MINUTE_MS } from "@core/time";
-import { Group, Stack, Text } from "@mantine/core";
+import { Paper, Stack } from "@mantine/core";
 import { useProjectNames } from "@shared/project-names";
 import { projectTabPath } from "@shared/project-tabs";
 import { useNow } from "@shared/hooks/use-now";
 import { useViewParam } from "@shared/hooks/use-view-param";
+import { IconLine, LINE_ICON } from "@shared/ui/IconLine";
 import { InPageBar, PageHeading } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
+import surfaces from "@shared/ui/surfaces.module.css";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { IconChartBar, IconSparkles, IconStack2, IconUsers } from "@tabler/icons-react";
 import { useMemo } from "react";
@@ -98,10 +100,9 @@ export const UsagePage = () => {
                   entries={entries}
                   footer={
                     !teammates && (
-                      <Group gap={6} justify="flex-end" mt="sm" c="dimmed">
-                        <IconUsers size={14} />
-                        <Text size="xs">{t("teammatesLater")}</Text>
-                      </Group>
+                      <Paper className={surfaces.glass} radius="xl" px="md" py={6} mt="sm" ml="auto" w="fit-content">
+                        <IconLine icon={<IconUsers size={LINE_ICON} style={{ flex: "none", marginTop: 3 }} />} wraps>{t("teammatesLater")}</IconLine>
+                      </Paper>
                     )
                   }
                 />
