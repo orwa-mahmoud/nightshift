@@ -2,10 +2,11 @@ import { useShown } from "@shared/hooks/use-shown";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import type { ArchiveRequest, ShiftActionReceipt, ShiftDetail, ShiftSummary } from "@contracts/shifts";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Button, type ButtonProps, Stack, Text } from "@mantine/core";
+import { Box, Button, type ButtonProps, Stack, Text } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { projectShiftPath } from "@shared/project-tabs";
+import { bringIntoView } from "@shared/ui/bring-into-view";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
 import { IconArchive } from "@tabler/icons-react";
@@ -131,8 +132,11 @@ export const ArchiveShift = ({ projectId, shift, work, asking, onAsking }: Reado
           {t(isPaused(shift) ? "archiving.aboutPaused" : "archiving.aboutFinished")}
         </Text>
         <ArchiveButton shift={shift} loading={busy !== null} onArchive={() => { onAsking(true); }} />
-        {stop !== null && error !== null && <ArchiveDidNotWork projectId={projectId} stop={stop} shifts={[shift]} fallback={error} />}
-        {stop === null && error !== null && <StateView state={{ kind: "failed", message: error }} />}
+        {error !== null && (
+          <Box ref={bringIntoView}>
+            {stop === null ? <StateView state={{ kind: "failed", message: error }} /> : <ArchiveDidNotWork projectId={projectId} stop={stop} shifts={[shift]} fallback={error} />}
+          </Box>
+        )}
       </Stack>
       <ArchiveDialog projectId={projectId} opened={asking} shifts={[shift]} onClose={() => { onAsking(false); }} onConfirm={(requests) => { call(ARCHIVE_KEY, { ...requests[shift.id] }); }} />
     </Section>
