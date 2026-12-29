@@ -18,6 +18,7 @@ import { Link } from "react-router";
 import { DECISION_STATES } from "@contracts/plans";
 import classes from "./decision-view.module.css";
 import { type Answer, type AnswerFields, AnswerForm, type AnswerFormState, beganKey, decisionKey, isListed, itemWords, type ProjectDecision, startFields, STATE_COLOURS } from "./answer";
+import { DecidedBy } from "./DecidedBy";
 import { InOldList } from "./InOldList";
 import { conversationIn, OpenConversation, withoutConversation } from "./OpenConversation";
 import { wentTo } from "./went-to";
@@ -216,6 +217,7 @@ export const DecisionView = ({ decision, onAnswered, form, onOpenItem }: Readonl
           </Button>
         )}
       </Group>
+      <DecidedBy decision={decision} />
       {conversation !== null && <OpenConversation projectId={decision.projectId} label={conversation} />}
       {parts.options.length > 0 && (
         <RecordPart title={t(decision.made === true ? "card.reasons" : "card.options")} part="options">

@@ -78,6 +78,19 @@
     "default": "默认选择：",
     "openItem": "打开条目"
   },
+  "maker": {
+    "by": "由 {{name}} 决定",
+    "recorded": "由 {{name}} 记录",
+    "asked": "应 {{person}} 的要求，由 {{name}} 决定",
+    "confirmed": "由 {{name}} 批准",
+    "unconfirmed": "尚未确认",
+    "anAgent": "某个智能体",
+    "aPerson": "某人",
+    "kind": {
+      "person": "人",
+      "agent": "智能体"
+    }
+  },
   "emptyFound": "没有决定符合你的选择。",
   "unread": "无法读取以下项目的决定：{{names}}",
   "state": {
@@ -107,7 +120,8 @@
     "none": "这里没有决定提到这一项。",
     "daysReversed": "这一天早于起始日期。",
     "clearAll": "清除所有筛选",
-    "gone": "已不在列表中"
+    "gone": "已不在列表中",
+    "decidedBy": "决定者"
   },
   "sort": {
     "parked": "创建时间",

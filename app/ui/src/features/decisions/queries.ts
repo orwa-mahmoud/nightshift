@@ -6,8 +6,9 @@ import { fillPath } from "@shared/api/paths";
 import { noneNamed, titled } from "@shared/catalog/arguments";
 import type { ProjectDecision } from "@shared/decisions/answer";
 import { inProject } from "@shared/decisions/ask-owner";
+import { useProjectsOf, useStandingOf } from "@shared/projects/across-projects";
 import { projectNames, useProjectNames } from "@shared/project-names";
-import { projectById, projectsQuery, readyProjects, useProjects } from "@shared/projects/use-projects";
+import { projectById, projectsQuery, readyProjects } from "@shared/projects/use-projects";
 import { type QueryClient, queryOptions, useQueries } from "@tanstack/react-query";
 import { type DecisionFilters, decisionQuery } from "./filters";
 
@@ -20,32 +21,15 @@ const projectDecisionsQuery = (projectId: string, query: string) =>
 
 /** One request per project for `query`, each answer's decisions given the project they belong to. */
 export const useDecisionsOf = (projectId: string | undefined, query: string) => {
-  const list = useProjects();
+  const asked = useProjectsOf(projectId);
+  const { projects } = asked;
   const names = useProjectNames();
-  const projects = projectId === undefined ? readyProjects(list.data) : [projectById(list.data, projectId)].filter((project) => project !== undefined);
   const results = useQueries({ queries: projects.map((project) => projectDecisionsQuery(project.id, query)) });
   const decisions: ProjectDecision[] = results.flatMap((result, index) => {
     const project = projects[index];
     return project === undefined || result.data === undefined ? [] : result.data.decisions.map(inProject(project, names));
   });
-  const failed = results.filter((result) => result.isError);
-  return {
-    decisions,
-    projects,
-    /** Every project's decisions are here as they stand now. */
-    isRead: list.isSuccess && !list.isFetching && results.every((result) => result.isSuccess && !result.isFetching),
-    isPending: list.isPending || results.some((result) => result.isPending),
-    error: list.error ?? (failed.length === results.length ? failed[0]?.error : null) ?? null,
-    /** The projects that could not be read while others could, by name. */
-    unread: failed.length === results.length ? [] : projects.filter((_, index) => results[index]?.isError === true).map((project) => names.get(project.id) ?? project.name),
-    hasData: list.data !== undefined && (results.length === 0 || results.some((result) => result.data !== undefined)),
-    refetch: () => {
-      if (list.error !== null) void list.refetch();
-      for (const result of results) {
-        if (result.error !== null) void result.refetch();
-      }
-    },
-  };
+  return { ...useStandingOf(asked, results), decisions, projects };
 };
 
 /** How many decisions wait for an answer across every ready project. One filed open with its shift stays in the list, and no work waits for it. */

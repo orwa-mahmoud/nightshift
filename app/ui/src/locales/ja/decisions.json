@@ -78,6 +78,19 @@
     "default": "既定の回答:",
     "openItem": "項目を開く"
   },
+  "maker": {
+    "by": "決定: {{name}}",
+    "recorded": "記録: {{name}}",
+    "asked": "決定: {{name}}（{{person}} が選択を依頼）",
+    "confirmed": "承認: {{name}}",
+    "unconfirmed": "未確認",
+    "anAgent": "エージェント",
+    "aPerson": "担当者",
+    "kind": {
+      "person": "人",
+      "agent": "エージェント"
+    }
+  },
   "emptyFound": "選んだ条件に合う判断はありません。",
   "unread": "次のプロジェクトの判断を読み込めませんでした: {{names}}",
   "state": {
@@ -107,7 +120,8 @@
     "none": "ここの判断には記録されていません。",
     "daysReversed": "開始日より前の日付です。",
     "clearAll": "絞り込みをすべて解除",
-    "gone": "一覧にもうありません"
+    "gone": "一覧にもうありません",
+    "decidedBy": "決めた人"
   },
   "sort": {
     "parked": "作成日",

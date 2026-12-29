@@ -1,4 +1,5 @@
 import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
+import { ANSWER_ACTION, PERSON_CLICK_HEADER } from "@contracts/delegation";
 import { RECEIPT_STATUSES } from "@contracts/catalog";
 import { type Decision, DECISION_QUERY, DECISION_STATES } from "@contracts/plans";
 import { type MigrateRequest, PROJECT_PATHS, type ProjectsResponse } from "@contracts/projects";
@@ -75,6 +76,7 @@ const answered = (records: readonly Decision[], url: string): Response => {
       (kind === null || (kind === "notice") === record.notice) &&
       (states.length === 0 || states.includes(record.state)) &&
       ((query.get(DECISION_QUERY.shift) ?? "") === "" || record.shift === query.get(DECISION_QUERY.shift)) &&
+      ((query.get(DECISION_QUERY.decidedBy) ?? "") === "" || record.decidedBy === query.get(DECISION_QUERY.decidedBy)) &&
       ((query.get(DECISION_QUERY.by) ?? "") === "" || record.by === query.get(DECISION_QUERY.by)) &&
       (words === "" || `${record.title} ${record.text} ${record.answer}`.toLowerCase().includes(words)),
   );
@@ -83,10 +85,13 @@ const answered = (records: readonly Decision[], url: string): Response => {
 
 let sent: { url: string; body: unknown }[];
 let asked: string[];
+/** Whether each answer came marked as the person's own click. */
+let clicked: boolean[];
 
 /** A server with `records` in the first project and none in the second. */
-const serve = (records: readonly Decision[]) => ({ url, method, body }: StubRequest): Response => {
+const serve = (records: readonly Decision[]) => ({ url, method, body, headers }: StubRequest): Response => {
   if (method === "POST") {
+    if (!url.endsWith("/labels")) clicked.push(headers.has(PERSON_CLICK_HEADER));
     // Every answer is named, so the first one to a decision stays; the name itself is the window's own.
     const { submission, ...rest } = body as { submission?: string };
     if (!url.endsWith("/labels")) expect(submission).toBeTruthy();
@@ -141,6 +146,7 @@ const decisionDialog = async (title: string): Promise<HTMLElement> => {
 describe("the decisions list", () => {
   beforeEach(() => {
     sent = [];
+    clicked = [];
     asked = [];
     stubFetch(serve([DECISION, SECOND, APPROVED, IGNORED, NOTICE]));
   });
@@ -283,6 +289,27 @@ describe("the decisions list", () => {
     expect(within(card).getByTestId("decision-answer-text")).toHaveTextContent("ship it tonight");
     // An answered decision offers no answer.
     expect(within(card).queryByRole("button", { name: "Approve" })).toBeNull();
+  });
+
+  it("says who made each decision, marks what nobody confirmed, and leaves only an agent's own on request", async () => {
+    const agent = { recordedBy: "Claude Code (Opus 5.6)" };
+    stubFetch(serve([
+      { ...DECISION, id: "d1", title: "One: a default", decidedBy: "agent", how: "nobody-asked", ...agent },
+      { ...APPROVED, id: "d2", title: "Two: said in a chat", decidedBy: "person", how: "asked", forPerson: "Mina", ...agent },
+      { ...APPROVED, id: "d3", title: "Three: approved since", decidedBy: "agent", how: "nobody-asked", confirmedBy: "Mina", ...agent },
+      { ...APPROVED, id: "d4", title: "Four: from before" },
+    ]));
+    open("/decisions?state=all", <DecisionsList tableId="decisions" showProject />);
+    const cards = async () => Object.fromEntries((await screen.findAllByTestId("decision-card")).map((card) => [["One", "Two", "Three", "Four"].find((start) => card.textContent.includes(`${start}:`)) ?? "", within(card).queryByTestId("decided-by")]));
+    const all = await cards();
+    expect(all.One).toHaveTextContent(/Claude Code \(Opus 5\.6\).*Not confirmed/);
+    expect(all.Two).toHaveTextContent(/Mina.*Claude Code \(Opus 5\.6\)/);
+    expect(all.Three).toHaveTextContent(/Claude Code \(Opus 5\.6\).*Mina/);
+    expect(all.Three).not.toHaveTextContent("Not confirmed");
+    expect(all.Four).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Filter" }));
+    await userEvent.click(await screen.findByRole("radio", { name: "An agent" }));
+    await waitFor(async () => { expect(Object.keys(await cards()).sort()).toEqual(["One", "Three"]); });
   });
 
   it("says an answer's time was not recorded instead of inventing one", async () => {
@@ -522,6 +549,17 @@ describe("the decisions list", () => {
     await userEvent.click(screen.getByRole("button", { name: "Filter" }));
     await userEvent.click(await screen.findByRole("combobox", { name: "Item" }));
     expect(await screen.findByRole("option", { name: "2. Keep the Item column" })).toBeInTheDocument();
+  });
+
+  it("marks an answer as the person's own only when they clicked it", async () => {
+    const catalog = new ActionCatalog();
+    open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />, catalog);
+    await screen.findByText("Keep the column name");
+    const args = { projectId: "p1", decisionId: "k7qm", answer: "approve" };
+    expect(await catalog.execute({ key: ANSWER_ACTION, args, idempotencyKey: "an-agent" })).toMatchObject({ status: RECEIPT_STATUSES.awaitingApproval });
+    expect(await catalog.decide("an-agent", true)).toMatchObject({ status: RECEIPT_STATUSES.executed });
+    expect(await catalog.execute(clickCall(ANSWER_ACTION, args))).toMatchObject({ status: RECEIPT_STATUSES.executed });
+    expect(clicked).toEqual([false, true]);
   });
 
   it("offers the list's own capabilities in the catalog", async () => {

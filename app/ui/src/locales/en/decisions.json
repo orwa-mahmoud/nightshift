@@ -78,6 +78,19 @@
     "default": "Default:",
     "openItem": "Open the item"
   },
+  "maker": {
+    "by": "Decided by {{name}}",
+    "recorded": "written down by {{name}}",
+    "asked": "Decided by {{name}}, whom {{person}} asked to choose",
+    "confirmed": "approved by {{name}}",
+    "unconfirmed": "Not confirmed yet",
+    "anAgent": "an agent",
+    "aPerson": "a person",
+    "kind": {
+      "person": "A person",
+      "agent": "An agent"
+    }
+  },
   "emptyFound": "No decision matches what you chose.",
   "unread": "The decisions of these projects could not be read: {{names}}",
   "state": {
@@ -107,7 +120,8 @@
     "none": "No decision here names one.",
     "daysReversed": "This is before the first day.",
     "clearAll": "Clear the filters",
-    "gone": "Not in the list any more"
+    "gone": "Not in the list any more",
+    "decidedBy": "Decided by"
   },
   "sort": {
     "parked": "Created",

@@ -4,6 +4,7 @@ import { DECISION_STATES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Group } from "@mantine/core";
 import { DecisionStateBadge, FullView, type OpensDecision, QuickAnswers } from "@shared/decisions/DecisionCard";
+import { DecidedBy, useDecidedBy } from "@shared/decisions/DecidedBy";
 import { DecisionLabels } from "@shared/decisions/DecisionLabels";
 import { itemWords, type ProjectDecision } from "@shared/decisions/answer";
 import { useFormat } from "@shared/format";
@@ -45,6 +46,7 @@ export const useDecisionColumns = ({ shown, state, sortValues, labelsOf, showPro
   const { t: tCommon } = useTranslation();
   const format = useFormat();
   const who = useWho();
+  const decidedBy = useDecidedBy();
   /** Whether a column of the table would hold anything. */
   const someHave = (field: "shift" | "answer"): boolean => shown.some((decision) => decision[field] !== "");
   const sortedBy = (sort: Sort) => ({ key: SORT_COLUMNS[sort], sortable: true, sortValue: sortValues[sort] });
@@ -55,6 +57,7 @@ export const useDecisionColumns = ({ shown, state, sortValues, labelsOf, showPro
     ...(showProject ? [{ ...sortedBy("project"), header: t("columns.project"), accessor: ({ projectName }: ProjectDecision) => projectName }] : []),
     ...(someHave("shift") ? [{ ...sortedBy("shift"), header: t("columns.shift"), accessor: shiftCell }] : []),
     ...(shown.some((decision) => itemWords(decision) !== "") ? [{ ...sortedBy("item"), header: t("columns.item"), accessor: itemCell }] : []),
+    ...(shown.some((decision) => decidedBy(decision) !== "") ? [{ key: "decidedBy", header: t("filters.decidedBy"), accessor: (decision: ProjectDecision) => <DecidedBy decision={decision} /> }] : []),
     { ...sortedBy("parked"), header: tCommon("columns.created"), accessor: momentCell((decision: ProjectDecision) => (decision.created === "" ? "" : format.dateTime(decision.created))) },
     // Open decisions have no answer, so its columns come only with a list that holds answered ones.
     ...(state === DECISION_STATES.open

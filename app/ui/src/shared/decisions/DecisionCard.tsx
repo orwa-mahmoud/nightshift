@@ -14,6 +14,7 @@ import surfaces from "../ui/surfaces.module.css";
 import classes from "./decision-card.module.css";
 import { useWho } from "../who";
 import { ANSWER_COLOURS, type Answer, beganKey, isListed, itemWords, type ProjectDecision, STATE_COLOURS } from "./answer";
+import { DecidedBy } from "./DecidedBy";
 import { DecisionLabels } from "./DecisionLabels";
 import { askedStart, decisionTitle, defaultOf } from "./DecisionView";
 import { wentTo } from "./went-to";
@@ -137,7 +138,7 @@ export const DecisionCard = ({
   const times = [
     decision.created === "" ? "" : t(beganKey(decision), { when: format.dateTime(decision.created) }),
     open || (decision.made === true && decision.answeredAt === decision.created) ? "" : answeredOn,
-    open || decision.by === "" ? "" : t("card.answeredBy", { who: who(decision) }),
+    open || decision.by === "" || (decision.decidedBy ?? "") !== "" ? "" : t("card.answeredBy", { who: who(decision) }),
   ].filter((part) => part !== "");
   return (
     <Stack gap="xs" data-testid="decision-card" data-state={decision.state}>
@@ -170,6 +171,7 @@ export const DecisionCard = ({
         </Text>
       )}
       {times.length > 0 && <Text size="xs" c="dimmed">{times.join(" · ")}</Text>}
+      <DecidedBy decision={decision} />
       {went !== null && (
         <Text size="sm" lineClamp={2}>
           <Text span c="dimmed">{t(`card.went.${went.kind}`)}</Text>{" "}

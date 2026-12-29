@@ -16,7 +16,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import styles from "./decisions.module.css";
 import { useActiveDecisionFilters } from "./active-filters";
-import { DEFAULT_FILTERS, type DecisionFilters, GROUPS, type Order, type Sort, SORTS, STATE_CHOICES, type StateChoice, VIEWS, WIDER } from "./filters";
+import { DEFAULT_FILTERS, type DecisionFilters, GROUPS, MAKERS, type Order, type Sort, SORTS, STATE_CHOICES, type StateChoice, VIEWS, WIDER } from "./filters";
 
 /** What each narrowing filter can be set to, from the decisions there are. */
 export interface FilterOptions {
@@ -143,6 +143,19 @@ export const DecisionFilterBar = ({ filters, onChange, onSort, onClear, options,
                 filter={{ priorities: keysOf(filters.priorities), tags: keysOf(filters.tags) }}
                 onChange={(filter) => { onChange({ priorities: keysText(filter.priorities), tags: keysText(filter.tags) }); }}
               />
+              <div className={styles.wide}>
+                <Input.Wrapper label={t("filters.decidedBy")} labelElement="div">
+                  <Chip.Group value={filters.decidedBy} onChange={(decidedBy) => { onChange({ decidedBy: MAKERS.find((maker) => maker === decidedBy) ?? "" }); }}>
+                    <Group gap={6} role="group" aria-label={t("filters.decidedBy")}>
+                      {MAKERS.map((maker) => (
+                        <Chip key={maker} value={maker} size="sm" variant="light">
+                          {maker === "" ? t("filters.any") : t(`maker.kind.${maker}`)}
+                        </Chip>
+                      ))}
+                    </Group>
+                  </Chip.Group>
+                </Input.Wrapper>
+              </div>
               {day("parkedFrom")}
               {day("parkedTo", filters.parkedFrom)}
               {/* An open decision has no answer, so who and when are asked only of the others. */}

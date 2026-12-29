@@ -6,6 +6,7 @@ import { skipToken, useQueries, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { sendJson } from "../api/client";
 import { fillPath } from "../api/paths";
+import { PERSON_CLICK } from "../delegation/api";
 import { useProjectNames } from "../project-names";
 import { useProjects } from "../projects/use-projects";
 import type { ProjectDecision } from "./answer";
@@ -26,7 +27,7 @@ export const answerOnce = (projectId: string, decisionId: string, answer: CardAn
     ...(note === "" ? {} : { note }),
     ...(answer === "reject" && plan !== "" ? { plan } : {}),
     ...(answer === "reject" && draft ? { draft: true } : {}),
-  });
+  }, undefined, PERSON_CLICK);
 
 /** Gives a decision the project it belongs to, by what `names` calls it. */
 export const inProject = (project: ProjectSummary, names: ReadonlyMap<string, string>) => (decision: Decision): ProjectDecision =>
