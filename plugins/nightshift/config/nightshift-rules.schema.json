@@ -382,6 +382,10 @@
           "type": "boolean",
           "description": "Whether the agent pushes what it commits. false keeps every commit local, and the agent pushes only where an item says to. true pushes the shift's commits to the branch's remote as they are made, and never with force. Told to the agent as the Push setting in force. Absent means false."
         },
+        "fixBugs": {
+          "type": "boolean",
+          "description": "Whether the agent fixes every bug it finds on the way. true fixes each one and records it in the snag log with its fix. false keeps the agent to what was asked: a bug outside the shift's own work is written in the snag log, stays open there and its code is not touched, while a bug in the shift's own work is fixed either way. Told to the agent as the Bugs setting in force. Absent means true."
+        },
         "copyIn": {
           "type": "array",
           "items": {

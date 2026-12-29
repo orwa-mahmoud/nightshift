@@ -119,6 +119,8 @@ Reading and answering changes nothing. Do what the feature does only when the ow
   Off unless set. → ref shift/budgets.md, docs item-budgets.md
 - **commit-and-push** — Chooses whether a shift commits and whether it pushes. As shipped it commits and does not push.
   → `ns plan-settings --help`, settings `shift.commit`, `shift.push`
+- **bugs-on-the-way** — Chooses whether a shift fixes every bug it finds or only notes the ones outside its own work.
+  As shipped it fixes them. → `ns plan-settings --help`, setting `shift.fixBugs`
 - **checks** — The project's own test, lint and build commands run never, once at the end, after each item, or
   every few items or minutes. → `ns plan-settings --help`, ref compose/gates-catalog.md
 - **guards** — Forbids commands, tools, folders, secrets in commits or a wrong commit e-mail during a shift, and

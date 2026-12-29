@@ -12,7 +12,7 @@ ns snag — the findings of a shift and of the project, each a file of its own.
 A finding is a file in inbox/snags/ of its shift, or of {records} for what belongs to no shift and for
 what finished shifts carried forward. inbox/snag-log.md lists them. A bullet below that page's line
 counts too, and gets its file with the next ns pages. A bug found on a shift is still fixed on that
-shift and recorded with its fix.
+shift and recorded with its fix, unless the setting shift.fixBugs is false.
 
 add     writes one: for the shift NIGHTSHIFT_SHIFT names, or the one at work in this conversation,
         else for the project. An agent's goes to the shift it works for. --conversation names the

@@ -9,8 +9,8 @@ use crate::project::workspace::workspace_root;
 use crate::system::lock::SHORT_WAIT;
 use nightshift_domain::plan_edit;
 use nightshift_domain::shift_choices::{
-    commit_said, commit_words, length_hours, length_words, push_said, push_words, Checks, Choices,
-    Questions, Setting,
+    bugs_said, bugs_words, commit_said, commit_words, length_hours, length_words, push_said,
+    push_words, Checks, Choices, Questions, Setting,
 };
 
 const USAGE: &str = include_str!("../../usage/plan-settings.txt");
@@ -88,6 +88,7 @@ fn choices(said: &[(Setting, String)]) -> Result<(Choices, Vec<Setting>), String
             Setting::Length => format!("--length {words:?} is not one: N hours, or no limit"),
             Setting::Commit => format!("--commit {words:?} is not one: commit, or leave uncommitted"),
             Setting::Push => format!("--push {words:?} is not one: push, or do not push"),
+            Setting::Bugs => format!("--bugs {words:?} is not one: fix, or note"),
         }
         };
         match setting {
@@ -96,6 +97,7 @@ fn choices(said: &[(Setting, String)]) -> Result<(Choices, Vec<Setting>), String
             Setting::Length => set.hours = Some(length_hours(words).ok_or_else(unread)?),
             Setting::Commit => set.commit = Some(commit_said(words).ok_or_else(unread)?),
             Setting::Push => set.push = Some(push_said(words).ok_or_else(unread)?),
+            Setting::Bugs => set.bugs = Some(bugs_said(words).ok_or_else(unread)?),
         }
     }
     Ok((set, off))
@@ -157,6 +159,7 @@ fn report(kept: &Choices, profile: Option<&str>) {
             Setting::Length => kept.hours.filter(|h| *h > 0).map(length_words),
             Setting::Commit => kept.commit.map(|on| commit_words(on).to_owned()),
             Setting::Push => kept.push.map(|on| push_words(on).to_owned()),
+            Setting::Bugs => kept.bugs.map(|on| bugs_words(on).to_owned()),
         };
         let words = own.unwrap_or_else(|| "the project's".to_owned());
         println!("{}: {words}", setting.name());

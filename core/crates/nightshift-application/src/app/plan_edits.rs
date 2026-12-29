@@ -22,7 +22,8 @@ use nightshift_domain::plan_edit::{self, Edit, Lack, Parts, Refused};
 use nightshift_domain::plan_records::Plan;
 use nightshift_domain::punch;
 use nightshift_domain::shift_choices::{
-    Checks, Choices, Questions, COMMIT_RULE, DEFAULT_COMMIT, DEFAULT_PUSH, PUSH_RULE,
+    Checks, Choices, Questions, BUGS_RULE, COMMIT_RULE, DEFAULT_BUGS, DEFAULT_COMMIT, DEFAULT_PUSH,
+    PUSH_RULE,
 };
 use nightshift_domain::team;
 use nightshift_domain::worker_choice::name_ok;
@@ -132,6 +133,7 @@ fn shift_choices(f: &Map<String, Value>) -> Result<Choices, PlansError> {
         },
         commit: switch(f, "commit")?,
         push: switch(f, "push")?,
+        bugs: switch(f, "bugs")?,
     })
 }
 
@@ -627,6 +629,7 @@ fn shift_json(project: &Path, key: &str, text: &str) -> Value {
         "hours": { "value": mine.hours.unwrap_or(0), "source": from(mine.hours.is_some(), false) },
         "commit": switch_json(mine.commit, said("shift", COMMIT_RULE).as_deref(), DEFAULT_COMMIT),
         "push": switch_json(mine.push, said("shift", PUSH_RULE).as_deref(), DEFAULT_PUSH),
+        "bugs": switch_json(mine.bugs, said("shift", BUGS_RULE).as_deref(), DEFAULT_BUGS),
     })
 }
 

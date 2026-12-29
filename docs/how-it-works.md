@@ -52,8 +52,10 @@ A shift leaves three kinds of things for you, and you turn them into work:
   default, change it, put it into a plan as a follow-up, or put it off.
   One you make in a conversation is recorded there too, with your reason and what
   you turned down.
-- **A finding** is something a shift saw. A bug is fixed on the spot and the finding says how. One left
-  open waits for you: close it, or keep it as a draft.
+- **A finding** is something an agent saw. On a shift a bug is fixed on the spot and the finding says how,
+  unless you turned that off for bugs outside the shift's own work (`shift.fixBugs`). In any other
+  conversation, a bug the agent leaves unfixed is written with the project's findings. One left open waits
+  for you: close it, or keep it as a draft.
 - **A draft** is known work for a later shift, yours to write or to ask for. An **idea** is a draft that
   is not worked out yet. Pick some, and they become the items of a plan.
 

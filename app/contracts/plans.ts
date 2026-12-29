@@ -385,6 +385,8 @@ export interface PlanShift {
   readonly commit: ShiftChoice<boolean>;
   /** Whether the agent pushes what it commits. */
   readonly push: ShiftChoice<boolean>;
+  /** Whether the agent fixes every bug it finds on the way; without it, one outside its own work is only written in the snag log. */
+  readonly bugs: ShiftChoice<boolean>;
 }
 
 export interface PlanSection {
@@ -432,7 +434,7 @@ export type PlanEdit =
   | { readonly op: "remove"; readonly item: PlanItemRef; readonly revision?: string }
   | { readonly op: "gates"; readonly commands: readonly string[]; readonly revision?: string }
   | { readonly op: "section"; readonly heading: string; readonly text: string; readonly revision?: string }
-  | { readonly op: "shift"; readonly checks?: ShiftChecks; readonly questions?: ShiftQuestions; readonly hours?: number; readonly commit?: boolean; readonly push?: boolean }
+  | { readonly op: "shift"; readonly checks?: ShiftChecks; readonly questions?: ShiftQuestions; readonly hours?: number; readonly commit?: boolean; readonly push?: boolean; readonly bugs?: boolean }
   | { readonly op: "touches"; readonly item: PlanItemRef; readonly files: readonly string[]; readonly revision?: string }
   | PlanAgentEdit
   /** Null leaves it to what every shift starts with. */

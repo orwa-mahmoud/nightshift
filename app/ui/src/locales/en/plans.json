@@ -684,6 +684,13 @@
         "off": "Nothing is pushed, except where an item says to."
       }
     },
+    "bugs": {
+      "label": "Fix bugs found on the way",
+      "says": {
+        "on": "The agent fixes every bug it finds and notes the fix.",
+        "off": "The agent fixes only bugs in the shift's own work. Any other is noted and stays open for you."
+      }
+    },
     "countNeeded": "Enter a whole number, {{min}} or more.",
     "countWithin": "Enter a whole number from {{min}} to {{max}}."
   },
@@ -1069,6 +1076,10 @@
         "push": {
           "name": "Push the commits",
           "hint": "On: commits are pushed as they are made, never with force. Off: only where an item says so."
+        },
+        "fixBugs": {
+          "name": "Fix bugs found on the way",
+          "hint": "On: every bug found is fixed and noted. Off: a bug outside the shift's own work is only noted, for you."
         },
         "toolingPolicy": {
           "name": "Missing tools",

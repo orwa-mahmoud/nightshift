@@ -8,7 +8,7 @@ Read this the first time a shift parks a decision, or an owner asks to keep some
 |---|---|
 | A question only the owner can answer | A decision, with a default chosen, applied and ranked |
 | A fact the work needs and only the owner has: a price, a date, a name, a policy | A decision, with the value you used as its default |
-| A bug | Fixed on the shift, and a snag with `ns snag add --as fixed --note <commit>` |
+| A bug | Fixed on the shift, and a snag with `ns snag add --as fixed --note <commit>`. With the Bugs setting off, one outside the shift's own work is an open snag with `ns snag add`, and its code stays as it is |
 | A bug whose fix would change what users rely on | A decision, with the default applied |
 | Work the owner wants later | A draft, or an idea when it is not worked out |
 

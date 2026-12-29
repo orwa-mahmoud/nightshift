@@ -234,6 +234,7 @@ pub fn builtin(name: &str) -> Option<&'static str> {
         | "shift.recordComputerUse" => "true",
         "shift.commit" => json_bool(crate::shift_choices::DEFAULT_COMMIT),
         "shift.push" => json_bool(crate::shift_choices::DEFAULT_PUSH),
+        "shift.fixBugs" => json_bool(crate::shift_choices::DEFAULT_BUGS),
         "handoff.language" => "\"auto\"",
         "handoff.sections" | "shift.copyIn" => "[]",
         n if n.starts_with("catalogs.") && block_field("paths") => "[]",

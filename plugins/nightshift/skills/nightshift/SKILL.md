@@ -93,7 +93,7 @@ rest of the table is guards and the owner's preference blocks — `receipts.*`, 
 `archive.*`, `recovery.*` and `shift.*` — and they apply whatever this skill says.
 
 **The settings in force** are never in the punch list: what happens to a question only the owner can
-answer, when the checks run, when the shift ends, and whether you commit and push. `ns punch-list
+answer, when the checks run, when the shift ends, which bugs you fix, and whether you commit and push. `ns punch-list
 next` prints them with each item, and a `settings:` notice gives them as your work begins and again
 when one changes. The latest stand over anything said before.
 
@@ -253,9 +253,9 @@ The owner answers in it or with `ns decide`. Before acting on an answer that app
 `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" verify` and act only on what it reports; an unsigned or
 unverified answer is recorded as such in the receipt, never treated as proof of who gave it.
 
-A bug found on the shift is not a decision either. Fix it on this shift and record it with
-`ns snag add --as fixed --note <commit>`; never stage it for later or leave the owner to decide
-whether to fix it. Only a fix that would change behaviour users rely on is the owner's call: park it
+A bug found on the shift is not a decision either. Fix it, unless the Bugs setting keeps you to
+the shift's own work, and record it: `ns snag add --as fixed --note <commit>`. One you leave:
+`ns snag add`. Only a fix that would change behaviour users rely on is the owner's call: park it
 with the default chosen, apply that default, and keep working.
 
 Later work is a draft, and drafts are the owner's: write one only when asked to.

@@ -14,7 +14,8 @@ to the agent with each item.
   a price, a date or a policy, is one too: use a sensible value and park it. Whether the owner is
   asked about it, and how long the shift waits for an answer, is the Questions setting in force.
 - A bug found while working is fixed on this shift and recorded as a snag file with the fix as its
-  disposition — never staged for later, never left for the owner to decide. Only a fix that would
+  disposition — never staged for later, never left for the owner to decide. When the Bugs setting in
+  force says so, one outside this shift's own work is only recorded, open. Only a fix that would
   change behaviour users rely on is the owner's: park it as a decision file, with the default
   chosen, apply that default, and keep working. The drafts are the owner's; write one only when
   the owner asks.

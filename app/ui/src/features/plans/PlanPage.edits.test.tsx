@@ -173,7 +173,7 @@ describe("writing a plan on its page", () => {
   });
 
   it("sets how the run works as it starts, each choice saying where it comes from and what it does", async () => {
-    plan = { ...plan, shift: { checks: { value: { kind: "never", count: null }, source: "built-in" }, questions: { value: { ask: true, minutes: 10, onTimeout: "defer" }, source: "project" }, hours: { value: 5, source: "plan" }, commit: { value: true, source: "built-in" }, push: { value: false, source: "built-in" } } };
+    plan = { ...plan, shift: { checks: { value: { kind: "never", count: null }, source: "built-in" }, questions: { value: { ask: true, minutes: 10, onTimeout: "defer" }, source: "project" }, hours: { value: 5, source: "plan" }, commit: { value: true, source: "built-in" }, push: { value: false, source: "built-in" }, bugs: { value: true, source: "built-in" } } };
     start();
     await userEvent.click(await screen.findByRole("button", { name: "Start this plan" }));
     await userEvent.click(within(await screen.findByTestId("start-dialog")).getByRole("button", { name: "Change: How the shift works" }));
@@ -190,7 +190,7 @@ describe("writing a plan on its page", () => {
   });
 
   it("says what a number takes when it cannot be saved, and never puts the old one back on its own", async () => {
-    plan = { ...plan, shift: { checks: { value: null, source: "built-in" }, questions: { value: { ask: false, minutes: null, onTimeout: "default" }, source: "built-in" }, hours: { value: 5, source: "plan" }, commit: { value: true, source: "built-in" }, push: { value: false, source: "built-in" } } };
+    plan = { ...plan, shift: { checks: { value: null, source: "built-in" }, questions: { value: { ask: false, minutes: null, onTimeout: "default" }, source: "built-in" }, hours: { value: 5, source: "plan" }, commit: { value: true, source: "built-in" }, push: { value: false, source: "built-in" }, bugs: { value: true, source: "built-in" } } };
     start();
     await userEvent.click(await screen.findByRole("button", { name: "Start this plan" }));
     await userEvent.click(within(await screen.findByTestId("start-dialog")).getByRole("button", { name: "Change: How the shift works" }));

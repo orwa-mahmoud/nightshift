@@ -1,5 +1,5 @@
 //! The settings a shift works under: what happens to a question only the owner can answer, when
-//! its checks run, when it ends, and whether its work is committed and pushed. They are read from
+//! its checks run, when it ends, whether its work is committed and pushed, and which bugs it fixes. They are read from
 //! what is in force at the moment, never from the plan's text, told to the agent when its work on
 //! the shift begins and as soon as one changes, and kept in the shift log with when.
 
@@ -7,7 +7,8 @@ use crate::system::fs;
 use crate::system::fs::OnDisk as _;
 
 use nightshift_domain::shift_choices::{
-    InForce, Questions, COMMIT_RULE, DEFAULT_COMMIT, DEFAULT_PUSH, PUSH_RULE,
+    InForce, Questions, BUGS_RULE, COMMIT_RULE, DEFAULT_BUGS, DEFAULT_COMMIT, DEFAULT_PUSH,
+    PUSH_RULE,
 };
 
 use crate::project::site::Site;
@@ -34,6 +35,7 @@ pub fn in_force(site: &Site) -> InForce {
         until: deadline::in_force(site).map(deadline::spoken),
         commit: shift_flag(site, COMMIT_RULE).unwrap_or(DEFAULT_COMMIT),
         push: shift_flag(site, PUSH_RULE).unwrap_or(DEFAULT_PUSH),
+        bugs: shift_flag(site, BUGS_RULE).unwrap_or(DEFAULT_BUGS),
     }
 }
 

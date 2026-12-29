@@ -39,6 +39,7 @@ export const TeamActions = () => {
     hours: { type: "integer", minimum: 0, description: "The most whole hours it may last; 0 for no limit." },
     commit: { type: "boolean", description: "true: the agent commits its work, as many commits as it judges unless the contract says. false: it leaves every change uncommitted for the person to review." },
     push: { type: "boolean", description: "true: the agent pushes what it commits, never with force. false: it pushes nothing, except where an item says to." },
+    bugs: { type: "boolean", description: "true: the agent fixes every bug it finds on the way. false: it fixes only bugs in the shift's own work, and writes any other in the snag log, left open." },
   }, [], (args) => ({
     op: "shift",
     ...(isRecord(args.checks) ? { checks: args.checks as unknown as ShiftChecks } : {}),
@@ -46,6 +47,7 @@ export const TeamActions = () => {
     ...(args.hours === undefined ? {} : { hours: Number(args.hours) }),
     ...(typeof args.commit === "boolean" ? { commit: args.commit } : {}),
     ...(typeof args.push === "boolean" ? { push: args.push } : {}),
+    ...(typeof args.bugs === "boolean" ? { bugs: args.bugs } : {}),
   }));
 
   usePlanEdit(PLAN_ACTIONS.team, ACTION_KINDS.write, "Set who works a waiting plan's shift: its Coordinator, how many Builders may work at once, and who the Builders are. One left out stays, and null takes it off the plan. Only as the person asked; say it back in a line.", {

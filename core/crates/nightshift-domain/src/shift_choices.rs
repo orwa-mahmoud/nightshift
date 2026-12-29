@@ -1,6 +1,6 @@
 //! How one shift works: when its checks run, what happens to a question only the owner can answer,
-//! how long it may last, whether the agent commits its work and whether it pushes it. They are kept
-//! in rules, the project's, a plan's or a shift's own, so a plan starts the same way from the app, a
+//! how long it may last, whether the agent commits its work and pushes it, and whether it fixes every
+//! bug it finds. They are kept in rules, the project's, a plan's or a shift's own, so a plan starts the same way from the app, a
 //! conversation and a terminal.
 
 use std::fmt;
@@ -26,14 +26,19 @@ const QUESTIONS: &str = "Questions";
 const LENGTH: &str = "Length";
 const COMMIT: &str = "Commit";
 const PUSH: &str = "Push";
+const BUGS: &str = "Bugs";
 /// The rules' key, in the `shift` block, of whether the agent commits its work.
 pub const COMMIT_RULE: &str = "commit";
 /// The rules' key, in the `shift` block, of whether the agent pushes what it commits.
 pub const PUSH_RULE: &str = "push";
+/// The rules' key, in the `shift` block, of whether the agent fixes every bug it finds on the way.
+pub const BUGS_RULE: &str = "fixBugs";
 /// Whether the agent commits its work when no rule says.
 pub const DEFAULT_COMMIT: bool = true;
 /// Whether the agent pushes what it commits when no rule says.
 pub const DEFAULT_PUSH: bool = false;
+/// Whether the agent fixes every bug it finds on the way when no rule says.
+pub const DEFAULT_BUGS: bool = true;
 /// The minutes a shift waits for the owner's answer when no rule says.
 pub const DEFAULT_WAIT_MINUTES: u64 = 10;
 
@@ -255,6 +260,28 @@ pub fn push_words(push: bool) -> &'static str {
     }
 }
 
+/// Whether the agent fixes every bug it finds on the way, in the words it is told.
+#[must_use]
+pub fn bugs_words(fix: bool) -> &'static str {
+    if fix {
+        "fix every bug you find on the way, and record it in the snag log with its fix"
+    } else {
+        "fix a bug only in this shift's own work; any other goes in the snag log, open, and its code stays as it is, whatever the contract says"
+    }
+}
+
+/// The bugs choice `said` names: `fix`, or `note` (record what is outside the shift's own work), in
+/// any case.
+#[must_use]
+pub fn bugs_said(said: &str) -> Option<bool> {
+    let said = said.trim().to_lowercase();
+    if said.contains("note") || said.contains("own work") || said == "false" {
+        Some(false)
+    } else {
+        (said.contains("fix") || said == "true").then_some(true)
+    }
+}
+
 /// The commit choice `said` names: `commit`, or `leave` (uncommitted), in any case.
 #[must_use]
 pub fn commit_said(said: &str) -> Option<bool> {
@@ -288,6 +315,8 @@ pub struct Choices {
     pub commit: Option<bool>,
     /// Whether the agent pushes what it commits.
     pub push: Option<bool>,
+    /// Whether the agent fixes every bug it finds on the way.
+    pub bugs: Option<bool>,
 }
 
 /// The lines of a plan's shift section that say something nobody can read, each by its word and
@@ -362,6 +391,7 @@ impl Choices {
             hours: said(&section, LENGTH).and_then(length_hours),
             commit: None,
             push: None,
+            bugs: None,
         }
     }
 
@@ -407,6 +437,7 @@ impl Choices {
             hours: field("shift", "hours").and_then(Value::as_u64),
             commit: field("shift", COMMIT_RULE).and_then(Value::as_bool),
             push: field("shift", PUSH_RULE).and_then(Value::as_bool),
+            bugs: field("shift", BUGS_RULE).and_then(Value::as_bool),
         }
     }
 
@@ -419,6 +450,7 @@ impl Choices {
             hours: self.hours.or(earlier.hours),
             commit: self.commit.or(earlier.commit),
             push: self.push.or(earlier.push),
+            bugs: self.bugs.or(earlier.bugs),
         }
     }
 
@@ -453,6 +485,9 @@ impl Choices {
         if let Some(push) = self.push {
             block("shift", json!({ PUSH_RULE: push }));
         }
+        if let Some(bugs) = self.bugs {
+            block("shift", json!({ BUGS_RULE: bugs }));
+        }
         match self.hours {
             Some(0) => {
                 if let Some(shift) = rules.get_mut("shift").and_then(Value::as_object_mut) {
@@ -473,15 +508,17 @@ pub enum Setting {
     Length,
     Commit,
     Push,
+    Bugs,
 }
 
 impl Setting {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Questions,
         Self::Checks,
         Self::Length,
         Self::Commit,
         Self::Push,
+        Self::Bugs,
     ];
 
     /// Its name, as a line and a person say it.
@@ -493,6 +530,7 @@ impl Setting {
             Self::Length => LENGTH,
             Self::Commit => COMMIT,
             Self::Push => PUSH,
+            Self::Bugs => BUGS,
         }
     }
 
@@ -518,6 +556,7 @@ impl Setting {
             Self::Length => &[("shift", "hours")],
             Self::Commit => &[("shift", COMMIT_RULE)],
             Self::Push => &[("shift", PUSH_RULE)],
+            Self::Bugs => &[("shift", BUGS_RULE)],
         };
         for (block, key) in keys {
             if let Some(held) = rules.get_mut(*block).and_then(Value::as_object_mut) {
@@ -531,7 +570,8 @@ impl Setting {
 }
 
 /// The settings a shift works under now, as it is told them: what happens to a question only the
-/// owner can answer, when its checks run, when it ends, and whether its work is committed and pushed.
+/// owner can answer, when its checks run, when it ends, whether its work is committed and pushed, and
+/// which bugs it fixes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InForce {
     pub questions: Questions,
@@ -543,6 +583,8 @@ pub struct InForce {
     pub commit: bool,
     /// Whether the agent pushes what it commits.
     pub push: bool,
+    /// Whether the agent fixes every bug it finds on the way.
+    pub bugs: bool,
 }
 
 impl InForce {
@@ -570,6 +612,7 @@ impl InForce {
             ),
             Setting::Commit => commit_words(self.commit).to_owned(),
             Setting::Push => push_words(self.push).to_owned(),
+            Setting::Bugs => bugs_words(self.bugs).to_owned(),
         }
     }
 
@@ -775,6 +818,7 @@ mod tests {
             hours: Some(6),
             commit: Some(false),
             push: Some(true),
+            bugs: Some(false),
         };
         let mut rules = Map::new();
         all.into_rules(&mut rules);
@@ -784,6 +828,7 @@ mod tests {
         Setting::Length.take_off(&mut rules);
         Setting::Commit.take_off(&mut rules);
         Setting::Push.take_off(&mut rules);
+        Setting::Bugs.take_off(&mut rules);
         assert_eq!(
             Value::Object(rules.clone()),
             json!({ "askOwner": { "mode": "ask", "waitMinutes": 20, "onTimeout": "defer" } })
@@ -809,6 +854,7 @@ mod tests {
         for on in [true, false] {
             assert_eq!(commit_said(commit_words(on)), Some(on));
             assert_eq!(push_said(push_words(on)), Some(on));
+            assert_eq!(bugs_said(bugs_words(on)), Some(on));
         }
     }
 
@@ -820,10 +866,11 @@ mod tests {
             until: Some("2026-12-21 23:00 (UTC+04:00)".to_owned()),
             commit: true,
             push: false,
+            bugs: true,
         };
         assert_eq!(
             before.block(),
-            "settings in force:\n- Questions: use the default and go on\n- Checks: after each item\n- Length: until 2026-12-21 23:00 (UTC+04:00), then start nothing new\n- Commit: commit your work, as many commits as you judge unless the contract says\n- Push: do not push, except where an item says to\n"
+            "settings in force:\n- Questions: use the default and go on\n- Checks: after each item\n- Length: until 2026-12-21 23:00 (UTC+04:00), then start nothing new\n- Commit: commit your work, as many commits as you judge unless the contract says\n- Push: do not push, except where an item says to\n- Bugs: fix every bug you find on the way, and record it in the snag log with its fix\n"
         );
         let later = InForce {
             until: Some("2026-12-22 01:00 (UTC+04:00)".to_owned()),
@@ -863,7 +910,7 @@ mod tests {
             }),
             hours: Some(2),
             commit: Some(false),
-            push: None,
+            ..Choices::default()
         }
         .into_rules(&mut rules);
         assert_eq!(

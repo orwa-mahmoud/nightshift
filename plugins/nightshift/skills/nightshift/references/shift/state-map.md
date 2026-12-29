@@ -11,7 +11,8 @@ one is, and `ns path --list` names every key.
 
 Known later work is a draft, never an order for Hunt or a parked decision, and the drafts are the
 owner's: the agent writes one only when the owner asks. A bug found on a shift is fixed
-on that shift and recorded in the snag log, never staged for later; only a fix that would change
+on that shift and recorded in the snag log, never staged for later, unless the Bugs setting in force
+keeps the shift to its own work; only a fix that would change
 behaviour users rely on becomes a decision file, with the default chosen and applied.
 `park-and-draft.md` beside this page says where each goes and how it is ranked. Each
 file keeps its own lifecycle; never reclassify one as another.

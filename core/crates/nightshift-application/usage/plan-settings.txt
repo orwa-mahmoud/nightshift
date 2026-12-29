@@ -1,9 +1,10 @@
-ns plan-settings — how a waiting plan's shift works: its questions, checks, length, profile, and
-whether its work is committed and pushed.
+ns plan-settings — how a waiting plan's shift works: its questions, checks, length, profile,
+whether its work is committed and pushed, and which bugs it fixes.
 
   ns plan-settings --project DIR --plan NAME
   ns plan-settings --project DIR --plan NAME [--questions WORDS] [--checks WORDS] [--length WORDS]
-                   [--commit WORDS] [--push WORDS] [--profile KEY]
+                   [--commit WORDS] [--push WORDS] [--bugs WORDS]
+                   [--profile KEY]
 
 Keeps the settings in the plan's own rules.json, beside its contract.md, and never in the plan's
 text: a plan holds only its contract's own words. Start moves the file with the plan, so it is the
@@ -14,7 +15,8 @@ shift's own rules from then on, and the length the plan chose becomes the shift'
 waiting`. --checks is when the `## Gates` commands run: `never`, `once, at the end`, `after each
 item`, `after every N items` or `every N minutes`. --length is `N hours` or `no limit`. --commit is
 `commit` or `leave uncommitted`; how many commits is the agent's to decide unless the contract says.
---push is `push` or `do not push`. The word
+--push is `push` or `do not push`. --bugs is `fix`, for every bug found on the way, or `note`: a bug
+outside the shift's own work is only written in the snag log. The word
 `project` takes the plan's own choice off, so the project's rules answer for it again. A plan
 written before these were kept beside it loses the lines its text said them in.
 

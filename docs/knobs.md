@@ -355,8 +355,8 @@ own files, and the planning conversation cannot change `rules.json`.
 ```
 
 **Conversations.** `conversations.recordDecisions` is `true` unless you change it: a conversation, one that
-works a shift too, is told how to record what you decide in it, and to write work you put off as a draft.
-`false` says nothing.
+works a shift too, is told how to record what you decide in it, to write work you put off as a draft, and to write a bug it leaves unfixed
+in the snag log. `false` says nothing.
 
 ### How much room the Nightshift folder takes
 
@@ -491,6 +491,7 @@ the default in the table.
 | `copyIn` | `[]` | Ignored files, relative to the work target, copied into a new shift worktree, such as `.env.test`. Nothing else ignored is copied. Where a shift works in several repositories, a path that starts with a repository's name or folder is that repository's file, and any other is copied in each repository that has it |
 | `commit` | `true` | `true`: the agent commits its work, as many commits as it judges unless the contract says. `false` leaves every change uncommitted in the work tree for you to review |
 | `push` | `false` | `false` keeps every commit local; the agent pushes only where an item says to. `true` pushes the shift's commits to the branch's remote as they are made, never with force |
+| `fixBugs` | `true` | `true`: the agent fixes every bug it finds on the way and records it in the snag log with its fix. `false` keeps it to what was asked: a bug outside the shift's own work is written in the snag log, stays open there for you, and its code is not touched. A bug in the shift's own work is fixed either way |
 | `autoRemoveMergedWorktrees` | `true` | `true` deletes a Builder's worktree [whole](agents.md#worktrees-leave-by-themselves) once its item is ticked and its work is reviewed, merged in every repository and checked, and the shift's own at Archive once a branch holds its commits, no file is only there and no program runs from it. `false` keeps them all. Branches, commits, receipts, reviews and votes stay either way, and `teardown` runs either way |
 | `recordComputerUse` | `true` | Records what the shift [uses of the computer](app.md#what-a-shift-uses-of-the-computer): its memory, processor, disk and agents at work. `false` records nothing, for the project or for one shift with `ns set-rule shift.recordComputerUse false --scope shift`. A change holds from the next sample |
 | `worktreeRoot` | `.nightshift/worktrees` | The folder that holds shift worktrees, relative to the workspace |
@@ -505,14 +506,14 @@ plan's text. The app's plan page and Start window write it, and so does `ns plan
 ```bash
 ns plan-settings --plan "Night work" --checks "after every 3 items" \
   --questions "ask, wait 10 minutes, then use the default" --length "5 hours" \
-  --commit "leave uncommitted" --push "do not push"
+  --commit "leave uncommitted" --push "do not push" --bugs note
 ```
 
 `--checks` is `never`, `once, at the end`, `after each item`, `after every N items` or `every N
 minutes`. `--questions` is `use the default and go on`, or `ask, wait N minutes, then` one of `use
 the default`, `leave it open and go on` and `keep waiting`. `--length` is `no limit` or a number of
 hours, after which the shift starts nothing new. `--commit` is `commit` or `leave uncommitted`, and
-`--push` is `push` or `do not push`. `project` takes the plan's own choice off. A setting
+`--push` is `push` or `do not push`. `--bugs` is `fix` or `note`. `project` takes the plan's own choice off. A setting
 the plan leaves out keeps the project's. Start moves the file with the plan, so it is that shift's own
 rules file and the project's rules and other shifts stay as they are; the length becomes the shift's
 deadline. The same file records the plan contract and plan item template the plan started from:
@@ -535,7 +536,7 @@ differ. A running shift takes a change from its next step on; its length is its 
 the deadline is shown or with `ns extend`. A shift that has ended shows the values it worked by.
 
 While the shift works, the agent is told the settings in force, read from the rules and the deadline
-at that moment, Commit and Push among them: with each item, as `ns punch-list next` prints them, when its work on the shift
+at that moment, Commit, Push and Bugs among them: with each item, as `ns punch-list next` prints them, when its work on the shift
 begins, and as soon as one changes, such as a deadline moved with `ns extend`. The shift log records
 the settings at the start and each change, with its time.
 

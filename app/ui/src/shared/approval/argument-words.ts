@@ -259,7 +259,7 @@ const usePlanWordings = ({ plainly, agent }: ValueWords): Readonly<Record<string
     "plan.change-item": itemUse,
     "plan.set-team": { onlyDirects: { label: tPlans("team.directs.label"), says: (value) => tPlans(`team.directs.${value === true ? "only" : "both"}`) } },
     "plan.start": { settings: { label: tPlans("start.settings") } },
-    "plan.set-shift": { commit: { label: tPlans("shift.commit.label") }, push: { label: tPlans("shift.push.label") } },
+    "plan.set-shift": { commit: { label: tPlans("shift.commit.label") }, push: { label: tPlans("shift.push.label") }, bugs: { label: tPlans("shift.bugs.label") } },
     "plan.set-agent": {
       at: { label: t("facts.role"), says: (value, { entry }) => oneOf(Object.values(PLAN_PLACES), (at) => tPlans(`agents.places.${at}`, { number: typeof entry === "number" ? entry : t("added") }))(value) },
       entry: { says: () => "" },
