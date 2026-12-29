@@ -83,20 +83,25 @@ pub fn parse(text: &str) -> Result<Budget, BudgetError> {
         return Err(BudgetError::Empty);
     }
     let mut budget = Budget::default();
-    let mut seen = [false, false];
-    for clause in text.split(',') {
-        let (level, rest) = clause_level(clause.trim_matches(is_space))?;
-        if !rest.starts_with(is_space) || std::mem::replace(&mut seen[level], true) {
-            return Err(BudgetError::Invalid);
+    let [soft, hard] = clauses(text)?;
+    for (limit, said) in [(&mut budget.soft, soft), (&mut budget.hard, hard)] {
+        if let Some(said) = said {
+            read_limit(limit, said)?;
         }
-        let limit = if level == 0 {
-            &mut budget.soft
-        } else {
-            &mut budget.hard
-        };
-        read_limit(limit, rest)?;
     }
     Ok(budget)
+}
+
+/// What the `soft` and the `hard` clause of `text` say after their names, each named at most once.
+pub(crate) fn clauses(text: &str) -> Result<[Option<&str>; 2], BudgetError> {
+    let mut out = [None, None];
+    for clause in text.split(',') {
+        let (level, rest) = clause_level(clause.trim_matches(is_space))?;
+        if !rest.starts_with(is_space) || out[level].replace(rest).is_some() {
+            return Err(BudgetError::Invalid);
+        }
+    }
+    Ok(out)
 }
 
 /// The open items of a punch list whose own `Budget:` line does not read, each with what it says.

@@ -6,25 +6,26 @@ import { useActionClick } from "@shared/catalog/use-action-click";
 import { useListFocus } from "@shared/hooks/use-list-focus";
 import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
-import { PLAN_ACTIONS } from "../action-keys";
 import { AddAgent } from "./AddAgent";
 import { AssignmentRow, AssignmentSummary } from "./AssignmentRow";
 import { usePlanInHand } from "./context";
 import { numbered } from "./Fallbacks";
 import { reviewersNamed, reviewersOf } from "./lines";
+import { RoundLimits } from "./RoundLimits";
 import { useLine } from "./use-line";
+import { useRolesOf } from "./use-roles-of";
 import { useAgentWords } from "./use-words";
 import { WaysToDecide } from "./WaysToDecide";
 
 /** How the several Reviewers of an item, or of every item, agree. */
 const HowTheyAgree = ({ item }: Readonly<{ item: number | null }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
-  const { projectId, plan } = usePlanInHand();
-  const ofItem = plan.items.find(({ number }) => number === item);
-  const { send, pending, problem } = useActionClick(ofItem === undefined ? PLAN_ACTIONS.roles : PLAN_ACTIONS.assign);
+  const { plan } = usePlanInHand();
+  const { ofItem, action, target } = useRolesOf(item);
+  const { send, pending, problem } = useActionClick(action);
   const said = ofItem?.reviewing ?? plan.roles.reviewing ?? AGREEMENTS.coordinator;
   const isRead = typeof said === "string";
-  const pick = (reviewing: Agreement) => { send({ projectId, planKey: plan.key, ...(ofItem === undefined ? {} : { item: ofItem.id ?? ofItem.number }), reviewing }); };
+  const pick = (reviewing: Agreement) => { send({ ...target, reviewing }); };
   return (
     <>
       <WaysToDecide
@@ -88,6 +89,7 @@ export const Reviewers = ({ item, openAsk }: Readonly<{ item: number | null; ope
         </Stack>
       )}
       {several && <HowTheyAgree item={item} />}
+      {all.length > 0 && <RoundLimits item={item} />}
       {problem !== null && <StateView state={{ kind: "failed", message: problem }} />}
     </Stack>
   );

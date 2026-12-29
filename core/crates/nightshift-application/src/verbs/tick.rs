@@ -59,16 +59,18 @@ fn tick(site: &Site, want: &str) -> Attempt<u8> {
         Err(code) => return Attempt::Done(code),
     };
     let lacks = closing::missing(site, &item);
-    if let Some(votes) = voted_against(site, &item) {
+    if let Some((votes, spent)) = voted_against(site, &item) {
+        let id = &item.id;
         return Attempt::Done(refuse(
             &format!(
                 "review the Reviewers of {} voted against its work: only {votes}",
                 item.label
             ),
-            &format!(
-                "have what they found fixed, then ask them again with `ns start-agent --item {} --review`",
-                item.id
-            ),
+            &if spent {
+                format!("no further review starts: settle what they found yourself, then run `ns integrate --item {id}`")
+            } else {
+                format!("have what they found fixed, then ask them again with `ns start-agent --item {id} --review`")
+            },
         ));
     }
     if lacks.is_empty() {
@@ -81,16 +83,18 @@ fn tick(site: &Site, want: &str) -> Attempt<u8> {
     Attempt::Done(2)
 }
 
-/// The vote against the work of `item`, unless that work went into the shift since.
-fn voted_against(site: &Site, item: &Item) -> Option<Counted> {
+/// The vote against the work of `item`, and whether it was the last its plan allows, unless that
+/// work went into the shift since.
+fn voted_against(site: &Site, item: &Item) -> Option<(Counted, bool)> {
     let shift = site.selected_shift()?;
     let base = receipts::base(site, &item.label, Some(&item.id));
-    let votes = review_rounds::against(site, (&shift, &item.id), &base)?;
+    let of = (&*shift, &*item.id);
+    let votes = review_rounds::against(site, of, &base)?;
     let steps = Steps {
         site,
         item: &item.id,
     };
-    (!steps.is_integrated()).then_some(votes)
+    (!steps.is_integrated()).then(|| (votes, review_rounds::spent(site, of, &base).is_some()))
 }
 
 /// The open item `want` names, the list it stands in, that list's text and the item's place there;

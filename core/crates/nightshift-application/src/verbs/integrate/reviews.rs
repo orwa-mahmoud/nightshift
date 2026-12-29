@@ -17,10 +17,21 @@ impl Work<'_> {
         integration::needs_review(&self.site, &self.o.item) && self.o.unreviewed.is_empty()
     }
 
-    /// Whether a finding that stands holds the work. Where Reviewers vote, their vote does.
+    /// The item's hard limit of rounds, when it is spent.
+    fn spent(&self) -> Option<u32> {
+        let base = integration::receipt_base(&self.site, &self.o.item);
+        review_rounds::spent(&self.site, (&self.shift, &self.o.item), &base)
+    }
+
+    /// Whether a finding that stands holds the work. Where Reviewers vote, their vote does, until
+    /// the last round they have went against it.
     pub(super) fn findings_hold(&self) -> bool {
         let who = review_rounds::reviewers(&self.site, &self.o.item);
-        !who.numbers.is_empty() && !who.vote_settles()
+        let base = integration::receipt_base(&self.site, &self.o.item);
+        let of = (&*self.shift, &*self.o.item);
+        let is_lost =
+            || self.spent().is_some() && review_rounds::against(&self.site, of, &base).is_some();
+        !who.numbers.is_empty() && (!who.vote_settles() || is_lost())
     }
 
     /// How a new review of the item is asked for.
@@ -42,6 +53,14 @@ impl Work<'_> {
     /// The findings on the work of `owner` that nobody settled, each with how it is settled.
     pub(super) fn findings(&self, owner: &str) -> Vec<(String, String)> {
         let item = &self.o.item;
+        let fixed = if self.spent().is_some() {
+            "no further review starts, so settle it yourself: fix it, or leave it as it is, and say which".to_owned()
+        } else {
+            format!(
+                "have it fixed and the fix reviewed: {}; or set it aside",
+                self.review_again()
+            )
+        };
         integration::open_findings(&self.site, (&self.shift, owner, item))
             .into_iter()
             .map(|open| {
@@ -54,8 +73,7 @@ impl Work<'_> {
                         f.what
                     ),
                     format!(
-                        "have it fixed and the fix reviewed: {}; or set it aside with `ns review set-aside --item {item} --review {review} --finding {} --why \"<reason>\" --shift {}`",
-                        self.review_again(),
+                        "{fixed} with `ns review set-aside --item {item} --review {review} --finding {} --why \"<reason>\" --shift {}`",
                         f.number,
                         self.shift
                     ),
@@ -97,6 +115,10 @@ impl Work<'_> {
         );
         match reviewed {
             Reviewed::As(_) | Reviewed::AsAll { .. } => None,
+            Reviewed::Spent(rounds) => {
+                self.spent_after.set(Some(rounds));
+                None
+            }
             Reviewed::No => Some((format!("{name} was not reviewed yet"), again)),
             Reviewed::Waits { missing, of } => {
                 let missing: Vec<String> = missing.iter().map(ToString::to_string).collect();
@@ -234,8 +256,16 @@ impl Work<'_> {
         })
     }
 
-    /// Say in the shift log why the work of `who` goes on without its review.
+    /// Say in the shift log why the work of `who` goes on without its review, or past its last one.
     pub(super) fn waive(&self, who: &str) {
+        if let Some(rounds) = self.spent_after.get() {
+            let said = format!(
+                "merging {who}, item {}, past its {rounds} rounds of review, the most its plan allows: the Coordinator settled what was left",
+                self.o.item
+            );
+            println!("warn {said}");
+            shift_log::note(&self.site, &said);
+        }
         if self.o.unreviewed.is_empty() {
             return;
         }

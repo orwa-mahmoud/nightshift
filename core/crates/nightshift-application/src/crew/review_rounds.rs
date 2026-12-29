@@ -130,6 +130,16 @@ pub fn next(
     Ok((at_work.unwrap_or_else(|| fresh(round + 1, first)), now))
 }
 
+/// The hard limit of `item`'s rounds of review, when it is spent: the next review would be past it.
+/// `None` too while the work cannot be read, since then nothing says that a new round is due.
+#[must_use]
+pub fn spent(site: &Site, of: (&str, &str), base: &str) -> Option<u32> {
+    let who = reviewers(site, of.1);
+    who.limits.as_ref().ok()?.hard?;
+    let (next, _) = next(site, of, base, &who).ok()?;
+    who.spent_at(next.turn.round)
+}
+
 /// The last review of `item` that the Reviewer `reviewer` gave, or was asked for.
 #[must_use]
 pub fn last_of(site: &Site, of: (&str, &str), base: &str, reviewer: usize) -> Option<u32> {

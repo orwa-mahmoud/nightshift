@@ -161,11 +161,22 @@ pub enum Role {
     Fallback,
     /// How several Reviewers agree.
     Reviewing,
+    /// The most rounds of review.
+    ReviewRounds,
+    /// What a Reviewer past the soft limit of rounds is told.
+    ReviewMessage,
 }
 
 impl Role {
     /// Every seat line, in the order the lines of an item are read in.
-    pub const ALL: [Self; 4] = [Self::Builder, Self::Review, Self::Fallback, Self::Reviewing];
+    pub const ALL: [Self; 6] = [
+        Self::Builder,
+        Self::Review,
+        Self::Fallback,
+        Self::Reviewing,
+        Self::ReviewRounds,
+        Self::ReviewMessage,
+    ];
 
     /// The word its line opens with, on an item and in the contract.
     #[must_use]
@@ -175,6 +186,8 @@ impl Role {
             Self::Review => "Review",
             Self::Fallback => "Fallback",
             Self::Reviewing => "Reviewing",
+            Self::ReviewRounds => "Review rounds",
+            Self::ReviewMessage => "Review message",
         }
     }
 
@@ -193,7 +206,15 @@ impl Role {
             Self::Review => "review",
             Self::Fallback => "fallback",
             Self::Reviewing => "reviewing",
+            Self::ReviewRounds => "review-rounds",
+            Self::ReviewMessage => "review-message",
         }
+    }
+
+    /// Whether the line names agents.
+    #[must_use]
+    pub fn names_agents(self) -> bool {
+        matches!(self, Self::Builder | Self::Review | Self::Fallback)
     }
 
     /// The line as an item carries it.
@@ -260,11 +281,11 @@ pub fn read(text: &str, id: &str) -> Option<Specs> {
     Some(specs)
 }
 
-/// The report of an item's seat lines; how Reviewers agree only where a line says it.
+/// The report of an item's seat lines; those that name no agents only where a line says them.
 #[must_use]
 pub fn report(specs: &Specs) -> String {
     let mut out = String::new();
-    let is_told = |r: &Role| *r != Role::Reviewing || !specs[*r as usize].is_empty();
+    let is_told = |r: &Role| r.names_agents() || !specs[*r as usize].is_empty();
     for r in Role::ALL.into_iter().filter(is_told) {
         out.push_str(r.word());
         out.push(' ');

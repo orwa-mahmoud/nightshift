@@ -19,6 +19,7 @@ use nightshift_domain::competition::{Pace, Plan as Competition};
 use nightshift_domain::plan_edit;
 use nightshift_domain::plan_records::{self, Decision, Plan};
 use nightshift_domain::repositories;
+use nightshift_domain::review_limits::Limits;
 use nightshift_domain::reviewers::Agreement;
 use nightshift_domain::rule_effect::{Names, Need};
 use nightshift_domain::rule_schema::Field;
@@ -102,8 +103,19 @@ fn roles_json(said: &Written, reads: &Reads) -> Value {
             Ok(way) => json!(way.key()),
             Err(why) => json!({ "unread": { "words": said.reviewing, "why": why.to_string() } }),
         },
+        "reviewRounds": match Limits::parse(&said.review_rounds) {
+            _ if said.review_rounds.is_empty() => Value::Null,
+            Ok(limits) => limits_json(limits),
+            Err(why) => json!({ "unread": { "words": said.review_rounds, "why": why.to_string() } }),
+        },
+        "reviewMessage": Some(&said.review_message).filter(|words| !words.is_empty()),
         "fallback": said.fallback.iter().map(|words| reads(words, true)).collect::<Vec<_>>(),
     })
+}
+
+/// The most rounds of review.
+pub(super) fn limits_json(limits: Limits) -> Value {
+    json!({ "soft": limits.soft, "hard": limits.hard })
 }
 
 fn assigned_json(a: &Assigned) -> Value {
@@ -218,6 +230,8 @@ fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
             "builder": roles["builder"],
             "review": roles["review"],
             "reviewing": roles["reviewing"],
+            "reviewRounds": roles["reviewRounds"],
+            "reviewMessage": roles["reviewMessage"],
             "fallback": roles["fallback"],
             "competition": i.competition.as_ref().map(|c| competition_json(c, &reads)),
             "repositories": repositories::named(&i.body),

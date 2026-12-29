@@ -84,7 +84,8 @@
     "rounds": {
       "round": "Round {{number}}",
       "passed": "Passed: {{approved}} of {{total}} approve",
-      "against": "Not passed: {{approved}} of {{total}} approve"
+      "against": "Not passed: {{approved}} of {{total}} approve",
+      "inReview": "Review round {{number}}"
     }
   },
   "itemCount": "{{ticked}} of {{total}} done",

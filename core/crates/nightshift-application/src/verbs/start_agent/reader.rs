@@ -43,7 +43,24 @@ fn next(parent: &Site, of: (&str, &str), receipt: &str) -> Result<(Next, Vec<Rea
             Some("write it that way in the plan's `Reviewing:` line, then run this again"),
         ));
     }
-    review_rounds::next(parent, of, receipt, &who).map_err(|why| unread(&why))
+    if let Err(unknown) = &who.limits {
+        return Err(super::super::refuse(
+            &format!("review {unknown}"),
+            Some("write it that way in the plan's `Review rounds:` line, then run this again"),
+        ));
+    }
+    let (next, reads) =
+        review_rounds::next(parent, of, receipt, &who).map_err(|why| unread(&why))?;
+    if let Some(hard) = who.spent_at(next.turn.round) {
+        let item = of.1;
+        return Err(super::super::refuse(
+            &format!("review item {item} had its {hard} rounds of review, the most its plan allows"),
+            Some(&format!(
+                "settle what is left yourself: fix each open finding or leave it as it is, say which with `ns review set-aside --item {item} --review <n> --finding <n> --why \"<reason>\"`, then run `ns integrate --item {item}`"
+            )),
+        ));
+    }
+    Ok((next, reads))
 }
 
 /// Whose turn it is to review `item`, before that turn is taken. Work that cannot be read now is
@@ -160,6 +177,14 @@ impl Agent<'_> {
         )
     }
 
+    /// What the plan has a Reviewer told once the item is past its soft limit of rounds; empty before.
+    fn wrap_up(&self) -> String {
+        let who = review_rounds::reviewers(&self.parent, &self.o.item);
+        self.next
+            .and_then(|next| who.wrap_up(next.turn.round))
+            .map_or_default(|said| format!(" {said}"))
+    }
+
     /// Whether review `number` of the item was made in a round before this one.
     fn is_of_earlier_round(&self, number: u32) -> bool {
         let page = review_record::page(&self.parent, &self.receipt, number);
@@ -252,8 +277,9 @@ impl Agent<'_> {
             format!(" Check each finding still open from an earlier review, and record again one that still stands: {}.", open.join("; "))
         };
         format!(
-            "{you}.{begin}{} As the Agents section of the nightshift skill says, read the item with ns punch-list item {item}, its receipt and any evidence, and the changes that made it, where they are: {}. Include staged, unstaged and new files. Those checkouts belong to others: change no file in them, and do not commit, switch branch, stash or clean there. Record each finding with `ns review finding --item {item} --what \"<the problem and where>\"`, adding --serious when the work must not go in with it, and append it to the shift's snag log, {snags}. Anything else worth saying goes on the review's page, {}.{earlier} When you have read it all, also when you found nothing, give the verdict with `ns review finish --item {item}`: without it the review counts for nothing. Then stop.",
+            "{you}.{begin}{}{} As the Agents section of the nightshift skill says, read the item with ns punch-list item {item}, its receipt and any evidence, and the changes that made it, where they are: {}. Include staged, unstaged and new files. Those checkouts belong to others: change no file in them, and do not commit, switch branch, stash or clean there. Record each finding with `ns review finding --item {item} --what \"<the problem and where>\"`, adding --serious when the work must not go in with it, and append it to the shift's snag log, {snags}. Anything else worth saying goes on the review's page, {}.{earlier} When you have read it all, also when you found nothing, give the verdict with `ns review finish --item {item}`: without it the review counts for nothing. Then stop.",
             self.among_reviewers(),
+            self.wrap_up(),
             self.places().join("; "),
             page.display()
         )

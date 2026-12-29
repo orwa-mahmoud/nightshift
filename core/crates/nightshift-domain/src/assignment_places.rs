@@ -23,6 +23,7 @@ use crate::assignment_resolve::Origin;
 use crate::plan_edit;
 use crate::plan_records::{Plan, PlanItem, ITEM_FIELD, PLAN_FIELD};
 use crate::punch::ItemState;
+use crate::review_limits::Limits;
 use crate::reviewers::Agreement;
 use crate::shift_choices::{said, HEADING};
 use crate::team::{at_once, builder_entries, builders_said, counted, BUILDERS, MAIN};
@@ -30,7 +31,6 @@ use crate::worker_seats::{self, fallback_entries, review_entries, Role, Specs, N
 
 const BUILDER: &str = "Builder";
 const REVIEW: &str = "Review";
-const REVIEWING: &str = "Reviewing";
 const FALLBACK: &str = "Fallback";
 const CANDIDATES: &str = "Candidates";
 const JUDGE: &str = "Judge";
@@ -232,7 +232,7 @@ impl Reader<'_> {
         }
         let review = &own[Role::Review as usize];
         let reviewers = self.reviewers(at, review);
-        self.reviewing(at, &own[Role::Reviewing as usize]);
+        self.how_reviewed(at, &own);
         // An item that says who reviews says how many do; each leans on the plan's one of its number.
         let count = if review.trim().is_empty() {
             plan.review.len()
@@ -282,15 +282,18 @@ impl Reader<'_> {
             .collect()
     }
 
-    /// Looks at the line that says how several Reviewers agree.
-    fn reviewing(&mut self, item: Option<&ItemRef>, spec: &str) {
-        if let Err(unknown) = Agreement::parse(spec) {
-            self.misread(
-                item,
-                (REVIEWING, None),
-                spec,
-                Unreadable::Agreement(unknown),
-            );
+    /// Looks at the lines that say how several Reviewers agree and how many rounds they read.
+    fn how_reviewed(&mut self, item: Option<&ItemRef>, said: &Specs) {
+        let agreement = Agreement::parse(&said[Role::Reviewing as usize]);
+        let limits = Limits::parse(&said[Role::ReviewRounds as usize]);
+        let wrong = [
+            (Role::Reviewing, agreement.err().map(Unreadable::Agreement)),
+            (Role::ReviewRounds, limits.err().map(Unreadable::Limits)),
+        ];
+        for (role, why) in wrong {
+            if let Some(why) = why {
+                self.misread(item, (role.label(), None), &said[role as usize], why);
+            }
         }
     }
 
@@ -329,7 +332,7 @@ fn fields<'a>(field: &regex::Regex, lines: impl Iterator<Item = &'a str>) -> Spe
     out
 }
 
-/// The words of the lines that say who builds, who reviews, how they agree and what takes over, as
+/// The words of the lines that say who builds, who reviews and how, and what takes over, as
 /// written: empty where there is no line, and each Reviewer and fallback on its own.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Written {
@@ -337,10 +340,12 @@ pub struct Written {
     pub review: Vec<String>,
     pub fallback: Vec<String>,
     pub reviewing: String,
+    pub review_rounds: String,
+    pub review_message: String,
 }
 
 impl Written {
-    fn of([builder, review, fallback, reviewing]: Specs) -> Self {
+    fn of([builder, review, fallback, reviewing, review_rounds, review_message]: Specs) -> Self {
         let each = |spec: &str, entries: Vec<std::ops::Range<usize>>| {
             entries.into_iter().map(|at| spec[at].to_owned()).collect()
         };
@@ -349,6 +354,8 @@ impl Written {
             review: each(&review, review_entries(&review)),
             fallback: each(&fallback, fallback_entries(&fallback)),
             reviewing,
+            review_rounds,
+            review_message,
         }
     }
 
@@ -498,13 +505,14 @@ pub fn of(
         misread: Vec::new(),
     };
     reader.shift(&plan.contract);
-    let [builder, review, fallback, reviewing] = fields(&PLAN_FIELD, plan.contract.lines());
+    let said = fields(&PLAN_FIELD, plan.contract.lines());
+    reader.how_reviewed(None, &said);
+    let [builder, review, fallback, ..] = said;
     let defaults = Defaults {
         builder: reader.read(None, BUILDER, &builder),
         review: reader.reviewers(None, &review),
         fallback: reader.fallbacks(None, &fallback),
     };
-    reader.reviewing(None, &reviewing);
     for item in plan.items.iter().filter(|i| i.state == ItemState::Open) {
         reader.item(item, &defaults);
     }

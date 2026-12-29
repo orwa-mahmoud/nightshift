@@ -713,6 +713,8 @@ pub fn edit(project: &Path, key: &str, body: &Value) -> Result<Edited, PlansErro
             "builder",
             "review",
             "reviewing",
+            "reviewRounds",
+            "reviewMessage",
             "fallback",
             "count",
             "pace",

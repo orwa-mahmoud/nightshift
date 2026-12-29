@@ -131,6 +131,12 @@ finding as above. With `majority vote` or `everyone approves`, the vote settles 
 the work goes in, and the findings that were outvoted are named for you to judge; when it does not, the work
 goes back to the Builder and all of them read it again. A tie does not pass.
 
+**A limit of rounds.** A `Review rounds:` line, such as `soft 2, hard 3`, limits how often an item is
+reviewed. Past the soft limit the Reviewer's prompt asks it to wrap up. Past the hard one
+`ns start-agent --review` refuses: settle what is left yourself. Fix each open finding, or leave it as it is,
+name it with `ns review set-aside` and the reason, then run `ns integrate`. Say in the receipt what no
+Reviewer read again.
+
 ### Merge, check, tick
 
 ```bash

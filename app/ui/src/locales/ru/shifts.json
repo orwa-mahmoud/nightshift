@@ -84,7 +84,8 @@
     "rounds": {
       "round": "Раунд {{number}}",
       "passed": "Принято: одобрили {{approved}} из {{total}}",
-      "against": "Не принято: одобрили {{approved}} из {{total}}"
+      "against": "Не принято: одобрили {{approved}} из {{total}}",
+      "inReview": "Раунд проверки {{number}}"
     }
   },
   "itemCount": "готово {{ticked}} из {{total}}",

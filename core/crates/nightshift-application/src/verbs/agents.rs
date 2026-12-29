@@ -21,7 +21,9 @@ use crate::system::lock::{PidLock, SHORT_WAIT};
 use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::assignment::{Assignment, Unreadable};
 use nightshift_domain::assignment_places::Place;
+use nightshift_domain::line_ends::one_line;
 use nightshift_domain::plan_edit::{self, Edit, Refused};
+use nightshift_domain::review_limits::Limits;
 use nightshift_domain::reviewers::Agreement;
 use nightshift_domain::team::{Builders, Change, Misworded};
 use nightshift_domain::worker_seats::{self, Role};
@@ -92,6 +94,8 @@ fn parse(args: &[String]) -> Result<Args, Die> {
             "--builder",
             "--review",
             "--reviewing",
+            "--review-rounds",
+            "--review-message",
             "--fallback",
             "--coordinator",
             "--builders",
@@ -116,6 +120,8 @@ fn parse(args: &[String]) -> Result<Args, Die> {
             "--builder" => a.seats.push((Role::Builder, value)),
             "--review" => a.seats.push((Role::Review, value)),
             "--reviewing" => a.seats.push((Role::Reviewing, value)),
+            "--review-rounds" => a.seats.push((Role::ReviewRounds, value)),
+            "--review-message" => a.seats.push((Role::ReviewMessage, value)),
             "--coordinator" => a.coordinator = Some(value),
             "--builders" => a.builders = Some(value),
             _ => a.seats.push((Role::Fallback, value)),
@@ -448,7 +454,7 @@ fn named_in(site: &Site, role: Role, spec: &str) -> Vec<Result<Assignment, Unrea
     match role {
         Role::Fallback => worker_seats::fallbacks(spec, &known, &name_ok),
         Role::Review => worker_seats::reviewers(spec, &known, &name_ok),
-        Role::Reviewing => Vec::new(),
+        Role::Reviewing | Role::ReviewRounds | Role::ReviewMessage => Vec::new(),
         Role::Builder => vec![Assignment::read(spec, &known, &name_ok)],
     }
 }
@@ -512,6 +518,13 @@ fn canon(site: &Site, there: &[Assignment], role: Role, spec: &str) -> Result<St
                 .map(|way| way.words().to_owned())
                 .map_err(|e| refusal(role.word(), &e.to_string(), None));
         }
+        Role::ReviewRounds => {
+            return Limits::parse(spec)
+                .map(|limits| limits.to_string())
+                .map_err(|e| refusal(role.word(), &e.to_string(), None));
+        }
+        // A plan's line holds it, so it is written as one.
+        Role::ReviewMessage => return Ok(one_line(spec)),
         Role::Fallback => (
             worker_seats::canon_fallback(spec, &known, &name_ok),
             "it is one or more hosts, separated by ';'",

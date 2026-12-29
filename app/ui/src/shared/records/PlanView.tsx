@@ -13,6 +13,7 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { byCategory } from "./check-categories";
 import { RecordPart } from "./RecordPart";
+import { useLimitWords } from "./use-limit-words";
 
 /** The contract section that holds a plan's gates. */
 const GATES_SECTION = "gates";
@@ -112,11 +113,13 @@ export const PlanItems = ({ items }: Readonly<{ items: readonly PlanItem[] }>) =
   const assignmentName = useAssignmentName();
   /** Who a line names; in plain view its agent alone. */
   const nameOf = ({ character, ...agent }: Assignment): string => assignmentName(plain || character === undefined ? agent : { ...agent, character });
-  /** Who reviews, and with several how they agree. */
-  const reviewSaid = ({ review, reviewing }: PlanItem): string => {
+  const limitWords = useLimitWords();
+  /** Who reviews, with several how they agree, and for how many rounds. */
+  const reviewSaid = ({ review, reviewing, reviewRounds }: PlanItem): string => {
     if (review === REVIEW_CHOICES.none) return t("reviewNone");
     const names = format.names(review.map(nameOf));
-    return review.length > 1 && typeof reviewing === "string" ? `${names} (${t(`reviewers.agree.${reviewing}.name`)})` : names;
+    const how = [review.length > 1 && typeof reviewing === "string" ? t(`reviewers.agree.${reviewing}.name`) : "", limitWords(reviewRounds)].filter((part) => part !== "");
+    return how.length === 0 ? names : `${names} (${how.join(" · ")})`;
   };
   const judgedBy = ({ judge, strategy }: PlanCompetition): string => {
     const names = format.names([...(judge.coordinator ? [t("agents.places.coordinator")] : []), ...judge.agents.map(nameOf), ...(judge.person ? [t("competition.you")] : [])]);

@@ -1988,6 +1988,22 @@
         "name": "Everyone approves",
         "says": "Every Reviewer must approve."
       }
+    },
+    "limits": {
+      "label": "Rounds of review",
+      "says": "Left empty, a fix is reviewed again as often as it takes.",
+      "fromPlan": "As the plan says for every item. A change here is for this item alone.",
+      "soft": "Ask to wrap up after round",
+      "softSays": "Later reviews are told to keep to what matters.",
+      "hard": "Stop reviewing after round",
+      "hardSays": "No further review starts, and the Coordinator settles what is still open.",
+      "message": "What a late review is told",
+      "messageSays": "Left empty, it is told not to be strict, to name only real findings, and to say how to fix each one.",
+      "wrong": "Type a whole number, 1 or more.",
+      "order": "The review has to be asked to wrap up at least one round before it stops.",
+      "unknown": "“{{words}}” sets no limit that can be read. Type the numbers again.",
+      "softWords": "asked to wrap up after round {{number}}",
+      "hardWords": "no review after round {{number}}"
     }
   }
 }

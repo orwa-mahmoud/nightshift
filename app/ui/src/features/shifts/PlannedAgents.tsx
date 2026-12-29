@@ -6,6 +6,7 @@ import { HostMark } from "@shared/agents/HostMark";
 import { seatFrom } from "@shared/agents/seat-from";
 import { useAssignmentName } from "@shared/agents/use-assignment-name";
 import { Fact } from "@shared/records/RecordPart";
+import { useLimitWords } from "@shared/records/use-limit-words";
 import { withKeys } from "@shared/ui/keys";
 import { IconUser } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
@@ -30,6 +31,7 @@ export const usePlannedRoles = (projectId: string, shift: ShiftDetail, item: Shi
   const { t } = useTranslation(NAMESPACES.shifts);
   const { t: tPlans } = useTranslation(NAMESPACES.plans);
   const nameOf = useAssignmentName(projectId);
+  const limitWords = useLimitWords();
   const { planned } = shift;
   const own = planned?.items.find(({ id }) => id === item.id);
   if (planned === undefined || own === undefined) return [];
@@ -53,10 +55,11 @@ export const usePlannedRoles = (projectId: string, shift: ShiftDetail, item: Shi
   const review = said(saysWho(own.review), saysWho(roles.review));
   const reviewers = (line: ReviewersSaid): readonly Planned[] => (line === REVIEW_CHOICES.none ? [{ name: tPlans("reviewNone") }] : line.map(agent));
   const reviewing = own.reviewing ?? roles.reviewing ?? AGREEMENTS.coordinator;
-  /** How several Reviewers agree, and whether the line is the shift's own. */
+  /** How several Reviewers agree, for how many rounds, and whether the line is the shift's own. */
   const reviewNote = (line: ReviewersSaid): string | undefined => {
     const way = line !== REVIEW_CHOICES.none && line.length > 1 && typeof reviewing === "string" ? tPlans(`reviewers.agree.${reviewing}.name`) : undefined;
-    return [way, review.note].filter((part) => part !== undefined).join(" · ") || undefined;
+    const limits = line === REVIEW_CHOICES.none ? "" : limitWords(own.reviewRounds ?? roles.reviewRounds);
+    return [way, limits, review.note].filter((part) => part !== undefined && part !== "").join(" · ") || undefined;
   };
   const fallback = said(own.fallback.length === 0 ? null : own.fallback, roles.fallback.length === 0 ? null : roles.fallback);
   const { competition } = own;

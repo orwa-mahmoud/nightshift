@@ -14,7 +14,8 @@ An open item is ticked only once its closing records are there, the check the cl
 makes too: while receipts are on, its receipt must be there and hold text the worker wrote, not
 only the lines Nightshift writes into it; while the architecture diagram is on too, the shift's
 architecture.md must be there and not empty. Each missing record is refused on its own line with
-its repair, and the box stays open. So it does while the Reviewers' last vote is against the work.
+its repair, and the box stays open. So it does while the Reviewers' last vote is against the work
+and `ns integrate` has not taken it in since.
 
 The runtime follows a tick made here as it follows one made by hand, from the punch list.
 

@@ -5,6 +5,7 @@ mod merging;
 mod own;
 mod reviews;
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 
 use crate::checkout::git;
@@ -114,6 +115,9 @@ struct Work<'a> {
     receipt: PathBuf,
     /// The Builder, or the candidate's; `None` when the Coordinator built the item itself.
     agent: Option<String>,
+    /// How many rounds of review the item had, when it goes on although the last one left it
+    /// unsettled.
+    spent_after: Cell<Option<u32>>,
 }
 
 /// The gates of the punch list `text` that seem to be one repository's and name none of the
@@ -248,6 +252,7 @@ fn open(o: &Opts) -> Result<Work<'_>, u8> {
         shift,
         ticked,
         agent,
+        spent_after: Cell::default(),
     })
 }
 

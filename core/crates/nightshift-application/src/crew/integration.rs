@@ -34,8 +34,8 @@ use crate::shift::events;
 use release::{outcome, Candidacy};
 
 pub use reading::{
-    is_same_work, open_findings, own_reviewed, reviewed, unread_findings, OpenFinding, Reviewed,
-    Since,
+    is_same_work, open_findings, own_reviewed, receipt_base, reviewed, unread_findings,
+    OpenFinding, Reviewed, Since,
 };
 pub use release::{chosen, releases, using, Release};
 
@@ -360,6 +360,10 @@ fn standing_line(
         } => put!(line, ", reviewed: {votes}"),
         Reviewed::Against(votes) => put!(line, ", voted against: only {votes}"),
         Reviewed::Unclear(why) => put!(line, ", {why}"),
+        Reviewed::Spent(rounds) => put!(
+            line,
+            ", had its {rounds} rounds of review, and the Coordinator settles the rest"
+        ),
     }
     line
 }

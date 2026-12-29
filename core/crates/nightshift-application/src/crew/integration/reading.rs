@@ -42,13 +42,25 @@ pub enum Reviewed {
     Against(Counted),
     /// The plan does not say in a way that can be read how they agree.
     Unclear(UnknownAgreement),
+    /// Its reviews left it unsettled, and it had this many rounds, the most the plan allows: the
+    /// Coordinator settles what is left.
+    Spent(u32),
 }
 
 impl Reviewed {
+    /// The same, unless the plan allows the item no further round of review.
+    fn within_limits(self, site: &Site, (shift, item): (&str, &str)) -> Self {
+        if !matches!(self, Self::Changed(..) | Self::Against(_)) {
+            return self;
+        }
+        let base = receipt_base(site, item);
+        review_rounds::spent(site, (shift, item), &base).map_or(self, Self::Spent)
+    }
+
     /// Whether nothing more is to be read, findings that stand aside.
     #[must_use]
     pub fn is_read(&self) -> bool {
-        matches!(self, Self::As(_) | Self::AsAll { .. })
+        matches!(self, Self::As(_) | Self::AsAll { .. } | Self::Spent(_))
     }
 }
 
@@ -172,6 +184,7 @@ pub fn reviewed(site: &Site, (shift, agent, item): (&str, &str, &str), part: &Pa
     standing(rounds, &review_rounds::reviewers(site, item), |read| {
         read.owner == shift || read.revision.same_files(&part.now)
     })
+    .within_limits(site, (shift, item))
 }
 
 /// What changed in the shift's checkout since a review read it there, as far as it concerns what was
@@ -373,7 +386,7 @@ pub fn own_reviewed(
     }
     let same = comparable && since.changed.is_empty() && since.edits.is_empty();
     let reviewed = standing(rounds, &who, |read| read.revision.same_files(&now) || same);
-    Ok((reviewed, since))
+    Ok((reviewed.within_limits(site, (shift, item)), since))
 }
 
 /// What happened in the shift's `checkout` since a review of `item` read it there as `read`.
@@ -468,7 +481,8 @@ fn built_by_others(
 }
 
 /// The receipt's name of `item` in the shift of `site`.
-pub(super) fn receipt_base(site: &Site, item: &str) -> String {
+#[must_use]
+pub fn receipt_base(site: &Site, item: &str) -> String {
     let label = punch::items(&crate::shift::punch_file::text(site))
         .into_iter()
         .find(|i| i.id == item)

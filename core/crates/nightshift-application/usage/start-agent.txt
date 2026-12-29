@@ -30,7 +30,8 @@ the shift's snag log. Each review is a new one that reads the work as it
 stands, the second named <shift>-review2-<id> and so on; only a review cut short while the work
 stayed the same goes on in its own record. Where the plan names several Reviewers, each start is the
 next one's, and they may read at the same time; once all of them gave a verdict, or the work changed,
-the next start begins a new round. A review does not start while the Builder is at work, and
+the next start begins a new round. After the soft limit of the plan's `Review rounds:` line the
+Reviewer is asked to wrap up; after the hard one no review starts. A review does not start while the Builder is at work, and
 no Builder starts in a worktree that is being read.
 
 With --candidate N it is the Builder of one candidate of the item's competition,

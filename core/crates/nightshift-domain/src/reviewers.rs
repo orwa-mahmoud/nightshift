@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use crate::judging::{Ballot, Finding, Judging, Revisions, Strategy, Vote};
+use crate::review_limits::{wrap_up, Limits, UnknownLimits};
 use crate::review_page::{Turn, Verdict};
 
 /// How several Reviewers come to one answer.
@@ -98,6 +99,10 @@ pub struct Reviewers {
     /// How they agree, or the words of the plan that name no way to. One alone has nobody to agree
     /// with.
     pub agreement: Result<Agreement, UnknownAgreement>,
+    /// The most rounds they read, or the words of the plan that set none.
+    pub limits: Result<Limits, UnknownLimits>,
+    /// What the plan has a Reviewer told past the soft limit; empty for the words Nightshift has.
+    pub message: String,
 }
 
 impl Default for Reviewers {
@@ -113,6 +118,8 @@ impl Reviewers {
         Self {
             numbers,
             agreement: Ok(Agreement::default()),
+            limits: Ok(Limits::default()),
+            message: String::new(),
         }
     }
 
@@ -126,6 +133,26 @@ impl Reviewers {
     #[must_use]
     pub fn vote_settles(&self) -> bool {
         self.vote().is_some()
+    }
+
+    /// The hard limit of rounds, where `round` is past it.
+    #[must_use]
+    pub fn spent_at(&self, round: u32) -> Option<u32> {
+        let limits = self.limits.as_ref().ok()?;
+        limits.hard.filter(|_| limits.forbids(round))
+    }
+
+    /// What a Reviewer of `round` is told of the soft limit, where it is past it.
+    #[must_use]
+    pub fn wrap_up(&self, round: u32) -> Option<String> {
+        let limits = self.limits.as_ref().ok()?;
+        limits.asks_to_wrap_up(round).then(|| {
+            if self.message.is_empty() {
+                wrap_up(round)
+            } else {
+                self.message.clone()
+            }
+        })
     }
 
     /// Whether there are several, who have to agree.
@@ -271,6 +298,7 @@ mod tests {
         let who = Reviewers {
             numbers,
             agreement: Ok(agreement),
+            ..Reviewers::default()
         };
         who.count(&said).map(|c| c.passed)
     }
@@ -293,6 +321,7 @@ mod tests {
         let who = Reviewers {
             numbers: vec![1, 2, 3],
             agreement: Ok(Agreement::Majority),
+            ..Reviewers::default()
         };
         let turn = |round, reviewer| Turn { round, reviewer };
         let rounds = who.rounds(&[

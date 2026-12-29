@@ -4,8 +4,10 @@ use crate::system::lock::SHORT_WAIT;
 use std::path::Path;
 
 use nightshift_domain::assignment_places;
+use nightshift_domain::line_ends::one_line;
 use nightshift_domain::plan_records::Plan;
 use nightshift_domain::punch::is_item_id;
+use nightshift_domain::review_limits::Limits;
 use nightshift_domain::reviewers::Agreement;
 use nightshift_domain::worker_seats::{Role, NOBODY};
 use serde_json::{Map, Value};
@@ -34,8 +36,31 @@ fn list(v: &Value) -> Result<String, PlansError> {
     Ok(words.join("; "))
 }
 
-/// The words of each role line that the fields `builder`, `review`, `reviewing` and `fallback` of
-/// `f` set; empty for a line a null takes off.
+/// The most rounds of review, from their JSON form: `soft` and `hard`, each a number or null.
+fn rounds(v: &Value) -> Result<Limits, PlansError> {
+    let limits = object(v, &["soft", "hard"])?;
+    let of = |name: &str| match limits.get(name) {
+        None | Some(Value::Null) => Ok(None),
+        Some(n) => n
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .map(Some)
+            .ok_or(PlansError::Invalid),
+    };
+    Limits::new(of("soft")?, of("hard")?).ok_or(PlansError::Invalid)
+}
+
+/// The fields that say who works an item, or every item, each with its line in the plan.
+pub(in crate::app) const ROLE_FIELDS: [&str; Role::ALL.len()] = [
+    "builder",
+    "review",
+    "reviewing",
+    "reviewRounds",
+    "reviewMessage",
+    "fallback",
+];
+
+/// The words of each role line that the [`ROLE_FIELDS`] of `f` set; empty for a line a null takes off.
 pub(in crate::app) fn role_lines(
     f: &Map<String, Value>,
 ) -> Result<Vec<(Role, String)>, PlansError> {
@@ -67,6 +92,20 @@ pub(in crate::app) fn role_lines(
         };
         out.push((Role::Reviewing, words.to_owned()));
     }
+    if let Some(limits) = f.get("reviewRounds") {
+        let words = match limits {
+            Value::Null => String::new(),
+            _ => rounds(limits)?.to_string(),
+        };
+        out.push((Role::ReviewRounds, words));
+    }
+    if let Some(message) = f.get("reviewMessage") {
+        let words = match message {
+            Value::Null => "",
+            _ => message.as_str().ok_or(PlansError::Invalid)?,
+        };
+        out.push((Role::ReviewMessage, one_line(words)));
+    }
     if let Some(fb) = f.get("fallback") {
         let words = match fb {
             Value::Null => String::new(),
@@ -88,7 +127,7 @@ pub fn assign(project: &Path, key: &str, item: &str, body: &Value) -> Result<Pla
     if !is_item_id(item) {
         return Err(PlansError::Invalid);
     }
-    let f = object(body, &["builder", "review", "reviewing", "fallback"])?;
+    let f = object(body, &ROLE_FIELDS)?;
     if f.is_empty() {
         return Err(PlansError::Invalid);
     }

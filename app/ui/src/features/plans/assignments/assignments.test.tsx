@@ -21,7 +21,7 @@ const PDF = { source: "personal", key: "pdf" };
 const CHARTS = { source: "personal", key: "charts" };
 const own = <T,>(value: T) => ({ value, from: "assignment" as const });
 
-const item = (over: Partial<PlanItem> = {}): PlanItem => ({ id: "r1ad", number: 1, title: "Read the gauges.", body: "", state: ITEM_STATES.open, builder: null, review: [], reviewing: null, fallback: [], competition: null, priority: null, ...NO_PARTS, ...over });
+const item = (over: Partial<PlanItem> = {}): PlanItem => ({ id: "r1ad", number: 1, title: "Read the gauges.", body: "", state: ITEM_STATES.open, builder: null, review: [], reviewing: null, reviewRounds: null, reviewMessage: null, fallback: [], competition: null, priority: null, ...NO_PARTS, ...over });
 const competitionOf = (over: Partial<PlanCompetition> = {}): PlanCompetition => ({ count: 2, pace: "together", groupSize: null, paceWords: "all at once", candidates: [null, null], judge: { person: false, coordinator: true, agents: [] }, strategy: "coordinator", unworkable: null, ...over });
 
 let plan: Plan;
@@ -178,7 +178,7 @@ describe("who works on an item of a plan", () => {
 
   it("says once what every item misses by the plan's own line, and switches a lost skill off there", async () => {
     const problems: PlanAgent["problems"] = [{ kind: "missing-skill", from: "character", skill: PDF }];
-    plan = { ...plan, roles: { ...NO_ROLES, review: [{ host: "codex", character: ADA }], reviewing: null }, items: [item(), item({ id: "d2aw", number: 2, title: "Draw." })] };
+    plan = { ...plan, roles: { ...NO_ROLES, review: [{ host: "codex", character: ADA }], reviewing: null, reviewRounds: null, reviewMessage: null }, items: [item(), item({ id: "d2aw", number: 2, title: "Draw." })] };
     agents = [1, 2].map((number) => planAgent("reviewer", "codex", { item: number, host: { value: "codex", from: "plan" }, character: { value: ADA, from: "plan" }, problems }));
     start();
     const only = await screen.findByTestId("plan-problem");
@@ -300,10 +300,10 @@ describe("who works on an item of a plan", () => {
     await waitFor(async () => { expect((await catalog.execute(clickCall(PLAN_ACTIONS.work, { projectId: "p1", planKey: "tides" }))).result).toMatchObject({ models: { codex: [{ model: "gpt-5" }] } }); });
     const named = { projectId: "p1", planKey: "tides", item: "r1ad" };
     await catalog.execute(clickCall(PLAN_ACTIONS.assign, { ...named, builder: "codex model gpt-5" }));
-    await catalog.execute(clickCall(PLAN_ACTIONS.assign, { ...named, review: [{ host: "claude", character: "k3x9" }], reviewing: null }));
+    await catalog.execute(clickCall(PLAN_ACTIONS.assign, { ...named, review: [{ host: "claude", character: "k3x9" }], reviewing: null, reviewRounds: null, reviewMessage: null }));
     expect(written()).toEqual([
       { builder: { host: "codex", model: "gpt-5", character: ADA, skills: [{ ...PDF, on: false }] } },
-      { review: [{ host: "claude", character: ADA }], reviewing: null },
+      { review: [{ host: "claude", character: ADA }], reviewing: null, reviewRounds: null, reviewMessage: null },
     ]);
     expect((await catalog.execute(clickCall(PLAN_ACTIONS.assign, { ...named, builder: { character: "nope" } }))).detail).toContain("Ada");
   });

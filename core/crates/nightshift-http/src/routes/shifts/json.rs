@@ -15,6 +15,8 @@ use nightshift_domain::shift_records::{ShiftItem, ShiftState};
 use nightshift_domain::shift_review::{Check, Review};
 use serde_json::{json, Value};
 
+use crate::routes::plans::limits_json;
+
 /// One item of a shift: where it stands, and what it asks for by its sections. `own` are the names
 /// of the parts its template adds.
 pub(super) fn item_json(i: &ShiftItem, own: &[String]) -> Value {
@@ -278,6 +280,7 @@ pub(super) fn review_rounds_json(r: &shifts::ReviewRounds) -> Value {
         "itemId": r.item_id,
         "reviewers": r.who.numbers.len(),
         "agreement": r.who.agreement.as_ref().ok().map(|way| way.key()),
+        "limits": r.who.limits.as_ref().ok().filter(|l| l.soft.or(l.hard).is_some()).copied().map(limits_json),
         "rounds": r.rounds.iter().map(|round| json!({
             "number": round.number,
             "approved": round.approved,

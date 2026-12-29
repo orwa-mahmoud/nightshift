@@ -95,10 +95,10 @@ const asked: ShiftDetail = {
   planned: {
     coordinator: null,
     builders: null,
-    roles: { builder: null, review: [{ host: "codex" }], reviewing: null, fallback: [] },
+    roles: { builder: null, review: [{ host: "codex" }], reviewing: null, reviewRounds: null, reviewMessage: null, fallback: [] },
     items: [
-      { id: one?.id ?? null, builder: { host: "cursor", model: "grok" }, review: [], reviewing: null, fallback: [{ host: "claude" }, { host: "codex" }], competition: null },
-      { id: "d3dd", builder: null, review: REVIEW_CHOICES.none, reviewing: null, fallback: [], competition: { count: 3, pace: "together", groupSize: null, paceWords: "all at once", candidates: [{ host: "claude" }, { host: "cursor" }, { host: "claude" }], judge: { person: true, coordinator: false, agents: [{ host: "codex" }] }, strategy: "majority", unworkable: null } },
+      { id: one?.id ?? null, builder: { host: "cursor", model: "grok" }, review: [], reviewing: null, reviewRounds: null, reviewMessage: null, fallback: [{ host: "claude" }, { host: "codex" }], competition: null },
+      { id: "d3dd", builder: null, review: REVIEW_CHOICES.none, reviewing: null, reviewRounds: null, reviewMessage: null, fallback: [], competition: { count: 3, pace: "together", groupSize: null, paceWords: "all at once", candidates: [{ host: "claude" }, { host: "cursor" }, { host: "claude" }], judge: { person: true, coordinator: false, agents: [{ host: "codex" }] }, strategy: "majority", unworkable: null } },
     ],
   },
   items: one === undefined ? [] : [
@@ -127,7 +127,7 @@ const voted: ShiftDetail = {
   ...asked,
   id: "voted",
   agentReviews: asked.agentReviews.flatMap((review) => [1, 2].map((turn) => ({ ...review, number: (review.round - 1) * 2 + turn, turn }))),
-  reviewRounds: asked.agentReviews.slice(0, 1).map(({ itemId }) => ({ itemId, reviewers: 3, agreement: AGREEMENTS.majority, rounds: [
+  reviewRounds: asked.agentReviews.slice(0, 1).map(({ itemId }) => ({ itemId, reviewers: 3, agreement: AGREEMENTS.majority, limits: { soft: 2, hard: 3 }, rounds: [
     { number: 1, approved: [3], returned: [1, 2], missing: [], passed: false },
     { number: 2, approved: [1, 2], returned: [], missing: [3], passed: null },
   ] })),

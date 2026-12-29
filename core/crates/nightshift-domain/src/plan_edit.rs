@@ -1104,13 +1104,8 @@ mod tests {
         let text =
             apply(TEAM, &set(&[(Role::Builder, ada), (Role::Review, "none")])).expect("written");
         assert_eq!(
-            plan_records::contract_lines(&text),
-            [
-                ada.to_owned(),
-                "none".to_owned(),
-                String::new(),
-                String::new()
-            ]
+            plan_records::contract_lines(&text)[..3],
+            [ada.to_owned(), "none".to_owned(), String::new()]
         );
         assert!(!text.contains("Worker:"));
         let back = apply(&text, &set(&[(Role::Builder, ""), (Role::Review, "")])).expect("written");

@@ -61,12 +61,22 @@ export type ReviewersSaid = readonly Assignment[] | typeof REVIEW_CHOICES.none;
 export const AGREEMENTS = { coordinator: "coordinator", majority: "majority", everyone: "everyone" } as const;
 export type Agreement = (typeof AGREEMENTS)[keyof typeof AGREEMENTS];
 
+/** The most rounds of review: past `soft` the Reviewer is asked to wrap up, past `hard` no review starts; null where one is not set. */
+export interface ReviewLimits {
+  readonly soft: number | null;
+  readonly hard: number | null;
+}
+
 /** Who builds, who reviews and what takes over, as a plan's lines name them; null or empty where they name none. */
 export interface PlanRoles {
   readonly builder: Assignment | null;
   readonly review: ReviewersSaid;
   /** How several Reviewers agree; words that name no way are given as they are written. */
   readonly reviewing: Agreement | { readonly unread: UnreadWords } | null;
+  /** Null where no line limits the rounds; words that set no limit are given as they are written. */
+  readonly reviewRounds: ReviewLimits | { readonly unread: UnreadWords } | null;
+  /** What a Reviewer past the soft limit is told; null for the words Nightshift has. */
+  readonly reviewMessage: string | null;
   readonly fallback: readonly Assignment[];
 }
 
@@ -94,6 +104,8 @@ export interface PlanItem {
   readonly builder: Assignment | null;
   readonly review: ReviewersSaid;
   readonly reviewing: PlanRoles["reviewing"];
+  readonly reviewRounds: PlanRoles["reviewRounds"];
+  readonly reviewMessage: PlanRoles["reviewMessage"];
   readonly fallback: readonly Assignment[];
   /** The competition the item asks for; null for an ordinary item. */
   readonly competition: PlanCompetition | null;
@@ -807,9 +819,10 @@ export interface StartOptions {
 }
 
 /** Who an item names, as a change sends it: each line whole, and a null clears it. */
-export type ItemAssignment = Omit<PlanRoles, "review" | "reviewing"> & {
+export type ItemAssignment = Omit<PlanRoles, "review" | "reviewing" | "reviewRounds"> & {
   readonly review: ReviewersSaid | null;
   readonly reviewing: Agreement | null;
+  readonly reviewRounds: ReviewLimits | null;
 };
 
 /** What is done with a whole waiting plan, or with where one of its items is. */

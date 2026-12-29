@@ -84,7 +84,8 @@
     "rounds": {
       "round": "الجولة {{number}}",
       "passed": "اجتاز: وافق {{approved}} من {{total}}",
-      "against": "لم يجتز: وافق {{approved}} من {{total}}"
+      "against": "لم يجتز: وافق {{approved}} من {{total}}",
+      "inReview": "جولة المراجعة {{number}}"
     }
   },
   "itemCount": "اكتمل {{ticked}} من {{total}}",

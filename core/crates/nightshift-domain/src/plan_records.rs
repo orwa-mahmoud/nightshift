@@ -10,6 +10,7 @@ use crate::agent_identity::Seat;
 use crate::fits::titled;
 use crate::person::{Actor, COMPUTER};
 use crate::punch::{item_line, ItemState};
+use crate::review_limits::Limits;
 use crate::reviewers::{Agreement, Reviewers};
 use crate::worker_seats::{self, Role, Who, EARLIER_BUILDER, NOBODY};
 
@@ -209,26 +210,44 @@ fn last_said<'a, T>(
         .last()
 }
 
-/// Who reviews the item `id` and how they agree: by the item's own lines, else by the contract's.
+/// Who reviews the item `id`, how they agree and for how many rounds: by the item's own lines, each
+/// one it does not say by the contract's.
 #[must_use]
 pub fn reviewers_of(markdown: &str, id: &str) -> Reviewers {
     let plan = plan("", markdown, None);
     let item = plan.items.iter().find(|i| i.id.as_deref() == Some(id));
-    let own = || item.map_or_default(|i| i.body.iter().map(String::as_str).collect::<Vec<_>>());
-    let said = |role| -> Option<Vec<usize>> {
-        last_said(&ITEM_FIELD, own().into_iter(), role, reviewers_named)
-            .or_else(|| last_said(&PLAN_FIELD, plan.contract.lines(), role, reviewers_named))
+    let said = Lines {
+        own: item.map_or(&[], |i| &i.body),
+        contract: &plan.contract,
     };
-    let numbers = said(Role::Review).unwrap_or_default();
-    if numbers.len() < 2 {
-        return Reviewers::numbered(numbers);
+    let mut who = Reviewers::numbered(said.last(Role::Review, reviewers_named).unwrap_or_default());
+    if who.are_several() {
+        who.agreement = Agreement::parse(&said.words(Role::Reviewing));
     }
-    let words = |said: &str| (!said.is_empty()).then(|| said.to_owned());
-    let role = Role::Reviewing;
-    let agreement = last_said(&ITEM_FIELD, own().into_iter(), role, words)
-        .or_else(|| last_said(&PLAN_FIELD, plan.contract.lines(), role, words))
-        .map_or(Ok(Agreement::default()), |said| Agreement::parse(&said));
-    Reviewers { numbers, agreement }
+    who.limits = Limits::parse(&said.words(Role::ReviewRounds));
+    who.message = said.words(Role::ReviewMessage);
+    who
+}
+
+/// The lines of an item, and those of the contract that stand for what it does not say.
+struct Lines<'a> {
+    own: &'a [String],
+    contract: &'a str,
+}
+
+impl Lines<'_> {
+    /// What the last line of `role` that `counts` takes says.
+    fn last<T>(&self, role: Role, counts: impl Fn(&str) -> Option<T>) -> Option<T> {
+        let own = self.own.iter().map(String::as_str);
+        last_said(&ITEM_FIELD, own, role, &counts)
+            .or_else(|| last_said(&PLAN_FIELD, self.contract.lines(), role, &counts))
+    }
+
+    /// The words of the last line of `role`; empty when none has any.
+    fn words(&self, role: Role) -> String {
+        self.last(role, |said| (!said.is_empty()).then(|| said.to_owned()))
+            .unwrap_or_default()
+    }
 }
 
 /// Who the contract says builds every item, when it names someone.

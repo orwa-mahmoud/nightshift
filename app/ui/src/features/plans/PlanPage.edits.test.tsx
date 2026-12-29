@@ -17,7 +17,7 @@ import { PLAN_ACTIONS } from "./action-keys";
 import { PlanActions } from "./PlanActions";
 import { PlanPage } from "./PlanPage";
 
-const item = (number: number, id: string, title: string, over: Partial<PlanItem> = {}): PlanItem => ({ id, number, title, body: "", state: ITEM_STATES.open, builder: null, review: [], reviewing: null, fallback: [], competition: null, priority: null, ...NO_PARTS, ...over });
+const item = (number: number, id: string, title: string, over: Partial<PlanItem> = {}): PlanItem => ({ id, number, title, body: "", state: ITEM_STATES.open, builder: null, review: [], reviewing: null, reviewRounds: null, reviewMessage: null, fallback: [], competition: null, priority: null, ...NO_PARTS, ...over });
 
 let plan: Plan;
 let edits: PlanEdit[];

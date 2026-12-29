@@ -4,6 +4,7 @@ import { Badge, Group, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { RecordFileLink } from "@shared/records/RecordFileLink";
 import { RecordPart } from "@shared/records/RecordPart";
+import { useLimitWords } from "@shared/records/use-limit-words";
 import { withKeys } from "@shared/ui/keys";
 import { useTranslation } from "react-i18next";
 import { useSeatWords } from "./competition-words";
@@ -102,13 +103,23 @@ const Rounds = ({ projectId, reviews, all }: Readonly<{ projectId: string; revie
   ));
 };
 
+/** Which round of review an item is in, and the most its plan allows; nothing where it limits none. */
+export const RoundNow = ({ all }: Readonly<{ all: ItemReviewRounds }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const limits = useLimitWords()(all.limits);
+  const last = all.rounds.at(-1);
+  if (limits === "" || last === undefined) return null;
+  return <Text size="xs" c="dimmed" data-testid="review-round-now">{t("itemReviews.rounds.inReview", { number: last.number })} · {limits}</Text>;
+};
+
 /** The Judges' votes and verdict on an item, then what each Reviewer found. */
 export const ItemReviews = ({ projectId, shift, item }: Readonly<{ projectId: string; shift: ShiftDetail; item: ShiftItem }>) => {
   const { reviews, rounds, competition } = reviewsOfItem(shift, item);
   return (
     <Stack gap="md">
       {competition !== undefined && <ItemCompetitionCard projectId={projectId} shift={shift} competition={competition} />}
-      {rounds === undefined ? reviews.map((review) => <Review key={review.number} projectId={projectId} review={review} />) : <Rounds projectId={projectId} reviews={reviews} all={rounds} />}
+      {rounds !== undefined && <RoundNow all={rounds} />}
+      {rounds === undefined || rounds.reviewers < 2 ? reviews.map((review) => <Review key={review.number} projectId={projectId} review={review} />) : <Rounds projectId={projectId} reviews={reviews} all={rounds} />}
     </Stack>
   );
 };

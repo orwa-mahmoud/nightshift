@@ -2,7 +2,7 @@ import type { AssignedAgents, Plan, PlanAgent, PlanItem, PlanPlace, PlanRoles, P
 import { ASSIGNMENT_ORIGINS } from "@contracts/plans";
 
 /** A plan whose contract names no roles, so every item falls back to the project's defaults. */
-export const NO_ROLES: PlanRoles = { builder: null, review: [], reviewing: null, fallback: [] };
+export const NO_ROLES: PlanRoles = { builder: null, review: [], reviewing: null, reviewRounds: null, reviewMessage: null, fallback: [] };
 
 /** A plan the Coordinator works alone. */
 export const ALONE: AssignedAgents = { coordinator: 1, builder: 0, reviewer: 0, judge: 0 };

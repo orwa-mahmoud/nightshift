@@ -84,7 +84,8 @@
     "rounds": {
       "round": "ラウンド {{number}}",
       "passed": "通過: {{total}} 人中 {{approved}} 人が承認",
-      "against": "不通過: {{total}} 人中 {{approved}} 人が承認"
+      "against": "不通過: {{total}} 人中 {{approved}} 人が承認",
+      "inReview": "レビューのラウンド{{number}}"
     }
   },
   "itemCount": "{{total}} 件中 {{ticked}} 件完了",

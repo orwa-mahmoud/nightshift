@@ -84,7 +84,8 @@
     "rounds": {
       "round": "第 {{number}} 轮",
       "passed": "通过：{{total}} 位中有 {{approved}} 位批准",
-      "against": "未通过：{{total}} 位中有 {{approved}} 位批准"
+      "against": "未通过：{{total}} 位中有 {{approved}} 位批准",
+      "inReview": "审阅第 {{number}} 轮"
     }
   },
   "itemCount": "已完成 {{ticked}}/{{total}}",

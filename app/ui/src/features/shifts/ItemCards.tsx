@@ -1,6 +1,6 @@
 import { useListColumns } from "@shared/table/list-columns";
 import type { ColumnInput } from "@adapttable/mantine";
-import type { CarriedRecord, ShiftDetail, ShiftItem } from "@contracts/shifts";
+import type { CarriedRecord, ItemReviewRounds, ShiftDetail, ShiftItem } from "@contracts/shifts";
 import type { TimelineResponse } from "@contracts/timeline";
 import { NAMESPACES } from "@core/constants";
 import { Group, Stack, Text } from "@mantine/core";
@@ -18,6 +18,7 @@ import type { Cast } from "./floor/cast";
 import { type ItemFacts, useItemFacts } from "./item-facts";
 import type { ShiftPace } from "./shift-insights";
 import { departuresOf, useDepartureWords } from "./floor/departures";
+import { reviewsOfItem, RoundNow } from "./ItemReviews";
 import { ItemStanding, standingColour } from "./ItemStanding";
 import type { ListView } from "./list-view";
 import { movedItems } from "./moved-work";
@@ -40,13 +41,15 @@ interface ItemRow extends ItemFacts {
   readonly item: ShiftItem;
   readonly draft: CarriedRecord | undefined;
   readonly handovers: readonly string[];
+  /** The rounds of review it had; undefined before the first. */
+  readonly rounds: ItemReviewRounds | undefined;
 }
 
 /** One item as a card: its state or the draft it became, who worked it, when, its own time and its tokens; a click opens the item. */
 const ItemCard = ({ projectId, row }: Readonly<{ projectId: string; row: ItemRow }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
-  const { item, draft, work, chips, who, working, started, startedAt, endedAt, time, tokens, handovers } = row;
+  const { item, draft, work, chips, who, working, started, startedAt, endedAt, time, tokens, handovers, rounds } = row;
   const when = [
     ...(startedAt === undefined ? [] : [t("receiptCard.started", { when: format.dateTime(startedAt) })]),
     ...(endedAt === undefined ? [] : [t("receiptCard.ended", { when: format.dateTime(endedAt) })]),
@@ -73,6 +76,7 @@ const ItemCard = ({ projectId, row }: Readonly<{ projectId: string; row: ItemRow
       {chips.length === 0 && who !== "" && <Text size="xs" c="dimmed">{who}</Text>}
       {when.length > 0 && <Text size="xs" c="dimmed">{when.join(" · ")}</Text>}
       {figures.length > 0 && <Text size="xs" c="dimmed">{figures.join(" · ")}</Text>}
+      {rounds !== undefined && <RoundNow all={rounds} />}
       {/* One agent is named by its chip; several are counted by role as well. */}
       {work.agents.length > 1 && <AgentsAtWork work={work} />}
       {handovers.map((line) => (
@@ -106,6 +110,7 @@ export const ItemCards = ({ projectId, shift, work, cast, timeline, pace, layout
         ...factsOf(item),
         item,
         draft: drafts.get(item.id),
+        rounds: reviewsOfItem(shift, item).rounds,
         handovers: changes === null ? [] : changes.departures.filter((departure) => departure.itemId === item.id).map((departure) => words(departure, changes.cast, item.number)),
       })),
     [shift, drafts, factsOf, changes, words],

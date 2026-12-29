@@ -43,6 +43,12 @@ fn say(f: &Fixture, number: &str, rest: &[&str]) -> String {
     said
 }
 
+/// What the Reviewer `number` was told.
+fn told(f: &Fixture, number: &str) -> String {
+    let log = runtime(f, &format!("review{number}-aa11")).join("worker-output.log");
+    crate::support::read_record(log).expect("what it was told")
+}
+
 fn integrate(f: &Fixture, rest: &[&str]) -> (String, i32) {
     let mut args = vec!["integrate", "--item", "aa11"];
     args.extend(rest);
@@ -125,8 +131,7 @@ fn work_is_merged_once_every_finding_is_fixed_and_read_again_or_set_aside() {
         "web changed since the Reviewer of item aa11 (review 2) read it",
     );
     read(&f, "3");
-    let told = crate::support::read_record(runtime(&f, "review3-aa11").join("worker-output.log"))
-        .expect("what it was told");
+    let told = told(&f, "3");
     assert!(told.contains("1.1 It loses the file"), "{told}");
     assert!(told.contains("ns review finish --item aa11"), "{told}");
     say(&f, "3", &["finding", "--what", "A matter of taste"]);
@@ -329,8 +334,7 @@ fn work_three_reviewers_vote_on_goes_in_once_most_of_them_approve() {
         "web still waits for 2 of its 3 Reviewers, by number 2, 3",
     );
     votes(&f, "2", false);
-    let told = crate::support::read_record(runtime(&f, "review2-aa11").join("worker-output.log"))
-        .expect("what it was told");
+    let told = told(&f, "2");
     assert!(told.contains("Reviewer 2 of 3 in round 1"), "{told}");
     votes(&f, "3", false);
     refused(&f, &[], "web was voted against: only 1 of 3");
@@ -356,6 +360,90 @@ fn work_three_reviewers_vote_on_goes_in_once_most_of_them_approve() {
     assert_eq!(rounds, [1, 1, 1, 2, 2, 2].map(Some));
     let (said, code) = tick(&f);
     assert_eq!(code, 0, "{said}");
+}
+
+/// The Coordinator leaves the first finding of review `number` as it is.
+fn set_aside(f: &Fixture, number: &str) {
+    let mut args = vec!["review", "set-aside", "--item", "aa11", "--finding", "1"];
+    args.extend(["--review", number, "--why", "settled by hand"]);
+    let (said, code) = ns(f, &args);
+    assert_eq!(code, 0, "{said}");
+}
+
+/// An item whose Reviewer finds something in each round of the three its plan allows, and which is
+/// fixed after each.
+fn three_rounds(name: &str, lines: &str) -> Fixture {
+    let f = started(name, &format!("{REVIEWED}{lines}"));
+    let web = built(&f);
+    for (round, number) in ["", "2", "3"].into_iter().enumerate() {
+        commit(&web, "b.txt", &format!("change {round}"));
+        votes(&f, number, false);
+    }
+    commit(&web, "b.txt", "the last fix");
+    f
+}
+
+#[test]
+fn past_the_soft_limit_a_review_is_told_to_wrap_up_and_past_the_hard_one_none_starts() {
+    let f = three_rounds("verdict-limits", "  - Review rounds: soft 2, hard 3\n");
+    let words = "This is round 3 and it is still not closed. Do not be strict.";
+    assert_eq!(
+        ["", "2", "3"].map(|n| told(&f, n).contains(words)),
+        [false, false, true]
+    );
+
+    let (said, code) = hand_out(&f, "aa11", &["--custom", "quick", "--review"]);
+    assert_ne!(code, 0, "{said}");
+    assert!(
+        said.contains("item aa11 had its 3 rounds of review"),
+        "{said}"
+    );
+    assert!(!runtime(&f, "review4-aa11").exists(), "{said}");
+
+    // What is left is the Coordinator's to settle by name, and the record says so.
+    refused(&f, &[], "finding 1 of review 3 is open");
+    set_aside(&f, "3");
+    let (said, code) = integrate(&f, &[]);
+    assert_eq!(code, 0, "{said}");
+    let log = crate::support::read_record(runtime(&f, "").join("shift-log.md")).expect("the log");
+    assert!(log.contains("past its 3 rounds of review"), "{log}");
+    let (said, code) = tick(&f);
+    assert_eq!(code, 0, "{said}");
+}
+
+#[test]
+fn a_vote_lost_in_the_last_round_allowed_is_settled_by_the_coordinator() {
+    let f = started(
+        "verdict-last-vote",
+        &format!("{VOTED}  - Review rounds: hard 1\n"),
+    );
+    let web = built(&f);
+    commit(&web, "b.txt", "a change");
+    votes(&f, "", true);
+    votes(&f, "2", false);
+    votes(&f, "3", false);
+    let (said, code) = tick(&f);
+    assert_eq!(code, 2, "{said}");
+    assert!(said.contains("ns integrate --item aa11"), "{said}");
+    // A vote that was lost leaves what was found open, so it is settled by name.
+    refused(&f, &[], "finding 1 of review 2 is open");
+    set_aside(&f, "2");
+    set_aside(&f, "3");
+    let (said, code) = integrate(&f, &[]);
+    assert_eq!(code, 0, "{said}");
+    let (said, code) = tick(&f);
+    assert_eq!(code, 0, "{said}");
+}
+
+#[test]
+fn a_plans_own_words_ask_a_review_to_wrap_up() {
+    let lines = "  - Review rounds: soft 2\n  - Review message: Only what breaks a save.\n";
+    let f = three_rounds("verdict-own-words", lines);
+    let third = told(&f, "3");
+    assert!(third.contains("Only what breaks a save."), "{third}");
+    assert!(!third.contains("Do not be strict"), "{third}");
+    assert!(!told(&f, "2").contains("Only what breaks a save."));
+    votes(&f, "4", true);
 }
 
 #[test]

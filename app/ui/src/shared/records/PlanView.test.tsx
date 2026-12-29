@@ -15,7 +15,7 @@ const PLAN: Plan = {
   updated: null, contract: "# Punch List",
   gates: [],
   roles: NO_ROLES,
-  items: [{ id: "aa11", number: 1, title: "Read the list.", body: "", state: ITEM_STATES.open, builder: { host: "codex", character: { id: "ada1", name: "Ada" } }, review: [], reviewing: null, fallback: [], competition: null, ...NO_PARTS, priority: null }],
+  items: [{ id: "aa11", number: 1, title: "Read the list.", body: "", state: ITEM_STATES.open, builder: { host: "codex", character: { id: "ada1", name: "Ada" } }, review: [], reviewing: null, reviewRounds: null, reviewMessage: null, fallback: [], competition: null, ...NO_PARTS, priority: null }],
   record: null,
   ...NOTHING_LACKS,
 };

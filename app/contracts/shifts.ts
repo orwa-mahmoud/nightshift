@@ -1,6 +1,6 @@
 import type { Seat } from "./agents.js";
 import type { HealthWords, WorktreeLoss, WorktreeStays } from "./health.js";
-import type { Agreement, Assignment, PlanBuilders, PlanCompetition, PlanRoles, ShiftChecks } from "./plans.js";
+import type { Agreement, Assignment, PlanBuilders, PlanCompetition, PlanRoles, ReviewLimits, ShiftChecks } from "./plans.js";
 import type { ItemClosing, ItemState } from "./punch-list.js";
 import { ITEM_CLOSINGS } from "./punch-list.js";
 import type { Ballot, Decider, LeaveReason, Outcome, Revisions, Strategy } from "./timeline.js";
@@ -426,12 +426,14 @@ export interface ReviewRound {
   readonly passed: boolean | null;
 }
 
-/** How the several Reviewers of an item came to their answer, the first round first. */
+/** The rounds of review an item had, the first one first, and how its Reviewers came to their answer. */
 export interface ItemReviewRounds {
   readonly itemId: string;
   readonly reviewers: number;
   /** Null when the plan's words name no way to agree. */
   readonly agreement: Agreement | null;
+  /** The most rounds the plan allows; null when it sets none. */
+  readonly limits: ReviewLimits | null;
   readonly rounds: readonly ReviewRound[];
 }
 

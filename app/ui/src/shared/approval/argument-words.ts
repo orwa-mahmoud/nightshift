@@ -27,6 +27,7 @@ import { useCharacterLookup } from "@shared/characters/characters";
 import { EXAMPLE_KEYS } from "@shared/characters/examples";
 import { ANSWERS } from "@shared/decisions/answer";
 import { useFormat } from "@shared/format";
+import { useLimitWords } from "@shared/records/use-limit-words";
 import { HISTORY_SKILLS } from "@shared/history/skills";
 import { modelNameOf } from "@shared/models/models";
 import { useShiftLines } from "@shared/records/shift-lines";
@@ -162,6 +163,7 @@ const useSharedWordings = ({ plainly, character, seat, agent }: ValueWords): Wor
   const { t: tDrafts } = useTranslation(NAMESPACES.drafts);
   const { t: tCharacters } = useTranslation(NAMESPACES.characters);
   const format = useFormat();
+  const limitWords = useLimitWords();
   const lines = useShiftLines();
   const titleOf = useAgentTitle();
   const connectionLabel = useConnectionLabel();
@@ -183,6 +185,8 @@ const useSharedWordings = ({ plainly, character, seat, agent }: ValueWords): Wor
     builder: { says: agent },
     review: { says: (value) => text((said) => (said === REVIEW_CHOICES.none ? agent(said) : format.names(said.split(";").map((entry) => seat(entry.trim())))))(value) ?? (Array.isArray(value) ? agents(value) : agent(value)) },
     reviewing: { says: oneOf(Object.values(AGREEMENTS), (way) => tPlans(`reviewers.agree.${way}.name`)) },
+    reviewRounds: { label: tPlans("reviewers.limits.label"), says: (value) => (isRecord(value) ? limitWords({ soft: null, hard: null, ...value }) : null) },
+    reviewMessage: { label: tPlans("reviewers.limits.message") },
     fallback: { says: (value) => text((list) => format.names(list.split(";").map((entry) => seat(entry.trim()))))(value) ?? agents(value) },
     candidates: { says: agents },
     judge: { says: (value) => (isRecord(value) ? judge(value) : null) },

@@ -239,8 +239,8 @@ pub struct ReviewRounds {
     pub rounds: Vec<Round>,
 }
 
-/// The rounds of every item of the shift that several Reviewers read, from their `reviews` and the
-/// shift's list `punch`, which says how they agree.
+/// The rounds of every item of the shift that was reviewed, from the `reviews` and the shift's list
+/// `punch`, which says who reviews, how they agree and for how many rounds.
 #[must_use]
 pub fn review_rounds(reviews: &[AgentReview], shift: &Shift, punch: &str) -> Vec<ReviewRounds> {
     shift
@@ -253,7 +253,7 @@ pub fn review_rounds(reviews: &[AgentReview], shift: &Shift, punch: &str) -> Vec
                 .map(|r| (r.page.turn_of(r.number), r.page.verdict))
                 .collect();
             let who = nightshift_domain::plan_records::reviewers_of(punch, &item.id);
-            (!of.is_empty() && who.are_several()).then(|| ReviewRounds {
+            (!of.is_empty()).then(|| ReviewRounds {
                 item_id: item.id.clone(),
                 rounds: who.rounds(&of),
                 who,
