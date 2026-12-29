@@ -7,6 +7,7 @@ import { Badge, Button, Code, Group, NumberInput, Paper, Select, Stack, Text, Te
 import { sendJson } from "@shared/api/client";
 import { useFailureText } from "@shared/api/failure";
 import { fillPath } from "@shared/api/paths";
+import { PERSON_CLICK } from "@shared/delegation/api";
 import { useFormat } from "@shared/format";
 import { PlanPicker } from "@shared/plans/PlanPicker";
 import { useSettings } from "@shared/settings/use-settings";
@@ -35,7 +36,7 @@ interface ReviewTarget {
 const useReviewAction = ({ projectId, shiftId, receiptId }: ReviewTarget) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (action: ReviewAction) => sendJson<ReviewResponse>(fillPath(SHIFT_PATHS.receiptReview, { projectId, shiftId, receiptId }), "POST", action),
+    mutationFn: (action: ReviewAction) => sendJson<ReviewResponse>(fillPath(SHIFT_PATHS.receiptReview, { projectId, shiftId, receiptId }), "POST", action, undefined, PERSON_CLICK),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.shift(projectId, shiftId) }),
   });
 };

@@ -26,8 +26,8 @@ export interface ActionDefinition {
   readonly personOnly?: boolean;
   /** A call must name the revision it was planned against, so one planned before the screen moved is refused. */
   readonly requiresRevision?: boolean;
-  /** The signal aborts when the person takes the call over while it runs; `onBehalf` says who stands behind the call, the person for their own click. */
-  readonly run: (args: Readonly<Record<string, unknown>>, signal: AbortSignal, onBehalf: OnBehalf) => unknown;
+  /** The signal aborts when the person takes the call over while it runs; `onBehalf` says who stands behind the call, the person for their own click. `byPerson` is true for that click alone, never for a call nobody is named for. */
+  readonly run: (args: Readonly<Record<string, unknown>>, signal: AbortSignal, onBehalf: OnBehalf, byPerson: boolean) => unknown;
 }
 
 /** What a receipt says of a refusal by the server: its code, its reason, and what a page words the reason from. */
@@ -400,7 +400,7 @@ export class ActionCatalog {
       const before = this.#revision;
       // A call taken over is answered by the take-over, never by the action's own late outcome.
       const onBehalf = this.#records.get(call.idempotencyKey)?.onBehalf ?? BY_PERSON;
-      const result: unknown = await Promise.race([action.run(call.args, controller.signal, onBehalf), stopped]);
+      const result: unknown = await Promise.race([action.run(call.args, controller.signal, onBehalf, call.byPerson === true), stopped]);
       // The screen catches up with the action before the receipt says where things are; an action
       // that changes nothing visible is answered when the time is up. The clock says when: a
       // browser slows the timers of a tab nobody sees, so a count of steps could take minutes.

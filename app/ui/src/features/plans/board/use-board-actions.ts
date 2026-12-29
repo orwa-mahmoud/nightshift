@@ -189,7 +189,7 @@ const usePlanActions = (board: BoardDetail | undefined, change: BoardChanger, st
     () => ({
       descriptor: { key: "board.approve", kind: write, ...on, description: "Approve the plan's revision now for launch. Approval launches nothing.", arguments: NO_ARGUMENTS },
       isAvailable: () => planRevision !== null,
-      run: () => change({ op: "approve", planRevision: needsPlan() }),
+      run: (_args, _signal, _onBehalf, byPerson) => change({ op: "approve", planRevision: needsPlan() }, byPerson),
     }),
     [change, planRevision],
   );
@@ -204,12 +204,11 @@ const usePlanActions = (board: BoardDetail | undefined, change: BoardChanger, st
         arguments: objectSchema({ seat: { type: "string", enum: enumOf(startValues), description: "`host` or `host/connection`, then `model <id>` and `effort <level>` when chosen." } }, ["seat"]),
       },
       isAvailable: () => board?.approved !== null && known,
-      run: (args, _signal, onBehalf) => {
+      run: (args, _signal, onBehalf, byPerson) => {
         const seat = startSeatOfChoice(textArgument(args.seat));
         if (seat.host === "") throw new Error("seat must name the agent the shift starts on");
         // A representative's dispatch names it, so the board weighs it against the delegations; the person's own needs none.
         const representative = onBehalf.representative;
-        // The person's own call stands behind no agent; an agent's is weighed against the delegations.
         return change(
           {
             op: "dispatch",
@@ -220,7 +219,7 @@ const usePlanActions = (board: BoardDetail | undefined, change: BoardChanger, st
             ...(seat.effort === undefined ? {} : { effort: seat.effort }),
             ...(representative === null ? {} : { representative }),
           },
-          onBehalf.agent === null,
+          byPerson,
         );
       },
     }),

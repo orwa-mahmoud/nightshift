@@ -304,7 +304,36 @@
     "ownHolds": "It has its own profile of this name.",
     "deleteBody": "The profile is removed. The templates it names stay.",
     "deleteReplaced": "Your version is removed, and the one that comes with Nightshift is used again.",
-    "deleteUsed": "Used by {{projects}}. No profile is chosen there afterwards."
+    "deleteUsed": "Used by {{projects}}. No profile is chosen there afterwards.",
+    "groups": {
+      "plan": "For the plan",
+      "shift": "For its shift"
+    },
+    "brainstorm": {
+      "edge-cases": "Edge cases",
+      "pre-mortem": "What could go wrong",
+      "ordering": "Order and risks",
+      "research": "Research",
+      "none": "None"
+    },
+    "evidence": {
+      "none": "None",
+      "lines": "Lines that say what shows the work",
+      "missing": "A missing file",
+      "asProject": "As the project has it",
+      "check": {
+        "off": "Is not checked",
+        "report": "Is only reported",
+        "block": "Keeps the item open"
+      }
+    },
+    "review": {
+      "none": "None",
+      "after": "After its evidence",
+      "without": "Without waiting for evidence",
+      "who": "Who reviews",
+      "anyone": "Asked while planning"
+    }
   },
   "project": {
     "title": "What a project's shifts start from",
@@ -317,5 +346,27 @@
     "label": "The agent a schedule runs on",
     "hint": "Used by a schedule that names no agent itself.",
     "first": "The first installed agent that can do it"
+  },
+  "signing": {
+    "label": "Sign what I do",
+    "hint": "Your signature then shows the team that it was you who decided. Your key is made here if you have none; there is nothing to type.",
+    "acts": {
+      "decisions": "Answers to decisions",
+      "plans": "Approvals of plans",
+      "starts": "Starts of a shift",
+      "reviews": "Reviews of receipts"
+    },
+    "made": "Your key is made, and you sign from now on.",
+    "code": "Your key's short code",
+    "compare": "A teammate can compare this code with you to be sure the key is yours.",
+    "key": "A key has two parts. The secret part stays on this computer. The public part goes into the project, so the team can check your signature.",
+    "offer": {
+      "title": "Sign what you do?",
+      "body": "The team now reads your records. With your signature they can check that a decision, an approval or a review is really yours. You can change this later in Settings.",
+      "yes": "Sign what I do",
+      "no": "No, thanks",
+      "done": "You sign what you do from now on. Settings says what is signed."
+    },
+    "refused": "Your key could not be made. Enter your name in Settings, then try again."
   }
 }

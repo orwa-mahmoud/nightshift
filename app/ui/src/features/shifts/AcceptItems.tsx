@@ -6,6 +6,7 @@ import { toggled } from "@core/lists";
 import { Button, Checkbox, Stack, Text } from "@mantine/core";
 import { sendJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
+import { PERSON_CLICK } from "@shared/delegation/api";
 import { enumOf, textListArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
@@ -107,7 +108,7 @@ export const AcceptItems = ({ projectId, shift }: Readonly<{ projectId: string; 
       run: async (args) => {
         const wanted = textListArgument(args.receiptIds, "receiptIds");
         try {
-          for (const receiptId of wanted) await sendJson<ReviewResponse>(fillPath(SHIFT_PATHS.receiptReview, { projectId, shiftId: shift.id, receiptId }), "POST", { action: "accept" });
+          for (const receiptId of wanted) await sendJson<ReviewResponse>(fillPath(SHIFT_PATHS.receiptReview, { projectId, shiftId: shift.id, receiptId }), "POST", { action: "accept" }, undefined, PERSON_CLICK);
         } finally {
           // What was accepted before a refusal stays accepted.
           await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.shift(projectId, shift.id) });

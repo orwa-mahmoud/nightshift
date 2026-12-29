@@ -3,6 +3,7 @@ import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
 import type { HealthWords } from "@contracts/health";
 import { checkConnection } from "./connection";
 import { sessionHeaders } from "./session";
+import { noteUnsigned } from "./unsigned";
 
 export const NETWORK_ERROR = "network";
 export type ApiErrorCode = ErrorCode | typeof NETWORK_ERROR;
@@ -114,6 +115,7 @@ export const sendJson = async <T>(
   const response = await send(path, init);
   const answer = await readBody(response, path);
   if (!response.ok) throw refusalOf(response, path, answer);
+  noteUnsigned(answer);
   return answer as T;
 };
 

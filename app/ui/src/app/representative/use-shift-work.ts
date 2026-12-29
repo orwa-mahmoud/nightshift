@@ -42,7 +42,7 @@ export const useShiftWork = (): void => {
         projectArgument: "projectId",
       },
       isAvailable: allowed,
-      run: async (args, _signal, onBehalf) => {
+      run: async (args, _signal, onBehalf, byPerson) => {
         const projectId = requiredTextArgument(args, "projectId");
         const planKey = requiredTextArgument(args, "planKey");
         const [{ plan }, options] = await Promise.all([readPlan(projectId, planKey), readStartOptions(projectId, planKey)]);
@@ -53,7 +53,7 @@ export const useShiftWork = (): void => {
         // Only a seat the call names is checked: the plan's own runs as the plan says it.
         const { seat, note } = host === "" ? { seat: own, note: null } : shiftSeat({ host, ...(model === "" ? {} : { model }) });
         if (seat.host === undefined || seat.host === "") throw new Error("neither the plan nor the project names an agent to start on; ask which one");
-        const result = await startPlan(projectId, planKey, { seat: { ...seat, host: seat.host }, branch: textArgument(args.branch) || null, branchInstruction: textArgument(args.branchInstruction), settings: null, trustFolder: args.trustFolder === true });
+        const result = await startPlan(projectId, planKey, { seat: { ...seat, host: seat.host }, branch: textArgument(args.branch) || null, branchInstruction: textArgument(args.branchInstruction), settings: null, trustFolder: args.trustFolder === true }, byPerson);
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.shifts(projectId) });
         const link = shiftPagePath(projectId, result.shiftId, false);
         await show(link, link, onBehalf);
