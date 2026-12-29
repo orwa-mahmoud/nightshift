@@ -605,7 +605,15 @@ mod tests {
 
     #[test]
     fn an_import_is_a_path_in_prose_and_never_code_or_a_name() {
-        let text = "Read @docs/more.md, and @~/own.md.\nAsk @someone. `@in/code.md`\n```\n@in/block.md\n```\n@AGENTS.md";
-        assert_eq!(imports(text), ["docs/more.md", "~/own.md", "AGENTS.md"]);
+        let text = [
+            "Read @docs/more.md, and @~/own.md.",
+            "Ask @someone. `@in/code.md`",
+            "```",
+            "@in/block.md",
+            "```",
+            "@AGENTS.md",
+        ]
+        .join("\n");
+        assert_eq!(imports(&text), ["docs/more.md", "~/own.md", "AGENTS.md"]);
     }
 }
