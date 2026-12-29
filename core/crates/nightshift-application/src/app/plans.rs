@@ -210,7 +210,7 @@ pub fn create(project: &Path, body: &Value) -> Result<Plan, PlansError> {
     let site = site(project)?;
     if crate::planning::plans::titled(&site, &name).is_some() {
         return Err(PlansError::Refused(Some(format!(
-            "a plan called {name} is waiting already; open that one, or give the new one another name"
+            "A plan called {name} is waiting already. Open that one, or give the new one another name."
         ))));
     }
     let mut args = base("plan-new", project);

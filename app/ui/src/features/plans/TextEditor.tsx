@@ -36,14 +36,16 @@ export const TextEditor = ({ projectId, planKey, heading, part, commands, taken 
   const [from, setFrom] = useState({ revision: part.revision, text: now });
   const [text, setText] = useState(now);
   const [name, setName] = useState(heading ?? "");
+  /** The heading is still being typed, and may go on past the name of another. */
+  const [isNaming, setNaming] = useState(false);
   const { setTyped, done, close, question } = useUnsaved(onClose);
   const saving = useActionClick(gates ? PLAN_ACTIONS.gates : PLAN_ACTIONS.section, done);
   const isNew = heading === null;
   const isEmpty = text.trim() === "";
   const isTyped = text !== from.text || (isNew && name.trim() !== "");
   useEffect(() => { setTyped(isTyped); }, [setTyped, isTyped]);
-  const changedSince = !isNew && !saving.pending && part.revision !== from.revision;
-  const called = [ITEMS_HEADING, ...taken].find((each) => isNew && each.toLowerCase() === name.trim().toLowerCase());
+  const changedSince = !isNew && !saving.underway && part.revision !== from.revision;
+  const called = [ITEMS_HEADING, ...taken].find((each) => isNew && !saving.underway && each.toLowerCase() === name.trim().toLowerCase());
   const textProblem = (): string | null => {
     if (gates) return text.includes(COMMAND_MARK) ? t("edit.commandMark", { mark: COMMAND_MARK }) : null;
     return OWN_HEADING.test(text) ? t("edit.ownHeading") : null;
@@ -68,7 +70,7 @@ export const TextEditor = ({ projectId, planKey, heading, part, commands, taken 
     >
       <Stack gap="sm" data-testid="plan-text-editor">
         {changedSince && <ChangedSince now={now} onTheirs={() => { startFromNow(); setText(now); }} onMine={startFromNow} />}
-        {isNew && <TextInput label={t("edit.heading")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} readOnly={saving.pending} error={called === undefined ? undefined : t("edit.headingTaken", { heading: called })} required autoFocus dir="auto" />}
+        {isNew && <TextInput label={t("edit.heading")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} readOnly={saving.pending} onFocus={() => { setNaming(true); }} onBlur={() => { setNaming(false); }} error={called === undefined || isNaming ? undefined : t("edit.headingTaken", { heading: called })} required autoFocus dir="auto" />}
         <Textarea
           label={gates ? t("edit.commands") : t("edit.text")}
           description={about()}

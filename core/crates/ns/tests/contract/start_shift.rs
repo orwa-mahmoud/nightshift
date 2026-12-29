@@ -452,7 +452,7 @@ fn a_plan_with_no_open_item_stays_where_it_waits() {
     f.file("plans/night-work/punch-list.md", empty);
     let text = start(&f);
     assert!(
-        text.contains("refuse plan Night Work has no open item"),
+        text.contains("refuse plan the plan Night Work has no open item"),
         "{text}"
     );
     assert_eq!(

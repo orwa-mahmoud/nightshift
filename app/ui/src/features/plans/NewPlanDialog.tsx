@@ -142,7 +142,7 @@ export const NewPlanDialog = ({ projectId, onClose, contracts, items, profiles =
   const [finding, setFinding] = useState(NOTHING_SOUGHT);
   const { profile, contract, itemTemplate, picks, missing, chooseProfile, chooseContract, chooseItemTemplate } = usePicks(contracts, items, profiles);
   const creating = useActionClick(PLAN_ACTIONS.create, (made) => { if (isRecord(made)) onCreated(String(made.planKey)); });
-  const taken = useNameTaken(projectId, name) && !creating.pending;
+  const taken = useNameTaken(projectId, name) && !creating.underway;
   const request = requestOf(finding, picks?.profile ?? null, skills);
   const begin: Readonly<Record<Way, { readonly ready: boolean; readonly go: () => void }>> = {
     agent: { ready: true, go: () => { onStart(picks, skills); } },

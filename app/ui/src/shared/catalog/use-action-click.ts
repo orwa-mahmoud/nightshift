@@ -22,5 +22,12 @@ export const useActionClick = (key: string, onDone: (result: unknown) => void = 
     if (sending.error !== null) return failureText(sending.error);
     return sending.data !== undefined && sending.data.status !== RECEIPT_STATUSES.executed ? problemOf(sending.data) : null;
   };
-  return { send: sending.mutate, pending: sending.isPending, sent: sending.variables, problem: problem() };
+  return {
+    send: sending.mutate,
+    pending: sending.isPending,
+    sent: sending.variables,
+    problem: problem(),
+    /** Sent and not refused: what the page shows may hold it already, while its form still closes. */
+    underway: sending.variables !== undefined && problem() === null,
+  };
 };

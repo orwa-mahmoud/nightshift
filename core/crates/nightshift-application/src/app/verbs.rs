@@ -4,7 +4,10 @@
 
 use crate::system::process::Command;
 use std::path::Path;
+use std::sync::LazyLock;
 use std::time::Duration;
+
+use regex::Regex;
 
 use super::plugin::{self, Installed, NoCopy, Runtime};
 use crate::dispatch::ARGS_ON_INPUT;
@@ -150,26 +153,45 @@ fn refusal_words(ran: &Ran) -> String {
         .join("\n")
 }
 
+/// `words` as a sentence of its own; `None` for no words.
+#[must_use]
+pub fn sentence(words: &str) -> Option<String> {
+    let mut letters = words.trim().trim_end_matches('.').chars();
+    letters
+        .next()
+        .map(|first| format!("{}{}.", first.to_uppercase(), letters.as_str()))
+}
+
+/// The option a repair names for who types the command, as in ` (--branch)`.
+static OPTION: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r" \(--[a-z-]+\)").expect("the pattern is a constant"));
+
 /// A refused verb's reason and repair as a person reads them, without the words that mark and sort
-/// each verdict; `None` when it printed no verdict. A repair that is only for who types the command
-/// is left out.
+/// each verdict; `None` when it printed no verdict. What is only for who types the command is left
+/// out: a repair of the command line, and the option another one names.
 #[must_use]
 pub fn reason(said: &str) -> Option<String> {
-    let after = |mark: &str| said.lines().find_map(|line| line.strip_prefix(mark));
-    let sentence = |words: &str| {
-        let mut letters = words.trim().trim_end_matches('.').chars();
-        letters
-            .next()
-            .map(|first| format!("{}{}.", first.to_uppercase(), letters.as_str()))
-    };
-    // A refusal opens with its topic, as in `refuse worker <why>`.
-    let why = after("refuse ")?.split_once(' ')?.1;
-    let repair = after("repair ").filter(|r| {
-        !crate::verbs::CLI_REPAIRS
-            .iter()
-            .any(|only| r.starts_with(only))
-    });
-    let parts = [sentence(why), repair.and_then(sentence)];
+    let mut lines = said.lines();
+    // A refusal opens with its topic, as in `refuse worker <why>`, and its own repair follows it:
+    // one before it is of a warning, and one after the next refusal is of that.
+    let why = lines
+        .find_map(|line| line.strip_prefix("refuse "))?
+        .split_once(' ')?
+        .1;
+    let repair = lines
+        .take_while(|line| !line.starts_with("refuse "))
+        .find_map(|line| line.strip_prefix("repair "))
+        .filter(|r| {
+            !crate::verbs::CLI_REPAIRS
+                .iter()
+                .any(|only| r.starts_with(only))
+        })
+        .map(|r| {
+            OPTION
+                .replace_all(r, "")
+                .replace("run this again", "try again")
+        });
+    let parts = [sentence(why), repair.as_deref().and_then(sentence)];
     Some(parts.into_iter().flatten().collect::<Vec<_>>().join(" "))
 }
 
@@ -270,7 +292,15 @@ mod tests {
         let said = "explain permissions A prompt could freeze the night.\nrefuse worker codex's own Nightshift copy cannot run a shift\nrepair update Nightshift in codex, then run this again\nrefuse preflight the run was not started\nrepair fix what the preflight named";
         assert_eq!(
             reason(said).as_deref(),
-            Some("Codex's own Nightshift copy cannot run a shift. Update Nightshift in codex, then run this again.")
+            Some("Codex's own Nightshift copy cannot run a shift. Update Nightshift in codex, then try again.")
+        );
+        let said = "warn recovery changes are not committed\nrepair commit them first\nrefuse worker the agent ended\nrefuse preflight the run was not started\nrepair fix it";
+        assert_eq!(reason(said).as_deref(), Some("The agent ended."));
+        let said =
+            "refuse branch it is taken\nrepair choose another (--branch), then run this again";
+        assert_eq!(
+            reason(said).as_deref(),
+            Some("It is taken. Choose another, then try again.")
         );
         assert_eq!(reason("thread panicked at src/lib.rs"), None);
         // What only a command line can do is not told in the app.

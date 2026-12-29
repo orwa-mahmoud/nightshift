@@ -211,6 +211,8 @@ describe("writing a plan on its page", () => {
     await userEvent.click(screen.getByRole("button", { name: "Add a section" }));
     const editor = within(screen.getByTestId("plan-text-editor"));
     await userEvent.type(await field("Heading"), "gates");
+    expect(editor.queryByText(/^The plan already has a section called/)).toBeNull();
+    await userEvent.tab();
     expect(editor.getByText(/^The plan already has a section called Gates\./)).toBeInTheDocument();
     await userEvent.type(await field("Heading"), " and checks");
     expect(editor.getByRole("button", { name: "Save" })).toBeDisabled();

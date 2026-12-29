@@ -96,7 +96,7 @@ fn connects(o: &mut Opts) -> Result<(), u8> {
     o.environment = crate::verbs::take_on(&o.host, &mut o.connection).map_err(|why| {
         crate::verbs::refuse(
             &format!("worker {why}"),
-            Some("name another connection with --host, then run this again"),
+            Some("choose another connection (--host), then run this again"),
         )
     })?;
     Ok(())
@@ -129,7 +129,7 @@ fn with_main(mut o: Opts) -> Result<(Opts, Option<ChosenAgent>), u8> {
         Some((_, _, Some(misread))) if !is_named => return Err(crate::verbs::refuse(
             &format!("plan {misread}"),
             Some(
-                "change that line of the plan, or name the agent with --host, then run this again",
+                "change that line of the plan, or choose the agent yourself (--host), then run this again",
             ),
         )),
         Some((own, placed, None)) if is_said(&placed) => (own, placed),

@@ -83,7 +83,7 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, onPick
   // Left as it is, the agent keeps its effort, which no picker value carries.
   const go = (trustFolder: boolean) => { onStart({ ...(hasBranches ? branchArguments(branch, data) : {}), settings, ...(asked === null ? {} : { seat: asked }), ...(trustFolder ? { trustFolder } : {}) }); };
   return (
-    <Dialog opened={opened} onClose={onClose} title={t("start.label")} radius="lg">
+    <Dialog opened={opened} onClose={onClose} title={t("start.label")} radius="lg" size="lg">
       <QueryState isPending={options.isPending} error={options.error} hasData={data !== undefined} onRetry={() => void options.refetch()} failureMessage={t("start.optionsFailed")}>
         {data !== undefined && (
           <Stack gap="sm" data-testid="start-dialog">

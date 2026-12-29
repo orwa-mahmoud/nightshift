@@ -1850,7 +1850,7 @@ fn a_plan_that_is_refused_is_offered_nothing() {
             "fresh-start-no-item",
             "plans/bank-file/punch-list.md",
             nothing_open.as_str(),
-            "refuse plan bank-file has no open item",
+            "refuse plan the plan bank-file has no open item",
         ),
         (
             "fresh-start-unreadable",
@@ -2424,14 +2424,14 @@ fn a_paused_shift_with_several_things_wrong_is_refused_for_the_first_the_start_m
         [
             "refuse branch this shift goes on on bank/import, not on bank/other: the owner named it \
              bank/import",
-            "repair run this again without --branch",
+            "repair run this again and name no branch (--branch)",
         ]
     );
     assert_eq!(
         refused(&[&settings[..], &end].concat()),
         [
-            "refuse settings shift bank-file already uses settings/mina.json",
-            "repair start it again without --settings, or file that shift with Archive first",
+            "refuse settings the shift bank-file already uses settings/mina.json",
+            "repair choose no settings (--settings), or file that shift with Archive first",
         ]
     );
     assert_eq!(
@@ -2468,7 +2468,7 @@ fn a_paused_shift_given_a_branch_it_cannot_take_is_refused_before_any_offer() {
             "ok shift bank-file",
             "refuse branch this shift goes on on bank/import, not on bank/other: the owner named it \
              bank/import",
-            "repair run this again without --branch",
+            "repair run this again and name no branch (--branch)",
         ]
     );
     let lines = stopped(&f, &on("bank/import"), IN_CLAUDE);
@@ -2488,8 +2488,8 @@ fn a_paused_shift_given_another_members_settings_is_refused_before_any_offer() {
         untouched(&f, &with("omar"), IN_CLAUDE, 1),
         [
             "ok shift bank-file",
-            "refuse settings shift bank-file already uses settings/mina.json",
-            "repair start it again without --settings, or file that shift with Archive first",
+            "refuse settings the shift bank-file already uses settings/mina.json",
+            "repair choose no settings (--settings), or file that shift with Archive first",
         ]
     );
     let lines = stopped(&f, &with("mina"), IN_CLAUDE);

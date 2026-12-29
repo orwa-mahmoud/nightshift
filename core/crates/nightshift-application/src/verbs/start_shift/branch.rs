@@ -81,7 +81,7 @@ pub(super) fn branch_in_place(r: &Run) -> Result<InPlace, u8> {
     let goes_on = |now: &str, why: &str| {
         crate::verbs::refuse(
             &format!("branch this shift goes on on {now}, not on {name}: {why}"),
-            Some("run this again without --branch"),
+            Some("run this again and name no branch (--branch)"),
         )
     };
     let own = checkouts::recorded(site).map_err(|why| branch_unkept(site, &why))?;
@@ -178,10 +178,10 @@ fn same_branch(r: &Run, branch_file: &Path, pid: &str) -> Result<(), u8> {
     };
     Err(crate::verbs::refuse(
         &format!(
-            "branch shift {} already works on {shown} (worker pid {pid})",
+            "branch the shift {} already works on {shown} (worker pid {pid})",
             r.name
         ),
-        Some("start it again without --branch, or stop that worker first"),
+        Some("name no branch (--branch), or stop that worker first"),
     ))
 }
 
@@ -193,10 +193,10 @@ pub(super) fn settings_in_place(r: &Run) -> Result<String, u8> {
     if names_others && !selected.is_empty() {
         return Err(crate::verbs::refuse(
             &format!(
-                "settings shift {} already uses settings/{selected}.json",
+                "settings the shift {} already uses settings/{selected}.json",
                 r.name
             ),
-            Some("start it again without --settings, or file that shift with Archive first"),
+            Some("choose no settings (--settings), or file that shift with Archive first"),
         ));
     }
     Ok(selected)

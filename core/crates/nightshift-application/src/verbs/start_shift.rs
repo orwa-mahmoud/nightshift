@@ -404,13 +404,13 @@ fn opening(o: &Opts) -> Result<Site, u8> {
         let problems = rules_check::member_problems(&site, &o.settings);
         if !problems.is_empty() {
             println!(
-                "refuse settings {} cannot be selected for this shift",
+                "refuse settings the settings {} cannot be selected for this shift",
                 o.settings
             );
             for p in problems {
                 println!("explain {p}");
             }
-            println!("repair name one that is there with --settings, or fix the file, then run this again");
+            println!("repair choose settings that are there (--settings), or fix the file, then run this again");
             return Err(1);
         }
     }
@@ -435,7 +435,10 @@ fn start(o: &Opts, agent: Option<&ChosenAgent>) -> Result<(), u8> {
     let site = opening(o)?;
     if o.shift.is_empty() && slug(&o.plan).is_empty() {
         return Err(super::refuse(
-            &format!("plan {} has no letters or digits to name it by", o.plan),
+            &format!(
+                "plan {} has no letters or digits to name it by",
+                o.plan
+            ),
             None,
         ));
     }

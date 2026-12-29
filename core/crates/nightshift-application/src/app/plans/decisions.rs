@@ -387,7 +387,7 @@ impl Reply {
             return Ok(());
         }
         Err(PlansError::Refused(Some(
-            "say where the correction goes: a plan, or the drafts".to_owned(),
+            "Say where the correction goes: a plan, or the drafts.".to_owned(),
         )))
     }
 

@@ -30,6 +30,7 @@ use nightshift_domain::worker_seats::Role;
 
 use super::council::{NsPlans, PlanFiles, PlanText, Written};
 use super::plans::{self, PlansError};
+use super::verbs;
 
 /// How many times an edit is made again on a plan that moved on while it was written.
 const TRIES: usize = 4;
@@ -391,7 +392,7 @@ fn agent_edit_of(
 fn refusal(why: Refused) -> PlansError {
     match why {
         Refused::NoItem => PlansError::NotFound,
-        Refused::Invalid(why) => PlansError::Refused(Some(why)),
+        Refused::Invalid(why) => PlansError::Refused(verbs::sentence(&why)),
     }
 }
 
@@ -422,9 +423,13 @@ fn repositories_edit(
         .unwrap_or_default();
     let is_new = |n: &&String| !known.contains(n) && !had.contains(n);
     if let Some(unknown) = names.iter().find(is_new) {
+        let choose = if known.is_empty() {
+            "none is chosen for it yet".to_owned()
+        } else {
+            format!("choose from {}", known.join(", "))
+        };
         return Err(PlansError::Refused(Some(format!(
-            "{unknown} is not one of the repositories chosen for this project: {}",
-            known.join(", ")
+            "This project works in no repository called {unknown}: {choose}."
         ))));
     }
     let part = plan_edit::item_written(now, &id);
@@ -765,7 +770,7 @@ pub fn edit(project: &Path, key: &str, body: &Value) -> Result<Edited, PlansErro
         });
     }
     Err(PlansError::Refused(Some(
-        "the plan keeps changing; try again in a moment".to_owned(),
+        "The plan keeps changing. Try again in a moment.".to_owned(),
     )))
 }
 

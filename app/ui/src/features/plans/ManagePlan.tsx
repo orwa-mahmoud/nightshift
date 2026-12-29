@@ -23,7 +23,7 @@ const NameDialog = ({ projectId, plan, op, onClose }: Readonly<{ projectId: stri
   const naming = useActionClick(op === "rename" ? PLAN_ACTIONS.rename : PLAN_ACTIONS.duplicate, useWhileShown(onClose));
   const wanted = name.trim();
   // The plan may keep its own name; its copy may not take it.
-  const taken = useNameTaken(projectId, wanted, op === "rename" ? plan.key : undefined) && !naming.pending;
+  const taken = useNameTaken(projectId, wanted, op === "rename" ? plan.key : undefined) && !naming.underway;
   const isSame = op === "rename" && wanted === plan.name;
   return (
     <Dialog opened onClose={onClose} title={t(`manage.${op}.title`)}>

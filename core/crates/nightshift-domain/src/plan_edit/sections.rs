@@ -61,7 +61,7 @@ pub(super) fn section(text: &str, name: &str, to: &str) -> Result<String, Refuse
         .any(|l| l.starts_with("## ") || l.starts_with("# "))
     {
         return Err(Refused::Invalid(
-            "a section's text holds no heading of its own level; write each section apart".into(),
+            "the text of a section cannot open another one with # or ##; add that as a section of its own".into(),
         ));
     }
     let mut all: Vec<String> = text.lines().map(str::to_owned).collect();

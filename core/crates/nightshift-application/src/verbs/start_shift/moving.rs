@@ -183,7 +183,7 @@ pub(super) fn begin(
     {
         return Err(crate::verbs::refuse(
             &format!(
-                "plan {} has no open item, so it stays where it waits",
+                "plan the plan {} has no open item, so it stays where it waits",
                 o.plan
             ),
             Some("add an item to the plan, then run this again"),
@@ -210,7 +210,10 @@ pub(super) fn begin(
     }
     if read().as_deref() != Some(snapshot.as_str()) {
         return Err(crate::verbs::refuse(
-            &format!("plan {} changed while Start read it; nothing moved", o.plan),
+            &format!(
+                "plan the plan {} changed while Start read it; nothing moved",
+                o.plan
+            ),
             Some("run this again to start the plan as it reads now"),
         ));
     }
@@ -310,7 +313,7 @@ fn settled(o: &Opts, w: &Waiting, list: &Path, dest: &Path, snapshot: &str) -> R
         let back = fs::rename(dest, &w.dir);
         return Err(crate::verbs::refuse(
             &format!(
-                "plan {} changed while it moved; {}",
+                "plan the plan {} changed while it moved; {}",
                 o.plan,
                 if back.is_ok() {
                     "it is back where it waits"
