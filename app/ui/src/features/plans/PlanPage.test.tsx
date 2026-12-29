@@ -51,7 +51,7 @@ const EDITS = "/api/projects/p1/plans/alpha/edits";
 /** The plan's first item with its agents open to change. */
 const openItem = async (): Promise<HTMLElement> => {
   const item = await screen.findByTestId("plan-item");
-  await userEvent.click(within(item).getByRole("button", { name: /^Change: who works on/ }));
+  await userEvent.click(within(item).getByRole("button", { name: /^Change who works:/ }));
   return item;
 };
 

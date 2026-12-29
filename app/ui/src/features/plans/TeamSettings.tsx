@@ -6,6 +6,7 @@ import { useActionClick } from "@shared/catalog/use-action-click";
 import { useListFocus } from "@shared/hooks/use-list-focus";
 import { StateView } from "@shared/ui/StateView";
 import { useClearButton } from "@shared/ui/use-clear-button";
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { PLAN_ACTIONS } from "./action-keys";
 import { AddAgent } from "./assignments/AddAgent";
@@ -15,6 +16,7 @@ import { Fallbacks, numbered } from "./assignments/Fallbacks";
 import { useLine } from "./assignments/use-line";
 import { useTakeOut } from "./assignments/use-take-out";
 import { Count, SettingRow } from "./SettingRow";
+import { TEAM_PARTS, type TeamAsk, type TeamPart } from "./team-parts";
 
 const [FROM_PLAN, , BUILT_IN] = SHIFT_CHOICE_SOURCES;
 const HELP = { none: "none", some: "some" } as const;
@@ -32,7 +34,7 @@ const helpChosen = (builders: PlanBuilders | null): (typeof HELP)[keyof typeof H
  * are, and who builds, reviews and takes over every item that names nobody. Each is written on
  * the plan as it is chosen.
  */
-export const TeamSettings = () => {
+export const TeamSettings = ({ asked }: Readonly<{ /** The part a click elsewhere asked to see. */ asked: TeamAsk | null }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { projectId, plan, choices } = usePlanInHand();
   const atOnce = useActionClick(PLAN_ACTIONS.atOnce);
@@ -42,6 +44,14 @@ export const TeamSettings = () => {
   const { list, askFocus } = useListFocus(pending);
   const clearBuilders = useClearButton({ "aria-label": t("team.builders.label") });
   const { builders } = plan.team;
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (asked === null) return;
+    const part = root.current?.querySelector<HTMLElement>(`[data-part="${asked.part}"]`);
+    part?.scrollIntoView({ block: "center" });
+    part?.focus({ preventScroll: true });
+  }, [asked]);
+  const askOf = (part: TeamPart) => (asked?.part === part ? { openAsk: asked.ask } : {});
   const help = helpChosen(builders);
   /** What the field shows: what the plan says, also after a choice that was let go or not written. */
   const helpWords = help === null ? "" : t(`team.builders.${help}`);
@@ -67,28 +77,30 @@ export const TeamSettings = () => {
   const busy = atOnce.pending || counting.pending || pending;
   const failed = atOnce.problem ?? counting.problem ?? committing.problem ?? problem;
   return (
-    <Stack gap="md" data-testid="team-settings">
-      <Stack gap={4}>
-        <AssignmentRow line={{ place: PLAN_PLACES.coordinator }} />
+    <Stack gap="md" ref={root} data-testid="team-settings">
+      <Stack gap={4} tabIndex={-1} data-part={TEAM_PARTS.coordinator}>
+        <AssignmentRow line={{ place: PLAN_PLACES.coordinator }} {...askOf(TEAM_PARTS.coordinator)} />
         <Text size="xs" c="dimmed">{t(plan.team.coordinator === null ? "team.main.says.none" : "team.main.says.some")}</Text>
       </Stack>
-      <SettingRow label={t("team.builders.label")} choice={{ value: builders, source: builders === null ? BUILT_IN : FROM_PLAN }} says={buildersSay()}>
-        <Select
-          aria-label={t("team.builders.label")}
-          size="xs"
-          w={280}
-          data={[{ value: HELP.none, label: t("team.builders.none") }, { value: HELP.some, label: t("team.builders.some") }]}
-          value={help}
-          searchValue={helpWords}
-          placeholder={t("team.builders.contract")}
-          onChange={pickHelp}
-          clearable
-          clearButtonProps={clearBuilders}
-          allowDeselect={false}
-          disabled={busy}
-        />
-        {builders !== null && builders.atOnce > 0 && <Count label={t("team.builders.count")} value={builders.atOnce} unit={t("team.builders.atOnce")} saving={busy} onSave={setAtOnce} />}
-      </SettingRow>
+      <div tabIndex={-1} data-part={TEAM_PARTS.builders}>
+        <SettingRow label={t("team.builders.label")} choice={{ value: builders, source: builders === null ? BUILT_IN : FROM_PLAN }} says={buildersSay()}>
+          <Select
+            aria-label={t("team.builders.label")}
+            size="xs"
+            w={280}
+            data={[{ value: HELP.none, label: t("team.builders.none") }, { value: HELP.some, label: t("team.builders.some") }]}
+            value={help}
+            searchValue={helpWords}
+            placeholder={t("team.builders.contract")}
+            onChange={pickHelp}
+            clearable
+            clearButtonProps={clearBuilders}
+            allowDeselect={false}
+            disabled={busy}
+          />
+          {builders !== null && builders.atOnce > 0 && <Count label={t("team.builders.count")} value={builders.atOnce} unit={t("team.builders.atOnce")} saving={busy} onSave={setAtOnce} />}
+        </SettingRow>
+      </div>
       {builders !== null && builders.atOnce > 0 && (
         <Stack gap="xs" ref={list} tabIndex={-1} role="group" aria-label={t("team.models.label")} data-testid="builder-seats">
           <Text size="sm" fw={500}>{t("team.models.label")}</Text>
@@ -118,7 +130,10 @@ export const TeamSettings = () => {
         <Text size="sm" fw={500}>{t("team.every.label")}</Text>
         <Text size="xs" c="dimmed">{t("team.every.hint")}</Text>
         <AssignmentRow line={{ place: PLAN_PLACES.builder, item: null }} />
-        <AssignmentRow line={{ place: PLAN_PLACES.reviewer, item: null }} offersNobody />
+        <Stack gap={4} tabIndex={-1} data-part={TEAM_PARTS.review}>
+          <AssignmentRow line={{ place: PLAN_PLACES.reviewer, item: null }} offersNobody {...askOf(TEAM_PARTS.review)} />
+          <Text size="xs" c="dimmed">{t("team.review.says")}</Text>
+        </Stack>
         <Text size="sm" c="dimmed">{t("fallback")}</Text>
         <Fallbacks item={null} entries={plan.roles.fallback} />
       </Stack>

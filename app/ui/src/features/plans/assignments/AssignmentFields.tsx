@@ -100,7 +100,7 @@ const SkillSwitches = ({ shown, name, disabled, onSwitch }: Readonly<{ shown: re
  * it has here. What is left out is shown as it will be, and nothing chosen here changes the
  * character itself or another assignment.
  */
-export const AssignmentFields = ({ projectId, name, said, wider, agent, choices, offersNobody = false, needsAgent = false, disabled, onChange }: Readonly<{
+export const AssignmentFields = ({ projectId, name, said, wider, agent, unset, choices, offersNobody = false, needsAgent = false, disabled, onChange }: Readonly<{
   projectId: string;
   /** What the fields are named by for a screen reader, such as "Judge 2". */
   name: string;
@@ -108,6 +108,8 @@ export const AssignmentFields = ({ projectId, name, said, wider, agent, choices,
   /** The lines that speak for this one where it is silent, the nearest first. */
   wider: SaidLines;
   agent: PlanAgent | undefined;
+  /** What stands where this line names no agent. */
+  unset: string;
   choices: readonly ModelChoice[];
   /** Also offers that nobody works here: a review. */
   offersNobody?: boolean;
@@ -161,7 +163,7 @@ export const AssignmentFields = ({ projectId, name, said, wider, agent, choices,
   return (
     <Stack gap="xs" data-testid="assignment-fields">
       <SimpleGrid cols={{ base: 1, sm: plain ? 2 : 3 }} spacing="sm" verticalSpacing="xs">
-        <SeatSelect size="xs" label={t("agents.fields.model")} aria-label={t("agents.fields.modelOf", { name })} placeholder={words.inherited(agent)} choices={choices} lines={modelLines} value={nobody ? REVIEW_CHOICES.none : choice} onChange={(value) => { modelPicked(value, own, keepEffort, onChange); }} clearable={!needsAgent} disabled={disabled} />
+        <SeatSelect size="xs" label={t("agents.fields.model")} aria-label={t("agents.fields.modelOf", { name })} placeholder={unset} choices={choices} lines={modelLines} value={nobody ? REVIEW_CHOICES.none : choice} onChange={(value) => { modelPicked(value, own, keepEffort, onChange); }} clearable={!needsAgent} disabled={disabled} />
         {!nobody && (
           <EffortField
             size="xs"

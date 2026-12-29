@@ -40,7 +40,7 @@ const start = () => {
 /** The fields of one agent of the item, open. */
 const fieldsOf = async (name: string): Promise<HTMLElement> => {
   const card = await screen.findByTestId("plan-item");
-  await userEvent.click(within(card).getByRole("button", { name: /^Change: who works on/ }));
+  await userEvent.click(within(card).getByRole("button", { name: /^Change who works:/ }));
   const row = within(card).getByRole("group", { name });
   await userEvent.click(within(row).getByRole("button", { name: `Change: ${name}` }));
   return row;
@@ -175,13 +175,29 @@ describe("who works on an item of a plan", () => {
     plan = { ...plan, items: [item({ competition: competitionOf() })] };
     start();
     const card = await screen.findByTestId("plan-item");
-    await userEvent.click(within(card).getByRole("button", { name: /^Change: who works on/ }));
+    await userEvent.click(within(card).getByRole("button", { name: /^Change who works:/ }));
     const judges = within(card).getByTestId("judges");
-    await userEvent.click(within(judges).getByRole("combobox", { name: "How the winner is chosen" }));
-    expect(await screen.findByRole("option", { name: "Majority vote" })).toHaveAttribute("data-combobox-disabled", "true");
-    await userEvent.keyboard("{Escape}");
+    expect(within(judges).getByRole("radio", { name: "Majority vote" })).toBeDisabled();
     await choose(judges, "Add a Judge", "codex · gpt-5");
     await waitFor(() => { expect(written()).toEqual([{ op: "agent", item: "r1ad", at: "judge", to: { host: "codex", model: "gpt-5" } }]); });
+  });
+
+  it("makes an item a competition from the item itself, and shows its Judges and how they decide", async () => {
+    start();
+    const card = await screen.findByTestId("plan-item");
+    await userEvent.click(within(card).getByRole("button", { name: /^Let several Builders compete/ }));
+    await waitFor(() => { expect(written()).toEqual([{ op: "competition", item: "r1ad", count: 2 }]); });
+    expect(within(card).getByTestId("competition")).toBeVisible();
+  });
+
+  it("goes from the team above the items to where every item's Reviewer is chosen", async () => {
+    start();
+    const review = within(await screen.findByTestId("plan-team")).getByRole("group", { name: "Review of every item" });
+    expect(review).toHaveTextContent("Nobody");
+    await userEvent.click(within(review).getByRole("button", { name: /^Change/ }));
+    const team = await screen.findByTestId("team-settings");
+    await choose(team, "Agent and model of Reviewer", "codex · gpt-5");
+    await waitFor(() => { expect(written()).toEqual([{ op: "agent", at: "reviewer", was: null, to: { host: "codex", model: "gpt-5" } }]); });
   });
 
   it("asks before a competition that ends takes the agents it names out of the plan", async () => {
@@ -189,8 +205,8 @@ describe("who works on an item of a plan", () => {
     plan = { ...plan, items: [item({ competition: competitionOf({ judge, candidates: [{ host: "claude" }, null] }) })] };
     start();
     const card = await screen.findByTestId("plan-item");
-    await userEvent.click(within(card).getByRole("button", { name: /^Change: who works on/ }));
-    await choose(card, "How it is built", "Once");
+    await userEvent.click(within(card).getByRole("button", { name: /^Change who works:/ }));
+    await userEvent.click(within(card).getByRole("radio", { name: "One Builder" }));
     const asked = await screen.findByRole("dialog", { name: "Take named agents out of the plan?" });
     expect(asked).toHaveTextContent(/Builder of candidate 1: .* and Judge 1: /);
     expect(posts).toEqual([]);
@@ -205,7 +221,7 @@ describe("who works on an item of a plan", () => {
     const second = await fieldsOf("Judge 2");
     await choose(second, "Character of Judge 2", "Ada");
     const judges = screen.getByTestId("judges");
-    await choose(judges, "How the winner is chosen", "Ranked voting");
+    await userEvent.click(within(judges).getByRole("radio", { name: "Ranked voting" }));
     const candidate = screen.getByRole("group", { name: "Builder of candidate 2" });
     await userEvent.click(within(candidate).getByRole("button", { name: /^Change/ }));
     await choose(candidate, "Agent and model of Builder of candidate 2", "codex · gpt-5");

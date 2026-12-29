@@ -133,7 +133,7 @@ describe("a plan's view", () => {
     expect(before.map((card) => card.getAttribute("data-item"))).toEqual(["aa11", "", "cc33", ""]);
     expect(shown.map(([, done]) => done)).toEqual([true, false, false, false]);
     const noReview = async (card: HTMLElement) => {
-      await userEvent.click(within(card).getByRole("button", { name: /^Change: who works on/ }));
+      await userEvent.click(within(card).getByRole("button", { name: /^Change who works:/ }));
       await userEvent.click(within(card).getByRole("button", { name: "Change: Reviewer" }));
       await userEvent.click(within(card).getByRole("combobox", { name: "Agent and model of Reviewer" }));
       await userEvent.click(await screen.findByRole("option", { name: "No review" }));

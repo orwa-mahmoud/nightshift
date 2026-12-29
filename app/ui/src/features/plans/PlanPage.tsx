@@ -41,7 +41,9 @@ import { useSetDefaultAction } from "./use-default-seat";
 import { usePlanChoices } from "./use-plan-choices";
 import { usePlanStart } from "./use-plan-start";
 import { StartedUnwatched } from "./StartedUnwatched";
+import type { TeamAsk, TeamPart } from "./team-parts";
 import { WhoWorks } from "./WhoWorks";
+import { PlanTeam } from "./PlanTeam";
 
 /** What stands in the way of who the plan names, above everything else it says; nothing when nothing does. */
 const ProblemsSection = ({ misread, onPick }: Readonly<{ misread: readonly MisreadLine[]; onPick: (place: ProblemPlace) => void }>) => {
@@ -100,12 +102,17 @@ const OnePlan = () => {
   useSetDefaultAction(projectId, defaultSeats);
   /** What a click on the list of what is missing opens: an item's part, or the gates. */
   const [picked, setPicked] = useState<Picked | null>(null);
+  const [teamAsk, setTeamAsk] = useState<TeamAsk | null>(null);
   const [editingGates, setEditingGates] = useState(false);
   const [view, show] = useViewParam<View>("part", Object.values(VIEWS));
   const pick = (place: PlanPart) => {
     show("gates" in place ? VIEWS.settings : VIEWS.items);
     if ("gates" in place) setEditingGates(true);
     else setPicked((before) => ({ place, ask: (before?.ask ?? 0) + 1 }));
+  };
+  const pickTeam = (part: TeamPart) => {
+    show(VIEWS.team);
+    setTeamAsk((before) => ({ part, ask: (before?.ask ?? 0) + 1 }));
   };
   /** Shows where a problem is settled: on its item, or with who works the whole plan. */
   const pickLine = (line: ProblemPlace) => {
@@ -176,13 +183,14 @@ const OnePlan = () => {
           <ProblemsSection misread={assigned.data?.misread ?? []} onPick={pickLine} />
           <ViewSwitch label={plan.data.plan.name} value={view} onChange={show} options={Object.values(VIEWS).map((value) => ({ value, label: t(`views.${value}`), icon: VIEW_ICONS[value] }))} />
           <Part shown={view === VIEWS.items}>
+            <PlanTeam onChange={pickTeam} />
             <PlanItems picked={picked} suggestions={work.data?.work.suggestions ?? NO_SUGGESTIONS} />
             <PlanLacks projectId={projectId} plan={plan.data.plan} onPick={pick} />
           </Part>
           <Part shown={view === VIEWS.team}>
             <Section title={t("team.label")}>
               <QueryState isPending={work.isPending} error={work.error} hasData={work.data !== undefined} onRetry={() => void work.refetch()}>
-                {work.data !== undefined && <WhoWorks projectId={projectId} plan={plan.data.plan} work={work.data.work} />}
+                {work.data !== undefined && <WhoWorks projectId={projectId} plan={plan.data.plan} work={work.data.work} asked={teamAsk} />}
               </QueryState>
             </Section>
             <Section title={t("defaults.label")}>

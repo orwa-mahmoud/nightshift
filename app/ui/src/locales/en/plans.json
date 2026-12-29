@@ -701,7 +701,8 @@
         "contract": "The Coordinator works alone, unless the contract allows Builders.",
         "none": "The Coordinator works every item itself.",
         "some": "The Coordinator works too. Builders beside it at the same time, at most: {{number}}."
-      }
+      },
+      "upTo": "Up to {{number}} at once"
     },
     "models": {
       "label": "Who the Builders are",
@@ -722,6 +723,11 @@
         "builders": "Each Builder commits on its own branch as it works.",
         "coordinator": "Builders leave their edits. The Coordinator reviews them and commits them on the same branches."
       }
+    },
+    "summary": "Who works on this plan",
+    "review": {
+      "label": "Review of every item",
+      "says": "A Reviewer reads each finished item before it counts as done. Without one, no other agent reads it."
     }
   },
   "order": {
@@ -850,12 +856,15 @@
     "troubled": "Something is in the way before a start",
     "fallbackWhen": "They take over, in this order, when the Builder gets stuck, fails or runs out of usage.",
     "noCharacters": "You have no characters yet. Make one on the Characters page.",
-    "charactersUnread": "Your characters could not be read. Try again in a moment."
+    "charactersUnread": "Your characters could not be read. Try again in a moment.",
+    "change": "Change who works",
+    "nobodyReviews": "Nobody",
+    "noOne": "No one in particular"
   },
   "competition": {
     "label": "How it is built",
-    "once": "Once",
-    "compared": "As a competition",
+    "once": "One Builder",
+    "compared": "Several compete",
     "onceSays": "One Builder makes it.",
     "comparedSays": "Several Builders each make a candidate, and the best one is taken.",
     "count": "How many candidates",
@@ -875,13 +884,16 @@
     "strategy": {
       "label": "How the winner is chosen",
       "coordinator": {
-        "name": "Coordinator decides"
+        "name": "Coordinator decides",
+        "says": "It compares the candidates and picks one. Judges only recommend."
       },
       "majority": {
-        "name": "Majority vote"
+        "name": "Majority vote",
+        "says": "Each Judge picks one candidate. More than half of the Judges must agree."
       },
       "ranked": {
-        "name": "Ranked voting"
+        "name": "Ranked voting",
+        "says": "Each Judge puts the candidates in order. The weakest drops out until one has more than half."
       }
     },
     "votesNeedJudges": "A vote needs a Judge.",
@@ -926,7 +938,8 @@
         "coordinator": "When the vote finds no winner, as in a {{half}}–{{half}} tie, the Coordinator compares the evidence and decides.",
         "person": "When the vote finds no winner, as in a {{half}}–{{half}} tie, the Coordinator compares the evidence and recommends one to you."
       }
-    }
+    },
+    "compete": "Let several Builders compete"
   },
   "repositories": {
     "label": "Works in",
