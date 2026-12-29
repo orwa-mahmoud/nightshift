@@ -760,16 +760,9 @@ pub fn handoff(markdown: &str, limit: Option<usize>) -> Option<String> {
         .into_iter()
         .filter_map(|e| match e {
             Entry::Message {
-                person,
-                host,
-                at,
-                text,
+                person, at, text, ..
             } => {
-                let who = if person {
-                    "The person".to_owned()
-                } else {
-                    host.map_or_else(|| "The agent".to_owned(), |h| format!("The agent ({h})"))
-                };
+                let who = if person { "The person" } else { "The agent" };
                 Some(format!("{who} at {at}:\n{text}"))
             }
             Entry::Note { .. } => None,
@@ -968,9 +961,7 @@ mod tests {
                 },
             ]
         );
-        assert!(handoff(&md, None)
-            .unwrap()
-            .contains("The agent (claude) at"));
+        assert!(handoff(&md, None).unwrap().contains("The agent at"));
         assert_eq!(handoff("# empty\n", None), None);
         // A limit keeps the newest of what was said; none hands all of it.
         let all = handoff(&md, None).unwrap();

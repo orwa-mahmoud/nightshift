@@ -118,7 +118,7 @@
       "effortInModel": "由模型决定",
       "label": "名称",
       "labelOf": "{{name}}的名称",
-      "labelPlaceholder": "其模型的名称",
+      "labelPlaceholder": "中性名称",
       "groups": "分组",
       "groupsOf": "{{name}} 的分组",
       "context": "它读取其他人的哪些内容",

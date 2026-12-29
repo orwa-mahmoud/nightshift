@@ -118,7 +118,7 @@
       "effortInModel": "モデルに含まれる設定",
       "label": "名前",
       "labelOf": "{{name}}の名前",
-      "labelPlaceholder": "モデルの名前",
+      "labelPlaceholder": "中立的な名前",
       "groups": "グループ",
       "groupsOf": "{{name}} のグループ",
       "context": "ほかの参加者から読む内容",

@@ -83,8 +83,9 @@ tells you what it found.
 ## Ask several models about a plan
 
 On a plan's page, **Plan together → Start a council** puts the same question to several agents. Pick an agent and
-a model for each participant, and give each a name, a character or a group if you like. Every participant has its
-own conversation, which you can open.
+a model for each participant, and give each a name, a character or a group if you like. They know each other by those names
+alone, `Participant 1` where you give none; only you see which agent and model is behind each. Every participant
+has its own conversation, which you can open.
 
 They first answer alone, so nobody follows the first voice. Then each reads what the others said and keeps or
 changes its answer. **How the council works** sets how long they discuss, whether they answer together or in turn,

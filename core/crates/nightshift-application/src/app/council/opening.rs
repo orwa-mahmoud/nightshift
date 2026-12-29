@@ -10,6 +10,21 @@ use serde_json::Value;
 
 use super::{Council, CouncilError, Councils, Live, Member};
 
+/// What a participant nobody named is called, with its number.
+pub(super) const UNNAMED: &str = "Participant";
+
+/// `base` with the first number from `from` on that makes a name still free.
+pub(super) fn numbered(base: &str, from: usize, free: impl Fn(&str) -> bool) -> String {
+    let mut n = from;
+    loop {
+        let label = format!("{base} {n}");
+        if free(&label) {
+            return label;
+        }
+        n += 1;
+    }
+}
+
 /// Checks that `label` is not empty and that no member but `participant` is called it.
 pub(super) fn label_free(
     members: &[Member],

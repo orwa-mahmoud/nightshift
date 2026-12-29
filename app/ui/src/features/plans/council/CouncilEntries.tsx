@@ -4,6 +4,8 @@ import { COUNCIL_ACTIONS, COUNCIL_ENTRY_KINDS } from "@contracts/council";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Button, Group, Paper, Spoiler, Stack, Text, Textarea } from "@mantine/core";
 import { HostMark } from "@shared/agents/HostMark";
+import { seatFrom } from "@shared/agents/seat-from";
+import { useSeatName } from "@shared/agents/use-seat-name";
 import { useFormat } from "@shared/format";
 import { Blocks } from "@shared/markdown/Blocks";
 import { parseBlocks } from "@shared/markdown/parse";
@@ -91,11 +93,17 @@ interface Shown {
 const EntryCard = ({ projectId, entry, participants }: Readonly<Shown & { entry: CouncilEntry }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const format = useFormat();
+  const seatName = useSeatName(projectId);
   const name = (id: string) => nameIn(participants, id);
   const by = (id: string) => (isParticipant(participants, id) ? name(id) : t("council.entries.owner"));
   const mark = (id: string) => {
     const host = participants.find((participant) => participant.id === id)?.seat.host;
     return host === undefined ? null : <HostMark host={host} size={16} />;
+  };
+  /** The agent and model behind a participant, which only the owner is shown. */
+  const runsOn = (id: string) => {
+    const seat = participants.find((participant) => participant.id === id)?.seat;
+    return seat === undefined ? null : <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>{seatName(seatFrom(seat))}</Text>;
   };
   const card = (heading: ReactNode, body: ReactNode = null, tone: { color?: string; flag?: string } = {}) => (
     <Paper p="sm" radius="md" className={surfaces.solid} data-testid="council-entry" data-kind={entry.kind} {...(tone.flag === undefined ? {} : { "data-flag": tone.flag })}>
@@ -136,7 +144,10 @@ const EntryCard = ({ projectId, entry, participants }: Readonly<Shown & { entry:
           </Group>
           {position !== null && <Badge size="xs" variant="light" color={entry.changed === true ? "orange" : "gray"}>{position}</Badge>}
         </Group>,
-        <Folding text={entry.text} />,
+        <>
+          {runsOn(entry.participant)}
+          <Folding text={entry.text} />
+        </>,
       );
     }
     case COUNCIL_ENTRY_KINDS.unanswered: {
@@ -155,7 +166,7 @@ const EntryCard = ({ projectId, entry, participants }: Readonly<Shown & { entry:
         ? card(t("council.entries.editRefused", { participant: name(entry.participant) }), <Text size="sm">{t("council.entries.editRefusedHint")}</Text>, { color: "red", flag: "stale" })
         : card(t("council.entries.edited", { participant: name(entry.participant) }));
     case COUNCIL_ENTRY_KINDS.verified:
-      return card(t("council.entries.verified", { participant: name(entry.participant) }), <Folding text={entry.text} />);
+      return card(t("council.entries.verified", { participant: name(entry.participant) }), <>{runsOn(entry.participant)}<Folding text={entry.text} /></>);
     case COUNCIL_ENTRY_KINDS.decided:
       return card(t("council.entries.decided", { by: by(entry.by), question: entry.question }), <Said text={entry.text} />, { color: "teal" });
     case COUNCIL_ENTRY_KINDS.stopped:

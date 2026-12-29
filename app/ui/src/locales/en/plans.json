@@ -118,7 +118,7 @@
       "effortInModel": "Set in the model",
       "label": "Name",
       "labelOf": "Name of {{name}}",
-      "labelPlaceholder": "Its model's name",
+      "labelPlaceholder": "A neutral name",
       "groups": "Groups",
       "groupsOf": "Groups of {{name}}",
       "context": "What it reads from the others",

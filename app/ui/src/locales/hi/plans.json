@@ -118,7 +118,7 @@
       "effortInModel": "मॉडल में ही तय",
       "label": "नाम",
       "labelOf": "{{name}} का नाम",
-      "labelPlaceholder": "इसके मॉडल का नाम",
+      "labelPlaceholder": "एक तटस्थ नाम",
       "groups": "समूह",
       "groupsOf": "{{name}} के समूह",
       "context": "यह दूसरों का क्या पढ़ता है",

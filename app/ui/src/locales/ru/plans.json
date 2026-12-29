@@ -118,7 +118,7 @@
       "effortInModel": "Задано в модели",
       "label": "Имя",
       "labelOf": "Имя: {{name}}",
-      "labelPlaceholder": "Название её модели",
+      "labelPlaceholder": "Нейтральное имя",
       "groups": "Группы",
       "groupsOf": "Группы: {{name}}",
       "context": "Что он читает у других",

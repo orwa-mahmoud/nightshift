@@ -118,7 +118,7 @@
       "effortInModel": "محدد في النموذج",
       "label": "الاسم",
       "labelOf": "اسم {{name}}",
-      "labelPlaceholder": "اسم نموذجه",
+      "labelPlaceholder": "اسم محايد",
       "groups": "المجموعات",
       "groupsOf": "مجموعات {{name}}",
       "context": "ما يقرؤه من الآخرين",

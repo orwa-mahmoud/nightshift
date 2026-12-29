@@ -27,6 +27,7 @@ use nightshift_domain::council::{
 };
 use nightshift_domain::line_ends::one_line;
 pub use opening::Joining;
+use opening::{numbered, UNNAMED};
 pub use plan_files::{NsPlans, PlanFiles, PlanText, Written};
 use serde_json::{json, Map, Value};
 
@@ -499,23 +500,15 @@ impl Councils {
             .label
             .clone()
             .filter(|l| !l.trim().is_empty())
-            .or_else(|| character.as_ref().map(|b| b.name.clone()))
-            .unwrap_or_else(|| {
-                let host = crate::host_registry::title(&joining.seat.host);
-                joining.seat.model.as_ref().map_or(host.clone(), |m| {
-                    format!(
-                        "{host} {}",
-                        super::agents::model_name(&joining.seat.host, m)
-                    )
-                })
-            });
-        // Two participants never answer to the same name.
-        let mut label = base.clone();
-        let mut n = 2;
-        while taken.iter().any(|m| m.p.label.eq_ignore_ascii_case(&label)) {
-            label = format!("{base} {n}");
-            n += 1;
-        }
+            .or_else(|| character.as_ref().map(|b| b.name.clone()));
+        let free = |label: &str| !taken.iter().any(|m| m.p.label.eq_ignore_ascii_case(label));
+        // Two participants never answer to the same name. One nobody named goes by its place, since
+        // the participants know each other by these names and are not told who runs on what.
+        let label = match base {
+            Some(base) if free(&base) => base,
+            Some(base) => numbered(&base, 2, free),
+            None => numbered(UNNAMED, taken.len() + 1, free),
+        };
         self.name_conversation(&session.id, plan, &label)?;
         Ok(Member {
             p: Participant {
