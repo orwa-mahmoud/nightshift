@@ -1,6 +1,5 @@
 //! Carrying what a shift leaves open to the project when the shift is filed: each unanswered
-//! decision to the project's inbox, each unfinished item to a draft of its own, each open snag to
-//! the project's snag log.
+//! decision and each open snag to the project's inbox, each unfinished item to a draft of its own.
 //!
 //! One transfer is one record: written at its destination under an identity of its own, read back,
 //! and only then replaced by a reference where it was. A transfer cut short between the two finds
@@ -8,19 +7,18 @@
 //! changed only while it reads as it did, so what is written to it meanwhile stays in it and is
 //! carried by the next pass.
 
-mod open_decisions;
+mod open_files;
 mod open_items;
-mod open_snags;
 
 use crate::project::paths::file_name;
 use crate::system::fs;
 use crate::system::fs::OnDisk as _;
-use std::collections::BTreeSet;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::carry;
-use nightshift_domain::carry::{Block, Kind, Move, Snag};
+use nightshift_domain::carry::{Block, Kind, Move};
+use open_files::{DECISIONS, SNAGS};
 use open_items::titled;
 pub use open_items::{asked_in, drafts_made};
 
@@ -30,7 +28,7 @@ use crate::filing::shift_folder::tail;
 use crate::project::site::Site;
 use crate::project::state_dir::is_plain_file;
 use crate::record::revise::{revise, Attempt, Revised};
-use crate::shift::shift_page::REVIEW_DISPOSITIONS;
+use crate::record::snags;
 use crate::system::write;
 
 /// A record, or a part of the shift's folder, that could not be filed: what it is and why.
@@ -160,12 +158,6 @@ fn text_of(path: Option<&Path>) -> Result<String, Unfiled> {
     })
 }
 
-/// A snag's copy, and why it could not be brought up to date when it could not.
-struct Ready {
-    snag: Snag,
-    failed: Option<String>,
-}
-
 impl Shift<'_> {
     fn moving(&self) -> Move {
         moving(self.live, self.filed)
@@ -207,14 +199,6 @@ impl Shift<'_> {
         self.path("punch-list")
     }
 
-    /// The snags carried from a part of the shift's log that is filed already, when this is
-    /// another part.
-    fn carried_before(&self) -> Result<BTreeSet<String>, Unfiled> {
-        let filed = self.snag_log().map(|log| self.filed_at(&log));
-        let part = filed.filter(|_| self.live != self.filed);
-        Ok(carry::carried_snags(&text_of(part.as_deref())?))
-    }
-
     /// Every record of the shift still to carry, as a message names it.
     ///
     /// # Errors
@@ -237,7 +221,7 @@ impl Shift<'_> {
             .filter(|at| all[*at].is_unfinished(&self.item_identity(&all, *at)))
             .map(|at| OpenRecord::item(&all[at]))
             .collect();
-        for file in self.decisions()? {
+        for file in self.open_files(&DECISIONS)? {
             out.push(OpenRecord::decision(&file, &text_of(Some(&file))?));
         }
         let lot = text_of(self.path("parking-lot").as_deref())?;
@@ -246,13 +230,17 @@ impl Shift<'_> {
                 .iter()
                 .map(|bullet| OpenRecord::asked(bullet)),
         );
-        let log = text_of(self.snag_log().as_deref())?;
-        let gone = self.carried_before()?;
-        out.extend(
-            carry::open_snags(self.id, &log, REVIEW_DISPOSITIONS, &gone)
-                .into_iter()
-                .map(|s| OpenRecord::snag(s.title)),
-        );
+        if let Some(log) = self.path("snag-log") {
+            let unread =
+                |e| Unfiled::new(log.display().to_string(), format!("it cannot be read: {e}"));
+            let logged = snags::logged("", &log).map_err(unread)?;
+            out.extend(
+                logged
+                    .into_iter()
+                    .filter(|one| one.finding.disposition.is_none())
+                    .map(|one| OpenRecord::snag(one.finding.finding.title)),
+            );
+        }
         Ok(out)
     }
 
@@ -262,9 +250,26 @@ impl Shift<'_> {
     pub fn carry(&self) -> Carried {
         let mut out = Carried::default();
         self.carry_items(&mut out);
-        self.carry_decisions(&mut out);
+        self.carry_files(&DECISIONS, &mut out);
         self.carry_snags(&mut out);
         out
+    }
+
+    /// Carry the open snags, a bullet of the log as the file it becomes first, and draw both logs.
+    fn carry_snags(&self, out: &mut Carried) {
+        let draw = |log: Option<PathBuf>, out: &mut Carried| {
+            let Some(log) = log else { return };
+            if let Err(why) = snags::draw_held(self.site, &log) {
+                out.failed
+                    .push(Unfiled::new(log.display().to_string(), why));
+            }
+        };
+        draw(self.path("snag-log"), out);
+        draw(self.site.path("project-snag-log"), out);
+        if self.carry_files(&SNAGS, out) > 0 {
+            draw(self.path("snag-log"), out);
+            draw(self.site.path("project-snag-log"), out);
+        }
     }
 
     /// Whether Git would see at `to` what it does not see at `from`.
@@ -330,32 +335,6 @@ pub(crate) fn put(path: &Path, text: &str) -> Result<(), String> {
     } else {
         Err(format!("{} does not read back as written", path.display()))
     }
-}
-
-/// Add `entry` to the end of the log at `path`, which another writer may be adding to as well.
-fn append(path: &Path, entry: &str) -> std::io::Result<()> {
-    if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir)?;
-    }
-    let have = match fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(e) => return Err(e),
-    };
-    let mut add = String::new();
-    if have.is_empty() {
-        add.push_str("# Snag Log\n\n---\n\n");
-    } else {
-        if !have.ends_with('\n') {
-            add.push('\n');
-        }
-        let last = have.lines().last().unwrap_or_default();
-        if !last.trim().is_empty() && !last.starts_with([' ', '-']) {
-            add.push('\n');
-        }
-    }
-    add.push_str(entry);
-    crate::system::write::append(path, &add)
 }
 
 /// Refuse a destination reached through a link.

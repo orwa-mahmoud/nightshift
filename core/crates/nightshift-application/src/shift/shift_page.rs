@@ -414,7 +414,7 @@ fn record_links(
         // An empty one has nothing to read, and is dropped when the shift is filed.
         (
             site.path("snag-log")
-                .filter(|p| !crate::filing::archive_files::page_stub(p)),
+                .filter(|p| !crate::record::snags::is_empty(p)),
             "Snag log",
         ),
         (morning.map(|m| receipts.join(m)), "Morning page"),

@@ -420,6 +420,7 @@
     "found": "Found {{when}}"
   },
   "listColumns": {
+    "file": "File",
     "number": "No.",
     "item": "Item",
     "state": "State",

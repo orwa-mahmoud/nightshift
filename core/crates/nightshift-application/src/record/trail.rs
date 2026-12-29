@@ -35,13 +35,14 @@ const SKIPPED: [&str; 3] = [
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Kind {
     Decision,
+    Snag,
     Draft,
     Receipt,
     /// A plan, or a shift's punch list, by how far its items have come: staged, filed, running.
     List(u8),
     /// The file of one item of such a list.
     Item(u8),
-    /// A page that lists decisions or drafts.
+    /// A page that lists decisions, snags or drafts.
     Index,
     Other,
 }
@@ -106,7 +107,7 @@ fn targets(text: &str) -> Vec<String> {
     out
 }
 
-/// The ids of the decisions and drafts `text` links to.
+/// The ids of the decisions, snags and drafts `text` links to.
 #[must_use]
 pub fn records_in(text: &str) -> Vec<String> {
     targets(text)
@@ -114,7 +115,8 @@ pub fn records_in(text: &str) -> Vec<String> {
         .filter_map(|t| {
             let path = t.split('#').next().unwrap_or_default();
             let folder = name_of(folder_of(path));
-            (folder == "decisions" || folder == "drafts")
+            ["decisions", "snags", "drafts"]
+                .contains(&folder)
                 .then(|| decision::file_id(name_of(path)))?
         })
         .collect()
@@ -132,6 +134,13 @@ pub fn moved(site: &Site, text: &str, from: &Path, to: &Path) -> String {
         return text.to_owned();
     }
     let [from, to] = [from, to].map(|p| crate::project::paths::shown(&p));
+    relinked(text, &from, &to)
+}
+
+/// `text` with its relative links written for the folder `to` instead of the folder `from`, both seen
+/// from one folder that holds them.
+#[must_use]
+pub fn relinked(text: &str, from: &str, to: &str) -> String {
     let moved = links(text, |target| {
         let (path, fragment) = target
             .find('#')
@@ -139,9 +148,9 @@ pub fn moved(site: &Site, text: &str, from: &Path, to: &Path) -> String {
         if path.is_empty() || path_text::is_absolute(path) || has_scheme(path) {
             return target.to_owned();
         }
-        match resolve(&from, path) {
+        match resolve(from, path) {
             rel if rel.is_empty() => target.to_owned(),
-            rel => format!("{}{fragment}", relative(&to, &rel)),
+            rel => format!("{}{fragment}", relative(to, &rel)),
         }
     });
     if text.ends_with('\n') {
@@ -205,12 +214,15 @@ impl Places {
             Kind::List(stage(folder))
         } else if name_of(folder) == ITEMS_FOLDER {
             Kind::Item(stage(folder_of(folder)))
-        } else if self.indexes.iter().any(|i| i == rel) || rel.ends_with("inbox/parking-lot.md") {
+        } else if self.indexes.iter().any(|i| i == rel) || is_log(rel) && folder.ends_with("inbox")
+        {
             Kind::Index
         } else if folder == self.drafts || filed && name_of(folder) == self.filed_drafts {
             Kind::Draft
         } else if folder.ends_with("inbox/decisions") {
             Kind::Decision
+        } else if folder.ends_with("inbox/snags") {
+            Kind::Snag
         } else if name_of(folder) == "receipts" {
             Kind::Receipt
         } else {
@@ -281,7 +293,10 @@ impl Records {
                 continue;
             };
             let kind = places.kind(&rel);
-            let one = matches!(kind, Kind::Decision | Kind::Draft | Kind::Receipt);
+            let one = matches!(
+                kind,
+                Kind::Decision | Kind::Snag | Kind::Draft | Kind::Receipt
+            );
             self.pages.push(Page {
                 id: one
                     .then(|| decision::file_id(&name))
@@ -498,13 +513,16 @@ impl Records {
         nav::link(label, &target)
     }
 
-    /// The decisions the draft at `page` came from, and the drafts made from the decision there.
+    /// The decisions and snags the draft at `page` came from, and the drafts made from the record there.
     fn origins(&self, page: &Page) -> Vec<&Page> {
         let came_from = |p: &Page| records_in(&record::get(&p.text, "from"));
         if page.kind == Kind::Draft {
             return came_from(page)
                 .iter()
-                .filter_map(|id| self.of_kind(Kind::Decision).find(|p| p.id == *id))
+                .filter_map(|id| {
+                    let mut sources = self.of_kind(Kind::Decision).chain(self.of_kind(Kind::Snag));
+                    sources.find(|p| p.id == *id)
+                })
                 .collect();
         }
         self.of_kind(Kind::Draft)
@@ -512,19 +530,23 @@ impl Records {
             .collect()
     }
 
-    /// The other steps of the way a decision or a draft is on: where it came from, the draft, the
-    /// item that took it up and that item's receipt.
+    /// The other steps of the way a decision, a snag or a draft is on: the item a snag was found on,
+    /// where it came from, the draft, the item that took it up and that item's receipt.
     fn steps(&self, page: &Page) -> Vec<String> {
         let origins = self.origins(page);
-        let word = if page.kind == Kind::Draft {
-            "Decision"
-        } else {
-            "Draft"
-        };
-        let mut out: Vec<String> = origins
-            .iter()
-            .map(|one| Self::link(page, word, &one.rel, ""))
+        let mut out: Vec<String> = self
+            .found_on(page)
+            .map(|item| Self::link(page, "Item", &item.rel, ""))
+            .into_iter()
             .collect();
+        out.extend(origins.iter().map(|one| {
+            let word = match one.kind {
+                Kind::Draft => "Draft",
+                Kind::Snag => "Snag",
+                _ => "Decision",
+            };
+            Self::link(page, word, &one.rel, "")
+        }));
         let mut ids = vec![&page.id];
         ids.extend(
             origins
@@ -543,6 +565,23 @@ impl Records {
             }
         }
         out
+    }
+
+    /// The file of the item the snag at `page` was found on, in the shift that keeps both.
+    fn found_on(&self, page: &Page) -> Option<&Page> {
+        if page.kind != Kind::Snag {
+            return None;
+        }
+        let number = nightshift_domain::finding::item_named(&record::get(&page.text, "item"))?;
+        let items = format!(
+            "{}/{ITEMS_FOLDER}",
+            folder_of(folder_of(folder_of(&page.rel)))
+        );
+        self.pages.iter().find(|one| {
+            matches!(one.kind, Kind::Item(_))
+                && folder_of(&one.rel) == items
+                && name_of(&one.rel).split('-').next().map(str::parse) == Some(Ok(number))
+        })
     }
 
     fn receipt_of(&self, id: &str) -> Option<&String> {
@@ -726,7 +765,17 @@ pub fn refresh_held(site: &Site, moves: &[(String, String)]) -> Result<(), Strin
         if theirs(&page.rel) || of_started {
             continue;
         }
+        let snags = Listed {
+            index: format!(
+                "{}/{}",
+                folder_of(folder_of(&page.rel)),
+                nightshift_domain::snag::LOG
+            ),
+            open: Vec::new(),
+            word: "snag",
+        };
         let listed = match page.kind {
+            Kind::Snag if !carry::is_reference(&page.text) => Some(&snags),
             Kind::Decision
                 if !decision::is_notice(&page.text) && !carry::is_reference(&page.text) =>
             {

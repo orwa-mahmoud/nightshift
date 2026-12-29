@@ -1,4 +1,5 @@
 import type { OpenFinding } from "@contracts/findings";
+import { type MigrateRequest, PROJECT_PATHS } from "@contracts/projects";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -9,8 +10,8 @@ import { renderWithProviders } from "../../../test/render";
 import { FindingActions } from "./FindingActions";
 import { FindingsPanel } from "./FindingsPanel";
 
-const LAMP: OpenFinding = { id: "25e6eff9", title: "The lamp flickers", evidence: "seen twice in the hall", day: "2026-12-10", shift: "night", shiftId: "r1", item: { id: "bb22", title: "2. Fix the lamp." }, path: ".nightshift/shifts/night/inbox/snag-log.md" };
-const DOOR: OpenFinding = { ...LAMP, id: "0aa1bb2c", title: "A door sticks", evidence: "", day: "", shift: "", shiftId: null, item: null, path: ".nightshift/inbox/snag-log.md" };
+const LAMP: OpenFinding = { id: "25e6eff9", title: "The lamp flickers", evidence: "seen twice in the hall", day: "2026-12-10", shift: "night", shiftId: "r1", item: { id: "bb22", title: "2. Fix the lamp." }, path: ".nightshift/shifts/night/inbox/snags/the-lamp-flickers-nqca.md" };
+const DOOR: OpenFinding = { ...LAMP, id: "0aa1bb2c", title: "A door sticks", evidence: "", day: "", shift: "", shiftId: null, item: null, path: ".nightshift/inbox/snags/a-door-sticks-j2jz.md" };
 
 let left: readonly OpenFinding[];
 let sent: { url: string; body: unknown }[];
@@ -144,5 +145,23 @@ describe("a project's open findings", () => {
     const said = await screen.findByTestId("named-record-gone");
     await userEvent.click(within(said).getByRole("button", { name: "Close" }));
     await waitFor(() => { expect(screen.queryByTestId("named-record-gone")).toBeNull(); });
+  });
+
+  it("gives the findings still in a shared log a file each, and offers it only while there are some", async () => {
+    let filed = false;
+    stubFetch(({ url, body }) => {
+      if (url !== PROJECT_PATHS.migrate) return Response.json({ projects: [], findings: [{ ...DOOR, path: filed ? DOOR.path : ".nightshift/inbox/snag-log.md" }] });
+      const { apply } = body as MigrateRequest;
+      filed = apply;
+      return Response.json({ done: apply, able: true, atWork: [], moves: 0, lists: 0, settings: 0, links: 0, decisions: 0, snags: 1, copies: [], said: "  snag  a (new)" });
+    });
+    show();
+    await userEvent.click(within(await screen.findByTestId("findings-in-old-log")).getByRole("button", { name: "Migrate" }));
+    const asking = within(await screen.findByRole("dialog"));
+    await waitFor(() => { expect(asking.getByRole("button", { name: "Migrate" })).toBeEnabled(); });
+    expect(filed).toBe(false);
+    await userEvent.click(asking.getByRole("button", { name: "Migrate" }));
+    await waitFor(() => { expect(screen.queryByTestId("findings-in-old-log")).toBeNull(); });
+    await card(DOOR.title);
   });
 });

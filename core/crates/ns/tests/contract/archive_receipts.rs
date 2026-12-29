@@ -16,7 +16,8 @@ fn normal(text: &str) -> String {
         ),
         (r"\b1[0-9]{9}\b", "<t>"),
     ];
-    rules.iter().fold(text.to_owned(), |t, (re, to)| {
+    let text = crate::support::snag_ids_read_as_one(text);
+    rules.iter().fold(text, |t, (re, to)| {
         Regex::new(re)
             .expect("compiles")
             .replace_all(&t, *to)

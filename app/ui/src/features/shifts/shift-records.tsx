@@ -17,7 +17,7 @@ import { useReceiptLabel } from "@shared/records/receipt-label";
 import { linkedPath, MARKDOWN_FILE, recordLinks } from "@shared/records/paths";
 import { ReceiptView } from "@shared/records/ReceiptView";
 import type { RecordEntry } from "@shared/records/RecordReader";
-import { RecordReader } from "@shared/records/RecordReader";
+import { OpenFileLink, RecordReader } from "@shared/records/RecordReader";
 import { ShiftLogView } from "@shared/records/ShiftLogView";
 import { SummaryCards } from "@shared/records/SummaryCards";
 import { CatalogTable } from "@shared/table/CatalogTable";
@@ -226,7 +226,7 @@ export const LOG_RECORDS = { snags: "snags", shiftLog: "shift-log" } as const;
 export type LogRecord = (typeof LOG_RECORDS)[keyof typeof LOG_RECORDS];
 
 /** One finding as a card: what was found, the evidence, how it was settled or that it is open, its date and the items it names. A long night logs hundreds, and only one that changed is read and drawn again. */
-const SnagCard = memo(function SnagCard({ entry, links, itemsOf }: Readonly<{ entry: SnagEntry; links: BlockContext; /** The way to each item it names; none where the list stands in that item's own window. */ itemsOf: (entry: SnagEntry) => ReactNode }>) {
+const SnagCard = memo(function SnagCard({ projectId, entry, links, itemsOf }: Readonly<{ projectId: string; entry: SnagEntry; links: BlockContext; /** The way to each item it names; none where the list stands in that item's own window. */ itemsOf: (entry: SnagEntry) => ReactNode }>) {
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   const { title, evidence, disposition, day } = entry;
@@ -239,6 +239,7 @@ const SnagCard = memo(function SnagCard({ entry, links, itemsOf }: Readonly<{ en
       <Text size="xs" c="dimmed">{disposition ?? t("findingCard.open")}</Text>
       {day !== "" && <Text size="xs" c="dimmed">{t("findingCard.found", { when: format.calendarDate(day) })}</Text>}
       {itemsOf(entry)}
+      <OpenFileLink projectId={projectId} path={entry.path} />
     </Stack>
   );
 });
@@ -263,7 +264,7 @@ const ItemsNamed = ({ entry, items, onOpenItem }: Readonly<{ entry: SnagEntry; i
 const itemsCell = (items: readonly ShiftItem[], onOpenItem: (itemId: string) => void) => (entry: SnagEntry): ReactNode => <ItemsNamed entry={entry} items={items} onOpenItem={onOpenItem} />;
 
 /** A finding of the list as a card. */
-const snagCard = (links: BlockContext, itemsOf: (entry: SnagEntry) => ReactNode) => (entry: SnagEntry): ReactNode => <SnagCard entry={entry} links={links} itemsOf={itemsOf} />;
+const snagCard = (projectId: string, links: BlockContext, itemsOf: (entry: SnagEntry) => ReactNode) => (entry: SnagEntry): ReactNode => <SnagCard projectId={projectId} entry={entry} links={links} itemsOf={itemsOf} />;
 
 const NO_ITEMS = (): ReactNode => null;
 
@@ -303,8 +304,9 @@ export const Snags = ({ projectId, shift, only, onOpenItem, layout, onLayout }: 
       { key: "settled", header: t("listColumns.settled"), sortable: true, sortValue: (entry) => entry.disposition ?? null, accessor: wordsCell((entry: SnagEntry) => entry.disposition ?? t("findingCard.open"), 160) },
       shared.created({ at: (entry) => entry.day, cell: lineCell((entry: SnagEntry) => (entry.day === "" ? "" : format.calendarDate(entry.day))) }),
       { key: "items", header: t("sections.items"), accessor: itemsOf },
+      { key: "file", header: t("listColumns.file"), accessor: (entry) => <OpenFileLink projectId={projectId} path={entry.path} /> },
     ],
-    [format, links, itemsOf, shared, t],
+    [format, links, itemsOf, projectId, shared, t],
   );
   // Two entries can read the same, so a row's key is not its text alone.
   const keys = useMemo(() => new Map(withKeys(entries, (entry) => entry.text).map(({ key, item }) => [item, key])), [entries]);
@@ -316,7 +318,7 @@ export const Snags = ({ projectId, shift, only, onOpenItem, layout, onLayout }: 
       <Stack gap="xs" data-testid="shift-snags">
         {withKeys(entries, (entry) => entry.text).map(({ key, item: entry }) => (
           <Paper key={key} withBorder radius="md" p="sm">
-            <SnagCard entry={entry} links={links} itemsOf={itemsOf} />
+            <SnagCard projectId={projectId} entry={entry} links={links} itemsOf={itemsOf} />
           </Paper>
         ))}
       </Stack>
@@ -330,7 +332,7 @@ export const Snags = ({ projectId, shift, only, onOpenItem, layout, onLayout }: 
         rows={entries}
         rowKey={(entry) => keys.get(entry) ?? entry.text}
         columns={columns}
-        card={snagCard(links, itemsOf)}
+        card={snagCard(projectId, links, itemsOf)}
         toolsIn="list"
         layout={layout}
         {...(onLayout === undefined ? {} : { onLayout })}

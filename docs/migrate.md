@@ -99,6 +99,18 @@ current folders already. Doctor says when there are some, and the app offers it 
 The app shows a decision that is still an entry with the same name and the same answer. A new answer or a label
 needs the file.
 
+## Snags in old logs
+
+Early versions kept a shift's findings as bullets of one log, its `snag-log.md`. The same command gives
+each of them a file in the shift's `inbox/snags/`, for a live shift, the project's log, and a filed shift,
+also in a project that is at the current folders already. The preview shows what it will do. The app's
+migrate window does the same. Doctor says when there are some.
+
+- Each file keeps every word of the entry: what was found, the evidence, and what was done.
+- The log becomes a page with a link to each file, and keeps the text that is no snag, which the command names.
+- A snag that has a file already gets no second one.
+- Run again, it finds nothing to do.
+
 ## Settings filed without their shift
 
 Early versions put a shift's settings, usage readings and findings in a folder of the archive each time it ended,

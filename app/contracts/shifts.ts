@@ -524,6 +524,8 @@ export interface SnagEntry {
   readonly disposition: string | null;
   /** The day it was found, as `YYYY-MM-DD`; empty when the log gives none. */
   readonly day: string;
+  /** The file that holds it, relative to the project: its own, or the log while it is still a line of it. */
+  readonly path: string;
 }
 
 export interface SnagFilePointer {
@@ -770,7 +772,7 @@ export interface CarriedRecord {
   readonly filedOn: string;
   /** The item it was in the shift's list; null for a decision or a snag. */
   readonly itemId: string | null;
-  /** The id of the draft or the decision it is now; null for a snag, which has none. */
+  /** The id of the draft, the decision or the snag it is now; null for a snag that is still a line of the project's log. */
   readonly recordId: string | null;
   /** The file it is in now, relative to the project. */
   readonly path: string;

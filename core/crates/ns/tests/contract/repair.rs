@@ -64,7 +64,11 @@ fn state(f: &Fixture) -> PathBuf {
 }
 
 fn files(f: &Fixture) -> Vec<(String, String)> {
+    let read = |text: String| crate::support::snag_ids_read_as_one(&text);
     tree(&state(f), &f.project)
+        .into_iter()
+        .map(|(path, text)| (read(path), read(text)))
+        .collect()
 }
 
 /// What a whole, uninterrupted archive of the fixture leaves: its tree, the folder it files

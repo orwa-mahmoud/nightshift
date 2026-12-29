@@ -276,7 +276,10 @@ impl Page<'_> {
     pub(super) fn snags_section(&self) -> Section {
         some(
             snags(
-                &read(self.site.path("snag-log")).unwrap_or_default(),
+                &self
+                    .site
+                    .path("snag-log")
+                    .map_or_default(|log| crate::record::snags::shown(&log)),
                 &self.day,
             )
             .into_iter()

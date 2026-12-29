@@ -432,6 +432,7 @@
     "found": "وُجدت {{when}}"
   },
   "listColumns": {
+    "file": "الملف",
     "number": "الرقم",
     "item": "البند",
     "state": "الحالة",

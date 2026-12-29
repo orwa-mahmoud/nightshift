@@ -802,6 +802,15 @@ pub fn plan_identity_read_as_one(text: &str) -> String {
         .into_owned()
 }
 
+/// `text` with the random id of each snag file it names read as `<id>`, so two runs that each gave a
+/// snag its file compare.
+pub fn snag_ids_read_as_one(text: &str) -> String {
+    regex::Regex::new(r"(snags/[a-z0-9-]*?-)[a-z][a-z0-9]{3}\.md")
+        .expect("compiles")
+        .replace_all(text, "$1<id>.md")
+        .into_owned()
+}
+
 #[test]
 fn fixture_tree_compares_relative_paths_with_forward_slashes() {
     let fixture = Fixture::new("fixture-tree");

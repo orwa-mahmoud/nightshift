@@ -18,6 +18,7 @@ mod links;
 mod moves;
 mod named;
 mod old_lists;
+mod old_logs;
 mod place;
 mod records;
 mod settings;
@@ -46,7 +47,7 @@ use nightshift_domain::path_text::under;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use old_lists::NewFiles;
 pub(crate) use settings::current_rules;
-use steps::{Disk, Setting, Step, Steps};
+use steps::{Disk, Holds, Setting, Step, Steps};
 
 use crate::project::site::Site;
 use crate::project::state_dir::{is_plain_file, is_plain_folder, kind, version_text};
@@ -379,10 +380,15 @@ impl Migration {
     /// decisions then lists.
     #[must_use]
     pub fn files_decisions(&self) -> bool {
-        self.steps
-            .list
-            .iter()
-            .any(|step| matches!(step, Step::Page { .. }))
+        self.steps.list.iter().any(|step| {
+            matches!(
+                step,
+                Step::Write {
+                    holds: Holds::Decision,
+                    ..
+                }
+            )
+        })
     }
 }
 
@@ -620,11 +626,17 @@ fn steps_of(records: &[Record]) -> Vec<Step> {
                 to: to.clone(),
                 sort: matches!(r, Record::Sort(..)),
             }),
-            Record::Write(file, text) | Record::Decision(file, text) => writes.push(Step::Write {
-                file: file.clone(),
-                text: text.clone(),
-                decision: matches!(r, Record::Decision(..)),
-            }),
+            Record::Write(file, text) | Record::Decision(file, text) | Record::Snag(file, text) => {
+                writes.push(Step::Write {
+                    file: file.clone(),
+                    text: text.clone(),
+                    holds: match r {
+                        Record::Decision(..) => Holds::Decision,
+                        Record::Snag(..) => Holds::Snag,
+                        _ => Holds::Other,
+                    },
+                });
+            }
             Record::Prune(dir) => prunes.push(Step::Prune(dir.clone())),
             Record::Rename(f, old, new) => set(f, Setting::Rename(old.clone(), new.clone())),
             Record::Drop(f, old, new) => set(f, Setting::Drop(old.clone(), new.clone())),

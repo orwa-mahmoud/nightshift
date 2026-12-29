@@ -99,7 +99,8 @@ previous-report	derived	core	rebuilt with the receipts index	archive	kept
 product-research	personal	model	the owner's own file	-	kept
 project-decisions	historical	model	kept with the project	-	kept
 project-disk	derived	core	measured again when someone asks for it	shifts archive	kept
-project-snag-log	historical	model	kept with the project	-	kept
+project-snag-log	historical	model	kept with the project	project-snags	kept
+project-snags	historical	model	kept with the project	-	kept
 provision-baseline	temporary	core	the provisioning transaction commits or rolls back	provision-transaction	provision-settled
 provision-surface	temporary	core	the provisioning transaction commits or rolls back	provision-transaction	provision-settled
 provision-transaction	operational	core	committed or rolled back	-	kept
@@ -138,7 +139,8 @@ shift-policy	operational	core	filed with the shift by Archive	rules shift-defaul
 shift-threads	historical	model	filed with the shift by Archive	-	kept
 shift-worktree	operational	core	the worktree is released	-	kept
 shifts	historical	core	each shift's folder is filed by Archive	-	kept
-snag-log	historical	model	filed with the shift by Archive	-	kept
+snag-log	historical	model	filed with the shift by Archive	snags	kept
+snags	historical	model	filed with the shift by Archive	-	kept
 stall	temporary	core	the shift works again or ends	-	shift-ended
 state-version	operational	core	the migration that writes it completes	-	kept
 stop	operational	owner	Start of the next shift clears it	-	kept

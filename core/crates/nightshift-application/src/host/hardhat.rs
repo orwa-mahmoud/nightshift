@@ -928,6 +928,7 @@ impl<'a> Guard<'a> {
                 "parking-lot",
                 "parked",
                 "snag-log",
+                "snags",
                 "shift-log",
             ],
             "plan" => {
@@ -939,7 +940,7 @@ impl<'a> Guard<'a> {
                 if let Some(plans) = crate::planning::plans::root(self.site) {
                     out.push(self.canon_or_raw(&plans));
                 }
-                &["plan-record", "parking-lot", "parked", "snag-log"]
+                &["plan-record", "parking-lot", "parked", "snag-log", "snags"]
             }
             _ => return None,
         };

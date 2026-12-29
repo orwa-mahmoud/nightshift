@@ -73,8 +73,8 @@ planning, offer to walk the owner through them, one at a time, in this order:
   keep the link.
   `ns decide <id> label --priority <name>` ranks one the owner wants first or last.
 - `review snag` — each snag with no disposition in the snag log (`ns path snag-log`). Ask what to do:
-  the owner's decision becomes its disposition (` · rejected-because: <why>` or
-  ` · accepted-tradeoff: <why>`), a snag to fix becomes an item drafted for the next shift (section
+  the owner's decision becomes its disposition with `ns snag close <id> --as rejected-because --note <why>`
+  or `--as accepted-tradeoff`, a snag to fix becomes an item drafted for the next shift (section
   6), its disposition written once the fix lands, and one to keep for later becomes a draft with
   `ns snag draft <id>`.
 - `review open` and `review stopped` — the items a paused shift still has, and those stopped at their
@@ -88,7 +88,7 @@ adds while reviewing that shift, and the same plan for what the review adds late
 going through the open decisions and snags of no one shift. A name the owner gives is used as given.
 
 Nothing is written without the owner's answer to that entry. The room writes only the decision files, the
-snag log, the drafts and the plan folders. What a filed shift left open reads the same way, from the
+snag files, the drafts and the plan folders. What a filed shift left open reads the same way, from the
 project's own inbox and drafts.
 
 ## 3. Choose the plan, and how deep — once

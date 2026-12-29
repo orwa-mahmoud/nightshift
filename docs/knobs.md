@@ -263,7 +263,7 @@ without progress. It never resets or replaces the stall counter. Edit both in
 **What counts as progress.** The stall count, the long-unit warning and the watchman read the same
 thing: an item worked off, an evidence checkpoint, a new commit on the shift's branch or on the
 branch of an agent it handed an item to, merged or not, and anything new an agent wrote in a
-receipt, the snag log or the shift log. What the runtime writes itself never counts, and neither does
+receipt, a snag file or the shift log. What the runtime writes itself never counts, and neither does
 work on branches the shift does not own. When a worktree or a record cannot be read, the shift log
 and Doctor say which one and what to do, and no stop attempt counts as stuck until it can.
 

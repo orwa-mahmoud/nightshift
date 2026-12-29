@@ -71,6 +71,7 @@ mod messages;
 mod migrate_clones;
 mod migrate_decisions;
 mod migrate_layout4;
+mod migrate_snags;
 mod migrate_state;
 mod morning_read;
 mod morning_receipt;

@@ -178,7 +178,7 @@ fn shape_warning(file: &Path, text: &str) -> Option<String> {
 ///
 /// Which of them are shared may differ between clones, so a shift that was last worked in another one
 /// keeps the links it was given there.
-fn opened(site: &Site, page: &Path, text: &str) -> String {
+pub(crate) fn opened(site: &Site, page: &Path, text: &str) -> String {
     let line = if crate::checkout::shared_shift::comes_from_others(site) {
         let now = fs::read_to_string(page).unwrap_or_default();
         nightshift_domain::nav::line(&now).unwrap_or_default()
@@ -204,7 +204,7 @@ fn put(file: &Path, text: &str) -> Result<(), String> {
 }
 
 /// A table of `columns`, with a Priority column after the first when its rows carry one.
-fn table(columns: &[&str], rows: &Rows) -> String {
+pub(crate) fn table(columns: &[&str], rows: &Rows) -> String {
     let mut columns = columns.to_vec();
     if rows.ranked {
         columns.insert(1, "Priority");
@@ -255,25 +255,37 @@ pub fn shift_page(site: &Site) -> Result<(), String> {
     }
     let lock = site.path("lock").ok_or("no lock path")?;
     let _held = PidLock::acquire(&lock, 10).ok_or("the site lock is held")?;
+    drawn(&lot, |_| Ok(lot_page(site, &lot, &import(site)?)))
+}
+
+/// Write the page `file` as `draw` makes it from the text it has, again when it was edited meanwhile:
+/// `draw` files what was typed into it, and a bullet typed since is still there for the next time.
+///
+/// # Errors
+/// `draw` failed, or the page cannot be read or written.
+pub(crate) fn drawn(
+    file: &Path,
+    draw: impl Fn(&str) -> Result<String, String>,
+) -> Result<(), String> {
     for _ in 0..ATTEMPTS {
-        // Read before the import, so a bullet typed since is still there for the next one.
-        let seen = match fs::read(&lot) {
+        let seen = match fs::read(file) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
             read => Some(read.map_err(|e| e.to_string())?),
         };
-        let imported = import(site)?;
-        let page = lot_page(site, &lot, &imported);
+        let page = draw(&String::from_utf8_lossy(
+            seen.as_deref().unwrap_or_default(),
+        ))?;
         let Some(seen) = seen else {
-            return put(&lot, &page);
+            return put(file, &page);
         };
         if seen == page.as_bytes()
-            || revise(&lot, &seen, Some(page.as_bytes())).map_err(|e| e.to_string())?
+            || revise(file, &seen, Some(page.as_bytes())).map_err(|e| e.to_string())?
                 == Revised::Done
         {
             return Ok(());
         }
     }
-    Err(format!("{} is edited again and again", lot.display()))
+    Err(format!("{} is edited again and again", file.display()))
 }
 
 /// The parking lot `lot` drawn from the shift's decisions and notices, with what stays below its
@@ -377,6 +389,7 @@ pub fn pages(site: &Site) -> Result<(), String> {
         return Ok(());
     }
     shift_page(site)?;
+    crate::record::snags::draw(site)?;
     index_page(site)
 }
 

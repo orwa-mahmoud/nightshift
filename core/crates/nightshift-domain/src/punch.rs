@@ -431,6 +431,15 @@ pub fn gates_block(text: &str) -> String {
     out
 }
 
+/// The item numbered `number` among `items`: the one its label numbers so, else the one at that place.
+#[must_use]
+pub fn numbered(items: &[Item], number: usize) -> Option<&Item> {
+    items
+        .iter()
+        .find(|item| item_number(&item.label).parse() == Ok(number))
+        .or_else(|| items.get(number.checked_sub(1)?))
+}
+
 /// The number an item is called by: its leading digits, or a code such as `P03`.
 #[must_use]
 pub fn item_number(label: &str) -> &str {

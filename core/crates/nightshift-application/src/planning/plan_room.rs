@@ -235,13 +235,16 @@ pub fn place_name(site: &Site) -> String {
 fn open_entries(path: Option<std::path::PathBuf>, dispositions: &str) -> Vec<String> {
     path.filter(|p| is_plain_file(p))
         .and_then(|p| fs::read_to_string(p).ok())
-        .map_or_default(|t| {
-            inbox::read(&t)
-                .open(dispositions)
-                .into_iter()
-                .map(|(_, first)| first.replace('\r', ""))
-                .collect()
-        })
+        .map_or_default(|text| open_in(&text, dispositions))
+}
+
+/// The first line of every entry of the list `text` that has none of the `dispositions`.
+fn open_in(text: &str, dispositions: &str) -> Vec<String> {
+    inbox::read(text)
+        .open(dispositions)
+        .into_iter()
+        .map(|(_, first)| first.replace('\r', ""))
+        .collect()
 }
 
 /// The plans whose discussion is still open: each waiting plan's own discussion, as
@@ -361,7 +364,10 @@ pub fn review(site: &Site) -> Vec<String> {
             line.strip_prefix("- ").unwrap_or(&line)
         ));
     }
-    for line in open_entries(site.path("snag-log"), REVIEW_DISPOSITIONS) {
+    let snags = site
+        .path("snag-log")
+        .map_or_default(|log| crate::record::snags::shown(&log));
+    for line in open_in(&snags, REVIEW_DISPOSITIONS) {
         out.push(format!(
             "review snag {}",
             line.strip_prefix("- ").unwrap_or(&line)

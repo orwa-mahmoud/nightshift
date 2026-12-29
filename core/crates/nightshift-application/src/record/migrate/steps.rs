@@ -40,6 +40,16 @@ pub(super) struct Line {
     pub(super) new: String,
 }
 
+/// What a new file holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Holds {
+    /// A decision a filed shift's list held.
+    Decision,
+    /// A snag a log held.
+    Snag,
+    Other,
+}
+
 /// One step of an apply. Paths are relative to the state folder, as they are when the step's turn
 /// comes; a catalog entry of the user's own folder is written whole.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,11 +60,11 @@ pub(super) enum Step {
         to: String,
         sort: bool,
     },
-    /// A new file; `decision` says it holds a decision a filed shift's list held.
+    /// A new file, and which record of a list it `holds`.
     Write {
         file: String,
         text: String,
-        decision: bool,
+        holds: Holds,
     },
     Prune(String),
     Settings {
@@ -67,8 +77,8 @@ pub(super) enum Step {
         after: String,
         lines: Vec<Line>,
     },
-    /// A filed shift's list, whose text has the digest `was`, written as the page of its
-    /// decisions, each in a file of its own by then.
+    /// A list or a log, whose text has the digest `was`, written as the page of its decisions or
+    /// snags, each in a file of its own by then.
     Page {
         file: String,
         was: String,
@@ -350,7 +360,7 @@ impl Step {
                     Some(page) => disk.write(file, &page),
                     None if found == *text => Ok(()),
                     None => {
-                        eprintln!("migrate-state: {file} was written since the first apply and stays as it is; its decisions are in files of their own beside it");
+                        eprintln!("migrate-state: {file} was written since the first apply and stays as it is; the records it listed are in files of their own beside it");
                         Ok(())
                     }
                 }
@@ -436,8 +446,13 @@ impl Step {
             Self::Write {
                 file,
                 text,
-                decision: true,
+                holds: Holds::Decision,
             } => vec![Record::Decision(file, text)],
+            Self::Write {
+                file,
+                text,
+                holds: Holds::Snag,
+            } => vec![Record::Snag(file, text)],
             Self::Write { file, text, .. } => vec![Record::Write(file, text)],
             Self::Prune(dir) => vec![Record::Prune(dir)],
             Self::Settings { file, changes } => changes
@@ -473,11 +488,16 @@ impl Step {
     fn json(&self) -> Value {
         match self {
             Self::Move { from, to, sort } => json!(["move", from, to, sort]),
-            Self::Write {
+            Self::Write { file, text, holds } => json!([
+                "write",
                 file,
                 text,
-                decision,
-            } => json!(["write", file, text, decision]),
+                match holds {
+                    Holds::Decision => json!(true),
+                    Holds::Snag => json!("snag"),
+                    Holds::Other => json!(false),
+                }
+            ]),
             Self::Prune(dir) => json!(["prune", dir]),
             Self::Settings { file, changes } => {
                 let changes: Vec<Value> = changes
@@ -519,8 +539,12 @@ impl Step {
             "write" => Self::Write {
                 file: text(v, 1)?,
                 text: text(v, 2)?,
-                // A journal an earlier version wrote says nothing of it.
-                decision: v.get(3).and_then(Value::as_bool).unwrap_or(false),
+                holds: match v.get(3) {
+                    Some(Value::Bool(true)) => Holds::Decision,
+                    Some(Value::String(what)) if what == "snag" => Holds::Snag,
+                    // A journal an earlier version wrote says nothing of it.
+                    _ => Holds::Other,
+                },
             },
             "prune" => Self::Prune(text(v, 1)?),
             "settings" => Self::Settings {

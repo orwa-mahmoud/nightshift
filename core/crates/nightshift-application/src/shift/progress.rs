@@ -182,7 +182,13 @@ fn records(site: &Site, out: &mut Reading, item: Option<&str>) -> String {
             Source::Checkpoints,
             ledger.map(|text| progress::latest_checkpoints(&text)),
         );
-        let snags = record(site, "snag-log").map(Option::unwrap_or_default);
+        let snags = site.path("snag-log").map_or(Ok(None), |log| {
+            // A log that is no plain file is said to be so.
+            text_of(&log)?;
+            crate::record::snags::text(&log)
+                .map_err(|e| format!("{} cannot be read: {e}", log.display()))
+        });
+        let snags = snags.map(Option::unwrap_or_default);
         out.entries(Source::Snags, snags.map(|text| progress::snags(&text)));
         out.entries(Source::Log, log_lines(site));
     }

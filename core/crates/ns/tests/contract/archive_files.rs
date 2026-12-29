@@ -131,10 +131,25 @@ fn twin(name: &str, list: &str) {
     crate::support::as_one_file(&theirs.project.join(".nightshift/shifts/night"));
     site(&ours, list);
     assert_eq!(native(&ours), shell(&theirs), "statuses of {name}");
-    let (a, b) = (
+    // The recorded shell wrote a broken pointer into the log; it is a snag with a file of its own.
+    let pointer =
+        "- broken archive pointer · ../../../archive/nowhere/snag-log.md is not a readable file\n";
+    let (mut a, mut b) = (
         tree(&ours.project.join(".nightshift")),
         tree(&theirs.project.join(".nightshift")),
     );
+    let of_shift = |path: &str| Path::new(path).starts_with("shifts/night/inbox/snags");
+    let filed: Vec<_> = a.extract_if(.., |(path, _)| of_shift(path)).collect();
+    for (_, text) in &mut b {
+        if text.contains(pointer) {
+            *text = text.replace(pointer, "");
+            assert_eq!(filed.len(), 1, "{name}: {filed:?}");
+            assert!(
+                filed[0].1.contains("archive/nowhere/snag-log.md"),
+                "{filed:?}"
+            );
+        }
+    }
     for (x, y) in a.iter().zip(&b) {
         assert_eq!(x, y, "{name}");
     }
@@ -168,10 +183,9 @@ fn only_missing_filed_review_links_are_flagged() {
     );
     let site = Site::open(&f.project, Some("night".to_owned())).expect("the site opens");
     files::check_pointers(&site).expect("review pointers are checked");
-    let log = std::fs::read_to_string(f.project.join(".nightshift").join(log))
-        .expect("the snag log reads");
-    assert!(log.contains("broken archive pointer · ../../../archive/g/missing.md"));
-    assert!(!log.contains("broken archive pointer · ../../../archive/g/snags.md"));
+    let found: Vec<_> = tree(&f.project.join(".nightshift/shifts/night/inbox/snags"));
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].1.contains("archive/g/missing.md"), "{found:?}");
 }
 
 #[test]

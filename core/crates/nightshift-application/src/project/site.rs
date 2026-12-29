@@ -209,7 +209,7 @@ impl Site {
             })
         };
         ["armed", "ended", "stop"].into_iter().all(absent)
-            && ["parked", "receipts"].into_iter().all(no_files)
+            && ["parked", "snags", "receipts"].into_iter().all(no_files)
             && nothing_in("punch-list", |t| punch::items(t).is_empty())
             && nothing_in("parking-lot", |t| {
                 inbox::read_lot(t).entries().next().is_none()

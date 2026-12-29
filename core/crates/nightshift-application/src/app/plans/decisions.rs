@@ -11,7 +11,7 @@ use crate::system::record_index;
 use crate::system::record_index::{Index, Query, Stamp};
 use nightshift_domain::fits;
 use nightshift_domain::layout::LayoutTable;
-use nightshift_domain::old_list::shift_folder;
+use nightshift_domain::old_list::{shift_folder, LIST};
 use nightshift_domain::plan_records::{self as records, Decision, ShiftStands};
 use nightshift_domain::punch::{is_item_id, items, Item};
 use serde_json::Value;
@@ -181,7 +181,7 @@ impl Places {
         for path in paths {
             let (dir, file) = path.rsplit_once('/').unwrap_or(("", path.as_str()));
             let is_file = dir == DECISIONS_DIR || dir.ends_with(&format!("/{DECISIONS_DIR}"));
-            if is_file || shift_folder(&path, &archive).is_some() {
+            if is_file || shift_folder(&path, LIST, &archive).is_some() {
                 decisions.push(path);
             } else if dir.ends_with(&format!("/{RECEIPTS_DIR}")) && file != "README.md" {
                 if let Some(id) = records::receipt_item_id(file) {
@@ -202,7 +202,7 @@ impl Places {
     pub(super) fn read(&self, path: &str) -> Result<Vec<Decision>, RecordError> {
         let root = self.site.state().root();
         let file = root.join(path);
-        let found = match shift_folder(path, &self.archive) {
+        let found = match shift_folder(path, LIST, &self.archive) {
             Some(shift) => filed_shift::listed(&self.site, &root.join(shift), &file)?,
             None => text(&file)?.into_iter().collect(),
         };

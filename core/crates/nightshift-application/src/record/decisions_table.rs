@@ -56,8 +56,16 @@ static RECEIPT_TAIL: LazyLock<Regex> =
 static ROOT_TAIL: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(inbox/)?(decisions/[^/]*|parking-lot\.md)$").expect("compiles"));
 
-fn cell(s: &str) -> String {
+/// The words `s` as a cell of a table holds them.
+pub(crate) fn cell(s: &str) -> String {
     s.replace('|', "\\|")
+}
+
+/// The link from a cell to `path`, with the words `text`.
+pub(crate) fn link(text: &str, path: &str) -> String {
+    // A link inside the words would end this one early.
+    let text = LINK.replace_all(text, "$1");
+    format!("[{}]({})", cell(&text), path.replace(' ', "%20"))
 }
 
 /// The files a table reads in `dir`, as paths relative to `root`, into `out`; its folders go on
@@ -171,9 +179,7 @@ impl Builder<'_> {
                 .map_or_else(|| format!("../{path}"), str::to_owned),
             Page::Folder | Page::Project => path.to_owned(),
         };
-        // A link inside the words would end this one early.
-        let text = LINK.replace_all(text, "$1");
-        format!("[{}]({})", cell(&text), path.replace(' ', "%20"))
+        link(text, &path)
     }
 
     fn place(&mut self, row: Row) {

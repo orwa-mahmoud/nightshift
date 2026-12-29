@@ -24,13 +24,13 @@ Markdown:
 - `contract.md` and `items/` — the punch list: what binds the work, and one file for each item with its box;
 - `receipts/` — live item progress, results, verification, and measured token usage and duration;
 - `inbox/decisions/` — one file per decision made without blocking the shift; `inbox/parking-lot.md` is the table of them, and `.nightshift/decisions.md` lists every decision of the project;
-- `inbox/snag-log.md` — problems found and their disposition;
+- `inbox/snags/` — one file per finding; `inbox/snag-log.md` is the table of them;
 - `shift-log.md`, in `runtime/` — progress, stalls, recovery, and clock-out.
 
 Beside the shifts, the project keeps what they share:
 
 - `plans/` — one folder per plan that waits for Start;
-- `inbox/` — the decisions and findings that filed shifts left open;
+- `inbox/` — the decisions and findings that filed shifts left open, each a file under `inbox/decisions/` or `inbox/snags/`;
 - `staging/drafts/` — one file per draft or idea: known work for a later shift, with
   `staging/drafting-table.md` as the table of them;
 - `staging/work-orders.md` — catalog work composed by Hunt or Quality, created the first time Hunt
@@ -259,7 +259,7 @@ the command is refused and says why, because a fenced shift could neither work n
 
 **Reminder and limits.** While the room binds a conversation, each message you send carries a
 planning reminder on Claude Code and Codex. The edit tools write only the plan's own folder and the
-drafts, and the decisions and snag log for review answers. The tools and commands on your `planRoom` lists in `rules.json` are blocked, by
+drafts, and the decision files and snag files for review answers. The tools and commands on your `planRoom` lists in `rules.json` are blocked, by
 default `git commit`, `git push` and `git tag`; reading, search, the web, questions and every other
 tool run. A denial tells the agent to tell you that the plan room is open, that nothing was changed,
 and how to leave. The planning conversation may not touch the marker, run `plan-exit` or start a shift.

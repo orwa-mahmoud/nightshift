@@ -56,7 +56,12 @@ pub(super) fn damaged(r: &mut Report, site: &Site, origin: &Origin) {
         site.path("punch-list")
             .map_or_default(|list| crate::shift::punch_file::files(&list)),
     );
-    let folders = [Some(receipts::dir(site)), site.path("drafts")];
+    let folders = [
+        Some(receipts::dir(site)),
+        site.path("drafts"),
+        site.path("parked"),
+        site.path("snags"),
+    ];
     for entries in folders
         .iter()
         .flatten()

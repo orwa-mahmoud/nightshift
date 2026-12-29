@@ -201,6 +201,8 @@ export interface MigrateResponse {
   readonly links: number;
   /** The decisions in the lists of filed shifts that get files of their own. */
   readonly decisions: number;
+  /** The snags written as lines of a log that get files of their own. */
+  readonly snags: number;
   /** What the project keeps of the catalogs that one set for every project makes unneeded, or that differs from it. */
   readonly copies: readonly CatalogCopy[];
   /** The command's own lines: every change, or what stands in the way. */

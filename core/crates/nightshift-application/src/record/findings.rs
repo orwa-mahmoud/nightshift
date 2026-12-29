@@ -1,6 +1,6 @@
-//! The findings a project has open, from the snag log of every shift still live and the project's
-//! own. Each stays in its log: closing one writes its disposition there, and one kept for later
-//! becomes a draft that its bullet links.
+//! The findings a project has open, from the snags of every shift still live and the project's own.
+//! Each stays where it is: closing one writes how in its file, and one kept for later becomes a draft
+//! that it links.
 
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -9,17 +9,17 @@ use regex::Regex;
 
 use nightshift_domain::draft::Draft;
 use nightshift_domain::finding::{self, Finding};
+use nightshift_domain::snag::Snag;
 use nightshift_domain::{decision, fits, punch};
 
 use crate::planning::drafts::{self, Kept};
 use crate::project::paths::relative;
 use crate::project::site::Site;
-use crate::project::state_dir::is_plain_file;
-use crate::record::record_files;
-use crate::record::shared_text;
+use crate::project::state_dir::{is_plain_file, is_plain_folder};
+use crate::record::decisions;
+use crate::record::snags;
 use crate::record::trail;
-use crate::system::clock::today;
-use crate::system::write;
+use crate::system::clock::{local_now, today, Precision};
 
 /// A draft or an item named by its id: "draft nqcw", "item id kw5b".
 static NAMED: LazyLock<Regex> =
@@ -31,7 +31,9 @@ pub struct Found {
     pub finding: Finding,
     /// The shift whose log holds it; empty for the project's own log.
     pub shift: String,
+    /// The file that holds its words: its own, or the log it is typed into.
     pub file: PathBuf,
+    pub log: PathBuf,
     /// The id and the title of the item it names, when the shift's list has it.
     pub item: Option<(String, String)>,
 }
@@ -50,18 +52,27 @@ fn logs(site: &Site) -> Vec<(String, PathBuf)> {
         .path("project-snag-log")
         .or_else(|| site.path("snag-log").filter(|_| out.is_empty()));
     out.extend(own.map(|f| (String::new(), f)));
-    out.retain(|(_, file)| is_plain_file(file));
+    out.retain(|(_, file)| is_plain_file(file) || is_plain_folder(&snags::folder(file)));
     out
 }
 
-/// The item numbered `number` in the shift's list: its id and title.
-fn item_of(site: &Site, run: &str, number: usize) -> Option<(String, String)> {
+/// The item of the shift's list that a finding was found on, by its name `called` or by its number: its
+/// id and title.
+fn item_of(
+    site: &Site,
+    run: &str,
+    called: &str,
+    number: Option<usize>,
+) -> Option<(String, String)> {
+    if run.is_empty() || (called.is_empty() && number.is_none()) {
+        return None;
+    }
     let list = crate::shift::punch_file::read(&site.for_shift(run).path("punch-list")?).ok()?;
     let items = punch::items(&list);
     let item = items
         .iter()
-        .find(|i| punch::item_number(&i.label).parse() == Ok(number))
-        .or_else(|| items.get(number.checked_sub(1)?))?;
+        .find(|item| decisions::item_words(&item.label) == called)
+        .or_else(|| punch::numbered(&items, number?))?;
     Some((item.id.clone(), item.label.clone()))
 }
 
@@ -72,42 +83,52 @@ fn item_of(site: &Site, run: &str, number: usize) -> Option<(String, String)> {
 pub fn open(site: &Site) -> Result<Vec<Found>, String> {
     let mut out = Vec::new();
     for (run, file) in logs(site) {
-        // A log with a damaged byte shows its findings all the same; closing one refuses to write it.
-        let Some(text) =
-            record_files::text(&file).map_err(|e| format!("reading {}: {e}", file.display()))?
-        else {
-            continue;
-        };
-        for finding in finding::open(&run, &text) {
+        // A record with a damaged byte shows its findings all the same; closing one refuses to write it.
+        let logged =
+            snags::logged(&run, &file).map_err(|e| format!("reading {}: {e}", file.display()))?;
+        for one in logged {
+            if one.finding.disposition.is_some() {
+                continue;
+            }
+            let finding = one.finding.finding;
             out.push(Found {
-                item: finding
-                    .item
-                    .filter(|_| !run.is_empty())
-                    .and_then(|number| item_of(site, &run, number)),
+                item: item_of(site, &run, &one.item, finding.item),
                 finding,
                 shift: run.clone(),
-                file: file.clone(),
+                file: one.file,
+                log: file.clone(),
             });
         }
     }
     Ok(out)
 }
 
-/// The text of a log for a change to start from.
-fn to_change(file: &Path) -> Result<String, String> {
-    write::text_to_change(file).map_err(|e| format!("reading {}: {e}", file.display()))
+/// The site of the shift whose log holds the finding, or `site` for the project's own.
+fn site_of(site: &Site, found: &Found) -> Site {
+    if found.shift.is_empty() {
+        site.clone()
+    } else {
+        site.for_shift(&found.shift)
+    }
 }
 
-/// Write `said` and today's day at the end of the finding's bullet. The caller holds the site lock.
-fn write_end(site: &Site, found: &Found, said: &str) -> Result<(), String> {
-    let file = &found.file;
-    let shown = file.display();
-    let text = to_change(file)?;
-    let said = shared_text::kept(site, file, said);
-    let said = format!("{said}{}{}", decision::SEPARATOR, today());
-    let next = finding::closed(&found.shift, &text, &found.finding.id, &said)
-        .ok_or_else(|| format!("no open finding {}", found.finding.id))?;
-    write::replace(file, &next).map_err(|e| format!("writing {shown}: {e}"))
+/// The finding in a file of its own, which a bullet gets first. The caller holds the site lock.
+fn in_own_file(site: &Site, mut found: Found) -> Result<Found, String> {
+    if !snags::is_own_file(&found.file) {
+        let of = (found.shift.as_str(), found.finding.id.as_str());
+        found.file = snags::give_file(&site_of(site, &found), &found.log, of)?;
+    }
+    Ok(found)
+}
+
+/// Settle the finding in its file: `said`, with today's day. The caller holds the site lock.
+fn settle(site: &Site, found: &Found, said: &str) -> Result<(), String> {
+    let site = site_of(site, found);
+    snags::settle(&site, &found.file, said, &today())?;
+    if let Err(why) = snags::draw_held(&site, &found.log) {
+        eprintln!("ns: {} was not drawn again: {why}", found.log.display());
+    }
+    Ok(())
 }
 
 /// Where the draft or the item of a waiting plan or a live shift with this id is.
@@ -148,19 +169,48 @@ fn linked(site: &Site, why: &str, here: &Path) -> String {
         .into_owned()
 }
 
+/// Add what was `found` with its evidence as a snag of the shift `site` stands at, or of the project:
+/// its id and its file. `item` names the item it was found on, by id or number, and `done` says how it
+/// was settled already.
+///
+/// # Errors
+/// The shift has no such item, the lock is busy, or the snag could not be written.
+pub fn add(
+    site: &Site,
+    (found, evidence): (&str, &str),
+    item: &str,
+    done: Option<&str>,
+) -> Result<(String, PathBuf), String> {
+    let mut snag = Snag::found(found, evidence);
+    if !item.is_empty() {
+        snag.item = decisions::item_called(site, item)?;
+    }
+    snag.created = local_now(Precision::Minute);
+    if let Some(done) = done {
+        let here = snags::log_of(site).map_or_default(|log| snags::folder(&log));
+        snag.settle(&linked(site, done, &here), &today());
+    }
+    let file = snags::add(site, snag)?;
+    let id = file
+        .file_name()
+        .and_then(|name| decision::file_id(&name.to_string_lossy()))
+        .unwrap_or_default();
+    Ok((id, file))
+}
+
 /// Close the finding `id` with one of the log's dispositions and why.
 ///
 /// # Errors
 /// No open finding has that id, the lock is busy, or the log could not be written.
 pub fn close(site: &Site, id: &str, disposition: &str, why: &str) -> Result<(), String> {
     let _held = drafts::hold(site)?;
-    let found = named(site, id)?;
+    let found = in_own_file(site, named(site, id)?)?;
     let why = &linked(
         site,
         why,
         found.file.parent().unwrap_or_else(|| Path::new("")),
     );
-    write_end(site, &found, &finding::disposed(disposition, why))
+    settle(site, &found, &finding::disposed(disposition, why))
 }
 
 /// The open finding `id` names.
@@ -208,20 +258,20 @@ pub fn to_draft(site: &Site, id: &str) -> Result<Kept, String> {
     let found = match (named(site, id), before) {
         (Err(_), Some(kept)) => return Ok(kept),
         (Ok(found), Some(kept)) => {
-            // Its draft was written and its bullet was not.
-            write_end(site, &found, &kept_as(&found, &kept))?;
+            // Its draft was written and its own file was not.
+            let found = in_own_file(site, found)?;
+            settle(site, &found, &kept_as(&found, &kept))?;
             return Ok(kept);
         }
-        (found, None) => found?,
+        // A log that cannot be written leaves no draft behind.
+        (found, None) => in_own_file(site, found?)?,
     };
-    // A log that cannot be written leaves no draft behind.
-    to_change(&found.file)?;
     let shown = |p: &Path| p.display().to_string();
     let here = found.file.parent().unwrap_or_else(|| Path::new(""));
     let log = if found.shift.is_empty() {
-        "Snag log".to_owned()
+        "Snags".to_owned()
     } else {
-        format!("Snag log of {}", found.shift)
+        format!("Snags of {}", found.shift)
     };
     let (title, rest) = decision::headline(&found.finding.title, &found.finding.evidence);
     let kept = drafts::add(
@@ -237,7 +287,7 @@ pub fn to_draft(site: &Site, id: &str) -> Result<Kept, String> {
             ..Draft::default()
         },
     )?;
-    write_end(site, &found, &kept_as(&found, &kept))?;
+    settle(site, &found, &kept_as(&found, &kept))?;
     drafts::build_held(site)?;
     Ok(kept)
 }

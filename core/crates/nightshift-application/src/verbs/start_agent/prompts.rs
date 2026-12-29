@@ -39,10 +39,7 @@ impl Agent<'_> {
         match self.role {
             AgentRole::Candidate(number) => self.candidate_prompt(number),
             AgentRole::Judge(number) => self.judge_prompt(number),
-            AgentRole::Review(_) => {
-                let snags = self.parent.path("snag-log").unwrap_or_default();
-                self.review_prompt(&snags.display().to_string())
-            }
+            AgentRole::Review(_) => self.review_prompt(),
             AgentRole::Builder => self.builder_prompt(),
         }
     }

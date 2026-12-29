@@ -65,6 +65,9 @@ A decision is its own file, under the shift's `inbox/decisions/`. `ns pages` reb
 parking lot from those files, and `.nightshift/decisions.md` lists every decision of the project.
 The decision table's item link points at the item's receipt.
 
+A snag is its own file, under the shift's `inbox/snags/`. `ns pages` rebuilds that shift's snag log
+from those files.
+
 At clock-out, the [morning receipt](morning-receipt.md#the-morning-receipt) is the compact ending
 and evidence summary, linked from the top of the index. The
 [example receipts](../examples/receipts.md#receipts) show an index and one item file.
@@ -196,7 +199,7 @@ summed, and a cumulative newest block is not added to the blocks it already cont
 ### Times are in your time zone
 
 Every time a person reads — the Sessions table and spans, the morning receipt, the shift log, the
-`STOP` reason, decision files, the parking lot, snag-log entries, and Status — is in the device's local time with its
+`STOP` reason, decision files, the parking lot, snag files, the snag log, and Status — is in the device's local time with its
 offset, for example `2026-10-08 07:12 (UTC+04:00)`, and reads the same on POSIX and native Windows.
 Fields the runtime parses back (markers, the lease, policy provenance, evidence records) stay in UTC
 or epoch seconds.

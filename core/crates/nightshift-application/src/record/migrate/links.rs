@@ -266,7 +266,10 @@ impl Plan<'_> {
                 text: &text,
                 linked: &written,
             };
-            let page = self.old_list(&list, &landing.files, new, out)?;
+            let page = match self.old_list(&list, &landing.files, new, out)? {
+                None => self.old_log(&list, &landing.files, new, out)?,
+                page => page,
+            };
             steps.extend(page.or_else(|| edit(&now, &text, &written)));
             out.extend(changes.into_iter().map(|c| recorded(&now, c)));
         }
@@ -312,7 +315,7 @@ impl Plan<'_> {
     }
 
     /// Whether `now` is the current place of one of the records `keys`, in any shift or plan.
-    fn is_kept_at(&self, now: &str, keys: &[&str]) -> bool {
+    pub(super) fn is_kept_at(&self, now: &str, keys: &[&str]) -> bool {
         keys.iter().any(|key| {
             let path = self.place_of(key);
             path.is_some_and(|p| super::glob_match(p, now))

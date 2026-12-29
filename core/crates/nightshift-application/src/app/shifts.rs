@@ -10,6 +10,7 @@ mod past;
 mod reviewed;
 mod telling;
 
+use crate::record::snags;
 use std::path::{Path, PathBuf};
 
 use crate::at_once;
@@ -96,6 +97,8 @@ pub struct SnagEntry {
     pub disposition: Option<String>,
     /// The day it was found, as `YYYY-MM-DD`; empty when the log gives none.
     pub day: String,
+    /// The file that holds it, relative to the project: its own, or the log.
+    pub path: String,
 }
 
 /// A shift's snag log.
@@ -295,29 +298,31 @@ fn snags_in(
     who: &Identity,
 ) -> Result<Option<Snags>, RecordError> {
     let mut file = in_folder(table, dir, "snag-log")?;
-    let mut log = text(&file)?;
+    let mut log = snags::text(&file).map_err(|e| unreadable(&file, &e))?;
     if log.is_none() && who.archive.is_some() {
         // A folder filed before the inbox existed keeps its snag log beside its list.
         file = dir.join(FIRST_SNAG_LOG);
-        log = text(&file)?;
+        log = snags::text(&file).map_err(|e| unreadable(&file, &e))?;
     }
-    Ok(log.map(|t| {
-        let (_, filed) = records::snags(&t);
-        let entries = nightshift_domain::finding::logged(&who.live_name, &t)
-            .into_iter()
-            .map(|one| SnagEntry {
-                text: one.text,
-                title: one.finding.title,
-                evidence: one.finding.evidence,
-                disposition: one.disposition,
-                day: one.finding.day,
-            })
-            .collect();
-        Snags {
-            path: relative(project, &file),
-            entries,
-            filed,
-        }
+    let Some(log) = log else {
+        return Ok(None);
+    };
+    let entries = snags::logged(&who.live_name, &file)
+        .map_err(|e| unreadable(&file, &e))?
+        .into_iter()
+        .map(|one| SnagEntry {
+            text: one.finding.text,
+            title: one.finding.finding.title,
+            evidence: one.finding.finding.evidence,
+            disposition: one.finding.disposition,
+            day: one.finding.finding.day,
+            path: relative(project, &one.file),
+        })
+        .collect();
+    Ok(Some(Snags {
+        path: relative(project, &file),
+        entries,
+        filed: records::snags(&log).1,
     }))
 }
 

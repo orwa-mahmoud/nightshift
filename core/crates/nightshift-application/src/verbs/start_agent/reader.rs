@@ -250,7 +250,7 @@ impl Agent<'_> {
     }
 
     /// What a Reviewer is told.
-    pub(super) fn review_prompt(&self, snags: &str) -> String {
+    pub(super) fn review_prompt(&self) -> String {
         let (you, item) = (self.you(), &self.o.item);
         let begin = if self.resume {
             " You are resuming that review."
@@ -277,7 +277,7 @@ impl Agent<'_> {
             format!(" Check each finding still open from an earlier review, and record again one that still stands: {}.", open.join("; "))
         };
         format!(
-            "{you}.{begin}{}{} As the Agents section of the nightshift skill says, read the item with ns punch-list item {item}, its receipt and any evidence, and the changes that made it, where they are: {}. Include staged, unstaged and new files. Those checkouts belong to others: change no file in them, and do not commit, switch branch, stash or clean there. Record each finding with `ns review finding --item {item} --what \"<the problem and where>\"`, adding --serious when the work must not go in with it, and append it to the shift's snag log, {snags}. Anything else worth saying goes on the review's page, {}.{earlier} When you have read it all, also when you found nothing, give the verdict with `ns review finish --item {item}`: without it the review counts for nothing. Then stop.",
+            "{you}.{begin}{}{} As the Agents section of the nightshift skill says, read the item with ns punch-list item {item}, its receipt and any evidence, and the changes that made it, where they are: {}. Include staged, unstaged and new files. Those checkouts belong to others: change no file in them, and do not commit, switch branch, stash or clean there. Record each finding with `ns review finding --item {item} --what \"<the problem and where>\"`, adding --serious when the work must not go in with it, and add it to the shift's snags with `ns snag add \"<the problem>\" --item {item}`. Anything else worth saying goes on the review's page, {}.{earlier} When you have read it all, also when you found nothing, give the verdict with `ns review finish --item {item}`: without it the review counts for nothing. Then stop.",
             self.among_reviewers(),
             self.wrap_up(),
             self.places().join("; "),

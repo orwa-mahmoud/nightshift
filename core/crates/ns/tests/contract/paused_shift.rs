@@ -192,7 +192,10 @@ impl Night {
         );
         // Reading the rules keeps a copy of them in the shift's runtime folder.
         all.retain(|(path, _)| !path.ends_with("last-rules.json"));
-        all
+        // The links at the top of a page follow the plans there are.
+        all.into_iter()
+            .map(|(path, text)| (path, nightshift_domain::nav::without(&text)))
+            .collect()
     }
 
     /// Archive while the shift is paused: it says so, and changes no record anywhere.
@@ -718,6 +721,7 @@ fn a_title_alone_never_chooses_the_shift_that_goes_on() {
             "claude",
         ])
     };
+    assert_eq!(n.ns(&["pages", "--project", &project]).1, 0);
     let first = n.records("shifts/night");
     let (out, code) = start("--plan", "night");
     assert_eq!(code, 0, "{out}");

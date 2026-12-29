@@ -29,7 +29,6 @@ use crate::shift::list_history;
 use crate::shift::progress;
 use crate::shift::shift_end::{self, rule};
 use crate::shift::shift_log;
-use crate::shift::shift_page::REVIEW_DISPOSITIONS;
 use crate::shift::status;
 use crate::shift::waiting::{self, Agents};
 use crate::system::clock;
@@ -126,12 +125,15 @@ impl Gate<'_> {
         {
             return None;
         }
-        let snag = self.path("snag-log").filter(|p| is_plain_file(p))?;
-        let text = crate::record::record_files::shown(&snag);
-        let lines: Vec<(usize, String)> = nightshift_domain::inbox::read(&text)
-            .open(REVIEW_DISPOSITIONS)
+        let log = self.path("snag-log")?;
+        let logged = crate::record::snags::logged("", &log).unwrap_or_else(|e| {
+            eprintln!("nightshift: {} cannot be read: {e}", log.display());
+            Vec::new()
+        });
+        let lines: Vec<String> = logged
             .into_iter()
-            .map(|(line, first)| (line, first.replace('\r', "")))
+            .filter(|one| one.finding.disposition.is_none())
+            .map(|one| format!("{} {}", one.finding.finding.id, one.finding.finding.title))
             .collect();
         if lines.is_empty() {
             return None;
@@ -141,22 +143,21 @@ impl Gate<'_> {
         let named: Vec<String> = lines
             .iter()
             .take(5)
-            .map(|(line, text)| {
-                let t = if text.chars().count() > 80 {
+            .map(|text| {
+                if text.chars().count() > 80 {
                     format!("{}...", text.chars().take(77).collect::<String>())
                 } else {
                     text.clone()
-                };
-                format!("line {line}: {t}")
+                }
             })
             .collect();
         let count = if count == 1 {
-            "1 snag-log entry carries no disposition, so Archive keeps it".to_owned()
+            "1 snag is open, so Archive keeps it".to_owned()
         } else {
-            format!("{count} snag-log entries carry no disposition, so Archive keeps them")
+            format!("{count} snags are open, so Archive keeps them")
         };
         Some(format!(
-            "BEFORE YOU STOP - {count} live for the owner ({}). Give each one that is settled its disposition after a \" · \" separator - fixed in <commit>, ignored, answered, rejected-because <why> or accepted-tradeoff <why> - and leave open only what the owner must decide. Stopping again releases the session either way.",
+            "BEFORE YOU STOP - {count} live for the owner ({}). Close each one that is settled with ns snag close <id> --as fixed --note <commit>, or as ignored, answered, rejected-because or accepted-tradeoff with why, and leave open only what the owner must decide. Stopping again releases the session either way.",
             named.join("; ")
         ))
     }

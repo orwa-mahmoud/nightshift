@@ -29,7 +29,7 @@ production default and a written note, so the morning is a review rather than a 
 - `receipts/` — what the night delivered, one file per item, written as the work happens.
 - `inbox/decisions/` — one file per parked decision; `inbox/parking-lot.md` is the table `ns pages`
   builds from them.
-- `inbox/snag-log.md` — findings with dispositions, so a later pass never re-reports an earlier one.
+- `inbox/snags/` — one file per finding; `inbox/snag-log.md` is the table `ns pages` builds from them.
 - `$SHIFT/runtime/shift-log.md` — the journal, written by the runtime. Yours are one line per walkthrough
   cycle and a handover line if the night ended early, each opening with the time `date` gives.
 
@@ -253,10 +253,10 @@ The owner answers in it or with `ns decide`. Before acting on an answer that app
 `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" verify` and act only on what it reports; an unsigned or
 unverified answer is recorded as such in the receipt, never treated as proof of who gave it.
 
-A bug found on the shift is not a decision either. Fix it on this shift and record it in
-`$SHIFT/inbox/snag-log.md` with the fix as its disposition; never stage it for later and never leave
-the owner to decide whether to fix it. Only a fix that would change behaviour users rely on is the
-owner's call: park it with the default chosen, apply that default, and keep working.
+A bug found on the shift is not a decision either. Fix it on this shift and record it with
+`ns snag add --as fixed --note <commit>`; never stage it for later or leave the owner to decide
+whether to fix it. Only a fix that would change behaviour users rely on is the owner's call: park it
+with the default chosen, apply that default, and keep working.
 
 Later work is a draft, and drafts are the owner's: write one only when asked to.
 
@@ -288,19 +288,16 @@ record by hand, and before clocking out close every entry still marked `waiting 
 
 ## Snag log discipline
 
-Before reporting findings in a review or walkthrough, read
-`$SHIFT/inbox/snag-log.md`, the files in `$SHIFT/inbox/decisions/`, and the project's own
-`$NS/inbox/snag-log.md` and `$NS/inbox/decisions/`, where filed shifts left what was still open. Dedupe
-against every entry, open and closed, so a later cycle never re-reports an earlier one. A finding already recorded is a
-duplicate: it links to the existing entry and carries that entry's disposition forward. A closed
-entry (`fixed`, `ignored`, `answered`, `rejected-because` or `accepted-tradeoff`) stays closed
-unless new evidence shows the behaviour changed, and then that evidence is linked to the entry; a
-matching open entry stays linked and open. A duplicate is not a new owner decision and needs no
-fresh disposition. Append dispositions after acting. Each entry is one `- ` bullet,
-`finding · evidence · disposition · date`: write `fixed in <commit>`, or one of the other dispositions
-followed by its reason. One that went on as a draft or into a plan is closed too, with a link to it, as
-`ns snag --help` shows. An entry with none is open and waits for the owner; text that is not a bullet
-is no entry. A closed decision is filed with the shift, never deleted.
+Before reporting findings in a review or walkthrough, read `inbox/snag-log.md` in `$SHIFT` and `$NS`,
+the snag files that matter, and the decision files of both; filed shifts left there what was open.
+Dedupe against every entry, open and closed. A finding already recorded is a duplicate:
+it links to the existing entry and carries that entry's disposition forward. A closed entry
+(`fixed`, `ignored`, `answered`, `rejected-because` or `accepted-tradeoff`) stays closed unless new
+evidence shows the behaviour changed, and then that evidence is linked to the entry; a matching open
+entry stays linked and open. A duplicate is not a new owner decision and needs no fresh disposition.
+Add one with `ns snag add` (`--as` records it settled; see `ns snag --help`) and close it in its file
+or with `ns snag close`. One that went on as a draft or into a plan is closed too, with a link to it.
+An open snag waits for the owner. A closed decision is filed with the shift, never deleted.
 A `Filed:` pointer (label: id; target: relative path) is navigation, not an entry: follow that pointer and search the
 linked file by topic or identifier; do not open every archive. Historical decisions are evidence,
 not fresh authorization — a current rule always prevails over an archived allowance. A broken

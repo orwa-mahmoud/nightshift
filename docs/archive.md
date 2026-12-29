@@ -24,6 +24,7 @@ archive/night-work/
 ├── inbox/
 │   ├── decisions/
 │   ├── parking-lot.md
+│   ├── snags/
 │   └── snag-log.md
 ├── agents/                  the record of each Builder, Reviewer and Judge
 └── runtime/
@@ -55,7 +56,7 @@ What a filed shift leaves open goes to the project first, each record once:
 | Left open | Goes to | Answer it with |
 | --- | --- | --- |
 | A decision you have not answered | `.nightshift/inbox/decisions/` | `ns decide`, the plan room or the app |
-| A finding with no disposition | `.nightshift/inbox/snag-log.md` | `ns snag` |
+| A finding with no disposition | `.nightshift/inbox/snags/` | `ns snag` |
 | An unfinished item, when you file a paused shift for good and do not close it | a draft of its own in `.nightshift/staging/drafts/` | `ns draft plan <id> --plan "<name>"` |
 
 Each copy names the shift and the item it came from, and a reference with how it stood stays in the filed

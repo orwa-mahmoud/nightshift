@@ -27,10 +27,14 @@ import { useFindings } from "./api";
 import { CloseDialog } from "./CloseDialog";
 import { FINDING_ACTIONS } from "./FindingActions";
 import { FindingButtons, FindingCard, FindingPlace } from "./FindingCard";
+import { InOldLog } from "./InOldLog";
 
 const titleCell = nameCell((finding: OpenFinding) => finding.title, 240);
 const evidenceCell = wordsCell((finding: OpenFinding) => finding.evidence);
 const placeCell = (projectId: string) => (finding: OpenFinding) => <FindingPlace projectId={projectId} finding={finding} />;
+
+/** The file that lists the findings of an inbox; in records nobody migrated yet it holds them itself. */
+const FINDING_LOG = "/snag-log.md";
 
 /** Every finding the project's snag logs leave open, in one place: each with its run and item, to close or to keep for later. */
 export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
@@ -151,6 +155,7 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
           {t(closed.number === 1 ? "closed" : "closedMany", { number: closed.number, as: t(`disposition.${closed.as}`) })}
         </Alert>
       )}
+      {findings.some((finding) => finding.path.endsWith(FINDING_LOG)) && <InOldLog projectId={projectId} />}
       {problem !== null && (
         <Alert color="red" variant="light" role="alert">
           {problem}

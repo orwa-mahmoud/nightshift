@@ -1,9 +1,11 @@
 //! Filing one shift's records into its archive folder: the punch list, the shift log, the review
 //! files with a pointer left live.
 
+use crate::record::snags;
 use crate::system::fs;
 use crate::system::fs::OnDisk as _;
 use nightshift_domain::path_text::folder_of;
+use nightshift_domain::snag::Snag;
 use std::path::{Component, Path, PathBuf};
 
 use nightshift_domain::archive as arc;
@@ -223,26 +225,24 @@ fn journal_once(site: &Site, group: &Path) -> Result<Attempt<Option<PathBuf>>, F
     })
 }
 
-/// Whether nothing of the owner's is left in a review page: no entry and no paragraph below its rule.
-#[must_use]
-pub fn page_stub(file: &Path) -> bool {
-    if !is_plain_file(file) {
-        return false;
+/// Whether the decision or the snag with this text is settled, so that it can be filed.
+fn is_settled(key: &str, text: &str) -> bool {
+    if key == "snags" {
+        return Snag::read(text).is_some_and(|snag| !snag.is_open());
     }
-    let ib = inbox::read(&crate::record::record_files::shown(file));
-    ib.keys().is_empty() && ib.strays().is_empty()
+    !record::get(text, "status").is_empty() && !standing(text).is_open()
 }
 
-/// Move every answered decision file into the shift's folder, at its live path. One that differs
-/// from the decision filed under its name stays, and is named.
-fn answered(site: &Site, group: &Path) -> Result<Vec<String>, Failure> {
+/// Move every settled file of the folder `key`, decisions or snags, into the shift's folder, at its
+/// live path. One that differs from the file filed under its name stays, and is named.
+fn answered(site: &Site, key: &str, group: &Path) -> Result<Vec<String>, Failure> {
     let mut kept = Vec::new();
-    let (Some(dir), Some(rel)) = (site.path("parked"), site.layout().relative("parked", "")) else {
+    let (Some(dir), Some(rel)) = (site.path(key), site.layout().relative(key, "")) else {
         return Ok(kept);
     };
     for f in md_files(&dir) {
         let text = fs::read_to_string(&f).unwrap_or_default();
-        if record::get(&text, "status").is_empty() || standing(&text).is_open() {
+        if !is_settled(key, &text) {
             continue;
         }
         let to = group.join(nightshift_domain::layout::filed_rel(&rel));
@@ -257,7 +257,7 @@ fn answered(site: &Site, group: &Path) -> Result<Vec<String>, Failure> {
         } else {
             let name = f.file_name().unwrap_or_default().to_string_lossy();
             kept.push(format!(
-                "{name} (a different decision is already filed under that name)"
+                "{name} (a different record is already filed under that name)"
             ));
         }
     }
@@ -285,8 +285,8 @@ fn md_files(dir: &Path) -> Vec<PathBuf> {
 }
 
 /// File the handled entries of a live review file (`snag-log`, `parking-lot` or `plan-record`)
-/// into `group`, and leave one pointer to the filed copy. Returns the decisions that stay live
-/// though they were answered, each with why.
+/// into `group`, and leave one pointer to the filed copy. Returns the decisions and snags that stay
+/// live though they are settled, each with why.
 ///
 /// # Errors
 /// A write or a read-back check failed.
@@ -296,10 +296,10 @@ pub fn review_source(
     group: &Path,
     label: &str,
 ) -> Result<Vec<String>, Failure> {
-    let kept = if key == "parking-lot" {
-        answered(site, group)?
-    } else {
-        Vec::new()
+    let kept = match key {
+        "parking-lot" => answered(site, "parked", group)?,
+        "snag-log" => answered(site, "snags", group)?,
+        _ => Vec::new(),
     };
     attempted(2, || review_source_once(site, key, group, label))?;
     Ok(kept)
@@ -473,7 +473,7 @@ pub fn check_pointers(site: &Site) -> Result<(), Failure> {
         let text = fs::read_to_string(&live).unwrap_or_default();
         for rel in text.split_terminator('\n').filter_map(filed_pointer) {
             if !ns.as_ref().is_ok_and(|ns| pointer_resolves(&live, rel, ns)) {
-                log_broken_pointer(&snag, rel)?;
+                log_broken_pointer(site, &snag, rel)?;
             }
         }
     }
@@ -503,31 +503,21 @@ fn pointer_resolves(live: &Path, rel: &str, ns: &Path) -> bool {
     is_plain_file(&dest) && resolved(&dest).is_ok_and(|dest| dest.starts_with(ns))
 }
 
-/// A `broken archive pointer` snag for `rel`, once, in the snag log at `snag`.
-fn log_broken_pointer(snag: &Path, rel: &str) -> Result<(), Failure> {
-    let have = write::text_to_change(snag).map_err(|e| {
-        eprintln!("archive-receipts: {} cannot be read: {e}", snag.display());
+/// A `broken archive pointer` snag for `rel`, once, beside the snag log at `log`.
+fn log_broken_pointer(site: &Site, log: &Path, rel: &str) -> Result<(), Failure> {
+    let failed = |why: String| {
+        eprintln!("archive-receipts: {why}");
         2_u8
-    })?;
-    if have.contains(&format!("broken archive pointer · {rel} ")) {
+    };
+    let snag = Snag::found(
+        "broken archive pointer",
+        &format!("{rel} is not a readable file"),
+    );
+    let known = snags::filed(log).map_err(|e| failed(format!("{}: {e}", log.display())))?;
+    if known.iter().any(|one| one.snag.evidence == snag.evidence) {
         return Ok(());
     }
-    let mut text = if snag.holds_file() {
-        have
-    } else {
-        "# Snag Log\n\n".to_owned()
-    };
-    if let Some(parent) = snag.parent() {
-        fs::create_dir_all(parent).map_err(|_| 2_u8)?;
-    }
-    for part in [
-        "- broken archive pointer · ",
-        rel,
-        " is not a readable file\n",
-    ] {
-        text.push_str(part);
-    }
-    fs::write(snag, text).map_err(|_| 2_u8)
+    snags::store(site, log, snag).map(drop).map_err(failed)
 }
 
 /// Move each agent of `parent` still kept beside it, at `shifts/<parent>-<role>-<item>/`, into the

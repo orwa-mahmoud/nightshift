@@ -87,10 +87,17 @@ pub fn inbox_keys(site: &Site, kind: &str) -> Vec<String> {
     } else {
         site.path(kind)
     };
-    let Some(file) = file.filter(|f| is_plain_file(f)) else {
+    let Some(file) = file else {
         return Vec::new();
     };
-    inbox::read(&crate::record::record_files::shown(&file)).keys()
+    let text = if kind == "snag-log" {
+        crate::record::snags::shown(&file)
+    } else if is_plain_file(&file) {
+        crate::record::record_files::shown(&file)
+    } else {
+        return Vec::new();
+    };
+    inbox::read(&text).keys()
 }
 
 fn seen_file(site: &Site) -> Option<std::path::PathBuf> {

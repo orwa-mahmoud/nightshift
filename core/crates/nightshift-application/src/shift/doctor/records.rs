@@ -8,6 +8,7 @@ use super::{
 use crate::project::paths::shown;
 use crate::record::records_move;
 use crate::record::said::said;
+use crate::record::snags;
 use crate::shift::status::plain_or_read;
 use crate::system::fs::OnDisk as _;
 
@@ -308,8 +309,23 @@ pub(super) fn inbox_lines(r: &mut Report, site: &Site) {
             ),
         );
     }
-    if let Some(text) = site
-        .path("snag-log")
+    let Some(log) = site.path("snag-log") else {
+        return;
+    };
+    let filed = snags::filed(&log).unwrap_or_else(|e| {
+        eprintln!("ns: the snags beside {} cannot be read: {e}", log.display());
+        Vec::new()
+    });
+    for one in filed.iter().filter(|one| one.snag.is_open()) {
+        let name = one.file.file_name().unwrap_or_default().to_string_lossy();
+        r.fact(said!(
+            "snagOpenFile",
+            "{path} has no disposition, so Archive keeps it live: {text}",
+            path = format!("{}/{name}", site.name("snags")),
+            text = one.snag.title.as_str()
+        ));
+    }
+    if let Some(text) = Some(&log)
         .filter(|p| is_plain_file(p))
         .and_then(|p| fs::read_to_string(p).ok())
     {

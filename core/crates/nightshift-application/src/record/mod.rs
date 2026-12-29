@@ -19,4 +19,5 @@ pub mod said;
 pub mod shared_records;
 pub mod shared_text;
 pub mod sharing;
+pub mod snags;
 pub mod trail;

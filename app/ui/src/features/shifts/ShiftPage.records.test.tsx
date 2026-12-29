@@ -37,7 +37,7 @@ const shiftOf = (projectId: string, id: string, title: string, over: Partial<Shi
       { number: 3, id: "c3cc", title: `Ship it for ${title}.`, state: ITEM_STATES.stopped, closing: null, receiptId: null, criteria: [], builder: null },
     ],
     receipts: receiptsOf(folder, [["morning-2026-11-18-a11ce001", null], ["02-check-it-b2bb", "b2bb"], ["01-write-it-a1aa", "a1aa"]]),
-    snags: { path: `${folder}/inbox/snag-log.md`, entries: [{ text: "A blank line was counted as an entry · fixed in the tidy pass", title: "A blank line was counted as an entry", evidence: "", disposition: "fixed in the tidy pass", day: "" }, { text: "The export **skipped** hidden files, see [the receipt](../receipts/01-export.md)", title: "The export **skipped** hidden files", evidence: "see [the receipt](../receipts/01-export.md)", disposition: null, day: "" }], filed: null },
+    snags: { path: `${folder}/inbox/snag-log.md`, entries: [{ text: "A blank line was counted as an entry · fixed in the tidy pass", title: "A blank line was counted as an entry", evidence: "", disposition: "fixed in the tidy pass", day: "", path: `${folder}/inbox/snags/a-blank-line-ab12.md` }, { text: "The export **skipped** hidden files, see [the receipt](../receipts/01-export.md)", title: "The export **skipped** hidden files", evidence: "see [the receipt](../receipts/01-export.md)", disposition: null, day: "", path: `${folder}/inbox/snags/the-export-cd34.md` }], filed: null },
     shiftLog: {
       path: `${folder}/run/shift-log.md`,
       lines: ["# Shift log", "", "- 2026-11-18 06:00 (UTC+04:00) · shift started · run export-notes · 2 items", "2026-11-18 07:10 (UTC+04:00) · watchman: the session stopped on a usage limit", "2026-11-18 08:20 (UTC+04:00) · shift ended · 2 of 2 ticked"],
@@ -199,7 +199,10 @@ describe("a shift's records, opened organised", () => {
     expect(snags[1]).toHaveTextContent("Open");
     expect(within(page).getByRole("link", { name: "the receipt" })).toHaveAttribute("href", "/api/projects/p1/record-files/.nightshift/archive/2026-11-18/shifts/export-notes/receipts/01-export.md");
     expect(within(page).queryByTestId("shift-log")).toBeNull();
-    expect(within(page).getByRole("link", { name: "Open the file" })).toHaveAttribute("href", "/api/projects/p1/record-files/.nightshift/archive/2026-11-18/shifts/export-notes/inbox/snag-log.md");
+    // The log opens as a file, and so does each finding.
+    const inbox = "/api/projects/p1/record-files/.nightshift/archive/2026-11-18/shifts/export-notes/inbox";
+    const files = within(page).getAllByRole("link", { name: "Open the file" });
+    expect(files.map((link) => link.getAttribute("href"))).toEqual([`${inbox}/snag-log.md`, `${inbox}/snags/a-blank-line-ab12.md`, `${inbox}/snags/the-export-cd34.md`]);
 
     await userEvent.click(within(page).getByRole("button", { name: /: Findings$/ }));
     const full = await screen.findByTestId("record-full");
@@ -435,7 +438,7 @@ describe("a shift's records, opened organised", () => {
   it("goes from a finding to the item it names, and from a waiting decision to the item it came up in", async () => {
     const base = SHIFTS.p1?.["export-notes"];
     if (base === undefined) throw new Error("the shift is missing");
-    const finding = (text: string) => ({ text, title: text, evidence: "", disposition: null, day: "" });
+    const finding = (text: string) => ({ text, title: text, evidence: "", disposition: null, day: "", path: ".nightshift/inbox/snag-log.md" });
     stubFetch(({ url }) => (url === "/api/projects/p1/shifts/export-notes" ? json({ ...base, snags: { path: base.snags?.path, entries: [finding("Item 2 leaves a file open"), finding("The log is slow")], filed: null } }) : answer(url)));
     open("/projects/p1/shifts/export-notes?section=findings");
     const page = await pageOf("export-notes");

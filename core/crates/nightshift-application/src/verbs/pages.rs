@@ -11,6 +11,7 @@ use crate::project::workspace::workspace_root;
 use crate::receipt::receipts_index::{redraw_filed, write_index};
 use crate::record::decision_pages;
 use crate::record::history::{filed_indexes, history_table};
+use crate::record::snags;
 use crate::shift::punch_file;
 use crate::shift::shifts;
 
@@ -72,7 +73,9 @@ pub fn run(args: &[String]) -> u8 {
         } else {
             write_index(&one, false).map_err(|e| e.to_string())
         };
-        let built = index.and_then(|()| decision_pages::shift_page(&one));
+        let built = index
+            .and_then(|()| decision_pages::shift_page(&one))
+            .and_then(|()| snags::draw(&one));
         ok &= report(built);
     }
     ok &= report(decision_pages::pages(&site));

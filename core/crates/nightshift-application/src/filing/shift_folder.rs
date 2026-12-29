@@ -156,6 +156,7 @@ pub fn recover_records(site: &Site, live: &Path, filed: &Path) -> io::Result<()>
             "shift-log",
             "receipts",
             "parked",
+            "snags",
         ];
         for at in keys.into_iter().filter_map(|key| tail(site, key)) {
             let at = root.join(at);
@@ -174,6 +175,7 @@ pub fn recover_records(site: &Site, live: &Path, filed: &Path) -> io::Result<()>
             .filter_map(|key| site.path(key)?.parent().map(Path::to_path_buf)),
     );
     dirs.extend(site.path("project-decisions"));
+    dirs.extend(site.path("project-snags"));
     dirs.extend(site.path("drafts"));
     dirs.sort();
     dirs.dedup();

@@ -424,6 +424,8 @@ pub struct Migrated {
     pub settings: usize,
     pub links: usize,
     pub decisions: usize,
+    /// The snags that get a file each.
+    pub snags: usize,
     /// What the project keeps of the catalogs that one set for every project makes unneeded, and what
     /// stays because it differs, each as a `CatalogCopy`.
     pub copies: Vec<Value>,
@@ -495,6 +497,7 @@ pub fn migrate(id: &str, team_copies: &[String], apply: bool) -> Result<Migrated
         }),
         links: count(|r| matches!(r, Record::Link(..) | Record::Point(..) | Record::Path(..))),
         decisions: count(|r| matches!(r, Record::Decision(..))),
+        snags: count(|r| matches!(r, Record::Snag(..))),
         copies: copies
             .iter()
             .map(|one| super::catalog_copies::copy_json(id, one))

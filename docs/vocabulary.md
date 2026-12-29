@@ -41,7 +41,7 @@ follows that folder.
 | **owner walkthrough** | ready-made shift | your own objective, kept word for word, worked until quitting time or until its acceptance criteria are verified |
 | **hunt** | Nightshift Hunt | composes catalog work with Guided or Automatic selection and review-first or direct execution |
 | **work order** | `.nightshift/staging/work-orders.md` | a prepared job ticket — the item plus its hours, clock not running until the cut |
-| **snag log** | `.nightshift/shifts/<shift>/inbox/snag-log.md`, and `.nightshift/inbox/snag-log.md` for the project | the findings of a shift, and those filed shifts left open — cycle 4 never re-reports cycle 1 |
+| **snag log** | `.nightshift/shifts/<shift>/inbox/snag-log.md`, and `.nightshift/inbox/snag-log.md` for the project | the page of the shift's findings, and of those filed shifts left open. Each one is a file under `inbox/snags/`. Cycle 4 never re-reports cycle 1 |
 | **product research** | `.nightshift/product/product-research.md` | dated evidence about the product, users, comparable tools, and unmet needs; conclusions keep their source links |
 | **opportunity map** | `.nightshift/product/opportunity-map.md` | ranked product opportunities with evidence, value, differentiation, effort, reversibility, risk, and an explicit status; its single `building` entry is the resumable current cycle |
 | **parking lot** | `.nightshift/shifts/<shift>/inbox/parking-lot.md` | the page of the shift's parked decisions. Each one is a file under `inbox/decisions/`, and `.nightshift/decisions.md` lists them all. A default is chosen and the shift goes on |
@@ -52,7 +52,7 @@ follows that folder.
 | **plan** | `.nightshift/plans/<name>/` | a complete punch list with its own contract, checks and items, written in the plan room and waiting its turn, in a folder with its record and discussion; Start turns the one you pick into a shift |
 | **draft** | `.nightshift/staging/drafts/<slug>-<id>.md` | known work for a later shift, one file each; an **idea** is one not worked out yet |
 | **decision** | `.nightshift/shifts/<shift>/inbox/decisions/<slug>-<id>.md` | a question only you can answer, with the default the shift chose; answered, put into a plan (**follow-up**) or put off into a draft (**later**) |
-| **finding** | one bullet of the snag log | something a shift saw; open until it says what became of it |
+| **finding** | `.nightshift/shifts/<shift>/inbox/snags/<title>-<id>.md` | something a shift saw; open until it says what became of it |
 | **priority**, **tag** | `catalogs/priorities/`, `catalogs/tags/` and the shipped entries | how urgent a decision or a draft is, and what it is about; the words are yours to change |
 | **drafting table** | `.nightshift/staging/drafting-table.md` | the table of the open drafts and ideas; a line typed below its rule becomes one |
 | **plan room** | `/nightshift:plan` + `.nightshift/runtime/plan-room` | a planning conversation, each with a room of its own, reminded on each owner message that it builds nothing; its edit tools write only the plan, and the owner's `planRoom` lists block what they name; only the owner leaves it, by typing `/nightshift:plan-exit` or `/nightshift:start` or running `ns plan-exit` |

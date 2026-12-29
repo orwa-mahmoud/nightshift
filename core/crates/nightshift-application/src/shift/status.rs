@@ -564,7 +564,7 @@ fn facts(
     for snag in entry_titles(
         &site
             .path("snag-log")
-            .map_or_default(|log| crate::record::record_files::shown(&log)),
+            .map_or_default(|log| crate::record::snags::shown(&log)),
         3,
     ) {
         fact(out, "snag", &snag);

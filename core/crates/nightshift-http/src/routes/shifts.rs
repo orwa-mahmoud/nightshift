@@ -190,6 +190,7 @@ fn detail(
                 "evidence": e.evidence,
                 "disposition": e.disposition,
                 "day": e.day,
+                "path": e.path,
             })).collect::<Vec<_>>(),
             "filed": s.filed.as_ref().map(|(label, path)| json!({ "label": label, "path": path })),
         })),

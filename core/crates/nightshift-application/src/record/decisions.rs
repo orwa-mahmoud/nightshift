@@ -90,8 +90,30 @@ pub fn item_label(site: &Site) -> String {
         .map_or_default(|i| item_words(&i.label))
 }
 
+/// The item numbered `number` in the shift's list, as a decision names it.
+#[must_use]
+pub fn item_numbered(site: &Site, number: usize) -> Option<String> {
+    let text = crate::shift::punch_file::read(&site.path("punch-list")?).ok()?;
+    nightshift_domain::punch::numbered(&items(&text), number).map(|item| item_words(&item.label))
+}
+
+/// The item the shift's list gives the id or the number `called`, as a decision names it.
+///
+/// # Errors
+/// The list has no such item.
+pub fn item_called(site: &Site, called: &str) -> Result<String, String> {
+    let list = site.path("punch-list");
+    let text = list.and_then(|list| crate::shift::punch_file::read(&list).ok());
+    let all = items(&text.unwrap_or_default());
+    all.iter()
+        .find(|item| item.id == called)
+        .or_else(|| nightshift_domain::punch::numbered(&all, called.parse().ok()?))
+        .map(|item| item_words(&item.label))
+        .ok_or_else(|| format!("the list has no item {called}"))
+}
+
 /// The item labelled `label` as a decision names it.
-fn item_words(label: &str) -> String {
+pub(super) fn item_words(label: &str) -> String {
     let nn = number(label);
     let words = Some(words_of(label))
         .filter(|w| !w.is_empty())

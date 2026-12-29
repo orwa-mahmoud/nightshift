@@ -420,6 +420,7 @@
     "found": "{{when}} को मिला"
   },
   "listColumns": {
+    "file": "फ़ाइल",
     "number": "क्रमांक",
     "item": "आइटम",
     "state": "स्थिति",

@@ -26,12 +26,12 @@ const RECEIPTS: &str = "receipts";
 /// The list whose items have ids of their own.
 const ITEMS: &str = "punch-list.md";
 
-/// The files the decisions of old lists go into.
+/// The files the decisions of old lists and the snags of old logs go into.
 #[derive(Default)]
 pub(super) struct NewFiles {
     /// Every id a record has already, read when the first list needs one.
-    ids: Option<BTreeSet<String>>,
-    /// Each new file after the list its decision was in, named by its place before the moves.
+    pub(super) ids: Option<BTreeSet<String>>,
+    /// Each new file after the list its record was in, named by its place before the moves.
     pub(super) made: Vec<(String, String)>,
 }
 
@@ -63,8 +63,8 @@ impl Plan<'_> {
     ) -> Result<Option<Step>, String> {
         let archive = self.archive_root();
         let folders = (
-            shift_folder(list.rel, &archive),
-            shift_folder(list.now, &archive),
+            shift_folder(list.rel, old_list::LIST, &archive),
+            shift_folder(list.now, old_list::LIST, &archive),
         );
         let (Some(was), Some(home)) = folders else {
             return Ok(None);
@@ -118,7 +118,7 @@ impl Plan<'_> {
     }
 
     /// Every id the records at `files` have: the one a file's name ends with, and those of items.
-    fn ids_in(&self, files: &[String]) -> BTreeSet<String> {
+    pub(super) fn ids_in(&self, files: &[String]) -> BTreeSet<String> {
         let mut ids = BTreeSet::new();
         for rel in files {
             let name = rel.rsplit('/').next().unwrap_or(rel);

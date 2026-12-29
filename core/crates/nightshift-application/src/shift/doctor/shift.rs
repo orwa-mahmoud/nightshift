@@ -196,16 +196,13 @@ pub(super) fn migrate_offer(r: &mut Report, plan: &[Record]) {
             ));
         }
     }
-    let Some(Offer {
-        text,
-        only_decisions,
-    }) = offer(plan, &command("migrate-state"), LAYOUT_VERSION)
+    let Some(Offer { text, only_entries }) = offer(plan, &command("migrate-state"), LAYOUT_VERSION)
     else {
         return;
     };
     // The page says what to do in a line of its own; the text report lists each move.
-    let key = if only_decisions {
-        "decisionsOffer"
+    let key = if only_entries {
+        "entriesOffer"
     } else {
         "migrateOffer"
     };
@@ -223,7 +220,7 @@ pub(super) fn migrate_offer(r: &mut Report, plan: &[Record]) {
         Record::Refuse(why) => Some(why),
         _ => None,
     });
-    if only_decisions {
+    if only_entries {
         // The lists read well as they are, so nothing is said while the change cannot be made.
         if refused.is_none() {
             r.act(Act::Confirm, offered);

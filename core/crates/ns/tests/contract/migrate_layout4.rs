@@ -795,7 +795,18 @@ fn words_of_a_live_shift_stay_words_and_the_preview_is_what_apply_does() {
             list.replace("run/evidence/a.txt", "runtime/evidence/a.txt"),
             "only the real path changes"
         );
-        assert_eq!(read(&f, &format!("shifts/{name}/inbox/snag-log.md")), snags);
+        let files = f
+            .project
+            .join(format!(".nightshift/shifts/{name}/inbox/snags"));
+        let files: Vec<String> = std::fs::read_dir(files)
+            .expect("the snag has a file")
+            .map(|e| crate::support::read_record(e.expect("an entry").path()).expect("it reads"))
+            .collect();
+        assert_eq!(files.len(), 1, "{files:?}");
+        assert!(
+            files[0].contains("# The second run failed under usage limits.\n"),
+            "{files:?}"
+        );
         let paths = preview.lines().filter(|l| l.starts_with("  path"));
         assert_eq!(paths.count(), 1, "{preview}");
     }

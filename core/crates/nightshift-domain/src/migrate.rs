@@ -50,8 +50,10 @@ pub enum Record {
     Write(String, String),
     /// A new file for one decision a filed shift's list held, and the text it holds.
     Decision(String, String),
-    /// A filed shift's list written again as the page that links to its decisions, each of which
-    /// has a file of its own.
+    /// A new file for one snag a log held, and the text it holds.
+    Snag(String, String),
+    /// A filed shift's list, or a snag log, written again as the page that links to its decisions or
+    /// snags, each of which has a file of its own.
     Page(String),
     /// A list kept in one file, `(file, new files)`, written as a contract and a file for each item. It
     /// goes once every line of it is in them.
@@ -104,6 +106,7 @@ impl Record {
             Self::Release(a) => f(&["release", a]),
             Self::Write(a, _) => f(&["write", a]),
             Self::Decision(a, _) => f(&["decision", a]),
+            Self::Snag(a, _) => f(&["snag", a]),
             Self::Page(a) => f(&["page", a]),
             Self::Split(a, files) => {
                 let mut parts = vec!["split", a];
@@ -149,6 +152,11 @@ impl Record {
 /// What a line that names a record nothing could place says last: the guide an agent settles it by.
 pub const OLD_RECORDS_GUIDE: &str = "the old-records guide of the nightshift skill settles it";
 
+/// Whether the page at `rel` is a snag log.
+fn is_log(rel: &str) -> bool {
+    rel.rsplit('/').next() == Some(crate::snag::LOG)
+}
+
 /// The line an owner reads for `r`; `None` for a record of what is there.
 fn line(r: &Record) -> Option<String> {
     Some(match r {
@@ -179,7 +187,11 @@ fn line(r: &Record) -> Option<String> {
         Record::Schema(a, _, c) => format!("schema    {a}: $schema -> {c}"),
         Record::Write(a, _) => format!("write     {a} (new)"),
         Record::Decision(a, _) => format!("decision  {a} (new)"),
-        Record::Page(a) => format!("page      {a} (written again: its decisions are in files of their own, and it links to them)"),
+        Record::Snag(a, _) => format!("snag      {a} (new)"),
+        Record::Page(a) => {
+            let held = if is_log(a) { "snags" } else { "decisions" };
+            format!("page      {a} (written again: its {held} are in files of their own, and it links to them)")
+        }
         Record::Split(a, files) => {
             let gap = "\n              ";
             format!("split     {a} -> {}", files.join(gap))
@@ -234,13 +246,20 @@ pub fn render(plan: &[Record], apply: bool) -> String {
 /// What the promise that no file is deleted or overwritten leaves out: the lists `plan` writes again,
 /// and those it writes as files of their own.
 fn apart(plan: &[Record]) -> String {
-    let pages = plan.iter().any(|r| matches!(r, Record::Page(_)));
+    let page = |logs: bool| {
+        plan.iter()
+            .any(|r| matches!(r, Record::Page(a) if is_log(a) == logs))
+    };
     let split = plan.iter().any(|r| matches!(r, Record::Split(..)));
     let copied = plan.iter().any(|r| matches!(r, Record::Copied(..)));
     let said = [
         (
-            pages,
+            page(false),
             "each list that becomes a page of links to its decisions",
+        ),
+        (
+            page(true),
+            "each snag log that becomes a page of links to its snags",
         ),
         (
             split,
@@ -273,9 +292,22 @@ fn catalog_entries(count: usize) -> String {
 pub struct Offer {
     /// In one line, ending with the command that previews it.
     pub text: String,
-    /// Whether all it does is give the decisions of filed shifts files of their own, so every file
-    /// is where the current layout keeps it.
-    pub only_decisions: bool,
+    /// Whether all it does is give the decisions and snags that lists hold files of their own, so
+    /// every file is where the current layout keeps it.
+    pub only_entries: bool,
+}
+
+/// What so many `lists` and `logs` hold, in words.
+fn held_in(lists: usize, logs: usize) -> String {
+    [
+        (lists, "the decisions of", "filed shift"),
+        (logs, "the snags of", "log"),
+    ]
+    .iter()
+    .filter(|(many, ..)| *many > 0)
+    .map(|(many, held, holder)| format!("{held} {}", counted(*many, holder)))
+    .collect::<Vec<_>>()
+    .join(" and ")
 }
 
 /// The move a plan makes; `None` when the plan changes nothing.
@@ -285,7 +317,8 @@ pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<Offer> {
     // What goes without saying where there is none of it.
     let some = |n: usize, said: String| if n > 0 { said } else { String::new() };
     let (mut settings, mut links, mut paths, mut sorted, mut n) = (0, 0, 0, 0, 0);
-    let (mut written, mut pruned, mut decisions, mut pages, mut split) = (0, 0, 0, 0, 0);
+    let (mut written, mut pruned, mut entries, mut split) = (0, 0, 0, 0);
+    let (mut lists, mut logs) = (0, 0);
     for r in plan {
         match r {
             Record::Move(a, b) => moves.push(format!("{a} -> {b}")),
@@ -296,8 +329,9 @@ pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<Offer> {
             Record::Path(..) => paths += 1,
             Record::Ignore(a, b) => put!(other, "; {a} leaves {b} out"),
             Record::Write(..) | Record::Line(..) | Record::Release(..) => written += 1,
-            Record::Decision(..) => decisions += 1,
-            Record::Page(..) => pages += 1,
+            Record::Decision(..) | Record::Snag(..) => entries += 1,
+            Record::Page(a) if is_log(a) => logs += 1,
+            Record::Page(..) => lists += 1,
             Record::Split(..) => split += 1,
             Record::Prune(..) => pruned += 1,
             Record::Schema(a, _, c) => put!(other, "; {a} $schema -> {c}"),
@@ -309,10 +343,10 @@ pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<Offer> {
     if n == 0 {
         return None;
     }
-    let only_decisions = n == decisions + pages;
-    let of_shifts = format!("the decisions of {}", counted(pages, "filed shift"));
-    let mut out = if only_decisions {
-        format!("give {of_shifts} files of their own")
+    let only_entries = n == entries + lists + logs;
+    let held = held_in(lists, logs);
+    let mut out = if only_entries {
+        format!("give {held} files of their own")
     } else {
         format!("move the state files into layout {version}")
     };
@@ -325,7 +359,7 @@ pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<Offer> {
     } else {
         "lines or files"
     };
-    let beside = if only_decisions { 0 } else { pages };
+    let beside = if only_entries { 0 } else { lists + logs };
     out.extend([
         some(
             settings,
@@ -343,7 +377,7 @@ pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<Offer> {
             format!("; {} written again", counted(paths, "plain-text path")),
         ),
         some(written, format!("; {written} record {holders} written")),
-        some(beside, format!("; {of_shifts} put into files of their own")),
+        some(beside, format!("; {held} put into files of their own")),
         some(
             split,
             format!(
@@ -373,7 +407,7 @@ pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<Offer> {
     );
     Some(Offer {
         text: out,
-        only_decisions,
+        only_entries,
     })
 }
 

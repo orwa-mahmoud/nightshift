@@ -154,6 +154,7 @@ pub mod shift_review;
 pub mod shift_timeline;
 pub mod side_by_side;
 pub mod skill;
+pub mod snag;
 pub mod spans;
 pub mod state_kind;
 pub mod status;

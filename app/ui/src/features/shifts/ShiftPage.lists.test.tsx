@@ -32,7 +32,7 @@ const finished: ShiftDetail = emptyShift("export-notes", {
   }],
   snags: {
     path: ".nightshift/shifts/export-notes/inbox/snag-log.md",
-    entries: [{ text: "The lamp flickers · seen twice · fixed in abc1234 · 2026-12-10", title: "The lamp flickers", evidence: "seen twice", disposition: "fixed in abc1234", day: "2026-12-10" }],
+    entries: [{ text: "The lamp flickers · seen twice · fixed in abc1234 · 2026-12-10", title: "The lamp flickers", evidence: "seen twice", disposition: "fixed in abc1234", day: "2026-12-10", path: ".nightshift/shifts/night/inbox/snags/the-lamp-flickers-ab12.md" }],
     filed: null,
   },
 });

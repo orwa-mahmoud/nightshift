@@ -2,6 +2,7 @@
   "table": "Open findings",
   "emptyTitle": "No loose ends",
   "empty": "When a shift notices something it does not fix, it leaves it here for you.",
+  "listed": "Some findings are still lines of a shared log. Migrate the project's records to give each a file of its own.",
   "project": "Carried over from a finished shift",
   "found": "Found {{when}}",
   "kept": "Kept as a draft, linked to its log.",

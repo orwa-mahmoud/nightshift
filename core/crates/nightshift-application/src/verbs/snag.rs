@@ -1,23 +1,26 @@
-//! `ns snag`: the findings still open in the project's snag logs, closed there or kept as drafts.
+//! `ns snag`: a finding added as a snag, and the findings still open, closed or kept as drafts.
 //! Exit 0 done, 1 refused, 2 usage.
 
 use crate::system::fs::OnDisk as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::project::site::Site;
 use crate::project::workspace::workspace_root;
 use crate::record::findings::{self, Found};
-use nightshift_domain::finding::DISPOSITIONS;
+use nightshift_domain::finding::{self, DISPOSITIONS};
 
 const USAGE: &str = include_str!("../../usage/snag.txt");
 
 /// What can be done with the open findings.
-const ACTIONS: [&str; 3] = ["list", "close", "draft"];
+const ACTIONS: [&str; 4] = ["add", "list", "close", "draft"];
 
 #[derive(Default)]
 struct Args {
     action: String,
+    /// The id of a finding; for `add`, what was found.
     id: String,
+    evidence: String,
+    item: String,
     project: Option<PathBuf>,
     disposition: String,
     note: String,
@@ -30,11 +33,13 @@ fn parse(args: &[String]) -> Result<Args, String> {
     while let Some(word) = words.next() {
         match word.as_str() {
             "--json" => a.json = true,
-            flag @ ("--project" | "--as" | "--note") => {
+            flag @ ("--project" | "--as" | "--note" | "--evidence" | "--item") => {
                 let value = words.next().ok_or(format!("{flag} needs a value"))?;
                 match flag {
                     "--project" => a.project = Some(value.into()),
                     "--as" => value.clone_into(&mut a.disposition),
+                    "--evidence" => value.clone_into(&mut a.evidence),
+                    "--item" => value.clone_into(&mut a.item),
                     _ => a.note = nightshift_domain::line_ends::one_line(value),
                 }
             }
@@ -44,15 +49,26 @@ fn parse(args: &[String]) -> Result<Args, String> {
             w => return Err(format!("unknown argument: {w}")),
         }
     }
-    let close = a.action == "close";
+    let (add, close) = (a.action == "add", a.action == "close");
     match a.action.as_str() {
+        "add" if a.id.trim().is_empty() => return Err("add needs what was found".to_owned()),
         "close" | "draft" if a.id.is_empty() => return Err("an id is required".to_owned()),
-        "list" | "close" | "draft" => {}
+        "add" | "list" | "close" | "draft" => {}
         "" => return Err(format!("name what to do: {}", ACTIONS.join(", "))),
         other => return Err(super::no_action(other, &ACTIONS)),
     }
-    if close && !DISPOSITIONS.contains(&a.disposition.as_str()) {
-        return Err(format!("close needs --as {}", DISPOSITIONS.join("|")));
+    if !(add || a.evidence.is_empty() && a.item.is_empty()) {
+        return Err("--evidence and --item go with add".to_owned());
+    }
+    if add && a.disposition.is_empty() && !a.note.is_empty() {
+        return Err("--note goes with --as".to_owned());
+    }
+    if (close || !a.disposition.is_empty()) && !DISPOSITIONS.contains(&a.disposition.as_str()) {
+        return Err(format!(
+            "{} needs --as {}",
+            a.action,
+            DISPOSITIONS.join("|")
+        ));
     }
     Ok(a)
 }
@@ -65,33 +81,39 @@ fn line(f: &Found) -> String {
     )
 }
 
+/// `file` from the workspace, as a person reads a path.
+fn shown(site: &Site, file: &Path) -> String {
+    crate::project::paths::shown(file.strip_prefix(site.workspace()).unwrap_or(file))
+}
+
 fn json(site: &Site, f: &Found) -> serde_json::Value {
-    let path = f.file.strip_prefix(site.workspace()).unwrap_or(&f.file);
     serde_json::json!({
         "id": f.finding.id, "shift": f.shift, "title": f.finding.title,
         "evidence": f.finding.evidence, "day": f.finding.day,
         "item": f.item.as_ref().map(|(id, title)| serde_json::json!({ "id": id, "title": title })),
-        "path": crate::project::paths::shown(path),
+        "path": shown(site, &f.file),
     })
 }
 
 fn act(site: &Site, a: &Args) -> Result<String, String> {
     match a.action.as_str() {
+        "add" => {
+            let done =
+                (!a.disposition.is_empty()).then(|| finding::disposed(&a.disposition, &a.note));
+            let (id, file) = findings::add(site, (&a.id, &a.evidence), &a.item, done.as_deref())?;
+            Ok(format!("ok add {id} {}\n", shown(site, &file)))
+        }
         "close" => {
             findings::close(site, &a.id, &a.disposition, &a.note)?;
             Ok(format!("ok close {}\n", a.id))
         }
         "draft" => {
             let kept = findings::to_draft(site, &a.id)?;
-            let path = kept
-                .file
-                .strip_prefix(site.workspace())
-                .unwrap_or(&kept.file);
             Ok(format!(
                 "ok draft {} {} {}\n",
                 a.id,
                 kept.draft.id,
-                path.display()
+                shown(site, &kept.file)
             ))
         }
         _ => {
@@ -126,7 +148,7 @@ pub fn run(args: &[String]) -> u8 {
             return super::refuse(&what, Some(&repair));
         }
     };
-    let site = Site::open(&workspace, None)
+    let site = Site::open(&workspace, super::named_shift())
         .ok()
         .filter(|s| s.state().root().holds_folder());
     let Some(site) = site else {

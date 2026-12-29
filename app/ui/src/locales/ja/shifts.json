@@ -417,6 +417,7 @@
     "found": "{{when}} に発見"
   },
   "listColumns": {
+    "file": "ファイル",
     "number": "番号",
     "item": "項目",
     "state": "状態",

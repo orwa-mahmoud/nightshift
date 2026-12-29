@@ -43,7 +43,7 @@ where it goes; read it when a file puzzles you.
 
 **A finished shift**, every item done and clocked out, is filed whole and at once. First its open decisions
 move to `$NS/inbox/decisions/`, where `ns decide` still answers them, and its open snags to
-`$NS/inbox/snag-log.md`. Each names the shift it came from, and a reference stays in its old place. Then
+`$NS/inbox/snags/`. Each names the shift it came from, and a reference stays in its old place. Then
 the folder moves in one piece, notes and hidden files included, and the command prints where it is. When
 it says how much of that is raw data, tell the owner the size and that History Cleanup can offer it for
 removal. When

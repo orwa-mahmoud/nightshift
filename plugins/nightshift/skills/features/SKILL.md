@@ -175,7 +175,7 @@ Reading and answering changes nothing. Do what the feature does only when the ow
 - **ask-live** — Puts such a question on the owner's screen in the app, with any agent, or on their phone, with Claude
   Code and its Remote Control, and waits a set time before the default holds.
   → `ns ask-owner --help`, setting `askOwner`, docs knobs.md
-- **snags** — Findings of every shift with how each was closed; an open one can become a draft.
+- **snags** — Findings of every shift, each a file of its own, with how each was closed; an open one can become a draft.
   → `ns snag --help`, app: a project's Findings
 - **signatures** — Decisions, approvals and plan changes can be signed with a key of the device, checked in any
   clone, disputed or required. → `ns sign --help`, `ns verify --help`, `ns keys --help`, app: Signatures

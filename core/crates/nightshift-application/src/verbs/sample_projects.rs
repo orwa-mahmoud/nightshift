@@ -184,7 +184,11 @@ fn find(site: &Site, p: &Value) -> Result<(), String> {
     let file = site
         .path("project-snag-log")
         .ok_or("the layout keeps no snag log for the project")?;
-    put(&file, &format!("# Snag Log\n\n{}\n", bullets.join("\n")))
+    put(
+        &file,
+        &format!("# Snag log\n\n---\n\n{}\n", bullets.join("\n")),
+    )?;
+    crate::record::snags::draw(site)
 }
 
 /// Makes one project under `root`.

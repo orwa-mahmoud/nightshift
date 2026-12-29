@@ -417,6 +417,7 @@
     "found": "发现于 {{when}}"
   },
   "listColumns": {
+    "file": "文件",
     "number": "序号",
     "item": "条目",
     "state": "状态",

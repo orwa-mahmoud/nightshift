@@ -63,9 +63,10 @@ order, the deadline, the policy and the other markers below.
 | `staging/work-orders.md` | Hunt; `ns scaffold work-orders` creates it | Start cuts an order out of it |
 | `shifts/<shift>/inbox/decisions/<slug>-<id>.md` | The agent, or the runtime from a bullet in the parking lot | Header `kind`, `shift`, `item`, `status` (`open`, `approved`, `rejected`, `answered`, `ignored`, `follow-up`), `created`, `by`, `computer` when the person named theirs, `answered`. A `kind: notice` is information, not a question |
 | `shifts/<shift>/inbox/parking-lot.md` | Rebuilt, from the decision files | A bullet below its `---` line becomes a decision |
-| `shifts/<shift>/inbox/snag-log.md` | Any agent of the shift, by appending | One `- ` bullet each: `finding · evidence · disposition · date` |
+| `shifts/<shift>/inbox/snags/<title>-<id>.md` | The agent, with `ns snag add`, or the runtime from a bullet in the snag log | Header `kind: snag`, `shift`, `item`, `status` (`open`, `fixed`, `ignored`, `answered`, `rejected-because`, `accepted-tradeoff`), `created`, `closed` once settled. Then the finding, the evidence, and `**What was done:**` |
+| `shifts/<shift>/inbox/snag-log.md` | Rebuilt, from the snag files | A bullet below its `---` line becomes a snag |
 | `shifts/<shift>/inbox/messages.md` | The owner's messages and the Coordinator's replies | Private, never shared through Git |
-| `.nightshift/inbox/decisions/`, `.nightshift/inbox/snag-log.md` | Archive; `ns decide record`, for a decision made in a conversation with no shift at work | What filed shifts left open, and what the owner decided outside a shift. `ns decide` and `ns snag` answer them there |
+| `.nightshift/inbox/decisions/`, `.nightshift/inbox/snags/`, `.nightshift/inbox/snag-log.md` | Archive; `ns decide record`, for a decision made in a conversation with no shift at work; `ns snag add` with no shift set | What filed shifts left open, and what the owner decided outside a shift. `ns decide` and `ns snag` answer them there. The snag log is the table of the snag files |
 | `.nightshift/decisions.md` | Rebuilt | Every decision of the project, live and filed |
 | `shifts/<shift>/runtime/shift-log.md` | The runtime and the agents | The journal, one line per cycle and control event |
 | `product/opportunity-map.md` | The agent; `ns scaffold product` creates it | The product-evolution notebook. Archive files its `shipped` and `rejected` entries |

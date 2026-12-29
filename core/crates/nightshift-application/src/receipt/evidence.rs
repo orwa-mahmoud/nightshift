@@ -4,6 +4,7 @@
 
 use crate::system::fs;
 use crate::system::fs::OnDisk as _;
+use nightshift_domain::snag::Snag;
 use std::cell::LazyCell;
 use std::path::{Path, PathBuf};
 
@@ -473,22 +474,16 @@ fn record_unavailable(site: &Site, label: &str, block: &str) -> Option<()> {
     write_block(&receipt, "evidence-unavailable", block).ok()
 }
 
-/// An `accepted-tradeoff` snag for the held item, once a day, in the snag log.
+/// A snag for the held item, settled as an accepted trade-off.
 fn log_tradeoff(site: &Site, label: &str, reason: &str) -> Option<()> {
-    let snag = site.path("snag-log")?;
-    fs::create_dir_all(snag.parent()?).ok()?;
-    let marker = format!(
-        "- {label} · {reason} · accepted-tradeoff · {}",
-        crate::system::clock::today()
-    );
-    if !snag.holds_file() {
-        fs::write(&snag, "# Snag Log\n\n").ok()?;
-    }
-    if !snag.is_link() && !fs::read_to_string(&snag).ok()?.lines().any(|l| l == marker) {
-        let mut f = fs::OpenOptions::new().append(true).open(&snag).ok()?;
-        std::io::Write::write_all(&mut f, format!("{marker}\n").as_bytes()).ok()?;
-    }
-    Some(())
+    let mut snag = Snag::found(label, reason);
+    let today = crate::system::clock::today();
+    snag.created.clone_from(&today);
+    snag.settle("accepted-tradeoff", &today);
+    crate::record::snags::add(site, snag)
+        .inspect_err(|why| eprintln!("ns: the trade-off was not recorded as a snag: {why}"))
+        .ok()
+        .map(drop)
 }
 
 #[cfg(test)]
