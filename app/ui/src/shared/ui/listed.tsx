@@ -1,4 +1,4 @@
-import { Code, Paper, Stack } from "@mantine/core";
+import { Code, Paper, Stack, Text } from "@mantine/core";
 import type { ReactNode } from "react";
 import { useShownPath } from "../projects/use-shown-path";
 
@@ -11,6 +11,18 @@ export const WrappedPath = ({ path }: Readonly<{ path: string }>) => {
     </Code>
   );
 };
+
+/** Folders and files under a line that says what becomes of them, each whole. */
+export const PathList = ({ title, paths }: Readonly<{ title: string; paths: readonly string[] }>) => (
+  <Stack gap={2}>
+    <Text size="sm">{title}</Text>
+    {paths.map((path) => (
+      <Text key={path} size="xs" ff="monospace" style={{ overflowWrap: "anywhere" }}>
+        <bdi dir="ltr">{path}</bdi>
+      </Text>
+    ))}
+  </Stack>
+);
 
 /** One listed thing, on its own bordered row. */
 export const ListRow = ({ testId, children }: Readonly<{ testId: string; children: ReactNode }>) => (

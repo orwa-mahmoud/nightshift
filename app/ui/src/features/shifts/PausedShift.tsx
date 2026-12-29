@@ -96,9 +96,9 @@ export const PausedShift = ({ projectId, shift }: Readonly<{ projectId: string; 
         },
       },
       isAvailable: () => startable,
-      run: async (args) => {
+      run: async (args, _signal, _onBehalf, byPerson) => {
         const named = typeof args.seat === "string" ? seatOf(args.seat) : null;
-        const result = await resumeShift(projectId, shift.id, { ...named, ...(args.trustFolder === true ? { trustFolder: true } : {}) });
+        const result = await resumeShift(projectId, shift.id, { ...named, ...(args.trustFolder === true ? { trustFolder: true } : {}) }, byPerson);
         await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.shifts(projectId) });
         return result;
       },

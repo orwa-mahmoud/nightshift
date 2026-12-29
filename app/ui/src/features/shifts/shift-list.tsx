@@ -134,7 +134,7 @@ export const shiftColumns = (t: Words, format: Format, shared: ListColumns, own:
 ];
 
 /** One shift's card: its name and standing, its items done, what `children` says of it now, what waits for the person, from when to when it ran and how long that took, what its agents worked in all and their tokens, and the models that worked it. `pick` sits beside its standing, for a list that chooses shifts. */
-export const ShiftCard = ({ shift, children, pick, actions }: Readonly<{ shift: ShiftSummary; children: ReactNode; pick?: ReactNode; /** What can be done with it, under everything it says. */ actions?: ReactNode }>) => {
+export const ShiftCard = ({ shift, children, pick, menu, actions }: Readonly<{ shift: ShiftSummary; children: ReactNode; pick?: ReactNode; /** What else can be done with it, at its top corner. */ menu?: ReactNode; /** What can be done with it, under everything it says. */ actions?: ReactNode }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   return (
     <Stack gap="xs" data-testid="shift-card" data-shift={shift.id}>
@@ -145,6 +145,7 @@ export const ShiftCard = ({ shift, children, pick, actions }: Readonly<{ shift: 
         <Group gap={8} wrap="nowrap" style={{ flex: "none" }}>
           <StandingBadge shift={shift} />
           {pick}
+          {menu}
         </Group>
       </Group>
       <ShiftProgress shift={shift} />
