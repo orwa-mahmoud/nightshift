@@ -14,6 +14,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use crate::at_once;
 use crate::checkout::checkouts;
 use crate::checkout::provision;
 use crate::host::hosts::may_run;
@@ -153,7 +154,7 @@ fn standing(run: &Shift) -> Standing {
         return Standing::Filed;
     }
     let left = nightshift_domain::shift_records::work_left(&run.items);
-    match run.state {
+    match run.standing() {
         ShiftState::Armed => Standing::Working,
         ShiftState::Stopped => Standing::Resumable,
         ShiftState::NotArmed if left == Some(true) => Standing::Resumable,
@@ -176,14 +177,55 @@ fn watchman_runs(site: &Site) -> bool {
     )
 }
 
-/// A key's file for one shift: in the shift's own folder, which for a filed shift is in the archive.
-fn run_path(live: &Site, run: &Shift, key: &str) -> Option<PathBuf> {
+/// A key's file for one shift, whose live folder is `folder`: in the shift's own folder, which for a
+/// filed shift is in the archive.
+fn run_path(live: &Site, folder: &Path, run: &Shift, key: &str) -> Option<PathBuf> {
     let path = live.path(key)?;
-    let runs = live.path("shifts")?.join(&run.live_name);
-    match path.strip_prefix(&runs) {
+    match path.strip_prefix(folder) {
         Ok(inside) => Some(run.dir.join(inside)),
         Err(_) => None,
     }
+}
+
+/// What one shift has that a pass looks at.
+struct Kept<'a> {
+    /// Its watchman still runs.
+    watchman: bool,
+    /// Where each record the lifecycle names is, or would be.
+    files: Vec<(&'a FileClass, PathBuf)>,
+    /// The worktrees it left, once it is finished or filed.
+    worktrees: Vec<Worktree>,
+}
+
+/// What `run` has, read from the disk.
+fn kept<'a>(
+    workspace: &Path,
+    table: &'a BTreeMap<String, FileClass>,
+    run: &Shift,
+) -> Result<Kept<'a>, String> {
+    let site = Site::open(workspace, Some(run.live_name.clone())).map_err(|e| e.to_string())?;
+    let shifts = site.path("shifts").unwrap_or_default();
+    let folder = shifts.join(&run.live_name);
+    let path = |key: &str| run_path(&site, &folder, run, key);
+    let worktrees = if matches!(standing(run), Standing::Finished | Standing::Filed) {
+        let runtime =
+            path("shift-worktree").and_then(|record| record.parent().map(Path::to_path_buf));
+        let records = runtime.map_or_default(|dir| checkouts::records_in(&dir));
+        records
+            .iter()
+            .filter_map(|record| worktree(record))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    Ok(Kept {
+        watchman: watchman_runs(&site),
+        files: table
+            .values()
+            .filter_map(|class| Some((class, path(&class.key)?)))
+            .collect(),
+        worktrees,
+    })
 }
 
 /// One pass's scan: what it knows of the site, and what it found so far.
@@ -199,24 +241,13 @@ struct Scan {
 }
 
 impl Scan {
-    /// Looks at every record of `run` the lifecycle names, and at its worktree once the shift is
-    /// finished or filed.
-    fn look_run(&mut self, table: &BTreeMap<String, FileClass>, site: &Site, run: &Shift) {
-        let s = standing(run);
-        self.watchman = watchman_runs(site);
-        for class in table.values() {
-            if let Some(path) = run_path(site, run, &class.key) {
-                self.look(class, path, s, vec![run.live_name.clone()]);
-            }
+    /// Looks at every record of `run` the lifecycle names, and at the worktrees it left.
+    fn look_run(&mut self, run: &Shift, kept: Kept) {
+        self.watchman = kept.watchman;
+        for (class, path) in kept.files {
+            self.look(class, path, standing(run), vec![run.live_name.clone()]);
         }
-        if matches!(s, Standing::Finished | Standing::Filed) {
-            let runtime = run_path(site, run, "shift-worktree")
-                .and_then(|record| record.parent().map(Path::to_path_buf));
-            let records = runtime.map_or_default(|dir| checkouts::records_in(&dir));
-            self.pass
-                .worktrees
-                .extend(records.iter().filter_map(|record| worktree(record)));
-        }
+        self.pass.worktrees.extend(kept.worktrees);
     }
 
     /// Looks at every record the shifts share, outside the shifts folder, as settled as `settled`.
@@ -365,9 +396,9 @@ pub fn find(workspace: &Path, named: Option<&str>) -> Result<Pass, String> {
         protected_keys: BTreeSet::new(),
         pass: Pass::default(),
     };
-    for run in &chosen {
-        let site = Site::open(workspace, Some(run.live_name.clone())).map_err(|e| e.to_string())?;
-        scan.look_run(&table, &site, run);
+    let each_kept = at_once::each(&chosen, |run| kept(workspace, &table, run));
+    for (run, kept) in chosen.iter().zip(each_kept) {
+        scan.look_run(run, kept?);
     }
     // What every shift shares is as settled as the least settled shift.
     let every: Vec<Standing> = all.iter().map(standing).collect();

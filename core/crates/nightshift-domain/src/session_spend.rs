@@ -85,6 +85,12 @@ impl RanOn {
 }
 
 impl Spend {
+    /// Whether it is of the shift or the agent called `name`; one that names none is.
+    #[must_use]
+    pub fn is_of(&self, name: &str) -> bool {
+        self.shift.as_deref().is_none_or(|shift| shift == name)
+    }
+
     /// The agent and model it names. One that changed model part way names each; the last is the one
     /// it ended on.
     #[must_use]
@@ -420,12 +426,6 @@ pub fn whole(segments: &[String], lines: &[&str]) -> Tokens {
     let counted = sum(&mut by_model(segments, lines).iter().map(|(_, spent)| *spent));
     let said = sum(&mut dedupe(lines).iter().map(Spend::tokens));
     counted.plus(said.spent_since(counted))
-}
-
-/// Whether the session `line` is of the shift or the agent called `name`; a line that names none is.
-#[must_use]
-pub fn is_of(line: &str, name: &str) -> bool {
-    parse(line).is_some_and(|s| s.shift.as_deref().is_none_or(|shift| shift == name))
 }
 
 /// What the `sessions` that the shift called `name` or its agents worked spent together.

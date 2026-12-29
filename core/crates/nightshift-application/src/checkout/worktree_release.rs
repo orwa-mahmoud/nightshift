@@ -21,7 +21,7 @@ use crate::checkout::ignored::Known;
 use crate::checkout::work_target::Worktree;
 use crate::checkout::worktree_aside::{place, Refused, Spot};
 use crate::checkout::worktree_build::{Build, Cleared};
-use crate::checkout::worktree_contents::{self, known, Held};
+use crate::checkout::worktree_contents::{self, known, Held, Occupants};
 use crate::crew::agents;
 use crate::crew::own_work;
 use crate::project::site::Site;
@@ -260,7 +260,7 @@ fn looked_through(of: Of, record: &Path, co: &Path, folder: &Path) -> Result<Hel
 ///
 /// # Errors
 /// Why it would stay.
-pub fn may_go(workspace: &Path, record: &Path, of: Of) -> Result<(), Keep> {
+pub fn may_go(workspace: &Path, record: &Path, of: Of, occupants: &Occupants) -> Result<(), Keep> {
     let said = |name| field(record, name).ok_or(Keep::NotRecorded);
     let (path, branch, checkout) = (said("path")?, said("branch")?, said("checkout")?);
     let (home, co) = (Path::new(&path), Path::new(&checkout));
@@ -276,7 +276,7 @@ pub fn may_go(workspace: &Path, record: &Path, of: Of) -> Result<(), Keep> {
     }
     of.is_kept(co, &branch)?;
     looked_through(of, record, co, &now)?;
-    worktree_contents::vacant(&now)
+    occupants.vacant(&now)
 }
 
 /// Clear the build output of the worktree `record` names, when it belongs to `workspace` and nothing
@@ -467,10 +467,10 @@ fn files_in(record: &Path, co: &Path, folder: &Path) -> Result<Loss, Keep> {
 /// # Errors
 /// Why nobody may take it away as it stands: somebody is in it, a commit is on no branch, Git has it
 /// locked, or what it holds cannot be said in full.
-pub fn loss(workspace: &Path, record: &Path) -> Result<Loss, Keep> {
+pub fn loss(workspace: &Path, record: &Path, occupants: &Occupants) -> Result<Loss, Keep> {
     let (co, now) = reached(workspace, record)?;
     let lost = loss_in(record, &co, &now)?;
-    worktree_contents::vacant(&now)?;
+    occupants.vacant(&now)?;
     Ok(lost)
 }
 
@@ -539,7 +539,7 @@ pub fn lose(workspace: &Path, record: &Path, approval: &str) -> Result<(), Strin
             Err("what it holds changed since it was shown; look at it again".to_owned())
         }
     };
-    same_as_seen(&loss(workspace, record).map_err(|why| why.to_string())?)?;
+    same_as_seen(&loss(workspace, record, &Occupants::default()).map_err(|why| why.to_string())?)?;
     let said = |name| field(record, name).unwrap_or_default();
     let (path, checkout) = (said("path"), said("checkout"));
     let spot = Spot {
@@ -863,14 +863,14 @@ fn look(
 
 /// Whether the worktree may go now. Changes nothing.
 #[must_use]
-pub fn decide(w: &BuilderWorktree, standing: &Standing) -> Decision {
+pub fn decide(w: &BuilderWorktree, standing: &Standing, occupants: &Occupants) -> Decision {
     let Some(r) = Recorded::read(w.record) else {
         return Decision::Keep(Keep::NotRecorded);
     };
     let at = place(w.record, Path::new(&r.path));
     let seen = look(w, &r, standing, &at).and_then(|held| {
         if held.is_some() {
-            worktree_contents::vacant(&at)?;
+            occupants.vacant(&at)?;
         }
         Ok(held)
     });

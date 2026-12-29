@@ -16,6 +16,7 @@ use nightshift_domain::worktree_keep::{Choice, Keep, Pending, Place};
 use crate::checkout::checkouts;
 use crate::checkout::made_again;
 use crate::checkout::work_target::Worktree;
+use crate::checkout::worktree_contents::Occupants;
 use crate::checkout::worktree_release::{
     decide, remove, uncommitted, BuilderWorktree, Decision, Outcome, Standing,
 };
@@ -328,6 +329,18 @@ pub(crate) fn look(
     record: &Path,
     when: When,
 ) -> Looked {
+    look_beside(site, agent, repository, record, when, &Occupants::default())
+}
+
+/// As [`look`], one of several looks that ask once who works in their folders.
+pub(crate) fn look_beside(
+    site: &Site,
+    agent: &str,
+    repository: &str,
+    record: &Path,
+    when: When,
+    occupants: &Occupants,
+) -> Looked {
     let field = |name| records::field(record, name).unwrap_or_default();
     let mut looked = Looked {
         agent: agent.to_owned(),
@@ -354,7 +367,7 @@ pub(crate) fn look(
         commit: &found.commit,
         shift_branch: &found.shift_branch,
     };
-    looked.fate = match decide(&w, &found.standing) {
+    looked.fate = match decide(&w, &found.standing, occupants) {
         Decision::AlreadyRemoved => Fate::Gone,
         // Once the shift is filed its owner removes it, and has to know first what only it holds.
         Decision::Keep(why @ (Keep::Waiting(_) | Keep::NotMerged { .. }))

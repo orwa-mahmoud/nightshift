@@ -370,10 +370,14 @@ pub fn shifts(view: &dyn StateView) -> Vec<String> {
 /// item's agent `shifts/<parent>/agents/<role>-<item>` when that folder exists.
 #[must_use]
 pub fn shift_dir(view: &dyn StateView, name: &str) -> Option<String> {
+    shift_dir_at(view, layout_version(view), name)
+}
+
+/// [`shift_dir`] in a state folder known to be of layout `version`.
+fn shift_dir_at(view: &dyn StateView, version: u32, name: &str) -> Option<String> {
     if !shift_name_ok(name) {
         return None;
     }
-    let version = layout_version(view);
     let root = shifts_folder_at(version);
     let top = format!("{root}/{name}");
     if view.is_folder(&top) {
@@ -454,7 +458,8 @@ impl Layout<'_> {
                     shift = parent;
                 }
             }
-            rel = match shift_dir(self.view, &shift).filter(|_| shift != UNNAMED_SHIFT) {
+            rel = match shift_dir_at(self.view, version, &shift).filter(|_| shift != UNNAMED_SHIFT)
+            {
                 Some(dir) => format!("{dir}/{tail}"),
                 None => format!("{}/{shift}/{tail}", shifts_folder_at(version)),
             };

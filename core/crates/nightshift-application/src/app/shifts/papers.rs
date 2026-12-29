@@ -72,11 +72,21 @@ pub struct Figures {
     pub counted_with: Option<String>,
 }
 
-fn figures_of(file: &Path, markdown: &str, owner: &str, at_work: bool) -> Figures {
-    let data = receipt_ledger::session_data(file)
-        .unwrap_or_else(|_| receipt_sessions::session_data(markdown));
+/// What the receipt `file`, whose text is `markdown`, says its item took, its ledger in the folder
+/// `ledgers`.
+fn figures_of(
+    ledgers: Option<&Path>,
+    file: &Path,
+    markdown: &str,
+    owner: &str,
+    at_work: bool,
+) -> Figures {
+    let kept = receipt_ledger::session_data_in(ledgers, file).ok();
+    let data = kept
+        .clone()
+        .unwrap_or_else(|| receipt_sessions::session_data(markdown));
     let cells = if crate::project::state_dir::is_plain_file(file) {
-        receipt_ledger::usage_cells(file)
+        receipt_ledger::usage_cells_with(file, kept.as_deref())
     } else {
         cells_of(Some(markdown), receipt_cells::exact_time(&data))
     };
@@ -266,6 +276,7 @@ pub(super) fn receipt_links(
     let links = records::link_receipts(items, &receipt_ids);
     let pages = crate::app::timeline::receipts_pages(table)?;
     let folder = in_folder(table, dir, "receipts")?;
+    let ledgers = receipt_ledger::ledgers_of(&folder);
     let mut out: Vec<ReceiptLink> = links
         .into_iter()
         .zip(receipts)
@@ -283,7 +294,13 @@ pub(super) fn receipt_links(
                     .iter()
                     .any(|one| one.id == *item && one.stands(ItemState::Open))
             });
-            let figures = figures_of(&folder.join(&file_name), markdown, owner, at_work);
+            let figures = figures_of(
+                ledgers.as_deref(),
+                &folder.join(&file_name),
+                markdown,
+                owner,
+                at_work,
+            );
             ReceiptLink {
                 id,
                 item_id,
@@ -312,7 +329,7 @@ mod tests {
         fs::create_dir_all(&dir).expect("the folder");
         let file = dir.join("01-write-it.md");
         fs::write(&file, RECEIPT).expect("the receipt");
-        let done = figures_of(&file, RECEIPT, "night", false);
+        let done = figures_of(None, &file, RECEIPT, "night", false);
         assert_eq!(done.started_at, Some(1_798_232_045));
         assert_eq!(done.ended_at, Some(1_798_239_176));
         assert_eq!(done.working_seconds, Some(145));
@@ -320,13 +337,13 @@ mod tests {
         assert_eq!(tokens.input, 126);
         assert_eq!(tokens.output, 84_548);
         assert!(done.agent.is_some());
-        let working = figures_of(&file, RECEIPT, "night", true);
+        let working = figures_of(None, &file, RECEIPT, "night", true);
         assert_eq!(working.started_at, Some(1_798_232_045));
         assert_eq!(working.ended_at, None);
         assert_eq!(working.working_seconds, Some(145));
         let empty = dir.join("empty.md");
         fs::write(&empty, "# Morning\n").expect("the empty receipt");
-        let none = figures_of(&empty, "# Morning\n", "night", false);
+        let none = figures_of(None, &empty, "# Morning\n", "night", false);
         assert_eq!(none, Figures::default());
         let _ = fs::remove_dir_all(&dir);
     }

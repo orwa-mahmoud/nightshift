@@ -33,10 +33,10 @@ fn run_name_ok(name: &str) -> bool {
     !(name.is_empty() || name.starts_with('.') || name.contains(['/', '\\', '\n']))
 }
 
-/// The site of a live item's receipt, on the shift that holds it; `None` for a receipt anywhere
-/// else, such as one already filed.
-fn site_of(receipt: &Path) -> Option<Site> {
-    let up = receipt.parent()?.parent()?;
+/// The site of the folder `receipts` of live items, on the shift that holds it; `None` for one
+/// anywhere else, such as a folder already filed.
+fn site_of(receipts: &Path) -> Option<Site> {
+    let up = receipts.parent()?;
     let of_shift = up
         .parent()
         .filter(|shifts| {
@@ -69,8 +69,19 @@ fn named_shift() -> Option<String> {
 /// for a receipt anywhere else, such as one already filed.
 #[must_use]
 pub fn session_file(receipt: &Path) -> Option<PathBuf> {
-    let name = receipt.file_name()?.to_string_lossy().into_owned();
-    let ledgers = site_of(receipt)?.path("item-sessions")?;
+    ledger_in(&ledgers_of(receipt.parent()?)?, receipt)
+}
+
+/// The folder with the ledgers of the live items whose receipts are in the folder `receipts`; `None`
+/// for one anywhere else.
+#[must_use]
+pub fn ledgers_of(receipts: &Path) -> Option<PathBuf> {
+    site_of(receipts)?.path("item-sessions")
+}
+
+/// The ledger of `receipt` in the folder `ledgers`.
+fn ledger_in(ledgers: &Path, receipt: &Path) -> Option<PathBuf> {
+    let name = receipt.file_name()?.to_string_lossy();
     Some(ledgers.join(format!("{name}.tsv")))
 }
 
@@ -84,7 +95,15 @@ fn pending(file: &Path) -> PathBuf {
 /// # Errors
 /// The ledger, its journal or a folder above them is a link.
 pub fn session_data(receipt: &Path) -> io::Result<String> {
-    if let Some(file) = session_file(receipt) {
+    session_data_in(receipt.parent().and_then(ledgers_of).as_deref(), receipt)
+}
+
+/// [`session_data`] of a receipt whose folder of ledgers is known.
+///
+/// # Errors
+/// As [`session_data`].
+pub fn session_data_in(ledgers: Option<&Path>, receipt: &Path) -> io::Result<String> {
+    if let Some(file) = ledgers.and_then(|ledgers| ledger_in(ledgers, receipt)) {
         let journal = pending(&file);
         let dir = file.parent().unwrap_or(Path::new(""));
         for path in [
@@ -256,7 +275,7 @@ pub fn redraw(receipt: &Path, label: &str, data: &str) -> io::Result<()> {
     } else {
         usage_section(data)
     };
-    let section = match site_of(receipt) {
+    let section = match receipt.parent().and_then(site_of) {
         Some(site) => kept(&site, receipt, &section),
         None => section,
     };
@@ -461,6 +480,14 @@ fn move_receipt(dir: &Path, from: &Path, want: &Path) -> io::Result<()> {
 /// from its `x-` sidecar when one exists.
 #[must_use]
 pub fn usage_cells(receipt: &Path) -> nightshift_domain::receipt_cells::Cells {
+    usage_cells_with(receipt, session_data(receipt).ok().as_deref())
+}
+
+/// [`usage_cells`] of a receipt whose session lines are read already; `None` when they cannot be.
+pub fn usage_cells_with(
+    receipt: &Path,
+    sessions: Option<&str>,
+) -> nightshift_domain::receipt_cells::Cells {
     let own = fs::read(receipt)
         .ok()
         .map(|b| String::from_utf8_lossy(&b).into_owned());
@@ -480,8 +507,6 @@ pub fn usage_cells(receipt: &Path) -> nightshift_domain::receipt_cells::Cells {
     } else {
         own
     };
-    let exact = session_data(receipt)
-        .ok()
-        .and_then(|d| nightshift_domain::receipt_cells::exact_time(&d));
+    let exact = sessions.and_then(nightshift_domain::receipt_cells::exact_time);
     nightshift_domain::receipt_cells::usage_cells(text.as_deref(), exact)
 }

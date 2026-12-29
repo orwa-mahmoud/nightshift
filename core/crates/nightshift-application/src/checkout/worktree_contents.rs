@@ -5,7 +5,8 @@
 use crate::system::fs;
 use crate::system::fs::OnDisk as _;
 use crate::system::process::Run as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use nightshift_domain::made_again::is_named_so;
@@ -377,11 +378,14 @@ pub(crate) const WATCHER: &str = "fsmonitor--daemon";
 /// How long Git's file watcher is given to end.
 const WATCHER_ENDS: Duration = Duration::from_secs(3);
 
-/// The processes inside `folder`, Git's own file watcher apart from the others.
-fn inside(folder: &Path) -> Result<(Vec<Inside>, Vec<Inside>), Keep> {
-    let all = process::inside(folder).map_err(Keep::Unreadable)?;
-    if all.is_empty() {
-        return Ok((Vec::new(), all));
+/// The processes inside a folder, Git's own file watcher apart from the others.
+type Inhabitants = (Vec<Inside>, Vec<Inside>);
+
+/// The [`Inhabitants`] of each of `folders`, whose links are followed already, at the cost of one.
+fn inside_each(folders: &[PathBuf]) -> Result<Vec<Inhabitants>, String> {
+    let all = process::inside_each(folders)?;
+    if all.iter().all(Vec::is_empty) {
+        return Ok(all.into_iter().map(|none| (Vec::new(), none)).collect());
     }
     let commands = process::commands().unwrap_or_default();
     let watches = |one: &Inside| {
@@ -389,7 +393,60 @@ fn inside(folder: &Path) -> Result<(Vec<Inside>, Vec<Inside>), Keep> {
             .iter()
             .any(|(pid, command)| *pid == one.pid && command.contains(WATCHER))
     };
-    Ok(all.into_iter().partition(watches))
+    Ok(all
+        .into_iter()
+        .map(|inside| inside.into_iter().partition(watches))
+        .collect())
+}
+
+/// `folder` with its links followed.
+fn real(folder: &Path) -> Result<PathBuf, Keep> {
+    fs::resolved(folder)
+        .map_err(|e| Keep::Unreadable(format!("{} cannot be opened: {e}", folder.display())))
+}
+
+/// The [`Inhabitants`] of `folder`.
+fn inside(folder: &Path) -> Result<Inhabitants, Keep> {
+    let found = inside_each(&[real(folder)?]).map_err(Keep::Unreadable)?;
+    Ok(found.into_iter().next().unwrap_or_default())
+}
+
+/// Who works in each of several folders, read once for all of them, for a look that changes nothing.
+/// What takes a folder away asks at that moment instead: the default one knows no folder, so it asks
+/// about each by itself.
+#[derive(Default)]
+pub struct Occupants {
+    folders: Vec<PathBuf>,
+    read: OnceLock<Result<Vec<Inhabitants>, String>>,
+}
+
+impl Occupants {
+    /// Of `folders`; one that cannot be opened is asked about when its turn comes.
+    #[must_use]
+    pub fn of<'a>(folders: impl Iterator<Item = &'a Path>) -> Self {
+        Self {
+            folders: folders.filter_map(|folder| real(folder).ok()).collect(),
+            read: OnceLock::new(),
+        }
+    }
+
+    /// Read them, when that is still to do.
+    pub fn read(&self) -> &Result<Vec<Inhabitants>, String> {
+        self.read.get_or_init(|| inside_each(&self.folders))
+    }
+
+    /// As [`vacant`], for one of the folders this is of; any other is asked about by itself.
+    ///
+    /// # Errors
+    /// As [`vacant`].
+    pub fn vacant(&self, folder: &Path) -> Result<(), Keep> {
+        let at = real(folder)?;
+        let Some(place) = self.folders.iter().position(|known| *known == at) else {
+            return vacant(folder);
+        };
+        let all = self.read().as_ref();
+        only_the_watcher(&all.map_err(|why| Keep::Unreadable(why.clone()))?[place])
+    }
 }
 
 /// End the file watcher Git runs for `folder`, and no other one, so that the folder can go.
@@ -420,7 +477,11 @@ pub fn end_watcher(folder: &Path) -> Result<(), Keep> {
 /// # Errors
 /// The ones that do, or that the system cannot say.
 pub fn vacant(folder: &Path) -> Result<(), Keep> {
-    let (_, inside) = inside(folder)?;
+    only_the_watcher(&inside(folder)?)
+}
+
+/// Whether nobody but Git's own file watcher is among them.
+fn only_the_watcher((_, inside): &Inhabitants) -> Result<(), Keep> {
     if inside.is_empty() {
         return Ok(());
     }

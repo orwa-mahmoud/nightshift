@@ -318,12 +318,39 @@ fn snags_in(
     }))
 }
 
+/// The sessions of a shift and its agents, read once for all of them.
+struct Sessions<'a> {
+    times: Vec<records::Session>,
+    lines: Vec<(&'a str, session_spend::Spend)>,
+}
+
+impl<'a> Sessions<'a> {
+    fn read(lines: Vec<&'a str>) -> Self {
+        Self {
+            times: records::sessions(&lines),
+            lines: lines
+                .into_iter()
+                .filter_map(|line| Some((line, session_spend::parse(line)?)))
+                .collect(),
+        }
+    }
+
+    /// The lines of the shift or the agent called `name`.
+    fn of(&self, name: &str) -> Vec<&'a str> {
+        self.lines
+            .iter()
+            .filter(|(_, session)| session.is_of(name))
+            .map(|(line, _)| *line)
+            .collect()
+    }
+}
+
 fn load(
     table: &LayoutTable,
     project: &Path,
     dir: &Path,
     who: Identity,
-    lines: &[&str],
+    worked: &Sessions,
 ) -> Result<Shift, RecordError> {
     let at = |key: &str| -> Result<PathBuf, RecordError> { in_folder(table, dir, key) };
     let receipts = receipts_of(table, project, dir)?;
@@ -365,16 +392,11 @@ fn load(
         armed: present(&at("armed")?)?,
     };
     let state = records::shift_state(markers, who.archive.is_some(), records::work_left(&items));
-    let sessions = records::sessions(lines);
+    let own = worked.of(&who.live_name);
     let worked = match who.role {
-        Role::Shift => SessionTime::by_shift(&sessions),
-        Role::Agent(_) => SessionTime::by_agent(&sessions, &who.live_name),
+        Role::Shift => SessionTime::by_shift(&worked.times),
+        Role::Agent(_) => SessionTime::by_agent(&worked.times, &who.live_name),
     };
-    let own: Vec<&str> = lines
-        .iter()
-        .copied()
-        .filter(|line| session_spend::is_of(line, &who.live_name))
-        .collect();
     let kept: Vec<String> = segments.into_iter().collect();
     let tokens = session_spend::whole(&kept, &own);
     let recorded = last_work_in(table, dir)?;
@@ -442,7 +464,7 @@ fn shift_and_agents(
         .iter()
         .map(|(_, _, text)| nightshift_domain::receipt_sessions::session_data(text))
         .collect();
-    let lines: Vec<&str> = lines.iter().flat_map(|data| data.lines()).collect();
+    let worked = Sessions::read(lines.iter().flat_map(|data| data.lines()).collect());
     let who = Identity {
         id: id.clone(),
         archive: archive.map(str::to_owned),
@@ -453,7 +475,7 @@ fn shift_and_agents(
         item_id: None,
         live_name: called.clone(),
     };
-    let mut shift = load(table, project, dir, who, &lines)?;
+    let mut shift = load(table, project, dir, who, &worked)?;
     let mut its_agents = Vec::new();
     for (role, item, folder) in agents_of(dir)? {
         let live_name = records::agent_name(&called, role, &item);
@@ -467,7 +489,7 @@ fn shift_and_agents(
             item_id: Some(item),
             live_name,
         };
-        let agent = load(table, project, &folder, who, &lines)?;
+        let agent = load(table, project, &folder, who, &worked)?;
         shift.last_work = shift.last_work.max(agent.last_work);
         its_agents.push(agent);
     }

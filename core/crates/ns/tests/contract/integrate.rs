@@ -5,6 +5,7 @@ use nightshift_application::project::paths::shown;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use nightshift_application::checkout::worktree_contents::Occupants;
 use nightshift_application::checkout::worktree_release::{decide, BuilderWorktree, Decision};
 use nightshift_application::crew::integration;
 use nightshift_application::project::site::Site;
@@ -258,6 +259,7 @@ fn a_worktree_is_free_to_go_once_its_item_is_merged_everywhere_and_ticked() {
                         shift_branch: &r.shift_branch,
                     },
                     &r.standing,
+                    &Occupants::default(),
                 )
             })
             .collect()

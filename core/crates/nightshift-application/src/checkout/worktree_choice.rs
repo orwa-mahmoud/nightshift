@@ -11,6 +11,7 @@ use crate::checkout::worktree_cleanup::{
     at, builders, enabled, lock, look, note, rule, standing, told, untold, Fate, Looked, When,
     BUSY, VERB,
 };
+use crate::checkout::worktree_contents::Occupants;
 use crate::checkout::worktree_release;
 use crate::crew::resources;
 use crate::project::site::Site;
@@ -109,7 +110,7 @@ pub fn discard(
         note(site, &record, &looked);
         return Ok(Some(looked));
     }
-    let files = worktree_release::loss(site.workspace(), &record)
+    let files = worktree_release::loss(site.workspace(), &record, &Occupants::default())
         .map_err(|kept| kept.to_string())?
         .files;
     // The owner's teardown may need the folder it prepared.

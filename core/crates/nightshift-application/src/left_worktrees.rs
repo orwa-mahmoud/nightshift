@@ -12,6 +12,7 @@ use crate::checkout::worktree_aside;
 use crate::checkout::worktree_build::Cleared;
 use crate::checkout::worktree_choice;
 use crate::checkout::worktree_cleanup::{self as cleanup, Fate, When};
+use crate::checkout::worktree_contents::Occupants;
 use crate::checkout::worktree_release::{self, Loss, Of, Released, Stray};
 use crate::project::site::Site;
 use crate::record::records::field;
@@ -45,8 +46,13 @@ fn stays(why: &Keep) -> (String, Vec<String>) {
 /// Why the worktree of `record`, which an archived shift left, stays, and what would be lost with it.
 /// Nothing works on such a shift any more, so its owner may take it away with what it holds, except
 /// where [`worktree_release::loss`] says otherwise.
-fn left_behind(project: &Path, record: &Path, why: &Keep) -> ((String, Vec<String>), Option<Loss>) {
-    match worktree_release::loss(project, record) {
+fn left_behind(
+    project: &Path,
+    record: &Path,
+    why: &Keep,
+    occupants: &Occupants,
+) -> ((String, Vec<String>), Option<Loss>) {
+    match worktree_release::loss(project, record, occupants) {
         Err(why) => (stays(&why), None),
         Ok(loss) => {
             let (key, files) = stays(why);
@@ -146,7 +152,13 @@ fn records_of(project: &Path, shift: &Shift) -> Result<Vec<(Whose, PathBuf)>, St
 }
 
 /// How the worktree of `record`, which `shift` made, stands now; `None` for one that is gone.
-fn left(project: &Path, shift: &Shift, whose: &Whose, record: &Path) -> Option<Left> {
+fn left(
+    project: &Path,
+    shift: &Shift,
+    whose: &Whose,
+    record: &Path,
+    occupants: &Occupants,
+) -> Option<Left> {
     let archived = shift.archive.is_some();
     let (path, branch, stays, loss) = match whose {
         Whose::Builder {
@@ -154,7 +166,8 @@ fn left(project: &Path, shift: &Shift, whose: &Whose, record: &Path) -> Option<L
             agent,
             repository,
         } => {
-            let one = cleanup::look(site, agent, repository, record, When::Offered);
+            let one =
+                cleanup::look_beside(site, agent, repository, record, When::Offered, occupants);
             let why = match &one.fate {
                 Fate::Removed => None,
                 Fate::Gone => return None,
@@ -165,10 +178,10 @@ fn left(project: &Path, shift: &Shift, whose: &Whose, record: &Path) -> Option<L
         }
         Whose::Settled(of) => {
             let path = is_there(record)?;
-            let (why, loss) = match worktree_release::may_go(project, record, *of) {
+            let (why, loss) = match worktree_release::may_go(project, record, *of, occupants) {
                 Ok(()) => (None, None),
                 Err(why) if archived => {
-                    let (why, loss) = left_behind(project, record, &why);
+                    let (why, loss) = left_behind(project, record, &why, occupants);
                     (Some(why), loss)
                 }
                 Err(why) => (Some(stays(&why)), None),
@@ -199,15 +212,26 @@ pub fn all(project: &Path) -> Result<Vec<Left>, String> {
             trees.push((shift, whose, record));
         }
     }
-    let looked = at_once::each(&trees, |(shift, whose, record)| {
-        left(project, shift, whose, record)
+    let folders: Vec<PathBuf> = trees
+        .iter()
+        .filter_map(|(_, _, record)| is_there(record))
+        .collect();
+    let occupants = Occupants::of(folders.iter().map(PathBuf::as_path));
+    let looked = std::thread::scope(|scope| {
+        // Asked for beside the rest, since the worktrees that may go all wait for it.
+        if !folders.is_empty() {
+            scope.spawn(|| occupants.read());
+        }
+        at_once::each(&trees, |(shift, whose, record)| {
+            left(project, shift, whose, record, &occupants)
+        })
     });
     Ok(looked.into_iter().flatten().collect())
 }
 
 /// What the report says of the worktree at `path`, which stays: what would be lost with it, and the command that takes it away all the same.
 fn offer(project: &Path, record: &Path, path: &Path, archived: bool) -> String {
-    let loss = match worktree_release::loss(project, record) {
+    let loss = match worktree_release::loss(project, record, &Occupants::default()) {
         Ok(loss) => loss,
         Err(why) => return format!("\nit cannot be taken away as it stands: {why}"),
     };
