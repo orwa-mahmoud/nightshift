@@ -36,7 +36,7 @@
     "shipped": "Comes with Nightshift. Copy it to change it, or hide it.",
     "team": "Changed for this project only, and kept in it. It is used here in place of the one for all your projects.",
     "person": "Kept on your computer, for all your projects.",
-    "folder": "From the folder {{name}} the project's rules name."
+    "folder": "From the folder {{name}}."
   },
   "scopes": {
     "team": "This project only",
@@ -166,7 +166,8 @@
     "receiptUseIt": "Use it for every receipt",
     "receiptInUse": "Every receipt of this project takes this shape.",
     "receiptSettings": "See it in the project's settings",
-    "more": "More for {{title}}"
+    "more": "More for {{title}}",
+    "giveBack": "Use the shared one again"
   },
   "form": {
     "title": "Title",
@@ -219,7 +220,9 @@
     "folderHolds_one": "It still holds {{count}} entry, so it cannot be deleted. Move or delete that first.",
     "folderHolds_other": "It still holds {{count}} entries, so it cannot be deleted. Move or delete them first.",
     "noProject": "No project is set up yet, so there is nowhere to put it.",
-    "setUpProject": "Set one up in Projects"
+    "setUpProject": "Set one up in Projects",
+    "giveBack": "Use the shared {{title}} again?",
+    "giveBackBody": "This project's own version is removed. The project then uses the one all your projects share."
   },
   "refused": {
     "key": "That name cannot be used. Use lowercase words joined by hyphens, with / between folders.",
@@ -237,7 +240,8 @@
     "go": "Start the conversation",
     "message": "Use the Nightshift Hunt skill to compose a shift for this project from the catalog entry `{{key}}`. Show me the shift before you start it.",
     "started": "An agent is composing the shift. Its conversation is open in the panel.",
-    "needsAgent": "No agent with the Nightshift plugin is installed, so a hunt cannot start from the app. Install one from the Agents page."
+    "needsAgent": "No agent with the Nightshift plugin is installed, so a hunt cannot start from the app. Install one from the Agents page.",
+    "here": "It is composed for this project."
   },
   "pluginMissing": "The catalogs come with the Nightshift plugin, and no copy of it is installed. Install it from the Agents page.",
   "page": {
@@ -279,13 +283,17 @@
   },
   "own": {
     "title": "Your folders",
-    "intro": "Folders with entries of your own that one project reads besides these. Where two hold the same entry, the first is used.",
+    "intro": "Folders with entries of your own, read in every project. Where two hold the same entry, the first is used.",
     "missing": "This folder is not there any more. Pick it where it is now, or take it off.",
     "unreadable": "This cannot be opened. Check that it is a folder and that you may read it.",
     "template": "Template for a new entry",
-    "templateSays": "The file a new entry of this project starts from.",
+    "templateSays": "The file a new entry starts from, in every project.",
     "templateBuiltIn": "The built-in template is used.",
-    "templateMissing": "This file is not there. Choose it where it is now, or go back to the built-in one."
+    "templateMissing": "This file is not there. Choose it where it is now, or go back to the built-in one.",
+    "titleProject": "Folders only this project reads",
+    "introProject": "Folders this project reads besides the ones every project reads. Where two hold the same entry, the first is used.",
+    "templateSaysProject": "The file a new entry of this project starts from.",
+    "templateCommon": "This project uses the same template as your other projects."
   },
   "reach": {
     "lack": "Your teammates do not have the profile {{profile}}.",
@@ -300,20 +308,8 @@
     "for": "Use your version for",
     "all": "All my projects",
     "allSays": "One version, kept on your computer and read by every project.",
-    "one": "One project only",
     "this": "This project only",
-    "oneSays": "A copy kept inside that project. Your other projects do not change.",
-    "hasItsOwn": "This project already has a version of its own. Show that project above and change it there."
-  },
-  "place": {
-    "label": "Show the catalogs of",
-    "every": "All my projects",
-    "everySays": "What every project uses. A change here reaches all of them.",
-    "noneOwn": "This project uses the same set as your other projects. It has no entry of its own.",
-    "ownSays_one": "The common set, with {{count}} entry changed for this project only.",
-    "ownSays_other": "The common set, with {{count}} entries changed for this project only.",
-    "withOwn_one": "{{project}} · {{count}} of its own",
-    "withOwn_other": "{{project}} · {{count}} of its own"
+    "oneSays": "A copy kept inside this project. Your other projects do not change."
   },
   "copies": {
     "found_one": "{{count}} copy inside your projects is not needed",
@@ -321,12 +317,24 @@
     "foundSays": "These projects hold copies that say the same thing. One set for all your projects can take their place.",
     "look": "Look at them",
     "title": "Keep one, remove the copies",
-    "body": "Each project then uses the one entry for all your projects. Entries that differ are not listed and stay as they are.",
+    "body": "Each project then uses the one version for all your projects.",
     "same": "The same as the entry for all your projects.",
     "gathered": "The same in these projects. It is written once for all your projects first, then the copies go.",
     "forTeam": "Your team gets this copy through Git.",
     "teamNote": "Once you commit the removal, people who work on that project with you no longer get the copy. They do not have your own catalogs.",
     "remove_one": "Remove {{count}} copy",
-    "remove_other": "Remove {{count}} copies"
+    "remove_other": "Remove {{count}} copies",
+    "folders": "Added folders",
+    "template": "Template for a new entry",
+    "stays": "These stay as they are",
+    "staysSays": "They differ from what your other projects use, or only work inside their project."
+  },
+  "ofProject": {
+    "says": "What this project keeps for itself. Everything else comes from the one set all your projects share.",
+    "common": "Open the shared catalogs",
+    "label": "What to show",
+    "own": "Only this project's own",
+    "everything": "Everything it reads",
+    "none": "This project keeps nothing of its own here. It uses the shared set."
   }
 }

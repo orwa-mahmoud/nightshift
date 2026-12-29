@@ -32,6 +32,7 @@ pub mod bytes;
 pub mod calendar;
 pub mod carry;
 pub mod catalog;
+pub mod catalog_copies;
 pub mod character;
 pub mod chat;
 pub mod chosen_skills;

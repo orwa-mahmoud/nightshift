@@ -164,6 +164,9 @@ language-stack row already won. Show the detected proposal with three first-clas
 - **edit** it — add, remove, or replace with THEIR own commands (any shell command is a valid gate),
 - **none** — no workspace gates.
 
+Ask with it whom an edited set is for: all the owner's projects, or this one only. An edit with no answer to
+that is for all of them; name the choice when you confirm.
+
 Say that every plan starts from these commands. The verification profile `fast` skips that
 block. The defaults screen is where the owner selects when the gates run. An item can still
 have its own `Verify:` checks.
@@ -234,8 +237,9 @@ has no repository toolchain to add, and repository-tool policies (`auto-add` and
 - **Remove merged worktrees** — on no set `shift.autoRemoveMergedWorktrees` to `false` in
  `$NS/rules.json`.
 - **Gates** — each plan and Hunt fill their own `## Gates` block from the gates catalog, so commands
- accepted as proposed need no file. Save edited ones, or an interval other than hourly, as the
- project's own stack of that key, `$NS/catalogs/gates/<key>.md` ("Adding a stack" in the catalog). A shift
+ accepted as proposed need no file. Save edited ones, or an interval other than hourly, as a stack of that
+ key ("Adding a stack" in the catalog), for whom the owner said: `ns catalog save --catalog gates --key <key>
+ --from <file> --for me` for all their projects, `--for team` for this project alone. A shift
  with a punch list (`ns path punch-list`) gets them there too. In a workspace of
  several repositories, a check of one of them is a line `- <repository>: ` with its command in backticks,
  and runs when an item changed that repository. On none, write nothing.

@@ -2,6 +2,7 @@
 
 pub mod drafts;
 pub mod filed_drafts;
+pub mod label_pages;
 pub mod plan_choice;
 pub mod plan_record;
 pub mod plan_room;

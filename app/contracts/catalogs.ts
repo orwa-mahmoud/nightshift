@@ -12,8 +12,12 @@ export const CATALOGS_PATHS = {
   entry: "/api/projects/:projectId/catalogs/:catalog/entry",
   /** POST a `CatalogChange`. */
   changes: "/api/projects/:projectId/catalogs/:catalog/changes",
-  /** GET: what the project's settings add to one catalog, a `CatalogFoldersResponse`. */
+  /** GET: what the project's own settings add to one catalog, a `CatalogFoldersResponse`. */
   folders: "/api/projects/:projectId/catalogs/:catalog/folders",
+  /** GET: what the person adds to one catalog in every project, a `CatalogFoldersResponse`. POST a `CatalogFoldersChange`: sets it, and answers the same. */
+  commonFolders: "/api/catalogs/:catalog/folders",
+  /** GET: what projects keep that one set for every project makes unneeded, a `CatalogCopiesResponse`. POST a `CatalogCopiesChoice`: takes it out of them, and answers the same. */
+  copies: "/api/catalogs/copies",
   /** GET: the catalogs every project reads, shipped and the person's own. */
   common: "/api/catalogs",
   /** GET `?key=`: one entry of the catalogs every project reads. */
@@ -31,7 +35,7 @@ export const CATALOGS_PATHS = {
 /** The query parameter that names an entry. */
 export const CATALOG_KEY_PARAM = "key" as const;
 
-/** Where an entry or a folder comes from. `folder` is one the project's rules name. */
+/** Where an entry or a folder comes from. `folder` is one the person named for every project, or one the project's rules name. */
 export const CATALOG_SOURCES = {
   shipped: "shipped",
   team: "team",
@@ -94,6 +98,8 @@ export interface CatalogEntry {
   readonly source: CatalogSource;
   /** The configured folder's own name, when the source is one. */
   readonly sourceLabel: string | null;
+  /** Every project reads it; false for one the project keeps for itself or its rules bring. */
+  readonly forAll: boolean;
   /** The sources whose entry at this key the one in force replaced. */
   readonly replaced: readonly CatalogSource[];
   /** The scopes that hide it. */
@@ -146,7 +152,7 @@ export interface CatalogsResponse {
 export const CATALOG_FOLDER_STANDINGS = { readable: "readable", missing: "missing", unreadable: "unreadable" } as const;
 export type CatalogFolderStanding = (typeof CATALOG_FOLDER_STANDINGS)[keyof typeof CATALOG_FOLDER_STANDINGS];
 
-/** A folder of a person's own entries, as a project's settings name it. */
+/** A folder of more entries, as the settings name it. */
 export interface CatalogFolder {
   /** Its path as the setting holds it: from the project's folder, in full, or from `~`. */
   readonly folder: string;
@@ -157,16 +163,63 @@ export interface CatalogFolder {
   readonly problems: readonly CatalogProblem[];
 }
 
-/** What a project's settings add to one catalog. */
+/** What is added to one catalog: for every project, or by one project's settings. */
 export interface CatalogFoldersResponse {
-  /** The setting that holds the folders, by its full name. */
-  readonly setting: string;
+  /** The project's setting that holds the folders, by its full name; null for every project's. */
+  readonly setting: string | null;
   /** The folder the path of a folder or of the template starts from when it is not written in full. */
   readonly from: string;
   /** The first wins where two hold an entry at the same key. */
   readonly folders: readonly CatalogFolder[];
   /** The file a new entry starts from: the setting that names it, its path there, or null for the built-in one, and whether the file is there. */
-  readonly template: { readonly setting: string; readonly file: string | null; readonly found: boolean };
+  readonly template: { readonly setting: string | null; readonly file: string | null; readonly found: boolean };
+}
+
+/** What the person adds to one catalog in every project; a field left out stays. Each path is written in full or from `~`. */
+export interface CatalogFoldersChange {
+  readonly paths?: readonly string[];
+  /** Null for the ready-made one. */
+  readonly template?: string | null;
+}
+
+/** What a project keeps for itself. */
+export const COPY_KINDS = { entry: "entry", folders: "folders", template: "template" } as const;
+export type CopyKind = (typeof COPY_KINDS)[keyof typeof COPY_KINDS];
+
+/** What becomes of it. */
+export const COPY_FATES = {
+  /** Every project reads the same already. */
+  shared: "shared",
+  /** It is written once for every project first. */
+  gathered: "gathered",
+  /** It says something else and stays the project's own. */
+  own: "own",
+} as const;
+export type CopyFate = (typeof COPY_FATES)[keyof typeof COPY_FATES];
+
+/** One thing a project keeps of the catalogs, which one set for every project makes unneeded or which differs from it. */
+export interface CatalogCopy {
+  readonly projectId: string;
+  /** Its name in the project. */
+  readonly id: string;
+  readonly catalog: string;
+  readonly kind: CopyKind;
+  /** The entry's title, the folders one a line, or the template's file. */
+  readonly title: string;
+  /** The entry's file, from the project's folder; null for a setting. */
+  readonly location: string | null;
+  readonly fate: CopyFate;
+  /** The project's repository brings it to the people who work on it. */
+  readonly forTeam: boolean;
+}
+
+export interface CatalogCopiesResponse {
+  readonly copies: readonly CatalogCopy[];
+}
+
+/** The copies to take out of their projects. */
+export interface CatalogCopiesChoice {
+  readonly copies: readonly Pick<CatalogCopy, "projectId" | "id">[];
 }
 
 /** One entry, open: its text as its file holds it, with the fields a form edits. */

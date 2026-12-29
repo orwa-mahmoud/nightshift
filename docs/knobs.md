@@ -813,13 +813,18 @@ same way. A catalog is a tree of Markdown entries in each of these places, highe
 precedence first:
 
 1. this project: `.nightshift/catalogs/<catalog>/`
-2. the folders `catalogs.<catalog>.paths` names, in the order given
-3. every project on the machine: `$XDG_CONFIG_HOME/nightshift/catalogs/<catalog>/` on POSIX
+2. the folders this project's `catalogs.<catalog>.paths` names, in the order given
+3. the folders you named for every project, in the order given
+4. your own entries, for every project: `$XDG_CONFIG_HOME/nightshift/catalogs/<catalog>/` on POSIX
    (`~/.config` when unset), `%APPDATA%\nightshift\catalogs\<catalog>\` on Windows
-4. the shipped catalog
+5. the ready-made entries that come with Nightshift
 
-One set serves every project: the shipped entries and your own in place 3. A project holds a copy only of an
-entry changed for it alone.
+Places 3 to 5 are one set for every project. A project holds an entry only when it was changed for that project
+alone, and a project set up later copies nothing.
+
+The ready-made entries are kept once for each user account of a computer, beside your own, whichever agents
+Nightshift is installed for. The newest version's are used: an update brings its own, an older install does
+not put earlier ones back, and your own entries are never touched.
 
 Every place holds the same tree. Folders group entries, to any depth, and a folder's `README.md`
 names its group. An entry is <name>.md, or a folder `<name>/` holding general.md with one more
@@ -834,8 +839,8 @@ its last segments when one entry alone ends with them, so `php/laravel` names
 the nearest entry above when the catalog holds none at that key. `ns migrate-state` offers to move
 each top-level entry of yours, in the project and in your user folder, into the folder its name or
 title matches, and names each one it leaves in place. Customize starts an entry from the template in force
-(`ns catalog-index --catalog <catalog> --template`), in the project or in your user folder for every
-project, and `ns catalog-index --catalog <catalog> --check-draft <file>` checks what Nightshift reads
+(`ns catalog-index --catalog <catalog> --template`), in your user folder for every project or in this project
+alone, and `ns catalog-index --catalog <catalog> --check-draft <file>` checks what Nightshift reads
 from it. The
 template is a starting point; an entry may use any headings.
 
@@ -843,24 +848,35 @@ template is a starting point; an entry may use any headings.
 project, and your own, in your user folder. It makes and moves folders, moves an entry, copies
 the entry in force so you can change it, starts one from the template, and saves a text only
 after the check passes. `ns catalog hide --catalog <catalog> --key <key>` takes an entry, or everything under a
-folder, out of what `ns catalog-index` lists: for the team, or with `--for me` for you alone. The
+folder, out of what `ns catalog-index` lists: in this project for the team, or with `--for me` for you in every project. The
 keys are kept in a `.hidden` file in that folder, one a line; the entry stays where it is and
 `ns catalog show` brings it back, by the key that was hidden: the entry, or its folder. A shipped entry cannot be deleted, only hidden. The app does all
 of this with the same command: profiles in Settings, every other catalog on the Catalogs page.
 
-The Catalogs page shows the set for all your projects, or, for the project you pick, that set with the
-project's own entries in it. Saving an entry asks who your version is for: all your projects, or one. When
-projects hold copies that say the same as the common entry, or the same as each other, the page offers to keep
-one for all your projects and remove the copies. A copy a team gets through Git starts unselected, and an entry
-with other words is never listed.
+The Catalogs page is the set for every project, and a change made on it is for all of them. What one project
+keeps for itself is under **Catalogs** in that project: its own entries, folders and template, and what it
+hides. **Everything it reads** shows the whole set there. Changing an entry in a project asks whether the
+change is for all your projects or only this one, and **Use the shared one again** gives a project's own
+version up.
+
+When projects hold copies that say the same as the common entry, or the same as each other, the page offers to
+keep one for all your projects and remove the copies. Folders and templates that projects set are offered the
+same way when every project that sets one agrees. A copy a team gets through Git starts unselected, and what
+differs is named and stays. `ns migrate-state` makes the same change for
+[one project](migrate.md#copies-from-the-catalogs).
+
+Folders of more entries, and the template a new entry starts from, are set for every project under **Your
+folders** on the page, or with `ns catalog add-folder`, `drop-folder` and `template`. A path is written in full
+or from `~`. A project can add its own in `rules.json`:
 
 | Key | Default | Values |
 |---|---|---|
 | `catalogs.<catalog>.paths` | `[]` | More folders of entries. Each entry is a path relative to the workspace, an absolute path, or a path starting with `~`. Empty means none. The first folder wins when two of them hold the same key |
-| `catalogs.<catalog>.template` | `""` | The owner's template for a new entry, the same kinds of path. Empty uses the shipped template |
+| `catalogs.<catalog>.template` | `""` | The owner's template for a new entry, the same kinds of path. Empty uses the one set for every project, or the shipped one |
 
-The Catalogs page of the app sets both for a project under Your folders: a folder is added by picking
-it, shows the entries it brings or why it brings none, and is taken off again.
+A project's folders are read beside the ones for every project, and its template is used in place of theirs.
+The app sets both under **Catalogs** in the project: a folder is added by picking it, shows the entries it
+brings or why it brings none, and is taken off again.
 
 `<catalog>` is `shifts`, `evidence`, `gates`, `edge-cases`, or `receipts`. The keys and folders an earlier
 version read — `receipts.evidence.kindsPaths` and `kindTemplatePath`, `gates.stacksPaths` and

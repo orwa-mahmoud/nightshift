@@ -13,7 +13,7 @@ use crate::rules::catalog::{self, Entry};
 use crate::rules::profile;
 use crate::rules::rule_change::{self, Scope};
 
-use super::catalogs::{self, is_persons, is_projects, CatalogsError};
+use super::catalogs::{self, CatalogsError};
 use super::contract::value;
 use super::plans::IN_THE_APP;
 use super::{plugin, projects};
@@ -39,12 +39,12 @@ fn chosen(site: &Site) -> Result<Option<String>, CatalogsError> {
 /// The keys at which the project's own folders answer for a profile, whatever the person or
 /// Nightshift keeps there.
 fn own(plugin: &Path, site: &Site) -> Vec<String> {
-    catalog::survey(plugin, Some(site), profile::PROFILES)
-        .tree
+    let held = catalog::survey(plugin, Some(site), profile::PROFILES);
+    held.tree
         .entries
-        .into_iter()
-        .filter(|e| is_projects(&e.source))
-        .map(|e| e.key)
+        .iter()
+        .filter(|e| held.is_projects(e))
+        .map(|e| e.key.clone())
         .collect()
 }
 
@@ -112,13 +112,11 @@ pub fn choose(project: &Path, body: &Value) -> Result<Value, CatalogsError> {
     Ok(json!({ "profile": chosen(&site)? }))
 }
 
-/// The entry in force at `key` of the catalog `name` for `site`.
-fn entry(plugin: &Path, site: &Site, name: &str, key: &str) -> Option<Entry> {
-    catalog::survey(plugin, Some(site), name)
-        .tree
-        .entries
-        .into_iter()
-        .find(|e| e.key == key)
+/// The entry in force at `key` of the catalog `name` for `site`, when it is the person's own.
+fn persons_entry(plugin: &Path, site: &Site, name: &str, key: &str) -> Option<Entry> {
+    let held = catalog::survey(plugin, Some(site), name);
+    let entry = held.tree.entries.iter().find(|e| e.key == key)?;
+    held.is_persons(entry).then(|| entry.clone())
 }
 
 /// Whether what the project's team keeps in the catalog `name` reaches others through Git.
@@ -138,8 +136,7 @@ fn only_persons(
     site: &Site,
     key: &str,
 ) -> Result<Vec<(&'static str, Entry)>, CatalogsError> {
-    let Some(own) = entry(plugin, site, profile::PROFILES, key).filter(|e| is_persons(&e.source))
-    else {
+    let Some(own) = persons_entry(plugin, site, profile::PROFILES, key) else {
         return Ok(Vec::new());
     };
     if !reaches_others(site, profile::PROFILES) {
@@ -150,8 +147,8 @@ fn only_persons(
         .picks
         .iter()
         .filter(|(name, _)| reaches_others(site, name))
-        .filter_map(|(name, picked)| Some((*name, entry(plugin, site, name, picked)?)))
-        .filter(|(_, e)| is_persons(&e.source) && e.replaced.is_empty())
+        .filter_map(|(name, picked)| Some((*name, persons_entry(plugin, site, name, picked)?)))
+        .filter(|(_, e)| e.replaced.is_empty())
         .collect();
     lacking.push((profile::PROFILES, own));
     Ok(lacking)

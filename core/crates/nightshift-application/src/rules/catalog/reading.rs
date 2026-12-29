@@ -198,6 +198,7 @@ pub fn keys_held(dir: &Path, folders: bool) -> Vec<String> {
         check: false,
         report: false,
         owned: true,
+        readers: super::Readers::OneProject,
     };
     let mut held = Held::default();
     scan(&own, "-", dir, "", &mut held, &mut |_| {});

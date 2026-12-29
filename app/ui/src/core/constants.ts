@@ -74,9 +74,9 @@ export const QUERY_KEYS = {
   allCatalogs: ["catalogs"],
   catalogs: (place: string) => ["catalogs", place] as const,
   catalogEntry: (place: string, catalog: string, key: string) => ["catalogs", place, catalog, key] as const,
-  catalogFolders: (projectId: string, catalog: string) => ["catalogs", "folders", projectId, catalog] as const,
-  /** Under the catalogs, so a change to any catalog looks for the projects' own entries again. */
-  projectEntries: ["catalogs", "project-entries"] as const,
+  catalogFolders: (place: string, catalog: string) => ["catalogs", "folders", place, catalog] as const,
+  /** What projects keep of the catalogs that one set for every project makes unneeded. */
+  catalogCopies: ["catalogs", "copies"] as const,
   /** Under the catalogs, so a change to any catalog reads again which profile each project uses. */
   profileUses: ["catalogs", "profile-uses"] as const,
   /** Under the catalogs, so a copy or a deletion reads it again. */

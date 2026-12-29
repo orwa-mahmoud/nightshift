@@ -11,6 +11,7 @@ import { agentOf, overviewOf } from "../../../test/agents";
 import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { CatalogsPage } from "./CatalogsPage";
+import { ProjectCatalogs } from "./ProjectCatalogs";
 import { openSearch } from "../../../test/open-search";
 
 const PROJECT = "p1";
@@ -23,6 +24,7 @@ const entry = (key: string, over: Partial<CatalogEntry> = {}): CatalogEntry => (
   facts: [],
   source: CATALOG_SOURCES.shipped,
   sourceLabel: null,
+  forAll: true,
   replaced: [],
   hiddenFor: [],
   location: `/plugin/${key}.md`,
@@ -41,7 +43,7 @@ const GATES: Catalog = {
     entry("none", { title: "No gates", description: "for a project with nothing to run" }),
     entry("languages/go", { title: "Go", description: "a go.mod at the top level", when: "When the project builds with Go.", facts: [{ name: "match", value: "stack" }] }),
     entry("languages/php", { title: "PHP", description: "a composer.json" }),
-    entry("house/lint", { title: "House lint", description: "the team's linter", source: CATALOG_SOURCES.team, location: ".nightshift/catalogs/gates/house/lint.md" }),
+    entry("house/lint", { title: "House lint", description: "the team's linter", source: CATALOG_SOURCES.team, forAll: false, location: ".nightshift/catalogs/gates/house/lint.md" }),
     entry("house/quick", { title: "Quick", description: "my own fast check", source: CATALOG_SOURCES.person, location: "/home/me/.config/nightshift/catalogs/gates/house/quick.md" }),
   ],
   problems: [{ key: "house/broken", source: CATALOG_SOURCES.team, location: ".nightshift/catalogs/gates/house/broken.md", line: 5, text: "invalid match: it is stack, plugin or fallback" }],
@@ -94,13 +96,13 @@ const serve = (refuse?: (body: unknown) => Response | null, all: CatalogsRespons
 };
 
 /** The gates as one project reads them, its own entries among them. */
-const showOfProject = () => show(undefined, `/?catalog=gates&project=${PROJECT}`);
+const showOfProject = (shows = "everything") => show(undefined, `/projects/${PROJECT}?catalog=gates&shows=${shows}`);
 
 /** Stands for the settings page: says which address the app went to. */
 const WentToSettings = () => <p data-testid="went-to">{useLocation().search}</p>;
 
 const showAt = (at: string, catalog = new ActionCatalog()) => {
-  const router = createMemoryRouter([{ path: "/", element: <CatalogsPage /> }, { path: SETTINGS_PATH, element: <WentToSettings /> }], { initialEntries: [at] });
+  const router = createMemoryRouter([{ path: "/", element: <CatalogsPage /> }, { path: "/projects/p1", element: <ProjectCatalogs projectId={PROJECT} /> }, { path: SETTINGS_PATH, element: <WentToSettings /> }], { initialEntries: [at] });
   renderWithProviders(<RouterProvider router={router} />, { catalog });
 };
 
@@ -432,8 +434,8 @@ describe("the catalogs page", () => {
     const view = await openEntry("No gates");
     fireEvent.click(view.getByRole("button", { name: "Edit" }));
     const form = within(await screen.findByTestId("entry-form"));
-    // It asks who the change is for, and every project is the answer unless the person gives another.
-    expect(form.getByRole("radio", { name: "All my projects" })).toBeChecked();
+    // Every project shares this page, so there is nobody to ask about.
+    expect(form.queryByRole("radio")).toBeNull();
     fireEvent.click(form.getByRole("button", { name: "Save" }));
     await waitFor(() => { expect(sent).toHaveLength(1); });
     expect(sent[0]).toMatchObject({ action: "save", scope: CATALOG_SCOPES.person, key: "none" });

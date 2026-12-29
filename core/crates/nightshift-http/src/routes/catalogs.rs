@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 
 use nightshift_application::app::catalogs::{self, CatalogsError};
 use nightshift_application::app::contract::{error, path_match, status, text, value};
-use nightshift_application::app::{profiles, projects};
+use nightshift_application::app::{catalog_copies, profiles, projects};
 use nightshift_domain::url_text::query_value;
 
 use super::{internal, no_copy, Call};
@@ -129,13 +129,31 @@ pub fn route(call: &Call) -> Option<Answer> {
             })
         });
     }
-    if let Some(h) = path_match(value("CATALOGS_PATHS", "folders"), path) {
-        return get.then(|| {
-            within(project(&h[0]), |folder| {
+    if path_match(value("CATALOGS_PATHS", "copies"), path).is_some() {
+        if get {
+            return Some(answer(
+                "reading what projects keep of the catalogs",
+                catalog_copies::all(),
+            ));
+        }
+        return post.then(|| {
+            let what = "taking copies of the catalogs out of projects";
+            changed(call, what, "the choice", catalog_copies::remove)
+        });
+    }
+    if let Some((folder, name)) = place("folders", "commonFolders") {
+        if get {
+            return Some(within(folder, |f| {
                 answer(
                     "reading a catalog's folders",
-                    catalogs::folders(&folder, &h[1]),
+                    catalogs::folders(f.as_deref(), &name),
                 )
+            }));
+        }
+        // A project's own are rules of the project, changed as its settings are.
+        return (post && matches!(folder, Ok(None))).then(|| {
+            changed(call, "changing a catalog's folders", "the change", |body| {
+                catalogs::set_folders(&name, body)
             })
         });
     }

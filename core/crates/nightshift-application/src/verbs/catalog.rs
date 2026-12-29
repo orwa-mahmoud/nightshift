@@ -8,11 +8,11 @@ use crate::system::fs;
 use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
+use crate::planning::label_pages;
 use crate::project::site::Site;
 use crate::record::ids;
-use crate::rules::catalog::{self, Reach, Scope};
+use crate::rules::catalog::{self, for_all, Reach, Scope};
 use crate::rules::catalog_shape::{self as shape, Stop};
-use crate::rules::labels::{PRIORITIES, TAGS};
 use crate::shift::punch_file;
 use crate::system::lock::LONG_WAIT;
 use nightshift_domain::catalog as cat;
@@ -23,8 +23,20 @@ use nightshift_domain::template_copy;
 const USAGE: &str = include_str!("../../usage/catalog.txt");
 const PREFIX: &str = "catalog";
 /// What can be done to a catalog's own folders.
-const ACTIONS: [&str; 10] = [
-    "folder", "move", "copy", "new", "save", "hide", "show", "delete", "use", "order",
+const ACTIONS: [&str; 13] = [
+    "folder",
+    "move",
+    "copy",
+    "new",
+    "save",
+    "hide",
+    "show",
+    "delete",
+    "use",
+    "order",
+    "add-folder",
+    "drop-folder",
+    "template",
 ];
 
 #[derive(Default)]
@@ -297,7 +309,42 @@ fn note_hides_nothing(a: &Args, g: &Ground) {
     }
 }
 
+/// Set what the person reads a catalog from in every project: one more folder, one less, or the
+/// template a new entry starts from. `None` when the action is another.
+fn set_for_all(a: &Args) -> Option<Result<String, Stop>> {
+    let path = a.from.trim().to_owned();
+    let change: Box<dyn FnOnce(&mut for_all::ForAll)> = match a.action.as_str() {
+        "add-folder" | "drop-folder" if path.is_empty() => {
+            let why = format!("{} needs --from FOLDER", a.action);
+            return Some(Err(Stop::Refused(why)));
+        }
+        "add-folder" => Box::new(|set| set.paths.push(path)),
+        "drop-folder" => {
+            let is_there = for_all::read(&a.catalog).map(|set| set.paths.contains(&path));
+            match is_there {
+                Ok(true) => Box::new(move |set| set.paths.retain(|p| *p != path)),
+                Ok(false) => {
+                    let why = format!("{path} is not a folder {} reads", a.catalog);
+                    return Some(Err(Stop::Missing(why)));
+                }
+                Err(why) => return Some(Err(Stop::Refused(why))),
+            }
+        }
+        "template" => Box::new(|set| set.template = Some(path).filter(|p| !p.is_empty())),
+        _ => return None,
+    };
+    let wrote = for_all::change(&a.catalog, change).and_then(|_| for_all::file());
+    Some(
+        wrote
+            .map(|file| format!("wrote {}", file.display()))
+            .map_err(Stop::Refused),
+    )
+}
+
 fn work(a: &Args) -> Result<String, Stop> {
+    if let Some(done) = set_for_all(a) {
+        return done;
+    }
     let g = ground(a)?;
     let need_key = || {
         if a.key.is_empty() {
@@ -386,33 +433,8 @@ fn refusal(kind: &str, why: &str) -> u8 {
 /// The pages that list records by their labels follow a change to the priorities or the tags: the
 /// project's, and for a person's own labels those of every project on their list.
 fn redraw(a: &Args) {
-    if ![PRIORITIES, TAGS].contains(&a.catalog.as_str()) {
-        return;
-    }
-    let mut sites: Vec<Site> = site_of(a).into_iter().collect();
-    if Scope::named(&a.scope) == Some(Scope::Person) {
-        // With no list there is no other project to bring up to date.
-        let listed = crate::project::projects::Listed::read().unwrap_or_default();
-        let here = sites.first().map(|s| s.workspace().to_path_buf());
-        sites.extend(
-            listed
-                .projects()
-                .map(|project| PathBuf::from(&project.path))
-                .filter(|p| here.as_ref() != Some(p))
-                .filter_map(|p| Site::open(&p, None).ok())
-                .filter(|s| s.state().root().holds_folder()),
-        );
-    }
-    for site in sites {
-        let built = crate::record::decision_pages::build(&site)
-            .and_then(|()| crate::planning::drafts::build(&site));
-        if let Err(why) = built {
-            eprintln!(
-                "{PREFIX}: the labels changed, but the pages of {} that show them were not rebuilt; run ns pages there: {why}",
-                site.workspace().display()
-            );
-        }
-    }
+    let everywhere = Scope::named(&a.scope) == Some(Scope::Person);
+    label_pages::redraw(PREFIX, &a.catalog, site_of(a), everywhere);
 }
 
 /// `ns catalog <action> ...`.

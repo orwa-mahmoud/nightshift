@@ -1,3 +1,4 @@
+import type { CatalogCopy } from "./catalogs.js";
 import type { RunningFigures } from "./computer-use.js";
 import type { HealthWords } from "./health.js";
 
@@ -165,6 +166,8 @@ export interface SetupResponse {
 
 export interface MigrateRequest {
   readonly projectId: string;
+  /** The `id` of each `CatalogCopy` that goes although the project's team gets it through Git. */
+  readonly teamCopies?: readonly string[];
   /** False previews and changes nothing. */
   readonly apply: boolean;
 }
@@ -198,6 +201,8 @@ export interface MigrateResponse {
   readonly links: number;
   /** The decisions in the lists of filed shifts that get files of their own. */
   readonly decisions: number;
+  /** What the project keeps of the catalogs that one set for every project makes unneeded, or that differs from it. */
+  readonly copies: readonly CatalogCopy[];
   /** The command's own lines: every change, or what stands in the way. */
   readonly said: string;
   readonly project: ProjectSummary;

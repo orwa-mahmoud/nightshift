@@ -2,7 +2,7 @@ import { type Catalog, type CatalogEntry, PERMISSION_WORDS, type PermissionWord,
 import { CHECK_TIMES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Box, Button, Group, Menu, SegmentedControl, Select, Stack, Text } from "@mantine/core";
-import type { FactOption } from "@shared/catalogs/EntryForm";
+import { pickOptions } from "@shared/catalogs/pick-options";
 import { useFactWords } from "@shared/catalogs/words";
 import { useFormat } from "@shared/format";
 import { useShiftLines } from "@shared/records/shift-lines";
@@ -34,13 +34,6 @@ const factOf = (entry: CatalogEntry, name: string): string => entry.facts.find((
 const holds = (entry: CatalogEntry, part: Part): boolean => factsOf(part).some((fact) => factOf(entry, fact) !== "");
 
 const isPermissionWord = (value: string): value is PermissionWord => (Object.values(PERMISSION_WORDS) as readonly string[]).includes(value);
-
-/** What a profile can pick for one of its facts: the entries of that fact's catalog, by title; null for a fact that picks none. */
-export const pickOptions = (catalogs: readonly Catalog[], fact: string): readonly FactOption[] | null => {
-  const pick = PROFILE_PICKS.find((each) => each.fact === fact);
-  if (pick === undefined) return null;
-  return (catalogs.find((catalog) => catalog.name === pick.catalog)?.entries ?? []).map((entry) => ({ value: entry.key, label: entry.title }));
-};
 
 interface PartsProps {
   readonly entry: CatalogEntry;

@@ -1,9 +1,13 @@
-//! Catalog folders and their entries: the shipped folder, the user's, the folders the owner
-//! configured, then the project's, the later one winning for a key. Every folder is read as the
+//! Catalog folders and their entries: the ready-made ones, the person's own and the folders they
+//! named, which every project reads, then the folders the project's rules name and the project's
+//! own, the later one winning for a key. Every folder is read as the
 //! same tree: an entry's key is its path below the folder, and a folder may name its group.
 
+pub mod copies;
+pub mod for_all;
 mod placement;
 mod reading;
+mod ready_made;
 mod scopes;
 
 use crate::project::paths::home_text;
@@ -21,6 +25,7 @@ use reading::{held, merged, UNREADABLE};
 pub(crate) use placement::blocked;
 pub use placement::{placements, Placement};
 pub use reading::keys_held;
+pub use ready_made::{share, share_or_say};
 pub use scopes::{hidden, hidden_in, hides, order_in, scope_dir, Scope, HIDDEN_FILE, ORDER_FILE};
 
 /// The catalog registry the plugin ships.
@@ -95,26 +100,30 @@ pub fn setting(site: Option<&Site>, name: &str, field: &str) -> Option<(String, 
     (!matches!(v.as_str(), "" | "null" | "[]")).then_some((legacy, v))
 }
 
-/// The setting that holds a catalog's `paths` or `template`: the one in force, else the one a first
-/// value is written to.
+/// The rule that holds a catalog's `paths` or `template` for a project: the one in force, else the one
+/// a first value is written to.
 #[must_use]
 pub fn setting_name(site: Option<&Site>, name: &str, field: &str) -> String {
     setting(site, name, field).map_or_else(|| format!("catalogs.{name}.{field}"), |(key, _)| key)
 }
 
-/// The template in force for a catalog.
+/// The template in force for a catalog: the project's, else the person's for every project, else the
+/// ready-made one.
 #[must_use]
 pub fn template(plugin: &Path, site: Option<&Site>, name: &str) -> Option<PathBuf> {
     let c = row(name)?;
-    match setting(site, name, "template") {
-        Some((_, v)) => Some(resolve(site, &v)),
-        None => Some(plugin.join(c.template)),
+    if let Some((_, v)) = setting(site, name, "template") {
+        return Some(resolve(site, &v));
     }
+    Some(match for_all::read_or_say("ns catalog", name).template {
+        Some(file) => resolve(None, &file),
+        None => ready_made::template(plugin, &c),
+    })
 }
 
 /// One folder a catalog reads: the folder, its label, whether its entries are checked, whether a
-/// missing folder is reported, and whether it is the owner's own folder in the project or the
-/// user folder, which a migration may sort.
+/// missing folder is reported, whether it is the owner's own folder in the project or the
+/// user folder, which a migration may sort, and who reads it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Source {
     pub dir: PathBuf,
@@ -122,6 +131,16 @@ pub struct Source {
     pub check: bool,
     pub report: bool,
     pub owned: bool,
+    pub readers: Readers,
+}
+
+/// Who reads a [`Source`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Readers {
+    /// Every project of the person.
+    EveryProject,
+    /// The project that holds it or names it, alone.
+    OneProject,
 }
 
 /// How the folder of a [`Source`] stands.
@@ -177,11 +196,12 @@ pub fn sources(prefix: &str, plugin: &Path, site: Option<&Site>, name: &str) -> 
         return Vec::new();
     };
     let mut out = vec![Source {
-        dir: plugin.join(&c.shipped),
+        dir: ready_made::entries(plugin, &c),
         label: "plugin".into(),
         check: false,
         report: false,
         owned: false,
+        readers: Readers::EveryProject,
     }];
     if let Some(user) = crate::project::paths::user_folder() {
         if !c.legacy_user.is_empty() {
@@ -191,6 +211,7 @@ pub fn sources(prefix: &str, plugin: &Path, site: Option<&Site>, name: &str) -> 
                 check: true,
                 report: false,
                 owned: true,
+                readers: Readers::EveryProject,
             });
         }
         out.push(Source {
@@ -199,19 +220,31 @@ pub fn sources(prefix: &str, plugin: &Path, site: Option<&Site>, name: &str) -> 
             check: true,
             report: false,
             owned: true,
+            readers: Readers::EveryProject,
         });
     }
+    let named = |site: Option<&Site>, folder: &str| Source {
+        dir: resolve(site, folder),
+        label: folder.to_owned(),
+        check: true,
+        report: true,
+        owned: false,
+        readers: if site.is_none() {
+            Readers::EveryProject
+        } else {
+            Readers::OneProject
+        },
+    };
+    let shared = for_all::read_or_say(prefix, name).paths;
+    out.extend(shared.iter().rev().map(|folder| named(None, folder)));
     if let Some((key, raw)) = setting(site, name, "paths") {
         match strings(&raw) {
             Some(list) => {
                 for one in list.iter().rev().filter(|o| !o.trim().is_empty()) {
-                    out.push(Source {
-                        dir: resolve(site, one),
-                        label: one.clone(),
-                        check: true,
-                        report: true,
-                        owned: false,
-                    });
+                    let own = named(site, one);
+                    // A folder both name is the project's, where the project put it.
+                    out.retain(|s| !(s.report && s.dir == own.dir));
+                    out.push(own);
                 }
             }
             None => eprintln!("{prefix}: {key} could not be read"),
@@ -226,6 +259,7 @@ pub fn sources(prefix: &str, plugin: &Path, site: Option<&Site>, name: &str) -> 
                 check: true,
                 report: false,
                 owned: true,
+                readers: Readers::OneProject,
             });
         }
     }
@@ -236,6 +270,7 @@ pub fn sources(prefix: &str, plugin: &Path, site: Option<&Site>, name: &str) -> 
             check: true,
             report: false,
             owned: true,
+            readers: Readers::OneProject,
         });
     }
     out
@@ -246,7 +281,7 @@ pub fn sources(prefix: &str, plugin: &Path, site: Option<&Site>, name: &str) -> 
 pub fn closed_folders(site: &Site, name: &str) -> Vec<String> {
     sources("", Path::new(""), Some(site), name)
         .iter()
-        .filter(|source| source.report)
+        .filter(|source| source.report && source.readers == Readers::OneProject)
         .filter_map(|source| {
             let why = match source.standing() {
                 Standing::Readable => return None,
@@ -340,6 +375,31 @@ pub struct Survey {
     /// Each folder's key with the labels of the sources that hold it.
     pub folders: Vec<(String, Vec<String>)>,
     pub problems: Vec<Problem>,
+}
+
+impl Survey {
+    /// The source the entry `e` of the tree comes from.
+    #[must_use]
+    pub fn source_of(&self, e: &Entry) -> Option<&Source> {
+        self.sources
+            .iter()
+            .rev()
+            .find(|s| s.label == e.source && e.file.starts_with(&s.dir))
+    }
+
+    /// Whether the entry `e` comes from a folder of the project: its own, or one its rules name.
+    #[must_use]
+    pub fn is_projects(&self, e: &Entry) -> bool {
+        self.source_of(e)
+            .is_some_and(|s| s.readers == Readers::OneProject)
+    }
+
+    /// Whether the entry `e` is the person's own for every project.
+    #[must_use]
+    pub fn is_persons(&self, e: &Entry) -> bool {
+        self.source_of(e)
+            .is_some_and(|s| s.readers == Readers::EveryProject && s.check)
+    }
 }
 
 /// The catalog as its folders hold it. Reads only.
@@ -534,6 +594,7 @@ fn shipped_catalog_entries_pass_validation() {
             check: true,
             report: true,
             owned: false,
+            readers: Readers::EveryProject,
         };
         held(&[source], &catalog.rule, &mut |problem| {
             failures.push(format!("{}: {problem}", catalog.name));

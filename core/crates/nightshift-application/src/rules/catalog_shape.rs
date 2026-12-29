@@ -32,6 +32,29 @@ pub enum Stop {
     Broken(Vec<(Option<usize>, String)>),
 }
 
+impl Stop {
+    /// What is wrong, as one text.
+    #[must_use]
+    pub fn said(&self) -> String {
+        match self {
+            Self::Refused(why)
+            | Self::Key(why)
+            | Self::Taken(why)
+            | Self::Holds(why)
+            | Self::Missing(why) => why.clone(),
+            Self::Broken(problems) => {
+                let each: Vec<String> = problems
+                    .iter()
+                    .map(|(line, what)| {
+                        line.map_or_else(|| what.clone(), |n| format!("line {n}: {what}"))
+                    })
+                    .collect();
+                format!("the text fails its check: {}", each.join("; "))
+            }
+        }
+    }
+}
+
 fn refused<T>(why: impl Into<String>) -> Result<T, Stop> {
     Err(Stop::Refused(why.into()))
 }

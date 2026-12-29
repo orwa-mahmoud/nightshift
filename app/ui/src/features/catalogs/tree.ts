@@ -1,4 +1,4 @@
-import type { Catalog, CatalogEntry, CatalogGroup, CatalogSource } from "@contracts/catalogs";
+import { type Catalog, type CatalogEntry, type CatalogGroup, type CatalogSource, CATALOG_SCOPES } from "@contracts/catalogs";
 import { fileNameOf, folderOf } from "@core/path-names";
 
 /** One folder of a catalog as the page shows it: its own entry first, then its entries and its folders. */
@@ -17,6 +17,8 @@ export interface TreeFilter {
   readonly sources: readonly CatalogSource[];
   /** Whether entries hidden for the team or for the person still show. */
   readonly showHidden: boolean;
+  /** Only what the open project keeps for itself: its own entries, those its rules bring, and those it hides. */
+  readonly ownOnly?: boolean;
 }
 
 /** The filter that leaves nothing out. */
@@ -24,6 +26,9 @@ export const EVERY_ENTRY: TreeFilter = { text: "", sources: [], showHidden: true
 
 /** Whether a catalog holds an entry or a folder that is hidden for the team or for the person. */
 export const holdsHidden = ({ entries, groups }: Catalog): boolean => [...entries, ...groups].some((each) => each.hiddenFor.length > 0);
+
+/** Whether an entry is as it is for the open project alone: kept in it, brought by its rules, or hidden there. */
+export const isProjects = (entry: CatalogEntry): boolean => !entry.forAll || entry.hiddenFor.includes(CATALOG_SCOPES.team);
 
 /** The key of the folder above `key`; empty at the top level. */
 export const parentOf = (key: string): string => folderOf(key);
@@ -62,10 +67,12 @@ const isUnder = (key: string, folder: string): boolean => folder === "" || key =
  */
 export const buildTree = (catalog: Catalog, filter: TreeFilter): FolderNode => {
   const needles = words(filter.text);
-  const filtering = needles.length > 0 || filter.sources.length > 0;
+  const ownOnly = filter.ownOnly === true;
+  const filtering = needles.length > 0 || filter.sources.length > 0 || ownOnly;
   const matchedFolders = needles.length === 0 ? [] : catalog.groups.filter((group) => groupMatches(group, needles)).map((group) => group.key);
   const shown = catalog.entries.filter((entry) => {
-    if (!filter.showHidden && entry.hiddenFor.length > 0) return false;
+    if (ownOnly && !isProjects(entry)) return false;
+    if (!filter.showHidden && !ownOnly && entry.hiddenFor.length > 0) return false;
     if (filter.sources.length > 0 && !filter.sources.includes(entry.source)) return false;
     return needles.length === 0 || entryMatches(entry, needles) || matchedFolders.some((folder) => isUnder(entry.key, folder));
   });
@@ -77,7 +84,7 @@ export const buildTree = (catalog: Catalog, filter: TreeFilter): FolderNode => {
     const own = shown.filter((entry) => homeOf(entry) === key);
     const folders = catalog.groups
       .filter((candidate) => parentOf(candidate.key) === key && candidate.key !== key)
-      .filter((candidate) => filter.showHidden || candidate.hiddenFor.length === 0)
+      .filter((candidate) => filter.showHidden || ownOnly || candidate.hiddenFor.length === 0)
       .map((candidate) => node(candidate.key))
       .filter((child) => !filtering || child.entries.length > 0 || child.folders.length > 0);
     return { key, group, entries: [...own.filter((entry) => entry.key === key), ...own.filter((entry) => entry.key !== key)], folders };

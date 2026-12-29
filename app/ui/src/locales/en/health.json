@@ -299,7 +299,8 @@
       "templateUnmarked": "{{what}}: your file {{path}} does not say which built-in version it was made from, so the two cannot be compared by version.",
       "templateChanged": "{{what}}: the built-in version has changed since your copy {{path}} was made from version {{version}}. Your copy is used as it is.",
       "templateGone": "{{what}}: Nightshift no longer has the built-in file your copy {{path}} was made from. Your copy is used as it is.",
-      "templateMissing": "{{what}}: {{setting}} names {{path}}, which cannot be read in this project."
+      "templateMissing": "{{what}}: {{setting}} names {{path}}, which cannot be read in this project.",
+      "copiesUnread": "Whether this project keeps copies from the catalogs could not be read: {{why}}"
     },
     "advice": {
       "notSetUp": "Run Nightshift's setup from the project you want to change.",
@@ -395,7 +396,8 @@
       "targetAmbiguous": "Run Setup and choose one repository as the work target, or the workspace mode with the ones to work on. Doctor does not choose.",
       "templateCompare": "Put what you want from the built-in version into {{path}}, then say you have compared them with {{command}}.",
       "templateGone": "Keep {{path}} as it is, or start a new copy from a built-in file. Without its first line it is no longer compared.",
-      "templateMissing": "Put the file back, or use the built-in version again with {{command}}."
+      "templateMissing": "Put the file back, or use the built-in version again with {{command}}.",
+      "copiesOffer": "Catalog copies and settings in this project that all your projects can share: {{count}}. Preview the change with {{command}}, then run it again with --apply."
     },
     "phrase": {
       "keptLaunchd": "The launchd agent {{path}}",

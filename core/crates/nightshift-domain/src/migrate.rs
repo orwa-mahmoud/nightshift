@@ -71,6 +71,11 @@ pub enum Record {
     Note(String),
     /// A record nothing could place, and why it stays: the old-records guide settles it.
     Unplaced(String),
+    /// Something of the catalogs the project no longer keeps for itself, `(what, why)`: every project
+    /// reads the same.
+    Copied(String, String),
+    /// Something of the catalogs that stays the project's own, `(what, why)`.
+    Keeps(String, String),
     /// The state-version written last.
     Marker(String, String),
 }
@@ -112,6 +117,8 @@ impl Record {
             Self::Stray(a) => f(&["stray", a]),
             Self::Note(a) => f(&["note", a]),
             Self::Unplaced(a) => f(&["note", &format!("{a}; {OLD_RECORDS_GUIDE}")]),
+            Self::Copied(a, b) => f(&["catalog", a, b]),
+            Self::Keeps(a, b) => f(&["keeps", a, b]),
             Self::Marker(a, b) => f(&["marker", a, b]),
         }
     }
@@ -134,6 +141,7 @@ impl Record {
                     | Self::Stray(_)
                     | Self::Note(_)
                     | Self::Unplaced(_)
+                    | Self::Keeps(..)
             )
     }
 }
@@ -182,6 +190,8 @@ fn line(r: &Record) -> Option<String> {
         Record::Stray(a) => format!("stray     {a} (an earlier Setup copied a template here and nothing reads it; left in place, safe to delete)"),
         Record::Note(a) => format!("note      {a}"),
         Record::Unplaced(a) => format!("note      {a}; {OLD_RECORDS_GUIDE}"),
+        Record::Copied(a, b) => format!("catalog   {a}: {b}"),
+        Record::Keeps(a, b) => format!("keeps     {a}: {b}"),
         Record::Marker(a, b) => format!("marker    state-version {a} -> {b}"),
     })
 }
@@ -226,6 +236,7 @@ pub fn render(plan: &[Record], apply: bool) -> String {
 fn apart(plan: &[Record]) -> String {
     let pages = plan.iter().any(|r| matches!(r, Record::Page(_)));
     let split = plan.iter().any(|r| matches!(r, Record::Split(..)));
+    let copied = plan.iter().any(|r| matches!(r, Record::Copied(..)));
     let said = [
         (
             pages,
@@ -234,6 +245,10 @@ fn apart(plan: &[Record]) -> String {
         (
             split,
             "each punch-list.md, which goes once its new files hold every line of it",
+        ),
+        (
+            copied,
+            "what this project kept of the catalogs that every project reads the same",
         ),
     ];
     let said: Vec<&str> = said.iter().filter(|(is, _)| *is).map(|(_, s)| *s).collect();

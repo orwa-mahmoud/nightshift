@@ -16,7 +16,7 @@ import { openSearch } from "../../test/open-search";
 /** The profiles as the app comes with them: one, which a search for a language finds and which needs more words than the page around it. */
 const PROFILES: Catalog = {
   name: PROFILES_CATALOG, factNames: [], ordered: false, ready: false, groups: [], problems: [],
-  entries: [{ key: "standard", title: "Standard", description: "For a project in any language.", when: "", facts: [], source: CATALOG_SOURCES.shipped, sourceLabel: null, replaced: [], hiddenFor: [], location: "" }],
+  entries: [{ key: "standard", title: "Standard", description: "For a project in any language.", when: "", facts: [], source: CATALOG_SOURCES.shipped, sourceLabel: null, forAll: true, replaced: [], hiddenFor: [], location: "" }],
 };
 let current: SettingsResponse;
 let saved: unknown[];

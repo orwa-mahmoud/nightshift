@@ -117,6 +117,7 @@ pub fn native_only(path: &Path) -> bool {
         || path.contains("/runtime/owner-requests/")
         || path.ends_with(".config/nightshift/machine-id")
         || path.ends_with(".config/nightshift/hooks-seen")
+        || path.contains(".config/nightshift/ready-made/")
         || path.contains(".local/share/nightshift/sessions/")
 }
 

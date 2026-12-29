@@ -19,7 +19,7 @@ const PROFILES: readonly PlanProfile[] = [
   { key: "no-push", title: "No push", inUse: false, contract: null, itemTemplate: null },
 ];
 
-const ready = (key: string, title: string, ending: string, hiddenFor: CatalogEntry["hiddenFor"] = []): CatalogEntry => ({ key, title, description: "", when: "", facts: [{ name: "ending", value: ending }], source: "shipped", sourceLabel: null, replaced: [], hiddenFor, location: "" });
+const ready = (key: string, title: string, ending: string, hiddenFor: CatalogEntry["hiddenFor"] = []): CatalogEntry => ({ key, title, description: "", when: "", facts: [{ name: "ending", value: ending }], source: "shipped", sourceLabel: null, forAll: true, replaced: [], hiddenFor, location: "" });
 /** The ready shifts there are: one ends when it is done, one with its hours, and one is hidden. */
 const READY_SHIFTS: CatalogsResponse = {
   catalogs: [{

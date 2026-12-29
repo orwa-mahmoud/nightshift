@@ -5,10 +5,13 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::planning::label_pages;
 use crate::project::site::Site;
 use crate::project::workspace::{workspace_root, WorkspaceError};
 use crate::record::decision_pages;
 use crate::record::migrate;
+use crate::rules::catalog::copies;
+use nightshift_domain::catalog_copies::Fate;
 use nightshift_domain::layout::LAYOUT_VERSION;
 use nightshift_domain::migrate::{render, Record};
 
@@ -35,6 +38,8 @@ struct Asked {
     apply: bool,
     /// The moves somebody names, `(from, to)`; empty for the migration's own.
     moves: Vec<(String, String)>,
+    /// What goes from the project's catalogs although its team gets it through Git.
+    team_copies: Vec<String>,
 }
 
 /// The value that follows the flag at `at`.
@@ -48,12 +53,14 @@ fn asked(args: &[String]) -> Result<Asked, u8> {
         project: super::default_project(),
         apply: false,
         moves: Vec::new(),
+        team_copies: Vec::new(),
     };
     let mut from: Option<&String> = None;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             "--project" => asked.project = value(args, i)?.into(),
+            "--team-copy" => asked.team_copies.push(value(args, i)?.clone()),
             "--move" if from.is_none() => from = Some(value(args, i)?),
             "--to" => {
                 let Some(from) = from.take() else {
@@ -98,12 +105,69 @@ fn planned(site: &Site, moves: &[(String, String)]) -> Result<migrate::Migration
     migrate::plan_named(site, &named)
 }
 
-/// `ns migrate-state [--project DIR] [--move RECORD --to PLACE]... [--apply]`.
+/// What the project keeps of the catalogs that one set for every project makes unneeded.
+#[derive(Default)]
+struct Catalogs {
+    root: PathBuf,
+    /// What the migration says of them.
+    records: Vec<Record>,
+    /// Each that goes, by the project's folder and its name there.
+    going: Vec<(PathBuf, String)>,
+}
+
+impl Catalogs {
+    /// What `site` keeps, and what goes with the ones `picked` among those Git brings to a team.
+    /// Reading them wrong stops nothing else of the migration: it is said, and they stay.
+    fn of(site: &Site, picked: &[String]) -> Self {
+        let Some(root) = crate::installed::plugin::root() else {
+            return Self::default();
+        };
+        match copies::of_project(&root, site) {
+            Ok(held) => {
+                let (records, going) = copies::listed(&held, picked);
+                Self {
+                    root,
+                    records,
+                    going,
+                }
+            }
+            Err(why) => Self {
+                records: vec![Record::Note(format!(
+                    "the project's catalogs were left as they are: {why}"
+                ))],
+                ..Self::default()
+            },
+        }
+    }
+
+    /// Take out what goes, now that the records of `workspace` are where the migration put them.
+    fn settle(&self, workspace: &Path) -> Result<(), String> {
+        if self.going.is_empty() {
+            return Ok(());
+        }
+        let site = Site::open(workspace, None)
+            .map_err(|e| format!("the layout table cannot be read: {e}"))?;
+        let went = copies::settle(
+            &self.root,
+            &copies::sites(Some(&site))?,
+            &self.going,
+            "ns migrate-state",
+        )?;
+        for one in went.iter().filter(|l| l.fate == Fate::Gathered) {
+            label_pages::redraw("migrate-state", &one.catalog, None, true);
+        }
+        Ok(())
+    }
+}
+
+/// `ns migrate-state [--project DIR] [--team-copy CATALOG/KEY]... [--move RECORD --to PLACE]...
+/// [--apply]`.
 pub fn run(args: &[String]) -> u8 {
     let Asked {
         project,
         apply,
         moves,
+        team_copies,
     } = match asked(args) {
         Ok(asked) => asked,
         Err(code) => return code,
@@ -123,7 +187,12 @@ pub fn run(args: &[String]) -> u8 {
         Ok(migration) => migration,
         Err(reason) => return fail(&reason, 2),
     };
-    let plan = &migration.records;
+    let catalogs = if moves.is_empty() {
+        Catalogs::of(&site, &team_copies)
+    } else {
+        Catalogs::default()
+    };
+    let plan = &[migration.records.as_slice(), &catalogs.records].concat();
     let from = plan
         .iter()
         .find_map(|r| match r {
@@ -157,6 +226,13 @@ pub fn run(args: &[String]) -> u8 {
         eprintln!("migrate-state: {e}");
         return fail(
             "stopped part way - what finished stands and state-version is unchanged; run it again to finish",
+            3,
+        );
+    }
+    if let Err(why) = catalogs.settle(&workspace) {
+        eprintln!("migrate-state: {why}");
+        return fail(
+            "the records are in place, but not everything the project kept of the catalogs is out of it; run it again to finish",
             3,
         );
     }

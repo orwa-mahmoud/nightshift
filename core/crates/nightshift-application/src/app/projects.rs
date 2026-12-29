@@ -9,6 +9,7 @@ use crate::project::site::Site;
 use crate::project::workspace::{self, records_name, ChosenBy, WorkspaceError};
 use crate::record::records_move::{self, Way};
 use crate::record::said::Words;
+use crate::rules::catalog::copies;
 use nightshift_domain::state_kind::StateKind;
 use serde_json::Value;
 
@@ -423,18 +424,21 @@ pub struct Migrated {
     pub settings: usize,
     pub links: usize,
     pub decisions: usize,
+    /// What the project keeps of the catalogs that one set for every project makes unneeded, and what
+    /// stays because it differs, each as a `CatalogCopy`.
+    pub copies: Vec<Value>,
     /// The command's own lines.
     pub said: String,
     pub project: Summary,
 }
 
 /// Preview the migration of the records of the listed project `id`, or with `apply` do it, by
-/// `ns migrate-state`. A project at the current layout has some left while a filed shift's list
+/// `ns migrate-state`, with the `team_copies` somebody picked to go too. A project at the current layout has some left while a filed shift's list
 /// still holds decisions.
 ///
 /// # Errors
 /// No project has that id, it holds no records, they cannot be read, or no plugin.
-pub fn migrate(id: &str, apply: bool) -> Result<Migrated, String> {
+pub fn migrate(id: &str, team_copies: &[String], apply: bool) -> Result<Migrated, String> {
     use nightshift_domain::migrate::Record;
     let project = by_id(id)?.ok_or_else(|| format!("no project has the id {id}"))?;
     if !matches!(project.state, State::Older | State::Ready) {
@@ -455,9 +459,22 @@ pub fn migrate(id: &str, apply: bool) -> Result<Migrated, String> {
         "--project".to_owned(),
         project.path.clone(),
     ];
+    for copy in team_copies {
+        args.extend(["--team-copy".to_owned(), copy.clone()]);
+    }
     if apply {
         args.push("--apply".to_owned());
     }
+    let copies = super::plugin::found()
+        .map_err(|e| e.to_string())
+        .and_then(|copy| copies::of_project(&copy.root, &site))
+        .unwrap_or_else(|why| {
+            eprintln!(
+                "ns ui: the catalogs of {} were not compared: {why}",
+                project.path
+            );
+            Vec::new()
+        });
     let ran = verbs::run(root, &args, &[]).map_err(why_refused)?;
     let able = ran.code == Some(0);
     let said = format!("{}{}", ran.stdout, ran.stderr).trim().to_owned();
@@ -478,6 +495,10 @@ pub fn migrate(id: &str, apply: bool) -> Result<Migrated, String> {
         }),
         links: count(|r| matches!(r, Record::Link(..) | Record::Point(..) | Record::Path(..))),
         decisions: count(|r| matches!(r, Record::Decision(..))),
+        copies: copies
+            .iter()
+            .map(|one| super::catalog_copies::copy_json(id, one))
+            .collect(),
         said,
         project: standing(&project.path)?,
     })
@@ -490,7 +511,7 @@ pub fn migrate(id: &str, apply: bool) -> Result<Migrated, String> {
 /// # Errors
 /// As [`migrate`], or the shift could not be told to stop.
 pub fn stop_to_migrate(id: &str, shift: &str) -> Result<Migrated, String> {
-    let standing = migrate(id, false)?;
+    let standing = migrate(id, &[], false)?;
     let goes_on = standing
         .at_work
         .iter()
@@ -500,7 +521,7 @@ pub fn stop_to_migrate(id: &str, shift: &str) -> Result<Migrated, String> {
     }
     super::shift_actions::stop(Path::new(&standing.project.path), shift, None)
         .map_err(why_refused)?;
-    migrate(id, false)
+    migrate(id, &[], false)
 }
 
 /// What changing a project's records folder came to, or would.

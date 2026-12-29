@@ -5,6 +5,7 @@ import { Refusal } from "@shared/catalogs/Refusal";
 import { AGENT_SECTION, fencedBlock, splitSections } from "@shared/catalogs/sections";
 import { type BlockContext, Blocks } from "@shared/markdown/Blocks";
 import { parseBlocks } from "@shared/markdown/parse";
+import type { CatalogPlace } from "@shared/catalogs/scopes";
 import { projectTabPath } from "@shared/project-tabs";
 import { PROJECT_SETTINGS, useRuleSettings, useSetRuleSetting } from "@shared/settings/rules";
 import { useTranslation } from "react-i18next";
@@ -43,16 +44,16 @@ const ReceiptUseIn = ({ projectId, location }: Readonly<{ projectId: string; loc
   );
 };
 
-/** Puts a receipt template in force for a project the person picks. */
-const ReceiptUse = ({ location }: Readonly<{ location: string }>) => {
+/** Puts a receipt template in force for a project: the open one, or one the person picks. */
+const ReceiptUse = ({ place, location }: Readonly<{ place: CatalogPlace; location: string }>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
-  const chosen = useChosenProject(null);
+  const chosen = useChosenProject(place);
   const { projectId } = chosen;
   return (
     <Alert variant="light" color="indigo" data-testid="entry-receipt-use">
       <Stack gap="xs">
         <Text size="sm">{t("entry.receiptUse")}</Text>
-        <ProjectSelect label={t("entry.receiptProject")} chosen={chosen} />
+        {place === null && <ProjectSelect label={t("entry.receiptProject")} chosen={chosen} />}
         {projectId !== null && <ReceiptUseIn key={projectId} projectId={projectId} location={location} />}
       </Stack>
     </Alert>
@@ -64,7 +65,7 @@ const ReceiptUse = ({ location }: Readonly<{ location: string }>) => {
  * as it lands in a plan, and a receipt template can be put in force for a project. What only the
  * agent needs is not shown.
  */
-export const EntrySections = ({ catalog, text, location }: Readonly<{ catalog: Catalog; text: string; location: string }>) => {
+export const EntrySections = ({ place, catalog, text, location }: Readonly<{ place: CatalogPlace; catalog: Catalog; text: string; location: string }>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
   const parts = splitSections(text);
   return (
@@ -87,7 +88,7 @@ export const EntrySections = ({ catalog, text, location }: Readonly<{ catalog: C
           </section>
         );
       })}
-      {catalog.name === "receipts" && <ReceiptUse location={location} />}
+      {catalog.name === "receipts" && <ReceiptUse place={place} location={location} />}
     </div>
   );
 };

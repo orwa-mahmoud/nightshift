@@ -324,7 +324,11 @@ fn new_folder(personal: &Path, key: &str) -> Result<PathBuf, String> {
     }
 }
 
-fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
+/// Copies every file and folder of `from` into the folder `to`, which is there.
+///
+/// # Errors
+/// `from` holds a link, or a file cannot be read or written.
+pub(crate) fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
     let listing = |e: std::io::Error| format!("listing {} failed: {e}", from.display());
     for entry in fs::read_dir(from).map_err(listing)? {
         let entry = entry.map_err(listing)?;
@@ -332,7 +336,7 @@ fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
         let (source, target) = (entry.path(), to.join(entry.file_name()));
         if kind.is_symlink() {
             return Err(format!(
-                "{} is a link, and a skill is copied without links",
+                "{} is a link, and only files and folders are copied",
                 source.display()
             ));
         }

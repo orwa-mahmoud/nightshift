@@ -1,11 +1,12 @@
 import { useFormat } from "@shared/format";
 import { useOpenerFocus } from "@shared/hooks/use-return-focus";
-import { type Catalog, type CatalogEntry, type CatalogScope, CATALOG_ACTIONS } from "@contracts/catalogs";
+import { type Catalog, type CatalogEntry, type CatalogScope, CATALOG_ACTIONS, CATALOG_SCOPES } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Badge, Button, Group, Stack, Text, ThemeIcon } from "@mantine/core";
 import { useCatalogChange, useCatalogEntry } from "@shared/catalogs/api";
 import { type EntryDraft, EntryForm } from "@shared/catalogs/EntryForm";
 import { EntryProblems } from "@shared/catalogs/Problems";
+import { pickOptions } from "@shared/catalogs/pick-options";
 import { hidingKey } from "@shared/catalogs/hiding";
 import { Refusal } from "@shared/catalogs/Refusal";
 import { type CatalogPlace, scopeOf } from "@shared/catalogs/scopes";
@@ -14,10 +15,10 @@ import { SourceBadge } from "@shared/catalogs/SourceBadge";
 import { isFactChoice, useFactWords } from "@shared/catalogs/words";
 import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
-import { IconClipboardPlus, IconPencil, IconSparkles } from "@tabler/icons-react";
+import { IconArrowBackUp, IconClipboardPlus, IconPencil, IconSparkles } from "@tabler/icons-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { Ask } from "./change";
+import { type Ask, givesBack } from "./change";
 import { HuntDialog } from "./HuntDialog";
 import { kindColour, kindIcon, ownColour } from "./kinds";
 import { EntryMenu } from "./EntryMenu";
@@ -45,6 +46,8 @@ const KindMark = ({ name, entry }: Readonly<{ name: string; entry: CatalogEntry 
 interface Props {
   readonly place: CatalogPlace;
   readonly catalog: Catalog;
+  /** Every catalog the page read, which a profile picks its parts from. */
+  readonly catalogs: readonly Catalog[];
   readonly entryKey: string;
   /** The entry was just made, so its text opens as a form. */
   readonly fresh: boolean;
@@ -55,15 +58,13 @@ interface Props {
   /** What was typed into its form and not saved, which the form opens with again. */
   readonly kept: EntryDraft | null;
   readonly onTyped: (draft: EntryDraft | null) => void;
-  /** Shows the page at the project an entry was just saved for. */
-  readonly onPlace: (place: CatalogPlace) => void;
 }
 
 /**
  * One catalog entry, open: where it comes from, what Nightshift reads from it, its text laid out,
  * and everything the person can do with it. Edit turns the same view into a form.
  */
-export const EntryView = ({ place, catalog, entryKey, fresh, onAsk, notice, kept, onTyped, onPlace }: Readonly<Props>) => {
+export const EntryView = ({ place, catalog, catalogs, entryKey, fresh, onAsk, notice, kept, onTyped }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
   const format = useFormat();
   const words = useFactWords();
@@ -125,6 +126,11 @@ export const EntryView = ({ place, catalog, entryKey, fresh, onAsk, notice, kept
               <Button ref={editButton} size="sm" variant={catalog.ready && !broken ? "default" : "light"} leftSection={<IconPencil size={ICON} />} onClick={() => { setEditing(true); }}>
                 {t("entry.edit")}
               </Button>
+              {own === CATALOG_SCOPES.team && !broken && givesBack({ kind: "deleteEntry", entry }) && (
+                <Button size="sm" variant="default" leftSection={<IconArrowBackUp size={ICON} />} onClick={() => { onAsk({ kind: "deleteEntry", entry }); }}>
+                  {t("entry.giveBack")}
+                </Button>
+              )}
               {/* A broken entry has nothing to copy or hide, and one Nightshift ships cannot be moved or deleted. */}
               {(!broken || own !== null) && (
                 <EntryMenu place={place} catalog={catalog} entry={entry} broken={broken} busy={send.isPending} onAsk={onAsk} onHide={toggleHidden} />
@@ -140,10 +146,10 @@ export const EntryView = ({ place, catalog, entryKey, fresh, onAsk, notice, kept
             </Alert>
           )}
           {editing ? (
-            <EntryForm place={place} catalog={catalog} entry={entry} text={detail.data.text} kept={kept} onTyped={onTyped} onDone={(savedAt) => { setEditing(false); if (savedAt === undefined) void detail.refetch(); else onPlace(savedAt); }} />
+            <EntryForm place={place} catalog={catalog} entry={entry} text={detail.data.text} kept={kept} onTyped={onTyped} onDone={() => { setEditing(false); void detail.refetch(); }} options={(fact) => pickOptions(catalogs, fact)} />
           ) : (
             <>
-              <EntrySections catalog={catalog} text={splitHeading(detail.data.text).after} location={entry.location} />
+              <EntrySections catalog={catalog} place={place} text={splitHeading(detail.data.text).after} location={entry.location} />
               <Group gap="xs" wrap="nowrap" c="dimmed" data-part="where">
                 <Text size="xs" style={{ flex: "none" }}>
                   {t("entry.where")}:

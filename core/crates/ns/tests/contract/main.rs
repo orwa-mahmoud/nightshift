@@ -29,6 +29,7 @@ mod catalog;
 mod catalog_index;
 mod catalog_shape;
 mod catalog_tree;
+mod catalogs_for_all;
 #[cfg(unix)]
 mod character;
 mod clean;

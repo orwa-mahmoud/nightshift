@@ -110,6 +110,21 @@ folders already, and removes the folders this leaves empty.
 - When a shift ended several times, each earlier copy stays beside them, with the id of its ending in its name.
 - A folder whose shift is not known stays as it is, and is named.
 
+## Copies from the catalogs
+
+The catalogs are one set for every project. The same command takes out of the project what it keeps of them only
+to say the same, also in a project that is at the current folders already. Doctor says when there is some.
+
+- A copy that says what every project reads already goes.
+- A copy that says the same in several projects is written once for every project first, and then goes. Only this
+  project's own copy goes; run the command in each of the others, or use the offer on the app's Catalogs page,
+  which covers them together.
+- Folders of entries and a template that the project's rules name become yours for every project when every
+  project that names some agrees.
+- What says something else stays the project's own, and is named. So does a folder inside the project.
+- What Git brings to the project's team stays until you choose it: tick it in the app's window, or name it, as in
+  `ns migrate-state --team-copy gates/languages/php`. A setting is `gates/--folders` or `gates/--template`.
+
 ## A project shared through Git, with several clones
 
 One clone migrates, and the others follow:

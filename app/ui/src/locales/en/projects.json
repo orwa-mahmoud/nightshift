@@ -40,7 +40,10 @@
     "show": "Show the full list",
     "hide": "Hide the full list",
     "again": "Check again",
-    "notNow": "Not now"
+    "notNow": "Not now",
+    "copies": "Catalog copies and settings your projects now share: {{number}}",
+    "copiesTeam": "Your team gets these copies through Git, so they stay unless you pick them:",
+    "copiesStay": "These differ from the shared catalogs and stay this project's own:"
   },
   "records": {
     "open": "Storage location…",

@@ -12,7 +12,7 @@ import { ProfilesSection } from "./ProfilesSection";
 const PICKS = { planItem: "recommended", planContract: "recommended", receipt: "recommended", morningReport: "recommended" };
 
 const entry = (key: string, title: string, over: Partial<CatalogEntry> = {}): CatalogEntry => ({
-  key, title, description: "", when: "", facts: [], source: CATALOG_SOURCES.person, sourceLabel: null, replaced: [], hiddenFor: [], location: `/home/me/${key}.md`, ...over,
+  key, title, description: "", when: "", facts: [], source: CATALOG_SOURCES.person, sourceLabel: null, forAll: true, replaced: [], hiddenFor: [], location: `/home/me/${key}.md`, ...over,
 });
 const profile = (key: string, title: string, picks: Partial<typeof PICKS> = {}, over: Partial<CatalogEntry> = {}): CatalogEntry =>
   entry(key, title, { facts: Object.entries({ ...PICKS, ...picks }).map(([name, value]) => ({ name, value })), ...over });

@@ -334,7 +334,7 @@ describe("the decisions list", () => {
       const { apply } = request.body as MigrateRequest;
       applied.push(apply);
       if (apply) records = [{ ...IN_OLD_LIST, path: "archive/2026-03-02-tidy-logs/inbox/decisions/keep-the-short-names-o3ld.md" }];
-      return Response.json({ done: apply, able: true, atWork: [], moves: 0, settings: 0, links: 0, decisions: 1, said: "  decision  a (new)", project: PROJECTS.projects[0] });
+      return Response.json({ done: apply, able: true, atWork: [], moves: 0, settings: 0, links: 0, decisions: 1, copies: [], said: "  decision  a (new)", project: PROJECTS.projects[0] });
     });
     open("/decisions?state=all", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
     const card = await screen.findByTestId("decision-card");

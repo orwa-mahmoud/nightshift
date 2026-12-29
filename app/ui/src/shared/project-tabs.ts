@@ -13,12 +13,9 @@ export const PROJECT_SHIFT_PATH = "/projects/:projectId/shifts/:shiftId";
 /** The address a shift's page had before, with whatever follows it; a saved link to it goes to the shift's page. */
 export const FORMER_SHIFT_PATH = "/projects/:projectId/runs/:shiftId/*";
 export const PROJECT_PLAN_PATH = "/projects/:projectId/plans/:planKey";
-export const PROJECT_TABS = ["shifts", "plans", "drafts", "decisions", "findings", "archive", "history", "usage", "health", "settings"] as const;
+export const PROJECT_TABS = ["shifts", "plans", "drafts", "decisions", "findings", "archive", "history", "usage", "catalogs", "health", "settings"] as const;
 export type ProjectTab = (typeof PROJECT_TABS)[number];
 export const PROJECT_TAB_PARAM = "tab";
-
-/** The tab a project page had for its catalogs, which now have a page of their own; a link that still names it goes there. */
-export const FORMER_CATALOGS_TAB = "catalogs";
 
 export const isProjectTab = (value: string | null): value is ProjectTab => value !== null && (PROJECT_TABS as readonly string[]).includes(value);
 

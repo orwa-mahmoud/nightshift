@@ -7,6 +7,7 @@ use super::{
 };
 use super::{Listed, Said, Value, Words};
 use crate::record::said::{said, Moment};
+use crate::rules::catalog::copies;
 use crate::shift::deadline as deadlines;
 use crate::shift::progress;
 use crate::shift::status;
@@ -82,6 +83,7 @@ pub(super) fn state(r: &mut Report, site: &Site, origin: &Origin, seen: &Seen, m
         StateKind::Current | StateKind::Legacy => {
             version_fact(r, seen, &site.records_name());
             migrate_offer(r, origin.migration(site));
+            copies_offer(r, site);
         }
         StateKind::Future => {
             let ver = if seen.version.is_empty() {
@@ -251,6 +253,34 @@ pub(super) fn migrate_offer(r: &mut Report, plan: &[Record]) {
                 guide = OLD_RECORDS_GUIDE
             ),
         );
+    }
+}
+
+/// Offers to take out what the project keeps of the catalogs that every project reads the same.
+fn copies_offer(r: &mut Report, site: &Site) {
+    let Some(root) = crate::installed::plugin::root() else {
+        return;
+    };
+    match copies::of_project(&root, site) {
+        Ok(held) => {
+            let count = held.iter().filter(|l| l.goes()).count();
+            if count > 0 {
+                r.act(
+                    Act::Confirm,
+                    said!(
+                        "copiesOffer",
+                        "catalog copies and settings in this project that every project can share: {count}; preview the change with {command}, then run it again with --apply",
+                        count = count,
+                        command = command("migrate-state")
+                    ),
+                );
+            }
+        }
+        Err(why) => r.warn(said!(
+            "copiesUnread",
+            "whether the project's catalogs hold copies cannot be told: {why}",
+            why = why
+        )),
     }
 }
 

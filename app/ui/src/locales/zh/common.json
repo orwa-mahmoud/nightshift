@@ -120,7 +120,8 @@
       "usage": "用量",
       "health": "健康状况",
       "archive": "归档",
-      "settings": "设置"
+      "settings": "设置",
+      "catalogs": "目录"
     },
     "missing": "这个项目不在你的项目列表里。"
   },

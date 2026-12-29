@@ -196,6 +196,7 @@ pub fn run(args: &[String]) -> u8 {
             return 0;
         }
     }
+    crate::rules::catalog::share_or_say(crate::installed::plugin::root().as_deref());
     match scaffold(&site, &asked.keys) {
         Ok(lines) => {
             for l in lines {

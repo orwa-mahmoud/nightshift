@@ -1,6 +1,6 @@
 ns migrate-state — move a workspace's state files into the current layout.
 
-  ns migrate-state [--project DIR] [--apply]
+  ns migrate-state [--project DIR] [--team-copy CATALOG/KEY]... [--apply]
   ns migrate-state [--project DIR] --move RECORD --to PLACE [--move RECORD --to PLACE]... [--apply]
 
 Previews by default: every move, every settings block renamed, every link written again so it
@@ -33,6 +33,15 @@ as a shift ended is no filed shift. They go back to the shift they came from, li
 their own names when they are the ones it last ran with, else under names that say which ending they
 are of, so every copy stays. A project already at the current layout gets this too; a folder whose
 shift is not known stays and is named.
+
+The catalogs are one set for every project, so what this project keeps of them only to say the same
+goes: a copy of an entry every project reads, and the folders and templates its rules name once they
+are your settings for every project. Words several of your projects share are written once for every
+project first, as are folders and templates every project that names some agrees on. What says something else
+stays this project's own and is named, and so does a folder inside the project. What Git
+brings to the project's team stays too, until you name it: --team-copy gates/languages/php for an
+entry, gates/--folders or gates/--template for a setting. Only this project and your own folder
+change; each other project is cleaned when it is migrated.
 
 On a project shared through Git, one clone migrates and commits; each other clone pulls, then runs
 this too. Its private files (runtime files, evidence, messages) are still at the earlier places,

@@ -7,8 +7,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Map, Value};
 
+use crate::project::paths::home_text;
 use crate::project::site::Site;
-use crate::rules::catalog::{self, hides, Problem, Scope, Source, Survey};
+use crate::rules::catalog::{self, for_all, hides, Problem, Readers, Scope, Source, Survey};
 use crate::rules::rule_values::path_base;
 use nightshift_domain::catalog as cat;
 
@@ -41,18 +42,6 @@ fn source_of(label: &str) -> &'static str {
         "project" => value("CATALOG_SOURCES", "team"),
         _ => value("CATALOG_SOURCES", "folder"),
     }
-}
-
-/// Whether the source called `label` is the project's: its team's folder, or one its rules name.
-pub(super) fn is_projects(label: &str) -> bool {
-    ["team", "folder"]
-        .map(|s| value("CATALOG_SOURCES", s))
-        .contains(&source_of(label))
-}
-
-/// Whether the source called `label` is the person's own folder.
-pub(super) fn is_persons(label: &str) -> bool {
-    source_of(label) == value("CATALOG_SOURCES", "person")
 }
 
 fn sources_of(labels: &str) -> Vec<&'static str> {
@@ -98,6 +87,7 @@ fn entry_json(
             .collect::<Vec<_>>(),
         "source": source_of(&e.source),
         "sourceLabel": folder.then(|| e.source.clone()),
+        "forAll": s.source_of(e).is_some_and(|source| source.readers == Readers::EveryProject),
         "replaced": sources_of(&e.replaced),
         "hiddenFor": hidden_for(s, &e.key),
         "location": located(project, &e.file),
@@ -170,9 +160,8 @@ pub fn all(project: Option<&Path>) -> Result<Value, CatalogsError> {
     Ok(json!({ "catalogs": catalogs }))
 }
 
-/// One folder the project's settings name: the entries it has in force, and what its files get
-/// wrong.
-fn folder_json(project: &Path, s: &Survey, source: &Source) -> Value {
+/// One folder the settings name: the entries it has in force, and what its files get wrong.
+fn folder_json(project: Option<&Path>, s: &Survey, source: &Source) -> Value {
     let holds = |file: &Path| file.starts_with(&source.dir);
     json!({
         "folder": source.label,
@@ -183,39 +172,94 @@ fn folder_json(project: &Path, s: &Survey, source: &Source) -> Value {
             .collect::<Vec<_>>(),
         "problems": s.problems.iter()
             .filter(|p| p.file.as_deref().is_some_and(holds))
-            .map(|p| problem_json(Some(project), p))
+            .map(|p| problem_json(project, p))
             .collect::<Vec<_>>(),
     })
 }
 
-/// What the project's settings add to the catalog `name`: the folders of a person's own entries,
-/// the first to answer first, and the file a new entry starts from.
+/// What a project's rules, or with none the person's settings for every project, add to the catalog
+/// `name`: the folders of more entries, the first to answer first, and the file a new entry starts
+/// from.
 ///
 /// # Errors
-/// No such catalog, or no plugin copy is installed.
-pub fn folders(project: &Path, name: &str) -> Result<Value, CatalogsError> {
+/// No such catalog, no plugin copy is installed, or the person's settings cannot be read.
+pub fn folders(project: Option<&Path>, name: &str) -> Result<Value, CatalogsError> {
     catalog::row(name).ok_or(CatalogsError::NotFound)?;
-    let (root, site) = ground(Some(project))?;
+    let (root, site) = ground(project)?;
     let site = site.as_ref();
     let s = catalog::survey(&root, site, name);
-    let template = catalog::setting(site, name, "template").map(|(_, file)| file);
+    let rule = |field: &str| project.map(|_| catalog::setting_name(site, name, field));
+    let (template, from) = match site {
+        Some(site) => (
+            catalog::setting(Some(site), name, "template").map(|(_, file)| file),
+            path_base(site, &catalog::setting_name(Some(site), name, "paths")),
+        ),
+        None => (
+            for_all::read(name)
+                .map_err(CatalogsError::Unreadable)?
+                .template,
+            home_text().into(),
+        ),
+    };
     let found = catalog::template(&root, site, name).is_some_and(|file| file.holds_file());
-    let setting = catalog::setting_name(site, name, "paths");
-    let from = site.map_or_else(|| project.to_path_buf(), |site| path_base(site, &setting));
     Ok(json!({
-        "setting": setting,
+        "setting": rule("paths"),
         "from": from.display().to_string(),
         "folders": s.sources.iter()
             .rev()
-            .filter(|source| source.report)
+            .filter(|source| source.report && (source.readers == Readers::EveryProject) == site.is_none())
             .map(|source| folder_json(project, &s, source))
             .collect::<Vec<_>>(),
-        "template": {
-            "setting": catalog::setting_name(site, name, "template"),
-            "file": template,
-            "found": found,
-        },
+        "template": { "setting": rule("template"), "file": template, "found": found },
     }))
+}
+
+/// Sets what the person adds to the catalog `name` in every project, as a `CatalogFoldersChange` says
+/// it: `paths`, every folder, or `template`, the file or `null` for the ready-made one. Answers what
+/// [`folders`] answers then.
+///
+/// # Errors
+/// No such catalog, the request is not one, or a path that cannot be used in every project.
+pub fn set_folders(name: &str, body: &Value) -> Result<Value, CatalogsError> {
+    catalog::row(name).ok_or(CatalogsError::NotFound)?;
+    let fields = body
+        .as_object()
+        .filter(|f| {
+            !f.is_empty()
+                && f.keys()
+                    .all(|k| ["paths", "template"].contains(&k.as_str()))
+        })
+        .ok_or_else(|| CatalogsError::Invalid("the change names paths or a template".into()))?;
+    let paths = match fields.get("paths") {
+        None => None,
+        Some(list) => Some(
+            serde_json::from_value::<Vec<String>>(list.clone())
+                .map_err(|_| CatalogsError::Invalid("paths is a list of folders".into()))?,
+        ),
+    };
+    let template = match fields.get("template") {
+        None => None,
+        Some(Value::Null) => Some(None),
+        Some(Value::String(file)) => Some(Some(file.trim().to_owned()).filter(|f| !f.is_empty())),
+        Some(_) => return invalid("template is a file, or null for the ready-made one"),
+    };
+    for_all::change(name, |set| {
+        if let Some(paths) = paths {
+            set.paths = paths;
+        }
+        if let Some(template) = template {
+            set.template = template;
+        }
+    })
+    .map_err(refused)?;
+    folders(None, name)
+}
+
+fn refused(detail: String) -> CatalogsError {
+    CatalogsError::Refused {
+        reason: value("CATALOG_REFUSALS", "refused").to_owned(),
+        detail,
+    }
 }
 
 /// One entry, open: the entry in force at `key` with its text, or a broken one with what its

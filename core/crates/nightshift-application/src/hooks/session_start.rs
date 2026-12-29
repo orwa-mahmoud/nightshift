@@ -2,7 +2,8 @@
 //! `.context-reset` marker for the next clock-out block, so it carries the whole contract again, and
 //! one line telling the model to reload the skill, the contract and its receipt. Any other
 //! conversation in the project is told once where decisions and drafts are kept and how to record
-//! one, unless the project's `conversations.recordDecisions` is off.
+//! one, unless the project's `conversations.recordDecisions` is off. Every start puts the ready-made
+//! catalog entries of a newer copy where the person's other agents read them.
 
 use crate::system::fs::OnDisk as _;
 use std::fmt::Write as _;
@@ -26,6 +27,7 @@ const BLOCK: &str = "conversations";
 const SETTING: &str = "recordDecisions";
 
 pub fn run(hook: &Hook) -> u8 {
+    crate::rules::catalog::share_or_say(hook.plugin_root.as_deref());
     let line = reloads(hook).or_else(|| records(hook)).unwrap_or_default();
     Hook::say(&hook_io::context(hook.host, "SessionStart", &line));
     0

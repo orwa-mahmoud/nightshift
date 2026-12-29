@@ -237,9 +237,22 @@ fn migrate_project(body: &[u8]) -> Answer {
     if let Some(a) = needs_plugin() {
         return a;
     }
-    let apply = serde_json::from_slice::<Value>(body)
-        .is_ok_and(|v| v.get("apply").and_then(Value::as_bool) == Some(true));
-    migrated(projects::migrate(&id, apply))
+    let asked = serde_json::from_slice::<Value>(body).unwrap_or_default();
+    let apply = asked.get("apply").and_then(Value::as_bool) == Some(true);
+    let team_copies = match asked.get("teamCopies") {
+        None => Vec::new(),
+        Some(ids) => match serde_json::from_value::<Vec<String>>(ids.clone()) {
+            Ok(ids) => ids,
+            Err(_) => {
+                return Answer::error(
+                    status("badRequest"),
+                    error("invalidRequest"),
+                    Some("teamCopies names each copy by its id"),
+                )
+            }
+        },
+    };
+    migrated(projects::migrate(&id, &team_copies, apply))
 }
 
 /// Stop a shift that stands in the way of migrating a project's records.
@@ -263,7 +276,7 @@ fn migrated(came_to: Result<projects::Migrated, String>) -> Answer {
             status("ok"),
             &json!({
                 "done": m.done, "able": m.able, "atWork": m.at_work.iter().map(|one| json!({ "shift": one.shift, "stopping": one.stopping })).collect::<Vec<_>>(), "moves": m.moves,
-                "lists": m.lists, "settings": m.settings, "links": m.links, "decisions": m.decisions, "said": m.said,
+                "lists": m.lists, "settings": m.settings, "links": m.links, "decisions": m.decisions, "copies": m.copies, "said": m.said,
                 "project": summary_json(&m.project),
             }),
         ),

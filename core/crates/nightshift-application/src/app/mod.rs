@@ -6,6 +6,7 @@ pub mod agents;
 pub mod attestation;
 pub mod board;
 pub mod catalog;
+pub mod catalog_copies;
 pub mod catalogs;
 pub mod characters;
 pub mod chat;

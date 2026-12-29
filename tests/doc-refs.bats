@@ -72,6 +72,8 @@ resolves() {
       ;;
     # An item's own file, in a plan or a shift.
     items/*) return 0 ;;
+    # The instructions a reader's own repository gives its agents.
+    CLAUDE.md) return 0 ;;
     *'$'*) return 0 ;;
   esac
 

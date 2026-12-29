@@ -1,4 +1,4 @@
-import type { CatalogChange, CatalogChangeResult, CatalogEntryDetail, CatalogFoldersResponse, CatalogRefusedBody, CatalogsResponse, ProfileCopy, ProfileReach } from "@contracts/catalogs";
+import type { CatalogChange, CatalogChangeResult, CatalogCopiesChoice, CatalogCopiesResponse, CatalogEntryDetail, CatalogFoldersChange, CatalogFoldersResponse, CatalogRefusedBody, CatalogsResponse, ProfileCopy, ProfileReach } from "@contracts/catalogs";
 import { CATALOG_ACTIONS, CATALOG_KEY_PARAM, CATALOGS_PATHS } from "@contracts/catalogs";
 import { ERROR_CODES } from "@contracts/api";
 import { QUERY_KEYS } from "@core/constants";
@@ -17,6 +17,7 @@ const ROUTES = {
   catalogs: { project: CATALOGS_PATHS.catalogs, common: CATALOGS_PATHS.common },
   entry: { project: CATALOGS_PATHS.entry, common: CATALOGS_PATHS.commonEntry },
   changes: { project: CATALOGS_PATHS.changes, common: CATALOGS_PATHS.commonChanges },
+  folders: { project: CATALOGS_PATHS.folders, common: CATALOGS_PATHS.commonFolders },
 } as const;
 
 /** The address of `route` for the place: the project's own, or the common one when no project is named. */
@@ -56,9 +57,30 @@ export const useCatalogSave = (place: CatalogPlace, catalog: string, key: string
   });
 };
 
-/** What a project's settings add to one catalog: its folders of the person's own entries, and the file a new entry starts from. */
-export const useCatalogFolders = (projectId: string, catalog: string) =>
-  useQuery({ queryKey: QUERY_KEYS.catalogFolders(projectId, catalog), queryFn: ({ signal }) => getJson<CatalogFoldersResponse>(fillPath(CATALOGS_PATHS.folders, { projectId, catalog }), signal) });
+/** What is added to one catalog, for every project or by a project's own settings: folders of more entries, and the file a new entry starts from. */
+export const useCatalogFolders = (place: CatalogPlace, catalog: string) =>
+  useQuery({ queryKey: QUERY_KEYS.catalogFolders(placeKey(place), catalog), queryFn: ({ signal }) => getJson<CatalogFoldersResponse>(pathFor("folders", place, { catalog }), signal) });
+
+/** Sets what the person adds to one catalog in every project. */
+export const useCommonFoldersChange = (catalog: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (change: CatalogFoldersChange) => sendJson<CatalogFoldersResponse>(pathFor("folders", null, { catalog }), "POST", change),
+    onSuccess: () => refreshCatalogs(queryClient),
+  });
+};
+
+/** What projects keep of the catalogs that one set for every project makes unneeded, and what differs from it. */
+export const useCatalogCopies = () => useQuery({ queryKey: QUERY_KEYS.catalogCopies, queryFn: ({ signal }) => getJson<CatalogCopiesResponse>(CATALOGS_PATHS.copies, signal) });
+
+/** Takes the chosen copies out of their projects. It may stop part way, so the catalogs are read again whatever came of it. */
+export const useRemoveCopies = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (copies: CatalogCopiesChoice["copies"]) => sendJson<CatalogCopiesResponse>(CATALOGS_PATHS.copies, "POST", { copies } satisfies CatalogCopiesChoice),
+    onSettled: () => refreshCatalogs(queryClient),
+  });
+};
 
 export const changeCatalog = (place: CatalogPlace, catalog: string, change: CatalogChange) => sendJson<CatalogChangeResult>(pathFor("changes", place, { catalog }), "POST", change);
 

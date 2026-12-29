@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ERROR_CODES } from "../contracts/api.js";
-import { CATALOG_ACTIONS, CATALOG_FOLDER_STANDINGS, CATALOG_REFUSALS, CATALOG_SCOPES, CATALOG_SOURCES, CATALOGS_PATHS } from "../contracts/catalogs.js";
-import type { Catalog, CatalogChange, CatalogChangeResult, CatalogEntryDetail, CatalogFoldersResponse, CatalogRefusedBody, CatalogsResponse, ProfileReach, ProfileUsesResponse } from "../contracts/catalogs.js";
+import { CATALOG_ACTIONS, CATALOG_FOLDER_STANDINGS, CATALOG_REFUSALS, CATALOG_SCOPES, CATALOG_SOURCES, CATALOGS_PATHS, COPY_FATES, COPY_KINDS } from "../contracts/catalogs.js";
+import type { Catalog, CatalogChange, CatalogChangeResult, CatalogCopiesResponse, CatalogEntryDetail, CatalogFoldersResponse, CatalogRefusedBody, CatalogsResponse, ProfileReach, ProfileUsesResponse } from "../contracts/catalogs.js";
 import type { PermissionsResponse } from "../contracts/plans.js";
 import { call, pluginRoot, projectIdOf, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 import { readList } from "./support/lists.js";
@@ -160,6 +160,33 @@ describe("the catalogs page", () => {
     ]);
     expect(read.folders[0]).toMatchObject({ entries: [{ key: "spelling", title: "Spelling", description: "the words we use" }], problems: [{ key: "loose" }] });
     expect(read.template).toEqual({ setting: "catalogs.gates.template", file: null, found: true });
+  });
+
+  it("reads a folder and a template set for every project in this one, and refuses a path no other project could follow", async () => {
+    const shared = join(root, "shared");
+    await mkdir(shared, { recursive: true });
+    await writeFile(join(shared, "spelling.md"), `# Spelling — the words we use${GATE}`);
+    await writeFile(join(root, "start.md"), "# Mine — how I start\n");
+    const common = CATALOGS_PATHS.commonFolders.replace(":catalog", "gates");
+    const set = (await (await send(common, { paths: [shared], template: join(root, "start.md") })).json()) as CatalogFoldersResponse;
+    expect(set).toMatchObject({ setting: null, folders: [{ folder: shared, standing: CATALOG_FOLDER_STANDINGS.readable, entries: [{ key: "spelling" }] }], template: { file: join(root, "start.md"), found: true } });
+    expect((await catalogOf("gates")).entries.find((entry) => entry.key === "spelling")).toMatchObject({ source: CATALOG_SOURCES.folder, forAll: true });
+    expect(await (await send(common, { paths: ["checks"] })).json()).toMatchObject({ reason: CATALOG_REFUSALS.refused });
+    expect(((await (await send(common)).json()) as CatalogFoldersResponse).folders).toHaveLength(1);
+  });
+
+  it("names the copies the projects hold, and takes out only the one chosen", async () => {
+    const shipped = (await (await entryOf("gates", "none")).json()) as CatalogEntryDetail;
+    const copy = join(teamGates, "none.md");
+    await writeFile(copy, shipped.text);
+    const { copies } = (await (await send(CATALOGS_PATHS.copies)).json()) as CatalogCopiesResponse;
+    expect(copies).toMatchObject([{ projectId, catalog: "gates", kind: COPY_KINDS.entry, fate: COPY_FATES.shared, forTeam: false }]);
+    expect(await exists(copy), "naming one takes nothing").toBe(true);
+    const left = (await (await send(CATALOGS_PATHS.copies, { copies: copies.map((each) => ({ projectId: each.projectId, id: each.id })) })).json()) as CatalogCopiesResponse;
+    expect(left.copies).toEqual([]);
+    expect(await exists(copy)).toBe(false);
+    expect(await exists(join(teamGates, "house/lint.md")), "an entry only this project has stays").toBe(true);
+    expect((await catalogOf("gates")).entries.find((entry) => entry.key === "none")).toMatchObject({ source: CATALOG_SOURCES.shipped, forAll: true });
   });
 
   it("moves an entry to its new folder and copies a shipped one into the team's catalog", async () => {

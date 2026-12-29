@@ -107,6 +107,10 @@ computer too when you work on more than one: your records then read `Ada (laptop
 still count one person. Both are yours for every project and are never written in one. The command is
 `ns person`.
 
+**Catalogs** are one set for every project, and a change on their page is for all of them. What one project keeps
+for itself is under **Catalogs** in that project, where changing an entry asks whether it is for all your
+projects or only this one. [Catalogs](knobs.md#catalogs) says what is read first.
+
 **Profiles** are in **Settings**. A profile sets only the sections you pick: a plan item, a plan
 contract, a receipt, a morning report, permissions, when the checks run, the checks, and what is
 kept from the agent. A section it leaves out stays as the project has it. A project uses the

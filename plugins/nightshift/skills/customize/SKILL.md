@@ -100,7 +100,9 @@ line of meaning. Nothing is asked line by line.
   word. Once they have compared the two, `ns templates --seen --setting <name>` writes that down in the
   copy's first line and changes nothing else.
 - **Catalogs** — for each of shifts, evidence entries, gate stacks, edge-case packs, receipt
-  templates, plan items, plan contracts, morning reports, priorities and tags: the owner's entries and what each replaces, `catalogs.<catalog>.paths`, and the template in force
+  templates, plan items, plan contracts, morning reports, priorities and tags: the owner's entries and what
+  each replaces, the folders and the template set for every project, the project's own
+  `catalogs.<catalog>.paths` and `catalogs.<catalog>.template` where it names any, and the template in force
   (`ns catalog-index --catalog <catalog> --template`).
 - **Hosts and models** — `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" hosts`: every supported host,
   whether its CLI is installed, its version, whether it is signed in where the CLI can say so,
@@ -141,19 +143,23 @@ With no shift armed, write through the existing commands, and nothing else:
   go back to the project's own rules; a waiting plan takes its own with `ns plan-settings --plan
   <name> --profile <key>`. Make or change one as any catalog entry, below; in the app the owner does
   it in Settings, under Profiles.
-- **A new catalog entry or template** — `ns catalog new --catalog <catalog> --key <key>` starts
-  the entry from the template in force in the project's folder (`ns path catalog-<catalog>`), and
-  with `--for me` in the user folder for every project. The key is the entry's path below that
+- **A new catalog entry or template** — one set of catalogs serves every project, so ask once whom the
+  change is for: all the owner's projects (`--for me`), or this one only (`--for team`), which alone keeps a
+  copy in the project. `ns catalog new --catalog <catalog> --key <key>` with the answer starts the entry
+  from the template in force, in the user folder or in the project's (`ns path catalog-<catalog>`). A
+  project gives its own entry back with `ns catalog delete`, and uses the common one again. The key is the entry's path below that
   folder, each name lowercase words joined by hyphens: put the entry in the folder of its group
   (`ns catalog-index --catalog <catalog> --groups` lists them) to replace or join the shipped ones
   there. An existing file is never overwritten. To change a shipped entry,
   `ns catalog copy --catalog <catalog> --key <key>` copies the one in force; to stop one being offered,
-  `ns catalog hide --catalog <catalog> --key <key>` hides it for the team, or with `--for me` for the
-  owner alone, and `ns catalog show` with the same two brings it back. Without `--catalog` the command
+  `ns catalog hide --catalog <catalog> --key <key>` hides it in this project for the team, or with `--for me` for the
+  owner in every project, and `ns catalog show` with the same two brings it back. Without `--catalog` the command
   means the shifts catalog. Show the file, fill it with the owner, and check it with
   `ns catalog-index --catalog <catalog> --check-draft <file>`. An owner
-  template is a file the owner keeps anywhere in the workspace; set its path in
-  `catalogs.<catalog>.template`, `receipts.templatePath`, `handoff.templatePath`,
+  template is a file the owner keeps. For new entries, `ns catalog template --catalog <catalog> --from <file>`
+  sets one for every project, and `ns catalog add-folder` or `drop-folder` with `--from <folder>` adds or
+  takes off a folder of entries every project reads; `catalogs.<catalog>.template` and
+  `catalogs.<catalog>.paths` do the same for this project alone. The others are set by their path in `receipts.templatePath`, `handoff.templatePath`,
   `archive.templatePath` or `archive.historyTemplatePath`. A template copied from a plugin file opens
   with the marker line `ns templates --help` describes, so a later check can tell when the plugin's
   file has changed.

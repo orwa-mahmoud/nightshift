@@ -16,7 +16,7 @@ import { useTranslation } from "react-i18next";
 import { ProjectSelect, useChosenProject } from "@shared/catalogs/ProjectSelect";
 import type { TakenBy } from "./Taken";
 import { joinKey, leafOf, parentOf } from "./tree";
-import { type Ask, TOP, KEPT_NAMES, subjectKey, titleOf, changeOf, foldersFor, confirmLabelOf, profilesLeftWithout, isTaken, heldIn, isComplete, PLACES, TITLES, MOVES } from "./change";
+import { type Ask, TOP, KEPT_NAMES, subjectKey, titleOf, changeOf, foldersFor, confirmLabelOf, givesBack, profilesLeftWithout, isTaken, heldIn, isComplete, PLACES, TITLES, MOVES } from "./change";
 
 interface Props {
   readonly place: CatalogPlace;
@@ -25,8 +25,8 @@ interface Props {
   readonly catalogs: readonly Catalog[];
   readonly ask: Ask;
   readonly onClose: () => void;
-  /** Called once the change is made, with the key the thing now has when it has one, the plan that took its item, and the place it was made for. */
-  readonly onDone: (ask: Ask, key: string | null, taken: TakenBy | null, place: CatalogPlace) => void;
+  /** Called once the change is made, with the key the thing now has when it has one, and the plan that took its item. */
+  readonly onDone: (ask: Ask, key: string | null, taken: TakenBy | null) => void;
 }
 
 /** One question before a change: where a new or moved thing goes, which plan takes an item, or whether to delete. */
@@ -36,9 +36,9 @@ export const ChangeDialog = ({ place, catalog, catalogs, ask, onClose, onDone }:
   // An item goes into a project's plan: the page's project, or, on the catalogs every project reads, the one chosen in the dialog.
   const chosen = useChosenProject(place);
   const planProject = chosen.projectId;
-  const keeping = useKeeping(place, catalog, "scope" in ask ? ask.scope : DEFAULT_SCOPE);
+  const keeping = useKeeping(place, "scope" in ask ? ask.scope : DEFAULT_SCOPE);
   const { scope } = keeping;
-  const send = useCatalogChange(ask.kind === "use" ? planProject : keeping.place, catalog.name);
+  const send = useCatalogChange(ask.kind === "use" ? planProject : place, catalog.name);
   const key = subjectKey(ask);
   const creating = ask.kind === "newFolder" || ask.kind === "newEntry";
   const [inside, setInside] = useState(creating ? ask.inside : parentOf(key));
@@ -61,14 +61,20 @@ export const ChangeDialog = ({ place, catalog, catalogs, ask, onClose, onDone }:
     if (!placed || unmoved) return undefined;
     if (short === "") return titled && title.trim() === "" ? undefined : t("dialog.nameNeeded");
     if (!isShortName(short) || KEPT_NAMES.has(short)) return t("dialog.nameWrong");
-    return isTaken(keeping.catalog ?? catalog, scope, target, ask.kind === "newFolder" || ask.kind === "moveFolder") ? t("refused.taken") : undefined;
+    return isTaken(catalog, scope, target, ask.kind === "newFolder" || ask.kind === "moveFolder") ? t("refused.taken") : undefined;
   };
   const nameWrong = nameProblem();
   const held = heldIn(catalog, ask);
-  const canConfirm = ask.kind === "use" ? plan.trim() !== "" && planProject !== null : keeping.ready && isComplete(ask, { short, isRefused: nameWrong !== undefined || unmoved, title, held });
+  const canConfirm = ask.kind === "use" ? plan.trim() !== "" && planProject !== null : isComplete(ask, { short, isRefused: nameWrong !== undefined || unmoved, title, held });
   const confirm = () => {
     const taken = ask.kind === "use" && planProject !== null ? { entry: key, projectId: planProject, plan: plan.trim() } : null;
-    send.mutate(changeOf(ask, { scope, key, target, title, groupDescription, plan, shipped }), { onSuccess: () => { onDone(ask, placed ? target : null, taken, keeping.place); } });
+    send.mutate(changeOf(ask, { scope, key, target, title, groupDescription, plan, shipped }), { onSuccess: () => { onDone(ask, placed ? target : null, taken); } });
+  };
+  /** What becomes of the entry the person asked to delete. */
+  const deletionSays = (): string => {
+    if (ask.kind !== "deleteEntry" || shipped) return t("dialog.deleteShippedBody");
+    if (givesBack(ask)) return t("dialog.giveBackBody");
+    return t("dialog.deleteEntryBody", { scope: t(`scopes.${scopeOf(ask.entry.source) ?? CATALOG_SCOPES.team}`) });
   };
   const destructive = ask.kind === "deleteEntry" || ask.kind === "deleteFolder";
   const folders = foldersFor(t, catalog, ask, key);
@@ -122,7 +128,7 @@ export const ChangeDialog = ({ place, catalog, catalogs, ask, onClose, onDone }:
           )}
           {ask.kind === "use" && place === null && <ProjectSelect label={t("dialog.project")} chosen={chosen} onChange={() => { setPlan(""); }} />}
           {ask.kind === "use" && planProject !== null && <PlanPicker key={planProject} projectId={planProject} label={t("dialog.plan")} value={plan} onChange={setPlan} />}
-          {ask.kind === "deleteEntry" && <Text size="sm">{shipped ? t("dialog.deleteShippedBody") : t("dialog.deleteEntryBody", { scope: t(`scopes.${scopeOf(ask.entry.source) ?? CATALOG_SCOPES.team}`) })}</Text>}
+          {ask.kind === "deleteEntry" && <Text size="sm">{deletionSays()}</Text>}
           {ask.kind === "deleteFolder" && <Text size="sm">{held === 0 ? t("dialog.deleteFolderBody") : t("dialog.folderHolds", { count: held })}</Text>}
           {leftWithout.length > 0 && <Text size="sm">{t("dialog.namedBy", { profiles: format.names(leftWithout) })}</Text>}
           <DialogFooter note={<Refusal error={send.error} />}>

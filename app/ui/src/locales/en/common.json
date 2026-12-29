@@ -120,7 +120,8 @@
       "usage": "Usage",
       "health": "Health",
       "archive": "Archive",
-      "settings": "Settings"
+      "settings": "Settings",
+      "catalogs": "Catalogs"
     },
     "missing": "That project is not in your project list."
   },

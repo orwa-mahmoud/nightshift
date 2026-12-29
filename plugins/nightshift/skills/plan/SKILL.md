@@ -53,7 +53,8 @@ again prints what to resume from.
 **Resume first.** `plan-enter` also prints `plan folder <path>` and one
 `open plan: <plan> · <entry>` line for each plan whose discussion is open (`open plan: none` when
 there is none). With an open plan, read its discussion first and pick up exactly where its
-`Where we are` line left off: say briefly what was decided and what comes next. With more than one open plan, ask which one this conversation continues.
+`Where we are` line left off: say briefly what was decided and what comes next. With several, ask which one
+this conversation continues.
 
 ## 2. Review what the last shift left
 
@@ -104,9 +105,8 @@ item gets a review before it is ticked, and if so by whom (another host or model
 a separate session) and whether after the evidence or without it. The default is none of them.
 When a choice names a host or a model — who reviews, who builds, what it falls back to — run
 `ns hosts` first and offer only what it shows. A host that reads `not installed` is not offered.
-Offer a model only when that host lists it. A host whose only model line is `model default` is
-offered with no model name, so the CLI keeps its own default. Sign-in `unknown` means the CLI
-cannot say; say so when you offer that host. For a new plan, the same question asks what it
+Offer a model only when that host lists it, and none where its only line is `model default`: the CLI keeps
+its own. Sign-in `unknown` means the CLI cannot say; tell the owner. For a new plan, the same question asks what it
 starts from: `plan-enter` prints a `profile:`, `plan contract:` or `plan item template:` line for each
 entry there is, the one in use marked `in use`. Ask only where a catalog has more than one, by title,
 the one in use offered as already chosen. A profile may pick the other two, so ask for it
@@ -236,20 +236,20 @@ the topic: one entry in the shape above under `# Decision thread — <question>`
 entry in the discussion. Related questions share a thread; an unrelated one opens a new file, so
 teammates on separate branches never edit the same one. Save a question when it is raised and its
 answer when it arrives, so a teammate who pulls sees both. `plan-enter` lists every open thread by
-itself (`open thread:`), so no index needs an edit. The plan's `Record:` line names its discussion and
+itself (`open thread:`). The plan's `Record:` line names its discussion and
 its threads.
 
 ## 6. Draft as you go — each write on the owner's yes
 
-Draft an item as soon as the discussion settles it. When the owner agrees with an item, write it as a file of its own in the plan's `items/`, run
-`ns pages`, and say what was written; `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/plan/item-shape.md`
-gives the file's shape. When the discussion changes an item already
-written, edit it in place and say what changed. Agreement with the item itself is the yes;
+Draft an item as soon as the discussion settles it. When the owner agrees with it, write it as a file of its
+own in the plan's `items/`, run `ns pages`, and say what was written;
+`$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/plan/item-shape.md` gives its shape. When the discussion
+changes a written item, edit it in place and say what changed. Agreement with the item itself is the yes,
 agreement with an idea is not, and nothing reaches the plan without a yes.
 
-The ready shifts are items this room can offer: run `ns catalog-index` and offer each entry that fits,
-one line with its ending. Read one in full only when the owner might take it. On a yes, paste its item into a file of its own in `items/`, and write into `## Gates` what
-the entry says to write there. A closing item is pasted last, so the plan shows it.
+The ready shifts are items to offer too: run `ns catalog-index` and offer each entry that fits, one line with
+its ending. Read one in full only when the owner might take it. On a yes, paste its item into its own file in
+`items/`, and write into `## Gates` what the entry says to. A closing item is pasted last.
 
 Keep the plan's notes in a `## Plan` section at the end of `contract.md`, written with its first item and
 kept current as the plan grows. Keep the contract and gates above it as the planning
