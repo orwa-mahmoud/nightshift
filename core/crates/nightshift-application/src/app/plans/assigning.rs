@@ -6,7 +6,8 @@ use std::path::Path;
 use nightshift_domain::assignment_places;
 use nightshift_domain::plan_records::Plan;
 use nightshift_domain::punch::is_item_id;
-use nightshift_domain::worker_seats::Role;
+use nightshift_domain::reviewers::Agreement;
+use nightshift_domain::worker_seats::{Role, NOBODY};
 use serde_json::{Map, Value};
 
 use super::{base, list_file, object, plan, plans, run, site, PlansError};
@@ -23,8 +24,18 @@ pub(in crate::app) fn assignment(v: &Value) -> Result<String, PlansError> {
     assignment_places::written_words(v).map_err(|_| PlansError::Invalid)
 }
 
-/// The words of each role line that the fields `builder`, `review` and `fallback` of `f` set;
-/// empty for a line a null takes off.
+/// The words of a line that lists agents, from the list's JSON form.
+fn list(v: &Value) -> Result<String, PlansError> {
+    let entries = v.as_array().ok_or(PlansError::Invalid)?;
+    let words = entries
+        .iter()
+        .map(assignment)
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(words.join("; "))
+}
+
+/// The words of each role line that the fields `builder`, `review`, `reviewing` and `fallback` of
+/// `f` set; empty for a line a null takes off.
 pub(in crate::app) fn role_lines(
     f: &Map<String, Value>,
 ) -> Result<Vec<(Role, String)>, PlansError> {
@@ -40,20 +51,26 @@ pub(in crate::app) fn role_lines(
     if let Some(r) = f.get("review") {
         let words = match r {
             Value::Null => String::new(),
-            Value::String(s) if s == "none" => s.clone(),
-            other => assignment(other)?,
+            Value::String(s) if s == NOBODY => s.clone(),
+            _ => list(r)?,
         };
         out.push((Role::Review, words));
+    }
+    if let Some(way) = f.get("reviewing") {
+        let words = match way {
+            Value::Null => "",
+            _ => way
+                .as_str()
+                .and_then(Agreement::from_key)
+                .ok_or(PlansError::Invalid)?
+                .words(),
+        };
+        out.push((Role::Reviewing, words.to_owned()));
     }
     if let Some(fb) = f.get("fallback") {
         let words = match fb {
             Value::Null => String::new(),
-            Value::Array(entries) => entries
-                .iter()
-                .map(assignment)
-                .collect::<Result<Vec<_>, _>>()?
-                .join("; "),
-            _ => return Err(PlansError::Invalid),
+            _ => list(fb)?,
         };
         out.push((Role::Fallback, words));
     }
@@ -71,7 +88,7 @@ pub fn assign(project: &Path, key: &str, item: &str, body: &Value) -> Result<Pla
     if !is_item_id(item) {
         return Err(PlansError::Invalid);
     }
-    let f = object(body, &["builder", "review", "fallback"])?;
+    let f = object(body, &["builder", "review", "reviewing", "fallback"])?;
     if f.is_empty() {
         return Err(PlansError::Invalid);
     }

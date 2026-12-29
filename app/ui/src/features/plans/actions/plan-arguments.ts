@@ -1,7 +1,7 @@
-import { type Assignment, type CompetitionJudge, type ItemAssignment, type PlanItemParts, type PlanRoles, type Seat, REVIEW_CHOICES } from "@contracts/plans";
+import { type Assignment, type CompetitionJudge, type ItemAssignment, type PlanItemParts, type PlanRoles, type Seat, AGREEMENTS, REVIEW_CHOICES } from "@contracts/plans";
 import { isRecord, textArgument } from "@shared/catalog/arguments";
 import { ASSIGNMENT_SCHEMA, assignmentGiven, assignmentsGiven } from "../assignment-arguments";
-import { reviewerSaid } from "../assignments/lines";
+import { reviewersNamed } from "../assignments/lines";
 
 /** The arguments of the actions on a waiting plan, and what a call says with them. */
 export type Arguments = Readonly<Record<string, unknown>>;
@@ -10,7 +10,8 @@ export const PLAN = { type: "string", description: "The plan's key, as its link 
 /** Who builds, reviews and takes over, for one item or for every item. */
 export const ROLE_ARGUMENTS = {
   builder: ASSIGNMENT_SCHEMA,
-  review: { ...ASSIGNMENT_SCHEMA, description: "As builder, or `none` for no review." },
+  review: { type: ["string", "object", "array", "null"], items: ASSIGNMENT_SCHEMA, description: "Who reads the finished work, each as builder is; as text, several separated by `;`. `none` is no review." },
+  reviewing: { type: ["string", "null"], enum: [...Object.values(AGREEMENTS), null], description: "How several Reviewers agree. coordinator: each finding is fixed, or set aside by the Coordinator with a reason. majority: more than half of them approve. everyone: all of them approve." },
   fallback: { type: ["string", "array", "null"], items: ASSIGNMENT_SCHEMA, description: "What takes over, in order, each as builder is and each naming its host; as text, separated by `;`. None clears it." },
 } as const;
 export const REVISION = { type: "string", description: "The revision it was read at. Given, the change is refused when someone changed that part since, and the answer says what it says now." } as const;
@@ -36,9 +37,13 @@ export const judgeGiven = async (value: unknown, now: readonly Assignment[], pla
   return { ...(typeof value.person === "boolean" ? { person: value.person } : {}), ...(typeof value.coordinator === "boolean" ? { coordinator: value.coordinator } : {}), ...(value.agents === undefined ? {} : { agents: await assignmentsGiven(value.agents, now, placed) }) };
 };
 
+/** A line that lists nobody is taken off. */
+const listed = (all: readonly Assignment[]) => (all.length === 0 ? null : all);
+
 /** What a call says of who builds, reviews and takes over, over what the lines say now. */
 export const rolesGiven = async (args: Arguments, now: PlanRoles | undefined, placed: Placed): Promise<Partial<ItemAssignment>> => ({
   ...(args.builder === undefined ? {} : { builder: await assignmentGiven(args.builder, now?.builder ?? null, placed) }),
-  ...(args.review === undefined ? {} : { review: args.review === REVIEW_CHOICES.none ? REVIEW_CHOICES.none : await assignmentGiven(args.review, reviewerSaid(now?.review), placed) }),
+  ...(args.review === undefined ? {} : { review: args.review === REVIEW_CHOICES.none ? REVIEW_CHOICES.none : listed(await assignmentsGiven(isRecord(args.review) ? [args.review] : args.review, reviewersNamed(now?.review ?? []), placed)) }),
+  ...(args.reviewing === undefined ? {} : { reviewing: Object.values(AGREEMENTS).find((way) => way === args.reviewing) ?? null }),
   ...(args.fallback === undefined ? {} : { fallback: await assignmentsGiven(args.fallback, now?.fallback ?? [], placed) }),
 });

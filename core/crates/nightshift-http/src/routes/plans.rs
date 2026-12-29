@@ -19,6 +19,7 @@ use nightshift_domain::competition::{Pace, Plan as Competition};
 use nightshift_domain::plan_edit;
 use nightshift_domain::plan_records::{self, Decision, Plan};
 use nightshift_domain::repositories;
+use nightshift_domain::reviewers::Agreement;
 use nightshift_domain::rule_effect::{Names, Need};
 use nightshift_domain::rule_schema::Field;
 use nightshift_domain::team;
@@ -91,7 +92,16 @@ fn roles_json(said: &Written, reads: &Reads) -> Value {
     let none = value("REVIEW_CHOICES", "none");
     json!({
         "builder": reads(&said.builder, false),
-        "review": if said.review == none { json!(none) } else { reads(&said.review, false) },
+        "review": if said.is_unreviewed() {
+            json!(none)
+        } else {
+            said.review.iter().map(|words| reads(words, false)).collect()
+        },
+        "reviewing": match Agreement::parse(&said.reviewing) {
+            _ if said.reviewing.is_empty() => Value::Null,
+            Ok(way) => json!(way.key()),
+            Err(why) => json!({ "unread": { "words": said.reviewing, "why": why.to_string() } }),
+        },
         "fallback": said.fallback.iter().map(|words| reads(words, true)).collect::<Vec<_>>(),
     })
 }
@@ -207,6 +217,7 @@ fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
             "state": item_state(i.state),
             "builder": roles["builder"],
             "review": roles["review"],
+            "reviewing": roles["reviewing"],
             "fallback": roles["fallback"],
             "competition": i.competition.as_ref().map(|c| competition_json(c, &reads)),
             "repositories": repositories::named(&i.body),

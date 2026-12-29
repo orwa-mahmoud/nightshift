@@ -5,7 +5,7 @@ use crate::crew::agents;
 use crate::crew::cast::{
     self, CONNECTION_FIELD, EFFORT_FIELD, HOST_FIELD, MODEL_FIELD, PLACE_FIELD,
 };
-use crate::crew::reading;
+use crate::crew::review_rounds;
 use crate::host::hosts;
 use crate::project::site::Site;
 use crate::shift::shift_records;
@@ -108,14 +108,11 @@ fn given(site: &Site, name: &str) -> Option<Before> {
     })
 }
 
-/// The agent whose record says what it was given; for a review, the last one the item had.
-fn same_agent(site: &Site, shift: &str, o: &Opts) -> String {
+/// The agent whose record says what it was given; for a review, the last one its Reviewer gave.
+fn same_agent(site: &Site, shift: &str, o: &Opts, (receipt, reviewer): (&str, usize)) -> String {
     let role = match o.role() {
         AgentRole::Review(_) => AgentRole::Review(
-            reading::reviews(site, shift, &o.item)
-                .last()
-                .copied()
-                .unwrap_or(1),
+            review_rounds::last_of(site, (shift, &o.item), receipt, reviewer).unwrap_or(1),
         ),
         role => role,
     };
@@ -131,8 +128,13 @@ fn coordinators(site: &Site, casting: &Casting, placed: &[Placed]) -> Result<Sea
 
 /// Settle who the agent is: `o` gets the host, connection, model and effort it runs on. An agent started again
 /// stays what it was given, until the plan's words for its place change or the command names
-/// another. A character or a skill that cannot be used is refused, and nothing takes its place.
-pub(super) fn settle(site: &Site, o: &mut Opts) -> Result<Settled, u8> {
+/// another. A character or a skill that cannot be used is refused, and nothing takes its place. A
+/// review is that of the Reviewer `reviewer`, of the item whose receipt is `receipt`.
+pub(super) fn settle(
+    site: &Site,
+    o: &mut Opts,
+    (receipt, reviewer): (&str, usize),
+) -> Result<Settled, u8> {
     let refuse = |why: &str, repair: &str| super::super::refuse(why, Some(repair));
     let shift = site.selected_shift().unwrap_or_default();
     let (placed, misread) = cast::places(site);
@@ -150,13 +152,13 @@ pub(super) fn settle(site: &Site, o: &mut Opts) -> Result<Settled, u8> {
     let project = cast::project_seat(
         site,
         if role.reads_only() {
-            cast::rules_role(Place::Reviewer)
+            cast::rules_role(Place::Reviewer(reviewer))
         } else {
             BUILDER
         },
     );
     let seat = asked(o);
-    let before = given(site, &same_agent(site, &shift, o));
+    let before = given(site, &same_agent(site, &shift, o, (receipt, reviewer)));
     let seat_of = |p: &Placed| {
         cast_now
             .effective(&p.lines, &project)
@@ -165,6 +167,7 @@ pub(super) fn settle(site: &Site, o: &mut Opts) -> Result<Settled, u8> {
     };
     let asks = Asked {
         role,
+        reviewer,
         item: &o.item,
         seat: seat.as_ref(),
         before: before.as_ref(),

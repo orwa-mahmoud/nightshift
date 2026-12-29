@@ -17,6 +17,7 @@ use std::fmt;
 use serde_json::{json, Value};
 
 use crate::agent_identity::{Seat, SEAT_PARTS};
+use crate::reviewers::UnknownAgreement;
 use crate::skill::SkillRef;
 use crate::team;
 
@@ -83,6 +84,8 @@ pub enum Unreadable {
     NotASkill(String),
     /// Said more than once.
     Twice(String),
+    /// The line that says how several Reviewers agree names no way to.
+    Agreement(UnknownAgreement),
 }
 
 impl fmt::Display for Unreadable {
@@ -106,6 +109,7 @@ impl fmt::Display for Unreadable {
             ),
             Self::NotASkill(w) => write!(f, "{w:?} names no skill: write its source/key"),
             Self::Twice(w) => write!(f, "{w:?} is said twice"),
+            Self::Agreement(why) => why.fmt(f),
         }
     }
 }

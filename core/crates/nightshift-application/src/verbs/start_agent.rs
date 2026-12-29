@@ -22,6 +22,7 @@ use crate::crew::agents;
 use crate::crew::cast;
 use crate::crew::own_work;
 use crate::crew::resources;
+use crate::crew::review_rounds::Next;
 use crate::crew::review_steps;
 use crate::crew::worker;
 use crate::host::hosts;
@@ -59,6 +60,8 @@ struct Agent<'a> {
     role: AgentRole,
     /// The checkouts a Reviewer or a Judge reads; none for a Builder.
     reads: Vec<Read>,
+    /// Which review it makes; `None` for any other role.
+    next: Option<Next>,
     /// The name of its item's receipt.
     receipt: String,
     /// Who commits its work, as the plan says.
@@ -192,7 +195,10 @@ impl Agent<'_> {
             item: &self.o.item,
         };
         match self.role {
-            AgentRole::Review(number) => steps.asked(&self.name, number, &self.reads),
+            AgentRole::Review(number) => {
+                let round = self.next.map_or(number, |next| next.turn.round);
+                steps.asked(&self.name, (number, round), &self.reads);
+            }
             AgentRole::Builder | AgentRole::Candidate(_) => steps.taken_up(&self.name),
             AgentRole::Judge(_) => {}
         }
@@ -484,25 +490,28 @@ type Launched = Option<(String, String)>;
 fn hand_out<'a>(
     o: &'a Opts,
     parent: Site,
-    label: String,
+    (label, receipt, reviewer): (String, String, usize),
     settled: &seat::Settled,
     custom: Option<&worker::Custom>,
     list: &str,
 ) -> Result<Option<(Agent<'a>, Launched)>, u8> {
     let parent_run = parent.selected_shift().unwrap_or_default();
-    let receipt = receipts::base(&parent, &label, Some(&o.item));
     // Held from what is read and who is at work to the record that says so, so two starts never
     // take the same work to write and to read.
     let held = super::hold_records(&parent, LOCK_TRIES)?;
-    let (role, reads) = if o.reads_only() {
-        reader::plan(&parent, &parent_run, &o.item, &receipt, o.role()).map_err(|why| {
-            super::refuse(
-                &format!("reading {why}"),
-                Some("bring back or commit what it names, then run this again"),
-            )
-        })?
+    let reader::Plan { role, reads, next } = if o.reads_only() {
+        reader::plan(
+            &parent,
+            (&parent_run, &o.item),
+            &receipt,
+            (o.role(), reviewer),
+        )?
     } else {
-        (o.role(), Vec::new())
+        reader::Plan {
+            role: o.role(),
+            reads: Vec::new(),
+            next: None,
+        }
     };
     let name = agent_name(&parent_run, role, &o.item);
     if !nightshift_domain::layout::shift_name_ok(&name) {
@@ -533,6 +542,7 @@ fn hand_out<'a>(
             .join(format!("{}-{}", role.word(), o.item)),
         role,
         reads,
+        next,
         receipt,
         commits: Commits::of(list),
         index,
@@ -618,7 +628,13 @@ fn start(mut o: Opts) -> Result<(), u8> {
         ));
     };
     let names_model = !o.model.is_empty() || !o.effort.is_empty();
-    let settled = seat::settle(&parent, &mut o)?;
+    let receipt = receipts::base(&parent, &label, Some(&o.item));
+    let reviewer = if o.review {
+        reader::turn(&parent, &o.item, &receipt)
+    } else {
+        1
+    };
+    let settled = seat::settle(&parent, &mut o, (&receipt, reviewer))?;
     if o.custom.is_empty() && !hosts::known(&o.host) {
         return Err(usage_error(&format!(
             "the plan names nobody for this agent. {}",
@@ -640,7 +656,14 @@ fn start(mut o: Opts) -> Result<(), u8> {
             super::refuse(&format!("worker {why}"), Some("name one of them, define it under agents.custom in rules.json, or work the item in the shift itself"))
         })?)
     };
-    let given = hand_out(o, parent, label, &settled, custom.as_ref(), &list)?;
+    let given = hand_out(
+        o,
+        parent,
+        (label, receipt, reviewer),
+        &settled,
+        custom.as_ref(),
+        &list,
+    )?;
     let Some((h, launched)) = given else {
         return Ok(());
     };

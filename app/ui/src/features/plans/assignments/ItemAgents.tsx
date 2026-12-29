@@ -12,7 +12,8 @@ import { Competition } from "./Competition";
 import { usePlanInHand } from "./context";
 import { Fallbacks, numbered } from "./Fallbacks";
 import type { LineRef } from "./lines";
-import { saidAt } from "./lines";
+import { reviewersOf, saidAt } from "./lines";
+import { Reviewers } from "./Reviewers";
 import { FIRST_CANDIDATES, useCompete } from "./use-compete";
 import { useAgentWords } from "./use-words";
 import { plainWords } from "@shared/markdown/parse";
@@ -23,9 +24,9 @@ const useNamedPlaces = (item: PlanItem): readonly LineRef[] => {
   const builder = item.competition === null ? [{ place: PLAN_PLACES.builder, item: item.number } as const] : [];
   const candidates = numbered(item.competition?.candidates ?? []).map(({ entry }) => ({ place: PLAN_PLACES.candidate, item: item.number, entry }) as const);
   const judges = numbered(item.competition?.judge.agents ?? []).map(({ entry }) => ({ place: PLAN_PLACES.judge, item: item.number, entry }) as const);
-  const reviewer = { place: PLAN_PLACES.reviewer, item: item.number } as const;
+  const reviewers = numbered(reviewersOf(plan, item.number)).map(({ entry }) => ({ place: PLAN_PLACES.reviewer, item: item.number, entry }) as const);
   const fallback = numbered(item.fallback.length > 0 ? item.fallback : plan.roles.fallback).map(({ entry }) => ({ place: PLAN_PLACES.fallback, item: item.number, entry }) as const);
-  return [...builder, ...candidates, ...judges, reviewer, ...fallback];
+  return [...builder, ...candidates, ...judges, ...(reviewers.length === 0 ? [{ place: PLAN_PLACES.reviewer, item: item.number, entry: 1 } as const] : reviewers), ...fallback];
 };
 
 /** What a place says when its item is silent: the plan's line for it. */
@@ -41,7 +42,7 @@ const useSaid = () => {
 export const ItemAgents = ({ item, openAsk }: Readonly<{ item: PlanItem; /** Grows each time something elsewhere asks to change who works it. */ openAsk: number | undefined }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { t: tCommon } = useTranslation();
-  const { projectId } = usePlanInHand();
+  const { projectId, plan } = usePlanInHand();
   const words = useAgentWords(projectId);
   const places = useNamedPlaces(item);
   const said = useSaid();
@@ -57,7 +58,7 @@ export const ItemAgents = ({ item, openAsk }: Readonly<{ item: PlanItem; /** Gro
     <Group gap="lg" style={{ rowGap: 6 }} data-testid="plan-item-roles">
       {places.map((line) => (
         <Group key={JSON.stringify(line)} gap={6} data-place={line.place}>
-          <Text size="xs" c="dimmed">{words.role(line)}:</Text>
+          <Text size="xs" c="dimmed">{words.role(line, reviewersOf(plan, item.number).length > 1)}:</Text>
           <AssignmentSummary line={line} said={said(line)} />
         </Group>
       ))}
@@ -92,7 +93,7 @@ export const ItemAgents = ({ item, openAsk }: Readonly<{ item: PlanItem; /** Gro
             <AssignmentRow line={{ place: PLAN_PLACES.builder, item: item.number }} {...(openAsk === undefined || item.competition !== null ? {} : { openAsk })}>
               {item.competition !== null && <Text size="xs" c="dimmed">{t("competition.ownBuilder")}</Text>}
             </AssignmentRow>
-            <AssignmentRow line={{ place: PLAN_PLACES.reviewer, item: item.number }} offersNobody />
+            <Reviewers item={item.number} />
           </Stack>
           <Stack gap="xs">
             <Text size="sm" fw={500}>{t("fallback")}</Text>

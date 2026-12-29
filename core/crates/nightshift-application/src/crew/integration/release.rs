@@ -7,12 +7,13 @@ use nightshift_domain::shift_records::{agent_name, AgentRole};
 use nightshift_domain::worktree_keep::Pending;
 use nightshift_domain::{agent_line, punch};
 
-use super::reading::{open_findings, receipt_base, reviewed, unread_findings, Reviewed};
+use super::reading::{open_findings, receipt_base, reviewed, unread_findings};
 use super::{failed_check, needs_review, parts, Part, UNREVIEWED};
 use crate::checkout::worktree_release::Standing;
 use crate::crew::agents;
 use crate::crew::competition;
 use crate::crew::reading;
+use crate::crew::review_rounds;
 use crate::project::site::Site;
 use crate::record::records;
 
@@ -76,7 +77,7 @@ impl Needs {
             && p.holds_work()
             && (p.merged || matches!(self.outcome, Candidacy::None | Candidacy::Taken));
         let waived = records::field(&p.record, UNREVIEWED).as_ref() == Some(&p.now.commit);
-        let read = matches!(reviewed(site, (shift, agent, item), p), Reviewed::As(_));
+        let read = reviewed(site, (shift, agent, item), p).is_read();
         if wants && (self.found || !read && !waived) {
             pending.push(Pending::Review);
         }
@@ -127,7 +128,9 @@ pub fn releases(site: &Site, agent: &str) -> Result<Vec<Release>, String> {
     let ticked = line.is_some_and(|i| i.state == ItemState::Ticked);
     let reviewing = needs_review(site, &item);
     let about = (&*shift, agent, &*item);
+    // A vote settles the work with the findings that were outvoted still standing.
     let found = reviewing
+        && !review_rounds::reviewers(site, &item).vote_settles()
         && !(open_findings(site, about).is_empty() && unread_findings(site, about).is_empty());
     let needs = Needs {
         outcome,

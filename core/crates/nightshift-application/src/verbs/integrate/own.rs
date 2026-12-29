@@ -45,7 +45,7 @@ impl Work<'_> {
                 reviewed = Reviewed::As(reader);
             }
         }
-        if matches!(reviewed, Reviewed::As(_)) && !since.beside.is_empty() {
+        if reviewed.is_read() && !since.beside.is_empty() {
             println!(
                 "warn {name} has commits since its review, in files it did not read: {}; have them reviewed too if they belong to item {}",
                 since.beside.join("; "),
@@ -78,7 +78,7 @@ impl Work<'_> {
             }
         }
         let open = self.findings(&self.shift);
-        if asked {
+        if self.findings_hold() {
             wrong.extend(open);
         } else {
             for (why, _) in open {

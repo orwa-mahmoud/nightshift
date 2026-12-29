@@ -96,7 +96,7 @@ const Row = ({ who, text, children }: Readonly<{ who: string; text: ReactNode; c
 );
 
 /** The place a plan's line is about, by the word it opens with. */
-const LINE_PLACES: Readonly<Record<string, PlanPlace>> = { Main: PLAN_PLACES.coordinator, Builders: PLAN_PLACES.anyBuilder, Builder: PLAN_PLACES.builder, Review: PLAN_PLACES.reviewer, Fallback: PLAN_PLACES.fallback, Candidates: PLAN_PLACES.candidate, Judge: PLAN_PLACES.judge };
+const LINE_PLACES: Readonly<Record<string, PlanPlace>> = { Main: PLAN_PLACES.coordinator, Builders: PLAN_PLACES.anyBuilder, Builder: PLAN_PLACES.builder, Review: PLAN_PLACES.reviewer, Reviewing: PLAN_PLACES.reviewer, Fallback: PLAN_PLACES.fallback, Candidates: PLAN_PLACES.candidate, Judge: PLAN_PLACES.judge };
 
 /** Each problem with the clicks that solve it: another choice, or the part that is missing taken off. Nothing is replaced by itself. */
 export const PlanProblems = ({ misread, onPick }: Readonly<{ misread: readonly MisreadLine[]; /** Opens the fields of a line. */ onPick: (place: ProblemPlace) => void }>) => {
@@ -135,8 +135,8 @@ export const PlanProblems = ({ misread, onPick }: Readonly<{ misread: readonly M
     if (place === undefined) return null;
     if (place === PLAN_PLACES.coordinator) return { place };
     if (place === PLAN_PLACES.anyBuilder) return entry === null ? null : { place, entry };
-    if (place === PLAN_PLACES.builder || place === PLAN_PLACES.reviewer) return { place, item };
-    if (place === PLAN_PLACES.fallback) return { place, item, entry: entry ?? 1 };
+    if (place === PLAN_PLACES.builder) return { place, item };
+    if (place === PLAN_PLACES.reviewer || place === PLAN_PLACES.fallback) return { place, item, entry: entry ?? 1 };
     return item === null ? null : { place, item, entry: entry ?? 1 };
   };
   const clearWords = (problem: AssignmentProblem) => ("skill" in problem ? t("agents.problems.switchOff") : t("agents.problems.clear"));

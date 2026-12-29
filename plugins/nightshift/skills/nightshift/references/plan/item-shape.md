@@ -43,7 +43,7 @@ without them:
   the item's evidence folder. check off leaves the tick alone, report names a missing file, and
   block keeps the stop open.
 - `Commit:` — the conventional commit subject.
-- `Budget:`, `Receipt:`, `Builder:`, `Review:`, `Fallback:`, `Touches:`, `Repositories:` — as the
+- `Budget:`, `Receipt:`, `Builder:`, `Review:`, `Reviewing:`, `Fallback:`, `Touches:`, `Repositories:` — as the
   guides for each say.
 
 Order is dependency order: top to bottom, nothing is built twice.

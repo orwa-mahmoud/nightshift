@@ -9,7 +9,7 @@ import { COUNCIL_ACTIONS, COUNCIL_AUTONOMY, COUNCIL_CONTEXTS, COUNCIL_EDITING, C
 import { DRAFT_KINDS, DRAFT_MOVES } from "@contracts/drafts";
 import { FINDING_DISPOSITIONS } from "@contracts/findings";
 import type { Assignment, ShiftChecks, ShiftQuestions } from "@contracts/plans";
-import { COMMIT_POLICIES, NO_CHARACTER, PLAN_PLACES, REVIEW_CHOICES, SEAT_ROLES } from "@contracts/plans";
+import { AGREEMENTS, COMMIT_POLICIES, NO_CHARACTER, PLAN_PLACES, REVIEW_CHOICES, SEAT_ROLES } from "@contracts/plans";
 import { RECORDS_WAYS, SETUP_CHOICES } from "@contracts/projects";
 import { ITEM_CLOSINGS } from "@contracts/punch-list";
 import { CADENCES, SCHEDULE_ACCESS, WEEKDAYS } from "@contracts/schedules";
@@ -181,7 +181,8 @@ const useSharedWordings = ({ plainly, character, seat, agent }: ValueWords): Wor
     builders: { says: (value) => (isRecord(value) ? builders(value) : null) },
     coordinator: { says: agent },
     builder: { says: agent },
-    review: { says: agent },
+    review: { says: (value) => text((said) => (said === REVIEW_CHOICES.none ? agent(said) : format.names(said.split(";").map((entry) => seat(entry.trim())))))(value) ?? (Array.isArray(value) ? agents(value) : agent(value)) },
+    reviewing: { says: oneOf(Object.values(AGREEMENTS), (way) => tPlans(`reviewers.agree.${way}.name`)) },
     fallback: { says: (value) => text((list) => format.names(list.split(";").map((entry) => seat(entry.trim()))))(value) ?? agents(value) },
     candidates: { says: agents },
     judge: { says: (value) => (isRecord(value) ? judge(value) : null) },

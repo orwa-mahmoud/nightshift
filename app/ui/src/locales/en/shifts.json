@@ -80,7 +80,12 @@
       "changes-requested": "Changes requested"
     },
     "nothingFound": "The Reviewer found nothing to change.",
-    "page": "Read the whole review"
+    "page": "Read the whole review",
+    "rounds": {
+      "round": "Round {{number}}",
+      "passed": "Passed: {{approved}} of {{total}} approve",
+      "against": "Not passed: {{approved}} of {{total}} approve"
+    }
   },
   "itemCount": "{{ticked}} of {{total}} done",
   "notFiled": "Not archived yet",

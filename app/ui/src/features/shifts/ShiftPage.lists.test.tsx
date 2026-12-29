@@ -1,4 +1,4 @@
-import { REVIEW_CHOICES } from "@contracts/plans";
+import { AGREEMENTS, REVIEW_CHOICES } from "@contracts/plans";
 import type { ShiftDetail } from "@contracts/shifts";
 import { AGENT_VERDICTS, ITEM_SECTIONS, ITEM_STATES, RECEIPT_KINDS, SHIFT_PLACES, SHIFT_STATES } from "@contracts/shifts";
 import { TIMELINE_KINDS } from "@contracts/timeline";
@@ -95,10 +95,10 @@ const asked: ShiftDetail = {
   planned: {
     coordinator: null,
     builders: null,
-    roles: { builder: null, review: { host: "codex" }, fallback: [] },
+    roles: { builder: null, review: [{ host: "codex" }], reviewing: null, fallback: [] },
     items: [
-      { id: one?.id ?? null, builder: { host: "cursor", model: "grok" }, review: null, fallback: [{ host: "claude" }, { host: "codex" }], competition: null },
-      { id: "d3dd", builder: null, review: REVIEW_CHOICES.none, fallback: [], competition: { count: 3, pace: "together", groupSize: null, paceWords: "all at once", candidates: [{ host: "claude" }, { host: "cursor" }, { host: "claude" }], judge: { person: true, coordinator: false, agents: [{ host: "codex" }] }, strategy: "majority", unworkable: null } },
+      { id: one?.id ?? null, builder: { host: "cursor", model: "grok" }, review: [], reviewing: null, fallback: [{ host: "claude" }, { host: "codex" }], competition: null },
+      { id: "d3dd", builder: null, review: REVIEW_CHOICES.none, reviewing: null, fallback: [], competition: { count: 3, pace: "together", groupSize: null, paceWords: "all at once", candidates: [{ host: "claude" }, { host: "cursor" }, { host: "claude" }], judge: { person: true, coordinator: false, agents: [{ host: "codex" }] }, strategy: "majority", unworkable: null } },
     ],
   },
   items: one === undefined ? [] : [
@@ -114,15 +114,27 @@ const asked: ShiftDetail = {
     { number: 2, id: "d3dd", title: "Name its file.", state: ITEM_STATES.open, closing: null, receiptId: null, criteria: [], sections: [{ part: ITEM_SECTIONS.what, name: null, text: "- Use the shift's name." }], builder: null },
   ],
   agentReviews: one === undefined ? [] : [
-    { itemId: one.id, number: 1, path: ".nightshift/shifts/asked/receipts/one/reviews/review-1.md", reviewer: "codex", verdict: AGENT_VERDICTS.changesRequested, at: "2026-12-25 12:10", unread: [], findings: [
+    { itemId: one.id, number: 1, path: ".nightshift/shifts/asked/receipts/one/reviews/review-1.md", reviewer: "codex", round: 1, turn: 1, verdict: AGENT_VERDICTS.changesRequested, at: "2026-12-25 12:10", unread: [], findings: [
       { number: 1, serious: true, text: "An old file loses its heading", settled: true, fixedIn: 2, setAside: null },
       { number: 2, serious: false, text: "The name is long", settled: true, fixedIn: null, setAside: "the export needs it" },
     ] },
-    { itemId: one.id, number: 2, path: ".nightshift/shifts/asked/receipts/one/reviews/review-2.md", reviewer: "codex", verdict: AGENT_VERDICTS.approved, at: "2026-12-25 12:20", unread: [], findings: [] },
+    { itemId: one.id, number: 2, path: ".nightshift/shifts/asked/receipts/one/reviews/review-2.md", reviewer: "codex", round: 2, turn: 1, verdict: AGENT_VERDICTS.approved, at: "2026-12-25 12:20", unread: [], findings: [] },
   ],
 };
 
+/** The same item, read by three Reviewers who vote: one round against it, and one still going on. */
+const voted: ShiftDetail = {
+  ...asked,
+  id: "voted",
+  agentReviews: asked.agentReviews.flatMap((review) => [1, 2].map((turn) => ({ ...review, number: (review.round - 1) * 2 + turn, turn }))),
+  reviewRounds: asked.agentReviews.slice(0, 1).map(({ itemId }) => ({ itemId, reviewers: 3, agreement: AGREEMENTS.majority, rounds: [
+    { number: 1, approved: [3], returned: [1, 2], missing: [], passed: false },
+    { number: 2, approved: [1, 2], returned: [], missing: [3], passed: null },
+  ] })),
+};
+
 const shifts: Readonly<Record<string, ShiftDetail>> = {
+  voted,
   asked,
   "export-notes": finished,
   "2026-11-18~export-notes": archived,
@@ -222,6 +234,19 @@ describe("a shift's lists as cards and as a table", () => {
     expect(serious).toHaveTextContent("An old file loses its heading");
     expect(serious).toHaveTextContent("Fixed, as review 2 read it");
     expect(minor).toHaveTextContent("the export needs it");
+  });
+
+  it("shows the vote of several Reviewers, round by round, with who said what", async () => {
+    start("/projects/p1/shifts/voted");
+    const page = await screen.findByTestId("shift-page");
+    await userEvent.click(await within(page).findByRole("button", { name: /^Write it for Harbor export/ }));
+    const reader = await screen.findByRole("dialog");
+    await userEvent.click(within(reader).getByRole("button", { name: /^Review/ }));
+    const [now, before] = within(reader).getAllByTestId("review-round");
+    expect(now).toHaveTextContent("No verdict yet: Reviewer 3");
+    expect(before).toHaveTextContent("Not passed: 1 of 3 approve");
+    expect(before).toHaveTextContent("Changes requested: Reviewer 1, Reviewer 2");
+    expect(within(reader).getAllByRole("region", { name: "Reviewer 2" })).toHaveLength(2);
   });
 
   it("leaves an item closed while its words are being copied, and opens it on a press anywhere else on the card", async () => {

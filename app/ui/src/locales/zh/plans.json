@@ -775,6 +775,7 @@
       "any-builder": "任意条目的构建者 {{number}}",
       "builder": "构建者",
       "reviewer": "审阅者",
+      "oneReviewer": "审阅者 {{number}}",
       "candidate": "候选方案 {{number}} 的构建者",
       "judge": "评委 {{number}}",
       "fallback": "接手者 {{number}}"
@@ -1951,6 +1952,28 @@
       "profile": "配置方案 {{profile}} 不允许：{{names}}",
       "project": "项目不允许：{{names}}",
       "built-in": "没有任何设置允许，因此不允许：{{names}}"
+    }
+  },
+  "reviewers": {
+    "label": "审阅者",
+    "add": "再添加一位审阅者",
+    "addOwn": "为此条目选择审阅者",
+    "fromPlan": "按计划对所有条目的设定。在此选择会替换此条目的审阅者。",
+    "agree": {
+      "label": "如何达成一致",
+      "unknown": "“{{words}}”不是审阅者达成一致的方式。请选择一种。",
+      "coordinator": {
+        "name": "由协调者决定",
+        "says": "每个问题都要修复，或由协调者说明理由后保留。"
+      },
+      "majority": {
+        "name": "多数投票",
+        "says": "须有超过半数的审阅者批准。"
+      },
+      "everyone": {
+        "name": "全体批准",
+        "says": "每位审阅者都须批准。"
+      }
     }
   }
 }

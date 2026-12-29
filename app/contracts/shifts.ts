@@ -1,6 +1,6 @@
 import type { Seat } from "./agents.js";
 import type { HealthWords, WorktreeLoss, WorktreeStays } from "./health.js";
-import type { Assignment, PlanBuilders, PlanCompetition, PlanRoles, ShiftChecks } from "./plans.js";
+import type { Agreement, Assignment, PlanBuilders, PlanCompetition, PlanRoles, ShiftChecks } from "./plans.js";
 import type { ItemClosing, ItemState } from "./punch-list.js";
 import { ITEM_CLOSINGS } from "./punch-list.js";
 import type { Ballot, Decider, LeaveReason, Outcome, Revisions, Strategy } from "./timeline.js";
@@ -402,6 +402,10 @@ export interface AgentReview {
   readonly path: string;
   /** Who reviews, as the page names it. */
   readonly reviewer: string;
+  /** The round it belongs to, in which every Reviewer of the item reads the same work, from 1. */
+  readonly round: number;
+  /** Which of the item's Reviewers gives it, from 1. */
+  readonly turn: number;
   /** Null while the review goes on. */
   readonly verdict: AgentVerdict | null;
   /** When the verdict was given, as the page writes it; empty before. */
@@ -409,6 +413,26 @@ export interface AgentReview {
   readonly findings: readonly AgentFinding[];
   /** The lines among the findings that cannot be read as one. */
   readonly unread: readonly string[];
+}
+
+/** One round of an item that several Reviewers read, each named by its number. */
+export interface ReviewRound {
+  readonly number: number;
+  readonly approved: readonly number[];
+  readonly returned: readonly number[];
+  /** Those who gave no verdict in it. */
+  readonly missing: readonly number[];
+  /** Whether their vote took the work; null while it is not complete, and where they do not vote. */
+  readonly passed: boolean | null;
+}
+
+/** How the several Reviewers of an item came to their answer, the first round first. */
+export interface ItemReviewRounds {
+  readonly itemId: string;
+  readonly reviewers: number;
+  /** Null when the plan's words name no way to agree. */
+  readonly agreement: Agreement | null;
+  readonly rounds: readonly ReviewRound[];
 }
 
 /** One review action on a receipt's item. `by` names who acts; left out, the person's own name does. */
@@ -764,6 +788,8 @@ export interface ShiftDetail extends ShiftSummary {
   readonly reviews: readonly ItemReview[];
   /** The reviews other agents made, by item and then oldest first. */
   readonly agentReviews: readonly AgentReview[];
+  /** The items several Reviewers read; left out where the shift's list is gone. */
+  readonly reviewRounds?: readonly ItemReviewRounds[];
   /** The competition of each item that has one: its candidates, its Judges and every verdict. */
   readonly competitions: readonly ItemCompetition[];
   /** The changes of the shift that wait for the person's click. */

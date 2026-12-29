@@ -279,11 +279,13 @@ fn agent_line(f: &Map<String, Value>, plan: &Plan) -> Result<Line, PlansError> {
             role: Role::Builder,
             item: of_plan()?,
         },
-        at if is("reviewer", at) => Line::Role {
+        at if is("reviewer", at) => Line::Entry {
             role: Role::Review,
             item: of_plan()?,
+            entry,
         },
-        at if is("fallback", at) => Line::Fallback {
+        at if is("fallback", at) => Line::Entry {
+            role: Role::Fallback,
             item: of_plan()?,
             entry,
         },
@@ -313,7 +315,13 @@ fn still_there(
     };
     let site = site(project)?;
     let known = |name: &str| cast::known(&site, name);
-    let takes_over = matches!(line, Line::Fallback { .. });
+    let takes_over = matches!(
+        line,
+        Line::Entry {
+            role: Role::Fallback,
+            ..
+        }
+    );
     let none = super::contract::value("REVIEW_CHOICES", "none");
     let said = agent_edit::said(now, &line).map_err(refusal)?;
     let reads = |words: &str| {
@@ -327,9 +335,9 @@ fn still_there(
     let holds = |n: usize| said.get(n).is_some_and(|words| reads(words) == *was);
     let (entry, is_list) = match &line {
         Line::Coordinator | Line::Role { .. } => (Some(1), false),
-        Line::AnyBuilder { entry, .. }
-        | Line::Fallback { entry, .. }
-        | Line::Judge { entry, .. } => (*entry, true),
+        Line::AnyBuilder { entry, .. } | Line::Entry { entry, .. } | Line::Judge { entry, .. } => {
+            (*entry, true)
+        }
         // Their number is who they are, so one is never looked for elsewhere.
         Line::Candidate { entry, .. } => (Some(*entry), false),
     };
@@ -347,7 +355,7 @@ fn still_there(
     let entry = Some(at + 1);
     Ok(match line {
         Line::AnyBuilder { count, .. } => Line::AnyBuilder { entry, count },
-        Line::Fallback { item, .. } => Line::Fallback { item, entry },
+        Line::Entry { role, item, .. } => Line::Entry { role, item, entry },
         Line::Judge { item, .. } => Line::Judge { item, entry },
         other => other,
     })
@@ -364,7 +372,7 @@ fn agent_edit_of(
     let none = super::contract::value("REVIEW_CHOICES", "none");
     let is_review = matches!(
         line,
-        Line::Role {
+        Line::Entry {
             role: Role::Review,
             ..
         }
@@ -652,7 +660,7 @@ fn item_of(edit: Edit) -> Option<String> {
             ..
         }
         | Edit::Agent {
-            line: Line::Role { item: Some(id), .. } | Line::Fallback { item: Some(id), .. },
+            line: Line::Role { item: Some(id), .. } | Line::Entry { item: Some(id), .. },
             ..
         } => Some(id),
         _ => None,
@@ -704,6 +712,7 @@ pub fn edit(project: &Path, key: &str, body: &Value) -> Result<Edited, PlansErro
             "names",
             "builder",
             "review",
+            "reviewing",
             "fallback",
             "count",
             "pace",

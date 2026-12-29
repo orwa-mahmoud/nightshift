@@ -189,7 +189,7 @@ impl Work<'_> {
             out.append(&mut unread);
         }
         // A finding is settled or set aside by name; saying why no review was made settles none.
-        if asked {
+        if self.findings_hold() {
             out.append(&mut lacking);
         }
         for (why, _) in unread.iter().chain(&lacking) {

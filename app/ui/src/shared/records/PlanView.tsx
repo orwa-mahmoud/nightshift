@@ -1,5 +1,5 @@
 import type { Assignment, ItemState, Plan, PlanCompetition, PlanItem } from "@contracts/plans";
-import { ITEM_STATES } from "@contracts/plans";
+import { ITEM_STATES, REVIEW_CHOICES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Accordion, Badge, Button, Code, Group, Stack, Text } from "@mantine/core";
 import { usePlainView } from "@shared/characters/characters";
@@ -112,7 +112,12 @@ export const PlanItems = ({ items }: Readonly<{ items: readonly PlanItem[] }>) =
   const assignmentName = useAssignmentName();
   /** Who a line names; in plain view its agent alone. */
   const nameOf = ({ character, ...agent }: Assignment): string => assignmentName(plain || character === undefined ? agent : { ...agent, character });
-  const reviewSaid = (review: NonNullable<PlanItem["review"]>): string => (review === "none" ? t("reviewNone") : nameOf(review));
+  /** Who reviews, and with several how they agree. */
+  const reviewSaid = ({ review, reviewing }: PlanItem): string => {
+    if (review === REVIEW_CHOICES.none) return t("reviewNone");
+    const names = format.names(review.map(nameOf));
+    return review.length > 1 && typeof reviewing === "string" ? `${names} (${t(`reviewers.agree.${reviewing}.name`)})` : names;
+  };
   const judgedBy = ({ judge, strategy }: PlanCompetition): string => {
     const names = format.names([...(judge.coordinator ? [t("agents.places.coordinator")] : []), ...judge.agents.map(nameOf), ...(judge.person ? [t("competition.you")] : [])]);
     const judged = t("competition.judgedBy", { names });
@@ -134,7 +139,7 @@ export const PlanItems = ({ items }: Readonly<{ items: readonly PlanItem[] }>) =
             <Text size="xs" c="dimmed">
               {[
                 item.builder === null ? null : `${t("builtBy")}: ${nameOf(item.builder)}`,
-                item.review === null ? null : `${t("review")}: ${reviewSaid(item.review)}`,
+                item.review.length === 0 ? null : `${t("review")}: ${reviewSaid(item)}`,
                 item.fallback.length === 0 ? null : `${t("fallback")}: ${format.names(item.fallback.map(nameOf))}`,
                 item.competition === null ? null : t("competition.inPlan", { count: item.competition.count, pace: item.competition.paceWords }),
                 item.competition === null ? null : t("competition.builtBy", { names: format.names(item.competition.candidates.map((lane) => (lane === null ? t("competition.itemsBuilder") : nameOf(lane)))) }),

@@ -7,6 +7,7 @@ use crate::crew::competition::AgentNow;
 use crate::crew::review_record;
 use crate::project::site::Site;
 use nightshift_domain::competition::Candidate;
+use nightshift_domain::reviewers::{Reviewers, Round};
 
 use super::{Shift, ShiftItem};
 use crate::app::records::{in_folder, layout, relative, RecordError};
@@ -228,4 +229,35 @@ pub fn agent_reviews(project: &Path, shift: &Shift) -> Result<Vec<AgentReview>, 
         }
     }
     Ok(out)
+}
+
+/// The rounds of an item that several Reviewers read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReviewRounds {
+    pub item_id: String,
+    pub who: Reviewers,
+    pub rounds: Vec<Round>,
+}
+
+/// The rounds of every item of the shift that several Reviewers read, from their `reviews` and the
+/// shift's list `punch`, which says how they agree.
+#[must_use]
+pub fn review_rounds(reviews: &[AgentReview], shift: &Shift, punch: &str) -> Vec<ReviewRounds> {
+    shift
+        .items
+        .iter()
+        .filter_map(|item| {
+            let of: Vec<_> = reviews
+                .iter()
+                .filter(|r| r.item_id == item.id)
+                .map(|r| (r.page.turn_of(r.number), r.page.verdict))
+                .collect();
+            let who = nightshift_domain::plan_records::reviewers_of(punch, &item.id);
+            (!of.is_empty() && who.are_several()).then(|| ReviewRounds {
+                item_id: item.id.clone(),
+                rounds: who.rounds(&of),
+                who,
+            })
+        })
+        .collect()
 }

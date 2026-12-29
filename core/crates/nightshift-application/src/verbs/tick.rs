@@ -1,16 +1,20 @@
 //! `ns tick <number|id|label>`: tick one item of the selected shift's punch list once the closing
 //! check finds its records there. Only its box changes; an item already ticked is said to be and
 //! left, and a stopped or unknown item, a name more than one item answers to, or an item missing
-//! its records, is refused with the repair.
+//! its records or whose Reviewers voted against its work, is refused with the repair.
 
 use std::path::{Path, PathBuf};
 
+use crate::crew::review_rounds;
+use crate::crew::review_steps::Steps;
 use crate::project::site::Site;
 use crate::project::state_dir::is_plain_file;
 use crate::project::workspace::workspace_root;
+use crate::receipt::receipts;
 use crate::record::revise::{attempted, Attempt, Revised};
 use crate::shift::closing;
 use nightshift_domain::punch::{self, Item, ItemState};
+use nightshift_domain::reviewers::Counted;
 
 const USAGE: &str = include_str!("../../usage/tick.txt");
 
@@ -55,6 +59,18 @@ fn tick(site: &Site, want: &str) -> Attempt<u8> {
         Err(code) => return Attempt::Done(code),
     };
     let lacks = closing::missing(site, &item);
+    if let Some(votes) = voted_against(site, &item) {
+        return Attempt::Done(refuse(
+            &format!(
+                "review the Reviewers of {} voted against its work: only {votes}",
+                item.label
+            ),
+            &format!(
+                "have what they found fixed, then ask them again with `ns start-agent --item {} --review`",
+                item.id
+            ),
+        ));
+    }
     if lacks.is_empty() {
         return write_tick(&file, &text, nth, &item);
     }
@@ -63,6 +79,18 @@ fn tick(site: &Site, want: &str) -> Attempt<u8> {
         println!("repair {}", missing.repair());
     }
     Attempt::Done(2)
+}
+
+/// The vote against the work of `item`, unless that work went into the shift since.
+fn voted_against(site: &Site, item: &Item) -> Option<Counted> {
+    let shift = site.selected_shift()?;
+    let base = receipts::base(site, &item.label, Some(&item.id));
+    let votes = review_rounds::against(site, (&shift, &item.id), &base)?;
+    let steps = Steps {
+        site,
+        item: &item.id,
+    };
+    (!steps.is_integrated()).then_some(votes)
 }
 
 /// The open item `want` names, the list it stands in, that list's text and the item's place there;

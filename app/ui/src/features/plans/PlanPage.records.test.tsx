@@ -15,7 +15,7 @@ import { NOTHING_LACKS, NO_PARTS, NO_ROLES, NO_WORK } from "../../../test/plans"
 const SEAT = { host: "", connection: "", model: "", effort: "" };
 const CONTRACT = "# Punch List — Draft\n\n> The enforced to-do for this shift.\n\n## Gates\n\nItem gate: `npm run lint` and `npm test`\n\n## Plan\n\nWhy: a morning that reads itself.\n\n| Part | Owner |\n| --- | --- |\n| Records | Mina |\n";
 
-const item = (number: number, title: string, over: Partial<PlanItem> = {}): PlanItem => ({ id: null, number, title, body: "", state: ITEM_STATES.open, builder: null, review: null, fallback: [], competition: null, ...NO_PARTS, priority: null, ...over });
+const item = (number: number, title: string, over: Partial<PlanItem> = {}): PlanItem => ({ id: null, number, title, body: "", state: ITEM_STATES.open, builder: null, review: [], reviewing: null, fallback: [], competition: null, ...NO_PARTS, priority: null, ...over });
 
 /** A staged draft of 26 items, none with an id yet. */
 const UNTAGGED: readonly PlanItem[] = Array.from({ length: 26 }, (_, index) => item(index + 1, `${String(index + 1)}. Staged item`));
@@ -24,7 +24,7 @@ const UNTAGGED: readonly PlanItem[] = Array.from({ length: 26 }, (_, index) => i
 const MIXED: readonly PlanItem[] = [
   item(1, "Read the list.", { id: "aa11", state: ITEM_STATES.ticked, builder: { host: "claude", model: "opus" } }),
   item(2, "Read the list."),
-  item(3, "Name the file.", { id: "cc33", review: "none" }),
+  item(3, "Name the file.", { id: "cc33", review: "none", reviewing: null }),
   item(4, "Read the list.", { fallback: [{ host: "codex" }] }),
 ];
 

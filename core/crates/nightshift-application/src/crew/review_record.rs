@@ -7,7 +7,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::reading::Read;
-use nightshift_domain::review_page::{self, Page, FINDINGS, REVIEWER};
+use nightshift_domain::review_page::{self, Page, Turn, FINDINGS, REVIEWER};
 
 use crate::project::site::Site;
 
@@ -26,14 +26,14 @@ pub fn file(site: &Site, base: &str, number: u32) -> PathBuf {
 }
 
 /// Write the page of a review that starts now. One already there, of a review that goes on, stays
-/// as it is.
+/// as it is. It is turn `turn`, of `of` Reviewers.
 ///
 /// # Errors
 /// The page could not be written.
 pub fn open(
     site: &Site,
     (base, label): (&str, &str),
-    number: u32,
+    (number, turn, of): (u32, Turn, usize),
     reviewer: &str,
     reads: &[Read],
 ) -> std::io::Result<PathBuf> {
@@ -44,7 +44,10 @@ pub fn open(
     if let Some(dir) = page.parent() {
         fs::create_dir_all(dir)?;
     }
-    let mut text = format!("# Review {number}: {label}\n\n{REVIEWER}{reviewer}\n");
+    let mut text = format!(
+        "# Review {number}: {label}\n\n{REVIEWER}{reviewer}\n{}\n",
+        turn.line(of)
+    );
     for r in reads {
         let place = if r.repository.is_empty() {
             "Reads"

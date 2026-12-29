@@ -164,20 +164,26 @@ impl Steps<'_> {
         }
     }
 
-    /// The Reviewer `reviewer` is asked to read `reads` in review `round`. Work that was returned
-    /// and changed since, with no fix on record, was fixed by whoever owns it.
-    pub fn asked(&self, reviewer: &str, round: u32, reads: &[Read]) {
+    /// The Reviewer `reviewer` is asked to read `reads` in review `number`, of the round `round`.
+    /// Work that was returned and changed since, with no fix on record, was fixed by whoever owns it.
+    pub fn asked(&self, reviewer: &str, (number, round): (u32, u32), reads: &[Read]) {
         let told = self.told();
         let owner = reads.first().map_or("", |r| r.owner.as_str());
         let shift = self.site.selected_shift().unwrap_or_default();
         let is_ask = |t: &&Told| matches!(t.step, Step::Asked | Step::AskedAgain);
-        let since = told.iter().rposition(|t| is_ask(&t));
+        // From where the last round was first asked for: every Reviewer of it says what it says.
+        let last = told.iter().rev().find(is_ask).and_then(Told::round);
+        let since = told.iter().position(|t| is_ask(&t) && t.round() == last);
+        let role = agent_name_parts(reviewer).map(|(_, role, _)| role);
+        let is_again = told
+            .iter()
+            .any(|t| is_ask(&t) && (t.role == role || t.round() != Some(u64::from(round))));
         let returned = since.is_some_and(|at| {
             let of = |step| told[at..].iter().any(|t| t.step == step);
             of(Step::ChangesRequested) && !of(Step::Fixed)
         });
         let revisions = self.revisions(reads);
-        if returned && self.changed(round, reads) {
+        if returned && self.changed(number, reads) {
             self.tell(
                 Step::Fixed,
                 Said {
@@ -188,7 +194,7 @@ impl Steps<'_> {
             );
         }
         self.tell(
-            if since.is_some() {
+            if is_again {
                 Step::AskedAgain
             } else {
                 Step::Asked
@@ -202,14 +208,24 @@ impl Steps<'_> {
         );
     }
 
-    /// Whether `reads` hold other files than the review before `round` read.
-    fn changed(&self, round: u32, reads: &[Read]) -> bool {
+    /// Whether `reads` hold other files than the review before `number` read.
+    fn changed(&self, number: u32, reads: &[Read]) -> bool {
         let shift = self.site.selected_shift().unwrap_or_default();
-        (1..round)
+        (1..number)
             .rev()
             .map(|n| crate::crew::reading::of_review(self.site, &shift, self.item, n))
             .find(|before| !before.is_empty())
             .is_some_and(|before| !crate::crew::reading::same_work(&before, reads))
+    }
+
+    /// Whether the item's work went into the shift after the last review of it was asked for.
+    #[must_use]
+    pub fn is_integrated(&self) -> bool {
+        let told = self.told();
+        told.iter()
+            .rev()
+            .take_while(|t| !matches!(t.step, Step::Asked | Step::AskedAgain))
+            .any(|t| t.step == Step::Integrated)
     }
 
     fn revisions(&self, reads: &[Read]) -> Vec<(String, String)> {

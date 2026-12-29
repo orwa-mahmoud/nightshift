@@ -3,6 +3,7 @@
 use crate::crew::competition;
 use crate::crew::integration;
 use crate::crew::integration::{Part, Reviewed, Since};
+use crate::crew::review_rounds;
 use crate::record::records;
 use crate::shift::shift_log;
 use nightshift_domain::agent_line;
@@ -14,6 +15,12 @@ impl Work<'_> {
     /// Whether the plan asks for a review that nobody said could not be made.
     pub(super) fn wants_review(&self) -> bool {
         integration::needs_review(&self.site, &self.o.item) && self.o.unreviewed.is_empty()
+    }
+
+    /// Whether a finding that stands holds the work. Where Reviewers vote, their vote does.
+    pub(super) fn findings_hold(&self) -> bool {
+        let who = review_rounds::reviewers(&self.site, &self.o.item);
+        !who.numbers.is_empty() && !who.vote_settles()
     }
 
     /// How a new review of the item is asked for.
@@ -89,8 +96,30 @@ impl Work<'_> {
             self.review_again()
         );
         match reviewed {
-            Reviewed::As(_) => None,
+            Reviewed::As(_) | Reviewed::AsAll { .. } => None,
             Reviewed::No => Some((format!("{name} was not reviewed yet"), again)),
+            Reviewed::Waits { missing, of } => {
+                let missing: Vec<String> = missing.iter().map(ToString::to_string).collect();
+                Some((
+                    format!(
+                        "{name} still waits for {} of its {of} Reviewers, by number {}",
+                        missing.len(),
+                        missing.join(", ")
+                    ),
+                    format!("{again}; the same command starts each of them in turn"),
+                ))
+            }
+            Reviewed::Against(votes) => Some((
+                format!("{name} was voted against: only {votes}"),
+                format!(
+                    "have what they found fixed and the fix reviewed: {}",
+                    self.review_again()
+                ),
+            )),
+            Reviewed::Unclear(why) => Some((
+                format!("{name} has several Reviewers, and the plan does not say how they agree: {why}"),
+                "write it that way in the plan's `Reviewing:` line, then run this again".to_owned(),
+            )),
             Reviewed::NoVerdict(reader) => Some((
                 format!("{name} was read by {}, whose review ended without a verdict", agent_line::words(&reader)),
                 format!("{again}; when its page holds what it found in words, record that with `ns review finding --item {item} --what \"<problem>\" --shift {shift}` and `ns review finish --item {item} --shift {shift}`"),
@@ -157,9 +186,7 @@ impl Work<'_> {
             out.extend(
                 all.into_iter()
                     .filter(|p| p.merged && !p.built.is_empty() && !Self::waived(p))
-                    .filter(|p| {
-                        !matches!(integration::reviewed(&self.site, of, p), Reviewed::As(_))
-                    })
+                    .filter(|p| !integration::reviewed(&self.site, of, p).is_read())
                     .map(|p| (other.agent.clone(), p)),
             );
         }

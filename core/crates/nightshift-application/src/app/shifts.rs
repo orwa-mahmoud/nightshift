@@ -34,7 +34,8 @@ use nightshift_domain::shift_records::{
 use nightshift_domain::shift_review as review;
 pub use pages::{clip, clip_type, image, image_type, receipt, receipt_file, ClipSent};
 pub use reviewed::{
-    agent_reviews, competitions, reviews, AgentReview, Competitor, ItemCompetition, ItemReview,
+    agent_reviews, competitions, review_rounds, reviews, AgentReview, Competitor, ItemCompetition,
+    ItemReview, ReviewRounds,
 };
 use serde_json::{json, Value};
 use telling::tell_now;

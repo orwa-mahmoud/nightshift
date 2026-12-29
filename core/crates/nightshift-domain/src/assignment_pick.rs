@@ -10,6 +10,8 @@ use crate::shift_records::AgentRole;
 /// What a start asks for, and what is known beside the plan.
 pub struct Asked<'a> {
     pub role: AgentRole,
+    /// Which of the item's Reviewers, from 1; for a review only.
+    pub reviewer: usize,
     /// The item's id.
     pub item: &'a str,
     /// The agent the command names; `None` leaves it to the plan.
@@ -38,7 +40,7 @@ pub fn words(placed: &Placed) -> String {
         Place::Coordinator => "Main",
         Place::AnyBuilder { .. } => "Builders",
         Place::Builder => "Builder",
-        Place::Reviewer => "Review",
+        Place::Reviewer(_) => "Review",
         Place::Candidate(_) => "Candidate",
         Place::Judge(_) => "Judge",
         Place::Fallback(_) => "Fallback",
@@ -100,7 +102,7 @@ impl Asked<'_> {
         };
         let at = |place: Place| of_item().find(|p| p.place == place);
         match self.role {
-            AgentRole::Review(_) => return at(Place::Reviewer),
+            AgentRole::Review(_) => return at(Place::Reviewer(self.reviewer)),
             AgentRole::Candidate(n) => return at(Place::Candidate(number(n)?)),
             AgentRole::Judge(n) => return at(Place::Judge(number(n)?)),
             AgentRole::Builder => {}
@@ -190,6 +192,7 @@ mod tests {
         });
         let asked = Asked {
             role,
+            reviewer: 1,
             item,
             seat: seat.as_ref(),
             before: before.as_ref(),
@@ -213,7 +216,7 @@ mod tests {
         assert_eq!(pick("cursor"), "Builder k3x9");
         assert_eq!(
             picked("aa11", AgentRole::Review(2), "claude", "", 0),
-            "Reviewer r1r1"
+            "Reviewer(1) r1r1"
         );
         assert_eq!(picked("aa11", AgentRole::Judge(1), "", "", 0), "");
     }

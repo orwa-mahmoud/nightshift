@@ -100,7 +100,7 @@ fn place(placed: &Placed) -> Map<String, Value> {
         Place::Coordinator => ("coordinator", None, 1),
         Place::AnyBuilder { entry, count } => ("anyBuilder", Some(entry), count),
         Place::Builder => ("builder", None, 1),
-        Place::Reviewer => ("reviewer", None, 1),
+        Place::Reviewer(n) => ("reviewer", Some(n), 1),
         Place::Candidate(n) => ("candidate", Some(n), 1),
         Place::Judge(n) => ("judge", Some(n), 1),
         Place::Fallback(n) => ("fallback", Some(n), 1),

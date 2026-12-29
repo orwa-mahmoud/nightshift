@@ -278,8 +278,8 @@ pub enum Edit {
     NoCompetition {
         id: String,
     },
-    /// Who builds, reviews and takes over every item that names nobody, as the contract's own
-    /// lines say it; empty words take a line off.
+    /// Who builds, reviews and takes over every item that names nobody, and how its Reviewers agree,
+    /// as the contract's own lines say it; empty words take a line off.
     Roles {
         set: Vec<(Role, String)>,
     },
@@ -1105,7 +1105,12 @@ mod tests {
             apply(TEAM, &set(&[(Role::Builder, ada), (Role::Review, "none")])).expect("written");
         assert_eq!(
             plan_records::contract_lines(&text),
-            [ada.to_owned(), "none".to_owned(), String::new()]
+            [
+                ada.to_owned(),
+                "none".to_owned(),
+                String::new(),
+                String::new()
+            ]
         );
         assert!(!text.contains("Worker:"));
         let back = apply(&text, &set(&[(Role::Builder, ""), (Role::Review, "")])).expect("written");

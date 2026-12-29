@@ -1,14 +1,16 @@
 //! What a review of a part read, and what changed since: by the item's own Builder, or by others.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::punch;
 use nightshift_domain::reading::{Read, Revision};
-use nightshift_domain::review_page::{Finding, Verdict};
+use nightshift_domain::review_page::{Finding, Turn, Verdict};
+use nightshift_domain::reviewers::{Counted, Reviewers, UnknownAgreement};
 use nightshift_domain::shift_records::{agent_name, AgentRole};
 
 use super::{parts, Part};
+use crate::checkout::checkouts;
 use crate::checkout::checkouts::Checkout;
 use crate::checkout::git;
 use crate::checkout::git::asked;
@@ -17,6 +19,7 @@ use crate::crew::agents;
 use crate::crew::competition;
 use crate::crew::reading;
 use crate::crew::review_record;
+use crate::crew::review_rounds;
 use crate::project::site::Site;
 use crate::receipt::receipts;
 
@@ -31,10 +34,27 @@ pub enum Reviewed {
     Changed(String, Revision),
     /// This Reviewer read it last, and its review has no verdict.
     NoVerdict(String),
+    /// Of its several Reviewers these gave no verdict on it yet, by number.
+    Waits { missing: Vec<usize>, of: usize },
+    /// All of its several Reviewers read exactly what is there; their votes, where they vote.
+    AsAll { of: usize, votes: Option<Counted> },
+    /// They read what is there, and voted against it.
+    Against(Counted),
+    /// The plan does not say in a way that can be read how they agree.
+    Unclear(UnknownAgreement),
+}
+
+impl Reviewed {
+    /// Whether nothing more is to be read, findings that stand aside.
+    #[must_use]
+    pub fn is_read(&self) -> bool {
+        matches!(self, Self::As(_) | Self::AsAll { .. })
+    }
 }
 
 /// One review that read the work of `owner` in `repository`.
 struct Round {
+    turn: Turn,
     reader: String,
     read: Read,
     verdict: Option<Verdict>,
@@ -55,18 +75,72 @@ fn rounds(
             let read = reading::of_review(site, shift, item, n)
                 .into_iter()
                 .find(|r| r.repository == repository && about(r))?;
+            let page = review_record::page(site, &base, n);
             Some(Round {
+                turn: page.turn_of(n),
                 reader: agent_name(shift, AgentRole::Review(n), item),
                 read,
-                verdict: review_record::page(site, &base, n).verdict,
+                verdict: page.verdict,
             })
         })
         .collect()
 }
 
+/// The verdicts of several Reviewers on the work: what each of them said last in the last round of
+/// `rounds`.
+fn decided<'a>(rounds: &'a [Round], who: &Reviewers) -> BTreeMap<usize, (&'a Round, Verdict)> {
+    let last = rounds.iter().map(|r| r.turn.round).max();
+    let mut out = BTreeMap::new();
+    for round in rounds.iter().filter(|r| Some(r.turn.round) == last) {
+        if let Some(verdict) = round.verdict {
+            if who.numbers.contains(&round.turn.reviewer) {
+                out.entry(round.turn.reviewer).or_insert((round, verdict));
+            }
+        }
+    }
+    out
+}
+
+/// What the votes in `decided` come to.
+fn counted(decided: &BTreeMap<usize, (&Round, Verdict)>, who: &Reviewers) -> Option<Counted> {
+    who.count(&decided.iter().map(|(n, (_, v))| (*n, *v)).collect())
+}
+
+/// What several Reviewers say of the work together, where `same` says whether a review read what is
+/// there now.
+fn agreed(rounds: &[Round], who: &Reviewers, same: impl Fn(&Read) -> bool) -> Reviewed {
+    if let Err(unknown) = &who.agreement {
+        return Reviewed::Unclear(unknown.clone());
+    }
+    if rounds.is_empty() {
+        return Reviewed::No;
+    }
+    let decided = decided(rounds, who);
+    if let Some((round, _)) = decided.values().find(|(r, _)| !same(&r.read)) {
+        return Reviewed::Changed(round.reader.clone(), round.read.revision.clone());
+    }
+    let of = who.numbers.len();
+    let missing: Vec<usize> = who
+        .numbers
+        .iter()
+        .copied()
+        .filter(|n| !decided.contains_key(n))
+        .collect();
+    if !missing.is_empty() {
+        return Reviewed::Waits { missing, of };
+    }
+    match counted(&decided, who) {
+        Some(votes) if !votes.passed => Reviewed::Against(votes),
+        votes => Reviewed::AsAll { of, votes },
+    }
+}
+
 /// The verdict of `rounds` on the work, where `same` says whether a review read what is there now.
 /// A review with no verdict counts for nothing, and is named when no other one settles it.
-fn standing(rounds: Vec<Round>, same: impl Fn(&Read) -> bool) -> Reviewed {
+fn standing(rounds: Vec<Round>, who: &Reviewers, same: impl Fn(&Read) -> bool) -> Reviewed {
+    if who.are_several() {
+        return agreed(&rounds, who, same);
+    }
     let mut open = None;
     for round in rounds {
         if round.verdict.is_none() {
@@ -95,7 +169,7 @@ pub fn reviewed(site: &Site, (shift, agent, item): (&str, &str, &str), part: &Pa
     let rounds = rounds(site, (shift, item), &part.repository, |read| {
         read.owner == agent || merged(read)
     });
-    standing(rounds, |read| {
+    standing(rounds, &review_rounds::reviewers(site, item), |read| {
         read.owner == shift || read.revision.same_files(&part.now)
     })
 }
@@ -262,22 +336,34 @@ pub fn own_reviewed(
     (shift, item): (&str, &str),
     checkout: &Checkout,
 ) -> Result<(Reviewed, Since), String> {
-    let dir = &checkout.worktree.path;
-    let now = revision::of(dir)?;
+    let now = revision::of(&checkout.worktree.path)?;
+    let who = review_rounds::reviewers(site, item);
     let rounds = rounds(site, (shift, item), &checkout.repository, |read| {
         read.owner == shift
     });
-    let Some(last) = rounds.iter().find(|r| r.verdict.is_some()) else {
-        return Ok((standing(rounds, |_| false), Since::default()));
+    let (last, returned) = if who.are_several() {
+        let decided = decided(&rounds, &who);
+        let is_taken = counted(&decided, &who).is_some_and(|votes| votes.passed);
+        let returned = decided
+            .values()
+            .any(|(_, v)| *v == Verdict::ChangesRequested);
+        // All of them read the same work, and the first one saw the least of what came beside it.
+        let first = rounds
+            .iter()
+            .rev()
+            .find(|r| decided.values().any(|(d, _)| d.reader == r.reader));
+        (first, returned && !is_taken)
+    } else {
+        let last = rounds.iter().find(|r| r.verdict.is_some());
+        (
+            last,
+            last.is_some_and(|r| r.verdict == Some(Verdict::ChangesRequested)),
+        )
     };
-    let others = built_by_others(site, shift, item, &checkout.repository);
-    let watched = Watched {
-        dir,
-        base: &checkout.worktree.base,
-        others: &others,
+    let Some(last) = last else {
+        return Ok((standing(rounds, &who, |_| false), Since::default()));
     };
-    let since = watched.since(&last.read.revision, &now);
-    let returned = last.verdict == Some(Verdict::ChangesRequested);
+    let since = since_read(site, (shift, item), checkout, &last.read.revision, &now);
     // What was read may be gone from Git by now; then nothing says that it is the same.
     let comparable = since.is_ok();
     let mut since = since.unwrap_or_default();
@@ -286,8 +372,73 @@ pub fn own_reviewed(
         since.changed.extend(beside);
     }
     let same = comparable && since.changed.is_empty() && since.edits.is_empty();
-    let reviewed = standing(rounds, |read| read.revision.same_files(&now) || same);
+    let reviewed = standing(rounds, &who, |read| read.revision.same_files(&now) || same);
     Ok((reviewed, since))
+}
+
+/// What happened in the shift's `checkout` since a review of `item` read it there as `read`.
+fn since_read(
+    site: &Site,
+    (shift, item): (&str, &str),
+    checkout: &Checkout,
+    read: &Revision,
+    now: &Revision,
+) -> Result<Since, String> {
+    let others = built_by_others(site, shift, item, &checkout.repository);
+    let watched = Watched {
+        dir: &checkout.worktree.path,
+        base: &checkout.worktree.base,
+        others: &others,
+    };
+    watched.since(read, now)
+}
+
+/// Whether `now` holds the work of `item` as a review read it in `before`. What other items brought
+/// into the shift's checkout since changes nothing about it, and neither does the merge of what was
+/// read.
+///
+/// # Errors
+/// The shift's checkouts cannot be told.
+pub fn is_same_work(
+    site: &Site,
+    (shift, item): (&str, &str),
+    before: &[Read],
+    now: &[Read],
+) -> Result<bool, String> {
+    for read in before {
+        let Some(there) = now.iter().find(|n| n.repository == read.repository) else {
+            continue;
+        };
+        if there.revision.same_files(&read.revision) {
+            continue;
+        }
+        if there.owner != shift {
+            return Ok(false);
+        }
+        if read.owner != shift {
+            if git::contains(Path::new(&there.path), "HEAD", &read.revision.commit) == Ok(true) {
+                continue;
+            }
+            return Ok(false);
+        }
+        let ours = checkouts::worked(site)?;
+        let Some(checkout) = ours.iter().find(|c| c.repository == read.repository) else {
+            return Ok(false);
+        };
+        // What was read may be gone from Git by now; then nothing says that it is the same.
+        let is_same = since_read(
+            site,
+            (shift, item),
+            checkout,
+            &read.revision,
+            &there.revision,
+        )
+        .is_ok_and(|since| since.changed.is_empty() && since.edits.is_empty());
+        if !is_same {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// The commits that the Builders of every other item of `shift` made in `repository`, each with its

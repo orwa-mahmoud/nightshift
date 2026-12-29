@@ -271,7 +271,7 @@ pub fn plan_seat(site: &Site, own: &Map<String, Value>, role: &str) -> Option<Se
 pub fn rules_role(place: Place) -> &'static str {
     match place {
         Place::Coordinator => "coordinator",
-        Place::Reviewer | Place::Judge(_) => "reviewer",
+        Place::Reviewer(_) | Place::Judge(_) => "reviewer",
         Place::AnyBuilder { .. } | Place::Builder | Place::Candidate(_) | Place::Fallback(_) => {
             nightshift_domain::shift_records::BUILDER
         }

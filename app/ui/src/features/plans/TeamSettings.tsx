@@ -13,6 +13,7 @@ import { AddAgent } from "./assignments/AddAgent";
 import { AssignmentRow } from "./assignments/AssignmentRow";
 import { usePlanInHand } from "./assignments/context";
 import { Fallbacks, numbered } from "./assignments/Fallbacks";
+import { Reviewers } from "./assignments/Reviewers";
 import { useLine } from "./assignments/use-line";
 import { useTakeOut } from "./assignments/use-take-out";
 import { Count, SettingRow } from "./SettingRow";
@@ -131,7 +132,7 @@ export const TeamSettings = ({ asked }: Readonly<{ /** The part a click elsewher
         <Text size="xs" c="dimmed">{t("team.every.hint")}</Text>
         <AssignmentRow line={{ place: PLAN_PLACES.builder, item: null }} />
         <Stack gap={4} tabIndex={-1} data-part={TEAM_PARTS.review}>
-          <AssignmentRow line={{ place: PLAN_PLACES.reviewer, item: null }} offersNobody {...askOf(TEAM_PARTS.review)} />
+          <Reviewers item={null} {...askOf(TEAM_PARTS.review)} />
           <Text size="xs" c="dimmed">{t("team.review.says")}</Text>
         </Stack>
         <Text size="sm" c="dimmed">{t("fallback")}</Text>

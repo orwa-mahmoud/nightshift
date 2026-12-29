@@ -80,7 +80,12 @@
       "changes-requested": "修正依頼"
     },
     "nothingFound": "レビュアーは直すべき点を見つけませんでした。",
-    "page": "レビュー全文を読む"
+    "page": "レビュー全文を読む",
+    "rounds": {
+      "round": "ラウンド {{number}}",
+      "passed": "通過: {{total}} 人中 {{approved}} 人が承認",
+      "against": "不通過: {{total}} 人中 {{approved}} 人が承認"
+    }
   },
   "itemCount": "{{total}} 件中 {{ticked}} 件完了",
   "notFiled": "未アーカイブ",

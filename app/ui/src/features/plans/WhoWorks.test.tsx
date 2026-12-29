@@ -15,7 +15,7 @@ import { PLAN_ACTIONS } from "./action-keys";
 import { PlanActions } from "./PlanActions";
 import { PlanPage } from "./PlanPage";
 
-const item = (number: number, id: string) => ({ id, number, title: `Note ${id}.`, body: "", state: ITEM_STATES.open, builder: null, review: null, fallback: [], competition: null, priority: null, ...NO_PARTS });
+const item = (number: number, id: string) => ({ id, number, title: `Note ${id}.`, body: "", state: ITEM_STATES.open, builder: null, review: [], reviewing: null, fallback: [], competition: null, priority: null, ...NO_PARTS });
 
 const WORK: PlanWork = {
   order: {

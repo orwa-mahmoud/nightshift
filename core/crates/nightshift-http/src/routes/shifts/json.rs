@@ -272,6 +272,22 @@ pub(super) fn item_review_json(r: &shifts::ItemReview) -> Value {
     })
 }
 
+/// How an item's several Reviewers came to their answer, round by round.
+pub(super) fn review_rounds_json(r: &shifts::ReviewRounds) -> Value {
+    json!({
+        "itemId": r.item_id,
+        "reviewers": r.who.numbers.len(),
+        "agreement": r.who.agreement.as_ref().ok().map(|way| way.key()),
+        "rounds": r.rounds.iter().map(|round| json!({
+            "number": round.number,
+            "approved": round.approved,
+            "returned": round.returned,
+            "missing": round.missing,
+            "passed": round.votes.map(|votes| votes.passed),
+        })).collect::<Vec<_>>(),
+    })
+}
+
 pub(super) fn agent_review_json(r: &shifts::AgentReview) -> Value {
     use nightshift_domain::review_page::{Settled, Verdict};
     json!({
@@ -279,6 +295,8 @@ pub(super) fn agent_review_json(r: &shifts::AgentReview) -> Value {
         "number": r.number,
         "path": r.path,
         "reviewer": r.page.reviewer,
+        "round": r.page.turn_of(r.number).round,
+        "turn": r.page.turn_of(r.number).reviewer,
         "verdict": r.page.verdict.map(|v| value("AGENT_VERDICTS", match v {
             Verdict::Approved => "approved",
             Verdict::ChangesRequested => "changesRequested",

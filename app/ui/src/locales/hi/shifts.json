@@ -80,7 +80,12 @@
       "changes-requested": "बदलाव माँगे गए"
     },
     "nothingFound": "समीक्षक को बदलने लायक कुछ नहीं मिला।",
-    "page": "पूरी समीक्षा पढ़ें"
+    "page": "पूरी समीक्षा पढ़ें",
+    "rounds": {
+      "round": "दौर {{number}}",
+      "passed": "पास: {{total}} में से {{approved}} ने मंज़ूरी दी",
+      "against": "पास नहीं: {{total}} में से {{approved}} ने मंज़ूरी दी"
+    }
   },
   "itemCount": "{{total}} में से {{ticked}} पूरे",
   "notFiled": "अभी आर्काइव नहीं हुई",

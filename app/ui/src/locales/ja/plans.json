@@ -775,6 +775,7 @@
       "any-builder": "全項目のビルダー {{number}}",
       "builder": "ビルダー",
       "reviewer": "レビュアー",
+      "oneReviewer": "レビュアー {{number}}",
       "candidate": "候補 {{number}} のビルダー",
       "judge": "ジャッジ {{number}}",
       "fallback": "引き継ぎ役 {{number}}"
@@ -1951,6 +1952,28 @@
       "profile": "プロファイル {{profile}} が禁止: {{names}}",
       "project": "プロジェクトが禁止: {{names}}",
       "built-in": "許可する設定がないため禁止: {{names}}"
+    }
+  },
+  "reviewers": {
+    "label": "レビュアー",
+    "add": "レビュアーをもう1人追加",
+    "addOwn": "この項目のレビュアーを選ぶ",
+    "fromPlan": "全項目向けの計画の指定に従います。ここで選ぶと、この項目では置き換わります。",
+    "agree": {
+      "label": "合意の方法",
+      "unknown": "「{{words}}」はレビュアーの合意の方法ではありません。選んでください。",
+      "coordinator": {
+        "name": "コーディネーターが決定",
+        "says": "指摘はすべて修正するか、コーディネーターが理由を付けてそのままにします。"
+      },
+      "majority": {
+        "name": "多数決",
+        "says": "レビュアーの過半数の承認が必要です。"
+      },
+      "everyone": {
+        "name": "全員の承認",
+        "says": "レビュアー全員の承認が必要です。"
+      }
     }
   }
 }

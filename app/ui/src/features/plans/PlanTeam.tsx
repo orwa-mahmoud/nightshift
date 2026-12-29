@@ -8,7 +8,7 @@ import { AssignmentSummary } from "./assignments/AssignmentRow";
 import { usePlanInHand } from "./assignments/context";
 import { numbered } from "./assignments/Fallbacks";
 import type { LineRef } from "./assignments/lines";
-import { saidAt } from "./assignments/lines";
+import { reviewersOf, saidAt } from "./assignments/lines";
 import { TEAM_PARTS, type TeamPart } from "./team-parts";
 
 /** One part of the team: what it is called, who is in it, and the button that opens where it is chosen. */
@@ -28,6 +28,7 @@ export const PlanTeam = ({ onChange }: Readonly<{ onChange: (part: TeamPart) => 
   const { t } = useTranslation(NAMESPACES.plans);
   const { plan } = usePlanInHand();
   const { builders } = plan.team;
+  const reviewers = reviewersOf(plan, null);
   const buildersSay = (): string => {
     if (builders === null) return t("team.builders.contract");
     return builders.atOnce === 0 ? t("team.builders.none") : t("team.builders.upTo", { number: builders.atOnce });
@@ -44,7 +45,7 @@ export const PlanTeam = ({ onChange }: Readonly<{ onChange: (part: TeamPart) => 
           {numbered((builders?.seats ?? []).map(({ seat }) => seat)).map(({ key, entry }) => <div key={key}>{who({ place: PLAN_PLACES.anyBuilder, entry })}</div>)}
         </Part>
         <Part part={TEAM_PARTS.review} name={t("team.review.label")} onChange={onChange}>
-          {who({ place: PLAN_PLACES.reviewer, item: null })}
+          {numbered(reviewers.length === 0 ? [null] : reviewers).map(({ key, entry }) => <div key={key}>{who({ place: PLAN_PLACES.reviewer, item: null, entry })}</div>)}
         </Part>
       </SimpleGrid>
     </Section>

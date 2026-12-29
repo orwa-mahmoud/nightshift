@@ -15,6 +15,7 @@ pub mod own_work;
 pub mod reading;
 pub mod resources;
 pub mod review_record;
+pub mod review_rounds;
 pub mod review_steps;
 pub mod reviews;
 pub mod subagent_work;

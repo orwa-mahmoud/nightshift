@@ -80,7 +80,12 @@
       "changes-requested": "要求修改"
     },
     "nothingFound": "审阅者没有发现需要修改的地方。",
-    "page": "阅读完整审阅"
+    "page": "阅读完整审阅",
+    "rounds": {
+      "round": "第 {{number}} 轮",
+      "passed": "通过：{{total}} 位中有 {{approved}} 位批准",
+      "against": "未通过：{{total}} 位中有 {{approved}} 位批准"
+    }
   },
   "itemCount": "已完成 {{ticked}}/{{total}}",
   "notFiled": "尚未归档",

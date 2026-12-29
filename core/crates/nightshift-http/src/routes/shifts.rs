@@ -163,6 +163,7 @@ fn detail(
     review: &Review,
     attempts: &[shifts::ItemCompetition],
 ) -> Value {
+    let agent_reviews = shifts::agent_reviews(project, shift).unwrap_or_default();
     let mut out = summary(project, shift);
     let sender = |s: Sender| {
         value(
@@ -176,7 +177,7 @@ fn detail(
         "receipts": shift.receipts.iter().map(receipt_json).collect::<Vec<_>>(),
         // A record that cannot be read leaves the shift readable: its items then show no review.
         "reviews": shifts::reviews(shift).unwrap_or_default().iter().map(item_review_json).collect::<Vec<_>>(),
-        "agentReviews": shifts::agent_reviews(project, shift).unwrap_or_default().iter().map(agent_review_json).collect::<Vec<_>>(),
+        "agentReviews": agent_reviews.iter().map(agent_review_json).collect::<Vec<_>>(),
         "competitions": attempts.iter().map(item_competition_json).collect::<Vec<_>>(),
         "evidence": shift.evidence.iter().map(|e| json!({
             "id": e.id, "path": e.path, "kind": value("EVIDENCE_KINDS", if e.finding { "finding" } else { "file" }),
@@ -206,6 +207,10 @@ fn detail(
     }
     if let Some(punch) = shifts::punch_text(project, shift) {
         out["planned"] = super::plans::planned_json(project, &punch);
+        out["reviewRounds"] = shifts::review_rounds(&agent_reviews, shift, &punch)
+            .iter()
+            .map(json::review_rounds_json)
+            .collect();
     }
     if let Some(at) = shift_actions::deadline(project, shift) {
         out["deadline"] = json!(utc_text(at));

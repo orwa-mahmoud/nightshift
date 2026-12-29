@@ -80,7 +80,12 @@
       "changes-requested": "طُلبت تعديلات"
     },
     "nothingFound": "لم يجد المدقّق ما يلزم تغييره.",
-    "page": "اقرأ المراجعة كاملة"
+    "page": "اقرأ المراجعة كاملة",
+    "rounds": {
+      "round": "الجولة {{number}}",
+      "passed": "اجتاز: وافق {{approved}} من {{total}}",
+      "against": "لم يجتز: وافق {{approved}} من {{total}}"
+    }
   },
   "itemCount": "اكتمل {{ticked}} من {{total}}",
   "notFiled": "لم تُؤرشف بعد",

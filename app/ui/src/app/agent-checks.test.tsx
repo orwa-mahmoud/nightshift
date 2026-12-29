@@ -15,7 +15,7 @@ import { PlanInHandProvider } from "@features/plans/assignments/context";
 const PLAN: Plan = {
   key: "tides", name: "Tides", path: null, updated: null, contract: "", gates: [], roles: NO_ROLES, record: null, ...NOTHING_LACKS,
   team: { coordinator: { host: "claude" }, builders: null, commits: { value: "builders", source: "built-in" } },
-  items: [{ id: "t1de", number: 1, title: "Note the tide.", body: "", state: ITEM_STATES.open, builder: { host: "antigravity", model: "hydrogen" }, review: null, fallback: [], competition: null, priority: null, ...NO_PARTS }],
+  items: [{ id: "t1de", number: 1, title: "Note the tide.", body: "", state: ITEM_STATES.open, builder: { host: "antigravity", model: "hydrogen" }, review: [], reviewing: null, fallback: [], competition: null, priority: null, ...NO_PARTS }],
 };
 
 const AGENTS = [planAgent("coordinator", "claude"), planAgent("builder", "antigravity", { item: 1, model: { value: "hydrogen", from: "assignment" } })];

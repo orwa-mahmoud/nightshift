@@ -20,7 +20,7 @@ const PLAN: Plan = {
   path: ".nightshift/staging/plans/alpha.md",
   updated: null, contract: "# Punch List — Alpha\n\nKeep the contract.\n",
   gates: [], roles: NO_ROLES,
-  items: [{ id: "aa11", number: 1, title: "Keep this.", body: "Keep it short.", state: "open", builder: { host: "claude", model: "opus" }, review: "none", fallback: [{ host: "codex" }], competition: null, ...NO_PARTS, priority: null }],
+  items: [{ id: "aa11", number: 1, title: "Keep this.", body: "Keep it short.", state: "open", builder: { host: "claude", model: "opus" }, review: "none", reviewing: null, fallback: [{ host: "codex" }], competition: null, ...NO_PARTS, priority: null }],
   record: null, ...NOTHING_LACKS,
 };
 const SEAT = { host: "", connection: "", model: "", effort: "" };
@@ -135,8 +135,8 @@ describe("the plan screen", () => {
     if (item === undefined) throw new Error("the plan has no item");
     shown = {
       ...PLAN,
-      roles: { builder: null, review: { host: "codex", model: "gpt-5" }, fallback: [{ host: "claude", model: "opus" }, { host: "antigravity" }] },
-      items: [{ ...item, builder: null, review: null, fallback: [], assigned: { coordinator: 1, builder: 0, reviewer: 1, judge: 0 } }],
+      roles: { builder: null, review: [{ host: "codex", model: "gpt-5" }], reviewing: null, fallback: [{ host: "claude", model: "opus" }, { host: "antigravity" }] },
+      items: [{ ...item, builder: null, review: [], reviewing: null, fallback: [], assigned: { coordinator: 1, builder: 0, reviewer: 1, judge: 0 } }],
     };
     start();
     const roles = within(await screen.findByTestId("plan-item")).getByTestId("plan-item-roles");
@@ -248,7 +248,7 @@ describe("the plan screen", () => {
     await waitFor(() => {
       expect(posts[0]).toEqual({
         url: "/api/projects/p1/plans/alpha/items/aa11/assignment",
-        body: { builder: null, review: { host: "codex", model: "gpt-5" }, fallback: [{ host: "claude" }, { host: "codex", model: "gpt-5" }] },
+        body: { builder: null, review: [{ host: "codex", model: "gpt-5" }], fallback: [{ host: "claude" }, { host: "codex", model: "gpt-5" }] },
       });
     });
     expect(screen.getByText("Alpha")).toBeInTheDocument();

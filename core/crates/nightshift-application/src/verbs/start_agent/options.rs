@@ -22,7 +22,7 @@ pub(super) struct Opts {
     /// The provider connection of that host; empty for its default one.
     pub(super) connection: String,
     pub(super) parent: String,
-    review: bool,
+    pub(super) review: bool,
     /// The candidate of the item's competition this agent builds, from 1; 0 for none.
     pub(super) candidate: u32,
     /// Which Judge of the item's competition this agent is, from 1; 0 for none.

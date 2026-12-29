@@ -15,7 +15,6 @@ use nightshift_domain::agent_line;
 use nightshift_domain::builder_commits::Graph;
 use nightshift_domain::morning_read::gate_commands;
 use nightshift_domain::observed::Outcome;
-use nightshift_domain::plan_records::review_wanted;
 use nightshift_domain::reading::Revision;
 use nightshift_domain::shift_choices::gate_runs;
 
@@ -28,13 +27,15 @@ use crate::checkout::worktree_release;
 use crate::checkout::worktree_release::Into;
 use crate::crew::own_work;
 use crate::crew::own_work::Side;
+use crate::crew::review_rounds;
 use crate::project::site::Site;
 use crate::record::records;
 use crate::shift::events;
 use release::{outcome, Candidacy};
 
 pub use reading::{
-    open_findings, own_reviewed, reviewed, unread_findings, OpenFinding, Reviewed, Since,
+    is_same_work, open_findings, own_reviewed, reviewed, unread_findings, OpenFinding, Reviewed,
+    Since,
 };
 pub use release::{chosen, releases, using, Release};
 
@@ -244,7 +245,7 @@ fn failed_check(site: &Site, agent: &str, label: &str, list: &str) -> Option<Str
 /// contract's does and the item's says nothing else.
 #[must_use]
 pub fn needs_review(site: &Site, item: &str) -> bool {
-    review_wanted(&crate::shift::punch_file::text(site), item)
+    !review_rounds::reviewers(site, item).numbers.is_empty()
 }
 
 /// How each repository of the Builder `agent` stands, a line for each one it left something in.
@@ -350,6 +351,15 @@ fn standing_line(
                 at.short()
             );
         }
+        Reviewed::Waits { missing, of } => {
+            put!(line, ", waits for {} of its {of} Reviewers", missing.len());
+        }
+        Reviewed::AsAll { of, votes: None } => put!(line, ", reviewed by its {of} Reviewers"),
+        Reviewed::AsAll {
+            votes: Some(votes), ..
+        } => put!(line, ", reviewed: {votes}"),
+        Reviewed::Against(votes) => put!(line, ", voted against: only {votes}"),
+        Reviewed::Unclear(why) => put!(line, ", {why}"),
     }
     line
 }

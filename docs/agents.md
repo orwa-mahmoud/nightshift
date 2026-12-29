@@ -46,7 +46,9 @@ On one item, or for every item when the line stands in the contract:
 - Fallback: claude; codex
 ```
 
-Each line takes a host, then an optional `model`, `effort`, character and skills. `Touches:` names the files
+Each line takes a host, then an optional `model`, `effort`, character and skills. `Review:` can name several
+Reviewers, separated by `;`. A `- Reviewing:` line says how they agree: `coordinator` (the default: each
+finding is fixed, or the Coordinator leaves it with a reason), `majority vote` or `everyone approves`. `Touches:` names the files
 the item changes, so items that share none can be worked side by side. `Fallback:` takes over in the same
 worktree when the Builder gets stuck, fails or runs out of usage. A line left out falls back to the
 project's defaults: `ns agents` prints them, and [Agents](knobs.md#agents) explains each field.
@@ -84,6 +86,8 @@ only when its fallback list names it.
    problem and then a verdict on a page of its own beside the item's receipt.
 3. Findings go back to the Builder, or to a replacement, in the same worktree
    (`--follow-up "<what to fix>"`). The fixed work gets a new review.
+   Several Reviewers read the same work, each on its own page, and the fixed work is read by all of them
+   again. Where they vote, the vote decides, and a finding that was outvoted stays listed.
 4. `ns integrate --item <id>` merges the work into the shift. It refuses while the Builder works, while a
    review reads, while a finding is open, or when the work changed after its review, and names the command
    that moves it on. A terminal you left open in the Builder's folder holds nothing up. Files Git ignores

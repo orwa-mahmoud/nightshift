@@ -786,6 +786,7 @@
       "any-builder": "Builder for any item, {{number}}",
       "builder": "Builder",
       "reviewer": "Reviewer",
+      "oneReviewer": "Reviewer {{number}}",
       "candidate": "Builder of candidate {{number}}",
       "judge": "Judge {{number}}",
       "fallback": "Stand-in {{number}}"
@@ -1965,6 +1966,28 @@
       "profile": "The profile {{profile}} does not allow: {{names}}",
       "project": "The project does not allow: {{names}}",
       "built-in": "Not allowed, because nothing says otherwise: {{names}}"
+    }
+  },
+  "reviewers": {
+    "label": "Reviewers",
+    "add": "Add another Reviewer",
+    "addOwn": "Choose Reviewers for this item",
+    "fromPlan": "As the plan says for every item. Choosing one replaces them for this item.",
+    "agree": {
+      "label": "How they agree",
+      "unknown": "“{{words}}” names no way for the Reviewers to agree. Choose one.",
+      "coordinator": {
+        "name": "Coordinator decides",
+        "says": "Every finding is fixed, or the Coordinator leaves it with a reason."
+      },
+      "majority": {
+        "name": "Majority vote",
+        "says": "More than half of the Reviewers must approve."
+      },
+      "everyone": {
+        "name": "Everyone approves",
+        "says": "Every Reviewer must approve."
+      }
     }
   }
 }

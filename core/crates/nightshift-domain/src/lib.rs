@@ -131,6 +131,7 @@ pub mod retention;
 pub mod review;
 pub mod review_page;
 pub mod review_step;
+pub mod reviewers;
 pub mod roster;
 pub mod rule_effect;
 pub mod rule_schema;

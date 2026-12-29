@@ -1,4 +1,4 @@
-import { type Assignment, REVIEW_CHOICES, type ReviewAssignment } from "@contracts/plans";
+import { AGREEMENTS, type Assignment, REVIEW_CHOICES, type ReviewersSaid } from "@contracts/plans";
 import type { ShiftDetail, ShiftItem } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { Group, Stack, Text } from "@mantine/core";
@@ -49,8 +49,15 @@ export const usePlannedRoles = (projectId: string, shift: ShiftDetail, item: Shi
   const builder = said(own.builder, roles.builder);
   const building = builder.line === null ? unnamed() : { agents: [agent(builder.line)], note: builder.note };
 
-  const review = said<ReviewAssignment>(own.review, roles.review);
-  const reviewer = (line: ReviewAssignment): Planned => (line === REVIEW_CHOICES.none ? { name: tPlans("reviewNone") } : agent(line));
+  const saysWho = (review: ReviewersSaid): ReviewersSaid | null => (review.length === 0 ? null : review);
+  const review = said(saysWho(own.review), saysWho(roles.review));
+  const reviewers = (line: ReviewersSaid): readonly Planned[] => (line === REVIEW_CHOICES.none ? [{ name: tPlans("reviewNone") }] : line.map(agent));
+  const reviewing = own.reviewing ?? roles.reviewing ?? AGREEMENTS.coordinator;
+  /** How several Reviewers agree, and whether the line is the shift's own. */
+  const reviewNote = (line: ReviewersSaid): string | undefined => {
+    const way = line !== REVIEW_CHOICES.none && line.length > 1 && typeof reviewing === "string" ? tPlans(`reviewers.agree.${reviewing}.name`) : undefined;
+    return [way, review.note].filter((part) => part !== undefined).join(" · ") || undefined;
+  };
   const fallback = said(own.fallback.length === 0 ? null : own.fallback, roles.fallback.length === 0 ? null : roles.fallback);
   const { competition } = own;
 
@@ -68,7 +75,7 @@ export const usePlannedRoles = (projectId: string, shift: ShiftDetail, item: Shi
   return [
     ...competing(),
     ...(fallback.line === null ? [] : [{ label: tPlans("fallback"), agents: fallback.line.map(agent), note: fallback.note }]),
-    ...(review.line === null ? [] : [{ label: tPlans("agents.places.reviewer"), agents: [reviewer(review.line)], note: review.note }]),
+    ...(review.line === null ? [] : [{ label: tPlans(review.line !== REVIEW_CHOICES.none && review.line.length > 1 ? "reviewers.label" : "agents.places.reviewer"), agents: reviewers(review.line), note: reviewNote(review.line) }]),
   ];
 };
 

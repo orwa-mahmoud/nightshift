@@ -216,7 +216,7 @@ describe("plans and decisions", () => {
     const ada = { id: made.character.id, name: "Ada" };
     const builder = { host: "claude", character: ada, skills: [{ ...skill("pdf"), on: false }] };
     const review = { host: "codex", model: "gpt-5", character: ada, skills: [{ ...skill("charts"), on: true }] };
-    expect((await call("POST", `${at}/items/aa11/assignment`, { builder, review })).status).toBe(200);
+    expect((await call("POST", `${at}/items/aa11/assignment`, { builder, review: [review, { host: "claude" }], reviewing: "everyone" })).status).toBe(200);
     expect((await call("POST", `${at}/edits`, { op: "roles", fallback: [{ host: "codex", character: ada }] })).status).toBe(200);
     expect((await call("POST", `${at}/edits`, { op: "competition", item: "bb22", count: 2, candidates: [null, builder], judge: { person: true, coordinator: false, agents: [review, { host: "claude" }] }, strategy: "majority" })).status).toBe(200);
     // A change of one line from the terminal leaves the others.
@@ -224,11 +224,11 @@ describe("plans and decisions", () => {
 
     const { plan } = (await (await call("GET", at)).json()) as { plan: Plan };
     const [first, second] = plan.items;
-    expect(first).toMatchObject({ builder: { host: "claude", model: "haiku", character: ada }, review, what: null, verify: "stays", assigned: { builder: 1, reviewer: 1 } });
+    expect(first).toMatchObject({ builder: { host: "claude", model: "haiku", character: ada }, review: [review, { host: "claude" }], reviewing: "everyone", what: null, verify: "stays", assigned: { builder: 1, reviewer: 2 } });
     expect(plan.roles.fallback).toEqual([{ host: "codex", character: ada }]);
     expect(second?.competition).toMatchObject({ candidates: [null, builder], judge: { person: true, agents: [review, { host: "claude" }] }, strategy: "majority" });
     expect(second?.what).toBeNull();
-    expect(plan.assigned).toEqual({ coordinator: 1, builder: 3, reviewer: 1, judge: 2 });
+    expect(plan.assigned).toEqual({ coordinator: 1, builder: 3, reviewer: 2, judge: 2 });
 
     const who = async () => ((await (await call("GET", `${at}/agents`)).json()) as PlanAgentsResponse).agents;
     const reviewer = (await who()).find((agent) => agent.place === PLAN_PLACES.reviewer);
@@ -292,7 +292,7 @@ describe("plans and decisions", () => {
     expect(decisions.decisions.filter((decision) => decision.state === "open" && !decision.notice).map((decision) => decision.id)).toEqual(["k7qm"]);
     expect(decisions.decisions.find((decision) => decision.id === "k7qm")?.receipt).toBe("archive/export-notes/receipts/02-keep-the-column-heading-n2co.md");
     const workers = (await (await call("GET", `/api/projects/${harborId}/agent-defaults`)).json()) as { agents: AgentDefaults };
-    expect(workers.agents.builder).toEqual({ host: "", model: "", effort: "" });
+    expect(workers.agents.builder).toEqual({ host: "", connection: "", model: "", effort: "" });
     const templates = (await (await call("GET", `/api/projects/${harborId}/contract-templates`)).json()) as TemplatesResponse;
     expect(templates.contracts.map((entry) => [entry.key, entry.inUse])).toEqual([["recommended", true]]);
     expect(templates.contracts[0]?.text.startsWith("## Never idle")).toBe(true);

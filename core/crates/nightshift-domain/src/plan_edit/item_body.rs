@@ -10,6 +10,7 @@ use crate::competition;
 use crate::done_criteria;
 use crate::draft::Draft;
 use crate::punch::FENCES;
+use crate::worker_seats::Role;
 
 /// A line of an item that says how it is checked, what shows it, or how it is committed, by its
 /// name and a colon.
@@ -39,12 +40,13 @@ const TO_COME: [&str; 2] = ["tbd", "todo"];
 
 /// A line the screens show and change on its own.
 static KEPT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^- (?:Builder|Worker|Review|Fallback|Priority|Repositories):").expect("compiles")
+    let roles = Role::any_label();
+    Regex::new(&format!("^- (?:{roles}|Priority|Repositories):")).expect("compiles")
 });
 
 /// A line that says who works an item.
 static WHO_WORKS: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^- (?:Builder|Worker|Review|Fallback):").expect("compiles"));
+    LazyLock::new(|| Regex::new(&format!("^- (?:{}):", Role::any_label())).expect("compiles"));
 
 /// A part a plan item template lists under its `Parts` heading, by its name in bold.
 static TEMPLATE_PART: LazyLock<Regex> =

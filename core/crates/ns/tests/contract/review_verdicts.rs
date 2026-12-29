@@ -295,6 +295,87 @@ fn what_the_coordinator_built_passes_the_same_review() {
     assert_eq!(by[4], ("aa11".to_owned(), None), "fixed by the Coordinator");
 }
 
+const VOTED: &str = "- [ ] **1. One.** <!-- id: aa11 -->\n  - Review: claude; codex; claude model opus\n  - Reviewing: majority vote\n";
+
+/// The Reviewer `number` reads the work, finds something unless it `approves`, and gives its verdict.
+fn votes(f: &Fixture, number: &str, approves: bool) {
+    read(f, number);
+    if !approves {
+        say(f, number, &["finding", "--what", "Not so"]);
+    }
+    say(f, number, &["finish"]);
+}
+
+/// Write the receipt a tick asks for, then tick the item.
+fn tick(f: &Fixture) -> (String, i32) {
+    let (receipt, _) = ns(f, &["path", "receipts"]);
+    let page = Path::new(receipt.trim()).join("01-one-aa11.md");
+    crate::support::write_record(page.with_file_name("architecture.md"), "# Parts\n\nOne.\n")
+        .expect("the diagram");
+    crate::support::write_record(page, "# One\n\nBuilt and read.\n").expect("the receipt");
+    ns(f, &["tick", "aa11"])
+}
+
+#[test]
+fn work_three_reviewers_vote_on_goes_in_once_most_of_them_approve() {
+    let f = started("verdict-votes", VOTED);
+    let web = built(&f);
+    commit(&web, "b.txt", "a change");
+    refused(&f, &[], "web was not reviewed yet");
+    votes(&f, "", true);
+    refused(
+        &f,
+        &[],
+        "web still waits for 2 of its 3 Reviewers, by number 2, 3",
+    );
+    votes(&f, "2", false);
+    let told = crate::support::read_record(runtime(&f, "review2-aa11").join("worker-output.log"))
+        .expect("what it was told");
+    assert!(told.contains("Reviewer 2 of 3 in round 1"), "{told}");
+    votes(&f, "3", false);
+    refused(&f, &[], "web was voted against: only 1 of 3");
+    let (said, code) = tick(&f);
+    assert_eq!(code, 2, "{said}");
+    assert!(said.contains("voted against its work"), "{said}");
+
+    // Once the work changed, all of them read it again, and what one had found does not hold it.
+    commit(&web, "c.txt", "the fix");
+    refused(&f, &[], "web changed since");
+    votes(&f, "4", true);
+    votes(&f, "5", false);
+    votes(&f, "6", true);
+    let (said, code) = integrate(&f, &[]);
+    assert_eq!(code, 0, "{said}");
+    assert!(said.contains("warn finding"), "{said}");
+    assert!(place(&f, "", "web").join("c.txt").is_file());
+    let rounds: Vec<_> = steps(&f)
+        .iter()
+        .filter(|t| matches!(t.step.key(), "asked" | "askedAgain"))
+        .map(|t| t.data["round"].as_u64())
+        .collect();
+    assert_eq!(rounds, [1, 1, 1, 2, 2, 2].map(Some));
+    let (said, code) = tick(&f);
+    assert_eq!(code, 0, "{said}");
+}
+
+#[test]
+fn a_reviewer_that_was_cut_short_is_asked_again_in_its_own_place() {
+    let f = started("verdict-cut", VOTED);
+    let web = built(&f);
+    commit(&web, "b.txt", "a change");
+    votes(&f, "", true);
+    let (said, code) = hand_out(&f, "aa11", &["--custom", "slow", "--review"]);
+    assert_eq!(code, 0, "{said}");
+    // The next one starts beside the one at work.
+    votes(&f, "3", true);
+    let (said, code) = hand_out(&f, "aa11", &["--custom", "quick", "--review"]);
+    assert_ne!(code, 0, "only the one at work is left: {said}");
+    ns(&f, &["stop-shift", "--shift", "later-review2-aa11"]);
+    votes(&f, "2", true);
+    let (said, code) = integrate(&f, &[]);
+    assert_eq!(code, 0, "{said}");
+}
+
 /// The commit the Builder of candidate `n` made in web.
 fn candidate(f: &Fixture, n: &str) -> PathBuf {
     let (said, code) = hand_out(f, "aa11", &["--custom", "quick", "--candidate", n]);

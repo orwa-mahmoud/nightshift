@@ -1,4 +1,4 @@
-import type { Assignment, AssignmentOrigin, Plan, PlanAgent, PlanAgentEdit, PlanItem, ReviewAssignment } from "@contracts/plans";
+import type { Assignment, AssignmentOrigin, Plan, PlanAgent, PlanAgentEdit, PlanItem, ReviewAssignment, ReviewersSaid } from "@contracts/plans";
 import { ASSIGNMENT_ORIGINS, PLAN_PLACES, REVIEW_CHOICES } from "@contracts/plans";
 import { namedIn } from "./said";
 import { sameValue } from "@core/lists";
@@ -10,8 +10,8 @@ import { sameValue } from "@core/lists";
 export type LineRef =
   | { readonly place: typeof PLAN_PLACES.coordinator }
   | { readonly place: typeof PLAN_PLACES.anyBuilder; readonly entry: number }
-  | { readonly place: typeof PLAN_PLACES.builder | typeof PLAN_PLACES.reviewer; readonly item: number | null }
-  | { readonly place: typeof PLAN_PLACES.fallback; readonly item: number | null; readonly entry: number }
+  | { readonly place: typeof PLAN_PLACES.builder; readonly item: number | null }
+  | { readonly place: typeof PLAN_PLACES.reviewer | typeof PLAN_PLACES.fallback; readonly item: number | null; readonly entry: number }
   | { readonly place: typeof PLAN_PLACES.candidate | typeof PLAN_PLACES.judge; readonly item: number; readonly entry: number };
 
 const itemOf = (plan: Plan, number: number | null): PlanItem | undefined => plan.items.find((item) => item.number === number);
@@ -21,6 +21,21 @@ const rolesAt = (plan: Plan, item: number | null) => (item === null ? plan.roles
 
 /** A review line's agent; null when nobody reviews. */
 export const reviewerSaid = (review: ReviewAssignment | null | undefined): Assignment | null => (review === undefined || review === null || review === REVIEW_CHOICES.none ? null : review);
+
+/** The Reviewers a review line names; none where nobody reviews or no line says. */
+export const reviewersNamed = (review: ReviewersSaid): readonly Assignment[] => (review === REVIEW_CHOICES.none ? [] : review);
+
+/** Who reviews an item: by its own line, else by the plan's for every item. */
+export const reviewersOf = (plan: Plan, item: number | null): readonly Assignment[] => {
+  const own = rolesAt(plan, item)?.review ?? [];
+  return reviewersNamed(own.length === 0 ? plan.roles.review : own);
+};
+
+/** One entry of a review line, or that nobody reviews. */
+const reviewerAt = (review: ReviewersSaid, entry: number): ReviewAssignment | null => {
+  if (review === REVIEW_CHOICES.none) return entry === 1 ? review : null;
+  return review[entry - 1] ?? null;
+};
 
 /** What a line says now; null when it says nothing. */
 export const saidAt = (plan: Plan, ref: LineRef): ReviewAssignment | null => {
@@ -32,7 +47,7 @@ export const saidAt = (plan: Plan, ref: LineRef): ReviewAssignment | null => {
     case PLAN_PLACES.builder:
       return rolesAt(plan, ref.item)?.builder ?? null;
     case PLAN_PLACES.reviewer:
-      return rolesAt(plan, ref.item)?.review ?? null;
+      return reviewerAt(rolesAt(plan, ref.item)?.review ?? [], ref.entry);
     case PLAN_PLACES.fallback:
       return rolesAt(plan, ref.item)?.fallback[ref.entry - 1] ?? null;
     case PLAN_PLACES.candidate:
@@ -48,7 +63,7 @@ export const widerThan = (plan: Plan, ref: LineRef): readonly (Assignment | null
     case PLAN_PLACES.builder:
       return ref.item === null ? [] : [plan.roles.builder];
     case PLAN_PLACES.reviewer:
-      return ref.item === null ? [] : [reviewerSaid(plan.roles.review)];
+      return ref.item === null ? [] : [reviewersNamed(plan.roles.review)[ref.entry - 1] ?? null];
     case PLAN_PLACES.candidate:
     case PLAN_PLACES.fallback:
       return ref.item === null ? [plan.roles.builder] : [itemOf(plan, ref.item)?.builder ?? null, plan.roles.builder];
@@ -62,6 +77,10 @@ const entriesAt = (plan: Plan, ref: LineRef): number | null => {
   switch (ref.place) {
     case PLAN_PLACES.anyBuilder:
       return plan.team.builders?.seats.length ?? 0;
+    case PLAN_PLACES.reviewer: {
+      const said = rolesAt(plan, ref.item)?.review ?? [];
+      return said === REVIEW_CHOICES.none ? 1 : said.length;
+    }
     case PLAN_PLACES.fallback:
       return rolesAt(plan, ref.item)?.fallback.length ?? 0;
     case PLAN_PLACES.judge:
@@ -90,7 +109,7 @@ export const lineFrom = (plan: Plan, agent: PlanAgent, from: AssignmentOrigin): 
   if (from === ASSIGNMENT_ORIGINS.coordinator || from === ASSIGNMENT_ORIGINS.command) return { place: PLAN_PLACES.coordinator };
   if (isPlansOwn) return { place: PLAN_PLACES.fallback, item: null, entry };
   if (from === ASSIGNMENT_ORIGINS.builder) return { place: PLAN_PLACES.builder, item };
-  if (from === ASSIGNMENT_ORIGINS.plan) return { place: place === PLAN_PLACES.reviewer ? PLAN_PLACES.reviewer : PLAN_PLACES.builder, item: null };
+  if (from === ASSIGNMENT_ORIGINS.plan) return place === PLAN_PLACES.reviewer ? { place, item: null, entry } : { place: PLAN_PLACES.builder, item: null };
   return ownLine(agent);
 };
 
@@ -108,8 +127,8 @@ export const ownLine = ({ place, item, number }: Pick<PlanAgent, "place" | "item
     case PLAN_PLACES.anyBuilder:
       return { place, entry };
     case PLAN_PLACES.builder:
-    case PLAN_PLACES.reviewer:
       return { place, item };
+    case PLAN_PLACES.reviewer:
     case PLAN_PLACES.fallback:
       return { place, item, entry };
     case PLAN_PLACES.candidate:

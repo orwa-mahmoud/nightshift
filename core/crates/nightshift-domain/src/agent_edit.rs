@@ -5,7 +5,7 @@ use regex::Regex;
 
 use crate::competition::in_body;
 use crate::competition_edit::{self, said_as, INDENT};
-use crate::fits::{BUILDER_ENTRY, FALLBACK};
+use crate::fits::{BUILDER_ENTRY, FALLBACK, REVIEWER};
 use crate::plan_edit::{
     change_shift_lines, section_at, section_text, with_body, Lines, Refused, ShiftLine, ITEMS,
 };
@@ -15,7 +15,7 @@ use crate::team::{
     at_once, builder_entries, builders_said, counted, with_at_once, BUILDERS, EARLIER_BUILDERS,
     MAIN,
 };
-use crate::worker_seats::{fallback_entries, Role};
+use crate::worker_seats::{fallback_entries, review_entries, Role, NOBODY};
 use crate::written_list::{within, List};
 
 /// Where a plan says who one agent is. An entry counts from 1; none is a new one at the end.
@@ -27,12 +27,14 @@ pub enum Line {
         entry: Option<usize>,
         count: Option<u64>,
     },
-    /// Who builds or reviews the item, or every item that names nobody.
+    /// What one role's line says of the item, or of every item that says nothing.
     Role {
         role: Role,
         item: Option<String>,
     },
-    Fallback {
+    /// One of the item's Reviewers or fallbacks, or of every item that names none.
+    Entry {
+        role: Role,
         item: Option<String>,
         entry: Option<usize>,
     },
@@ -134,10 +136,15 @@ fn on_contract(text: &str, role: Role, words: &str) -> Result<String, Refused> {
     crate::plan_edit::add_to_shift(text, &[String::new(), line])
 }
 
-fn fallback_list(words: &str) -> List<'static> {
+/// The list that a role's line holds: its Reviewers, or what takes over.
+fn role_list(role: Role, words: &str) -> List<'static> {
     List {
         value: words.to_owned(),
-        split: &fallback_entries,
+        split: if role == Role::Review {
+            &review_entries
+        } else {
+            &fallback_entries
+        },
         own: &|_| true,
     }
 }
@@ -163,13 +170,10 @@ pub(crate) fn set_role(
     words: &str,
 ) -> Result<String, Refused> {
     let words = words.trim();
-    let to = if role == Role::Fallback && !words.is_empty() {
-        let mut list = fallback_list(&role_words(text, item, role)?);
-        let asked: Vec<String> = fallback_entries(words)
-            .into_iter()
-            .map(|at| words[at].to_owned())
-            .collect();
-        list.write(&asked, "; ");
+    let is_list = matches!(role, Role::Fallback | Role::Review);
+    let to = if is_list && !words.is_empty() {
+        let mut list = role_list(role, &role_words(text, item, role)?);
+        list.write(&role_list(role, words).said(), "; ");
         list.value
     } else {
         words.to_owned()
@@ -204,8 +208,8 @@ pub fn said(text: &str, line: &Line) -> Result<Vec<String>, Refused> {
                 .collect()
         }
         Line::Role { role, item } => one(&role_words(text, item.as_deref(), *role)?),
-        Line::Fallback { item, .. } => {
-            fallback_list(&role_words(text, item.as_deref(), Role::Fallback)?).said()
+        Line::Entry { role, item, .. } => {
+            role_list(*role, &role_words(text, item.as_deref(), *role)?).said()
         }
         Line::Candidate { item, .. } | Line::Judge { item, .. } => {
             let lines = Lines::of(text);
@@ -319,13 +323,23 @@ pub(crate) fn set(text: &str, line: &Line, words: &str) -> Result<String, Refuse
         ),
         Line::AnyBuilder { entry, count } => any_builder(text, *entry, *count, words),
         Line::Role { role, item } => set_role(text, item.as_deref(), *role, words),
-        Line::Fallback { item, entry } => {
+        Line::Entry { role, item, entry } => {
             let item = item.as_deref();
-            let mut list = fallback_list(&role_words(text, item, Role::Fallback)?);
+            let mut list = role_list(*role, &role_words(text, item, *role)?);
+            if entry.is_none() && list.value.trim() == NOBODY {
+                list.value.clear();
+            }
             let had = list.said().len();
             match entry {
+                // Nobody stands for the whole line.
+                _ if *role == Role::Review && words == NOBODY => words.clone_into(&mut list.value),
                 Some(n) if *n == 0 || *n > had => {
-                    return Err(refused(FALLBACK.refusal(&n.to_string(), 1..=had)))
+                    let kind = if *role == Role::Review {
+                        REVIEWER
+                    } else {
+                        FALLBACK
+                    };
+                    return Err(refused(kind.refusal(&n.to_string(), 1..=had)));
                 }
                 Some(n) if words.is_empty() => list.remove(n - 1),
                 Some(n) => list.set(n - 1, words),
@@ -333,8 +347,8 @@ pub(crate) fn set(text: &str, line: &Line, words: &str) -> Result<String, Refuse
             }
             let next = list.value.trim().to_owned();
             match item {
-                Some(id) => with_body(text, id, |body| Ok(on_item(body, Role::Fallback, &next))),
-                None => on_contract(text, Role::Fallback, &next),
+                Some(id) => with_body(text, id, |body| Ok(on_item(body, *role, &next))),
+                None => on_contract(text, *role, &next),
             }
         }
         Line::Candidate { item, entry } => with_body(text, item, |body| {
@@ -395,7 +409,8 @@ mod tests {
         );
         assert_eq!(one(of(Role::Review, item), ""), "");
         assert_eq!(one(of(Role::Review, item), "codex"), "");
-        let fallback = |item: Option<&str>, entry| Line::Fallback {
+        let fallback = |item: Option<&str>, entry| Line::Entry {
+            role: Role::Fallback,
             item: item.map(str::to_owned),
             entry,
         };
@@ -410,6 +425,21 @@ mod tests {
         assert_eq!(
             one(fallback(item, None), "claude"),
             "    - Fallback: claude"
+        );
+        let reviewer = |entry| Line::Entry {
+            role: Role::Review,
+            item: item.map(str::to_owned),
+            entry,
+        };
+        assert_eq!(
+            one(reviewer(None), "claude"),
+            "    - Review:   codex; claude"
+        );
+        assert_eq!(one(reviewer(Some(1)), "none"), "    - Review:   none");
+        assert_eq!(
+            one(reviewer(Some(1)), ""),
+            "",
+            "the last one takes the line"
         );
         assert!(matches!(
             apply(

@@ -482,7 +482,7 @@ pub fn words(placed: &Placed) -> String {
             format!("Builders of the shift, entry {entry} ({count} at once)")
         }
         Place::Builder => of_item(AgentRole::Builder),
-        Place::Reviewer => of_item(AgentRole::Review(1)),
+        Place::Reviewer(_) => of_item(AgentRole::Review(1)),
         Place::Candidate(n) => of_item(AgentRole::Candidate(number(n))),
         Place::Judge(n) => of_item(AgentRole::Judge(number(n))),
         Place::Fallback(n) => format!("{}, fallback {n}", of_item(AgentRole::Builder)),

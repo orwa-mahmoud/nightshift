@@ -7,22 +7,25 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::agent_identity::Seat;
-use crate::assignment::Assignment;
 use crate::fits::titled;
 use crate::person::{Actor, COMPUTER};
 use crate::punch::{item_line, ItemState};
-use crate::worker_seats::{self, Who, EARLIER_BUILDER};
+use crate::reviewers::{Agreement, Reviewers};
+use crate::worker_seats::{self, Role, Who, EARLIER_BUILDER, NOBODY};
 
 static PLAN_TITLE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^#\s+Punch List\s*[\u{2014}\u{2013}:-](.*)$").expect("compiles"));
 pub(crate) static ITEM_FIELD: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^\s*- (Builder|Worker|Review|Fallback):(.*)$").expect("compiles")
+    Regex::new(&format!(r"^\s*- ({}):(.*)$", Role::any_label())).expect("compiles")
 });
 /// The same lines written in the contract, where they name the roles of every item: as a bullet or
 /// without one, like its other lines.
 pub(crate) static PLAN_FIELD: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^ {0,3}(?:[-*+]\s+)?\**(Builder|Worker|Review|Fallback)\**:\**(.*?)\**$")
-        .expect("compiles")
+    let labels = Role::any_label();
+    Regex::new(&format!(
+        r"^ {{0,3}}(?:[-*+]\s+)?\**({labels})\**:\**(.*?)\**$"
+    ))
+    .expect("compiles")
 });
 static ITEMS_HEADING: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?m)^##[ \t]*Items[ \t]*\r?$").expect("compiles"));
@@ -128,23 +131,28 @@ fn apply_field(roles: &mut Roles, field: &Regex, line: &str) {
     };
     let value = c[2].trim_start();
     // A sentence that only opens like the line says nothing of who, and takes back no line that does.
-    if &c[1] != "Fallback" && seat(value).is_none() {
+    if matches!(&c[1], "Builder" | EARLIER_BUILDER) && seat(value).is_none() {
         return;
     }
     match &c[1] {
         "Builder" | EARLIER_BUILDER => roles.worker = seat(value).and_then(Who::seat),
         "Review" => {
-            roles.review = seat(value).map(|s| match s {
-                Who::Nobody => Review::None,
-                Who::Agent(seat) => Review::Seat(seat),
-            });
+            let first = worker_seats::reviewers(value, &any, &any)
+                .into_iter()
+                .find_map(|one| one.ok()?.seat);
+            if value.trim() == NOBODY {
+                roles.review = Some(Review::None);
+            } else if let Some(seat) = first {
+                roles.review = Some(Review::Seat(seat));
+            }
         }
-        _ => {
+        "Fallback" => {
             roles.fallback = worker_seats::fallbacks(value, &any, &any)
                 .into_iter()
                 .filter_map(|entry| entry.ok()?.seat)
                 .collect();
         }
+        _ => {}
     }
 }
 
@@ -160,11 +168,11 @@ fn contract_roles(contract: &str) -> Roles {
 /// The words of the contract's own `Builder`, `Review` and `Fallback` lines, each empty when it has
 /// none, as [`worker_seats::read`] gives an item's.
 #[must_use]
-pub fn contract_lines(markdown: &str) -> [String; 3] {
-    let mut out: [String; 3] = Default::default();
+pub fn contract_lines(markdown: &str) -> worker_seats::Specs {
+    let mut out: worker_seats::Specs = Default::default();
     for line in split(markdown).0.lines() {
         if let Some(c) = PLAN_FIELD.captures(line.trim_end_matches('\r')) {
-            if let Some(role) = worker_seats::Role::named(&c[1]) {
+            if let Some(role) = Role::named(&c[1]) {
                 c[2].trim().clone_into(&mut out[role as usize]);
             }
         }
@@ -172,36 +180,55 @@ pub fn contract_lines(markdown: &str) -> [String; 3] {
     out
 }
 
-/// Whether the lines that `field` matches ask for a review: `None` when none of them says. One that
-/// names only a character leaves the agent to a wider line, and asks for a review all the same.
-fn asks_for_review<'a>(field: &Regex, lines: impl Iterator<Item = &'a str>) -> Option<bool> {
+/// The Reviewers that the words of a review line name, by number; `None` when they say nothing
+/// about who. One that names only a character leaves the agent to a wider line, and reviews all the
+/// same.
+fn reviewers_named(said: &str) -> Option<Vec<usize>> {
+    if said.trim() == NOBODY {
+        return Some(Vec::new());
+    }
+    let named: Vec<usize> = (1..)
+        .zip(worker_seats::reviewers(said, &any, &any))
+        .filter_map(|(n, one)| one.is_ok().then_some(n))
+        .collect();
+    (!named.is_empty()).then_some(named)
+}
+
+/// The words of the last line of `role` that `field` matches and `counts` takes.
+fn last_said<'a, T>(
+    field: &Regex,
+    lines: impl Iterator<Item = &'a str>,
+    role: Role,
+    counts: impl Fn(&str) -> Option<T>,
+) -> Option<T> {
     lines
         .filter_map(|line| {
             let c = field.captures(line.trim_end_matches('\r'))?;
-            if &c[1] != "Review" {
-                return None;
-            }
-            let said = c[2].trim();
-            if said == "none" {
-                return Some(false);
-            }
-            Assignment::read(said, &any, &any).is_ok().then_some(true)
+            (Role::named(&c[1]) == Some(role)).then(|| counts(c[2].trim()))?
         })
         .last()
 }
 
-/// Whether the punch list asks for a review of the item `id`: by the item's own line, else by the
-/// contract's.
+/// Who reviews the item `id` and how they agree: by the item's own lines, else by the contract's.
 #[must_use]
-pub fn review_wanted(markdown: &str, id: &str) -> bool {
+pub fn reviewers_of(markdown: &str, id: &str) -> Reviewers {
     let plan = plan("", markdown, None);
-    let own = plan
-        .items
-        .iter()
-        .find(|i| i.id.as_deref() == Some(id))
-        .and_then(|i| asks_for_review(&ITEM_FIELD, i.body.iter().map(String::as_str)));
-    own.or_else(|| asks_for_review(&PLAN_FIELD, plan.contract.lines()))
-        .unwrap_or(false)
+    let item = plan.items.iter().find(|i| i.id.as_deref() == Some(id));
+    let own = || item.map_or_default(|i| i.body.iter().map(String::as_str).collect::<Vec<_>>());
+    let said = |role| -> Option<Vec<usize>> {
+        last_said(&ITEM_FIELD, own().into_iter(), role, reviewers_named)
+            .or_else(|| last_said(&PLAN_FIELD, plan.contract.lines(), role, reviewers_named))
+    };
+    let numbers = said(Role::Review).unwrap_or_default();
+    if numbers.len() < 2 {
+        return Reviewers::numbered(numbers);
+    }
+    let words = |said: &str| (!said.is_empty()).then(|| said.to_owned());
+    let role = Role::Reviewing;
+    let agreement = last_said(&ITEM_FIELD, own().into_iter(), role, words)
+        .or_else(|| last_said(&PLAN_FIELD, plan.contract.lines(), role, words))
+        .map_or(Ok(Agreement::default()), |said| Agreement::parse(&said));
+    Reviewers { numbers, agreement }
 }
 
 /// Who the contract says builds every item, when it names someone.
@@ -534,9 +561,10 @@ pub fn role_defaults(rules: Option<&str>) -> [Seat; 3] {
 #[cfg(test)]
 mod tests {
     use super::{
-        decision, linked_receipt, names_workers, plan, receipt_item_id, review_wanted,
+        decision, linked_receipt, names_workers, plan, receipt_item_id, reviewers_of,
         role_defaults, Review, Seat,
     };
+    use crate::reviewers::Agreement;
 
     #[test]
     fn a_staged_draft_shows_every_item_before_any_has_an_id() {
@@ -676,7 +704,7 @@ mod tests {
     fn a_review_line_counts_with_or_without_a_bullet() {
         let asks = |contract: &str, own: &str| {
             let text = format!("# Punch List — A\n\n{contract}\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n{own}");
-            review_wanted(&text, "aa11")
+            !reviewers_of(&text, "aa11").numbers.is_empty()
         };
         for line in [
             "Review: claude model opus",
@@ -693,6 +721,32 @@ mod tests {
         assert!(asks("Keep.", "  - Review: codex\n"));
         let plan = plan("", "- Review: claude model opus\n\n## Items\n", None);
         assert!(matches!(plan.roles.review, Some(Review::Seat(s)) if s.host == "claude"));
+    }
+
+    #[test]
+    fn an_item_with_reviewers_of_its_own_takes_them_and_the_way_they_agree_from_its_lines() {
+        let who = |contract: &str, own: &str| {
+            let text = format!("# Punch List — A\n\n{contract}\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n{own}");
+            reviewers_of(&text, "aa11")
+        };
+        let three = "- Review: codex; claude model opus; as \"Bo; Jr\" (b2b2)";
+        let plans = who(&format!("{three}\n- Reviewing: majority vote"), "");
+        assert_eq!(plans.numbers, [1, 2, 3]);
+        assert_eq!(plans.agreement, Ok(Agreement::Majority));
+        let own = who(
+            &format!("{three}\n- Reviewing: majority vote"),
+            "  - Review: codex; claude\n  - Reviewing: everyone approves\n",
+        );
+        assert_eq!(own.numbers, [1, 2]);
+        assert_eq!(own.agreement, Ok(Agreement::Everyone));
+        assert_eq!(who(three, "").agreement, Ok(Agreement::Coordinator));
+        assert!(who(three, "  - Reviewing: by feel\n").agreement.is_err());
+        let one = who(three, "  - Review: codex\n  - Reviewing: by feel\n");
+        assert_eq!(
+            (one.numbers.len(), one.agreement),
+            (1, Ok(Agreement::Coordinator)),
+            "one has nobody to agree with"
+        );
     }
 }
 

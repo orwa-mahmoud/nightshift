@@ -17,7 +17,7 @@ use crate::system::clock::{local_now, Precision};
 use crate::system::lock::LONG_WAIT;
 use nightshift_domain::fits;
 use nightshift_domain::punch;
-use nightshift_domain::review_page::{self, Settled, Verdict};
+use nightshift_domain::review_page::{self, Settled, Turn, Verdict};
 use nightshift_domain::review_step::Step;
 use nightshift_domain::shift_records::{agent_name, AgentRole};
 
@@ -191,12 +191,16 @@ impl Review {
         }
     }
 
+    fn turn(&self, number: u32) -> Turn {
+        review_record::page(&self.site, &self.base, number).turn_of(number)
+    }
+
     fn tell(&self, step: Step, serious: Option<bool>) {
         self.steps().tell(
             step,
             Said {
                 by: &self.reviewer,
-                round: Some(self.number),
+                round: Some(self.turn(self.number).round),
                 serious,
                 ..Said::default()
             },
@@ -232,14 +236,16 @@ impl Review {
         Ok(())
     }
 
-    /// Settle the findings of earlier reviews whose work this one read changed. Answers the ones
+    /// Settle the findings of earlier rounds whose work this one read changed. Answers the ones
     /// that stay open, because nothing changed since.
     fn settle_earlier(&self) -> Result<Vec<String>, u8> {
         let read = |n| reading::of_review(&self.site, &self.shift, &self.item, n);
         let now = read(self.number);
+        let round = self.turn(self.number).round;
         let mut left = Vec::new();
         for earlier in (1..self.number)
             .filter(|n| review_record::file(&self.site, &self.base, *n).holds_file())
+            .filter(|n| self.turn(*n).round < round)
         {
             let page = review_record::page(&self.site, &self.base, earlier);
             let fixed = !reading::same_work(&read(earlier), &now);

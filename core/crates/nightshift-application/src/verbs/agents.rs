@@ -22,6 +22,7 @@ use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::assignment::{Assignment, Unreadable};
 use nightshift_domain::assignment_places::Place;
 use nightshift_domain::plan_edit::{self, Edit, Refused};
+use nightshift_domain::reviewers::Agreement;
 use nightshift_domain::team::{Builders, Change, Misworded};
 use nightshift_domain::worker_seats::{self, Role};
 use nightshift_domain::{plan_records, punch};
@@ -90,6 +91,7 @@ fn parse(args: &[String]) -> Result<Args, Die> {
             "--item",
             "--builder",
             "--review",
+            "--reviewing",
             "--fallback",
             "--coordinator",
             "--builders",
@@ -113,6 +115,7 @@ fn parse(args: &[String]) -> Result<Args, Die> {
             "--item" => a.item = value,
             "--builder" => a.seats.push((Role::Builder, value)),
             "--review" => a.seats.push((Role::Review, value)),
+            "--reviewing" => a.seats.push((Role::Reviewing, value)),
             "--coordinator" => a.coordinator = Some(value),
             "--builders" => a.builders = Some(value),
             _ => a.seats.push((Role::Fallback, value)),
@@ -444,12 +447,14 @@ fn named_in(site: &Site, role: Role, spec: &str) -> Vec<Result<Assignment, Unrea
     let name_ok = |n: &str| worker_name_ok(n);
     match role {
         Role::Fallback => worker_seats::fallbacks(spec, &known, &name_ok),
-        _ => vec![Assignment::read(spec, &known, &name_ok)],
+        Role::Review => worker_seats::reviewers(spec, &known, &name_ok),
+        Role::Reviewing => Vec::new(),
+        Role::Builder => vec![Assignment::read(spec, &known, &name_ok)],
     }
 }
 
 /// The agents that the lines `specs` name.
-fn on_lines(site: &Site, specs: &[String; 3]) -> Vec<Assignment> {
+fn on_lines(site: &Site, specs: &worker_seats::Specs) -> Vec<Assignment> {
     Role::ALL
         .into_iter()
         .flat_map(|role| named_in(site, role, &specs[role as usize]))
@@ -499,9 +504,14 @@ fn canon(site: &Site, there: &[Assignment], role: Role, spec: &str) -> Result<St
         ),
         Role::Review => (
             worker_seats::canon_review(spec, &known, &name_ok),
-            "it is none, or a host with an optional model and effort",
-            None,
+            "it is none, or one or more hosts, separated by ';'",
+            Some("for example: codex; claude model opus"),
         ),
+        Role::Reviewing => {
+            return Agreement::parse(spec)
+                .map(|way| way.words().to_owned())
+                .map_err(|e| refusal(role.word(), &e.to_string(), None));
+        }
         Role::Fallback => (
             worker_seats::canon_fallback(spec, &known, &name_ok),
             "it is one or more hosts, separated by ';'",

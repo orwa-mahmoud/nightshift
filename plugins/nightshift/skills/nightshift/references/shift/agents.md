@@ -123,6 +123,14 @@ undo the review. One that changes them asks for a new review, or, when it belong
 - **Let it stand**, with the reason: `ns review set-aside --item <id> --finding <n> --why "<reason>"`,
   and `--review <n>` for a review before the last.
 
+**Several Reviewers.** When the line names more than one, separated by `;`, run the same command once for
+each: every start is the next Reviewer's, and they may read at the same time. Let all of them finish before
+anything changes the work, then settle the findings of the round together and start the next round for all
+of them. The `Reviewing:` line says how they agree. Without one, or with `coordinator`, you settle each
+finding as above. With `majority vote` or `everyone approves`, the vote settles the work: when it passes,
+the work goes in, and the findings that were outvoted are named for you to judge; when it does not, the work
+goes back to the Builder and all of them read it again. A tie does not pass.
+
 ### Merge, check, tick
 
 ```bash

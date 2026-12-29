@@ -3,12 +3,12 @@ import { SEAT_ROLES } from "@contracts/plans";
 import { MODEL_ROLES } from "@contracts/settings";
 import { useModelChoices } from "@shared/agents/use-agents";
 import { choiceOfSeat, useWorkers } from "./api";
-import { reviewerSaid } from "./assignments/lines";
+import { reviewersNamed } from "./assignments/lines";
 import { seatOfAgent } from "./assignments/use-words";
 
 /** Every line of a plan that names an agent. */
 const namedIn = (plan: Plan): readonly (Assignment | null)[] => {
-  const ofRoles = ({ builder, review, fallback }: PlanRoles) => [builder, reviewerSaid(review), ...fallback];
+  const ofRoles = ({ builder, review, fallback }: PlanRoles) => [builder, ...reviewersNamed(review), ...fallback];
   return [
     plan.team.coordinator,
     ...(plan.team.builders?.seats ?? []).map(({ seat }) => seat),

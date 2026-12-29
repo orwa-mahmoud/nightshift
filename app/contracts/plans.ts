@@ -54,11 +54,19 @@ export interface UnreadWords {
 /** What a review line can say instead of an agent: nobody reviews. */
 export const REVIEW_CHOICES = { none: "none" } as const;
 export type ReviewAssignment = Assignment | typeof REVIEW_CHOICES.none;
+/** Who a review line names, in order; empty where no line says. */
+export type ReviewersSaid = readonly Assignment[] | typeof REVIEW_CHOICES.none;
+
+/** How several Reviewers come to one answer, by the key the core gives each way. */
+export const AGREEMENTS = { coordinator: "coordinator", majority: "majority", everyone: "everyone" } as const;
+export type Agreement = (typeof AGREEMENTS)[keyof typeof AGREEMENTS];
 
 /** Who builds, who reviews and what takes over, as a plan's lines name them; null or empty where they name none. */
 export interface PlanRoles {
   readonly builder: Assignment | null;
-  readonly review: ReviewAssignment | null;
+  readonly review: ReviewersSaid;
+  /** How several Reviewers agree; words that name no way are given as they are written. */
+  readonly reviewing: Agreement | { readonly unread: UnreadWords } | null;
   readonly fallback: readonly Assignment[];
 }
 
@@ -84,7 +92,8 @@ export interface PlanItem {
   /** The key of the priority its own line names, kept from the draft it came from; null when it names none. */
   readonly priority: string | null;
   readonly builder: Assignment | null;
-  readonly review: ReviewAssignment | null;
+  readonly review: ReviewersSaid;
+  readonly reviewing: PlanRoles["reviewing"];
   readonly fallback: readonly Assignment[];
   /** The competition the item asks for; null for an ordinary item. */
   readonly competition: PlanCompetition | null;
@@ -798,7 +807,10 @@ export interface StartOptions {
 }
 
 /** Who an item names, as a change sends it: each line whole, and a null clears it. */
-export type ItemAssignment = PlanRoles;
+export type ItemAssignment = Omit<PlanRoles, "review" | "reviewing"> & {
+  readonly review: ReviewersSaid | null;
+  readonly reviewing: Agreement | null;
+};
 
 /** What is done with a whole waiting plan, or with where one of its items is. */
 export type PlanManageRequest =
