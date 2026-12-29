@@ -32,18 +32,27 @@ pub fn first_line(path: &Path) -> Option<String> {
 }
 
 /// Set `field` in a record: every earlier line for it goes, and the new one is added at the end.
+/// The record's folder is made when it is not there.
 ///
 /// # Errors
 /// The record is a link, or it could not be written.
 pub fn set(path: &Path, field: &str, value: &str) -> std::io::Result<()> {
+    if let Some(parent) = path.parent().filter(|_| !path.is_link()) {
+        fs::create_dir_all(parent)?;
+    }
+    set_where_kept(path, field, value)
+}
+
+/// [`set`], for a record whose folder may be filed meanwhile: the folder is never made again.
+///
+/// # Errors
+/// As [`set`], or the folder is not there.
+pub fn set_where_kept(path: &Path, field: &str, value: &str) -> std::io::Result<()> {
     if path.is_link() {
         return Err(std::io::Error::other(format!(
             "{} is a link",
             path.display()
         )));
-    }
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
     }
     let prefix = format!("{field}=");
     let mut text: String = fs::read_to_string(path)

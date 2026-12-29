@@ -355,13 +355,18 @@ pub fn close(site: &Site) -> Result<(), String> {
         ));
     };
     let disk = measured.map_err(|e| e.to_string());
-    if let Ok(Some(bytes)) = disk {
-        record
+    let told = match disk {
+        Ok(Some(bytes)) => record
             .tell_disk(bytes)
-            .and_then(|()| record.tell_worktrees(has_worktree(site, &folders)))
-            .map_err(|e| record.failed(&e))?;
+            .and_then(|()| record.tell_worktrees(has_worktree(site, &folders))),
+        _ => Ok(()),
+    };
+    let done = told.and_then(|()| write::drop_path(&record.folder.join(READING)));
+    // The shift can be filed at any step, and its folder is not made again for the rest.
+    if done.is_err() && !record.folder.holds_folder() {
+        return Ok(());
     }
-    write::drop_path(&record.folder.join(READING)).map_err(|e| record.failed(&e))?;
+    done.map_err(|e| record.failed(&e))?;
     disk.map(drop)
 }
 
@@ -392,11 +397,15 @@ impl Record {
                 let has = crate::system::memory::computer();
                 for (name, value) in [(MEMORY, has.memory), (CORES, has.cores)] {
                     if let Some(value) = value {
-                        records::set(&self.folder.join(COMPUTER), name, &value.to_string())?;
+                        records::set_where_kept(
+                            &self.folder.join(COMPUTER),
+                            name,
+                            &value.to_string(),
+                        )?;
                     }
                 }
                 if crate::system::memory::own(crate::system::env::process_id()).is_some() {
-                    records::set(&self.folder.join(COMPUTER), SHARED_ONCE, YES)?;
+                    records::set_where_kept(&self.folder.join(COMPUTER), SHARED_ONCE, YES)?;
                 }
                 Ok(true)
             }
@@ -413,7 +422,7 @@ impl Record {
         if before.is_some_and(|before| before == YES || before == said) {
             return Ok(());
         }
-        records::set(&file, WORKTREES, said)
+        records::set_where_kept(&file, WORKTREES, said)
     }
 
     /// Whether no sample was taken or asked for lately.
@@ -860,6 +869,17 @@ mod tests {
         measure_when_due(&site, &record, &mut Reading::default()).expect("it is measured again");
         assert!(!kept(&record.folder).expect("it reads").had_no_worktree);
         write::drop_path(&root).expect("the folder is removed");
+    }
+
+    #[test]
+    fn a_shift_filed_while_its_record_closes_does_not_get_its_folder_back() {
+        let (at, site) = shift("filed-while-closing", "{}");
+        let record = Record::of(&site).expect("the layout keeps one");
+        assert!(record.made().expect("it is made"));
+        let live = record.folder.parent().expect("a folder").to_path_buf();
+        fs::rename(&live, at.join("filed")).expect("it is filed");
+        assert!(record.tell_worktrees(YES).is_err());
+        assert!(!live.is_there());
     }
 
     #[test]
