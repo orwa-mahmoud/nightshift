@@ -43,7 +43,10 @@ export const CatalogsPage = () => {
   const pluginMissing = catalogs.error instanceof ApiError && catalogs.error.code === ERROR_CODES.pluginMissing;
   const project = params.get(PROJECT_PARAM);
   const kind = params.get(CATALOG_KIND_PARAM);
-  if (project !== null && project !== "") return <Navigate to={`${projectTabPath(project, "catalogs")}${kind === null ? "" : `&${new URLSearchParams({ [CATALOG_KIND_PARAM]: kind }).toString()}`}`} replace />;
+  if (project !== null && project !== "") {
+    const ofKind = kind === null ? "" : `&${new URLSearchParams({ [CATALOG_KIND_PARAM]: kind }).toString()}`;
+    return <Navigate to={`${projectTabPath(project, "catalogs")}${ofKind}`} replace />;
+  }
   if (kind === PROFILES_CATALOG) return <Navigate to={profilePath()} replace />;
   return (
     <Stack gap="lg" data-testid="catalogs-page">

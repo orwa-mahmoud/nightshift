@@ -65,6 +65,8 @@ const MemoryCard = ({ memory, words }: Readonly<{ memory: SavedMemory; words: Wo
   );
 };
 
+const nameCell = (memory: SavedMemory) => <MemoryName memory={memory} />;
+
 /** Every memory the agents of this computer saved, of each project, to read, change and delete. */
 export const MemoriesPage = () => {
   const { t } = useTranslation(NAMESPACES.told);
@@ -79,7 +81,7 @@ export const MemoriesPage = () => {
     /** One choice for each value the rows have, for a filter. */
     const choices = (read: (memory: SavedMemory) => string) => [...new Set((rows ?? []).map(read))].sort((left, right) => left.localeCompare(right)).map((value) => ({ value, label: value }));
     return [
-      { key: "name", header: shared.name, sortable: true, sortValue: (memory) => memory.name, accessor: (memory) => <MemoryName memory={memory} /> },
+      { key: "name", header: shared.name, sortable: true, sortValue: (memory) => memory.name, accessor: nameCell },
       { key: "about", header: t("memories.about"), sortValue: (memory) => memory.description, accessor: wordsCell((memory) => memory.description, DESCRIPTION_WIDTH) },
       { key: "project", header: t("memories.project"), sortable: true, sortValue: words.project, accessor: wordsCell(words.project), filter: { type: "select", external: true, options: choices(words.project), getValue: words.project } },
       { key: "agent", header: t("memories.agent"), sortable: true, sortValue: words.agent, accessor: lineCell(words.agent), filter: { type: "select", external: true, options: choices(words.agent), getValue: words.agent } },

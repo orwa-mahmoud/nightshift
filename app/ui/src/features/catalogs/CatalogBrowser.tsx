@@ -55,7 +55,7 @@ interface Props {
 export const CatalogBrowser = ({ place, catalogs, name, onName, ownOnly = false, onEverything }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
   const catalog = catalogs.find((candidate) => candidate.name === name);
-  const [asked, setFilter] = useState<TreeFilter>(NO_FILTER);
+  const [asked, setAsked] = useState<TreeFilter>(NO_FILTER);
   const filter = useMemo<TreeFilter>(() => ({ ...asked, ownOnly }), [asked, ownOnly]);
   const [chosenSort, setChosenSort] = useState<Sort | null>(null);
   // A catalog a person puts in order opens in that order; any other by name.
@@ -173,13 +173,13 @@ export const CatalogBrowser = ({ place, catalogs, name, onName, ownOnly = false,
   const nothingShown = (of: Catalog): ViewState => {
     if (ownOnly) return { kind: "empty", message: t("ofProject.none"), ...(onEverything === undefined ? {} : { action: { label: t("ofProject.everything"), onClick: onEverything } }) };
     if (of.entries.length === 0 && of.groups.length === 0) return { kind: "empty", message: t("filter.nothingYet"), action: { label: t("add.entry"), onClick: () => { onAsk(of.name, { kind: "newEntry", inside: "" }); } } };
-    if (filter.sources.length === 0 && !filter.showHidden) return { kind: "empty", message: t("filter.allHidden"), action: { label: t("filter.hidden"), onClick: () => { setFilter({ ...filter, showHidden: true }); } } };
+    if (filter.sources.length === 0 && !filter.showHidden) return { kind: "empty", message: t("filter.allHidden"), action: { label: t("filter.hidden"), onClick: () => { setAsked({ ...filter, showHidden: true }); } } };
     return { kind: "empty", message: t("filter.none") };
   };
 
   return (
     <Stack gap="md">
-      <CatalogTools catalogs={catalogs} listed={searching ? catalogs : catalogs.filter((each) => each === catalog)} filter={filter} onFilter={setFilter} sorts={sorts} sort={sort} onSort={setChosenSort} />
+      <CatalogTools catalogs={catalogs} listed={searching ? catalogs : catalogs.filter((each) => each === catalog)} filter={filter} onFilter={setAsked} sorts={sorts} sort={sort} onSort={setChosenSort} />
       <InPageBar slot="primary">
         <Menu position="bottom-end" withinPortal>
           <Menu.Target>

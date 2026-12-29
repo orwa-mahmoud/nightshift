@@ -108,7 +108,7 @@ export const StorageOverview = ({ projectId, freeable }: Readonly<{ projectId: s
               {storage.parts !== null && <PartsView projectId={projectId} parts={storage.parts} bytes={storage.bytes} />}
               <Text size="xs" c="dimmed">
                 {storage.at !== null && t("storage.measured", { when: format.dateTime(isoOf(storage.at)) })}{" "}
-                {storage.due && <span role="status">{t("storage.again")}</span>}
+                {storage.due && <output>{t("storage.again")}</output>}
               </Text>
             </>
           )}

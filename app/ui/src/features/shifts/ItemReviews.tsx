@@ -75,7 +75,8 @@ const RoundResult = ({ all, round }: Readonly<{ all: ItemReviewRounds; round: Re
   const format = useFormat();
   const names = (numbers: readonly number[]): string => format.names(numbers.map((number) => tPlans("agents.places.oneReviewer", { number })));
   const { approved, returned, missing, passed } = round;
-  const verdict = passed === null ? null : t(passed ? "itemReviews.rounds.passed" : "itemReviews.rounds.against", { approved: approved.length, total: all.reviewers });
+  const outcome = passed === true ? "itemReviews.rounds.passed" : "itemReviews.rounds.against";
+  const verdict = passed === null ? null : t(outcome, { approved: approved.length, total: all.reviewers });
   return (
     <Stack gap={2} data-testid="review-round" data-passed={passed ?? undefined}>
       <Group gap="xs">

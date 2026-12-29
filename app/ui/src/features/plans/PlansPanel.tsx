@@ -128,7 +128,10 @@ export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const newPlan = useCallback(() => { setChoosing(true); }, []);
   const say = useCallback((first: string | FirstMessage) => { start.mutate(first, { onSuccess: () => { setChoosing(false); } }); }, [start]);
   /** Has the agent give the skills to the shift; the conversation has them for itself alone. */
-  const shiftSkills = useCallback((asked: "new.pickedSkills" | "new.find.message.skills", skills: readonly SkillRef[]) => (skills.length === 0 ? [] : [t(asked, { words: skills.map(({ source, key }) => `with ${JSON.stringify(`${source}/${key}`)}`).join(" ") })]), [t]);
+  const shiftSkills = useCallback((asked: "new.pickedSkills" | "new.find.message.skills", skills: readonly SkillRef[]) => {
+    const names = skills.map(({ source, key }) => `${source}/${key}`);
+    return names.length === 0 ? [] : [t(asked, { words: names.map((name) => `with ${JSON.stringify(name)}`).join(" ") })];
+  }, [t]);
   const find = useCallback(({ sought, ready, hours, profile, skills }: FindRequest) => {
     const said = [
       t(`new.find.message.${sought}`, { keys: ready.map((key) => `\`${key}\``).join(", ") }),

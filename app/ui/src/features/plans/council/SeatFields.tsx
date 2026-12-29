@@ -59,6 +59,7 @@ export const SeatFields = ({ projectId, seat, groups, context, onChange, name, i
     ...(seat.context === null ? [] : [t("council.participants.reads", { what: t(`council.settings.contexts.${seat.context}`) })]),
     ...(seat.character === null || plain ? [] : [characters.find((character) => character.id === seat.character)?.name ?? seat.character]),
   ];
+  const hint = t(plain ? "council.seat.moreHintPlain" : "council.seat.moreHint");
   return (
     <Stack gap="xs" data-testid="council-seat">
       <Group align="flex-start" gap="xs">
@@ -110,7 +111,7 @@ export const SeatFields = ({ projectId, seat, groups, context, onChange, name, i
         </Text>
       )}
       <ModelFlag seat={picked} />
-      <Fold label={t("council.seat.more")} name={t("council.seat.moreOf", place)} says={set.length === 0 ? t(plain ? "council.seat.moreHintPlain" : "council.seat.moreHint") : set.join(" · ")}>
+      <Fold label={t("council.seat.more")} name={t("council.seat.moreOf", place)} says={set.length === 0 ? hint : set.join(" · ")}>
         <Group align="flex-start" gap="xs">
           <GroupsField
             aria-label={t("council.seat.groupsOf", place)}

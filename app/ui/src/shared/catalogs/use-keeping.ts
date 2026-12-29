@@ -12,7 +12,7 @@ export interface Keeping {
 
 /** Asks who a change made in a project is for, starting from `first`: every project of the person, or this one only. */
 export const useKeeping = (place: CatalogPlace, first: CatalogScope): Keeping => {
-  const [chosen, setScope] = useState<CatalogScope>(first);
+  const [chosen, setChosen] = useState<CatalogScope>(first);
   const asks = place !== null;
-  return { scope: asks ? chosen : DEFAULT_SCOPE, setScope, asks };
+  return { scope: asks ? chosen : DEFAULT_SCOPE, setScope: setChosen, asks };
 };

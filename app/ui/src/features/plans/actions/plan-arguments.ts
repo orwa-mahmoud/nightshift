@@ -57,10 +57,16 @@ const limitsGiven = (value: unknown): ReviewLimits | null => {
   return limits.soft === null && limits.hard === null ? null : limits;
 };
 
+/** The Reviewers a call names, one or a list, nobody by the choice of none, over those the line names now. */
+const reviewGiven = async (value: unknown, now: PlanRoles | undefined, placed: Placed): Promise<ItemAssignment["review"]> => {
+  if (value === REVIEW_CHOICES.none) return REVIEW_CHOICES.none;
+  return listed(await assignmentsGiven(isRecord(value) ? [value] : value, reviewersNamed(now?.review ?? []), placed));
+};
+
 /** What a call says of who builds, reviews and takes over, over what the lines say now. */
 export const rolesGiven = async (args: Arguments, now: PlanRoles | undefined, placed: Placed): Promise<Partial<ItemAssignment>> => ({
   ...(args.builder === undefined ? {} : { builder: await assignmentGiven(args.builder, now?.builder ?? null, placed) }),
-  ...(args.review === undefined ? {} : { review: args.review === REVIEW_CHOICES.none ? REVIEW_CHOICES.none : listed(await assignmentsGiven(isRecord(args.review) ? [args.review] : args.review, reviewersNamed(now?.review ?? []), placed)) }),
+  ...(args.review === undefined ? {} : { review: await reviewGiven(args.review, now, placed) }),
   ...(args.reviewing === undefined ? {} : { reviewing: Object.values(AGREEMENTS).find((way) => way === args.reviewing) ?? null }),
   ...(args.reviewRounds === undefined ? {} : { reviewRounds: limitsGiven(args.reviewRounds) }),
   ...(args.reviewMessage === undefined ? {} : { reviewMessage: args.reviewMessage === null ? null : textArgument(args.reviewMessage) }),

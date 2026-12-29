@@ -4,10 +4,13 @@ import { type Box, LAUNCHER_SIZE, placeOfBox, type Room } from "./assistant-plac
 
 const { floatEdgePx: EDGE_ROOM, floatGapPx: PANEL_GAP } = LAYOUT;
 
+/** Which way from the middle: before it, at it or after it. */
+type Side = -1 | 0 | 1;
+
 /** What a press on a panel takes: an edge or a corner of it, or with zeros the whole panel. */
 export interface Hold {
-  readonly x: -1 | 0 | 1;
-  readonly y: -1 | 0 | 1;
+  readonly x: Side;
+  readonly y: Side;
 }
 export const WHOLE: Hold = { x: 0, y: 0 };
 /** The panel's edges and corners. */

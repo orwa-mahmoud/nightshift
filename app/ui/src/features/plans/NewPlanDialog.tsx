@@ -151,11 +151,17 @@ export const NewPlanDialog = ({ projectId, onClose, contracts, items, profiles =
   };
   const isByHand = way === WAYS.hand;
   const isAsked = asked === way;
-  const problem = isByHand ? creating.problem : isAsked ? failure : null;
+  const asksFailure = isAsked ? failure : null;
+  const problem = isByHand ? creating.problem : asksFailure;
+  const submit = () => {
+    if (!begin[way].ready) return;
+    setAsked(way);
+    begin[way].go();
+  };
   const Icon = ICONS[way];
   return (
     <Dialog opened onClose={onClose} title={t("new.choose.title")} radius="lg" size={WIDTH}>
-      <form data-testid="new-plan-dialog" onSubmit={(event) => { event.preventDefault(); if (!begin[way].ready) return; setAsked(way); begin[way].go(); }}>
+      <form data-testid="new-plan-dialog" onSubmit={(event) => { event.preventDefault(); submit(); }}>
         <Stack gap="lg">
           <WayCards way={way} onWay={setWay} />
           <SimpleGrid type="container" cols={ASKED_BESIDE} spacing="lg">
