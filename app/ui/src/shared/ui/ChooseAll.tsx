@@ -1,6 +1,6 @@
-import { Checkbox, Paper } from "@mantine/core";
+import { Checkbox } from "@mantine/core";
 import { useTranslation } from "react-i18next";
-import surfaces from "./surfaces.module.css";
+import { OnPage } from "./OnPage";
 
 /** Chooses every row of a list at once, or none. Nothing for a list of one, whose own tick does it. `onPage` gives it a surface of its own, where it stands on the page and not in a window or a panel. */
 export const ChooseAll = ({ all, chosen, onChange, onPage = false }: Readonly<{ all: readonly string[]; chosen: readonly string[]; onChange: (chosen: readonly string[]) => void; onPage?: boolean }>) => {
@@ -15,5 +15,5 @@ export const ChooseAll = ({ all, chosen, onChange, onPage = false }: Readonly<{ 
       onChange={(event) => { onChange(event.currentTarget.checked ? all : []); }}
     />
   );
-  return onPage ? <Paper w="fit-content" px="sm" py={8} className={surfaces.glass}>{box}</Paper> : box;
+  return onPage ? <OnPage>{box}</OnPage> : box;
 };
