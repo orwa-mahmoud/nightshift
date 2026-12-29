@@ -89,6 +89,7 @@ order, the deadline, the policy and the other markers below.
 | File | Written by | What to know |
 |---|---|---|
 | `rules.json` | Setup from the template, then the owner | While a shift is armed, only `ns set-rule` at the owner's word. A shift's own values are in `shifts/<shift>/rules.json` |
+| `sync-to-repo.md` | The owner; Sync to repo copies the shipped default here at the first sync | What is copied to the team's repository, what is worth it, where it goes and what a page looks like |
 | `catalogs/<catalog>/` | The owner | The project's own entries. Purge removes them; Reset and Archive leave them |
 | `state-version` | The scaffold, then `ns migrate-state` | Never edited by hand |
 | `runtime/work-target`, `runtime/work-mode` | Setup, with `ns work-target` | The repository, the folder, or the chosen repositories |
@@ -114,7 +115,7 @@ order, the deadline, the policy and the other markers below.
 | `runtime/capabilities.json` | The agent, after a tooling commit | A cache; the manifests decide |
 | `runtime/conversations` | The runtime, while the records are shared | The conversation behind each short label a shared record names. `ns conversation <label>` prints how to open it |
 | `runtime/project-disk/` | The runtime, when someone asks for the project's figures | The disk its records and worktrees take, as last measured, with the parts worktrees, build output, logs and records. Read it with `ns computer-use --project-total` |
-| `runtime/sync-to-repo/` | The agent, through Sync to repo | The page of decisions as last written for the team's repository, so that a teammate's edit is told from its own words. No decision is read from it |
+| `runtime/sync-to-repo/` | The agent, through Sync to repo | Each page as last written to the team's repository, so that a teammate's edit is told from its own words. Nothing is read from it as a record |
 | `archive/` | Archive | Filed shifts, `history-index.md`, and `history/` from History cleanup. Only `ns retain-history --apply` removes from it |
 
 ### Markers the runtime keeps

@@ -178,9 +178,10 @@ Reading and answering changes nothing. Do what the feature does only when the ow
   → `ns snag --help`, app: a project's Findings
 - **signatures** — Decisions, approvals and plan changes can be signed with a key of the device, checked in any
   clone, disputed or required. → `ns sign --help`, `ns verify --help`, `ns keys --help`, app: Signatures
-- **sync-to-repo** — Copies the decisions people approved, each with its owner and reason, to one page in the team's
-  repository, so teammates who use another tool, or none, can read why. It shows the list first and commits
-  nothing; the records stay the only source, and nothing is read back. → skill sync-to-repo, docs commands.md
+- **sync-to-repo** — Copies chosen records to the team's repository, for teammates who use another tool, or none: the
+  decisions people approved, each with its owner and reason, and plans or receipts when the project's own
+  instructions say so. It runs only when the owner asks, shows the list first, commits nothing, and refuses when the
+  records are in the repository already. → skill sync-to-repo, ref sync/instructions.md, docs commands.md
 
 ## See and review the work
 

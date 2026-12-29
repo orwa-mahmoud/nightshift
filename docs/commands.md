@@ -25,7 +25,7 @@ or [archive finished shifts](archive.md#archive-and-continue). The commands belo
 | `/nightshift:archive` | Files a finished shift's whole folder into `.nightshift/archive/<name>/` and carries what it left open to the project. A paused shift stays for Start unless you ask to file it for good. |
 | `/nightshift:organize-history` | Organizes the filed records into a short summary in the history index and one detail file per subject under `.nightshift/archive/history/`, connecting every decision, rejected option and open question still in force to the record it came from. Keeps every original. Say it in your own words: which shifts, which topics, how to group them, "older than two months". Running it again over an unchanged history changes nothing. |
 | `/nightshift:history-cleanup` | Shows what takes room in the filed shifts and offers their raw data first, the biggest first: what programs printed, event logs, screenshots. It says of each whether it can come back, offers a copy outside the workspace that is checked before anything goes, and removes only what you approve. Asked to condense the written records too, it organizes them as `/nightshift:organize-history` does, then deletes the condensed originals you approve; each deleted path is recorded with the date and where its facts now live, and every other mention of it, as a link or as plain text, is repointed. "Apply directly" deletes without asking first. |
-| `/nightshift:sync-to-repo` | Copies the decisions people approved, each with its owner and reason, to [one page in your repository](#copy-decisions-to-the-repository), for teammates who do not use Nightshift. Shows the list first, and commits nothing. |
+| `/nightshift:sync-to-repo` | Copies chosen records to [pages in your repository](#copy-decisions-to-the-repository), for teammates who do not use Nightshift: the decisions people approved, each with its owner and reason, or what the project's own instructions say. Shows the list first, commits nothing, and refuses when the records are in the repository already. |
 | `/nightshift:clean` | Previews the leftovers of temporary files that finished, stopped or filed shifts no longer need, and removes them when you say so. Never touches records, logs, evidence, usage, settings or worktrees; names a worktree a finished shift left for you to review. |
 | `/nightshift:reset` | Drops the runtime markers and the deadline; keeps the punch list and history. |
 | `/nightshift:purge` | Deletes this project's `.nightshift/`. Does not uninstall the plugin. |
@@ -49,16 +49,16 @@ copyable Hunt and Quality requests, and [The plan room](plan-room.md#the-plan-ro
 ## Copy decisions to the repository
 
 Teammates who use another tool, or none, cannot see why something was decided, so they decide it again or undo
-it. When your team does not share its Nightshift records, `/nightshift:sync-to-repo` copies the decisions to a
-page everyone can read. Say which ones and where in your own words, or nothing:
+it. When your team does not share its Nightshift records, `/nightshift:sync-to-repo` copies the ones you choose to
+pages everyone can read. It runs only when you run it. Say what and where in your own words, or nothing:
 
 ```text
 /nightshift:sync-to-repo
 /nightshift:sync-to-repo the export and storage decisions, to docs/architecture/decisions.md
 ```
 
-With nothing named, it suggests the big product and architecture decisions and the file `decisions.md` in your
-`docs/` folder. You see the list and the place first, and it writes on your yes:
+As shipped, it suggests the big product and architecture decisions and the file `decisions.md` in your `docs/`
+folder. You see the list and the place first, and it writes on your yes:
 
 ```markdown
 Copied from Nightshift, the tool that keeps our decisions. To change one, ask its owner, the person named under its title.
@@ -76,16 +76,25 @@ Why: exports reach 2 GB, and the server ran out of memory.
 Rejected: a temporary file, since the containers have no disk to write to.
 ```
 
+**The instructions are yours.** The first sync copies [the shipped ones](../plugins/nightshift/skills/nightshift/references/sync/instructions.md)
+to `.nightshift/sync-to-repo.md`. Edit that file to choose what is copied (decisions, plans, receipts), what is worth
+copying, the places, and what a page looks like. Each project has its own. What you say when you run the command wins
+for that time; say "from now on" to have it written into the file.
+
+These rules hold whatever the instructions say:
+
 - **Only what somebody approved** is copied. It names what it leaves out, and asks when the records do not say who
   decided.
-- **Nothing private** goes on the page: no password or token, email address, path of your computer, conversation
-  id or private note.
-- **Run it again** after new decisions. Entries whose decision did not change keep their words, and with nothing new
-  the page stays as it is. When a teammate edited the page, you see the edit and choose what stays.
-- **Your records stay the only source.** An edit of the page changes no decision, and nothing on it is read back.
+- **Nothing private** is copied: no password or token, email address, path of your computer, conversation id or private
+  note.
+- **A teammate's edit is never overwritten in silence.** You see it and choose what stays. Entries whose record did not
+  change keep their words, and with nothing new the page stays as it is.
+- **Your records stay the only source.** An edit of the page changes no decision, and planning and shifts never take a
+  decision from it.
 - **It commits nothing** and adds nothing to AGENTS.md, CLAUDE.md or a pull request template.
 
-To give the team the records themselves, [share them through Git](setup.md#what-it-creates) instead.
+It refuses to start when the records are in the repository already, since the team can read them there.
+To give the team the records themselves, [share them through Git](setup.md#what-it-creates).
 
 ## Terminal controls
 
