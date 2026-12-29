@@ -1,8 +1,10 @@
 import { PROFILES_CATALOG } from "@contracts/catalogs";
+import type { HeldProfile } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Select } from "@mantine/core";
 import { useCatalogs } from "@shared/catalogs/api";
 import { withSaved } from "@shared/ui/choices";
+import { createContext, useContext } from "react";
 import { useTranslation } from "react-i18next";
 import { useRuleWords } from "../rule-words";
 import { type FieldProps, textIn } from "./field";
@@ -12,10 +14,14 @@ const FIELD_WIDTH = 260;
 /** The setting that says which profile a project, a plan or a shift takes. */
 export const PROFILE_SETTING = "plan.profile";
 
-/** What the project's profiles are called, by their keys; a key no profile has any more stands for itself. */
+/** The copy of a profile the plan or the shift on show holds, which keeps its title when the profile is gone. */
+export const HeldProfileCopy = createContext<HeldProfile | null>(null);
+
+/** What the project's profiles are called, by their keys; one that is gone goes by the title of the copy held, else by its key. */
 export const useProfileName = (projectId: string): ((key: string) => string) => {
   const profiles = useCatalogs(projectId).data?.catalogs.find((catalog) => catalog.name === PROFILES_CATALOG)?.entries;
-  return (key) => profiles?.find((profile) => profile.key === key)?.title ?? key;
+  const held = useContext(HeldProfileCopy);
+  return (key) => profiles?.find((profile) => profile.key === key)?.title ?? (held?.key === key ? held.title : key);
 };
 
 type ChoiceProps = Omit<FieldProps, "projectId" | "refusal">;

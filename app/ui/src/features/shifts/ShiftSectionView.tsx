@@ -26,6 +26,7 @@ import { OpenFileLink } from "@shared/records/RecordReader";
 import { ShiftLogView } from "@shared/records/ShiftLogView";
 import { Section } from "@shared/ui/Section";
 import { HeldParts } from "@shared/profiles/HeldParts";
+import { HeldProfileCopy } from "@shared/settings/fields/ChoiceField";
 import { RuleSettings } from "@shared/settings/RuleSettings";
 import { ShiftChanges } from "./ShiftChanges";
 import { ShiftEvidence } from "./ShiftEvidence";
@@ -103,7 +104,9 @@ export const ShiftSectionView = ({ section, projectId, shift, night, timeline, c
       )}
       {section === SECTIONS.settings && (
         <Section>
-          <RuleSettings projectId={projectId} place={{ kind: "shift", shiftId: shift.id }} opensAt={params.get(SETTING_PARAM)} underProfile={shift.profile != null && <HeldParts projectId={projectId} held={shift.profile} of="shift" />} />
+          <HeldProfileCopy value={shift.profile ?? null}>
+            <RuleSettings projectId={projectId} place={{ kind: "shift", shiftId: shift.id }} opensAt={params.get(SETTING_PARAM)} underProfile={shift.profile != null && <HeldParts projectId={projectId} held={shift.profile} of="shift" />} />
+          </HeldProfileCopy>
         </Section>
       )}
       {section === SECTIONS.findings && (

@@ -280,7 +280,7 @@
     "none": "No setting matches."
   },
   "profiles": {
-    "hint": "A profile sets the parts you pick, such as the receipt, when the checks run or the permissions. What it leaves out stays as the project has it. It holds no template's text, so a change to a template reaches every profile that names it. A project uses the profile chosen for it, and a plan can choose another.",
+    "hint": "A profile sets the parts you pick, such as the receipt, when the checks run or the permissions. What it leaves out stays as the project has it. It holds no template's text, so a change to a template reaches every profile that names it. A project uses the profile chosen for it, and a plan can choose another. A plan takes a copy when it is made, so a change to a profile reaches new plans, and others only when you apply it.",
     "permissions": "Permissions",
     "projects": "Projects that use it",
     "shipped": "Comes with Nightshift. Copy it to change what it sets.",

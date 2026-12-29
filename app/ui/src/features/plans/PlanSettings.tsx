@@ -1,6 +1,7 @@
 import { NAMESPACES } from "@core/constants";
 import type { HeldProfile, SeatRole } from "@contracts/plans";
 import type { ModelChoice } from "@shared/agents/use-agents";
+import { HeldProfileCopy } from "@shared/settings/fields/ChoiceField";
 import { RuleSettings } from "@shared/settings/RuleSettings";
 import { Section } from "@shared/ui/Section";
 import { useTranslation } from "react-i18next";
@@ -13,7 +14,9 @@ export const PlanSettings = ({ projectId, planKey, held, choices }: Readonly<{ p
   return (
     <>
       <Section title={t("shift.label")}>
-        <RuleSettings projectId={projectId} place={{ kind: "plan", planKey }} underProfile={held !== null && <PlanProfile projectId={projectId} planKey={planKey} held={held} />} />
+        <HeldProfileCopy value={held}>
+          <RuleSettings projectId={projectId} place={{ kind: "plan", planKey }} underProfile={held !== null && <PlanProfile projectId={projectId} planKey={planKey} held={held} />} />
+        </HeldProfileCopy>
       </Section>
       <Section title={t("defaults.label")}>
         <ProjectDefaults projectId={projectId} choices={choices} />
