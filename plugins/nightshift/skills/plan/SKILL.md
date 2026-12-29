@@ -58,9 +58,8 @@ this conversation continues.
 
 ## 2. Review what the last shift left
 
-`plan-enter` ends with `review` lines: what waits for the owner's word. `review none` means there is
-nothing. Otherwise, before new planning, offer to walk the owner
-through them, one at a time, in this order:
+`plan-enter` ends with `review` lines: what waits for the owner's word, or `review none`. Before new
+planning, offer to walk the owner through them, one at a time, in this order:
 
 - `review morning` and `review receipts` — the morning page (under `ns path receipts`) and the
   receipts index (`ns path receipts-index`). Read them first and give the owner the outcome in a few
