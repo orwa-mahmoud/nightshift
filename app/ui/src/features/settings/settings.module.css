@@ -32,10 +32,23 @@
 }
 
 /* Larger text wraps inside a control rather than spilling out of it. */
-.layout :global(.mantine-SegmentedControl-label),
 .layout :global(.mantine-Button-label) {
   white-space: normal;
   overflow-wrap: anywhere;
+  /* A label as high as its lines: marks above and below the letters are not cut. */
+  height: auto;
+  line-height: var(--mantine-line-height);
+}
+
+/* Choices break between words, never inside one; those that do not fit side by side go to a second row. */
+.layout :global(.mantine-SegmentedControl-root) {
+  flex-wrap: wrap;
+}
+
+.layout :global(.mantine-SegmentedControl-label) {
+  white-space: normal;
+  overflow-wrap: break-word;
+  padding-inline: 6px;
 }
 
 .layout :global(.mantine-Button-root) {
