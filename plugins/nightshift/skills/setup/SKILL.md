@@ -164,20 +164,18 @@ language-stack row already won. Show the detected proposal with three first-clas
 - **edit** it — add, remove, or replace with THEIR own commands (any shell command is a valid gate),
 - **none** — no workspace gates.
 
-Ask with it whom an edited set is for: all the owner's projects, or this one only. An edit with no answer to
-that is for all of them; name the choice when you confirm.
+Ask with it whom an edited set is for: all the owner's projects, the default, or this one only.
 
-Say that every plan starts from these commands. The verification profile `fast` skips that
-block. The defaults screen is where the owner selects when the gates run. An item can still
-have its own `Verify:` checks.
+Say that every plan starts from these commands, and that the defaults screen selects when they run. The
+verification profile `fast` skips them. An item can still have its own `Verify:` checks.
 
 Artifact mode has no stack to detect: skip this question.
 
 ### Defaults
 
 One list, each line with its value and one line of meaning. The owner answers **accept all**, or
-names what to change in the same reply ("worktree yes, 6 hours, deny sudo"). Apply the changes in
-that turn; do not ask a second round.
+names what to change in the same reply ("worktree yes, 6 hours, deny sudo"). Apply it in that turn,
+with no second round.
 
 | Line | Shipped value | Meaning |
 | --- | --- | --- |

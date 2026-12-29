@@ -87,9 +87,9 @@ planning, offer to walk the owner through them, one at a time, in this order:
 adds while reviewing that shift, and the same plan for what the review adds later; `Cleanup <date>` for
 going through the open decisions and snags of no one shift. A name the owner gives is used as given.
 
-Nothing is written without the owner's answer to that entry. The decision files, the snag log, the
-drafts and the plan folders are the only files the room writes. What a filed shift left open reads the
-same way, from the project's own inbox and drafts.
+Nothing is written without the owner's answer to that entry. The room writes only the decision files, the
+snag log, the drafts and the plan folders. What a filed shift left open reads the same way, from the
+project's own inbox and drafts.
 
 ## 3. Choose the plan, and how deep — once
 
@@ -109,8 +109,8 @@ its own. Sign-in `unknown` means the CLI cannot say; tell the owner. For a new p
 starts from: `plan-enter` prints a `profile:`, `plan contract:` or `plan item template:` line for each
 entry there is, the one in use marked `in use`. Ask only where a catalog has more than one, by title,
 the one in use offered as already chosen. A profile may pick the other two, so ask for it
-first, and pass `--profile` only when it is not the project's. Create the plan's folder at this first
-session, under a working title until the final one is known, with a flag for each key picked, and
+first, and pass `--profile` only when it is not the project's. Create the plan's folder now, under a
+working title until the final one is known, with a flag for each key picked, and
 `--skills "with SOURCE/KEY"` for the skills the owner chose for the shift:
 
 ```bash
