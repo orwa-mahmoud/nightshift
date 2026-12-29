@@ -50,7 +50,7 @@ A shift leaves three kinds of things for you, and you turn them into work:
 
 - **A decision** is a question only you can answer. The shift chose a default and went on. You keep the
   default, change it, put it into a plan as a follow-up, or put it off.
-  One you make in a conversation, with no shift at work, is recorded there too, with your reason and what
+  One you make in a conversation is recorded there too, with your reason and what
   you turned down.
 - **A finding** is something a shift saw. A bug is fixed on the spot and the finding says how. One left
   open waits for you: close it, or keep it as a draft.
@@ -68,8 +68,9 @@ of them you can follow the work back to the question it came from.
 **Decisions made in a conversation.** In a project that uses Nightshift, Claude Code, Codex and Cursor are told
 as a conversation starts how to record what you decide with `ns decide record`, and to write work you put
 off as a draft. They are told once, and again after the conversation was compacted. The agent judges
-what is worth keeping, records only what you decided, and says in one line that it did. The record goes to
-`inbox/decisions/` and says which conversation it came from. `conversations.recordDecisions` set to `false`
+what is worth keeping, records only what you decided, and says in one line that it did. The record says
+which conversation it came from. It goes to the decisions of the shift the conversation works, and an agent that
+takes that shift over is told to read them. With no shift it goes to the project's own `inbox/decisions/`. `conversations.recordDecisions` set to `false`
 turns it off, in the app under the project's settings or in `rules.json`. Your `AGENTS.md` and `CLAUDE.md`
 are not touched.
 

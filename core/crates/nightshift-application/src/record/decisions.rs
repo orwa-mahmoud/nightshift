@@ -113,7 +113,7 @@ pub fn item_called(site: &Site, called: &str) -> Result<String, String> {
 }
 
 /// The item labelled `label` as a decision names it.
-pub(super) fn item_words(label: &str) -> String {
+pub(crate) fn item_words(label: &str) -> String {
     let nn = number(label);
     let words = Some(words_of(label))
         .filter(|w| !w.is_empty())

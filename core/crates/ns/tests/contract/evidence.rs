@@ -186,7 +186,23 @@ fn evidence_is_checked_as_the_shell_checks_it() {
             .map(|(p, x)| (id(&p), id(&time.replace_all(&x, "<time>"))))
             .collect::<Vec<_>>()
     };
-    let (a, b) = (normal(tree(&ours)), normal(tree(&theirs)));
+    // The trade-off is a snag of its item, in a file of its own.
+    let settled = |f: &Fixture| -> (Vec<_>, Vec<_>) {
+        let all = normal(tree(f)).into_iter();
+        all.partition(|(path, _)| path.starts_with("inbox/snag"))
+    };
+    let ((snags, a), (_, b)) = (settled(&ours), settled(&theirs));
+    let (_, snag) = snags
+        .iter()
+        .find(|(path, _)| path.starts_with("inbox/snags/"))
+        .expect("the snag has a file");
+    for said in [
+        "status: accepted-tradeoff\n",
+        "item: Item 7 — Hold.\n",
+        "the device is gone",
+    ] {
+        assert!(snag.contains(said), "{said} is not in {snag}");
+    }
     for (x, y) in a.iter().zip(&b) {
         assert_eq!(x, y);
     }

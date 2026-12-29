@@ -122,6 +122,11 @@ fn a_compaction_reloads_the_contract() {
             "shifts/night/receipts/01-open-one-aa11.md",
             "# 1. Open one.\n",
         );
+        // What it is told about decisions has a test of its own.
+        f.file(
+            "rules.json",
+            r#"{ "conversations": { "recordDecisions": false } }"#,
+        );
     };
     compare_hook(
         "start-compact",
@@ -153,9 +158,9 @@ fn a_compaction_reloads_the_contract() {
     );
 }
 
-/// A conversation that works no shift is told how a decision is recorded as it starts and after a
+/// A conversation, one that works a shift too, is told how a decision is recorded as it starts and after a
 /// compaction, never when it goes on with the words it was told, and never where the project turned
-/// that off. An agent of a shift is told nothing of it.
+/// that off. A subagent is told nothing of it.
 #[test]
 fn a_conversation_is_told_once_how_a_decision_is_recorded() {
     let f = Fixture::new("start-decisions");
@@ -200,7 +205,15 @@ fn a_conversation_is_told_once_how_a_decision_is_recorded() {
     );
 
     armed(&f);
-    assert_eq!(said("claude", &of("startup"), &of_shift), "");
+    let out = said("claude", &of("startup"), &of_shift);
+    assert!(out.contains("decide record"), "{out}");
+    let out = said("claude", &of("compact"), &none);
+    assert!(
+        out.contains("reload the nightshift skill") && out.contains("decide record"),
+        "{out}"
+    );
+    let subagent = of("startup").replace("\"cwd\"", "\"agent_id\":\"a1\",\"cwd\"");
+    assert_eq!(said("claude", &subagent, &none), "");
     let beside = of("compact").replace("s1", "s2");
     let out = said("claude", &beside, &none);
     assert!(out.contains("decide record"), "{out}");

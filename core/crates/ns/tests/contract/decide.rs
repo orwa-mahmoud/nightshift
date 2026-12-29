@@ -330,6 +330,66 @@ fn a_decision_made_in_a_conversation_joins_the_projects_own() {
     assert_eq!(files().len(), 1);
 }
 
+/// What a person decides in the conversation that works a shift is kept with that shift's decisions, once,
+/// and the agent that takes the shift over is sent to them. Any other conversation's is the project's.
+#[test]
+fn a_decision_made_in_a_shifts_conversation_joins_the_shifts() {
+    let f = Fixture::new("decide-shift");
+    f.file("state-version", "5\n");
+    f.file(
+        "shifts/night/punch-list.md",
+        "# Punch List — night\n\n## Items\n\n- [ ] **1. Paint.** <!-- id: aa11 -->\n",
+    );
+    f.file("shifts/night/runtime/.shift-armed", "");
+    f.file("shifts/night/runtime/.shift-session", "s-night\n");
+    let decide = |title: &str, conversation: &str| {
+        let made = [
+            "record",
+            "--by",
+            "Ana",
+            "--title",
+            title,
+            "--decision",
+            "Blue, not green.",
+            "--conversation",
+            conversation,
+        ];
+        let (out, err, code) = native(&f, "decide", &made);
+        assert_eq!(code, 0, "{out}{err}");
+    };
+    let kept = |inbox: &str| -> Vec<String> {
+        std::fs::read_dir(f.project.join(".nightshift").join(inbox).join("decisions"))
+            .into_iter()
+            .flatten()
+            .map(|e| crate::support::read_record(e.expect("an entry").path()).expect("it reads"))
+            .collect()
+    };
+    decide("Colour of the button", "s-night");
+    decide("Colour of the button", "s-night");
+    let [ours] = kept("shifts/night/inbox")
+        .try_into()
+        .expect("kept once, with the shift");
+    assert_eq!(record::get(&ours, "shift"), "night");
+    assert_eq!(standing(&ours), State::Answered);
+    assert_eq!(kept("inbox").len(), 0);
+
+    decide("Name of the product", "s-other");
+    assert_eq!(kept("shifts/night/inbox").len(), 1);
+    assert_eq!(kept("inbox").len(), 1);
+
+    let index = std::fs::read_to_string(f.project.join(".nightshift/decisions.md"))
+        .expect("the project's list of decisions");
+    for title in ["Colour of the button", "Name of the product"] {
+        assert!(index.contains(title), "{title} is not in {index}");
+    }
+    let shift = Site::open(&f.project, Some("night".to_owned())).expect("the shift opens");
+    let brief = nightshift_application::shift::handoff::brief(&shift);
+    assert!(
+        brief.contains(".nightshift/shifts/night/inbox/decisions"),
+        "{brief}"
+    );
+}
+
 /// A decision whose file holds a byte that is no text is named with what to do, never as one that
 /// is not there, and never written again without that byte.
 #[test]

@@ -4,6 +4,7 @@
 use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
+use crate::host::host_adapter;
 use crate::project::site::Site;
 use crate::project::workspace::workspace_root;
 use crate::record::findings::{self, Found};
@@ -24,6 +25,8 @@ struct Args {
     project: Option<PathBuf>,
     disposition: String,
     note: String,
+    /// The conversation it was found in, where the host tells a command of none.
+    conversation: String,
     json: bool,
 }
 
@@ -33,13 +36,15 @@ fn parse(args: &[String]) -> Result<Args, String> {
     while let Some(word) = words.next() {
         match word.as_str() {
             "--json" => a.json = true,
-            flag @ ("--project" | "--as" | "--note" | "--evidence" | "--item") => {
+            flag @ ("--project" | "--as" | "--note" | "--evidence" | "--item"
+            | "--conversation") => {
                 let value = words.next().ok_or(format!("{flag} needs a value"))?;
                 match flag {
                     "--project" => a.project = Some(value.into()),
                     "--as" => value.clone_into(&mut a.disposition),
                     "--evidence" => value.clone_into(&mut a.evidence),
                     "--item" => value.clone_into(&mut a.item),
+                    "--conversation" => value.clone_into(&mut a.conversation),
                     _ => a.note = nightshift_domain::line_ends::one_line(value),
                 }
             }
@@ -57,8 +62,12 @@ fn parse(args: &[String]) -> Result<Args, String> {
         "" => return Err(format!("name what to do: {}", ACTIONS.join(", "))),
         other => return Err(super::no_action(other, &ACTIONS)),
     }
-    if !(add || a.evidence.is_empty() && a.item.is_empty()) {
-        return Err("--evidence and --item go with add".to_owned());
+    if !add
+        && [&a.evidence, &a.item, &a.conversation]
+            .iter()
+            .any(|v| !v.is_empty())
+    {
+        return Err("--evidence, --item and --conversation go with add".to_owned());
     }
     if add && a.disposition.is_empty() && !a.note.is_empty() {
         return Err("--note goes with --as".to_owned());
@@ -100,7 +109,12 @@ fn act(site: &Site, a: &Args) -> Result<String, String> {
         "add" => {
             let done =
                 (!a.disposition.is_empty()).then(|| finding::disposed(&a.disposition, &a.note));
-            let (id, file) = findings::add(site, (&a.id, &a.evidence), &a.item, done.as_deref())?;
+            let session =
+                host_adapter::conversation_here().map_or_else(|| a.conversation.clone(), |c| c.1);
+            let found = (a.id.as_str(), a.evidence.as_str());
+            let in_hand = site.in_hand(&session);
+            let (id, file) =
+                findings::add(site, in_hand.as_ref(), found, &a.item, done.as_deref())?;
             Ok(format!("ok add {id} {}\n", shown(site, &file)))
         }
         "close" => {

@@ -169,28 +169,30 @@ fn linked(site: &Site, why: &str, here: &Path) -> String {
         .into_owned()
 }
 
-/// Add what was `found` with its evidence as a snag of the shift `site` stands at, or of the project:
-/// its id and its file. `item` names the item it was found on, by id or number, and `done` says how it
+/// Add what was `found` with its evidence as a snag of the shift `in_hand`, or of the project of `site`
+/// with none: its id and its file. `item` names the item it was found on, by id or number, and `done` says how it
 /// was settled already.
 ///
 /// # Errors
 /// The shift has no such item, the lock is busy, or the snag could not be written.
 pub fn add(
     site: &Site,
+    in_hand: Option<&Site>,
     (found, evidence): (&str, &str),
     item: &str,
     done: Option<&str>,
 ) -> Result<(String, PathBuf), String> {
     let mut snag = Snag::found(found, evidence);
     if !item.is_empty() {
-        snag.item = decisions::item_called(site, item)?;
+        let shift = in_hand.ok_or("an item is named only for a snag of a shift")?;
+        snag.item = decisions::item_called(shift, item)?;
     }
     snag.created = local_now(Precision::Minute);
     if let Some(done) = done {
-        let here = snags::log_of(site).map_or_default(|log| snags::folder(&log));
+        let here = snags::log_of(site, in_hand).map_or_default(|log| snags::folder(&log));
         snag.settle(&linked(site, done, &here), &today());
     }
-    let file = snags::add(site, snag)?;
+    let file = snags::add(site, in_hand, snag)?;
     let id = file
         .file_name()
         .and_then(|name| decision::file_id(&name.to_string_lossy()))

@@ -1,8 +1,8 @@
 //! The session-start hook. A conversation that owns the shift and was compacted or resumed gets a
 //! `.context-reset` marker for the next clock-out block, so it carries the whole contract again, and
-//! one line telling the model to reload the skill, the contract and its receipt. Any other
-//! conversation in the project is told once where decisions and drafts are kept and how to record
-//! one, unless the project's `conversations.recordDecisions` is off. Every start puts the ready-made
+//! one line telling the model to reload the skill, the contract and its receipt. Every conversation in
+//! the project, one that works a shift included, is told once, and again after a compaction, where
+//! decisions and drafts are kept and how to record one, unless the project's `conversations.recordDecisions` is off. Every start puts the ready-made
 //! catalog entries of a newer copy where the person's other agents read them.
 
 use crate::system::fs::OnDisk as _;
@@ -28,7 +28,11 @@ const SETTING: &str = "recordDecisions";
 
 pub fn run(hook: &Hook) -> u8 {
     crate::rules::catalog::share_or_say(hook.plugin_root.as_deref());
-    let line = reloads(hook).or_else(|| records(hook)).unwrap_or_default();
+    let line = [reloads(hook), records(hook)]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join("\n");
     Hook::say(&hook_io::context(hook.host, "SessionStart", &line));
     0
 }
@@ -74,13 +78,12 @@ fn reloads(hook: &Hook) -> Option<String> {
 }
 
 /// What a conversation of the project is told about recording what the person decides in it. `None`
-/// for one that has been told: a resumed or a forked one keeps the words it began with. `None` for an
-/// agent of a shift too, whose own instructions say where a decision goes.
+/// for one that has been told: a resumed or a forked one keeps the words it began with. `None` for a
+/// subagent too, which no person talks to.
 fn records(hook: &Hook) -> Option<String> {
     let has_been_told = matches!(hook.input.source.as_str(), "resume" | "fork");
-    let is_of_shift = super::revival() || crate::verbs::named_shift().is_some();
     let session = &hook.input.session_id;
-    if has_been_told || is_of_shift || session.is_empty() || !hook.input.agent_id.is_empty() {
+    if has_been_told || session.is_empty() || !hook.input.agent_id.is_empty() {
         return None;
     }
     let site = Site::open(&hook.workspace()?, None).ok()?;
@@ -98,7 +101,7 @@ fn records(hook: &Hook) -> Option<String> {
         format!(" --conversation {session}")
     };
     Some(format!(
-        "nightshift: this project keeps the person's decisions, listed in {decisions}, and work for later as drafts, in {drafts}/. When the person decides something in this conversation that later work has to know, such as a choice between ways, a rule or a scope, record it with `{ns} decide record --title \"<what it is about>\" --decision \"<what they decided>\" --why \"<their reason>\" --rejected \"<what they turned down, and why>\"{conversation}`, and tell them so in one line. Leave out a reason or a rejected way they did not give. When they put work off for later, write it with `{ns} draft new --title \"<the work>\" --text \"<what is to be done>\"`, and tell them so in one line. Record what the person decided, never a suggestion of your own that they have not taken up. A question, or a small step of the work in hand, leaves no record. While you plan with the person or work a shift, the plan's or the shift's own records take its place.",
+        "nightshift: this project keeps the person's decisions, listed in {decisions}, and work for later as drafts, in {drafts}/. When the person decides something in this conversation that later work has to know, such as a choice between ways, a rule or a scope, record it with `{ns} decide record --title \"<what it is about>\" --decision \"<what they decided>\" --why \"<their reason>\" --rejected \"<what they turned down, and why>\"{conversation}`, and tell them so in one line. Leave out a reason or a rejected way they did not give. When they put work off for later, write it with `{ns} draft new --title \"<the work>\" --text \"<what is to be done>\"`, and tell them so in one line. Record what the person decided, never a suggestion of your own that they have not taken up. A question leaves no record, nor does a small step of the work in hand. While you work a shift, record what they decide about its work the same way, even about one item. While you plan with the person, the plan's own records take its place.",
         decisions = site.name("decision-index"),
         drafts = site.name("drafts"),
     ))

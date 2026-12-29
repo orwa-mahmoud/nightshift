@@ -479,8 +479,9 @@ fn log_tradeoff(site: &Site, label: &str, reason: &str) -> Option<()> {
     let mut snag = Snag::found(label, reason);
     let today = crate::system::clock::today();
     snag.created.clone_from(&today);
+    snag.item = crate::record::decisions::item_words(label);
     snag.settle("accepted-tradeoff", &today);
-    crate::record::snags::add(site, snag)
+    crate::record::snags::add(site, site.at_work().as_ref(), snag)
         .inspect_err(|why| eprintln!("ns: the trade-off was not recorded as a snag: {why}"))
         .ok()
         .map(drop)

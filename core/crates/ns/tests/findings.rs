@@ -79,6 +79,10 @@ impl Place {
             .arg(self.root.join("project"))
             .env("NIGHTSHIFT_PLUGIN_ROOT", plugin)
             .env_remove("NIGHTSHIFT_SHIFT");
+        // The conversation the suite itself runs in is none of these projects'.
+        for id in ["CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"] {
+            command.env_remove(id);
+        }
         command
     }
 
@@ -316,4 +320,24 @@ fn a_snag_is_added_settled_and_a_wrong_item_adds_nothing() {
     let open = place.open();
     let wax = open.iter().find(|row| row[4] == "Wax on the floor");
     assert_eq!(wax.expect("it is open")[2], "Fix the lamp.");
+}
+
+#[test]
+fn a_bug_found_in_an_ordinary_conversation_is_the_projects() {
+    let place = Place::new("ordinary");
+    place.file("shifts/night/runtime/.shift-armed", "");
+    place.file("shifts/night/runtime/.shift-session", "s-night\n");
+    let add = |found: &str, conversation: &str| {
+        let args = ["snag", "add", found, "--conversation", conversation];
+        assert_eq!(place.ns(&args).0, 0);
+    };
+    add("The bell is late", "s-other");
+    add("The rope is short", "s-night");
+    let open = place.open();
+    let shift_of = |title: &str| {
+        let row = open.iter().find(|row| row[4] == title);
+        row.expect("it is open")[1].clone()
+    };
+    assert_eq!(shift_of("The bell is late"), "");
+    assert_eq!(shift_of("The rope is short"), "night");
 }

@@ -2,6 +2,7 @@ ns snag — the findings of a shift and of the project, each a file of its own.
 
   ns snag add    TITLE [--evidence TEXT] [--item ID|NUMBER]
                  [--as fixed|ignored|answered|rejected-because|accepted-tradeoff [--note TEXT]]
+                 [--conversation ID]
   ns snag list   [--json]
   ns snag close  ID --as fixed|ignored|answered|rejected-because|accepted-tradeoff [--note TEXT]
   ns snag draft  ID
@@ -13,8 +14,9 @@ what finished shifts carried forward. inbox/snag-log.md lists them. A bullet bel
 counts too, and gets its file with the next ns pages. A bug found on a shift is still fixed on that
 shift and recorded with its fix.
 
-add     writes one: for the shift NIGHTSHIFT_SHIFT names, or the only one there is, else for the
-        project. An agent's goes to the shift it works for. --as records one that is settled already,
+add     writes one: for the shift NIGHTSHIFT_SHIFT names, or the one at work in this conversation,
+        else for the project. An agent's goes to the shift it works for. --conversation names the
+        conversation where the agent tells a command of none. --as records one that is settled already,
         such as a bug with the commit that fixed it. The item in hand is named when --item is not given.
 list    prints each open one: id, shift, the item it names, the day, and what was found.
 close   writes the disposition, why and today's day into it. --note is the commit for fixed, or what

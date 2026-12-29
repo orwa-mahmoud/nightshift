@@ -354,9 +354,9 @@ own files, and the planning conversation cannot change `rules.json`.
 }
 ```
 
-**Conversations.** `conversations.recordDecisions` is `true` unless you change it: a conversation that works
-no shift is told how to record what you decide in it, and to write work you put off as a draft. `false`
-says nothing.
+**Conversations.** `conversations.recordDecisions` is `true` unless you change it: a conversation, one that
+works a shift too, is told how to record what you decide in it, and to write work you put off as a draft.
+`false` says nothing.
 
 ### How much room the Nightshift folder takes
 

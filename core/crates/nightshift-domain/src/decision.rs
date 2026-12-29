@@ -220,6 +220,8 @@ pub struct Made<'a> {
     pub rejected: &'a str,
     /// The label of the conversation; empty when nothing names it.
     pub conversation: &'a str,
+    /// The shift the conversation worked; empty when it worked none.
+    pub shift: &'a str,
 }
 
 /// The record of a decision made in a conversation, before its answer: the reason, what was turned
@@ -239,7 +241,11 @@ pub fn made(made: &Made<'_>, priority: &str, tags: &str, created: &str) -> Strin
     .map(|(name, said)| format!("**{name}:** {said}"))
     .collect::<Vec<_>>()
     .join("\n\n");
-    let mut fields = vec![("kind", "decision"), ("status", "open")];
+    let mut fields = vec![("kind", "decision")];
+    if !made.shift.is_empty() {
+        fields.push(("shift", made.shift));
+    }
+    fields.push(("status", "open"));
     for (name, value) in [(PRIORITY, priority), (TAGS, tags)] {
         if !value.is_empty() {
             fields.push((name, value));

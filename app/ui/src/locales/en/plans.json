@@ -1376,7 +1376,7 @@
       "conversations": {
         "recordDecisions": {
           "name": "Record decisions made in conversations",
-          "hint": "An agent outside a shift writes down what you decide, and work you put off as a draft."
+          "hint": "The agent writes down what you decide, and work you put off as a draft."
         }
       },
       "handoff": {

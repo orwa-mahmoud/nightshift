@@ -44,9 +44,10 @@ seconds (540 when not named), printing `ok waiting <id>`.
 dismiss puts a notice aside: it leaves the lists of what is open, and its record
 stays. A question is refused, since it needs an answer.
 
-record writes down a decision the person made with no shift asking: what it is about, what
-they decided, why, and what they turned down. It goes to the project's own decisions, answered
-by them, with the conversation it was made in: the one this command runs in, or the one
+record writes down a decision the person made in a conversation: what it is about, what they
+decided, why, and what they turned down. It goes to the decisions of the shift NIGHTSHIFT_SHIFT
+names, or of the one at work in that conversation, else to the project's own, answered by
+them, with the conversation it was made in: the one this command runs in, or the one
 --conversation names where the agent tells a command of none. The same decision
 recorded twice is there once. A later change of mind is an answer to it: ns decide <id>
 answer --note.

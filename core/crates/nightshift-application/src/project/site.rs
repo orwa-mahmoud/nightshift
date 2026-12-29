@@ -361,6 +361,46 @@ impl Site {
         armed && !ended
     }
 
+    /// The live shift whose session record names the conversation `session`; `None` for a conversation
+    /// that works none.
+    #[must_use]
+    pub fn of_conversation(&self, session: &str) -> Option<Self> {
+        if session.is_empty() || !self.keeps_shifts() {
+            return None;
+        }
+        let works_it = |site: &Self| {
+            let record = site
+                .path("session")
+                .filter(|r| crate::project::state_dir::is_plain_file(r))
+                .and_then(|r| crate::system::fs::read_to_string(&r).ok())
+                .unwrap_or_default();
+            let first = record.lines().next().unwrap_or("");
+            nightshift_domain::line_ends::bare(first) == session && site.is_live()
+        };
+        shifts(&self.state)
+            .iter()
+            .map(|run| self.for_shift(run))
+            .find(works_it)
+    }
+
+    /// The shift a record made by the conversation `session` belongs to: the one this site names, an
+    /// agent's being the shift it works for, else the live one the conversation works. `None` for the
+    /// project itself.
+    #[must_use]
+    pub fn in_hand(&self, session: &str) -> Option<Self> {
+        if self.named_shift.as_deref().is_none_or(str::is_empty) {
+            return self.of_conversation(session);
+        }
+        self.at_work()
+    }
+
+    /// The shift this site stands at, for an agent the one it works for; `None` with no shift.
+    #[must_use]
+    pub fn at_work(&self) -> Option<Self> {
+        let parent = self.parent_shift().map(|shift| self.for_shift(&shift));
+        parent.or_else(|| self.selected_shift().map(|_| self.clone()))
+    }
+
     /// The site a hook works on for conversation `session`: a shift already named stays named;
     /// otherwise the shift whose session record names this conversation, while that shift is armed
     /// and has not ended, else the one armed shift no conversation has bound yet (the binding probe
@@ -371,19 +411,15 @@ impl Site {
         if self.named_shift.as_deref().is_some_and(|n| !n.is_empty()) || !self.keeps_shifts() {
             return self.clone();
         }
+        if let Some(site) = self.of_conversation(session) {
+            return site;
+        }
         let mut unbound: Vec<String> = Vec::new();
         for run in shifts(&self.state) {
             let site = self.for_shift(&run);
             let (Some(record), Some(armed)) = (site.path("session"), site.path("armed")) else {
                 continue;
             };
-            if !session.is_empty() && crate::project::state_dir::is_plain_file(&record) {
-                let first = crate::system::fs::read_to_string(&record).unwrap_or_default();
-                let first = first.lines().next().unwrap_or("");
-                if nightshift_domain::line_ends::bare(first) == session && site.is_live() {
-                    return site;
-                }
-            }
             let record_there = record.is_named();
             if armed.holds_file() && !record_there {
                 unbound.push(run);

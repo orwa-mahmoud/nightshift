@@ -32,7 +32,7 @@ use crate::rules::labels::{self, PRIORITIES, TAGS};
 use crate::shift::shift_history;
 use crate::shift::shift_records;
 use crate::system::clock::{epoch_now, local_now, Precision};
-use crate::system::lock::PidLock;
+use crate::system::lock::{PidLock, LONG_WAIT};
 use crate::system::write;
 use nightshift_domain::ask::{self, Card};
 use nightshift_domain::person::Actor;
@@ -52,7 +52,7 @@ fn refuse(what: &str, repair: &str) -> u8 {
 
 /// The project's lock, held while an answer is written.
 fn hold(site: &Site) -> Result<PidLock, u8> {
-    site.hold(10)
+    site.hold(LONG_WAIT)
         .ok_or_else(|| refuse("lock the lock is busy", "wait, then run ns decide again"))
 }
 
@@ -257,8 +257,8 @@ fn give(c: &Call) -> Result<(), u8> {
     Ok(())
 }
 
-/// Writes a decision the person made into the project's own decisions, answered by them. The same
-/// decision told again changes nothing.
+/// Writes a decision the person made, answered by them: into the decisions of the shift in hand, or
+/// the project's own with none. The same decision told again changes nothing.
 fn record_made(c: &Call) -> Result<(), u8> {
     if !c.answer.is_empty() {
         return Err(usage_error(&format!("unknown argument: {}", c.answer)));
@@ -276,10 +276,15 @@ fn record_made(c: &Call) -> Result<(), u8> {
         return Err(usage_error("a decision has one priority"));
     }
     let tags = label(TAGS, &c.tags)?;
-    let dir = ns.join(DECISIONS);
+    let (host, session) = host_adapter::conversation_here()
+        .unwrap_or_else(|| (hosts::here().unwrap_or_default(), c.conversation.clone()));
+    let own = ns.join(DECISIONS);
+    let in_hand = site.in_hand(&session);
+    let of_shift = in_hand.as_ref().and_then(|shift| shift.path("parked"));
+    let dir = of_shift.unwrap_or_else(|| own.clone());
     if dir.is_link() {
         return Err(refuse(
-            "decisions the project's decisions folder is a link",
+            &format!("decisions the folder {} is a link", dir.display()),
             "put a folder in its place, then run this again",
         ));
     }
@@ -293,12 +298,13 @@ fn record_made(c: &Call) -> Result<(), u8> {
         )
     };
     let lock = hold(&site)?;
-    if let Some(id) = made_before(&dir, &title, &said) {
+    let known = [&dir, &own]
+        .into_iter()
+        .find_map(|dir| made_before(dir, &title, &said));
+    if let Some(id) = known {
         println!("ok record {id}");
         return Ok(());
     }
-    let (host, session) = host_adapter::conversation_here()
-        .unwrap_or_else(|| (hosts::here().unwrap_or_default(), c.conversation.clone()));
     let conversation = if session.is_empty() {
         session
     } else {
@@ -309,6 +315,9 @@ fn record_made(c: &Call) -> Result<(), u8> {
         why: &why,
         rejected: &rejected,
         conversation: &conversation,
+        shift: &in_hand
+            .and_then(|shift| shift.selected_shift())
+            .unwrap_or_default(),
     };
     let created = local_now(Precision::Minute);
     let text = decision::made(&made, &priority.concat(), &tags.join(", "), &created);
@@ -326,7 +335,7 @@ fn record_made(c: &Call) -> Result<(), u8> {
     let file = named_files::new_file(&site, &dir, &title).map_err(|e| unwritten(&e))?;
     write::replace(&file, &text).map_err(|e| unwritten(&e))?;
     drop(lock);
-    list_again(&site, &file, false)?;
+    list_again(&pages_site(site, &ns, &file), &file, false)?;
     let id = id_of(&file).unwrap_or_default();
     println!("ok record {id} {}", file.display());
     Ok(())

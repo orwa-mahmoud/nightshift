@@ -19,7 +19,7 @@ use crate::record::decisions_table::{cell, link, Rows};
 use crate::record::shared_text::kept;
 use crate::record::{named_files, record_files, trail};
 use crate::system::clock::{local_now, today, Precision};
-use crate::system::lock::PidLock;
+use crate::system::lock::{PidLock, LONG_WAIT};
 use crate::system::write;
 
 /// The logs a project keeps: a shift's and its own.
@@ -165,15 +165,14 @@ pub fn is_empty(log: &Path) -> bool {
     read.keys().is_empty() && read.strays().is_empty()
 }
 
-/// The log a new snag of `site` goes to: the shift's in hand, else the project's own.
-pub(crate) fn log_of(site: &Site) -> Option<PathBuf> {
+/// The log a new snag goes to: that of the shift `in_hand`, else the project's own. An earlier layout
+/// keeps the one log.
+pub(crate) fn log_of(site: &Site, in_hand: Option<&Site>) -> Option<PathBuf> {
     let [shift, project] = LOGS;
-    if site.selected_shift().is_none() {
-        if let Some(own) = site.path(project) {
-            return Some(own);
-        }
+    match in_hand {
+        Some(of) => of.path(shift),
+        None => site.path(project).or_else(|| site.path(shift)),
     }
-    site.path(shift)
 }
 
 /// Give `snag` a file beside `log`, unless one holds it already; one that settles an open snag of
@@ -290,17 +289,16 @@ pub fn give_file(site: &Site, log: &Path, (name, id): (&str, &str)) -> Result<Pa
     own.map(|one| one.file).ok_or_else(gone)
 }
 
-/// Add `snag` to the log `site` stands at, an agent's to the shift it works for, under the site lock,
+/// Add `snag` to the log of the shift `in_hand`, or the project's own with none, under the site lock,
 /// and draw that log's page. A page that cannot be drawn leaves the snag in place.
 ///
 /// # Errors
 /// This layout keeps no log, the lock is busy, or the snag could not be written.
-pub fn add(site: &Site, snag: Snag) -> Result<PathBuf, String> {
-    let parent = site.parent_shift().map(|shift| site.for_shift(&shift));
-    let site = parent.as_ref().unwrap_or(site);
-    let log = log_of(site).ok_or("this workspace keeps no snag log")?;
+pub fn add(site: &Site, in_hand: Option<&Site>, snag: Snag) -> Result<PathBuf, String> {
+    let log = log_of(site, in_hand).ok_or("this workspace keeps no snag log")?;
     let lock = site.path("lock").ok_or("no lock path")?;
-    let _held = PidLock::acquire(&lock, 10).ok_or("the site lock is held")?;
+    let _held = PidLock::acquire(&lock, LONG_WAIT).ok_or("the site lock is held")?;
+    let site = in_hand.unwrap_or(site);
     let file = store(site, &log, snag)?;
     if let Err(why) = draw_held(site, &log) {
         eprintln!("ns: {} was not drawn again: {why}", log.display());
@@ -407,6 +405,6 @@ pub fn draw(site: &Site) -> Result<(), String> {
         return Ok(());
     }
     let lock = site.path("lock").ok_or("no lock path")?;
-    let _held = PidLock::acquire(&lock, 10).ok_or("the site lock is held")?;
+    let _held = PidLock::acquire(&lock, LONG_WAIT).ok_or("the site lock is held")?;
     logs.iter().try_for_each(|log| draw_held(site, log))
 }
