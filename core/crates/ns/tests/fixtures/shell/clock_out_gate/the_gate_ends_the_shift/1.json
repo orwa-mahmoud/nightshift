@@ -29,14 +29,14 @@
       "root": 0,
       "path": ".home/.config/nightshift/hooks-seen",
       "bytes": {
-        "text": "claude\t0.68.0\n"
+        "text": "claude\t<plugin-version>\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/runtime/hook-copies",
       "bytes": {
-        "text": "1798409255\tclaude\ts1\t<repo.c>/plugins/nightshift\t0.68.0\n"
+        "text": "1798409255\tclaude\ts1\t<repo.c>/plugins/nightshift\t<plugin-version>\n"
       }
     },
     {
