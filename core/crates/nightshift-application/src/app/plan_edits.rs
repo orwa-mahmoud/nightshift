@@ -86,6 +86,8 @@ fn parts(f: &Map<String, Value>) -> Result<Parts, PlansError> {
         verify: text(f, "verify")?,
         evidence: text(f, "evidence")?,
         commit: text(f, "commit")?,
+        touches: text(f, "touches")?,
+        budget: text(f, "budget")?,
     })
 }
 
@@ -699,6 +701,8 @@ pub fn edit(project: &Path, key: &str, body: &Value) -> Result<Edited, PlansErro
             "verify",
             "evidence",
             "commit",
+            "touches",
+            "budget",
             "place",
             "commands",
             "heading",
@@ -708,6 +712,7 @@ pub fn edit(project: &Path, key: &str, body: &Value) -> Result<Edited, PlansErro
             "hours",
             "coordinator",
             "builders",
+            "onlyDirects",
             "files",
             "names",
             "builder",

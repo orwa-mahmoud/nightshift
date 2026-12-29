@@ -27,9 +27,11 @@ export const PARTS = {
   verify: { type: "string", description: "How it is checked before it counts as done: the commands or the look at the screen." },
   evidence: { type: "string", description: "What shows the work to a reader, such as a screenshot's name." },
   commit: { type: "string", description: "The commit's message." },
+  touches: { type: "string", description: "The files it touches, as paths in the project with commas between them, such as src/app.ts, docs/. Items that share none can be worked at the same time." },
+  budget: { type: "string", description: "The most it may use, in time, tokens or both: soft 30m, hard 45m / 2M tokens. At soft it is wrapped up, at hard it is stopped." },
 } as const;
 
-const PART_NAMES = ["title", "what", "verify", "evidence", "commit"] as const;
+const PART_NAMES = ["title", "what", "verify", "evidence", "commit", "touches", "budget"] as const;
 
 export const partsOf = (args: Arguments): PlanItemParts => Object.fromEntries(PART_NAMES.filter((name) => args[name] !== undefined).map((name) => [name, textArgument(args[name])]));
 

@@ -21,6 +21,8 @@ pub(crate) const MAIN: &str = "Main";
 pub(crate) const BUILDERS: &str = "Builders";
 /// The line that says whether the coordinator works items beside its Builders.
 const COORDINATOR: &str = "Coordinator";
+/// What that line says of one that builds nothing itself.
+const ONLY_DIRECTS: &str = "directs only";
 /// The word an earlier plan gives the line; read, and replaced when the line is written again.
 pub(crate) const EARLIER_BUILDERS: &str = "Helpers";
 
@@ -247,6 +249,7 @@ pub fn as_written(
     let words = builders_said(&section).unwrap_or_default();
     json!({
         "coordinator": written(said(&section, MAIN).unwrap_or_default()),
+        "onlyDirects": only_directs(&section),
         "builders": at_once(words).map(|at_once| json!({
             "atOnce": at_once,
             "seats": builder_entries(words).into_iter().map(|at| {
@@ -254,6 +257,14 @@ pub fn as_written(
                 json!({ "count": count, "seat": written(who) })
             }).collect::<Vec<_>>(),
         })),
+    })
+}
+
+/// Whether the `Shift` section has the coordinator only direct its Builders.
+fn only_directs(section: &str) -> bool {
+    said(section, COORDINATOR).is_some_and(|words| {
+        let words = words.to_lowercase();
+        words.contains(ONLY_DIRECTS) || words.contains("only directs")
     })
 }
 
@@ -274,6 +285,8 @@ pub struct Team {
 pub struct Change {
     pub main: Option<Option<Assignment>>,
     pub builders: Option<Option<Builders>>,
+    /// Whether the coordinator only directs its Builders.
+    pub only_directs: Option<bool>,
 }
 
 /// The seat the app's contract shapes as `v`.
@@ -310,7 +323,7 @@ pub fn seat_json(s: &Seat) -> Value {
 }
 
 impl Change {
-    /// The change the fields `coordinator` and `builders` of `v` ask for.
+    /// The change the fields `coordinator`, `builders` and `onlyDirects` of `v` ask for.
     ///
     /// # Errors
     /// It is not one, in words a person reads.
@@ -345,7 +358,15 @@ impl Change {
                 Some(Some(Builders { at_once, seats }))
             }
         };
-        Ok(Self { main, builders })
+        let only_directs = match v.get("onlyDirects") {
+            None => None,
+            Some(said) => Some(said.as_bool().ok_or("onlyDirects is true or false")?),
+        };
+        Ok(Self {
+            main,
+            builders,
+            only_directs,
+        })
     }
 
     /// The edit that writes this change into a plan.
@@ -367,6 +388,13 @@ impl Change {
                 words: words(builders.as_ref().map(ToString::to_string)),
             });
         }
+        if let Some(only) = self.only_directs {
+            set.push(ShiftLine {
+                name: COORDINATOR,
+                earlier: None,
+                words: if only { ONLY_DIRECTS } else { "" }.to_owned(),
+            });
+        }
         Edit::Shift { set }
     }
 }
@@ -382,10 +410,7 @@ impl Team {
             main: coordinator.as_ref().and_then(|said| said.seat.clone()),
             coordinator,
             builders: builders_said(&section).and_then(Builders::parse),
-            only_directs: said(&section, COORDINATOR).is_some_and(|words| {
-                let words = words.to_lowercase();
-                words.contains("directs only") || words.contains("only directs")
-            }),
+            only_directs: only_directs(&section),
         }
     }
 
@@ -404,6 +429,7 @@ impl Team {
     pub fn to_json(&self) -> Value {
         json!({
             "coordinator": self.coordinator.as_ref().map(Assignment::to_json),
+            "onlyDirects": self.only_directs,
             "builders": self.builders.as_ref().map(|h| json!({
                 "atOnce": h.at_once,
                 "seats": h.seats.iter().map(|(count, s)| json!({ "count": count, "seat": s.to_json() })).collect::<Vec<_>>(),
@@ -427,6 +453,14 @@ mod tests {
         assert!(!directs.directs_all_it_may(1), "a second Builder may start");
         assert!(!team(two).directs_all_it_may(2), "it works too");
         assert!(!team("- Coordinator: directs only").directs_all_it_may(2));
+        let only = |to| Change {
+            only_directs: Some(to),
+            ..Change::default()
+        };
+        let written = plan_edit::apply("# Plan\n", &only(true).edit()).expect("written");
+        assert!(Team::of(&written).only_directs, "{written}");
+        let off = plan_edit::apply(&written, &only(false).edit()).expect("written");
+        assert!(!Team::of(&off).only_directs, "{off}");
         let alone = team("- Builders: none\n- Coordinator: directs only");
         assert!(!alone.directs_all_it_may(0), "nobody else works the items");
     }
@@ -436,6 +470,7 @@ mod tests {
     #[test]
     fn what_is_chosen_is_written_and_read_back_the_same() {
         let asked = json!({
+            "onlyDirects": false,
             "coordinator": { "host": "claude", "model": "claude-opus-5-5", "effort": "high" },
             "builders": { "atOnce": 3, "seats": [
                 { "count": 2, "seat": { "host": "cursor", "model": "grok-4.7" } },
@@ -456,6 +491,7 @@ mod tests {
     fn characters_and_skills_are_written_and_read_back_for_each_agent() {
         let ada = json!({ "id": "k3x9", "name": "Ada; \"of\" 2" });
         let asked = json!({
+            "onlyDirects": false,
             "coordinator": { "host": "claude", "model": "opus", "character": ada,
                 "skills": [{ "source": "personal", "key": "pdf", "on": false }] },
             "builders": { "atOnce": 3, "seats": [

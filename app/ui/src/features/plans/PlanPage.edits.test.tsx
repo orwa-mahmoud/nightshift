@@ -127,7 +127,7 @@ describe("writing a plan on its page", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Add an item" }));
     await field("Title");
     const boxes = within(screen.getByTestId("plan-item-editor")).getAllByRole("textbox");
-    expect(boxes.slice(1)).toEqual([await field("What to build"), await field("Commit message"), await field("How it is checked")]);
+    expect(boxes.slice(1)).toEqual([await field("What to build"), await field("Commit message"), await field("How it is checked"), await field("Files it touches"), await field("Budget")]);
   });
 
   it("shows both when the item changed in an editor meanwhile, and writes over it only when the person says so", async () => {

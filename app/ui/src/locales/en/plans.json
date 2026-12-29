@@ -578,6 +578,8 @@
     "verify": "How it is checked",
     "evidence": "What shows it",
     "commit": "Commit message",
+    "touches": "Files it touches",
+    "budget": "Budget",
     "heading": "Heading",
     "text": "Text",
     "commands": "Commands",
@@ -587,6 +589,8 @@
       "verify": "What must hold before it counts as done: a command, or a look at the screen.",
       "evidence": "What a reader can look at, such as a screenshot. Optional.",
       "commit": "Optional.",
+      "touches": "Paths with commas between them, such as src/app.ts, docs/. Items that share none can be worked at the same time.",
+      "budget": "Such as \"soft 30m, hard 45m / 2M tokens\": it is wrapped up at soft and stopped at hard. Empty: the project's own.",
       "commands": "One command on each line, as you would type it.",
       "emptied": "Saved with no text, the section is taken out of the contract."
     },
@@ -700,7 +704,7 @@
       "says": {
         "contract": "The Coordinator works alone, unless the contract allows Builders.",
         "none": "The Coordinator works every item itself.",
-        "some": "The Coordinator works too. Builders beside it at the same time, at most: {{number}}."
+        "some": "Builders working at the same time, at most: {{number}}."
       },
       "upTo": "Up to {{number}} at once"
     },
@@ -728,6 +732,15 @@
     "review": {
       "label": "Review of every item",
       "says": "A Reviewer reads each finished item before it counts as done. Without one, no other agent reads it."
+    },
+    "directs": {
+      "label": "What the Coordinator does",
+      "both": "Directs and works items too",
+      "only": "Only directs",
+      "says": {
+        "both": "It hands out items and works others itself.",
+        "only": "It builds nothing itself, and waits while its Builders work."
+      }
     }
   },
   "order": {
@@ -745,7 +758,8 @@
     },
     "unclear": {
       "label": "Not enough to tell",
-      "why": "No file is named, so they may touch the same ones."
+      "why": "No file is named, so they may touch the same ones.",
+      "name": "Name the files of item {{item}}"
     }
   },
   "earlier": {

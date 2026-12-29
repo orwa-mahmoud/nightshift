@@ -159,7 +159,7 @@ describe("who works on an item of a plan", () => {
   });
 
   it("names a character that is missing or retired before the start, each with a way out that keeps the rest of the line", async () => {
-    plan = { ...plan, team: { coordinator: { host: "claude", character: { id: "b2b2", name: "Bo" } }, builders: null, commits: { value: "builders", source: "built-in" } }, items: [item({ builder: { host: "codex", character: { id: "z9z9", name: "Zed" }, skills: [{ ...PDF, on: true }] } })] };
+    plan = { ...plan, team: { coordinator: { host: "claude", character: { id: "b2b2", name: "Bo" } }, onlyDirects: false, builders: null, commits: { value: "builders", source: "built-in" } }, items: [item({ builder: { host: "codex", character: { id: "z9z9", name: "Zed" }, skills: [{ ...PDF, on: true }] } })] };
     agents = [
       planAgent("coordinator", "claude", { problems: [{ kind: "retired-character", from: "assignment", character: { id: "b2b2", name: "Bo" } }] }),
       planAgent("builder", "codex", { item: 1, problems: [{ kind: "unknown-character", from: "assignment", character: { id: "z9z9", name: "Zed" } }] }),
@@ -281,7 +281,7 @@ describe("who works on an item of a plan", () => {
   });
 
   it("asks who would work as the start is asked for, so the window says what the start does", async () => {
-    plan = { ...plan, assigned: { ...plan.assigned, builder: 1 }, team: { coordinator: { host: "claude", model: "opus" }, builders: null, commits: { value: "builders", source: "built-in" } } };
+    plan = { ...plan, assigned: { ...plan.assigned, builder: 1 }, team: { coordinator: { host: "claude", model: "opus" }, onlyDirects: false, builders: null, commits: { value: "builders", source: "built-in" } } };
     agents = [planAgent("coordinator", "claude", { model: own("opus") })];
     askedAgents = [planAgent("coordinator", "codex", { model: { value: "gpt-5", from: "command" }, problems: [{ kind: "no-plugin", from: "command", host: "codex", why: "codex has no Nightshift plugin" }] })];
     start();

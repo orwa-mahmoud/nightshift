@@ -70,11 +70,27 @@ pub fn files(item: &PlanItem) -> Vec<String> {
     out
 }
 
-/// The line that says which files an item touches.
-#[must_use]
-pub fn line(files: &[String]) -> String {
+/// The words of the line that says which files an item touches.
+///
+/// # Errors
+/// One of them is no path in the project; the words say so.
+pub fn words(files: &[String]) -> Result<String, String> {
+    if let Some(wrong) = files.iter().find(|f| !is_path(f)) {
+        return Err(format!(
+            "{wrong:?} is no path in the project: write each file an item touches as src/app.ts or docs/, with commas between them."
+        ));
+    }
     let names: Vec<String> = files.iter().map(|f| format!("`{f}`")).collect();
-    format!("- {TOUCHES}: {}", names.join(", "))
+    Ok(names.join(", "))
+}
+
+/// The paths a person typed, with commas or line ends between them.
+#[must_use]
+pub fn typed(text: &str) -> Vec<String> {
+    text.split([',', '\n'])
+        .map(|path| path.trim().trim_matches('`').to_owned())
+        .filter(|path| !path.is_empty())
+        .collect()
 }
 
 /// The path both name: the same one, or one inside the other's folder.

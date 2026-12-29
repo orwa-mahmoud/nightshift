@@ -190,7 +190,7 @@ const OnePlan = () => {
           <Part shown={view === VIEWS.team}>
             <Section title={t("team.label")}>
               <QueryState isPending={work.isPending} error={work.error} hasData={work.data !== undefined} onRetry={() => void work.refetch()}>
-                {work.data !== undefined && <WhoWorks projectId={projectId} plan={plan.data.plan} work={work.data.work} asked={teamAsk} />}
+                {work.data !== undefined && <WhoWorks projectId={projectId} plan={plan.data.plan} work={work.data.work} asked={teamAsk} onNameFiles={(item) => { pick({ item, part: "touches" }); }} />}
               </QueryState>
             </Section>
             <Section title={t("defaults.label")}>

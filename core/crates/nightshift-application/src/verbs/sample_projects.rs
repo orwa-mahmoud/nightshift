@@ -159,8 +159,8 @@ fn plan(site: &Site, p: &Value) -> Result<(), String> {
                 parts: Parts {
                     what: Some(text(item, "what").to_owned()),
                     verify: Some(text(item, "verify").to_owned()),
-                    evidence: None,
                     commit: Some(text(item, "commit").to_owned()),
+                    ..Parts::default()
                 },
                 place: None,
             });

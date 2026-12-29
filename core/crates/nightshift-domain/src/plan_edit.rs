@@ -15,8 +15,10 @@ use regex::Regex;
 use crate::plan_records::PlanItem;
 use crate::worker_seats::Role;
 use crate::{
-    agent_edit, competition, competition_edit, item_order, line_ends, plan, plan_records, punch,
-    repositories, shift_choices, side_by_side,
+    agent_edit,
+    budget::{self, BudgetError},
+    competition, competition_edit, item_order, line_ends, plan, plan_records, punch, repositories,
+    shift_choices, side_by_side,
 };
 use item_body::{lead_of, rewritten};
 use sections::{gates, section};
@@ -365,6 +367,27 @@ fn applied(text: &str, edit: &Edit) -> Result<String, Refused> {
     }
 }
 
+/// `parts` as the plan's lines hold them: the files it touches each as a path, and a budget that can
+/// be measured.
+fn written_parts(parts: &Parts) -> Result<Parts, Refused> {
+    let touches = parts.touches.as_ref();
+    let budget = parts.budget.as_ref().map(|said| line_ends::one_line(said));
+    if budget
+        .as_ref()
+        .is_some_and(|said| budget::parse(said) == Err(BudgetError::Invalid))
+    {
+        return Err(Refused::Invalid(budget::SHAPE.to_owned()));
+    }
+    Ok(Parts {
+        touches: touches
+            .map(|said| side_by_side::words(&side_by_side::typed(said)))
+            .transpose()
+            .map_err(Refused::Invalid)?,
+        budget,
+        ..parts.clone()
+    })
+}
+
 fn add(
     text: &str,
     id: &str,
@@ -374,7 +397,7 @@ fn add(
 ) -> Result<String, Refused> {
     let title = titled(title, next_number(text)).map_err(Refused::Invalid)?;
     let mut block = format!("\n- [ ] **{title}** <!-- id: {id} -->\n");
-    for line in rewritten(&[], parts) {
+    for line in rewritten(&[], &written_parts(parts)?) {
         block.push_str(&line);
         block.push('\n');
     }
@@ -402,7 +425,10 @@ fn change(text: &str, id: &str, title: Option<&str>, parts: &Parts) -> Result<St
             block[0] = retitled(&block[0], &now, &new, id);
         }
     }
-    block.extend(rewritten(&lines.all[range.start + 1..range.end], parts));
+    block.extend(rewritten(
+        &lines.all[range.start + 1..range.end],
+        &written_parts(parts)?,
+    ));
     lines.all.splice(range, block);
     Ok(lines.text())
 }
@@ -449,13 +475,8 @@ fn with_line(body: &[String], name: &str, line: Option<String>) -> Vec<String> {
 
 fn touches(text: &str, id: &str, files: &[String]) -> Result<String, Refused> {
     with_body(text, id, |body| {
-        if files.iter().any(|f| !side_by_side::is_path(f)) {
-            return Err(Refused::Invalid(
-                "each file an item touches is a path in the project, such as src/app.ts or docs/"
-                    .into(),
-            ));
-        }
-        let line = (!files.is_empty()).then(|| side_by_side::line(files));
+        let words = side_by_side::words(files).map_err(Refused::Invalid)?;
+        let line = (!files.is_empty()).then(|| format!("- {}: {words}", side_by_side::TOUCHES));
         Ok(with_line(body, side_by_side::TOUCHES, line))
     })
 }
@@ -634,6 +655,42 @@ mod tests {
     }
 
     #[test]
+    fn the_files_and_the_budget_of_an_item_are_written_so_they_can_be_read_and_wrong_ones_are_not()
+    {
+        let change = |touches: &str, budget: &str| Edit::Change {
+            id: "la1p".into(),
+            title: None,
+            parts: Parts {
+                touches: Some(touches.to_owned()),
+                budget: Some(budget.to_owned()),
+                ..Parts::default()
+            },
+        };
+        let changed = done(PLAN, &change("src/lamp.rs, docs/", "soft 30m, hard 45m"));
+        let back = plan_records::plan("", &changed, None);
+        assert_eq!(
+            side_by_side::files(&back.items[0]),
+            ["src/lamp.rs", "docs/"]
+        );
+        assert!(budget::parse(&punch::item_budget(&changed, "Light the lamp.")).is_ok());
+        let said = parts(&back.items[0].body);
+        assert_eq!(said.touches.as_deref(), Some("src/lamp.rs, docs/"));
+        assert_eq!(said.budget.as_deref(), Some("soft 30m, hard 45m"));
+        assert_eq!(
+            said.what,
+            parts(&plan_records::plan("", PLAN, None).items[0].body).what
+        );
+        assert_eq!(done(&changed, &change("", "")), PLAN);
+        for (touches, budget) in [("the lamp", ""), ("", "about an hour")] {
+            let refused = apply(PLAN, &change(touches, budget));
+            assert!(
+                matches!(refused, Err(Refused::Invalid(_))),
+                "{touches}{budget}"
+            );
+        }
+    }
+
+    #[test]
     fn a_part_is_written_where_it_belongs_and_the_rest_stays_as_it_was() {
         let changed = done(
             PLAN,
@@ -659,7 +716,7 @@ mod tests {
                 what: Some("- Make it shine\n  all night.".to_owned()),
                 verify: Some("it shines\nfrom the pier".to_owned()),
                 evidence: Some("`lamp.png`".to_owned()),
-                commit: None
+                ..Parts::default()
             }
         );
 

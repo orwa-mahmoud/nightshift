@@ -579,7 +579,11 @@ fn shift_change(site: &Site, there: &[Assignment], a: &Args) -> Result<Change, D
             Some(Some(read))
         }
     };
-    Ok(Change { main, builders })
+    Ok(Change {
+        main,
+        builders,
+        ..Change::default()
+    })
 }
 
 /// The lines of the plan `text` that say who works its shift, then who works every item that names

@@ -56,7 +56,7 @@ describe("who works on what in a plan", () => {
   beforeEach(() => {
     edits = [];
     changes = [];
-    const plan = { key: "notes", name: "Notes", path: null, contract: "", gates: [], roles: NO_ROLES, record: null, ...NOTHING_LACKS, team: { coordinator: { host: "claude", model: "opus", effort: "high" }, builders: { atOnce: 2, seats: [{ count: 2, seat: { host: "codex", model: "gpt-5" } }] }, commits: { value: "builders", source: "built-in" } }, items: [1, 2, 3, 4, 5].map((n) => item(n, `i${String(n)}${"abcde".charAt(n - 1).repeat(2)}`)) };
+    const plan = { key: "notes", name: "Notes", path: null, contract: "", gates: [], roles: NO_ROLES, record: null, ...NOTHING_LACKS, team: { coordinator: { host: "claude", model: "opus", effort: "high" }, onlyDirects: false, builders: { atOnce: 2, seats: [{ count: 2, seat: { host: "codex", model: "gpt-5" } }] }, commits: { value: "builders", source: "built-in" } }, items: [1, 2, 3, 4, 5].map((n) => item(n, `i${String(n)}${"abcde".charAt(n - 1).repeat(2)}`)) };
     stubFetch(({ url, method, body }) => {
       if (url.endsWith("/work")) {
         if (method === "POST") changes.push(body as PlanWorkChange);
@@ -108,6 +108,14 @@ describe("who works on what in a plan", () => {
     await userEvent.click(within(seats).getByRole("combobox", { name: "Add a Builder" }));
     await userEvent.click(await screen.findByRole("option", { name: /opus/ }));
     await waitFor(() => { expect(edits).toEqual([{ op: "agent", at: "any-builder", to: { host: "claude", model: "opus" } }]); });
+  });
+
+  it("has the Coordinator only direct its Builders", async () => {
+    start();
+    await userEvent.click(await screen.findByRole("radio", { name: "Who works" }));
+    await userEvent.click(await screen.findByRole("combobox", { name: "What the Coordinator does" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Only directs" }));
+    await waitFor(() => { expect(edits).toEqual([{ op: "team", onlyDirects: true }]); });
   });
 
   it("asks before switching the Builders off takes the ones it names out of the plan", async () => {

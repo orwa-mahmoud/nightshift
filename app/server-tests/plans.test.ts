@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUTH, ERROR_CODES } from "../contracts/api.js";
 import { CHARACTER_PATHS, type CharacterResponse } from "../contracts/characters.js";
 import { ASK_OWNER_SHIFT, PLAN_LACKS, PLAN_PLACES } from "../contracts/plans.js";
-import type { AskOwnerSettings, Decision, DecisionAnsweredBody, Plan, PlanAgentsResponse, AgentDefaults, AgentDefaultsResponse, RuleSettingsResponse, TemplatesResponse, WorktreeSettings } from "../contracts/plans.js";
+import type { AskOwnerSettings, Decision, DecisionAnsweredBody, Plan, PlanAgentsResponse, PlanEdit, AgentDefaults, AgentDefaultsResponse, RuleSettingsResponse, TemplatesResponse, WorktreeSettings } from "../contracts/plans.js";
 import type { ShiftsResponse } from "../contracts/shifts.js";
 import { SKILL_PATHS } from "../contracts/skills.js";
 import { fakeAgentPath, nsCommand, personEnv, projectIdOf, registerProjects, removeFolder, shut, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
@@ -519,6 +519,33 @@ describe("plans and decisions", () => {
     expect(await save("by looking at the pier")).toEqual(["by reading it twice", "by looking at the pier"]);
     expect(await save("the pier is in place")).toEqual(["by reading it twice", "the pier is in place"]);
     expect(await readList(folder)).toBe(ALPHA.replace("- Verify: stays", "- Verify by reading it twice").replace("- Verify: the move", "- Verify the move.\n  - Verify: the pier is in place"));
+  });
+
+  it("keeps the files and the budget of an item and what the Coordinator does, shows ones written by hand, and refuses what cannot be read", async () => {
+    const path = `/api/projects/${projectId}/plans/alpha`;
+    const read = async () => ((await (await call("GET", path)).json()) as { plan: Plan }).plan;
+    const edit = (body: PlanEdit) => call("POST", `${path}/edits`, body);
+    const held = async () => {
+      const { items, team } = await read();
+      const item = items.find((each) => each.id === "aa11");
+      return [item?.touches, item?.budget, team.onlyDirects];
+    };
+    expect(await held()).toEqual([null, null, false]);
+    expect((await edit({ op: "change", item: "aa11", touches: "src/lamp.ts, docs/", budget: "soft 30m, hard 45m" })).status).toBe(200);
+    expect((await edit({ op: "team", onlyDirects: true })).status).toBe(200);
+    expect(await held()).toEqual(["src/lamp.ts, docs/", "soft 30m, hard 45m", true]);
+    const list = join(project, ".nightshift/plans/alpha");
+    const written = await readList(list);
+    expect(written).toContain("- Touches: `src/lamp.ts`, `docs/`");
+    expect(written).toContain("- Budget: soft 30m, hard 45m");
+    expect(written).toContain("- Coordinator: directs only");
+    for (const wrong of [{ touches: "the lamp" }, { budget: "about an hour" }]) {
+      expect((await edit({ op: "change", item: "aa11", ...wrong })).status).toBe(409);
+    }
+    expect(await held()).toEqual(["src/lamp.ts, docs/", "soft 30m, hard 45m", true]);
+    expect((await edit({ op: "change", item: "aa11", touches: "", budget: "" })).status).toBe(200);
+    expect((await edit({ op: "team", onlyDirects: false })).status).toBe(200);
+    expect(await held()).toEqual([null, null, false]);
   });
 
   it("offers the parts the plan item template in use lists, and the owner's own template replaces the shipped one", async () => {

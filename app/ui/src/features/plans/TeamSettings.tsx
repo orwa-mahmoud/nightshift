@@ -20,6 +20,8 @@ import { Count, SettingRow } from "./SettingRow";
 import { TEAM_PARTS, type TeamAsk, type TeamPart } from "./team-parts";
 
 const [FROM_PLAN, , BUILT_IN] = SHIFT_CHOICE_SOURCES;
+/** What the Coordinator does beside its Builders. */
+const DIRECTS = { both: "both", only: "only" } as const;
 const HELP = { none: "none", some: "some" } as const;
 /** What a plan starts at when it first asks for Builders. */
 const FIRST_BUILDERS = 2;
@@ -41,6 +43,7 @@ export const TeamSettings = ({ asked }: Readonly<{ /** The part a click elsewher
   const atOnce = useActionClick(PLAN_ACTIONS.atOnce);
   const counting = useActionClick(PLAN_ACTIONS.agent);
   const committing = useActionClick(PLAN_ACTIONS.commits);
+  const directing = useActionClick(PLAN_ACTIONS.team);
   const { write, pending, problem } = useLine(projectId, plan);
   const { list, askFocus } = useListFocus(pending);
   const clearBuilders = useClearButton({ "aria-label": t("team.builders.label") });
@@ -68,7 +71,7 @@ export const TeamSettings = ({ asked }: Readonly<{ /** The part a click elsewher
     const named = numbered(seats.map(({ seat }) => seat)).flatMap(({ said, entry }) => (said === null ? [] : [{ line: { place: PLAN_PLACES.anyBuilder, entry }, said }]));
     askFirst(named, () => { setAtOnce(picked === HELP.none ? 0 : null); });
   };
-  const { commits } = plan.team;
+  const { commits, onlyDirects } = plan.team;
   // Whose commits they are is a question only once there are Builders, or someone answered it.
   const commitsMatter = (builders !== null && builders.atOnce > 0) || commits.source !== BUILT_IN;
   const buildersSay = () => {
@@ -76,7 +79,7 @@ export const TeamSettings = ({ asked }: Readonly<{ /** The part a click elsewher
     return builders.atOnce === 0 ? t("team.builders.says.none") : t("team.builders.says.some", { number: builders.atOnce });
   };
   const busy = atOnce.pending || counting.pending || pending;
-  const failed = atOnce.problem ?? counting.problem ?? committing.problem ?? problem;
+  const failed = atOnce.problem ?? counting.problem ?? committing.problem ?? directing.problem ?? problem;
   return (
     <Stack gap="md" ref={root} data-testid="team-settings">
       <Stack gap={4} tabIndex={-1} data-part={TEAM_PARTS.coordinator}>
@@ -123,6 +126,11 @@ export const TeamSettings = ({ asked }: Readonly<{ /** The part a click elsewher
           <AddAgent label={t("team.models.add")} choices={choices.builder} disabled={busy} onAdd={(seat) => { write({ place: PLAN_PLACES.anyBuilder, entry: seats.length + 1 }, seat); }} />
           <Text size="xs" c="dimmed">{seats.length === 0 ? t("team.models.any") : t("team.models.named")}</Text>
         </Stack>
+      )}
+      {((builders !== null && builders.atOnce > 0) || onlyDirects) && (
+        <SettingRow label={t("team.directs.label")} choice={{ value: onlyDirects, source: onlyDirects ? FROM_PLAN : BUILT_IN }} says={t(`team.directs.says.${onlyDirects ? "only" : "both"}`)}>
+          <Select aria-label={t("team.directs.label")} size="xs" w={280} data={Object.values(DIRECTS).map((way) => ({ value: way, label: t(`team.directs.${way}`) }))} value={onlyDirects ? DIRECTS.only : DIRECTS.both} onChange={(way) => { directing.send({ projectId, planKey: plan.key, onlyDirects: way === DIRECTS.only }); }} allowDeselect={false} disabled={directing.pending} />
+        </SettingRow>
       )}
       {commitsMatter && <SettingRow label={t("team.commits.label")} choice={commits} says={t(`team.commits.says.${commits.value}`)}>
         <Select aria-label={t("team.commits.label")} size="xs" w={280} data={Object.values(COMMIT_POLICIES).map((who) => ({ value: who, label: t(`team.commits.${who}`) }))} value={commits.value} onChange={(value) => { const who = Object.values(COMMIT_POLICIES).find((each) => each === value); if (who !== undefined) committing.send({ projectId, planKey: plan.key, commits: who }); }} allowDeselect={false} disabled={committing.pending} />

@@ -6,17 +6,20 @@ use regex::Regex;
 
 use super::sections::section_text;
 use super::INDENT;
+use crate::budget;
 use crate::competition;
 use crate::done_criteria;
 use crate::draft::Draft;
 use crate::punch::FENCES;
+use crate::side_by_side;
 use crate::worker_seats::Role;
 
-/// A line of an item that says how it is checked, what shows it, or how it is committed, by its
-/// name and a colon.
+/// A line of an item that says how it is checked, what shows it, how it is committed, which files it
+/// touches or how much it may use, by its name and a colon. The last two are read as they are
+/// written, capital letter included.
 static FIELD: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"(?i)^[-*] (?:\*\*)?(?:(Verify|Verification|How to verify)|(Evidence)|(Commit))(?:\*\*)?:(?:\*\*)?[ \t]*(.*)$",
+        r"(?i)^[-*] (?:\*\*)?(?:(Verify|Verification|How to verify)|(Evidence)|(Commit)|(?-i:(Touches))|(?-i:(Budget)))(?:\*\*)?:(?:\*\*)?[ \t]*(.*)$",
     )
     .expect("compiles")
 });
@@ -67,14 +70,16 @@ const PARTS_HEADING: &str = "Parts";
 pub(super) static LIST_ONLY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[ \t]*[-*] `[^`]+`[ \t]*$").expect("compiles"));
 
-/// The parts of an item a person writes: what to build, how it is checked, what shows it and how
-/// it is committed. As a change, a part left out stays and an empty one is taken off.
+/// The parts of an item a person writes: what to build, how it is checked, what shows it, how it is
+/// committed, the files it touches and how much it may use. As a change, a part left out stays and an empty one is taken off.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Parts {
     pub what: Option<String>,
     pub verify: Option<String>,
     pub evidence: Option<String>,
     pub commit: Option<String>,
+    pub touches: Option<String>,
+    pub budget: Option<String>,
 }
 
 impl Parts {
@@ -83,6 +88,8 @@ impl Parts {
             Field::Verify => self.verify.as_ref(),
             Field::Evidence => self.evidence.as_ref(),
             Field::Commit => self.commit.as_ref(),
+            Field::Touches => self.touches.as_ref(),
+            Field::Budget => self.budget.as_ref(),
         }
     }
 }
@@ -92,16 +99,26 @@ pub(super) enum Field {
     Verify,
     Evidence,
     Commit,
+    Touches,
+    Budget,
 }
 
 impl Field {
-    const ALL: [Self; 3] = [Self::Verify, Self::Evidence, Self::Commit];
+    const ALL: [Self; 5] = [
+        Self::Verify,
+        Self::Evidence,
+        Self::Commit,
+        Self::Touches,
+        Self::Budget,
+    ];
 
     fn word(self) -> &'static str {
         match self {
             Self::Verify => "Verify",
             Self::Evidence => "Evidence",
             Self::Commit => "Commit",
+            Self::Touches => side_by_side::TOUCHES,
+            Self::Budget => budget::LINE_NAME,
         }
     }
 
@@ -111,6 +128,8 @@ impl Field {
             Self::Verify => "verify",
             Self::Evidence => "evidence",
             Self::Commit => "commit",
+            Self::Touches => "touches",
+            Self::Budget => "budget",
         }
     }
 }
@@ -181,13 +200,13 @@ fn field_on(line: &str) -> Option<(Field, String)> {
         .into_iter()
         .zip(1..)
         .find_map(|(field, group)| c.get(group).map(|_| field))?;
-    Some((field, c[4].to_owned()))
+    Some((field, c[6].to_owned()))
 }
 
 /// The parts of an item a form writes on lines of their own that the plan item `template` lists
 /// under its `Parts` heading, in its order, by the keys of [`Parts`]: `verify`, `evidence`,
-/// `commit`. A part named as an item writes its line (`Verify`, `Verification`, `How to verify`,
-/// `Evidence`, `Commit`) counts; title, what to build and any other part do not.
+/// `commit`, `touches`, `budget`. A part named as an item writes its line (`Verify`, `Verification`,
+/// `How to verify`, `Evidence`, `Commit`, `Touches`, `Budget`) counts; title, what to build and any other part do not.
 #[must_use]
 pub fn template_fields(template: &str) -> Vec<&'static str> {
     let mut out = Vec::new();
@@ -359,6 +378,9 @@ pub fn parts(body: &[String]) -> Parts {
         verify: said_of(&all, Field::Verify),
         evidence: said_of(&all, Field::Evidence),
         commit: said_of(&all, Field::Commit),
+        // A person reads and types paths; the marks around them are the plan's.
+        touches: said_of(&all, Field::Touches).map(|said| said.replace('`', "")),
+        budget: said_of(&all, Field::Budget),
     }
 }
 
@@ -407,7 +429,9 @@ fn names_who_works(bullet: &Bullet) -> bool {
 /// item's template adds.
 fn sectioned(bullet: &Bullet, own: &[String]) -> (Part, String) {
     match bullet.kind {
-        Kind::Kept => (Part::Setup, bullet.lines.join("\n")),
+        Kind::Kept | Kind::Field(Field::Touches | Field::Budget) => {
+            (Part::Setup, bullet.lines.join("\n"))
+        }
         Kind::Field(Field::Verify) => (Part::Verify, said(bullet)),
         Kind::Field(Field::Evidence) => (Part::Evidence, said(bullet)),
         Kind::Field(Field::Commit) => (Part::Commit, said(bullet)),

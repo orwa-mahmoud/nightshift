@@ -4,6 +4,9 @@
 use crate::punch::{self, ItemState};
 use crate::words::is_space;
 
+/// An item's own line that says how much it may use.
+pub const LINE_NAME: &str = "Budget";
+
 /// One limit: seconds of working time and tokens, either unset.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Limit {
@@ -17,6 +20,10 @@ pub struct Budget {
     pub soft: Limit,
     pub hard: Limit,
 }
+
+/// What a budget has to look like, for who wrote one that does not parse.
+pub const SHAPE: &str =
+    "A budget is written as \"soft 30m, hard 45m\", with tokens as \"hard 45m / 2M tokens\".";
 
 /// Why a budget did not parse.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

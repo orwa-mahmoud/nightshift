@@ -25,18 +25,22 @@ const fieldsOf = (item: PlanItem | null): ItemWords => ({
   verify: item?.verify ?? "",
   evidence: item?.evidence ?? "",
   commit: item?.commit ?? "",
+  touches: item?.touches ?? "",
+  budget: item?.budget ?? "",
 });
 
-const ROWS: Readonly<Record<ItemPart, number>> = { what: 4, verify: 2, evidence: 1, commit: 1 };
+const ROWS: Readonly<Record<ItemPart, number>> = { what: 4, verify: 2, evidence: 1, commit: 1, touches: 1, budget: 1 };
 
 /**
  * The parts the form offers: what to build, then each part the plan item template in use lists, in
- * its order, then any other part the item already holds or a click asked to open.
+ * its order, then any other part the item already holds or a click asked to open. The files it touches
+ * and its budget are always there, since they decide how the shift works and not what the item says.
  */
+const ALWAYS: readonly ItemField[] = ["touches", "budget"];
 const offered = (template: readonly ItemField[], held: ItemWords, focus: ItemPart | "title"): readonly ItemPart[] => [
   "what",
   ...template,
-  ...ITEM_FIELDS.filter((part) => !template.includes(part) && (held[part] !== "" || focus === part)),
+  ...ITEM_FIELDS.filter((part) => !template.includes(part) && (held[part] !== "" || focus === part || ALWAYS.includes(part))),
 ];
 
 /**

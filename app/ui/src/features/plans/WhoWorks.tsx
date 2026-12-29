@@ -36,9 +36,11 @@ const useOrderLines = (order: PlanOrder): readonly OrderLine[] => {
   ];
 };
 
-const Order = ({ order }: Readonly<{ order: PlanOrder }>) => {
+const Order = ({ order, onNameFiles }: Readonly<{ order: PlanOrder; onNameFiles: (item: number) => void }>) => {
+  const { t } = useTranslation(NAMESPACES.plans);
   const format = useFormat();
   const lines = useOrderLines(order);
+  const [firstUnclear] = order.unclear;
   if (lines.length === 0) return null;
   return (
     <Stack gap="xs" data-testid="plan-order">
@@ -55,6 +57,11 @@ const Order = ({ order }: Readonly<{ order: PlanOrder }>) => {
           </Text>
         </Group>
       ))}
+      {firstUnclear !== undefined && (
+        <Button size="compact-xs" variant="subtle" style={{ alignSelf: "flex-start" }} onClick={() => { onNameFiles(firstUnclear); }}>
+          {t("order.unclear.name", { item: firstUnclear })}
+        </Button>
+      )}
     </Stack>
   );
 };
@@ -84,7 +91,7 @@ const History = ({ projectId, history }: Readonly<{ projectId: string; history: 
  * Who works on what: the Coordinator and its Builders, what can run at the same time and why, and an
  * agent's suggestion of a model for each item. Nothing suggested reaches the plan until it is taken.
  */
-export const WhoWorks = ({ projectId, plan, work, asked }: Readonly<{ projectId: string; plan: Plan; work: PlanWork; /** The part of the team a click elsewhere asked to see. */ asked: TeamAsk | null }>) => {
+export const WhoWorks = ({ projectId, plan, work, asked, onNameFiles }: Readonly<{ projectId: string; plan: Plan; work: PlanWork; /** The part of the team a click elsewhere asked to see. */ asked: TeamAsk | null; /** Opens an item where the files it touches are written. */ onNameFiles: (item: number) => void }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { start, failure } = useProjectSession(projectId, SESSION_PURPOSES.plan, t("suggest.needsAgent"), { plugin: false });
   const taking = useActionClick(PLAN_ACTIONS.accept);
@@ -96,7 +103,7 @@ export const WhoWorks = ({ projectId, plan, work, asked }: Readonly<{ projectId:
   return (
     <Stack gap="lg" data-testid="who-works">
       <TeamSettings asked={asked} />
-      <Order order={work.order} />
+      <Order order={work.order} onNameFiles={onNameFiles} />
       <History projectId={projectId} history={work.history} />
       <Group gap="xs">
         <Button size="xs" variant="light" leftSection={<IconSparkles size={14} />} loading={start.isPending} disabled={isEmpty} onClick={() => { start.mutate(t("suggest.message", { name: plan.name, key: plan.key })); }}>

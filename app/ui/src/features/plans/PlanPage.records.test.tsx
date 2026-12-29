@@ -261,7 +261,7 @@ describe("a plan's view", () => {
 
   it("starts on the plan's own Coordinator with its effort, which the window shows by name", async () => {
     items = MIXED;
-    team = { coordinator: { host: "codex", connection: "", model: "gpt-5", effort: "high" }, builders: null, commits: { value: "builders", source: "built-in" } };
+    team = { coordinator: { host: "codex", connection: "", model: "gpt-5", effort: "high" }, onlyDirects: false, builders: null, commits: { value: "builders", source: "built-in" } };
     start();
     await screen.findAllByTestId("plan-item");
     await userEvent.click(screen.getByRole("button", { name: "Start this plan" }));

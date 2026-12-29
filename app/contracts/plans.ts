@@ -96,6 +96,10 @@ export interface PlanItem {
   readonly verify: string | null;
   readonly evidence: string | null;
   readonly commit: string | null;
+  /** The files it touches, as paths with commas between them. */
+  readonly touches: string | null;
+  /** The most it may use, in the words of its line. */
+  readonly budget: string | null;
   /** What the item is at; a change names the one it was read at. */
   readonly revision: string;
   readonly state: ItemState;
@@ -194,6 +198,8 @@ export interface PlanBuilders {
 /** Who works a plan's shift, as the plan's own lines say it; null where they do not. */
 export interface PlanTeam {
   readonly coordinator: Assignment | null;
+  /** Whether the Coordinator only directs its Builders, and builds nothing itself. */
+  readonly onlyDirects: boolean;
   readonly builders: PlanBuilders | null;
   /** Who makes the commits on a Builder's branch. */
   readonly commits: ShiftChoice<CommitPolicy>;
@@ -399,7 +405,7 @@ export interface PlanLack {
 }
 
 /** The parts of an item a line of its own holds, as the item form writes them. */
-export const ITEM_FIELDS = ["verify", "evidence", "commit"] as const;
+export const ITEM_FIELDS = ["verify", "evidence", "commit", "touches", "budget"] as const;
 export type ItemField = (typeof ITEM_FIELDS)[number];
 
 /** An item's parts as an edit writes them: one left out stays, an empty one is taken off. */
@@ -409,6 +415,10 @@ export interface PlanItemParts {
   readonly verify?: string;
   readonly evidence?: string;
   readonly commit?: string;
+  /** The files it touches, as paths with commas between them. */
+  readonly touches?: string;
+  /** The most it may use, as `soft 30m, hard 45m / 2M tokens`. */
+  readonly budget?: string;
 }
 
 /** An item by its id, or by its place in the list while it has none. */
@@ -429,7 +439,7 @@ export type PlanEdit =
   | { readonly op: "commits"; readonly commits: CommitPolicy | null }
   /** How many Builders may work at once, the named ones as they are; 0 is none of them, and null leaves it to the contract. */
   | { readonly op: "at-once"; readonly atOnce: number | null }
-  | { readonly op: "team"; readonly coordinator?: Assignment | null; readonly builders?: PlanBuilders | null }
+  | { readonly op: "team"; readonly coordinator?: Assignment | null; readonly onlyDirects?: boolean; readonly builders?: PlanBuilders | null }
   /** Who builds, reviews and takes over every item that names nobody; a role left out stays, null takes it off. */
   | ({ readonly op: "roles" } & Partial<ItemAssignment>)
   /** None for every repository the project works in. */

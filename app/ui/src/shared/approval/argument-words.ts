@@ -184,7 +184,7 @@ const useSharedWordings = ({ plainly, character, seat, agent }: ValueWords): Wor
     coordinator: { says: agent },
     builder: { says: agent },
     review: { says: (value) => text((said) => (said === REVIEW_CHOICES.none ? agent(said) : format.names(said.split(";").map((entry) => seat(entry.trim())))))(value) ?? (Array.isArray(value) ? agents(value) : agent(value)) },
-    reviewing: { says: oneOf(Object.values(AGREEMENTS), (way) => tPlans(`reviewers.agree.${way}.name`)) },
+    reviewing: { label: tPlans("reviewers.agree.label"), says: oneOf(Object.values(AGREEMENTS), (way) => tPlans(`reviewers.agree.${way}.name`)) },
     reviewRounds: { label: tPlans("reviewers.limits.label"), says: (value) => (isRecord(value) ? limitWords({ soft: null, hard: null, ...value }) : null) },
     reviewMessage: { label: tPlans("reviewers.limits.message") },
     fallback: { says: (value) => text((list) => format.names(list.split(";").map((entry) => seat(entry.trim()))))(value) ?? agents(value) },
@@ -251,9 +251,13 @@ const usePlanWordings = ({ plainly, agent }: ValueWords): Readonly<Record<string
   const place: Wording = { label: t("facts.place"), says: fromOne };
   const moved = oneOf(DRAFT_MOVES, (move) => tDrafts(`actions.${move}`));
   const closed = oneOf(Object.values(ITEM_CLOSINGS), (closing) => tShifts(`closings.${closing}`));
+  const itemUse: Wordings = { touches: { label: tPlans("edit.touches") }, budget: { label: tPlans("edit.budget") } };
   return {
     "agents.set": { role: { says: oneOf(Object.values(SEAT_ROLES), (role) => tPlans(`defaults.${role}`)) } },
     "plan.create": { contract: { label: tPlans("new.choose.contract") }, itemTemplate: { label: tPlans("new.choose.items") }, profile: { label: tPlans("new.choose.profile") }, skills: { label: tCharacters("fields.skills"), says: each((value) => (isRecord(value) ? plainly(value.key) : plainly(value)), ", ") } },
+    "plan.add-item": itemUse,
+    "plan.change-item": itemUse,
+    "plan.set-team": { onlyDirects: { label: tPlans("team.directs.label"), says: (value) => tPlans(`team.directs.${value === true ? "only" : "both"}`) } },
     "plan.start": { settings: { label: tPlans("start.settings") } },
     "plan.set-shift": { commit: { label: tPlans("shift.commit.label") }, push: { label: tPlans("shift.push.label") } },
     "plan.set-agent": {

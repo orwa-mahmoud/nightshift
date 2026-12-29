@@ -50,6 +50,7 @@ export const TeamActions = () => {
 
   usePlanEdit(PLAN_ACTIONS.team, ACTION_KINDS.write, "Set who works a waiting plan's shift: its Coordinator, how many Builders may work at once, and who the Builders are. One left out stays, and null takes it off the plan. Only as the person asked; say it back in a line.", {
     coordinator: ASSIGNMENT_SCHEMA,
+    onlyDirects: { type: "boolean", description: "true: the Coordinator only directs its Builders and builds nothing itself. false: it works items too, beside them." },
     builders: {
       type: ["object", "null"],
       properties: {
@@ -65,6 +66,7 @@ export const TeamActions = () => {
     const entries = await Promise.all(seats.map(async (each) => ({ count: Number(each.count), seat: await assignmentGiven(each.seat, null, placed) })));
     return {
       op: "team",
+      ...(args.onlyDirects === undefined ? {} : { onlyDirects: args.onlyDirects === true }),
       ...(args.coordinator === undefined ? {} : { coordinator: await assignmentGiven(args.coordinator, team?.coordinator ?? null, placed) }),
       ...(args.builders === undefined ? {} : { builders: isRecord(args.builders) ? { atOnce: Number(args.builders.atOnce), seats: entries.flatMap(({ count, seat }) => (seat === null ? [] : [{ count, seat }])) } : null }),
     };

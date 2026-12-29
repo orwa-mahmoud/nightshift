@@ -3,6 +3,7 @@
 
 use std::fmt;
 
+use crate::budget;
 use crate::line_ends::bare;
 use crate::words::is_space;
 use sha2::{Digest, Sha256};
@@ -686,7 +687,7 @@ pub fn item_id_for(text: &str, label: &str) -> String {
 /// The budget an item states for itself on an indented `- Budget:` line, or empty.
 #[must_use]
 pub fn item_budget(text: &str, label: &str) -> String {
-    item_field(text, label, "Budget")
+    item_field(text, label, budget::LINE_NAME)
 }
 
 /// What opens and closes a code block.
