@@ -1,9 +1,9 @@
 import { useHostName } from "@shared/agents/use-host-name";
 import { useListColumns } from "@shared/table/list-columns";
 import type { ColumnInput } from "@adapttable/mantine";
-import { LAYOUT, NAMESPACES } from "@core/constants";
+import { NAMESPACES } from "@core/constants";
 import { Anchor, Group, Stack, Text } from "@mantine/core";
-import { useMediaQuery } from "@mantine/hooks";
+import { usePhone } from "@shared/hooks/use-phone";
 import { Figure, Figures } from "@shared/computer-use/Figure";
 import { useFormat } from "@shared/format";
 import { CatalogTable } from "@shared/table/CatalogTable";
@@ -62,7 +62,7 @@ const shareCell = (longest: number) => (entry: UsageEntry): ReactNode => <Share 
 export const UsageBoard = ({ tableId, title, unnamed, entries, footer }: Readonly<{ tableId: string; title: string; unnamed: string; entries: readonly UsageEntry[]; footer?: ReactNode }>) => {
   const { t } = useTranslation(NAMESPACES.usage);
   const format = useFormat();
-  const phone = useMediaQuery(`(max-width: ${String(LAYOUT.phoneMaxWidth)}px)`);
+  const phone = usePhone();
   const longest = Math.max(1, ...entries.map((entry) => entry.totals.workingSeconds ?? 0));
   const say = useMemo(() => {
     const count = (value: number | null) => (value === null ? t("notRecorded") : format.compact(value));

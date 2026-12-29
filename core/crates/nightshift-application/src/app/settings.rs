@@ -20,6 +20,8 @@ const ATTACHMENTS: &str = "attachments";
 const CHARACTERS: &str = "characters";
 /// How the app's conversations use the machine and an agent's context.
 const CHAT: &str = "chat";
+/// Where each of the chat panels stands.
+const CHAT_PANELS: &str = "chatPanels";
 /// How full a conversation is when its ring turns amber, then red.
 const CONTEXT_THRESHOLDS: &str = "contextThresholds";
 /// The voice settings' field, and the parts of it kept entry by entry.
@@ -60,6 +62,7 @@ pub fn defaults() -> Value {
             "block": value("DEFAULT_ASSISTANT_PLACE", "block"),
             "blockOffset": number_in("DEFAULT_ASSISTANT_PLACE", "blockOffset"),
         },
+        CHAT_PANELS: {},
         "colors": { "primary": value("DEFAULT_COLORS", "primary"), "secondary": value("DEFAULT_COLORS", "secondary") },
         "textScale": number_in("TEXT_SCALE", "default"),
         "corners": value("CORNERS", "standard"),
@@ -132,6 +135,37 @@ fn place(v: &Value) -> Option<Value> {
     (p.len() == 4 && one_of("INLINE_EDGES", p.get("inline")?) && one_of("BLOCK_EDGES", p.get("block")?)).then(|| {
         json!({ "inline": p["inline"], "inlineOffset": inline_offset, "block": p["block"], "blockOffset": block_offset })
     })
+}
+
+/// Where a chat panel stands and how large it is.
+fn panel_place(v: &Value) -> Option<Value> {
+    let mut spot = v.as_object()?.clone();
+    let size = |side: &str, least: &str| {
+        let max = number("ASSISTANT_OFFSET_MAX");
+        whole(v.get(side)?, number_in("CHAT_PANEL_SIZE", least), max)
+    };
+    let (width, height) = (size("width", "minWidth")?, size("height", "minHeight")?);
+    spot.remove("width");
+    spot.remove("height");
+    let mut kept = place(&Value::Object(spot))?;
+    kept["width"] = json!(width);
+    kept["height"] = json!(height);
+    Some(kept)
+}
+
+/// The places of the chat panels, by the panel's number from 1.
+fn panel_places(v: &Value) -> Option<Value> {
+    v.as_object()?
+        .iter()
+        .map(|(panel, v)| {
+            let number_of: u64 = panel.parse().ok()?;
+            ((1..=number("CHAT_PANELS_MAX")).contains(&number_of)
+                && number_of.to_string() == *panel)
+                .then_some(())?;
+            Some((panel.clone(), panel_place(v)?))
+        })
+        .collect::<Option<Map<String, Value>>>()
+        .map(Value::Object)
 }
 
 fn speech_language(v: &Value) -> bool {
@@ -259,6 +293,7 @@ fn field(key: &str, v: &Value) -> Result<Value, Invalid> {
             matches!(k, "primary" | "secondary") && accent(f)
         }),
         "assistantPlace" => place(v).ok_or_else(fail),
+        CHAT_PANELS => panel_places(v).ok_or_else(fail),
         VOICE => voice(v),
         ATTACHMENTS => nested(ATTACHMENTS, v, |k, f| {
             k == "maxBytes" && (f.is_null() || whole(f, 1, u64::MAX).is_some())
@@ -337,7 +372,8 @@ pub fn apply(current: &Value, patch: &Map<String, Value>) -> Value {
             (VOICE, Some(Value::Object(kept))) => apply_voice(kept, v),
             (MODELS, Some(Value::Object(kept))) => apply_models(kept, v),
             (
-                "dock" | "colors" | CONTEXT_THRESHOLDS | ATTACHMENTS | CHARACTERS | CHAT,
+                "dock" | "colors" | CHAT_PANELS | CONTEXT_THRESHOLDS | ATTACHMENTS | CHARACTERS
+                | CHAT,
                 Some(Value::Object(kept)),
             ) => {
                 for (k, part) in v.as_object().into_iter().flatten() {
@@ -794,6 +830,15 @@ mod tests {
         assert!(parse_patch(&json!({ "language": "zh-TW" })).is_ok());
         assert!(parse_patch(&json!({ "language": "../x" })).is_err());
         assert!(parse_patch(&json!({ "assistantPlace": { "inline": "start", "inlineOffset": 4001, "block": "top", "blockOffset": 0 } })).is_err());
+        let panels = |panel: &str, width: u64| {
+            parse_patch(
+                &json!({ "chatPanels": { panel: { "inline": "end", "inlineOffset": 20, "block": "top", "blockOffset": 8, "width": width, "height": 500 } } }),
+            )
+        };
+        assert!(panels("2", 420).is_ok());
+        for (panel, width) in [("0", 420), ("13", 420), ("02", 420), ("2", 100)] {
+            assert!(panels(panel, width).is_err(), "{panel} {width}");
+        }
         assert_eq!(
             parse_patch(&json!({ "wallpaper": 1 })).unwrap_err().field,
             "wallpaper"
@@ -809,6 +854,17 @@ mod tests {
         assert_eq!(
             next["dock"],
             json!({ "side": "right", "visibility": "shown" })
+        );
+        let place = |inset: u64| json!({ "inline": "end", "inlineOffset": inset, "block": "top", "blockOffset": 8, "width": 420, "height": 500 });
+        let placed = ["1", "2"].iter().fold(defaults(), |now, panel| {
+            apply(
+                &now,
+                &parse_patch(&json!({ "chatPanels": { *panel: place(20) } })).unwrap(),
+            )
+        });
+        assert_eq!(
+            placed["chatPanels"],
+            json!({ "1": place(20), "2": place(20) })
         );
         let next = apply(
             &defaults(),

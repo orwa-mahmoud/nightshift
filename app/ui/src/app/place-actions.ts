@@ -1,8 +1,17 @@
 import { ACTION_KINDS } from "@contracts/catalog";
-import { ASSISTANT_OFFSET_MAX, BLOCK_EDGES, DOCK_SIDES, DOCK_VISIBILITY, INLINE_EDGES, isAssistantPlace, type SettingsPatch } from "@contracts/settings";
+import { ASSISTANT_OFFSET_MAX, BLOCK_EDGES, CHAT_PANEL_SIZE, CHAT_PANELS_MAX, type ChatPanelPlace, DOCK_SIDES, DOCK_VISIBILITY, INLINE_EDGES, isAssistantPlace, type SettingsPatch } from "@contracts/settings";
 import { useAction } from "@shared/catalog/context";
 
-/** Where the app's own parts stand: the dock's edge and how it shows, and the assistant's button. */
+/** The arguments that say where something floats, measured from the window's nearer edges. */
+const FLOATS = {
+  inline: { type: "string", enum: Object.values(INLINE_EDGES), description: "The side to measure from: start or end, in the reading direction." },
+  inlineOffset: { type: "number", minimum: 0, maximum: ASSISTANT_OFFSET_MAX, description: "Pixels from that side." },
+  block: { type: "string", enum: Object.values(BLOCK_EDGES), description: "The edge to measure from: top or bottom." },
+  blockOffset: { type: "number", minimum: 0, maximum: ASSISTANT_OFFSET_MAX, description: "Pixels from that edge." },
+} as const;
+const FLOATS_REQUIRED = ["inline", "inlineOffset", "block", "blockOffset"] as const;
+
+/** Where the app's own parts stand: the dock's edge and how it shows, the assistant's button and the chat panels. */
 export const usePlaceActions = (save: (patch: SettingsPatch) => Promise<unknown>): void => {
   useAction(
     () => ({
@@ -52,13 +61,8 @@ export const usePlaceActions = (save: (patch: SettingsPatch) => Promise<unknown>
           "Move the assistant's button: how far, in pixels, from the start or end side of the window, and from its top or bottom. Its panel opens beside it.",
         arguments: {
           type: "object",
-          properties: {
-            inline: { type: "string", enum: Object.values(INLINE_EDGES), description: "The side to measure from: start or end, in the reading direction." },
-            inlineOffset: { type: "number", minimum: 0, maximum: ASSISTANT_OFFSET_MAX, description: "Pixels from that side." },
-            block: { type: "string", enum: Object.values(BLOCK_EDGES), description: "The edge to measure from: top or bottom." },
-            blockOffset: { type: "number", minimum: 0, maximum: ASSISTANT_OFFSET_MAX, description: "Pixels from that edge." },
-          },
-          required: ["inline", "inlineOffset", "block", "blockOffset"],
+          properties: FLOATS,
+          required: FLOATS_REQUIRED,
           additionalProperties: false,
         },
       },
@@ -66,6 +70,29 @@ export const usePlaceActions = (save: (patch: SettingsPatch) => Promise<unknown>
         if (!isAssistantPlace(args)) throw new Error("the place needs whole pixel offsets and a start or end side and a top or bottom edge");
         return save({ assistantPlace: args });
       },
+    }),
+    [save],
+  );
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: "chat.place",
+        kind: ACTION_KINDS.preference,
+        description: "Move a chat panel and set its size. Each of the panels that open next to each other keeps a place and a size of its own.",
+        arguments: {
+          type: "object",
+          properties: {
+            panel: { type: "number", minimum: 1, maximum: CHAT_PANELS_MAX, description: "Which panel: 1 for the first, 2 for the one opened beside it, and so on." },
+            ...FLOATS,
+            width: { type: "number", minimum: CHAT_PANEL_SIZE.minWidth, maximum: ASSISTANT_OFFSET_MAX, description: "Its width in pixels." },
+            height: { type: "number", minimum: CHAT_PANEL_SIZE.minHeight, maximum: ASSISTANT_OFFSET_MAX, description: "Its height in pixels." },
+          },
+          required: ["panel", ...FLOATS_REQUIRED, "width", "height"],
+          additionalProperties: false,
+        },
+      },
+      run: async ({ panel, ...place }) => save({ chatPanels: { [String(panel)]: place as unknown as ChatPanelPlace } }),
     }),
     [save],
   );

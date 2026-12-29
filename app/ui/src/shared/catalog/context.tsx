@@ -13,10 +13,15 @@ export const useCatalog = (): ActionCatalog => {
   return catalog;
 };
 
-/** Registers an action while the component that owns it is on screen. */
+/** Whether what is under it offers its actions. Of several alike on screen at once, such as chats, one does. */
+const OffersContext = createContext(true);
+export const OffersActions = OffersContext.Provider;
+
+/** Registers an action while the component that owns it is on screen, and is the one of its kind that offers it. */
 export const useAction = (definition: () => ActionDefinition, deps: DependencyList): void => {
   const catalog = useCatalog();
-  useEffect(() => catalog.register(definition()), [catalog, ...deps]);
+  const isOffered = useContext(OffersContext);
+  useEffect(() => (isOffered ? catalog.register(definition()) : undefined), [catalog, isOffered, ...deps]);
 };
 
 /** The calls waiting for the person's answer, kept current. */

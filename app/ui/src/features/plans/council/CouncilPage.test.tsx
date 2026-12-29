@@ -58,7 +58,8 @@ let refusal: Response | null;
 /** Shows which conversation the chat panel was asked to open. */
 const PanelProbe = () => {
   const panel = useChatPanel();
-  return <p data-testid="panel">{panel.opened ? `${panel.target.purpose}:${panel.target.sessionId ?? ""}:${panel.target.projectId ?? ""}` : "closed"}</p>;
+  const front = panel.chats.at(-1);
+  return <p data-testid="panel">{panel.opened && front !== undefined ? `${front.purpose}:${front.sessionId ?? ""}:${front.projectId ?? ""}` : "closed"}</p>;
 };
 
 const start = () => {

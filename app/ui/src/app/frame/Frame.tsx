@@ -1,7 +1,6 @@
 import type { DockSide, DockVisibility } from "@contracts/settings";
 import { BACKGROUND_CHOICES, DEFAULT_ASSISTANT_PLACE, DOCK_SIDES, DOCK_VISIBILITY } from "@contracts/settings";
-import { LAYOUT } from "@core/constants";
-import { useMediaQuery } from "@mantine/hooks";
+import { usePhone } from "@shared/hooks/use-phone";
 import { clickCall, useCatalog } from "@shared/catalog/context";
 import { ProblemReportActions } from "@shared/chat/ProblemReportActions";
 import { ProblemReportDialog } from "@shared/chat/ProblemReportDialog";
@@ -34,7 +33,7 @@ import { type AgentMove, CatalogBridge } from "../CatalogBridge";
 import { AgentMark } from "./AgentMark";
 import { AssistantLauncher } from "@features/chat/AssistantLauncher";
 import { SESSIONS_PAGE_PATHS } from "@features/chat/paths";
-import { ChatPanel } from "@features/chat/chat-panel";
+import { ChatPanels } from "@features/chat/ChatPanels";
 import { useChatPanel } from "@shared/chat/panel";
 import { WebMcpDoor } from "../WebMcpDoor";
 import { Background } from "./Background";
@@ -60,7 +59,7 @@ export const Frame = () => {
   const location = useLocation();
   const settings = useSettings();
   const catalog = useCatalog();
-  const phone = useMediaQuery(`(max-width: ${String(LAYOUT.phoneMaxWidth)}px)`);
+  const phone = usePhone();
   const dock = settings.data?.settings.dock ?? { side: DOCK_SIDES.left, visibility: DOCK_VISIBILITY.shown };
   const side: DockSide = phone ? DOCK_SIDES.bottom : dock.side;
   const reserved = dock.visibility === DOCK_VISIBILITY.shown;
@@ -159,15 +158,17 @@ export const Frame = () => {
       {move !== null && <AgentMark move={move} onDone={onMoveSeen} />}
       {/* Until the settings answer, the dock's place is unknown: drawn at once, it would jump and lose a click. */}
       {!settings.isPending && <Dock entries={NAV_ENTRIES} side={dock.side} visibility={dock.visibility} onChange={changeDock} />}
-      {/* The panel follows its button, so Tab goes from the button straight into the panel it opened. */}
+      {/* The panels follow their button, so Tab goes from the button straight into the panel it opened. */}
       <AssistantLauncher
         place={assistantPlace}
         opened={panel.opened}
-        hidden={onConversation || (panel.opened && panel.expanded)}
+        hidden={onConversation || (panel.opened && panel.expanded !== null)}
         onToggle={panel.toggle}
         onMove={(place) => { call("assistant.move", { ...place }); }}
       />
-      {!onConversation && <ChatPanel place={assistantPlace} />}
+      {!onConversation && (
+        <ChatPanels button={assistantPlace} places={settings.data?.settings.chatPanels} onPlace={(panel, place) => { call("chat.place", { panel, ...place }); }} />
+      )}
     </>
   );
 };

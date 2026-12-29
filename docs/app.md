@@ -79,6 +79,10 @@ The **More actions** button at the top of a page holds what you can do on that p
 project you are on: **Plans** starts a conversation that plans work or runs a plan, **Shifts** one that
 reviews a shift. Tick cards in a list, and the buttons for the ones you chose appear above it.
 
+**Several chats can be open at once.** A conversation opens beside the ones already open. Drag a panel by its
+top bar, or pull its edges and corners; each panel keeps its place and size. Collapsing a panel only puts it
+away: the conversation goes on. In a narrow window one shows at a time, with the names of the others above it.
+
 **What Codex may do without asking** is Codex's own setting, in a conversation and in a council alike. At full
 access (`approval_policy = "never"` with `sandbox_mode = "danger-full-access"` in Codex's `config.toml`) it runs
 its commands without a request. Below that it asks about each command, and the request names the setting and the

@@ -31,7 +31,7 @@ import { deleteSession, renameSession, useSessions } from "@shared/chat/api";
 import { useAgents, useAgentTitle, useModelName } from "@shared/agents/use-agents";
 import { useConnectionLabel } from "@shared/agents/use-seat-name";
 import { handBackToPanel, useChatPanel } from "@shared/chat/panel";
-import { openSessionWindow } from "./chat-panel";
+import { openSessionWindow } from "./chat-window";
 import classes from "./chat.module.css";
 import type { ChatPlace } from "./chat-place";
 import { ChatView } from "./ChatView";
@@ -261,7 +261,7 @@ export const SessionsPage = () => {
         try {
           for (const id of wanted) {
             await deleteSession(id);
-            if (panel.target.sessionId === id) panel.close();
+            panel.drop(id);
           }
         } finally {
           setChosen([]);
@@ -270,7 +270,7 @@ export const SessionsPage = () => {
         return { deleted: wanted.length };
       },
     }),
-    [ids.join("|"), panel.target.sessionId, panel.close],
+    [ids.join("|"), panel.drop],
   );
 
   useAction(

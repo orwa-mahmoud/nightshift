@@ -45,6 +45,21 @@ export const isAssistantPlace = (value: unknown): value is AssistantPlace => {
   );
 };
 
+/** Where a chat panel stands and how large it is, measured from the nearer edges like the assistant's button. */
+export interface ChatPanelPlace extends AssistantPlace {
+  readonly width: number;
+  readonly height: number;
+}
+
+/** A chat panel's size, in pixels: as it first opens, and the smallest it is made. */
+export const CHAT_PANEL_SIZE = { width: 420, height: 640, minWidth: 320, minHeight: 280 } as const;
+
+/** The most chat panels open next to each other: a kept place is for the first, the second, and so on up to it. */
+export const CHAT_PANELS_MAX = 12;
+
+/** The kept places of the chat panels, by the panel's number from 1. One without a place stands beside the assistant's button. */
+export type ChatPanelPlaces = Readonly<Record<string, ChatPanelPlace>>;
+
 export const BACKGROUND_CHOICES = { shipped: "shipped", own: "own", none: "none" } as const;
 export type BackgroundChoice = (typeof BACKGROUND_CHOICES)[keyof typeof BACKGROUND_CHOICES];
 
@@ -272,6 +287,7 @@ export interface AppSettings extends AppAppearance {
   readonly dock: { readonly side: DockSide; readonly visibility: DockVisibility };
   readonly background: BackgroundChoice;
   readonly assistantPlace: AssistantPlace;
+  readonly chatPanels: ChatPanelPlaces;
   readonly voice: VoiceSettings;
   readonly attachments: AttachmentSettings;
   readonly chat: ChatSettings;
@@ -299,6 +315,8 @@ export interface SettingsPatch {
   readonly dock?: Partial<AppSettings["dock"]>;
   readonly background?: BackgroundChoice;
   readonly assistantPlace?: AssistantPlace;
+  /** The places named are changed, the others stay. */
+  readonly chatPanels?: ChatPanelPlaces;
   readonly showToolCalls?: boolean;
   readonly commentKind?: DefaultCommentKind;
   readonly contextThresholds?: Partial<ContextThresholds>;

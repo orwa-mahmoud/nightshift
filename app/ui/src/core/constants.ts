@@ -149,4 +149,9 @@ export const LAYOUT = {
   /** The grip has to travel this far before a press becomes a drag, so a click leaves the dock in place. */
   dragStartPx: 4,
   contentMaxWidth: 1440,
+  /** The room kept between what floats over the page and the window's edge, and between two floating things. */
+  floatEdgePx: 8,
+  floatGapPx: 12,
+  /** Chat panels that can be open however narrow the window is. */
+  chatPanelsAlways: 3,
 } as const;

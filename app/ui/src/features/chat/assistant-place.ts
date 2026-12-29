@@ -1,32 +1,43 @@
 import { ASSISTANT_OFFSET_MAX, type AssistantPlace, BLOCK_EDGES, INLINE_EDGES } from "@contracts/settings";
+import { LAYOUT } from "@core/constants";
 import type { CSSProperties } from "react";
 
-/** The button's size, the room kept between it and the window's edge, and between it and its panel, in pixels. */
+/** The button's size, in pixels. */
 export const LAUNCHER_SIZE = 52;
-export const EDGE_ROOM = 8;
-const PANEL_GAP = 12;
+const { floatEdgePx: EDGE_ROOM, floatGapPx: PANEL_GAP } = LAYOUT;
 
 const clampOffset = (value: number): number => Math.min(ASSISTANT_OFFSET_MAX, Math.max(EDGE_ROOM, Math.round(value)));
 
+/** The window, or something standing in it, in pixels from its left and top. */
+export interface Room {
+  readonly width: number;
+  readonly height: number;
+}
+export interface Box extends Room {
+  readonly left: number;
+  readonly top: number;
+}
+
 /**
- * Where a button dropped with its centre at (x, y) sits: measured from the nearer side and the
- * nearer of top and bottom, in the reading direction, never closer to an edge than the edge room.
+ * Where a box in the window sits: measured from the nearer side and the nearer of top and bottom,
+ * in the reading direction, never closer to an edge than the edge room.
  */
-export const placeOf = (x: number, y: number, width: number, height: number, dir: "ltr" | "rtl"): AssistantPlace => {
-  const half = LAUNCHER_SIZE / 2;
-  const fromLeft = x - half;
-  const fromRight = width - (x + half);
-  const fromTop = y - half;
-  const fromBottom = height - (y + half);
-  const nearRight = fromRight <= fromLeft;
+export const placeOfBox = (box: Box, room: Room, dir: "ltr" | "rtl"): AssistantPlace => {
+  const fromRight = room.width - (box.left + box.width);
+  const fromBottom = room.height - (box.top + box.height);
+  const nearRight = fromRight <= box.left;
   const end = dir === "rtl" ? !nearRight : nearRight;
   return {
     inline: end ? INLINE_EDGES.end : INLINE_EDGES.start,
-    inlineOffset: clampOffset(nearRight ? fromRight : fromLeft),
-    block: fromBottom <= fromTop ? BLOCK_EDGES.bottom : BLOCK_EDGES.top,
-    blockOffset: clampOffset(Math.min(fromBottom, fromTop)),
+    inlineOffset: clampOffset(nearRight ? fromRight : box.left),
+    block: fromBottom <= box.top ? BLOCK_EDGES.bottom : BLOCK_EDGES.top,
+    blockOffset: clampOffset(Math.min(fromBottom, box.top)),
   };
 };
+
+/** Where a button dropped with its centre at (x, y) sits. */
+export const placeOf = (x: number, y: number, width: number, height: number, dir: "ltr" | "rtl"): AssistantPlace =>
+  placeOfBox({ left: x - LAUNCHER_SIZE / 2, top: y - LAUNCHER_SIZE / 2, width: LAUNCHER_SIZE, height: LAUNCHER_SIZE }, { width, height }, dir);
 
 /** An offset that never pushes something of the given size past the window's far edge. */
 const within = (offset: number, size: string, axis: "vw" | "vh"): string => `min(${String(offset)}px, calc(100${axis} - ${size} - ${String(EDGE_ROOM)}px))`;
@@ -44,8 +55,8 @@ export const launcherStyle = (place: AssistantPlace): CSSProperties => {
 };
 
 /**
- * The panel's spot beside the button: lined up with the button's side, and opening away from the
- * button's nearer top or bottom, toward the middle of the window.
+ * The panel's spot in a window as narrow as a phone's: lined up with the button's side, and opening
+ * away from the button's nearer top or bottom, toward the middle of the window.
  */
 export const panelStyle = (place: AssistantPlace, width: string): CSSProperties => {
   const atBottom = place.block === BLOCK_EDGES.bottom;
