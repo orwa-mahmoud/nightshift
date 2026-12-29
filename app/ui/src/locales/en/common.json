@@ -12,7 +12,7 @@
     "forbidden-host": "The app only answers on this computer's own address.",
     "not-found": "That page does not exist.",
     "internal": "Something went wrong on the app's side. The details are in the terminal where it runs.",
-    "network": "The app is not answering. Check that it is still running in the terminal.",
+    "network": "That did not reach the app. Try it again.",
     "invalid-settings": "That setting was not saved because the app does not accept the value. Choose or enter another one.",
     "unsupported-image": "Use a WebP, PNG or JPEG image.",
     "image-too-large": "That image is too large. Use one under 15 MB.",
@@ -99,6 +99,7 @@
     "projects": "Projects",
     "settings": "Settings",
     "decisions": "Decisions",
+    "findings": "Findings",
     "usage": "Usage",
     "agents": "Agents",
     "characters": "Characters",
@@ -339,5 +340,11 @@
     "alt": "Diagram",
     "open": "Open the diagram at full size",
     "failed": "This diagram could not be drawn, so its text is shown."
+  },
+  "openCount_one": "{{count}} open",
+  "openCount_other": "{{count}} open",
+  "unsigned": {
+    "title": "Saved, but not signed",
+    "body": "What you did counts. Only your signature is missing from it."
   }
 }

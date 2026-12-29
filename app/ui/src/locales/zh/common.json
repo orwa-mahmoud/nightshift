@@ -12,7 +12,7 @@
     "forbidden-host": "应用只响应来自这台电脑本机地址的请求。",
     "not-found": "页面不存在。",
     "internal": "应用出了问题。详情见运行它的终端。",
-    "network": "应用没有响应。请确认它仍在终端里运行。",
+    "network": "请求没有送达应用。请重试。",
     "invalid-settings": "设置没有保存，因为应用不接受这个值。请选择或输入其他值。",
     "unsupported-image": "请使用 WebP、PNG 或 JPEG 图片。",
     "image-too-large": "这张图片太大。请使用小于 15 MB 的图片。",
@@ -99,6 +99,7 @@
     "projects": "项目",
     "settings": "设置",
     "decisions": "决定",
+    "findings": "发现项",
     "usage": "用量",
     "agents": "智能体",
     "characters": "角色",
@@ -337,5 +338,10 @@
     "alt": "图",
     "open": "以完整大小打开图",
     "failed": "无法绘制这张图，因此显示它的文本。"
+  },
+  "openCount_other": "{{count}} 项未处理",
+  "unsigned": {
+    "title": "已保存，但未签名",
+    "body": "你的操作有效，只是缺少你的签名。"
   }
 }
