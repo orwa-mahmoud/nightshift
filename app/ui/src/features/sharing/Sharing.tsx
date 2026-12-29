@@ -7,6 +7,7 @@ import { StateView } from "@shared/ui/StateView";
 import { IconLock, IconUsers } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { NamingList } from "./NamingList";
+import { SecretList } from "./SecretList";
 import { Folded } from "@shared/ui/Folded";
 import { ListRow, WrappedPath } from "@shared/ui/listed";
 import { Fold, Part, type Where } from "@shared/ui/parts";
@@ -45,15 +46,14 @@ const UnfollowableLinks = ({ links, where }: Readonly<{ links: SharingState["unf
   );
 };
 
-/** Shared files that Nightshift can write again by itself. */
-const ReconstructableRecords = ({ paths, where }: Readonly<{ paths: readonly string[]; where: Where }>) => {
-  const { t } = useTranslation(NAMESPACES.health);
+/** Shared files of one kind, a path on each row; nothing when there are none. */
+const SharedFiles = ({ title, paths, where, testId }: Readonly<{ title: string; paths: readonly string[]; where: Where; testId: string }>) => {
   if (paths.length === 0) return null;
   return (
-    <Part title={t("sharing.reconstructable")}>
+    <Part title={title}>
       <Folded items={paths}>
         {(path) => (
-          <ListRow key={path} testId="sharing-reconstructable">
+          <ListRow key={path} testId={testId}>
             <WrappedPath path={where(path)} />
           </ListRow>
       )}
@@ -95,11 +95,13 @@ const WhoHasThem = ({ state }: Readonly<{ state: SharingState }>) => {
  */
 export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.health);
-  const { sharing, where, naming, draft, choose, discard, preview, applied, cleaned, change, cleaning, showChange, applyChange, clean } = useSharingChanges(projectId);
+  const { sharing, where, naming, secrets, draft, choose, discard, preview, applied, cleaned, change, cleaning, showChange, applyChange, clean } = useSharingChanges(projectId);
   const state = sharing.data;
 
-  const namingList = (
+  const toClean = (
     <>
+      {state?.secretProblem != null && <Alert color="red" variant="light" title={t("sharing.secrets.problem")}>{state.secretProblem}</Alert>}
+      <SecretList projectId={projectId} secrets={secrets} where={where} busy={cleaning.isBusy} onClean={clean} />
       <NamingList naming={naming} where={where} busy={cleaning.isBusy} onClean={clean} />
       {cleaning.error !== null && <StateView state={{ kind: "failed", message: cleaning.error }} />}
       {cleaned && (
@@ -132,8 +134,8 @@ export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
       {change.error !== null && <StateView state={{ kind: "failed", message: change.error }} />}
       {preview !== null && (
         <Part title={t("sharing.change")}>
-          <ChangeView answer={preview.answer} where={where} />
-          {namingList}
+          <ChangeView projectId={projectId} answer={preview.answer} where={where} />
+          {toClean}
           <Group>
             <Button loading={change.applying} onClick={() => { applyChange(preview.set); }}>
               {t("sharing.apply")}
@@ -141,7 +143,7 @@ export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
           </Group>
         </Part>
       )}
-      {applied !== null && <AppliedView answer={applied} where={where} />}
+      {applied !== null && <AppliedView projectId={projectId} answer={applied} where={where} />}
     </Stack>
   );
 
@@ -149,9 +151,11 @@ export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
   const beforeSharing = (now: SharingState) => (
     <>
       <SensitiveList testId="sharing-sensitive" paths={now.sensitive} where={where} />
-      {preview === null && namingList}
+      {preview === null && toClean}
       <UnfollowableLinks links={now.unfollowable} where={where} />
-      <ReconstructableRecords paths={now.reconstructable} where={where} />
+      <SharedFiles title={t("sharing.own")} paths={now.own ?? []} where={where} testId="sharing-own" />
+      <SharedFiles title={t("sharing.reconstructable")} paths={now.reconstructable} where={where} testId="sharing-reconstructable" />
+      <Text size="sm" c="dimmed">{t("sharing.staysYours")} {t("sharing.secrets.mayMiss")}</Text>
     </>
   );
 

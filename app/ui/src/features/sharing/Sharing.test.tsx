@@ -1,12 +1,13 @@
 import type { ProjectsResponse } from "@contracts/projects";
 import { leftToRight } from "@core/direction";
-import type { CleaningAnswer, NamingRecord, PromoteAnswer, Room, SharingChangeAnswer, SharingState } from "@contracts/sharing";
+import type { CleaningAnswer, NamingRecord, PromoteAnswer, Room, SecretRecord, SharingChangeAnswer, SharingState } from "@contracts/sharing";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { PERSON_CLICK_HEADER } from "@contracts/delegation";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { agentOf, overviewOf } from "../../../test/agents";
 import { holdRequests, stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { Sharing } from "./Sharing";
@@ -32,6 +33,7 @@ const STATE: SharingState = {
   repository: `${ROOT}/.nightshift`,
   sensitive: [{ path: `${ROOT}/.nightshift/.env`, kind: "environment" }],
   naming: [],
+  secrets: [],
   pulled: [
     { path: RULES, category: "rules", revision: "b2c3", before: "a1b2" },
     { path: PLAN, category: "plans", revision: "f00d", before: null },
@@ -49,6 +51,7 @@ const PREVIEW: SharingChangeAnswer = {
   leftOutBy: { file: ".gitignore", line: ".nightshift/" },
   sensitive: [],
   naming: [NAMES_COMPUTER, NAMING_SETTINGS],
+  secrets: [],
   applied: false,
 };
 
@@ -108,7 +111,7 @@ describe("Sharing", () => {
       }
       if (url === "/api/projects/p1/sharing") return Response.json(STATE);
       if (url === "/api/projects/p1/sharing/change") return Response.json(bodyOf(body).apply === true ? APPLIED : PREVIEW);
-      if (url === "/api/projects/p1/sharing/clean") return Response.json({ cleaning: [NAMES_COMPUTER], left: [], applied: true } satisfies CleaningAnswer);
+      if (url === "/api/projects/p1/sharing/clean") return Response.json({ cleaning: [NAMES_COMPUTER], left: [], secrets: [], leftSecrets: [], applied: true } satisfies CleaningAnswer);
       if (url === "/api/projects/p1/room") return Response.json(ROOM);
       if (url === "/api/projects/p1/room/history") return Response.json({ ...ROOM, history: true });
       if (url === "/api/projects/p1/room/promote") return Response.json(bodyOf(body).apply === true ? { ...PROMOTE_PREVIEW, applied: true } : PROMOTE_PREVIEW);
@@ -197,8 +200,62 @@ describe("Sharing", () => {
     // The preview goes as a plain request; the apply, the person's own click, says so.
     expect(clicked).toEqual([false, true]);
     expect(unexpected.getByText(".nightshift/shifts/night/shift.log")).toBeInTheDocument();
-    expect(unexpected.getByText(/Take them out of Git yourself/)).toBeInTheDocument();
+    expect(unexpected.getByRole("button", { name: "Take them out of Git" })).toBeEnabled();
     expect(screen.getByTestId("sharing-applied")).toHaveTextContent("Your team sees the change once you commit and push it.");
+  });
+
+  it("asks once after sharing whether the person signs, and keeps a no without turning anything on", async () => {
+    stubFetch(({ url, method, body }) => {
+      if (method !== "GET") posts.push({ url, body });
+      if (url === "/api/projects/p1/sharing") return Response.json(STATE);
+      if (url === "/api/projects/p1/sharing/change") return Response.json(bodyOf(body).apply === true ? { ...APPLIED, offerSigning: true } : PREVIEW);
+      if (url === "/api/projects/p1/room") return Response.json(ROOM);
+      if (url === "/api/projects") return Response.json(PROJECTS);
+      return new Response(null, { status: 404 });
+    });
+    start();
+    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Who gets Receipts" }), "shared");
+    await userEvent.click(screen.getByRole("button", { name: "Preview the change" }));
+    await screen.findByTestId("sharing-change");
+    expect(screen.queryByTestId("sign-offer")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Apply" }));
+    const offer = within(await screen.findByTestId("sign-offer"));
+    await userEvent.click(offer.getByRole("button", { name: "No, thanks" }));
+    await waitFor(() => { expect(screen.queryByTestId("sign-offer")).toBeNull(); });
+    expect(posts.at(-1)?.body).toMatchObject({ declineSigning: true, apply: false });
+    expect(posts.some(({ url }) => url === "/api/settings/person")).toBe(false);
+  });
+
+  it("lists the files that seem to hold a password by kind and line, cleans the ones it may write, and takes any of them out of Git with an agent", async () => {
+    const signed = `${ROOT}/.nightshift/shifts/night/events.jsonl`;
+    const secrets: SecretRecord[] = [
+      { path: RECEIPT, finds: [{ kind: "password", line: 12 }, { kind: "key", line: 20 }], fixed: null },
+      { path: signed, finds: [{ kind: "token", line: 3 }], fixed: "signed" },
+    ];
+    const own = `${ROOT}/.nightshift/plans/lamp.txt`;
+    stubFetch(({ url, method, body }) => {
+      if (method === "POST") posts.push({ url, body });
+      if (url === "/api/projects/p1/sharing") return Response.json({ ...STATE, secrets, own: [own] });
+      if (url === "/api/projects/p1/sharing/take-out") return Response.json({ sessionId: "s1" });
+      if (url === "/api/projects/p1/sharing/clean") return Response.json({ cleaning: [], left: [], secrets, leftSecrets: [], applied: true } satisfies CleaningAnswer);
+      if (url === "/api/agents") return Response.json(overviewOf(["claude"]));
+      if (url === "/api/agents/claude") return Response.json(agentOf("claude"));
+      if (url === "/api/chat/sessions") return Response.json({ sessions: [] });
+      return Response.json(url === "/api/projects" ? PROJECTS : ROOM);
+    });
+    start();
+    const [receipt] = await screen.findAllByTestId("sharing-secret");
+    expect(receipt).toHaveTextContent(/password.*12.*key.*20/i);
+    expect(within(screen.getByTestId("sharing-own")).getByText(".nightshift/plans/lamp.txt")).toBeInTheDocument();
+    const clean = screen.getByRole("button", { name: "Take out of the text" });
+    await userEvent.click(screen.getByRole("checkbox", { name: `Choose ${leftToRight(".nightshift/shifts/night/events.jsonl")}` }));
+    // A file with signed lines is never written again, but it can leave Git.
+    expect(clean).toBeDisabled();
+    await userEvent.click(screen.getByRole("checkbox", { name: `Choose ${leftToRight(".nightshift/shifts/night/receipts/item-1.md")}` }));
+    await userEvent.click(clean);
+    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/sharing/clean", body: { paths: [RECEIPT] } }]); });
+    await userEvent.click(screen.getByRole("button", { name: "Take them out of Git" }));
+    await waitFor(() => { expect(posts.at(-1)).toEqual({ url: "/api/projects/p1/sharing/take-out", body: { host: "claude", files: [RECEIPT, signed], title: "Take files out of Git" } }); });
   });
 
   it("shows which records a change would share name the computer, and cleans only the ones the person chose, before anything is applied", async () => {
@@ -207,7 +264,8 @@ describe("Sharing", () => {
     expect(screen.queryByTestId("sharing-naming")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Preview the change" }));
     const [receipt, settings] = await screen.findAllByTestId("sharing-naming");
-    expect(receipt).toHaveTextContent("A path of your computer · 2 conversations");
+    expect(receipt).toHaveTextContent("A path of your computer");
+    expect(receipt).toHaveTextContent("2 conversations");
     expect(within(settings ?? document.body).queryByRole("checkbox")).toBeNull();
     const refused = await catalog.execute({ key: "sharing.clean", args: { projectId: "p1", paths: [RECEIPT] }, idempotencyKey: "agent-clean" });
     expect(refused.status).toBe("rejected");

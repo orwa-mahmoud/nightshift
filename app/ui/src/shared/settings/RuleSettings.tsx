@@ -9,8 +9,9 @@ import { FilterPopover, SearchField, ShapeTools } from "@shared/table/TableTools
 import { InPageBar } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
 import { Part } from "@shared/ui/parts";
-import { memo, useDeferredValue, useMemo, useState } from "react";
+import { memo, type ReactNode, useDeferredValue, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { PROFILE_SETTING } from "./fields/ChoiceField";
 import { isWide } from "./fields/SettingField";
 import { HISTORY_RULES_SETTING } from "./history-rules";
 import { groupOf, RULE_GROUPS, useRuleWords } from "./rule-words";
@@ -29,6 +30,8 @@ interface PlaceProps {
   readonly ended: boolean;
   /** The agents whose workers keep every tool, by the names a person reads. */
   readonly hostsWithoutToolSelection: readonly string[];
+  /** What stands under the choice of a profile on a plan or a shift. */
+  readonly underProfile?: ReactNode;
 }
 
 /** Settings side by side where there is room, each followed by the ones its choice makes count. */
@@ -124,16 +127,29 @@ const Found = ({ isWanted, nothing, ...at }: PlaceProps & Readonly<{ isWanted: (
   return <Groups {...at} branches={branches} isOpen />;
 };
 
-/** The settings people change most, then every other one in its group. */
+/** The profile, what was changed at this place, the settings people change most, then every other one in its group. One changed now stays where it stands until the page is opened again. */
 const FirstThenMore = ({ first, ...at }: PlaceProps & Readonly<{ first: readonly string[] }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { tree } = at;
   const isFirst = (setting: RuleSetting): boolean => tree.chainOf(setting).some(({ name }) => first.includes(name));
   const place = ({ setting }: Branch): number => first.indexOf(setting.name);
-  const top = branchesOf(tree, (setting) => setting.counts && isFirst(setting)).toSorted((one, other) => place(one) - place(other));
-  const rest = branchesOf(tree, (setting) => setting.counts && !isFirst(setting));
+  const [changed] = useState(() => new Set(at.place.kind === "project" ? [] : tree.all.filter((setting) => setting.counts && setting.source === "own" && setting.name !== PROFILE_SETTING).flatMap(tree.chainOf).map(({ name }) => name)));
+  const isProfile = (setting: RuleSetting): boolean => at.place.kind !== "project" && setting.name === PROFILE_SETTING;
+  const isChanged = (setting: RuleSetting): boolean => tree.chainOf(setting).some(({ name }) => changed.has(name));
+  const isPlaced = (setting: RuleSetting): boolean => isProfile(setting) || isChanged(setting);
+  const madeFrom = branchesOf(tree, (setting) => setting.counts && isProfile(setting));
+  const own = branchesOf(tree, (setting) => setting.counts && isChanged(setting));
+  const top = branchesOf(tree, (setting) => setting.counts && isFirst(setting) && !isPlaced(setting)).toSorted((one, other) => place(one) - place(other));
+  const rest = branchesOf(tree, (setting) => setting.counts && !isFirst(setting) && !isPlaced(setting));
   return (
     <>
+      {madeFrom.length > 0 && <Branches {...at} branches={madeFrom} />}
+      {at.underProfile}
+      {own.length > 0 && at.place.kind !== "project" && (
+        <Part title={t(`rules.changedHere.${at.place.kind}`)}>
+          <Branches {...at} branches={own} />
+        </Part>
+      )}
       {top.length > 0 && (
         <Part title={t("rules.first")}>
           <Branches {...at} branches={top} />
@@ -181,9 +197,9 @@ const SettingsList = memo(function SettingsList({ settings, search, onlyDifferin
  * in force. A screen that has a search of its own passes its words as `search`, and no second field
  * is drawn. A letter shows as it is typed, and the settings follow once the computer has time for
  * them. `opensAt` names a setting a link leads to: the search starts with it, and clearing the search
- * shows the rest.
+ * shows the rest. `underProfile` stands below the choice of a profile, on a plan or a shift.
  */
-export const RuleSettings = ({ projectId, place, search, opensAt = null }: Readonly<{ projectId: string; place: SettingsPlace; search?: string; opensAt?: string | null }>) => {
+export const RuleSettings = ({ projectId, place, search, opensAt = null, underProfile }: Readonly<{ projectId: string; place: SettingsPlace; search?: string; opensAt?: string | null; underProfile?: ReactNode }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { words } = useRuleWords();
   const settings = useRuleSettings(projectId, place);
@@ -217,7 +233,7 @@ export const RuleSettings = ({ projectId, place, search, opensAt = null }: Reado
             </Group>
           )}
           <ActiveFilters filters={filters} />
-          <SettingsList projectId={projectId} records={records} place={place} settings={data} search={search ?? found} onlyDiffering={onlyDiffering} />
+          <SettingsList projectId={projectId} records={records} place={place} settings={data} search={search ?? found} onlyDiffering={onlyDiffering} underProfile={underProfile} />
         </Stack>
       )}
     </QueryState>

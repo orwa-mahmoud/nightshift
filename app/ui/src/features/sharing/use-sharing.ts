@@ -8,7 +8,6 @@ import { useState } from "react";
 import { readSharing, useSharing } from "@shared/sharing/api";
 import { changeSharing, cleanRecords } from "./api";
 import { pathInProject } from "@shared/projects/path-in-project";
-import { cleanable } from "./NamingList";
 import { type Where } from "@shared/ui/parts";
 import { PATH_CHOICES, sharingSetArgument, type SharingSetting, targetsOf, withChoice } from "./sharing-choices";
 import { useClick } from "@shared/catalog/use-click";
@@ -43,7 +42,8 @@ export const useSharingChanges = (projectId: string) => {
   const targets = state === undefined ? [] : targetsOf(state);
   // A previewed change also says which of the records it would share name the computer, so they can be cleaned first.
   const naming = preview?.answer.naming ?? state?.naming ?? [];
-  const cleanPaths = cleanable(naming);
+  const secrets = preview?.answer.secrets ?? state?.secrets ?? [];
+  const cleanPaths = [...new Set([...naming, ...secrets].filter(({ fixed }) => fixed === null).map(({ path }) => path))];
 
   const project = projectIdField(projectId);
   const setSchema = {
@@ -64,7 +64,7 @@ export const useSharingChanges = (projectId: string) => {
       descriptor: {
         key: READ_KEY,
         kind: ACTION_KINDS.read,
-        description: "Read the project's sharing: each category and path, shared or personal, what Git holds for it, links others cannot follow, sensitive paths that would be shared, shared records that name this computer by a path or a conversation's id, and what others wrote or changed since the last start here.",
+        description: "Read the project's sharing: each category and path, shared or personal, what Git holds for it, links others cannot follow, sensitive paths that would be shared, shared records that name this computer by a path or a conversation's id, those that seem to hold a password, key or token by kind and line, the person's own files that are shared, and what others wrote or changed since the last start here.",
         projectArgument: "projectId",
         arguments: projectArguments(projectId),
       },
@@ -78,7 +78,7 @@ export const useSharingChanges = (projectId: string) => {
       descriptor: {
         key: PREVIEW_KEY,
         kind: ACTION_KINDS.read,
-        description: "Preview a change of sharing by category or path: Nightshift's ignore block before and after, what it newly shares or keeps personal, tracked paths Git keeps in history, sensitive paths, and the records it would share that name this computer. Changes nothing.",
+        description: "Preview a change of sharing by category or path: Nightshift's ignore block before and after, what it newly shares or keeps personal, tracked paths Git keeps in history, sensitive paths, and the records it would share that name this computer or seem to hold a password, key or token. Changes nothing.",
         projectArgument: "projectId",
         arguments: NO_ARGUMENTS,
         jsonSchema: changeSchema,
@@ -124,7 +124,7 @@ export const useSharingChanges = (projectId: string) => {
       descriptor: {
         key: CLEAN_KEY,
         kind: ACTION_KINDS.write,
-        description: "Write the records named without what names this computer: its paths from the project or from ~, and each conversation by a label that still opens it for the person. Only a record the sharing or its preview lists can be named.",
+        description: "Write the records named without a password, key or token, each replaced by …, and without what names this computer: its paths from the project or from ~, and each conversation by a label that still opens it for the person. Only a record the sharing or its preview lists can be named.",
         projectArgument: "projectId",
         arguments: NO_ARGUMENTS,
         jsonSchema: {
@@ -159,6 +159,7 @@ export const useSharingChanges = (projectId: string) => {
     sharing,
     where,
     naming,
+    secrets,
     draft,
     choose,
     discard,

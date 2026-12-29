@@ -6,6 +6,8 @@ import { Trans, useTranslation } from "react-i18next";
 import { WrappedPath } from "@shared/ui/listed";
 import { Fold, Part, type Where } from "@shared/ui/parts";
 import { SensitiveList } from "./SensitiveList";
+import { SignOffer } from "./SignOffer";
+import { TakeOutOfGit } from "./TakeOutOfGit";
 
 /** Paths, one per row, or a quiet "none". */
 const PathList = ({ paths, where, testId }: Readonly<{ paths: readonly string[]; where: Where; testId: string }>) => {
@@ -60,7 +62,7 @@ const Unshareable = ({ answer: { unshareable, leftOutBy }, where }: Readonly<{ a
 };
 
 /** What a change would do, or did: what it shares and keeps, what Git still holds, and the managed block before and after. */
-export const ChangeView = ({ answer, where }: Readonly<{ answer: SharingChangeAnswer; where: Where }>) => {
+export const ChangeView = ({ projectId, answer, where }: Readonly<{ projectId: string; answer: SharingChangeAnswer; where: Where }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   return (
     <Stack gap="sm" data-testid="sharing-change">
@@ -75,6 +77,7 @@ export const ChangeView = ({ answer, where }: Readonly<{ answer: SharingChangeAn
           <Stack gap="xs">
             <PathList paths={answer.stillTracked} where={where} testId="sharing-tracked" />
             <Text size="sm">{t("sharing.stillTrackedNote")}</Text>
+            <TakeOutOfGit projectId={projectId} files={answer.stillTracked} />
           </Stack>
         </Alert>
       )}
@@ -91,7 +94,7 @@ export const ChangeView = ({ answer, where }: Readonly<{ answer: SharingChangeAn
 };
 
 /** What an apply left in the index: tracked files the change did not choose to share. */
-export const AppliedView = ({ answer, where }: Readonly<{ answer: SharingChangeAnswer; where: Where }>) => {
+export const AppliedView = ({ projectId, answer, where }: Readonly<{ projectId: string; answer: SharingChangeAnswer; where: Where }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   return (
     <Stack gap="xs" data-testid="sharing-applied">
@@ -108,10 +111,12 @@ export const AppliedView = ({ answer, where }: Readonly<{ answer: SharingChangeA
           <Stack gap="xs">
             <PathList paths={answer.unexpected} where={where} testId="sharing-unexpected-path" />
             <Text size="sm">{t("sharing.unexpectedNote")}</Text>
+            <TakeOutOfGit projectId={projectId} files={answer.unexpected} />
           </Stack>
         </Alert>
       )}
       <SensitiveList testId="sharing-sensitive" paths={answer.sensitive} where={where} />
+      {answer.offerSigning === true && <SignOffer projectId={projectId} />}
     </Stack>
   );
 };

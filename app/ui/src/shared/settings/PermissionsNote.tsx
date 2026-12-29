@@ -24,8 +24,16 @@ const grouped = (permissions: readonly ShiftPermission[]): readonly Told[] => {
   return [...groups.values()].sort((one, other) => Number(one.allowed) - Number(other.allowed));
 };
 
+interface Props {
+  readonly projectId: string;
+  readonly place: SettingsPlace;
+  readonly asked?: PermissionsAsked;
+  /** Whether the profile is asked for beside it, which then says which one it is. */
+  readonly asksProfile?: boolean;
+}
+
 /** The profile in use and what the shift may do with it, each with who says so. It is there to be read: nothing waits for it. */
-export const PermissionsNote = ({ projectId, place, asked }: Readonly<{ projectId: string; place: SettingsPlace; asked?: PermissionsAsked }>) => {
+export const PermissionsNote = ({ projectId, place, asked, asksProfile = false }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const words = useFactWords();
   const format = useFormat();
@@ -37,9 +45,11 @@ export const PermissionsNote = ({ projectId, place, asked }: Readonly<{ projectI
       <Text size="sm" fw={600}>
         {t("permissions.title")}
       </Text>
-      <Text size="sm" c="dimmed">
-        {t("permissions.profile", { profile: data.profile })}
-      </Text>
+      {!asksProfile && (
+        <Text size="sm" c="dimmed">
+          {t("permissions.profile", { profile: data.profile })}
+        </Text>
+      )}
       {grouped(data.permissions).map(({ allowed, by, profile, categories }) => (
         <Text key={[allowed, by, profile].join("|")} size="sm">
           {t(`permissions.${allowed ? "allowed" : "denied"}.${by}`, { names: format.names(categories.map((category) => words.name(category))), profile })}

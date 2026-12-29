@@ -8,7 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 
 /** A change of sharing: its preview, or with `apply` the managed ignore block rewritten. Nothing is staged either way. */
 export const changeSharing = (projectId: string, change: SharingChange) =>
-  sendJson<SharingChangeAnswer>(fillPath(SHARING_PATHS.change, { projectId }), "POST", change, undefined, change.apply ? PERSON_CLICK : {});
+  sendJson<SharingChangeAnswer>(fillPath(SHARING_PATHS.change, { projectId }), "POST", change, undefined, change.apply || change.declineSigning === true ? PERSON_CLICK : {});
 
 /** Writes the records chosen without what names the person's computer: the person's own click only. */
 export const cleanRecords = (projectId: string, cleaning: Cleaning) => sendJson<CleaningAnswer>(fillPath(SHARING_PATHS.clean, { projectId }), "POST", cleaning, undefined, PERSON_CLICK);
