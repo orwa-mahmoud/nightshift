@@ -3,7 +3,7 @@ import { NAMESPACES } from "@core/constants";
 import { Alert, Anchor, Button, Group, Stack, Text } from "@mantine/core";
 import { Refusal } from "@shared/catalogs/Refusal";
 import { AGENT_SECTION, fencedBlock, splitSections } from "@shared/catalogs/sections";
-import { type BlockContext, Blocks } from "@shared/markdown/Blocks";
+import { Blocks, PROSE } from "@shared/markdown/Blocks";
 import { parseBlocks } from "@shared/markdown/parse";
 import type { CatalogPlace } from "@shared/catalogs/scopes";
 import { projectTabPath } from "@shared/project-tabs";
@@ -12,9 +12,6 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import classes from "./catalogs.module.css";
 import { ProjectSelect, useChosenProject } from "@shared/catalogs/ProjectSelect";
-
-/** Catalog entries are wrapped in their source; read here, their lines flow as paragraphs. */
-const PROSE: BlockContext = { softBreaks: true };
 
 /** The project setting that names the template every receipt follows. */
 const RECEIPT_TEMPLATE = "receipts.templatePath";

@@ -2,7 +2,7 @@ import type { PlanSection } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Button, Group, Stack, Text, Textarea, TextInput } from "@mantine/core";
 import { useActionClick } from "@shared/catalog/use-action-click";
-import { Blocks } from "@shared/markdown/Blocks";
+import { Blocks, PROSE } from "@shared/markdown/Blocks";
 import { parseBlocks } from "@shared/markdown/parse";
 import { ChangedSince } from "@shared/ui/ChangedSince";
 import { StateView } from "@shared/ui/StateView";
@@ -90,7 +90,7 @@ export const SectionForm = ({ projectId, planKey, part, section, taken, onClose 
           <Stack gap={4} className={classes.reads} data-testid="section-preview">
             <Text size="sm" fw={500}>{t("section.preview")}</Text>
             <Text component="div" size="sm" className={classes.preview} dir="auto">
-              {blocks.length === 0 ? <Text span size="sm" c="dimmed">{t("section.previewEmpty")}</Text> : <Blocks blocks={blocks} />}
+              {blocks.length === 0 ? <Text span size="sm" c="dimmed">{t("section.previewEmpty")}</Text> : <Blocks blocks={blocks} context={PROSE} />}
             </Text>
           </Stack>
         </div>

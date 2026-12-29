@@ -4,7 +4,7 @@ import { NAMESPACES } from "@core/constants";
 import { Accordion, Badge, Code, Group, Stack, Text } from "@mantine/core";
 import { usePlainView } from "@shared/characters/characters";
 import { useFormat } from "@shared/format";
-import { Blocks } from "@shared/markdown/Blocks";
+import { Blocks, PROSE } from "@shared/markdown/Blocks";
 import { InlineText } from "@shared/markdown/InlineText";
 import type { Block, RecordSection } from "@shared/markdown/parse";
 import { recordParts, sectionKey } from "@shared/markdown/parse";
@@ -46,7 +46,7 @@ export const PlanGates = ({ plan }: Readonly<{ plan: Plan }>) => {
   const said = (gates?.blocks ?? []).filter((block) => !listsOnly(block, plan.gates));
   return (
     <Stack gap="sm" data-testid="plan-gates">
-      {said.length > 0 && <Blocks blocks={said} />}
+      {said.length > 0 && <Blocks blocks={said} context={PROSE} />}
       {plan.gates.length === 0 ? (
         <Text size="sm" c="dimmed">
           {t("gates.none")}
@@ -89,7 +89,7 @@ export const PlanContract = ({ plan }: Readonly<{ plan: Plan }>) => {
         <Accordion.Item key={keyOf(section, index)} value={keyOf(section, index)}>
           <Accordion.Control>{section.heading === "" ? t("contractOpening") : <InlineText text={section.heading} />}</Accordion.Control>
           <Accordion.Panel>
-            <Blocks blocks={section.blocks} />
+            <Blocks blocks={section.blocks} context={PROSE} />
           </Accordion.Panel>
         </Accordion.Item>
       ))}

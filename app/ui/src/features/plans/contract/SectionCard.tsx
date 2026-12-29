@@ -5,7 +5,7 @@ import { REMOVES } from "@core/theme";
 import { ActionIcon, Badge, Group, Paper, Spoiler, Stack, Text, Tooltip } from "@mantine/core";
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { useOpenerFocus } from "@shared/hooks/use-return-focus";
-import { Blocks } from "@shared/markdown/Blocks";
+import { Blocks, PROSE } from "@shared/markdown/Blocks";
 import { InlineText } from "@shared/markdown/InlineText";
 import { parseBlocks, plainWords } from "@shared/markdown/parse";
 import { ConfirmDialog } from "@shared/ui/ConfirmButton";
@@ -90,7 +90,7 @@ export const SectionCard = ({ projectId, planKey, section, place, taken, editing
         {!editing && blocks.length > 0 && (
           <Spoiler maxHeight={TEXT_FOLD} showLabel={tCommon("longText.more")} hideLabel={tCommon("longText.less")}>
             <Text component="div" size="sm">
-              <Blocks blocks={blocks} />
+              <Blocks blocks={blocks} context={PROSE} />
             </Text>
           </Spoiler>
         )}
