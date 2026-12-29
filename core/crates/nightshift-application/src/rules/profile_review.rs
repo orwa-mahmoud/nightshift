@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use nightshift_domain::layout;
 use nightshift_domain::profile as profile_text;
 use nightshift_domain::punch::shift_name_or;
+use nightshift_domain::rule_effect;
 use nightshift_domain::rule_schema;
 use nightshift_domain::settings_freeze::{self, hand_made};
 use serde_json::{json, Value};
@@ -583,9 +584,9 @@ fn own_names(folder: &Path) -> Vec<String> {
         .filter(|leaf| leaf.name != profile::RULE)
         .filter(|leaf| leaf.name != plan_choice::EVIDENCE_CHECK || !brought)
         .filter(|leaf| {
-            rule_schema::find(&schema, &leaf.name)
-                .and_then(|rule| rule.of(&rules))
-                .is_some()
+            let set = rule_schema::find(&schema, &leaf.name).and_then(|rule| rule.of(&rules));
+            // A start writes these itself: nobody chose them.
+            set.is_some() && set != rule_effect::of_a_plan(&leaf.name)
         })
         .map(|leaf| leaf.name)
         .collect()

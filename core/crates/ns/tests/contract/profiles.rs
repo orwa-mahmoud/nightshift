@@ -1187,6 +1187,29 @@ fn save_profile(f: &Fixture, text: &str) -> String {
     )
 }
 
+/// A start writes that a shift works in a folder of its own. Nobody chose that, so the review does not
+/// name it as set by hand.
+#[test]
+fn a_review_does_not_call_what_the_start_wrote_set_by_hand() {
+    let (f, shift, _site) = plans_on_night("profile-review-start");
+    let rules = f
+        .project
+        .join(format!(".nightshift/shifts/{shift}/rules.json"));
+    let text = std::fs::read_to_string(&rules).expect("the shift's rules");
+    let mut held: serde_json::Value = serde_json::from_str(&text).expect("rules");
+    held["shift"]["isolation"] = "worktree".into();
+    std::fs::write(&rules, held.to_string()).expect("the shift's rules");
+    save_profile(&f, NIGHT_NOW);
+    let shown = review_json(&f);
+    let running = shown["targets"]
+        .as_array()
+        .expect("targets")
+        .iter()
+        .find(|t| t["id"] == shift.as_str())
+        .expect("the running shift");
+    assert_eq!(running["kept"], serde_json::json!([]), "{running}");
+}
+
 fn plans_on_night(name: &str) -> (Fixture, String, nightshift_application::project::site::Site) {
     use nightshift_application::app::plans::{change_held_profile, profile_changed};
     use nightshift_application::project::site::Site;
