@@ -10,7 +10,7 @@ use crate::app::connectors;
 
 use super::{
     domain, folder_for, number, text, value, values, Agent, Answer, Arc, Chat, ChatError, Event,
-    Hooks, Launch, Path, PathBuf, Pending, State, Value, ASSISTANT_FOLDER, QUESTION_TOOL,
+    Hooks, Launch, Path, PathBuf, Pending, State, Summary, Value, ASSISTANT_FOLDER, QUESTION_TOOL,
 };
 
 /// What an agent with no one to ask is told when it asks: the action is refused, and the work goes on.
@@ -26,6 +26,22 @@ fn skills_to_read(host: &str) -> Option<String> {
 }
 
 impl Chat {
+    /// What the agent of the conversation `summary` is told as it starts, before any message.
+    pub(super) fn instructions_for(summary: &Summary, is_scheduled: bool) -> String {
+        let name = folder_for(summary.project_id.as_deref()).and_then(|(_, n)| n);
+        let server = text("MCP_SERVER_NAME");
+        let purpose = if is_scheduled {
+            domain::scheduled_instructions(name.as_deref(), server)
+        } else {
+            domain::instructions(summary.purpose, name.as_deref(), server)
+        };
+        [Some(purpose), skills_to_read(&summary.host)]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join("\n\n")
+    }
+
     pub(super) fn launch(&self, id: &str) -> Result<Arc<dyn Agent>, ChatError> {
         let (summary, cwd, resume, token, handoff, fork, unattended) = {
             let mut s = self.lock();
@@ -44,15 +60,8 @@ impl Chat {
                 l.unattended,
             )
         };
-        let name = folder_for(summary.project_id.as_deref()).and_then(|(_, n)| n);
-        let server = text("MCP_SERVER_NAME");
         let instructions = [
-            Some(if unattended.is_some() {
-                domain::scheduled_instructions(name.as_deref(), server)
-            } else {
-                domain::instructions(summary.purpose, name.as_deref(), server)
-            }),
-            skills_to_read(&summary.host),
+            Some(Self::instructions_for(&summary, unattended.is_some())),
             handoff,
         ]
         .into_iter()
@@ -100,7 +109,7 @@ impl Chat {
                     .replace("{}", &nightshift_domain::url_text::percent_encoded(id))
             ),
             token,
-            server: server.to_owned(),
+            server: text("MCP_SERVER_NAME").to_owned(),
             permission_tool: text("PERMISSION_TOOL").to_owned(),
             catalog_tools: values("CATALOG_TOOLS")
                 .into_iter()

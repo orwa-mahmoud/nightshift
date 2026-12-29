@@ -1,0 +1,156 @@
+import { TOLD_KINDS, TOLD_STANDINGS, type ToldEntry, type ToldResponse, type ToldStanding } from "@contracts/told";
+import { NAMESPACES } from "@core/constants";
+import { Anchor, Badge, Group, Stack, Text, UnstyledButton } from "@mantine/core";
+import { useHostName } from "@shared/agents/use-host-name";
+import { useFormat } from "@shared/format";
+import { MORE_PAGE_PATHS } from "@shared/more-pages";
+import { Dialog } from "@shared/ui/Dialog";
+import { FindField, isFound } from "@shared/ui/FindField";
+import { Folded } from "@shared/ui/Folded";
+import { PathText } from "@shared/ui/PathText";
+import { QueryState } from "@shared/ui/QueryState";
+import { Section } from "@shared/ui/Section";
+import { StateView } from "@shared/ui/StateView";
+import { IconListDetails } from "@tabler/icons-react";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
+import { type ToldOf, useTold } from "./api";
+import { type OpenedText, TextDialog } from "./TextDialog";
+import classes from "./told.module.css";
+
+/** How each standing looks, in the order the entries of a group are listed: what the agent holds first. */
+const STANDING_COLORS: Readonly<Record<ToldStanding, string>> = {
+  [TOLD_STANDINGS.whole]: "teal",
+  [TOLD_STANDINGS.start]: "yellow",
+  [TOLD_STANDINGS.expected]: "blue",
+  [TOLD_STANDINGS.named]: "gray",
+  [TOLD_STANDINGS.later]: "gray",
+  [TOLD_STANDINGS.unread]: "gray",
+};
+const ORDER = Object.keys(STANDING_COLORS);
+/** What takes none of the conversation's room yet. */
+const HOLDS_NOTHING: ReadonlySet<ToldStanding> = new Set([TOLD_STANDINGS.later, TOLD_STANDINGS.unread]);
+/** How many entries of a group show before the rest is asked for. */
+const ROWS = 6;
+
+const keyOf = ({ kind, part, path, name }: ToldEntry): string => [kind, part, path, name].join(" ");
+
+const useEntryName = (): ((entry: ToldEntry) => string) => {
+  const { t } = useTranslation(NAMESPACES.told);
+  return ({ part, name }) => (part === null ? name : t(`parts.${part}`));
+};
+
+const EntryRow = ({ entry, onOpen }: Readonly<{ entry: ToldEntry; onOpen: (entry: ToldEntry) => void }>) => {
+  const { t } = useTranslation(NAMESPACES.told);
+  const format = useFormat();
+  const nameOf = useEntryName();
+  return (
+    <UnstyledButton className={classes.entry} onClick={() => { onOpen(entry); }} data-testid="told-entry" data-standing={entry.standing}>
+      <Group justify="space-between" gap="xs" wrap="nowrap">
+        <Text fw={600} size="sm" dir="auto" style={{ overflowWrap: "anywhere" }}>
+          {nameOf(entry)}
+        </Text>
+        <Text size="xs" c="dimmed" style={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
+          {t(HOLDS_NOTHING.has(entry.standing) ? "wouldTake" : "takes", { tokens: format.compact(entry.tokens) })}
+        </Text>
+      </Group>
+      <Group gap={6}>
+        <Badge size="xs" variant="light" tt="none" color={STANDING_COLORS[entry.standing]}>
+          {t(`standings.${entry.standing}`)}
+        </Badge>
+        {entry.changed && (
+          <Badge size="xs" variant="light" tt="none" color="orange">
+            {t("changed")}
+          </Badge>
+        )}
+        <Text size="xs" c="dimmed">
+          {t(`owners.${entry.owner}`)}
+        </Text>
+      </Group>
+      {entry.description !== "" && (
+        <Text size="xs" lineClamp={2} dir="auto">
+          {entry.description}
+        </Text>
+      )}
+      {entry.path !== null && <PathText path={entry.path} size="xs" c="dimmed" />}
+    </UnstyledButton>
+  );
+};
+
+/** What the agent holds of all this, and whether its own record says so or the list is worked out. */
+const Summary = ({ told, agent }: Readonly<{ told: ToldResponse; agent: string }>) => {
+  const { t } = useTranslation(NAMESPACES.told);
+  const format = useFormat();
+  const held = told.entries.filter(({ standing }) => !HOLDS_NOTHING.has(standing)).reduce((sum, { tokens }) => sum + tokens, 0);
+  return (
+    <Stack gap={4}>
+      <Text size="sm">{t(told.reported ? "holds" : "wouldHold", { agent, tokens: format.compact(held) })}</Text>
+      <Text size="xs" c={told.reported ? "dimmed" : "orange"} role="note" data-testid="told-source">
+        {t(told.reported ? "reported" : "workedOut", { agent })}
+      </Text>
+      {!told.known && (
+        <Text size="xs" c="orange" role="note">
+          {t("notKnown", { agent })}
+        </Text>
+      )}
+    </Stack>
+  );
+};
+
+const ToldList = ({ told, onOpen, onLeave }: Readonly<{ told: ToldResponse; onOpen: (entry: ToldEntry) => void; onLeave: () => void }>) => {
+  const { t } = useTranslation(NAMESPACES.told);
+  const hostName = useHostName();
+  const nameOf = useEntryName();
+  const [sought, setSought] = useState("");
+  if (told.host === null) return <StateView state={{ kind: "empty", icon: IconListDetails, title: t("nobodyTitle"), message: t("nobody") }} />;
+  const found = told.entries.filter((entry) => isFound(sought, [nameOf(entry), entry.description, entry.path ?? ""]));
+  const groups = Object.values(TOLD_KINDS)
+    .map((kind) => ({ kind, entries: found.filter((entry) => entry.kind === kind).sort((left, right) => ORDER.indexOf(left.standing) - ORDER.indexOf(right.standing)) }))
+    .filter(({ entries }) => entries.length > 0);
+  return (
+    <Stack gap="md">
+      <Summary told={told} agent={hostName(told.host)} />
+      <FindField label={t("find")} count={told.entries.length} value={sought} onChange={setSought} />
+      {groups.length === 0 && <Text size="sm" c="dimmed">{t("noneFound")}</Text>}
+      {groups.map(({ kind, entries }) => (
+        <Section key={kind} title={t(`kinds.${kind}`)}>
+          <Stack gap={4}>
+            <Folded items={entries} rows={ROWS}>
+              {(entry) => <EntryRow key={keyOf(entry)} entry={entry} onOpen={onOpen} />}
+            </Folded>
+          </Stack>
+        </Section>
+      ))}
+      <Anchor component={Link} to={MORE_PAGE_PATHS.memories} size="sm" onClick={onLeave}>
+        {t("allMemories")}
+      </Anchor>
+    </Stack>
+  );
+};
+
+const ToldBody = ({ of, onLeave }: Readonly<{ of: ToldOf; onLeave: () => void }>) => {
+  const told = useTold(of);
+  const nameOf = useEntryName();
+  const [text, setText] = useState<OpenedText | null>(null);
+  return (
+    <>
+      <QueryState isPending={told.isPending} error={told.error} hasData={told.data !== undefined} onRetry={() => void told.refetch()}>
+        {told.data !== undefined && (
+          <ToldList told={told.data} onLeave={onLeave} onOpen={(entry) => { setText({ name: nameOf(entry), path: entry.path, words: entry.text ?? entry.description, lock: entry.lock }); }} />
+        )}
+      </QueryState>
+      <TextDialog text={text} onClose={() => { setText(null); }} />
+    </>
+  );
+};
+
+/** Everything an agent was given besides the person's messages: whose each is, how much of it the agent has, and its text a press away. */
+export const ToldDialog = ({ of, opened, onClose }: Readonly<{ of: ToldOf; opened: boolean; onClose: () => void }>) => {
+  const { t } = useTranslation(NAMESPACES.told);
+  return (
+    <Dialog opened={opened} onClose={onClose} title={t("title")} size="lg">
+      <ToldBody of={of} onLeave={onClose} />
+    </Dialog>
+  );
+};

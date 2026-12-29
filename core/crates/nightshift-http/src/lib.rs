@@ -34,6 +34,7 @@ use nightshift_application::app::delegations::Delegations;
 use nightshift_application::app::look_up::LookUp;
 use nightshift_application::app::schedules::Scheduler;
 use nightshift_application::app::skills::Skills;
+use nightshift_application::app::told::Told;
 use nightshift_application::app::{catalog, connectors, contract, find, plans, projects, settings};
 use nightshift_application::project::site::Site;
 use nightshift_application::project::state_dir;
@@ -68,6 +69,8 @@ pub struct Shared {
     pub characters: Arc<Characters>,
     pub skills: Arc<Skills>,
     pub delegations: Arc<Delegations>,
+    /// What each agent is told, and the files of it a person may change.
+    pub told: Told,
     /// What the conversations' agents answer from; they reach it for as long as it is kept.
     pub look_up: Arc<LookUp>,
     pub scheduler: Arc<Scheduler>,
@@ -398,6 +401,7 @@ fn start(options: &Options) -> Result<(), u8> {
         sign_ins: sign_in::SignIns::default(),
         screens: RwLock::new(screens),
         events: hub,
+        told: Told::new(&kept.chat),
         chat: kept.chat,
         councils: kept.councils,
         boards: kept.boards,

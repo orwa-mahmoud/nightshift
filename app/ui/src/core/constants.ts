@@ -100,6 +100,12 @@ export const QUERY_KEYS = {
   foundSkills: (folder: string | null) => ["skills", "found", folder] as const,
   skill: (source: string, key: string) => ["skills", source, key] as const,
   delegations: ["delegations"],
+  /** What each agent was told, the saved memories, and the files of both. */
+  told: ["told"],
+  toldSession: (sessionId: string) => ["told", "session", sessionId] as const,
+  toldShift: (projectId: string, shiftId: string) => ["told", "shift", projectId, shiftId] as const,
+  memories: ["told", "memories"],
+  toldFile: (path: string) => ["told", "file", path] as const,
   /** What agents wait on the person for. */
   asks: ["asks"],
   /** Every signed action in a project as verification classifies it; the alerts and keys sit under it, so one change marks all three stale. */
@@ -137,6 +143,7 @@ export const NAMESPACES = {
   characters: "characters",
   delegation: "delegation",
   attestation: "attestation",
+  told: "told",
 } as const;
 
 export const LAYOUT = {

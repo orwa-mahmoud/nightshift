@@ -1,0 +1,83 @@
+{
+  "open": "它被告知的内容",
+  "title": "智能体被告知的内容",
+  "holds": "在此处列出的内容中，{{agent}} 持有约 {{tokens}} 个 token。",
+  "wouldHold": "如果 {{agent}} 收到了全部内容，约占 {{tokens}} 个 token。",
+  "reported": "以下是该对话自身记录中写明已提供的内容。",
+  "workedOut": "对话记录没有说明 {{agent}} 加载了什么。此列表根据它会读取的文件推断：很可能如此，但不确定。",
+  "notKnown": "不清楚 {{agent}} 会读取哪些文件，因此未列出其指令文件。",
+  "find": "按名称、文字或文件查找",
+  "noneFound": "没有匹配的内容。",
+  "nobodyTitle": "还没有智能体处理过这个班次",
+  "nobody": "开始处理后，这里会列出它被告知的内容。",
+  "allMemories": "所有已保存的记忆",
+  "takes": "约 {{tokens}} 个 token",
+  "wouldTake": "将占用约 {{tokens}} 个 token",
+  "changed": "提供后已更改",
+  "text": "文本",
+  "linkTo": "指向 {{path}} 的链接。更改会写入该文件。",
+  "saved": "已保存。从现在起开始的对话会收到新文本。",
+  "kinds": {
+    "instructions": "指令",
+    "memory": "已保存的记忆",
+    "skill": "技能",
+    "nightshift": "来自 Nightshift"
+  },
+  "parts": {
+    "purpose": "对话的用途",
+    "character": "它扮演的角色",
+    "contract": "班次的约定",
+    "item": "正在处理的事项",
+    "notices": "工作期间 Nightshift 告知的内容"
+  },
+  "owners": {
+    "person": "你的",
+    "project": "项目的",
+    "company": "公司的",
+    "plugin": "来自插件",
+    "agent": "智能体自带",
+    "nightshift": "来自 Nightshift"
+  },
+  "standings": {
+    "whole": "已完整提供",
+    "start": "仅开头部分",
+    "named": "仅名称和用途",
+    "later": "处理匹配的文件时提供",
+    "unread": "存在但未提供",
+    "expected": "很可能已提供"
+  },
+  "locks": {
+    "plugin": "它随插件提供。更新插件会覆盖更改。",
+    "company": "由你的公司为所有人设置。",
+    "agent": "智能体自行写入此文件，其开发者不建议手动更改。",
+    "builtIn": "它内置于智能体中，不在你的任何文件里。",
+    "nightshift": "由 Nightshift 提供。请在保存它的地方更改：角色或技能在角色页面，班次的事项在其计划中。"
+  },
+  "actions": {
+    "edit": "编辑",
+    "save": "保存",
+    "delete": "删除",
+    "readAgain": "重新读取文件"
+  },
+  "delete": {
+    "title": "删除 {{name}}？",
+    "names": "将删除：{{path}}",
+    "folder": "这是整个文件夹。其中的文件数：{{files}}。",
+    "link": "仅删除链接。它指向的文件会保留：{{path}}",
+    "index": "{{path}} 中指向它的那一行也会删除",
+    "forGood": "无法恢复。"
+  },
+  "memories": {
+    "title": "已保存的记忆",
+    "intro": "这台电脑上的智能体在各个项目中自行保存的内容。点按一条即可阅读、更改或删除。",
+    "emptyTitle": "没有已保存的记忆",
+    "empty": "智能体保存要记住的内容后，会列在这里。",
+    "unreadable": "无法读取：{{problem}}",
+    "index": "索引",
+    "everyProject": "所有项目",
+    "about": "关于",
+    "project": "项目",
+    "agent": "智能体",
+    "tokens": "Token"
+  }
+}

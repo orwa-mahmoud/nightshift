@@ -64,7 +64,7 @@ impl Chat {
     }
 
     /// The skills the agent was last told of.
-    fn told_skills(&self, id: &str) -> Result<Vec<SkillRef>, ChatError> {
+    pub(super) fn told_skills(&self, id: &str) -> Result<Vec<SkillRef>, ChatError> {
         let last = self.with_store(|store| store.last_event_of(id, domain::EVENT_KIND))?;
         last.map_or_else(
             || Ok(Vec::new()),
@@ -102,7 +102,7 @@ impl Chat {
     }
 
     /// The skills of `refs` that can be given now, with their instructions.
-    fn chosen(&self, refs: &[SkillRef]) -> Result<Vec<Chosen>, ChatError> {
+    pub(super) fn chosen(&self, refs: &[SkillRef]) -> Result<Vec<Chosen>, ChatError> {
         match self.source()?.filter(|_| !refs.is_empty()) {
             Some(source) => source.chosen(refs).map_err(ChatError::Store),
             None => Ok(Vec::new()),

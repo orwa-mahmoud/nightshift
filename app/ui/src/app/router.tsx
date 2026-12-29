@@ -10,6 +10,7 @@ import { agentsRoutes } from "@features/agents/routes";
 import { charactersRoutes } from "@features/characters/routes";
 import { delegationsRoutes } from "@features/delegations/routes";
 import { attestationRoutes } from "@features/attestation/routes";
+import { memoriesRoutes } from "@features/memories/routes";
 import { schedulesRoutes } from "@features/schedules/routes";
 import { sessionsRoutes, sessionWindowRoute } from "@features/chat/routes";
 import { PROJECTS_PATHS } from "@features/projects/paths";
@@ -47,6 +48,7 @@ export const router = createBrowserRouter([
           ...charactersRoutes,
           ...delegationsRoutes,
           ...attestationRoutes,
+          ...memoriesRoutes,
           ...schedulesRoutes,
           ...sessionsRoutes,
           ...settingsRoutes,

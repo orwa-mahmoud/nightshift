@@ -3,7 +3,7 @@
 use crate::system::fs;
 use crate::system::fs::OnDisk as _;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use nightshift_domain::allowance::{self as said, Reading};
 use nightshift_domain::conversation_size::ConversationSize;
@@ -63,6 +63,16 @@ impl HostAdapter for Codex {
     fn conversation_size(&self) -> Option<ConversationSize> {
         let home = accounts::settings_folder(self.name());
         crate::host::conversation_size::codex(&home, &self.conversation()?)
+    }
+
+    fn record_of(&self, at: &Settings, id: &str) -> Option<PathBuf> {
+        crate::host::conversation_size::codex_rollout(&at.folder(self.name()), id)
+    }
+
+    fn heard(&self, record: &Path) -> io::Result<nightshift_domain::told::Heard> {
+        crate::record::growing_file::first_to_last(record, |lines| {
+            nightshift_domain::told::codex(lines)
+        })
     }
 
     /// The newest version under `plugins/cache` of each marketplace `config.toml` enables, the

@@ -102,6 +102,30 @@ impl HostAdapter for Claude {
         crate::host::conversation_size::claude(&config, &self.conversation()?)
     }
 
+    fn record_of(&self, at: &Settings, id: &str) -> Option<PathBuf> {
+        crate::host::conversation_size::claude_transcript(&at.folder(self.name()), id)
+    }
+
+    /// The folder the first conversation recorded beside the memories began in: they share a folder.
+    fn project_of_memories(&self, folder: &Path) -> Option<String> {
+        let recorded = crate::system::fs::paths_in(folder.parent()?).ok()?;
+        recorded
+            .iter()
+            .filter(|path| path.extension().is_some_and(|e| e == "jsonl"))
+            .find_map(|path| {
+                crate::record::growing_file::first_to_last(path, |lines| {
+                    nightshift_domain::told::claude_folder(lines)
+                })
+                .ok()?
+            })
+    }
+
+    fn heard(&self, record: &Path) -> io::Result<nightshift_domain::told::Heard> {
+        crate::record::growing_file::last_to_first(record, |lines| {
+            nightshift_domain::told::claude(lines)
+        })
+    }
+
     fn name(&self) -> &'static str {
         "claude"
     }

@@ -1,12 +1,13 @@
 import { useHostName } from "@shared/agents/use-host-name";
 import { scaledText, TYPE_SCALE } from "@core/theme";
-import { AGENT_ROLES, SHIFT_STATES, type ShiftDetail } from "@contracts/shifts";
+import { AGENT_ROLES, SHIFT_PLACES, SHIFT_STATES, type ShiftDetail } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Group, RingProgress, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { Section } from "@shared/ui/Section";
 import { IconBolt } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
+import { ToldButton } from "@shared/told/ToldButton";
 import { AgentLine } from "./AgentLine";
 import { AgentsAtWork } from "./AgentsAtWork";
 import type { AtWork } from "./at-work";
@@ -188,6 +189,7 @@ export const ShiftHero = ({ projectId, shift, pace, work, cast }: Readonly<{ pro
               </Text>
             </div>
           ))}
+          {shift.place !== SHIFT_PLACES.filed && !neverWorked(shift) && <ToldButton of={{ projectId, shiftId: shift.id }} />}
         </Stack>
       </Section>
     </div>

@@ -24,5 +24,6 @@ pub mod prompt;
 pub mod pulse;
 pub mod registrations;
 pub mod running_programs;
+pub mod told;
 pub mod turn;
 pub mod usage;

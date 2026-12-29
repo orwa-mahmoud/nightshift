@@ -19,6 +19,7 @@ mod rewind;
 mod scheduled;
 mod sending;
 mod stopping;
+mod told;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

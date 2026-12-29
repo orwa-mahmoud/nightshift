@@ -333,11 +333,9 @@ fn agents_folders() -> Vec<(&'static str, PathBuf)> {
     hosts::names()
         .into_iter()
         .flat_map(|host| {
-            let named = hosts::field(host, "SKILL_DIRS").unwrap_or_default();
-            named
-                .split_whitespace()
-                .map(|dir| (host, home.join(dir)))
-                .collect::<Vec<_>>()
+            crate::host::told::skill_folders(host, &home)
+                .into_iter()
+                .map(move |dir| (host, dir))
         })
         .collect()
 }

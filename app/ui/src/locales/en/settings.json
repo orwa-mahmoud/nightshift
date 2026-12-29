@@ -216,7 +216,8 @@
     "pages": {
       "characters": "Give an agent a name, a way of working, skills and the agent and model it prefers.",
       "delegations": "Let an agent make some changes without asking you each time.",
-      "attestation": "Sign records with a key, and check who signed them."
+      "attestation": "Sign records with a key, and check who signed them.",
+      "memories": "Read, change and delete what agents saved by themselves."
     }
   },
   "updates": {

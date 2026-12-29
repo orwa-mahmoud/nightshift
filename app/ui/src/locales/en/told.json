@@ -1,0 +1,83 @@
+{
+  "open": "What it was told",
+  "title": "What the agent was told",
+  "holds": "{{agent}} holds about {{tokens}} tokens of what is listed here.",
+  "wouldHold": "If {{agent}} was given all of this, it takes about {{tokens}} tokens.",
+  "reported": "This is what the conversation's own record says it was given.",
+  "workedOut": "The conversation's record does not say what {{agent}} loaded. This list is worked out from the files it reads: likely, not certain.",
+  "notKnown": "Which files {{agent}} reads is not known, so its instruction files are not listed.",
+  "find": "Find by name, words or file",
+  "noneFound": "Nothing here matches.",
+  "nobodyTitle": "No agent has worked this shift yet",
+  "nobody": "Once one does, this lists what it was told.",
+  "allMemories": "All saved memories",
+  "takes": "about {{tokens}} tokens",
+  "wouldTake": "would take about {{tokens}} tokens",
+  "changed": "Changed since it was given",
+  "text": "Text",
+  "linkTo": "A link to {{path}}. A change is written to that file.",
+  "saved": "Saved. Conversations that start from now on are told the new text.",
+  "kinds": {
+    "instructions": "Instructions",
+    "memory": "Saved memories",
+    "skill": "Skills",
+    "nightshift": "From Nightshift"
+  },
+  "parts": {
+    "purpose": "What the conversation is for",
+    "character": "The character it acts as",
+    "contract": "The shift's agreement",
+    "item": "The item in hand",
+    "notices": "What Nightshift told it as it worked"
+  },
+  "owners": {
+    "person": "Yours",
+    "project": "The project's",
+    "company": "Your company's",
+    "plugin": "From a plugin",
+    "agent": "The agent's own",
+    "nightshift": "From Nightshift"
+  },
+  "standings": {
+    "whole": "Given whole",
+    "start": "Only its beginning",
+    "named": "Only its name and what it is for",
+    "later": "Given once it works on matching files",
+    "unread": "There, but not given",
+    "expected": "Likely given"
+  },
+  "locks": {
+    "plugin": "It comes with a plugin. An update of the plugin would write over a change.",
+    "company": "Your company sets it for everybody.",
+    "agent": "The agent writes this file itself, and its maker advises against changing it by hand.",
+    "builtIn": "It is built into the agent, in no file of yours.",
+    "nightshift": "Nightshift gives it. Change it where it is kept: a character or a skill on the Characters page, a shift's items in its plan."
+  },
+  "actions": {
+    "edit": "Edit",
+    "save": "Save",
+    "delete": "Delete",
+    "readAgain": "Read the file again"
+  },
+  "delete": {
+    "title": "Delete {{name}}?",
+    "names": "This is deleted: {{path}}",
+    "folder": "It is a whole folder. Files in it: {{files}}.",
+    "link": "Only the link goes. The file it leads to stays: {{path}}",
+    "index": "The line that leads to it goes too, from {{path}}",
+    "forGood": "It cannot be brought back."
+  },
+  "memories": {
+    "title": "Saved memories",
+    "intro": "What the agents on this computer saved by themselves, in every project. Press one to read, change or delete it.",
+    "emptyTitle": "No saved memories",
+    "empty": "When an agent saves something to remember, it is listed here.",
+    "unreadable": "This could not be read: {{problem}}",
+    "index": "Index",
+    "everyProject": "Every project",
+    "about": "About",
+    "project": "Project",
+    "agent": "Agent",
+    "tokens": "Tokens"
+  }
+}

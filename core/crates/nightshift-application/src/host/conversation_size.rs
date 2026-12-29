@@ -60,17 +60,23 @@ pub fn at_start(site: &Site) -> Option<u64> {
 /// last compacted the conversation.
 #[must_use]
 pub fn claude(config: &Path, session: &str) -> Option<ConversationSize> {
+    let transcript = claude_transcript(config, session)?;
+    growing_file::last_to_first(&transcript, |lines| domain::claude(lines)).ok()?
+}
+
+/// Where Claude Code, whose configuration folder is `config`, records the conversation `session`:
+/// the copy written last, when it moved between folders.
+pub(crate) fn claude_transcript(config: &Path, session: &str) -> Option<PathBuf> {
     if !observed::named(session) {
         return None;
     }
     let name = format!("{session}.jsonl");
-    let transcript = fs::read_dir(config.join("projects"))
+    fs::read_dir(config.join("projects"))
         .ok()?
         .filter_map(Result::ok)
         .map(|folder| folder.path().join(&name))
         .filter(|path| is_plain_file(path))
-        .max_by_key(|path| fs::metadata(path).and_then(|m| m.modified()).ok())?;
-    growing_file::last_to_first(&transcript, |lines| domain::claude(lines)).ok()?
+        .max_by_key(|path| fs::metadata(path).and_then(|m| m.modified()).ok())
 }
 
 /// The size of the Codex conversation `thread`, from its rollout under the Codex home `home`.
@@ -78,15 +84,15 @@ pub fn claude(config: &Path, session: &str) -> Option<ConversationSize> {
 /// count is one the host made up.
 #[must_use]
 pub fn codex(home: &Path, thread: &str) -> Option<ConversationSize> {
-    if !observed::named(thread) {
-        return None;
-    }
     let rollout = codex_rollout(home, thread)?;
     growing_file::first_to_last(&rollout, |lines| domain::codex(lines)).ok()?
 }
 
 /// Where Codex, whose folder is `home`, records the conversation `thread`.
 pub(crate) fn codex_rollout(home: &Path, thread: &str) -> Option<PathBuf> {
+    if !observed::named(thread) {
+        return None;
+    }
     rollout_of(&home.join("sessions"), &format!("-{thread}.jsonl"))
 }
 

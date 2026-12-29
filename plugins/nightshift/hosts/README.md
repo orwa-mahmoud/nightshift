@@ -40,6 +40,14 @@ The core reads these as text, never runs them, so a field is one `NS_HOST_<FIELD
 | `NS_HOST_CHAT_COMPACT` | How a conversation with the app is compacted when the person asks: `request` when the host's connector has a request for it, or the message the host reads as that request, such as a slash command. Empty means the host has no way to compact on request. |
 | `NS_HOST_CHAT_FORK` | How the host carries a conversation on from an earlier message: `turn` when its connector forks the conversation through an earlier turn. Empty means a new conversation is started and told what was said up to that point. |
 | `NS_HOST_SKILL_DIRS` | Folders, under the user's home, that the host reads skills from: the person's own and those of its plugins. The app offers the skills in them to import. A folder that is not there is passed over. |
+| `NS_HOST_TOLD_COMPANY`, `NS_HOST_TOLD_PERSON` | The instruction files a company sets for everybody, and the person's own, by full path. In these and in `NS_HOST_MEMORIES`, `@SETTINGS@` stands for the host's settings folder and `@HOME@` for the user's home. Files are separated by `\|`; of the ones joined by ` > `, the host reads the first that is there. A folder stands for the Markdown files in it, and one whose header names `paths` or `globs` is given only once the agent works on such files. |
+| `NS_HOST_TOLD_FOLDER`, `NS_HOST_TOLD_ABOVE` | The instruction files the host reads in the folder a conversation works in, and how far above it it also looks: `all` for every folder above, `repository` up to the repository's top. |
+| `NS_HOST_TOLD_INSTEAD` | The files it reads in those folders when none of `NS_HOST_TOLD_FOLDER` is in any of them. |
+| `NS_HOST_TOLD_IMPORTS` | `1` when a file of these takes in another by `@path`. |
+| `NS_HOST_TOLD_SKILLS` | The folders of a project it reads skills from. |
+| `NS_HOST_MEMORIES`, `NS_HOST_MEMORY_INDEX` | The folders of the memories the agent saves by itself, `*` standing for one folder's name, and the file in each that every conversation is given. |
+| `NS_HOST_MEMORIES_BY_HAND` | `1` when a person may change those files by hand. Empty when the host's guide advises against it. |
+| `NS_HOST_TOKEN_CHARACTERS` | About how many characters of English text one of its tokens holds, to say how much room a text takes. |
 | `NS_HOST_CHAT_IMAGES` | The media types a conversation with the app takes as images, separated by spaces. Empty means it takes no image; one still goes by its path when the host reads paths. |
 | `NS_HOST_CHAT_IMAGE_BYTES` | The largest image the host takes, counted as the base64 text that carries it. A larger one goes by its path. Empty means the host states no limit. |
 | `NS_HOST_CHAT_IMAGE_BY` | How an image goes: `data` inside the message, or `path` for a host that reads the image from its path. A host whose protocol says, when a conversation opens, whether its prompts take images is held to that answer. |
@@ -123,6 +131,7 @@ does nothing.
 | `install_places` | `ns hosts`, the app, a worker launch | Where the host keeps its Nightshift copies, best first, and whether its record of them could be read. |
 | `hooks` | the app | Whether the host runs a copy's hooks, from the host's own record for that copy. |
 | `list_models` | `ns hosts`, the app | The models the CLI lists for a connection's environment, without spending tokens. The descriptor's `MODELS_ARGS` is the default. |
+| `record_of`, `heard` | the app | The host's own record of a conversation, and what it says the agent was given: its instruction files, its skills and what Nightshift's hooks told it. |
 | `worker_command` | Start, a helper, a revival | The command line of a headless worker at a launch scope. None means the host has no headless launch there. |
 | `limit_reset` | the watchman | When the usage limit a record shows resets. |
 | `permissions` | Start, Doctor | The note on what a headless worker or revival may do. |

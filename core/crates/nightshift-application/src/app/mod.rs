@@ -48,6 +48,7 @@ pub mod shifts;
 pub mod skills;
 pub mod templates;
 pub mod timeline;
+pub mod told;
 pub mod updates;
 pub mod verbs;
 pub mod who_works;

@@ -318,7 +318,7 @@ export const SettingsPage = () => {
         <PersonSection />
         <UpdatesSection />
         <TourSection />
-        <MoreSection title={t("more.title")} pages={["delegations", "attestation"]} />
+        <MoreSection title={t("more.title")} pages={["memories", "delegations", "attestation"]} />
       </>
     ),
   };

@@ -30,6 +30,7 @@ mod shifts;
 mod skills;
 mod templates;
 pub mod timeline;
+mod told;
 mod updates;
 use nightshift_application::app::contract::{error, status, text, value};
 use nightshift_application::app::person::{self, PersonError};
@@ -483,6 +484,7 @@ fn answered(shared: &Shared, call: &Call) -> Answer {
         .or_else(|| board::route(shared, call))
         .or_else(|| characters::route(shared, call))
         .or_else(|| skills::route(shared, call))
+        .or_else(|| told::route(shared, call))
         .or_else(|| delegations::route(shared, call))
         .or_else(|| agents::route(call))
         .or_else(|| updates::route(shared, call))

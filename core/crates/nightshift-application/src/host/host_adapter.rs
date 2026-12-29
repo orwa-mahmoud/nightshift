@@ -17,6 +17,7 @@ pub use cursor::{
 };
 use nightshift_domain::allowance::Reading;
 use nightshift_domain::conversation_size::ConversationSize;
+use nightshift_domain::told::Heard;
 
 use crate::crew::worker::{Ask, Refused};
 use crate::host::accounts::Settings;
@@ -240,6 +241,26 @@ pub trait HostAdapter {
     /// its record gives no reading.
     fn conversation_size(&self) -> Option<ConversationSize> {
         None
+    }
+
+    /// The host's own record of the conversation `id`, kept by the settings `at`. `None` when there is
+    /// none, or the host keeps none that says what its agent was given.
+    fn record_of(&self, _at: &Settings, _id: &str) -> Option<PathBuf> {
+        None
+    }
+
+    /// The folder of the project whose agents saved the memories in `folder`. `None` when the host does
+    /// not say.
+    fn project_of_memories(&self, _folder: &Path) -> Option<String> {
+        None
+    }
+
+    /// What `record`, a conversation's own record, says its agent was given.
+    ///
+    /// # Errors
+    /// The record cannot be read.
+    fn heard(&self, _record: &Path) -> io::Result<Heard> {
+        Ok(Heard::default())
     }
 }
 
