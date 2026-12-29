@@ -500,7 +500,28 @@ pub fn bring_profile_parts(
     if !kept.iter().any(|name| name == "planContract") {
         bring_contract(site, key, &last)?;
     }
-    Ok(())
+    bring_evidence_check(site, key, &last)
+}
+
+/// Brings the evidence check of the profile in force into the plan `key`, when the plan still has
+/// the one `last` put there.
+fn bring_evidence_check(
+    site: &Site,
+    key: &str,
+    last: &nightshift_domain::profile::Profile,
+) -> Result<(), String> {
+    let (_, rules) = plan_rules(site, key)?;
+    if evidence_check(&rules) != last.evidence_check() {
+        return Ok(());
+    }
+    let now = crate::rules::profile::in_force(site, Some(key))?;
+    let check = now
+        .as_ref()
+        .and_then(|(_, profile)| profile.evidence_check());
+    if check == last.evidence_check() {
+        return Ok(());
+    }
+    set_evidence_check(site, key, check)
 }
 
 fn brought_gates(site: &Site, profile: &nightshift_domain::profile::Profile, text: &str) -> String {
@@ -677,28 +698,46 @@ pub fn take_profile_gates(site: &Site, key: &str) -> Result<(), String> {
         .map_err(|e| format!("{} was not written: {e}", list.display()))
 }
 
+/// The rule that says how a missing evidence file is checked, which a profile can hold.
+pub const EVIDENCE_CHECK: &str = "receipts.evidence.check";
+/// The blocks [`EVIDENCE_CHECK`] is in, and its own key.
+const EVIDENCE_CHECK_AT: ([&str; 2], &str) = (["receipts", "evidence"], "check");
+
+/// The evidence check a plan's or a shift's own `rules` say; `None` when they say none.
+#[must_use]
+pub fn evidence_check(rules: &Map<String, Value>) -> Option<&str> {
+    let ([receipts, evidence], check) = EVIDENCE_CHECK_AT;
+    rules.get(receipts)?.get(evidence)?.get(check)?.as_str()
+}
+
 /// Gives the plan `key` the evidence check `check` (`off`, `report` or `block`) when its own rules
 /// do not already say. A check already there stays.
 ///
 /// # Errors
 /// The plan's rules file cannot be read or written.
 pub fn record_evidence_check(site: &Site, key: &str, check: &str) -> Result<(), String> {
-    let (file, mut rules) = plan_rules(site, key)?;
-    let receipts = rules
-        .entry("receipts")
-        .or_insert_with(|| Value::Object(Map::new()));
-    let Some(receipts) = receipts.as_object_mut() else {
-        return Err(format!("{} is not a JSON object", file.display()));
-    };
-    let evidence = receipts
-        .entry("evidence")
-        .or_insert_with(|| Value::Object(Map::new()));
-    let Some(evidence) = evidence.as_object_mut() else {
-        return Err(format!("{} is not a JSON object", file.display()));
-    };
-    if evidence.get("check").is_some() {
+    let (_, rules) = plan_rules(site, key)?;
+    if evidence_check(&rules).is_some() {
         return Ok(());
     }
-    evidence.insert("check".to_owned(), Value::String(check.to_owned()));
+    set_evidence_check(site, key, Some(check))
+}
+
+/// Writes `check` as the evidence check of the plan `key`, or with `None` takes it off.
+fn set_evidence_check(site: &Site, key: &str, check: Option<&str>) -> Result<(), String> {
+    let (file, mut rules) = plan_rules(site, key)?;
+    let (blocks, name) = EVIDENCE_CHECK_AT;
+    let mut at = &mut rules;
+    for block in blocks {
+        at = at
+            .entry(block)
+            .or_insert_with(|| Value::Object(Map::new()))
+            .as_object_mut()
+            .ok_or_else(|| format!("{block} in {} is not a JSON object", file.display()))?;
+    }
+    match check {
+        Some(check) => at.insert(name.to_owned(), Value::String(check.to_owned())),
+        None => at.remove(name),
+    };
     write_rules(&file, &rules).map_err(|e| format!("{} was not written: {e}", file.display()))
 }

@@ -283,8 +283,8 @@ fn park(clone: &Path, id: &str, title: &str) {
     .expect("the decision is written");
 }
 
-/// The action `name` in `ns verify --json`, when the clone holds one.
-fn verified_action(p: &Person, clone: &Path, name: &str) -> Option<Value> {
+/// The actions `name` in `ns verify --json`.
+fn verified_actions(p: &Person, clone: &Path, name: &str) -> Vec<Value> {
     let (out, err, code) = ns(p, clone, &["verify", "--json"]);
     assert_eq!(code, 0, "{out}{err}");
     let v: Value = serde_json::from_str(out.trim())
@@ -293,8 +293,14 @@ fn verified_action(p: &Person, clone: &Path, name: &str) -> Option<Value> {
         .as_array()
         .expect("actions")
         .iter()
-        .find(|a| a["payload"]["action"] == name)
+        .filter(|a| a["payload"]["action"] == name)
         .cloned()
+        .collect()
+}
+
+/// The first of [`verified_actions`], when the clone holds one.
+fn verified_action(p: &Person, clone: &Path, name: &str) -> Option<Value> {
+    verified_actions(p, clone, name).into_iter().next()
 }
 
 /// The keys `ns keys --json` lists.
@@ -1687,6 +1693,63 @@ fn a_persons_click_signs_a_plan_approval_and_a_review() {
     assert_eq!(code, 0, "{out}{err}");
     let reviewed = verified_action(&alice, &a, "review.accept").expect("the review is signed");
     assert_eq!(reviewed["verification"], "verified", "{reviewed}");
+}
+
+#[test]
+fn a_start_the_person_clicked_is_listed_once_and_signed() {
+    let w = World::new("sign-start");
+    let alice = Person::new(&w.root, "alice");
+    let a = w.clone("clone-a");
+    with(&w, &alice, &a, "attest-alice", |ctx| {
+        ops::register(ctx, Presence::Confirmed, Some("alice"), "laptop", None)
+            .expect("alice registers")
+    });
+    signing_on(&alice, "alice");
+    let project = a.display().to_string();
+    // Moving the plan writes its new folder into this contract.
+    let (out, err, code) = ns(
+        &alice,
+        &a,
+        &["plan-new", "--project", &project, "--name", "Dawn"],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let (out, err, code) = ns(
+        &alice,
+        &a,
+        &[
+            "plan-item",
+            "--project",
+            &project,
+            "--plan",
+            "Dawn",
+            "--add",
+            "--title",
+            "One",
+            "--what",
+            "Do it.",
+            "--verify",
+            "It is done.",
+        ],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let (out, err, code) = ns_as(
+        &alice,
+        &a,
+        &[
+            "start-shift",
+            "--project",
+            &project,
+            "--plan",
+            "Dawn",
+            "--host",
+            "claude",
+        ],
+        &[("NIGHTSHIFT_APP_ACT", "person")],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let starts = verified_actions(&alice, &a, "plan.started");
+    assert_eq!(starts.len(), 1, "{starts:?}");
+    assert_eq!(starts[0]["verification"], "verified", "{starts:?}");
 }
 
 #[test]

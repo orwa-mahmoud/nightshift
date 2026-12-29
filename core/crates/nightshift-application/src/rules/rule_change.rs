@@ -543,6 +543,8 @@ pub fn change(
     let (rule, new) = wanted(site, &schema, name, value, scope.at())?;
     let file = target(site, scope)?;
     let _held = hold(site)?;
+    // A shift that copied its settings answers with its copy, which says nothing of the project's rules.
+    let copied = scope == Scope::Project && crate::rules::freeze::held(site);
     let old = stated(site, &rule)?;
     let before = match fs::read_to_string(&file) {
         Ok(text) => Some(text),
@@ -614,11 +616,12 @@ pub fn change(
             shift_log::note(shift, &line);
         }
     }
+    let (old, new) = if copied { (was, set) } else { (old, now) };
     Ok(Changed {
         notes,
         rule: rule.name(),
         old,
-        new: now,
+        new,
         same,
     })
 }

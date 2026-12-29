@@ -568,6 +568,7 @@ fn fact_changes(now: &str, after: &str, kept: &[(String, String)]) -> Vec<Change
         .collect()
 }
 
+/// The settings a person gave the plan or shift in `folder`; not one its profile wrote there.
 fn own_names(folder: &Path) -> Vec<String> {
     let Ok(rules) = plan_choice::read_rules(&folder.join("rules.json")) else {
         return Vec::new();
@@ -575,9 +576,12 @@ fn own_names(folder: &Path) -> Vec<String> {
     let Ok(schema) = rule_change::schema() else {
         return Vec::new();
     };
+    let last = profile_text::read(&last_copied(folder));
+    let brought = plan_choice::evidence_check(&rules) == last.evidence_check();
     rule_schema::leaves(&schema, &settings_view::RECORDS)
         .into_iter()
         .filter(|leaf| leaf.name != profile::RULE)
+        .filter(|leaf| leaf.name != plan_choice::EVIDENCE_CHECK || !brought)
         .filter(|leaf| {
             rule_schema::find(&schema, &leaf.name)
                 .and_then(|rule| rule.of(&rules))

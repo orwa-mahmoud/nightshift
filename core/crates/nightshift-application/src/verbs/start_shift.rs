@@ -358,8 +358,10 @@ impl Run<'_> {
             }
         };
         let extras = [plan_record::shift_field(&self.name)];
-        if plan_record::append(&record, &self.snapshot, plan_record::STARTED, &who, &extras).is_ok()
-        {
+        // As the shift has it now, which is what a signature of the start binds to: moving a plan
+        // writes its new folder into its contract.
+        let started = crate::shift::punch_file::text(&self.site);
+        if plan_record::append(&record, &started, plan_record::STARTED, &who, &extras).is_ok() {
             ok(&format!("record started by {who}"));
             self.sign_start()
         } else {

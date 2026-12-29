@@ -1582,3 +1582,73 @@ fn applying_a_profile_brings_the_gates_skills_and_contract_it_now_picks() {
     assert!(after.contains("Keep the work complete."), "{after}");
     assert!(!after.contains("Keep the work short."), "{after}");
 }
+
+/// The rules of the waiting plan `plan`.
+fn rules_of(f: &Fixture, plan: &str) -> serde_json::Value {
+    serde_json::from_str(&copy_of(f, &format!("plans/{plan}/rules.json"))).expect("the rules")
+}
+
+#[test]
+fn an_evidence_check_the_profile_brought_follows_it_and_one_set_by_hand_stays() {
+    let f = project("profile-review-evidence");
+    let night = |check: &str| {
+        format!(
+            "# Night — a sample\n\nEvidence: lines, check {check}\n\n## When to use\n\nAlways.\n"
+        )
+    };
+    f.file("catalogs/profiles/night.md", &night("report"));
+    new_plan(&f, "One", &["--profile", "night"]);
+    new_plan(&f, "Two", &["--profile", "night"]);
+    ran(
+        &f,
+        "set-rule",
+        &[
+            "receipts.evidence.check",
+            "off",
+            "--scope",
+            "plan",
+            "--plan",
+            "Two",
+        ],
+    );
+    save_profile(&f, &night("block"));
+    let shown = review_json(&f);
+    let kept = |plan: &str| {
+        shown["targets"]
+            .as_array()
+            .expect("targets")
+            .iter()
+            .find(|t| t["id"] == plan)
+            .expect("the plan")["kept"]
+            .to_string()
+    };
+    assert!(!kept("one").contains("receipts.evidence.check"), "{shown}");
+    assert!(kept("two").contains("receipts.evidence.check"), "{shown}");
+    let apply = ["--apply", "plan:one", "--apply", "plan:two"];
+    ran(
+        &f,
+        "profile-review",
+        &[&["--profile", "night"][..], &apply].concat(),
+    );
+    assert_eq!(
+        rules_of(&f, "one")["receipts"]["evidence"]["check"],
+        "block"
+    );
+    assert_eq!(rules_of(&f, "two")["receipts"]["evidence"]["check"], "off");
+}
+
+#[test]
+fn a_project_rule_is_told_as_the_project_has_it_while_a_shift_keeps_its_copy() {
+    use nightshift_application::rules::rule_change::{change, Scope};
+    use serde_json::json;
+
+    let (_f, _, site) = plans_on_night("profile-project-rule-told");
+    let set = |value: Option<&str>| {
+        change(&site, "protectedDirs", value, Scope::Project, "test").expect("the rule is set")
+    };
+    let banned = set(Some(".kube"));
+    assert_eq!(banned.new, Some(json!(".kube")));
+    let loosened = set(None);
+    assert_eq!(loosened.old, Some(json!(".kube")));
+    assert_eq!(loosened.new, None);
+}

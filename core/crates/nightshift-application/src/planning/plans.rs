@@ -785,7 +785,7 @@ fn hold_answers(
     let Some(profile) = profile else {
         return Ok(());
     };
-    if let Some(check) = profile.evidence.as_ref().and_then(|e| e.check.as_deref()) {
+    if let Some(check) = profile.evidence_check() {
         crate::planning::plan_choice::record_evidence_check(site, key, check)?;
     }
     let decided = profile.decided();

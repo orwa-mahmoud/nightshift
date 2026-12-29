@@ -342,6 +342,12 @@ impl Profile {
         }
         self
     }
+
+    /// How a missing evidence file is checked, when the profile's evidence line says.
+    #[must_use]
+    pub fn evidence_check(&self) -> Option<&str> {
+        self.evidence.as_ref()?.check.as_deref()
+    }
 }
 
 /// The value on the first of `lines` that opens with `l`; a pattern stands in backticks, which are
