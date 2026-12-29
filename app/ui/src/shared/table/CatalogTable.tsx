@@ -292,7 +292,7 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
       {narrowed.readers}
       <PlacedTools link={link} place={toolsIn}>{listTools}</PlacedTools>
       {toolsIn !== "none" && <ActiveFilters filters={narrowed.filters} />}
-      {choosing !== undefined && !narrowed.isNarrowed && <ChooseAll {...choosing} />}
+      {choosing !== undefined && !narrowed.isNarrowed && <ChooseAll {...choosing} onPage />}
       <Box ref={watch} {...(cardsShown ? {} : { className: classNames(classes.panel, page.board, surfaces.solid), "data-name-at": nameAt(columns) })}>
       {title !== undefined && <ListTitle link={link} title={title} start={startOrder} />}
       <DataTable<TRow>
