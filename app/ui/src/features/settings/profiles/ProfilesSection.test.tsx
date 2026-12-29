@@ -5,6 +5,7 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { overviewOf } from "../../../../test/agents";
 import { stubFetch } from "../../../../test/fetch-stub";
 import { renderWithProviders } from "../../../../test/render";
 import { ProfilesSection } from "./ProfilesSection";
@@ -34,6 +35,9 @@ const serve = (profiles: Partial<Catalog> & { readonly entries: readonly Catalog
       else choices.push({ url, body });
       return Response.json(url.endsWith("/changes") ? { said: "wrote it" } : body);
     }
+    if (url === "/api/skills") return Response.json({ sources: [{ id: "personal", name: "", kind: "personal", path: "/skills", state: "ready", problem: null }], skills: ["pdf", "tidy"].map((key) => ({ source: "personal", key, description: `Use ${key}.`, folder: `/skills/${key}`, origin: null })), problems: [] });
+    if (url === "/api/agents") return Response.json(overviewOf([]));
+    if (url.includes("/profiles/review")) return Response.json({ profile: "", targets: [] });
     if (url.includes("/profile/reach")) return Response.json({ teammatesLack: [] });
     if (url.includes("/entry?")) {
       const key = new URL(url, "http://app").searchParams.get("key") ?? "";
@@ -139,6 +143,40 @@ describe("the profiles, in Settings", () => {
     await userEvent.click((await card("quiet")).getByRole("combobox", { name: "When the checks run" }));
     await userEvent.click(await screen.findByRole("option", { name: "Every so many minutes" }));
     await waitFor(() => { expect(changes[0]?.facts).toEqual({ checks: "every 30 minutes" }); });
+  });
+
+  it("answers what the plan room asks in the words the profile file takes", async () => {
+    const { changes } = serve({ entries: [SHIPPED, entry("quiet", "Quiet", { facts: [{ name: "brainstorming", value: "edge-cases, research" }, { name: "evidence", value: "lines, check report" }, { name: "review", value: "after evidence, codex" }] })] });
+    show();
+    const quiet = await card("quiet");
+    await userEvent.click(quiet.getByRole("checkbox", { name: "Order and risks" }));
+    await userEvent.click(quiet.getByRole("checkbox", { name: "None" }));
+    await userEvent.click(quiet.getByRole("combobox", { name: "A missing file" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Keeps the item open" }));
+    await userEvent.click(quiet.getByRole("combobox", { name: "Review before an item is done" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Without waiting for evidence" }));
+    await waitFor(() => { expect(changes.map(({ facts }) => facts)).toEqual([{ brainstorming: "edge-cases, ordering, research" }, { brainstorming: "none" }, { evidence: "lines, check block" }, { review: "without evidence, codex" }]); });
+  });
+
+  it("adds a skill to those a profile brings, and takes one away", async () => {
+    const { changes } = serve({ entries: [SHIPPED, entry("quiet", "Quiet", { facts: [{ name: "skills", value: 'with personal/pdf with "team/my charts"' }] })] });
+    show();
+    const quiet = await card("quiet");
+    await userEvent.click(await quiet.findByRole("combobox", { name: "Add a skill" }));
+    await userEvent.click(await screen.findByRole("option", { name: /^tidy/ }));
+    await userEvent.click(quiet.getByRole("button", { name: /pdf/ }));
+    await waitFor(() => { expect(changes.map(({ facts }) => facts)).toEqual([{ skills: 'with personal/pdf with "team/my charts" with personal/tidy' }, { skills: 'with "team/my charts"' }]); });
+  });
+
+  it("offers only the parts a profile does not hold, those of the plan apart from those of its shift", async () => {
+    serve({ entries: [SHIPPED, entry("quiet", "Quiet", { facts: [{ name: "skills", value: "with personal/pdf" }, { name: "checks", value: "never" }] })] });
+    show();
+    const quiet = await card("quiet");
+    expect(quiet.getAllByTestId("profile-group").map((group) => [group.dataset.group, within(group).getAllByTestId("profile-part").map((part) => part.dataset.part)])).toEqual([["plan", ["skills"]], ["shift", ["checks"]]]);
+    await userEvent.click(quiet.getByRole("button", { name: "Add a part" }));
+    expect(await screen.findByRole("menuitem", { name: "Brainstorming" })).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Skills" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "When the checks run" })).toBeNull();
   });
 
   it("makes a copy of the profile a person asks to copy", async () => {

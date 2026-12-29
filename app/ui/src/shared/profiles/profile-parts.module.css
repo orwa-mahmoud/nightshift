@@ -1,0 +1,24 @@
+/* The three words a permission can have. Each stays on one line, whatever the settings say of other switches. */
+.words {
+  flex: none;
+  max-width: 100%;
+}
+
+.words.words .word {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+/* On a narrow phone they break between words, closer together. */
+@media (max-width: 400px) {
+  .words.words .word {
+    white-space: normal;
+    padding-inline: 4px;
+  }
+}
+
+/* A pattern is read as code and may be longer than its card. */
+.pattern {
+  font-family: var(--mantine-font-family-monospace);
+  overflow-wrap: anywhere;
+}
