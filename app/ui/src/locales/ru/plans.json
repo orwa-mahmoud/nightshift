@@ -894,6 +894,7 @@
     "reset": "Вернуть настройки персонажа {{character}}",
     "skills": {
       "label": "Навыки: включено {{on}} из {{total}}",
+      "none": "Навыки: нет",
       "count_one": "{{count}} навык",
       "count_other": "{{count}} навыка",
       "count_few": "{{count}} навыка",

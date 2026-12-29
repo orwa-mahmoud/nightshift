@@ -25,7 +25,7 @@
   background: var(--mantine-color-default-hover);
   margin-block: 6px;
   padding: 8px 10px 12px;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 .name {
@@ -96,7 +96,7 @@
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
-  .line:not(.opened) .says {
+  .says {
     grid-column: 1 / -1;
     grid-row: 2;
   }

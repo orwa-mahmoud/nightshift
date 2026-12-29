@@ -32,7 +32,7 @@ export const ItemLine = ({ icon: Mark, label, about, part, opened, onOpen, says,
         <Mark size={ICON} aria-hidden />
         <Text size={opened ? "sm" : "xs"} {...(opened ? { fw: 600, c: "var(--mantine-color-text)" } : { c: "dimmed" })}>{label}</Text>
       </div>
-      <div className={classes.says}>{opened ? null : says}</div>
+      {!opened && <div className={classes.says}>{says}</div>}
       <ActionIcon ref={change} variant="subtle" size="sm" className={classes.change} aria-expanded={opened} aria-label={`${action}: ${label}, ${about}`} title={`${action}: ${label}`} onClick={() => { onOpen(!opened); }}>
         {opened ? <IconChevronUp size={ICON} /> : <IconPencil size={ICON} />}
       </ActionIcon>

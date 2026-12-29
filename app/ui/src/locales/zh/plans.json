@@ -861,6 +861,7 @@
     "reset": "恢复 {{character}} 自己的选择",
     "skills": {
       "label": "技能：已启用 {{on}}/{{total}}",
+      "none": "技能：无",
       "count_other": "{{count}} 项技能",
       "use": "{{name}}使用 {{source}} 的 {{skill}}",
       "here": "在此更改",

@@ -124,7 +124,6 @@ export const Competition = ({ item, builder }: Readonly<{ item: PlanItem; /** Th
   };
   return (
     <Stack gap="xs" data-testid="competition">
-      <Text size="sm" fw={500}>{t("competition.label")}</Text>
       <Group gap="xs" align="flex-end">
         <SegmentedControl
           size="xs"

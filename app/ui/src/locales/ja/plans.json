@@ -861,6 +861,7 @@
     "reset": "{{character}} 本来の設定に戻す",
     "skills": {
       "label": "スキル: {{total}} 件中 {{on}} 件オン",
+      "none": "スキル: なし",
       "count_other": "スキル {{count}}",
       "use": "{{name}} に {{source}} の {{skill}} を使う",
       "here": "ここで変更",

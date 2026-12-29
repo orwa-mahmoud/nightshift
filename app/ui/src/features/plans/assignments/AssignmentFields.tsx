@@ -212,7 +212,7 @@ export const AssignmentFields = ({ projectId, name, said, wider, agent, unset, c
       {!nobody && !plain && (
         <Group gap="xs">
           {!skillsElsewhere && <Button size="compact-xs" variant="subtle" color="gray" aria-expanded={showingSkills} rightSection={<IconChevronDown size={12} style={{ transform: showingSkills ? "rotate(180deg)" : undefined }} />} onClick={() => { setShowingSkills(!showingSkills); }}>
-            {t("agents.skills.label", { on: skills.filter((skill) => skill.on).length, total: skills.length })}
+            {skills.length === 0 ? t("agents.skills.none") : t("agents.skills.label", { on: skills.filter((skill) => skill.on).length, total: skills.length })}
           </Button>}
           {suggests && character !== undefined && (
             <Button size="compact-xs" variant="light" disabled={disabled} onClick={usePreferred} data-testid="use-preferred">

@@ -872,6 +872,7 @@
     "reset": "{{character}} के अपने विकल्पों पर लौटें",
     "skills": {
       "label": "कौशल: {{total}} में से {{on}} चालू",
+      "none": "कौशल: कोई नहीं",
       "count_one": "{{count}} कौशल",
       "count_other": "{{count}} कौशल",
       "use": "{{name}} के लिए {{source}} से {{skill}}",

@@ -872,6 +872,7 @@
     "reset": "Back to {{character}}'s own choices",
     "skills": {
       "label": "Skills: {{on}} of {{total}} on",
+      "none": "Skills: none",
       "count_one": "{{count}} skill",
       "count_other": "{{count}} skills",
       "use": "{{skill}} from {{source}}, for {{name}}",

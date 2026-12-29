@@ -53,7 +53,7 @@ export const PlanGates = ({ plan }: Readonly<{ plan: Plan }>) => {
         </Text>
       ) : (
         byCategory(plan.gates, (command) => command).map(([category, commands]) => (
-          <Group key={category} gap="xs" align="flex-start" wrap="nowrap" data-category={category}>
+          <Group key={category} gap="xs" align="baseline" wrap="nowrap" data-category={category}>
             <Text size="xs" c="dimmed" tt="uppercase" fw={500} w={120} style={{ flex: "none" }}>
               {tShifts(`checks.categories.${category}`)}
             </Text>

@@ -916,6 +916,7 @@
     "reset": "العودة إلى خيارات {{character}}",
     "skills": {
       "label": "المهارات: {{on}} من {{total}} مفعّلة",
+      "none": "المهارات: لا شيء",
       "count_one": "مهارة واحدة",
       "count_other": "{{count}} مهارة",
       "count_zero": "بلا مهارات",
