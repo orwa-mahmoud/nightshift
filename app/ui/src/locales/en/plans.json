@@ -507,10 +507,10 @@
     },
     "picks": "Start it with the plan contract {{contract}} and the plan item template {{itemTemplate}}: pass them to ns plan-new as --contract and --item-template.",
     "pickedProfile": "With the profile {{profile}}: pass it to ns plan-new as --profile.",
+    "pickedSkills": "The shift works with skills I chose: pass them to ns plan-new as --skills '{{words}}', and write the same words on the line of every Builder the plan names.",
     "skills": {
       "ask": "Any specific skills for this shift?",
-      "about": "Its agent can use them while it works. Leave it empty for none.",
-      "message": "The shift works with skills I chose. Before it starts, write them under `## Shift`, on its `- Main:` line and on the line of every Builder it names, in these words: `{{words}}`."
+      "about": "Its agent can use them while it works. Leave it empty for none."
     },
     "agent": {
       "title": "Plan it with an agent",
@@ -553,6 +553,7 @@
         "ready": "Use the Nightshift Hunt skill to compose a shift for this project from these catalog entries: {{keys}}.",
         "hours": "Hours: {{hours}}.",
         "profile": "Its profile is {{profile}}: once the shift has its folder, and before it starts, run ns set-rule plan.profile {{profile}} --scope shift for it.",
+        "skills": "The shift works with skills I chose. Before it starts, write them under `## Shift`, on its `- Main:` line and on the line of every Builder it names, in these words: `{{words}}`.",
         "show": "Show me the shift before you start it."
       }
     }

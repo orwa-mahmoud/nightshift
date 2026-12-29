@@ -506,10 +506,10 @@
     },
     "picks": "请用计划约定 {{contract}} 和计划条目模板 {{itemTemplate}} 开始：把它们作为 --contract 和 --item-template 传给 ns plan-new。",
     "pickedProfile": "并使用配置方案 {{profile}}：把它作为 --profile 传给 ns plan-new。",
+    "pickedSkills": "这个班次使用我选择的技能：把它们作为 --skills '{{words}}' 传给 ns plan-new，并在计划指定的每个 Builder 的行里写上同样的内容。",
     "skills": {
       "ask": "这个班次需要特定技能吗？",
-      "about": "它的智能体可以在工作时使用这些技能。不需要就留空。",
-      "message": "这个班次使用我选择的技能。开始之前，把它们写在 `## Shift` 下的 `- Main:` 行，以及其中指定的每个 Builder 的行里，原样写成：`{{words}}`。"
+      "about": "它的智能体可以在工作时使用这些技能。不需要就留空。"
     },
     "agent": {
       "title": "和智能体一起制定",
@@ -552,6 +552,7 @@
         "ready": "用 Nightshift Hunt 技能，根据这些目录条目为这个项目组合一个班次：{{keys}}。",
         "hours": "小时数：{{hours}}。",
         "profile": "它的配置方案是 {{profile}}：班次的文件夹建好之后、开始之前，为它运行 ns set-rule plan.profile {{profile}} --scope shift。",
+        "skills": "这个班次使用我选择的技能。开始之前，把它们写在 `## Shift` 下的 `- Main:` 行，以及其中指定的每个 Builder 的行里，原样写成：`{{words}}`。",
         "show": "开始之前先把班次给我看。"
       }
     }

@@ -148,3 +148,32 @@ fn a_plan_starts_from_the_recommended_entries_when_the_profile_names_ones_no_cat
         "{rules}"
     );
 }
+
+/// The skills chosen for a shift are on the plan from its first file, so nobody has to add them
+/// before Start.
+#[test]
+fn a_new_plan_gives_its_coordinator_the_skills_it_is_asked_for() {
+    let f = Fixture::new("plan-skills");
+    f.file("state-version", "5\n");
+    let project = f.project.display().to_string();
+    let asked = "with \"house/tidy names\" with house/charts";
+    let new = |name, skills| {
+        native(
+            &f,
+            "plan-new",
+            &["--project", &project, "--name", name, "--skills", skills],
+        )
+    };
+    let (_, said, code) = new("Lamp", asked);
+    assert_eq!(code, 0, "{said}");
+    let plan = std::fs::read_to_string(f.project.join(".nightshift/plans/lamp/contract.md"))
+        .expect("the plan is written");
+    assert_eq!(
+        plan.matches(&format!("- Main: {asked}\n")).count(),
+        1,
+        "{plan}"
+    );
+    let (_, _, code) = new("Other", "claude model opus");
+    assert_eq!(code, 1);
+    assert!(!f.project.join(".nightshift/plans/other").exists());
+}

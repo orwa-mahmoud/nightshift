@@ -9,7 +9,7 @@ use serde_json::{json, Map, Value};
 use crate::host::hosts;
 use crate::system::app_store::AppStore;
 use nightshift_domain::agent_identity::Seat;
-use nightshift_domain::assignment::{skill_words, Assignment, Chosen, Switch, Unreadable};
+use nightshift_domain::assignment::{skill_words, Assignment, Chosen, Switch};
 use nightshift_domain::character::{Character, CharacterSkill};
 
 use crate::app::characters::{self, CharacterError};
@@ -121,28 +121,16 @@ fn skills(said: &str) -> Result<Value, String> {
     if said.trim() == NONE {
         return Ok(json!([]));
     }
-    match Assignment::read(said, &|_| false, &|_| false) {
-        Ok(Assignment {
-            character: None,
-            skills,
-            ..
-        }) => Ok(skills
-            .into_iter()
-            .map(|s| {
-                CharacterSkill {
-                    skill: s.skill,
-                    enabled: s.on,
-                }
-                .to_json()
-            })
-            .collect()),
-        Err(
-            e @ (Unreadable::Twice(_) | Unreadable::NotASkill(_) | Unreadable::Unfinished(_)),
-        ) => Err(e.to_string()),
-        _ => Err(format!(
-            "{said:?} lists no skills: write with SOURCE/KEY for each one that is on, and without SOURCE/KEY for one it keeps switched off"
-        )),
-    }
+    Ok(nightshift_domain::assignment::switches(said)?
+        .into_iter()
+        .map(|s| {
+            CharacterSkill {
+                skill: s.skill,
+                enabled: s.on,
+            }
+            .to_json()
+        })
+        .collect())
 }
 
 /// How a punch list's line names `character`.

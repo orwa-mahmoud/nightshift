@@ -127,14 +127,14 @@ export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const profiles = templates.data?.profiles ?? [];
   const newPlan = useCallback(() => { setChoosing(true); }, []);
   const say = useCallback((first: string | FirstMessage) => { start.mutate(first, { onSuccess: () => { setChoosing(false); } }); }, [start]);
-  /** Has the agent write the skills on the plan, which is what gives them to the shift; the conversation has them for itself alone. */
-  const shiftSkills = useCallback((skills: readonly SkillRef[]) => (skills.length === 0 ? [] : [t("new.skills.message", { words: skills.map(({ source, key }) => `with ${JSON.stringify(`${source}/${key}`)}`).join(" ") })]), [t]);
+  /** Has the agent give the skills to the shift; the conversation has them for itself alone. */
+  const shiftSkills = useCallback((asked: "new.pickedSkills" | "new.find.message.skills", skills: readonly SkillRef[]) => (skills.length === 0 ? [] : [t(asked, { words: skills.map(({ source, key }) => `with ${JSON.stringify(`${source}/${key}`)}`).join(" ") })]), [t]);
   const find = useCallback(({ sought, ready, hours, profile, skills }: FindRequest) => {
     const said = [
       t(`new.find.message.${sought}`, { keys: ready.map((key) => `\`${key}\``).join(", ") }),
       ...(hours === null ? [] : [t("new.find.message.hours", { hours })]),
       ...(profile === null ? [] : [t("new.find.message.profile", { profile })]),
-      ...shiftSkills(skills),
+      ...shiftSkills("new.find.message.skills", skills),
       t("new.find.message.show"),
     ];
     say({ message: said.join(" "), skills });
@@ -144,7 +144,7 @@ export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
       t("new.message"),
       ...(picks === null ? [] : [t("new.picks", { contract: picks.contract, itemTemplate: picks.itemTemplate })]),
       ...(picks?.profile == null ? [] : [t("new.pickedProfile", { profile: picks.profile })]),
-      ...shiftSkills(skills),
+      ...shiftSkills("new.pickedSkills", skills),
     ];
     say({ message: said.join(" "), skills });
   }, [say, shiftSkills, t]);

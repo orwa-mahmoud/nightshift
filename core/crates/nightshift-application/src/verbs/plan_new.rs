@@ -4,6 +4,7 @@ use crate::planning::plans::{start_with, Picks, Source};
 use crate::project::site::Site;
 use crate::project::workspace::{no_records, records_folder, workspace_root};
 use crate::system::fs::OnDisk as _;
+use nightshift_domain::assignment::switches;
 
 const USAGE: &str = include_str!("../../usage/plan-new.txt");
 
@@ -36,6 +37,10 @@ pub fn run(args: &[String]) -> u8 {
         contract: asked.contract.clone(),
         item_template: asked.item_template.clone(),
         profile: asked.profile.clone(),
+        skills: match asked.skills.as_deref().map(switches).transpose() {
+            Ok(skills) => skills.unwrap_or_default(),
+            Err(why) => return fail(&format!("--skills: {why}"), 1),
+        },
     };
     match start_with(&site, &source, &picks) {
         Ok(started) => {
@@ -51,7 +56,8 @@ pub fn run(args: &[String]) -> u8 {
 
 /// What `ns plan-new` is asked: the project, the plan's name, and the shift whose open items it
 /// starts from, with whether `--from-shift` was given at all; for a new plan, the plan contract
-/// and plan item template it takes, by their catalog keys; and the profile it chooses.
+/// and plan item template it takes, by their catalog keys; the profile it chooses; and the skills its
+/// coordinator works with, in the words of its line.
 struct Asked {
     project: String,
     name: String,
@@ -60,6 +66,7 @@ struct Asked {
     contract: Option<String>,
     item_template: Option<String>,
     profile: Option<String>,
+    skills: Option<String>,
 }
 
 /// What the arguments ask; the exit status when they ask for the usage or are not ones the verb
@@ -73,13 +80,14 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
         contract: None,
         item_template: None,
         profile: None,
+        skills: None,
     };
     let mut i = 0;
     while i < args.len() {
         let arg = args[i].as_str();
         match arg {
             "--project" | "--name" | "--from-shift" | "--contract" | "--item-template"
-            | "--profile" => {
+            | "--profile" | "--skills" => {
                 let Some(value) = args.get(i + 1) else {
                     return Err(fail(&format!("{arg} needs a value"), 1));
                 };
@@ -89,6 +97,7 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
                     "--contract" => asked.contract = Some(value.trim().to_owned()),
                     "--item-template" => asked.item_template = Some(value.trim().to_owned()),
                     "--profile" => asked.profile = Some(value.trim().to_owned()),
+                    "--skills" => asked.skills = Some(value.trim().to_owned()),
                     _ => {
                         asked.from_set = true;
                         value.clone_into(&mut asked.from_run);

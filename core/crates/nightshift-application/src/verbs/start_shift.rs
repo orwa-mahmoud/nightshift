@@ -435,10 +435,7 @@ fn start(o: &Opts, agent: Option<&ChosenAgent>) -> Result<(), u8> {
     let site = opening(o)?;
     if o.shift.is_empty() && slug(&o.plan).is_empty() {
         return Err(super::refuse(
-            &format!(
-                "plan {} has no letters or digits to name it by",
-                o.plan
-            ),
+            &format!("plan {} has no letters or digits to name it by", o.plan),
             None,
         ));
     }

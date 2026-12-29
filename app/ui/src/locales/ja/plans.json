@@ -506,10 +506,10 @@
     },
     "picks": "計画の契約 {{contract}} と計画の項目のテンプレート {{itemTemplate}} で始めてください。ns plan-new に --contract と --item-template として渡してください。",
     "pickedProfile": "プロファイルは {{profile}} です。ns plan-new に --profile として渡してください。",
+    "pickedSkills": "このシフトは、私が選んだスキルを使います。ns plan-new に --skills '{{words}}' として渡し、計画に名前のある Builder それぞれの行にも同じ言葉を書いてください。",
     "skills": {
       "ask": "このシフトで使うスキルはありますか？",
-      "about": "シフトのエージェントが作業中に使えます。不要なら空のままにしてください。",
-      "message": "このシフトは、私が選んだスキルを使います。始める前に、`## Shift` の `- Main:` の行と、名前のある Builder それぞれの行に、次のとおり書いてください: `{{words}}`。"
+      "about": "シフトのエージェントが作業中に使えます。不要なら空のままにしてください。"
     },
     "agent": {
       "title": "エージェントと一緒に計画する",
@@ -552,6 +552,7 @@
         "ready": "Nightshift Hunt スキルを使い、次のカタログのエントリからこのプロジェクトのシフトを組み立ててください: {{keys}}。",
         "hours": "時間数: {{hours}}。",
         "profile": "プロファイルは {{profile}} です。シフトのフォルダーができたら、始める前に、そのシフトに対して ns set-rule plan.profile {{profile}} --scope shift を実行してください。",
+        "skills": "このシフトは、私が選んだスキルを使います。始める前に、`## Shift` の `- Main:` の行と、名前のある Builder それぞれの行に、次のとおり書いてください: `{{words}}`。",
         "show": "始める前に、そのシフトを見せてください。"
       }
     }

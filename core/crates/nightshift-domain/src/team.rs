@@ -10,7 +10,7 @@ use regex::Regex;
 use serde_json::{json, Value};
 
 use crate::agent_identity::{Seat, SEAT_PARTS};
-use crate::assignment::{Assignment, Unreadable};
+use crate::assignment::{Assignment, Switch, Unreadable};
 use crate::assignment_places::written_json;
 use crate::plan_edit::{self, Edit, ShiftLine};
 use crate::shift_choices::{said, HEADING};
@@ -397,6 +397,23 @@ impl Change {
         }
         Edit::Shift { set }
     }
+}
+
+/// The plan `text` with `skills` as those its coordinator works with, whatever else the plan says of
+/// it kept.
+///
+/// # Errors
+/// The plan's text cannot take the line.
+pub fn with_skills(text: &str, skills: &[Switch]) -> Result<String, plan_edit::Refused> {
+    let coordinator = Assignment {
+        skills: skills.to_vec(),
+        ..Team::of(text).coordinator.unwrap_or_default()
+    };
+    let change = Change {
+        main: Some(Some(coordinator)),
+        ..Change::default()
+    };
+    plan_edit::apply(text, &change.edit())
 }
 
 impl Team {

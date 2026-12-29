@@ -514,12 +514,13 @@ export interface TemplatesResponse {
   readonly profiles: readonly PlanProfile[];
 }
 
-/** A new plan: its name, the plan contract and plan item template it takes by key, and the profile it chooses; one left out is the one in use. */
+/** A new plan: its name, the plan contract and plan item template it takes by key, the profile it chooses, and the skills its shift's Coordinator works with; a key left out is the one in use. */
 export interface NewPlan {
   readonly name: string;
   readonly contract?: string;
   readonly itemTemplate?: string;
   readonly profile?: string;
+  readonly skills?: readonly SkillRef[];
 }
 
 /** How a decision stands, from its record's status. An answer in words this version does not know is `answered`. */

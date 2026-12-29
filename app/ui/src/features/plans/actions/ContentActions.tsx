@@ -3,7 +3,7 @@ import type { SkillRef } from "@contracts/skills";
 import { isRecord, nullableTextArgument, projectIdField, requiredTextArgument, textArgument, textListArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useQueryClient } from "@tanstack/react-query";
-import { createPlan, editPlan, readPlan } from "../api";
+import { createPlan, readPlan } from "../api";
 import { PLAN_ACTIONS } from "../action-keys";
 import { ITEM, refOf } from "../item-ref";
 import { PLAN, REVISION, PARTS, partsOf, revisionOf } from "./plan-arguments";
@@ -50,19 +50,15 @@ export const ContentActions = () => {
         const itemTemplate = nullableTextArgument(args.itemTemplate, "itemTemplate");
         const profile = nullableTextArgument(args.profile, "profile");
         const skills = skillsArgument(args.skills);
-        const made = await createPlan(projectId, {
+        const { plan } = await createPlan(projectId, {
           name: requiredTextArgument(args, "name").trim(),
           ...(contract === null ? {} : { contract }),
           ...(itemTemplate === null ? {} : { itemTemplate }),
           ...(profile === null ? {} : { profile }),
+          ...(skills.length === 0 ? {} : { skills }),
         });
-        try {
-          const { plan } = skills.length === 0 ? made : await editPlan(projectId, made.plan.key, { op: "team", coordinator: { ...made.plan.team.coordinator, skills: skills.map((skill) => ({ ...skill, on: true })) } });
-          return toldOf(projectId, plan);
-        } finally {
-          // The plan is there even when its skills could not be written on it.
-          await changed(projectId);
-        }
+        await changed(projectId);
+        return toldOf(projectId, plan);
       },
     }),
     [client],

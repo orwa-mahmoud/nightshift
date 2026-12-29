@@ -239,6 +239,26 @@ pub fn skill_words(s: &SkillRef) -> String {
     }
 }
 
+/// The skills `words` list, as a line switches them: `with SOURCE/KEY` and `without SOURCE/KEY`.
+///
+/// # Errors
+/// They are not only that, in words a person reads.
+pub fn switches(words: &str) -> Result<Vec<Switch>, String> {
+    match Assignment::read(words, &|_| false, &|_| false) {
+        Ok(Assignment {
+            character: None,
+            skills,
+            ..
+        }) => Ok(skills),
+        Err(
+            e @ (Unreadable::Twice(_) | Unreadable::NotASkill(_) | Unreadable::Unfinished(_)),
+        ) => Err(e.to_string()),
+        _ => Err(format!(
+            "{words:?} lists no skills: write with SOURCE/KEY for each one that is on, and without SOURCE/KEY for one it keeps switched off"
+        )),
+    }
+}
+
 /// The skill `words` name; a source's id holds no slash, so the first one ends it.
 pub(crate) fn skill_of(words: &str) -> Option<SkillRef> {
     let (source, key) = words.split_once('/')?;

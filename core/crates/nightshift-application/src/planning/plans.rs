@@ -524,13 +524,14 @@ impl Started {
 pub type Refusal = (u8, String);
 
 /// The catalog entries a new plan from the template asks for, one left out the pick of the profile
-/// it names, else the one in use; and the profile it chooses for itself, which a plan from a shift
-/// may name too.
+/// it names, else the one in use; and the profile it chooses for itself and the skills its coordinator
+/// works with, which a plan from a shift may name too.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Picks {
     pub contract: Option<String>,
     pub item_template: Option<String>,
     pub profile: Option<String>,
+    pub skills: Vec<nightshift_domain::assignment::Switch>,
 }
 
 /// Where a new plan comes from.
@@ -623,6 +624,16 @@ pub fn start_with(site: &Site, source: &Source<'_>, picks: &Picks) -> Result<Sta
     let dir = root.join(&key);
     let text = plan_text(site, &origin, &name, &dir)
         .map_err(|_| refused(1, &format!("could not read the text for {folder}/{key}")))?;
+    let text = if picks.skills.is_empty() {
+        text
+    } else {
+        nightshift_domain::team::with_skills(&text, &picks.skills).map_err(|why| {
+            refused(
+                1,
+                &format!("could not give {folder}/{key} its skills: {why:?}"),
+            )
+        })?
+    };
     let came_from = match &origin {
         Origin::List(_, from) => from.clone(),
         Origin::Template { .. } => None,

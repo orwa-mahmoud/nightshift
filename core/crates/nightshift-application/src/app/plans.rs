@@ -13,7 +13,7 @@ use crate::project::workspace::records_folder;
 use crate::system::clock;
 use nightshift_domain::layout::LAYOUT_VERSION;
 use nightshift_domain::plan_records::{self as records, Decision, Plan};
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 
 use super::plugin::NoCopy;
 use super::records::{layout, list_text, text, RecordError};
@@ -195,12 +195,16 @@ fn in_catalog(site: &crate::project::site::Site, field: &str, key: &str) -> Resu
 }
 
 /// Start a plan named `name` from the template, on the plan contract and plan item template the
-/// request names by their keys, each left out the one in use.
+/// request names by their keys, each left out the one in use, with the skills its coordinator works
+/// with.
 ///
 /// # Errors
 /// The request is not one, a waiting plan has that name, no plugin, or the verb refused.
 pub fn create(project: &Path, body: &Value) -> Result<Plan, PlansError> {
-    let f = object(body, &["name", "contract", "itemTemplate", "profile"])?;
+    let f = object(
+        body,
+        &["name", "contract", "itemTemplate", "profile", "skills"],
+    )?;
     let name = line(f.get("name").ok_or(PlansError::Invalid)?)?
         .trim()
         .to_owned();
@@ -229,8 +233,28 @@ pub fn create(project: &Path, body: &Value) -> Result<Plan, PlansError> {
             }
         }
     }
+    if let Some(skills) = f.get("skills").and_then(skill_words).transpose()? {
+        args.extend(["--skills".to_owned(), skills]);
+    }
     run(project, &args)?;
     plan(project, &key_of(&site, &name)?).map_err(|_| PlansError::Refused(None))
+}
+
+/// The words a plan's line switches the skills `v` lists on with; `None` for no skills.
+fn skill_words(v: &Value) -> Option<Result<String, PlansError>> {
+    use nightshift_domain::assignment::Assignment;
+    let listed = match v {
+        Value::Null => return None,
+        Value::Array(listed) if listed.is_empty() => return None,
+        Value::Array(listed) => listed,
+        _ => return Some(Err(PlansError::Invalid)),
+    };
+    let on: Vec<Value> = listed
+        .iter()
+        .map(|s| json!({ "source": s["source"], "key": s["key"], "on": true }))
+        .collect();
+    let said = Assignment::from_json(&json!({ "skills": on }));
+    Some(said.map(|a| a.to_string()).map_err(|_| PlansError::Invalid))
 }
 
 /// The key of the waiting plan just written under the title `name`.

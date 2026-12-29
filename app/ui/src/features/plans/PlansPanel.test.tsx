@@ -65,8 +65,8 @@ describe("the New plan window of a project", () => {
     await waitFor(() => { expect(sent).toHaveLength(2); });
     expect(sent[0]).toEqual({ host: "claude", purpose: "plan", projectId: PROJECT, skills: [{ source: "personal", key: "ask-first" }] });
     expect(sent[1]).toEqual({ text: expect.stringContaining("Open the plan room") as string });
-    // The conversation has the skill for itself alone: what the agent is told to write gives it to the shift.
-    expect(sent[1]).toEqual({ text: expect.stringContaining('`with "personal/ask-first"`') as string });
+    // The conversation has the skill for itself alone: what the agent is told to pass gives it to the shift.
+    expect(sent[1]).toEqual({ text: expect.stringContaining(`--skills 'with "personal/ask-first"'`) as string });
   });
 
   it.each([

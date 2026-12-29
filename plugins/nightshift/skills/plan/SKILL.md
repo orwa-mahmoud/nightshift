@@ -111,7 +111,8 @@ starts from: `plan-enter` prints a `profile:`, `plan contract:` or `plan item te
 entry there is, the one in use marked `in use`. Ask only where a catalog has more than one, by title,
 the one in use offered as already chosen. A profile may pick the other two, so ask for it
 first, and pass `--profile` only when it is not the project's. Create the plan's folder at this first
-session, under a working title until the final one is known, with a flag for each key picked:
+session, under a working title until the final one is known, with a flag for each key picked, and
+`--skills "with SOURCE/KEY"` for the skills the owner chose for the shift:
 
 ```bash
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" plan-new --name "<the owner's name for it>" --contract <key> --item-template <key>
