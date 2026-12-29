@@ -50,70 +50,66 @@ fn rounds(v: &Value) -> Result<Limits, PlansError> {
     Limits::new(of("soft")?, of("hard")?).ok_or(PlansError::Invalid)
 }
 
-/// The fields that say who works an item, or every item, each with its line in the plan.
-pub(in crate::app) const ROLE_FIELDS: [&str; Role::ALL.len()] = [
-    "builder",
-    "review",
-    "reviewing",
-    "reviewRounds",
-    "reviewMessage",
-    "fallback",
+/// The words of a line that names the Reviewers: a list of agents, or nobody.
+fn reviewers(v: &Value) -> Result<String, PlansError> {
+    match v.as_str() {
+        Some(NOBODY) => Ok(NOBODY.to_owned()),
+        _ => list(v),
+    }
+}
+
+/// The words of a way Reviewers agree, from its key.
+fn agreement(v: &Value) -> Result<String, PlansError> {
+    v.as_str()
+        .and_then(Agreement::from_key)
+        .map(|way| way.words().to_owned())
+        .ok_or(PlansError::Invalid)
+}
+
+/// A message to the Reviewers, on one line.
+fn message(v: &Value) -> Result<String, PlansError> {
+    v.as_str().map(one_line).ok_or(PlansError::Invalid)
+}
+
+/// How the words of a line are made from its field's JSON form.
+type Says = fn(&Value) -> Result<String, PlansError>;
+
+/// The fields that say who works an item, or every item, each with its line in the plan and how the
+/// line's words are made.
+const ROLE_LINES: [(&str, Role, Says); Role::ALL.len()] = [
+    ("builder", Role::Builder, assignment),
+    ("review", Role::Review, reviewers),
+    ("reviewing", Role::Reviewing, agreement),
+    ("reviewRounds", Role::ReviewRounds, |v| {
+        rounds(v).map(|limits| limits.to_string())
+    }),
+    ("reviewMessage", Role::ReviewMessage, message),
+    ("fallback", Role::Fallback, list),
 ];
+
+/// The names of the fields that say who works an item, or every item.
+pub(in crate::app) const ROLE_FIELDS: [&str; Role::ALL.len()] = {
+    let mut names = [""; Role::ALL.len()];
+    let mut at = 0;
+    while at < names.len() {
+        names[at] = ROLE_LINES[at].0;
+        at += 1;
+    }
+    names
+};
 
 /// The words of each role line that the [`ROLE_FIELDS`] of `f` set; empty for a line a null takes off.
 pub(in crate::app) fn role_lines(
     f: &Map<String, Value>,
 ) -> Result<Vec<(Role, String)>, PlansError> {
-    let mut out = Vec::new();
-    if let Some(b) = f.get("builder") {
-        let words = if b.is_null() {
-            String::new()
-        } else {
-            assignment(b)?
-        };
-        out.push((Role::Builder, words));
-    }
-    if let Some(r) = f.get("review") {
-        let words = match r {
-            Value::Null => String::new(),
-            Value::String(s) if s == NOBODY => s.clone(),
-            _ => list(r)?,
-        };
-        out.push((Role::Review, words));
-    }
-    if let Some(way) = f.get("reviewing") {
-        let words = match way {
-            Value::Null => "",
-            _ => way
-                .as_str()
-                .and_then(Agreement::from_key)
-                .ok_or(PlansError::Invalid)?
-                .words(),
-        };
-        out.push((Role::Reviewing, words.to_owned()));
-    }
-    if let Some(limits) = f.get("reviewRounds") {
-        let words = match limits {
-            Value::Null => String::new(),
-            _ => rounds(limits)?.to_string(),
-        };
-        out.push((Role::ReviewRounds, words));
-    }
-    if let Some(message) = f.get("reviewMessage") {
-        let words = match message {
-            Value::Null => "",
-            _ => message.as_str().ok_or(PlansError::Invalid)?,
-        };
-        out.push((Role::ReviewMessage, one_line(words)));
-    }
-    if let Some(fb) = f.get("fallback") {
-        let words = match fb {
-            Value::Null => String::new(),
-            _ => list(fb)?,
-        };
-        out.push((Role::Fallback, words));
-    }
-    Ok(out)
+    ROLE_LINES
+        .iter()
+        .filter_map(|(field, role, says)| f.get(*field).map(|v| (*role, says, v)))
+        .map(|(role, says, v)| {
+            let words = if v.is_null() { String::new() } else { says(v)? };
+            Ok((role, words))
+        })
+        .collect()
 }
 
 /// Name who does a plan item's work: its Builder, its review and its fallbacks; a null clears a line.

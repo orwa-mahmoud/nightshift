@@ -90,21 +90,26 @@ struct Gathered {
 }
 
 impl Gathered {
+    /// Adds the rules of the folder at `path` and of the folders in it.
+    fn add_folder(&mut self, path: &Path, owner: Owner, depth: usize) {
+        let mut below = fs::paths_in(path).unwrap_or_default();
+        below.sort();
+        for one in below {
+            let is_rule = one
+                .extension()
+                .and_then(std::ffi::OsStr::to_str)
+                .is_some_and(|e| RULE_ENDINGS.contains(&e));
+            // A linked folder could lead back into this one.
+            if is_rule || (one.holds_folder() && !one.is_link()) {
+                self.add(&one, owner, depth);
+            }
+        }
+    }
+
     /// Adds what is at `path`: a file, or the rules of a folder and the folders in it.
     fn add(&mut self, path: &Path, owner: Owner, depth: usize) -> bool {
         if path.holds_folder() {
-            let mut below = fs::paths_in(path).unwrap_or_default();
-            below.sort();
-            for one in below {
-                let is_rule = one
-                    .extension()
-                    .and_then(std::ffi::OsStr::to_str)
-                    .is_some_and(|e| RULE_ENDINGS.contains(&e));
-                // A linked folder could lead back into this one.
-                if is_rule || (one.holds_folder() && !one.is_link()) {
-                    self.add(&one, owner, depth);
-                }
-            }
+            self.add_folder(path, owner, depth);
             return true;
         }
         if !path.holds_file() || self.files.iter().any(|f| f.path == path) {

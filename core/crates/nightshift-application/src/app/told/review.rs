@@ -11,7 +11,7 @@ use nightshift_domain::told::{Heard, Kind};
 use nightshift_domain::told_review::{self as review, Edit, Passage, Text};
 use serde_json::{json, Value};
 
-use super::{files, length, read, settings, text_of, Listing, Talk, Told, ToldError};
+use super::{files, length, read, settings, text_of, Entry, Listing, Talk, Told, ToldError};
 use crate::app::chat::Chat;
 use crate::app::contract::value;
 use crate::host::hosts;
@@ -106,6 +106,16 @@ fn standing(text: &Text, edit: &Edit, is_accepted: bool) -> &'static str {
     value("REVIEW_EDIT_STATES", if fits { "open" } else { "moved" })
 }
 
+/// Whether a review covers `entry`. The skills of plugins and of the agent itself are theirs to keep
+/// in order.
+fn is_reviewed(entry: &Entry) -> bool {
+    match entry.kind {
+        Kind::Instructions | Kind::Memory => true,
+        Kind::Skill => entry.lock.is_none(),
+        Kind::Nightshift => false,
+    }
+}
+
 impl Told {
     fn listing(&self, of: &Of) -> Result<Listing, ToldError> {
         match of {
@@ -137,44 +147,39 @@ impl Told {
         }
         let mut seen: Vec<PathBuf> = Vec::new();
         let mut out: Vec<Reviewed> = Vec::new();
-        for (host, entries) in lists {
-            let Some(host) = host else { continue };
+        let given = lists.into_iter().flat_map(|(host, entries)| {
+            entries
+                .into_iter()
+                .filter_map(move |entry| Some((host.clone()?, entry)))
+        });
+        for (host, entry) in given {
+            let Some(path) = entry.path.clone().filter(|_| is_reviewed(&entry)) else {
+                continue;
+            };
             let agent = host_registry::title(&host);
-            for entry in entries {
-                // The skills of plugins and of the agent itself are theirs to keep in order.
-                let is_reviewed = match entry.kind {
-                    Kind::Instructions | Kind::Memory => true,
-                    Kind::Skill => entry.lock.is_none(),
-                    Kind::Nightshift => false,
-                };
-                let Some(path) = entry.path.filter(|_| is_reviewed) else {
-                    continue;
-                };
-                let file = fs::resolved_or_same(&path);
-                if let Some(had) = seen.iter().position(|p| *p == file) {
-                    let agents = &mut out[had].text.agents;
-                    if !agents.contains(&agent) {
-                        agents.push(agent.clone());
-                    }
-                    continue;
+            let file = fs::resolved_or_same(&path);
+            if let Some(had) = seen.iter().position(|p| *p == file) {
+                let agents = &mut out[had].text.agents;
+                if !agents.contains(&agent) {
+                    agents.push(agent);
                 }
-                let Ok(text) = text_of(&path) else { continue };
-                if text.trim().is_empty() {
-                    continue;
-                }
-                seen.push(file);
-                out.push(Reviewed {
-                    text: Text {
-                        path: path.display().to_string(),
-                        kind: entry.kind.key().to_owned(),
-                        agents: vec![agent.clone()],
-                        text,
-                        can_change: entry.lock.is_none(),
-                    },
-                    host: host.clone(),
-                    kind: entry.kind,
-                });
+                continue;
             }
+            let Some(text) = text_of(&path).ok().filter(|t| !t.trim().is_empty()) else {
+                continue;
+            };
+            seen.push(file);
+            out.push(Reviewed {
+                text: Text {
+                    path: path.display().to_string(),
+                    kind: entry.kind.key().to_owned(),
+                    agents: vec![agent],
+                    text,
+                    can_change: entry.lock.is_none(),
+                },
+                host,
+                kind: entry.kind,
+            });
         }
         Ok(out)
     }

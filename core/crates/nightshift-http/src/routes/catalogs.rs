@@ -79,6 +79,37 @@ fn changed(
 /// (an answer when the project is not one), and the catalog the route names (empty when it names none).
 type Place = (Result<Option<PathBuf>, Answer>, String);
 
+/// The answer when `call` is a route of the profiles; `None` when it is not one.
+fn profile_route(call: &Call, path: &str) -> Option<Answer> {
+    let (get, post) = (call.method == "GET", call.method == "POST");
+    if path_match(value("CATALOGS_PATHS", "profileUses"), path).is_some() {
+        return get.then(|| answer("reading which profile each project uses", profiles::uses()));
+    }
+    if let Some(h) = path_match(value("CATALOGS_PATHS", "profileReach"), path) {
+        if get {
+            let key = query_value(call.url, text("CATALOG_KEY_PARAM")).unwrap_or_default();
+            return Some(within(project(&h[0]), |folder| {
+                answer("reading who has a profile", profiles::reach(&folder, &key))
+            }));
+        }
+        return post.then(|| {
+            within(project(&h[0]), |folder| {
+                changed(call, "copying a profile to a project", "the copy", |body| {
+                    profiles::give(&folder, body)
+                })
+            })
+        });
+    }
+    let h = path_match(value("CATALOGS_PATHS", "projectProfile"), path)?;
+    post.then(|| {
+        within(project(&h[0]), |folder| {
+            changed(call, "choosing a project's profile", "the choice", |body| {
+                profiles::choose(&folder, body)
+            })
+        })
+    })
+}
+
 /// The answer when `call` is a catalogs route; `None` when it is not one. A project's routes read
 /// its team's entries too; the common routes read the catalogs every project reads.
 #[must_use]
@@ -102,32 +133,8 @@ pub fn route(call: &Call) -> Option<Answer> {
             })
         });
     }
-    if path_match(value("CATALOGS_PATHS", "profileUses"), path).is_some() {
-        return get.then(|| answer("reading which profile each project uses", profiles::uses()));
-    }
-    if let Some(h) = path_match(value("CATALOGS_PATHS", "profileReach"), path) {
-        if get {
-            let key = query_value(call.url, text("CATALOG_KEY_PARAM")).unwrap_or_default();
-            return Some(within(project(&h[0]), |folder| {
-                answer("reading who has a profile", profiles::reach(&folder, &key))
-            }));
-        }
-        return post.then(|| {
-            within(project(&h[0]), |folder| {
-                changed(call, "copying a profile to a project", "the copy", |body| {
-                    profiles::give(&folder, body)
-                })
-            })
-        });
-    }
-    if let Some(h) = path_match(value("CATALOGS_PATHS", "projectProfile"), path) {
-        return post.then(|| {
-            within(project(&h[0]), |folder| {
-                changed(call, "choosing a project's profile", "the choice", |body| {
-                    profiles::choose(&folder, body)
-                })
-            })
-        });
+    if let Some(answered) = profile_route(call, path) {
+        return Some(answered);
     }
     if path_match(value("CATALOGS_PATHS", "copies"), path).is_some() {
         if get {

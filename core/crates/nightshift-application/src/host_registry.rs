@@ -441,6 +441,24 @@ fn offers_json(host: &str) -> Value {
     })
 }
 
+/// The environment `connection` of `host` runs with: its own settings, its account's, and with
+/// `keychain_ok` its saved key.
+fn environment_of(
+    host: &str,
+    connection: &Connection,
+    config: &Config,
+    keychain_ok: bool,
+) -> Vec<(String, String)> {
+    let mut env = connection.environment.clone();
+    env.extend(accounts::environment(host, &connection.id, config));
+    if let (true, Some(variable)) = (keychain_ok, &connection.key_variable) {
+        if let Ok(Some(key)) = keychain::read(&agents_config::key_account(host, &connection.id)) {
+            env.push((variable.clone(), key));
+        }
+    }
+    env
+}
+
 /// What the probes and the configuration say about one host: its CLI, its connections with their
 /// models, and what it offers. `keys` reads the keychain for each connection's key state; the
 /// command line leaves it alone. The models the host lists are kept for the commands that are given
@@ -450,16 +468,7 @@ pub fn report(host: &str, config: &Config, keys: bool) -> Option<Value> {
     let adapter = hosts::adapter(host)?;
     let keychain_ok = keys && keychain::available().is_ok();
     let mut all = connections(host, config);
-    let environment = |c: &Connection| {
-        let mut env = c.environment.clone();
-        env.extend(accounts::environment(host, &c.id, config));
-        if let (true, Some(variable)) = (keychain_ok, &c.key_variable) {
-            if let Ok(Some(key)) = keychain::read(&agents_config::key_account(host, &c.id)) {
-                env.push((variable.clone(), key));
-            }
-        }
-        env
-    };
+    let environment = |c: &Connection| environment_of(host, c, config, keychain_ok);
     let sign_in_env = all
         .iter()
         .find(|c| c.id == SIGN_IN)

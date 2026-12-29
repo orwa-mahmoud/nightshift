@@ -613,6 +613,20 @@ fn takes_on(parent: &Site, o: &mut Opts) -> Result<Vec<(String, String)>, u8> {
     })
 }
 
+/// The agent the rules define as `name`; `None` when no name is given.
+fn defined(parent: &Site, name: &str) -> Result<Option<worker::Custom>, u8> {
+    if name.is_empty() {
+        return Ok(None);
+    }
+    worker::custom_load(parent, name).map(Some).map_err(|e| {
+        let why = cast::no_agent(parent, name).unwrap_or(e);
+        super::refuse(
+            &format!("worker {why}"),
+            Some("name one of them, define it under agents.custom in rules.json, or work the item in the shift itself"),
+        )
+    })
+}
+
 fn start(mut o: Opts) -> Result<(), u8> {
     let parent = parent_site(&o)?;
     take_named(&parent, &mut o)?;
@@ -648,14 +662,7 @@ fn start(mut o: Opts) -> Result<(), u8> {
     }
     let connection = takes_on(&parent, &mut o)?;
     let o = &o;
-    let custom = if o.custom.is_empty() {
-        None
-    } else {
-        Some(worker::custom_load(&parent, &o.custom).map_err(|e| {
-            let why = cast::no_agent(&parent, &o.custom).unwrap_or(e);
-            super::refuse(&format!("worker {why}"), Some("name one of them, define it under agents.custom in rules.json, or work the item in the shift itself"))
-        })?)
-    };
+    let custom = defined(&parent, &o.custom)?;
     let given = hand_out(
         o,
         parent,

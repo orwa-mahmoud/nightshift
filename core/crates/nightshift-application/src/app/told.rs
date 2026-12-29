@@ -179,6 +179,11 @@ fn names_files(heard: &Heard) -> bool {
     heard.files.is_some() || heard.joined.is_some()
 }
 
+/// Whether the record says which memories the agent was given.
+fn tells_of_memories(heard: &Heard) -> bool {
+    names_files(heard) || !heard.memories.is_empty()
+}
+
 impl Talk<'_> {
     fn tokens(&self, text: &str) -> usize {
         files::tokens(self.host, length(text))
@@ -289,88 +294,113 @@ impl Talk<'_> {
             .find(|folder| path.starts_with(folder))
     }
 
-    /// The memories of this conversation's project, and those for every project.
-    fn memories(&self, heard: &Heard) -> Vec<Entry> {
-        let given = heard.files.as_deref().unwrap_or_default();
-        let beside = self.record.as_deref().and_then(Path::parent);
-        // Without a record that says, the memories of the conversation's own folder are the likely ones.
-        let is_told = names_files(heard) || !heard.memories.is_empty();
-        let folder = fs::resolved_or_same(&self.folder);
-        let mut out = Vec::new();
-        for memories in files::memories(self.host, &self.at) {
-            let is_given = given
+    /// Whether `memories` are of this conversation's project, or for every one.
+    fn are_this_projects(&self, memories: &files::Memories, heard: &Heard) -> bool {
+        let is_beside_record =
+            || memories.folder.parent() == self.record.as_deref().and_then(Path::parent);
+        let is_given = || {
+            heard
+                .files
                 .iter()
-                .any(|file| Path::new(&file.path).starts_with(&memories.folder));
-            let is_of_folder = !is_told
+                .flatten()
+                .any(|file| Path::new(&file.path).starts_with(&memories.folder))
+        };
+        // Without a record that says, the memories of the conversation's own folder are the likely ones.
+        let is_of_folder = || {
+            !tells_of_memories(heard)
                 && host_adapter::for_host(self.host)
                     .and_then(|a| a.project_of_memories(&memories.folder))
-                    .is_some_and(|of| fs::resolved_or_same(Path::new(&of)) == folder);
-            let is_this_projects = memories.project.is_none()
-                || memories.folder.parent() == beside
-                || is_given
-                || is_of_folder;
-            if !is_this_projects {
-                continue;
-            }
-            let index = files::memory_index(self.host, &memories.folder);
-            let index_text = given
+                    .is_some_and(|of| {
+                        fs::resolved_or_same(Path::new(&of)) == fs::resolved_or_same(&self.folder)
+                    })
+        };
+        memories.project.is_none() || is_beside_record() || is_given() || is_of_folder()
+    }
+
+    /// The memories of this conversation's project, and those for every project.
+    fn memories(&self, heard: &Heard) -> Vec<Entry> {
+        files::memories(self.host, &self.at)
+            .iter()
+            .filter(|memories| self.are_this_projects(memories, heard))
+            .flat_map(|memories| self.memories_in(&memories.folder, heard))
+            .collect()
+    }
+
+    /// The memories in `folder`, each with how much of it was given.
+    fn memories_in(&self, folder: &Path, heard: &Heard) -> Vec<Entry> {
+        let given = |path: &Path| {
+            heard
+                .files
                 .iter()
-                .find(|file| index.as_deref() == Some(Path::new(&file.path)))
-                .map(|file| file.text.clone())
-                .or_else(|| {
-                    index
-                        .as_deref()
-                        .filter(|_| !is_told)
-                        .and_then(|at| text_of(at).ok())
-                })
-                .unwrap_or_default();
-            for (path, text) in memory_files(&memories.folder) {
-                if let Some(file) = given.iter().find(|file| Path::new(&file.path) == path) {
-                    let mut entry =
-                        self.given(Kind::Memory, Owner::Person, path, &file.text, heard);
-                    entry.lock = files::memory_lock(self.host);
-                    out.push(entry);
-                    continue;
-                }
-                let file = file_name(&path);
-                let standing = if heard.called_for(&path.display().to_string()) {
-                    Standing::Whole
-                } else if !is_told && index.as_ref() == Some(&path) {
-                    Standing::Expected
-                } else if let Some(standing) =
-                    heard.memories.iter().find_map(|told| within(told, &text))
-                {
-                    standing
-                } else if index_text.contains(&file)
-                    || heard.memories.iter().any(|told| told.contains(&file))
-                {
-                    Standing::Named
-                } else {
-                    Standing::Unread
+                .flatten()
+                .find(|file| Path::new(&file.path) == path)
+        };
+        let index = files::memory_index(self.host, folder);
+        let index_text = index
+            .as_deref()
+            .and_then(|at| match given(at) {
+                Some(file) => Some(file.text.clone()),
+                None if tells_of_memories(heard) => None,
+                None => text_of(at).ok(),
+            })
+            .unwrap_or_default();
+        memory_files(folder)
+            .into_iter()
+            .map(|(path, text)| {
+                let Some(file) = given(&path) else {
+                    let is_index = index.as_ref() == Some(&path);
+                    return self.memory(path, &text, heard, (is_index, &index_text));
                 };
-                let (name, description) = memory_words(&path, &text);
-                let tokens = if standing == Standing::Named {
-                    let line = index_text.lines().find(|line| line.contains(&file));
-                    self.tokens(line.unwrap_or(&description))
-                } else {
-                    self.tokens(&text)
-                };
-                out.push(Entry {
-                    kind: Kind::Memory,
-                    part: None,
-                    owner: Owner::Person,
-                    name,
-                    description,
-                    text: None,
-                    standing,
-                    tokens,
-                    changed: false,
-                    lock: files::memory_lock(self.host),
-                    path: Some(path),
-                });
-            }
+                let mut entry = self.given(Kind::Memory, Owner::Person, path, &file.text, heard);
+                entry.lock = files::memory_lock(self.host);
+                entry
+            })
+            .collect()
+    }
+
+    /// The memory at `path`, which the record does not give as a file; `index_text` is what was given
+    /// of the list of memories, and `is_index` says that this file is that list.
+    fn memory(
+        &self,
+        path: PathBuf,
+        text: &str,
+        heard: &Heard,
+        (is_index, index_text): (bool, &str),
+    ) -> Entry {
+        let file = file_name(&path);
+        let is_named =
+            || index_text.contains(&file) || heard.memories.iter().any(|told| told.contains(&file));
+        let standing = if heard.called_for(&path.display().to_string()) {
+            Standing::Whole
+        } else if is_index && !tells_of_memories(heard) {
+            Standing::Expected
+        } else if let Some(standing) = heard.memories.iter().find_map(|told| within(told, text)) {
+            standing
+        } else if is_named() {
+            Standing::Named
+        } else {
+            Standing::Unread
+        };
+        let (name, description) = memory_words(&path, text);
+        let tokens = if standing == Standing::Named {
+            let line = index_text.lines().find(|line| line.contains(&file));
+            self.tokens(line.unwrap_or(&description))
+        } else {
+            self.tokens(text)
+        };
+        Entry {
+            kind: Kind::Memory,
+            part: None,
+            owner: Owner::Person,
+            name,
+            description,
+            text: None,
+            standing,
+            tokens,
+            changed: false,
+            lock: files::memory_lock(self.host),
+            path: Some(path),
         }
-        out
     }
 
     /// The skills: the ones the record names, then the project's and the person's own on disk that
@@ -715,40 +745,48 @@ impl Told {
         let mut all: Vec<Value> = Vec::new();
         let mut seen: Vec<PathBuf> = Vec::new();
         for host in hosts::names() {
-            let lock = files::memory_lock(host);
-            for at in accounts::settings_of_all(host) {
-                for memories in files::memories(host, &at) {
-                    let folder = fs::resolved_or_same(&memories.folder);
-                    if seen.contains(&folder) {
-                        continue;
-                    }
-                    seen.push(folder);
-                    if let Err(e) = fs::read_dir(&memories.folder) {
-                        problems.push(format!("{}: {e}", memories.folder.display()));
-                        continue;
-                    }
-                    let project = memories.project.map(|name| {
-                        host_adapter::for_host(host)
-                            .and_then(|a| a.project_of_memories(&memories.folder))
-                            .unwrap_or(name)
-                    });
-                    let index = files::memory_index(host, &memories.folder);
-                    for (path, text) in memory_files(&memories.folder) {
-                        self.remember(&path, host, Kind::Memory, lock);
-                        let (name, description) = memory_words(&path, &text);
-                        all.push(json!({
-                            "host": host, "path": path.display().to_string(), "name": name,
-                            "description": description, "project": project,
-                            "tokens": files::tokens(host, length(&text)),
-                            "writtenAt": fs::written_at(&path).map(nightshift_domain::calendar::utc_text),
-                            "index": index.as_ref() == Some(&path),
-                            "lock": lock.map(Lock::key),
-                        }));
-                    }
+            for memories in accounts::settings_of_all(host)
+                .iter()
+                .flat_map(|at| files::memories(host, at))
+            {
+                let folder = fs::resolved_or_same(&memories.folder);
+                if seen.contains(&folder) {
+                    continue;
+                }
+                seen.push(folder);
+                match fs::read_dir(&memories.folder) {
+                    Ok(_) => all.extend(self.saved(host, memories)),
+                    Err(e) => problems.push(format!("{}: {e}", memories.folder.display())),
                 }
             }
         }
         json!({ "memories": all, "problems": problems })
+    }
+
+    /// Each of `memories` that agents of `host` saved, as the contract lists them.
+    fn saved(&self, host: &str, memories: files::Memories) -> Vec<Value> {
+        let lock = files::memory_lock(host);
+        let project = memories.project.map(|name| {
+            host_adapter::for_host(host)
+                .and_then(|a| a.project_of_memories(&memories.folder))
+                .unwrap_or(name)
+        });
+        let index = files::memory_index(host, &memories.folder);
+        memory_files(&memories.folder)
+            .into_iter()
+            .map(|(path, text)| {
+                self.remember(&path, host, Kind::Memory, lock);
+                let (name, description) = memory_words(&path, &text);
+                json!({
+                    "host": host, "path": path.display().to_string(), "name": name,
+                    "description": description, "project": project,
+                    "tokens": files::tokens(host, length(&text)),
+                    "writtenAt": fs::written_at(&path).map(nightshift_domain::calendar::utc_text),
+                    "index": index.as_ref() == Some(&path),
+                    "lock": lock.map(Lock::key),
+                })
+            })
+            .collect()
     }
 
     /// The file at `path` with what the lists say of it.

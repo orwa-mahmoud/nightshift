@@ -62,6 +62,53 @@ fn cleaned_shift(body: &[u8]) -> Result<Option<String>, ()> {
     }
 }
 
+/// The JSON of the request's body; null when it is not JSON, which every change refuses.
+fn body_of(call: &Call) -> Value {
+    serde_json::from_slice(call.body).unwrap_or(Value::Null)
+}
+
+/// The answer of a route that is read with GET and changed with POST, each with what it does in words.
+fn read_or_changed(
+    call: &Call,
+    (reading, read): (&str, impl FnOnce() -> Result<Value, HealthError>),
+    (changing, change): (&str, impl FnOnce(&Value) -> Result<Value, HealthError>),
+) -> Option<Answer> {
+    match call.method {
+        "GET" => Some(answer(reading, read())),
+        "POST" => Some(answer(changing, change(&body_of(call)))),
+        _ => None,
+    }
+}
+
+/// The answer of the cleanup of the project `id`: what it would remove, or its removal.
+fn cleanup(call: &Call, id: &str) -> Option<Answer> {
+    match call.method {
+        "GET" => {
+            let shift = nightshift_domain::url_text::query_value(call.url, "shift");
+            Some(answer(
+                "previewing a cleanup",
+                health::clean_preview(id, shift.as_deref()),
+            ))
+        }
+        "POST" => {
+            // A cleanup takes every shift when it names none, so a body it cannot read whole is
+            // refused instead of read as naming none.
+            let Ok(named) = cleaned_shift(call.body) else {
+                return Some(Answer::error(
+                    status("badRequest"),
+                    error("invalidRequest"),
+                    None,
+                ));
+            };
+            Some(answer(
+                "cleaning up",
+                health::clean_apply(id, named.as_deref()),
+            ))
+        }
+        _ => None,
+    }
+}
+
 /// The answer when `call` is a health route; `None` when it is not one.
 #[must_use]
 pub fn route(call: &Call) -> Option<Answer> {
@@ -75,89 +122,46 @@ pub fn route(call: &Call) -> Option<Answer> {
             .then(|| answer("reading a project's health", health::one(&h[0])));
     }
     if let Some(h) = path_match(value("HEALTH_PATHS", "storage"), path) {
-        return match call.method {
-            "GET" => Some(answer(
-                "reading a project's storage",
-                health::storage(&h[0]),
-            )),
-            "POST" => {
-                let body = serde_json::from_slice::<Value>(call.body).unwrap_or(Value::Null);
-                Some(answer(
-                    "clearing build output",
-                    health::clear_build(&h[0], &body),
-                ))
-            }
-            _ => None,
-        };
+        return read_or_changed(
+            call,
+            ("reading a project's storage", || health::storage(&h[0])),
+            ("clearing build output", |body| {
+                health::clear_build(&h[0], body)
+            }),
+        );
     }
     if let Some(h) = path_match(value("HEALTH_PATHS", "clean"), path) {
-        let shift = nightshift_domain::url_text::query_value(call.url, "shift");
-        return match call.method {
-            "GET" => Some(answer(
-                "previewing a cleanup",
-                health::clean_preview(&h[0], shift.as_deref()),
-            )),
-            "POST" => {
-                // A cleanup takes every shift when it names none, so a body it cannot read whole is
-                // refused instead of read as naming none.
-                let Ok(named) = cleaned_shift(call.body) else {
-                    return Some(Answer::error(
-                        status("badRequest"),
-                        error("invalidRequest"),
-                        None,
-                    ));
-                };
-                Some(answer(
-                    "cleaning up",
-                    health::clean_apply(&h[0], named.as_deref()),
-                ))
-            }
-            _ => None,
-        };
+        return cleanup(call, &h[0]);
     }
     if let Some(h) = path_match(value("HEALTH_PATHS", "cleanHistory"), path) {
         return (call.method == "GET")
             .then(|| answer("reading the cleanup history", health::clean_history(&h[0])));
     }
     if let Some(h) = path_match(value("HEALTH_PATHS", "worktrees"), path) {
-        return match call.method {
-            "GET" => Some(answer("reading the worktrees", health::worktrees(&h[0]))),
-            "POST" => {
-                let body = serde_json::from_slice::<Value>(call.body).unwrap_or(Value::Null);
-                Some(answer(
-                    "removing a worktree",
-                    health::remove_worktree(&h[0], &body),
-                ))
-            }
-            _ => None,
-        };
+        return read_or_changed(
+            call,
+            ("reading the worktrees", || health::worktrees(&h[0])),
+            ("removing a worktree", |body| {
+                health::remove_worktree(&h[0], body)
+            }),
+        );
     }
     if let Some(h) = path_match(value("HEALTH_PATHS", "running"), path) {
-        return match call.method {
-            "GET" => Some(answer("reading what runs", running::of(&h[0]))),
-            "POST" => {
-                let body = serde_json::from_slice::<Value>(call.body).unwrap_or(Value::Null);
-                Some(answer(
-                    "shutting a program down",
-                    running::stop(&h[0], &body),
-                ))
-            }
-            _ => None,
-        };
+        return read_or_changed(
+            call,
+            ("reading what runs", || running::of(&h[0])),
+            ("shutting a program down", |body| running::stop(&h[0], body)),
+        );
     }
     if let Some(h) = path_match(value("HEALTH_PATHS", "support"), path) {
         return (call.method == "POST")
             .then(|| answer("saving a support file", health::support_file(&h[0])));
     }
     if let Some(h) = path_match(value("HEALTH_PATHS", "problemReports"), path) {
-        return (call.method == "POST").then(|| {
-            let body = serde_json::from_slice::<Value>(call.body).unwrap_or(Value::Null);
-            report_answer(problem_report::write(&h[0], &body))
-        });
+        return (call.method == "POST")
+            .then(|| report_answer(problem_report::write(&h[0], &body_of(call))));
     }
     let h = path_match(value("HEALTH_PATHS", "repairs"), path)?;
-    (call.method == "POST").then(|| {
-        let body = serde_json::from_slice::<Value>(call.body).unwrap_or(Value::Null);
-        answer("repairing a project", health::repair(&h[0], &body))
-    })
+    (call.method == "POST")
+        .then(|| answer("repairing a project", health::repair(&h[0], &body_of(call))))
 }

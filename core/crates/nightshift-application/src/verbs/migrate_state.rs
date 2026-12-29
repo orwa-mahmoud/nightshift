@@ -160,6 +160,41 @@ impl Catalogs {
     }
 }
 
+/// The exit status when `plan` changes nothing: a record it cannot read, two that claim one place, or
+/// no `apply`. `None` when it is to be carried out.
+fn changes_nothing(plan: &[Record], apply: bool) -> Option<u8> {
+    if plan.iter().any(|r| matches!(r, Record::Refuse(_))) {
+        Some(1)
+    } else if plan.iter().any(|r| matches!(r, Record::Conflict(..))) {
+        Some(5)
+    } else {
+        (!apply).then_some(0)
+    }
+}
+
+/// Says that `plan` stopped part way at `why`, without the new version it did not reach.
+fn stopped(plan: &[Record], why: &str) -> u8 {
+    let unmarked: Vec<Record> = plan
+        .iter()
+        .filter(|r| !matches!(r, Record::Marker(..)))
+        .cloned()
+        .collect();
+    print!("{}", render(&unmarked, false));
+    eprintln!("migrate-state: {why}");
+    fail(
+        "stopped part way - what finished stands and state-version is unchanged; run it again to finish",
+        3,
+    )
+}
+
+/// Says which work `plan` leaves to a person or an agent.
+fn say_what_is_left(workspace: &Path, plan: &[Record]) {
+    match Left::after(workspace, plan) {
+        Ok(left) => print!("{}", left.said()),
+        Err(why) => eprintln!("migrate-state: the files are in place, but whether work is left cannot be told: {why}. Put right what it names, then run this again"),
+    }
+}
+
 /// `ns migrate-state [--project DIR] [--team-copy CATALOG/KEY]... [--move RECORD --to PLACE]...
 /// [--apply]`.
 pub fn run(args: &[String]) -> u8 {
@@ -204,30 +239,12 @@ pub fn run(args: &[String]) -> u8 {
         "migrate-state: {} is state-version {from}; version {LAYOUT_VERSION} is the current layout",
         super::records_in(&workspace.display().to_string(), &site.records_name())
     );
-    if plan.iter().any(|r| matches!(r, Record::Refuse(_))) {
+    if let Some(status) = changes_nothing(plan, apply) {
         print!("{}", render(plan, false));
-        return 1;
-    }
-    if plan.iter().any(|r| matches!(r, Record::Conflict(..))) {
-        print!("{}", render(plan, false));
-        return 5;
-    }
-    if !apply {
-        print!("{}", render(plan, false));
-        return 0;
+        return status;
     }
     if let Err(e) = migrate::apply(&site, &migration) {
-        let unmarked: Vec<Record> = plan
-            .iter()
-            .filter(|r| !matches!(r, Record::Marker(..)))
-            .cloned()
-            .collect();
-        print!("{}", render(&unmarked, false));
-        eprintln!("migrate-state: {e}");
-        return fail(
-            "stopped part way - what finished stands and state-version is unchanged; run it again to finish",
-            3,
-        );
+        return stopped(plan, &e.to_string());
     }
     if let Err(why) = catalogs.settle(&workspace) {
         eprintln!("migrate-state: {why}");
@@ -244,12 +261,8 @@ pub fn run(args: &[String]) -> u8 {
     }
     // Named moves are part of finishing a migration: the guide being followed runs the whole
     // migration once more at its end, which then says what is left.
-    if !moves.is_empty() {
-        return 0;
-    }
-    match Left::after(&workspace, plan) {
-        Ok(left) => print!("{}", left.said()),
-        Err(why) => eprintln!("migrate-state: the files are in place, but whether work is left cannot be told: {why}. Put right what it names, then run this again"),
+    if moves.is_empty() {
+        say_what_is_left(&workspace, plan);
     }
     0
 }

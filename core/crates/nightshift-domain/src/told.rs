@@ -373,21 +373,25 @@ pub fn codex(lines: impl Iterator<Item = String>) -> Heard {
             }
             continue;
         }
-        if text(payload, "role") == "assistant" {
-            continue;
-        }
-        for said in list(payload, "content").map(|c| text(c, "text")) {
-            if let Some(files) = said.strip_prefix(CODEX_FILES) {
-                heard.joined = Some(files.to_owned());
-                heard.at = Some(text(&entry, "timestamp").to_owned());
-            } else if let Some(listing) = said.strip_prefix(CODEX_SKILLS) {
-                heard.skills = codex_skills(listing);
-            } else if text(payload, "role") == "developer" && said.contains(CODEX_MEMORIES) {
-                heard.memories.push(said.to_owned());
-            }
+        if text(payload, "role") != "assistant" {
+            codex_message(payload, text(&entry, "timestamp"), &mut heard);
         }
     }
     heard
+}
+
+/// Keeps what the message `payload` of a Codex rollout, written at the moment `at`, gives the agent.
+fn codex_message(payload: &Value, at: &str, heard: &mut Heard) {
+    for said in list(payload, "content").map(|c| text(c, "text")) {
+        if let Some(files) = said.strip_prefix(CODEX_FILES) {
+            heard.joined = Some(files.to_owned());
+            heard.at = Some(at.to_owned());
+        } else if let Some(listing) = said.strip_prefix(CODEX_SKILLS) {
+            heard.skills = codex_skills(listing);
+        } else if text(payload, "role") == "developer" && said.contains(CODEX_MEMORIES) {
+            heard.memories.push(said.to_owned());
+        }
+    }
 }
 
 /// The skills a Codex listing names: `- name: description (file: r0/x/SKILL.md)`, where `r0` stands

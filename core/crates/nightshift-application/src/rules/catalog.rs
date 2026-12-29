@@ -143,6 +143,36 @@ pub enum Readers {
     OneProject,
 }
 
+impl Source {
+    /// A folder Nightshift keeps the owner's entries in, called `label`.
+    fn kept(dir: PathBuf, label: &str, readers: Readers) -> Self {
+        Self {
+            dir,
+            label: label.to_owned(),
+            check: true,
+            report: false,
+            owned: true,
+            readers,
+        }
+    }
+
+    /// A folder the owner named: one of a project's rules with `site`, else one for every project.
+    fn named(site: Option<&Site>, folder: &str) -> Self {
+        Self {
+            dir: resolve(site, folder),
+            label: folder.to_owned(),
+            check: true,
+            report: true,
+            owned: false,
+            readers: if site.is_none() {
+                Readers::EveryProject
+            } else {
+                Readers::OneProject
+            },
+        }
+    }
+}
+
 /// How the folder of a [`Source`] stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Standing {
@@ -205,43 +235,24 @@ pub fn sources(prefix: &str, plugin: &Path, site: Option<&Site>, name: &str) -> 
     }];
     if let Some(user) = crate::project::paths::user_folder() {
         if !c.legacy_user.is_empty() {
-            out.push(Source {
-                dir: user.join(&c.legacy_user),
-                label: "user".into(),
-                check: true,
-                report: false,
-                owned: true,
-                readers: Readers::EveryProject,
-            });
+            let dir = user.join(&c.legacy_user);
+            out.push(Source::kept(dir, "user", Readers::EveryProject));
         }
-        out.push(Source {
-            dir: user.join("catalogs").join(name),
-            label: "user".into(),
-            check: true,
-            report: false,
-            owned: true,
-            readers: Readers::EveryProject,
-        });
+        let dir = user.join("catalogs").join(name);
+        out.push(Source::kept(dir, "user", Readers::EveryProject));
     }
-    let named = |site: Option<&Site>, folder: &str| Source {
-        dir: resolve(site, folder),
-        label: folder.to_owned(),
-        check: true,
-        report: true,
-        owned: false,
-        readers: if site.is_none() {
-            Readers::EveryProject
-        } else {
-            Readers::OneProject
-        },
-    };
     let shared = for_all::read_or_say(prefix, name).paths;
-    out.extend(shared.iter().rev().map(|folder| named(None, folder)));
+    out.extend(
+        shared
+            .iter()
+            .rev()
+            .map(|folder| Source::named(None, folder)),
+    );
     if let Some((key, raw)) = setting(site, name, "paths") {
         match strings(&raw) {
             Some(list) => {
                 for one in list.iter().rev().filter(|o| !o.trim().is_empty()) {
-                    let own = named(site, one);
+                    let own = Source::named(site, one);
                     // A folder both name is the project's, where the project put it.
                     out.retain(|s| !(s.report && s.dir == own.dir));
                     out.push(own);
@@ -251,28 +262,14 @@ pub fn sources(prefix: &str, plugin: &Path, site: Option<&Site>, name: &str) -> 
         }
     }
     let Some(site) = site else { return out };
-    if !c.legacy_project.is_empty() {
-        if let Some(dir) = site.path(&c.legacy_project) {
-            out.push(Source {
-                dir,
-                label: "project".into(),
-                check: true,
-                report: false,
-                owned: true,
-                readers: Readers::OneProject,
-            });
-        }
-    }
-    if let Some(dir) = site.path(&format!("catalog-{name}")) {
-        out.push(Source {
-            dir,
-            label: "project".into(),
-            check: true,
-            report: false,
-            owned: true,
-            readers: Readers::OneProject,
-        });
-    }
+    let legacy = Some(c.legacy_project).filter(|key| !key.is_empty());
+    out.extend(
+        legacy
+            .into_iter()
+            .chain([format!("catalog-{name}")])
+            .filter_map(|key| site.path(&key))
+            .map(|dir| Source::kept(dir, "project", Readers::OneProject)),
+    );
     out
 }
 
