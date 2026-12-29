@@ -94,6 +94,12 @@ pub fn owner_marked(body: &[&str]) -> bool {
         .is_some_and(|(_, owner)| owner)
 }
 
+/// Whether `line` says the item above it was closed without being worked.
+#[must_use]
+pub fn is_closing(line: &str) -> bool {
+    read(line).is_some()
+}
+
 /// Whether `line` is the owner's mark of an item as already done.
 #[must_use]
 pub fn is_owner_mark(line: &str) -> bool {

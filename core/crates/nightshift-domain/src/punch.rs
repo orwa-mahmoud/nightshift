@@ -927,7 +927,8 @@ fn box_in_state(line: &str, state: char) -> bool {
 /// The list as the clock-out gate records it, so a later reading can name what moved:
 /// `contract<TAB><digest>`, then `item<TAB><key><TAB><label><TAB><text>` per item. The key is the
 /// item's id, or its label when it has none; the text is the item and its sub-bullets with ticks
-/// flattened, lines joined by a unit separator, without the blank lines that trail it.
+/// flattened, lines joined by a unit separator, without the blank lines that trail it. A line that
+/// closes the item is no part of what it asks for, so it is left out as its box's mark is.
 #[must_use]
 pub fn list_view(text: &str) -> Vec<String> {
     let mut out = vec![format!("contract\t{}", digest(&contract_lines(text)))];
@@ -958,7 +959,10 @@ pub fn list_view(text: &str) -> Vec<String> {
             let key = if id.is_empty() { label.clone() } else { id };
             let body = ID_TAIL.replace(&line, "").replace('\t', " ");
             current = Some((key, label, body));
-        } else if let Some((_, _, body)) = current.as_mut() {
+        } else if let Some((_, _, body)) = current
+            .as_mut()
+            .filter(|_| !item_closing::is_closing(&line))
+        {
             body.push('\u{1f}');
             body.push_str(&line.replace('\t', " "));
         }
@@ -1317,6 +1321,18 @@ mod tests {
         assert_eq!(
             digest(&[]),
             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+    }
+
+    #[test]
+    fn closing_an_item_or_taking_it_back_is_no_change_of_what_it_asks() {
+        let open = "## Items\n- [ ] **1. One.** <!-- id: aa11 -->\n  - Do it.\n";
+        let closed = format!("{open}  - Closed as already done by the owner on 2026-12-29\n");
+        assert_eq!(list_view(open), list_view(&closed));
+        let reworded = closed.replace("Do it.", "Do it twice.");
+        assert_eq!(
+            list_changes(&list_view(&closed), &list_view(&reworded)).len(),
+            1
         );
     }
 
