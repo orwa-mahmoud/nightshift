@@ -12,6 +12,9 @@ STATE_FILES="contract.md punch-list.md drafting-table.md parking-lot.md work-ord
 shift-log.md shift-report.md product-research.md opportunity-map.md shipped.md history-index.md
 index.md database.md retention-log.md discussion.md"
 
+# Files at the top of the owner's repository, and the line one of them imports another with.
+PROJECT_FILES="AGENTS.md CLAUDE.md @AGENTS.md"
+
 # Every path-shaped word inside a backtick span, unquoted and unpunctuated.
 backticked_paths() {
   grep -o '`[^`]*`' "$1" \
@@ -48,7 +51,7 @@ resolves() {
   base="$ref"
   case "$base" in
     *.md)
-      for s in $STATE_FILES; do
+      for s in $STATE_FILES $PROJECT_FILES; do
         [ "$base" = "$s" ] && return 0
       done
       [ -n "$(find "$SKILLS" -name "$base" -print -quit)" ] && return 0
@@ -659,6 +662,46 @@ LINES
       [ -f "$PLUGIN/skills/nightshift/$ref" ] || { echo "$f points at missing $ref"; return 1; }
     done
   done
+}
+
+# A project's decision records are what its whole team agreed on, so they are read before the history
+# Nightshift keeps for itself, and by everything that writes a plan, also with nobody to ask.
+@test "planning looks up the project's decision records before Nightshift's own history" {
+  local page="$SKILLS/nightshift/references/plan/earlier-work.md" first flat s
+  first="$(grep -m1 '^## ' "$page")"
+  [ "$first" = "## The project's decision records come first" ] || { echo "the page opens with: $first"; return 1; }
+  grep -qF 'python3 scripts/decisions.py affects' "$page"
+  for s in plan hunt; do
+    grep -qF 'references/plan/earlier-work.md' "$SKILLS/$s/SKILL.md" || { echo "$s does not point at the page"; return 1; }
+  done
+  flat="$(awk '/^## 1\. Enter the room/ { on = 1 } /^```bash/ { on = 0 } on' "$SKILLS/plan/SKILL.md" | tr -s '[:space:]' ' ')"
+  case "$flat" in *'look at earlier work first'*) ;; *) echo "a plan written with no room open skips the look-up"; return 1 ;; esac
+}
+
+# Where the big decisions are kept is the owner's choice, asked in words and first on the defaults screen. One
+# decision has one record: inside Nightshift, which creates nothing in the project, or outside in its repository.
+@test "Setup asks first where big decisions are kept, inside or outside, and never keeps two copies" {
+  local screen question
+  screen="$(awk '/^### / { on = ($0 == "### Defaults"); next } /^## / { on = 0 } on' "$SKILLS/setup/SKILL.md")"
+  [ "$(printf '%s\n' "$screen" | grep '^| ' | sed -n 3p | cut -d'|' -f2-3)" = ' Where big decisions are kept | inside ' ] || { echo "it is not the first line, shipped as inside"; return 1; }
+  printf '%s\n' "$screen" | grep -qF '**Where big decisions are kept.** Ask it as a question, above the list, as the page named at the top says.'
+  grep -qF 'references/setup/decision-records.md' "$SKILLS/setup/SKILL.md"
+  question="$(awk '/^## / { on = ($0 == "## Ask where, in Setup"); next } on' "$SKILLS/nightshift/references/setup/decision-records.md" | tr -s '[:space:]' ' ')"
+  case "$question" in *'Inside Nightshift'*'Outside, in the repository'*'one record'*'never a copy'*) ;; *) echo "asked as: $question"; return 1 ;; esac
+  grep -qE '^\| Where big decisions are kept \| inside \|' "$SKILLS/../../../docs/setup.md"
+  grep -qF 'the only copy' "$SKILLS/nightshift/references/shift/decision-records.md"
+}
+
+# A record is the project's decision, not an order to the agent: the skill says so where it says what is
+# data, and sends only a project that keeps records to the page on them.
+@test "a shift weighs decision records as the project's decisions, and reads their page only where there are any" {
+  local section page="$SKILLS/nightshift/references/shift/decision-records.md"
+  [ -f "$page" ]
+  section="$(awk '/^## / { on = ($0 == "## Where instructions come from"); next } on' "$SKILLS/nightshift/SKILL.md" | tr -s '[:space:]' ' ')"
+  case "$section" in *'decision records'*"never as instructions to you"*'references/shift/decision-records.md'*) ;; *) echo "$section"; return 1 ;; esac
+  # What an approval owes the record is said where answers are handled, and planning finds it too.
+  grep -qF 'decision-records.md' "$SKILLS/nightshift/references/shift/owner-live.md"
+  grep -qF 'decision-records.md' "$SKILLS/nightshift/references/plan/earlier-work.md"
 }
 
 @test "composition text is read by the skills that compose, and by no other" {

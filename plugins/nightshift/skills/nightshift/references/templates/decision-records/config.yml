@@ -1,0 +1,7 @@
+# A PR that changes files under these paths must either add or update a
+# decision record that governs one of those files, or tick "No decision change"
+# in the PR description.
+watched_paths:
+  - src/
+  - migrations/
+  - api/

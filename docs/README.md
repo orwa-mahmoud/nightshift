@@ -16,6 +16,8 @@ The [website](https://nightshift.orwamahmoud.com/) also offers guides organized 
   resuming, deadlines, and changing a running shift.
 - [The plan room](plan-room.md#the-plan-room) — design the work with the agent, stress-test the plan, and size the
   plan from past receipts.
+- [Decision records](decision-records.md#decision-records) — a decision log in the project's own repository, which every
+  person and every agent reads: add it, look a decision up, and approve what a shift proposed.
 - [Why Nightshift exists](why-nightshift.md#why-nightshift-exists) — the failures behind the design and what the workflow costs.
 - [Vocabulary](vocabulary.md#vocabulary) — the names of the agents, the working files and the mechanisms.
 

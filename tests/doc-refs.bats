@@ -5,6 +5,8 @@
 
 ROOT="$BATS_TEST_DIRNAME/.."
 PLUGIN="$ROOT/plugins/nightshift"
+# What a project's decision log is copied from.
+KIT="$PLUGIN/skills/nightshift/references/templates/decision-records"
 
 # Files the owner's workspace holds, not the repository.
 STATE_FILES="contract.md punch-list.md drafting-table.md parking-lot.md work-orders.md snag-log.md
@@ -61,6 +63,18 @@ resolves() {
       # Anything else under the workspace is runtime state this test does not own.
       return 0
       ;;
+    # A project's decision log, as the kit makes it. `<date>` stands for a day.
+    docs/decisions/*'<'*) return 0 ;;
+    docs/decisions/*)
+      [ -e "$KIT/${rel#docs/decisions/}" ] && return 0
+      return 1
+      ;;
+    .github/workflows/decisions.yml)
+      [ -e "$KIT/workflow.yml" ] && return 0
+      return 1
+      ;;
+    # Files at the top of the owner's repository, and the line one of them imports another with.
+    CLAUDE.md | @AGENTS.md) return 0 ;;
     plugins/* | tests/* | evals/* | examples/* | docs/* | .github/*)
       [ -e "$ROOT/$rel" ] && return 0
       return 1

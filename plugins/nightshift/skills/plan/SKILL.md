@@ -33,6 +33,8 @@ With nobody to discuss it with, open no room either: a headless or scheduled run
 to decide everything and ask nothing. Write the plan the same way, with each choice made for the owner
 and its reason under `Design notes:`, and stop there. Say where the plan is, and that Start runs it.
 
+Either way look at earlier work first, as section 4 says.
+
 Otherwise pass the host you are running on (`claude`, `codex`, `cursor` or `antigravity`):
 
 ```bash
@@ -194,8 +196,8 @@ Follow the owner's direction and pace.
 - **Read before you ask.** Open the files, tests and history the question touches
   (`git log`, `git show`, `git blame` and every read-only tool are free here). Name paths and lines.
   A question the code answers is not one to ask.
-- **Look at earlier work before you propose an approach**: what the project's shifts decided, tried and
-  rejected on it, as `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/plan/earlier-work.md` says. Say what
+- **Look at earlier work before you propose an approach**: the project's decision records, then what its
+  shifts decided, tried and rejected on it, as `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/plan/earlier-work.md` says. Say what
   you found first; never offer a rejected approach again without naming that and what changed.
 - **Lay out real options.** For a decision that matters, give two or three options with what each
   costs and buys, then say which one you would pick and why.
@@ -283,9 +285,8 @@ An item's file, `items/01-<title>.md`:
 - Receipt: <only when this item's receipt takes another shape: a key of the receipts catalog>
 ```
 
-An item takes the parts the plan item template in use lists, as
-`$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/plan/item-shape.md` says: the shipped one is the
-title and what to build. The checks every item must pass go in `## Gates`.
+An item takes the parts the plan item template in use lists, as `item-shape.md` says: the shipped one is
+the title and what to build. The checks every item must pass go in `## Gates`.
 
 How this plan's shift works is its settings, never words in the plan. Set only those the owner
 decides; one left out keeps the project's:
@@ -325,7 +326,7 @@ item's receipt should take a shape other than the shift's.
 - **Done is acceptance, not activity.** Each WHEN/THEN states behaviour someone could observe and a
   test could fail on. "Tests pass" is not a scenario. A plan that words its items its own way keeps it.
 - **The item shape is a punch list's**: one box under the item's title, everything else plain
-  bullets, never a second checkbox — it would count as an open item of its own. `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/plan/item-shape.md` shows it.
+  bullets, never a second checkbox — it would count as an open item of its own.
 - **Size it from the owner's history.** Once the list is nearly complete, or when the owner asks, run
   `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" shift-estimate --items <N>` for the N items drafted. It reads
   the Time and Tokens totals of past ticked receipts and prints per-item figures, a total and a

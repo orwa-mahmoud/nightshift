@@ -44,6 +44,7 @@ Schemas: `plugins/nightshift/config/schemas/v1/`. Fixtures: `tests/fixtures/`.
 | Catalog contracts, one file per entry | `tests/catalog.bats`, `core/crates/ns/tests/contract/catalog_index.rs` |
 | Every path and verb a skill names resolves | `tests/skill-refs.bats` |
 | Every path the docs name resolves | `tests/doc-refs.bats` |
+| The decision log's kit, its script, the guide that adds it and the page on it | `tests/decision-records.bats` |
 | Contract schema and size budgets | `evals/run.sh`, `evals/validate.sh`, `tests/evals.bats` |
 
 ## Host parity and recovery

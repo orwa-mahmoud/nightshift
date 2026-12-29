@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Scaffold .nightshift/ and propose quality gates for this stack in at most four questions, with every default on one screen; asks, never imposes.
+description: Scaffold .nightshift/ and propose quality gates for this stack in at most four questions, with every default on one screen; asks, never imposes. Also adds a decision log to a project when asked for one.
 license: MIT
 metadata:
   internal: true
@@ -8,6 +8,8 @@ metadata:
 
 Set up Nightshift in this project in at most four questions. Scaffold first, then ask the
 questions in section 3, apply every answer in the same turn, then print the summary in section 7.
+Asked only for a decision log, do just what
+`$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/setup/decision-records.md` says.
 
 The four state files and what each holds are in
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/shift/state-map.md`. Known later work is a draft (`ns draft new`), never an order for Hunt or a parked decision.
@@ -95,8 +97,8 @@ It writes the drafting table and what the project's only shift misses, reports `
 shift folder: Start and Hunt do. It puts this project on the person's project list.
 Read its output back. The work orders and the product notebook wait until something needs them: Hunt runs
 `ns scaffold work-orders` when it stages an order, and cutting a product-evolution item runs
-`ns scaffold product`. The copies carry resolved paths — a person pasting a command out of
-their own punch list has no `$NS` — and the shipped templates are unchanged. Never write those
+`ns scaffold product`. The copies carry resolved paths, since a person pasting a command
+has no `$NS`; the shipped templates are unchanged. Never write those
 tokens into `rules.json`: revival and clock-out text stay owner-editable, and the gate qualifies
 bare `.nightshift/` mentions at injection time.
 
@@ -178,6 +180,7 @@ that turn; do not ask a second round.
 
 | Line | Shipped value | Meaning |
 | --- | --- | --- |
+| Where big decisions are kept | inside | `inside` Nightshift, or `outside` in the repository, for every person and agent; not asked where it has decision records |
 | Storage location | `.nightshift` | the folder that holds the project's records: a name in the project, or a path outside it; `records-folder.md` says how a change is applied |
 | Share through Git | no; with the site inside the repository, offer yes | the team sees the plans, decisions, rules, receipts and filed shifts through Git, under the shipped `.nightshift/.gitignore` the owner can edit; `ns share` changes it by category or path, with a preview first |
 | Receipts repo | no | a private backup: a local-only git repo inside `$NS/`, so every punch-list change has history; never pushed, never touches the project's history. Not offered when sharing |
@@ -201,10 +204,12 @@ dependencies without changing it (`pnpm-lock.yaml` → `pnpm install --frozen-lo
 **Phone questions on Claude Code.** When the host is Claude Code and this turn turns
 `askOwner.enabled` on, or the owner asks to set up phone questions, or Start printed
 `warn ask-owner-phone`, follow "Phone questions" in `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/hosts/claude.md`
-once the rules file is written. Its one question is the only follow-up to the defaults, and no other
-host gets one.
+once the rules file is written. Its one question, on no other host, and the decision log's list are the
+only follow-ups to the defaults.
 
-Present the receipts repo neutrally: never describe the repo as recommended; the default is no.
+**Where big decisions are kept.** Ask it as a question, above the list, as the page named at the top says.
+
+Never call the receipts repo recommended; its default is no.
 
 **Artifact mode** shows only the lines valid there: storage location, receipts repo, typical hours, execution,
 recovery and evidence. It persists `fast` and existing-tools without showing them: a notes folder
@@ -256,9 +261,8 @@ has no repository toolchain to add, and repository-tool policies (`auto-add` and
 
 ## 5. Permissions — configured by the owner
 
-An unattended shift cannot answer permission prompts. Say once that the owner configures
-permissions directly in the host before starting unattended work; this is a statement, not a
-question. Never write permission modes,
+An unattended shift cannot answer permission prompts. State once, without asking, that the
+owner configures permissions in the host before unattended work. Never write permission modes,
 allowlists, or approval settings, and never enable permission bypass on the owner's behalf.
 Beyond what the host permits, Nightshift adds only the restrictions the owner sets.
 
@@ -272,10 +276,9 @@ attention.
 
 ## 6. The rules file — every knob in one place
 
-`$NS/rules.json` is the owner's one config file, defaults inline. It lives in nightshift's own
-folder on purpose: everything nightshift is in one place, kept out of repo history by the same
-`.nightshift/` gitignore, versioned by the receipts repo when one exists — and deleting `$NS/`
-removes all of nightshift, rules included. `ns doctor` names a rules file that is not a JSON
+`$NS/rules.json` is the owner's one config file, defaults inline. Like the rest of `$NS/`, it stays out of
+repo history unless shared, is versioned by the receipts repo when one exists, and goes when `$NS/` is
+deleted. `ns doctor` names a rules file that is not a JSON
 object; report a broken one plainly — never half-apply it.
 
 The template's `$schema` field points at
@@ -288,12 +291,12 @@ message; an empty value allows it. All three entries stay present so deleting a 
 activate an invisible default. JSON has no comments; the schema descriptions and
 https://github.com/orwa-mahmoud/nightshift/blob/main/docs/knobs.md#tool-rules are the inline help.
 
-The hooks read this file directly on every tool call: an owner's edit applies from their very next
-action, with no second copy and no restart. Env vars of the matching names
+The hooks read this file on every tool call: an owner's edit applies from their next action, with no
+restart. Env vars of the matching names
 (`NIGHTSHIFT_FORBIDDEN_COMMANDS`, `NIGHTSHIFT_TOOL_RULES`, …) remain session-start overrides for tests
 and one-off exceptions — say so only if asked. If Claude Code's local project settings still carry
 `NIGHTSHIFT_*` env keys an earlier version synced from this file, offer to remove them on the defaults
-screen: the file is the one copy.
+screen.
 
 **On a site that already has its rules file,** read
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/setup/rerun.md` before showing the defaults screen: it says how to
@@ -316,8 +319,8 @@ time such an item is cut.
 
 ## 8. How the person uses Nightshift — asked once
 
-This is about the person, not the project, so it is not one of the four questions and it is asked
-once for all their projects. Run `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" experience`. Only
+This is about the person, not the project: it is asked once for all their projects, outside the four
+questions. Run `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" experience`. Only
 `experience unset` is a reason to ask: after the summary, offer the three choices in one message
 and record the answer with `ns experience app`, `ns experience plugin` or `ns experience later`.
 

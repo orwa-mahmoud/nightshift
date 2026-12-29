@@ -48,6 +48,14 @@ Reading and answering changes nothing. Do what the feature does only when the ow
 - **records-folder** — The project's records can be kept under another name or in another place, inside or outside
   the project, moved there whole, started fresh, or switched to a folder that already holds some.
   → `ns records-folder --help`, docs setup.md, app: the project's menu, Storage location
+- **decision-log** — Setup asks where big decisions are kept: inside Nightshift, or outside in the repository, never
+  in both. Outside, it adds a decision log to the project: short markdown records of its significant decisions in
+  `docs/decisions/`, a script that finds the ones that govern a file, a section for `AGENTS.md` and, on GitHub, a
+  check on pull requests. People and agents without Nightshift use it too. It lists the files first and commits
+  nothing. Planning reads the records of the files in question before anything else, those of another format too, and
+  tells the owner when a request goes against one. A shift follows them, writes a record with the code of a
+  significant decision, and leaves one the owner has not approved as `proposed`, with a parked question.
+  → ref setup/decision-records.md, ref plan/earlier-work.md, ref shift/decision-records.md, docs decision-records.md
 - **sharing** — Shares plans, decisions, receipts, catalogs and rules with a team through Git, by category or by
   file, and shows what is private, sensitive or names this computer before anything is shared. It never commits.
   → `ns share --help`, ref setup/sharing.md, docs setup.md
@@ -69,8 +77,8 @@ Reading and answering changes nothing. Do what the feature does only when the ow
   decisions and snags of no one shift makes `Cleanup <date>`; a name the owner gives is used as given. → `ns plan --help`, `ns plan-new --help`,
   `ns plan-settings --help`, app: a project's Plans
 - **plan-room** — Designs the work in a conversation where nothing can be built: options, edge cases, risks, order,
-  and a discussion that survives closing the chat. It first looks at what earlier shifts decided, tried and
-  rejected on the question. → skill plan, docs plan-room.md
+  and a discussion that survives closing the chat. It first looks at the project's decision records and at what
+  earlier shifts decided, tried and rejected on the question. → skill plan, docs plan-room.md
 - **move-items** — Moves or copies one item from a plan into another plan, with all its lines.
   → `ns plan-item --help`
 - **saved-items** — An item worth using again is saved once, for the owner in every project or for the team, and

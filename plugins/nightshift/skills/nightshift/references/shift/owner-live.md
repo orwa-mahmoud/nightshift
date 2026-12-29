@@ -81,8 +81,9 @@ once where the correction goes: a plan, or the drafts.
 Whatever `askOwner.mode` is, an answer the owner gives while the shift is open reaches you as a message from
 them. Carry it out in this same shift, whether its item is ticked or not: rework what the default touched where
 the answer differs, for a reject what they say is wrong with it, and commit that as its own change. Then say in
-the item's receipt what the answer changed. A default they approved asks for nothing. An answer that comes as
-you end the last turn holds the shift once, for the same work.
+the item's receipt what the answer changed. A default they approved asks for nothing, unless the
+question names a decision record: that one becomes `accepted`, as `decision-records.md` beside this file
+says. An answer that comes as you end the last turn holds the shift once, for the same work.
 
 ## Comments on a receipt
 

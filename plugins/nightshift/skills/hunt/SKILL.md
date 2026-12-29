@@ -69,6 +69,11 @@ ending, refusals, verification and supported stacks bind the shift, and none of 
 index line. `shift-catalog.md` beside the folder explains the two endings and
 carries the Maintainer night preset; it does not list the entries.
 
+**Then look up the project's decision records**, `docs/decisions/` or a folder of ADRs, when it keeps any, for
+the files the shift's items will change: "The project's decision records come first" in
+`$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/plan/earlier-work.md` says how, and what an item that
+goes against one says in its text.
+
 If the command fails, walk that shifts tree and read the entries yourself: every
 `.md` file except a folder's `README.md`. Discovery is the point, and a job that exists in the
 tree but never reaches the owner is the failure to avoid.

@@ -112,6 +112,7 @@ reply, such as "worktree yes, 6 hours, deny sudo".
 
 | Setting | Default | What it decides |
 | --- | --- | --- |
+| Where big decisions are kept | inside | Asked first, as a question. **Inside** keeps the project's big product and architecture decisions with Nightshift's other decisions and creates nothing else. **Outside** keeps them in the project's own repository, as [a decision log](decision-records.md#inside-or-outside) for every person and agent: Setup lists the files it would add and writes them once you agree. Not asked where the project keeps decision records already. |
 | Storage location | `.nightshift` | The folder that holds the project's records: a name in the project, or [a place outside it](#keep-the-records-in-another-folder). |
 | Share through Git | no | Whether teammates see the plans, decisions, rules, receipts and filed shifts through Git, from the project's repository or [one of their own](#share-the-records-from-a-repository-of-their-own). With `.nightshift/` inside the repository, Setup offers yes. |
 | Receipts repo | no | A local-only Git repository inside `.nightshift/`, a private backup, so every punch-list change has history. It is never pushed and never touches your project's history. Not offered with shared records. |

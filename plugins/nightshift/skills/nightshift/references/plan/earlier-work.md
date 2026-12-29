@@ -3,7 +3,60 @@
 Read this before you propose the first approach for a question, and again when the discussion opens a new one.
 The project's records may hold the answer, or the reason an obvious answer failed.
 
+## The project's decision records come first
+
+A project may keep decision records in its own repository: a decision log in `docs/decisions/`, or records of
+another format, such as `docs/adr/`. Its whole team and every agent go by them, so they come before
+Nightshift's own history. With none in the project, say nothing about it and go on with "Find it".
+
+**Look them up** from the top of the repository, for the files the question is about, and the ones for everything:
+
+```bash
+python3 scripts/decisions.py affects <path> [<path> ...]
+python3 scripts/decisions.py index global
+```
+
+Open only the records these list that touch the question; `<id>` is the file `docs/decisions/<id>.md`. While the
+files are not known, `index <module>` lists a module's records. In a feature log read **Current state**, and the
+**Changelog** only when the question changes or reverses something. When the script cannot run, search
+`docs/decisions/` for the file's path, its folder and each folder above it: they stand below `affects:`. Records of
+another format have no script: search them for the same paths and for the question's words, and read them as they
+are.
+
+**Say for each record**, in one line with its id, whether the change agrees with it, extends it or contradicts it.
+
+- **It agrees or extends:** the line is enough. Go on, and ask nothing about it.
+- **It contradicts an `accepted` record:** put that to the owner before you propose an approach or plan anything on
+  it: what the record decided, its reason in its own words, and what the request would undo. Ask whether the
+  decision changes or the request does. In a format with no such status, a record in force counts as accepted.
+- **The record is `proposed`**, or a line of a feature log says "not approved yet": look for the question that names
+  its id in the decision files, `$NS/shifts/*/inbox/decisions/`, `$NS/inbox/decisions/` and those of the filed shifts.
+  With no answer there it binds nothing: say that it still waits for its owner. An approved one is in force, and only
+  its status is late: give the plan's first item the line `Decision record: set <id> to accepted, approved by <name>,
+  and <old id> to superseded`. A shift brings it up to date before its first item in any case, as
+  `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/shift/decision-records.md` says.
+
+**The item says which record it writes.** The room writes only the plan, so the shift writes the record, with the
+code. An item that makes or changes a decision worth a record carries one line for it. The project's own
+`docs/decisions/README.md` says what is worth one and of which kind; a bug fix, a refactor or a trivial choice gets no
+line.
+
+```text
+- Decision record: new ADR in `auth/`, "Sign in with passkeys", replaces `auth/2026-12-10-passwordless-login`; approved by <the owner's name>
+- Decision record: one line in the feature log `auth/otp-login`: codes expire after 3 minutes; approved by <the owner's name>
+```
+
+**With nobody to ask**, in a plan you write alone or a shift Hunt composes, look them up all the same. A choice of
+your own follows the accepted records. When what the owner asked for goes against one, keep the item and write
+that into it, with no "approved by":
+
+```text
+- Decision record: goes against `auth/2026-12-10-passwordless-login` (password resets were the largest support category); the owner has not been asked
+```
+
 ## Find it
+
+Then look through what Nightshift keeps of its own shifts and plans.
 
 Take the few words that name the question: the feature, the part of the code, the library, and what the owner
 calls it. Search for them, ignoring case, and read only what the search finds. Never read the archive whole.

@@ -8,10 +8,11 @@ first. Nothing here is loaded because it might come up.
   gates. A shift already running one has no reason to open any of it. `compose/shifts/` holds the
   catalog entries; `ns catalog-index` lists them without reading them.
 - `shift/` — read by the shift that is working: other agents, parking and drafting, direct-mode decisions,
-  the cited-research contract, the state map, item budgets, the owner's questions and changes while it is
-  armed, and filing as it ends.
-- `setup/` — read by Setup: where the records are kept, sharing by category or path, and a site that
-  already exists. Customize opens the first of these when the owner changes the storage location.
+  the project's decision records, the cited-research contract, the state map, item budgets, the owner's
+  questions and changes while it is armed, and filing as it ends.
+- `setup/` — read by Setup: where the records are kept, sharing by category or path, a decision log for the
+  project, and a site that already exists. Customize opens the first of these when the owner changes the
+  storage location.
 - `history/` — read by Archive and History cleanup: the history index, records that moved, a
   filing that stopped part way, and what to keep or drop.
 - `plan/` — read by Plan and Hunt only after the owner picks a planning option: each option's
@@ -27,6 +28,7 @@ first. Nothing here is loaded because it might come up.
   travels on the preflight's own `explain` and `repair` lines, so what is left here is genuinely
   per-host.
 - `templates/` — copied into `$NS/` by `ns scaffold`, never read into context. Copying a file does
-  not require its text.
+  not require its text. `templates/decision-records/` is the decision log's kit, copied into a project's
+  repository as `setup/decision-records.md` says.
 - The rules template, its schema and the other schemas are in the plugin's `config/` folder. An owner's
   `rules.json` carries a `$schema` pointer to them, so they stay where they are.
