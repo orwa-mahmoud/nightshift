@@ -1,3 +1,4 @@
+import { API_PATHS } from "@contracts/api";
 import type { OpenFinding } from "@contracts/findings";
 import { type MigrateRequest, PROJECT_PATHS } from "@contracts/projects";
 import { screen, waitFor, within } from "@testing-library/react";
@@ -12,6 +13,8 @@ import { FindingsPanel } from "./FindingsPanel";
 
 const LAMP: OpenFinding = { id: "25e6eff9", title: "The lamp flickers", evidence: "seen twice in the hall", day: "2026-12-10", shift: "night", shiftId: "r1", item: { id: "bb22", title: "2. Fix the lamp." }, path: ".nightshift/shifts/night/inbox/snags/the-lamp-flickers-nqca.md" };
 const DOOR: OpenFinding = { ...LAMP, id: "0aa1bb2c", title: "A door sticks", evidence: "", day: "", shift: "", shiftId: null, item: null, path: ".nightshift/inbox/snags/a-door-sticks-j2jz.md" };
+
+const PROJECTS = { listPath: "", projects: [{ id: "p1", name: "hall", path: "/work/hall", state: "ready" }] };
 
 let left: readonly OpenFinding[];
 let sent: { url: string; body: unknown }[];
@@ -32,7 +35,7 @@ describe("a project's open findings", () => {
         left = left.filter((finding) => !url.includes(finding.id));
         return Response.json(url.endsWith("/draft") ? { draftId: "m3yr" } : { findings: left });
       }
-      return Response.json({ findings: left });
+      return url === API_PATHS.projects ? Response.json(PROJECTS) : Response.json({ findings: left });
     });
   });
 
@@ -101,7 +104,7 @@ describe("a project's open findings", () => {
   it("closes only what is left when a first try stopped halfway", async () => {
     let refuses = true;
     stubFetch(({ url, method, body }) => {
-      if (method !== "POST") return Response.json({ findings: left });
+      if (method !== "POST") return url === API_PATHS.projects ? Response.json(PROJECTS) : Response.json({ findings: left });
       if (refuses && url.includes(DOOR.id)) return Response.json({ error: "ns-refused", detail: "the log is busy" }, { status: 409 });
       sent.push({ url, body });
       left = left.filter((finding) => !url.includes(finding.id));
@@ -133,7 +136,10 @@ describe("a project's open findings", () => {
   });
 
   it("says in the open finding why it could not be kept", async () => {
-    stubFetch(({ method }) => (method === "POST" ? Response.json({ error: "ns-refused", detail: "The log is locked." }, { status: 409 }) : Response.json({ findings: left })));
+    stubFetch(({ url, method }) => {
+      if (method === "POST") return Response.json({ error: "ns-refused", detail: "The log is locked." }, { status: 409 });
+      return url === API_PATHS.projects ? Response.json(PROJECTS) : Response.json({ findings: left });
+    });
     show("/?highlight=finding%3A25e6eff9");
     await userEvent.click(within(await screen.findByTestId("finding-view")).getByRole("button", { name: "Keep for later" }));
     expect(await within(screen.getByTestId("finding-view")).findByRole("alert")).toHaveTextContent("The log is locked.");
@@ -150,7 +156,7 @@ describe("a project's open findings", () => {
   it("gives the findings still in a shared log a file each, and offers it only while there are some", async () => {
     let filed = false;
     stubFetch(({ url, body }) => {
-      if (url !== PROJECT_PATHS.migrate) return Response.json({ projects: [], findings: [{ ...DOOR, path: filed ? DOOR.path : ".nightshift/inbox/snag-log.md" }] });
+      if (url !== PROJECT_PATHS.migrate) return Response.json({ ...PROJECTS, findings: [{ ...DOOR, path: filed ? DOOR.path : ".nightshift/inbox/snag-log.md" }] });
       const { apply } = body as MigrateRequest;
       filed = apply;
       return Response.json({ done: apply, able: true, atWork: [], moves: 0, lists: 0, settings: 0, links: 0, decisions: 0, snags: 1, copies: [], said: "  snag  a (new)" });

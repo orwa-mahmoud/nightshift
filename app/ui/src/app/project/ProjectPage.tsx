@@ -126,6 +126,9 @@ const OpenProject = () => {
       { replace: true },
     );
   };
+  const now = useProjectsNow().of(projectId);
+  /** The parts that say how many in them wait for the person. */
+  const openIn: Readonly<Partial<Record<ProjectTab, number>>> = { decisions: now?.openDecisions.total ?? 0, findings: now?.openFindings.total ?? 0 };
   const { t: tHealth } = useTranslation(NAMESPACES.health);
   const { t: tProjects } = useTranslation(NAMESPACES.projects);
   const panel = useChatPanel();
@@ -255,7 +258,7 @@ const OpenProject = () => {
         <Stack gap="lg">
           {heading}
           <InPageBar slot="sections">
-            <ViewSwitch inBar label={name} value={tab} onChange={show} options={PROJECT_TABS.map((value) => ({ value, label: t(`project.tabs.${value}`), icon: TAB_ICONS[value] }))} />
+            <ViewSwitch inBar label={name} value={tab} onChange={show} options={PROJECT_TABS.map((value) => ({ value, label: t(`project.tabs.${value}`), icon: TAB_ICONS[value], open: openIn[value] }))} />
           </InPageBar>
           <SessionActions tab={tab} />
           {tab !== "health" && <SettingsDamaged projectId={projectId} />}

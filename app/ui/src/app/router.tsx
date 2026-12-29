@@ -3,6 +3,7 @@ import { settingsRoutes } from "@features/settings/routes";
 import { shiftsRoutes } from "@features/shifts/routes";
 import { plansRoutes } from "@features/plans/routes";
 import { decisionsRoutes } from "@features/decisions/routes";
+import { findingsRoutes } from "@features/findings/routes";
 import { catalogsRoutes } from "@features/catalogs/routes";
 import { healthRoutes } from "@features/health/routes";
 import { usageRoutes } from "@features/usage/routes";
@@ -41,6 +42,7 @@ export const router = createBrowserRouter([
           ...shiftsRoutes,
           ...plansRoutes,
           ...decisionsRoutes,
+          ...findingsRoutes,
           ...catalogsRoutes,
           ...usageRoutes,
           ...healthRoutes,

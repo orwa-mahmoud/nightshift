@@ -11,7 +11,8 @@
   "columns": {
     "pick": "Choose",
     "evidence": "What was seen",
-    "shift": "Shift and item"
+    "shift": "Shift and item",
+    "project": "Project"
   },
   "actions": {
     "close": "Close",
@@ -50,5 +51,6 @@
     "clear": "Clear"
   },
   "closed": "Closed as “{{as}}”. It stays in its log, with what became of it.",
-  "closedMany": "{{number}} findings closed as “{{as}}”. Each stays in its log, with what became of it."
+  "closedMany": "{{number}} findings closed as “{{as}}”. Each stays in its log, with what became of it.",
+  "unread": "The findings of these projects could not be read: {{names}}"
 }
