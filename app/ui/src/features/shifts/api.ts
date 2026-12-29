@@ -1,6 +1,6 @@
 import type { ComputerUse } from "@contracts/computer-use";
 import { COMPUTER_USE_PATH } from "@contracts/computer-use";
-import type { ArchiveRequest, ExtendRequest, ResumeRequest, RuleChangeRequest, ShiftActionReceipt, ShiftDiffResponse, StopRequest, WaitingChangeAnswer } from "@contracts/shifts";
+import type { ArchiveRequest, DeleteShiftRequest, ExtendRequest, ResumeRequest, RuleChangeRequest, ShiftActionReceipt, ShiftDeletePreview, ShiftDetail, ShiftDiffResponse, ShiftEdit, ShiftItemToPlan, StopRequest, WaitingChangeAnswer } from "@contracts/shifts";
 import { SHIFT_PATHS } from "@contracts/shifts";
 import type { TimelineResponse } from "@contracts/timeline";
 import { TIMELINE_PATH } from "@contracts/timeline";
@@ -8,7 +8,7 @@ import { QUERY_KEYS } from "@core/constants";
 import { getJson, getJsonIfKnown, sendJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { COMPUTER_USE_EVERY_MS } from "@shared/computer-use/figures";
-import { PERSON_CLICK } from "@shared/delegation/api";
+import { clickOf, PERSON_CLICK } from "@shared/delegation/api";
 import { shiftQuery, shiftsQuery } from "@shared/records/api";
 import { queryOptions, useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { completeUse } from "./computer-use";
@@ -42,11 +42,28 @@ export const stopShift = (projectId: string, shiftId: string, request: StopReque
   sendJson<ShiftActionReceipt>(fillPath(SHIFT_PATHS.stop, { projectId, shiftId }), "POST", request);
 
 /** Goes on with a paused shift in place. */
-export const resumeShift = (projectId: string, shiftId: string, request: ResumeRequest) =>
-  sendJson<ShiftActionReceipt>(fillPath(SHIFT_PATHS.resume, { projectId, shiftId }), "POST", request);
+export const resumeShift = (projectId: string, shiftId: string, request: ResumeRequest, byPerson: boolean) =>
+  sendJson<ShiftActionReceipt>(fillPath(SHIFT_PATHS.resume, { projectId, shiftId }), "POST", request, undefined, clickOf(byPerson));
 
 /** Files a finished or paused shift for good, with what was chosen about the work it leaves open. */
 export const fileShift = (projectId: string, shiftId: string, request: ArchiveRequest) => sendJson<ShiftActionReceipt>(fillPath(SHIFT_PATHS.file, { projectId, shiftId }), "POST", request);
+
+/** Marks an open item of a paused shift as already done at the owner's own click, or takes that mark back. */
+export const markItemDone = (projectId: string, shiftId: string, itemId: string, takeBack: boolean) =>
+  sendJson<ShiftActionReceipt>(fillPath(SHIFT_PATHS.itemAlreadyDone, { projectId, shiftId, itemId }), "POST", { takeBack }, undefined, PERSON_CLICK);
+
+/** What deleting a paused shift would take and what would stay, read anew each time the window opens. */
+export const deletePreviewQuery = (projectId: string, shiftId: string) =>
+  queryOptions({
+    queryKey: QUERY_KEYS.shiftDeletion(projectId, shiftId),
+    queryFn: ({ signal }) => getJson<ShiftDeletePreview>(fillPath(SHIFT_PATHS.deletePreview, { projectId, shiftId }), signal),
+    staleTime: 0,
+    gcTime: 0,
+  });
+
+/** Deletes a shift at the owner's own click, with only the worktrees and branches it names. */
+export const deleteShift = (projectId: string, shiftId: string, request: DeleteShiftRequest) =>
+  sendJson<ShiftActionReceipt>(fillPath(SHIFT_PATHS.deleteShift, { projectId, shiftId }), "POST", request, undefined, PERSON_CLICK);
 
 export const messageShift = (projectId: string, shiftId: string, text: string) =>
   sendJson<ShiftActionReceipt>(fillPath(SHIFT_PATHS.message, { projectId, shiftId }), "POST", { text });
@@ -67,9 +84,6 @@ export const askToChangeRule = (projectId: string, shiftId: string, request: Rul
 export const answerChange = (projectId: string, shiftId: string, changeId: string, answer: WaitingChangeAnswer) =>
   sendJson<ShiftActionReceipt>(fillPath(SHIFT_PATHS.waitingChange, { projectId, shiftId, changeId }), "POST", answer, undefined, PERSON_CLICK);
 
-export const startShift = (projectId: string, plan: string, host: string, model: string | null) =>
-  sendJson<ShiftActionReceipt>(fillPath(SHIFT_PATHS.shifts, { projectId }), "POST", { plan, host, background: true, ...(model === null ? {} : { model }) });
-
 const timelineQuery = (projectId: string, shiftId: string) =>
   queryOptions({ queryKey: QUERY_KEYS.timeline(projectId, shiftId), queryFn: ({ signal }) => getJson<TimelineResponse>(fillPath(TIMELINE_PATH, { projectId, shiftId }), signal) });
 
@@ -83,3 +97,9 @@ export const useTimelines = (projectId: string, shiftIds: readonly string[]): re
     queries: shiftIds.map((shiftId) => timelineQuery(projectId, shiftId)),
     combine: readTimelines,
   });
+
+/** Makes one change to the items of a shift that runs or is paused, and answers with the shift. */
+export const editShift = (projectId: string, shiftId: string, edit: ShiftEdit) => sendJson<ShiftDetail>(fillPath(SHIFT_PATHS.shiftEdit, { projectId, shiftId }), "POST", edit);
+
+/** Moves an item of a shift to a draft or into a plan, and answers with the shift. */
+export const sendShiftItem = (projectId: string, shiftId: string, request: ShiftItemToPlan) => sendJson<ShiftDetail>(fillPath(SHIFT_PATHS.shiftItemToPlan, { projectId, shiftId }), "POST", request);

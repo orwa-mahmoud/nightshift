@@ -46,5 +46,8 @@ export const holdRequests = (method: string): (() => void) => {
 /** Labels of no catalog, for a screen whose test is not about them. */
 export const NO_LABELS = { priorities: [], tags: [] } as const;
 
+/** Catalogs with nothing in them, for a screen whose test is not about them. */
+export const NO_CATALOGS = { catalogs: [] } as const;
+
 /** What a shift may do, for a screen whose test is not about it. */
 export const NO_PERMISSIONS = { profile: "Recommended", permissions: [] } as const;

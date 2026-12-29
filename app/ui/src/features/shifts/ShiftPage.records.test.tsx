@@ -32,9 +32,9 @@ const shiftOf = (projectId: string, id: string, title: string, over: Partial<Shi
     closed: 0,
     punchList: `${folder}/${filed ? "punch-list.md" : "contract.md"}`,
     items: [
-      { number: 1, id: "a1aa", title: `Write it for ${title}.`, state: ITEM_STATES.ticked, closing: null, receiptId: "01-write-it-a1aa", ...(filed ? {} : { path: `${folder}/items/01-write-it-a1aa.md` }), criteria: [], builder: null },
-      { number: 2, id: "b2bb", title: `Check it for ${title}.`, state: ITEM_STATES.ticked, closing: null, receiptId: "02-check-it-b2bb", criteria: [], builder: null },
-      { number: 3, id: "c3cc", title: `Ship it for ${title}.`, state: ITEM_STATES.stopped, closing: null, receiptId: null, criteria: [], builder: null },
+      { number: 1, id: "a1aa", title: `Write it for ${title}.`, state: ITEM_STATES.ticked, closing: null, ownerMarked: false, receiptId: "01-write-it-a1aa", ...(filed ? {} : { path: `${folder}/items/01-write-it-a1aa.md` }), criteria: [], builder: null },
+      { number: 2, id: "b2bb", title: `Check it for ${title}.`, state: ITEM_STATES.ticked, closing: null, ownerMarked: false, receiptId: "02-check-it-b2bb", criteria: [], builder: null },
+      { number: 3, id: "c3cc", title: `Ship it for ${title}.`, state: ITEM_STATES.stopped, closing: null, ownerMarked: false, receiptId: null, criteria: [], builder: null },
     ],
     receipts: receiptsOf(folder, [["morning-2026-11-18-a11ce001", null], ["02-check-it-b2bb", "b2bb"], ["01-write-it-a1aa", "a1aa"]]),
     snags: { path: `${folder}/inbox/snag-log.md`, entries: [{ text: "A blank line was counted as an entry · fixed in the tidy pass", title: "A blank line was counted as an entry", evidence: "", disposition: "fixed in the tidy pass", day: "", path: `${folder}/inbox/snags/a-blank-line-ab12.md` }, { text: "The export **skipped** hidden files, see [the receipt](../receipts/01-export.md)", title: "The export **skipped** hidden files", evidence: "see [the receipt](../receipts/01-export.md)", disposition: null, day: "", path: `${folder}/inbox/snags/the-export-cd34.md` }], filed: null },

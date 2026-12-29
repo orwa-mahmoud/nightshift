@@ -18,7 +18,7 @@ const finished: ShiftDetail = emptyShift("export-notes", {
   title: "Harbor export",
   state: SHIFT_STATES.ended,
   ticked: 1,
-  items: [{ number: 1, id: "a1aa", title: "Write it for Harbor export.", state: ITEM_STATES.ticked, closing: null, receiptId: "01-write-it-a1aa", criteria: [], builder: null }],
+  items: [{ number: 1, id: "a1aa", title: "Write it for Harbor export.", state: ITEM_STATES.ticked, closing: null, ownerMarked: false, receiptId: "01-write-it-a1aa", criteria: [], builder: null }],
   receipts: [{
     id: "01-write-it-a1aa",
     itemId: "a1aa",
@@ -43,7 +43,7 @@ const atWork: ShiftDetail = emptyShift("tidy-logs", {
   title: "Harbor tidy",
   state: SHIFT_STATES.armed,
   open: 1,
-  items: [{ number: 1, id: "r0un", title: "Leave the running shift a note.", state: ITEM_STATES.open, closing: null, receiptId: "01-leave-a-note-r0un", criteria: [], builder: null }],
+  items: [{ number: 1, id: "r0un", title: "Leave the running shift a note.", state: ITEM_STATES.open, closing: null, ownerMarked: false, receiptId: "01-leave-a-note-r0un", criteria: [], builder: null }],
   receipts: [{
     id: "01-leave-a-note-r0un",
     itemId: "r0un",
@@ -57,7 +57,7 @@ const atWork: ShiftDetail = emptyShift("tidy-logs", {
 
 const bare: ShiftDetail = emptyShift("bare", {
   title: "Bare",
-  items: [{ number: 1, id: "b1bb", title: "Write it.", state: ITEM_STATES.ticked, closing: null, receiptId: "01-write-it-b1bb", criteria: [], builder: null }],
+  items: [{ number: 1, id: "b1bb", title: "Write it.", state: ITEM_STATES.ticked, closing: null, ownerMarked: false, receiptId: "01-write-it-b1bb", criteria: [], builder: null }],
   receipts: [{ id: "01-write-it-b1bb", itemId: "b1bb", path: ".nightshift/shifts/bare/receipts/01-write-it-b1bb.md", kind: RECEIPT_KINDS.receipt }],
 });
 
@@ -111,7 +111,7 @@ const asked: ShiftDetail = {
         { part: ITEM_SECTIONS.verify, name: null, text: "`npm test`" },
       ],
     },
-    { number: 2, id: "d3dd", title: "Name its file.", state: ITEM_STATES.open, closing: null, receiptId: null, criteria: [], sections: [{ part: ITEM_SECTIONS.what, name: null, text: "- Use the shift's name." }], builder: null },
+    { number: 2, id: "d3dd", title: "Name its file.", state: ITEM_STATES.open, closing: null, ownerMarked: false, receiptId: null, criteria: [], sections: [{ part: ITEM_SECTIONS.what, name: null, text: "- Use the shift's name." }], builder: null },
   ],
   agentReviews: one === undefined ? [] : [
     { itemId: one.id, number: 1, path: ".nightshift/shifts/asked/receipts/one/reviews/review-1.md", reviewer: "codex", round: 1, turn: 1, verdict: AGENT_VERDICTS.changesRequested, at: "2026-12-25 12:10", unread: [], findings: [

@@ -187,6 +187,17 @@ export const READING_ROLES: ReadonlySet<WorkerRole> = new Set([AGENT_ROLES.revie
 
 type Apply = (floor: Floor, event: TimelineEvent, station: MutableStation | undefined) => void;
 
+const finish: Apply = (floor, event, station) => {
+  sendAway(floor, event.itemId);
+  if (station === undefined) return;
+  station.state = STATION_STATES.done;
+  station.failed = false;
+  station.left = null;
+};
+
+/** A moment that changes nothing anybody on the floor does. */
+const nothingMoves: Apply = () => undefined;
+
 /** What each kind of moment changes on the floor. */
 const APPLY: Readonly<Record<TimelineKind, Apply>> = {
   // A shift that starts again after a clock-out or a usage limit is working again.
@@ -200,13 +211,17 @@ const APPLY: Readonly<Record<TimelineKind, Apply>> = {
     if (station !== undefined) begin(station);
     floor.workers.set(COORDINATOR, coordinatorAt(event.itemId, floor.paused ? WORKER_STATES.paused : WORKER_STATES.working));
   },
-  [TIMELINE_KINDS.itemFinished]: (floor, event, station) => {
-    sendAway(floor, event.itemId);
-    if (station === undefined) return;
-    station.state = STATION_STATES.done;
-    station.failed = false;
-    station.left = null;
+  [TIMELINE_KINDS.itemFinished]: finish,
+  // The owner's own mark closes the item as an agent's tick does, and can be taken back.
+  [TIMELINE_KINDS.itemClosed]: finish,
+  [TIMELINE_KINDS.itemTakenBack]: (_floor, _event, station) => {
+    if (station !== undefined) station.state = STATION_STATES.waiting;
   },
+  // The list says which stations there are; an item that left it needs nobody any more.
+  [TIMELINE_KINDS.itemAdded]: nothingMoves,
+  [TIMELINE_KINDS.itemChanged]: nothingMoves,
+  [TIMELINE_KINDS.itemMoved]: (floor, event) => { sendAway(floor, event.itemId); },
+  [TIMELINE_KINDS.itemRemoved]: (floor, event) => { sendAway(floor, event.itemId); },
   [TIMELINE_KINDS.itemStopped]: (floor, event, station) => {
     sendAway(floor, event.itemId);
     if (station === undefined) return;

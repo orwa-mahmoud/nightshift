@@ -41,6 +41,9 @@ import { SettingsActions } from "@features/settings/SettingsActions";
 import { AcceptItems } from "@features/shifts/AcceptItems";
 import { ArchiveShift } from "@features/shifts/ArchiveShift";
 import { NOBODY } from "@features/shifts/at-work";
+import { AskToDelete } from "@features/shifts/DeleteShift";
+import { ItemActions } from "@features/shifts/ItemActions";
+import { useItemMarks } from "@features/shifts/ItemMark";
 import { PausedShift } from "@features/shifts/PausedShift";
 import { ShiftActions } from "@features/shifts/shift-panels";
 import { ShiftsPanel } from "@features/shifts/ShiftsPanel";
@@ -135,6 +138,9 @@ const PARTS: Readonly<Record<string, ReactNode>> = {
       <DeleteFiled projectId="p1" folder="night" title="night" kind={DELETE_KINDS.logs} summary={null} opened onClose={() => undefined} />
     </>
   ),
+  "features/shifts/DeleteShift.tsx": <AskToDelete projectId="p1" shift={NIGHT} preview={{ name: "night", title: "night", atWork: null, worktrees: [], branches: [], stays: [] }} onClose={() => undefined} onDeleted={() => undefined} onReread={() => undefined} />,
+  "features/shifts/ItemActions.tsx": <ItemActions />,
+  "features/shifts/ItemMark.tsx": <Offers useChanges={() => { useItemMarks("p1", NIGHT); }} />,
   "features/plans/ManagePlanActions.tsx": <ManagePlanActions />,
   "features/plans/use-default-seat.ts": <PlanPage />,
   "features/plans/use-plan-start.ts": <PlanPage />,
@@ -150,7 +156,7 @@ const PARTS: Readonly<Record<string, ReactNode>> = {
   "features/schedules/use-schedule-actions.ts": <SchedulesPage />,
   "features/settings/SettingsActions.tsx": <SettingsActions />,
   "features/shifts/AcceptItems.tsx": <AcceptItems projectId="p1" shift={NIGHT} />,
-  "features/shifts/ArchiveShift.tsx": <ArchiveShift projectId="p1" shift={NIGHT} work={NOBODY} />,
+  "features/shifts/ArchiveShift.tsx": <ArchiveShift projectId="p1" shift={NIGHT} work={NOBODY} asking={false} onAsking={() => undefined} />,
   "features/shifts/PausedShift.tsx": <PausedShift projectId="p1" shift={NIGHT} />,
   "features/shifts/use-archiving.tsx": <ShiftsPanel projectId="p1" />,
   "features/shifts/StoppingShift.tsx": <StoppingShift projectId="p1" shift={NIGHT} />,

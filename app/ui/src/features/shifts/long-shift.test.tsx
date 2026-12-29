@@ -25,7 +25,7 @@ const EVENTS = Array.from({ length: COUNT }, (_, index): TimelineEvent => ({
 }));
 const LINES = Array.from({ length: COUNT }, (_, index) => `- 2026-12-20 01:00 (UTC+04:00) · step ${String(index)}`);
 const SNAGS = { path: ".nightshift/shifts/s/inbox/snag-log.md", entries: Array.from({ length: COUNT }, (_, index) => ({ text: `Snag ${String(index)}`, title: `Snag ${String(index)}`, evidence: "", disposition: null, day: "", path: `.nightshift/shifts/s/inbox/snags/snag-${String(index)}.md` })), filed: null };
-const SHIFT = emptyShift("s", { items: [{ number: 1, id: "a1aa", title: "Write it", state: ITEM_STATES.ticked, closing: null, receiptId: "r1", criteria: [], builder: null }], snags: SNAGS });
+const SHIFT = emptyShift("s", { items: [{ number: 1, id: "a1aa", title: "Write it", state: ITEM_STATES.ticked, closing: null, ownerMarked: false, receiptId: "r1", criteria: [], builder: null }], snags: SNAGS });
 const NONE: ShiftDecisions = { decisions: [], missing: [], moved: new Map(), isPending: false, error: null, hasData: true, refetch: () => undefined };
 
 /** Draws a part of the shift's page, and gives what draws it again after `count` more of the shift's writes. */
@@ -47,7 +47,7 @@ describe("the records of a long shift that still runs", () => {
   beforeEach(() => { stubFetch(() => new Response("{}", { status: 404 })); });
 
   it("draws only the moment that came, and none of those before it", () => {
-    const write = live((shift, count) => <ShiftMoments shift={shift} events={EVENTS.slice(0, COUNT - 1 + count)} decisions={NONE} empty="" onOpenDecision={() => undefined} />);
+    const write = live((shift, count) => <ShiftMoments projectId="p" shift={shift} events={EVENTS.slice(0, COUNT - 1 + count)} decisions={NONE} empty="" onOpenDecision={() => undefined} />);
     vi.clearAllMocks();
     write(1);
     expect(new Set(wordsRead())).toEqual(new Set([`Moment ${String(COUNT - 1)}`]));
@@ -55,7 +55,7 @@ describe("the records of a long shift that still runs", () => {
   });
 
   it("opens with its first moments, before the ones no screen holds are drawn", () => {
-    const first = renderToString(<MantineProvider><ShiftMoments shift={SHIFT} events={EVENTS} decisions={NONE} empty="" onOpenDecision={() => undefined} /></MantineProvider>);
+    const first = renderToString(<MantineProvider><ShiftMoments projectId="p" shift={SHIFT} events={EVENTS} decisions={NONE} empty="" onOpenDecision={() => undefined} /></MantineProvider>);
     expect(first).toContain("Moment 0<");
     expect(first).not.toContain(`Moment ${String(COUNT - 1)}`);
   });

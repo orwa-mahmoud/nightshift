@@ -16,7 +16,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UP_TO_DATE } from "../../test/updates";
 import { renderWithProviders } from "../../test/render";
-import { stubFetch } from "../../test/fetch-stub";
+import { stubFetch, NO_CATALOGS } from "../../test/fetch-stub";
 import { Frame } from "./frame/Frame";
 import { Preferences } from "./Preferences";
 import { ProjectPage } from "./project/ProjectPage";
@@ -62,8 +62,8 @@ const SHIFT: ShiftDetail = {
   models: [{ host: "claude", connection: null, model: "opus" }],
   time: { workingSeconds: 1800, pausedSeconds: 0 }, itemTitles: [], pause: null, leaves: null, carried: [],
   items: [
-    { number: 1, id: "t1dy", title: "Drop empty log lines.", state: ITEM_STATES.ticked, closing: null, receiptId: null, criteria: [], builder: null },
-    { number: 2, id: "r0un", title: "Leave a note.", state: ITEM_STATES.open, closing: null, receiptId: null, criteria: [], builder: null },
+    { number: 1, id: "t1dy", title: "Drop empty log lines.", state: ITEM_STATES.ticked, closing: null, ownerMarked: false, receiptId: null, criteria: [], builder: null },
+    { number: 2, id: "r0un", title: "Leave a note.", state: ITEM_STATES.open, closing: null, ownerMarked: false, receiptId: null, criteria: [], builder: null },
   ],
   receipts: [],
   evidence: [],
@@ -100,6 +100,7 @@ const payload = (url: string, language: string): unknown => {
   if (path.endsWith("/plans/tidy")) return { plan: { key: "tidy", path: ".nightshift/staging/plans/tidy.md", name: "Tidy", contract: "Do the work.", gates: [], roles: NO_ROLES, items: [], record: null, ...NOTHING_LACKS } };
   if (path.endsWith("/plans/tidy/agents")) return { agents: [], misread: [] };
   if (path.endsWith("/plans/tidy/work")) return { work: NO_WORK };
+  if (path.endsWith("/catalogs")) return NO_CATALOGS;
   if (path.endsWith("/plans")) return { plans: [] };
   if (path.endsWith("/decisions")) return { decisions: [] };
   if (path.endsWith("/drafts")) return { drafts: [], orders: [], ordersPath: "" };

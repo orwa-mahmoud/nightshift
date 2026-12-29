@@ -1,8 +1,9 @@
 import { placeOf, useHostName } from "@shared/agents/use-host-name";
-import { ITEM_STATES, SHIFT_STATES, type ShiftDetail, type ShiftItem } from "@contracts/shifts";
+import { AGENT_ROLES, ITEM_STATES, SHIFT_STATES, type ShiftDetail, type ShiftItem } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { useFormat } from "@shared/format";
 import { modelColourOf, modelNameOf } from "@shared/models/models";
+import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import type { AtWork } from "./at-work";
 import { figureAt, useAgentName } from "./floor/agent-name";
@@ -10,6 +11,21 @@ import type { Cast } from "./floor/cast";
 import { useWorkerName } from "./floor/FloorGlance";
 import { tokensOf } from "./receipt-tokens";
 import { coordinatorModels, type ShiftPace } from "./shift-insights";
+
+/** The role words a receipt names its workers by, as its records write them. */
+const RECORDED_ROLES = { Coordinator: AGENT_ROLES.coordinator, Builder: AGENT_ROLES.builder, Reviewer: AGENT_ROLES.reviewer, Judge: AGENT_ROLES.judge } as const;
+
+/** Who a receipt names, each role in the reader's words. */
+export const useReceiptAgent = () => {
+  const workerName = useWorkerName();
+  return useCallback(
+    (agent: string) => {
+      const said = (word: string) => (word in RECORDED_ROLES ? workerName({ role: RECORDED_ROLES[word as keyof typeof RECORDED_ROLES], number: null }).trim() : word);
+      return agent.split(" · ").map((part) => part.split(", ").map(said).join(", ")).join(" · ");
+    },
+    [workerName],
+  );
+};
 
 /** The chips of an item: who works on it now; once nobody does, every agent that did; before that, who it is meant for. */
 export const useChips = (shift: ShiftDetail, cast: Cast) => {
@@ -91,6 +107,7 @@ export const useItemFacts = ({ shift, work, pace, cast }: Readonly<{ shift: Shif
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   const chipsOf = useChips(shift, cast);
+  const receiptAgent = useReceiptAgent();
   const receipts = new Map(shift.receipts.map((receipt) => [receipt.itemId, receipt]));
   return (item: ShiftItem): ItemFacts => {
     const receipt = receipts.get(item.id);
@@ -108,7 +125,7 @@ export const useItemFacts = ({ shift, work, pace, cast }: Readonly<{ shift: Shif
     return {
       work: own,
       chips,
-      who: chips.length === 0 ? (receipt?.agent ?? "") : chips.map((chip) => chip.label).join(", "),
+      who: chips.length === 0 ? receiptAgent(receipt?.agent ?? "") : chips.map((chip) => chip.label).join(", "),
       working,
       started: receipt !== undefined || pace.workingSince.has(item.id),
       startedAt: receipt?.startedAt ?? since,

@@ -22,6 +22,7 @@ import { ManageAgentActions } from "@features/agents/ManageAgentActions";
 import { DecisionActions } from "@features/decisions/DecisionActions";
 import { DraftActions } from "@features/drafts/DraftActions";
 import { FindingActions } from "@features/findings/FindingActions";
+import { ItemActions } from "@features/shifts/ItemActions";
 import { ManagePlanActions } from "@features/plans/ManagePlanActions";
 import { PlanActions } from "@features/plans/PlanActions";
 import { SettingsActions } from "@features/settings/SettingsActions";
@@ -98,6 +99,7 @@ export const Frame = () => {
       <DecisionActions beside={beside} />
       <PlanActions />
       <ManagePlanActions />
+      <ItemActions />
       <AgentActions />
       <ManageAgentActions />
       <DraftActions />

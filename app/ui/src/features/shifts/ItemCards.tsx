@@ -19,6 +19,11 @@ import { type ItemFacts, useItemFacts } from "./item-facts";
 import type { ShiftPace } from "./shift-insights";
 import { departuresOf, useDepartureWords } from "./floor/departures";
 import { reviewsOfItem, RoundNow } from "./ItemReviews";
+import { AddItem } from "./AddItem";
+import { canChangeList } from "./item-changes";
+import { canMarkItems, ItemMark } from "./ItemMark";
+import { ItemMenu } from "./ItemMenu";
+import { laterKind, LaterRibbon } from "./LaterRibbon";
 import { ItemStanding, standingColour } from "./ItemStanding";
 import type { ListView } from "./list-view";
 import { movedItems } from "./moved-work";
@@ -46,7 +51,7 @@ interface ItemRow extends ItemFacts {
 }
 
 /** One item as a card: its state or the draft it became, who worked it, when, its own time and its tokens; a click opens the item. */
-const ItemCard = ({ projectId, row }: Readonly<{ projectId: string; row: ItemRow }>) => {
+const ItemCard = ({ projectId, shift, at, row }: Readonly<{ projectId: string; shift: ShiftDetail; /** Who works on the shift now. */ at: AtWork; row: ItemRow }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   const { item, draft, work, chips, who, working, started, startedAt, endedAt, time, tokens, handovers, rounds } = row;
@@ -56,12 +61,16 @@ const ItemCard = ({ projectId, row }: Readonly<{ projectId: string; row: ItemRow
   ];
   const figures = [...(time === "" ? [] : [time]), ...(tokens === undefined ? [] : [t("receiptCard.usage", { tokens: format.compact(tokens) })])];
   return (
-    <Stack gap={6} data-testid="shift-item" style={{ borderInlineStart: `3px solid var(--mantine-color-${standingColour({ item, draft, working })}-6)`, paddingInlineStart: 8 }}>
-      <Group justify="space-between">
+    <Stack gap={6} data-testid="shift-item" className={classes.itemCard} data-ribbon={laterKind(item) !== null} style={{ borderInlineStart: `3px solid var(--mantine-color-${standingColour({ item, draft, working })}-6)`, paddingInlineStart: 8 }}>
+      <LaterRibbon item={item} />
+      <Group justify="space-between" wrap="nowrap">
         <Text size="xs" c="dimmed">
           {item.number}
         </Text>
-        <ItemStanding projectId={projectId} item={item} draft={draft} working={working} started={started} />
+        <Group gap={4} wrap="nowrap">
+          <ItemStanding projectId={projectId} item={item} draft={draft} working={working} started={started} />
+          <ItemMenu projectId={projectId} shift={shift} item={item} work={at} />
+        </Group>
       </Group>
       <CardTitle size="sm" fw={500}>
         <InlineText text={item.title} />
@@ -84,21 +93,31 @@ const ItemCard = ({ projectId, row }: Readonly<{ projectId: string; row: ItemRow
           {line}
         </Text>
       ))}
+      <ItemMark shift={shift} item={item} />
     </Stack>
   );
 };
 
 /** An item of the list as a card. */
-const itemCard = (projectId: string) => (row: ItemRow): ReactNode => <ItemCard projectId={projectId} row={row} />;
+const itemCard = (projectId: string, shift: ShiftDetail, at: AtWork) => (row: ItemRow): ReactNode => <ItemCard projectId={projectId} shift={shift} at={at} row={row} />;
 
 /** An item's state in the table. */
 const standingCell = (projectId: string) => (row: ItemRow): ReactNode => (
   <ItemStanding projectId={projectId} item={row.item} draft={row.draft} working={row.working} started={row.started} />
 );
 
+/** What the owner can do with an item, in the table. */
+const actionsCell = (projectId: string, shift: ShiftDetail, at: AtWork) => (row: ItemRow): ReactNode => (
+  <Group gap={4} wrap="nowrap">
+    <ItemMark shift={shift} item={row.item} />
+    <ItemMenu projectId={projectId} shift={shift} item={row.item} work={at} />
+  </Group>
+);
+
 /** A shift's items in the order of its list, as cards or as a table. */
 export const ItemCards = ({ projectId, shift, work, cast, timeline, pace, layout, onLayout, onOpen }: Readonly<{ projectId: string; shift: ShiftDetail; work: AtWork; cast: Cast; timeline: TimelineResponse | undefined; pace: ShiftPace; layout: ListView; onLayout: (view: string) => void; onOpen: (itemId: string) => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
+  const { t: tCommon } = useTranslation();
   const format = useFormat();
   const words = useDepartureWords();
   const changes = useMemo(() => (timeline === undefined ? null : departuresOf(shift, timeline)), [shift, timeline]);
@@ -139,11 +158,13 @@ export const ItemCards = ({ projectId, shift, work, cast, timeline, pace, layout
         accessor: lineCell((row: ItemRow) => row.time),
       },
       { key: "usage", align: "end", header: t("listColumns.usage"), sortable: true, sortValue: (row) => row.tokens ?? null, accessor: nameCell((row: ItemRow) => (row.tokens === undefined ? "" : t("receiptCard.usage", { tokens: format.compact(row.tokens) })), USAGE_WIDTH) },
+      ...(canMarkItems(shift) || canChangeList(shift) ? [{ key: "actions", header: tCommon("columns.actions"), accessor: actionsCell(projectId, shift, work) }] : []),
     ],
-    [format, projectId, t],
+    [format, projectId, shift, work, name, t, tCommon],
   );
-  if (shift.items.length === 0) return <StateView state={{ kind: "empty", message: t("noItems") }} />;
+  if (shift.items.length === 0) return <Stack gap="sm"><StateView state={{ kind: "empty", message: t("noItems") }} /><AddItem projectId={projectId} shift={shift} /></Stack>;
   return (
+    <Stack gap="sm">
     <CatalogTable<ItemRow>
       tableId={`shift-items-${shift.id}`}
       label={t("sections.items")}
@@ -151,10 +172,12 @@ export const ItemCards = ({ projectId, shift, work, cast, timeline, pace, layout
       rowKey={(row) => row.item.id}
       onRowClick={(row) => { onOpen(row.item.id); }}
       columns={columns}
-      card={itemCard(projectId)}
+      card={itemCard(projectId, shift, work)}
       toolsIn="list"
       layout={layout}
       onLayout={onLayout}
     />
+    <AddItem projectId={projectId} shift={shift} />
+    </Stack>
   );
 };

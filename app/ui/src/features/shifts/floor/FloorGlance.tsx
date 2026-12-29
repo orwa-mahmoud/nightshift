@@ -2,7 +2,7 @@ import { NAMESPACES } from "@core/constants";
 import { InlineText } from "@shared/markdown/InlineText";
 import { Stack, Text, UnstyledButton } from "@mantine/core";
 import { useFormat } from "@shared/format";
-import type { ReactNode } from "react";
+import { useCallback, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { FloorPick } from "./floor-scene";
 import { type FloorGlance as Glance, glanceOf } from "./glance";
@@ -12,7 +12,7 @@ import { COORDINATOR, roleKey } from "./replay";
 /** The words for who a worker is: the coordinator, or a agent's role with its number. */
 export const useWorkerName = () => {
   const { t } = useTranslation(NAMESPACES.shifts);
-  return (worker: Pick<FloorWorker, "role" | "number">) => t(`floor.roles.${roleKey(worker.role, worker.number)}`, { lane: worker.number ?? "" });
+  return useCallback((worker: Pick<FloorWorker, "role" | "number">) => t(`floor.roles.${roleKey(worker.role, worker.number)}`, { lane: worker.number ?? "" }), [t]);
 };
 
 type StationList = Exclude<keyof Glance, "workers" | "active" | "decisions">;

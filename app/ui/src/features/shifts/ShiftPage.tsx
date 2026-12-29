@@ -4,7 +4,7 @@ import { GUIDE_TARGET_ATTRIBUTE, guideTarget } from "@shared/delegation/guidance
 import { NamedRecordGone } from "@shared/delegation/NamedRecordGone";
 import { NAMED, useNamedRecord } from "@shared/delegation/use-named-record";
 import { NAMESPACES } from "@core/constants";
-import { Stack } from "@mantine/core";
+import { Group, Stack } from "@mantine/core";
 import { isNotThere } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { PageHeading } from "@shared/ui/PageActions";
@@ -18,7 +18,7 @@ import { useViewParam } from "@shared/hooks/use-view-param";
 import { FormsGoWith, GONE_WITH } from "@shared/ui/held-words";
 import { SectionBar } from "@shared/ui/SectionBar";
 import { StayedWorktrees } from "@shared/worktrees/StayedWorktrees";
-import { projectShiftPath, SETTING_PARAM, SHIFT_SECTION_PARAM } from "@shared/project-tabs";
+import { projectShiftPath, projectTabPath, SETTING_PARAM, SHIFT_SECTION_PARAM } from "@shared/project-tabs";
 import { SHIFTS_PAGE_PATHS } from "./paths";
 import { useComputerUse, useShift, useTimeline } from "./api";
 import { neverWorked } from "./shift-insights";
@@ -34,6 +34,9 @@ import { ArchiveShift } from "./ArchiveShift";
 import { RunningNow } from "./RunningNow";
 import { PausedShift } from "./PausedShift";
 import { PauseHistory } from "./PauseHistory";
+import { PausedMenu } from "./PausedMenu";
+import { useDeleting } from "./DeleteShift";
+import { useItemMarks } from "./ItemMark";
 import { StandingBadge } from "./shift-list";
 import { isOver } from "@shared/shifts/standing";
 import { WaitingChanges } from "./WaitingChanges";
@@ -121,6 +124,10 @@ export const ShiftPage = () => {
   useShiftPageActions({ projectId, shiftId, floorPath, isRead: shift.data !== undefined, sections, show, receiptIds, openReceipt, hasComputer });
   // A refresh that is still answering for the shift just left never shows under this shift's address.
   const data = shift.data?.id === shiftId ? shift.data : undefined;
+  useItemMarks(projectId, data);
+  const deleting = useDeleting(projectId, () => { void navigate(projectTabPath(projectId, "shifts"), { replace: true }); });
+  /** The shift whose archiving is being asked about. */
+  const [archiving, setArchiving] = useState<string | null>(null);
   const night = useShiftNight(data, timeline.data);
   const { pace, cast, work } = night;
   const decisions = useShiftDecisions(projectId, data, night.own);
@@ -173,6 +180,8 @@ export const ShiftPage = () => {
     [SECTIONS.log]: t("sections.log"),
     [SECTIONS.settings]: t("sections.settings"),
   };
+  /** The sections that say how many in them wait for the person. */
+  const openIn: Readonly<Partial<Record<ShiftSection, number>>> = { [SECTIONS.decisions]: data?.waits?.decisions ?? 0, [SECTIONS.findings]: data?.waits?.findings ?? 0 };
   if (isNotThere(shift.error)) return <ShiftGone projectId={projectId} shiftId={shiftId} />;
   return (
     <QueryState isPending={shift.isPending || (shift.data !== undefined && data === undefined)} error={shift.error} hasData={data !== undefined} onRetry={() => void shift.refetch()}>
@@ -182,7 +191,10 @@ export const ShiftPage = () => {
             name={plainWords(data.title)}
             trail={trail}
             status={
-              <StandingBadge shift={data} />
+              <Group gap={6} wrap="nowrap">
+                <StandingBadge shift={data} />
+                <PausedMenu shift={data} onArchive={() => { setArchiving(shiftId); }} onDelete={() => { deleting.ask(data); }} />
+              </Group>
             }
           />
           <NamedRecordGone letGo={letGo} />
@@ -200,7 +212,7 @@ export const ShiftPage = () => {
               <WaitingChanges shift={data} projectId={projectId} />
             </div>
             <Stack gap="lg" className={layout.main}>
-              <SectionBar label={plainWords(data.title)} value={section} onChange={show} options={sections.map((value) => ({ value, label: sectionLabels[value], icon: SECTION_ICONS[value] }))}>
+              <SectionBar label={plainWords(data.title)} value={section} onChange={show} options={sections.map((value) => ({ value, label: sectionLabels[value], icon: SECTION_ICONS[value], open: openIn[value] }))}>
                 <ShiftSectionView
                   section={section}
                   projectId={projectId}
@@ -229,11 +241,12 @@ export const ShiftPage = () => {
                 {over && <ShiftActions shift={data} projectId={projectId} work={work} />}
                 <CarriedWork projectId={projectId} carried={data.carried} />
                 {data.place === SHIFT_PLACES.filed && <StayedWorktrees projectId={projectId} shiftIds={[data.id]} />}
-                <ArchiveShift projectId={projectId} shift={data} work={work} />
+                <ArchiveShift projectId={projectId} shift={data} work={work} asking={archiving === data.id} onAsking={(asking) => { setArchiving(asking ? data.id : null); }} />
                 <PauseHistory history={data.history} />
               </aside>
             </FormsGoWith>
           </div>
+          {deleting.dialog}
           <FormsGoWith value={GONE_WITH.page}>
             <FindingsDialog
               shift={data}

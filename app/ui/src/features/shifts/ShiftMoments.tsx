@@ -3,16 +3,20 @@ import type { TimelineEvent } from "@contracts/timeline";
 import { plainWords } from "@shared/markdown/parse";
 import { classNames } from "@core/class-names";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Box, Group, Paper, Stack, Text, UnstyledButton } from "@mantine/core";
+import { DESTINATION_KINDS } from "@contracts/delegation";
+import { Anchor, Badge, Box, Group, Paper, Stack, Text, UnstyledButton } from "@mantine/core";
 import type { ProjectDecision } from "@shared/decisions/answer";
 import type { OpensDecision } from "@shared/decisions/DecisionCard";
 import { useFormat } from "@shared/format";
+import { projectPlanPath, projectRecordPath } from "@shared/project-tabs";
 import { StateView } from "@shared/ui/StateView";
 import surfaces from "@shared/ui/surfaces.module.css";
 import { memo, useDeferredValue, useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
+import { useChangedBy } from "./use-changed-by";
 import { useWorkerName } from "./floor/FloorGlance";
-import { byDay, markOfMoment } from "./moments";
+import { byDay, isListChange, markOfMoment } from "./moments";
 import type { ShiftDecisions } from "./shift-decisions";
 import moments from "./moments.module.css";
 import classes from "./shift.module.css";
@@ -23,6 +27,7 @@ const FIRST_DRAWN = 100;
 
 interface MomentProps {
   readonly event: TimelineEvent;
+  readonly projectId: string;
   /** The number of the item it is about; undefined for one about the whole shift. */
   readonly itemNumber: number | undefined;
   /** The decision it is about, and what a press on it does. */
@@ -33,13 +38,16 @@ interface MomentProps {
 }
 
 /** One moment. A running shift adds to its list all the time, and only the moments that changed are drawn again: a long one has thousands. */
-const Moment = memo(function Moment({ event, itemNumber, decision, onOpen, missing }: MomentProps) {
+const Moment = memo(function Moment({ projectId, event, itemNumber, decision, onOpen, missing }: MomentProps) {
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   const workerName = useWorkerName();
+  const whoSaid = useChangedBy();
+  const { wentTo = null } = event;
   const mark = markOfMoment(event);
   const MarkIcon = mark.icon;
-  const about = [event.left === null ? null : t(`floor.left.${event.left}`), event.said, event.title].filter((part) => part !== null).join(" · ");
+  const listChange = isListChange(event.kind);
+  const about = [event.left === null ? null : t(`floor.left.${event.left}`), listChange ? null : event.said, event.title].filter((part) => part !== null).join(" · ");
   const words = about === "" ? (decision?.title ?? "") : about;
   return (
     <Box component="li" className={moments.moment} __vars={{ "--mark": `var(--mantine-color-${mark.colour}-6)`, "--mark-words": `var(--mantine-color-${mark.colour}-text)`, "--mark-soft": `var(--mantine-color-${mark.colour}-light)` }} data-kind={event.kind}>
@@ -77,6 +85,13 @@ const Moment = memo(function Moment({ event, itemNumber, decision, onOpen, missi
             </Text>
           </UnstyledButton>
         )}
+        {listChange && (event.said !== null || wentTo !== null) && (
+          <Text size="xs" c="dimmed" data-testid="list-change">
+            {event.said !== null && whoSaid(event.said)}
+            {event.said !== null && wentTo !== null && " · "}
+            {wentTo !== null && <Anchor component={Link} to={wentTo.kind === "plan" ? projectPlanPath(projectId, wentTo.id) : projectRecordPath(projectId, "drafts", DESTINATION_KINDS.draft, wentTo.id)} size="xs">{t(`later.wentTo.${wentTo.kind}`, { name: plainWords(wentTo.name) })}</Anchor>}
+          </Text>
+        )}
         {missing && (
           <Text size="xs" c="dimmed" data-testid="moment-missing">{t("decisionMissing")}</Text>
         )}
@@ -86,7 +101,7 @@ const Moment = memo(function Moment({ event, itemNumber, decision, onOpen, missi
 });
 
 /** The shift's moments in order, as the floor replays them: under each day, a time, a marked kind and what it was about. A decision's moment opens the decision. */
-export const ShiftMoments = ({ shift, events, decisions, empty, onOpenDecision }: Readonly<{ shift: ShiftDetail; events: readonly TimelineEvent[]; decisions: ShiftDecisions; empty: string; onOpenDecision: OpensDecision }>) => {
+export const ShiftMoments = ({ projectId, shift, events, decisions, empty, onOpenDecision }: Readonly<{ projectId: string; shift: ShiftDetail; events: readonly TimelineEvent[]; decisions: ShiftDecisions; empty: string; onOpenDecision: OpensDecision }>) => {
   const format = useFormat();
   const whole = useDeferredValue(true, false);
   const days = useMemo(() => byDay(whole ? events : events.slice(0, FIRST_DRAWN)), [whole, events]);
@@ -105,7 +120,7 @@ export const ShiftMoments = ({ shift, events, decisions, empty, onOpenDecision }
             <ol className={moments.list}>
               {ofDay.map((event) => {
                 const decision = byId.get(event.decisionId ?? "");
-                return <Moment key={event.id} event={event} itemNumber={numbers.get(event.itemId ?? "")} decision={decision} onOpen={decision === undefined ? undefined : onOpenDecision} missing={missing.has(event.decisionId ?? "")} />;
+                return <Moment key={event.id} projectId={projectId} event={event} itemNumber={numbers.get(event.itemId ?? "")} decision={decision} onOpen={decision === undefined ? undefined : onOpenDecision} missing={missing.has(event.decisionId ?? "")} />;
               })}
             </ol>
           </section>

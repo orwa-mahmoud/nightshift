@@ -54,7 +54,7 @@ const open = (use: () => Response, { running = false, address = projectComputerP
   stubFetch(({ url }) => {
     asked.push(url);
     if (url === "/api/projects") return Response.json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
-    if (url === "/api/projects/overview") return Response.json({ projects: [{ projectId: "p1", running: running ? [{ shift: "night" }] : [], settingsDamaged: false }], unreadable: [] });
+    if (url === "/api/projects/overview") return Response.json({ projects: [{ projectId: "p1", running: running ? [{ shift: "night" }] : [], openDecisions: { total: 0, link: "" }, openFindings: { total: 0, link: "" }, settingsDamaged: false }], unreadable: [] });
     if (url.endsWith("/computer-use")) return use();
     if (url.endsWith("/history")) return Response.json(HISTORY);
     return new Response(null, { status: 404 });

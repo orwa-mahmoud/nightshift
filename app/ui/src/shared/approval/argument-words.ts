@@ -8,7 +8,7 @@ import { CHARACTER_EXAMPLES, CHARACTER_SCOPES } from "@contracts/characters";
 import { COUNCIL_ACTIONS, COUNCIL_AUTONOMY, COUNCIL_CONTEXTS, COUNCIL_EDITING, COUNCIL_PACES, COUNCIL_VERIFYING } from "@contracts/council";
 import { DRAFT_KINDS, DRAFT_MOVES } from "@contracts/drafts";
 import { FINDING_DISPOSITIONS } from "@contracts/findings";
-import type { Assignment, ShiftChecks, ShiftQuestions } from "@contracts/plans";
+import type { Assignment, BudgetLimit, ShiftChecks, ShiftQuestions } from "@contracts/plans";
 import { AGREEMENTS, COMMIT_POLICIES, NO_CHARACTER, PLAN_PLACES, REVIEW_CHOICES, SEAT_ROLES } from "@contracts/plans";
 import { RECORDS_WAYS, SETUP_CHOICES } from "@contracts/projects";
 import { ITEM_CLOSINGS } from "@contracts/punch-list";
@@ -30,6 +30,7 @@ import { useFormat } from "@shared/format";
 import { useLimitWords } from "@shared/records/use-limit-words";
 import { HISTORY_SKILLS } from "@shared/history/skills";
 import { modelNameOf } from "@shared/models/models";
+import { useBudgetWords } from "@shared/items/use-budget-words";
 import { useShiftLines } from "@shared/records/shift-lines";
 import { CLEAN_MODES, MISSED, OVERLAPS } from "@shared/schedules/choices";
 import { useTranslation } from "react-i18next";
@@ -41,7 +42,7 @@ export const LEFT_OUT: readonly string[] = ["projectId", "revision", "was"];
 
 /** The words the card has for an argument's name. */
 const FACTS = [
-  "answer", "note", "plan", "priority", "tags", "title", "what", "verify", "evidence", "commit", "commands", "checks", "questions", "hours", "coordinator", "builders", "seat", "heading", "place", "builder", "review",
+  "answer", "note", "plan", "priority", "tags", "title", "what", "verify", "evidence", "shows", "limits", "receipt", "commit", "commands", "checks", "questions", "hours", "coordinator", "builders", "seat", "heading", "place", "builder", "review",
   "fallback", "count", "pace", "groupSize", "candidates", "judge", "strategy", "names", "body", "text", "reason", "instructions", "prompt", "branch", "host", "model", "name", "computer", "path", "as", "trustFolder", "kind",
   "effort", "character", "decision", "draft", "finding", "item", "conversation", "council", "participant", "question", "message", "proposal", "schedule", "library", "notice", "shift", "connection", "file", "role", "newPlan",
   "issues", "way", "folder", "shareLink", "recordsFolder", "losing", "program", "teamCopies",
@@ -106,6 +107,12 @@ const each =
   (say: (value: unknown) => string, between: string) =>
   (value: unknown): string | null =>
     Array.isArray(value) && value.length > 0 ? value.map((entry) => say(entry)).join(between) : null;
+
+/** One limit of an item's budget, as a call gives it. */
+const limitIn = (value: unknown): BudgetLimit => {
+  const { seconds, tokens } = isRecord(value) ? value : {};
+  return { seconds: typeof seconds === "number" ? seconds : null, tokens: typeof tokens === "number" ? tokens : null };
+};
 
 /** A place counted from 0, as a person counts it. */
 const fromOne = (value: unknown): string | null => (typeof value === "number" ? String(value + 1) : null);
@@ -247,18 +254,25 @@ const usePlanWordings = ({ plainly, agent }: ValueWords): Readonly<Record<string
   const { t: tShifts } = useTranslation(NAMESPACES.shifts);
   const { t: tCharacters } = useTranslation(NAMESPACES.characters);
   const lines = useShiftLines();
+  const budgetWords = useBudgetWords();
   const stage = oneOf(Object.values(PROPOSAL_STAGES), (name) => tPlans(`board.stages.${name}`));
   const place: Wording = { label: t("facts.place"), says: fromOne };
   const moved = oneOf(DRAFT_MOVES, (move) => tDrafts(`actions.${move}`));
   const closed = oneOf(Object.values(ITEM_CLOSINGS), (closing) => tShifts(`closings.${closing}`));
-  const itemUse: Wordings = { touches: { label: tPlans("edit.touches") }, budget: { label: tPlans("edit.budget") } };
+  const itemUse: Wordings = { touches: { label: tPlans("edit.touches") }, budget: { label: tPlans("edit.budget") }, limits: { says: (value) => (isRecord(value) ? budgetWords({ soft: limitIn(value.soft), hard: limitIn(value.hard) }) : null) } };
+  const leaves: Wordings = { to: { label: tPlans("manage.item.plan") }, draft: { label: t("facts.toDraft") }, takeOff: { label: t("facts.takeOff") } };
   return {
     "agents.set": { role: { says: oneOf(Object.values(SEAT_ROLES), (role) => tPlans(`defaults.${role}`)) } },
     "plan.create": { contract: { label: tPlans("new.choose.contract") }, itemTemplate: { label: tPlans("new.choose.items") }, profile: { label: tPlans("new.choose.profile") }, skills: { label: tCharacters("fields.skills"), says: each((value) => (isRecord(value) ? plainly(value.key) : plainly(value)), ", ") } },
     "plan.add-item": itemUse,
     "plan.change-item": itemUse,
+    "plan.set-section": { to: { label: t("facts.newHeading") } },
+    "shift.add-item": itemUse,
+    "shift.change-item": itemUse,
+    "shift.remove-item": leaves,
+    "shift.item-to-plan": leaves,
     "plan.set-team": { onlyDirects: { label: tPlans("team.directs.label"), says: (value) => tPlans(`team.directs.${value === true ? "only" : "both"}`) } },
-    "plan.start": { settings: { label: tPlans("start.settings") } },
+    "plan.start": { settings: { label: tPlans("start.settings") }, profile: { label: tPlans("start.profile.label") } },
     "plan.set-shift": { commit: { label: tPlans("shift.commit.label") }, push: { label: tPlans("shift.push.label") }, bugs: { label: tPlans("shift.bugs.label") } },
     "plan.set-agent": {
       at: { label: t("facts.role"), says: (value, { entry }) => oneOf(Object.values(PLAN_PLACES), (at) => tPlans(`agents.places.${at}`, { number: typeof entry === "number" ? entry : t("added") }))(value) },

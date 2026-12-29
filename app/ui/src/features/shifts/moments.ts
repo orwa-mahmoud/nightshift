@@ -1,6 +1,6 @@
 import type { LeaveReason, TimelineEvent, TimelineKind } from "@contracts/timeline";
 import { TIMELINE_KINDS } from "@contracts/timeline";
-import { type Icon, IconAlertTriangle, IconCircleCheck, IconCircleDot, IconFlag, IconGavel, IconHourglass, IconMessageCheck, IconPlayerPlay, IconPlayerStop, IconRefresh, IconUserCheck, IconUserMinus, IconUserPlus, IconX } from "@tabler/icons-react";
+import { type Icon, IconAlertTriangle, IconArrowBackUp, IconArrowRight, IconChecks, IconCircleCheck, IconCircleDot, IconFlag, IconGavel, IconHourglass, IconMessageCheck, IconPencil, IconPlayerPlay, IconPlayerStop, IconPlus, IconRefresh, IconTrash, IconUserCheck, IconUserMinus, IconUserPlus, IconX } from "@tabler/icons-react";
 import { dayKey } from "@core/format";
 
 /** How a moment is marked: its colour and its picture. */
@@ -13,6 +13,12 @@ const KIND_MARKS: Readonly<Record<TimelineKind, Mark>> = {
   [TIMELINE_KINDS.start]: { colour: "gray", icon: IconPlayerPlay },
   [TIMELINE_KINDS.itemStarted]: { colour: "blue", icon: IconCircleDot },
   [TIMELINE_KINDS.itemFinished]: { colour: "teal", icon: IconCircleCheck },
+  [TIMELINE_KINDS.itemClosed]: { colour: "teal", icon: IconChecks },
+  [TIMELINE_KINDS.itemTakenBack]: { colour: "gray", icon: IconArrowBackUp },
+  [TIMELINE_KINDS.itemAdded]: { colour: "blue", icon: IconPlus },
+  [TIMELINE_KINDS.itemChanged]: { colour: "blue", icon: IconPencil },
+  [TIMELINE_KINDS.itemMoved]: { colour: "indigo", icon: IconArrowRight },
+  [TIMELINE_KINDS.itemRemoved]: { colour: "gray", icon: IconTrash },
   [TIMELINE_KINDS.agentJoined]: { colour: "indigo", icon: IconUserPlus },
   [TIMELINE_KINDS.agentEnded]: { colour: "indigo", icon: IconUserCheck },
   [TIMELINE_KINDS.itemStopped]: { colour: "orange", icon: IconPlayerStop },
@@ -22,6 +28,10 @@ const KIND_MARKS: Readonly<Record<TimelineKind, Mark>> = {
   [TIMELINE_KINDS.decisionAnswered]: { colour: "grape", icon: IconMessageCheck },
   [TIMELINE_KINDS.clockOut]: { colour: "gray", icon: IconFlag },
 };
+const LIST_CHANGES: readonly TimelineKind[] = [TIMELINE_KINDS.itemAdded, TIMELINE_KINDS.itemChanged, TIMELINE_KINDS.itemMoved, TIMELINE_KINDS.itemRemoved];
+/** Whether a moment is a change of the shift's list, whose own words are who made it. */
+export const isListChange = (kind: TimelineKind): boolean => LIST_CHANGES.includes(kind);
+
 /** An agent that left its item before it was done, by why it left. */
 const LEFT_MARKS: Readonly<Record<LeaveReason, Mark>> = {
   crashed: { colour: "red", icon: IconAlertTriangle },

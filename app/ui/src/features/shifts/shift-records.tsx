@@ -31,7 +31,7 @@ import { useTranslation } from "react-i18next";
 import type { AtWork } from "./at-work";
 import type { Cast } from "./floor/cast";
 import { itemsNamed } from "./item-records";
-import { useChips, workedSince, workOn } from "./item-facts";
+import { useChips, useReceiptAgent, workedSince, workOn } from "./item-facts";
 import { ItemStanding } from "./ItemStanding";
 import type { ListView } from "./list-view";
 import { tokensOf } from "./receipt-tokens";
@@ -77,6 +77,7 @@ const ReceiptCard = ({ projectId, shift, receipt, evidence }: Readonly<{ project
   const item = shift.items.find((one) => one.id === receipt.itemId);
   const working = atWork(shift, receipt);
   const missing = t("notRecorded");
+  const receiptAgent = useReceiptAgent();
   const figures = useFigures(shift);
   const said = [...new Set([figures.time(receipt), figures.usage(receipt)])].filter((words) => words !== "").join(" · ");
   return (
@@ -87,7 +88,7 @@ const ReceiptCard = ({ projectId, shift, receipt, evidence }: Readonly<{ project
         </CardTitle>
         {item !== undefined && <ItemStanding projectId={projectId} item={item} draft={undefined} working={working} />}
       </Group>
-      <Text size="xs" c="dimmed">{receipt.agent ?? missing}</Text>
+      <Text size="xs" c="dimmed">{receipt.agent === undefined ? missing : receiptAgent(receipt.agent)}</Text>
       <Text size="xs" c="dimmed">
         {receipt.startedAt === undefined ? missing : t("receiptCard.started", { when: format.dateTime(receipt.startedAt) })}
         {!unfinished(shift, receipt) && ` · ${receipt.endedAt === undefined ? missing : t("receiptCard.ended", { when: format.dateTime(receipt.endedAt) })}`}
@@ -127,6 +128,7 @@ export const ReceiptList = ({ shift, projectId, work, cast, pace, layout, onLayo
     [shift],
   );
   const missing = t("notRecorded");
+  const receiptAgent = useReceiptAgent();
   const figures = useFigures(shift);
   const stateOf = (receipt: ReceiptLink): string => {
     const item = shift.items.find((one) => one.id === receipt.itemId);
@@ -138,7 +140,7 @@ export const ReceiptList = ({ shift, projectId, work, cast, pace, layout, onLayo
     () => [
       { key: "item", header: t("listColumns.item"), sortable: true, sortValue: (receipt) => rows.indexOf(receipt), accessor: nameCell((receipt: ReceiptLink) => labelOf(shift, receipt)) },
       { key: "state", header: t("listColumns.state"), sortable: true, sortValue: stateOf, accessor: lineCell(stateOf) },
-      { key: "agent", header: t("listColumns.agent"), sortable: true, sortValue: (receipt) => receipt.agent ?? null, accessor: lineCell((receipt: ReceiptLink) => receipt.agent ?? missing) },
+      { key: "agent", header: t("listColumns.agent"), sortable: true, sortValue: (receipt) => receipt.agent ?? null, accessor: lineCell((receipt: ReceiptLink) => (receipt.agent === undefined ? missing : receiptAgent(receipt.agent))) },
       { key: "started", header: t("listColumns.started"), sortable: true, sortValue: (receipt) => receipt.startedAt ?? null, accessor: momentCell((receipt: ReceiptLink) => (receipt.startedAt === undefined ? missing : format.dateTime(receipt.startedAt))) },
       {
         key: "ended",
@@ -168,7 +170,7 @@ export const ReceiptList = ({ shift, projectId, work, cast, pace, layout, onLayo
       },
       ...(evidence.size === 0 ? [] : [{ key: "evidence", header: t("sections.evidence"), sortable: true, sortValue: (receipt: ReceiptLink) => evidence.get(receipt.id) ?? null, accessor: wordsCell((receipt: ReceiptLink) => evidence.get(receipt.id) ?? "", NAME_WIDTH) }]),
     ],
-    [format, labelOf, missing, rows, shift, t, figures, evidence],
+    [format, labelOf, missing, receiptAgent, rows, shift, t, figures, evidence],
   );
   return (
     <Section>

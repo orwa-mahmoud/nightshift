@@ -189,7 +189,13 @@
       "revival": "作業を再開",
       "decision-parked": "判断を保留",
       "decision-answered": "判断に回答",
-      "clock-out": "終業"
+      "clock-out": "終業",
+      "item-closed": "オーナーが対応済みにしました",
+      "item-taken-back": "オーナーが取り消しました",
+      "item-added": "項目を追加",
+      "item-changed": "項目を変更",
+      "item-moved": "項目をリストから移動",
+      "item-removed": "項目を削除"
     },
     "roles": {
       "coordinator": "コーディネーター",
@@ -389,7 +395,6 @@
     "watchmanOn": "オン、{{minutes}} 分ごとに確認",
     "watchmanDoes": "{{agent}} が止まると再開します",
     "watchmanOff": "設定でオフ",
-    "answered": "{{total}} 件中 {{answered}} 件に回答済み",
     "noDate": "日付の記録なし"
   },
   "tabs": {
@@ -941,5 +946,67 @@
     "title": "このシフトをリセットしますか？",
     "body": "シフトは停止し、期限がなくなります。項目、レシート、判断、作業は残り、もう一度開始すると続きから進みます。"
   },
-  "openPlans": "計画を開く"
+  "openPlans": "計画を開く",
+  "pausedMenu": {
+    "label": "{{title}} のその他の操作",
+    "hint": "アーカイブまたは削除",
+    "archive": "このままアーカイブ",
+    "delete": "シフトを削除"
+  },
+  "itemMark": {
+    "mark": "対応済みにする",
+    "takeBack": "まだ終わっていない",
+    "about": "すでに終わっている場合は対応済みにすると、エージェントは作業しません。",
+    "marked": "この項目を対応済みにしました。シフトをアーカイブするまで取り消せます。"
+  },
+  "deleting": {
+    "label": "シフトを削除",
+    "title": "{{title}} を削除しますか？",
+    "goes": "シフトのフォルダーは完全に削除されます。契約、項目、レシート、証拠、決定、指摘、ログが含まれます。",
+    "open": "次のものは未完了のまま一緒に削除されます:",
+    "openKinds": {
+      "items": "項目: {{number}}",
+      "decisions": "決定: {{number}}",
+      "findings": "指摘: {{number}}"
+    },
+    "archiveInstead": "残したいものがある場合は、代わりにシフトをアーカイブしてください。",
+    "atWork": "このシフトではまだ作業が続いています。先に停止してから削除してください。",
+    "also": "作業内容も削除",
+    "alsoHint": "チェックしたものだけが削除されます。",
+    "onBranch": "ブランチ {{branch}}",
+    "uncommitted": "次の変更はどこにもコミットされていません:",
+    "uncommittedGo": "コミットされていない作業を削除",
+    "uncommittedFirst": "コミットされていない作業があります。先にそちらをチェックしてください。",
+    "worktreeGo": "ワークツリーを削除",
+    "merged": "{{into}} にマージ済みのため、失われるものはありません。",
+    "lost": "マージされていません。一緒に失われるコミット: {{number}}。",
+    "safe": "マージされていませんが、すべてのコミットが別のブランチにあります。",
+    "branchGo": "ブランチを削除",
+    "worktreeFirst": "ワークツリーがまだ使用しています。先にワークツリーをチェックしてください。",
+    "stays": "残るもの",
+    "staysFolder": "フォルダー",
+    "staysBranch": "ブランチ",
+    "staysMerged": "{{branch}} の作業（{{into}} に残ります）",
+    "confirm": "ボタンを有効にするには、シフト名 {{name}} を入力してください"
+  },
+  "itemMenu": {
+    "toDraft": "下書きへ移動",
+    "toPlan": "計画へ移動",
+    "doDraft": "移動",
+    "takesOff": "{{names}}がこの項目を作業中です。先に停止します。",
+    "atWork": "作業中：{{names}}",
+    "goesOn": "コーディネーターがこの項目を作業中です。変更後の一覧で作業を続けます。"
+  },
+  "later": {
+    "added": "後から追加",
+    "changed": "後から変更",
+    "created": "作成",
+    "modified": "最終変更",
+    "by": "{{who}}による",
+    "byHand": "ファイルで編集",
+    "wentTo": {
+      "draft": "現在は下書き：{{name}}",
+      "plan": "現在は計画「{{name}}」内"
+    }
+  }
 }

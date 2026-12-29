@@ -81,9 +81,13 @@ export const QUERY_KEYS = {
   profileUses: ["catalogs", "profile-uses"] as const,
   /** Under the catalogs, so a copy or a deletion reads it again. */
   profileReach: (projectId: string, profile: string) => ["catalogs", "profile-reach", projectId, profile] as const,
+  /** Under the catalogs, so saving a profile reads again which plans and shifts hold its older copy. */
+  profileReview: (projectId: string | null, profile: string) => ["catalogs", "profile-review", projectId, profile] as const,
   usage: ["usage"],
   schedules: ["schedules"],
   worktreeChecks: (projectId: string, shiftId: string) => ["worktree-checks", projectId, shiftId] as const,
+  /** What deleting a paused shift would take. */
+  shiftDeletion: (projectId: string, shiftId: string) => ["shift-deletion", projectId, shiftId] as const,
   shiftDiff: (projectId: string, shiftId: string) => ["shifts", projectId, shiftId, "diff"] as const,
   timeline: (projectId: string, shiftId: string) => ["shifts", projectId, shiftId, "timeline"] as const,
   computerUse: (projectId: string, shiftId: string) => ["shifts", projectId, shiftId, "computer-use"] as const,

@@ -1,0 +1,45 @@
+/* A ribbon that lies on a card's corner and folds over its edge. */
+.ribbon {
+  --ribbon: var(--mantine-color-teal-7);
+  --fold: var(--mantine-color-teal-9);
+  --over: 7px;
+  /* From the card's own content to its edge. */
+  --card-edge: 13px;
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: calc(-1 * (var(--card-edge) + var(--over)));
+  padding: 2px 12px 2px 10px;
+  border-start-start-radius: 4px;
+  border-end-start-radius: 4px;
+  border-start-end-radius: 2px;
+  background: var(--ribbon);
+  color: var(--mantine-color-white);
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 600;
+  line-height: 1.5;
+  box-shadow: 0 2px 5px rgb(0 0 0 / 18%);
+}
+
+.ribbon[data-kind="changed"] {
+  --ribbon: var(--mantine-color-grape-7);
+  --fold: var(--mantine-color-grape-9);
+}
+
+/* The piece that goes round the edge to the back of the card. */
+.ribbon::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline-end: 0;
+  inline-size: var(--over);
+  block-size: 6px;
+  background: var(--fold);
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+
+.ribbon:dir(rtl)::after {
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+}
+
+/* The card lets its ribbon hang over the edge. */
+:global([data-adapttable-part="card"]):has(.ribbon) { overflow: visible; }

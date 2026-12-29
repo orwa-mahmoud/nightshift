@@ -189,7 +189,13 @@
       "revival": "Brought back",
       "decision-parked": "Decision parked",
       "decision-answered": "Decision answered",
-      "clock-out": "Clocked out"
+      "clock-out": "Clocked out",
+      "item-closed": "Owner marked it already done",
+      "item-taken-back": "Owner took the mark back",
+      "item-added": "Item added",
+      "item-changed": "Item changed",
+      "item-moved": "Item moved off the list",
+      "item-removed": "Item removed"
     },
     "roles": {
       "coordinator": "Coordinator",
@@ -392,7 +398,6 @@
     "watchmanOn": "On, looks every {{minutes}} min",
     "watchmanDoes": "Starts {{agent}} again if it stops",
     "watchmanOff": "Off in the settings",
-    "answered": "{{answered}} of {{total}} answered",
     "noDate": "Date not recorded"
   },
   "tabs": {
@@ -955,5 +960,67 @@
     "title": "Reset this shift?",
     "body": "It stops and loses its deadline. Its items, receipts, decisions and work stay, and starting it again goes on where it was."
   },
-  "openPlans": "Open the plans"
+  "openPlans": "Open the plans",
+  "pausedMenu": {
+    "label": "More for {{title}}",
+    "hint": "Archive or delete",
+    "archive": "Archive anyway",
+    "delete": "Delete the shift"
+  },
+  "itemMark": {
+    "mark": "Mark as already done",
+    "takeBack": "Not done after all",
+    "about": "If this is done already, mark it, and no agent works on it.",
+    "marked": "You marked this item as already done. You can take that back until the shift is archived."
+  },
+  "deleting": {
+    "label": "Delete the shift",
+    "title": "Delete {{title}}?",
+    "goes": "The shift's folder goes for good: its contract, items, receipts, evidence, decisions, findings and log.",
+    "open": "This is still open and goes with it:",
+    "openKinds": {
+      "items": "Items: {{number}}",
+      "decisions": "Decisions: {{number}}",
+      "findings": "Findings: {{number}}"
+    },
+    "archiveInstead": "To keep any of it, archive the shift instead.",
+    "atWork": "Somebody still works on this shift. Stop it first, then delete it.",
+    "also": "Delete its work too",
+    "alsoHint": "Only what you tick is deleted.",
+    "onBranch": "On the branch {{branch}}",
+    "uncommitted": "These changes are committed nowhere:",
+    "uncommittedGo": "Delete the uncommitted work",
+    "uncommittedFirst": "It holds uncommitted work. Tick that first.",
+    "worktreeGo": "Delete the worktree",
+    "merged": "Merged into {{into}}, so nothing is lost with it.",
+    "lost": "Not merged. Commits that would be lost with it: {{number}}.",
+    "safe": "Not merged, but another branch holds all its commits.",
+    "branchGo": "Delete the branch",
+    "worktreeFirst": "Its worktree still uses it. Tick the worktree first.",
+    "stays": "What stays",
+    "staysFolder": "The folder",
+    "staysBranch": "The branch",
+    "staysMerged": "The work of {{branch}}, in {{into}}",
+    "confirm": "Type the shift's name, {{name}}, to turn the button on"
+  },
+  "itemMenu": {
+    "toDraft": "Move to a draft",
+    "toPlan": "Move to a plan",
+    "doDraft": "Move it",
+    "takesOff": "{{names}} works on this item now and is stopped first.",
+    "atWork": "{{names}} works on it now",
+    "goesOn": "The Coordinator works on this item now. It goes on with the list as you leave it."
+  },
+  "later": {
+    "added": "Added later",
+    "changed": "Changed later",
+    "created": "Created",
+    "modified": "Last changed",
+    "by": "by {{who}}",
+    "byHand": "edited in the files",
+    "wentTo": {
+      "draft": "Now a draft: {{name}}",
+      "plan": "Now in the plan {{name}}"
+    }
+  }
 }

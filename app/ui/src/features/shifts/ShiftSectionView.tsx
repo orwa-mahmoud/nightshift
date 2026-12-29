@@ -25,6 +25,7 @@ import { receiptImageUrl } from "@shared/records/paths";
 import { OpenFileLink } from "@shared/records/RecordReader";
 import { ShiftLogView } from "@shared/records/ShiftLogView";
 import { Section } from "@shared/ui/Section";
+import { HeldParts } from "@shared/profiles/HeldParts";
 import { RuleSettings } from "@shared/settings/RuleSettings";
 import { ShiftChanges } from "./ShiftChanges";
 import { ShiftEvidence } from "./ShiftEvidence";
@@ -70,7 +71,7 @@ export const ShiftSectionView = ({ section, projectId, shift, night, timeline, c
         <Stack gap="md">
           <EvidenceImage src={receiptImageUrl(projectId, shift.id, TIMELINE_IMAGE)} label={t("tabs.timeline")} version={shift.state === SHIFT_STATES.armed ? now : undefined} optional />
           <QueryState isPending={timeline.isPending} error={timeline.error} hasData={timeline.data !== undefined} onRetry={() => void timeline.refetch()}>
-            <ShiftMoments shift={shift} events={own} decisions={decisions} empty={t("noMoments")} onOpenDecision={onOpenDecision} />
+            <ShiftMoments projectId={projectId} shift={shift} events={own} decisions={decisions} empty={t("noMoments")} onOpenDecision={onOpenDecision} />
           </QueryState>
         </Stack>
       )}
@@ -102,7 +103,7 @@ export const ShiftSectionView = ({ section, projectId, shift, night, timeline, c
       )}
       {section === SECTIONS.settings && (
         <Section>
-          <RuleSettings projectId={projectId} place={{ kind: "shift", shiftId: shift.id }} opensAt={params.get(SETTING_PARAM)} />
+          <RuleSettings projectId={projectId} place={{ kind: "shift", shiftId: shift.id }} opensAt={params.get(SETTING_PARAM)} underProfile={shift.profile != null && <HeldParts projectId={projectId} held={shift.profile} of="shift" />} />
         </Section>
       )}
       {section === SECTIONS.findings && (

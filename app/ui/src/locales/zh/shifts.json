@@ -189,7 +189,13 @@
       "revival": "恢复工作",
       "decision-parked": "决定已搁置",
       "decision-answered": "决定已回答",
-      "clock-out": "已下班"
+      "clock-out": "已下班",
+      "item-closed": "所有者标记为早已完成",
+      "item-taken-back": "所有者撤回了标记",
+      "item-added": "添加了条目",
+      "item-changed": "更改了条目",
+      "item-moved": "条目移出列表",
+      "item-removed": "移除了条目"
     },
     "roles": {
       "coordinator": "协调者",
@@ -389,7 +395,6 @@
     "watchmanOn": "已开启，每 {{minutes}} 分钟检查一次",
     "watchmanDoes": "{{agent}} 停止时会重新启动它",
     "watchmanOff": "已在设置中关闭",
-    "answered": "已回答 {{answered}}/{{total}}",
     "noDate": "未记录日期"
   },
   "tabs": {
@@ -941,5 +946,67 @@
     "title": "重置这个班次？",
     "body": "它会停止并失去截止时间。条目、回执、决定和工作都会保留，再次启动会从原处继续。"
   },
-  "openPlans": "打开计划"
+  "openPlans": "打开计划",
+  "pausedMenu": {
+    "label": "{{title}} 的更多操作",
+    "hint": "归档或删除",
+    "archive": "仍要归档",
+    "delete": "删除班次"
+  },
+  "itemMark": {
+    "mark": "标记为早已完成",
+    "takeBack": "其实还没完成",
+    "about": "如果这项早已完成，请标记它，智能体就不会再处理。",
+    "marked": "你已将此条目标记为早已完成。在班次归档之前可以撤回。"
+  },
+  "deleting": {
+    "label": "删除班次",
+    "title": "删除“{{title}}”？",
+    "goes": "班次的文件夹将永久删除：其中的合同、条目、回执、证据、决定、发现项和日志。",
+    "open": "以下内容仍未了结，会一并删除：",
+    "openKinds": {
+      "items": "条目：{{number}}",
+      "decisions": "决定：{{number}}",
+      "findings": "发现项：{{number}}"
+    },
+    "archiveInstead": "如需保留其中任何内容，请改为归档班次。",
+    "atWork": "仍有人在处理这个班次。请先停止它，再删除。",
+    "also": "同时删除它的工作",
+    "alsoHint": "只会删除你勾选的内容。",
+    "onBranch": "在分支 {{branch}} 上",
+    "uncommitted": "这些更改没有提交到任何地方：",
+    "uncommittedGo": "删除未提交的工作",
+    "uncommittedFirst": "其中有未提交的工作。请先勾选那一项。",
+    "worktreeGo": "删除工作树",
+    "merged": "已合并到 {{into}}，不会丢失任何内容。",
+    "lost": "未合并。会随之丢失的提交：{{number}}。",
+    "safe": "未合并，但其所有提交都在另一个分支上。",
+    "branchGo": "删除分支",
+    "worktreeFirst": "它的工作树仍在使用它。请先勾选工作树。",
+    "stays": "保留的内容",
+    "staysFolder": "文件夹",
+    "staysBranch": "分支",
+    "staysMerged": "{{branch}} 的工作，保留在 {{into}} 中",
+    "confirm": "输入班次名称 {{name}} 以启用按钮"
+  },
+  "itemMenu": {
+    "toDraft": "移为草稿",
+    "toPlan": "移到计划",
+    "doDraft": "移动",
+    "takesOff": "{{names}} 正在处理此条目，会先被停止。",
+    "atWork": "正在处理：{{names}}",
+    "goesOn": "协调者正在处理此条目，会按您改动后的列表继续工作。"
+  },
+  "later": {
+    "added": "后来添加",
+    "changed": "后来更改",
+    "created": "创建于",
+    "modified": "上次更改",
+    "by": "由 {{who}}",
+    "byHand": "在文件中编辑",
+    "wentTo": {
+      "draft": "现为草稿：{{name}}",
+      "plan": "现在计划“{{name}}”中"
+    }
+  }
 }
