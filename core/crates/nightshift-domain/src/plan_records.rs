@@ -377,11 +377,37 @@ pub struct Decision {
     pub card: Option<crate::ask::Card>,
     /// Whether its answer came after the default had shipped.
     pub follow_up: bool,
+    pub came: Came,
     /// The key of its priority; empty when none is set.
     pub priority: String,
     /// The keys of its tags.
     pub tags: Vec<String>,
     pub shift_stands: ShiftStands,
+}
+
+/// How a decision came to be a record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Came {
+    /// A question was parked for the person to answer.
+    Parked,
+    /// The person made it in a conversation, with no question parked before.
+    Made,
+}
+
+impl Came {
+    #[must_use]
+    pub fn of(is_made: bool) -> Self {
+        if is_made {
+            Self::Made
+        } else {
+            Self::Parked
+        }
+    }
+
+    #[must_use]
+    pub fn is_made(self) -> bool {
+        self == Self::Made
+    }
 }
 
 /// How the shift of a decision stands. A reject of one whose shift has finished asks where the
@@ -481,6 +507,7 @@ pub fn decision(path: &str, markdown: &str) -> Option<Decision> {
                 state: crate::ask::CardState::parse(&field(crate::ask::STATE)),
             }),
         follow_up: !field(crate::ask::FOLLOW_UP).is_empty(),
+        came: Came::of(!field(crate::decision::MADE).is_empty()),
         priority: field(crate::decision::PRIORITY),
         tags: crate::decision::tags_of(&field(crate::decision::TAGS)),
         shift_stands: ShiftStands::Open,

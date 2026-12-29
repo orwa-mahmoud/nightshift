@@ -109,16 +109,27 @@ impl Hook {
 /// A hook's entry point.
 type Body = fn(&Hook) -> u8;
 
+/// What a hook does in a project with no shift at work.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Idle {
+    /// It leaves before it reads its payload.
+    Leaves,
+    /// It lets the host stop, in the host's own words.
+    Releases,
+    /// It has something to do there too.
+    Works,
+}
+
 /// Every hook, by the name the manifests use.
-const HOOKS: &[(&str, Body, bool)] = &[
-    ("clock-out-gate", clock_out_gate::run, true),
-    ("hardhat", hardhat::run, false),
-    ("prompt-expansion", prompt_expansion::run, false),
-    ("prompt-submit", prompt_submit::run, false),
-    ("pulse", pulse::run, false),
-    ("session-end", session_end::run, false),
-    ("session-start", session_start::run, false),
-    ("subagent-stop", subagent_stop::run, false),
+const HOOKS: &[(&str, Body, Idle)] = &[
+    ("clock-out-gate", clock_out_gate::run, Idle::Releases),
+    ("hardhat", hardhat::run, Idle::Leaves),
+    ("prompt-expansion", prompt_expansion::run, Idle::Leaves),
+    ("prompt-submit", prompt_submit::run, Idle::Leaves),
+    ("pulse", pulse::run, Idle::Leaves),
+    ("session-end", session_end::run, Idle::Leaves),
+    ("session-start", session_start::run, Idle::Works),
+    ("subagent-stop", subagent_stop::run, Idle::Leaves),
 ];
 
 fn word_ok(word: &str, extra: &[u8]) -> bool {
@@ -189,12 +200,12 @@ pub fn run(args: &[String]) -> u8 {
     let found = (word_ok(hook_arg, b"-") && hook_arg != "run")
         .then(|| HOOKS.iter().find(|(n, _, _)| *n == hook_arg))
         .flatten();
-    let Some((_, body, stop)) = found else {
+    let Some((_, body, idle)) = found else {
         eprintln!("nightshift: hooks/run.sh has no hook named \"{hook_arg}\" for {host_arg}");
         return 2;
     };
     let pass = || {
-        if *stop {
+        if *idle == Idle::Releases {
             Hook::say(&hook_io::release(host));
         }
         0
@@ -209,7 +220,7 @@ pub fn run(args: &[String]) -> u8 {
             eprintln!("nightshift: that {host} runs these hooks was not recorded: {e}");
         }
     }
-    if cold(host, *stop) {
+    if *idle != Idle::Works && cold(host, *idle == Idle::Releases) {
         return pass();
     }
     let handed = pulse::detached_payload();

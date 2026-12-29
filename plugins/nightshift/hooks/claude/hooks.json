@@ -42,7 +42,7 @@
         ]
       },
       {
-        "matcher": "compact|resume",
+        "matcher": "startup|resume|clear|fork|compact",
         "hooks": [
           {
             "type": "command",

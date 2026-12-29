@@ -1,8 +1,10 @@
-ns decide — answer one parked decision.
+ns decide — answer one parked decision, or record one the person made in a conversation.
 
   ns decide [--project DIR] <id> approve|reject|answer|follow-up|later|ignore [--by NAME] [--note TEXT] [--plan PLAN] [--draft] [--submission ID]
   ns decide [--project DIR] <id> wait [--seconds N]
   ns decide [--project DIR] <id> dismiss
+  ns decide [--project DIR] record --title TEXT --decision TEXT [--why TEXT] [--rejected TEXT]
+            [--by NAME] [--priority NAME] [--tags NAME,NAME] [--conversation ID]
   ns decide [--project DIR] <id> label [--priority NAME] [--tags NAME,NAME]
 
 Sets that decision's status, by and answered, and appends the note under a new
@@ -41,6 +43,13 @@ seconds (540 when not named), printing `ok waiting <id>`.
 
 dismiss puts a notice aside: it leaves the lists of what is open, and its record
 stays. A question is refused, since it needs an answer.
+
+record writes down a decision the person made with no shift asking: what it is about, what
+they decided, why, and what they turned down. It goes to the project's own decisions, answered
+by them, with the conversation it was made in: the one this command runs in, or the one
+--conversation names where the agent tells a command of none. The same decision
+recorded twice is there once. A later change of mind is an answer to it: ns decide <id>
+answer --note.
 
 label sets the decision's priority or its tags, answered or not, by the key or
 the name ns catalog-index --catalog priorities (or tags) lists; an empty value

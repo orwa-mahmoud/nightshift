@@ -247,6 +247,89 @@ fn an_answer_on_several_lines_keeps_its_words() {
     );
 }
 
+/// A decision a person made in a conversation, with no shift asking, is in the project's own decisions
+/// with its reason, who made it and how to open the conversation; told twice it is there once, and a
+/// change of mind answers it again.
+#[test]
+fn a_decision_made_in_a_conversation_joins_the_projects_own() {
+    let f = Fixture::new("decide-record");
+    f.file("state-version", "5\n");
+    let conversation = "0f9c2b7a-1111-4222-8333-444455556666";
+    let made = [
+        "record",
+        "--by",
+        "Ana",
+        "--title",
+        "Where sessions are kept",
+        "--decision",
+        "Keep them in Postgres.",
+        "--why",
+        "One store to back up.",
+        "--rejected",
+        "Redis, since it is one more service.",
+        "--conversation",
+        conversation,
+    ];
+    let (out, err, code) = native(&f, "decide", &made);
+    assert_eq!(code, 0, "{out}{err}");
+    let id = out
+        .split_whitespace()
+        .nth(2)
+        .expect("the id is told")
+        .to_owned();
+    let folder = f.project.join(".nightshift/inbox/decisions");
+    let files = || -> Vec<PathBuf> {
+        std::fs::read_dir(&folder)
+            .expect("the project's decisions")
+            .filter_map(Result::ok)
+            .map(|e| e.path())
+            .collect()
+    };
+    let [file] = files().try_into().expect("one decision");
+    let text = crate::support::read_record(&file).expect("the decision reads");
+    assert_eq!(standing(&text), State::Answered);
+    assert_eq!(record::get(&text, "by"), "Ana");
+    assert_eq!(
+        nightshift_domain::decision::said_in(&text),
+        "Keep them in Postgres."
+    );
+    for told in [
+        "One store to back up.",
+        "Redis, since it is one more service.",
+        "`ns conversation 0f9c2b7a`",
+    ] {
+        assert!(text.contains(told), "{told} is not in {text}");
+    }
+    let index = std::fs::read_to_string(f.project.join(".nightshift/decisions.md"))
+        .expect("the project's list of decisions");
+    assert!(index.contains("Where sessions are kept"), "{index}");
+
+    let (out, err, code) = native(&f, "decide", &made);
+    assert_eq!((code, out.contains(&id)), (0, true), "{out}{err}");
+    assert_eq!(files().len(), 1, "told twice, kept once");
+
+    let changed = [
+        &id,
+        "answer",
+        "--by",
+        "Ana",
+        "--note",
+        "Use Redis after all.",
+    ];
+    let (out, err, code) = native(&f, "decide", &changed);
+    assert_eq!(code, 0, "{out}{err}");
+    let text = crate::support::read_record(&file).expect("the decision reads");
+    assert_eq!(
+        nightshift_domain::decision::said_in(&text),
+        "Use Redis after all."
+    );
+    assert!(text.contains("Keep them in Postgres."), "{text}");
+
+    let (_, _, code) = native(&f, "decide", &["record", "--by", "Ana", "--title", "Half"]);
+    assert_eq!(code, 2, "a decision without its words is refused");
+    assert_eq!(files().len(), 1);
+}
+
 /// A decision whose file holds a byte that is no text is named with what to do, never as one that
 /// is not there, and never written again without that byte.
 #[test]

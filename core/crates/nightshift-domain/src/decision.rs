@@ -208,6 +208,47 @@ pub fn decision_file(bullet: &Bullet, context: &Context) -> String {
     record::write(&fields, &body(&bullet.title, &bullet.rest, &bullet.markers))
 }
 
+/// The header field that says where a decision was made that nobody parked.
+pub const MADE: &str = "made";
+
+/// A decision a person made in a conversation, with nothing parked for it before.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Made<'a> {
+    pub title: &'a str,
+    /// Why they decided so, and what they turned down; each empty when they did not say.
+    pub why: &'a str,
+    pub rejected: &'a str,
+    /// The label of the conversation; empty when nothing names it.
+    pub conversation: &'a str,
+}
+
+/// The record of a decision made in a conversation, before its answer: the reason, what was turned
+/// down and how to open the conversation, below its title.
+#[must_use]
+pub fn made(made: &Made<'_>, priority: &str, tags: &str, created: &str) -> String {
+    let opener = Some(made.conversation)
+        .filter(|label| !label.is_empty())
+        .map_or_default(|label| format!("`{}`", crate::shared_text::opener(label)));
+    let rest = [
+        ("Why", made.why),
+        ("Turned down", made.rejected),
+        ("Conversation", &opener),
+    ]
+    .iter()
+    .filter(|(_, said)| !said.is_empty())
+    .map(|(name, said)| format!("**{name}:** {said}"))
+    .collect::<Vec<_>>()
+    .join("\n\n");
+    let mut fields = vec![("kind", "decision"), ("status", "open")];
+    for (name, value) in [(PRIORITY, priority), (TAGS, tags)] {
+        if !value.is_empty() {
+            fields.push((name, value));
+        }
+    }
+    fields.extend([(MADE, "conversation"), ("created", created)]);
+    record::write(&fields, &body(made.title, &rest, &[]))
+}
+
 /// A new notice file's text: no status, who or answer, since a notice asks nothing.
 #[must_use]
 pub fn notice_file(bullet: &Bullet, context: &Context) -> String {

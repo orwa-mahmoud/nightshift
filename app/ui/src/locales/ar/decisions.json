@@ -60,10 +60,12 @@
   "card": {
     "question": "السؤال",
     "options": "الخيارات",
+    "reasons": "ما وراء القرار",
     "answer": "الإجابة",
     "by": "صاحب الإجابة",
     "answered": "وقت الإجابة",
     "parkedOn": "عُلّق {{when}}",
+    "decidedOn": "تقرّر {{when}}",
     "answeredOn": "أُجيب {{when}}",
     "answeredBy": "{{who}}",
     "answeredUnknown": "أُجيب عنه، والوقت غير مسجّل",

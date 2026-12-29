@@ -146,44 +146,71 @@ fn a_compaction_reloads_the_contract() {
         &normal,
     );
     compare_hook(
-        "start-startup",
-        armed,
-        &call(
-            "claude",
-            "session-start",
-            r#"{"session_id":"s1","source":"startup"}"#,
-            &env,
-        ),
-        &normal,
-    );
-    compare_hook(
-        "start-other-session",
-        armed,
-        &call(
-            "claude",
-            "session-start",
-            r#"{"session_id":"s2","source":"compact"}"#,
-            &env,
-        ),
-        &normal,
-    );
-    compare_hook(
-        "start-unarmed",
-        |f| f.file("state-version", "5\n"),
-        &call(
-            "claude",
-            "session-start",
-            r#"{"session_id":"s1","source":"compact"}"#,
-            &env,
-        ),
-        &normal,
-    );
-    compare_hook(
         "start-not-json",
         armed,
         &call("claude", "session-start", "not json {", &env),
         &normal,
     );
+}
+
+/// A conversation that works no shift is told how a decision is recorded as it starts and after a
+/// compaction, never when it goes on with the words it was told, and never where the project turned
+/// that off. An agent of a shift is told nothing of it.
+#[test]
+fn a_conversation_is_told_once_how_a_decision_is_recorded() {
+    let f = Fixture::new("start-decisions");
+    f.file("state-version", "5\n");
+    let none = |_: &Path| Vec::new();
+    let of_shift = |_: &Path| vec![("NIGHTSHIFT_SHIFT".to_owned(), "night".to_owned())];
+    let said = |host: &str, payload: &str, env: &dyn Fn(&Path) -> Vec<(String, String)>| {
+        let (out, err, code) = native_hook(&f, &call(host, "session-start", payload, env));
+        assert_eq!(code, 0, "{err}");
+        out
+    };
+    let told = |out: &str, at: &str| {
+        let reply: serde_json::Value = serde_json::from_str(out).expect("one reply");
+        reply
+            .pointer(at)
+            .and_then(|text| text.as_str())
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let of = |source: &str| {
+        serde_json::json!({ "session_id": "s1", "source": source, "cwd": "<project>" }).to_string()
+    };
+    for host in ["claude", "codex"] {
+        for source in ["startup", "clear", "compact"] {
+            let out = said(host, &of(source), &none);
+            let text = told(&out, "/hookSpecificOutput/additionalContext");
+            assert!(text.contains("decide record"), "{host} {source}: {out}");
+            assert!(text.contains("draft new"), "{host} {source}: {out}");
+        }
+        for source in ["resume", "fork"] {
+            assert_eq!(said(host, &of(source), &none), "", "{host} {source}");
+        }
+    }
+    // Cursor names no source, and tells a command of no conversation, so the words name it.
+    let started =
+        serde_json::json!({ "conversation_id": "c-77", "workspace_roots": ["<project>"] })
+            .to_string();
+    let out = said("cursor", &started, &none);
+    assert!(
+        told(&out, "/additional_context").contains("--conversation c-77"),
+        "{out}"
+    );
+
+    armed(&f);
+    assert_eq!(said("claude", &of("startup"), &of_shift), "");
+    let beside = of("compact").replace("s1", "s2");
+    let out = said("claude", &beside, &none);
+    assert!(out.contains("decide record"), "{out}");
+    assert!(!out.contains("reload the nightshift skill"), "{out}");
+
+    f.file(
+        "rules.json",
+        r#"{ "conversations": { "recordDecisions": false } }"#,
+    );
+    assert_eq!(said("claude", &of("startup"), &none), "");
 }
 
 #[test]

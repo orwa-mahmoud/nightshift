@@ -597,6 +597,8 @@ export interface Decision {
   readonly ask: DecisionCard | null;
   /** Whether its answer came after the default had shipped. */
   readonly followUp: boolean;
+  /** Whether the person made it in a conversation, so that no question was ever parked for it. */
+  readonly made?: boolean;
   /** Whether its shift has finished: filed or ended. A reject then asks where the correction goes. */
   readonly shiftFinished?: boolean;
   /** The key of its priority, from the priorities catalog; null when none is set. */

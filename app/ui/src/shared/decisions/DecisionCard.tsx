@@ -13,7 +13,7 @@ import { CardTitle } from "../table/CardTitle";
 import surfaces from "../ui/surfaces.module.css";
 import classes from "./decision-card.module.css";
 import { useWho } from "../who";
-import { ANSWER_COLOURS, type Answer, isListed, itemWords, type ProjectDecision, STATE_COLOURS } from "./answer";
+import { ANSWER_COLOURS, type Answer, beganKey, isListed, itemWords, type ProjectDecision, STATE_COLOURS } from "./answer";
 import { DecisionLabels } from "./DecisionLabels";
 import { askedStart, decisionTitle, defaultOf } from "./DecisionView";
 import { wentTo } from "./went-to";
@@ -135,8 +135,8 @@ export const DecisionCard = ({
   const went = wentTo(decision);
   const answeredOn = decision.answeredAt === "" ? t("card.answeredUnknown") : t("card.answeredOn", { when: format.dateTime(decision.answeredAt) });
   const times = [
-    decision.created === "" ? "" : t("card.parkedOn", { when: format.dateTime(decision.created) }),
-    open ? "" : answeredOn,
+    decision.created === "" ? "" : t(beganKey(decision), { when: format.dateTime(decision.created) }),
+    open || (decision.made === true && decision.answeredAt === decision.created) ? "" : answeredOn,
     open || decision.by === "" ? "" : t("card.answeredBy", { who: who(decision) }),
   ].filter((part) => part !== "");
   return (

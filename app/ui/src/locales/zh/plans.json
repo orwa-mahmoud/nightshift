@@ -1361,6 +1361,12 @@
         "name": "提交回执",
         "hint": "适用于有独立 Git 历史的回执文件夹。"
       },
+      "conversations": {
+        "recordDecisions": {
+          "name": "记录对话中做出的决定",
+          "hint": "班次之外的代理会写下你的决定，并把推迟的工作存为草稿。"
+        }
+      },
       "handoff": {
         "enabled": {
           "name": "撰写晨间页面",

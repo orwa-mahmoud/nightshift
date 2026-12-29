@@ -13,7 +13,7 @@ use rusqlite::{params, params_from_iter, Connection, Transaction};
 
 /// The version of the tables below and of how a record is read into them, such as the title a
 /// decision is shown under; a file written by another version is rebuilt.
-const SCHEMA: i64 = 7;
+const SCHEMA: i64 = 8;
 
 /// A project's index, open.
 struct Index {
@@ -71,14 +71,14 @@ fn match_query(words: &str) -> Option<String> {
 /// Write the decision `d` of the file at `path`.
 fn put(tx: &Transaction<'_>, path: &str, d: &Decision) -> rusqlite::Result<()> {
     tx.execute(
-        "INSERT OR REPLACE INTO decisions VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23)",
+        "INSERT OR REPLACE INTO decisions VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)",
         params![
             path, d.id, d.title, d.kind, d.status, d.state.word(), d.shift, d.item, d.by.person,
             d.created, d.answered, d.answered_at, d.answer, d.notice, d.archived, d.text,
             d.card.map(|c| c.until),
             d.card.map_or("", |c| c.on_timeout.word()),
             d.card.map_or("", |c| c.state.word()),
-            d.follow_up, d.priority, d.tags.join(", "), d.by.computer
+            d.follow_up, d.priority, d.tags.join(", "), d.by.computer, d.came.is_made()
         ],
     )?;
     tx.execute(
@@ -119,6 +119,7 @@ impl Index {
                 text TEXT NOT NULL, ask_until INTEGER, ask_on_timeout TEXT NOT NULL,
                 ask_state TEXT NOT NULL, follow_up INTEGER NOT NULL,
                 priority TEXT NOT NULL, tags TEXT NOT NULL, computer TEXT NOT NULL,
+                made INTEGER NOT NULL,
                 PRIMARY KEY (path, id)
             );
             CREATE VIRTUAL TABLE IF NOT EXISTS decisions_fts
@@ -191,7 +192,7 @@ impl RecordIndex for Index {
             "SELECT d.path, d.id, d.title, d.kind, d.status, d.state, d.run, d.item, d.by, d.created,
                     d.answered, d.answered_at, d.answer, d.notice, d.archived, d.text,
                     d.ask_until, d.ask_on_timeout, d.ask_state, d.follow_up, d.priority, d.tags,
-                    d.computer
+                    d.computer, d.made
              FROM decisions d {filter} ORDER BY d.{} {direction}, d.id ASC, d.path ASC",
             column(query.sort)
         );
@@ -296,6 +297,7 @@ fn decision_of(r: &rusqlite::Row) -> rusqlite::Result<Decision> {
             state: nightshift_domain::ask::CardState::parse(&card_state),
         }),
         follow_up: r.get(19)?,
+        came: nightshift_domain::plan_records::Came::of(r.get(23)?),
         priority: r.get(20)?,
         tags: nightshift_domain::decision::tags_of(&r.get::<_, String>(21)?),
         path: r.get(0)?,

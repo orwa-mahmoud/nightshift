@@ -856,6 +856,12 @@ pub fn env_names(host: &str) -> bool {
     !masked.split_whitespace().any(env_set) && env_set(host)
 }
 
+/// The host whose agent runs this command, as the environment names it.
+#[must_use]
+pub fn here() -> Option<&'static str> {
+    names().into_iter().find(|host| env_names(host))
+}
+
 /// What a copy answers to that no host installed, such as a checkout's.
 pub const ANY_HOST: &str = "any";
 

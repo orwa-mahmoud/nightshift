@@ -60,10 +60,12 @@
   "card": {
     "question": "質問",
     "options": "選択肢",
+    "reasons": "決定の背景",
     "answer": "回答",
     "by": "回答者",
     "answered": "回答済み",
     "parkedOn": "{{when}} に保留",
+    "decidedOn": "{{when}} に決定",
     "answeredOn": "{{when}} に回答",
     "answeredBy": "{{who}}",
     "answeredUnknown": "回答済み（時刻の記録なし）",

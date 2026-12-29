@@ -135,7 +135,7 @@ fn of_its_reader(name: &str) -> Option<Value> {
         }
         "schedule.codexAccess" => "project".into(),
         "shifts.layout" => nightshift_domain::archive::DEFAULT_FOLDER_LAYOUT.into(),
-        "watchAfterUsageLimit" => true.into(),
+        "conversations.recordDecisions" | "watchAfterUsageLimit" => true.into(),
         "watchLimitMaxWaitHours" => coordinator::MAX_WAIT_HOURS_DEFAULT.into(),
         _ => return None,
     })

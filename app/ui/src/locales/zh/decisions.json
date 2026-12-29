@@ -60,10 +60,12 @@
   "card": {
     "question": "问题",
     "options": "可选项",
+    "reasons": "决定的缘由",
     "answer": "回答",
     "by": "回答者",
     "answered": "已回答",
     "parkedOn": "搁置于 {{when}}",
+    "decidedOn": "决定于 {{when}}",
     "answeredOn": "回答于 {{when}}",
     "answeredBy": "{{who}}",
     "answeredUnknown": "已回答，时间未记录",

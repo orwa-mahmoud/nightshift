@@ -53,6 +53,7 @@ const GROUP_OF: Readonly<Record<string, RuleGroup>> = {
   gates: "catalogs",
   catalogs: "catalogs",
   receiptsAutoCommit: "records",
+  conversations: "records",
   handoff: "records",
   notifyCommand: "records",
   archive: "archive",

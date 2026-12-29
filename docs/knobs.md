@@ -92,7 +92,7 @@ where it belongs.
 
 | It counts for | Settings |
 |---|---|
-| The project alone | `archive.historyTemplatePath`, `archive.root`, `catalogs`, `disk`, `edgeCases`, `gates`, `planRoom`, `receipts.evidence.kindTemplatePath`, `receipts.evidence.kindsPaths`, `retention`, `schedule`, `shift.execution`, `shifts`, `signing`, and the `host`, `model` and `effort` of `agents.coordinator` |
+| The project alone | `archive.historyTemplatePath`, `archive.root`, `catalogs`, `conversations`, `disk`, `edgeCases`, `gates`, `planRoom`, `receipts.evidence.kindTemplatePath`, `receipts.evidence.kindsPaths`, `retention`, `schedule`, `shift.execution`, `shifts`, `signing`, and the `host`, `model` and `effort` of `agents.coordinator` |
 | The project, and a plan that waits | `baselineGates`, `shift.hours`, `shift.isolation`, `shift.prepare` |
 | The project, a plan and a running shift | Every other setting of this page |
 
@@ -353,6 +353,10 @@ own files, and the planning conversation cannot change `rules.json`.
   "blockedCommands": "git (commit|push|tag)|npm publish"
 }
 ```
+
+**Conversations.** `conversations.recordDecisions` is `true` unless you change it: a conversation that works
+no shift is told how to record what you decide in it, and to write work you put off as a draft. `false`
+says nothing.
 
 ### How much room the Nightshift folder takes
 

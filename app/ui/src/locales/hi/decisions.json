@@ -60,10 +60,12 @@
   "card": {
     "question": "प्रश्न",
     "options": "विकल्प",
+    "reasons": "इसके पीछे का कारण",
     "answer": "उत्तर",
     "by": "उत्तर किसने दिया",
     "answered": "उत्तर मिला",
     "parkedOn": "{{when}} को रोका गया",
+    "decidedOn": "{{when}} को तय किया गया",
     "answeredOn": "{{when}} को उत्तर मिला",
     "answeredBy": "{{who}}",
     "answeredUnknown": "उत्तर मिला, समय दर्ज नहीं",

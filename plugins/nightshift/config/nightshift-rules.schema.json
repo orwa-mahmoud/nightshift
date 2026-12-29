@@ -825,6 +825,17 @@
         }
       }
     },
+    "conversations": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What Nightshift says to a conversation of the project that works no shift.",
+      "properties": {
+        "recordDecisions": {
+          "type": "boolean",
+          "description": "true, the default, tells each conversation as it starts, and again after a compaction, how to record a decision the person makes in it and how to write work for later as a draft. false says nothing."
+        }
+      }
+    },
     "planRoom": {
       "type": "object",
       "additionalProperties": false,

@@ -60,10 +60,12 @@
   "card": {
     "question": "The question",
     "options": "What it offers",
+    "reasons": "What is behind it",
     "answer": "Answer",
     "by": "Answered by",
     "answered": "Answered",
     "parkedOn": "Parked {{when}}",
+    "decidedOn": "Decided {{when}}",
     "answeredOn": "answered {{when}}",
     "answeredBy": "by {{who}}",
     "answeredUnknown": "answered, time not recorded",

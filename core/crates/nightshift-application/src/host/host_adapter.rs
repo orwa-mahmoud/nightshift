@@ -236,6 +236,12 @@ pub trait HostAdapter {
         None
     }
 
+    /// Whether the host names the conversation to the commands it runs, as [`Self::conversation`]
+    /// reads it.
+    fn names_conversation(&self) -> bool {
+        false
+    }
+
     /// How big the conversation this command runs in has grown, by the host's own record of it,
     /// found from the conversation's id. `None` when the host names no conversation to a command, or
     /// its record gives no reading.
@@ -433,6 +439,15 @@ pub fn shipped() -> Vec<Registration> {
             adapter: &Cursor,
         },
     ]
+}
+
+/// The conversation this command runs in, with its host: the one the environment names. `None` where
+/// that host names no conversation to a command.
+#[must_use]
+pub fn conversation_here() -> Option<(&'static str, String)> {
+    let host = crate::host::hosts::here()?;
+    let id = for_host(host)?.conversation()?;
+    (!id.is_empty()).then_some((host, id))
 }
 
 /// The adapter of a registered host.

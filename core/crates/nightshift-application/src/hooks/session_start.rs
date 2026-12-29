@@ -1,7 +1,8 @@
-//! The session-start hook, for a host that fires one with a `source` (Claude Code's
-//! `SessionStart`). Only `compact` and `resume` act, and only in the conversation that owns the
-//! shift: a `.context-reset` marker for the next clock-out block, so it carries the whole contract
-//! again, and one line telling the model to reload the skill, the contract and its receipt.
+//! The session-start hook. A conversation that owns the shift and was compacted or resumed gets a
+//! `.context-reset` marker for the next clock-out block, so it carries the whole contract again, and
+//! one line telling the model to reload the skill, the contract and its receipt. Any other
+//! conversation in the project is told once where decisions and drafts are kept and how to record
+//! one, unless the project's `conversations.recordDecisions` is off.
 
 use crate::system::fs::OnDisk as _;
 use std::fmt::Write as _;
@@ -10,27 +11,40 @@ use crate::crew::cast;
 use crate::crew::subagent_work;
 use crate::host::hook_io;
 use crate::host::open_calls::Over;
+use crate::installed::plugin;
+use crate::project::site::Site;
 use crate::receipt::receipts;
+use crate::rules::prefs;
 use crate::shift::active;
 use crate::shift::shift_records;
 use crate::system::write;
 
 use super::Hook;
 
+/// The project's setting that has conversations record decisions, by its block and its own name.
+const BLOCK: &str = "conversations";
+const SETTING: &str = "recordDecisions";
+
 pub fn run(hook: &Hook) -> u8 {
-    let Some(site) = hook.at_work() else {
-        return 0;
-    };
+    let line = reloads(hook).or_else(|| records(hook)).unwrap_or_default();
+    Hook::say(&hook_io::context(hook.host, "SessionStart", &line));
+    0
+}
+
+/// What the conversation that owns the shift is told after a compaction or a resume; `None` for any
+/// other conversation or start.
+fn reloads(hook: &Hook) -> Option<String> {
+    let site = hook.at_work()?;
     if !site.path("armed").is_some_and(|a| a.holds_file()) {
-        return 0;
+        return None;
     }
     if !matches!(hook.input.source.as_str(), "compact" | "resume") {
-        return 0;
+        return None;
     }
     let session = &hook.input.session_id;
     let record = shift_records::session_line(&site, 1);
     if record.is_empty() || session.is_empty() || *session != record {
-        return 0;
+        return None;
     }
     // A conversation resumed runs in a new process: the calls and subagents of the last one are gone.
     if hook.input.source == "resume" {
@@ -54,6 +68,36 @@ pub fn run(hook: &Hook) -> u8 {
         );
     }
     line.push_str(&cast::reminder(&site));
-    Hook::say(&hook_io::context(hook.host, "SessionStart", &line));
-    0
+    Some(line)
+}
+
+/// What a conversation of the project is told about recording what the person decides in it. `None`
+/// for one that has been told: a resumed or a forked one keeps the words it began with. `None` for an
+/// agent of a shift too, whose own instructions say where a decision goes.
+fn records(hook: &Hook) -> Option<String> {
+    let has_been_told = matches!(hook.input.source.as_str(), "resume" | "fork");
+    let is_of_shift = super::revival() || crate::verbs::named_shift().is_some();
+    let session = &hook.input.session_id;
+    if has_been_told || is_of_shift || session.is_empty() || !hook.input.agent_id.is_empty() {
+        return None;
+    }
+    let site = Site::open(&hook.workspace()?, None).ok()?;
+    if site.path("decision-index").is_none() || site.path("drafts").is_none() {
+        return None;
+    }
+    if prefs::pref_read_only(&site, BLOCK, SETTING) == "false" {
+        return None;
+    }
+    let ns = plugin::ns_command(hook.plugin_root.as_deref());
+    // A host that names no conversation to a command is told what to say it with.
+    let conversation = if hook.adapter.names_conversation() {
+        String::new()
+    } else {
+        format!(" --conversation {session}")
+    };
+    Some(format!(
+        "nightshift: this project keeps the person's decisions, listed in {decisions}, and work for later as drafts, in {drafts}/. When the person decides something in this conversation that later work has to know, such as a choice between ways, a rule or a scope, record it with `{ns} decide record --title \"<what it is about>\" --decision \"<what they decided>\" --why \"<their reason>\" --rejected \"<what they turned down, and why>\"{conversation}`, and tell them so in one line. Leave out a reason or a rejected way they did not give. When they put work off for later, write it with `{ns} draft new --title \"<the work>\" --text \"<what is to be done>\"`, and tell them so in one line. Record what the person decided, never a suggestion of your own that they have not taken up. A question, or a small step of the work in hand, leaves no record. While you plan with the person or work a shift, the plan's or the shift's own records take its place.",
+        decisions = site.name("decision-index"),
+        drafts = site.name("drafts"),
+    ))
 }

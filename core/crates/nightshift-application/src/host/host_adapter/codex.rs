@@ -60,6 +60,10 @@ impl HostAdapter for Codex {
         crate::system::env::var("CODEX_THREAD_ID").ok()
     }
 
+    fn names_conversation(&self) -> bool {
+        true
+    }
+
     fn conversation_size(&self) -> Option<ConversationSize> {
         let home = accounts::settings_folder(self.name());
         crate::host::conversation_size::codex(&home, &self.conversation()?)

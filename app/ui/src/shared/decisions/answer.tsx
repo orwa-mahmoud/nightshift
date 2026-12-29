@@ -50,6 +50,9 @@ export const isListed = (decision: Decision): boolean => decision.path.endsWith(
 
 export const decisionKey = (decision: ProjectDecision): string => `${decision.projectId}-${decision.id}`;
 
+/** When the question of a decision was parked, or when the person decided, for one that nobody parked. */
+export const beganKey = (decision: ProjectDecision) => (decision.made === true ? "card.decidedOn" : "card.parkedOn");
+
 /** The item a decision came up in, as its shift's list names it, else in the words of its record; empty when there is only the item's id, which names nothing to a person. */
 export const itemWords = (decision: Decision): string => plainWords(decision.itemTitle ?? (/\s/.test(decision.item) ? decision.item : ""));
 

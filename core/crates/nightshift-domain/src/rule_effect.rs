@@ -44,6 +44,8 @@ const REACH: &[(&str, Reach)] = &[
     ("clockOutReminder", Reach::Shift),
     ("clockOutReminderLimit", Reach::Shift),
     ("clockOutReminderMode", Reach::Shift),
+    // Said to a conversation outside any plan or shift.
+    ("conversations", Reach::Project),
     ("disk", Reach::Project),
     ("edgeCases", Reach::Project),
     ("elevation", Reach::Shift),

@@ -60,10 +60,12 @@
   "card": {
     "question": "Вопрос",
     "options": "Варианты",
+    "reasons": "Что за этим стоит",
     "answer": "Ответ",
     "by": "Кто ответил",
     "answered": "Ответ дан",
     "parkedOn": "Отложено {{when}}",
+    "decidedOn": "Решено {{when}}",
     "answeredOn": "ответ дан {{when}}",
     "answeredBy": "{{who}}",
     "answeredUnknown": "ответ дан, время не записано",

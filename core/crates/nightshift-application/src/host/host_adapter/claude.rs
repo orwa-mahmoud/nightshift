@@ -96,6 +96,10 @@ impl HostAdapter for Claude {
             .find_map(|name| crate::system::env::var(name).ok().filter(|v| !v.is_empty()))
     }
 
+    fn names_conversation(&self) -> bool {
+        true
+    }
+
     /// The session's size, from its transcript.
     fn conversation_size(&self) -> Option<ConversationSize> {
         let config = crate::host::host_checks::claude_config_dir();
