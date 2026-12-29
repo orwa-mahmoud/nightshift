@@ -32,11 +32,11 @@ const normalize = (text: string): string =>
 
 /** The digests of a log's lines, which hold the time each was written; the log itself is compared beside them. */
 const OWN_LINES = "/.shift-log-own";
-/** The timeline's picture is drawn to scale up to the stop, so two stops a second apart draw every place a little differently. */
+/** The timeline's picture is drawn to scale up to the stop, so two stops a second apart draw every place a little differently, and may name two minutes. */
 const PICTURE = ".svg";
 const contentOf = (path: string, text: string): string => {
   if (path.endsWith(OWN_LINES)) return text.replace(/^[0-9a-f]{16}$/gm, "DIGEST");
-  return normalize(path.endsWith(PICTURE) ? text.replace(/\d+\.\d{2}(?=")/g, "PLACE") : text);
+  return normalize(path.endsWith(PICTURE) ? text.replace(/\d+\.\d{2}(?=")/g, "PLACE").replace(/(?<=–)\d{2}:\d{2}\b/g, "CLOCK") : text);
 };
 
 /** An event log is named by its writer and the computer that wrote it, which differ between the two runs. */
@@ -280,8 +280,8 @@ describe("runs over HTTP", () => {
     const [title = "", ...rest] = initial.split("\n");
     await writeList(shift, [title, "- Review: codex", ...rest].join("\n").replace(/(- \[ \] \*\*Leave the running shift[^\n]*)/u, "$1\n  - Builder: cursor model grok\n  - Fallback: claude; codex"));
     const { planned, items } = await read();
-    expect(planned?.roles).toEqual({ builder: null, review: [{ host: "codex" }], reviewing: null, fallback: [] });
-    expect(planned?.items[1]).toEqual({ id: "r0un", builder: { host: "cursor", model: "grok" }, review: [], reviewing: null, fallback: [{ host: "claude" }, { host: "codex" }], competition: null });
+    expect(planned?.roles).toEqual({ builder: null, review: [{ host: "codex" }], reviewing: null, reviewRounds: null, reviewMessage: null, fallback: [] });
+    expect(planned?.items[1]).toEqual({ id: "r0un", builder: { host: "cursor", model: "grok" }, review: [], reviewing: null, reviewRounds: null, reviewMessage: null, fallback: [{ host: "claude" }, { host: "codex" }], competition: null });
     expect(items[1]?.sections?.map(({ part }) => part)).toEqual([ITEM_SECTIONS.what]);
   });
 
